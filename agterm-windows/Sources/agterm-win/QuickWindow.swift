@@ -14,6 +14,8 @@ final class QuickWindow {
     private(set) var window: HWND?
     private(set) var terminal: NativeTerminal?
     private var pinned = false
+    /// terminalDPI is the DPI the terminal was last given.
+    private var terminalDPI: UInt32 = 0
     /// resignedAt is when losing the keyboard last hid the panel: a click on a button that toggles it lands right after.
     private(set) var resignedAt = Date.distantPast
     private let points: () -> Float
@@ -55,21 +57,20 @@ final class QuickWindow {
         var monitor = MONITORINFO()
         monitor.cbSize = DWORD(MemoryLayout<MONITORINFO>.size)
         GetMonitorInfoW(MonitorFromPoint(pointer, DWORD(MONITOR_DEFAULTTONEAREST)), &monitor)
-        let work = monitor.rcWork
-        let frame = QuickPanel.frame(work: .init(x: work.left, y: work.top, width: work.right - work.left, height: work.bottom - work.top),
-                                     dpi: GetDpiForWindow(window))
+        // the panel's own DPI is still the monitor it was last on, so the size comes from the one it is moving to
+        let frame = Self.frame(work: monitor.rcWork, dpi: nt_monitor_dpi(pointer.x, pointer.y))
         let wasShown = shown
         SetWindowPos(window, HWND(bitPattern: -1), frame.x, frame.y, frame.width, frame.height, UINT(SWP_SHOWWINDOW)) // HWND_TOPMOST
         if terminal == nil {
             let made = NativeTerminal(parent: window, points: points())
-            made.setDPI(GetDpiForWindow(window))
             configure(made)
             made.onExit = { [unowned self] _ in shellExited() }
             terminal = made
-            layout()
+            terminalDPI = 0
+            syncDPI()
             start(made)
         } else {
-            layout()
+            syncDPI()
         }
         SetForegroundWindow(window)
         SetFocus(terminal?.window)
@@ -81,6 +82,34 @@ final class QuickWindow {
         pinned = false
         ShowWindow(window, SW_HIDE)
         onVisibility?()
+    }
+
+    private static func frame(work: RECT, dpi: UInt32) -> NativeOverlay.Rect {
+        QuickPanel.frame(work: .init(x: work.left, y: work.top, width: work.right - work.left, height: work.bottom - work.top), dpi: dpi)
+    }
+
+    /// syncDPI gives the terminal the panel's DPI, which a show onto another monitor or a scale change moves.
+    private func syncDPI() {
+        guard let window, let terminal else { return }
+        let dpi = GetDpiForWindow(window)
+        if dpi != terminalDPI {
+            terminalDPI = dpi
+            terminal.setDPI(dpi)
+        }
+        layout()
+    }
+
+    /// dpiChanged refits the panel to its monitor at the new scale; the suggested rectangle would keep the old one's
+    /// proportions.
+    fileprivate func dpiChanged(_ dpi: UInt32) {
+        guard let window else { return }
+        var monitor = MONITORINFO()
+        monitor.cbSize = DWORD(MemoryLayout<MONITORINFO>.size)
+        if GetMonitorInfoW(MonitorFromWindow(window, DWORD(MONITOR_DEFAULTTONEAREST)), &monitor) {
+            let frame = Self.frame(work: monitor.rcWork, dpi: dpi)
+            SetWindowPos(window, nil, frame.x, frame.y, frame.width, frame.height, UINT(SWP_NOZORDER | SWP_NOACTIVATE))
+        }
+        syncDPI()
     }
 
     fileprivate func layout() {
@@ -113,6 +142,9 @@ private let quickWindowProcedure: WNDPROC = { window, message, wParam, lParam in
         switch message {
         case UINT(WM_SIZE):
             panel.layout()
+            return 0
+        case UINT(WM_DPICHANGED):
+            panel.dpiChanged(UInt32(wParam >> 16 & 0xFFFF))
             return 0
         case UINT(WM_ACTIVATE):
             if wParam & 0xFFFF == WPARAM(WA_INACTIVE) { panel.deactivated() }
