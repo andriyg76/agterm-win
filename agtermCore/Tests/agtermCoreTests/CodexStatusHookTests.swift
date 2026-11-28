@@ -1,3 +1,4 @@
+#if !os(Windows) // drives the POSIX Codex status hook
 #if canImport(Darwin)
 import Darwin
 #elseif canImport(Glibc)
@@ -156,7 +157,6 @@ struct CodexStatusHookTests {
         #expect(try run("stop", input: input).statusCalls == ["blocked"])
     }
 
-    #if !os(Windows) // drives the POSIX Codex status hook
     @Test(arguments: [
         #"Confirm “deploy now?”"#, #"Confirm ‘deploy now?’"#, #"Confirm \"deploy now?\""#,
         "Confirm 'deploy now?'", "Confirm (deploy now?)", "Confirm [deploy now?]", "Confirm *deploy now?*",
@@ -166,7 +166,6 @@ struct CodexStatusHookTests {
         let input = #"{"hook_event_name":"Stop","last_assistant_message":""# + message + #""}"#
         #expect(try run("stop", input: input).statusCalls == ["blocked"])
     }
-    #endif
 
     @Test func stopReportsCompletedWhenQuestionMarkIsLiteralCharacter() throws {
         let input = """
@@ -217,7 +216,6 @@ struct CodexStatusHookTests {
         #expect(try run("stop", input: input).statusCalls == ["completed --auto-reset"])
     }
 
-    #if !os(Windows) // drives the POSIX Codex status hook
     @Test func hookIsSilentNoOpOutsideAgterm() throws {
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/bin/bash")
@@ -231,7 +229,6 @@ struct CodexStatusHookTests {
         #expect(proc.terminationStatus == 0)
         #expect(out.fileHandleForReading.readDataToEndOfFile().isEmpty)
     }
-    #endif
 
     @Test func watcherIgnoresAutoReviewProgress() throws {
         let result = try run("", screen: "Reviewing approval request (12s · esc to interrupt)\n", worker: true)
@@ -307,3 +304,4 @@ struct CodexStatusHookTests {
         #expect(result.statusCalls.isEmpty)
     }
 }
+#endif
