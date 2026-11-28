@@ -13,6 +13,8 @@ typedef struct nt_terminal nt_terminal;
 typedef void (*nt_reply_fn)(void *context, const uint8_t *bytes, uint32_t length);
 
 void nt_init_process(void);
+// nt_monitor_dpi is the DPI of the monitor nearest the screen point, for sizing a window before it moves there.
+uint32_t nt_monitor_dpi(int32_t x, int32_t y);
 // Appends unhandled exceptions and UCRT invalid-parameter aborts to `path` before the process dies.
 void nt_install_crash_log(const uint16_t *path);
 // nt_create returns NULL with the reason in `error` when the core or the renderer cannot start.

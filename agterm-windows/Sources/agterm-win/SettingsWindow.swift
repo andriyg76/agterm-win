@@ -33,6 +33,11 @@ final class SettingsWindow {
     private var tabs: HWND?
     private var pages: [[HWND?]] = [[], [], []]
     private var font: HFONT?
+    private var dpi: Int32 = 96
+    /// placed are the controls and their rectangles in 96-DPI units, to lay out again when the DPI changes.
+    private var placed: [(control: HWND, frame: RECT)] = []
+    /// buddies are the up-down arrows and their edit boxes, which attach anew after a re-layout.
+    private var buddies: [(arrows: HWND?, edit: HWND?)] = []
     private var loading = true
 
     // UDM_SETBUDDY, UDM_SETRANGE32, UDM_SETPOS32, UDM_GETPOS32; TCM_INSERTITEMW, TCM_GETCURSEL; TCN_SELCHANGE
@@ -115,7 +120,8 @@ final class SettingsWindow {
             windowClass.lpszClassName = name.baseAddress
             RegisterClassExW(&windowClass)
         }
-        let dpi = owner.map { Int32(GetDpiForWindow($0)) } ?? 96
+        let dpi = Int32(owner.map { GetDpiForWindow($0) } ?? GetDpiForSystem())
+        self.dpi = dpi
         let scaled = { (value: Int32) in MulDiv(value, dpi, 96) }
         var frame = RECT(left: 0, top: 0, right: scaled(520), bottom: scaled(616))
         let style = DWORD(WS_OVERLAPPED) | DWORD(WS_CAPTION) | DWORD(WS_SYSMENU)
@@ -132,8 +138,7 @@ final class SettingsWindow {
             return
         }
         self.window = window
-        font = CreateFontW(-MulDiv(9, dpi, 72), 0, 0, 0, FW_NORMAL, 0, 0, 0, DWORD(DEFAULT_CHARSET), DWORD(OUT_DEFAULT_PRECIS),
-                           DWORD(CLIP_DEFAULT_PRECIS), DWORD(CLEARTYPE_QUALITY), DWORD(DEFAULT_PITCH), Array("Segoe UI".utf16) + [0])
+        font = Self.font(dpi: dpi)
 
         let skinned = nt_skin_controls_begin()
         var page = -1
@@ -144,6 +149,7 @@ final class SettingsWindow {
                                         DWORD(WS_CHILD) | visible | DWORD(bitPattern: style),
                                         scaled(x), scaled(y), scaled(width), scaled(height), window, HMENU(bitPattern: Int(id)), instance, nil)
             SendMessageW(child, UINT(WM_SETFONT), WPARAM(UInt(bitPattern: Int(bitPattern: font))), 1)
+            if let child, width > 0 { placed.append((child, RECT(left: x, top: y, right: x + width, bottom: y + height))) }
             if page >= 0 { pages[page].append(child) }
             return child
         }
@@ -249,6 +255,30 @@ final class SettingsWindow {
         SetFocus(tabs)
     }
 
+    private static func font(dpi: Int32) -> HFONT? {
+        CreateFontW(-MulDiv(9, dpi, 72), 0, 0, 0, FW_NORMAL, 0, 0, 0, DWORD(DEFAULT_CHARSET), DWORD(OUT_DEFAULT_PRECIS),
+                    DWORD(CLIP_DEFAULT_PRECIS), DWORD(CLEARTYPE_QUALITY), DWORD(DEFAULT_PITCH), Array("Segoe UI".utf16) + [0])
+    }
+
+    /// dpiChanged lays the window out again at `newDPI`, after a move to a monitor with another scale.
+    fileprivate func dpiChanged(_ newDPI: UInt32, suggested: RECT) {
+        guard let window else { return }
+        dpi = Int32(newDPI)
+        let previous = font
+        font = Self.font(dpi: dpi)
+        SetWindowPos(window, nil, suggested.left, suggested.top, suggested.right - suggested.left, suggested.bottom - suggested.top,
+                     UINT(SWP_NOZORDER | SWP_NOACTIVATE))
+        for (control, frame) in placed {
+            SendMessageW(control, UINT(WM_SETFONT), WPARAM(UInt(bitPattern: Int(bitPattern: font))), 0)
+            MoveWindow(control, MulDiv(frame.left, dpi, 96), MulDiv(frame.top, dpi, 96), MulDiv(frame.right - frame.left, dpi, 96),
+                       MulDiv(frame.bottom - frame.top, dpi, 96), true)
+        }
+        // UDS_ALIGNRIGHT narrows the edit box and puts the arrows beside it only when the buddy is set
+        for (arrows, edit) in buddies { SendMessageW(arrows, Self.setBuddy, WPARAM(UInt(bitPattern: Int(bitPattern: edit))), 0) }
+        if let previous { DeleteObject(previous) }
+        InvalidateRect(window, nil, true)
+    }
+
     private func addTab(_ title: String, at index: Int) {
         var text = Array(title.utf16) + [0]
         text.withUnsafeMutableBufferPointer { buffer in
@@ -277,6 +307,7 @@ final class SettingsWindow {
     }
 
     private func buddy(_ arrows: HWND?, _ edit: HWND?, range: ClosedRange<Int>, value: Int) {
+        buddies.append((arrows, edit))
         SendMessageW(arrows, Self.setBuddy, WPARAM(UInt(bitPattern: Int(bitPattern: edit))), 0)
         SendMessageW(arrows, Self.setRange, WPARAM(range.lowerBound), LPARAM(range.upperBound))
         SendMessageW(arrows, Self.setPosition, 0, LPARAM(value))
@@ -381,6 +412,11 @@ private let settingsWindowProcedure: WNDPROC = { window, message, wParam, lParam
         case UINT(WM_NOTIFY):
             if let header = UnsafePointer<NMHDR>(bitPattern: Int(lParam)), header.pointee.code == SettingsWindow.tabChanged {
                 SettingsWindow.current?.showPage()
+            }
+            return 0
+        case UINT(WM_DPICHANGED):
+            if let suggested = UnsafePointer<RECT>(bitPattern: UInt(lParam)) {
+                SettingsWindow.current?.dpiChanged(UInt32(wParam >> 16 & 0xFFFF), suggested: suggested.pointee)
             }
             return 0
         case UINT(WM_CLOSE):
