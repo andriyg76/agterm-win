@@ -730,6 +730,7 @@ final class WindowLibraryTests {
         #expect(persisted.workspaces[0].name == "work")
     }
 
+    #if !os(Windows) // makes a folder unwritable with POSIX permissions, which Windows ignores
     @Test func aFailedStripDisarmsBothPanesInsteadOfLeavingAReplayItCouldNotRecord() throws {
         // the other half of the launch branch: when the rewrite fails the capture must not fire at all,
         // because nothing would record that it had and it would run again on every later launch. Both
@@ -754,6 +755,7 @@ final class WindowLibraryTests {
         // the sticky override is not one-shot, so a failed strip must leave it armed
         #expect(armed.pendingRestoreCommand == "claude --resume abc")
     }
+    #endif
 
     @Test func launchRestoreLeavesAStickyOverrideOnDiskWhileStrippingTheCapture() throws {
         // the strip is one-shot captures only: session.restore is sticky and must survive to fire again.
@@ -1480,6 +1482,7 @@ final class WindowLibraryTests {
     /// `restore.capture` answers `ok` with a pane count, which is a claim that the argv is on disk, so the
     /// library has to REPORT a failed flush rather than swallow it. An unwritable windows directory is the
     /// same lever the stale-file test above uses.
+    #if !os(Windows) // makes a folder unwritable with POSIX permissions, which Windows ignores
     @Test func saveAllOpenCheckedReportsAFailedWrite() throws {
         let id = UUID()
         try writeWindowFile(id, Snapshot(workspaces: [WorkspaceSnapshot(id: UUID(), name: "work", sessions: [])]))
@@ -1492,6 +1495,7 @@ final class WindowLibraryTests {
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: windowsDir.path) }
         #expect(!library.saveAllOpenChecked())
     }
+    #endif
 
     // MARK: - launch pane drops
 

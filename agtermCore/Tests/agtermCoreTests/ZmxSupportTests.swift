@@ -15,6 +15,7 @@ struct ZmxSupportTests {
         #expect(id.utf8.count == 16 && ZmxSupport.isLocalID(id) && id == ZmxSupport.opaqueID("pane", length: 16))
     }
 
+    #if !os(Windows) // the macOS and Linux login-shell attach; agterm-win's is ZmxLaunchTests'
     @Test func helperWrapsStructuredReplayWithoutChangingTheScript() {
         let name = "agterm-pane"
         let configuration = ZmxSupport.Configuration(executablePath: "/bundle's files/zmx", environment: [
@@ -25,7 +26,9 @@ struct ZmxSupportTests {
         let expected = ["/bundle's files/agterm-session-host", "client", name, "--", "/bundle's files/zmx", "attach", name, "/bin/zsh", "-lic", script]
         #expect(ZmxSupport.attachCommand(configuration, replaying: replay, creationCommand: "do not run", denylist: []) == CommandRestore.shellQuotedLine(expected))
     }
+    #endif
 
+    #if !os(Windows) // the macOS and Linux login-shell attach; agterm-win's is ZmxLaunchTests'
     @Test func helperKeepsDurablePayloadAndRefusedReplayPrecedence() {
         let configuration = ZmxSupport.Configuration(executablePath: "/bundle/zmx", environment: ["SHELL": "/bin/zsh", "ZDOTDIR": "/bundle/zsh"],
                                                      daemonName: "agterm-pane", socketDirectory: "/tmp/zmx", paneID: "pane", sessionHostExecutablePath: "/bundle/host")
@@ -37,7 +40,9 @@ struct ZmxSupportTests {
         #expect(ZmxSupport.attachCommand(configuration, replaying: ["tmux"], creationCommand: line, denylist: ["tmux"]) == CommandRestore.shellQuotedLine(prefix))
         #expect(ZmxSupport.attachCommand(configuration, replaying: nil, denylist: []) == CommandRestore.shellQuotedLine(prefix))
     }
+    #endif
 
+    #if !os(Windows) // the macOS and Linux login-shell attach; agterm-win's is ZmxLaunchTests'
     @Test func paneCommandEndsThePaneWhileCreationCommandReturnsToTheShell() {
         let configuration = ZmxSupport.Configuration(executablePath: "/bundle/zmx", environment: ["SHELL": "/bin/zsh", "ZDOTDIR": "/bundle/zsh"],
                                                      daemonName: "agterm-pane", socketDirectory: "/tmp/zmx", paneID: "pane", sessionHostExecutablePath: "/bundle/host")
@@ -52,7 +57,9 @@ struct ZmxSupportTests {
         #expect(ZmxSupport.attachCommand(configuration, replaying: nil, creationCommand: line, denylist: []) ==
                 CommandRestore.shellQuotedLine(prefix + ["/bin/zsh", "-lic", returning]))
     }
+    #endif
 
+    #if !os(Windows) // the macOS and Linux login-shell attach; agterm-win's is ZmxLaunchTests'
     @Test func capturedReplayWinsOverThePaneCommand() {
         let configuration = ZmxSupport.Configuration(executablePath: "/bundle/zmx", environment: ["SHELL": "/bin/zsh", "ZDOTDIR": "/bundle/zsh"],
                                                      daemonName: "agterm-pane", socketDirectory: "/tmp/zmx", paneID: "pane", sessionHostExecutablePath: "/bundle/host")
@@ -64,7 +71,9 @@ struct ZmxSupportTests {
         #expect(ZmxSupport.attachCommand(configuration, replaying: ["tmux"], paneCommand: "lazygit", denylist: ["tmux"]) ==
                 CommandRestore.shellQuotedLine(prefix))
     }
+    #endif
 
+    #if !os(Windows) // the macOS and Linux login-shell attach; agterm-win's is ZmxLaunchTests'
     @Test func fishPaneCommandEndsThePane() {
         let configuration = ZmxSupport.Configuration(executablePath: "/bundle/zmx", environment: [
             "SHELL": "/opt/homebrew/bin/fish", "GHOSTTY_SHELL_INTEGRATION_XDG_DIR": "/bundle/shell-integration",
@@ -75,7 +84,9 @@ struct ZmxSupportTests {
             "/opt/homebrew/bin/fish", "-lic", ZmxReplayScript.renderFishEnding(commandLine: "lazygit"),
         ])))
     }
+    #endif
 
+    #if !os(Windows) // the macOS and Linux login-shell attach; agterm-win's is ZmxLaunchTests'
     @Test(arguments: [nil, "relative/helper", "/no/such/session-host"])
     func unavailableHelperKeepsBareAttach(_ helper: String?) throws {
         let resources = try makeResources(withLoader: true)
@@ -87,7 +98,9 @@ struct ZmxSupportTests {
         #expect(configuration.sessionHostExecutablePath == nil)
         #expect(ZmxSupport.attachCommand(configuration, replaying: nil, denylist: []) == configuration.command)
     }
+    #endif
 
+    #if !os(Windows) // the macOS and Linux login-shell attach; agterm-win's is ZmxLaunchTests'
     @Test func availableHelperIsCarriedFromInputsIntoTheCommand() throws {
         let resources = try makeResources(withLoader: true)
         defer { try? FileManager.default.removeItem(at: resources) }
@@ -99,7 +112,9 @@ struct ZmxSupportTests {
         #expect(ZmxSupport.attachCommand(configuration, replaying: nil, denylist: []) ==
                 CommandRestore.shellQuotedLine(["/bin/cat", "client", configuration.daemonName, "--", "/bin/echo", "attach", configuration.daemonName]))
     }
+    #endif
 
+    #if !os(Windows) // the macOS and Linux login-shell attach; agterm-win's is ZmxLaunchTests'
     @Test func configurationUsesPasswordDatabaseZshAndFullPaneIdentity() throws {
         let resources = try makeResources(withLoader: true)
         defer { try? FileManager.default.removeItem(at: resources) }
@@ -127,7 +142,9 @@ struct ZmxSupportTests {
         #expect(configuration.environment["ZMX_DIR"] == configuration.socketDirectory)
         #expect(configuration.environment["ZMX_NO_DETACH_KEY"] == "1")
     }
+    #endif
 
+    #if !os(Windows) // the macOS and Linux login-shell attach; agterm-win's is ZmxLaunchTests'
     @Test func leadAttachmentReachesTheAttachEnvironmentAndAnInheritedOneDoesNot() throws {
         let resources = try makeResources(withLoader: true)
         defer { try? FileManager.default.removeItem(at: resources) }
@@ -152,7 +169,9 @@ struct ZmxSupportTests {
         #expect(claiming["ZMX_MANAGED"] == "n2")
         #expect(claiming["ZMX_MANAGED_CLAIM"] == "1")
     }
+    #endif
 
+    #if !os(Windows) // the macOS and Linux login-shell attach; agterm-win's is ZmxLaunchTests'
     @Test func configurationUsesPasswordDatabaseFishAndFullPaneIdentity() throws {
         let resources = try makeFishResources(withMarker: true)
         defer { try? FileManager.default.removeItem(at: resources) }
@@ -181,7 +200,9 @@ struct ZmxSupportTests {
         #expect(configuration.environment["ZMX_DIR"] == configuration.socketDirectory)
         #expect(configuration.environment["ZMX_NO_DETACH_KEY"] == "1")
     }
+    #endif
 
+    #if !os(Windows) // the macOS and Linux login-shell attach; agterm-win's is ZmxLaunchTests'
     @Test func fishSurfaceEnvironmentLeavesAnInheritedXDGDataDirectoriesAlone() throws {
         let resources = try makeFishResources(withMarker: true)
         defer { try? FileManager.default.removeItem(at: resources) }
@@ -190,7 +211,9 @@ struct ZmxSupportTests {
         #expect(configuration.environment["XDG_DATA_DIRS"] == nil)
         #expect(configuration.environment["GHOSTTY_SHELL_INTEGRATION_XDG_DIR"] == resources.path + "/shell-integration")
     }
+    #endif
 
+    #if !os(Windows) // the macOS and Linux login-shell attach; agterm-win's is ZmxLaunchTests'
     @Test(arguments: [false, true])
     func fishAttachMergesTheIntegrationRootIntoTheLaunchEnvironment(withSessionHost: Bool) throws {
         let resources = try makeFishResources(withMarker: true)
@@ -233,7 +256,9 @@ struct ZmxSupportTests {
             #expect(try String(contentsOf: result, encoding: .utf8) == expected)
         }
     }
+    #endif
 
+    #if !os(Windows) // the macOS and Linux login-shell attach; agterm-win's is ZmxLaunchTests'
     @Test func environmentShellCannotOverrideUnsupportedPasswordDatabaseShell() throws {
         let resources = try makeResources(withLoader: true)
         defer { try? FileManager.default.removeItem(at: resources) }
@@ -242,7 +267,9 @@ struct ZmxSupportTests {
 
         #expect(ZmxSupport.configuration(for: inputs).failure == .unsupportedLoginShell)
     }
+    #endif
 
+    #if !os(Windows) // the macOS and Linux login-shell attach; agterm-win's is ZmxLaunchTests'
     @Test func configurationClearsInheritedZmxSessionContext() throws {
         let resources = try makeResources(withLoader: true)
         defer { try? FileManager.default.removeItem(at: resources) }
@@ -258,14 +285,18 @@ struct ZmxSupportTests {
         #expect(configuration.environment["ZMX_SESSION"] == "")
         #expect(configuration.environment["ZMX_SESSION_PREFIX"] == "")
     }
+    #endif
 
+    #if !os(Windows) // the macOS and Linux login-shell attach; agterm-win's is ZmxLaunchTests'
     @Test func missingZshLoaderIsRejected() throws {
         let resources = try makeResources(withLoader: false)
         defer { try? FileManager.default.removeItem(at: resources) }
 
         #expect(ZmxSupport.configuration(for: makeInputs(resources: resources)).failure == .missingZshIntegration)
     }
+    #endif
 
+    #if !os(Windows) // the macOS and Linux login-shell attach; agterm-win's is ZmxLaunchTests'
     @Test func missingFishResourcesAndLoaderAreRejected() throws {
         let missingResources = ZmxSupport.Inputs(
             zmxExecutablePath: "/bin/echo", passwordDatabaseShell: "/bin/fish", resourcesDirectory: nil,
@@ -280,6 +311,7 @@ struct ZmxSupportTests {
             stateDirectory: "/tmp/agterm-state", paneIdentity: UUID(), baseEnvironment: [:], inheritedZdotdir: nil
         )).failure == .missingFishIntegration)
     }
+    #endif
 
     @Test func missingExecutableIsRejected() throws {
         let resources = try makeResources(withLoader: true)
@@ -325,6 +357,7 @@ struct ZmxSupportTests {
                 ZmxSupport.socketDirectory(forStateDirectory: link.path))
     }
 
+    #if !os(Windows) // the macOS and Linux login-shell attach; agterm-win's is ZmxLaunchTests'
     @Test func aRuntimeDirectoryHoldsTheServersSocketsUnderTheSameName() {
         let server = ZmxSupport.socketDirectory(forStateDirectory: "/srv/state", runtimeDirectory: "/run/user/1000")
         let mac = ZmxSupport.socketDirectory(forStateDirectory: "/srv/state")
@@ -333,6 +366,7 @@ struct ZmxSupportTests {
         #expect((server as NSString).lastPathComponent == (mac as NSString).lastPathComponent)
         #expect(mac.hasPrefix("/tmp/agterm-zmx-"))
     }
+    #endif
 
     @Test func launchDispositionKeepsLiveFallbackStateUnconsumed() {
         let configuration = ZmxSupport.Configuration(
@@ -347,6 +381,7 @@ struct ZmxSupportTests {
                                              configuration: nil) == .fallback)
     }
 
+    #if !os(Windows) // the macOS and Linux login-shell attach; agterm-win's is ZmxLaunchTests'
     @Test func eligibleReplayWinsOverDurableCommandAsOneOuterQuotedAttachPayload() {
         let configuration = replayConfiguration()
         let argv = ["printf", "%s", "two words", "single'quote"]
@@ -362,7 +397,9 @@ struct ZmxSupportTests {
         #expect(command == configuration.command + " " +
                 CommandRestore.shellQuotedLine(["/bin/zsh", "-lic", script]))
     }
+    #endif
 
+    #if !os(Windows) // the macOS and Linux login-shell attach; agterm-win's is ZmxLaunchTests'
     @Test(arguments: [
         (["tmux"], Set(["tmux"])),
         (["echo", "a\u{0A}b"], Set<String>()),
@@ -377,7 +414,9 @@ struct ZmxSupportTests {
         ) ==
                 configuration.command)
     }
+    #endif
 
+    #if !os(Windows) // the macOS and Linux login-shell attach; agterm-win's is ZmxLaunchTests'
     @Test func missingReplayUsesDurableCommandAsAShellLine() {
         let configuration = replayConfiguration()
         let line = "printf durable && echo 'two words'"
@@ -391,6 +430,7 @@ struct ZmxSupportTests {
         ) == configuration.command + " " +
                 CommandRestore.shellQuotedLine(["/bin/zsh", "-lic", script]))
     }
+    #endif
 
     @Test func missingReplayAndDurableCommandKeepTheBareAttach() {
         let configuration = replayConfiguration()
@@ -401,6 +441,7 @@ struct ZmxSupportTests {
                 configuration.command)
     }
 
+    #if !os(Windows) // the macOS and Linux login-shell attach; agterm-win's is ZmxLaunchTests'
     @Test func fishAttachCarriesEveryPayloadFormWithAndWithoutTheSessionHost() {
         for host in [nil, "/bin/cat"] {
             let configuration = fishReplayConfiguration(sessionHostExecutablePath: host)
@@ -429,6 +470,7 @@ struct ZmxSupportTests {
             #expect(ZmxSupport.attachCommand(configuration, replaying: nil, creationCommand: nil, denylist: []) == attach([]))
         }
     }
+    #endif
 
     @Test(arguments: [
         ("/opt/homebrew/bin/fish --login", "/opt/homebrew/bin/fish"),
@@ -459,6 +501,7 @@ struct ZmxSupportTests {
         #expect(ZmxSupport.commandProgram(fromCommand: command) == expected)
     }
 
+    #if !os(Windows) // the macOS and Linux login-shell attach; agterm-win's is ZmxLaunchTests'
     @Test func commandShellReplacesAnUnsupportedPasswordDatabaseShell() throws {
         let resources = try makeFishResources(withMarker: true)
         defer { try? FileManager.default.removeItem(at: resources) }
@@ -474,7 +517,9 @@ struct ZmxSupportTests {
         #expect(configuration.environment["GHOSTTY_SHELL_INTEGRATION_XDG_DIR"] != nil)
         #expect(configuration.commandShell == "/opt/homebrew/bin/fish")
     }
+    #endif
 
+    #if !os(Windows) // the macOS and Linux login-shell attach; agterm-win's is ZmxLaunchTests'
     @Test func loginShellConfigurationCarriesNoCommandShell() throws {
         let resources = try makeResources(withLoader: true)
         defer { try? FileManager.default.removeItem(at: resources) }
@@ -483,7 +528,9 @@ struct ZmxSupportTests {
 
         #expect(configuration.commandShell == nil)
     }
+    #endif
 
+    #if !os(Windows) // the macOS and Linux login-shell attach; agterm-win's is ZmxLaunchTests'
     @Test(arguments: [nil, "/bundle/host"] as [String?])
     func zshCommandShellIsReexportedAheadOfTheAttach(host: String?) {
         let configuration = ZmxSupport.Configuration(
@@ -497,7 +544,9 @@ struct ZmxSupportTests {
         #expect(ZmxSupport.attachCommand(configuration, replaying: nil, denylist: []) ==
                 CommandRestore.shellQuotedLine(["/usr/bin/env", "SHELL=/opt/homebrew/bin/zsh"] + attach))
     }
+    #endif
 
+    #if !os(Windows) // the macOS and Linux login-shell attach; agterm-win's is ZmxLaunchTests'
     @Test(arguments: [nil, "/bundle/host"] as [String?])
     func fishCommandShellJoinsTheXDGWrapper(host: String?) {
         let configuration = ZmxSupport.Configuration(
@@ -517,6 +566,7 @@ struct ZmxSupportTests {
                                                 ZmxSupport.fishXDGDataDirectoriesScript, "sh", "/bundle resources/fish"]
                                                + attach))
     }
+    #endif
 
     @Test(arguments: [
         (ZmxSupport.Rejection.executablePathNotAbsolute, "the zmx executable path is not absolute"),

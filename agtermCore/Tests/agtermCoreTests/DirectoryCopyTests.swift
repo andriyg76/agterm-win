@@ -26,9 +26,11 @@ struct DirectoryCopyTests {
         try DirectoryCopy.copy(source, to: destination)
 
         #expect(try String(contentsOf: destination.appendingPathComponent("sub/tool.sh"), encoding: .utf8) == "run")
-        #expect(try mode(destination.appendingPathComponent("sub/tool.sh")) == 0o755)
         #expect(try String(contentsOf: destination.appendingPathComponent("plain.txt"), encoding: .utf8) == "data")
+        #if !os(Windows) // Windows files carry no POSIX mode
+        #expect(try mode(destination.appendingPathComponent("sub/tool.sh")) == 0o755)
         #expect(try mode(destination.appendingPathComponent("plain.txt")) == 0o600)
+        #endif
     }
 
     @Test func refusesASymlink() throws {

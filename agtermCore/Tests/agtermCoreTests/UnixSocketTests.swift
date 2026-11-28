@@ -3,19 +3,26 @@ import Testing
 @testable import agtermCore
 
 struct UnixSocketTests {
+    // Windows has no /tmp; its temporary folder is short enough for a socket path
+    #if os(Windows)
+    private func path() -> String { FileManager.default.temporaryDirectory.path + "/agt-unix-\(getpid())-\(UInt32.random(in: 0...UInt32.max)).sock" }
+    #else
     private func path() -> String { "/tmp/agt-unix-\(getpid())-\(UInt32.random(in: 0...UInt32.max)).sock" }
+    #endif
 
     @Test func aListeningSocketAcceptsAConnection() throws {
         let path = path()
         defer { unlink(path) }
         let listener = try UnixSocket.listening(path: path)
-        defer { close(listener) }
+        defer { UnixSocket.closeSocket(listener) }
 
         let client = try #require(UnixSocket.connected(path: path))
-        close(client)
+        UnixSocket.closeSocket(client)
+        #if !os(Windows) // a Windows socket file carries no POSIX mode
         var info = stat()
         #expect(stat(path, &info) == 0)
         #expect(info.st_mode & 0o777 == 0o600)
+        #endif
     }
 
     #if !os(Windows)
@@ -38,7 +45,7 @@ struct UnixSocketTests {
         FileManager.default.createFile(atPath: path, contents: Data("stale".utf8))
 
         let listener = try UnixSocket.listening(path: path)
-        close(listener)
+        UnixSocket.closeSocket(listener)
     }
 
     @Test func aPathTooLongForTheAddressIsRefused() {

@@ -106,6 +106,7 @@ final class WindowLibraryRecentClosedTests {
         #expect(destination.namedWorkspaces.map(\.name) == named)
     }
 
+    #if !os(Windows) // makes a folder unwritable with POSIX permissions, which Windows ignores
     @Test func anEntryWhoseRemovalCannotBeWrittenReportsIncomplete() throws {
         let library = WindowLibrary(directory: directory)
         let store = try #require(library.activeStore)
@@ -121,6 +122,7 @@ final class WindowLibraryRecentClosedTests {
         #expect(store.session(withID: session.id) != nil)
         #expect(library.recentClosedItems.map(\.id) == [recent.id])
     }
+    #endif
 
     @Test func anUnknownEntryReopensNothing() {
         let library = WindowLibrary(directory: directory)

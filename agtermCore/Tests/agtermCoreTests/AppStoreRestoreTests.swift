@@ -124,6 +124,7 @@ final class AppStoreRestoreTests {
         #expect(reloaded.workspaces[0].sessions.first { $0.id == session.id }?.restoreCommand == "claude --resume abc")
     }
 
+    #if !os(Windows) // makes a folder unwritable with POSIX permissions, which Windows ignores
     @Test func setRestoreCommandRollsBackAndReportsAFailedWrite() throws {
         // acking a clear whose write never landed would re-type the OLD shell line on every launch, so the
         // failure is reported AND the in-memory value goes back to what is still on disk.
@@ -138,6 +139,7 @@ final class AppStoreRestoreTests {
         #expect(!store.setRestoreCommand("claude --resume def", pane: .left, forSession: session.id))
         #expect(session.restoreCommand == "claude --resume abc")
     }
+    #endif
 
     @Test func setRestoreCommandRetriesTheSameRequestAfterAFailedWrite() throws {
         // a blocking FILE rather than the /dev/null idiom above, because this case needs the disk to

@@ -416,6 +416,7 @@ struct ZmxLifecycleTests {
         #expect(inventories == [nil])
     }
 
+    #if !os(Windows) // makes a folder unwritable with POSIX permissions, which Windows ignores
     @Test func unsavableStrayIdentityUpgradeMakesLaunchInventoryIncomplete() throws {
         let directory = temporaryDirectory()
         let windowsDirectory = directory.appendingPathComponent("windows")
@@ -442,6 +443,7 @@ struct ZmxLifecycleTests {
 
         #expect(inventories == [nil])
     }
+    #endif
 
     @Test func theIdentityUpgradeCountsASavedScratch() {
         let pane = UUID()

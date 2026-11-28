@@ -69,6 +69,7 @@ struct AgentHooksFilesTests {
         #expect(try read(home, ".bashrc").contains(files.destination.appendingPathComponent(AgentHooksInstall.integrationRelativePath).path))
     }
 
+    #if !os(Windows) // POSIX file modes
     @Test func bakingPreservesWrapperModesAcrossReinstall() throws {
         let home = try makeHome()
         defer { try? FileManager.default.removeItem(at: home) }
@@ -90,6 +91,7 @@ struct AgentHooksFilesTests {
             }
         }
     }
+    #endif
 
     @Test func missingJqSkipsOnlyCodex() throws {
         let home = try makeHome()

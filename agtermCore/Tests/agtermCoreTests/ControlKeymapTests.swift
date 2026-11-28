@@ -12,6 +12,7 @@ import Testing
         #expect(payload.path == "/tmp/keymap.conf")
     }
 
+    #if !os(Windows) // pins macOS's shipped chords; agterm-win ships BuiltinAction.windowsDefaultChord
     @Test func reportsShippedDefaultsUnmarked() throws {
         let payload = ControlKeymap.project(keymap: Keymap(builtinOverrides: [:], commands: []),
                                             diagnostics: [], path: "/tmp/keymap.conf")
@@ -20,6 +21,7 @@ import Testing
         #expect(close.chord == "cmd+w")
         #expect(close.overridden == nil, "a shipped default is not an override")
     }
+    #endif
 
     @Test func marksAnOverriddenActionAndReportsItsNewChord() throws {
         let keymap = Keymap(builtinOverrides: [.closeSession: Chord(mods: [.command], key: "e")], commands: [])
@@ -45,6 +47,7 @@ import Testing
     }
 
     // `overridden` compares CHORDS, not "is there a map line".
+    #if !os(Windows) // pins macOS's shipped chords; agterm-win ships BuiltinAction.windowsDefaultChord
     @Test func mappingAnActionToItsOwnDefaultIsNotAnOverride() throws {
         let parsed = parseKeymap("map cmd+w close_session\n")
         try #require(parsed.diagnostics.isEmpty, "an identity map is a clean line")
@@ -55,6 +58,7 @@ import Testing
         #expect(close.chord == "cmd+w")
         #expect(close.overridden == nil, "the action is still on its default, so nothing was overridden")
     }
+    #endif
 
     @Test func mappingAKeylessActionCountsAsAnOverride() throws {
         let keyless = try #require(BuiltinAction.allCases.first { $0.defaultChord == nil })
@@ -162,6 +166,7 @@ import Testing
         #expect(back.commands.first { $0.name == "x" }?.repeats == false)
     }
 
+    #if !os(Windows) // pins macOS's shipped chords; agterm-win ships BuiltinAction.windowsDefaultChord
     @Test func projectsAPipeFreeKeymapWithNoAlternatesAtAll() throws {
         let parsed = parseKeymap(pipeFreeKeymapFixture)
         let payload = ControlKeymap.project(keymap: parsed.keymap, diagnostics: parsed.diagnostics,
@@ -179,6 +184,7 @@ import Testing
         let encoded = try JSONEncoder().encode(payload)
         #expect(!String(decoding: encoded, as: UTF8.self).contains("alternates"))
     }
+    #endif
 
     @Test func menuIsOmittedWhenTheCallerSuppliesNone() {
         let payload = ControlKeymap.project(keymap: Keymap(builtinOverrides: [:], commands: []),
