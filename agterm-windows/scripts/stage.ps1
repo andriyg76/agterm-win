@@ -44,6 +44,8 @@ if ($env:GITHUB_ACTIONS -eq "true") {
 Copy-Item -Recurse (Join-Path $root "Resources\themes") (Join-Path $Output "themes")
 # the Claude Code and Codex status adapters agterm-win installs into ~\.config\agterm\agent-status
 Copy-Item -Recurse (Join-Path $root "Resources\agent-status") (Join-Path $Output "agent-status")
+# the agent skill Settings > Agent Status installs, from the one source every installed copy comes from
+Copy-Item -Recurse (Join-Path $root "..\plugins\agterm\skills\agterm") (Join-Path $Output "skill")
 # the icon an installation outside the Store registers for its notifications
 Copy-Item (Join-Path $root "Resources\agterm.png") $Output
 # zmx goes to zmx\<version>-<sha12>, named by zmx\current: an upgrade adds a folder beside the one a running daemon holds open
