@@ -212,6 +212,32 @@ $shellCases["docker-remote"] = {
     $failures
 }
 
+# Get-SessionArea is the rectangle the session's visible terminals cover, the area a HUD is placed in.
+function Get-SessionArea([IntPtr]$Window) {
+    $rects = @(Get-Panes $Window | ? { [AgtermSettings]::IsWindowEnabled($_) } | % { Get-Rect $_ })
+    [pscustomobject]@{
+        Left = ($rects | Measure-Object Left -Minimum).Minimum; Top = ($rects | Measure-Object Top -Minimum).Minimum
+        Right = ($rects | Measure-Object Right -Maximum).Maximum; Bottom = ($rects | Measure-Object Bottom -Maximum).Maximum
+    }
+}
+
+# Get-HudPanel is the shown HUD: the one overlay frame that takes no input.
+function Get-HudPanel([IntPtr]$Window) {
+    [AgtermWin32]::VisibleChildren($Window, "agterm-overlay") | ? { -not [AgtermSettings]::IsWindowEnabled($_) } | Select-Object -First 1
+}
+
+# Test-HudAnchor checks the panel keeps 10% of the area clear at its anchor's edges, within the area's padding.
+function Test-HudAnchor($Rect, $Area, [string]$Anchor) {
+    $marginX = ($Area.Right - $Area.Left) * 0.1; $marginY = ($Area.Bottom - $Area.Top) * 0.1; $slack = 12
+    $checks = @{
+        "top-right" = @(@("right", $Area.Right - $marginX, $Rect.Right), @("top", $Area.Top + $marginY, $Rect.Top))
+        "bottom-left" = @(@("left", $Area.Left + $marginX, $Rect.Left), @("bottom", $Area.Bottom - $marginY, $Rect.Bottom))
+    }
+    foreach ($check in $checks[$Anchor]) {
+        if ([Math]::Abs($check[1] - $check[2]) -gt $slack) { "the $Anchor HUD's $($check[0]) edge is at $($check[2]), not about $([int]$check[1])" }
+    }
+}
+
 # an agterm-server session's split, swap and scratch are the server's, its ratio and focus this window's; each pane is
 # typed and read on its own (needs Docker with Linux containers)
 $shellPreparations["server-panes"] = {
@@ -306,6 +332,33 @@ $shellCases["server-panes"] = {
     if (-not $held) { $failures += "the origin's tree never listed the markdown page" }
     if ((Get-Node $state $id).htmlOverlays) { $failures += "Windows was handed a markdown page it does not list" }
     Invoke-InContainer ('$HOME/.local/bin/agtermctl session overlay close --target ' + $id) | Out-Null
+
+    # the server's HUD is drawn from its whole spec: anchored with the edge margin, its own colours, a border only while
+    # framed, and it clears itself at --hide-after (#118, #109)
+    Note "server hud"
+    $area = Get-SessionArea $window
+    $hud = Invoke-InContainer ('$HOME/.local/bin/agtermctl session hud --markdown "**tests:** 412 passed" --detail done --position top-right ' +
+        '--spinner-style braille --background-color "#5a1e1e" --text-color "#ffffff" --target ' + $id)
+    if ($hud.Code -ne 0) { $failures += "the server refused the HUD: $($hud.Out)" }
+    $panel = Wait-Until { Get-HudPanel $window } 15
+    if (-not $panel) { $failures += "no HUD panel showed for the server's HUD" }
+    else {
+        Save-Snapshot $Shell "server-hud"
+        $rect = Get-Rect $panel
+        $failures += @(Test-HudAnchor $rect $area "top-right")
+        $colour = Get-ControlColour $window $panel 3 3
+        if (-not (Test-Colour $colour "5a1e1e")) { $failures += "the HUD background reads $colour, not 5a1e1e" }
+        Invoke-InContainer ('$HOME/.local/bin/agtermctl session hud update "moved" --position bottom-left --no-frame --target ' + $id) | Out-Null
+        $moved = Wait-Until { $p = Get-HudPanel $window; if ($p -and -not @(Test-HudAnchor (Get-Rect $p) $area "bottom-left")) { $p } } 15
+        if (-not $moved) { $failures += "the HUD did not move bottom-left: $(Get-Rect (Get-HudPanel $window) | ConvertTo-Json -Compress)" }
+        else { Save-Snapshot $Shell "server-hud-moved" }
+        Invoke-InContainer ('$HOME/.local/bin/agtermctl session hud close --target ' + $id) | Out-Null
+        if (-not (Wait-Until { -not (Get-HudPanel $window) } 15)) { $failures += "hud close left the panel" }
+    }
+    $timed = Invoke-InContainer ('$HOME/.local/bin/agtermctl session hud "timed" --hide-after 3 --target ' + $id)
+    if ($timed.Code -ne 0) { $failures += "the server refused the timed HUD: $($timed.Out)" }
+    elseif (-not (Wait-Until { Get-HudPanel $window } 10)) { $failures += "the timed HUD never showed" }
+    elseif (-not (Wait-Until { -not (Get-HudPanel $window) } 15)) { $failures += "the timed HUD outlived its --hide-after" }
 
     # the server's status sounds play here, its own name as the Windows counterpart, else this window's Blocked sound (#157)
     Note "server status sound"

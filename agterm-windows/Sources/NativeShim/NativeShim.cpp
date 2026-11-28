@@ -1003,6 +1003,12 @@ extern "C" void nt_set_font_size(nt_terminal *terminal, float points) {
     terminal->measure();
 }
 
+extern "C" void nt_cell_metrics(nt_terminal *terminal, int32_t *width, int32_t *height, int32_t *padding) {
+    *width = terminal->cellWidthPixels;
+    *height = terminal->cellHeightPixels;
+    *padding = terminal->paddingPixels;
+}
+
 extern "C" void nt_reset(nt_terminal *terminal) {
     ghostty_terminal_reset(terminal->emulator);
     terminal->scroll = 0;
