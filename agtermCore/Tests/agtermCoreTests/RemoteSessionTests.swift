@@ -3,6 +3,7 @@ import Testing
 @testable import agtermCore
 
 struct RemoteSessionTests {
+    #if !os(Windows) // runs POSIX ssh and zmx stubs
     @Test func aForwardOfItsOwnSwitchesMultiplexingOffAndFailsOnABusyPort() throws {
         let fake = try FakeRemote()
         defer { fake.cleanUp() }
@@ -17,8 +18,10 @@ struct RemoteSessionTests {
         ])
         #expect(throws: (any Error).self) { try RemoteSession.forwardCommand(host: "-oProxyCommand=x", spec: "a") }
     }
+    #endif
 
     // regression: a forward of its own with no keepalive outlives a half-open link with the page's port dead
+    #if !os(Windows) // runs POSIX ssh and zmx stubs
     @Test(arguments: zip(["serveraliveinterval 0", "serveraliveinterval 15", ""], [true, false, false]))
     func aForwardOfItsOwnGetsKeepAliveOnlyWhenTheUsersConfigSetsNone(config: String, added: Bool) throws {
         let fake = try FakeRemote()
@@ -33,6 +36,7 @@ struct RemoteSessionTests {
         #expect((calls.last ?? []).contains("ServerAliveInterval=5") == added)
         #expect(calls.last?.suffix(3) == ["-L", "localhost:5001:localhost:3000", "box"])
     }
+    #endif
 
     @Test func aPooledForwardIsAddedCancelledAndCheckedThroughItsControlSocket() throws {
         #expect(try RemoteSession.forwardControlCommand("forward", host: "box", controlPath: "/tmp/m", spec: "s") ==
@@ -58,6 +62,7 @@ struct RemoteSessionTests {
         #expect(argv.count == 8)
     }
 
+    #if !os(Windows) // runs POSIX ssh and zmx stubs
     @Test func theFarSidePathReachesACLIInstalledUnderTheUsersHome() throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("agterm-path-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: home) }
@@ -77,6 +82,7 @@ struct RemoteSessionTests {
         #expect(lines.first.map(String.init) == bin.appendingPathComponent("agterm-path-probe").path)
         #expect(lines.last.map(String.init) == "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin:\(home.path)/.local/bin")
     }
+    #endif
 
     @Test func aPooledCommandRidesItsConnectionAndAnUnpooledOneIsUnchanged() throws {
         let pooled = try RemoteSession.presentCommand(host: "buildbox", session: "0F1E2D3C", controlPath: "/tmp/p-0")
@@ -88,6 +94,7 @@ struct RemoteSessionTests {
         #expect(Array(pooled.suffix(1)) == Array(plain.suffix(1)))
     }
 
+    #if !os(Windows) // runs POSIX ssh and zmx stubs
     @Test func aPooledPaneAttachesOnceItsConnectionAnswers() throws {
         let bin = FileManager.default.temporaryDirectory.appendingPathComponent("agterm-ssh-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: bin) }
@@ -115,6 +122,7 @@ struct RemoteSessionTests {
         #expect(line.contains("if agterm_connection_wait; then"))
         #expect(line.contains("else status=255; fi"), "no master is a lost connection, which takes the reconnect path")
     }
+    #endif
 
     @Test func anUnpooledPaneScriptHasNoConnectionWait() throws {
         let line = try RemoteSession.attachPaneCommand(host: "buildbox", endpoint: endpoint, daemon: daemon, session: "s",
@@ -140,6 +148,7 @@ struct RemoteSessionTests {
         #expect(argv[7].contains(RemoteSession.cliPathPrefix), "sshd's PATH does not reach an installed CLI")
     }
 
+    #if !os(Windows) // runs POSIX ssh and zmx stubs
     @Test func presentRunsTheBridgeForExactlyThatSession() throws {
         let fake = try FakeRemote()
         defer { fake.cleanUp() }
@@ -151,6 +160,7 @@ struct RemoteSessionTests {
         #expect(try fake.calls() == [["zmx", "present", "s1;rm"]],
                 "a shell metacharacter in the id reaches the bridge as one argument and runs nothing")
     }
+    #endif
 
     @Test(arguments: ["", "s 1", "s1\u{1B}[31m"])
     func presentRefusesASessionThatIsNotAPlainToken(_ session: String) {
@@ -173,6 +183,7 @@ struct RemoteSessionTests {
         #expect(argv[7].contains(RemoteSession.cliPathPrefix))
     }
 
+    #if !os(Windows) // runs POSIX ssh and zmx stubs
     @Test func runJobRunsTheHelperForExactlyThatJob() throws {
         let fake = try FakeRemote()
         defer { fake.cleanUp() }
@@ -183,7 +194,9 @@ struct RemoteSessionTests {
         #expect(run.status == 0)
         #expect(try fake.calls() == [["session", "overlay", "run-job", "j1;rm"]])
     }
+    #endif
 
+    #if !os(Windows) // runs POSIX ssh and zmx stubs
     @Test func runJobPassesTheOfferTokenAndRefusesAnUnplainOne() throws {
         let fake = try FakeRemote()
         defer { fake.cleanUp() }
@@ -197,6 +210,7 @@ struct RemoteSessionTests {
             try RemoteSession.runJobCommand(host: "buildbox", job: "j1", token: "t 1")
         }
     }
+    #endif
 
     @Test(arguments: ["", "j 1", "j1\u{1B}[31m"])
     func runJobRefusesAJobThatIsNotAPlainToken(_ job: String) {
@@ -213,6 +227,7 @@ struct RemoteSessionTests {
         #expect(argv[7].contains(RemoteSession.cliPathPrefix))
     }
 
+    #if !os(Windows) // runs POSIX ssh and zmx stubs
     @Test func pageServeRunsTheHelperForExactlyThatToken() throws {
         let fake = try FakeRemote()
         defer { fake.cleanUp() }
@@ -223,6 +238,7 @@ struct RemoteSessionTests {
         #expect(run.status == 0)
         #expect(try fake.calls() == [["session", "overlay", "page-serve", "t1;rm"]])
     }
+    #endif
 
     @Test(arguments: ["", "t 1", "t1\u{1B}[31m"])
     func pageServeRefusesATokenThatIsNotAPlainToken(_ token: String) {
@@ -235,6 +251,7 @@ struct RemoteSessionTests {
         #expect(throws: (any Error).self) { try RemoteSession.pageServeCommand(host: "-oProxyCommand=x", token: "t1") }
     }
 
+    #if !os(Windows) // runs POSIX ssh and zmx stubs
     @Test func pasteReceiveUsesPlainStdioAndReachesTheInstalledCli() throws {
         let fake = try FakeRemote()
         defer { fake.cleanUp() }
@@ -250,6 +267,7 @@ struct RemoteSessionTests {
         #expect(try fake.calls() == [["paste", "receive"]])
         #expect(throws: (any Error).self) { try RemoteSession.pasteReceiveCommand(host: "-oProxyCommand=x") }
     }
+    #endif
 
     @Test func attachForcesAPtyAndNeverBoundsItsLifetime() throws {
         let argv = try RemoteSession.attachCommand(host: "buildbox", endpoint: endpoint, daemon: daemon)
@@ -284,6 +302,7 @@ struct RemoteSessionTests {
 
     // MARK: - what the remote shell actually runs
 
+    #if !os(Windows) // runs POSIX ssh and zmx stubs
     @Test func treeRunsTheFarSidesOwnBareForm() throws {
         let fake = try FakeRemote()
         defer { fake.cleanUp() }
@@ -295,6 +314,7 @@ struct RemoteSessionTests {
         #expect(try fake.calls() == [["zmx", "tree", "--json"]],
                 "one command: the far side does the whole join and answers with one document")
     }
+    #endif
 
     @Test(arguments: ["/bin/sh", "/bin/zsh", "/bin/tcsh", "/opt/homebrew/bin/fish", "/usr/local/bin/fish"]
         .filter(FileManager.default.isExecutableFile))
@@ -312,6 +332,7 @@ struct RemoteSessionTests {
         #expect(try fake.calls() == [arguments + ["--json"]])
     }
 
+    #if !os(Windows) // runs POSIX ssh and zmx stubs
     @Test func operandsFollowADoubleDashAfterTheOptions() throws {
         let fake = try FakeRemote()
         defer { fake.cleanUp() }
@@ -323,6 +344,7 @@ struct RemoteSessionTests {
         #expect(run.status == 0)
         #expect(try fake.calls() == [["session", "rename", "--target", "s1", "--json", "--", "-x it's"]])
     }
+    #endif
 
     @Test func treeWidensPathWithEveryDocumentedInstallDirectory() throws {
         let remote = try #require(RemoteSession.treeCommand(host: "buildbox").last)
@@ -336,6 +358,7 @@ struct RemoteSessionTests {
         }
     }
 
+    #if !os(Windows) // runs POSIX ssh and zmx stubs
     @Test func theRemoteCommandIsOneOrdinaryCommandEvenUnderANonPosixLoginShell() throws {
         let fake = try FakeRemote()
         defer { fake.cleanUp() }
@@ -348,6 +371,7 @@ struct RemoteSessionTests {
         #expect(run.status == 0)
         #expect(try fake.calls() == [["zmx", "tree", "--json"]])
     }
+    #endif
 
     @Test func thePathPrefixAppendsSoAUsersOwnCliStillWins() {
         #expect(RemoteSession.cliPathPrefix.hasPrefix("PATH=\"$PATH:"))
@@ -356,6 +380,7 @@ struct RemoteSessionTests {
 
     // the far side prints a not-ok JSON response to stdout and exits nonzero, so the caller must read the
     // status before the output rather than trusting a well-formed-looking document
+    #if !os(Windows) // runs POSIX ssh and zmx stubs
     @Test func theFarSidesFailureReachesTheCallerAsANonzeroExit() throws {
         let fake = try FakeRemote()
         defer { fake.cleanUp() }
@@ -366,7 +391,9 @@ struct RemoteSessionTests {
         #expect(run.status != 0)
         #expect(try fake.calls() == [["zmx", "tree", "--json"]])
     }
+    #endif
 
+    #if !os(Windows) // runs POSIX ssh and zmx stubs
     @Test func attachPassesTheEndpointAndGuardAsExactArguments() throws {
         let fake = try FakeRemote()
         defer { fake.cleanUp() }
@@ -382,8 +409,10 @@ struct RemoteSessionTests {
         #expect(argv == ["attach", daemon, "/bin/sh", "-c",
                          "printf '%s\\n' 'agterm: remote session is gone'; exit 1"])
     }
+    #endif
 
     // an inherited ZMX_SESSION made attach switch session instead of attaching, past the create-only guard
+    #if !os(Windows) // runs POSIX ssh and zmx stubs
     @Test func attachClearsTheAccountsOwnZmxSessionVariables() throws {
         let fake = try FakeRemote()
         defer { fake.cleanUp() }
@@ -398,7 +427,9 @@ struct RemoteSessionTests {
         #expect(try fake.recordedZmxSessionEnv() == "session=[] prefix=[] nodetach=[1]")
         #expect(try fake.recordedZmxDir() == "/tmp/z", "clearing them must not lose ZMX_DIR")
     }
+    #endif
 
+    #if !os(Windows) // runs POSIX ssh and zmx stubs
     @Test func attachSurvivesABundlePathWithASpace() throws {
         let fake = try FakeRemote(directoryName: "fake remote \(UUID().uuidString)")
         defer { fake.cleanUp() }
@@ -412,12 +443,14 @@ struct RemoteSessionTests {
         #expect(run.status == 0)
         #expect(try fake.calls().first?.first == "attach")
     }
+    #endif
 
     // MARK: - the pane command
 
     private static let modeReset = "\u{1B}[0m\u{1B}[?1000l\u{1B}[?1002l\u{1B}[?1003l\u{1B}[?1006l\u{1B}[?1004l\u{1B}[?2004l\u{1B}[?2031l\u{1B}[?2048l"
         + "\u{1B}[=0u"
 
+    #if !os(Windows) // runs POSIX ssh and zmx stubs
     @Test func thePaneCommandPrintsOnlyTheModeResetAfterTheAttachExits() throws {
         let fake = try FakeRemote()
         defer { fake.cleanUp() }
@@ -432,9 +465,11 @@ struct RemoteSessionTests {
         #expect(run.stdout == Self.modeReset)
         #expect(try fake.calls().first?.first == "attach", "the reset runs AFTER the attach")
     }
+    #endif
 
     private static let keepAlive = ["-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=2"]
 
+    #if !os(Windows) // runs POSIX ssh and zmx stubs
     @Test(arguments: zip(["serveraliveinterval 0", "serveraliveinterval 15", ""], [true, false, false]))
     func keepAliveIsAddedOnlyWhenTheUsersConfigSetsNone(config: String, added: Bool) throws {
         let fake = try FakeRemote()
@@ -452,7 +487,9 @@ struct RemoteSessionTests {
         #expect(calls.last == (added ? withKeepAlive : plain), "a check that printed nothing adds nothing")
         #expect(run.status == 23)
     }
+    #endif
 
+    #if !os(Windows) // runs POSIX ssh and zmx stubs
     @Test func aReconnectingPaneAlsoGetsTheKeepAlive() throws {
         let fake = try FakeRemote()
         defer { fake.cleanUp() }
@@ -465,7 +502,9 @@ struct RemoteSessionTests {
         let plain = Array(try RemoteSession.attachCommand(host: "buildbox", endpoint: endpoint, daemon: daemon, lead: lead).dropFirst())
         #expect(try fake.sshCalls().last == Array(plain.dropLast(2)) + Self.keepAlive + plain.suffix(2))
     }
+    #endif
 
+    #if !os(Windows) // runs POSIX ssh and zmx stubs
     @Test func thePaneCommandSurvivesTheExecGhosttyRunsItUnder() throws {
         let fake = try FakeRemote()
         defer { fake.cleanUp() }
@@ -478,7 +517,9 @@ struct RemoteSessionTests {
         #expect(run.stdout == Self.modeReset)
         #expect(run.status == 23)
     }
+    #endif
 
+    #if !os(Windows) // runs POSIX ssh and zmx stubs
     @Test func thePaneCommandKeepsTheSshExitStatusRatherThanPrintfsZero() throws {
         let fake = try FakeRemote()
         defer { fake.cleanUp() }
@@ -491,7 +532,9 @@ struct RemoteSessionTests {
 
         #expect(run.status == 23, "a failed connection must not read as a clean exit")
     }
+    #endif
 
+    #if !os(Windows) // runs POSIX ssh and zmx stubs
     @Test func aHostileSessionNameCannotEscapeTheDiagnosticLine() throws {
         let fake = try FakeRemote()
         defer { fake.cleanUp() }
@@ -507,7 +550,9 @@ struct RemoteSessionTests {
 
         #expect(!FileManager.default.fileExists(atPath: marker), "the name is data, never shell syntax")
     }
+    #endif
 
+    #if !os(Windows) // runs POSIX ssh and zmx stubs
     @Test func aLostConnectionReportsItAndWaitsWithoutPrintingANotice() async throws {
         let fake = try FakeRemote()
         defer { fake.cleanUp() }
@@ -529,7 +574,9 @@ struct RemoteSessionTests {
                 "echo goes off with the cursor, so no lock glyph")
         #expect(run.process.terminationStatus == 255)
     }
+    #endif
 
+    #if !os(Windows) // runs POSIX ssh and zmx stubs
     @Test func anAttachWithALinkNonceAndNoLeadWaitsUnderThatNonce() async throws {
         let fake = try FakeRemote()
         defer { fake.cleanUp() }
@@ -547,7 +594,9 @@ struct RemoteSessionTests {
 
         #expect(text.contains("\u{1B}]2;agterm-remote;s1:lost\u{07}"))
     }
+    #endif
 
+    #if !os(Windows) // runs POSIX ssh and zmx stubs
     @Test(arguments: [0, 1, 23] as [Int32])
     func anyOtherExitPrintsOnlyTheModeResetAndKeepsItsStatus(_ code: Int32) throws {
         let fake = try FakeRemote()
@@ -561,7 +610,9 @@ struct RemoteSessionTests {
         #expect(run.stdout == Self.modeReset)
         #expect(run.status == code)
     }
+    #endif
 
+    #if !os(Windows) // runs POSIX ssh and zmx stubs
     @Test func withoutALeadNonceALostConnectionExitsWithoutWaiting() throws {
         let fake = try FakeRemote()
         defer { fake.cleanUp() }
@@ -573,6 +624,7 @@ struct RemoteSessionTests {
         #expect(run.stdout == Self.modeReset)
         #expect(run.status == 255)
     }
+    #endif
 
     // MARK: - validation
 

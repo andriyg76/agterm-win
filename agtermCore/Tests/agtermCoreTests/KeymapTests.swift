@@ -67,11 +67,13 @@ struct KeymapTests {
         #expect(BuiltinAction.toggleSplit.defaultChord != override)
     }
 
+    #if !os(Windows) // pins macOS's shipped chords; agterm-win ships BuiltinAction.windowsDefaultChord
     @Test func absentOverrideFallsBackToDefault() {
         let keymap = Keymap(builtinOverrides: [:], commands: [])
         #expect(keymap.equivalent(for: .toggleSplit) == BuiltinAction.toggleSplit.defaultChord)
         #expect(keymap.equivalent(for: .newSession) == Chord(mods: [.command], key: "n"))
     }
+    #endif
 
     @Test func keylessActionWithOverrideReturnsOverride() {
         #expect(BuiltinAction.firstSession.defaultChord == nil)
@@ -80,11 +82,13 @@ struct KeymapTests {
         #expect(keymap.equivalent(for: .firstSession) == override)
     }
 
+    #if !os(Windows) // pins macOS's shipped chords; agterm-win ships BuiltinAction.windowsDefaultChord
     @Test func keylessActionWithoutOverrideReturnsNil() {
         let keymap = Keymap(builtinOverrides: [:], commands: [])
         #expect(keymap.equivalent(for: .firstSession) == nil)
         #expect(keymap.equivalent(for: .focusLeftPane) == Chord(mods: [.command, .option], key: "left"))
     }
+    #endif
 
     @Test func parseMapHappyPath() {
         let (keymap, diagnostics) = parseKeymap("map cmd+shift+e toggle_split")
@@ -191,12 +195,14 @@ struct KeymapTests {
 
     // MARK: glyphHint — the shortcut shown in the palette and toolbar tooltips
 
+    #if !os(Windows) // pins macOS's shipped chords; agterm-win ships BuiltinAction.windowsDefaultChord
     @Test func glyphHintRendersDefaultChordAsGlyphs() {
         let keymap = Keymap(builtinOverrides: [:], commands: [])
         #expect(keymap.glyphHint(for: .newSession) == "⌘N")
         #expect(keymap.glyphHint(for: .toggleSidebar) == "⌃⌘S")
         #expect(keymap.glyphHint(for: .toggleSplit) == "⌘D")
     }
+    #endif
 
     @Test func glyphHintUsesOverrideWhenPresent() {
         let keymap = Keymap(builtinOverrides: [.toggleSidebar: Chord(mods: [.command], key: "k")], commands: [])
@@ -561,6 +567,7 @@ struct KeymapTests {
         #expect(keymap.sequences(for: .toggleSplit) == [[Chord(mods: [.command], key: "y")]])
     }
 
+    #if !os(Windows) // pins macOS's shipped chords; agterm-win ships BuiltinAction.windowsDefaultChord
     @Test func mapSequenceOnlyLineLeavesTheActionWithoutAMenuChord() {
         let (keymap, diagnostics) = parseKeymap("map ctrl+space>s toggle_split")
         #expect(diagnostics.isEmpty)
@@ -570,6 +577,7 @@ struct KeymapTests {
         // an untouched action keeps its shipped default: only the mapped one goes unbound.
         #expect(keymap.equivalent(for: .newSession) == Chord(mods: [.command], key: "n"))
     }
+    #endif
 
     @Test func mapBareFirstChordOnAMonitorAlternativeIsRejected() {
         let (keymap, diagnostics) = parseKeymap("map cmd+t|y>s toggle_split")
@@ -757,6 +765,7 @@ struct KeymapTests {
         ])
     }
 
+    #if !os(Windows) // pins macOS's shipped chords; agterm-win ships BuiltinAction.windowsDefaultChord
     @Test func collidingBuiltinLineOrderCannotSilentlyChangeACustomShortcut() {
         let forward = parseKeymap("""
         map cmd+shift+x toggle_split
@@ -781,7 +790,9 @@ struct KeymapTests {
         }
         #expect(bindingSummary(reversed.keymap) == bindingSummary(forward.keymap))
     }
+    #endif
 
+    #if !os(Windows) // pins macOS's shipped chords; agterm-win ships BuiltinAction.windowsDefaultChord
     @Test func mapToOtherBuiltinUnmovedDefaultIsRejected() {
         // cmd+d is toggle_split's UNMOVED default; two menu items would otherwise carry the same key
         // equivalent.
@@ -792,6 +803,7 @@ struct KeymapTests {
         #expect(diagnostics[0].line == 1)
         #expect(diagnostics[0].message.contains("conflicts with built-in 'toggle_split'"))
     }
+    #endif
 
     @Test func mapToFreedDefaultOfMovedBuiltinSucceeds() {
         // order is intentionally move-then-take: resolution is a single FINAL pass, so the freed
@@ -922,6 +934,7 @@ struct KeymapTests {
         #expect(diagnostics[1].message == "invalid chord 'cmd+f21'")
     }
 
+    #if !os(Windows) // pins macOS's shipped chords; agterm-win ships BuiltinAction.windowsDefaultChord
     @Test func customChordEqualsBuiltinDefaultIsDropped() {
         // cmd+d is toggle_split's shipped default.
         let (keymap, diagnostics) = parseKeymap("command \"Boom\" cmd+d echo boom")
@@ -933,6 +946,7 @@ struct KeymapTests {
         #expect(diagnostics[0].line == 0)
         #expect(diagnostics[0].message.contains("built-in"))
     }
+    #endif
 
     @Test func customChordEqualsOverriddenBuiltinChordIsDropped() {
         // the custom command claims the chord toggle_split was just MOVED to, not its shipped default.
@@ -1086,11 +1100,13 @@ struct KeymapTests {
     }
     #endif
 
+    #if !os(Windows) // pins macOS's shipped chords; agterm-win ships BuiltinAction.windowsDefaultChord
     @Test func commandAlternativeKeepsItsRawSpellingWhenASiblingDrops() {
         // the survivor is spliced from the raw substrings, never re-rendered from the parsed chord.
         let (keymap, _) = parseKeymap(#"command "Boom" cmd+d|COMMAND+Shift+A echo boom"#)
         #expect(keymap.commands[0].shortcut == "COMMAND+Shift+A")
     }
+    #endif
 
     @Test func builtinAlternativeShadowedByItsOwnMenuChordIsDropped() {
         // the monitor would arm on the very chord this line puts on the menu, suppressing it.
@@ -1325,12 +1341,14 @@ struct KeymapTests {
         }
     }
 
+    #if !os(Windows) // pins macOS's shipped chords; agterm-win ships BuiltinAction.windowsDefaultChord
     @Test func splitAndDashboardShipTheirNewDistinctDefaults() {
         let keymap = parseKeymap("").keymap
         #expect(keymap.equivalent(for: .toggleSplit) == Chord(mods: [.command], key: "d"))
         #expect(keymap.equivalent(for: .toggleHorizontalSplit) == Chord(mods: [.command, .shift], key: "d"))
         #expect(keymap.equivalent(for: .dashboard) == Chord(mods: [.command, .shift], key: "g"))
     }
+    #endif
 
     @Test func legacyExplicitDashboardBindingKeepsCmdShiftD() {
         let (keymap, diagnostics) = parseKeymap("map cmd+shift+d dashboard")
@@ -1370,6 +1388,7 @@ struct KeymapTests {
     }
     #endif
 
+    #if !os(Windows) // pins macOS's shipped chords; agterm-win ships BuiltinAction.windowsDefaultChord
     @Test func attachRemoteShipsOnCmdShiftRAndCanBeRemapped() {
         let attachChord = Chord(mods: [.command, .shift], key: "r")
         #expect(parseKeymap("").keymap.equivalent(for: .attachRemote) == attachChord)
@@ -1378,6 +1397,7 @@ struct KeymapTests {
         #expect(diagnostics.isEmpty)
         #expect(keymap.equivalent(for: .attachRemote) == Chord(mods: [.control, .shift], key: "y"))
     }
+    #endif
 
     @Test func newRemoteSessionShipsKeylessAndCanBeMapped() {
         #expect(parseKeymap("").keymap.equivalent(for: .newRemoteSession) == nil)
@@ -1387,6 +1407,7 @@ struct KeymapTests {
         #expect(keymap.equivalent(for: .newRemoteSession) == Chord(mods: [.control, .shift], key: "n"))
     }
 
+    #if !os(Windows) // pins macOS's shipped chords; agterm-win ships BuiltinAction.windowsDefaultChord
     @Test func existingCmdShiftRBuiltinBindingIsNotBrokenByAttachRemoteDefault() {
         let (keymap, diagnostics) = parseKeymap("map cmd+shift+r toggle_workspace_filter")
         #expect(diagnostics.isEmpty)
@@ -1394,6 +1415,7 @@ struct KeymapTests {
         #expect(keymap.equivalent(for: .attachRemote) == nil)
         #expect(keymap.builtinUnbound.contains(.attachRemote))
     }
+    #endif
 
     @Test func existingCmdShiftRCustomCommandIsNotBrokenByAttachRemoteDefault() {
         let (keymap, diagnostics) = parseKeymap("command \"Old binding\" cmd+shift+r echo ok")
@@ -1411,6 +1433,7 @@ struct KeymapTests {
         #expect(keymap.commands.first?.shortcut == "")
     }
 
+    #if !os(Windows) // pins macOS's shipped chords; agterm-win ships BuiltinAction.windowsDefaultChord
     @Test func toggleOverlayShipsOnCmdShiftJAndCanBeRemapped() {
         #expect(parseKeymap("").keymap.equivalent(for: .toggleOverlay) == Chord(mods: [.command, .shift], key: "j"))
 
@@ -1418,6 +1441,7 @@ struct KeymapTests {
         #expect(diagnostics.isEmpty)
         #expect(keymap.equivalent(for: .toggleOverlay) == Chord(mods: [.control, .shift], key: "y"))
     }
+    #endif
 
     #if !os(Windows) // pins macOS's shipped chords; agterm-win ships BuiltinAction.windowsDefaultChord
     @Test(arguments: ["map cmd+shift+j toggle_workspace_filter", "command \"Old binding\" cmd+shift+j echo ok"])
