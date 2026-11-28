@@ -15,6 +15,7 @@ final class SettingsWindow {
         var points: Float
         var notifications: NotificationSettings
         var general: GeneralSettings
+        var blockedStatusSound: String?
         /// serverAtLaunch are the remotes ticked to start their agterm-server at launch.
         var serverAtLaunch: Set<String> = []
         /// liveUnavailable is why this launch could not use Live sessions; shown, never edited.
@@ -49,7 +50,7 @@ final class SettingsWindow {
     private enum Control: Int32 {
         case theme = 101, follows, darkTheme, fontFamily, size, sizeArrows, banners, sound, unseenCount, flash
         case directory, customDirectory, placement, confirmClose, rightClickPastes, scrollLines, scrollArrows, restoreMode, flaggedLayout
-        case installSkill
+        case installSkill, blockedSound
     }
 
     // the check box for `distributions[index]` has this id plus the index
@@ -215,6 +216,9 @@ final class SettingsWindow {
         _ = add("STATIC", "Teaches Claude Code and Codex to drive agterm with agtermctl. Installs into each agent's skills folder "
                 + "and leaves a same-named skill of your own alone.", 0, 28, 70, 464, 36)
         _ = add("BUTTON", "Install Agent Skill\u{2026}", Int32(BS_PUSHBUTTON) | tab, 28, 112, 180, 28, id: Control.installSkill.rawValue)
+        _ = add("STATIC", "Sound", 0, 28, 164, 464, 18)
+        _ = add("STATIC", "Blocked sound", 0, 28, 190, 120, 18)
+        let blockedSound = add("COMBOBOX", "", list, 152, 186, 220, 300, id: Control.blockedSound.rawValue)
 
         page = -1
         _ = add("BUTTON", "OK", Int32(BS_DEFPUSHBUTTON) | tab, 316, 576, 92, 28, id: Int32(IDOK))
@@ -256,6 +260,9 @@ final class SettingsWindow {
         EnableWindow(sound, notifications.banners ? true : false)
         TaskbarFlash.allCases.forEach { addString($0.title, to: flash, message: CB_ADDSTRING) }
         SendMessageW(flash, UINT(CB_SETCURSEL), WPARAM(TaskbarFlash.allCases.firstIndex(of: notifications.flash) ?? 0), 0)
+        (["None"] + StatusSound.names.map(\.name)).forEach { addString($0, to: blockedSound, message: CB_ADDSTRING) }
+        let soundRow = original.blockedStatusSound.flatMap { name in StatusSound.names.firstIndex { $0.name == name } }.map { $0 + 1 } ?? 0
+        SendMessageW(blockedSound, UINT(CB_SETCURSEL), WPARAM(soundRow), 0)
         applyChrome()
         loading = false
         ShowWindow(window, SW_SHOW)
@@ -371,7 +378,14 @@ final class SettingsWindow {
             SendMessageW(GetDlgItem(self.window, Self.distributionBase + Int32(index)), UINT(BM_GETCHECK), 0, 0) == LRESULT(BST_CHECKED)
         }.map(\.element)
         return Values(appearance: appearance, points: min(max(points, NativeMenu.pointRange.lowerBound), NativeMenu.pointRange.upperBound),
-                      notifications: notifications, general: general, serverAtLaunch: Set(serverAtLaunch))
+                      notifications: notifications, general: general, blockedStatusSound: blockedSoundName,
+                      serverAtLaunch: Set(serverAtLaunch))
+    }
+
+    /// blockedSoundName is the picked row's sound; row 0 is None.
+    private var blockedSoundName: String? {
+        let soundRow = row(.blockedSound)
+        return soundRow > 0 && soundRow <= StatusSound.names.count ? StatusSound.names[soundRow - 1].name : nil
     }
 
     fileprivate func command(_ id: Int32, notification: Int32) {
@@ -382,6 +396,8 @@ final class SettingsWindow {
             let outcome = installAgentSkill()
             MessageBoxW(window, Array(outcome.text.utf16) + [0], Array(outcome.title.utf16) + [0],
                         UINT(MB_OK) | UINT(outcome.warning ? MB_ICONWARNING : MB_ICONINFORMATION))
+        case Control.blockedSound.rawValue where notification == CBN_SELCHANGE:
+            if !loading, let name = blockedSoundName { StatusSoundPlayer.shared.preview(name) }
         case Control.banners.rawValue where notification == BN_CLICKED:
             EnableWindow(item(.sound), checked(.banners) ? true : false)
         case Control.directory.rawValue where notification == CBN_SELCHANGE:

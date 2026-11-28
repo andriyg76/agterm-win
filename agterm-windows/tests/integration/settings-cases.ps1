@@ -20,7 +20,7 @@ $settingsIds = @{
     theme = 101; follows = 102; darkTheme = 103; fontFamily = 104; size = 105; sizeArrows = 106
     banners = 107; sound = 108; unseenCount = 109; flash = 110
     directory = 111; customDirectory = 112; placement = 113; confirmClose = 114; rightClickPastes = 115; scrollLines = 116
-    scrollArrows = 117; installSkill = 120
+    scrollArrows = 117; installSkill = 120; blockedSound = 121
 }
 # NativeMenu.Command's raw values, which the shell's command message (WM_APP + 21, Keys.swift) carries
 $commandMessage = 0x8015; $newSessionCommand = 8; $settingsCommand = 19
@@ -321,5 +321,46 @@ $shellCases["agent-skill"] = {
         if ((Get-Content -Raw $mine) -ne "# mine") { $failures += "the $run install changed the user's own Codex skill" }
     }
     if (-not (Close-Settings $settings $false)) { $failures += "Settings did not close" }
+    $failures
+}
+
+# Get-SoundLines are the log's played status sounds.
+function Get-SoundLines([string]$State) {
+    @(Get-Content (Join-Path $State "agterm-win.log") -Encoding UTF8 -ErrorAction SilentlyContinue | ? { $_ -match " status sound " })
+}
+
+# Agent Status' Blocked sound reaches native.json, and a local session going blocked plays it once; a status's own
+# sound plays as its Windows counterpart and an unknown one is refused (#157)
+$shellCases["status-sound"] = {
+    param($Shell)
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no visible agterm-shell window") }
+    $settings = Open-Settings $Shell $window "agentStatus"
+    if (-not $settings) { return @("Settings did not open on Agent Status") }
+    $row = Find-ComboRow $settings "blockedSound" "Reminder"
+    if ($row -lt 1) { return @("Blocked sound lists no Reminder") }
+    Set-Row $settings "blockedSound" $row
+    Save-Snapshot $Shell "blocked-sound" $settings
+    if (-not (Close-Settings $settings $true)) { return @("Settings did not close") }
+    $failures = @()
+    if ((Get-Saved $state).blockedStatusSound -ne "Reminder") { $failures += "native.json keeps blockedStatusSound '$((Get-Saved $state).blockedStatusSound)'" }
+
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return $failures + @("the session never reached its prompt") }
+    $before = (Get-SoundLines $state).Count
+    Invoke-Ctl $state @("session", "status", "blocked", "--target", $id) | Out-Null
+    Invoke-Ctl $state @("session", "status", "blocked", "--target", $id) | Out-Null
+    $lines = @(Get-SoundLines $state | Select-Object -Skip $before)
+    if ($lines.Count -ne 1 -or $lines[0] -notmatch "status sound Reminder as Notification\.Reminder from session\.status") {
+        $failures += "going blocked twice logged: $($lines -join ' | ')"
+    }
+    Invoke-Ctl $state @("session", "status", "completed", "--sound", "Glass", "--target", $id) | Out-Null
+    if (-not (Wait-Until { Get-SoundLines $state | ? { $_ -match "status sound Glass as Notification\.Default from session\.status" } } 5)) {
+        $failures += "a macOS sound name logged no Windows sound: $((Get-SoundLines $state) -join ' | ')"
+    }
+    $refused = Invoke-Ctl $state @("session", "status", "active", "--sound", "Gong", "--target", $id)
+    if ($refused.ok -or $refused.error -notmatch "^unknown sound: Gong .*Reminder") { $failures += "an unknown sound replied $($refused | ConvertTo-Json -Compress)" }
+    if ((Get-Node $state $id).status -ne "completed") { $failures += "the refused sound changed the status to $((Get-Node $state $id).status)" }
     $failures
 }
