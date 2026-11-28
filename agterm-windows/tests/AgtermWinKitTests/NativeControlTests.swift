@@ -957,9 +957,10 @@ struct NativeControlTests {
         #expect(await handle(ControlRequest(cmd: .sessionStatus, args: ControlArgs(pane: "middle", status: "active")), host).error
             == "--pane must be left, right, or scratch")
         #expect(await handle(ControlRequest(cmd: .sessionStatus, args: ControlArgs(status: "active", sound: "Gong")), host).error?
-            .hasPrefix("unknown sound: Gong (use 'default', 'beep', or one of: Basso,") == true)
+            .hasPrefix("unknown sound: Gong (use 'default', 'beep', or one of: Asterisk,") == true)
         #expect(NativeControl.tree(host).workspaces[0].sessions[0].statusChangedAt == nil)
         #expect(await handle(ControlRequest(cmd: .sessionStatus, args: ControlArgs(status: "active", sound: "Glass")), host).ok)
+        #expect(await handle(ControlRequest(cmd: .sessionStatus, args: ControlArgs(status: "active", sound: "Reminder")), host).ok)
     }
 
     @Test func contextAndInfoSetAndClear() async {

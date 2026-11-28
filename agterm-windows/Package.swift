@@ -37,6 +37,7 @@ let package = Package(
                 .linkedLibrary("user32"),
                 .linkedLibrary("shell32"),
                 .linkedLibrary("advapi32"),
+                .linkedLibrary("winmm"),
                 .unsafeFlags(["-Xlinker", "/SUBSYSTEM:WINDOWS", "-Xlinker", "/ENTRY:mainCRTStartup", "-Xlinker", iconResource]),
             ]
         ),

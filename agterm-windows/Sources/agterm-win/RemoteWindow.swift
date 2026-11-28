@@ -20,6 +20,7 @@ final class RemoteWindow: RemoteCatalogEffects {
     var onReplicaOverlay: (@MainActor (UUID, PresentationOverlay) -> Bool)?
     var onReplicaOverlayClose: (@MainActor (UUID, PresentationOverlayChange) -> Void)?
     var onReplicaOverlayResize: (@MainActor (UUID, PresentationOverlayChange) -> Void)?
+    var onSound: (@MainActor (UUID, PresentationSound) -> Void)?
     /// onReplicaAsk shows a button-only ask the origin handed over on a catalog session row.
     var onReplicaAsk: (@MainActor (UUID, PresentationAsk) -> Bool)?
     /// onReplicaAskDismiss takes down an ask the origin ended without an answer.
@@ -179,6 +180,10 @@ final class RemoteWindow: RemoteCatalogEffects {
             },
             overlayResize: { [weak self] change in
                 self?.onReplicaOverlayResize?(id, change)
+            },
+            sound: { [weak self] sound in
+                guard let self, self.store.session(withID: id) != nil else { return }
+                self.onSound?(id, sound)
             },
             pageRequest: { [weak self] page in
                 guard let self else { return RemotePresentationClient.pagesUnsupported }

@@ -268,9 +268,7 @@ public enum NativeControl {
             case .failure(let rejection): return failure(rejection.message)
             case .success(let parsed): update = parsed
             }
-            if let sound = update.sound, !sound.isEmpty, !StatusGlyph.acceptsSound(sound) {
-                return failure("unknown sound: \(sound) (use 'default', 'beep', or one of: \(StatusGlyph.macSoundNames.joined(separator: ", ")))")
-            }
+            if let sound = update.sound, !sound.isEmpty, StatusSound.alias(for: sound) == nil { return failure(StatusSound.refusal(sound)) }
             return await withSession(request.target, host: host) { id in
                 _ = host.setStatus(id, update)
                 return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
