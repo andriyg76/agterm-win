@@ -705,6 +705,10 @@ final class NativeShell {
     private func restorePlacement() {
         var current = RECT()
         GetWindowRect(window, &current)
+        // CreateWindowExW's default size is in pixels; a first launch on a scaled monitor gets the same size in DIPs
+        let scale = Int32(GetDpiForWindow(window))
+        current.right = current.left + MulDiv(current.right - current.left, scale, 96)
+        current.bottom = current.top + MulDiv(current.bottom - current.top, scale, 96)
         var rect = settings.frame.map { RECT(left: $0.left, top: $0.top, right: $0.right, bottom: $0.bottom) } ?? current
         if MonitorFromRect(&rect, DWORD(MONITOR_DEFAULTTONULL)) == nil { rect = current }
         var monitor = MONITORINFO()
@@ -2514,10 +2518,12 @@ final class NativeShell {
         if let findBar { nt_find_bar_set_dpi(UnsafeMutableRawPointer(findBar), dpi) }
         if let palette { nt_palette_set_dpi(palette, dpi) }
         noticeWindow?.dpi = dpi
-        allTerminals.forEach { $0.setDPI(dpi) }
+        // the quick terminal follows its own panel's monitor (QuickWindow.syncDPI)
+        allTerminals.filter { $0 !== quick?.terminal }.forEach { $0.setDPI(dpi) }
         SetWindowPos(window, nil, suggested.left, suggested.top, suggested.right - suggested.left, suggested.bottom - suggested.top,
                      UINT(SWP_NOZORDER | SWP_NOACTIVATE))
         layout()
+        syncInteractions()
     }
 
     fileprivate func staticColors(_ context: HDC?, _ control: HWND?) -> LRESULT {

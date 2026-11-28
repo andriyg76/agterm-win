@@ -6,6 +6,7 @@
 #include <dwmapi.h>
 #include <dwrite.h>
 #include <dwrite_1.h>
+#include <shellscalingapi.h>
 #include <ghostty/vt.h>
 
 #include <math.h>
@@ -659,6 +660,12 @@ extern "C" void nt_init_process(void) {
         using SetMode = int(WINAPI *)(int);
         if (auto setMode = reinterpret_cast<SetMode>(GetProcAddress(theme, MAKEINTRESOURCEA(135)))) setMode(2 /* ForceDark */);
     }
+}
+
+extern "C" uint32_t nt_monitor_dpi(int32_t x, int32_t y) {
+    UINT dpiX = 96, dpiY = 96;
+    if (FAILED(GetDpiForMonitor(MonitorFromPoint(POINT{x, y}, MONITOR_DEFAULTTONEAREST), MDT_EFFECTIVE_DPI, &dpiX, &dpiY))) return 96;
+    return dpiX;
 }
 
 extern "C" void nt_install_crash_log(const uint16_t *path) {
