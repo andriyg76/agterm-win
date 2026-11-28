@@ -136,6 +136,20 @@ public static class AgtermInput {
         }
     }
 
+    // Hold drags without letting go, so a case can look at a drag in flight; Release ends it.
+    public static void Hold(int fromX, int fromY, int toX, int toY) {
+        SetCursorPos(fromX, fromY);
+        System.Threading.Thread.Sleep(80);
+        mouse_event(0x02, 0, 0, 0, UIntPtr.Zero);
+        for (int step = 1; step <= 16; step++) {
+            SetCursorPos(fromX + (toX - fromX) * step / 16, fromY + (toY - fromY) * step / 16);
+            System.Threading.Thread.Sleep(20);
+        }
+        System.Threading.Thread.Sleep(150);
+    }
+
+    public static void Release() { mouse_event(0x04, 0, 0, 0, UIntPtr.Zero); }
+
     public static void Click(int x, int y) {
         SetCursorPos(x, y);
         mouse_event(0x02, 0, 0, 0, UIntPtr.Zero);

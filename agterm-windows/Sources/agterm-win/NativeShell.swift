@@ -2401,6 +2401,41 @@ final class NativeShell {
         DispatchQueue.main.async { [weak self] in self?.structure(cmd, target: id) }
     }
 
+    /// dragRow is a row as the drag planner sees it, with its tree's store; a server's section row is none.
+    private func dragRow(_ tag: Int64) -> (store: AppStore, row: SidebarDrag.Row)? {
+        if let destination = sidebarGroup(tag) {
+            return rowID(destination: destination).map { (storeOf(destination), .workspace($0)) }
+        }
+        guard tag > 0, Int(tag) <= tagged.count else { return nil }
+        let id = tagged[Int(tag) - 1]
+        return (storeOf(sidebarDestination(for: id)), .session(id))
+    }
+
+    fileprivate func beginDrag(_ tag: Int64) {
+        guard let tree, dragRow(tag) != nil else { return }
+        nt_tree_drag(tree, tag)
+    }
+
+    /// sidebarDrag answers the tree's NT_TREE_DRAG: what a hovered row shows, and on the drop the commands it sends.
+    /// A drag never crosses trees, since each tree's commands go to its own owner.
+    fileprivate func sidebarDrag(_ lParam: LPARAM) -> LRESULT {
+        guard let query = UnsafePointer<NtTreeDrag>(bitPattern: Int(lParam))?.pointee,
+              let source = dragRow(query.source), let target = dragRow(query.target), source.store === target.store,
+              let zone = SidebarDrag.Zone(rawValue: query.zone),
+              let plan = SidebarDrag.plan(source.store, dragging: source.row, over: target.row, zone: zone) else { return 0 }
+        if query.phase == 1 {
+            // the tree is still in its mouse-up
+            DispatchQueue.main.async { [weak self] in self?.runDrop(plan.steps[...]) }
+        }
+        if case .workspace = target.row, plan.zone == .after { return 4 }
+        return LRESULT(plan.zone.rawValue + 1)
+    }
+
+    private func runDrop(_ steps: ArraySlice<SidebarDrag.Step>) {
+        guard let step = steps.first else { return }
+        structure(step.cmd, target: step.target, step.args) { [weak self] _ in self?.runDrop(steps.dropFirst()) }
+    }
+
     /// structure runs a sidebar, menu or key action through the control API's structure path, so each one does
     /// exactly what its `agtermctl` command does, in the window that holds its target.
     /// focusTarget is what the focus items act on: the row's workspace, or the top-level sessions for a top-level session.
@@ -3330,6 +3365,10 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             if let result = shell.labelEdit(lParam) { return result }
             var row: Int64 = 0
             var expanded: Int32 = 0
+            if nt_tree_begin_drag(Int(lParam), &row) != 0 {
+                shell.beginDrag(row)
+                return 0
+            }
             if nt_tree_expanded(Int(lParam), &row, &expanded) != 0 {
                 shell.folded(row, expanded: expanded != 0)
                 return 0
@@ -3398,6 +3437,8 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             return 0
         case UINT(NT_DIVIDER_HIT):
             return shell.onSidebarDivider(screen: lParam) ? 1 : 0
+        case UINT(NT_TREE_DRAG):
+            return shell.sidebarDrag(lParam)
         case UINT(NT_PAGE_STATE):
             shell.placeOverlays()
             return 0

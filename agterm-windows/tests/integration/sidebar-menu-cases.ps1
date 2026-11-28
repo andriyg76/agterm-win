@@ -313,3 +313,72 @@ $shellCases["companion-moves"] = {
     }
     $failures
 }
+
+# Drag-Row drags the `From`-th tree row onto the `To`-th, at `At` of its height: under a third drops before it, the middle
+# third on it, over two thirds after it.
+function Drag-Row([IntPtr]$Window, [int]$From, [int]$To, [double]$At, [switch]$Hold) {
+    $tree = [AgtermWin32]::VisibleChildren($Window, "SysTreeView32") | Select-Object -First 1
+    $height = [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)   # TVM_GETITEMHEIGHT
+    $grab = Get-ScreenPoint $tree 40 ([int](($From + 0.5) * $height))
+    $drop = Get-ScreenPoint $tree 40 ([int](($To + $At) * $height))
+    Bring-Front $Window | Out-Null
+    if ($Hold) { [AgtermInput]::Hold($grab.X, $grab.Y, $drop.X, $drop.Y) } else { [AgtermInput]::Drag($grab.X, $grab.Y, $drop.X, $drop.Y) }
+}
+
+# Get-Order lists each workspace's sessions in tree order, a companion as `parent>name`: "top:a,b|dev:c|ops:d".
+function Get-Order([string]$State) {
+    $workspaces = (Invoke-Ctl $State @("tree")).result.tree.workspaces
+    $names = @{}
+    $workspaces | % { $_.sessions } | ? { $_ } | % { $names[$_.id] = $_.name }
+    # the tree lists the top-level sessions last; the sidebar shows them first
+    @(@($workspaces | ? { $_.root }) + @($workspaces | ? { -not $_.root }) | ? { @($_.sessions).Count } | % {
+        $label = if ($_.root) { "top" } else { $_.name }
+        "${label}:" + (@($_.sessions | % { if ($_.parent) { "$($names[$_.parent])>$($_.name)" } else { $_.name } }) -join ",")
+    }) -join "|"
+}
+
+$shellCases["sidebar-drag"] = {
+    param($Shell)
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no visible agterm-shell window") }
+    # a new workspace takes the selection, so the top-level sessions come first
+    $ids = @{}
+    foreach ($name in @("a", "b")) {
+        $reply = Invoke-Ctl $state @("session", "new", "--name", $name, "--command", "cmd.exe /d /k")
+        if (-not $reply.ok) { return @("session new $name failed: $($reply | ConvertTo-Json -Compress)") }
+        $ids[$name] = $reply.result.id
+    }
+    foreach ($pair in @(@("dev", "c"), @("ops", "d"))) {
+        $workspace = (Invoke-Ctl $state @("workspace", "new", $pair[0])).result.id
+        $reply = Invoke-Ctl $state @("session", "new", "--name", $pair[1], "--command", "cmd.exe /d /k", "--workspace", $workspace)
+        if (-not $reply.ok) { return @("session new in $($pair[0]) failed: $($reply | ConvertTo-Json -Compress)") }
+        $ids[$pair[1]] = $reply.result.id
+    }
+    Get-SessionNodes $state | ? { @($ids.Values) -notcontains $_.id } | % { Invoke-Ctl $state @("session", "close", "--target", $_.id) | Out-Null }
+    if (-not (Wait-Until { (Get-Order $state) -eq "top:a,b|dev:c|ops:d" } 10)) { return @("the window settled on '$(Get-Order $state)'") }
+    $failures = @()
+    $steps = @(
+        @("a after b", 0, 1, 0.85, "top:b,a|dev:c|ops:d"),
+        @("a onto dev", 1, 2, 0.5, "top:b|dev:c,a|ops:d"),
+        @("ops before dev", 4, 1, 0.15, "top:b|ops:d|dev:c,a"),
+        @("b nests under d", 0, 2, 0.5, "ops:d,d>b|dev:c,a"),
+        @("b promoted before c", 2, 4, 0.15, "ops:d|dev:b,c,a"),
+        @("dev onto c is refused", 2, 4, 0.5, "ops:d|dev:b,c,a")
+    )
+    foreach ($step in $steps) {
+        Note "drag $($step[0])"
+        Drag-Row $window $step[1] $step[2] $step[3]
+        if (-not (Wait-Until { (Get-Order $state) -eq $step[4] } 5)) { $failures += "$($step[0]) left '$(Get-Order $state)', not '$($step[4])'" }
+        Save-Snapshot $Shell ($step[0] -replace " ", "-")
+    }
+    Note "Esc cancels a drag in flight"
+    Drag-Row $window 5 4 0.15 -Hold
+    Save-Snapshot $Shell "a-held-before-c"
+    [AgtermInput]::Press(0x1B)
+    [AgtermInput]::Release()
+    Start-Sleep -Milliseconds 500
+    if ((Get-Order $state) -ne "ops:d|dev:b,c,a") { $failures += "a cancelled drag left '$(Get-Order $state)'" }
+    if (@(Get-SessionNodes $state | ? { @($ids.Values) -contains $_.id }).Count -ne 4) { $failures += "a dragged session is not the same session" }
+    $failures
+}
