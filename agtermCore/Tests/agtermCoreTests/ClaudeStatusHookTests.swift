@@ -1,3 +1,4 @@
+#if !os(Windows) // drives the POSIX Claude status hook; agterm-win installs PowerShell adapters
 import Foundation
 import Testing
 
@@ -350,3 +351,4 @@ struct ClaudeStatusHookTests {
         #expect(result.exit == 0)
     }
 }
+#endif

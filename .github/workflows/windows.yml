@@ -59,6 +59,10 @@ jobs:
       - run: swift test --skip-build
         env:
           AGTERM_WEBVIEW2_ARCH: ${{ matrix.arch }}
+      # ci.yml, which tests the core upstream, does not run on this fork, so the Windows jobs gate it
+      - name: agtermCore tests
+        working-directory: agtermCore
+        run: swift test
       - name: Release build for packages
         run: |
           swift build -c release

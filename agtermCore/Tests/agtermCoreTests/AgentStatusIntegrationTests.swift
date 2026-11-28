@@ -1,3 +1,4 @@
+#if !os(Windows) // drives the POSIX shell integration and status hook
 import Foundation
 import Testing
 
@@ -57,3 +58,4 @@ struct AgentStatusIntegrationTests {
         #expect(result.calls == (agentRan ? ["idle"] : []))
     }
 }
+#endif

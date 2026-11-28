@@ -348,7 +348,8 @@ public final class RemotePresentationClient {
             if !effects.pickRequest(pick) { send(.pickRejected(PresentationPickRef(id: pick.id, owner: pick.owner, offer: pick.offer)), on: link) }
         case .pickDismiss(let ref): effects.pickDismiss(ref)
         case .overlayRequest(let overlay):
-            if !effects.overlayRequest(overlay) { send(.overlayRejected(PresentationOverlayChange(job: overlay.job)), on: link) }
+            // a client that does not present shows nothing, even when an origin names it presenter anyway
+            if !presents || !effects.overlayRequest(overlay) { send(.overlayRejected(PresentationOverlayChange(job: overlay.job)), on: link) }
         case .overlayClose(let change): effects.overlayClose(change)
         case .overlayResize(let change): effects.overlayResize(change)
         case .pageRequest(let page):
