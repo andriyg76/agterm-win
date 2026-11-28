@@ -43,6 +43,7 @@ struct PasteStagingTests {
         #expect(try Data(contentsOf: URL(fileURLWithPath: path)) == Data([1, 2, 3]))
     }
 
+    #if !os(Windows) // POSIX symlink and mode checks
     @Test func aRootThatIsASymlinkOrNotPrivateIsRefused() throws {
         let dir = try PasteFixture()
         defer { dir.cleanUp() }
@@ -59,6 +60,7 @@ struct PasteStagingTests {
             try PasteStaging(root: real).stage(image: Data([1]), name: "a.png")
         }
     }
+    #endif
 
     @Test func aFailedReceiveLeavesNoPartialFolder() throws {
         let dir = try PasteFixture()

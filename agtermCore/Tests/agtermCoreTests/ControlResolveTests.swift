@@ -120,6 +120,16 @@ struct ControlResolveTests {
         #expect(result == .notFound)
     }
 
+    #if os(Windows)
+    // agterm-win keeps every socket under one short root, named by its state directory
+    @Test func socketPathNamesTheStateDirUnderTheSocketRoot() {
+        let path = ControlResolve.socketPath(stateDir: "/tmp/agterm-state", appSupport: "/unused")
+        #expect(path.hasPrefix(ControlResolve.windowsSocketRoot + "\\") && path.hasSuffix(".sock"))
+        #expect(path == ControlResolve.socketPath(stateDir: nil, appSupport: "/tmp/agterm-state"))
+        #expect(path != ControlResolve.socketPath(stateDir: "/tmp/other-state", appSupport: "/unused"))
+        #expect(ControlResolve.ownershipLockPath(forSocket: path) == path + ".lock")
+    }
+    #else
     @Test func socketPathWithStateDir() {
         let path = ControlResolve.socketPath(stateDir: "/tmp/agterm-state", appSupport: "/Users/x/Library/Application Support/agterm")
         #expect(path == "/tmp/agterm-state/agterm.sock")
@@ -134,4 +144,5 @@ struct ControlResolveTests {
         let socket = ControlResolve.socketPath(stateDir: "/tmp/agterm-state", appSupport: "/unused")
         #expect(ControlResolve.ownershipLockPath(forSocket: socket) == "/tmp/agterm-state/agterm.sock.lock")
     }
+    #endif
 }

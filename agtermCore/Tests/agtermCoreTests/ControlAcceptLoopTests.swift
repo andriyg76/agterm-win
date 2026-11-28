@@ -3,7 +3,12 @@ import Testing
 @testable import agtermCore
 
 final class ControlAcceptLoopTests {
+    // Windows has no /tmp; its temporary folder is short enough for a socket path
+    #if os(Windows)
+    private let path = FileManager.default.temporaryDirectory.path + "/agt-accept-\(getpid())-\(UInt32.random(in: 0...UInt32.max)).sock"
+    #else
     private let path = "/tmp/agt-accept-\(getpid())-\(UInt32.random(in: 0...UInt32.max)).sock"
+    #endif
 
     deinit {
         unlink(path)

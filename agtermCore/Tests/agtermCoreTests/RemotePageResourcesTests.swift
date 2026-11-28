@@ -1,3 +1,4 @@
+#if !os(Windows) // the page server runs on a Mac or agterm-server host, reading POSIX paths
 import Foundation
 import Testing
 @testable import agtermCore
@@ -114,3 +115,4 @@ struct RemotePageResourcesTests {
         #expect(RemotePageResources.resolve(docs + "/index.html", source: web) == nil)
     }
 }
+#endif
