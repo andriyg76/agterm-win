@@ -422,6 +422,10 @@ final class NativeShell {
         started.remote.onReplicaOverlayResize = { [weak self] id, change in
             self?.resizeServerReplicaOverlay(id, change: change)
         }
+        started.remote.onSound = { [weak self] _, sound in
+            guard let self, let name = sound.name ?? self.settings.blockedStatusSound, !name.isEmpty else { return }
+            StatusSoundPlayer.shared.play(name, source: "server")
+        }
         started.remote.onPaneNeedsAttach = { [weak self] identity, id in self?.serverPaneNeedsAttach(identity, session: id) }
         started.remote.onPresentationStopped = { [weak self] id in
             self?.clearServerReplicaOverlay(id, notifyOrigin: false)
@@ -676,6 +680,7 @@ final class NativeShell {
         let listed = ServerLaunch.listed(available: remotes, choices: settings.serverLaunch)
         SettingsWindow.show(owner: window, values: .init(appearance: settings.appearance, points: settings.fontPoints,
                                                          notifications: settings.notifications, general: settings.general,
+                                                         blockedStatusSound: settings.blockedStatusSound,
                                                          serverAtLaunch: Set(ServerLaunch.atLaunch(settings.serverLaunch)),
                                                          liveUnavailable: zmx.decision.requested == .live ? zmx.decision.liveUnavailableReason : nil),
                             themes: TerminalAppearance.themes.catalog.names, fonts: TerminalAppearance.monospaceFonts,
@@ -686,6 +691,7 @@ final class NativeShell {
                                 settings.appearance = kept.appearance
                                 settings.fontPoints = kept.points
                                 settings.notifications = kept.notifications
+                                settings.blockedStatusSound = kept.blockedStatusSound
                                 settings.general = kept.general
                                 settings.serverLaunch = ServerLaunch.choices(settings.serverLaunch, checked: kept.serverAtLaunch, listed: listed)
                                 applyGeneral()
@@ -3547,17 +3553,21 @@ extension NativeShell: NativeControlHost {
     }
 
     func setStatus(_ id: Foundation.UUID, _ update: ControlSessionStatusUpdate) -> Bool {
+        let wasBlocked: Bool
         if let index = locals.firstIndex(where: { $0.id == id }) {
+            wasBlocked = locals[index].activity.indicator.status == .blocked
             guard locals[index].activity.apply(update, hasSplit: locals[index].splitTerminal != nil) else { return false }
-        } else if let store = server(of: id)?.remote.store, store.session(withID: id) != nil {
+        } else if let store = server(of: id)?.remote.store, let session = store.session(withID: id) {
+            wasBlocked = session.agentIndicator.status == .blocked
             let indicator = AgentIndicator(status: update.status, blink: update.blink ?? false, autoReset: update.autoReset ?? false,
                                            color: update.color, shape: update.shape, statusPane: update.pane)
             guard store.applyControlStatus(indicator, forSession: id, ifIdle: update.ifIdle) != .skipped else { return false }
         } else {
             return false
         }
-        // Windows has none of a Mac's named sounds and no blocked sound setting, so a named sound plays the alert
-        if let sound = update.sound, !sound.isEmpty { MessageBeep(UINT(MB_OK)) }
+        if let sound = StatusSound.played(update, wasBlocked: wasBlocked, blockedDefault: settings.blockedStatusSound) {
+            StatusSoundPlayer.shared.play(sound, source: "session.status")
+        }
         rebuild()
         return true
     }

@@ -117,13 +117,6 @@ public enum StatusGlyph {
         }
     }
 
-    /// macSoundNames are the system sounds a Mac's `session.status --sound` names in its refusal; Windows has none of
-    /// them, so each plays the system alert, as `default` and `beep` do.
-    public static let macSoundNames = ["Basso", "Blow", "Bottle", "Frog", "Funk", "Hero", "Morse",
-                                       "Ping", "Pop", "Purr", "Sosumi", "Submarine", "Tink", "Glass"]
-
-    public static func acceptsSound(_ name: String) -> Bool { name == "default" || name == "beep" || macSoundNames.contains(name) }
-
     /// infoText is an info line as plain text, the spans' styling dropped.
     public static func infoText(_ info: SessionInfo?) -> String? {
         info.map { $0.spans.map(\.text).joined() }
