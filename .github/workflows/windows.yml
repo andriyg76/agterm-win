@@ -20,7 +20,6 @@ env:
   SWIFT_BUILD: 6.4.3-RELEASE
 
 jobs:
-  # agtermCore compiles as a path dependency of agterm-windows; macOS and Linux CI run agtermCore tests.
   # the real window on the runner's interactive desktop, as tests/integration/README.md runs it locally
   app:
     name: app (${{ matrix.arch }})
