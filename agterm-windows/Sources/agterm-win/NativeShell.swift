@@ -196,9 +196,15 @@ final class NativeShell {
     private var serverOverlays: [Foundation.UUID: ServerOverlay] = [:]
     private var serverPageOverlays: [Foundation.UUID: ServerPageOverlay] = [:]
     /// ServerHud is a mirrored passive panel over a catalog session; it does not take the keyboard from the terminal.
+    /// ServerHud is a server session's HUD: a terminal running no program, fed `HudPainter`'s frames.
     private struct ServerHud {
-        let panel: HWND
+        let frame: OverlayFrame
+        var spec: HudSpec
+        /// body is what the panel last painted from, so a placement that changes nothing repaints nothing.
+        var body = ""
+        var tick = 0
         var hideTask: Task<Void, Never>?
+        var spinTask: Task<Void, Never>?
     }
     private var serverHuds: [Foundation.UUID: ServerHud] = [:]
     let pickController = PickController()
@@ -1704,16 +1710,8 @@ final class NativeShell {
             page.frame.place(NativeOverlay.panel(in: area, sizePercent: page.sizePercent), border: floating ? scaled(1) : 0, shown: shown)
             if shown { remoteEnabled = false }
         }
-        for (sessionID, hud) in serverHuds {
-            guard let server = server(of: sessionID), let session = server.remote.session(sessionID) else { continue }
-            let shown = sessionID == selected && running == sessionID
-            let rect = NativeOverlay.panel(in: area, sizePercent: session.overlaySizePercent)
-            let height = min(rect.height, scaled(120))
-            let width = min(rect.width, scaled(400))
-            let x = rect.x + (rect.width - width) / 2
-            let y = rect.y + rect.height - height - scaled(24)
-            MoveWindow(hud.panel, x, y, width, height, true)
-            ShowWindow(hud.panel, shown ? SW_SHOW : SW_HIDE)
+        for sessionID in serverHuds.keys {
+            placeServerHud(sessionID, in: area, shown: sessionID == selected && running == sessionID)
         }
         if let running, let overlay = serverOverlays[running], selected == running, !overlay.state.hidden { remoteEnabled = false }
         for terminal in [remoteTerminal, remoteSplitTerminal, remoteScratchTerminal] { EnableWindow(terminal!.window, remoteEnabled) }
@@ -1899,18 +1897,52 @@ final class NativeShell {
     }
 
     private func upsertServerHudPanel(_ sessionID: Foundation.UUID, spec: HudSpec) {
-        let text = [spec.message, spec.detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
-        let panel: HWND
-        if let existing = serverHuds[sessionID]?.panel {
-            panel = existing
-        } else {
-            let instance = GetModuleHandleW(nil)
-            panel = CreateWindowExW(0, Array("STATIC".utf16) + [0], nil,
-                                    DWORD(WS_CHILD) | DWORD(SS_LEFT) | DWORD(SS_NOPREFIX), 0, 0, 10, 10, window, nil,
-                                    instance, nil) ?? HWND(bitPattern: 0)!
-            serverHuds[sessionID] = ServerHud(panel: panel, hideTask: nil)
+        if serverHuds[sessionID] == nil {
+            let frame = OverlayFrame(parent: window, points: settings.fontPoints, dpi: dpi)
+            // a HUD is a message about the session, never a place to type or click
+            EnableWindow(frame.window, false)
+            frame.terminal.paint(HudPainter.hideCursor)
+            serverHuds[sessionID] = ServerHud(frame: frame, spec: spec)
         }
-        SetWindowTextW(panel, Array(text.utf16) + [0])
+        guard var hud = serverHuds[sessionID] else { return }
+        hud.spec = spec
+        hud.body = ""
+        let terminal = hud.frame.terminal
+        terminal.background = spec.backgroundColor.flatMap { UInt32($0.dropFirst(), radix: 16) }
+        let points = Float(spec.fontSize ?? Double(settings.fontPoints))
+        if terminal.points != points { terminal.setFontSize(points) }
+        serverHuds[sessionID] = hud
+    }
+
+    /// placeServerHud sizes and anchors the panel in `area` as macOS does, and repaints it when its body changed.
+    private func placeServerHud(_ sessionID: Foundation.UUID, in area: NativeOverlay.Rect, shown: Bool) {
+        guard var hud = serverHuds[sessionID] else { return }
+        let cells = remoteTerminal.cellMetrics
+        let metrics = HudPlacement.metrics(cellWidth: Double(cells.width), cellHeight: Double(cells.height), padding: Double(cells.padding),
+                                           area: area, terminalPoints: Double(remoteTerminal.points), spec: hud.spec)
+        let size = HudLayout.panelSize(for: hud.spec, pane: metrics)
+        hud.frame.place(HudPlacement.rect(for: hud.spec, size: size, in: area), border: hud.spec.frame ? scaled(1) : 0, shown: shown)
+        let body = HudLayout.renderedBody(for: hud.spec, grid: HudLayout.paintGrid(for: hud.spec, size: size, pane: metrics),
+                                          ownerPid: Int32(GetCurrentProcessId()))
+        guard body != hud.body else { return }
+        hud.body = body
+        serverHuds[sessionID] = hud
+        paintServerHud(sessionID)
+    }
+
+    /// paintServerHud draws the current tick, and while a spinner shows, schedules the next one.
+    private func paintServerHud(_ sessionID: Foundation.UUID) {
+        guard var hud = serverHuds[sessionID] else { return }
+        let frame = HudPainter.frame(hud.body, tick: hud.tick)
+        hud.frame.terminal.paint(frame.output)
+        hud.spinTask?.cancel()
+        hud.spinTask = frame.spins ? Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(frame.interval * 1_000_000_000))
+            guard let self, !Task.isCancelled else { return }
+            self.serverHuds[sessionID]?.tick += 1
+            self.paintServerHud(sessionID)
+        } : nil
+        serverHuds[sessionID] = hud
     }
 
     private func armServerHudHide(_ sessionID: Foundation.UUID, seconds: Double?) {
@@ -1929,7 +1961,8 @@ final class NativeShell {
         }
         if let hud = serverHuds.removeValue(forKey: sessionID) {
             hud.hideTask?.cancel()
-            if IsWindow(hud.panel) { DestroyWindow(hud.panel) }
+            hud.spinTask?.cancel()
+            hud.frame.destroy()
         }
         placeOverlays()
         rebuild()
