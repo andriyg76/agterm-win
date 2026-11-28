@@ -3,7 +3,12 @@ import Testing
 @testable import agtermCore
 
 struct UnixSocketTests {
+    // Windows has no /tmp; its temporary folder is short enough for a socket path
+    #if os(Windows)
+    private func path() -> String { FileManager.default.temporaryDirectory.path + "/agt-unix-\(getpid())-\(UInt32.random(in: 0...UInt32.max)).sock" }
+    #else
     private func path() -> String { "/tmp/agt-unix-\(getpid())-\(UInt32.random(in: 0...UInt32.max)).sock" }
+    #endif
 
     @Test func aListeningSocketAcceptsAConnection() throws {
         let path = path()

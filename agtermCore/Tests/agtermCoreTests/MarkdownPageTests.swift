@@ -43,6 +43,7 @@ struct MarkdownPageTests {
         #expect(html.contains("&lt;\u{301}b&gt;"))
     }
 
+    #if !os(Windows) // resolves POSIX paths; agterm-win's markdown pages are #156
     @Test func inlineAndReferenceImagesInsideTheFolderResolve() throws {
         let shot = try touch("img/shot.png")
         let ref = try touch("ref.jpg")
@@ -52,7 +53,9 @@ struct MarkdownPageTests {
 
         #expect(found == [image("img/shot.png", shot), image("./img/shot.png", shot), image("ref.jpg", ref)])
     }
+    #endif
 
+    #if !os(Windows) // resolves POSIX paths; agterm-win's markdown pages are #156
     @Test func spacedAndNonASCIINamesAreKeyedDecoded() throws {
         let spaced = try touch("my shot.png")
         let accented = try touch("café.png")
@@ -61,19 +64,23 @@ struct MarkdownPageTests {
 
         #expect(found == [image("my shot.png", spaced), image("café.png", accented)])
     }
+    #endif
 
     @Test(arguments: ["https://x.io/a.png", "data:image/png;base64,AA==", "../outside.png", "~/a.png", "/etc/hosts", "img/missing/../../.."])
     func remoteDataAndEscapingReferencesAreLeftOut(_ reference: String) throws {
         #expect(MarkdownPage.imageReferences(in: "![x](\(reference))", folder: folder).isEmpty)
     }
 
+    #if !os(Windows) // resolves POSIX paths; agterm-win's markdown pages are #156
     @Test func anAbsoluteOrFileReferenceInsideTheFolderResolves() throws {
         let shot = try touch("img/shot.png")
 
         #expect(MarkdownPage.localPath(shot, folder: folder) == shot)
         #expect(MarkdownPage.localPath("file://" + shot, folder: folder) == nil, "the renderer drops file: sources, so none is read")
     }
+    #endif
 
+    #if !os(Windows) // resolves POSIX paths; agterm-win's markdown pages are #156
     @Test func anOutwardSymlinkIsRefusedAndAnInwardOneResolvesToItsTarget() throws {
         let fm = FileManager.default
         let outside = fm.temporaryDirectory.appendingPathComponent("agterm-md-out-\(UUID().uuidString).png").path
@@ -87,7 +94,9 @@ struct MarkdownPageTests {
 
         #expect(found == [image("in.png", shot), image("img/shot.png", shot)])
     }
+    #endif
 
+    #if !os(Windows) // resolves POSIX paths; agterm-win's markdown pages are #156
     @Test func remoteReferencesIgnoreSymlinksOnThisMac() throws {
         let fm = FileManager.default
         let outside = fm.temporaryDirectory.appendingPathComponent("agterm-md-out-\(UUID().uuidString).png").path
@@ -99,6 +108,7 @@ struct MarkdownPageTests {
 
         #expect(found == [image("out.png", folder + "/out.png"), image("img/missing.png", folder + "/img/missing.png")])
     }
+    #endif
 
     @Test(arguments: [("a.png", "/f/a.png"), ("img/../b.png", "/f/b.png"), ("/f/c.png", "/f/c.png")] as [(String, String)])
     func lexicalPathJoinsAndNormalizesInsideTheFolder(reference: String, expected: String) {
@@ -110,6 +120,7 @@ struct MarkdownPageTests {
         #expect(MarkdownPage.lexicalPath(reference, folder: "/f") == nil)
     }
 
+    #if !os(Windows) // resolves POSIX paths; agterm-win's markdown pages are #156
     @Test func aSymlinkedFolderStillContainsItsOwnPictures() throws {
         let fm = FileManager.default
         let link = fm.temporaryDirectory.appendingPathComponent("agterm-md-link-\(UUID().uuidString)").path
@@ -119,7 +130,9 @@ struct MarkdownPageTests {
 
         #expect(MarkdownPage.imageReferences(in: "![s](img/shot.png)", folder: link) == [image("img/shot.png", shot)])
     }
+    #endif
 
+    #if !os(Windows) // resolves POSIX paths; agterm-win's markdown pages are #156
     @Test func aLinkGrantNamesTheCanonicalFileAndItsFolder() throws {
         let fm = FileManager.default
         let readme = try touch("README.md")
@@ -130,7 +143,9 @@ struct MarkdownPageTests {
         #expect(MarkdownPage.linkGrant(for: readme) == MarkdownLinkGrant(path: readme, root: folder))
         #expect(MarkdownPage.linkGrant(for: link + "/README.md") == MarkdownLinkGrant(path: readme, root: folder))
     }
+    #endif
 
+    #if !os(Windows) // resolves POSIX paths; agterm-win's markdown pages are #156
     @Test func aSymlinkedFirstFileIsGrantedItsTargetsFolder() throws {
         let fm = FileManager.default
         try fm.createDirectory(atPath: folder + "/docs", withIntermediateDirectories: true)
@@ -139,6 +154,7 @@ struct MarkdownPageTests {
 
         #expect(MarkdownPage.linkGrant(for: folder + "/README.md") == MarkdownLinkGrant(path: target, root: folder + "/docs"))
     }
+    #endif
 
     @Test func noGrantForTheRootOrHomeFolderOrANonMarkdownTarget() throws {
         let fm = FileManager.default
@@ -156,6 +172,7 @@ struct MarkdownPageTests {
         #expect(MarkdownPage.linkGrant(for: "README.md") == nil)
     }
 
+    #if !os(Windows) // resolves POSIX paths; agterm-win's markdown pages are #156
     @Test func aLinkedDocumentInsideTheRootIsReadAtItsNormalizedRequestedPath() throws {
         let fm = FileManager.default
         try fm.createDirectory(atPath: folder + "/sub", withIntermediateDirectories: true)
@@ -168,6 +185,7 @@ struct MarkdownPageTests {
         #expect(MarkdownPage.linkedDocument(folder + "/sub/../README.md", grant: grant) == folder + "/README.md")
         #expect(MarkdownPage.linkedDocument(folder + "/alias.md", grant: grant) == folder + "/alias.md")
     }
+    #endif
 
     @Test func aLinkedDocumentOutsideTheRootOrNotMarkdownIsRefused() throws {
         let fm = FileManager.default
