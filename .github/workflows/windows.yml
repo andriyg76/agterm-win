@@ -36,6 +36,9 @@ jobs:
         shell: pwsh
         working-directory: agterm-windows
     steps:
+      # the runner checks out CRLF, while the core tests read bundled scripts and skill files as LF, as a dev checkout has them
+      - run: git config --global core.autocrlf false
+        working-directory: .
       - uses: actions/checkout@v7
       - uses: compnerd/gha-setup-swift@v0.5.1
         with:
