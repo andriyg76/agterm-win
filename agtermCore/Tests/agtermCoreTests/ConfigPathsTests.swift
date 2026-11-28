@@ -65,6 +65,7 @@ struct ConfigPathsTests {
         #expect(diagnostics.isEmpty)
     }
 
+    #if !os(Windows) // pins macOS's shipped chords; agterm-win ships BuiltinAction.windowsDefaultChord
     @Test func starterKeymapConfIsCommentedAndListsActions() {
         let starter = ConfigPaths.starterKeymapConf()
         #expect(starter.contains("agterm keymap — a kitty-flavored config"))
@@ -114,6 +115,7 @@ struct ConfigPathsTests {
         #expect(parsed.keymap.commands.isEmpty)
         #expect(parsed.diagnostics.isEmpty)
     }
+    #endif
 
     // issue #405: a shipped map example once used a chord a later built-in default took,
     // so uncommenting the starter's own suggestion silently bound nothing. A `command` example rots the
@@ -210,6 +212,7 @@ struct ConfigPathsTests {
         return proc.terminationStatus
     }
 
+    #if !os(Windows) // runs a POSIX login shell
     @Test func editorCommandResolvesExportedEditorAndPreservesPath() throws {
         // the fixture path carries a space AND a single quote, the characters the nested quoting can break.
         let tmp = try makeTmp(); defer { try? FileManager.default.removeItem(at: tmp) }
@@ -219,7 +222,9 @@ struct ConfigPathsTests {
         #expect(status == 0)
         #expect((try? String(contentsOf: got, encoding: .utf8)) == path)
     }
+    #endif
 
+    #if !os(Windows) // runs a POSIX login shell
     @Test func editorCommandPrefersVisualOverEditor() throws {
         let tmp = try makeTmp(); defer { try? FileManager.default.removeItem(at: tmp) }
         let (visual, visualGot) = try makeRecorder(in: tmp, named: "visual")
@@ -231,7 +236,9 @@ struct ConfigPathsTests {
         #expect((try? String(contentsOf: visualGot, encoding: .utf8)) == path)
         #expect(!FileManager.default.fileExists(atPath: editorGot.path), "EDITOR must not run when VISUAL is set")
     }
+    #endif
 
+    #if !os(Windows) // runs a POSIX login shell
     @Test func editorCommandSourcesLoginShellRcForExportedEditor() throws {
         // the `-ilc` hop is load-bearing: $EDITOR is exported only in the rc, never in the process env, so
         // without it the rc is not sourced and this falls back to vi.
@@ -244,6 +251,7 @@ struct ConfigPathsTests {
         #expect(status == 0)
         #expect((try? String(contentsOf: got, encoding: .utf8)) == path)
     }
+    #endif
 
     @Test(.enabled(if: ConfigPathsTests.fishPath() != nil,
                    "no non-POSIX login shell (fish) installed — the cross-shell parse assertion is skipped here"))
