@@ -231,11 +231,10 @@ function Get-HudPanel([IntPtr]$Window) {
 
 # Test-HudAnchor checks the panel keeps 10% of the area clear at its anchor's edges, within the area's padding.
 function Test-HudAnchor($Rect, $Area, [string]$Anchor) {
-    $Rect = @($Rect)[0]; $Area = @($Area)[-1]
     $marginX = ($Area.Right - $Area.Left) * 0.1; $marginY = ($Area.Bottom - $Area.Top) * 0.1; $slack = 12
     $checks = @{
-        "top-right" = @(@("right", $Area.Right - $marginX, $Rect.Right), @("top", $Area.Top + $marginY, $Rect.Top))
-        "bottom-left" = @(@("left", $Area.Left + $marginX, $Rect.Left), @("bottom", $Area.Bottom - $marginY, $Rect.Bottom))
+        "top-right" = @(@("right", ($Area.Right - $marginX), $Rect.Right), @("top", ($Area.Top + $marginY), $Rect.Top))
+        "bottom-left" = @(@("left", ($Area.Left + $marginX), $Rect.Left), @("bottom", ($Area.Bottom - $marginY), $Rect.Bottom))
     }
     foreach ($check in $checks[$Anchor]) {
         if ([Math]::Abs($check[1] - $check[2]) -gt $slack) { "the $Anchor HUD's $($check[0]) edge is at $($check[2]), not about $([int]$check[1])" }
