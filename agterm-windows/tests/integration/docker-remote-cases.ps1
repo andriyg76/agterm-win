@@ -214,7 +214,11 @@ $shellCases["docker-remote"] = {
 
 # an agterm-server session's split, swap and scratch are the server's, its ratio and focus this window's; each pane is
 # typed and read on its own (needs Docker with Linux containers)
-$shellPreparations["server-panes"] = { param($state) Start-DockerRemote $state }
+$shellPreparations["server-panes"] = {
+    param($state)
+    Set-Content (Join-Path $state "native.json") '{"blockedStatusSound": "Mail"}'
+    Start-DockerRemote $state
+}
 $shellCaseLimits["server-panes"] = 420
 $shellTeardowns["server-panes"] = { param($Shell) Stop-DockerRemote $Shell }
 $shellCases["server-panes"] = {
@@ -302,6 +306,22 @@ $shellCases["server-panes"] = {
     if (-not $held) { $failures += "the origin's tree never listed the markdown page" }
     if ((Get-Node $state $id).htmlOverlays) { $failures += "Windows was handed a markdown page it does not list" }
     Invoke-InContainer ('$HOME/.local/bin/agtermctl session overlay close --target ' + $id) | Out-Null
+
+    # the server's status sounds play here, its own name as the Windows counterpart, else this window's Blocked sound (#157)
+    Note "server status sound"
+    $log = Join-Path $state "agterm-win.log"
+    $soundsBefore = @(Get-Content $log -Encoding UTF8 | ? { $_ -match " status sound .* from server" }).Count
+    $set = Invoke-InContainer ('$HOME/.local/bin/agtermctl session status completed --sound Submarine --target ' + $id)
+    if ($set.Code -ne 0) { $failures += "the server's status with a sound failed: $($set.Out)" }
+    Invoke-InContainer ('$HOME/.local/bin/agtermctl session status blocked --target ' + $id) | Out-Null
+    $played = Wait-Until {
+        $lines = @(Get-Content $log -Encoding UTF8 | ? { $_ -match " status sound .* from server" } | Select-Object -Skip $soundsBefore)
+        if ($lines.Count -ge 2) { $lines }
+    } 15
+    if (-not $played) { $failures += "the server's sounds logged: $(@(Get-Content $log -Encoding UTF8 | ? { $_ -match ' status sound ' }) -join ' | ')" }
+    elseif ($played[0] -notmatch "status sound Submarine as Notification\.Mail" -or $played[1] -notmatch "status sound Mail as Notification\.Mail") {
+        $failures += "the server's sounds played as: $($played -join ' | ')"
+    }
 
     Note "close"
     Invoke-Ctl $state @("session", "split", "close", "--target", $id) | Out-Null

@@ -79,6 +79,8 @@ public struct NativeSettings: Codable, Equatable, Sendable {
     public var sidebarVisible = true
     public var sidebarTint: Int = 0
     public var noticeBarPosition: NoticeBar.Position = .top
+    /// blockedStatusSound is the `StatusSound` name a session going blocked plays with no sound of its own; nil is none.
+    public var blockedStatusSound: String?
 
     public init() {}
 
@@ -118,6 +120,7 @@ public struct NativeSettings: Codable, Equatable, Sendable {
         sidebarVisible = try container.decodeIfPresent(Bool.self, forKey: .sidebarVisible) ?? true
         sidebarTint = try container.decodeIfPresent(Int.self, forKey: .sidebarTint) ?? 0
         noticeBarPosition = (try? container.decodeIfPresent(NoticeBar.Position.self, forKey: .noticeBarPosition)) ?? .top
+        blockedStatusSound = try container.decodeIfPresent(String.self, forKey: .blockedStatusSound)
         sidebarWidthPoints = SidebarWidthLimits.clamp(sidebarWidthPoints)
     }
 
@@ -135,10 +138,11 @@ public struct NativeSettings: Codable, Equatable, Sendable {
         try container.encode(sidebarVisible, forKey: .sidebarVisible)
         try container.encode(sidebarTint, forKey: .sidebarTint)
         try container.encode(noticeBarPosition, forKey: .noticeBarPosition)
+        try container.encodeIfPresent(blockedStatusSound, forKey: .blockedStatusSound)
     }
 
     private enum CodingKeys: String, CodingKey {
         case fontPoints, appearance, notifications, general, frame, maximized, localSessions, selectedLocal, defaultProfile,
-             serverLaunch, sidebarWidthPoints, sidebarVisible, sidebarTint, noticeBarPosition
+             serverLaunch, sidebarWidthPoints, sidebarVisible, sidebarTint, noticeBarPosition, blockedStatusSound
     }
 }
