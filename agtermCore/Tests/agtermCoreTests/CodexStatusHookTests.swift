@@ -1,3 +1,4 @@
+#if !os(Windows) // drives the POSIX Codex status hook
 #if canImport(Darwin)
 import Darwin
 #elseif canImport(Glibc)
@@ -303,3 +304,4 @@ struct CodexStatusHookTests {
         #expect(result.statusCalls.isEmpty)
     }
 }
+#endif

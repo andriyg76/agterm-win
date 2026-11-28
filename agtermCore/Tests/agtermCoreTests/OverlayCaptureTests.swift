@@ -9,6 +9,7 @@ struct OverlayCaptureTests {
         #expect(OverlayCapture.shellLine == #"( eval "$AGTERM_OVL_CMD" ); echo $? > "$AGTERM_OVL_CODE""#)
     }
 
+    #if !os(Windows) // runs a POSIX shell
     @Test func shellLineRunsCommandAndWritesStatus() throws {
         let tmp = FileManager.default.temporaryDirectory
             .appendingPathComponent("agterm-overlay-capture-\(UUID().uuidString)")
@@ -29,8 +30,10 @@ struct OverlayCaptureTests {
         let text = try String(contentsOf: tmp, encoding: .utf8)
         #expect(OverlayCapture.parseExitCode(text) == 7)
     }
+    #endif
 
     // a dash or zsh `/bin/sh` started with a dash on argv[0] ran ~/.profile before the overlay command
+    #if !os(Windows) // runs a POSIX shell
     @Test func surfaceCommandStartsANonLoginShellUnderExecDashL() throws {
         let tmp = FileManager.default.temporaryDirectory
             .appendingPathComponent("agterm-overlay-surface-\(UUID().uuidString)")
@@ -51,6 +54,7 @@ struct OverlayCaptureTests {
         let text = try String(contentsOf: tmp, encoding: .utf8)
         #expect(OverlayCapture.parseExitCode(text) == 7)
     }
+    #endif
 
     @Test func parseExitCodeTrimsWhitespaceAndRejectsInvalidText() {
         #expect(OverlayCapture.parseExitCode("3\n") == 3)

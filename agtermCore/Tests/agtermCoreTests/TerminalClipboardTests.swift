@@ -51,12 +51,15 @@ struct TerminalClipboardTests {
         #expect(throws: TerminalClipboard.Failure.notLivePane) { try TerminalClipboard.daemon(environment: environment) }
     }
 
+    #if !os(Windows) // runs a POSIX zmx stub
     @Test func zmxIsTheExecutableBesideTheClient() throws {
         let bundle = try fixture.bundle(withZmx: true)
 
         #expect(try TerminalClipboard.zmxPath(clientPath: bundle.client) == bundle.zmx)
     }
+    #endif
 
+    #if !os(Windows) // runs a POSIX zmx stub
     @Test func aBundleWithoutZmxReportsWhereItLooked() throws {
         let bundle = try fixture.bundle(withZmx: false)
 
@@ -64,11 +67,13 @@ struct TerminalClipboardTests {
             try TerminalClipboard.zmxPath(clientPath: bundle.client)
         }
     }
+    #endif
 
     @Test func anUnresolvedClientPathFindsNoZmx() {
         #expect(throws: TerminalClipboard.Failure.zmxNotFound(path: nil)) { try TerminalClipboard.zmxPath(clientPath: nil) }
     }
 
+    #if !os(Windows) // runs a POSIX zmx stub
     @Test func copyPrintsTheSequenceIntoThePanesDaemonOnStdin() throws {
         let zmx = try fixture.fakeZmx(exitCode: 0)
 
@@ -77,7 +82,9 @@ struct TerminalClipboardTests {
         #expect(try fixture.arguments() == ["print", Self.daemon])
         #expect(try fixture.stdin() == Data("\u{1b}]52;c;aGVsbG8=\u{07}".utf8))
     }
+    #endif
 
+    #if !os(Windows) // runs a POSIX zmx stub
     @Test func copyClearsTheSessionVariablesAndKeepsTheSocketDirectory() throws {
         let zmx = try fixture.fakeZmx(exitCode: 0)
         let environment = Self.live.merging(["ZMX_SESSION_PREFIX": "work-"]) { _, new in new }
@@ -86,7 +93,9 @@ struct TerminalClipboardTests {
 
         #expect(try fixture.environment() == ["ZMX_DIR=/tmp/agterm-zmx-1", "ZMX_SESSION=", "ZMX_SESSION_PREFIX="])
     }
+    #endif
 
+    #if !os(Windows) // runs a POSIX zmx stub
     @Test func aFailedPrintCarriesItsStatusAndStderr() throws {
         let zmx = try fixture.fakeZmx(exitCode: 3, stderr: "session not found")
 
@@ -94,7 +103,9 @@ struct TerminalClipboardTests {
             try TerminalClipboard.copy(Data("hello".utf8), clientPath: nil, environment: Self.live, zmx: zmx)
         }
     }
+    #endif
 
+    #if !os(Windows) // runs a POSIX zmx stub
     @Test func aZmxThatExitsWithoutReadingStdinStillReportsItsStatus() throws {
         let zmx = try fixture.fakeZmx(exitCode: 4, readsStdin: false)
         let text = Data(count: 1024 * 1024)
@@ -103,7 +114,9 @@ struct TerminalClipboardTests {
             try TerminalClipboard.copy(text, clientPath: nil, environment: Self.live, zmx: zmx)
         }
     }
+    #endif
 
+    #if !os(Windows) // runs a POSIX zmx stub
     @Test func aPaneThatIsNotLiveNeverStartsZmx() throws {
         let zmx = try fixture.fakeZmx(exitCode: 0)
 
@@ -112,6 +125,7 @@ struct TerminalClipboardTests {
         }
         #expect(!fixture.zmxWasCalled())
     }
+    #endif
 }
 
 private struct Fixture {

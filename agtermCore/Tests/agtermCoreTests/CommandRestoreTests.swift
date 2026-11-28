@@ -308,6 +308,7 @@ struct CommandRestoreTests {
     }
 
     // a canonical search skipped an apostrophe fused with a combining mark, which then closed the quote.
+    #if !os(Windows) // runs the line through /bin/sh
     @Test(arguments: ["/bin/sh", "/bin/bash", "/bin/zsh"])
     func shellQuotedLineRoundTripsApostrophesFusedWithMarks(shell: String) throws {
         let arguments = ["it's", "it'\u{301}s; echo INJECTED", "x'\u{FE0F}", "y'\u{1F3FB}"]
@@ -323,6 +324,7 @@ struct CommandRestoreTests {
         #expect(process.terminationStatus == 0)
         #expect(data == Data((arguments.joined(separator: "\0") + "\0").utf8))
     }
+    #endif
 
     @Test func basenameTakesLastPathComponent() {
         #expect(CommandRestore.basename("/usr/bin/vim") == "vim")

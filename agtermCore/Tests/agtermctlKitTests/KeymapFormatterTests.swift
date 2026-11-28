@@ -86,6 +86,7 @@ struct KeymapFormatterTests {
 
     // the compatibility invariant: the same `|`-free fixture agtermCoreTests pins, rendered exactly as the
     // pre-alternatives formatter rendered it — every expected byte below came from that formatter.
+    #if !os(Windows) // pins macOS's shipped chords; agterm-win ships BuiltinAction.windowsDefaultChord
     @Test func formatsAPipeFreeKeymapByteIdenticallyToThePreAlternativesOutput() {
         let fixture = """
         # regression fixture: no `|` anywhere, no multi-chord map
@@ -182,6 +183,7 @@ struct KeymapFormatterTests {
             custom command 'Second' shortcut 'ctrl+shift+g' conflicts with custom command 'First'; keybind dropped
         """)
     }
+    #endif
 
     @Test func formatsKeymapWithoutOptionalSectionsWhenEmpty() {
         let payload = ControlKeymap.project(keymap: Keymap(builtinOverrides: [:], commands: []),
