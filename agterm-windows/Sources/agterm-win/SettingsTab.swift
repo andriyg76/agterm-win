@@ -3,4 +3,7 @@ enum SettingsTab: String, CaseIterable {
     case general
     case appearance
     case notifications
+    case agentStatus
+
+    var title: String { self == .agentStatus ? "Agent Status" : rawValue.capitalized }
 }

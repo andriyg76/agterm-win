@@ -20,7 +20,7 @@ $settingsIds = @{
     theme = 101; follows = 102; darkTheme = 103; fontFamily = 104; size = 105; sizeArrows = 106
     banners = 107; sound = 108; unseenCount = 109; flash = 110
     directory = 111; customDirectory = 112; placement = 113; confirmClose = 114; rightClickPastes = 115; scrollLines = 116
-    scrollArrows = 117
+    scrollArrows = 117; installSkill = 120
 }
 # NativeMenu.Command's raw values, which the shell's command message (WM_APP + 21, Keys.swift) carries
 $commandMessage = 0x8015; $newSessionCommand = 8; $settingsCommand = 19
@@ -35,7 +35,7 @@ function Open-Settings($Shell, [IntPtr]$Window, [string]$Tab) {
     if (-not $settings) { return $null }
     # the menu item shows General first, also on an open Settings; wait for that before moving on
     if (-not (Wait-Until { [AgtermWin32]::IsWindowVisible((Get-Control $settings "directory")) } 5)) { return $null }
-    $steps = [array]::IndexOf(@("general", "appearance", "notifications"), $(if ($Tab) { $Tab } else { "general" }))
+    $steps = [array]::IndexOf(@("general", "appearance", "notifications", "agentStatus"), $(if ($Tab) { $Tab } else { "general" }))
     for ($i = 0; $i -lt $steps; $i++) { Next-Tab $settings }
     $settings
 }
@@ -278,5 +278,48 @@ $shellCases["settings-system-theme"] = {
     } finally {
         if ($null -ne $before) { Set-AppMode $window ([bool]$before) } else { Remove-ItemProperty $personalize -Name AppsUseLightTheme -ErrorAction SilentlyContinue }
     }
+    $failures
+}
+
+# Install-Skill presses Install Agent Skill… and returns the message box's text after closing it.
+function Install-Skill($Shell, [IntPtr]$Settings) {
+    # posted: the message box runs its own loop inside the click
+    [AgtermSettings]::PostMessageW($Settings, 0x0111, [IntPtr]$settingsIds.installSkill, (Get-Control $Settings "installSkill")) | Out-Null
+    $box = Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32770") | Select-Object -First 1 } 10
+    if (-not $box) { return $null }
+    $text = [AgtermWin32]::TextOf([AgtermSettings]::GetDlgItem($box, 0xFFFF))
+    Save-Snapshot $Shell "skill-report" $box
+    [AgtermWin32]::PostMessageW($box, 0x0111, [IntPtr]1, [IntPtr]::Zero) | Out-Null
+    Wait-Until { -not [AgtermSettings]::IsWindow($box) } 5 | Out-Null
+    $text
+}
+
+$shellCases["agent-skill"] = {
+    param($Shell)
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no visible agterm-shell window") }
+    # an isolated instance installs under its state folder, never the user's own agents
+    $agents = Join-Path $Shell.State "agent-home"
+    $mine = Join-Path $agents ".codex\skills\agterm\SKILL.md"
+    New-Item -ItemType Directory -Force (Split-Path $mine), (Join-Path $agents ".claude") | Out-Null
+    [IO.File]::WriteAllText($mine, "# mine")
+    $settings = Open-Settings $Shell $window "agentStatus"
+    if (-not $settings) { return @("Settings did not open on Agent Status") }
+    if (-not [AgtermWin32]::IsWindowVisible((Get-Control $settings "installSkill"))) { return @("Agent Status shows no Install Agent Skill button") }
+    Save-Snapshot $Shell "agent-status" $settings
+    $failures = @()
+    foreach ($run in @("first", "again")) {
+        Note "install the skill ($run)"
+        $text = Install-Skill $Shell $settings
+        if (-not $text) { return $failures + @("the $run install showed no report") }
+        $installed = Join-Path $agents ".claude\skills\agterm\SKILL.md"
+        if (-not (Test-Path $installed) -or -not (Select-String -Quiet -SimpleMatch "<!-- agterm-skill -->" $installed)) {
+            $failures += "the $run install left no marked SKILL.md for Claude Code"
+        }
+        if ($text -notmatch "Claude Code: .*\\\.claude\\skills\\agterm") { $failures += "the $run report names no Claude Code folder: $text" }
+        if ($text -notmatch "Codex: a different 'agterm' skill") { $failures += "the $run report does not say the user's Codex skill was kept: $text" }
+        if ((Get-Content -Raw $mine) -ne "# mine") { $failures += "the $run install changed the user's own Codex skill" }
+    }
+    if (-not (Close-Settings $settings $false)) { $failures += "Settings did not close" }
     $failures
 }

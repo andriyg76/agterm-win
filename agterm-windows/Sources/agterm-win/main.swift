@@ -98,6 +98,17 @@ private func installAgentHooks(version: String) {
     }
 }
 
+/// installAgentSkill installs the bundled agent skill for Settings > Agent Status. An isolated instance installs under
+/// its state directory and ignores CODEX_HOME, since it never writes the user's agent config.
+func installAgentSkill() -> AgentSkillSetup.Outcome {
+    let isolated = environment["AGTERM_WIN_STATE_DIR"] != nil
+    let home = isolated ? stateDirectory.appendingPathComponent("agent-home") : FileManager.default.homeDirectoryForCurrentUser
+    let codexHome = isolated ? nil : environment["CODEX_HOME"].map { URL(fileURLWithPath: $0) }
+    let outcome = AgentSkillSetup.install(source: bundled("skill", source: "../plugins/agterm/skills/agterm"), home: home, codexHome: codexHome)
+    log("agent skill: \(outcome.title): \(outcome.text.split(whereSeparator: \.isNewline).joined(separator: " "))")
+    return outcome
+}
+
 // Swift's main actor is the main dispatch queue, which nothing drains while a Win32 message loop blocks; these are
 // the hooks CoreFoundation's run loop uses for the same purpose on Windows.
 @_silgen_name("_dispatch_get_main_queue_handle_4CF") private func mainQueueHandle() -> HANDLE?
