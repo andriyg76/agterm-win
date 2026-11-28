@@ -129,7 +129,108 @@ int64_t itemTag(HWND tree, HTREEITEM node) {
     return SendMessageW(tree, TVM_GETITEMW, 0, reinterpret_cast<LPARAM>(&item)) ? item.lParam : 0;
 }
 
+// A sidebar drag in progress: the dragged row's tag and the row and zone the parent last accepted (zone 0 refuses).
+struct Drag {
+    HWND tree;
+    int64_t source;
+    HTREEITEM over;
+    int32_t zone, shown;
+    int scroll;
+    HWND focus;  // where the keyboard was, back after the drag; the tree holds it meanwhile so Esc reaches it
+};
+Drag drag{};
+constexpr UINT_PTR dragScrollTimer = 0x4E54;
+
+// lastShown is a row's last visible descendant, where a gap after an open row's whole group is marked
+HTREEITEM lastShown(HWND tree, HTREEITEM item) {
+    while (TreeView_GetItemState(tree, item, TVIS_EXPANDED) & TVIS_EXPANDED) {
+        HTREEITEM child = TreeView_GetChild(tree, item);
+        if (!child) break;
+        for (HTREEITEM next = child; next; next = TreeView_GetNextSibling(tree, next)) child = next;
+        item = child;
+    }
+    return item;
+}
+
+void showDrop(HWND tree) {
+    TreeView_SelectDropTarget(tree, drag.shown == 2 ? drag.over : nullptr);
+    if (drag.shown == 1 || drag.shown >= 3) {
+        TreeView_SetInsertMark(tree, drag.shown == 4 ? lastShown(tree, drag.over) : drag.over, drag.shown >= 3);
+    } else {
+        TreeView_SetInsertMark(tree, nullptr, FALSE);
+    }
+    SetCursor(LoadCursorW(nullptr, drag.shown ? MAKEINTRESOURCEW(32512) : MAKEINTRESOURCEW(32648)));  // IDC_ARROW, IDC_NO
+}
+
+void dragTo(HWND tree, POINT point) {
+    TVHITTESTINFO hit{};
+    hit.pt = point;
+    HTREEITEM item = TreeView_HitTest(tree, &hit);
+    int32_t zone = 0;
+    if (item) {
+        RECT row{};
+        TreeView_GetItemRect(tree, item, &row, FALSE);
+        const int third = (row.bottom - row.top) / 3;
+        zone = point.y < row.top + third ? 0 : point.y >= row.bottom - third ? 2 : 1;
+    }
+    if (item != drag.over || zone != drag.zone) {
+        drag.over = item;
+        drag.zone = zone;
+        NtTreeDrag query{drag.source, itemTag(tree, item), zone, 0};
+        drag.shown = item ? static_cast<int32_t>(SendMessageW(GetParent(tree), NT_TREE_DRAG, 0, reinterpret_cast<LPARAM>(&query))) : 0;
+    }
+    showDrop(tree);
+    RECT client{};
+    GetClientRect(tree, &client);
+    const int edge = MulDiv(16, static_cast<int>(GetDpiForWindow(tree)), 96);
+    const int scroll = point.y < client.top + edge ? -1 : point.y >= client.bottom - edge ? 1 : 0;
+    if (scroll != drag.scroll) {
+        drag.scroll = scroll;
+        if (scroll) SetTimer(tree, dragScrollTimer, 60, nullptr); else KillTimer(tree, dragScrollTimer);
+    }
+}
+
+void endDrag(HWND tree, bool drop) {
+    if (!drag.tree) return;
+    const Drag ended = drag;
+    drag = Drag{};
+    KillTimer(tree, dragScrollTimer);
+    TreeView_SelectDropTarget(tree, nullptr);
+    TreeView_SetInsertMark(tree, nullptr, FALSE);
+    if (GetCapture() == tree) ReleaseCapture();
+    if (ended.focus && IsWindow(ended.focus)) SetFocus(ended.focus);
+    if (!drop || !ended.shown || !ended.over) return;
+    NtTreeDrag query{ended.source, itemTag(tree, ended.over), ended.zone, 1};
+    SendMessageW(GetParent(tree), NT_TREE_DRAG, 0, reinterpret_cast<LPARAM>(&query));
+}
+
 LRESULT CALLBACK treeProcedure(HWND tree, UINT message, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR) {
+    if (drag.tree == tree) {
+        switch (message) {
+        case WM_MOUSEMOVE: dragTo(tree, POINT{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)}); return 0;
+        case WM_LBUTTONUP: endDrag(tree, true); return 0;
+        case WM_RBUTTONDOWN: endDrag(tree, false); return 0;
+        case WM_KEYDOWN:
+            if (wParam == VK_ESCAPE) endDrag(tree, false);
+            return 0;
+        case WM_CAPTURECHANGED:
+            if (reinterpret_cast<HWND>(lParam) != tree) endDrag(tree, false);
+            return 0;
+        case WM_SETCURSOR: return TRUE;
+        case WM_TIMER:
+            if (wParam == dragScrollTimer) {
+                SendMessageW(tree, WM_VSCROLL, drag.scroll < 0 ? SB_LINEUP : SB_LINEDOWN, 0);
+                POINT point{};
+                GetCursorPos(&point);
+                ScreenToClient(tree, &point);
+                drag.over = nullptr;
+                dragTo(tree, point);
+                return 0;
+            }
+            break;
+        default: break;
+        }
+    }
     if (message == WM_NCHITTEST && SendMessageW(GetParent(tree), NT_DIVIDER_HIT, 0, lParam)) return HTTRANSPARENT;
     if (message == WM_NCDESTROY) RemoveWindowSubclass(tree, treeProcedure, 1);
     return DefSubclassProc(tree, message, wParam, lParam);
@@ -238,6 +339,25 @@ extern "C" int32_t nt_tree_selection_changed(intptr_t notification, int64_t *tag
     if (change->action == TVC_UNKNOWN) return 0;  // nt_tree_select or a rebuild, not the user
     *tag = static_cast<int64_t>(change->itemNew.lParam);
     return 1;
+}
+
+extern "C" int32_t nt_tree_begin_drag(intptr_t notification, int64_t *tag) {
+    auto header = reinterpret_cast<const NMHDR *>(notification);
+    if (header->code != TVN_BEGINDRAGW) return 0;
+    *tag = reinterpret_cast<const NMTREEVIEWW *>(notification)->itemNew.lParam;
+    return 1;
+}
+
+extern "C" void nt_tree_drag(void *tree, int64_t tag) {
+    auto window = static_cast<HWND>(tree);
+    drag = Drag{window, tag, nullptr, -1, 0, 0, GetFocus()};
+    SetFocus(window);
+    TreeView_SetInsertMarkColor(window, nt_chrome_sb_selected());
+    SetCapture(window);
+    POINT point{};
+    GetCursorPos(&point);
+    ScreenToClient(window, &point);
+    dragTo(window, point);
 }
 
 extern "C" int32_t nt_tree_selection_changing(intptr_t notification, int64_t *tag) {

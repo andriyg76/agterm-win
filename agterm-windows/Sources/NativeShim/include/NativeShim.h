@@ -116,6 +116,19 @@ void nt_tree_edit(void *tree, void *item);
 int32_t nt_tree_expanded(intptr_t notification, int64_t *tag, int32_t *expanded);
 // nt_tree_set_edit_text replaces the text an in-place edit starts from (the label without its marks).
 void nt_tree_set_edit_text(void *tree, const uint16_t *text);
+// A sidebar drag. nt_tree_begin_drag reads a WM_NOTIFY lParam: 1 with the dragged row's tag; the caller runs the drag with
+// nt_tree_drag. The tree then sends its parent NT_TREE_DRAG with an NtTreeDrag: zone 0, 1, 2 is the pointer over the
+// row's top third, middle or bottom third. Phase 0 asks what to show, answered 0 to refuse, 1 before the row, 2 on it,
+// 3 right after it, 4 after its whole open group; phase 1 drops on the last row the parent accepted. Esc or a right click cancels.
+#define NT_TREE_DRAG 0x8107
+typedef struct {
+    int64_t source;
+    int64_t target;
+    int32_t zone;
+    int32_t phase;
+} NtTreeDrag;
+int32_t nt_tree_begin_drag(intptr_t notification, int64_t *tag);
+void nt_tree_drag(void *tree, int64_t tag);
 // nt_tree_item_at returns the row's tag, or 0 off any row. For a keyboard menu it moves the point to the caret row.
 int64_t nt_tree_item_at(void *tree, int32_t *x, int32_t *y);
 // Positive tags index the dimmed sessions.
