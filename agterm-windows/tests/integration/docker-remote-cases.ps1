@@ -214,11 +214,14 @@ $shellCases["docker-remote"] = {
 
 # Get-SessionArea is the rectangle the session's visible terminals cover, the area a HUD is placed in.
 function Get-SessionArea([IntPtr]$Window) {
-    $rects = @(Get-Panes $Window | ? { [AgtermSettings]::IsWindowEnabled($_) } | % { Get-Rect $_ })
-    [pscustomobject]@{
-        Left = ($rects | Measure-Object Left -Minimum).Minimum; Top = ($rects | Measure-Object Top -Minimum).Minimum
-        Right = ($rects | Measure-Object Right -Maximum).Maximum; Bottom = ($rects | Measure-Object Bottom -Maximum).Maximum
+    $area = [pscustomobject]@{ Left = [int]::MaxValue; Top = [int]::MaxValue; Right = [int]::MinValue; Bottom = [int]::MinValue }
+    foreach ($pane in @(Get-Panes $Window)) {
+        if (-not [AgtermSettings]::IsWindowEnabled($pane)) { continue }
+        $r = Get-Rect $pane
+        $area.Left = [Math]::Min($area.Left, [int]$r.Left); $area.Top = [Math]::Min($area.Top, [int]$r.Top)
+        $area.Right = [Math]::Max($area.Right, [int]$r.Right); $area.Bottom = [Math]::Max($area.Bottom, [int]$r.Bottom)
     }
+    $area
 }
 
 # Get-HudPanel is the shown HUD: the one overlay frame that takes no input.
@@ -228,6 +231,7 @@ function Get-HudPanel([IntPtr]$Window) {
 
 # Test-HudAnchor checks the panel keeps 10% of the area clear at its anchor's edges, within the area's padding.
 function Test-HudAnchor($Rect, $Area, [string]$Anchor) {
+    $Rect = @($Rect)[0]; $Area = @($Area)[-1]
     $marginX = ($Area.Right - $Area.Left) * 0.1; $marginY = ($Area.Bottom - $Area.Top) * 0.1; $slack = 12
     $checks = @{
         "top-right" = @(@("right", $Area.Right - $marginX, $Rect.Right), @("top", $Area.Top + $marginY, $Rect.Top))
