@@ -292,6 +292,7 @@ final class SshConnectionPoolTests {
     }
 
     // regression: panes joined to a master ignore their own keepalive, so a master without one never notices a dead link
+    #if !os(Windows) // runs a POSIX ssh stub
     @Test(arguments: zip(["serveraliveinterval 0", "serveraliveinterval 15", ""], [true, false, false]))
     func theSharedConnectionGetsKeepAliveOnlyWhenTheUsersConfigSetsNone(config: String, added: Bool) throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("pool-keepalive-\(UUID().uuidString)")
@@ -317,8 +318,10 @@ final class SshConnectionPoolTests {
         #expect(calls.last?.hasPrefix("-f -N -M") == true)
         #expect(calls.last?.contains("-o ServerAliveInterval=5 -o ServerAliveCountMax=2 box") == added)
     }
+    #endif
 
     // regression: a check without -N reads a `Match sessiontype` block for another session type than the master's
+    #if !os(Windows) // runs a POSIX ssh stub
     @Test func theKeepAliveCheckAnswersForTheSharedConnectionsSessionType() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("pool-sessiontype-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -342,4 +345,5 @@ final class SshConnectionPoolTests {
         let calls = try String(contentsOf: log, encoding: .utf8).split(separator: "\n").map(String.init)
         #expect(calls.last?.contains("-o ServerAliveInterval=5 -o ServerAliveCountMax=2 box") == true)
     }
+    #endif
 }
