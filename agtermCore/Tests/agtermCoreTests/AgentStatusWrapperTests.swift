@@ -1,3 +1,4 @@
+#if !os(Windows) // drives the POSIX status wrapper through /bin/sh
 import Foundation
 import Testing
 @testable import agtermCore
@@ -202,3 +203,4 @@ struct AgentStatusWrapperTests {
         #expect(argv.first?.hasSuffix("/explicit/agtermctl") == true)
     }
 }
+#endif

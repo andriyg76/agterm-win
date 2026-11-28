@@ -451,3 +451,15 @@ Causes not found, left as backlog items with their capture steps:
   exit other than a completed prebuild.
 - The plain fish login shell step runs `test-without-building` instead of `xcodebuild test`, which rebuilt the
   app for one test.
+
+## Core tests on Windows (`windows.yml`, agterm-win)
+
+### `RecentClosedTests.defaultLimitKeepsTwentyNewestItems`
+
+- **Log:** `loaded.last?.title → "session 4"` where `"session 5"` is expected, and earlier in the same run
+  `agterm: save recent closed failed: Error Domain=NSCocoaErrorDomain Code=512` naming an `agterm-recent-*` temp folder.
+- **Demonstrated cause:** one of the 25 `record` calls lost its write: Foundation's `.atomic` write on Windows
+  failed once, `RecentClosedStore.save` logged it, and that item was never stored. Seen once, on `app (x64)` in PR #178.
+- **Consistent with the evidence, not demonstrated:** the runner's antivirus or indexer holding the just-written
+  file while the next atomic replace runs.
+- **Fix:** none yet; a rerun passes. A persistent failure would make it a product defect in Windows saves.

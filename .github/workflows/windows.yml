@@ -20,7 +20,6 @@ env:
   SWIFT_BUILD: 6.4.3-RELEASE
 
 jobs:
-  # agtermCore compiles as a path dependency of agterm-windows; macOS and Linux CI run agtermCore tests.
   # the real window on the runner's interactive desktop, as tests/integration/README.md runs it locally
   app:
     name: app (${{ matrix.arch }})
@@ -37,6 +36,9 @@ jobs:
         shell: pwsh
         working-directory: agterm-windows
     steps:
+      # the runner checks out CRLF, while the core tests read bundled scripts and skill files as LF, as a dev checkout has them
+      - run: git config --global core.autocrlf false
+        working-directory: .
       - uses: actions/checkout@v7
       - uses: compnerd/gha-setup-swift@v0.5.1
         with:
@@ -59,6 +61,10 @@ jobs:
       - run: swift test --skip-build
         env:
           AGTERM_WEBVIEW2_ARCH: ${{ matrix.arch }}
+      # ci.yml, which tests the core upstream, does not run on this fork, so the Windows jobs gate it
+      - name: agtermCore tests
+        working-directory: agtermCore
+        run: swift test
       - name: Release build for packages
         run: |
           swift build -c release

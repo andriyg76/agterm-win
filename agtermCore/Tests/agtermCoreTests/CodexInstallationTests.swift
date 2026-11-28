@@ -117,6 +117,7 @@ struct CodexInstallationTests {
         try assertDefaultUntouched()
     }
 
+    #if !os(Windows) // symlinks need privileges on Windows
     @Test func customHooksPreserveSymlinkAndForeignOrUnreadableConfig() throws {
         defer { try? FileManager.default.removeItem(at: directory) }
         let config = custom.appendingPathComponent("config.toml")
@@ -136,6 +137,7 @@ struct CodexInstallationTests {
         #expect(try Data(contentsOf: target) == Data([0xff]))
         try assertDefaultUntouched()
     }
+    #endif
 
     private func assertDefaultUntouched() throws {
         #expect(try String(contentsOf: defaultCodex.appendingPathComponent("config.toml"), encoding: .utf8) == "default config")

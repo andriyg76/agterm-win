@@ -206,7 +206,7 @@ struct ControlDispatcherZmxTests {
                                  windowName: nil, windowState: .unindexed, workspaceID: UUID(),
                                  workspaceName: "workspace 1", sessionID: UUID(), sessionName: "build")
         let result = ZmxInventory.join(
-            observed: [ZmxSessionRecord(name: ZmxSupport.daemonName(for: pane), clients: 2, leaderPID: 9),
+            observed: [ZmxSessionRecord(name: ZmxSupport.localDaemonName(for: pane), clients: 2, leaderPID: 9),
                        ZmxSessionRecord(name: "notes", clients: 0, leaderPID: 7)],
             claims: [claim], inventoryComplete: false)
         let status = ControlRestoreStatus(configured: .live, requestedAtLaunch: .live, active: .live,

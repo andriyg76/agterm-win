@@ -19,13 +19,13 @@ struct LiveResetTests {
     private static let cutoff = Date(timeIntervalSince1970: 1000)
 
     private static func record(_ pane: UUID, leader: Int32?, created: TimeInterval? = nil) -> ZmxSessionRecord {
-        ZmxSessionRecord(name: ZmxSupport.daemonName(for: pane), clients: 0, leaderPID: leader,
+        ZmxSessionRecord(name: ZmxSupport.localDaemonName(for: pane), clients: 0, leaderPID: leader,
                          createdAt: created.map { Date(timeIntervalSince1970: $0) })
     }
 
     private static func target(_ pane: UUID, session: UUID = sessionA, leader: Int32,
                                reason: LiveReset.Reason = .unsupervised) -> LiveReset.Target {
-        LiveReset.Target(paneIdentity: pane, sessionID: session, daemon: ZmxSupport.daemonName(for: pane), leaderPID: leader,
+        LiveReset.Target(paneIdentity: pane, sessionID: session, daemon: ZmxSupport.localDaemonName(for: pane), leaderPID: leader,
                          reason: reason)
     }
 
@@ -39,10 +39,10 @@ struct LiveResetTests {
                                            Self.claim(paneC), Self.claim(paneD)], complete: true)
         let records = [Self.record(Self.paneA, leader: 10), Self.record(Self.paneB, leader: 11),
                        Self.record(paneC, leader: 12), Self.record(paneD, leader: 13)]
-        let classify = Self.classifier([ZmxSupport.daemonName(for: Self.paneA): .orphaned,
-                                        ZmxSupport.daemonName(for: Self.paneB): .app,
-                                        ZmxSupport.daemonName(for: paneC): .supervisor,
-                                        ZmxSupport.daemonName(for: paneD): .unknown])
+        let classify = Self.classifier([ZmxSupport.localDaemonName(for: Self.paneA): .orphaned,
+                                        ZmxSupport.localDaemonName(for: Self.paneB): .app,
+                                        ZmxSupport.localDaemonName(for: paneC): .supervisor,
+                                        ZmxSupport.localDaemonName(for: paneD): .unknown])
 
         let selection = LiveReset.select(claims: claims, records: records, classify: classify)
 
@@ -374,7 +374,7 @@ struct LiveResetTests {
         let store = LiveResetMarkerStore(directory: dir)
         let v1 = """
         {"version":1,"createdAt":0,"targets":[{"paneIdentity":"\(Self.paneA.uuidString)",\
-        "sessionID":"\(Self.sessionA.uuidString)","daemon":"\(ZmxSupport.daemonName(for: Self.paneA))","leaderPID":10}]}
+        "sessionID":"\(Self.sessionA.uuidString)","daemon":"\(ZmxSupport.localDaemonName(for: Self.paneA))","leaderPID":10}]}
         """
         try v1.write(to: dir.appendingPathComponent(LiveReset.markerFilename), atomically: true, encoding: .utf8)
 
@@ -404,7 +404,7 @@ struct LiveResetTests {
         let store = LiveResetMarkerStore(directory: dir)
         let v2 = """
         {"version":2,"createdAt":0,"targets":[{"paneIdentity":"\(Self.paneA.uuidString)",\
-        "sessionID":"\(Self.sessionA.uuidString)","daemon":"\(ZmxSupport.daemonName(for: Self.paneA))","leaderPID":10,\
+        "sessionID":"\(Self.sessionA.uuidString)","daemon":"\(ZmxSupport.localDaemonName(for: Self.paneA))","leaderPID":10,\
         "reason":"outdated"}]}
         """
         try v2.write(to: dir.appendingPathComponent(LiveReset.markerFilename), atomically: true, encoding: .utf8)

@@ -58,8 +58,8 @@ struct CatalogProjectionTests {
             ZmxPaneClaim(paneIdentity: $0, pane: .left, pendingClose: false, windowID: window, windowName: "w",
                          windowState: .open, workspaceID: nil, workspaceName: nil, sessionID: UUID(), sessionName: nil)
         }
-        let observed = [ZmxSessionRecord(name: ZmxSupport.daemonName(for: running), clients: 1),
-                        ZmxSessionRecord(name: ZmxSupport.daemonName(for: orphan), clients: 0)]
+        let observed = [ZmxSessionRecord(name: ZmxSupport.localDaemonName(for: running), clients: 1),
+                        ZmxSessionRecord(name: ZmxSupport.localDaemonName(for: orphan), clients: 0)]
 
         let evidence = CatalogPaneEvidence(inventory: ZmxInventory.join(observed: observed, claims: claims, inventoryComplete: true))
 
@@ -289,7 +289,7 @@ struct CatalogProjectionTests {
         let pane = UUID()
         let claim = ZmxPaneClaim(paneIdentity: pane, pane: .left, pendingClose: parked, windowID: UUID(), windowName: "w",
                                  windowState: .open, workspaceID: nil, workspaceName: nil, sessionID: UUID(), sessionName: nil)
-        let unreadable = [ZmxSessionRecord(name: ZmxSupport.daemonName(for: pane), clients: nil)]
+        let unreadable = [ZmxSessionRecord(name: ZmxSupport.localDaemonName(for: pane), clients: nil)]
         confirmations.confirm(pane, at: began)
         let later = began.advanced(by: .milliseconds(10))
 
@@ -304,7 +304,7 @@ struct CatalogProjectionTests {
         let began = ContinuousClock.now
         let pane = UUID()
         confirmations.confirm(pane, at: began)
-        let orphan = ZmxInventory.join(observed: [ZmxSessionRecord(name: ZmxSupport.daemonName(for: pane), clients: nil)],
+        let orphan = ZmxInventory.join(observed: [ZmxSessionRecord(name: ZmxSupport.localDaemonName(for: pane), clients: nil)],
                                        claims: [], inventoryComplete: true)
 
         #expect(confirmations.applied(readBegan: began.advanced(by: .milliseconds(10)), inventory: orphan).isEmpty)

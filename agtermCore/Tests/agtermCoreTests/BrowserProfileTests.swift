@@ -68,6 +68,7 @@ struct BrowserProfileTests {
     }
 
     // a lookup that fails for lack of search permission is not a missing profile
+    #if !os(Windows) // POSIX directory permissions
     @Test func aProfileBehindAnUnsearchableDirectoryIsAnErrorNotAMissingProfile() throws {
         let dir = try Self.directory()
         defer {
@@ -85,6 +86,7 @@ struct BrowserProfileTests {
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
         #expect(try profile.existingIdentifier() == id)
     }
+    #endif
 
     @Test func aTrailingNewlineIsAccepted() throws {
         let dir = try Self.directory()

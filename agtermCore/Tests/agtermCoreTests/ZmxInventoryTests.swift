@@ -8,8 +8,8 @@ struct ZmxInventoryTests {
     private static let windowID = UUID(uuidString: "00000000-0000-0000-0000-0000000000c0")!
     private static let sessionID = UUID(uuidString: "00000000-0000-0000-0000-0000000000d0")!
 
-    private static var nameA: String { ZmxSupport.daemonName(for: paneA) }
-    private static var nameB: String { ZmxSupport.daemonName(for: paneB) }
+    private static var nameA: String { ZmxSupport.localDaemonName(for: paneA) }
+    private static var nameB: String { ZmxSupport.localDaemonName(for: paneB) }
 
     private static func claim(_ paneIdentity: UUID, pane: ZmxPaneRole = .left,
                               windowState: ZmxOwnerWindowState = .open,
@@ -43,7 +43,7 @@ struct ZmxInventoryTests {
         let result = ZmxInventory.join(observed: observed, claims: [Self.claim(Self.paneA), Self.claim(absent)],
                                        inventoryComplete: true)
         #expect(try Self.row(result, Self.nameA).createdAt == Date(timeIntervalSince1970: 7))
-        #expect(try Self.row(result, ZmxSupport.daemonName(for: absent)).createdAt == nil)
+        #expect(try Self.row(result, ZmxSupport.localDaemonName(for: absent)).createdAt == nil)
     }
 
     @Test func unmatchedDaemonIsOrphanOnlyWhenTheInventoryIsComplete() throws {
@@ -164,7 +164,7 @@ struct ZmxInventoryTests {
         let orphan = UUID(uuidString: "00000000-0000-0000-0000-0000000000ee")!
         let observed = [
             ZmxSessionRecord(name: Self.nameA, clients: 0, leaderPID: 42),
-            ZmxSessionRecord(name: ZmxSupport.daemonName(for: orphan), clients: 0, leaderPID: 44),
+            ZmxSessionRecord(name: ZmxSupport.localDaemonName(for: orphan), clients: 0, leaderPID: 44),
         ]
         let result = ZmxInventory.join(
             observed: observed,
@@ -177,8 +177,8 @@ struct ZmxInventoryTests {
         let attached = UUID(uuidString: "00000000-0000-0000-0000-0000000000f1")!
         let unreadable = UUID(uuidString: "00000000-0000-0000-0000-0000000000f2")!
         let observed = [
-            ZmxSessionRecord(name: ZmxSupport.daemonName(for: attached), clients: 2, leaderPID: 45),
-            ZmxSessionRecord(name: ZmxSupport.daemonName(for: unreadable), clients: nil, leaderPID: nil),
+            ZmxSessionRecord(name: ZmxSupport.localDaemonName(for: attached), clients: 2, leaderPID: 45),
+            ZmxSessionRecord(name: ZmxSupport.localDaemonName(for: unreadable), clients: nil, leaderPID: nil),
         ]
         let result = ZmxInventory.join(observed: observed, claims: [], inventoryComplete: true)
         #expect(ZmxPrunePolicy.namesToPrune(result) == [])

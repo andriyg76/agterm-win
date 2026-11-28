@@ -63,6 +63,7 @@ struct TerminfoInstallTests {
     }
 
     // a host block can set the four execution settings the other way; the real ssh resolves precedence
+    #if !os(Windows) // runs POSIX scripts and ssh stubs
     @Test func installOverridesTheExecutionSettingsAConfigFileSets() throws {
         let hostile = fixture.root.appendingPathComponent("hostile.sshconfig")
         try """
@@ -89,6 +90,7 @@ struct TerminfoInstallTests {
         #expect(settings["forkafterauthentication"] == "no")
         #expect(settings["remotecommand"] == nil)
     }
+    #endif
 
     @Test func theRemoteCommandIsOneQuotedShInvocationOnOneLine() throws {
         let remote = try #require(TerminfoInstall.installCommand(TerminfoInstall.Connection(destination: "buildbox")).last)
@@ -98,6 +100,7 @@ struct TerminfoInstallTests {
     }
 
     // sshd hands the command to the account's login shell, so it must parse under every common one
+    #if !os(Windows) // runs POSIX scripts and ssh stubs
     @Test(arguments: ["/bin/sh", "/bin/bash", "/bin/zsh", "/bin/dash", "/bin/tcsh", "/bin/csh"])
     func theRemoteCommandCompilesTheSourceUnderEveryLoginShell(_ shell: String) throws {
         let remote = try #require(TerminfoInstall.installCommand(TerminfoInstall.Connection(destination: "buildbox")).last)
@@ -110,7 +113,9 @@ struct TerminfoInstallTests {
         #expect(try fixture.ticStdin() == "xterm-ghostty|test,\n")
         #expect(FileManager.default.fileExists(atPath: "\(home.path)/.terminfo"))
     }
+    #endif
 
+    #if !os(Windows) // runs POSIX scripts and ssh stubs
     @Test(arguments: ["/bin/sh", "/bin/tcsh"])
     func theRemoteCommandSaysSoAndExits3WhenTheHostHasNoTic(_ shell: String) throws {
         let remote = try #require(TerminfoInstall.installCommand(TerminfoInstall.Connection(destination: "buildbox")).last)
@@ -122,6 +127,7 @@ struct TerminfoInstallTests {
         #expect(run.stderr.contains("tic is not installed on this host"))
         #expect(!FileManager.default.fileExists(atPath: "\(home.path)/.terminfo"))
     }
+    #endif
 
     @Test(arguments: ["", "-G", "-N", "host name", "host\tname", "\u{1b}host"])
     func anOptionLookingOrUnprintableDestinationIsRefused(_ destination: String) {
@@ -133,6 +139,7 @@ struct TerminfoInstallTests {
     // MARK: - the pipeline, with fake executables
 
     #if !canImport(Darwin)
+    #if !os(Windows) // runs POSIX scripts and ssh stubs
     @Test func installIsRefusedOffDarwinWithoutStartingSsh() throws {
         let env = try fixture.database(name: "env", layout: "78")
         let infocmp = try fixture.fakeInfocmp(printing: "xterm-ghostty|test,\n\tcols#80,\n")
@@ -144,6 +151,7 @@ struct TerminfoInstallTests {
         }
         #expect((try? fixture.sshArguments()) == nil)
     }
+    #endif
     #endif
 
     #if canImport(Darwin)
@@ -162,6 +170,7 @@ struct TerminfoInstallTests {
     }
     #endif
 
+    #if !os(Windows) // runs POSIX scripts and ssh stubs
     @Test func aFailedDumpNeverStartsSsh() throws {
         let env = try fixture.database(name: "env", layout: "78")
         let infocmp = try fixture.fakeInfocmp(failingWith: "infocmp: no terminfo file for xterm-ghostty")
@@ -173,7 +182,9 @@ struct TerminfoInstallTests {
         }
         #expect(!fixture.sshWasCalled())
     }
+    #endif
 
+    #if !os(Windows) // runs POSIX scripts and ssh stubs
     @Test func aMissingEntryNeverStartsAnything() throws {
         let infocmp = try fixture.fakeInfocmp(printing: "unused")
         let ssh = try fixture.fakeSSH(exitCode: 0)
@@ -184,6 +195,7 @@ struct TerminfoInstallTests {
         }
         #expect(!fixture.sshWasCalled())
     }
+    #endif
 
     #if canImport(Darwin)
     @Test func aNonZeroRemoteStatusIsReportedAsItself() throws {
