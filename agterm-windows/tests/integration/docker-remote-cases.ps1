@@ -337,8 +337,8 @@ $shellCases["server-panes"] = {
     # framed, and it clears itself at --hide-after (#118, #109)
     Note "server hud"
     $area = Get-SessionArea $window
-    $hud = Invoke-InContainer ('$HOME/.local/bin/agtermctl session hud --markdown "**tests:** 412 passed" --detail done --position top-right ' +
-        '--spinner-style braille --background-color "#5a1e1e" --text-color "#ffffff" --target ' + $id)
+    $hud = Invoke-InContainer ('$HOME/.local/bin/agtermctl session hud --markdown **tests:**\ 412\ passed --detail done --position top-right ' +
+        '--spinner-style braille --background-color=#5a1e1e --text-color=#ffffff --target ' + $id)
     if ($hud.Code -ne 0) { $failures += "the server refused the HUD: $($hud.Out)" }
     $panel = Wait-Until { Get-HudPanel $window } 15
     if (-not $panel) { $failures += "no HUD panel showed for the server's HUD" }
@@ -348,14 +348,14 @@ $shellCases["server-panes"] = {
         $failures += @(Test-HudAnchor $rect $area "top-right")
         $colour = Get-ControlColour $window $panel 3 3
         if (-not (Test-Colour $colour "5a1e1e")) { $failures += "the HUD background reads $colour, not 5a1e1e" }
-        Invoke-InContainer ('$HOME/.local/bin/agtermctl session hud update "moved" --position bottom-left --no-frame --target ' + $id) | Out-Null
+        Invoke-InContainer ('$HOME/.local/bin/agtermctl session hud update moved --position bottom-left --no-frame --target ' + $id) | Out-Null
         $moved = Wait-Until { $p = Get-HudPanel $window; if ($p -and -not @(Test-HudAnchor (Get-Rect $p) $area "bottom-left")) { $p } } 15
         if (-not $moved) { $failures += "the HUD did not move bottom-left: $(Get-Rect (Get-HudPanel $window) | ConvertTo-Json -Compress)" }
         else { Save-Snapshot $Shell "server-hud-moved" }
         Invoke-InContainer ('$HOME/.local/bin/agtermctl session hud close --target ' + $id) | Out-Null
         if (-not (Wait-Until { -not (Get-HudPanel $window) } 15)) { $failures += "hud close left the panel" }
     }
-    $timed = Invoke-InContainer ('$HOME/.local/bin/agtermctl session hud "timed" --hide-after 3 --target ' + $id)
+    $timed = Invoke-InContainer ('$HOME/.local/bin/agtermctl session hud timed --hide-after 3 --target ' + $id)
     if ($timed.Code -ne 0) { $failures += "the server refused the timed HUD: $($timed.Out)" }
     elseif (-not (Wait-Until { Get-HudPanel $window } 10)) { $failures += "the timed HUD never showed" }
     elseif (-not (Wait-Until { -not (Get-HudPanel $window) } 15)) { $failures += "the timed HUD outlived its --hide-after" }
