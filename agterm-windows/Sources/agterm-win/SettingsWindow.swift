@@ -5,7 +5,7 @@ import WinSDK
 import agtermCore
 
 /// SettingsWindow is agterm-win's Settings, in tabs as macOS agterm's: General (new sessions, closing, the mouse, the
-/// remote.properties remotes whose agterm-server starts at launch), Appearance (themes and the font) and Notifications. An appearance change previews on the
+/// remote.properties remotes whose agterm-server starts at launch), Appearance (themes and the font), Notifications and Agent Status. An appearance change previews on the
 /// terminals at once; OK keeps every change, Cancel and closing put back what was there when the window opened, as the
 /// macOS theme picker previews, commits and cancels.
 @MainActor
@@ -31,7 +31,7 @@ final class SettingsWindow {
     private let finish: (Values?) -> Void
     private var window: HWND?
     private var tabs: HWND?
-    private var pages: [[HWND?]] = [[], [], []]
+    private var pages: [[HWND?]] = SettingsTab.allCases.map { _ in [] }
     private var font: HFONT?
     private var dpi: Int32 = 96
     /// placed are the controls and their rectangles in 96-DPI units, to lay out again when the DPI changes.
@@ -49,6 +49,7 @@ final class SettingsWindow {
     private enum Control: Int32 {
         case theme = 101, follows, darkTheme, fontFamily, size, sizeArrows, banners, sound, unseenCount, flash
         case directory, customDirectory, placement, confirmClose, rightClickPastes, scrollLines, scrollArrows, restoreMode, flaggedLayout
+        case installSkill
     }
 
     // the check box for `distributions[index]` has this id plus the index
@@ -156,7 +157,7 @@ final class SettingsWindow {
         let tab = Int32(WS_TABSTOP), checkbox = Int32(BS_AUTOCHECKBOX) | Int32(WS_TABSTOP)
         let list = Int32(CBS_DROPDOWNLIST) | Int32(WS_VSCROLL) | tab
         tabs = add("SysTabControl32", "", Int32(WS_CLIPSIBLINGS) | tab, 12, 8, 496, 556)
-        for (index, tab) in SettingsTab.allCases.enumerated() { addTab(tab.rawValue.capitalized, at: index) }
+        for (index, tab) in SettingsTab.allCases.enumerated() { addTab(tab.title, at: index) }
 
         page = 0
         _ = add("STATIC", "New sessions open in", 0, 28, 48, 300, 18)
@@ -208,6 +209,12 @@ final class SettingsWindow {
                          id: Control.unseenCount.rawValue)
         _ = add("STATIC", "Flash the taskbar button", 0, 272, 48, 220, 18)
         let flash = add("COMBOBOX", "", list, 272, 68, 220, 200, id: Control.flash.rawValue)
+
+        page = 3
+        _ = add("STATIC", "Agent skill", 0, 28, 48, 464, 18)
+        _ = add("STATIC", "Teaches Claude Code and Codex to drive agterm with agtermctl. Installs into each agent's skills folder "
+                + "and leaves a same-named skill of your own alone.", 0, 28, 70, 464, 36)
+        _ = add("BUTTON", "Install Agent Skill\u{2026}", Int32(BS_PUSHBUTTON) | tab, 28, 112, 180, 28, id: Control.installSkill.rawValue)
 
         page = -1
         _ = add("BUTTON", "OK", Int32(BS_DEFPUSHBUTTON) | tab, 316, 576, 92, 28, id: Int32(IDOK))
@@ -371,6 +378,10 @@ final class SettingsWindow {
         switch id {
         case Int32(IDOK): close(keeping: values)
         case Int32(IDCANCEL): close(keeping: nil)
+        case Control.installSkill.rawValue where notification == BN_CLICKED:
+            let outcome = installAgentSkill()
+            MessageBoxW(window, Array(outcome.text.utf16) + [0], Array(outcome.title.utf16) + [0],
+                        UINT(MB_OK) | UINT(outcome.warning ? MB_ICONWARNING : MB_ICONINFORMATION))
         case Control.banners.rawValue where notification == BN_CLICKED:
             EnableWindow(item(.sound), checked(.banners) ? true : false)
         case Control.directory.rawValue where notification == CBN_SELCHANGE:
