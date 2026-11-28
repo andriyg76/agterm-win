@@ -48,13 +48,12 @@ enum HudMarkdown {
     static let minRuleWidth = 3
     static let tabWidth = 4
 
+    #if canImport(Darwin)
     /// lines parses `source` as standard markdown. Blocks are separated by one blank row, except blocks
-    /// sharing a list, since the parser does not say whether a list was tight or loose.
-    /// Off Darwin the source comes back as plain lines: only a presenting Mac draws a HUD, and it lays the
-    /// message out from the spec itself, so nothing measured from these may be published as the panel's size.
+    /// sharing a list, since the parser does not say whether a list was tight or loose. Elsewhere
+    /// `HudMarkdownPortable.swift` parses the subset agterm-linux draws.
     static func lines(_ source: String) -> [Line] {
         let text = source.precomposedStringWithCanonicalMapping
-        #if canImport(Darwin)
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .full,
                                                               failurePolicy: .returnPartiallyParsedIfPossible)
         if let parsed = try? AttributedString(markdown: text, options: options) {
@@ -66,11 +65,11 @@ enum HudMarkdown {
             }
             return walker.finish()
         }
-        #endif
         return text.split(separator: "\n", omittingEmptySubsequences: false).map {
             Line(lead: "", hang: "", runs: [Run(text: sanitized(String($0)), style: [])])
         }
     }
+    #endif
 
     /// rendersVisibleText reports whether `source` lays out to at least one non-space cell.
     static func rendersVisibleText(_ source: String) -> Bool {
