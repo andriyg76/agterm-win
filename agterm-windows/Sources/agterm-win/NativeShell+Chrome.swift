@@ -32,7 +32,7 @@ extension NativeShell {
 
     /// sidebarWidth is the tree column in client pixels at the current DPI.
     var sidebarWidth: Int32 {
-        settings.sidebarVisible ? scaled(Int32(settings.sidebarWidthPoints.rounded())) : 0
+        settings.sidebarVisible && !zoomed ? scaled(Int32(settings.sidebarWidthPoints.rounded())) : 0
     }
 
     var sidebarVisible: Bool { settings.sidebarVisible }

@@ -5,7 +5,7 @@ struct TitleBarTests {
     private let bar = TitleBar(width: 1300, sidebarWidth: 240, dpi: 96)
 
     @Test func actionGroupsPrecedeTheNativeCaptionControls() {
-        #expect(TitleBar.Button.trailing == [.scratch, .split, .overlays, .dashboard, .quick])
+        #expect(TitleBar.Button.trailing == [.scratch, .split, .overlays, .zoom, .dashboard, .quick])
         #expect(bar.span(of: .scratch) == .init(left: 952, right: 992))
         #expect(bar.span(of: .overlays).right + 10 == bar.span(of: .dashboard).left)
         #expect(bar.span(of: .quick).right == bar.span(of: .minimize).left)

@@ -65,6 +65,7 @@ public enum BuiltinAction: String, CaseIterable, Sendable {
         case .quickTerminal: Chord(mods: [.control], key: "`")
         case .dashboard: Chord(mods: [.control, .shift], key: "g")
         case .toggleFullscreen: Chord(mods: [], key: "f11")
+        case .toggleTerminalZoom: Chord(mods: [.control, .shift], key: "return")
         default: nil
         }
     }
