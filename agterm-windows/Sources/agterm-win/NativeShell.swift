@@ -2836,7 +2836,8 @@ final class NativeShell {
                           canCloseSession: canClose(selected), sessionCount: tagged.count, canRenameSession: canRename(selected),
                           canRestartSession: canRestart(selected), canRevealSession: revealDirectory(selected) != nil,
                           hasSelection: visibleTerminal.hasSelection,
-                          canPaste: IsClipboardFormatAvailable(UINT(CF_UNICODETEXT)), view: viewState, structure: activeStructure,
+                          canPaste: IsClipboardFormatAvailable(UINT(CF_UNICODETEXT)), view: viewState,
+                          canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
                           localDefaultShortcut: activeSidebarDestination.isLocal, shortcuts: menuShortcuts)
     }
 
