@@ -1,5 +1,5 @@
 # Stages a self-contained agterm-win folder: the built exe and agtermctl, the native terminal core, the agterm version
-# it is locked to with its server tarballs' sha256, zmx, and the Swift and MSVC runtime DLLs it loads, so it runs on a machine
+# it is locked to, the agterm-server release it installs (SERVER_RELEASE) with its tarballs' sha256, zmx, and the Swift and MSVC runtime DLLs it loads, so it runs on a machine
 # with no Swift toolchain (Windows Sandbox, a package).
 param(
     [ValidateSet("debug", "release")][string]$Configuration = "debug",
@@ -25,7 +25,7 @@ if (-not $SwiftRuntime) {
 if (Test-Path $Output) { Remove-Item -Recurse -Force $Output }
 New-Item -ItemType Directory $Output | Out-Null
 Copy-Item (Join-Path $build "agterm-win.exe"), (Join-Path $build "agtermctl.exe") $Output
-Copy-Item (Join-Path $root "AGTERM_VERSION"), (Join-Path $root "vendor\server\agterm-server.sha256") $Output
+Copy-Item (Join-Path $root "AGTERM_VERSION"), (Join-Path $root "SERVER_RELEASE"), (Join-Path $root "vendor\server\agterm-server.sha256") $Output
 $identity = [ordered]@{
     version = $Version
     agtermVersion = $agterm

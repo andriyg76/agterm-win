@@ -992,6 +992,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <li>Puts the server in <code>~/.local/lib/agterm-server</code> with links in <code>~/.local/bin</code>.</li>
 <li>Writes <code>~/.config/systemd/user/agterm-server.service</code> only when it is absent, so later runs keep your edits, and starts or restarts the service.</li>
 <li>Enables lingering, without which systemd stops the server and every shell at your last logout. When <code>loginctl enable-linger</code> is refused, the install stops before starting anything and prints the command an administrator runs.</li>
+<li>On WSL, WSLg's runtime folder can be mounted over <code>/run/user/&lt;uid&gt;</code> after systemd's own and hide the user manager. The install, and later the running server whenever that mount lands, then restarts the manager in place and brings back the user D-Bus, so <code>systemctl --user</code> and every other program reach them again. <code>agterm-server heal-user-manager</code> does the same by hand.</li>
 <li>Ends with <code>agterm-server install-hooks</code>, which installs the agent status hooks and the agterm skill for the host's user. Run it again on the host after installing an agent there.</li>
 </ul>
 <p>An upgrade is the same command; the service restarts and every shell keeps running.</p>
@@ -1013,7 +1014,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 </tr>
 <tr>
 <td>4</td>
-<td>installed and enabled, but the host's user manager has no reachable bus, so the server starts with its next start</td>
+<td>installed and enabled, but the systemd user manager stays unreachable; it starts the server at its next start, after a restart of the host (<code>wsl --terminate</code> for a WSL distribution)</td>
 </tr>
 <tr>
 <td>1</td>

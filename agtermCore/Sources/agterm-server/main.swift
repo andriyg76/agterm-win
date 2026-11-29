@@ -11,7 +11,7 @@ struct ServerCommand: ParsableCommand {
         commandName: "agterm-server",
         abstract: "Run agterm sessions on this host for a Mac's remote window.",
         version: ServerVersion.current,
-        subcommands: [Serve.self, InstallHooks.self],
+        subcommands: [Serve.self, InstallHooks.self, HealUserManager.self],
         defaultSubcommand: Serve.self
     )
 }
@@ -43,6 +43,13 @@ struct InstallHooks: ParsableCommand {
         guard let opencode, AgentHooksInstall.OpenCode.Version(rawValue: opencode) == nil else { return }
         throw ValidationError("--opencode takes v1 or v2")
     }
+}
+
+struct HealUserManager: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract: "Make a systemd user manager that a mount over XDG_RUNTIME_DIR hides, as WSLg's does, reachable again.",
+        discussion: "Exits 0 when its private socket answers at the path, 4 when it stays hidden, 3 when no manager runs."
+    )
 }
 
 /// The running executable's directory: `/proc/self/exe` or `_NSGetExecutablePath`, resolved, never `argv[0]`.
@@ -87,6 +94,13 @@ do {
     ServerCommand.exit(withError: error)
 }
 if let install = parsed as? InstallHooks { installHooks(install) }
+if parsed is HealUserManager {
+    switch UserManagerBus(environment: ProcessInfo.processInfo.environment)?.heal() {
+    case .reachable: exit(0)
+    case .hidden: exit(4)
+    case .absent, nil: exit(3)
+    }
+}
 guard let command = parsed as? Serve else { ServerCommand.exit(withError: CleanExit.helpRequest(ServerCommand.self)) }
 // replies and streams write with MSG_NOSIGNAL; this covers the pipes to the zmx processes the server runs
 signal(SIGPIPE, SIG_IGN)

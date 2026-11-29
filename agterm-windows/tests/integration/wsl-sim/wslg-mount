@@ -1,0 +1,13 @@
+#!/bin/bash
+# wslg-mount <user>: binds /mnt/wslg/runtime-dir over /run/user/<uid> when wsl-jitter lets it.
+set -euo pipefail
+user="$1" run="/run/user/$(id -u "$1")" src=/mnt/wslg/runtime-dir
+[[ "${WSLG:-race}" == off ]] && { echo "wsl-sim: WSLg off"; exit 0; }
+/usr/local/sbin/wsl-jitter wslg "$user"
+mkdir -p "$src/pulse" "$run" /run/wsl-sim
+touch "$src/wayland-0" "$src/pulse/native"
+chown -R "$user:" "$src"
+chmod 700 "$src"
+mount --bind "$src" "$run"
+touch "/run/wsl-sim/wslg-$user"
+echo "wsl-sim: WSLg mounted over $run (WSLG=$WSLG)"

@@ -45,7 +45,7 @@ $shellCases["wsl-ensure-live"] = {
     if ($log.Contains("not defined in remote.properties")) { $failures += "the start found $Distribution undefined" }
     $notice = (Get-WSLBootstrapNotices $Shell) -join "`n"
     if ($notice -match "not reachable|failed") { $failures += "the notice bar shows '$notice'" }
-    if ($log.Contains("downloading https://github.com/umputun/agterm/releases") -and $log -notmatch "needs ") {
+    if ($log -match "downloading https://github\.com/[^/]+/[^/]+/releases" -and $log -notmatch "needs ") {
         # a matching install is fine after a version bump; a probe-only launch should not download needlessly
     }
     $created = Invoke-Ctl $state @("session", "new", "--remote", $Distribution, "--workspace-name", "gate")
