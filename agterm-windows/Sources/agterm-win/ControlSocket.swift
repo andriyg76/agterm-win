@@ -50,14 +50,18 @@ final class ControlSocket: @unchecked Sendable {
             var timeout: DWORD = 5000
             setsockopt(SOCKET(UInt32(bitPattern: client)), SOL_SOCKET, SO_RCVTIMEO, withUnsafeBytes(of: &timeout) { $0.baseAddress!.assumingMemoryBound(to: CChar.self) },
                        Int32(MemoryLayout<DWORD>.size))
-            handle(client, box: box, version: version)
+            let resetConfirmed = handle(client, box: box, version: version)
             UnixSocket.closeSocket(client)
+            // zmx.reset quits only once its reply is out
+            if resetConfirmed { Task { @MainActor in (box.host as? NativeShell)?.terminateIfResetPending() } }
         }
     }
 
-    private func handle(_ client: Int32, box: HostBox, version: String) {
-        guard let line = Self.readLine(client) else { return }
+    /// handle answers one request; true when it confirmed a Live sessions reset.
+    private func handle(_ client: Int32, box: HostBox, version: String) -> Bool {
+        guard let line = Self.readLine(client) else { return false }
         let reply = ReplyBox()
+        var resetConfirmed = false
         do {
             let request = try JSONDecoder().decode(ControlRequest.self, from: line)
             let done = DispatchSemaphore(value: 0)
@@ -67,12 +71,13 @@ final class ControlSocket: @unchecked Sendable {
                 done.signal()
             }
             done.wait()
+            resetConfirmed = request.cmd == .zmxReset && reply.response.ok
         } catch let error as DecodingError {
             reply.response = ControlResponse(ok: false, error: "invalid request: \(Self.context(of: error))")
         } catch {
             reply.response = ControlResponse(ok: false, error: "invalid request: \(error)")
         }
-        guard var data = try? JSONEncoder().encode(reply.response) else { return }
+        guard var data = try? JSONEncoder().encode(reply.response) else { return false }
         data.append(UInt8(ascii: "\n"))
         data.withUnsafeBytes { raw in
             var offset = 0
@@ -82,6 +87,7 @@ final class ControlSocket: @unchecked Sendable {
                 offset += sent
             }
         }
+        return resetConfirmed
     }
 
     private static func context(of error: DecodingError) -> String {
