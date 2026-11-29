@@ -54,10 +54,32 @@ struct NativeMenuTests {
     @Test func localSidebarOffersLocalLaunchWithoutSessionActionsOnTheWorkspace() {
         let menu = NativeMenu.sidebar(profiles: profiles, defaultProfile: 1, servers: [], destination: nil,
                                        canLaunch: true, canRename: nil, canRestart: false, canClose: false)
-        #expect(menu.map(\.title) == ["New Local Session", "Local Profiles", "Default Local Profile"])
+        #expect(menu.map(\.title) == ["New Local Session", "Open Directory…", "Local Profiles", "Default Local Profile"])
         #expect(menu.first?.pick == .sidebarSession && menu.first?.enabled == true)
-        #expect(menu[1].children.map(\.pick) == [.profile(0), .profile(1)])
-        #expect(menu[2].children.map(\.checked) == [false, true])
+        #expect(menu[2].children.map(\.pick) == [.profile(0), .profile(1)])
+        #expect(menu[3].children.map(\.checked) == [false, true])
+    }
+
+    @Test func openDirectoryIsOfferedForLocalWorkspacesOnly() {
+        let local = NativeMenu.sidebar(profiles: profiles, defaultProfile: 0, servers: [], destination: nil, canLaunch: true,
+                                       canRename: nil, canRestart: false, canClose: false, canOpenDirectory: true)
+        #expect(local.first { $0.pick == .command(.openDirectory) }?.enabled == true)
+        let server = NativeMenu.sidebar(profiles: profiles, defaultProfile: 0, servers: [], destination: "WSL Ubuntu", canLaunch: true,
+                                        canRename: nil, canRestart: false, canClose: false, canOpenDirectory: false)
+        #expect(!server.contains { $0.pick == .command(.openDirectory) })
+
+        var row = NativeMenu.Structure(workspace: true)
+        row.canOpenDirectory = true
+        #expect(NativeMenu.structure(row).first { $0.pick == .command(.openDirectory) }?.enabled == true)
+        row.canOpenDirectory = false
+        #expect(NativeMenu.structure(row).first { $0.pick == .command(.openDirectory) }?.enabled == false)
+        #expect(!NativeMenu.structure(NativeMenu.Structure(workspace: true, flagged: false)).contains { $0.pick == .command(.openDirectory) })
+
+        var file = NativeMenu.Structure()
+        file.canOpenDirectory = true
+        let entry = NativeMenu.sessions(profiles: profiles, canCloseSession: false, structure: file).first { $0.pick == .command(.openDirectory) }
+        #expect(entry?.title == "Open Directory…" && entry?.enabled == true && entry?.shortcut == "Ctrl+O")
+        #expect(NativeMenu.Command.openDirectory.isStructure)
     }
 
     @Test func serverSidebarKeepsLocalProfilesInElsewhereAndDisablesDisconnectedLaunch() {
@@ -295,9 +317,9 @@ struct NativeMenuTests {
     @Test func theDefaultProfileCarriesTheShortcutAndTheCheck() {
         let menu = NativeMenu.sessions(profiles: profiles, defaultProfile: 1, canCloseSession: false)
         #expect(menu[0].children.map(\.shortcut) == profiles.indices.map { $0 == 1 ? "Ctrl+N" : "" })
-        #expect(menu[1].title == "Default Profile")
-        #expect(menu[1].children.map(\.checked) == profiles.indices.map { $0 == 1 })
-        #expect(menu[1].children[1].pick == .defaultProfile(1))
+        #expect(menu[2].title == "Default Profile")
+        #expect(menu[2].children.map(\.checked) == profiles.indices.map { $0 == 1 })
+        #expect(menu[2].children[1].pick == .defaultProfile(1))
         #expect(NativeMenu.Pick(id: NativeMenu.Pick.defaultProfile(1).id) == .defaultProfile(1))
     }
 
