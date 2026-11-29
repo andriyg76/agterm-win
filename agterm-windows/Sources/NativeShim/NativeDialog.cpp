@@ -4,6 +4,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <commctrl.h>
+#include <shobjidl.h>
 
 namespace {
 
@@ -97,4 +98,38 @@ extern "C" int32_t nt_ask_choice(void *owner, const uint16_t *caption, const uin
     case IDNO: return 1;
     default: return 2;
     }
+}
+
+int32_t nt_pick_folder(void *owner, const uint16_t *title, const uint16_t *start, uint16_t *path, int32_t capacity) {
+    if (!path || capacity < 1) return 0;
+    path[0] = 0;
+    HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    int32_t picked = 0;
+    IFileOpenDialog *dialog = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog)))) {
+        DWORD options = 0;
+        dialog->GetOptions(&options);
+        dialog->SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+        if (title && *title) dialog->SetTitle(reinterpret_cast<LPCWSTR>(title));
+        IShellItem *folder = nullptr;
+        if (start && *start && SUCCEEDED(SHCreateItemFromParsingName(reinterpret_cast<LPCWSTR>(start), nullptr, IID_PPV_ARGS(&folder)))) {
+            dialog->SetFolder(folder);
+            folder->Release();
+        }
+        IShellItem *item = nullptr;
+        if (SUCCEEDED(dialog->Show(static_cast<HWND>(owner))) && SUCCEEDED(dialog->GetResult(&item))) {
+            PWSTR chosen = nullptr;
+            if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &chosen))) {
+                if (lstrlenW(chosen) < capacity) {
+                    lstrcpynW(reinterpret_cast<LPWSTR>(path), chosen, capacity);
+                    picked = 1;
+                }
+                CoTaskMemFree(chosen);
+            }
+            item->Release();
+        }
+        dialog->Release();
+    }
+    if (SUCCEEDED(com)) CoUninitialize();
+    return picked;
 }
