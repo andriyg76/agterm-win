@@ -108,7 +108,23 @@ struct NativeMenuTests {
                                                                                       .copyName, .revealSession, .expandWorkspaces, .collapseWorkspaces,
                                                                                       .toggleWorkspaceCollapse, .clearFlagged, .editFlaggedSessions,
                                                                                       .flagAllSessions, .addToFocus, .clearFocus, .editFocusedWorkspaces,
-                                                                                      .newRootSession])
+                                                                                      .newRootSession, .clearRecent])
+    }
+
+    @Test func openRecentListsClosedSessionsThenWorkspacesAndReopensByIndex() {
+        let items = [RecentClosedItem(kind: .workspace, title: "dev", subtitle: nil),
+                     RecentClosedItem(kind: .session, title: "build", subtitle: "dev"),
+                     RecentClosedItem(kind: .session, title: "docs", subtitle: "")]
+        let recent = NativeMenu.recent(items, canUndoClose: false)
+        #expect(recent.map(\.title) == ["Open Recent", "Reopen Last Closed Item", "Reopen Closed Item"])
+        #expect(recent[0].children.map(\.title) == ["build - dev", "docs", "", "dev", "", "Clear Menu"])
+        #expect(recent[0].children.map(\.pick) == [.recent(1), .recent(2), nil, .recent(0), nil, .command(.clearRecent)])
+        #expect(recent[1].enabled && !recent[2].enabled && recent[1].shortcut == "Ctrl+Shift+T" && recent[2].shortcut == "Ctrl+Shift+Z")
+        #expect(NativeMenu.Pick(id: NativeMenu.Pick.recent(2).id) == .recent(2))
+        let empty = NativeMenu.recent([], canUndoClose: true)
+        #expect(!empty[0].enabled && empty[0].children.isEmpty && !empty[1].enabled && empty[2].enabled)
+        let file = NativeMenu.file(profiles: [], canCloseSession: false, recent: items)
+        #expect(file.contains { $0.title == "Open Recent" } && file.last?.title == "Settings")
     }
 
     @Test func newTopLevelSessionFollowsNewSessionInFile() {

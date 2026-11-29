@@ -132,13 +132,15 @@ struct WindowsKeymapTests {
         #expect(press(&keymap, "2", control: true) == .command(.focusRightPane))
         #expect(keymap.press(Chord(mods: [.control, .option], key: "left")) == .command(.previousSession))
         #expect(keymap.press(Chord(mods: [.control], key: "`")) == .command(.quickTerminal))
+        #expect(press(&keymap, "t", control: true, shift: true) == .command(.reopenRecent))
+        #expect(press(&keymap, "z", control: true, shift: true) == .command(.undoClose))
         for (command, _) in WindowsKeymap.actions { #expect(keymap.shortcuts[command] == command.shortcut) }
     }
 
     @Test func retiredDefaultsAndShellKeysPassThrough() {
         var keymap = defaults()
         for chord in [Chord(mods: [.control], key: "d"), Chord(mods: [.control], key: "j"), Chord(mods: [.control], key: "z"),
-                      Chord(mods: [.control, .shift], key: "t"), Chord(mods: [.control, .shift], key: "n"),
+                      Chord(mods: [.control, .shift], key: "n"),
                       Chord(mods: [.control, .shift], key: "w"), Chord(mods: [.control, .shift], key: "f"),
                       Chord(mods: [.control], key: "="), Chord(mods: [.control], key: "tab"),
                       Chord(mods: [.control, .shift], key: "tab"), Chord(mods: [], key: "f2"),

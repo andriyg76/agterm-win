@@ -39,6 +39,8 @@ These defaults are applied by this change. Existing menu/control actions stay av
 | Restart Session | None | None | Menu action. |
 | Rename Session | None | None | Menu/control action; F2 reaches the terminal. |
 | Clear Scrollback | Terminal backend | None | Menu action; Ctrl+Shift+K is removed. |
+| Reopen Last Closed Item | Command+Shift+T | Ctrl+Shift+T | Reopen the newest local session or workspace in File ▸ Open Recent. Keymap action `reopen_recent`. |
+| Reopen Closed Item | Command+Z | Ctrl+Shift+Z | Undo a local close within its grace period, the same terminals coming back, when Settings ▸ General allows undo. Keymap action `undo_close`; Ctrl+Z stays the shell's. |
 
 ## Assigned features awaiting Windows implementation
 
@@ -51,8 +53,6 @@ or control; a documented reservation is not a system-wide or runtime registratio
 | New Window | Command+Option+N | None | A standard new-window action. |
 | New Workspace | Command+Shift+N | Ctrl+Shift+N | Workspace creation UI/action. |
 | Attach Remote | Command+Shift+R | Ctrl+Shift+R | Attach UI/action; no restart alias on this combination. |
-| Reopen Recent | Command+Shift+T | Ctrl+Shift+T | Recent closed-session history/action. |
-| Undo Close | Command+Z | Ctrl+Shift+Z | Pending-close lifecycle and undo; preserve native text-field undo. |
 | MRU session switcher | Ctrl+Tab / Ctrl+Shift+Tab | Ctrl+Tab / Ctrl+Shift+Tab | Snapshot recent sessions, cycle while Ctrl is held, commit on Ctrl release, cancel with Esc, as on macOS. The former immediate sidebar-step bindings are removed now. |
 | Previous / next Attention session | Ctrl+Option+Up / Down | Ctrl+Alt+Up / Down | Navigation among sessions needing attention. |
 | Terminal Zoom | Command+Shift+Enter | Ctrl+Shift+Enter | Focused-terminal zoom action. |
