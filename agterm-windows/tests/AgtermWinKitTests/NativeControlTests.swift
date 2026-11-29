@@ -239,6 +239,14 @@ private final class FakeHost: NativeControlHost {
                           fontSize: fontMode.appliedFontSize(memberCount: members.count, base: Double(fontPoints)))
     }
     func closeDashboard() { dashboard = nil }
+    let zoom = TerminalZoomController()
+    var zoomChanges = 0
+    func zoomChanged() { zoomChanges += 1 }
+    var activeZoomTarget: TerminalZoomTarget? {
+        guard let id = selectedSession, let session = localStore.session(withID: id) else { return nil }
+        return TerminalZoomSurface.allCases.first { $0.isActive(in: session) }.map { .session(id, $0) }
+    }
+    func zoomAvailable(_ target: TerminalZoomTarget) -> Bool { TerminalZoomController.isTargetValid(target, in: localStore) }
 
     var sidebarVisible = true
     func setSidebarVisible(_ visible: Bool) { sidebarVisible = visible }
@@ -932,6 +940,38 @@ struct NativeControlTests {
         #expect(await handle(ControlRequest(cmd: .dashboard), host).error == "dashboard requires at least one session id")
         #expect(await handle(ControlRequest(cmd: .dashboard, args: ControlArgs(targets: ["x:up"])), host).error
             == "dashboard: invalid session id 'x:up' — use <id>, <id>:left, or <id>:right")
+    }
+
+    @Test func surfaceZoomTogglesTheActivePaneAndReadsBack() async {
+        let host = FakeHost()
+        let a = host.add("a")
+        host.selectedSession = a
+        let left = "surface:\(a.uuidString):left"
+        let idle = await handle(ControlRequest(cmd: .surfaceZoom, args: ControlArgs(mode: "hide")), host)
+        #expect(idle.ok && idle.result?.id == nil)
+        #expect(await handle(ControlRequest(cmd: .surfaceZoom), host).result?.id == left)
+        #expect(NativeControl.tree(host).zoomedSurface == left && host.zoomChanges == 1)
+        #expect(await handle(ControlRequest(cmd: .surfaceZoom), host).result?.id == left)
+        #expect(NativeControl.tree(host).zoomedSurface == nil)
+    }
+
+    @Test func surfaceZoomNamesASurfaceInTheMacsWording() async {
+        let host = FakeHost()
+        let a = host.add("a")
+        host.selectedSession = a
+        let right = "surface:\(a.uuidString):right"
+        let show = ControlArgs(mode: "show")
+        #expect(await handle(ControlRequest(cmd: .surfaceZoom, target: right, args: show), host).error == "surface not available: \(right)")
+        _ = await handle(ControlRequest(cmd: .sessionSplit), host)
+        #expect(await handle(ControlRequest(cmd: .surfaceZoom, target: right, args: show), host).result?.id == right)
+        #expect(NativeControl.tree(host).zoomedSurface == right)
+        #expect(await handle(ControlRequest(cmd: .surfaceZoom, target: right, args: ControlArgs(mode: "hide")), host).ok)
+        #expect(NativeControl.tree(host).zoomedSurface == nil)
+        #expect(await handle(ControlRequest(cmd: .surfaceZoom, target: "quick"), host).error == "surface not available: quick")
+        #expect(await handle(ControlRequest(cmd: .surfaceZoom, target: "surface:x"), host).error == "invalid surface: surface:x")
+        let stranger = "surface:\(UUID().uuidString):left"
+        #expect(await handle(ControlRequest(cmd: .surfaceZoom, target: stranger), host).error == "no such surface: \(stranger)")
+        #expect(await handle(ControlRequest(cmd: .surfaceZoom, args: ControlArgs(mode: "up")), host).error == "invalid surface zoom mode: up")
     }
 
     @Test func statusReadsBackWhileShownAndOmitsIdle() async {

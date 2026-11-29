@@ -1,10 +1,10 @@
 /// Application menu, sidebar toggle and caption controls sharing one title row in client pixels.
 public struct TitleBar: Equatable, Sendable {
     public enum Button: Int, CaseIterable, Sendable {
-        case minimize, maximize, close, scratch, split, overlays, dashboard, quick, sidebar
+        case minimize, maximize, close, scratch, split, overlays, zoom, dashboard, quick, sidebar
 
         /// trailing are the action buttons before the caption buttons, left to right.
-        public static let trailing: [Button] = [.scratch, .split, .overlays, .dashboard, .quick]
+        public static let trailing: [Button] = [.scratch, .split, .overlays, .zoom, .dashboard, .quick]
 
         /// isCaption is whether Windows handles the button as the frame's own (HTMINBUTTON and the rest), which is
         /// what gives maximize its Snap Layouts flyout.
@@ -19,6 +19,7 @@ public struct TitleBar: Equatable, Sendable {
             case .quick: .quickTerminal
             case .split: .toggleSplit
             case .dashboard: .dashboard
+            case .zoom: .toggleTerminalZoom
             default: nil
             }
         }
@@ -81,7 +82,7 @@ public struct TitleBar: Equatable, Sendable {
 
     public func span(of button: Button) -> Span {
         if let index = Button.trailing.firstIndex(of: button) {
-            let groupGap = index < 3 ? actionWidth / 4 : 0
+            let groupGap = index < 4 ? actionWidth / 4 : 0
             let right = width - 3 * captionWidth - Int32(Button.trailing.count - 1 - index) * actionWidth - groupGap
             return Span(left: right - actionWidth, right: right)
         }

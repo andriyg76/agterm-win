@@ -5,16 +5,16 @@ struct TitleBarTests {
     private let bar = TitleBar(width: 1300, sidebarWidth: 240, dpi: 96)
 
     @Test func actionGroupsPrecedeTheNativeCaptionControls() {
-        #expect(TitleBar.Button.trailing == [.scratch, .split, .overlays, .dashboard, .quick])
-        #expect(bar.span(of: .scratch) == .init(left: 952, right: 992))
-        #expect(bar.span(of: .overlays).right + 10 == bar.span(of: .dashboard).left)
+        #expect(TitleBar.Button.trailing == [.scratch, .split, .overlays, .zoom, .dashboard, .quick])
+        #expect(bar.span(of: .scratch) == .init(left: 912, right: 952))
+        #expect(bar.span(of: .zoom).right + 10 == bar.span(of: .dashboard).left)
         #expect(bar.span(of: .quick).right == bar.span(of: .minimize).left)
         #expect(bar.span(of: .maximize) == .init(left: 1208, right: 1254))
         #expect(bar.span(of: .close) == .init(left: 1254, right: 1300))
     }
 
     @Test func titleClearsTheMenuInTheCombinedCaption() {
-        #expect(bar.title == .init(left: 388, right: 942))
+        #expect(bar.title == .init(left: 388, right: 902))
         #expect(TitleBar(width: 1300, sidebarWidth: 0, dpi: 96).title.left == 388)
         #expect(TitleBar(width: 200, sidebarWidth: 240, dpi: 96).title.isEmpty)
         #expect(bar.menuSpans.map { MenuBarLayout.titles[$0.index] } == ["File", "Edit", "View", "Navigate", "Help"])
