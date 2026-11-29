@@ -37,10 +37,13 @@ public struct NativeStructure: ControlActions {
     let interactions: NativeControlHost?
     /// messages is the host whose local and server windows the `msg.*` addresses resolve across.
     let messages: NativeControlHost?
+    /// windows is the window library the `window.*` commands manage.
+    let windows: NativeWindowLibrary?
 
     public init(store: AppStore, newSession: NewSession? = nil, zmx: NativeZmx.Context? = nil, events: NativeEvents? = nil,
-                interactions: NativeControlHost? = nil, messages: NativeControlHost? = nil) {
+                interactions: NativeControlHost? = nil, messages: NativeControlHost? = nil, windows: NativeWindowLibrary? = nil) {
         self.store = store
+        self.windows = windows
         self.interactions = interactions
         self.messages = messages
         self.newSession = newSession

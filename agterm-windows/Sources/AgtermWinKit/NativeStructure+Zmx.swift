@@ -9,6 +9,8 @@ public enum NativeZmx {
 
     public struct Context {
         public var store: AppStore
+        /// walk is every window's pane claims, closed windows' included, so their daemons are never orphans; nil walks `store`.
+        public var walk: (() -> ZmxClaimWalk)?
         public var client: ZmxClient?
         public var decision: RestoreLaunchDecision
         public var configured: RestoreMode
@@ -33,8 +35,9 @@ public enum NativeZmx {
     static let unavailable = "zmx is unavailable in this instance"
     static let incompleteInventory = "the pane inventory is incomplete or has conflicting owners, so no daemon can be safely pruned"
 
-    /// claims walks the local window as `WindowLibrary.paneClaims` walks an open Mac window.
-    public static func claims(_ store: AppStore) -> ZmxClaimWalk {
+    /// claims walks a local window as `WindowLibrary.paneClaims` walks a Mac window.
+    public static func claims(_ store: AppStore, window: UUID = LocalWindow.id, name: String? = nil,
+                              state: ZmxOwnerWindowState = .open) -> ZmxClaimWalk {
         struct Site {
             let workspace: (id: UUID, name: String)
             let session: Session
@@ -50,8 +53,8 @@ public enum NativeZmx {
         var complete = true
         for site in sites where !site.session.locallyManagedPaneIdentities.isEmpty {
             func claim(_ pane: ZmxPaneRole, _ identity: UUID) -> ZmxPaneClaim {
-                ZmxPaneClaim(paneIdentity: identity, pane: pane, pendingClose: site.pendingClose, windowID: LocalWindow.id, windowName: nil,
-                             windowState: .open, workspaceID: site.workspace.id, workspaceName: site.workspace.name,
+                ZmxPaneClaim(paneIdentity: identity, pane: pane, pendingClose: site.pendingClose, windowID: window, windowName: name,
+                             windowState: state, workspaceID: site.workspace.id, workspaceName: site.workspace.name,
                              sessionID: site.session.id, sessionName: site.session.displayName)
             }
             claims.append(claim(.left, site.session.paneIdentity))
@@ -97,7 +100,7 @@ extension NativeStructure {
     public func listZmxDaemons() -> ControlResponse {
         guard let client = zmx.client else { return ControlResponse(ok: false, error: NativeZmx.unavailable) }
         guard let observed = client.listSessions() else { return ControlResponse(ok: false, error: "could not read the zmx session list") }
-        let walk = NativeZmx.claims(zmx.store)
+        let walk = zmx.walk?() ?? NativeZmx.claims(zmx.store)
         let result = ZmxInventory.join(observed: observed, claims: walk.claims, inventoryComplete: walk.complete)
         let inventory = ControlZmxInventory(restore: restoreStatus(configured: zmx.configured), result: result, endpoint: client.endpoint)
         return ControlResponse(ok: true, result: ControlResult(zmx: inventory))
@@ -106,7 +109,7 @@ extension NativeStructure {
     public func pruneZmxDaemons() -> ControlResponse {
         guard let client = zmx.client else { return ControlResponse(ok: false, error: NativeZmx.unavailable) }
         guard let observed = client.listSessions() else { return ControlResponse(ok: false, error: "could not read the zmx session list") }
-        let walk = NativeZmx.claims(zmx.store)
+        let walk = zmx.walk?() ?? NativeZmx.claims(zmx.store)
         let inventory = ZmxInventory.join(observed: observed, claims: walk.claims, inventoryComplete: walk.complete)
         guard let candidates = ZmxPrunePolicy.namesToPrune(inventory) else {
             return ControlResponse(ok: false, error: NativeZmx.incompleteInventory)
@@ -158,11 +161,12 @@ extension NativeStructure {
         guard target != "active" else { return ControlResponse(ok: false, error: "zmx.kill needs a session id; 'active' is not accepted") }
         guard window != "active" else { return ControlResponse(ok: false, error: "zmx.kill needs a window id; 'active' is not accepted") }
         guard let observed = client.listSessions() else { return ControlResponse(ok: false, error: "could not read the zmx session list") }
-        let walk = NativeZmx.claims(zmx.store)
+        let walk = zmx.walk?() ?? NativeZmx.claims(zmx.store)
         let inventory = ZmxInventory.join(observed: observed, claims: walk.claims, inventoryComplete: walk.complete)
         var owned = inventory.rows.filter { $0.claim?.pane == pane }
         if let window, !window.isEmpty {
-            guard case .resolved(let windowID) = ControlResolve.resolve(window, candidates: [LocalWindow.id], active: nil) else {
+            let windows = Array(Set(walk.claims.map(\.windowID)))
+            guard case .resolved(let windowID) = ControlResolve.resolve(window, candidates: windows, active: nil) else {
                 return ControlResponse(ok: false, error: "no such window: \(window)")
             }
             owned = owned.filter { $0.claim?.windowID == windowID }

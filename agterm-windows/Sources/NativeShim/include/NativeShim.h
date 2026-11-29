@@ -161,6 +161,9 @@ void nt_common_controls_deactivate(uintptr_t cookie);
 // has no cancel, so it always returns one.
 int32_t nt_ask_choice(void *owner, const uint16_t *caption, const uint16_t *instruction, const uint16_t *content,
                       const uint16_t *const *buttons, int32_t count);
+// nt_prompt_text asks for one line of text, starting from `initial`; 1 with the answer in `text` on OK, 0 on Cancel.
+int32_t nt_prompt_text(void *owner, const uint16_t *caption, const uint16_t *label, const uint16_t *initial, uint16_t *text,
+                       int32_t capacity);
 // A window of standard controls in the chrome palette. Controls created between nt_skin_controls_begin and
 // nt_skin_controls_end are comctl32 6's, which the visual styles reach; nt_skin_window then colors the window, its title
 // bar and its controls, and again after nt_set_chrome_colors.
