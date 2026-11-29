@@ -12,7 +12,7 @@ $shellCases["windows"] = {
     param($Shell)
     $state = $Shell.State
     $failures = @()
-    $first = Get-Windows $state
+    $first = @(Get-Windows $state)
     if ($first.Count -ne 1 -or $first[0].name -ne "window 1" -or -not $first[0].open -or -not $first[0].active) {
         return @("a fresh state directory lists $($first | ConvertTo-Json -Compress)")
     }
@@ -23,8 +23,8 @@ $shellCases["windows"] = {
     $made = Invoke-Ctl $state @("window", "new", "build")
     if (-not $made.ok) { return @("window new replied $($made | ConvertTo-Json -Compress)") }
     $build = $made.result.id
-    if (-not (Wait-Until { (Get-LocalShellWindows $Shell).Count -eq 2 } 10)) { $failures += "window new put no second window on screen" }
-    $listed = Get-Windows $state
+    if (-not (Wait-Until { @(Get-LocalShellWindows $Shell).Count -eq 2 } 10)) { $failures += "window new put no second window on screen" }
+    $listed = @(Get-Windows $state)
     if (($listed | % { $_.name }) -join "," -ne "window 1,build" -or @($listed | ? { $_.open }).Count -ne 2) {
         $failures += "window list after new reads $($listed | ConvertTo-Json -Compress)"
     }
@@ -47,20 +47,20 @@ $shellCases["windows"] = {
     Note "close and reopen"
     $closed = Invoke-Ctl $state @("window", "close", $build)
     if (-not $closed.ok) { return $failures + @("window close replied $($closed | ConvertTo-Json -Compress)") }
-    if (-not (Wait-Until { (Get-LocalShellWindows $Shell).Count -eq 1 } 10)) { $failures += "the closed window is still on screen" }
+    if (-not (Wait-Until { @(Get-LocalShellWindows $Shell).Count -eq 1 } 10)) { $failures += "the closed window is still on screen" }
     if (((Get-Windows $state) | ? { $_.id -eq $build }).open) { $failures += "window list still reads the closed window open" }
     if ((Invoke-Ctl $state @("tree", "--window", $build)).ok) { $failures += "a closed window answered tree" }
     $library = Get-Content (Join-Path $state "windows.json") -Raw | ConvertFrom-Json
     if (($library.windows | ? { $_.id -eq $build }).isOpen -ne $false) { $failures += "windows.json does not keep the window closed: $($library | ConvertTo-Json -Compress -Depth 4)" }
     $opened = Invoke-Ctl $state @("window", "select", "logs")
     if (-not $opened.ok) { return $failures + @("window select replied $($opened | ConvertTo-Json -Compress)") }
-    if (-not (Wait-Until { (Get-LocalShellWindows $Shell).Count -eq 2 } 10)) { $failures += "window select did not reopen the window" }
+    if (-not (Wait-Until { @(Get-LocalShellWindows $Shell).Count -eq 2 } 10)) { $failures += "window select did not reopen the window" }
     if ((Get-WindowSessions $state $build) -notcontains $built) { $failures += "the reopened window lost its session" }
 
     Note "delete"
     $deleted = Invoke-Ctl $state @("window", "delete", $build)
     if (-not $deleted.ok) { return $failures + @("window delete replied $($deleted | ConvertTo-Json -Compress)") }
-    if (-not (Wait-Until { (Get-LocalShellWindows $Shell).Count -eq 1 } 10)) { $failures += "the deleted window is still on screen" }
+    if (-not (Wait-Until { @(Get-LocalShellWindows $Shell).Count -eq 1 } 10)) { $failures += "the deleted window is still on screen" }
     if (@(Get-Windows $state).Count -ne 1) { $failures += "window list after delete reads $(Get-Windows $state | ConvertTo-Json -Compress)" }
     if (Test-Path (Join-Path $state "windows\$build.json")) { $failures += "the deleted window's tree file is still there" }
     if ((Invoke-Ctl $state @("window", "delete", $one)).ok) { $failures += "the last window was deleted" }
@@ -99,7 +99,7 @@ $shellCases["window-menu"] = {
 
     Note "close box"
     [AgtermWin32]::PostMessageW($second, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null   # WM_CLOSE
-    if (-not (Wait-Until { (Get-LocalShellWindows $Shell).Count -eq 1 } 10)) { return $failures + @("closing the second window left it on screen") }
+    if (-not (Wait-Until { @(Get-LocalShellWindows $Shell).Count -eq 1 } 10)) { return $failures + @("closing the second window left it on screen") }
     $notes = (Get-Windows $state) | ? { $_.name -eq "notes" }
     if (-not $notes -or $notes.open) { $failures += "a closed window should stay in the library, closed: $(Get-Windows $state | ConvertTo-Json -Compress)" }
     if ($Shell.Process.HasExited) { $failures += "closing one of two windows quit agterm" }
