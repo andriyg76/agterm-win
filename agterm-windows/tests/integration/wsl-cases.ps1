@@ -100,6 +100,8 @@ $shellCases["wsl-at-launch"] = {
     if ($server.connected) { $failures += "$absent reads connected" }
     if ($server.launch -ne "atLaunch") { $failures += "$absent launch is '$($server.launch)'" }
     if ([AgtermWin32]::Visible($Shell.Process.Id, "#32770")) { $failures += "a chosen start asked" }
+    # the start reads as started before the inspect and ensure lines reach the log
+    $null = Wait-Until { (Get-AgtermWinLog $state).Contains("remote ensure $absent") } 15
     $log = Get-AgtermWinLog $state
     if (-not $log.Contains("starting agterm-server in $absent")) { $failures += "the log does not show the start" }
     if (-not $log.Contains("remote inspect $absent")) { $failures += "the log does not show remote inspect before connect" }
