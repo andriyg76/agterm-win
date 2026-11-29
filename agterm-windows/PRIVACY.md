@@ -14,7 +14,8 @@ Everything it stores stays on your computer, in files you can read, move or dele
 agterm-win connects to the network only when you ask it to:
 
 - **Installing agterm-server** (`agterm-win --install-server`) downloads the agterm-server release matching
-  this build from GitHub (`github.com/umputun/agterm`) and checks it against a SHA-256 sealed into this build.
+  this build from GitHub (agterm-win's own releases, `github.com/andriyg76/agterm-win`) and checks it against a
+  SHA-256 sealed into this build.
   GitHub sees an ordinary download request, under [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
 - **Links** you open from the terminal go to your default browser; agterm-win does not fetch them itself.
 

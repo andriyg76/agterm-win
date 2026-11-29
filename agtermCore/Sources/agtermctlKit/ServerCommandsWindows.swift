@@ -71,7 +71,7 @@ enum RemoteServerInstaller {
         if let source {
             try snapshot(source, to: file)
         } else {
-            let url = ServerInstall.downloadURL(version: release.version, architecture: architecture)
+            let url = ServerInstall.downloadURL(version: release.version, architecture: architecture, repository: release.repository)
             say("downloading \(url.absoluteString)")
             let curl = try run([system32 + "curl.exe", "--fail", "--silent", "--show-error", "--location", "--proto", "=https",
                                 "--proto-redir", "=https", "--max-filesize", String(ServerInstall.downloadLimit), "--output",
@@ -97,9 +97,9 @@ enum RemoteServerInstaller {
         return installed.status
     }
 
-    /// release is the version and checksums agterm-win was built with: stage.ps1 puts both beside agtermctl.exe, and a
-    /// build run from the source tree reads agterm-windows' own.
-    private static func release() throws -> (version: String, checksums: String) {
+    /// release is the server release and checksums agterm-win was built with: stage.ps1 puts both beside agtermctl.exe,
+    /// and a build run from the source tree reads agterm-windows' own.
+    private static func release() throws -> (repository: String, version: String, checksums: String) {
         let beside = URL(fileURLWithPath: Bundle.main.executablePath ?? "").deletingLastPathComponent()
         let tree = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("agterm-windows")
@@ -107,14 +107,19 @@ enum RemoteServerInstaller {
             let packaged = beside.appendingPathComponent(name)
             return FileManager.default.fileExists(atPath: packaged.path) ? packaged : tree.appendingPathComponent(source)
         }
+        let line: String
+        let checksums: String
         do {
-            let version = try String(contentsOf: file("AGTERM_VERSION", source: "AGTERM_VERSION"), encoding: .utf8)
-            let checksums = try String(contentsOf: file(ServerInstall.checksumFile, source: "vendor/server/\(ServerInstall.checksumFile)"),
-                                       encoding: .utf8)
-            return (version.split(whereSeparator: \.isNewline).first.map(String.init) ?? "", checksums)
+            line = try String(contentsOf: file("SERVER_RELEASE", source: "SERVER_RELEASE"), encoding: .utf8)
+            checksums = try String(contentsOf: file(ServerInstall.checksumFile, source: "vendor/server/\(ServerInstall.checksumFile)"),
+                                   encoding: .utf8)
         } catch {
-            throw SocketClientError("no AGTERM_VERSION and \(ServerInstall.checksumFile) beside agtermctl: \(error)")
+            throw SocketClientError("no SERVER_RELEASE and \(ServerInstall.checksumFile) beside agtermctl: \(error)")
         }
+        guard let release = ServerInstall.Release(line) else {
+            throw SocketClientError("SERVER_RELEASE is not `<owner>/<repo> <version>`: \(line.trimmingCharacters(in: .whitespacesAndNewlines))")
+        }
+        return (release.repository, release.version, checksums)
     }
 
     // agterm-win reads these lines from a pipe as they come

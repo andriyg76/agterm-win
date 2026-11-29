@@ -76,12 +76,15 @@ func localZmx() -> String {
     return bundled("zmx.exe", source: "vendor/zmx/zmx.exe").path
 }
 
-/// The agterm release this build is locked to and the sha256 scripts/fetch-server.ps1 recorded for its server tarballs.
+/// The agterm-server release this build vouches for (`SERVER_RELEASE`) and the sha256 recorded for its tarballs.
 func serverRelease() throws -> (version: String, checksums: String) {
-    let version = try String(contentsOf: bundled("AGTERM_VERSION", source: "AGTERM_VERSION"), encoding: .utf8)
+    let line = try String(contentsOf: bundled("SERVER_RELEASE", source: "SERVER_RELEASE"), encoding: .utf8)
+    guard let release = ServerInstall.Release(line) else {
+        throw NSError(domain: "agterm-win", code: 1, userInfo: [NSLocalizedDescriptionKey: "SERVER_RELEASE is not `<owner>/<repo> <version>`"])
+    }
     let checksums = try String(contentsOf: bundled(ServerInstall.checksumFile,
                                                     source: "vendor/server/\(ServerInstall.checksumFile)"), encoding: .utf8)
-    return (version.split(whereSeparator: \.isNewline).first.map(String.init) ?? "", checksums)
+    return (release.version, checksums)
 }
 
 /// installAgentHooks puts the Claude Code and Codex status adapters in place on the first run and on each new version

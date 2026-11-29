@@ -27,9 +27,24 @@ public enum ServerInstall {
         "agterm-server-\(version)-linux-\(architecture).tar.gz"
     }
 
-    public static func downloadURL(version: String, architecture: String) -> URL {
-        URL(string: "https://github.com/umputun/agterm/releases/download/v\(version)/"
+    /// repository is the GitHub repository whose releases carry the tarballs; agterm-win names its own in `SERVER_RELEASE`.
+    public static func downloadURL(version: String, architecture: String, repository: String = "umputun/agterm") -> URL {
+        URL(string: "https://github.com/\(repository)/releases/download/v\(version)/"
             + assetName(version: version, architecture: architecture))!
+    }
+
+    /// Release is a `SERVER_RELEASE` line, `<owner>/<repo> <version>`: the release whose tarballs a build vouches for.
+    public struct Release: Equatable, Sendable {
+        public let repository: String
+        public let version: String
+
+        public init?(_ text: String) {
+            let fields = text.split(whereSeparator: \.isNewline).first?.split(separator: " ", omittingEmptySubsequences: true) ?? []
+            guard fields.count == 2, fields[0].split(separator: "/").count == 2,
+                  fields[1].split(separator: ".").count == 3, fields[1].allSatisfy({ $0.isNumber || $0 == "." }) else { return nil }
+            repository = String(fields[0])
+            version = String(fields[1])
+        }
     }
 
     /// architecture reads the probe's `uname -m` output.

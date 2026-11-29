@@ -1,0 +1,79 @@
+#!/bin/bash
+# wsl-sim: wsl.exe's command line over Docker containers of this directory's image, one container per distribution.
+#   wsl-sim --install <name> [--user <user>]   register (and boot) a distribution; --user runs the OOBE unattended
+#   wsl-sim --unregister <name>                remove it
+#   wsl-sim -l [-v]                            list distributions (and their state)
+#   wsl-sim -t|--terminate <name>              stop it; the next launch boots it again
+#   wsl-sim --shutdown                         stop every one
+#   wsl-sim --set <name> KEY=VALUE             edit its wsl-sim.conf (WSLG, JITTER_MS); applies at its next boot
+#   wsl-sim --status <name>                    what /run/user/<uid> holds and what agterm-win's probe would answer
+#   wsl-sim [-d <name>] [-u <user>] [--cd <dir>] [-e cmd args... | [--] cmd...]
+# A launch boots a stopped distribution and runs its command at once, without waiting for systemd. -d defaults to
+# $WSL_SIM_DEFAULT, else the only distribution there is.
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+image="${WSL_SIM_IMAGE:-agterm-wsl-sim:latest}"
+label=agterm-wsl-sim
+container() { echo "wsl-sim-$1"; }
+die() { echo "wsl-sim: $*" >&2; exit 1; }
+names() { docker ps -a --filter "label=$label" --format '{{.Label "'$label'"}}'; }
+exists() { docker inspect "$(container "$1")" >/dev/null 2>&1; }
+running() { [[ "$(docker inspect -f '{{.State.Running}}' "$(container "$1")" 2>/dev/null)" == true ]]; }
+ensure_image() { docker image inspect "$image" >/dev/null 2>&1 || docker build -q -t "$image" "$here" >/dev/null; }
+boot() { running "$1" || docker start "$(container "$1")" >/dev/null; }
+root() { docker exec -i "$(container "$1")" "${@:2}"; }
+
+case "${1:-}" in
+  --install)
+    name="${2:?--install needs a name}"; shift 2
+    exists "$name" && die "$name already exists"
+    ensure_image
+    # systemd as pid 1 needs its own cgroup tree; /run and /mnt/wslg are tmpfs, so each boot starts them empty as WSL's do
+    docker create --name "$(container "$name")" --hostname "$name" --label "$label=$name" -e "WSL_DISTRO_NAME=$name" \
+      --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock --tmpfs /mnt/wslg "$image" >/dev/null
+    boot "$name"
+    if [[ "${1:-}" == --user ]]; then root "$name" /usr/local/sbin/wsl-oobe "${2:?--user needs a name}"; fi
+    exit 0 ;;
+  --unregister) docker rm -f "$(container "${2:?}")" >/dev/null; exit 0 ;;
+  -l|--list)
+    for n in $(names); do
+      if [[ "${2:-}" == -v ]]; then printf '%-24s %s\n' "$n" "$(running "$n" && echo Running || echo Stopped)"; else echo "$n"; fi
+    done
+    exit 0 ;;
+  -t|--terminate) docker stop "$(container "${2:?}")" >/dev/null; exit 0 ;;
+  --shutdown) for n in $(names); do running "$n" && docker stop "$(container "$n")" >/dev/null; done; exit 0 ;;
+  --set)
+    name="${2:?}" key="${3%%=*}" value="${3#*=}"
+    boot "$name"
+    root "$name" sed -i "s|^$key=.*|$key=$value|" /etc/wsl-sim.conf
+    exit 0 ;;
+  --status)
+    name="${2:?}"; boot "$name"
+    root "$name" /bin/bash -c '
+      user="$(sed -n "s/^default *= *//p" /etc/wsl.conf)"; [[ -n "$user" ]] || { echo "no default user (OOBE has not run)"; exit; }
+      uid="$(id -u "$user")"
+      echo "system: $(systemctl is-system-running 2>&1)   $(grep -E "^(WSLG|JITTER_MS)=" /etc/wsl-sim.conf | tr "\n" " ")"
+      echo "mounts on /run/user/$uid, bottom to top:"; findmnt -rn -o SOURCE,FSTYPE "/run/user/$uid" | sed "s/^/  /" || true
+      echo "visible: $(ls -A "/run/user/$uid" 2>/dev/null | tr "\n" " ")"
+      journalctl -b -q -o cat -u "wslg@$user" -u "wsl-session@$user" | grep "^wsl-sim:" | sed "s/^/  /"'
+    exec "$0" -d "$name" -e /bin/sh -c 'systemctl --user show-environment >/dev/null 2>&1 && { echo "probe: ready"; exit 0; }
+      pgrep -u "$(id -u)" -x systemd >/dev/null && { echo "probe: busHidden"; exit 4; }; echo "probe: notRunning"; exit 3' ;;
+esac
+
+name="${WSL_SIM_DEFAULT:-}" args=()
+while (($#)); do
+  case "$1" in
+    -d|--distribution) name="$2"; shift 2 ;;
+    -u|--user|--cd) args+=("$1" "$2"); shift 2 ;;
+    *) break ;;
+  esac
+done
+if [[ -z "$name" ]]; then
+  mapfile -t all < <(names)
+  ((${#all[@]} == 1)) || die "pass -d <name>; distributions: ${all[*]:-none}"
+  name="${all[0]}"
+fi
+exists "$name" || die "there is no distribution with the supplied name: $name"
+boot "$name"
+tty=(); [[ -t 0 && -t 1 ]] && tty=(-t)
+exec docker exec -i "${tty[@]}" "$(container "$name")" /usr/local/sbin/wsl-enter "${args[@]}" "$@"

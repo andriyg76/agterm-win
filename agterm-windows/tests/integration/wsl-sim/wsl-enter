@@ -1,0 +1,41 @@
+#!/bin/bash
+# wsl-enter [-u user] [--cd dir] [-e cmd args... | [--] cmd...]: the distribution side of one wsl.exe launch, run as root
+# by `docker exec`. It runs the OOBE on the first interactive launch, starts the user's login session and WSLg mount
+# without waiting for them (a just-booted WSL runs the command before its user manager is up, #143), then runs the
+# command as that user with wsl.exe's environment: through the default shell, with -e directly, with neither a login
+# shell. Like wsl.exe, it makes no PAM session for the command itself.
+set -euo pipefail
+user="" dir="" exec_mode=shell
+while (($#)); do
+  case "$1" in
+    -u|--user) user="$2"; shift 2 ;;
+    --cd) dir="$2"; shift 2 ;;
+    -e|--exec) exec_mode=exec; shift; break ;;
+    --) shift; break ;;
+    *) break ;;
+  esac
+done
+default="$(sed -n 's/^default *= *//p' /etc/wsl.conf)"
+if [[ -z "$user" && -z "$default" && -t 0 && $# -eq 0 ]]; then
+  /usr/local/sbin/wsl-oobe
+  default="$(sed -n 's/^default *= *//p' /etc/wsl.conf)"
+fi
+# a distribution whose OOBE never ran launches as root, as WSL's does
+user="${user:-${default:-root}}"
+uid="$(id -u "$user")" home="$(getent passwd "$user" | cut -d: -f6)" shell="$(getent passwd "$user" | cut -d: -f7)"
+if [[ "$user" != root ]]; then
+  # systemd may still be starting when the first launch boots the container; retry in the background, never block
+  setsid nohup /bin/bash -c "for _ in \$(seq 100); do systemctl start --no-block wslg@$user.service wsl-session@$user.service 2>/dev/null && exit; sleep 0.1; done" \
+    >/dev/null 2>&1 < /dev/null &
+fi
+env=(HOME="$home" USER="$user" LOGNAME="$user" SHELL="$shell" PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+  XDG_RUNTIME_DIR="/run/user/$uid" WSL_DISTRO_NAME="${WSL_DISTRO_NAME:-$(hostname)}" WSLENV= NAME="$(hostname)"
+  HOSTTYPE="$(uname -m)" WAYLAND_DISPLAY=wayland-0 DISPLAY=:0 PULSE_SERVER=unix:/mnt/wslg/PulseServer)
+[[ -n "${TERM:-}" ]] && env+=(TERM="$TERM")
+cd "${dir:-$home}"
+case "$exec_mode:$#" in
+  exec:*) cmd=("$@") ;;
+  shell:0) cmd=("$shell" -l) ;;
+  shell:*) cmd=("$shell" -c "$*") ;;
+esac
+exec setpriv --reuid "$uid" --regid "$(id -g "$user")" --init-groups env -i "${env[@]}" "${cmd[@]}"

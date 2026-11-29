@@ -211,7 +211,7 @@ $shellCases["wsl-ensure-probe"] = {
     if ($server.connected) { $failures += "$absent reads connected for a distribution this machine does not have" }
     $log = Get-AgtermWinLog $state
     if (-not $log.Contains("remote inspect $absent")) { $failures += "log lacks remote inspect" }
-    if ($log -match "downloading https://github.com/umputun/agterm/releases") { $failures += "ensure tried to download agterm-server for an unreachable distribution" }
+    if ($log -match "downloading https://github\.com/[^/]+/[^/]+/releases") { $failures += "ensure tried to download agterm-server for an unreachable distribution" }
     if (-not ((Get-WSLBootstrapNotices $Shell) -join "`n" -match "not reachable")) {
         $failures += "sidebar notice does not explain the unreachable remote"
     }

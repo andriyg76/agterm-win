@@ -44,18 +44,20 @@ fi
 # wsl.exe) can get here before its bus answers
 for _ in $(seq 50); do systemctl --user show-environment >/dev/null 2>&1 && break; sleep 0.2; done
 if ! systemctl --user show-environment >/dev/null 2>&1; then
-  if ! pgrep -u "$(id -u)" -x systemd >/dev/null; then
-    echo "install-server: no systemd user manager runs for $user; agterm-server needs one." >&2
-    exit 1
-  fi
-  # the manager runs but its bus is hidden, as WSLg's mount over /run/user/<uid> does: enable the unit the way systemctl
-  # would, and the manager starts it at its next start
-  wants="$(dirname "$unit")/default.target.wants"
-  mkdir -p "$wants"
-  ln -sfn "$unit" "$wants/agterm-server.service"
-  echo "install-server: the systemd user manager runs, but its bus in ${XDG_RUNTIME_DIR:-/run/user/$(id -u)} is unreachable." >&2
-  echo "agterm-server is enabled and starts the next time the user manager starts; restart it, or the host, to start it now." >&2
-  exit 4
+  heal=0
+  "$lib/agterm-server" heal-user-manager || heal=$?
+  case "$heal" in
+    0) echo "the systemd user manager's bus was hidden by a mount over ${XDG_RUNTIME_DIR:-/run/user/$(id -u)}; restored it" ;;
+    3) echo "install-server: no systemd user manager runs for $user; agterm-server needs one." >&2; exit 1 ;;
+    *)
+      # enabled the way systemctl would, so the manager starts it at its next start
+      wants="$(dirname "$unit")/default.target.wants"
+      mkdir -p "$wants"
+      ln -sfn "$unit" "$wants/agterm-server.service"
+      echo "install-server: the systemd user manager runs, but its bus in ${XDG_RUNTIME_DIR:-/run/user/$(id -u)} is unreachable." >&2
+      echo "agterm-server is enabled and starts the next time the user manager starts; restart it, or the host, to start it now." >&2
+      exit 4 ;;
+  esac
 fi
 
 systemctl --user daemon-reload
