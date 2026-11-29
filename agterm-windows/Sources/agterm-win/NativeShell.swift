@@ -178,7 +178,9 @@ final class NativeShell {
     private var tooltip: UnsafeMutableRawPointer?
     var palette: UnsafeMutableRawPointer?
     // the open palette, what it lists, and the rows its query leaves, which Enter's index refers to
-    private(set) var paletteMode: Palette.Mode?
+    private(set) var paletteMode: Palette.Mode? {
+        didSet { if paletteMode == .attention || oldValue == .attention { invalidateTitleBar() } }
+    }
     private var paletteRows: [Palette.Row] = []
     private var paletteShown: [Palette.Row] = []
     // the title bar's button under the mouse, and the one a press started on, which acts if the release is on it too
@@ -716,6 +718,7 @@ final class NativeShell {
                                 applyGeneral()
                                 saveSettings()
                                 rebuild()
+                                layout()
                             })
     }
 
@@ -2602,6 +2605,8 @@ final class NativeShell {
         updateBlink(blinks)
         refreshSidebarFooter()
         titleChanged()
+        // the attention indicator's tone follows every status change, which reaches here
+        if settings.notifications.attentionIndicator { invalidateTitleBar() }
     }
 
     /// folded keeps a row the user folded or unfolded that way in its window's tree, as `workspace.collapse` and
@@ -3245,7 +3250,8 @@ final class NativeShell {
     private func titleBar(of window: HWND?) -> TitleBar {
         var client = RECT()
         GetClientRect(window, &client)
-        return TitleBar(width: client.right, sidebarWidth: sidebarWidth, dpi: dpi, hidden: fullscreen)
+        return TitleBar(width: client.right, sidebarWidth: sidebarWidth, dpi: dpi, hidden: fullscreen,
+                        attention: settings.notifications.attentionIndicator)
     }
 
     func invalidateTitleBar() {
@@ -3273,7 +3279,8 @@ final class NativeShell {
         }
         for button in TitleBar.Button.allCases where !button.isCaption {
             let span = bar.span(of: button)
-            let tip = Array((button.tip(Keys.keymap.shortcuts) ?? "").utf16) + [0]
+            let shown = button != .attention || bar.trailing.contains(.attention)
+            let tip = Array((shown ? button.tip(Keys.keymap.shortcuts) ?? "" : "").utf16) + [0]
             nt_tooltip_set(tooltip, UnsafeMutableRawPointer(window), UInt(button.rawValue + 1), span.left, 0, span.right, bar.height, tip)
         }
         for (command, button) in footerButtons {
@@ -3506,12 +3513,13 @@ final class NativeShell {
     fileprivate func paint() {
         let bar = titleBar
         let maximized = IsZoomed(window)
-        let buttons = TitleBar.Button.allCases.map { button in
+        let buttons = TitleBar.Button.allCases.filter { $0 != .attention || bar.trailing.contains(.attention) }.map { button in
             let span = bar.span(of: button)
             let lit = hovered == button && (pressed == nil || pressed == button)
             let state: Int32 = !enabled(button) ? 3 : lit ? (pressed == button ? 2 : 1) : buttonIsActive(button) ? 4 : 0
             return nt_title_button(left: span.left, right: span.right, glyph: button.glyph(maximized: maximized),
-                                   kind: button == .close ? 2 : button.isCaption ? 1 : 0, state: state)
+                                   kind: button == .close ? 2 : button.isCaption ? 1 : 0, state: state,
+                                   color: button == .attention ? attentionColor : UInt32.max)
         }
         let spans = bar.menuSpans
         var labels = spans.map { Array(MenuBarLayout.titles[$0.index].utf16) + [0] }
@@ -3582,6 +3590,7 @@ private extension TitleBar.Button {
         case .split: 0xE8A0
         case .dashboard: 0xE8A9
         case .zoom: 0xE740
+        case .attention: 0xEA8F
         case .minimize: 0xE921
         case .maximize: maximized ? 0xE923 : 0xE922
         case .close: 0xE8BB

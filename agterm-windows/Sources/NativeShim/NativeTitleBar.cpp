@@ -107,8 +107,9 @@ extern "C" void nt_title_bar_paint(void *window, uint32_t dpi, int32_t height, i
             SelectObject(memory, button.kind == 0 ? fonts.icons : fonts.caption);
             bool lit = button.kind == 2 && button.state != 0;
             SetTextColor(memory, lit ? RGB(0xFF, 0xFF, 0xFF)
-                                     : button.state == 3 ? nt_chrome_title_glyph(1, 1)
-                                                       : nt_chrome_title_glyph(active, 0));
+                                     : button.state == 3 || button.color == 0xFFFFFFFE ? nt_chrome_title_glyph(1, 1)
+                                     : button.color != 0xFFFFFFFF ? static_cast<COLORREF>(button.color)
+                                                                  : nt_chrome_title_glyph(active, 0));
             wchar_t character = static_cast<wchar_t>(button.glyph);
             DrawTextW(memory, &character, 1, &rect, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
         }
