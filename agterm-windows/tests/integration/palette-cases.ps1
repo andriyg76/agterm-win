@@ -494,6 +494,7 @@ $shellCases["open-directory"] = {
             $owner = (Invoke-Ctl $state @("tree")).result.tree.workspaces | ? { @($_.sessions | ? { $_.id -eq $added.id }).Count -gt 0 }
             if ($owner.id -ne $workspace) { $failures += "the session went to workspace '$($owner.name)', not dev" }
             if (-not $added.active) { $failures += "the new session is not selected" }
+            if (-not (Wait-Until { (Get-TreeCount $window) -eq 3 } 5)) { $failures += "the sidebar shows $(Get-TreeCount $window) rows, not dev and its two sessions" }
         }
         Save-Snapshot $Shell "opened"
         $failures
