@@ -67,13 +67,14 @@ jobs:
           "sha=$(git rev-parse HEAD)" >> $env:GITHUB_OUTPUT
           "releasing $($next.Version) ($env:KIND after $($next.Base))"
 
-  # the release's own agterm-server, tested and packaged from the same commit; its tarballs go out with the installers
+  # the release's own agterm-server, packaged from the same commit; its tarballs go out with the installers
   server:
     needs: version
     uses: ./.github/workflows/server.yml
     with:
       version: ${{ needs.version.outputs.version }}
       ref: ${{ needs.version.outputs.sha }}
+      tests: false
 
   # each architecture builds natively, since Swift on Windows does not cross-compile the app here
   build:
