@@ -46,21 +46,15 @@ extension NativeShell {
         case .overlays: viewState.canToggleOverlay
         case .dashboard: dashboard != nil || !locals.isEmpty
         case .zoom: zoomed || viewState.canZoom
+        case .attention: anyNeedsAttention || paletteMode == .attention
         default: true
         }
     }
 
-    /// attentionColor is the attention indicator's glyph color: amber while a session is blocked, the theme's otherwise,
-    /// dimmed with no session needing attention, across the local sessions and every server's.
-    var attentionColor: UInt32 {
-        let statuses = locals.map(\.activity.indicator.status) + servers.flatMap { $0.remote.store.workspaces.flatMap(\.sessions).map(\.agentIndicator.status) }
-        switch TitleBar.AttentionTone(statuses) {
-        case .dimmed: return UInt32.max - 1
-        case .plain: return UInt32.max
-        case .blocked:
-            let rgb = StatusGlyph.rgb(AgentIndicator(status: .blocked)) ?? 0
-            return (rgb & 0xFF) << 16 | (rgb & 0xFF00) | (rgb >> 16) & 0xFF
-        }
+    /// anyNeedsAttention is a local or server session that is not idle, which the attention indicator lists.
+    var anyNeedsAttention: Bool {
+        locals.contains { $0.activity.indicator.status != .idle }
+            || servers.contains { $0.remote.store.workspaces.contains { $0.sessions.contains { $0.agentIndicator.status != .idle } } }
     }
 
     func buttonIsActive(_ button: TitleBar.Button) -> Bool {
