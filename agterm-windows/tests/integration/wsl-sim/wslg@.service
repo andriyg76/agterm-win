@@ -1,0 +1,9 @@
+# WSLg's runtime dir bound over /run/user/<uid>; whichever of it and logind's tmpfs mounts last is what the user sees.
+[Unit]
+Description=WSLg runtime dir of %i
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+EnvironmentFile=-/etc/wsl-sim.conf
+ExecStart=/usr/local/sbin/wslg-mount %i

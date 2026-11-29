@@ -1,0 +1,2 @@
+# the scripts run in the Linux container; a Windows checkout must not give them CRLF
+* text eol=lf

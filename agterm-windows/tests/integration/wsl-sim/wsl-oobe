@@ -1,0 +1,11 @@
+#!/bin/bash
+# wsl-oobe [user]: the first-launch user setup WSL's Ubuntu runs: a uid-1000 sudoer made the default user in wsl.conf.
+# With no name it asks, as the real OOBE does.
+set -euo pipefail
+user="${1:-}"
+while [[ -z "$user" ]]; do read -rp "Enter new UNIX username: " user; done
+id "$user" >/dev/null 2>&1 || useradd -m -u 1000 -s /bin/bash -G sudo "$user"
+if [[ -t 0 ]]; then for _ in 1 2 3; do passwd "$user" && break; done; fi
+passwd -S "$user" | grep -q " P " || passwd -d "$user" >/dev/null
+echo "$user ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/90-$user"
+printf '[boot]\nsystemd=true\n[user]\ndefault=%s\n' "$user" > /etc/wsl.conf

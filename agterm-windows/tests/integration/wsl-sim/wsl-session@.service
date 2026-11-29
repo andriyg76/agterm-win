@@ -1,0 +1,12 @@
+# The login session WSL opens for the user it runs a command as (its init runs `login -f`): pam_systemd registers it
+# with logind, which mounts /run/user/<uid> and starts user@<uid>.service. No lingering, as on WSL.
+[Unit]
+Description=WSL login session of %i
+After=systemd-user-sessions.service
+
+[Service]
+User=%i
+PAMName=login
+EnvironmentFile=-/etc/wsl-sim.conf
+ExecStartPre=+/usr/local/sbin/wsl-jitter session %i
+ExecStart=/bin/sleep infinity
