@@ -4,7 +4,9 @@ import Foundation
 /// WSLg's runtime dir bound over `/run/user/<uid>` does at some WSL boots: the manager runs, but systemctl, systemd-run
 /// and D-Bus clients find nothing at the path. A reexec, SIGRTMIN+25, which the manager's own user may send, binds its
 /// private socket again where the path now resolves; restarting `dbus.socket` then does the same for the user bus.
-/// Linux only. Without a stacked mount on the runtime dir it never signals, so a scratch dir cannot reach a live manager.
+/// Linux only. Without a stacked mount on the runtime dir it never signals, so a scratch dir cannot reach a live manager,
+/// and it signals only a manager that blocks the signal for its signalfd: systemd 249 (Ubuntu 22.04) has no handler
+/// for it, and the default action ends the manager with every user service.
 public struct UserManagerBus: Sendable {
     public enum State: Equatable, Sendable {
         case reachable
@@ -13,6 +15,10 @@ public struct UserManagerBus: Sendable {
         /// no socket and nothing hiding one: no user manager, or one still starting
         case absent
     }
+
+    /// systemd's SIGRTMIN+25 is 59 by glibc's numbering, which systemd is built with; musl's SIGRTMIN is 35, so the
+    /// macro in a musl agterm-server would name another signal.
+    static let reexecSignal: Int32 = 59
 
     let runtimeDirectory: String
     let proc: String
@@ -49,7 +55,7 @@ public struct UserManagerBus: Sendable {
     /// state it leaves.
     @discardableResult
     public func heal() -> State {
-        guard case .hidden(let manager) = state else { return state }
+        guard case .hidden(let manager) = state, handlesReexec(manager) else { return state }
         reexec(manager)
         let deadline = Date().addingTimeInterval(healDeadline)
         while !exists("systemd/private"), Date() < deadline { Thread.sleep(forTimeInterval: 0.1) }
@@ -93,6 +99,17 @@ public struct UserManagerBus: Sendable {
         }.count
     }
 
+    /// handlesReexec is whether the manager blocks or catches the reexec signal, from `SigBlk` and `SigCgt` in its status.
+    func handlesReexec(_ manager: Int32) -> Bool {
+        guard let status = ProcFile.text(atPath: "\(proc)/\(manager)/status") else { return false }
+        let bit = UInt64(1) << UInt64(Self.reexecSignal - 1)
+        return status.split(whereSeparator: \.isNewline).contains { line in
+            let fields = line.split(separator: "\t")
+            guard fields.count == 2, fields[0] == "SigBlk:" || fields[0] == "SigCgt:", let mask = UInt64(fields[1], radix: 16) else { return false }
+            return mask & bit != 0
+        }
+    }
+
     /// managerPID is this user's `systemd --user`: a process of this real uid named systemd whose argv holds `--user`.
     func managerPID() -> Int32? {
         guard let entries = try? FileManager.default.contentsOfDirectory(atPath: proc) else { return nil }
@@ -110,7 +127,7 @@ public struct UserManagerBus: Sendable {
 
     private static let signalReexec: @Sendable (Int32) -> Void = { pid in
         #if os(Linux)
-        _ = kill(pid, __libc_current_sigrtmin() + 25)
+        _ = kill(pid, reexecSignal)
         #endif
     }
 }

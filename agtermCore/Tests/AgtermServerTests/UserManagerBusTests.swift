@@ -25,11 +25,16 @@ private struct FakeHost {
         FileManager.default.createFile(atPath: proc + "/self/mountinfo", contents: Data(table.joined(separator: "\n").utf8))
     }
 
-    func process(_ pid: Int32, comm: String, uid: uid_t = getuid(), argv: [String]) throws {
+    /// systemd 255's user manager, which blocks SIGRTMIN+25 among the signals its signalfd reads
+    static let reexecBlocked = "7fefc1fe28014a03"
+    /// systemd 249's, which has no reexec signal
+    static let reexecUnhandled = "7be3c0fe28014a03"
+
+    func process(_ pid: Int32, comm: String, uid: uid_t = getuid(), argv: [String], blocked: String = reexecBlocked) throws {
         let base = "\(proc)/\(pid)"
         try FileManager.default.createDirectory(atPath: base, withIntermediateDirectories: true)
         FileManager.default.createFile(atPath: base + "/comm", contents: Data("\(comm)\n".utf8))
-        FileManager.default.createFile(atPath: base + "/status", contents: Data("Name:\t\(comm)\nUid:\t\(uid)\t\(uid)\t\(uid)\t\(uid)\n".utf8))
+        FileManager.default.createFile(atPath: base + "/status", contents: Data("Name:\t\(comm)\nUid:\t\(uid)\t\(uid)\t\(uid)\t\(uid)\nSigBlk:\t\(blocked)\nSigCgt:\t0000000000000000\n".utf8))
         FileManager.default.createFile(atPath: base + "/cmdline", contents: Data(argv.map { $0 + "\0" }.joined().utf8))
     }
 
@@ -103,6 +108,17 @@ struct UserManagerBusTests {
 
         #expect(host.bus(calls: calls, reexecBinds: false).heal() == .hidden(manager: 120))
         #expect(calls.all == ["reexec 120"])
+    }
+
+    @Test func aManagerWithoutAReexecHandlerIsNeverSignalled() throws {
+        let host = try FakeHost()
+        defer { host.scratch.remove() }
+        host.mounts(2)
+        try host.process(120, comm: "systemd", argv: ["/usr/lib/systemd/systemd", "--user"], blocked: FakeHost.reexecUnhandled)
+        let calls = Calls()
+
+        #expect(host.bus(calls: calls).heal() == .hidden(manager: 120))
+        #expect(calls.all.isEmpty)
     }
 
     @Test func aMountPointWithASpaceMatchesItsEscapedEntry() throws {
