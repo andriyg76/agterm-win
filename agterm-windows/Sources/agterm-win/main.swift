@@ -121,6 +121,12 @@ func installAgentSkill() -> AgentSkillSetup.Outcome {
 @_silgen_name("_dispatch_main_queue_callback_4CF") private func drainMainQueue(_ message: UnsafeMutableRawPointer?)
 
 MainActor.assumeIsolated {
+    // a Live sessions reset's relaunch starts before the quitting window exits, and must not share its state
+    if let flag = CommandLine.arguments.firstIndex(of: "--after-reset"), flag + 1 < CommandLine.arguments.count,
+       let pid = DWORD(CommandLine.arguments[flag + 1]), let previous = OpenProcess(DWORD(SYNCHRONIZE), false, pid) {
+        WaitForSingleObject(previous, 60_000)
+        CloseHandle(previous)
+    }
     try? FileManager.default.createDirectory(at: stateDirectory, withIntermediateDirectories: true)
     let migrated = StateMigration.run(from: legacyStateDirectory, state: stateDirectory, config: configDirectory)
     nt_install_crash_log(Array(stateDirectory.appendingPathComponent("crash.log").path.utf16) + [0])

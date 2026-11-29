@@ -12,7 +12,7 @@ public enum NativeMenu {
              expandWorkspaces, collapseWorkspaces, toggleWorkspaceCollapse, toggleFullscreen, clearFlagged, editFlaggedSessions,
              flagAllSessions, addToFocus, clearFocus, editFocusedWorkspaces, toggleTerminalZoom, openDirectory, newRootSession,
              reopenRecent, undoClose, clearRecent, duplicateSession, duplicateCompanion, previousAttention, nextAttention,
-             markForAttention, editRemotes
+             markForAttention, editRemotes, resetLiveSessions
 
         public var title: String {
             switch self {
@@ -87,6 +87,7 @@ public enum NativeMenu {
             case .nextAttention: "Next Attention Session"
             case .markForAttention: "Mark for Attention"
             case .editRemotes: "Edit Remotes…"
+            case .resetLiveSessions: "Reset Live Sessions…"
             }
         }
 
@@ -403,7 +404,8 @@ public enum NativeMenu {
     public static func file(profiles: [LaunchProfile], defaultProfile: Int = 0, servers: [Server] = [], canCloseSession: Bool,
                             canRenameSession: Bool = false, canRestartSession: Bool = false, canRevealSession: Bool = false,
                             canNewRootSession: Bool = false, structure: Structure = Structure(), recent: [RecentClosedItem] = [],
-                            canUndoClose: Bool = false, localDefaultShortcut: Bool = true, shortcuts: Shortcuts = [:]) -> [Entry] {
+                            canUndoClose: Bool = false, localDefaultShortcut: Bool = true, canResetLive: Bool = false,
+                            shortcuts: Shortcuts = [:]) -> [Entry] {
         let named = structure.workspace == true
         let settings = Entry(title: "Settings", shortcut: "", pick: nil, enabled: true,
                              children: [.command(.settings), .command(.editKeymap), .command(.editProfiles), .command(.editRemotes),
@@ -414,7 +416,7 @@ public enum NativeMenu {
                        canRenameSession: canRenameSession, canRestartSession: canRestartSession, canRevealSession: canRevealSession,
                        canNewRootSession: canNewRootSession, structure: structure, localDefaultShortcut: localDefaultShortcut,
                        shortcuts: shortcuts)
-            + [.separator] + Self.recent(recent, canUndoClose: canUndoClose, shortcuts: shortcuts) + [.separator, settings]
+            + [.separator] + Self.recent(recent, canUndoClose: canUndoClose, shortcuts: shortcuts) + [.separator, .command(.resetLiveSessions, enabled: canResetLive), settings]
     }
 
     /// recent is the File menu's Recent Closed section, as on a Mac: Open Recent lists the closed sessions, then the closed

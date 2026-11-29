@@ -2,10 +2,10 @@ import Foundation
 import agtermCore
 
 /// NativeZmx is what `restore.mode` and the local `zmx` commands act on. NativeStructure answers them through agtermCore's
-/// dispatcher, as macOS `ControlServer+RestoreMode` and `+Zmx` do; `zmx.reset` is not served yet.
+/// dispatcher, as macOS `ControlServer+RestoreMode` and `+Zmx` do.
 @MainActor
 public enum NativeZmx {
-    public static let commands: Set<Command> = [.restoreMode, .zmxList, .zmxPrune, .zmxKill, .zmxKillPane, .zmxScreen]
+    public static let commands: Set<Command> = [.restoreMode, .zmxList, .zmxPrune, .zmxKill, .zmxKillPane, .zmxScreen, .zmxReset]
 
     public struct Context {
         public var store: AppStore
@@ -14,14 +14,24 @@ public enum NativeZmx {
         public var configured: RestoreMode
         /// setConfigured saves the mode for the next launch, false when it could not.
         public var setConfigured: (RestoreMode) -> Bool
+        /// resetLive answers `zmx.reset --force`; the app quits once the reply is written.
+        public var resetLive: () -> ControlResponse
+        public var liveReset: ControlLiveResetReadback?
+        /// outdatedBefore is the launch's `ZmxBuildRecord` cutoff, which marks a `zmx list` row outdated.
+        public var outdatedBefore: Date?
 
         public init(store: AppStore, client: ZmxClient?, decision: RestoreLaunchDecision, configured: RestoreMode,
-                    setConfigured: @escaping (RestoreMode) -> Bool) {
+                    setConfigured: @escaping (RestoreMode) -> Bool,
+                    resetLive: @escaping () -> ControlResponse = { WindowsLiveReset.response(.refused(.notLive)) },
+                    liveReset: ControlLiveResetReadback? = nil, outdatedBefore: Date? = nil) {
             self.store = store
             self.client = client
             self.decision = decision
             self.configured = configured
             self.setConfigured = setConfigured
+            self.resetLive = resetLive
+            self.liveReset = liveReset
+            self.outdatedBefore = outdatedBefore
         }
     }
 
@@ -99,9 +109,12 @@ extension NativeStructure {
         guard let observed = client.listSessions() else { return ControlResponse(ok: false, error: "could not read the zmx session list") }
         let walk = NativeZmx.claims(zmx.store)
         let result = ZmxInventory.join(observed: observed, claims: walk.claims, inventoryComplete: walk.complete)
-        let inventory = ControlZmxInventory(restore: restoreStatus(configured: zmx.configured), result: result, endpoint: client.endpoint)
+        let inventory = ControlZmxInventory(restore: restoreStatus(configured: zmx.configured), result: result, endpoint: client.endpoint,
+                                            liveReset: zmx.liveReset, outdatedBefore: zmx.outdatedBefore)
         return ControlResponse(ok: true, result: ControlResult(zmx: inventory))
     }
+
+    public func resetLiveSessions() -> ControlResponse { zmx.resetLive() }
 
     public func pruneZmxDaemons() -> ControlResponse {
         guard let client = zmx.client else { return ControlResponse(ok: false, error: NativeZmx.unavailable) }
