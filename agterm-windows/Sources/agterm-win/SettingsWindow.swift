@@ -50,7 +50,7 @@ final class SettingsWindow {
     private enum Control: Int32 {
         case theme = 101, follows, darkTheme, fontFamily, size, sizeArrows, banners, sound, unseenCount, flash
         case directory, customDirectory, placement, confirmClose, rightClickPastes, scrollLines, scrollArrows, restoreMode, flaggedLayout
-        case installSkill, blockedSound, chooseDirectory, undoClose, attentionIndicator
+        case installSkill, blockedSound, chooseDirectory, undoClose, attentionIndicator, clipboardWrite
     }
 
     // the check box for `distributions[index]` has this id plus the index
@@ -65,6 +65,7 @@ final class SettingsWindow {
     private static let flaggedLayouts: [(FlaggedViewLayout, String)] = [
         (.flat, "Flat list"), (.plain, "Flat list, names only"), (.tree, "Workspace tree"),
     ]
+    private static let clipboardWrites: [(ClipboardWriteMode, String)] = [(.allow, "Allow"), (.ask, "Ask first"), (.deny, "Never")]
     // Re-run commands joins once agterm-win reads a pane's foreground command
     private static let restoreModes: [RestoreMode] = [.none, .live]
 
@@ -179,7 +180,9 @@ final class SettingsWindow {
                             id: Control.undoClose.rawValue)
         let rightClick = add("BUTTON", "Right-click pastes (Shift+right-click opens the menu)", checkbox, 28, 300, 464, 22,
                              id: Control.rightClickPastes.rawValue)
-        _ = add("STATIC", "A mouse wheel notch scrolls this many lines", 0, 28, 332, 400, 18)
+        _ = add("STATIC", "A mouse wheel notch scrolls this many lines", 0, 28, 332, 264, 18)
+        _ = add("STATIC", "Programs may set the clipboard", 0, 300, 332, 192, 18)
+        let clipboardWrite = add("COMBOBOX", "", list, 300, 352, 192, 200, id: Control.clipboardWrite.rawValue)
         let lines = add("EDIT", "", Int32(ES_NUMBER) | tab, 28, 352, 60, 24, id: Control.scrollLines.rawValue, exStyle: Int32(WS_EX_CLIENTEDGE))
         let lineArrows = add("msctls_updown32", "", Int32(UDS_SETBUDDYINT) | Int32(UDS_ALIGNRIGHT) | Int32(UDS_ARROWKEYS), 0, 0, 0, 0,
                              id: Control.scrollArrows.rawValue)
@@ -240,6 +243,8 @@ final class SettingsWindow {
         SendMessageW(flaggedLayout, UINT(CB_SETCURSEL), WPARAM(Self.flaggedLayouts.firstIndex { $0.0 == general.flaggedLayout } ?? 0), 0)
         Self.restoreModes.forEach { addString($0.displayName, to: restore, message: CB_ADDSTRING) }
         SendMessageW(restore, UINT(CB_SETCURSEL), WPARAM(Self.restoreModes.firstIndex(of: general.restoreMode) ?? 0), 0)
+        Self.clipboardWrites.forEach { addString($0.1, to: clipboardWrite, message: CB_ADDSTRING) }
+        SendMessageW(clipboardWrite, UINT(CB_SETCURSEL), WPARAM(Self.clipboardWrites.firstIndex { $0.0 == general.clipboardWrite } ?? 0), 0)
         check(confirmClose, general.confirmCloseSession)
         check(undoClose, general.undoClose)
         check(rightClick, general.rightClickPastes)
@@ -377,6 +382,8 @@ final class SettingsWindow {
         general.flaggedViewLayout = layout == .flat ? nil : layout.rawValue
         let restoreRow = row(.restoreMode)
         general.restoreMode = Self.restoreModes.indices.contains(restoreRow) ? Self.restoreModes[restoreRow] : .none
+        let clipboardRow = row(.clipboardWrite)
+        general.clipboardWrite = Self.clipboardWrites.indices.contains(clipboardRow) ? Self.clipboardWrites[clipboardRow].0 : .allow
         general.confirmCloseSession = checked(.confirmClose)
         general.undoClose = checked(.undoClose)
         general.rightClickPastes = checked(.rightClickPastes)
