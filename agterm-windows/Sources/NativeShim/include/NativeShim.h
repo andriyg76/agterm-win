@@ -76,6 +76,8 @@ int32_t nt_row_runes(nt_terminal *terminal, int32_t x, int32_t y, uint32_t *rune
 void nt_clear_scrollback(nt_terminal *terminal);
 // nt_set_font_size remeasures the cell; the caller resizes to get the grid that now fits.
 void nt_set_font_size(nt_terminal *terminal, float points);
+// nt_cell_metrics gives one cell's size and the padding on each side, in pixels.
+void nt_cell_metrics(nt_terminal *terminal, int32_t *width, int32_t *height, int32_t *padding);
 // nt_set_font_family switches to `family`, else Cascadia Mono, else Consolas, and remeasures like nt_set_font_size.
 void nt_set_font_family(nt_terminal *terminal, const uint16_t *family);
 // nt_set_theme sets the default colors as 0xRRGGBB; a value above 0xFFFFFF keeps that one's built-in default.

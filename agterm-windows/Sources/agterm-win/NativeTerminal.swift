@@ -18,7 +18,7 @@ final class NativeTerminal {
     private var console: PseudoConsole?
     private var grid = (columns: Int32(0), rows: Int32(0))
     private var highSurrogate: UInt16?
-    private var points = NativeMenu.defaultPoints
+    private(set) var points = NativeMenu.defaultPoints
     private var clicks = (count: 0, time: Int32(0), x: Int32(0), y: Int32(0))
     private var reportingButton: Int32?
     private var lastMotionCell = (column: Int32(0), row: Int32(0))
@@ -641,6 +641,18 @@ final class NativeTerminal {
         self.points = points
         nt_set_font_size(terminal, points)
         resize()
+    }
+
+    /// cellMetrics are one cell's size and the padding on each side, in pixels.
+    var cellMetrics: (width: Int32, height: Int32, padding: Int32) {
+        var width: Int32 = 1, height: Int32 = 1, padding: Int32 = 0
+        if let terminal { nt_cell_metrics(terminal, &width, &height, &padding) }
+        return (width, height, padding)
+    }
+
+    /// paint feeds `text` to the screen as a program's output would arrive; a terminal with no program uses it to draw.
+    func paint(_ text: String) {
+        feed(Data(text.utf8))
     }
 
     func setVisible(_ visible: Bool) {
