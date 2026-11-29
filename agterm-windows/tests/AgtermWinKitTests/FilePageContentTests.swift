@@ -35,7 +35,7 @@ struct FilePageContentTests {
         let pictures = try folder(["chart.png": Data(Self.png)])
         let page = try FilePageContent.markdown("# Title\n![chart](chart.png) ![gone](missing.png) ![out](../chart.png)", folder: pictures.path,
                                                 assets: assets()).get()
-        #expect(page.html.contains("data:image/png;base64,"))
+        #expect(page.html.components(separatedBy: ";base64,").count == 2)
         #expect(page.scripts == "md();\nhl();\nrender()" && !page.blockNetwork)
     }
 
