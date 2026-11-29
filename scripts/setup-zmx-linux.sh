@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # linux artifacts for agterm-server under build/linux, from the pins setup.sh holds: the patched zmx per
-# architecture (musl), ghostty's zsh, fish and bash integration at GHOSTTY_REV, and its terminfo.
-# --shell-integration stages only the integration, which needs no zig or Xcode. On a Linux host, which cannot build
-# libghostty: --zmx stages only zmx (AGTERM_ZMX_ZIG names the compiler), and --terminfo-from DIR stages the terminfo
-# from DIR, a Mac's agterm/Resources/terminfo.
+# architecture (musl), ghostty's zsh, fish and bash integration at GHOSTTY_REV, and its xterm-ghostty terminfo.
+# --shell-integration, --zmx (AGTERM_ZMX_ZIG names the compiler) and --terminfo stage one part each; none needs Xcode.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -40,30 +38,27 @@ stage_zmx() {
   done
 }
 
-# linux ncurses looks an entry up under its first letter, macOS under its hex code
+# the entry is compiled from scripts/terminfo with the host's tic, so no libghostty build is needed for it
 stage_terminfo() {
+  local source=scripts/terminfo/xterm-ghostty.terminfo rev work
+  rev="$(sed -nE 's/^GHOSTTY_REV="([^"]+)".*/\1/p' scripts/setup.sh)"
+  grep -qx "# ghostty-rev: $rev" "$source" \
+    || { echo "setup-zmx-linux: $source is not from GHOSTTY_REV $rev; regenerate it as its header says" >&2; exit 2; }
+  work="$(mktemp -d)"
+  tic -x -o "$work" "$source"
   rm -rf "$OUT/terminfo"
+  # linux ncurses looks an entry up under its first letter, and macOS tic files it under the letter's hex code
   mkdir -p "$OUT/terminfo/x" "$OUT/terminfo/g"
-  cp "$1/78/xterm-ghostty" "$OUT/terminfo/x/xterm-ghostty"
-  cp "$1/67/ghostty" "$OUT/terminfo/g/ghostty"
-  echo "linux terminfo staged in $OUT from $1"
+  cp "$(find "$work" -name xterm-ghostty)" "$OUT/terminfo/x/xterm-ghostty"
+  cp "$(find "$work" -name ghostty)" "$OUT/terminfo/g/ghostty"
+  rm -rf "$work"
+  echo "linux terminfo staged in $OUT at $rev"
 }
 
 case "${1:-}" in
-  --shell-integration) stage_shell_integration; exit 0 ;;
-  --zmx) stage_zmx; exit 0 ;;
-  --terminfo-from) stage_terminfo "${2:?--terminfo-from needs a directory}"; exit 0 ;;
+  --shell-integration) stage_shell_integration ;;
+  --zmx) stage_zmx ;;
+  --terminfo) stage_terminfo ;;
+  "") stage_zmx; stage_shell_integration; stage_terminfo ;;
+  *) echo "usage: $0 [--shell-integration | --zmx | --terminfo]" >&2; exit 2 ;;
 esac
-
-stage_zmx
-stage_shell_integration
-
-# terminfo is compiled by ghostty's build, so it comes from the Mac's libghostty staging and that stamp
-scripts/setup.sh
-stamp_file="$OUT/.ghostty-resources-stamp"
-if [[ -f "$stamp_file" && "$(cat "$stamp_file")" == "$(cat .ghostty-build-stamp)" ]]; then
-  echo "linux terminfo already current"
-  exit 0
-fi
-stage_terminfo agterm/Resources/terminfo
-cp .ghostty-build-stamp "$stamp_file"

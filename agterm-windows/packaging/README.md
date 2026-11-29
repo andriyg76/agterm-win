@@ -49,8 +49,8 @@ Any other branch or kind/branch pairing fails before the build, and `windows-por
   A Store update ends the package's processes, local zmx sessions included; WSL sessions live in the distribution.
 
 **agterm-server** ships with every release. `windows-release.yml` calls `server.yml` on the release commit, which runs
-the server tests, builds the terminfo on macOS and the aarch64 and x86_64 tarballs on Linux
-(`scripts/server-package.sh`) stamped with the release's version, and the release carries both tarballs and
+the server tests and builds the aarch64 and x86_64 tarballs on Linux (`scripts/server-package.sh`, with the
+`xterm-ghostty` terminfo compiled from `scripts/terminfo`) stamped with the release's version, and the release carries both tarballs and
 `agterm-server.sha256`. The installers are built with that file and `SERVER_RELEASE` naming this repository and
 version, so `--install-server` and `agtermctl server install` download from this release and check against it.
 A development build uses the committed `agterm-windows/SERVER_RELEASE` (`<owner>/<repo> <version>`), whose tarballs
