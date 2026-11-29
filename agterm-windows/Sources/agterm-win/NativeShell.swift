@@ -3703,8 +3703,9 @@ extension NativeShell: NativeControlHost {
         }
     }
 
+    /// remoteStore is a started server's tree, connected or not: as on a Mac, its catalog actions refuse while it is not.
     func remoteStore(_ window: Foundation.UUID) -> AppStore? {
-        servers.first { NativeControl.remoteWindowID($0.name) == window && $0.remote.connected }?.remote.store
+        servers.first { NativeControl.remoteWindowID($0.name) == window }?.remote.store
     }
 
     func structureChanged(_ store: AppStore, selectionMoved: Bool) {

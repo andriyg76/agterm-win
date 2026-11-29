@@ -26,7 +26,7 @@ public protocol NativeControlHost: AnyObject {
     var newSession: NativeStructure.NewSession? { get }
     /// zmxContext is what `restore.mode` and the local `zmx` commands act on.
     var zmxContext: NativeZmx.Context { get }
-    /// remoteStore is the mirror of the connected server behind remote window `window`.
+    /// remoteStore is the mirror of the started server behind remote window `window`, connected or not.
     func remoteStore(_ window: UUID) -> AppStore?
     /// structureChanged follows a command that changed `store`: terminals start or end for the sessions that came or
     /// went, the sidebar is drawn again, and with `selectionMoved` the store's selection is shown.
