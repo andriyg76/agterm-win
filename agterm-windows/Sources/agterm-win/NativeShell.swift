@@ -868,9 +868,21 @@ final class NativeShell {
     /// editProfiles opens profiles.properties as Edit Keymap opens keymap.conf; Reload Keymap applies it.
     private func editProfiles() {
         applyProfileFile()
-        let verb = Array("open".utf16) + [0], file = Array(LaunchProfiles.path(configDirectory: Keys.configDirectory).path.utf16) + [0]
-        if Int(bitPattern: ShellExecuteW(window, verb, file, nil, nil, SW_SHOWNORMAL)) <= 32 {
-            _ = ShellExecuteW(window, verb, Array("notepad.exe".utf16) + [0], file, nil, SW_SHOWNORMAL)
+        openInEditor(LaunchProfiles.path(configDirectory: Keys.configDirectory))
+    }
+
+    /// editRemotes opens remote.properties, first writing the commented starter when it is missing; the menus read it
+    /// again on each open, so there is no reload.
+    private func editRemotes() {
+        seedRemoteCommands([])
+        openInEditor(RemoteCommands.path(configDirectory: Keys.configDirectory))
+    }
+
+    /// openInEditor opens `file` with what Windows opens its type with, else Notepad.
+    func openInEditor(_ file: URL) {
+        let verb = Array("open".utf16) + [0], path = Array(file.path.utf16) + [0]
+        if Int(bitPattern: ShellExecuteW(window, verb, path, nil, nil, SW_SHOWNORMAL)) <= 32 {
+            _ = ShellExecuteW(window, verb, Array("notepad.exe".utf16) + [0], path, nil, SW_SHOWNORMAL)
         }
     }
 
@@ -1572,7 +1584,7 @@ final class NativeShell {
     func windowCommand(_ command: NativeMenu.Command) {
         log("native shell: \(command)")
         if [.attentionPalette, .editFlaggedSessions, .editFocusedWorkspaces].contains(command), pickPalette != nil { return }
-        if dashboard != nil, ![.dashboard, .quickTerminal, .settings, .selectTheme, .about, .quit, .editKeymap, .editProfiles, .reloadKeymap, .commandPalette, .toggleSidebar,
+        if dashboard != nil, ![.dashboard, .quickTerminal, .settings, .selectTheme, .about, .quit, .editKeymap, .editProfiles, .editRemotes, .reloadKeymap, .commandPalette, .toggleSidebar,
               .toggleFullscreen].contains(command) {
             closeDashboard()
         }
@@ -1621,6 +1633,7 @@ final class NativeShell {
             MessageBoxW(window, Array(description.utf16) + [0], Array("About agterm".utf16) + [0], UINT(MB_OK | MB_ICONINFORMATION))
         case .editKeymap: Keys.edit(owner: window)
         case .editProfiles: editProfiles()
+        case .editRemotes: editRemotes()
         case .reloadKeymap: Keys.reload(owner: window)
         case .toggleSplit: splitKey(.leftRight)
         case .toggleHorizontalSplit: splitKey(.topBottom)

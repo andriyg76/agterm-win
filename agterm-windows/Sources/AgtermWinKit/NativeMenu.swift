@@ -12,7 +12,7 @@ public enum NativeMenu {
              expandWorkspaces, collapseWorkspaces, toggleWorkspaceCollapse, toggleFullscreen, clearFlagged, editFlaggedSessions,
              flagAllSessions, addToFocus, clearFocus, editFocusedWorkspaces, toggleTerminalZoom, openDirectory, newRootSession,
              reopenRecent, undoClose, clearRecent, duplicateSession, duplicateCompanion, previousAttention, nextAttention,
-             markForAttention
+             markForAttention, editRemotes
 
         public var title: String {
             switch self {
@@ -86,6 +86,7 @@ public enum NativeMenu {
             case .previousAttention: "Previous Attention Session"
             case .nextAttention: "Next Attention Session"
             case .markForAttention: "Mark for Attention"
+            case .editRemotes: "Edit Remotes…"
             }
         }
 
@@ -405,7 +406,8 @@ public enum NativeMenu {
                             canUndoClose: Bool = false, localDefaultShortcut: Bool = true, shortcuts: Shortcuts = [:]) -> [Entry] {
         let named = structure.workspace == true
         let settings = Entry(title: "Settings", shortcut: "", pick: nil, enabled: true,
-                             children: [.command(.settings), .command(.editKeymap), .command(.editProfiles), .command(.reloadKeymap)])
+                             children: [.command(.settings), .command(.editKeymap), .command(.editProfiles), .command(.editRemotes),
+                                        .command(.reloadKeymap)])
         return [.command(.newWorkspace, shortcuts), .command(.renameWorkspace, enabled: named, shortcuts),
                 .command(.deleteWorkspace, enabled: named, shortcuts), .separator]
             + sessions(profiles: profiles, defaultProfile: defaultProfile, servers: servers, canCloseSession: canCloseSession,
