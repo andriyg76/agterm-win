@@ -29,6 +29,10 @@ on:
         description: "the commit to build, the release's own"
         required: true
         type: string
+      tests:
+        description: "run the server tests; a release only packages, the branch's CI having tested its commit"
+        type: boolean
+        default: true
 
 concurrency:
   group: server-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
@@ -67,6 +71,8 @@ jobs:
 
   tests:
     name: Server tests
+    # inputs are null outside workflow_call, and null == false in these expressions; ref is set only there
+    if: inputs.ref == '' || inputs.tests
     runs-on: ubuntu-24.04
     # build, then the watchdog's 10-minute test cap and its diagnostics, as ci.yml's linux job
     timeout-minutes: 45
