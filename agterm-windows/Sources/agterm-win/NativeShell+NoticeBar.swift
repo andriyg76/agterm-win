@@ -32,9 +32,6 @@ extension NativeShell {
 
     /// openLog opens agterm-win.log with what Windows opens .log files with, else Notepad.
     func openLog() {
-        let verb = Array("open".utf16) + [0], file = Array(stateDirectory.appendingPathComponent("agterm-win.log").path.utf16) + [0]
-        if Int(bitPattern: ShellExecuteW(window, verb, file, nil, nil, SW_SHOWNORMAL)) <= 32 {
-            _ = ShellExecuteW(window, verb, Array("notepad.exe".utf16) + [0], file, nil, SW_SHOWNORMAL)
-        }
+        openInEditor(stateDirectory.appendingPathComponent("agterm-win.log"))
     }
 }
