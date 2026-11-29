@@ -400,3 +400,39 @@ $shellCases["server-panes"] = {
     Invoke-Ctl $state @("session", "close", "--target", $id) | Out-Null
     $failures
 }
+
+# a failing installer's own reason reaches the sidebar notice and agtermctl's error, not only its exit code: a file where
+# ~/.local/bin belongs makes install.sh's mkdir fail
+$dockerInstallFailsReason = "File exists"
+$shellPreparations["docker-install-fails"] = {
+    param($state)
+    Start-DockerRemote $state
+    if (-not $dockerRemote.Failure) { Invoke-InContainer 'rm -rf $HOME/.local/bin && touch $HOME/.local/bin' | Out-Null }
+    # a chosen launch keeps the first-start question, which holds the main thread, out of this case
+    Set-Content (Join-Path $state "native.json") "{`"serverLaunch`": {`"$dockerRemoteName`": `"manual`"}}"
+}
+$shellLaunches["docker-install-fails"] = @{ Arguments = "--wsl $dockerRemoteName --install-server"; Minimized = $true }
+$shellCaseLimits["docker-install-fails"] = 300
+$shellTeardowns["docker-install-fails"] = { param($Shell) Stop-DockerRemote $Shell }
+$shellCases["docker-install-fails"] = {
+    param($Shell)
+    $state = $Shell.State
+    if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
+    $failures = @()
+    $notice = Wait-Until {
+        $text = (Get-WSLBootstrapNotices $Shell) -join "`n"
+        if ($text -match "install failed") { $text }
+    } 90
+    if (-not $notice) { $failures += "the sidebar notice never reported the failed install" }
+    elseif (-not $notice.Contains($dockerInstallFailsReason)) { $failures += "the notice '$notice' does not carry the installer's reason" }
+    Save-Snapshot $Shell "install-fails"
+    $ErrorActionPreference = "Continue"
+    $env:AGTERM_STATE_DIR = $state
+    try {
+        $errors = @(& $ctl server install $dockerRemoteName 2>&1 | ? { $_ -is [System.Management.Automation.ErrorRecord] } | % { $_.ToString() })
+        $code = $LASTEXITCODE
+    } finally { Remove-Item Env:AGTERM_STATE_DIR }
+    if ($code -ne 1) { $failures += "agtermctl server install exited $code" }
+    if (-not ($errors -join "`n").Contains($dockerInstallFailsReason)) { $failures += "agtermctl's error '$($errors -join ' ')' does not carry the installer's reason" }
+    $failures
+}
