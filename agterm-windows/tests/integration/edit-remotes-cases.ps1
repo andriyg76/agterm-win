@@ -1,7 +1,7 @@
 # File > Settings > Edit Remotes... writes remote.properties' commented starter when it is missing and opens it in an
 # editor. Dot-sourced by shell-cases.ps1; it posts the menu command as settings-cases.ps1 does, with its $commandMessage.
 
-$editRemotesCommand = 73  # NativeMenu.Command.editRemotes
+$editRemotesCommand = 71  # NativeMenu.Command.editRemotes
 
 $shellCases["edit-remotes"] = {
     param($Shell)
