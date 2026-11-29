@@ -10,6 +10,8 @@ RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq 
 COPY wsl.conf wsl-sim.conf /etc/
 COPY wsl-enter wsl-oobe wslg-mount wsl-jitter /usr/local/sbin/
 COPY wsl-session@.service wslg@.service /etc/systemd/system/
-RUN chmod 755 /usr/local/sbin/wsl-*  /usr/local/sbin/wslg-mount
+# the container shares the host kernel's boot id, so a persistent journal's -b would mix every boot
+RUN chmod 755 /usr/local/sbin/wsl-*  /usr/local/sbin/wslg-mount \
+    && mkdir -p /etc/systemd/journald.conf.d && printf '[Journal]\nStorage=volatile\n' > /etc/systemd/journald.conf.d/volatile.conf
 STOPSIGNAL SIGRTMIN+3
 CMD ["/sbin/init"]
