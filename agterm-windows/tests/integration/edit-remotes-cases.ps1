@@ -1,0 +1,30 @@
+# File > Settings > Edit Remotes... writes remote.properties' commented starter when it is missing and opens it in an
+# editor. Dot-sourced by shell-cases.ps1; it posts the menu command as settings-cases.ps1 does, with its $commandMessage.
+
+$editRemotesCommand = 73  # NativeMenu.Command.editRemotes
+
+$shellCases["edit-remotes"] = {
+    param($Shell)
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no visible agterm-shell window") }
+    $file = Join-Path $state "config\remote.properties"
+    Remove-Item $file -ErrorAction SilentlyContinue
+    $started = Get-Date
+    [AgtermSettings]::PostMessageW($window, $commandMessage, [IntPtr]$editRemotesCommand, [IntPtr]::Zero) | Out-Null
+    if (-not (Wait-Until { Test-Path $file } 10)) { return @("Edit Remotes... wrote no $file") }
+    $failures = @()
+    $text = Get-Content $file
+    $entries = @($text | ? { $_.Trim() -and $_.TrimStart()[0] -notin @('#', '!') })
+    if ($entries.Count) { $failures += "the starter holds entries: $($entries -join ' | ')" }
+    if (-not ($text | ? { $_ -like "# remote.properties:*" })) { $failures += "the starter lacks its header comment" }
+    $editor = Wait-Until { Get-Process notepad -ErrorAction SilentlyContinue | ? { $_.StartTime -ge $started -and $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1 } 10
+    if (-not $editor) {
+        $failures += "Edit Remotes... opened no editor"
+    } else {
+        Start-Sleep -Milliseconds 500
+        Save-Snapshot $Shell "edit-remotes" $editor.MainWindowHandle
+        Stop-Process -Id $editor.Id -Force -ErrorAction SilentlyContinue
+    }
+    $failures
+}
