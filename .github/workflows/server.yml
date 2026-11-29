@@ -71,7 +71,8 @@ jobs:
 
   tests:
     name: Server tests
-    if: inputs.tests != false
+    # inputs are null outside workflow_call, and null == false in these expressions; ref is set only there
+    if: inputs.ref == '' || inputs.tests
     runs-on: ubuntu-24.04
     # build, then the watchdog's 10-minute test cap and its diagnostics, as ci.yml's linux job
     timeout-minutes: 45
