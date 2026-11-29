@@ -38,6 +38,16 @@ struct NativeMenuTests {
         #expect(!file.contains { $0.pick == .command(.copy) || $0.pick == .command(.nextSession) })
     }
 
+    @Test func resetLiveSessionsSitsBeforeSettingsAndIsEnabledOnlyInLive() {
+        func reset(_ live: Bool) -> NativeMenu.Entry? {
+            let file = NativeMenu.file(profiles: profiles, canCloseSession: true, canResetLive: live)
+            #expect(file.dropLast().last?.pick == .command(.resetLiveSessions))
+            return file.first { $0.pick == .command(.resetLiveSessions) }
+        }
+        #expect(reset(true)?.enabled == true)
+        #expect(reset(false)?.enabled == false)
+    }
+
     @Test func editAndHelpOwnTheirActions() {
         let edit = NativeMenu.edit(hasSelection: true, canPaste: true)
         #expect(edit.compactMap(\.pick) == [.command(.copy), .command(.paste), .command(.selectAll), .command(.clearScrollback)])
@@ -110,7 +120,7 @@ struct NativeMenuTests {
                                                                                       .toggleWorkspaceCollapse, .clearFlagged, .editFlaggedSessions,
                                                                                       .flagAllSessions, .addToFocus, .clearFocus, .editFocusedWorkspaces,
                                                                                       .newRootSession, .clearRecent, .duplicateSession, .duplicateCompanion,
-                                                                                      .markForAttention, .editRemotes])
+                                                                                      .markForAttention, .editRemotes, .resetLiveSessions])
     }
 
     @Test func attentionStepsSitInNavigateAndAnIdleRowOffersMarkForAttention() {

@@ -165,6 +165,12 @@ final class NativeShell {
     /// zmx is this launch's restore decision, frozen for the process as on macOS, and zmxClient reaches its daemons.
     let zmx: ZmxLaunch
     let zmxClient: ZmxClient
+    /// outdatedBefore is this launch's `ZmxBuildRecord` cutoff; liveResetPending is the reset confirmed for the quit, and
+    /// liveResetLast what this launch's consumption of a marker did.
+    let outdatedBefore: Date?
+    var liveResetPending: LiveReset.Selection?
+    var liveResetLast: LiveReset.Outcome?
+    var liveResetNotice: NoticeBar.Message?
     var window: HWND?
     var tree: UnsafeMutableRawPointer?
     /// beforeFullscreen is the style and placement full screen replaced, nil while the window is not full screen.
@@ -291,6 +297,8 @@ final class NativeShell {
         zmx = ZmxLaunch(executablePath: localZmx(), stateDirectory: stateDirectory.path, requested: settings.general.restoreMode)
         let client = ZmxClient(executablePath: zmx.executablePath, socketDirectory: zmx.socketDirectory, runner: Self.runZmx, log: { log($0) })
         zmxClient = client
+        outdatedBefore = ZmxBuildRecord.launchCutoff(bundledID: WindowsLiveReset.bundledZmxID(executablePath: zmx.executablePath),
+                                                     directory: stateDirectory)
         log("native shell: restore mode \(zmx.decision.requested.rawValue), active \(zmx.decision.active.rawValue)"
             + (zmx.decision.liveUnavailableReason.map { ", live unavailable: \($0)" } ?? "") + ", zmx \(zmx.executablePath) in \(zmx.socketDirectory)")
         let events = NativeEvents()
@@ -299,6 +307,13 @@ final class NativeShell {
                                       controlEventSink: events.sink(window: LocalWindow.id),
                                       paneFinalizer: { identities in MainActor.assumeIsolated { _ = client.kill(paneIdentities: identities) } })
         localStore = loaded.store
+        liveResetLast = WindowsLiveReset.consume(LiveResetMarkerStore(directory: stateDirectory),
+                                                 live: zmx.decision.requested == .live && zmx.decision.active == .live,
+                                                 claims: NativeZmx.claims(loaded.store), client: client, outdatedBefore: outdatedBefore,
+                                                 isAlive: Self.processAlive, log: { log($0) })
+        liveResetNotice = liveResetLast.flatMap(WindowsLiveReset.notificationText).map {
+            NoticeBar.Message(source: "live-reset", text: $0, severity: .error)
+        }
         client.reap(knownPaneIdentities: loaded.paneIdentities, decision: zmx.decision)
         client.endLegacyDaemons(in: ZmxSupport.legacyWindowsSocketDirectory(forStateDirectory: legacyStateDirectory.path))
         if !settings.localSessions.isEmpty || settings.selectedLocal != nil {
@@ -788,6 +803,7 @@ final class NativeShell {
         localStore.finalizeAllPendingCloses()
         localStore.save()
         saveSettings()
+        finishLiveReset()
     }
 
     // MARK: find
@@ -1634,6 +1650,7 @@ final class NativeShell {
         case .editKeymap: Keys.edit(owner: window)
         case .editProfiles: editProfiles()
         case .editRemotes: editRemotes()
+        case .resetLiveSessions: resetLiveFromMenu()
         case .reloadKeymap: Keys.reload(owner: window)
         case .toggleSplit: splitKey(.leftRight)
         case .toggleHorizontalSplit: splitKey(.topBottom)
@@ -2510,7 +2527,7 @@ final class NativeShell {
 
     /// noticeMessages are each server's notice: its bootstrap step while one runs, else its catalog connection's.
     private var noticeMessages: [NoticeBar.Message] {
-        servers.compactMap { server in
+        [liveResetNotice].compactMap { $0 } + servers.compactMap { server in
             if let bootstrap = server.bootstrapNotice { return bootstrap }
             let state = server.remote.mirror.state
             guard let text = state.windowNotice(host: server.label) else { return nil }
@@ -2923,7 +2940,7 @@ final class NativeShell {
                                    canRevealSession: revealDirectory(selected) != nil,
                                    canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
                                    recent: localRecent.list, canUndoClose: localStore.pendingCloseSummary != nil,
-                                   localDefaultShortcut: activeSidebarDestination.isLocal, shortcuts: shortcuts)
+                                   localDefaultShortcut: activeSidebarDestination.isLocal, canResetLive: canResetLive, shortcuts: shortcuts)
         case 1:
             return NativeMenu.edit(hasSelection: visibleTerminal.hasSelection, canPaste: IsClipboardFormatAvailable(UINT(CF_UNICODETEXT)))
         case 2: return NativeMenu.view(viewState, structure: activeStructure, shortcuts: shortcuts)
@@ -3798,7 +3815,9 @@ extension NativeShell: NativeControlHost {
                                   log("native shell: saving \(settingsURL.path) failed: \(error)")
                                   return false
                               }
-                          })
+                          },
+                          resetLive: { [unowned self] in resetLiveFromControl() }, liveReset: liveResetReadback,
+                          outdatedBefore: outdatedBefore)
     }
 
     var localSessions: [NativeControl.Local] {
@@ -4354,7 +4373,7 @@ extension NativeShell: NativeControlHost {
 }
 
 /// withWideStrings lends `strings`, each NUL-terminated, to `body` as one array of pointers, valid for the call only.
-private func withWideStrings<Result>(_ strings: [[UInt16]], _ body: (UnsafePointer<UnsafePointer<UInt16>?>) -> Result) -> Result {
+func withWideStrings<Result>(_ strings: [[UInt16]], _ body: (UnsafePointer<UnsafePointer<UInt16>?>) -> Result) -> Result {
     var pointers: [UnsafePointer<UInt16>?] = []
     func lend(_ index: Int) -> Result {
         guard index < strings.count else { return pointers.withUnsafeBufferPointer { body($0.baseAddress!) } }

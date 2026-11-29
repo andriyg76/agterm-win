@@ -532,7 +532,8 @@ public enum NativeControl {
                            zoomedSurface: host.zoom.target?.controlID,
                            dashboardMembers: dashboard?.members.map(\.controlRef), dashboardHighlighted: dashboard?.highlighted?.controlRef,
                            dashboardFontSize: dashboard?.fontSize, dashboardFontMode: dashboard.map { NativeDashboard.fontModeName($0.fontMode) },
-                           pickPending: host.pickController.pending?.id, askPending: host.pickController.pendingAsk?.id)
+                           pickPending: host.pickController.pending?.id, askPending: host.pickController.pendingAsk?.id,
+                           liveReset: host.zmxContext.liveReset)
     }
 
     /// sessionNode is a local session as it runs here, with the store's flag, tint and companion fields.
