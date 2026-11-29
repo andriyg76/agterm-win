@@ -268,6 +268,8 @@ struct nt_terminal {
     bool attention = false;  // a bell since nt_take_attention
     bool notified = false;   // an OSC 9 or 777 notification since nt_take_notification, the last one's text below
     Text notificationTitle, notificationBody;
+    bool clipboardWritten = false;  // a program set the clipboard since nt_take_clipboard, the last text below
+    Text clipboard;
     bool naming = false;     // the title or the working directory changed since nt_take_naming
     uint32_t selectionColor = 0x264F78;
     bool selecting = false, hasSelection = false;
@@ -641,6 +643,31 @@ void desktopNotification(GhosttyTerminal, void *userdata, const GhosttyTerminalD
     widen(terminal->notificationBody, notification->body.ptr, static_cast<uint32_t>(notification->body.len));
 }
 
+// clipboardWrite keeps a program's text/plain write for the app, which applies Settings' clipboard-write after the feed.
+// The reply must come now, so an OSC 5522 writer hears DONE even when the app then asks or denies.
+void clipboardWrite(GhosttyTerminal, void *userdata, const GhosttyClipboardWrite *write) {
+    auto terminal = static_cast<nt_terminal *>(userdata);
+    GhosttyClipboardWriteReply reply = GHOSTTY_INIT_SIZED(GhosttyClipboardWriteReply);
+    reply.result = GHOSTTY_CLIPBOARD_WRITE_RESULT_UNSUPPORTED;
+    if (write->contents_len == 0) {
+        terminal->clipboard.clear();
+        terminal->clipboardWritten = true;
+        reply.result = GHOSTTY_CLIPBOARD_WRITE_RESULT_SUCCESS;
+    }
+    for (size_t index = 0; index < write->contents_len; ++index) {
+        const GhosttyClipboardContent &content = write->contents[index];
+        static const char plain[] = "text/plain";
+        size_t matched = 0;
+        while (matched < content.mime.len && plain[matched] && content.mime.ptr[matched] == static_cast<uint8_t>(plain[matched])) ++matched;
+        if (plain[matched]) continue;
+        widen(terminal->clipboard, content.data.ptr, static_cast<uint32_t>(content.data.len));
+        terminal->clipboardWritten = true;
+        reply.result = GHOSTTY_CLIPBOARD_WRITE_RESULT_SUCCESS;
+        break;
+    }
+    write->reply(write, &reply);
+}
+
 bool terminalSize(GhosttyTerminal, void *userdata, GhosttySizeReportSize *size) {
     auto terminal = static_cast<nt_terminal *>(userdata);
     size->rows = static_cast<uint16_t>(terminal->rows);
@@ -716,6 +743,7 @@ extern "C" nt_terminal *nt_create(void *window, const uint16_t *font, float poin
     ghostty_terminal_set(terminal->emulator, GHOSTTY_TERMINAL_OPT_SIZE, reinterpret_cast<const void *>(terminalSize));
     ghostty_terminal_set(terminal->emulator, GHOSTTY_TERMINAL_OPT_DESKTOP_NOTIFICATION,
                         reinterpret_cast<const void *>(desktopNotification));
+    ghostty_terminal_set(terminal->emulator, GHOSTTY_TERMINAL_OPT_CLIPBOARD_WRITE, reinterpret_cast<const void *>(clipboardWrite));
     return terminal;
 }
 
@@ -1098,6 +1126,14 @@ extern "C" int32_t nt_take_notification(nt_terminal *terminal, uint16_t *title, 
     bool notified = terminal->notified;
     terminal->notified = false;
     return notified;
+}
+
+extern "C" int32_t nt_take_clipboard(nt_terminal *terminal, uint16_t *out, int32_t capacity, int32_t *length) {
+    *length = give(terminal->clipboard, out, capacity);
+    if (!out || capacity < *length) return terminal->clipboardWritten;
+    bool written = terminal->clipboardWritten;
+    terminal->clipboardWritten = false;
+    return written;
 }
 
 extern "C" int32_t nt_take_naming(nt_terminal *terminal) {

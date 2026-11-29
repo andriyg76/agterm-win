@@ -280,6 +280,7 @@ final class NativeShell {
     static func open(settings: URL, profiles: [String], version: String, server: String?, installServer: Bool) {
         nt_init_process()
         shell = NativeShell(settingsURL: settings, version: version)
+        ClipboardWrites.shared.mode = { shell.settings.general.clipboardWrite }
         shell.create(starting: profiles, server: server, installServer: installServer)
     }
 
@@ -4341,7 +4342,7 @@ extension NativeShell: NativeControlHost {
 }
 
 /// withWideStrings lends `strings`, each NUL-terminated, to `body` as one array of pointers, valid for the call only.
-private func withWideStrings<Result>(_ strings: [[UInt16]], _ body: (UnsafePointer<UnsafePointer<UInt16>?>) -> Result) -> Result {
+func withWideStrings<Result>(_ strings: [[UInt16]], _ body: (UnsafePointer<UnsafePointer<UInt16>?>) -> Result) -> Result {
     var pointers: [UnsafePointer<UInt16>?] = []
     func lend(_ index: Int) -> Result {
         guard index < strings.count else { return pointers.withUnsafeBufferPointer { body($0.baseAddress!) } }
