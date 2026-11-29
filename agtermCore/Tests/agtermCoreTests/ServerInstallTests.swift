@@ -19,6 +19,21 @@ struct ServerInstallTests {
         #expect(ServerInstall.Release("umputun/agterm 0.44.1")?.version == "0.44.1")
     }
 
+    @Test func aRenderedServerReleaseDownloadsFromItsOwnURL() throws {
+        let url = "https://github.com/andriyg76/agterm-win/releases/download/v0.45.1/agterm-server-0.45.1-linux-{arch}.tar.gz"
+        let release = try #require(ServerInstall.Release("andriyg76/agterm-win 0.45.1\r\n\(url)\r\n"))
+        #expect(release.downloadURL(architecture: "aarch64")?.absoluteString
+            == "https://github.com/andriyg76/agterm-win/releases/download/v0.45.1/agterm-server-0.45.1-linux-aarch64.tar.gz")
+        #expect(ServerInstall.Release("umputun/agterm 0.44.1")?.downloadURL(architecture: "x86_64")
+            == ServerInstall.downloadURL(version: "0.44.1", architecture: "x86_64"))
+    }
+
+    @Test(arguments: ["http://example.com/{arch}.tar.gz", "https://example.com/server.tar.gz", "https://example.com/{version}-{arch}.tar.gz",
+                      "https://example.com/{arch}.tar.gz\nextra"])
+    func anUnrenderedOrForeignDownloadLineIsRefused(_ line: String) {
+        #expect(ServerInstall.Release("a/b 1.2.3\n\(line)") == nil)
+    }
+
     @Test(arguments: ["0.44.1", "umputun 0.44.1", "umputun/agterm v0.44.1", "umputun/agterm 0.44", "a/b 1.2.3 extra", ""])
     func anyOtherServerReleaseLineIsRefused(_ text: String) {
         #expect(ServerInstall.Release(text) == nil)
