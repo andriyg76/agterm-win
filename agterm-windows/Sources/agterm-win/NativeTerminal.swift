@@ -14,6 +14,8 @@ private nonisolated(unsafe) var terminals: [HWND: NativeTerminal] = [:]
 @MainActor
 final class NativeTerminal {
     private(set) var window: HWND?
+    /// clipboardRequester is this terminal to ClipboardWrites, which keeps one prompt open per terminal.
+    let clipboardRequester = Foundation.UUID()
     private var terminal: OpaquePointer?
     private var console: PseudoConsole?
     private var grid = (columns: Int32(0), rows: Int32(0))
@@ -199,6 +201,7 @@ final class NativeTerminal {
         }
         if nt_take_attention(terminal) != 0 { onAttention?() }
         if let notification = takeNotification() { onNotification?(notification.title, notification.body) }
+        if let text = takeClipboard() { ClipboardWrites.shared.request(text, from: self) }
         if nt_take_naming(terminal) != 0 { onNaming?() }
     }
 
@@ -589,6 +592,16 @@ final class NativeTerminal {
         send(TerminalInput.paste(text, bracketed: false))
         if let keystroke = AgentActivity.keystroke(text) { onKeystroke?(keystroke) }
         return true
+    }
+
+    private func takeClipboard() -> String? {
+        guard let terminal else { return nil }
+        var length: Int32 = 0
+        guard nt_take_clipboard(terminal, nil, 0, &length) != 0 else { return nil }
+        var text = [UInt16](repeating: 0, count: Int(length) + 1)
+        var took: Int32 = 0
+        guard nt_take_clipboard(terminal, &text, length, &took) != 0 else { return nil }
+        return String(decoding: text.prefix(Int(took)), as: UTF16.self)
     }
 
     private func takeNotification() -> (title: String, body: String)? {
