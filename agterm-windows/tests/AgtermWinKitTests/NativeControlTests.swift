@@ -507,6 +507,7 @@ struct NativeControlTests {
         let session = try! #require(served.addSession(toWorkspace: served.rootWorkspace!.id, cwd: "/home/u", select: false))
         let remote = NativeControl.remoteWindowID("Ubuntu")
         host.remotes[remote] = served
+        host.serverWorkspaces = served.controlTree(paneForeground: { _ in nil }).workspaces
         #expect(await handle(ControlRequest(cmd: .sessionDuplicate, target: session.id.uuidString), host).ok)
         #expect(await handle(ControlRequest(cmd: .sessionCompanionDuplicate, target: session.id.uuidString), host).ok)
         #expect(host.performed.map(\.1) == [remote, remote] && host.localSessions.isEmpty)
