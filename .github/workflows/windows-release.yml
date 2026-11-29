@@ -105,13 +105,24 @@ jobs:
         with:
           name: server
           path: agterm-windows/build/server
-      # the installer vouches for the server this run built, which the release publishes beside it
+      # the installer vouches for the server this run built, which the release publishes beside it; the sha256 come
+      # from the server job, so a swapped artifact fails here
       - name: Use the release's agterm-server
+        env:
+          SERVER_VERSION: ${{ needs.server.outputs.version }}
+          SHA256_AARCH64: ${{ needs.server.outputs.sha256-aarch64 }}
+          SHA256_X86_64: ${{ needs.server.outputs.sha256-x86_64 }}
         run: |
-          $line = "$env:GITHUB_REPOSITORY $env:VERSION"
+          $line = "$env:GITHUB_REPOSITORY $env:SERVER_VERSION"
           [IO.File]::WriteAllText("$PWD/SERVER_RELEASE", "$line`n")
+          $sums = foreach ($arch in "aarch64", "x86_64") {
+            $name = "agterm-server-$env:SERVER_VERSION-linux-$arch.tar.gz"
+            $sha = (Get-Item "env:SHA256_$($arch.ToUpperInvariant())").Value
+            if ((Get-FileHash -Algorithm SHA256 "build/server/$name").Hash.ToLowerInvariant() -ne $sha) { throw "$name is not the tarball the server job built" }
+            "$sha  $name"
+          }
           New-Item -ItemType Directory -Force vendor/server | Out-Null
-          Copy-Item build/server/agterm-server.sha256 vendor/server/agterm-server.sha256
+          [IO.File]::WriteAllText("$PWD/vendor/server/agterm-server.sha256", ($sums -join "`n") + "`n")
           Set-Content vendor/server/.version $line
           Get-Content vendor/server/agterm-server.sha256
       - name: Inno Setup
@@ -278,6 +289,9 @@ jobs:
           KIND: ${{ inputs.kind }}
           LATEST: ${{ needs.version.outputs.latest }}
           SHA: ${{ needs.version.outputs.sha }}
+          SERVER_VERSION: ${{ needs.server.outputs.version }}
+          SHA256_AARCH64: ${{ needs.server.outputs.sha256-aarch64 }}
+          SHA256_X86_64: ${{ needs.server.outputs.sha256-x86_64 }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
         run: |
@@ -294,6 +308,13 @@ jobs:
           if ($assets.Count -ne 8) { throw "expected the x64 and arm64 installers and portable zips, got $($assets -join ', ')" }
           $server = @(Get-ChildItem publish/server -Filter "agterm-server-$env:VERSION-linux-*.tar.gz") + @(Get-Item publish/server/agterm-server.sha256)
           if ($server.Count -ne 3) { throw "expected the aarch64 and x86_64 agterm-server tarballs and agterm-server.sha256, got $($server.Name -join ', ')" }
+          # the installers download v<SERVER_VERSION>'s tarballs from this repository, so they must be this release's
+          if ($env:SERVER_VERSION -ne $env:VERSION) { throw "the server is $env:SERVER_VERSION, the release $env:VERSION" }
+          foreach ($arch in "aarch64", "x86_64") {
+            $name = "agterm-server-$env:SERVER_VERSION-linux-$arch.tar.gz"
+            $sha = (Get-Item "env:SHA256_$($arch.ToUpperInvariant())").Value
+            if ((Get-FileHash -Algorithm SHA256 "publish/server/$name").Hash.ToLowerInvariant() -ne $sha) { throw "$name is not the tarball the server job built" }
+          }
           $assets += $server.FullName
           $notesPath = "$env:RUNNER_TEMP/release-notes.md"
           ./agterm-windows/scripts/release-notes.ps1 -Version $env:VERSION -BaseTag $env:BASE -BaseBranch $env:BRANCH -OutFile $notesPath
@@ -314,6 +335,19 @@ jobs:
           gh release create "v$env:VERSION" --target $env:SHA @assets --title "agterm-win $env:VERSION (agterm $agterm)" `
             --notes-file $notesPath $latest
           if ($LASTEXITCODE) { throw 'gh release create failed' }
+          # development and CI builds install the server this release shipped from now on
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git fetch origin $env:BRANCH
+          git switch -C server-release "origin/$env:BRANCH"
+          [IO.File]::WriteAllText("$PWD/agterm-windows/SERVER_RELEASE", "$env:GITHUB_REPOSITORY $env:SERVER_VERSION`n")
+          git add agterm-windows/SERVER_RELEASE
+          git diff --cached --quiet
+          if ($LASTEXITCODE) {
+            git commit -m "agterm-windows: Install the agterm-server of the $env:VERSION release"
+            git push origin "HEAD:$env:BRANCH"
+            if ($LASTEXITCODE) { throw "pushing SERVER_RELEASE to $env:BRANCH failed; commit it by hand" }
+          }
           # a minor or major supersedes the previous line; its maintenance branch starts at that line's last release
           if ($env:KIND -ne 'incremental') {
             $branch = "version/v$env:BASE_LINE"
