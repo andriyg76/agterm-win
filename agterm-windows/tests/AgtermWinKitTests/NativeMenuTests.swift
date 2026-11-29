@@ -326,9 +326,9 @@ struct NativeMenuTests {
     @Test func theDefaultProfileCarriesTheShortcutAndTheCheck() {
         let menu = NativeMenu.sessions(profiles: profiles, defaultProfile: 1, canCloseSession: false)
         #expect(menu[0].children.map(\.shortcut) == profiles.indices.map { $0 == 1 ? "Ctrl+N" : "" })
-        #expect(menu[2].title == "Default Profile")
-        #expect(menu[2].children.map(\.checked) == profiles.indices.map { $0 == 1 })
-        #expect(menu[2].children[1].pick == .defaultProfile(1))
+        let defaults = try! #require(menu.first { $0.title == "Default Profile" })
+        #expect(defaults.children.map(\.checked) == profiles.indices.map { $0 == 1 })
+        #expect(defaults.children[1].pick == .defaultProfile(1))
         #expect(NativeMenu.Pick(id: NativeMenu.Pick.defaultProfile(1).id) == .defaultProfile(1))
     }
 
