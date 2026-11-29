@@ -108,7 +108,15 @@ struct NativeMenuTests {
                                                                                       .copyName, .revealSession, .expandWorkspaces, .collapseWorkspaces,
                                                                                       .toggleWorkspaceCollapse, .clearFlagged, .editFlaggedSessions,
                                                                                       .flagAllSessions, .addToFocus, .clearFocus, .editFocusedWorkspaces,
-                                                                                      .newWindow, .renameWindow, .deleteWindow, .previousWindow, .nextWindow])
+                                                                                      .newRootSession, .newWindow, .renameWindow, .deleteWindow, .previousWindow,
+                                                                                      .nextWindow])
+    }
+
+    @Test func newTopLevelSessionFollowsNewSessionInFile() {
+        let titles = NativeMenu.file(profiles: [], canCloseSession: false, canNewRootSession: true).map(\.title)
+        #expect(titles.firstIndex(of: "New Top-Level Session") == titles.firstIndex(of: "New Session").map { $0 + 1 })
+        #expect(NativeMenu.file(profiles: [], canCloseSession: false).first { $0.pick == .command(.newRootSession) }?.enabled == false)
+        #expect(WindowsKeymap.actions.contains { $0.command == .newRootSession && $0.action == .newRootSession })
     }
 
     @Test func aCompanionMovesUnderAnotherParentByWorkspace() {

@@ -10,7 +10,7 @@ public enum NativeMenu {
              deleteWorkspace, toggleFlag, toggleFlaggedView, focusWorkspace, toggleWorkspaceFilter, previousWorkspace, nextWorkspace,
              newCompanion, convertCompanion, attentionPalette, selectTheme, about, toggleSidebar, editProfiles, copyName, revealSession,
              expandWorkspaces, collapseWorkspaces, toggleWorkspaceCollapse, toggleFullscreen, clearFlagged, editFlaggedSessions,
-             flagAllSessions, addToFocus, clearFocus, editFocusedWorkspaces, toggleTerminalZoom, openDirectory, newWindow, renameWindow,
+             flagAllSessions, addToFocus, clearFocus, editFocusedWorkspaces, toggleTerminalZoom, openDirectory, newRootSession, newWindow, renameWindow,
              deleteWindow, previousWindow, nextWindow
 
         public var title: String {
@@ -76,6 +76,7 @@ public enum NativeMenu {
             case .toggleFullscreen: "Enter Full Screen"
             case .toggleTerminalZoom: "Toggle Terminal Zoom"
             case .openDirectory: "Open Directory…"
+            case .newRootSession: "New Top-Level Session"
             case .newWindow: "New Window"
             case .renameWindow: "Rename Window…"
             case .deleteWindow: "Delete Window"
@@ -320,7 +321,7 @@ public enum NativeMenu {
     /// server, enabled until it is started; Default Profile picks that default.
     public static func sessions(profiles: [LaunchProfile], defaultProfile: Int = 0, servers: [Server] = [], canCloseSession: Bool,
                                 canRenameSession: Bool = false, canRestartSession: Bool = false, canRevealSession: Bool = false,
-                                structure: Structure = Structure(),
+                                canNewRootSession: Bool = false, structure: Structure = Structure(),
                                 localDefaultShortcut: Bool = true, shortcuts: Shortcuts = [:]) -> [Entry] {
         let newSessionShortcut = shortcuts[.newSession] ?? Command.newSession.shortcut
         var launches = profiles.enumerated().map { index, profile in
@@ -343,7 +344,7 @@ public enum NativeMenu {
                 + [Entry(title: "Start agterm-server in", shortcut: "", pick: nil, enabled: true, children: starts)]
         }
         return [Entry(title: Command.newSession.title, shortcut: "", pick: nil, enabled: !launches.isEmpty, children: launches),
-                .command(.openDirectory, enabled: structure.canOpenDirectory, shortcuts),
+                .command(.newRootSession, enabled: canNewRootSession, shortcuts), .command(.openDirectory, enabled: structure.canOpenDirectory, shortcuts),
                 Entry(title: "Default Profile", shortcut: "", pick: nil, enabled: !defaults.isEmpty, children: defaults),
                 .command(.renameSession, enabled: canRenameSession, shortcuts), .command(.restartSession, enabled: canRestartSession),
                 .command(.newCompanion, enabled: structure.flagged != nil, shortcuts),
@@ -413,7 +414,8 @@ public enum NativeMenu {
     /// File groups workspace and session actions, followed by configuration.
     public static func file(profiles: [LaunchProfile], defaultProfile: Int = 0, servers: [Server] = [], canCloseSession: Bool,
                             canRenameSession: Bool = false, canRestartSession: Bool = false, canRevealSession: Bool = false,
-                            structure: Structure = Structure(), localDefaultShortcut: Bool = true, windows: [Entry] = [],
+                            canNewRootSession: Bool = false, structure: Structure = Structure(), localDefaultShortcut: Bool = true,
+                            windows: [Entry] = [],
                             shortcuts: Shortcuts = [:]) -> [Entry] {
         let named = structure.workspace == true
         let settings = Entry(title: "Settings", shortcut: "", pick: nil, enabled: true,
@@ -422,7 +424,7 @@ public enum NativeMenu {
                 .command(.deleteWorkspace, enabled: named, shortcuts), .separator]
             + sessions(profiles: profiles, defaultProfile: defaultProfile, servers: servers, canCloseSession: canCloseSession,
                        canRenameSession: canRenameSession, canRestartSession: canRestartSession, canRevealSession: canRevealSession,
-                       structure: structure, localDefaultShortcut: localDefaultShortcut, shortcuts: shortcuts)
+                       canNewRootSession: canNewRootSession, structure: structure, localDefaultShortcut: localDefaultShortcut, shortcuts: shortcuts)
             + [.separator, settings]
     }
 
