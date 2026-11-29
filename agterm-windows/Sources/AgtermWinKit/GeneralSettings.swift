@@ -24,6 +24,8 @@ public struct GeneralSettings: Codable, Equatable, Sendable {
     public var restoreMode = RestoreMode.none
     /// flaggedViewLayout is a `FlaggedViewLayout` raw value, as macOS stores it; nil is flat.
     public var flaggedViewLayout: String?
+    /// clipboardWrite is what a program setting the clipboard gets; allowed by default, as on macOS.
+    public var clipboardWrite = ClipboardWriteMode.allow
 
     public static let defaultScrollLines = 3
     public static let scrollLineRange = 1...10
@@ -42,6 +44,7 @@ public struct GeneralSettings: Codable, Equatable, Sendable {
         scrollLines = Self.scrollLineRange.contains(lines) ? lines : Self.defaultScrollLines
         restoreMode = try container.decodeIfPresent(RestoreMode.self, forKey: .restoreMode) ?? .none
         flaggedViewLayout = try container.decodeIfPresent(String.self, forKey: .flaggedViewLayout)
+        clipboardWrite = (try? container.decodeIfPresent(ClipboardWriteMode.self, forKey: .clipboardWrite)).flatMap { $0 } ?? .allow
     }
 
     public var flaggedLayout: FlaggedViewLayout {

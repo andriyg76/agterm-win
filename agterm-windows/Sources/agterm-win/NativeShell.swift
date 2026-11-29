@@ -286,6 +286,7 @@ final class NativeShell {
     static func open(settings: URL, profiles: [String], version: String, server: String?, installServer: Bool) {
         nt_init_process()
         shell = NativeShell(settingsURL: settings, version: version)
+        ClipboardWrites.shared.mode = { shell.settings.general.clipboardWrite }
         shell.create(starting: profiles, server: server, installServer: installServer)
     }
 
