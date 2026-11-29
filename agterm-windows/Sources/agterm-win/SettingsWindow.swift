@@ -49,8 +49,8 @@ final class SettingsWindow {
 
     private enum Control: Int32 {
         case theme = 101, follows, darkTheme, fontFamily, size, sizeArrows, banners, sound, unseenCount, flash
-        case directory, customDirectory, placement, confirmClose, undoClose, rightClickPastes, scrollLines, scrollArrows, restoreMode, flaggedLayout
-        case installSkill, blockedSound, chooseDirectory
+        case directory, customDirectory, placement, confirmClose, rightClickPastes, scrollLines, scrollArrows, restoreMode, flaggedLayout
+        case installSkill, blockedSound, chooseDirectory, undoClose
     }
 
     // the check box for `distributions[index]` has this id plus the index
