@@ -258,7 +258,6 @@ $shellCases = [ordered]@{
 . (Join-Path $PSScriptRoot "duplicate-cases.ps1")
 . (Join-Path $PSScriptRoot "attention-cases.ps1")
 . (Join-Path $PSScriptRoot "edit-remotes-cases.ps1")
-. (Join-Path $PSScriptRoot "live-reset-cases.ps1")
 . (Join-Path $PSScriptRoot "pick-ask-cases.ps1")
 . (Join-Path $PSScriptRoot "settings-cases.ps1")
 . (Join-Path $PSScriptRoot "clipboard-cases.ps1")
@@ -285,6 +284,8 @@ $shellTeardowns = @{}
 . (Join-Path $PSScriptRoot "wsl-cases.ps1")
 . (Join-Path $PSScriptRoot "docker-remote-cases.ps1")
 . (Join-Path $PSScriptRoot "overlay-cases.ps1")
+# after $shellPreparations and $shellTeardowns, which it fills
+. (Join-Path $PSScriptRoot "live-reset-cases.ps1")
 
 # Note marks a step in the log, so a case that stops shows where.
 function Note([string]$Text) { Write-Host ("  {0:HH:mm:ss} {1}" -f (Get-Date), $Text) }
