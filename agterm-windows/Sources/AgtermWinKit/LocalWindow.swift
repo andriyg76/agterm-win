@@ -11,6 +11,11 @@ public enum LocalWindow {
         PersistenceStore(directory: stateDirectory.appendingPathComponent("windows"), fileName: "\(id.uuidString).json")
     }
 
+    /// recentClosed is the Recent Closed list beside the window files, `recent-closed.json` as on a Mac.
+    public static func recentClosed(stateDirectory: URL) -> RecentClosedStore {
+        RecentClosedStore(directory: stateDirectory)
+    }
+
     public static func file(stateDirectory: URL) -> URL {
         stateDirectory.appendingPathComponent("windows").appendingPathComponent("\(id.uuidString).json")
     }
@@ -23,7 +28,8 @@ public enum LocalWindow {
                             controlEventSink: ((ControlEventDraft) -> Void)? = nil,
                             paneFinalizer: (([UUID]) -> Void)? = nil) -> (store: AppStore, paneIdentities: Set<UUID>?) {
         let persistence = persistence(stateDirectory: stateDirectory)
-        let store = AppStore(persistence: persistence, controlEventSink: controlEventSink, paneFinalizer: paneFinalizer)
+        let store = AppStore(persistence: persistence, recentClosedStore: recentClosed(stateDirectory: stateDirectory),
+                             controlEventSink: controlEventSink, paneFinalizer: paneFinalizer)
         guard FileManager.default.fileExists(atPath: file(stateDirectory: stateDirectory).path) else {
             store.ensureRoot()
             importLegacy(legacy, selected: legacySelected, into: store)
