@@ -37,6 +37,7 @@ These defaults are applied by this change. Existing menu/control actions stay av
 | New Top-Level Session | None | None | File menu and palette: start the default profile among the local top-level sessions, whichever workspace is selected. Keymap action `new_root_session`. |
 | New Session on Server | None | None | Explicit server menu/control action, separate from Ctrl+N's active-context behavior. |
 | Restart Session | None | None | Menu action. |
+| Duplicate Session / Duplicate as Companion | None | None | File menu, session row menu and palette: a copy in the source's folder with its launch program, right after it or as its companion. Keymap actions `duplicate_session` and `duplicate_companion`. |
 | Rename Session | None | None | Menu/control action; F2 reaches the terminal. |
 | Clear Scrollback | Terminal backend | None | Menu action; Ctrl+Shift+K is removed. |
 | Reopen Last Closed Item | Command+Shift+T | Ctrl+Shift+T | Reopen the newest local session or workspace in File ▸ Open Recent. Keymap action `reopen_recent`. |
