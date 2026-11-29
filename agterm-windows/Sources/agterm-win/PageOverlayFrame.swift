@@ -13,6 +13,12 @@ final class PageOverlayFrame {
     private var page: UnsafeMutableRawPointer?
     private let closeButton: HWND?
     fileprivate let onClose: () -> Void
+    /// onMessage takes each `chrome.webview.postMessage` JSON from the top document.
+    var onMessage: ((String) -> Void)?
+    private var pending: [Int64: CheckedContinuation<String?, Never>] = [:]
+    private var nextToken: Int64 = 1
+    /// generated is the file a generated document was written to, removed with the next one and with the frame.
+    private var generated: URL?
 
     private static func nullTerminatedUTF16(_ text: String) -> [UInt16] {
         var wide = Array(text.utf16)
@@ -96,6 +102,77 @@ final class PageOverlayFrame {
         Self.nullTerminatedUTF16(html).withUnsafeBufferPointer { nt_page_navigate_html(page, $0.baseAddress) }
     }
 
+    /// load(document:) shows HTML the app generated. It goes through a file because NavigateToString stops at 2 MB,
+    /// under a text page's budget.
+    func load(document html: String) {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("agterm-pages", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString + ".html")
+        do {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(html.utf8).write(to: file, options: .atomic)
+        } catch {
+            load(html: html)
+            return
+        }
+        removeGenerated()
+        generated = file
+        load(file: file.path)
+    }
+
+    /// configure sets what every later navigation gets: `scripts` run once the DOM is parsed, whatever the document's
+    /// CSP or `pageScripts`; `blockNetwork` refuses every request but the document.
+    func configure(scripts: String?, pageScripts: Bool, blockNetwork: Bool) {
+        guard let page else { return }
+        if let scripts {
+            Self.nullTerminatedUTF16(scripts).withUnsafeBufferPointer {
+                nt_page_configure(page, $0.baseAddress, pageScripts ? 1 : 0, blockNetwork ? 1 : 0)
+            }
+        } else {
+            nt_page_configure(page, nil, pageScripts ? 1 : 0, blockNetwork ? 1 : 0)
+        }
+    }
+
+    /// execute runs `script` in the top document and returns its result as JSON, or nil when it threw or the page went.
+    func execute(_ script: String) async -> String? {
+        guard let page else { return nil }
+        let token = nextToken
+        nextToken += 1
+        return await withCheckedContinuation { continuation in
+            pending[token] = continuation
+            Self.nullTerminatedUTF16(script).withUnsafeBufferPointer { nt_page_execute(page, $0.baseAddress, token) }
+        }
+    }
+
+    /// drain hands out what the page queued since the last NT_PAGE_STATE.
+    func drain() {
+        guard let page else { return }
+        var buffer = [UInt16](repeating: 0, count: 4096)
+        while true {
+            var token: Int64 = 0
+            let length = nt_page_take_message(page, &token, &buffer, Int32(buffer.count))
+            if length < 0 { return }
+            if Int(length) >= buffer.count {
+                buffer = [UInt16](repeating: 0, count: Int(length) + 1)
+                continue
+            }
+            let json = String(decoding: buffer.prefix(Int(length)), as: UTF16.self)
+            if token == 0 {
+                onMessage?(json)
+            } else if let continuation = pending.removeValue(forKey: token) {
+                continuation.resume(returning: json == "null" ? nil : json)
+            }
+        }
+    }
+
+    static func drainAll() {
+        for frame in pageFrames.values { frame.drain() }
+    }
+
+    private func removeGenerated() {
+        if let generated { try? FileManager.default.removeItem(at: generated) }
+        generated = nil
+    }
+
     func loadState() -> HtmlLoadState {
         guard let page else { return .failed }
         switch nt_page_state(page) {
@@ -125,6 +202,10 @@ final class PageOverlayFrame {
     }
 
     func destroy() {
+        for continuation in pending.values { continuation.resume(returning: nil) }
+        pending = [:]
+        onMessage = nil
+        removeGenerated()
         if let page { nt_page_destroy(page) }
         if let window { DestroyWindow(window) }
         self.page = nil
