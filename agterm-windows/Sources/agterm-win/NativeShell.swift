@@ -1229,6 +1229,10 @@ final class NativeShell {
         selected.map(sidebarDestination(for:)) ?? .local(workspace: nil)
     }
 
+    /// rootSidebarDestination is the local top level, as in a local window on macOS; a server's sessions keep
+    /// New Session on Server.
+    private var rootSidebarDestination: SidebarDestination { .local(workspace: nil) }
+
     private func sidebarGroup(_ tag: Int64) -> SidebarDestination? {
         guard tag < 0, tag >= -Int64(sidebarGroups.count) else { return nil }
         return sidebarGroups[Int(-tag - 1)].destination
@@ -1505,6 +1509,7 @@ final class NativeShell {
             setSidebarVisible(!settings.sidebarVisible)
             focus()
         case .newSession: launchInSidebar(activeSidebarDestination)
+        case .newRootSession: launchInSidebar(rootSidebarDestination)
         case .newServerSession: newServerSession(on: currentServer)
         case .renameSession: startRename(selected)
         case .restartSession: restartFromUI(selected)
@@ -2805,7 +2810,8 @@ final class NativeShell {
         case 0:
             return NativeMenu.file(profiles: profiles, defaultProfile: defaultProfile, servers: serverEntries, canCloseSession: canClose(selected),
                                    canRenameSession: canRename(selected), canRestartSession: canRestart(selected),
-                                   canRevealSession: revealDirectory(selected) != nil, structure: activeStructure,
+                                   canRevealSession: revealDirectory(selected) != nil,
+                                   canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
                                    localDefaultShortcut: activeSidebarDestination.isLocal, shortcuts: shortcuts)
         case 1:
             return NativeMenu.edit(hasSelection: visibleTerminal.hasSelection, canPaste: IsClipboardFormatAvailable(UINT(CF_UNICODETEXT)))
@@ -2830,7 +2836,8 @@ final class NativeShell {
                           canCloseSession: canClose(selected), sessionCount: tagged.count, canRenameSession: canRename(selected),
                           canRestartSession: canRestart(selected), canRevealSession: revealDirectory(selected) != nil,
                           hasSelection: visibleTerminal.hasSelection,
-                          canPaste: IsClipboardFormatAvailable(UINT(CF_UNICODETEXT)), view: viewState, structure: activeStructure,
+                          canPaste: IsClipboardFormatAvailable(UINT(CF_UNICODETEXT)), view: viewState,
+                          canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
                           localDefaultShortcut: activeSidebarDestination.isLocal, shortcuts: menuShortcuts)
     }
 
