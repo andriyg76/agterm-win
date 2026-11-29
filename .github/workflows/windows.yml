@@ -27,8 +27,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: x64, runner: windows-2022, swift-arch: amd64 }
-          - { arch: arm64, runner: windows-11-arm, swift-arch: arm64 }
+          # arm64 only builds and packages; the tests run on x64
+          - { arch: x64, runner: windows-2022, swift-arch: amd64, tests: true }
+          - { arch: arm64, runner: windows-11-arm, swift-arch: arm64, tests: false }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     defaults:
@@ -58,11 +59,13 @@ jobs:
       - run: swift build --product agtermctl
         env:
           AGTERM_WEBVIEW2_ARCH: ${{ matrix.arch }}
-      - run: swift test --skip-build
+      - if: matrix.tests
+        run: swift test --skip-build
         env:
           AGTERM_WEBVIEW2_ARCH: ${{ matrix.arch }}
       # ci.yml, which tests the core upstream, does not run on this fork, so the Windows jobs gate it
       - name: agtermCore tests
+        if: matrix.tests
         working-directory: agtermCore
         run: swift test
       - name: Release build for packages
@@ -77,8 +80,10 @@ jobs:
         run: |
           $version = (Get-Content VERSION -TotalCount 1).Trim()
           ./scripts/package-ci.ps1 -Version $version -Arch ${{ matrix.arch }} -Output "$env:RUNNER_TEMP\ci-packages"
-      - run: ./scripts/stage.ps1 -Output "$env:RUNNER_TEMP\agterm-win"
+      - if: matrix.tests
+        run: ./scripts/stage.ps1 -Output "$env:RUNNER_TEMP\agterm-win"
       - name: Silence the privacy settings screen
+        if: matrix.tests
         # windows-11-arm raises "Choose privacy settings for your device" over the desktop, where screen snapshots
         # catch it. The runner is SYSTEM, so the policy goes to every loaded profile, not only its own HKCU
         run: |
@@ -95,6 +100,7 @@ jobs:
             }
           }
       - name: Integration
+        if: matrix.tests
         run: |
           # the screen can still come back mid-run; nothing under test uses its hosts, so they are closed on sight
           $sweeper = Start-Job {
@@ -139,7 +145,7 @@ jobs:
           name: msix-store-layout-${{ matrix.arch }}
           path: ${{ runner.temp }}/ci-packages/msix
           if-no-files-found: error
-      - if: always()
+      - if: always() && matrix.tests
         uses: actions/upload-artifact@v7
         with:
           name: integration-results-${{ matrix.arch }}
