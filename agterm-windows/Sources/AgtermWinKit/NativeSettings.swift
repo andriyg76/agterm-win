@@ -66,10 +66,12 @@ public struct NativeSettings: Codable, Equatable, Sendable {
     public var interface = InterfaceSettings()
     public var agentStatus = AgentStatusSettings()
     public var keyMapping = KeyMappingSettings()
-    /// frame is the window's restored (not maximized) rectangle in screen pixels.
+    /// frame is the first window's restored (not maximized) rectangle in screen pixels.
     public var frame: Frame?
     public var maximized = false
-    /// fullscreen is the window quitting in full screen, which the next launch enters again over `frame` and `maximized`.
+    /// placements are every other window's, by window id.
+    public var placements: [String: Placement] = [:]
+    /// fullscreen is the launch window quitting in full screen, which the next launch enters again over `frame` and `maximized`.
     public var fullscreen = false
     /// localSessions and selectedLocal are what a build before workspaces saved, read once into the local window's tree
     /// (`LocalWindow.load`) and never written.
@@ -88,6 +90,42 @@ public struct NativeSettings: Codable, Equatable, Sendable {
     public var blockedStatusSound: String?
 
     public init() {}
+
+    /// Placement is a window's restored rectangle and whether it was maximized.
+    public struct Placement: Codable, Equatable, Sendable {
+        public var frame: Frame
+        public var maximized: Bool
+        public var fullscreen: Bool
+
+        public init(frame: Frame, maximized: Bool, fullscreen: Bool = false) {
+            self.frame = frame
+            self.maximized = maximized
+            self.fullscreen = fullscreen
+        }
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            frame = try container.decode(Frame.self, forKey: .frame)
+            maximized = try container.decode(Bool.self, forKey: .maximized)
+            fullscreen = try container.decodeIfPresent(Bool.self, forKey: .fullscreen) ?? false
+        }
+    }
+
+    /// placement is where window `id` last was, nil before it ever closed.
+    public func placement(_ id: UUID) -> Placement? {
+        guard id == LocalWindow.id else { return placements[id.uuidString] }
+        return frame.map { Placement(frame: $0, maximized: maximized, fullscreen: fullscreen) }
+    }
+
+    public mutating func setPlacement(_ placement: Placement, for id: UUID) {
+        guard id == LocalWindow.id else {
+            placements[id.uuidString] = placement
+            return
+        }
+        frame = placement.frame
+        maximized = placement.maximized
+        fullscreen = placement.fullscreen
+    }
 
     /// load reads `url`, falling back to the defaults for a missing or unreadable file, and for a font size out of range.
     public static func load(from url: URL) -> NativeSettings {
@@ -120,6 +158,7 @@ public struct NativeSettings: Codable, Equatable, Sendable {
         keyMapping = try container.decodeIfPresent(KeyMappingSettings.self, forKey: .keyMapping) ?? KeyMappingSettings()
         frame = try container.decodeIfPresent(Frame.self, forKey: .frame)
         maximized = try container.decodeIfPresent(Bool.self, forKey: .maximized) ?? false
+        placements = try container.decodeIfPresent([String: Placement].self, forKey: .placements) ?? [:]
         fullscreen = try container.decodeIfPresent(Bool.self, forKey: .fullscreen) ?? false
         localSessions = try container.decodeIfPresent([LocalSession].self, forKey: .localSessions) ?? []
         selectedLocal = try container.decodeIfPresent(Int.self, forKey: .selectedLocal)
@@ -144,6 +183,7 @@ public struct NativeSettings: Codable, Equatable, Sendable {
         try container.encode(keyMapping, forKey: .keyMapping)
         try container.encodeIfPresent(frame, forKey: .frame)
         try container.encode(maximized, forKey: .maximized)
+        if !placements.isEmpty { try container.encode(placements, forKey: .placements) }
         try container.encode(fullscreen, forKey: .fullscreen)
         try container.encodeIfPresent(defaultProfile, forKey: .defaultProfile)
         try container.encode(serverLaunch, forKey: .serverLaunch)
@@ -155,7 +195,8 @@ public struct NativeSettings: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case fontPoints, appearance, notifications, general, interface, agentStatus, keyMapping, frame, maximized, fullscreen, localSessions, selectedLocal, defaultProfile,
+        case fontPoints, appearance, notifications, general, interface, agentStatus, keyMapping, frame, maximized, fullscreen, placements,
+             localSessions, selectedLocal, defaultProfile,
              serverLaunch, sidebarWidthPoints, sidebarVisible, sidebarTint, noticeBarPosition, blockedStatusSound
     }
 }
