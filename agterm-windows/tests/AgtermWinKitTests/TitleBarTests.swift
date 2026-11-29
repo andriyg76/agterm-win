@@ -20,8 +20,6 @@ struct TitleBarTests {
         #expect(shown.hit(x: shown.span(of: .attention).left + 1, y: 10, topBorder: 0) == .button(.attention))
         #expect(bar.span(of: .attention).isEmpty && !bar.trailing.contains(.attention))
         #expect(TitleBar.Button.attention.command == .attentionPalette)
-        #expect(TitleBar.AttentionTone([.idle]) == .dimmed && TitleBar.AttentionTone([.idle, .completed]) == .plain)
-        #expect(TitleBar.AttentionTone([.active, .blocked]) == .blocked)
     }
 
     @Test func titleClearsTheMenuInTheCombinedCaption() {

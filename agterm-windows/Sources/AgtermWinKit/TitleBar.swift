@@ -133,16 +133,6 @@ public struct TitleBar: Equatable, Sendable {
 }
 
 extension TitleBar {
-    /// AttentionTone is how the attention indicator reads, as on a Mac: dimmed with no session needing you, plain while
-    /// one is active or completed, amber while any is blocked.
-    public enum AttentionTone: Equatable, Sendable {
-        case dimmed, plain, blocked
-
-        public init(_ statuses: [AgentStatus]) {
-            self = statuses.contains(.blocked) ? .blocked : statuses.contains { $0 != .idle } ? .plain : .dimmed
-        }
-    }
-
     /// caption is the bar's text: the session's name, then the context an agent set for it, as a Mac's title bar shows it.
     public static func caption(name: String?, context: String?) -> String {
         guard let name else { return "agterm" }

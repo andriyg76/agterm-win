@@ -193,7 +193,7 @@ $shellCases["settings"] = {
     }
     if ($saved.notifications.banners -ne $false) { $failures += "native.json keeps banners '$($saved.notifications.banners)'" }
     if ($saved.notifications.attentionIndicator -ne $true) { $failures += "native.json keeps attentionIndicator '$($saved.notifications.attentionIndicator)'" }
-    Save-Snapshot $Shell "attention-indicator-dimmed"
+    Save-Snapshot $Shell "attention-indicator-idle"
     $first = Get-SessionNodes $state | Select-Object -First 1
     if ($first) {
         Invoke-Ctl $state @("session", "status", "blocked", "--target", $first.id) | Out-Null
