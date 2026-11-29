@@ -58,10 +58,14 @@ public enum ServerPlacement: Equatable, Sendable {
               fileManager.fileExists(atPath: (runtime as NSString).appendingPathComponent("systemd/private")) else {
             return .direct
         }
-        let path = (environment["PATH"] ?? "/usr/bin:/bin").split(separator: ":").map(String.init)
-        guard let run = path.map({ ($0 as NSString).appendingPathComponent("systemd-run") })
-            .first(where: fileManager.isExecutableFile(atPath:)) else { return .direct }
+        guard let run = executable("systemd-run", environment: environment, fileManager: fileManager) else { return .direct }
         return .systemdScope(systemdRun: run)
+    }
+
+    static func executable(_ name: String, environment: [String: String], fileManager: FileManager = .default) -> String? {
+        (environment["PATH"] ?? "/usr/bin:/bin").split(separator: ":")
+            .map { ($0 as NSString).appendingPathComponent(name) }
+            .first(where: fileManager.isExecutableFile(atPath:))
     }
 
     /// prefix is what runs the zmx create. The unit name carries a random suffix: a scope that has not yet
@@ -82,19 +86,27 @@ public struct ProcessZmxRunner: ZmxRunner {
 
     let zmxPath: String
     let socketDirectory: String
+    let placement: @Sendable () -> ServerPlacement
     let baseEnvironment: [String: String]
 
     public init(zmxPath: String, socketDirectory: String, baseEnvironment: [String: String]) {
+        self.init(zmxPath: zmxPath, socketDirectory: socketDirectory,
+                  currentPlacement: { ServerPlacement.detect(environment: baseEnvironment) }, baseEnvironment: baseEnvironment)
+    }
+
+    /// currentPlacement is asked at each create, since the user manager can become unreachable or come back after start.
+    public init(zmxPath: String, socketDirectory: String, currentPlacement: @escaping @Sendable () -> ServerPlacement,
+                baseEnvironment: [String: String]) {
         self.zmxPath = zmxPath
         self.socketDirectory = socketDirectory
+        self.placement = currentPlacement
         self.baseEnvironment = baseEnvironment
     }
 
     public func create(_ launch: PaneLaunch) throws {
         try FileManager.default.createDirectory(atPath: socketDirectory, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
-        let argv = ServerPlacement.detect(environment: baseEnvironment).prefix(for: launch.name)
-            + [zmxPath, "attach", "--detached", launch.name] + launch.argv
+        let argv = placement().prefix(for: launch.name) + [zmxPath, "attach", "--detached", launch.name] + launch.argv
         let output = try ServerProcess.run(argv, environment: launch.environment, directory: launch.directory,
                                            timeout: Self.timeout)
         guard output.status == 0 else {
