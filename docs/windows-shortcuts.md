@@ -33,6 +33,7 @@ These defaults are applied by this change. Existing menu/control actions stay av
 | Select All | Command+A | Ctrl+Shift+A | Terminal selection. |
 | Settings | Command+, | Ctrl+,; Ctrl+Alt+S | Both open Settings. |
 | Quit | Command+Q | Alt+F4 | Native window close/quit handling. |
+| Open Directory | Command+O | Ctrl+O | Pick a folder and start a local session there, in the selected session's workspace or the clicked workspace row's; unavailable for server workspaces. Takes Ctrl+O from nano's write-out and readline's operate-and-get-next. |
 | New Session on Server | None | None | Explicit server menu/control action, separate from Ctrl+N's active-context behavior. |
 | Restart Session | None | None | Menu action. |
 | Rename Session | None | None | Menu/control action; F2 reaches the terminal. |
@@ -48,7 +49,6 @@ or control; a documented reservation is not a system-wide or runtime registratio
 |---|---|---|---|
 | New Window | Command+Option+N | None | A standard new-window action. |
 | New Workspace | Command+Shift+N | Ctrl+Shift+N | Workspace creation UI/action. |
-| Open Directory | Command+O | Ctrl+O | Directory picker and session creation action. |
 | Attach Remote | Command+Shift+R | Ctrl+Shift+R | Attach UI/action; no restart alias on this combination. |
 | Reopen Recent | Command+Shift+T | Ctrl+Shift+T | Recent closed-session history/action. |
 | Undo Close | Command+Z | Ctrl+Shift+Z | Pending-close lifecycle and undo; preserve native text-field undo. |

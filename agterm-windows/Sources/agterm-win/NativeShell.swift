@@ -823,18 +823,19 @@ final class NativeShell {
     /// newLocal adds a session running `command` to `workspace`, the current one when nil, where Settings ▸ General
     /// places a new session, and shows it.
     @discardableResult
-    func newLocal(command: String, in workspace: Foundation.UUID? = nil) -> Foundation.UUID? {
+    func newLocal(command: String, in workspace: Foundation.UUID? = nil, cwd: String? = nil) -> Foundation.UUID? {
         // local sessions live in local windows: a server window's opens in the local window last in front
         if serverName != nil {
             let local = NativeApp.frontLocal ?? NativeApp.newWindow()
             NativeApp.raise(local)
-            return local.newLocal(command: command)
+            return local.newLocal(command: command, cwd: cwd)
         }
         guard let target = workspace ?? localStore.currentWorkspaceID,
               let destination = localStore.workspaces.first(where: { $0.id == target }),
-              let session = localStore.addSession(toWorkspace: target, cwd: newSessionDirectory, command: command,
+              let session = localStore.addSession(toWorkspace: target, cwd: cwd ?? newSessionDirectory, command: command,
                                                   at: newSessionIndex(destination, localStore.selectedSessionID)) else { return nil }
         syncLocals()
+        rebuild()
         select(session.id)
         return session.id
     }
@@ -1166,6 +1167,28 @@ final class NativeShell {
         }
     }
 
+    /// openDirectory starts a default-profile session in a folder the picker chooses, in the destination's local workspace
+    /// as it was when the picker opened; Cancel starts nothing.
+    private func openDirectory(_ destination: SidebarDestination) {
+        guard canOpenDirectory(destination) else { return }
+        let workspace = structureWorkspace(destination) ?? localStore.currentWorkspaceID
+        let start = revealDirectory(selected) ?? ""
+        var path = [UInt16](repeating: 0, count: 32768)
+        let title = Array("Choose a directory for the new session".utf16) + [0]
+        guard nt_pick_folder(UnsafeMutableRawPointer(window), title, Array(start.utf16) + [0], &path, Int32(path.count)) == 1 else {
+            log("native shell: open directory cancelled")
+            return
+        }
+        let folder = String(decoding: path.prefix { $0 != 0 }, as: UTF16.self)
+        log("native shell: open directory \(folder)")
+        newLocal(command: profiles[defaultProfile].commandLine, in: workspace, cwd: folder)
+        focus()
+    }
+
+    private func canOpenDirectory(_ destination: SidebarDestination) -> Bool {
+        destination.isLocal && profiles.indices.contains(defaultProfile)
+    }
+
     private func launchInSidebar(_ destination: SidebarDestination) {
         switch destination {
         case .local(let workspace):
@@ -1460,6 +1483,7 @@ final class NativeShell {
                 if let id { self?.startRename(id) }
             }
         case .renameWorkspace: startRename(workspace)
+        case .openDirectory: openDirectory(destination)
         case .deleteWorkspace:
             guard let workspace, let named = namedWorkspace(workspace) else { return }
             if !named.sessions.isEmpty {
@@ -1531,6 +1555,7 @@ final class NativeShell {
         state.workspaceRows = store.sidebarMode == .tree && store.workspaces.contains { !$0.isRoot }
         state.canClearFlagged = store.clearableFlagCount > 0 && !store.marksBlocked
         state.canTint = !store.marksBlocked
+        state.canOpenDirectory = canOpenDirectory(destination)
         if let workspace {
             state.workspaceSessions = store.workspaceHasSessions(workspace)
             state.allFlagged = state.workspaceSessions && store.workspaceAllFlagged(workspace)
@@ -2789,7 +2814,8 @@ final class NativeShell {
         return NativeMenu.sidebar(profiles: profiles, defaultProfile: defaultProfile, servers: serverEntries(for: names),
                                          destination: destinationName, canLaunch: canLaunchInSidebar(destination),
                                          canRename: session.map { canRename($0) }, canRestart: canRestart(session),
-                                         canClose: canClose(session), canReveal: revealDirectory(session) != nil, shortcuts: menuShortcuts)
+                                         canClose: canClose(session), canReveal: revealDirectory(session) != nil,
+                                         canOpenDirectory: canOpenDirectory(destination), shortcuts: menuShortcuts)
     }
 
     private func runSidebarPick(_ pick: NativeMenu.Pick?, destination: SidebarDestination, names: [String],
