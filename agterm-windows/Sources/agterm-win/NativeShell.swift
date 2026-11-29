@@ -193,6 +193,9 @@ final class NativeShell {
     var locals: [LocalSession] = [] {
         didSet { syncEvents() }
     }
+    /// parked are the soft-closed local sessions, their terminals hidden and running until Reopen Closed Item brings
+    /// them back or the store's grace period ends them.
+    private var parked: [Foundation.UUID: LocalSession] = [:]
     /// events is the `events.read` history; `syncEvents` reports what the local sessions' runtime changed.
     let events: NativeEvents
     /// serverOverlays holds a program overlay per catalog session the presentation stream opened.
@@ -773,6 +776,7 @@ final class NativeShell {
             settings.frame = .init(left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom)
             settings.maximized = placement.showCmd == UINT(SW_SHOWMAXIMIZED)
         }
+        localStore.finalizeAllPendingCloses()
         localStore.save()
         saveSettings()
     }
@@ -964,8 +968,24 @@ final class NativeShell {
     func syncLocals() {
         let sessions = localStore.workspaces.flatMap(\.sessions).filter { $0.remoteHost == nil && $0.content == .terminal }
         let ids = Set(sessions.map(\.id))
-        for gone in locals where !ids.contains(gone.id) { endLocal(gone.id) }
-        for session in sessions where !locals.contains(where: { $0.id == session.id }) { startLocal(session) }
+        let pending = Dictionary(localStore.pendingCloseMembers().map { ($0.session.id, $0.session) }) { first, _ in first }
+        for gone in locals where !ids.contains(gone.id) {
+            if pending[gone.id] === gone.stored { park(gone.id) } else { endLocal(gone.id) }
+        }
+        for (id, session) in parked where pending[id] !== session.stored && localStore.session(withID: id) !== session.stored {
+            parked[id] = nil
+            dispose(session)
+        }
+        for session in sessions where !locals.contains(where: { $0.id == session.id }) {
+            if let back = parked.removeValue(forKey: session.id) {
+                if back.stored === session {
+                    locals.append(back)
+                    continue
+                }
+                dispose(back)
+            }
+            startLocal(session)
+        }
         let order = Dictionary(uniqueKeysWithValues: sessions.enumerated().map { ($1.id, $0) })
         locals.sort { order[$0.id, default: 0] < order[$1.id, default: 0] }
     }
@@ -1448,11 +1468,44 @@ final class NativeShell {
         closeLocal(id)
     }
 
-    /// closeLocal closes a local session with its companions; the store picks what is shown next.
+    /// closeLocal closes a local session with its companions; the store picks what is shown next. With Settings ▸ General
+    /// allowing undo the close is soft: Reopen Closed Item brings the same terminals back within the grace period.
     private func closeLocal(_ id: Foundation.UUID) {
         guard locals.contains(where: { $0.id == id }) else { return }
-        localStore.closeSession(id)
+        if settings.general.undoClose {
+            softClosed(localStore.softCloseSession(id))
+        } else {
+            localStore.closeSession(id)
+            localsChanged(selectionMoved: false)
+        }
+    }
+
+    /// softClosed follows a soft close: the closed terminals are parked, and swept once the grace period has ended them.
+    private func softClosed(_ closed: Bool) {
+        guard closed else { return }
         localsChanged(selectionMoved: false)
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64((AppStore.pendingCloseGraceInterval + 0.5) * 1_000_000_000))
+            self?.localsChanged(selectionMoved: false)
+        }
+    }
+
+    var localRecent: LocalRecent { LocalRecent(store: localStore, items: LocalWindow.recentClosed(stateDirectory: stateDirectory)) }
+
+    /// reopenRecent reopens Recent Closed entry `index`, the newest when nil, and shows what it brought back.
+    private func reopenRecent(_ index: Int?) {
+        let recent = localRecent
+        let items = recent.list
+        guard let item = index.map({ items.indices.contains($0) ? items[$0] : nil }) ?? items.first else { return }
+        let reopened = recent.reopen(item.id)
+        log("native shell: reopen \(item.kind.rawValue) \(item.title) [\(item.id)]: \(reopened ? "ok" : "failed")")
+        if reopened { localsChanged(selectionMoved: true) }
+    }
+
+    /// undoClose undoes the newest close still inside its grace period.
+    private func undoClose() {
+        guard localStore.undoPendingClose() else { return }
+        localsChanged(selectionMoved: true)
     }
 
     /// localsChanged follows a change to the local store: terminals start and end with their sessions, and when the
@@ -1473,13 +1526,31 @@ final class NativeShell {
     /// endLocal ends what runs in a local session that left the store.
     private func endLocal(_ id: Foundation.UUID) {
         guard let index = locals.firstIndex(where: { $0.id == id }) else { return }
+        dispose(locals.remove(at: index))
+    }
+
+    /// park hides a soft-closed session's terminals and overlays, which keep running until it is undone or swept.
+    private func park(_ id: Foundation.UUID) {
+        guard let index = locals.firstIndex(where: { $0.id == id }) else { return }
         let closing = locals.remove(at: index)
-        endInteractions(of: closing.stored)
+        leaveView(closing)
+        closing.terminals.forEach { $0.setVisible(false) }
+        if let frame = closing.overlayFrame?.window { ShowWindow(frame, SW_HIDE) }
+        if let frame = closing.pageFrame?.window { ShowWindow(frame, SW_HIDE) }
+        parked[id] = closing
+    }
+
+    private func dispose(_ closing: LocalSession) {
+        leaveView(closing)
         closing.overlayFrame?.destroy()
         closing.pageFrame?.destroy()
         closing.terminals.forEach { DestroyWindow($0.window) }
-        recentSessions.removeAll { $0 == id }
-        if dashboard?.members.contains(where: { $0.session == id }) == true { dashboardSessionsChanged() }
+    }
+
+    private func leaveView(_ closing: LocalSession) {
+        endInteractions(of: closing.stored)
+        recentSessions.removeAll { $0 == closing.id }
+        if dashboard?.members.contains(where: { $0.session == closing.id }) == true { dashboardSessionsChanged() }
     }
 
     var selectedOverlayHidden: Bool? {
@@ -1552,6 +1623,9 @@ final class NativeShell {
             if let selected, let hidden = selectedOverlayHidden { setOverlayHidden(selected, !hidden) }
         case .quickTerminal: toggleQuick()
         case .dashboard: toggleDashboard()
+        case .reopenRecent: reopenRecent(nil)
+        case .undoClose: undoClose()
+        case .clearRecent: _ = localRecent.clear()
         case _ where command.isStructure:
             runStructure(command, session: selected, destination: activeSidebarDestination)
         default: visibleTerminal.perform(command)
@@ -1591,7 +1665,11 @@ final class NativeShell {
                 guard MessageBoxW(window, Array(question.utf16) + [0], Array("agterm".utf16) + [0],
                                   UINT(MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2)) == IDOK else { return }
             }
-            structure(.workspaceDelete, target: workspace)
+            if settings.general.undoClose, localStore.workspaces.contains(where: { $0.id == workspace }) {
+                softClosed(localStore.softRemoveWorkspace(workspace))
+            } else {
+                structure(.workspaceDelete, target: workspace)
+            }
         case .focusWorkspace:
             guard let target = focusTarget(workspace, session: session, destination: destination) else { return }
             structure(.workspaceFocus, target: target)
@@ -2812,6 +2890,7 @@ final class NativeShell {
                                    canRenameSession: canRename(selected), canRestartSession: canRestart(selected),
                                    canRevealSession: revealDirectory(selected) != nil,
                                    canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
+                                   recent: localRecent.list, canUndoClose: localStore.pendingCloseSummary != nil,
                                    localDefaultShortcut: activeSidebarDestination.isLocal, shortcuts: shortcuts)
         case 1:
             return NativeMenu.edit(hasSelection: visibleTerminal.hasSelection, canPaste: IsClipboardFormatAvailable(UINT(CF_UNICODETEXT)))
@@ -2838,6 +2917,7 @@ final class NativeShell {
                           hasSelection: visibleTerminal.hasSelection,
                           canPaste: IsClipboardFormatAvailable(UINT(CF_UNICODETEXT)), view: viewState,
                           canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
+                          recent: localRecent.list, canUndoClose: localStore.pendingCloseSummary != nil,
                           localDefaultShortcut: activeSidebarDestination.isLocal, shortcuts: menuShortcuts)
     }
 
@@ -2925,6 +3005,7 @@ final class NativeShell {
         case .startServer(let index)? where menuServers.indices.contains(index): startServer(menuServers[index])
         case .serverSession(let index)? where menuServers.indices.contains(index): newServerSession(on: server(menuServers[index]))
         case .tint(let choice)?: tint(choice, session: selected, workspace: nil, in: activeStore, startingOn: [.icon])
+        case .recent(let index)?: reopenRecent(index)
         default: break
         }
     }
@@ -3819,14 +3900,29 @@ extension NativeShell: NativeControlHost {
 
     var navigationOrder: [Foundation.UUID] { tagged }
 
-    func closeSession(_ id: Foundation.UUID) async -> ControlResponse {
+    /// closeSession closes a local session as `session.close` does on a Mac: a hard close unless `undoable` and Settings ▸
+    /// General allows undo, answering every id it closed and the entries `recent.open` and `session.undo` take.
+    func closeSession(_ id: Foundation.UUID, undoable: Bool) async -> ControlResponse {
         if let index = locals.firstIndex(where: { $0.id == id }) {
             if let overlay = locals[index].overlay, !overlay.state.hidden {
                 removeOverlay(id, frame: overlay.frame)
-            } else {
-                closeLocal(id)
+                return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
             }
-            return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+            let closing = [id] + localStore.companions(of: id).map(\.id)
+            let group = closing.count > 1 ? closing.count : nil
+            if undoable, settings.general.undoClose {
+                guard localStore.softCloseSession(id) else { return ControlResponse(ok: false, error: "could not close session") }
+                softClosed(true)
+                return ControlResponse(ok: true, result: ControlResult(id: id.uuidString, affected: group, undoable: true,
+                                                                       closed: closing.map(\.uuidString),
+                                                                       recentID: localStore.pendingRecentID(ofClosedSession: id)?.uuidString,
+                                                                       undoID: localStore.pendingCloseID(ofSession: id)?.uuidString))
+            }
+            let recent = localStore.closeSession(id)
+            localsChanged(selectionMoved: false)
+            return ControlResponse(ok: true, result: ControlResult(id: id.uuidString, affected: group, undoable: undoable ? false : nil,
+                                                                   closed: closing.filter { localStore.session(withID: $0) == nil }.map(\.uuidString),
+                                                                   recentID: recent?.uuidString))
         }
         return await perform(.closeSession(id, undoable: true), on: id)
     }

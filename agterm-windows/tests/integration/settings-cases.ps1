@@ -20,7 +20,7 @@ $settingsIds = @{
     theme = 101; follows = 102; darkTheme = 103; fontFamily = 104; size = 105; sizeArrows = 106
     banners = 107; sound = 108; unseenCount = 109; flash = 110
     directory = 111; customDirectory = 112; placement = 113; confirmClose = 114; rightClickPastes = 115; scrollLines = 116
-    scrollArrows = 117; installSkill = 120; blockedSound = 121
+    scrollArrows = 117; installSkill = 120; blockedSound = 121; undoClose = 123
 }
 # NativeMenu.Command's raw values, which the shell's command message (WM_APP + 21, Keys.swift) carries
 $commandMessage = 0x8015; $newSessionCommand = 8; $settingsCommand = 19
@@ -163,6 +163,7 @@ $shellCases["settings"] = {
     Set-Text $settings "customDirectory" "C:\Windows"
     Set-Row $settings "placement" 1
     Set-Check $settings "confirmClose" $true
+    Set-Check $settings "undoClose" $false
     Set-Check $settings "rightClickPastes" $true
     Set-Arrows $settings "scrollArrows" 7
     Next-Tab $settings
@@ -185,7 +186,7 @@ $shellCases["settings"] = {
     $saved = Get-Saved $state
     $general = $saved.general
     $expected = [ordered]@{ newSessionDirectory = "custom"; newSessionCustomDirectory = "C:\Windows"; newSessionPlacement = "afterCurrent"
-                            confirmCloseSession = $true; rightClickPastes = $true; scrollLines = 7 }
+                            confirmCloseSession = $true; undoClose = $false; rightClickPastes = $true; scrollLines = 7 }
     foreach ($key in $expected.Keys) {
         if ($general.$key -ne $expected[$key]) { $failures += "native.json general.$key is '$($general.$key)', not '$($expected[$key])'" }
     }

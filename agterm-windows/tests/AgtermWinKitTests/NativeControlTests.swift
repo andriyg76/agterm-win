@@ -4,9 +4,10 @@ import Testing
 import agtermCore
 
 @MainActor
-private func scratchStore() -> AppStore {
+private func scratchStore(recent: RecentClosedStore? = nil) -> AppStore {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent("native-control-\(UUID().uuidString)")
-    let store = AppStore(persistence: PersistenceStore(directory: directory, fileName: "window.json"), paneFinalizer: nil)
+    let store = AppStore(persistence: PersistenceStore(directory: directory, fileName: "window.json"), recentClosedStore: recent,
+                         paneFinalizer: nil)
     store.ensureRoot()
     return store
 }
@@ -30,12 +31,15 @@ private final class FakeHost: NativeControlHost {
     var typed: [(String, UUID)] = []
     var renamed: [(UUID, String)] = []
     var closed: [UUID] = []
+    var closedUndoable: [Bool] = []
+    let recentItems = RecentClosedStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("native-recent-\(UUID().uuidString)"))
+    var localRecent: LocalRecent { LocalRecent(store: localStore, items: recentItems) }
     var notified: [UUID] = []
     var fontPoints: Float = 11
     var screens: [UUID: (lines: [String], rows: Int)] = [:]
 
     init() {
-        localStore = scratchStore()
+        localStore = scratchStore(recent: recentItems)
     }
 
     func add(_ name: String, command: String = "cmd.exe", in workspace: UUID? = nil) -> UUID {
@@ -95,8 +99,9 @@ private final class FakeHost: NativeControlHost {
 
     var navigationOrder: [UUID] { localSessions.map(\.id) }
 
-    func closeSession(_ id: UUID) async -> ControlResponse {
+    func closeSession(_ id: UUID, undoable: Bool) async -> ControlResponse {
         closed.append(id)
+        closedUndoable.append(undoable)
         return ControlResponse(ok: true)
     }
 
@@ -528,6 +533,55 @@ struct NativeControlTests {
         #expect(host.renamed.map(\.1) == ["build"])
         let missing = await handle(ControlRequest(cmd: .sessionClose, target: "ffffffff"), host)
         #expect(!missing.ok && missing.error == "no such session: ffffffff" && host.closed.isEmpty)
+    }
+
+    @Test func sessionCloseCarriesUndoableToTheHost() async {
+        let host = FakeHost()
+        let a = host.add("a")
+        _ = await handle(ControlRequest(cmd: .sessionClose, target: a.uuidString), host)
+        var undoable = ControlArgs()
+        undoable.undoable = true
+        _ = await handle(ControlRequest(cmd: .sessionClose, target: a.uuidString, args: undoable), host)
+        #expect(host.closedUndoable == [false, true])
+    }
+
+    @Test func aClosedSessionIsListedReopenedAndCleared() async throws {
+        let host = FakeHost()
+        let build = host.add("build"), docs = host.add("docs")
+        host.localStore.renameSession(build, to: "build")
+        host.localStore.closeSession(build)
+        host.localStore.closeSession(docs)
+        let listed = try #require(await handle(ControlRequest(cmd: .recentList), host).result?.recent)
+        #expect(listed.map(\.sessionIDs) == [[docs.uuidString], [build.uuidString]])
+        let open = try #require(await handle(ControlRequest(cmd: .recentOpen, target: listed[1].id), host).result?.recentOpen)
+        #expect(open.window == LocalWindow.id.uuidString && open.complete && open.item.id == listed[1].id)
+        #expect(host.localStore.session(withID: build)?.customName == "build" && host.localSessions.contains { $0.id == build })
+        #expect(await handle(ControlRequest(cmd: .recentList), host).result?.recent?.map(\.id) == [listed[0].id])
+        #expect(await handle(ControlRequest(cmd: .recentClear), host).ok)
+        #expect(await handle(ControlRequest(cmd: .recentList), host).result?.recent == [])
+        #expect(await handle(ControlRequest(cmd: .recentOpen), host).error == RecentClosedTarget.emptyError)
+    }
+
+    @Test func recentCommandsRefuseATargetOrAServerWindow() async {
+        let host = FakeHost()
+        #expect(await handle(ControlRequest(cmd: .recentList, target: "x"), host).error == "recent.list takes no target")
+        let server = NativeControl.remoteWindowID("Ubuntu").uuidString
+        #expect(await handle(ControlRequest(cmd: .recentList, args: ControlArgs(window: server)), host).error
+            == "recent.list for a server window is not supported on Windows yet")
+        #expect(await handle(ControlRequest(cmd: .recentList, args: ControlArgs(window: LocalWindow.id.uuidString)), host).ok)
+    }
+
+    @Test func sessionUndoBringsBackASoftClosedSessionUntilItsGraceEnds() async throws {
+        let host = FakeHost()
+        let a = host.add("a"), b = host.add("b")
+        #expect(host.localStore.softCloseSession(a, grace: 60))
+        let undo = try #require(host.localStore.pendingCloseID(ofSession: a))
+        #expect(host.localStore.session(withID: a) == nil)
+        let undone = await handle(ControlRequest(cmd: .sessionUndo, target: undo.uuidString), host)
+        #expect(undone.ok && host.localStore.session(withID: a) != nil && host.localSessions.contains { $0.id == a })
+        #expect(await handle(ControlRequest(cmd: .sessionUndo, target: undo.uuidString), host).error == AppStore.closeNoLongerUndoable)
+        #expect(await handle(ControlRequest(cmd: .sessionUndo, target: "later"), host).error == "invalid undo id: later")
+        host.localStore.closeSession(b)
     }
 
     @Test func themeSetChangesTheAppearanceAndReadsItBack() async {

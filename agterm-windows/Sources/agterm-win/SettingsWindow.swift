@@ -50,7 +50,7 @@ final class SettingsWindow {
     private enum Control: Int32 {
         case theme = 101, follows, darkTheme, fontFamily, size, sizeArrows, banners, sound, unseenCount, flash
         case directory, customDirectory, placement, confirmClose, rightClickPastes, scrollLines, scrollArrows, restoreMode, flaggedLayout
-        case installSkill, blockedSound, chooseDirectory
+        case installSkill, blockedSound, chooseDirectory, undoClose
     }
 
     // the check box for `distributions[index]` has this id plus the index
@@ -175,19 +175,21 @@ final class SettingsWindow {
         let restoreHint = ["Changes apply after restarting agterm.", original.liveUnavailable].compactMap { $0 }.joined(separator: " ")
         _ = add("STATIC", restoreHint, 0, 260, 208, 232, 40)
         let confirmClose = add("BUTTON", "Ask before closing a session", checkbox, 28, 252, 464, 22, id: Control.confirmClose.rawValue)
-        let rightClick = add("BUTTON", "Right-click pastes (Shift+right-click opens the menu)", checkbox, 28, 278, 464, 22,
+        let undoClose = add("BUTTON", "Allow undo after closing sessions and workspaces", checkbox, 28, 276, 464, 22,
+                            id: Control.undoClose.rawValue)
+        let rightClick = add("BUTTON", "Right-click pastes (Shift+right-click opens the menu)", checkbox, 28, 300, 464, 22,
                              id: Control.rightClickPastes.rawValue)
-        _ = add("STATIC", "A mouse wheel notch scrolls this many lines", 0, 28, 314, 400, 18)
-        let lines = add("EDIT", "", Int32(ES_NUMBER) | tab, 28, 334, 60, 24, id: Control.scrollLines.rawValue, exStyle: Int32(WS_EX_CLIENTEDGE))
+        _ = add("STATIC", "A mouse wheel notch scrolls this many lines", 0, 28, 332, 400, 18)
+        let lines = add("EDIT", "", Int32(ES_NUMBER) | tab, 28, 352, 60, 24, id: Control.scrollLines.rawValue, exStyle: Int32(WS_EX_CLIENTEDGE))
         let lineArrows = add("msctls_updown32", "", Int32(UDS_SETBUDDYINT) | Int32(UDS_ALIGNRIGHT) | Int32(UDS_ARROWKEYS), 0, 0, 0, 0,
                              id: Control.scrollArrows.rawValue)
-        _ = add("STATIC", "Start agterm-server at launch in", 0, 28, 374, 464, 18)
+        _ = add("STATIC", "Start agterm-server at launch in", 0, 28, 388, 464, 18)
         // two a row, as many as the page holds; the menu starts any of them
         let serverBoxes = distributions.prefix(12).enumerated().map { index, distribution in
-            add("BUTTON", distribution, checkbox, 28 + Int32(index % 2) * 244, 396 + Int32(index / 2) * 26, 220, 22,
+            add("BUTTON", distribution, checkbox, 28 + Int32(index % 2) * 244, 410 + Int32(index / 2) * 24, 220, 22,
                 id: Self.distributionBase + Int32(index))
         }
-        if distributions.isEmpty { _ = add("STATIC", "remote.properties defines no remotes.", 0, 28, 396, 464, 18) }
+        if distributions.isEmpty { _ = add("STATIC", "remote.properties defines no remotes.", 0, 28, 410, 464, 18) }
 
         page = 1
         _ = add("STATIC", "Theme", 0, 28, 48, 220, 18)
@@ -238,6 +240,7 @@ final class SettingsWindow {
         Self.restoreModes.forEach { addString($0.displayName, to: restore, message: CB_ADDSTRING) }
         SendMessageW(restore, UINT(CB_SETCURSEL), WPARAM(Self.restoreModes.firstIndex(of: general.restoreMode) ?? 0), 0)
         check(confirmClose, general.confirmCloseSession)
+        check(undoClose, general.undoClose)
         check(rightClick, general.rightClickPastes)
         buddy(lineArrows, lines, range: GeneralSettings.scrollLineRange.lowerBound...GeneralSettings.scrollLineRange.upperBound,
               value: general.scrollLines)
@@ -373,6 +376,7 @@ final class SettingsWindow {
         let restoreRow = row(.restoreMode)
         general.restoreMode = Self.restoreModes.indices.contains(restoreRow) ? Self.restoreModes[restoreRow] : .none
         general.confirmCloseSession = checked(.confirmClose)
+        general.undoClose = checked(.undoClose)
         general.rightClickPastes = checked(.rightClickPastes)
         let lines = Int(Int32(truncatingIfNeeded: SendMessageW(item(.scrollArrows), Self.getPosition, 0, 0)))
         general.scrollLines = min(max(lines, GeneralSettings.scrollLineRange.lowerBound), GeneralSettings.scrollLineRange.upperBound)

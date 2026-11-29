@@ -33,7 +33,11 @@ public protocol NativeControlHost: AnyObject {
     func performRemote(_ operation: RemoteOperation, window: UUID, select: Bool) async -> ControlResponse
     /// navigationOrder is the session rows the sidebar shows, in order, which `session.go` steps through.
     var navigationOrder: [UUID] { get }
-    func closeSession(_ id: UUID) async -> ControlResponse
+    /// closeSession closes a session; `undoable` keeps a local one's terminals for the grace period when Settings ▸
+    /// General allows undo, answering the `undoID` `session.undo` takes.
+    func closeSession(_ id: UUID, undoable: Bool) async -> ControlResponse
+    /// localRecent is the local window's Recent Closed list.
+    var localRecent: LocalRecent { get }
     func renameSession(_ id: UUID, to name: String) async -> ControlResponse
     func restartSession(_ id: UUID) async -> ControlResponse
     /// revealSession shows a local session's focused-pane folder in Explorer; false when it has no existing one here.
@@ -230,7 +234,10 @@ public enum NativeControl {
         case .sessionNew:
             return await structure(request, host: host)
         case .sessionClose, .sessionTerminate:
-            return await withSession(request.target, host: host) { await host.closeSession($0) }
+            let undoable = request.args?.undoable == true
+            return await withSession(request.target, host: host) { await host.closeSession($0, undoable: undoable) }
+        case _ where NativeStructure.recentCommands.contains(request.cmd):
+            return await recent(request, host: host)
         case .sessionRename:
             // a blank name restores the automatic one, as on a Mac
             guard let name = request.args?.name else { return failure("session.rename requires a name") }
