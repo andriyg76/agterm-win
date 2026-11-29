@@ -678,7 +678,7 @@ struct NativeControlTests {
         #expect(await overlay(.sessionOverlayOpen, host, target: a.uuidString, ControlArgs(markdownFile: "C:\\notes.md")).ok)
         #expect(await overlay(.sessionOverlayOpen, host, target: b.uuidString,
                               ControlArgs(textFile: "C:\\app.log", tail: 50, followFile: true)).ok)
-        #expect(host.openedPages.map(\.1.source) == [.markdown(path: "C:\\notes.md"), .text(path: "C:\\app.log", line: nil)])
+        #expect(host.openedPages.map(\.1.source.kind) == [.markdown, .text])
         #expect(host.openedPages[0].1.textLog == nil && host.openedPages[1].1.textLog == TextLog(tail: 50, follow: true))
     }
 

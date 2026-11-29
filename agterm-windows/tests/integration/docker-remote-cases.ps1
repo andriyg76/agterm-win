@@ -327,13 +327,28 @@ $shellCases["server-panes"] = {
     if (-not (Wait-Until { (Get-PaneText $state $id "right") -match "server-mail-ok" } 15)) { $failures += "the server split did not read its mail" }
     if (-not (Wait-Until { -not (Get-PaneNode $state $id "right").pendingMessages } 15)) { $failures += "the ack left the server mail pending" }
 
-    # Windows' hello leaves out page.content, so the origin keeps a markdown page instead of handing it over (#152)
-    Note "unlisted page kind"
-    $page = Invoke-InContainer ('echo hi > page.md; $HOME/.local/bin/agtermctl session overlay open --markdown $HOME/page.md --target ' + $id)
+    # Windows lists page.content and page.text, so the origin hands its markdown and text pages over, and a search the
+    # origin runs is answered by the page Windows shows (#156)
+    Note "server markdown page"
+    $page = Invoke-InContainer ('printf ''# Server page\n\n- **one**\n- two\n'' > page.md; $HOME/.local/bin/agtermctl session overlay open --markdown $HOME/page.md --target ' + $id)
     if ($page.Code -ne 0) { $failures += "the origin did not take the markdown page: $($page.Out)" }
-    $held = Wait-Until { (Invoke-InContainer '$HOME/.local/bin/agtermctl tree --json').Out -match '"htmlOverlays"' } 15
-    if (-not $held) { $failures += "the origin's tree never listed the markdown page" }
-    if ((Get-Node $state $id).htmlOverlays) { $failures += "Windows was handed a markdown page it does not list" }
+    $shown = Wait-Until { $n = Get-Node $state $id; if ($n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded") { $n.htmlOverlays[0] } } 30
+    if (-not $shown) { $failures += "Windows never showed the server's markdown page: $((Get-Node $state $id).htmlOverlays | ConvertTo-Json -Compress)" }
+    else { Start-Sleep -Milliseconds 800; Save-Snapshot $Shell "server-markdown" }
+    Invoke-InContainer ('$HOME/.local/bin/agtermctl session overlay close --target ' + $id) | Out-Null
+    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15)) { $failures += "closing the server's markdown page left it on Windows" }
+    Note "server text page"
+    $page = Invoke-InContainer ('printf ''alpha fix\nbeta\nfix again\n'' > notes.txt; $HOME/.local/bin/agtermctl session overlay open --text $HOME/notes.txt --target ' + $id)
+    if ($page.Code -ne 0) { $failures += "the origin did not take the text page: $($page.Out)" }
+    if (-not (Wait-Until { $n = Get-Node $state $id; $n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded" } 30)) {
+        $failures += "Windows never showed the server's text page: $((Get-Node $state $id).htmlOverlays | ConvertTo-Json -Compress)"
+    } else {
+        Start-Sleep -Milliseconds 800
+        Invoke-InContainer ('$HOME/.local/bin/agtermctl session overlay search fix --target ' + $id) | Out-Null
+        $step = Wait-Until { $r = Invoke-InContainer ('$HOME/.local/bin/agtermctl session overlay search --to next --target ' + $id); if ($r.Out -match "of 2") { $r } } 15
+        if (-not $step) { $failures += "the origin's search on the Windows page never answered N of 2" }
+        Save-Snapshot $Shell "server-text"
+    }
     Invoke-InContainer ('$HOME/.local/bin/agtermctl session overlay close --target ' + $id) | Out-Null
 
     # the server's HUD is drawn from its whole spec: anchored with the edge margin, its own colours, a border only while

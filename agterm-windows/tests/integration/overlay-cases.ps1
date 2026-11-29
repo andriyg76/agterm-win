@@ -174,6 +174,85 @@ $shellCases["overlay-local-html"] = {
     $failures
 }
 
+# Wait-PageLoaded is the session's first page once its document loaded, or null.
+function Wait-PageLoaded($state, [string]$id, [int]$Seconds = 45) {
+    Wait-Until { $n = Get-Node $state $id; if ($n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded") { $n.htmlOverlays[0] } } $Seconds
+}
+
+# a markdown page renders through the Mac's renderer, with a local picture embedded (#156)
+$shellCases["overlay-local-markdown"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $notes = Join-Path $Shell.Dir "notes.md"
+    $png = [Convert]::FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC")
+    [IO.File]::WriteAllBytes((Join-Path $Shell.Dir "dot.png"), $png)
+    Set-Content -Path $notes -Encoding utf8 -Value @(
+        "# Release notes", "", "- **tests:** 412 passed", "- ``code`` and a [link](https://agterm.com)", "",
+        "| kind | count |", "| --- | --- |", "| text | 3 |", "", '```swift', 'let answer = 42', '```', "", "![dot](dot.png)")
+    $failures = @()
+    $open = Invoke-Ctl $state @("session", "overlay", "open", "--markdown", $notes, "--target", $id)
+    if (-not $open.ok) { return @("markdown open replied $($open | ConvertTo-Json -Compress)") }
+    $page = Wait-PageLoaded $state $id
+    if (-not $page) { return @("the markdown page never loaded: $((Get-Node $state $id).htmlOverlays | ConvertTo-Json -Compress)") }
+    if (-not $page.markdown) { $failures += "the tree does not name the markdown file: $($page | ConvertTo-Json -Compress)" }
+    Start-Sleep -Milliseconds 800
+    Save-Snapshot $Shell "overlay-markdown"
+    $missing = Join-Path $Shell.Dir "absent.md"
+    Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+    Invoke-Ctl $state @("session", "overlay", "open", "--markdown", $missing, "--target", $id) | Out-Null
+    $failed = Wait-Until { $n = Get-Node $state $id; if ($n.htmlOverlays -and $n.htmlOverlays[0].state -eq "failed") { $n.htmlOverlays[0] } } 20
+    if (-not $failed -or $failed.error -notmatch "unreadable markdown file") { $failures += "a missing file did not fail its page: $($failed | ConvertTo-Json -Compress)" }
+    Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+    $failures
+}
+
+# a text page searches, steps a diff's changes and wraps through its own script; a log page follows an append (#156)
+$shellCases["overlay-local-text"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $patch = Join-Path $Shell.Dir "fix.patch"
+    Set-Content -Path $patch -Encoding utf8 -Value @(
+        "diff --git a/app.swift b/app.swift", "--- a/app.swift", "+++ b/app.swift", "@@ -1,3 +1,3 @@", " let a = 1",
+        "-let fix = false", "+let fix = true", " let b = 2", "@@ -10,2 +10,2 @@", " // tail", "-print(fix)", "+print(fix, a)")
+    $failures = @()
+    $open = Invoke-Ctl $state @("session", "overlay", "open", "--text", $patch, "--target", $id)
+    if (-not $open.ok) { return @("text open replied $($open | ConvertTo-Json -Compress)") }
+    if (-not (Wait-PageLoaded $state $id)) { return @("the text page never loaded: $((Get-Node $state $id).htmlOverlays | ConvertTo-Json -Compress)") }
+    $changes = Wait-Until { $t = (Get-Node $state $id).htmlOverlays[0].text; if ($t.changes) { $t.changes } } 20
+    if ($changes.count -ne 2) { $failures += "the diff page reported $($changes | ConvertTo-Json -Compress) changes, not 2" }
+    $search = Invoke-Ctl $state @("session", "overlay", "search", "fix", "--target", $id)
+    if (-not $search.ok) { $failures += "search replied $($search | ConvertTo-Json -Compress)" }
+    $found = Wait-Until { $t = (Get-Node $state $id).htmlOverlays[0].text; if ($t.search.matches -gt 0) { $t.search } } 15
+    if (-not $found -or $found.query -ne "fix") { $failures += "the page never reported matches for fix: $($found | ConvertTo-Json -Compress)" }
+    $next = Invoke-Ctl $state @("session", "overlay", "search", "--to", "next", "--target", $id)
+    if ($next.result.text -notmatch "^\d+ of \d+$") { $failures += "search next replied $($next | ConvertTo-Json -Compress)" }
+    $step = Invoke-Ctl $state @("session", "overlay", "changes", "--to", "next", "--target", $id)
+    if ($step.result.text -notmatch "^\d of 2$") { $failures += "changes next replied $($step | ConvertTo-Json -Compress)" }
+    $wrap = Invoke-Ctl $state @("session", "overlay", "wrap", "on", "--target", $id)
+    if ($wrap.result.text -ne "wrapped" -or -not (Get-Node $state $id).htmlOverlays[0].text.wrap) { $failures += "wrap replied $($wrap | ConvertTo-Json -Compress)" }
+    Save-Snapshot $Shell "overlay-text"
+    Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+
+    $log = Join-Path $Shell.Dir "app.log"
+    Set-Content -Path $log -Encoding utf8 -Value @("boot", "ready")
+    $open = Invoke-Ctl $state @("session", "overlay", "open", "--text", $log, "--tail", "20", "--follow-file", "--target", $id)
+    if (-not $open.ok) { return $failures + @("log open replied $($open | ConvertTo-Json -Compress)") }
+    $first = Wait-Until { $t = (Get-Node $state $id).htmlOverlays[0].text; if ($t.lines -eq 2) { $t } } 30
+    if (-not $first -or -not $first.following) { $failures += "the log page did not show 2 lines and follow: $($first | ConvertTo-Json -Compress)" }
+    Add-Content -Path $log -Encoding utf8 -Value "request served"
+    $grown = Wait-Until { $t = (Get-Node $state $id).htmlOverlays[0].text; if ($t.lines -eq 3) { $t } } 15
+    if (-not $grown) { $failures += "the log page did not follow an append: $((Get-Node $state $id).htmlOverlays[0].text | ConvertTo-Json -Compress)" }
+    Save-Snapshot $Shell "overlay-log"
+    $pause = Invoke-Ctl $state @("session", "overlay", "follow", "off", "--target", $id)
+    if ($pause.result.text -ne "paused") { $failures += "follow off replied $($pause | ConvertTo-Json -Compress)" }
+    Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+    $failures
+}
+
 # Stage B smoke: synthetic WSL, overlay ctl on unknown catalog id, tree stays up.
 $shellCases["overlay-server-disconnected"] = {
     param($Shell)
