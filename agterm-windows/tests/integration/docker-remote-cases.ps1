@@ -408,6 +408,8 @@ $shellPreparations["docker-install-fails"] = {
     param($state)
     Start-DockerRemote $state
     if (-not $dockerRemote.Failure) { Invoke-InContainer 'rm -rf $HOME/.local/bin && touch $HOME/.local/bin' | Out-Null }
+    # a chosen launch keeps the first-start question, which holds the main thread, out of this case
+    Set-Content (Join-Path $state "native.json") "{`"serverLaunch`": {`"$dockerRemoteName`": `"manual`"}}"
 }
 $shellLaunches["docker-install-fails"] = @{ Arguments = "--wsl $dockerRemoteName --install-server"; Minimized = $true }
 $shellCaseLimits["docker-install-fails"] = 300
