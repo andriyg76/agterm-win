@@ -1709,6 +1709,12 @@ final class NativeShell {
         case .newCompanion:
             guard let session else { return }
             structure(.sessionCompanionNew, target: session)
+        case .duplicateSession:
+            guard let session else { return }
+            structure(.sessionDuplicate, target: session)
+        case .duplicateCompanion:
+            guard let session else { return }
+            structure(.sessionCompanionDuplicate, target: session)
         case .convertCompanion:
             guard let session else { return }
             structure(.sessionCompanionConvert, target: session)

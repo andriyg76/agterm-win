@@ -11,7 +11,7 @@ public enum NativeMenu {
              newCompanion, convertCompanion, attentionPalette, selectTheme, about, toggleSidebar, editProfiles, copyName, revealSession,
              expandWorkspaces, collapseWorkspaces, toggleWorkspaceCollapse, toggleFullscreen, clearFlagged, editFlaggedSessions,
              flagAllSessions, addToFocus, clearFocus, editFocusedWorkspaces, toggleTerminalZoom, openDirectory, newRootSession,
-             reopenRecent, undoClose, clearRecent
+             reopenRecent, undoClose, clearRecent, duplicateSession, duplicateCompanion
 
         public var title: String {
             switch self {
@@ -80,6 +80,8 @@ public enum NativeMenu {
             case .reopenRecent: "Reopen Last Closed Item"
             case .undoClose: "Reopen Closed Item"
             case .clearRecent: "Clear Menu"
+            case .duplicateSession: "Duplicate Session"
+            case .duplicateCompanion: "Duplicate as Companion"
             }
         }
 
@@ -87,7 +89,8 @@ public enum NativeMenu {
         public var isStructure: Bool {
             switch self {
             case .newWorkspace, .renameWorkspace, .deleteWorkspace, .focusWorkspace, .toggleWorkspaceFilter, .toggleFlaggedView,
-                 .previousWorkspace, .nextWorkspace, .toggleFlag, .newCompanion, .convertCompanion, .expandWorkspaces,
+                 .previousWorkspace, .nextWorkspace, .toggleFlag, .newCompanion, .duplicateSession, .duplicateCompanion, .convertCompanion,
+                 .expandWorkspaces,
                  .collapseWorkspaces, .toggleWorkspaceCollapse, .clearFlagged, .flagAllSessions, .addToFocus, .clearFocus, .openDirectory: true
             default: false
             }
@@ -323,6 +326,8 @@ public enum NativeMenu {
                 Entry(title: "Default Profile", shortcut: "", pick: nil, enabled: !defaults.isEmpty, children: defaults),
                 .command(.renameSession, enabled: canRenameSession, shortcuts), .command(.restartSession, enabled: canRestartSession),
                 .command(.newCompanion, enabled: structure.flagged != nil, shortcuts),
+                .command(.duplicateSession, enabled: structure.flagged != nil, shortcuts),
+                .command(.duplicateCompanion, enabled: structure.flagged != nil, shortcuts),
                 .command(.convertCompanion, enabled: structure.canConvert, shortcuts),
                 .command(.revealSession, enabled: canRevealSession, shortcuts), .command(.closeSession, enabled: canCloseSession, shortcuts)]
     }
@@ -517,7 +522,8 @@ public enum NativeMenu {
                 let (focus, membership) = rootFocus(member: member, shortcuts)
                 menu += [focus, membership]
             }
-            menu += [flag] + tint(structure) + [.command(.newCompanion, shortcuts), .command(.convertCompanion, enabled: structure.canConvert, shortcuts),
+            menu += [flag] + tint(structure) + [.command(.newCompanion, shortcuts), .command(.duplicateSession, shortcuts),
+                                                .command(.duplicateCompanion, shortcuts), .command(.convertCompanion, enabled: structure.canConvert, shortcuts),
                      Entry(title: "Move to", shortcut: "", pick: nil, enabled: !targets.isEmpty, children: targets)]
             if let parents = structure.parents {
                 var index = 0

@@ -21,8 +21,8 @@ extension NativeControl {
     }
 
     private static let sessionTargeted: Set<Command> = [
-        .sessionMove, .sessionFlag, .sessionTint, .sessionCollapse, .sessionExpand, .sessionCompanionNew, .sessionCompanionConvert,
-        .sessionCompanionMove, .sessionCompanionPromote,
+        .sessionMove, .sessionFlag, .sessionTint, .sessionCollapse, .sessionExpand, .sessionDuplicate, .sessionCompanionNew,
+        .sessionCompanionDuplicate, .sessionCompanionConvert, .sessionCompanionMove, .sessionCompanionPromote,
     ]
 
     private static let workspaceTargeted: Set<Command> = [
