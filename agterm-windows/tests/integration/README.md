@@ -117,6 +117,13 @@ container's loopback is not reachable from Windows: a defined remote gets no `-L
 removed whether the case passed or not. It needs Docker running Linux containers and skips without them, as on CI; run
 it alone with `-Case docker-remote`.
 
+`wsl-sim-cases.ps1` runs `wsl-sim-heal` on a `wsl-sim` distribution (`wsl-sim\README.md`) with `WSLG=after`, reached as
+`docker-tty.exe exec -i <container> /usr/local/sbin/wsl-enter -e`, the shape of a WSL remote. It installs agterm-server over
+a visible bus, stops it, boots with the bus hidden, and checks that the window's start runs `heal-user-manager`, the
+server starts, the bus answers again, no notice offers Restart WSL, and the remote window connects. It needs Docker running
+Linux containers and a stage whose `SERVER_RELEASE` names an agterm-win release (upstream's server has no
+`heal-user-manager`), and skips without either; run it alone with `-Case wsl-sim-heal`.
+
 On a machine with a working agterm-server in WSL, run the optional gate; `gate.ps1` runs it with every WSL and Docker
 case, on a distribution of its own, with `AGTERM_WIN_GATE_WSL` naming it (`docs/windows-gate.md`).
 `gate-wsl.ps1 -New agterm-gate-local -App <stage>` makes such a distribution by hand, and `-Remove agterm-gate-local` removes it:

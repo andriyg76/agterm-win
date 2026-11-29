@@ -57,4 +57,9 @@ struct WSLServerEnsureTests {
         #expect(!WSLServerEnsure.retriesInstall(WSLServerEnsure.installNotice(exitCode: 0, error: nil, label: "WSL Ubuntu", source: "Ubuntu"), manager: .ready))
         #expect(!WSLServerEnsure.retriesInstall(WSLServerEnsure.installNotice(exitCode: 1, error: nil, label: "WSL Ubuntu", source: "Ubuntu"), manager: .unreachable))
     }
+
+    @Test(arguments: [(Int32(0), UserManagerState.ready), (3, .notRunning), (4, .busHidden), (64, .busHidden), (127, .busHidden)])
+    func aHealExitReadsAsTheManagerItLeaves(_ exit: Int32, _ state: UserManagerState) {
+        #expect(WSLServerEnsure.healedState(exitCode: exit) == state)
+    }
 }

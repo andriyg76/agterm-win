@@ -596,13 +596,22 @@ final class NativeShell {
     }
 
     /// awaitUserManager waits for a just-booted distribution's systemd user manager, showing the wait, and gives up quietly
-    /// when it stays down or hides its bus: the start or install after it then reports that.
+    /// when it stays down or hides its bus: the start or install after it then reports that. A hidden bus is first handed
+    /// to the installed server's heal, once.
     @discardableResult
     nonisolated private static func awaitUserManager(_ host: RemoteHost, label: String) -> UserManagerState {
         let started = Date()
         var hiddenSince: Date?
+        var healed = false
         while true {
             let state = host.userManager()
+            if state == .busHidden, !healed {
+                healed = true
+                dispatchNotice(host.name, WSLServerEnsure.healingText(label: label), .progress)
+                let after = host.healUserManager()
+                log("remote \(host.name): heal-user-manager left the systemd user manager \(after)")
+                if after == .ready { continue }
+            }
             let now = Date()
             if state == .busHidden { hiddenSince = hiddenSince ?? now } else { hiddenSince = nil }
             let elapsed = now.timeIntervalSince(started)
