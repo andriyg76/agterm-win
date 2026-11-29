@@ -48,9 +48,16 @@ Any other branch or kind/branch pairing fails before the build, and `windows-por
   The package needs Windows 10 1903, puts `agtermctl` on PATH as its one execution alias; `agterm-win` starts from the Start menu.
   A Store update ends the package's processes, local zmx sessions included; WSL sessions live in the distribution.
 
-Linux agterm-server tarballs are not packaged: `--install-server` downloads the one matching `AGTERM_VERSION` from
-upstream agterm's release and checks it against `agterm-server.sha256`, which `release.ps1` also checks against the
-sha256 sealed into that release's DMG.
+**agterm-server** ships with every release. `windows-release.yml` calls `server.yml` on the release commit, which runs
+the server tests, builds the terminfo on macOS and the aarch64 and x86_64 tarballs on Linux
+(`scripts/server-package.sh`) stamped with the release's version, and the release carries both tarballs and
+`agterm-server.sha256`. The installers are built with that file and `SERVER_RELEASE` naming this repository and
+version, so `--install-server` and `agtermctl server install` download from this release and check against it.
+A development build uses the committed `agterm-windows/SERVER_RELEASE` (`<owner>/<repo> <version>`), whose tarballs
+`scripts\fetch-server.ps1` hashes; point it at an agterm-win release once one carries a server.
+`release.ps1` checks the sha256 against an upstream DMG only while `SERVER_RELEASE` names `umputun/agterm`.
+`server.yml` also gates pull requests into `windows-port`, `version/v*` and `release/v*` that change `agtermCore`,
+the server's resources or its packaging: the server tests always, the packaging when a packaging script changed.
 
 ## Code signing policy
 

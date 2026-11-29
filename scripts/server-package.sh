@@ -34,6 +34,11 @@ cp "$ROOT/build/linux/$arch/zmx/LICENSE" "$stage/licenses/zmx/"
 cp "$ROOT/scripts/server-host-install.sh" "$stage/install.sh"
 
 name="agterm-server-$version-linux-$arch.tar.gz"
-COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -C "$stage" -czf "$ROOT/build/server/$name" .
+# bsdtar's flags keep a Mac's extended attributes and AppleDouble files out; GNU tar, on a Linux runner, writes neither
+if tar --version | grep -q bsdtar; then
+  COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -C "$stage" -czf "$ROOT/build/server/$name" .
+else
+  tar --owner=0 --group=0 -C "$stage" -czf "$ROOT/build/server/$name" .
+fi
 (cd "$ROOT/build/server" && shasum -a 256 "$name" >"$name.sha256")
 echo "packaged build/server/$name"

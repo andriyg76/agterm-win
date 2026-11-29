@@ -4,6 +4,8 @@ name: windows-release
 # of the last release reachable from the branch; version/v<major>.<minor> takes only incremental. Builds the x64 and arm64
 # installers and MSIX packages on GitHub-hosted runners (as SignPath Foundation requires of every job before a signing request), has SignPath sign it
 # once SIGNPATH_ORGANIZATION_ID is set, and publishes the release, which creates the tag on the built commit.
+# server.yml builds the release's agterm-server from the same commit; the installers vouch for it and the release
+# carries its tarballs.
 # Without SignPath configured the release ships unsigned.
 on:
   workflow_dispatch:
@@ -65,9 +67,17 @@ jobs:
           "sha=$(git rev-parse HEAD)" >> $env:GITHUB_OUTPUT
           "releasing $($next.Version) ($env:KIND after $($next.Base))"
 
+  # the release's own agterm-server, tested and packaged from the same commit; its tarballs go out with the installers
+  server:
+    needs: version
+    uses: ./.github/workflows/server.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      ref: ${{ needs.version.outputs.sha }}
+
   # each architecture builds natively, since Swift on Windows does not cross-compile the app here
   build:
-    needs: version
+    needs: [version, server]
     strategy:
       matrix:
         include:
@@ -90,6 +100,19 @@ jobs:
           swift-version: ${{ env.SWIFT_VERSION }}
           swift-build: ${{ env.SWIFT_BUILD }}
           build_arch: ${{ matrix.swift-arch }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: server
+          path: agterm-windows/build/server
+      # the installer vouches for the server this run built, which the release publishes beside it
+      - name: Use the release's agterm-server
+        run: |
+          $line = "$env:GITHUB_REPOSITORY $env:VERSION"
+          [IO.File]::WriteAllText("$PWD/SERVER_RELEASE", "$line`n")
+          New-Item -ItemType Directory -Force vendor/server | Out-Null
+          Copy-Item build/server/agterm-server.sha256 vendor/server/agterm-server.sha256
+          Set-Content vendor/server/.version $line
+          Get-Content vendor/server/agterm-server.sha256
       - name: Inno Setup
         run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
       - name: Build
@@ -223,7 +246,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [version, build]
+    needs: [version, server, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -239,6 +262,10 @@ jobs:
         with:
           pattern: portable-*
           path: publish
+      - uses: actions/download-artifact@v7
+        with:
+          name: server
+          path: publish/server
       - name: Publish GitHub release
         shell: pwsh
         env:
@@ -264,6 +291,9 @@ jobs:
             "$($package.FullName).sha256"
           }
           if ($assets.Count -ne 8) { throw "expected the x64 and arm64 installers and portable zips, got $($assets -join ', ')" }
+          $server = @(Get-ChildItem publish/server -Filter "agterm-server-$env:VERSION-linux-*.tar.gz") + @(Get-Item publish/server/agterm-server.sha256)
+          if ($server.Count -ne 3) { throw "expected the aarch64 and x86_64 agterm-server tarballs and agterm-server.sha256, got $($server.Name -join ', ')" }
+          $assets += $server.FullName
           $notesPath = "$env:RUNNER_TEMP/release-notes.md"
           ./agterm-windows/scripts/release-notes.ps1 -Version $env:VERSION -BaseTag $env:BASE -BaseBranch $env:BRANCH -OutFile $notesPath
           Add-Content $notesPath @"

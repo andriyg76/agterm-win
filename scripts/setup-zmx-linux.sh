@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # linux artifacts for agterm-server under build/linux, from the pins setup.sh holds: the patched zmx per
 # architecture (musl), ghostty's zsh, fish and bash integration at GHOSTTY_REV, and its terminfo.
-# --shell-integration stages only the integration, which needs no zig or Xcode.
+# --shell-integration stages only the integration, which needs no zig or Xcode. On a Linux host, which cannot build
+# libghostty: --zmx stages only zmx (AGTERM_ZMX_ZIG names the compiler), and --terminfo-from DIR stages the terminfo
+# from DIR, a Mac's agterm/Resources/terminfo.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -29,17 +31,31 @@ stage_shell_integration() {
   echo "linux shell integration staged in $OUT at $rev"
 }
 
-if [[ "${1:-}" == --shell-integration ]]; then
-  stage_shell_integration
-  exit 0
-fi
+stage_zmx() {
+  for arch in aarch64 x86_64; do
+    AGTERM_ZMX_TARGET="$arch-linux-musl" \
+      AGTERM_ZMX_STAGE_DIR="$OUT/$arch/zmx" \
+      AGTERM_ZMX_STAMP_FILE="$OUT/$arch/.zmx-build-stamp" \
+      scripts/setup.sh --zmx-only
+  done
+}
 
-for arch in aarch64 x86_64; do
-  AGTERM_ZMX_TARGET="$arch-linux-musl" \
-    AGTERM_ZMX_STAGE_DIR="$OUT/$arch/zmx" \
-    AGTERM_ZMX_STAMP_FILE="$OUT/$arch/.zmx-build-stamp" \
-    scripts/setup.sh --zmx-only
-done
+# linux ncurses looks an entry up under its first letter, macOS under its hex code
+stage_terminfo() {
+  rm -rf "$OUT/terminfo"
+  mkdir -p "$OUT/terminfo/x" "$OUT/terminfo/g"
+  cp "$1/78/xterm-ghostty" "$OUT/terminfo/x/xterm-ghostty"
+  cp "$1/67/ghostty" "$OUT/terminfo/g/ghostty"
+  echo "linux terminfo staged in $OUT from $1"
+}
+
+case "${1:-}" in
+  --shell-integration) stage_shell_integration; exit 0 ;;
+  --zmx) stage_zmx; exit 0 ;;
+  --terminfo-from) stage_terminfo "${2:?--terminfo-from needs a directory}"; exit 0 ;;
+esac
+
+stage_zmx
 stage_shell_integration
 
 # terminfo is compiled by ghostty's build, so it comes from the Mac's libghostty staging and that stamp
@@ -49,10 +65,5 @@ if [[ -f "$stamp_file" && "$(cat "$stamp_file")" == "$(cat .ghostty-build-stamp)
   echo "linux terminfo already current"
   exit 0
 fi
-rm -rf "$OUT/terminfo"
-# linux ncurses looks an entry up under its first letter, macOS under its hex code
-mkdir -p "$OUT/terminfo/x" "$OUT/terminfo/g"
-cp agterm/Resources/terminfo/78/xterm-ghostty "$OUT/terminfo/x/xterm-ghostty"
-cp agterm/Resources/terminfo/67/ghostty "$OUT/terminfo/g/ghostty"
+stage_terminfo agterm/Resources/terminfo
 cp .ghostty-build-stamp "$stamp_file"
-echo "linux terminfo staged in $OUT"

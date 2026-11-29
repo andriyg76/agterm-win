@@ -1,0 +1,213 @@
+name: server
+
+# agterm-server's own gate and its release build. A pull request into windows-port or a release line runs the server
+# tests when the server, the core it is built from or its packaging changed, and packages the tarballs when the
+# packaging changed. windows-release.yml calls it with the release's version, so every agterm-win release ships the
+# server it was tested with; the `server` artifact carries the two tarballs and agterm-server.sha256.
+on:
+  pull_request:
+    branches: [windows-port, "version/v*", "release/v*"]
+    paths:
+      - "agtermCore/**"
+      - "agterm/Resources/agent-status/**"
+      - "plugins/agterm/skills/**"
+      - "scripts/server-*.sh"
+      - "scripts/setup.sh"
+      - "scripts/setup-zmx-linux.sh"
+      - "scripts/zmx-patches/**"
+      - "scripts/watchdog.sh"
+      - ".github/workflows/server.yml"
+  workflow_call:
+    inputs:
+      version:
+        description: "the release's x.y.z, stamped into agterm-server and its tarball names"
+        required: true
+        type: string
+      ref:
+        description: "the commit to build, the release's own"
+        required: true
+        type: string
+
+concurrency:
+  group: server-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Detect server changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      package: ${{ github.event_name != 'pull_request' || steps.filter.outputs.package == 'true' }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: dorny/paths-filter@v4
+        id: filter
+        if: github.event_name == 'pull_request'
+        with:
+          filters: |
+            package:
+              - "scripts/server-*.sh"
+              - "scripts/setup.sh"
+              - "scripts/setup-zmx-linux.sh"
+              - "scripts/zmx-patches/**"
+              - ".github/workflows/server.yml"
+      - id: version
+        # a pull request packages the unreleased line's version, as every unreleased build carries it
+        run: |
+          version="${{ inputs.version }}"
+          [[ -n "$version" ]] || version="$(tr -d '[:space:]' < agterm-windows/VERSION)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  tests:
+    name: Server tests
+    runs-on: ubuntu-24.04
+    # build, then the watchdog's 10-minute test cap and its diagnostics, as ci.yml's linux job
+    timeout-minutes: 45
+    container:
+      image: swift:6.3.2-noble
+      # the watchdog's lldb attaches, as root, to the test runner owned by agterm-test
+      options: --cap-add=SYS_PTRACE
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Install jq, zsh, fish and tcsh
+        run: apt-get update && apt-get install -y --no-install-recommends jq zsh fish tcsh xz-utils curl ca-certificates
+      - name: Read the pinned zmx and ghostty revisions
+        id: zmx
+        run: |
+          echo "rev=$(sed -nE 's/^ZMX_REV="([^"]+)".*/\1/p' scripts/setup.sh)" >> "$GITHUB_OUTPUT"
+          echo "zig_version=$(sed -nE 's/^ZIG_LINUX_VERSION="([^"]+)".*/\1/p' scripts/setup.sh)" >> "$GITHUB_OUTPUT"
+          echo "zig_sha256=$(sed -nE 's/^ZIG_LINUX_SHA256="([^"]+)".*/\1/p' scripts/setup.sh)" >> "$GITHUB_OUTPUT"
+          echo "ghostty=$(sed -nE 's/^GHOSTTY_REV="([^"]+)".*/\1/p' scripts/setup.sh)" >> "$GITHUB_OUTPUT"
+      - name: Cache the Linux shell integration
+        uses: actions/cache@v6
+        with:
+          path: |
+            build/linux/ghostty
+            build/linux/.shell-integration-stamp
+          key: shell-integration-linux-v1-${{ steps.zmx.outputs.ghostty }}
+      - name: Stage the Linux shell integration
+        run: scripts/setup-zmx-linux.sh --shell-integration
+      - name: Cache the Linux zmx
+        id: zmx-cache
+        uses: actions/cache@v6
+        with:
+          path: build/linux/x86_64
+          key: zmx-linux-v2-${{ steps.zmx.outputs.rev }}-x86_64-${{ steps.zmx.outputs.zig_version }}-${{ hashFiles('scripts/zmx-patches/*.patch') }}
+      - name: Build the Linux zmx
+        # the musl zmx agterm-server runs; AgtermServerTests drive real daemons with it
+        if: steps.zmx-cache.outputs.cache-hit != 'true'
+        run: |
+          zig_version="${{ steps.zmx.outputs.zig_version }}"
+          zig_dist="zig-x86_64-linux-$zig_version"
+          curl -fsSL -o "/tmp/$zig_dist.tar.xz" "https://ziglang.org/download/$zig_version/$zig_dist.tar.xz"
+          echo "${{ steps.zmx.outputs.zig_sha256 }}  /tmp/$zig_dist.tar.xz" | sha256sum -c -
+          tar -xJf "/tmp/$zig_dist.tar.xz" -C /opt
+          AGTERM_ZMX_ZIG="/opt/$zig_dist/zig" AGTERM_ZMX_TARGET=x86_64-linux-musl \
+            AGTERM_ZMX_STAGE_DIR=build/linux/x86_64/zmx AGTERM_ZMX_STAMP_FILE=build/linux/x86_64/.zmx-build-stamp \
+            scripts/setup.sh --zmx-only
+      - name: Create the test user
+        # root passes the permission checks several tests rely on failing
+        run: |
+          useradd --create-home agterm-test
+          chown -R agterm-test "$GITHUB_WORKSPACE"
+      - name: swift build
+        working-directory: agtermCore
+        run: runuser --user agterm-test -- env HOME=/home/agterm-test swift build --build-tests
+      - name: swift test AgtermServerTests
+        working-directory: agtermCore
+        # the server's real-daemon suite and the fish cases fail rather than skip without zmx or fish
+        run: >-
+          ../scripts/watchdog.sh runuser --user agterm-test --
+          env HOME=/home/agterm-test AGTERM_REQUIRE_ZMX=1 AGTERM_REQUIRE_FISH=1 swift test --skip-build --filter AgtermServerTests
+        env:
+          WATCHDOG_SECONDS: "600"
+          WATCHDOG_DIAG_SECONDS: "300"
+          WATCHDOG_RUNNER: agtermCorePackageTests.xctest
+          # relative: in a container job github.workspace names the host path, not the mounted one
+          DIAG_DIR: ../test-hang
+      - name: upload hang diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: server-test-hang
+          path: test-hang
+          if-no-files-found: ignore
+
+  # ghostty compiles its terminfo in the libghostty build, which needs Xcode
+  terminfo:
+    name: Server terminfo
+    needs: changes
+    if: needs.changes.outputs.package == 'true'
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - id: revisions
+        run: echo "ghostty=$(sed -nE 's/^GHOSTTY_REV="([^"]+)".*/\1/p' scripts/setup.sh)" >> "$GITHUB_OUTPUT"
+      - name: Cache libghostty (GhosttyKit + resources)
+        uses: actions/cache@v6
+        with:
+          path: |
+            GhosttyKit.xcframework
+            agterm/Resources/ghostty
+            agterm/Resources/terminfo
+            .ghostty-build-stamp
+          key: ghosttykit-v3-${{ steps.revisions.outputs.ghostty }}-${{ hashFiles('scripts/ghostty-patches/*.patch') }}
+      - name: Build libghostty
+        run: scripts/setup.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: server-terminfo
+          path: agterm/Resources/terminfo
+          if-no-files-found: error
+
+  package:
+    name: Server package
+    needs: [changes, terminfo]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.changes.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: server-terminfo
+          path: build/terminfo-mac
+      - name: Read the pinned Zig
+        id: zig
+        run: |
+          echo "version=$(sed -nE 's/^ZIG_LINUX_VERSION="([^"]+)".*/\1/p' scripts/setup.sh)" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sed -nE 's/^ZIG_LINUX_SHA256="([^"]+)".*/\1/p' scripts/setup.sh)" >> "$GITHUB_OUTPUT"
+      - name: Stage zmx, the shell integration and terminfo
+        run: |
+          zig_dist="zig-x86_64-linux-${{ steps.zig.outputs.version }}"
+          curl -fsSL -o "/tmp/$zig_dist.tar.xz" "https://ziglang.org/download/${{ steps.zig.outputs.version }}/$zig_dist.tar.xz"
+          echo "${{ steps.zig.outputs.sha256 }}  /tmp/$zig_dist.tar.xz" | sha256sum -c -
+          sudo tar -xJf "/tmp/$zig_dist.tar.xz" -C /opt
+          AGTERM_ZMX_ZIG="/opt/$zig_dist/zig" scripts/setup-zmx-linux.sh --zmx
+          scripts/setup-zmx-linux.sh --shell-integration
+          scripts/setup-zmx-linux.sh --terminfo-from build/terminfo-mac
+      - name: Build and package agterm-server
+        run: |
+          for arch in aarch64 x86_64; do scripts/server-package.sh "$arch" "$VERSION"; done
+          cat build/server/agterm-server-"$VERSION"-linux-*.tar.gz.sha256 > build/server/agterm-server.sha256
+          cat build/server/agterm-server.sha256
+          [[ "$(wc -l < build/server/agterm-server.sha256)" == 2 ]]
+      - uses: actions/upload-artifact@v7
+        with:
+          name: server
+          path: |
+            build/server/agterm-server-${{ env.VERSION }}-linux-*.tar.gz
+            build/server/agterm-server.sha256
+          if-no-files-found: error
