@@ -13,6 +13,7 @@ struct NativeSettingsTests {
         settings.noticeBarPosition = .bottom
         settings.frame = .init(left: 10, top: 20, right: 1210, bottom: 820)
         settings.maximized = true
+        settings.fullscreen = true
         settings.defaultProfile = "WSL Ubuntu"
         settings.serverLaunch = ["Ubuntu": .atLaunch, "Debian": .manual]
         settings.blockedStatusSound = "Reminder"
@@ -63,7 +64,8 @@ struct NativeSettingsTests {
         try Data(#"{"fontPoints": 13}"#.utf8).write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
         let settings = NativeSettings.load(from: url)
-        #expect(settings.fontPoints == 13 && settings.frame == nil && !settings.maximized && settings.blockedStatusSound == nil)
+        #expect(settings.fontPoints == 13 && settings.frame == nil && !settings.maximized && !settings.fullscreen
+                && settings.blockedStatusSound == nil)
     }
 
     @Test func localSessionsDropBlankCommandsAndAStaleSelection() throws {
