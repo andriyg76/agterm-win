@@ -3939,7 +3939,8 @@ extension NativeShell: NativeControlHost {
     }
 
     private func refreshPageOverlayState(at index: Int) {
-        guard let slot = locals[index].pageOverlay else { return }
+        // a page that failed before it reached the web view keeps that failure over the frame's own load reports
+        guard let slot = locals[index].pageOverlay, !slot.page.loadFailurePinned else { return }
         var page = slot.page
         let state = slot.frame.loadState()
         page.loadState = state
