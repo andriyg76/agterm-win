@@ -314,7 +314,7 @@ jobs:
           foreach ($arch in "aarch64", "x86_64") {
             $name = "agterm-server-$env:SERVER_VERSION-linux-$arch.tar.gz"
             if ($url.Replace("{arch}", $arch) -ne "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v$env:VERSION/$name") {
-              throw "SERVER_RELEASE's URL for $arch is not this release's $name: $url"
+              throw "SERVER_RELEASE's URL for $arch is not this release's ${name}: $url"
             }
             $sha = (Get-Item "env:SHA256_$($arch.ToUpperInvariant())").Value
             if ((Get-FileHash -Algorithm SHA256 "publish/server/$name").Hash.ToLowerInvariant() -ne $sha) { throw "$name is not the tarball the server job built" }
