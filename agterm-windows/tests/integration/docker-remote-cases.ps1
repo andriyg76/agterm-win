@@ -345,7 +345,7 @@ $shellCases["server-panes"] = {
     } else {
         Start-Sleep -Milliseconds 800
         Invoke-InContainer ('$HOME/.local/bin/agtermctl session overlay search fix --target ' + $id) | Out-Null
-        $step = Wait-Until { $r = Invoke-InContainer ('$HOME/.local/bin/agtermctl session overlay search --to next --target ' + $id); if ($r.Out -match "of 2") { $r } } 15
+        $step = Wait-Until { $r = Invoke-InContainer ('$HOME/.local/bin/agtermctl session overlay search --next --target ' + $id); if ($r.Out -match "of 2") { $r } } 15
         if (-not $step) { $failures += "the origin's search on the Windows page never answered N of 2" }
         Save-Snapshot $Shell "server-text"
     }

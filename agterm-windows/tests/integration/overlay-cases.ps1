@@ -230,9 +230,9 @@ $shellCases["overlay-local-text"] = {
     if (-not $search.ok) { $failures += "search replied $($search | ConvertTo-Json -Compress)" }
     $found = Wait-Until { $t = (Get-Node $state $id).htmlOverlays[0].text; if ($t.search.matches -gt 0) { $t.search } } 15
     if (-not $found -or $found.query -ne "fix") { $failures += "the page never reported matches for fix: $($found | ConvertTo-Json -Compress)" }
-    $next = Invoke-Ctl $state @("session", "overlay", "search", "--to", "next", "--target", $id)
+    $next = Invoke-Ctl $state @("session", "overlay", "search", "--next", "--target", $id)
     if ($next.result.text -notmatch "^\d+ of \d+$") { $failures += "search next replied $($next | ConvertTo-Json -Compress)" }
-    $step = Invoke-Ctl $state @("session", "overlay", "changes", "--to", "next", "--target", $id)
+    $step = Invoke-Ctl $state @("session", "overlay", "changes", "--next", "--target", $id)
     if ($step.result.text -notmatch "^\d of 2$") { $failures += "changes next replied $($step | ConvertTo-Json -Compress)" }
     $wrap = Invoke-Ctl $state @("session", "overlay", "wrap", "on", "--target", $id)
     if ($wrap.result.text -ne "wrapped" -or -not (Get-Node $state $id).htmlOverlays[0].text.wrap) { $failures += "wrap replied $($wrap | ConvertTo-Json -Compress)" }
