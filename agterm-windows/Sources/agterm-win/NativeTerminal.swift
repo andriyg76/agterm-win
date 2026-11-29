@@ -15,7 +15,7 @@ private nonisolated(unsafe) var terminals: [HWND: NativeTerminal] = [:]
 final class NativeTerminal {
     private(set) var window: HWND?
     /// clipboardRequester is this terminal to ClipboardWrites, which keeps one prompt open per terminal.
-    let clipboardRequester = UUID()
+    let clipboardRequester = Foundation.UUID()
     private var terminal: OpaquePointer?
     private var console: PseudoConsole?
     private var grid = (columns: Int32(0), rows: Int32(0))
