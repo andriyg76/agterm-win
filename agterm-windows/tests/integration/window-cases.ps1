@@ -1,4 +1,4 @@
-# Named windows: the library in windows.json, each local window's own tree, and window.* driving them.
+﻿# Named windows: the library in windows.json, each local window's own tree, and window.* driving them.
 
 function Get-Windows([string]$State) { @((Invoke-Ctl $State @("window", "list")).result.windows | ? { -not $_.remote }) }
 
