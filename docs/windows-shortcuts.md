@@ -60,7 +60,7 @@ or control; a documented reservation is not a system-wide or runtime registratio
 | Terminal Zoom | Command+Shift+Enter | Ctrl+Shift+Enter | Focused-terminal zoom action. |
 | Custom Command Palette | Ctrl+Shift+O | Ctrl+Shift+O | Windows custom-command execution and palette. |
 | Toggle Flag | Command+Shift+F | Ctrl+Shift+F | Session flags and action. |
-| Fullscreen | Command+Ctrl+F | F11 | True fullscreen/window restoration, not maximization. Win+Shift+F is unassigned. |
+| Fullscreen | Command+Ctrl+F | F11 | True fullscreen/window restoration, not maximization; a window that quits in full screen reopens in it. Win+Shift+F is unassigned. |
 | Toggle Sidebar | Command+Ctrl+S | None | Sidebar visibility action; Ctrl+Alt+S belongs to Settings. |
 
 ## Overrides and retired defaults

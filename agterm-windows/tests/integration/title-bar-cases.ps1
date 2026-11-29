@@ -561,3 +561,46 @@ $shellCases["fullscreen"] = {
     [AgtermWin32]::ShowWindow($window, 9) | Out-Null
     $failures
 }
+
+# A window that quits in full screen comes back in full screen, and leaving it returns to the bounds it had before
+$shellCases["fullscreen-restore"] = {
+    param($Shell)
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no visible agterm-shell window") }
+    $before = Get-WindowRect $window
+    if (-not (Invoke-Ctl $state @("window", "fullscreen")).ok) { return @("window fullscreen was refused") }
+    if (-not (Wait-Until { Get-Fullscreen $state } 5)) { return @("window list does not read full screen back") }
+
+    Note "quit in full screen"
+    [AgtermWin32]::PostMessageW($window, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null  # WM_CLOSE
+    if (-not $Shell.Process.WaitForExit(15000)) { return @("the app did not quit on WM_CLOSE") }
+    $failures = @()
+    if (-not (Get-Saved $state).fullscreen) { $failures += "native.json does not record full screen" }
+
+    Note "restart"
+    $again = Start-Shell (Split-Path $Shell.Dir -Leaf) $null @{ CaseWaits = $true }
+    $watchdog = Start-Process -FilePath "powershell.exe" -WindowStyle Hidden -PassThru -ArgumentList @("-NoProfile", "-Command",
+        "Start-Sleep -Seconds 60; Stop-Process -Id $($again.Process.Id) -Force -ErrorAction SilentlyContinue")
+    try {
+        if (-not (Wait-Until { (Invoke-Ctl $state @("tree")).ok } 30)) { return $failures + @("the restarted app did not answer") }
+        if (-not (Wait-Until { Get-Fullscreen $state } 5)) { $failures += "the restarted window is not full screen" }
+        $window = Get-ShellWindow $again
+        $monitor = New-Object AgtermWin32+MonitorInfo
+        $monitor.Size = [System.Runtime.InteropServices.Marshal]::SizeOf($monitor)
+        [AgtermWin32]::GetMonitorInfoW([AgtermWin32]::MonitorFromWindow($window, 2), [ref]$monitor) | Out-Null
+        $screen = $monitor.Monitor
+        $r = Get-WindowRect $window
+        if ($r.Left -ne $screen.Left -or $r.Top -ne $screen.Top -or $r.Right -ne $screen.Right -or $r.Bottom -ne $screen.Bottom) {
+            $failures += "the restarted full screen is ($($r.Left),$($r.Top),$($r.Right),$($r.Bottom)), not the monitor's"
+        }
+        Save-ScreenSnapshot $again "fullscreen-restored"
+        Invoke-Ctl $state @("window", "fullscreen") | Out-Null
+        $after = Wait-Until { $r = Get-WindowRect $window; if ($r.Left -eq $before.Left -and $r.Top -eq $before.Top -and $r.Right -eq $before.Right -and $r.Bottom -eq $before.Bottom) { $r } } 5
+        if (-not $after) { $r = Get-WindowRect $window; $failures += "leaving put the window at ($($r.Left),$($r.Top),$($r.Right),$($r.Bottom)), not where it was before the restart" }
+    } finally {
+        Stop-Process -Id $watchdog.Id -Force -ErrorAction SilentlyContinue
+        Stop-Shell $again
+    }
+    $failures
+}
