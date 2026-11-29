@@ -878,10 +878,13 @@ final class NativeShell {
         openInEditor(RemoteCommands.path(configDirectory: Keys.configDirectory))
     }
 
-    /// openInEditor opens `file` with what Windows opens its type with, else Notepad.
+    /// openInEditor opens `file` with what Windows opens its type with, else Notepad: a type with no program would
+    /// otherwise ask with Open with.
     func openInEditor(_ file: URL) {
         let verb = Array("open".utf16) + [0], path = Array(file.path.utf16) + [0]
-        if Int(bitPattern: ShellExecuteW(window, verb, path, nil, nil, SW_SHOWNORMAL)) <= 32 {
+        var program = [UInt16](repeating: 0, count: Int(MAX_PATH))
+        let associated = Int(bitPattern: FindExecutableW(path, nil, &program)) > 32
+        if !associated || Int(bitPattern: ShellExecuteW(window, verb, path, nil, nil, SW_SHOWNORMAL)) <= 32 {
             _ = ShellExecuteW(window, verb, Array("notepad.exe".utf16) + [0], path, nil, SW_SHOWNORMAL)
         }
     }

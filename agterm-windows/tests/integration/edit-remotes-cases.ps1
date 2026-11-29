@@ -21,9 +21,9 @@ $shellCases["edit-remotes"] = {
     $entries = @($text | ? { $_.Trim() -and $_.TrimStart()[0] -notin @('#', '!') })
     if ($entries.Count) { $failures += "the starter holds entries: $($entries -join ' | ')" }
     if (-not ($text | ? { $_ -like "# remote.properties:*" })) { $failures += "the starter lacks its header comment" }
-    # whatever Windows opens .properties with, Notepad, or its Open with dialog when the type has no program
+    # whatever Windows opens .properties with, else Notepad
     $opened = { Get-CimInstance Win32_Process | ? { $_.CreationDate -ge $started -and ($_.ParentProcessId -eq $Shell.Process.Id -or
-                                                     $_.Name -in @("notepad.exe", "OpenWith.exe")) -and
+                                                     $_.Name -eq "notepad.exe") -and
                                                      $_.Name -notin @("powershell.exe", "conhost.exe", "OpenConsole.exe", "zmx.exe") } }
     $editor = Wait-Until { & $opened | % { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue } |
                            ? { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1 } 10
