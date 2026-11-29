@@ -381,6 +381,7 @@ final class NativeShell {
         SetWindowPos(window, nil, 0, 0, 0, 0, UINT(SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE))
         restorePlacement()
         layout()
+        if settings.fullscreen { setFullscreen(true) }
         restoreLocals()
         let starting = (requestedServer.map { [$0] } ?? []) + ServerLaunch.atLaunch(settings.serverLaunch).filter { $0 != requestedServer }
         // after the window is up, so the question a first start asks has it to sit on, and after remote.properties is
@@ -801,6 +802,7 @@ final class NativeShell {
             settings.frame = .init(left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom)
             settings.maximized = placement.showCmd == UINT(SW_SHOWMAXIMIZED)
         }
+        settings.fullscreen = fullscreen
         localStore.finalizeAllPendingCloses()
         localStore.save()
         saveSettings()
