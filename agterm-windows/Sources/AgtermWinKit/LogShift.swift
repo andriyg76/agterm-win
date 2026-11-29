@@ -7,6 +7,12 @@ public enum LogShift {
         public var dropped = 0
         public var cut = false
         public var replaced = false
+
+        public init(dropped: Int = 0, cut: Bool = false, replaced: Bool = false) {
+            self.dropped = dropped
+            self.cut = cut
+            self.replaced = replaced
+        }
     }
     public static func shift(from old: LogTail.Snapshot?, stamp oldStamp: BoundedFile.FileStamp?, to new: LogTail.Snapshot?,
                       stamp newStamp: BoundedFile.FileStamp?) -> Shift {
