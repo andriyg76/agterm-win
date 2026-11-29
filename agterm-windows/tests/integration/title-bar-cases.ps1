@@ -137,20 +137,21 @@ function Get-Bar([IntPtr]$Window, [double]$SidebarWidthPts = 220) {
     $menus = [ordered]@{}
     foreach ($label in @("File", "Edit", "View", "Navigate", "Help")) {
         $w = & $labelW $label
-        if (($x + $w) -gt ($edge - 5 * $action - 2 * $gap)) { break }
+        if (($x + $w) -gt ($edge - 6 * $action - 2 * $gap)) { break }
         $menus[$label.ToLowerInvariant()] = @($x, ($x + $w))
         $x += $w + $menuGap
     }
     $edge = $width - 3 * $caption
     $menuEnd = if ($menus.Count) { @($menus.Values)[-1][1] } else { 2 * $action }
     $titleLeft = [Math]::Max($sidebar, $menuEnd) + $gap
-    $titleRight = $edge - 5 * $action - 2 * $gap
+    $titleRight = $edge - 6 * $action - 2 * $gap
     $spans = [ordered]@{}
     foreach ($key in $menus.Keys) { $spans[$key] = $menus[$key] }
     $spans.sidebar = @($action, (2 * $action))
-    $spans.scratch = @(($edge - 5 * $action - $gap), ($edge - 4 * $action - $gap))
-    $spans.split = @(($edge - 4 * $action - $gap), ($edge - 3 * $action - $gap))
-    $spans.overlays = @(($edge - 3 * $action - $gap), ($edge - 2 * $action - $gap))
+    $spans.scratch = @(($edge - 6 * $action - $gap), ($edge - 5 * $action - $gap))
+    $spans.split = @(($edge - 5 * $action - $gap), ($edge - 4 * $action - $gap))
+    $spans.overlays = @(($edge - 4 * $action - $gap), ($edge - 3 * $action - $gap))
+    $spans.zoom = @(($edge - 3 * $action - $gap), ($edge - 2 * $action - $gap))
     $spans.dashboard = @(($edge - 2 * $action), ($edge - $action))
     $spans.quick = @(($edge - $action), $edge)
     $spans.minimize = @(($width - 3 * $caption), ($width - 2 * $caption))

@@ -116,6 +116,11 @@ extension NativeShell {
 
     /// placeServerPanes lays the running session's panes over `area`, all hidden while a local session is in view.
     func placeServerPanes(in area: Rect, inView: Bool) {
+        if inView, let running, let surface = zoomSurface(of: running) {
+            let target = zoomTerminal(running, surface)
+            for terminal in [remoteTerminal, remoteSplitTerminal, remoteScratchTerminal] { placePane(terminal!, area, shown: terminal === target) }
+            return
+        }
         let covered = serverScratchShown
         let layout = PaneLayout(area: area, split: serverSplit, divider: dividerThickness)
         placePane(remoteTerminal, layout.primary, shown: inView && !covered)

@@ -129,6 +129,16 @@ struct NativeMenuTests {
         #expect(NativeMenu.view(NativeMenu.View(), structure: structure).first { $0.pick == .command(.addToFocus) }?.enabled == false)
     }
 
+    @Test func viewTogglesTerminalZoomWithItsChord() {
+        let zoom = { (view: NativeMenu.View) in NativeMenu.view(view).first { $0.pick == .command(.toggleTerminalZoom) } }
+        #expect(zoom(NativeMenu.View())?.enabled == false)
+        var view = NativeMenu.View()
+        view.canZoom = true
+        #expect(zoom(view)?.enabled == true && zoom(view)?.checked == false && zoom(view)?.shortcut == "Ctrl+Shift+Enter")
+        view.zoomed = true
+        #expect(zoom(view)?.checked == true)
+    }
+
     @Test func viewEditsAndClearsTheFlaggedSetAndAWorkspaceFlagsAll() {
         var structure = NativeMenu.Structure(workspace: true)
         let view = NativeMenu.view(NativeMenu.View(), structure: structure)
