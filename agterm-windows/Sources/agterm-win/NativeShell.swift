@@ -277,7 +277,8 @@ final class NativeShell {
     /// create makes the window and its children and shows it where it last was.
     func create() {
         let instance = GetModuleHandleW(nil)
-        let className = Array("agterm-shell".utf16) + [0]
+        // a server window's own class tells it apart from a local one, for UI tests and window tools
+        let className = Array((serverName == nil ? "agterm-shell" : "agterm-server").utf16) + [0]
         className.withUnsafeBufferPointer { name in
             var windowClass = WNDCLASSEXW()
             windowClass.cbSize = UINT(MemoryLayout<WNDCLASSEXW>.size)

@@ -121,6 +121,11 @@ function Get-ShellWindow($Shell) {
     Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "agterm-shell") | Select-Object -First 1 } 10
 }
 
+# Get-ServerShellWindow is the window of the one agterm-server a case opened, minimized or not.
+function Get-ServerShellWindow($Shell, [int]$Seconds = 30) {
+    Wait-Until { [AgtermWin32]::Owned($Shell.Process.Id, "agterm-server", $false) | Select-Object -First 1 } $Seconds
+}
+
 # Get-Bar is TitleBar's layout at the window's size and dpi: each part's horizontal centre, in client pixels.
 function Get-Bar([IntPtr]$Window, [double]$SidebarWidthPts = 220) {
     $dpi = [AgtermWin32]::GetDpiForWindow($Window)
