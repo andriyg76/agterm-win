@@ -85,7 +85,8 @@ struct NativeMenuTests {
                                                                                       .newCompanion, .convertCompanion, .selectTheme, .about, .toggleSidebar, .editProfiles,
                                                                                       .copyName, .revealSession, .expandWorkspaces, .collapseWorkspaces,
                                                                                       .toggleWorkspaceCollapse, .clearFlagged, .editFlaggedSessions,
-                                                                                      .flagAllSessions, .addToFocus, .clearFocus, .editFocusedWorkspaces])
+                                                                                      .flagAllSessions, .addToFocus, .clearFocus, .editFocusedWorkspaces,
+                                                                                      .newWindow, .renameWindow, .deleteWindow, .previousWindow, .nextWindow])
     }
 
     @Test func aCompanionMovesUnderAnotherParentByWorkspace() {
