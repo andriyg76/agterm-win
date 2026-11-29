@@ -10,8 +10,8 @@ public enum NativeMenu {
              deleteWorkspace, toggleFlag, toggleFlaggedView, focusWorkspace, toggleWorkspaceFilter, previousWorkspace, nextWorkspace,
              newCompanion, convertCompanion, attentionPalette, selectTheme, about, toggleSidebar, editProfiles, copyName, revealSession,
              expandWorkspaces, collapseWorkspaces, toggleWorkspaceCollapse, toggleFullscreen, clearFlagged, editFlaggedSessions,
-             flagAllSessions, addToFocus, clearFocus, editFocusedWorkspaces, toggleTerminalZoom, newWindow, renameWindow, deleteWindow,
-             previousWindow, nextWindow
+             flagAllSessions, addToFocus, clearFocus, editFocusedWorkspaces, toggleTerminalZoom, openDirectory, newWindow, renameWindow,
+             deleteWindow, previousWindow, nextWindow
 
         public var title: String {
             switch self {
@@ -75,6 +75,7 @@ public enum NativeMenu {
             case .toggleWorkspaceCollapse: "Collapse Workspace"
             case .toggleFullscreen: "Enter Full Screen"
             case .toggleTerminalZoom: "Toggle Terminal Zoom"
+            case .openDirectory: "Open Directory…"
             case .newWindow: "New Window"
             case .renameWindow: "Rename Window…"
             case .deleteWindow: "Delete Window"
@@ -88,7 +89,7 @@ public enum NativeMenu {
             switch self {
             case .newWorkspace, .renameWorkspace, .deleteWorkspace, .focusWorkspace, .toggleWorkspaceFilter, .toggleFlaggedView,
                  .previousWorkspace, .nextWorkspace, .toggleFlag, .newCompanion, .convertCompanion, .expandWorkspaces,
-                 .collapseWorkspaces, .toggleWorkspaceCollapse, .clearFlagged, .flagAllSessions, .addToFocus, .clearFocus: true
+                 .collapseWorkspaces, .toggleWorkspaceCollapse, .clearFlagged, .flagAllSessions, .addToFocus, .clearFocus, .openDirectory: true
             default: false
             }
         }
@@ -270,7 +271,7 @@ public enum NativeMenu {
 
     public static func sidebar(profiles: [LaunchProfile], defaultProfile: Int, servers: [Server], destination: String?,
                                canLaunch: Bool, canRename: Bool?, canRestart: Bool, canClose: Bool, canReveal: Bool = false,
-                               shortcuts: Shortcuts = [:]) -> [Entry] {
+                               canOpenDirectory: Bool = false, shortcuts: Shortcuts = [:]) -> [Entry] {
         let local = profiles.enumerated().map { index, profile in
             Entry(title: profile.name, shortcut: "", pick: .profile(index), enabled: true, children: [])
         }
@@ -289,7 +290,7 @@ public enum NativeMenu {
                           pick: .sidebarSession, enabled: canLaunch, children: [])]
         var elsewhere: [Entry] = []
         if destination == nil {
-            menu += [localProfiles, Entry(title: "Default Local Profile", shortcut: "", pick: nil, enabled: !defaults.isEmpty,
+            menu += [.command(.openDirectory, enabled: canOpenDirectory, shortcuts), localProfiles, Entry(title: "Default Local Profile", shortcut: "", pick: nil, enabled: !defaults.isEmpty,
                                           children: defaults)]
         } else if !local.isEmpty {
             elsewhere.append(localProfiles)
@@ -342,6 +343,7 @@ public enum NativeMenu {
                 + [Entry(title: "Start agterm-server in", shortcut: "", pick: nil, enabled: true, children: starts)]
         }
         return [Entry(title: Command.newSession.title, shortcut: "", pick: nil, enabled: !launches.isEmpty, children: launches),
+                .command(.openDirectory, enabled: structure.canOpenDirectory, shortcuts),
                 Entry(title: "Default Profile", shortcut: "", pick: nil, enabled: !defaults.isEmpty, children: defaults),
                 .command(.renameSession, enabled: canRenameSession, shortcuts), .command(.restartSession, enabled: canRestartSession),
                 .command(.newCompanion, enabled: structure.flagged != nil, shortcuts),
@@ -474,6 +476,8 @@ public enum NativeMenu {
         public var tints: [SidebarTint?]?
         public var tintPlacement: Set<TintPart> = [.icon]
         public var canTint = true
+        /// canOpenDirectory is a local workspace for Open Directory… to start a session in.
+        public var canOpenDirectory = false
 
         public init(workspace: Bool? = nil, focused: Bool = false, flagged: Bool? = nil, canConvert: Bool = false, moveTargets: [String] = [],
                     flaggedView: Bool = false, filtered: Bool = false) {
@@ -492,6 +496,8 @@ public enum NativeMenu {
     public static func structure(_ structure: Structure, shortcuts: Shortcuts = [:]) -> [Entry] {
         var menu = [Entry.command(.newWorkspace, shortcuts)]
         if let named = structure.workspace {
+            // the workspace row's own item, as on a Mac; a session row in that workspace has none
+            if structure.flagged == nil { menu.append(.command(.openDirectory, enabled: structure.canOpenDirectory, shortcuts)) }
             var focus = Entry.command(.focusWorkspace, enabled: named, shortcuts)
             focus.checked = structure.focused
             let member = Command.addToFocus
