@@ -471,6 +471,47 @@ struct NativeControlTests {
         #expect(host.localSessions.count == 2)
     }
 
+    @Test func aDuplicateFollowsItsSourceInItsFolderWithItsLaunchProgram() async {
+        let host = FakeHost()
+        let source = host.add("a", command: "pwsh.exe")
+        _ = host.add("b")
+        host.localStore.session(withID: source)?.currentCwd = "C:\\src"
+        let response = await handle(ControlRequest(cmd: .sessionDuplicate, target: source.uuidString), host)
+        let id = try! #require(response.result?.id.flatMap(UUID.init(uuidString:)))
+        let copy = try! #require(host.localStore.session(withID: id))
+        #expect(host.localStore.sessionLocation(ofSession: id)?.index == 1 && copy.parentID == nil)
+        #expect(copy.initialCommand == "pwsh.exe" && copy.initialCwd == "C:\\src")
+        #expect(host.localStore.selectedSessionID == id && host.localStore.session(withID: source) != nil)
+    }
+
+    @Test func aDuplicateCompanionCopiesTheSplitAndNestsUnderTheTopLevelSession() async {
+        let host = FakeHost()
+        let source = host.add("a", command: "pwsh.exe")
+        let stored = try! #require(host.localStore.session(withID: source))
+        stored.currentCwd = "C:\\src"
+        host.localStore.setSplitVisibility(source, shown: true, axis: .topBottom)
+        stored.splitCwd = "D:\\logs"
+        let response = await handle(ControlRequest(cmd: .sessionCompanionDuplicate, target: source.uuidString), host)
+        #expect(response.result?.parent == source.uuidString)
+        let copy = try! #require(response.result?.id.flatMap(UUID.init(uuidString:)).flatMap(host.localStore.session(withID:)))
+        #expect(copy.initialCommand == "pwsh.exe" && copy.initialCwd == "C:\\src" && copy.initialSplitCwd == "D:\\logs")
+        #expect(copy.hasSplit && copy.splitAxis == .topBottom && host.localStore.selectedSessionID == copy.id)
+        let again = await handle(ControlRequest(cmd: .sessionCompanionDuplicate, target: copy.id.uuidString), host)
+        #expect(again.result?.parent == source.uuidString)
+    }
+
+    @Test func aServerSessionsDuplicateGoesToItsServer() async {
+        let host = FakeHost()
+        let served = scratchStore()
+        served.ensureRoot()
+        let session = try! #require(served.addSession(toWorkspace: served.rootWorkspace!.id, cwd: "/home/u", select: false))
+        let remote = NativeControl.remoteWindowID("Ubuntu")
+        host.remotes[remote] = served
+        #expect(await handle(ControlRequest(cmd: .sessionDuplicate, target: session.id.uuidString), host).ok)
+        #expect(await handle(ControlRequest(cmd: .sessionCompanionDuplicate, target: session.id.uuidString), host).ok)
+        #expect(host.performed.map(\.1) == [remote, remote] && host.localSessions.isEmpty)
+    }
+
     @Test func aServerWorkspacesStructureGoesToItsServer() async {
         let host = FakeHost()
         let served = scratchStore()

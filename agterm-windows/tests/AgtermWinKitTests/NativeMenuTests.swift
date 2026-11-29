@@ -108,7 +108,7 @@ struct NativeMenuTests {
                                                                                       .copyName, .revealSession, .expandWorkspaces, .collapseWorkspaces,
                                                                                       .toggleWorkspaceCollapse, .clearFlagged, .editFlaggedSessions,
                                                                                       .flagAllSessions, .addToFocus, .clearFocus, .editFocusedWorkspaces,
-                                                                                      .newRootSession, .clearRecent])
+                                                                                      .newRootSession, .clearRecent, .duplicateSession, .duplicateCompanion])
     }
 
     @Test func openRecentListsClosedSessionsThenWorkspacesAndReopensByIndex() {

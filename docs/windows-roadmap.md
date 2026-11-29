@@ -15,6 +15,7 @@ Every item follows upstream agterm's behavior; see the [upstream parity rule](..
 - Native Win32 app for x64 and ARM64 with workspaces, sessions, splits, scratch, palettes, pick and ask dialogs, keymap and settings.
 - Launch profiles: Windows PowerShell, PowerShell 7, Command Prompt, Git Bash, WSL distributions, and user profiles in `profiles.properties`.
 - WSL agterm-server: start, install and attach from the sidebar, with each session's split and scratch.
+- Duplicate Session and Duplicate as Companion, locally and in a server window, with `session duplicate [--companion]`.
 - Recent closed items: File ▸ Open Recent, Reopen Last Closed Item, and undo of a local close within its grace period, with `recent.*` and `session.undo`.
 - `agtermctl` with the upstream control protocol, agent status for Claude Code and Codex, and `msg` between panes.
 - Distribution: Microsoft Store, GitHub Releases installer and portable ZIP.

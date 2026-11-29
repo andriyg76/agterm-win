@@ -255,6 +255,7 @@ $shellCases = [ordered]@{
 . (Join-Path $PSScriptRoot "sidebar-menu-cases.ps1")
 . (Join-Path $PSScriptRoot "palette-cases.ps1")
 . (Join-Path $PSScriptRoot "recent-cases.ps1")
+. (Join-Path $PSScriptRoot "duplicate-cases.ps1")
 . (Join-Path $PSScriptRoot "pick-ask-cases.ps1")
 . (Join-Path $PSScriptRoot "settings-cases.ps1")
 . (Join-Path $PSScriptRoot "panes-cases.ps1")
