@@ -461,10 +461,12 @@ enum NativeApp {
             guard let shell = front else { return ControlResponse(ok: false, error: "no window is open") }
             target = shell
         }
-        // a server window's own requests name its server's window, which its tree is
-        if let name = target.serverName, routed.args?.window == nil || routed.args?.window?.lowercased() == "active" {
+        // the window a request runs in is named by its id, which is all a window's own resolution knows; a server
+        // window's tree is its server's, so its requests name that window even when they name none
+        let named = routed.args?.window.map { $0.lowercased() != "active" } ?? false
+        if named || target.serverName != nil {
             var args = routed.args ?? ControlArgs()
-            args.window = NativeControl.remoteWindowID(name).uuidString
+            args.window = target.windowID.uuidString
             routed.args = args
         }
         return await NativeControl.handle(routed, host: target, version: version)
