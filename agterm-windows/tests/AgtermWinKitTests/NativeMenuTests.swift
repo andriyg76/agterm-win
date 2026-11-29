@@ -108,7 +108,7 @@ struct NativeMenuTests {
                                                                                       .copyName, .revealSession, .expandWorkspaces, .collapseWorkspaces,
                                                                                       .toggleWorkspaceCollapse, .clearFlagged, .editFlaggedSessions,
                                                                                       .flagAllSessions, .addToFocus, .clearFocus, .editFocusedWorkspaces,
-                                                                                      .clearRecent])
+                                                                                      .newRootSession, .clearRecent])
     }
 
     @Test func openRecentListsClosedSessionsThenWorkspacesAndReopensByIndex() {
@@ -125,6 +125,16 @@ struct NativeMenuTests {
         #expect(!empty[0].enabled && empty[0].children.isEmpty && !empty[1].enabled && empty[2].enabled)
         let file = NativeMenu.file(profiles: [], canCloseSession: false, recent: items)
         #expect(file.contains { $0.title == "Open Recent" } && file.last?.title == "Settings")
+    }
+
+    @Test func newTopLevelSessionFollowsNewSessionInFile() {
+        let titles = NativeMenu.file(profiles: [], canCloseSession: false, canNewRootSession: true).map(\.title)
+        #expect(titles.firstIndex(of: "New Top-Level Session") == titles.firstIndex(of: "New Session").map { $0 + 1 })
+        #expect(NativeMenu.file(profiles: [], canCloseSession: false).first { $0.pick == .command(.newRootSession) }?.enabled == false)
+        #expect(WindowsKeymap.actions.contains { $0.command == .newRootSession && $0.action == .newRootSession })
+        let palette = NativeMenu.window(profiles: [], canCloseSession: false, sessionCount: 1, hasSelection: false, canPaste: false,
+                                        canNewRootSession: true)
+        #expect(palette.first { $0.pick == .command(.newRootSession) }?.enabled == true)
     }
 
     @Test func aCompanionMovesUnderAnotherParentByWorkspace() {
@@ -334,9 +344,9 @@ struct NativeMenuTests {
     @Test func theDefaultProfileCarriesTheShortcutAndTheCheck() {
         let menu = NativeMenu.sessions(profiles: profiles, defaultProfile: 1, canCloseSession: false)
         #expect(menu[0].children.map(\.shortcut) == profiles.indices.map { $0 == 1 ? "Ctrl+N" : "" })
-        #expect(menu[2].title == "Default Profile")
-        #expect(menu[2].children.map(\.checked) == profiles.indices.map { $0 == 1 })
-        #expect(menu[2].children[1].pick == .defaultProfile(1))
+        let defaults = try! #require(menu.first { $0.title == "Default Profile" })
+        #expect(defaults.children.map(\.checked) == profiles.indices.map { $0 == 1 })
+        #expect(defaults.children[1].pick == .defaultProfile(1))
         #expect(NativeMenu.Pick(id: NativeMenu.Pick.defaultProfile(1).id) == .defaultProfile(1))
     }
 
