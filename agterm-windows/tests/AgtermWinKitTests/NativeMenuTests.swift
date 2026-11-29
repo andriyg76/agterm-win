@@ -315,4 +315,30 @@ struct NativeMenuTests {
         #expect(menu(false)?.enabled == false)
         #expect(menu(true)?.enabled == true && menu(true)?.shortcut == "")
     }
+
+    @Test func fileOpensWithTheWindowLibrary() {
+        let windows = NativeMenu.windows([.init(name: "window 1", open: true), .init(name: "notes", open: false)], canDelete: false)
+        let file = NativeMenu.file(profiles: profiles, canCloseSession: false, windows: windows)
+        #expect(file.prefix(5).map(\.title) == ["New Window", "Open Window", "Rename Window…", "Delete Window", ""])
+        let library = file[1].children
+        #expect(library.map(\.title) == ["window 1", "notes"] && library.map(\.checked) == [true, false])
+        #expect(library.map(\.pick) == [.openWindow(0), .openWindow(1)])
+        #expect(file.first { $0.pick == .command(.deleteWindow) }?.enabled == false)
+        let server = NativeMenu.windows([.init(name: "window 1", open: true)], canRename: false, canDelete: false)
+        #expect(server.first { $0.pick == .command(.renameWindow) }?.enabled == false)
+    }
+
+    @Test func openWindowPicksRoundTripThroughTheirMenuIDs() {
+        for pick: NativeMenu.Pick in [.openWindow(0), .openWindow(7), .moveUnder(2), .command(.nextWindow)] {
+            #expect(NativeMenu.Pick(id: pick.id) == pick)
+        }
+    }
+
+    @Test func windowSteppingNeedsAnotherOpenWindow() {
+        for steps in [false, true] {
+            let nav = NativeMenu.navigate(.init(), sessionCount: 1, canStepWindows: steps)
+            #expect(nav.first { $0.pick == .command(.previousWindow) }?.enabled == steps)
+            #expect(nav.first { $0.pick == .command(.nextWindow) }?.enabled == steps)
+        }
+    }
 }
