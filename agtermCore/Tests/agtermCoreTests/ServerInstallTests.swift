@@ -117,4 +117,11 @@ struct ServerInstallTests {
     func theInstallerOutcomeMapsToTheCommandsExitCode(_ outcome: ForegroundSpawn.Outcome, _ code: Int32) {
         #expect(ServerInstall.exitCode(outcome) == code)
     }
+
+    @Test func aFailedInstallerIsNamedByItsLastLine() {
+        let output = "wrote unit\r\nFailed to connect to user scope bus via local transport: No such file or directory\n\n"
+        #expect(ServerInstall.installerFailure(destination: "Ubuntu-26.04", status: 1, output: output)
+            == "the installer on Ubuntu-26.04 exited 1: Failed to connect to user scope bus via local transport: No such file or directory")
+        #expect(ServerInstall.installerFailure(destination: "Ubuntu", status: 1, output: " \n") == "the installer on Ubuntu exited 1")
+    }
 }
