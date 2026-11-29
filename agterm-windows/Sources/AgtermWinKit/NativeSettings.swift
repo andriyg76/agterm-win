@@ -66,6 +66,8 @@ public struct NativeSettings: Codable, Equatable, Sendable {
     /// frame is the window's restored (not maximized) rectangle in screen pixels.
     public var frame: Frame?
     public var maximized = false
+    /// fullscreen is the window quitting in full screen, which the next launch enters again over `frame` and `maximized`.
+    public var fullscreen = false
     /// localSessions and selectedLocal are what a build before workspaces saved, read once into the local window's tree
     /// (`LocalWindow.load`) and never written.
     public var localSessions: [LocalSession] = []
@@ -112,6 +114,7 @@ public struct NativeSettings: Codable, Equatable, Sendable {
         general = try container.decodeIfPresent(GeneralSettings.self, forKey: .general) ?? GeneralSettings()
         frame = try container.decodeIfPresent(Frame.self, forKey: .frame)
         maximized = try container.decodeIfPresent(Bool.self, forKey: .maximized) ?? false
+        fullscreen = try container.decodeIfPresent(Bool.self, forKey: .fullscreen) ?? false
         localSessions = try container.decodeIfPresent([LocalSession].self, forKey: .localSessions) ?? []
         selectedLocal = try container.decodeIfPresent(Int.self, forKey: .selectedLocal)
         defaultProfile = try container.decodeIfPresent(String.self, forKey: .defaultProfile)
@@ -132,6 +135,7 @@ public struct NativeSettings: Codable, Equatable, Sendable {
         try container.encode(general, forKey: .general)
         try container.encodeIfPresent(frame, forKey: .frame)
         try container.encode(maximized, forKey: .maximized)
+        try container.encode(fullscreen, forKey: .fullscreen)
         try container.encodeIfPresent(defaultProfile, forKey: .defaultProfile)
         try container.encode(serverLaunch, forKey: .serverLaunch)
         try container.encode(sidebarWidthPoints, forKey: .sidebarWidthPoints)
@@ -142,7 +146,7 @@ public struct NativeSettings: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case fontPoints, appearance, notifications, general, frame, maximized, localSessions, selectedLocal, defaultProfile,
+        case fontPoints, appearance, notifications, general, frame, maximized, fullscreen, localSessions, selectedLocal, defaultProfile,
              serverLaunch, sidebarWidthPoints, sidebarVisible, sidebarTint, noticeBarPosition, blockedStatusSound
     }
 }
