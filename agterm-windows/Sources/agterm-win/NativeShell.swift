@@ -1130,6 +1130,11 @@ final class NativeShell {
         selected.map(sidebarDestination(for:)) ?? servers.first.map { .server($0.group, workspace: nil) } ?? .local(workspace: nil)
     }
 
+    /// rootSidebarDestination is this window's top level: its server's in a server window, else the local one.
+    private var rootSidebarDestination: SidebarDestination {
+        servers.first.map { .server($0.group, workspace: nil) } ?? .local(workspace: nil)
+    }
+
     private func sidebarGroup(_ tag: Int64) -> SidebarDestination? {
         guard tag < 0, tag >= -Int64(sidebarGroups.count) else { return nil }
         return sidebarGroups[Int(-tag - 1)].destination
@@ -1406,6 +1411,7 @@ final class NativeShell {
             setSidebarVisible(!settings.sidebarVisible)
             focus()
         case .newSession: launchInSidebar(activeSidebarDestination)
+        case .newRootSession: launchInSidebar(rootSidebarDestination)
         case .newServerSession: newServerSessionInFront()
         case .renameSession: startRename(selected)
         case .restartSession: restartFromUI(selected)
@@ -2710,7 +2716,8 @@ final class NativeShell {
         case 0:
             return NativeMenu.file(profiles: profiles, defaultProfile: defaultProfile, servers: serverEntries, canCloseSession: canClose(selected),
                                    canRenameSession: canRename(selected), canRestartSession: canRestart(selected),
-                                   canRevealSession: revealDirectory(selected) != nil, structure: activeStructure,
+                                   canRevealSession: revealDirectory(selected) != nil,
+                                   canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
                                    localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu, shortcuts: shortcuts)
         case 1:
             return NativeMenu.edit(hasSelection: visibleTerminal.hasSelection, canPaste: IsClipboardFormatAvailable(UINT(CF_UNICODETEXT)))
