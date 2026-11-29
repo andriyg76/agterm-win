@@ -392,6 +392,12 @@ final class NativeShell {
     /// server(of:) is the server holding session `id`.
     func server(of id: Foundation.UUID) -> Server? { servers.first { $0.remote.session(id) != nil } }
 
+    func agentIndicator(of id: Foundation.UUID) -> AgentIndicator? {
+        local(id)?.activity.indicator ?? server(of: id)?.remote.store.session(withID: id)?.agentIndicator
+    }
+
+    func agentStatus(of id: Foundation.UUID) -> AgentStatus? { agentIndicator(of: id)?.status }
+
     private func serverSession(_ id: Foundation.UUID) -> Session? { servers.lazy.compactMap { $0.remote.session(id) }.first }
 
     /// currentServer is where New Session on Server opens one: the selected session's server, else the first connected.
@@ -1623,6 +1629,8 @@ final class NativeShell {
             if let selected, let hidden = selectedOverlayHidden { setOverlayHidden(selected, !hidden) }
         case .quickTerminal: toggleQuick()
         case .dashboard: toggleDashboard()
+        case .previousAttention: stepAttention(forward: false)
+        case .nextAttention: stepAttention(forward: true)
         case .reopenRecent: reopenRecent(nil)
         case .undoClose: undoClose()
         case .clearRecent: _ = localRecent.clear()
@@ -2956,7 +2964,8 @@ final class NativeShell {
                                          destination: destinationName, canLaunch: canLaunchInSidebar(destination),
                                          canRename: session.map { canRename($0) }, canRestart: canRestart(session),
                                          canClose: canClose(session), canReveal: revealDirectory(session) != nil,
-                                         canOpenDirectory: canOpenDirectory(destination), shortcuts: menuShortcuts)
+                                         canOpenDirectory: canOpenDirectory(destination),
+                                         canMarkForAttention: session.flatMap(agentStatus(of:)) == .idle, shortcuts: menuShortcuts)
     }
 
     private func runSidebarPick(_ pick: NativeMenu.Pick?, destination: SidebarDestination, names: [String],
@@ -2984,6 +2993,9 @@ final class NativeShell {
             }
         case .command(.restartSession)?: restartFromUI(session)
         case .command(.revealSession)?: if let session { _ = revealSession(session) }
+        case .command(.markForAttention)?:
+            // a completed status without autoReset, so visiting the session keeps it, as on a Mac
+            if let session { _ = setStatus(session, ControlSessionStatusUpdate(status: .completed, blink: nil, autoReset: false, sound: nil, ifIdle: true)) }
         case .tint(let choice)?:
             if case .parts(let parts) = choice { tintPlacement = parts }
             tint(choice, session: session, workspace: session == nil ? structureWorkspace(destination) : nil, in: storeOf(destination),
@@ -3170,29 +3182,44 @@ final class NativeShell {
         switch row.target {
         case .flag, .focus: break
         case .session(let id):
-            let indicator = mode == .attention ? local(id)?.activity.indicator : nil
+            let indicator = mode == .attention ? agentIndicator(of: id) : nil
             select(id)
-            if let indicator, indicator.status == .blocked {
-                switch indicator.statusPane {
-                case .right:
-                    if let session = local(id), session.splitTerminal != nil {
-                        if session.scratchShown { setScratch(id, shown: false, command: nil) }
-                        localStore.setSplitVisibility(id, shown: true)
-                        session.stored.splitFocused = true
-                        panesChanged(id)
-                    }
-                case .scratch: if local(id)?.scratch != nil { setScratch(id, shown: true, command: nil) }
-                case .left, nil:
-                    if local(id)?.scratchShown == true { setScratch(id, shown: false, command: nil) }
-                    focusPaneKey(split: false)
-                }
-            }
+            revealStatusPane(id, indicator)
             focus()
         case .pick(let pick):
             run(pick)
         case .pickChoice, .pickCustom:
             break
         }
+    }
+
+    /// revealStatusPane shows and focuses the pane that set a blocked or completed status, as attention does on a Mac;
+    /// an active session keeps its current pane.
+    private func revealStatusPane(_ id: Foundation.UUID, _ indicator: AgentIndicator?) {
+        guard let indicator, indicator.status.needsAttention else { return }
+        switch indicator.statusPane {
+        case .right:
+            if let session = local(id), session.splitTerminal != nil {
+                if session.scratchShown { setScratch(id, shown: false, command: nil) }
+                localStore.setSplitVisibility(id, shown: true)
+                session.stored.splitFocused = true
+                panesChanged(id)
+            }
+        case .scratch: if local(id)?.scratch != nil { setScratch(id, shown: true, command: nil) }
+        case .left, nil:
+            if local(id)?.scratchShown == true { setScratch(id, shown: false, command: nil) }
+            focusPaneKey(split: false)
+        }
+    }
+
+    /// stepAttention selects the previous or next session needing attention in sidebar order, revealing its status pane.
+    private func stepAttention(forward: Bool) {
+        guard let next = SessionSidebar.attentionNeighbor(of: selected, in: tagged, forward: forward,
+                                                          stops: { agentStatus(of: $0)?.needsAttention == true }) else { return }
+        let indicator = agentIndicator(of: next)
+        select(next)
+        revealStatusPane(next, indicator)
+        focus()
     }
 
     func closePalette(refocus: Bool) {

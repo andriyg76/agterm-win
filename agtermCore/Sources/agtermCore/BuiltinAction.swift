@@ -69,6 +69,8 @@ public enum BuiltinAction: String, CaseIterable, Sendable {
         case .toggleTerminalZoom: Chord(mods: [.control, .shift], key: "return")
         case .reopenRecent: Chord(mods: [.control, .shift], key: "t")
         case .undoClose: Chord(mods: [.control, .shift], key: "z")
+        case .previousAttentionSession: Chord(mods: [.control, .option], key: "up")
+        case .nextAttentionSession: Chord(mods: [.control, .option], key: "down")
         default: nil
         }
     }
