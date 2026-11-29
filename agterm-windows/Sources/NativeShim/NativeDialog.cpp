@@ -60,6 +60,13 @@ void nt_common_controls_deactivate(uintptr_t cookie) { DeactivateActCtx(0, cooki
 
 extern "C" int32_t nt_ask_choice(void *owner, const uint16_t *caption, const uint16_t *instruction, const uint16_t *content,
                                  const uint16_t *const *buttons, int32_t count) {
+    return nt_ask_choice_verified(owner, caption, instruction, content, buttons, count, nullptr, nullptr);
+}
+
+extern "C" int32_t nt_ask_choice_verified(void *owner, const uint16_t *caption, const uint16_t *instruction, const uint16_t *content,
+                                          const uint16_t *const *buttons, int32_t count, const uint16_t *verification,
+                                          int32_t *verified) {
+    if (verified) *verified = 0;
     auto text = [](const uint16_t *value) { return reinterpret_cast<const wchar_t *>(value); };
     HANDLE context = nt_common_controls_context();
     ULONG_PTR cookie = 0;
@@ -82,18 +89,23 @@ extern "C" int32_t nt_ask_choice(void *owner, const uint16_t *caption, const uin
         config.cButtons = static_cast<UINT>(shown);
         config.pButtons = items;
         config.nDefaultButton = 100;
+        config.pszVerificationText = verification ? text(verification) : nullptr;
         int picked = 0;
-        if (SUCCEEDED(show(&config, &picked, nullptr, nullptr)) && picked >= 100 && picked < 100 + shown) result = picked - 100;
+        BOOL checked = FALSE;
+        if (SUCCEEDED(show(&config, &picked, nullptr, verification ? &checked : nullptr)) && picked >= 100 && picked < 100 + shown) {
+            result = picked - 100;
+            if (verified) *verified = checked ? 1 : 0;
+        }
     }
     if (active) DeactivateActCtx(0, cookie);
     if (result >= 0) return result;
-    // comctl32 5: Yes, No and Cancel stand for the first three buttons, named in the text
-    if (count < 3) return 0;
+    // comctl32 5: Yes, No and Cancel stand for the first two or three buttons, named in the text, and nothing is remembered
+    if (count < 2) return 0;
     wchar_t body[2048] = {};
     const wchar_t *parts[] = {text(instruction), L"\n\n", text(content), L"\n\nYes: ", text(buttons[0]), L"\nNo: ", text(buttons[1]),
-                              L"\nCancel: ", text(buttons[2])};
+                              count < 3 ? L"" : L"\nCancel: ", count < 3 ? L"" : text(buttons[2])};
     for (const wchar_t *part : parts) append(body, sizeof(body) / sizeof(body[0]), part);
-    switch (MessageBoxW(static_cast<HWND>(owner), body, text(caption), MB_YESNOCANCEL | MB_ICONQUESTION)) {
+    switch (MessageBoxW(static_cast<HWND>(owner), body, text(caption), (count < 3 ? MB_YESNO : MB_YESNOCANCEL) | MB_ICONQUESTION)) {
     case IDYES: return 0;
     case IDNO: return 1;
     default: return 2;
