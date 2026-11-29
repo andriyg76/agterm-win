@@ -113,6 +113,10 @@ struct NativeMenuTests {
                                                                                       .markForAttention, .editRemotes])
     }
 
+    @Test func theIntegrationCasesPostTheseCommandValues() {
+        #expect(NativeMenu.Command.editRemotes.rawValue == 71)
+    }
+
     @Test func attentionStepsSitInNavigateAndAnIdleRowOffersMarkForAttention() {
         let navigate = NativeMenu.navigate(NativeMenu.View(), sessionCount: 1).map(\.pick)
         #expect(navigate.contains(.command(.previousAttention)) && navigate.contains(.command(.nextAttention)))
