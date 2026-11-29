@@ -547,11 +547,11 @@ public enum NativeMenu {
     public static func window(profiles: [LaunchProfile], defaultProfile: Int = 0, servers: [Server] = [], canCloseSession: Bool,
                               sessionCount: Int, canRenameSession: Bool = false, canRestartSession: Bool = false,
                               canRevealSession: Bool = false, hasSelection: Bool,
-                              canPaste: Bool, view: View = View(), structure: Structure = Structure(), localDefaultShortcut: Bool = true,
-                              shortcuts: Shortcuts = [:]) -> [Entry] {
+                              canPaste: Bool, view: View = View(), canNewRootSession: Bool = false, structure: Structure = Structure(),
+                              localDefaultShortcut: Bool = true, shortcuts: Shortcuts = [:]) -> [Entry] {
         file(profiles: profiles, defaultProfile: defaultProfile, servers: servers, canCloseSession: canCloseSession,
              canRenameSession: canRenameSession, canRestartSession: canRestartSession, canRevealSession: canRevealSession,
-             structure: structure, localDefaultShortcut: localDefaultShortcut, shortcuts: shortcuts)
+             canNewRootSession: canNewRootSession, structure: structure, localDefaultShortcut: localDefaultShortcut, shortcuts: shortcuts)
             + edit(hasSelection: hasSelection, canPaste: canPaste)
             + [Entry(title: "View", shortcut: "", pick: nil, enabled: true, children: Self.view(view, structure: structure, shortcuts: shortcuts))]
             + navigate(view, sessionCount: sessionCount, shortcuts: shortcuts) + help() + [.command(.quit)]
