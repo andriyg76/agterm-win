@@ -201,9 +201,11 @@ $shellCases["overlay-local-markdown"] = {
     Save-Snapshot $Shell "overlay-markdown"
     $missing = Join-Path $Shell.Dir "absent.md"
     Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
-    Invoke-Ctl $state @("session", "overlay", "open", "--markdown", $missing, "--target", $id) | Out-Null
+    $absent = Invoke-Ctl $state @("session", "overlay", "open", "--markdown", $missing, "--target", $id)
     $failed = Wait-Until { $n = Get-Node $state $id; if ($n.htmlOverlays -and $n.htmlOverlays[0].state -eq "failed") { $n.htmlOverlays[0] } } 20
-    if (-not $failed -or $failed.error -notmatch "unreadable markdown file") { $failures += "a missing file did not fail its page: $($failed | ConvertTo-Json -Compress)" }
+    if (-not $failed -or $failed.error -notmatch "unreadable markdown file") {
+        $failures += "a missing file did not fail its page: open $($absent | ConvertTo-Json -Compress), page $((Get-Node $state $id).htmlOverlays | ConvertTo-Json -Compress)"
+    }
     Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
     $failures
 }
