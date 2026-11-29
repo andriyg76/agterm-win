@@ -2095,8 +2095,7 @@ final class NativeShell {
         guard let slot = serverPageOverlays[sessionID] else { return }
         let pageID = slot.page.id
         Task { @MainActor in
-            // a text page reads over its channel for as long as it is shown, a log page's tail included
-            defer { if case .text = presentation.source {} else { channel?.close() } }
+            // the channel lives as long as the page: the origin ends a page whose channel ends
             do {
                 switch presentation.source {
                 case .url(let text):
