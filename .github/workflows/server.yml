@@ -33,6 +33,14 @@ on:
         description: "run the server tests; a release only packages, the branch's CI having tested its commit"
         type: boolean
         default: true
+    # the release renders SERVER_RELEASE and agterm-server.sha256 from these and checks its assets against them
+    outputs:
+      version:
+        value: ${{ jobs.package.outputs.version }}
+      sha256-aarch64:
+        value: ${{ jobs.package.outputs.sha256-aarch64 }}
+      sha256-x86_64:
+        value: ${{ jobs.package.outputs.sha256-x86_64 }}
 
 concurrency:
   group: server-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
@@ -155,6 +163,10 @@ jobs:
     timeout-minutes: 60
     env:
       VERSION: ${{ needs.changes.outputs.version }}
+    outputs:
+      version: ${{ needs.changes.outputs.version }}
+      sha256-aarch64: ${{ steps.package.outputs.sha256-aarch64 }}
+      sha256-x86_64: ${{ steps.package.outputs.sha256-x86_64 }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -174,8 +186,12 @@ jobs:
           scripts/setup-zmx-linux.sh --shell-integration
           scripts/setup-zmx-linux.sh --terminfo
       - name: Build and package agterm-server
+        id: package
         run: |
-          for arch in aarch64 x86_64; do scripts/server-package.sh "$arch" "$VERSION"; done
+          for arch in aarch64 x86_64; do
+            scripts/server-package.sh "$arch" "$VERSION"
+            echo "sha256-$arch=$(sha256sum "build/server/agterm-server-$VERSION-linux-$arch.tar.gz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          done
           cat build/server/agterm-server-"$VERSION"-linux-*.tar.gz.sha256 > build/server/agterm-server.sha256
           cat build/server/agterm-server.sha256
           [[ "$(wc -l < build/server/agterm-server.sha256)" == 2 ]]
