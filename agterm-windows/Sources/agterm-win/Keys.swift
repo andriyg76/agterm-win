@@ -13,7 +13,7 @@ enum Keys {
     /// home holds the global Ghostty config; an isolated instance's is under its state directory.
     static var home = FileManager.default.homeDirectoryForCurrentUser
     static var keymap = WindowsKeymap(text: "")
-    /// onReload lets the shell refresh what follows the keymap, its Win-key hook.
+    /// onReload lets the windows refresh what follows the keymap, the Win-key hook among it.
     static var onReload: (() -> Void)?
 
     static func load(configDirectory: URL) {
@@ -87,11 +87,11 @@ enum Keys {
 @MainActor
 enum WinKeyHook {
     private static var hook: HHOOK?
-    private static var window: HWND?
+    /// owns is whether a foreground window is an agterm window, the one a taken chord's command goes to.
+    static var owns: (HWND) -> Bool = { _ in false }
     static let commandMessage = UINT(WM_APP + 21)
 
-    static func update(window: HWND?) {
-        self.window = window
+    static func update() {
         if Keys.keymap.usesWinKey, hook == nil {
             hook = SetWindowsHookExW(WH_KEYBOARD_LL, lowLevelKeyboard, GetModuleHandleW(nil), 0)
             log("keymap: Win-key hook \(hook == nil ? "failed: \(GetLastError())" : "installed")")
@@ -108,7 +108,7 @@ enum WinKeyHook {
 
     fileprivate static func take(_ key: Int32) -> Bool {
         let held = { (key: Int32) in GetAsyncKeyState(key) < 0 }
-        guard held(VK_LWIN) || held(VK_RWIN), let window, GetForegroundWindow() == window,
+        guard held(VK_LWIN) || held(VK_RWIN), let window = GetForegroundWindow(), owns(window),
               let chord = WindowsKeymap.chord(virtualKey: key, control: held(VK_CONTROL), alt: held(VK_MENU), shift: held(VK_SHIFT), win: true)
         else { return false }
         switch Keys.keymap.press(chord) {

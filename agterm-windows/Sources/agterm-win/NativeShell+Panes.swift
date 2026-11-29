@@ -552,23 +552,25 @@ extension NativeShell {
     }
 
     func showQuick(pinned: Bool) {
+        // one panel serves every window; its keys reach the window in front
         if quick == nil {
-            let made = QuickWindow(points: { [unowned self] in terminalPoints }, sizePercent: { [unowned self] in settings.interface.quickSizePercent },
-                                   configure: { [unowned self] terminal in
-                terminal.onWindowCommand = { [unowned self] command in
-                    if command == .quickTerminal || command == .closeSession { quick?.hide() } else { windowCommand(command) }
+            let made = QuickWindow(points: { TerminalAppearance.points(NativeApp.settings.fontPoints) },
+                                   sizePercent: { NativeApp.settings.interface.quickSizePercent },
+                                   configure: { terminal in
+                terminal.onWindowCommand = { command in
+                    if command == .quickTerminal || command == .closeSession { NativeApp.quick?.hide() } else { NativeApp.front?.windowCommand(command) }
                 }
-                terminal.onFontSize = { [unowned self] in setFontSize($0) }
+                terminal.onFontSize = { NativeApp.front?.setFontSize($0) }
                 terminal.onAttention = nil
-            }, start: { [unowned self] terminal in startQuickShell(terminal) })
-            made.onVisibility = { [unowned self] in invalidateTitleBar() }
+            }, start: { terminal in NativeApp.front?.startQuickShell(terminal) })
+            made.onVisibility = { NativeApp.shells.forEach { $0.invalidateTitleBar() } }
             quick = made
         }
         quick?.show(pinned: pinned)
     }
 
     /// startQuickShell runs the default profile in the selected local session's folder, else the user's home.
-    private func startQuickShell(_ terminal: NativeTerminal) {
+    func startQuickShell(_ terminal: NativeTerminal) {
         let commandLine = quickProfileCommandLine ?? "cmd.exe"
         var environment = ProcessInfo.processInfo.environment.merging(
             SurfaceEnvironment.quickTerminal(socketPath: socketPath, programVersion: version)) { $1 }
@@ -576,13 +578,5 @@ extension NativeShell {
         terminal.start(ShellIntegration.commandLine(commandLine), directory: existingFolder(local(selected)?.directory),
                        environment: ShellIntegration.environment(for: commandLine, merging: environment))
         log("native shell: quick terminal started")
-    }
-
-    func registerGlobalHotkey() {
-        UnregisterHotKey(window, Self.quickHotkey)
-        guard let hotkey = Keys.keymap.globalHotkey else { return }
-        if !RegisterHotKey(window, Self.quickHotkey, UINT(hotkey.modifiers), UINT(hotkey.key)) {
-            log("native shell: global-hotkey is taken by another application (\(GetLastError()))")
-        }
     }
 }
