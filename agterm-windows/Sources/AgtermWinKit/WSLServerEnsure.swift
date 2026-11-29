@@ -44,6 +44,20 @@ public enum WSLServerEnsure {
         }
     }
 
+    /// healedState reads `agterm-server heal-user-manager`'s exit: 0 the manager answers again, 3 none runs. Anything else
+    /// leaves the bus hidden: 4 (systemd 249 has no reexec signal), or a server without the subcommand, upstream's or none.
+    public static func healedState(exitCode: Int32) -> UserManagerState {
+        switch exitCode {
+        case 0: .ready
+        case 3: .notRunning
+        default: .busHidden
+        }
+    }
+
+    public static func healingText(label: String) -> String {
+        "\(label): WSLg hides the systemd user bus; restoring it…"
+    }
+
     public static func waitingText(label: String, seconds: Int) -> String {
         "\(label): waiting for the systemd user manager… \(seconds) s"
     }
