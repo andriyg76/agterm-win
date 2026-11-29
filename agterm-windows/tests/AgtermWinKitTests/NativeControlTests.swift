@@ -190,6 +190,14 @@ private final class FakeHost: NativeControlHost {
         localStore.openOverlay(id, command: open.command, cwd: open.cwd, wait: open.wait, sizePercent: open.sizePercent)
     }
 
+    var textSteps: [TextPageStep] = []
+    var textChanges: [UUID] = []
+
+    func textPageStore(_ id: UUID) -> AppStore? { localStore.session(withID: id) == nil ? nil : localStore }
+    func textPageStep(_ id: UUID, forward: Bool, changes: Bool) async -> TextPageStep? { textSteps.isEmpty ? nil : textSteps.removeFirst() }
+    func textPageGo(_ id: UUID, file: String) async -> TextPageStep? { textSteps.isEmpty ? nil : textSteps.removeFirst() }
+    func textPageChanged(_ id: UUID) { textChanges.append(id) }
+
     func closeOverlay(_ id: UUID) {
         if isServerSession(id) {
             serverOverlays.removeValue(forKey: id)
@@ -652,7 +660,6 @@ struct NativeControlTests {
         let a = host.add("a")
         host.selectedSession = a
         #expect(await overlay(.sessionOverlayOpen, host, ControlArgs(command: "")).error == "session.overlay.open requires a command")
-        #expect(await overlay(.sessionOverlayOpen, host, ControlArgs(markdownFile: "C:\\x.md")).error == NativeOverlay.pageRefusal)
         let html = await overlay(.sessionOverlayOpen, host, target: a.uuidString, ControlArgs(html: "C:\\page.html"))
         #expect(html.ok)
         #expect(host.openedPages.count == 1)
@@ -663,6 +670,42 @@ struct NativeControlTests {
             == "session.overlay.open: --size-percent must be 1...100")
         #expect(await overlay(.sessionOverlayOpen, host, ControlArgs(command: "x", color: "red")).error == "invalid color: red (#rrggbb)")
         #expect(host.opened.isEmpty)
+    }
+
+    @Test func markdownAndTextPagesOpenWithTheirLogRequest() async {
+        let host = FakeHost()
+        let a = host.add("a"), b = host.add("b")
+        #expect(await overlay(.sessionOverlayOpen, host, target: a.uuidString, ControlArgs(markdownFile: "C:\\notes.md")).ok)
+        #expect(await overlay(.sessionOverlayOpen, host, target: b.uuidString,
+                              ControlArgs(textFile: "C:\\app.log", tail: 50, followFile: true)).ok)
+        #expect(host.openedPages.map(\.1.source) == [.markdown(path: "C:\\notes.md"), .text(path: "C:\\app.log", line: nil)])
+        #expect(host.openedPages[0].1.textLog == nil && host.openedPages[1].1.textLog == TextLog(tail: 50, follow: true))
+    }
+
+    @Test func textActionsAnswerInTheMacsWording() async {
+        let host = FakeHost()
+        let a = host.add("a")
+        host.selectedSession = a
+        #expect(await overlay(.sessionOverlaySearch, host, ControlArgs(text: "x")).error == "no overlay")
+        _ = await overlay(.sessionOverlayOpen, host, ControlArgs(textFile: "C:\\diff.patch"))
+        #expect(await overlay(.sessionOverlaySearch, host, ControlArgs()).error == OverlayHtmlError.searchRequest)
+        #expect(await overlay(.sessionOverlaySearch, host, ControlArgs(to: "next")).error == TextSearchFailure.noQuery.message)
+        #expect(await overlay(.sessionOverlaySearch, host, ControlArgs(text: "fix")).ok)
+        #expect(host.localStore.session(withID: a)?.htmlOverlay?.textSearch?.query == "fix")
+        #expect(await overlay(.sessionOverlaySearch, host, ControlArgs(to: "next")).error == TextSearchFailure.notLoaded.message)
+        host.textSteps = [TextPageStep(count: 3, current: 2)]
+        #expect(await overlay(.sessionOverlaySearch, host, ControlArgs(to: "next")).result?.text == "2 of 3")
+        #expect(await overlay(.sessionOverlayWrap, host, ControlArgs(mode: "on")).result?.text == "wrapped")
+        #expect(await overlay(.sessionOverlayFollow, host, ControlArgs(mode: "on")).error == TextLogFollowFailure.notLog.message)
+        #expect(await overlay(.sessionOverlayExpand, host, ControlArgs(mode: "on")).error == TextExpandFailure.notJSONLines.message)
+        host.textSteps = [TextPageStep(count: 0, current: 0)]
+        #expect(await overlay(.sessionOverlayChanges, host, ControlArgs(to: "next")).error == TextChangesFailure.noChanges.message)
+        #expect(await overlay(.sessionOverlayChanges, host, ControlArgs(to: "up")).error == "invalid overlay changes direction: up")
+        host.textSteps = [TextPageStep(count: 2, current: 2, path: "b.swift")]
+        #expect(await overlay(.sessionOverlayFiles, host, ControlArgs(to: "2")).result?.text == "2 of 2: b.swift")
+        #expect(await overlay(.sessionOverlayFiles, host, ControlArgs(to: "9")).error == TextChangesFailure.noFile("9").message)
+        #expect(await overlay(.sessionOverlayWrap, host, ControlArgs(mode: "on", pane: "right")).error == NativeOverlay.paneRefusal)
+        #expect(!host.textChanges.isEmpty && host.textChanges.allSatisfy { $0 == a })
     }
 
     @Test func aServerSessionsOverlayNeedsAConnectedServer() async {

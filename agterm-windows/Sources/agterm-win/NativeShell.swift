@@ -30,6 +30,8 @@ final class NativeShell {
         /// overlayFrame and pageFrame draw the store session's program or page overlay.
         var overlayFrame: OverlayFrame?
         var pageFrame: PageOverlayFrame?
+        /// textPage drives a text page's document in `pageFrame`.
+        var textPage: TextPageController?
         /// activity, context and info are what agents report over `session.status`, `.context` and `.info`.
         var activity = AgentActivity()
         var context: String?
@@ -131,6 +133,7 @@ final class NativeShell {
         let frame: PageOverlayFrame
         var channel: ReplicaPageServeClient?
         var offer: Int?
+        var textPage: TextPageController?
         var appliedSeq = 0
     }
 
@@ -2092,7 +2095,8 @@ final class NativeShell {
         guard let slot = serverPageOverlays[sessionID] else { return }
         let pageID = slot.page.id
         Task { @MainActor in
-            defer { channel?.close() }
+            // a text page reads over its channel for as long as it is shown, a log page's tail included
+            defer { if case .text = presentation.source {} else { channel?.close() } }
             do {
                 switch presentation.source {
                 case .url(let text):
@@ -2102,19 +2106,38 @@ final class NativeShell {
                     frame.load(url: url)
                 case .file(let path, _):
                     guard let channel else { throw PageLoadFailure.noChannel }
-                    let fetched = try channel.fetch(path: path)
+                    let fetched = try await channel.fetch(path: path)
                     guard let html = String(data: fetched.data, encoding: .utf8) else {
                         throw PageLoadFailure.unreadable
                     }
                     frame.load(html: html)
                 case .image(let path, _, _):
                     guard let channel else { throw PageLoadFailure.noChannel }
-                    let fetched = try channel.fetch(path: path)
+                    let fetched = try await channel.fetch(path: path)
                     let file = try Self.writeTempPageData(fetched.data, path: path)
                     frame.load(file: file)
-                case .markdown, .text, .document:
-                    server.remote.store.failHtmlOverlay(pageID, error: NativeOverlay.pageRefusal)
+                case .text(let path, let line):
+                    guard let channel else { throw PageLoadFailure.noChannel }
+                    let text = TextPageController(frame: frame, store: server.remote.store, sessionID: sessionID, pageID: pageID,
+                                                  path: path, line: line, assets: pageAssets, channel: channel)
+                    text.onChange = { [weak self] in self?.textPageChanged(sessionID) }
+                    text.onScreen = { [weak self] in self?.pageOnScreen(sessionID) ?? false }
+                    serverPageOverlays[sessionID]?.textPage = text
+                    text.load()
                     return
+                case .markdown(let path):
+                    guard let channel else { throw PageLoadFailure.noChannel }
+                    let fetched = try await channel.fetch(path: path)
+                    guard let markdown = String(data: fetched.data, encoding: .utf8) else { throw PageLoadFailure.unreadable }
+                    let content = try FilePageContent.markdown(markdown, folder: nil, assets: pageAssets).get()
+                    frame.configure(scripts: content.scripts, pageScripts: false, blockNetwork: false)
+                    frame.load(document: content.html)
+                case .document(let path):
+                    guard let channel else { throw PageLoadFailure.noChannel }
+                    let fetched = try await channel.fetch(path: path)
+                    let content = try FilePageContent.document(fetched.data, path: path).get()
+                    frame.configure(scripts: nil, pageScripts: false, blockNetwork: true)
+                    frame.load(document: content.html)
                 case .forwarded:
                     return
                 }
@@ -2191,6 +2214,23 @@ final class NativeShell {
                 placeOverlays()
                 rebuild()
             }
+        case .follow, .wrap, .expand, .search, .changes, .files:
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let response = if let action = TextPageAction(command) {
+                    await NativeControl.runTextAction(action, session: sessionID, host: self)
+                } else {
+                    ControlResponse(ok: false, error: "invalid text page command")
+                }
+                guard var slot = serverPageOverlays[sessionID] else { return }
+                slot.appliedSeq = max(slot.appliedSeq, command.seq)
+                serverPageOverlays[sessionID] = slot
+                let state = server.remote.store.replicaPageState(slot.page.id, appliedSeq: command.seq)
+                server.remote.answerPresentation(sessionID, .pageResult(PresentationPageResult(
+                    page: command.page, seq: command.seq, ok: response.ok, text: response.result?.text, error: response.error,
+                    state: state?.text, offer: slot.offer)))
+            }
+            return
         default:
             break
         }
@@ -2204,6 +2244,7 @@ final class NativeShell {
         guard let (sessionID, slot) = serverPageOverlays.first(where: { $0.value.page.id == local }) else { return }
         let focused = slot.frame.hasFocus
         serverPageOverlays.removeValue(forKey: sessionID)
+        slot.textPage?.stop()
         slot.channel?.close()
         slot.frame.destroy()
         placeOverlays()
@@ -3485,6 +3526,7 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
         case UINT(NT_TREE_DRAG):
             return shell.sidebarDrag(lParam)
         case UINT(NT_PAGE_STATE):
+            PageOverlayFrame.drainAll()
             shell.placeOverlays()
             return 0
         case UINT(NT_PALETTE_QUERY):
@@ -3926,6 +3968,23 @@ extension NativeShell: NativeControlHost {
         case .file(let path, _): frame.load(file: path)
         case .url(let address): frame.load(url: address)
         case .image(let path): frame.load(file: path)
+        case .text(let path, let line):
+            let text = TextPageController(frame: frame, store: localStore, sessionID: id, pageID: page.id, path: path, line: line,
+                                          assets: pageAssets, channel: nil)
+            text.onChange = { [weak self] in self?.placeOverlays() }
+            text.onScreen = { [weak self] in self?.pageOnScreen(id) ?? false }
+            locals[index].textPage = text
+            text.load()
+        case .markdown(let path):
+            loadFilePage(frame, store: localStore, pageID: page.id) {
+                FilePageContent.readMarkdown(path: path).flatMap {
+                    FilePageContent.markdown($0, folder: URL(fileURLWithPath: path).deletingLastPathComponent().path, assets: pageAssets)
+                }
+            }
+        case .document(let path):
+            loadFilePage(frame, store: localStore, pageID: page.id) {
+                FilePageContent.readDocument(path: path).flatMap { FilePageContent.document($0, path: path) }
+            }
         default: break
         }
         locals[index].pageFrame = frame
@@ -3934,9 +3993,35 @@ extension NativeShell: NativeControlHost {
         log("native shell: page overlay over \(locals[index].name) [\(id)]")
     }
 
+    /// loadFilePage builds a generated page off the main thread and shows it, or fails the page with the reason.
+    private func loadFilePage(_ frame: PageOverlayFrame, store: AppStore, pageID: Foundation.UUID,
+                              build: @escaping @Sendable () -> Result<FilePageContent, PageFailure>) {
+        Task { @MainActor [weak self] in
+            let built = await Task.detached(priority: .userInitiated) { build() }.value
+            guard self != nil else { return }
+            switch built {
+            case .failure(let failure):
+                store.failHtmlOverlay(pageID, error: failure.description)
+                self?.placeOverlays()
+            case .success(let content):
+                frame.configure(scripts: content.scripts, pageScripts: false, blockNetwork: content.blockNetwork)
+                frame.load(document: content.html)
+            }
+        }
+    }
+
+    /// pageOnScreen is whether session `id`'s page is the one in view, which a log page follows only while it is.
+    private func pageOnScreen(_ id: Foundation.UUID) -> Bool {
+        guard selected == id, dashboard == nil else { return false }
+        if let slot = serverPageOverlays[id] { return !slot.hidden }
+        return locals.first { $0.id == id }.map { !$0.stored.overlayHidden } ?? false
+    }
+
     private func removePageOverlay(_ id: Foundation.UUID, frame: PageOverlayFrame) {
         guard let index = locals.firstIndex(where: { $0.id == id }), locals[index].pageFrame === frame else { return }
         let focused = frame.hasFocus || hasFocus(id)
+        locals[index].textPage?.stop()
+        locals[index].textPage = nil
         locals[index].pageFrame = nil
         localStore.closeOverlay(id)
         frame.destroy()
@@ -3955,6 +4040,33 @@ extension NativeShell: NativeControlHost {
         openServerReplicaOverlay(id, job: "ctl", command: started.commandLine, wait: open.wait, sizePercent: open.sizePercent, background: open.background)
         rebuild()
         log("native shell: ctl overlay over server session [\(id)]: \(started.commandLine)")
+    }
+
+    func textPageStore(_ id: Foundation.UUID) -> AppStore? {
+        if serverPageOverlays[id] != nil { return server(of: id)?.remote.store }
+        return locals.contains { $0.id == id } ? localStore : nil
+    }
+
+    private func textPage(of id: Foundation.UUID) -> TextPageController? {
+        serverPageOverlays[id]?.textPage ?? locals.first { $0.id == id }?.textPage
+    }
+
+    func textPageStep(_ id: Foundation.UUID, forward: Bool, changes: Bool) async -> TextPageStep? {
+        guard let found = await textPage(of: id)?.step(forward: forward, changes: changes),
+              let current = found["current"] as? Int, let count = (found[changes ? "count" : "matches"] as? Int) else { return nil }
+        return TextPageStep(count: count, current: current)
+    }
+
+    func textPageGo(_ id: Foundation.UUID, file: String) async -> TextPageStep? {
+        guard let found = await textPage(of: id)?.goFile(file), let current = found["current"] as? Int,
+              let count = found["count"] as? Int, let path = found["path"] as? String else { return nil }
+        return TextPageStep(count: count, current: current, path: path)
+    }
+
+    func textPageChanged(_ id: Foundation.UUID) {
+        textPage(of: id)?.apply()
+        if let slot = serverPageOverlays[id] { reportReplicaPageState(sessionID: id, local: slot.page.id) }
+        placeOverlays()
     }
 
     func closeOverlay(_ id: Foundation.UUID) {

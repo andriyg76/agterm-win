@@ -16,6 +16,12 @@ namespace {
 constexpr UINT kPageSetup = WM_APP + 40;
 constexpr int kMaxPages = 32;
 
+struct PageMessage {
+  PageMessage *next = nullptr;
+  int64_t token = 0;
+  wchar_t *json = nullptr;
+};
+
 struct PageView {
   HWND parent = nullptr;
   HWND host = nullptr;
@@ -29,9 +35,30 @@ struct PageView {
   wchar_t *pendingHtml = nullptr;
   wchar_t dataFolder[MAX_PATH]{};
   bool pendingFile = false;
+  wchar_t *scripts = nullptr;
+  bool pageScripts = true;
+  bool blockNetwork = false;
+  PageMessage *messages = nullptr;
+  bool closed = false;
 };
 
 void changed(PageView *view) { PostMessageW(GetAncestor(view->host, GA_ROOT), NT_PAGE_STATE, 0, 0); }
+
+void enqueue(PageView *view, int64_t token, const wchar_t *json) {
+  auto *message = new PageMessage();
+  message->token = token;
+  message->json = _wcsdup(json ? json : L"null");
+  PageMessage **tail = &view->messages;
+  while (*tail) tail = &(*tail)->next;
+  *tail = message;
+  changed(view);
+}
+
+void applySettings(PageView *view) {
+  if (!view->web) return;
+  ComPtr<ICoreWebView2Settings> settings;
+  if (SUCCEEDED(view->web->get_Settings(&settings))) settings->put_IsScriptEnabled(view->pageScripts ? TRUE : FALSE);
+}
 
 void fail(PageView *view, const wchar_t *what, HRESULT result) {
   view->state = 2;
@@ -100,7 +127,7 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
           return env->CreateCoreWebView2Controller(
               view->host,
               Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
-                  [view](HRESULT result, ICoreWebView2Controller *controller) -> HRESULT {
+                  [view, env = ComPtr<ICoreWebView2Environment>(env)](HRESULT result, ICoreWebView2Controller *controller) -> HRESULT {
                     if (FAILED(result) || !controller) {
                       fail(view, L"WebView2 controller failed", result);
                       return S_OK;
@@ -115,6 +142,49 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                     if (bounds.right < 1) bounds.right = 1;
                     if (bounds.bottom < 1) bounds.bottom = 1;
                     controller->put_Bounds(bounds);
+                    applySettings(view);
+                    EventRegistrationToken messageToken{};
+                    web->add_WebMessageReceived(
+                        Callback<ICoreWebView2WebMessageReceivedEventHandler>(
+                            [view](ICoreWebView2 *, ICoreWebView2WebMessageReceivedEventArgs *args) -> HRESULT {
+                              PWSTR json = nullptr;
+                              if (SUCCEEDED(args->get_WebMessageAsJson(&json)) && json) {
+                                enqueue(view, 0, json);
+                                CoTaskMemFree(json);
+                              }
+                              return S_OK;
+                            })
+                            .Get(),
+                        &messageToken);
+                    ComPtr<ICoreWebView2_2> web2;
+                    if (SUCCEEDED(web.As(&web2))) {
+                      EventRegistrationToken loadedToken{};
+                      web2->add_DOMContentLoaded(
+                          Callback<ICoreWebView2DOMContentLoadedEventHandler>(
+                              [view](ICoreWebView2 *, ICoreWebView2DOMContentLoadedEventArgs *) -> HRESULT {
+                                if (view->scripts && view->web) view->web->ExecuteScript(view->scripts, nullptr);
+                                return S_OK;
+                              })
+                              .Get(),
+                          &loadedToken);
+                    }
+                    web->AddWebResourceRequestedFilter(L"*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
+                    EventRegistrationToken requestToken{};
+                    ComPtr<ICoreWebView2Environment> requestEnv = env;
+                    web->add_WebResourceRequested(
+                        Callback<ICoreWebView2WebResourceRequestedEventHandler>(
+                            [view, requestEnv](ICoreWebView2 *, ICoreWebView2WebResourceRequestedEventArgs *args) -> HRESULT {
+                              if (!view->blockNetwork) return S_OK;
+                              COREWEBVIEW2_WEB_RESOURCE_CONTEXT context = COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL;
+                              args->get_ResourceContext(&context);
+                              if (context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT) return S_OK;
+                              ComPtr<ICoreWebView2WebResourceResponse> refusal;
+                              requestEnv->CreateWebResourceResponse(nullptr, 403, L"Blocked", L"", &refusal);
+                              args->put_Response(refusal.Get());
+                              return S_OK;
+                            })
+                            .Get(),
+                        &requestToken);
                     EventRegistrationToken navToken{};
                     web->add_NavigationCompleted(
                         Callback<ICoreWebView2NavigationCompletedEventHandler>(
@@ -206,6 +276,13 @@ extern "C" void nt_page_destroy(void *page) {
   if (view) {
     if (view->controller) view->controller->Close();
     free(view->pendingHtml);
+    free(view->scripts);
+    while (view->messages) {
+      PageMessage *message = view->messages;
+      view->messages = message->next;
+      free(message->json);
+      delete message;
+    }
     delete view;
     releasePage(host);
   }
@@ -279,6 +356,48 @@ extern "C" int32_t nt_page_title(void *page, uint16_t *out, int32_t capacity) {
   if (out && length < capacity) {
     memcpy(out, title, static_cast<size_t>(length + 1) * sizeof(wchar_t));
   }
+  return length;
+}
+
+extern "C" void nt_page_configure(void *page, const uint16_t *scripts, int32_t pageScripts, int32_t blockNetwork) {
+  PageView *view = pageOf(static_cast<HWND>(page));
+  if (!view) return;
+  free(view->scripts);
+  view->scripts = scripts ? _wcsdup(reinterpret_cast<const wchar_t *>(scripts)) : nullptr;
+  view->pageScripts = pageScripts != 0;
+  view->blockNetwork = blockNetwork != 0;
+  applySettings(view);
+}
+
+extern "C" void nt_page_execute(void *page, const uint16_t *script, int64_t token) {
+  PageView *view = pageOf(static_cast<HWND>(page));
+  if (!view) return;
+  if (!view->web || !script) {
+    enqueue(view, token, L"null");
+    return;
+  }
+  HWND host = view->host;
+  HRESULT started = view->web->ExecuteScript(
+      reinterpret_cast<const wchar_t *>(script),
+      Callback<ICoreWebView2ExecuteScriptCompletedHandler>([host, token](HRESULT result, LPCWSTR json) -> HRESULT {
+        // the page may be destroyed before the result arrives
+        if (PageView *live = pageOf(host)) enqueue(live, token, SUCCEEDED(result) ? json : L"null");
+        return S_OK;
+      }).Get());
+  if (FAILED(started)) enqueue(view, token, L"null");
+}
+
+extern "C" int32_t nt_page_take_message(void *page, int64_t *token, uint16_t *out, int32_t capacity) {
+  PageView *view = pageOf(static_cast<HWND>(page));
+  if (!view || !view->messages) return -1;
+  PageMessage *message = view->messages;
+  int32_t length = static_cast<int32_t>(wcslen(message->json));
+  if (token) *token = message->token;
+  if (!out || length >= capacity) return length;
+  memcpy(out, message->json, static_cast<size_t>(length + 1) * sizeof(wchar_t));
+  view->messages = message->next;
+  free(message->json);
+  delete message;
   return length;
 }
 
