@@ -455,7 +455,7 @@ enum NativeApp {
         var routed = request
         let target: NativeShell
         switch route(request) {
-        case .failure(let refusal): return ControlResponse(ok: false, error: refusal)
+        case .failure(let refusal): return ControlResponse(ok: false, error: refusal.message)
         case .success(let shell?): target = shell
         case .success(nil):
             guard let shell = front else { return ControlResponse(ok: false, error: "no window is open") }
@@ -470,13 +470,18 @@ enum NativeApp {
         return await NativeControl.handle(routed, host: target, version: version)
     }
 
+    struct Refusal: Error {
+        let message: String
+        init(_ message: String) { self.message = message }
+    }
+
     /// route is the window `request` names: nil for none, a refusal for a window that is not open.
-    private static func route(_ request: ControlRequest) -> Result<NativeShell?, String> {
+    private static func route(_ request: ControlRequest) -> Result<NativeShell?, Refusal> {
         if let window = request.args?.window, window.lowercased() != "active" {
             switch resolveWindow(window) {
             case .failure(let refusal): return .failure(refusal)
             case .success(let id):
-                guard let shell = shells.first(where: { $0.windowID == id }) else { return .failure("window is not open: \(window)") }
+                guard let shell = shells.first(where: { $0.windowID == id }) else { return .failure(Refusal("window is not open: \(window)")) }
                 return .success(shell)
             }
         }
@@ -486,16 +491,16 @@ enum NativeApp {
     }
 
     /// resolveWindow resolves `target` over the library's windows and the server windows, as `--window` takes them.
-    static func resolveWindow(_ target: String?) -> Result<Foundation.UUID, String> {
+    static func resolveWindow(_ target: String?) -> Result<Foundation.UUID, Refusal> {
         guard let target, target.lowercased() != "active" else {
-            return front.map { .success($0.windowID) } ?? .failure("no window is open")
+            return front.map { .success($0.windowID) } ?? .failure(Refusal("no window is open"))
         }
         let candidates = book.entries.map(\.id) + remoteNames.map(NativeControl.remoteWindowID)
         let byName = book.entries.filter { $0.name == target }.map(\.id) + remoteNames.filter { $0 == target }.map(NativeControl.remoteWindowID)
         if byName.count == 1 { return .success(byName[0]) }
         switch ControlResolve.resolve(target, candidates: candidates, active: front?.windowID) {
         case .resolved(let id): return .success(id)
-        case let resolution: return .failure(ControlResolve.errorMessage(noun: "window", target: target, resolution: resolution))
+        case let resolution: return .failure(Refusal(ControlResolve.errorMessage(noun: "window", target: target, resolution: resolution)))
         }
     }
 
@@ -545,7 +550,7 @@ private struct NativeWindowActions: NativeWindowLibrary {
 
     func windowSelect(_ target: String?) -> ControlResponse {
         switch NativeApp.resolveWindow(target) {
-        case .failure(let refusal): return ControlResponse(ok: false, error: refusal)
+        case .failure(let refusal): return ControlResponse(ok: false, error: refusal.message)
         case .success(let id):
             if let name = NativeApp.remoteNames.first(where: { NativeControl.remoteWindowID($0) == id }) {
                 if let refusal = NativeApp.openServerWindow(name, asking: false) { return ControlResponse(ok: false, error: refusal) }
@@ -563,7 +568,7 @@ private struct NativeWindowActions: NativeWindowLibrary {
 
     func windowClose(_ target: String?) -> ControlResponse {
         switch NativeApp.resolveWindow(target) {
-        case .failure(let refusal): return ControlResponse(ok: false, error: refusal)
+        case .failure(let refusal): return ControlResponse(ok: false, error: refusal.message)
         case .success(let id):
             guard let shell = NativeApp.shells.first(where: { $0.windowID == id }) else { return ControlResponse(ok: false, error: "window is not open") }
             NativeApp.closeWindow(shell, asking: false)
@@ -573,7 +578,7 @@ private struct NativeWindowActions: NativeWindowLibrary {
 
     func windowRename(_ target: String?, name: String) -> ControlResponse {
         switch NativeApp.resolveWindow(target) {
-        case .failure(let refusal): return ControlResponse(ok: false, error: refusal)
+        case .failure(let refusal): return ControlResponse(ok: false, error: refusal.message)
         case .success(let id):
             guard NativeApp.book.entry(id) != nil else { return ControlResponse(ok: false, error: "a server window is named after its server") }
             guard NativeApp.renameWindow(id, to: name) else { return ControlResponse(ok: false, error: "window.rename requires a name") }
@@ -583,7 +588,7 @@ private struct NativeWindowActions: NativeWindowLibrary {
 
     func windowDelete(_ target: String?) -> ControlResponse {
         switch NativeApp.resolveWindow(target) {
-        case .failure(let refusal): return ControlResponse(ok: false, error: refusal)
+        case .failure(let refusal): return ControlResponse(ok: false, error: refusal.message)
         case .success(let id):
             guard NativeApp.book.entry(id) != nil else { return ControlResponse(ok: false, error: "a server window cannot be deleted") }
             guard NativeApp.deleteWindow(id) else { return ControlResponse(ok: false, error: "cannot delete the last window") }
