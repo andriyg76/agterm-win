@@ -8,8 +8,11 @@ $shellCases["edit-remotes"] = {
     $state = $Shell.State
     $window = Get-ShellWindow $Shell
     if (-not $window) { return @("no visible agterm-shell window") }
+    # a session settles the launch, and the launch's own seed writes the file first, so it cannot race the command's
+    if (-not (New-PowerShellSession $state)) { return @("session new failed") }
     $file = Join-Path $state "config\remote.properties"
-    Remove-Item $file -ErrorAction SilentlyContinue
+    if (-not (Wait-Until { Test-Path $file } 10)) { return @("the launch wrote no $file") }
+    Remove-Item $file
     $started = Get-Date
     [AgtermSettings]::PostMessageW($window, $commandMessage, [IntPtr]$editRemotesCommand, [IntPtr]::Zero) | Out-Null
     if (-not (Wait-Until { Test-Path $file } 10)) { return @("Edit Remotes... wrote no $file") }
