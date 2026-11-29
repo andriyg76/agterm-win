@@ -157,6 +157,21 @@ public enum SessionSidebar {
         return order[(index + (forward ? 1 : order.count - 1)) % order.count]
     }
 
+    /// attentionNeighbor steps from `current` through `order` to the next session `stops` takes, wrapping and never
+    /// landing on `current`, as agtermCore's attention navigation does; nil when no other session stops it.
+    public nonisolated static func attentionNeighbor(of current: UUID?, in order: [UUID], forward: Bool,
+                                                     stops: (UUID) -> Bool) -> UUID? {
+        guard !order.isEmpty else { return nil }
+        let index = current.flatMap { order.firstIndex(of: $0) }
+        let start = index ?? (forward ? -1 : order.count)
+        for step in 1...order.count {
+            let candidate = ((start + (forward ? step : -step)) % order.count + order.count) % order.count
+            if candidate == index { break }
+            if stops(order[candidate]) { return order[candidate] }
+        }
+        return nil
+    }
+
     /// launch is what selecting `session` runs: its attach command, or a notice where there is nothing to attach.
     /// agtermCore's placeholder for an ended or held pane is a POSIX line, with no /bin/sh to run it on Windows.
     public static func launch(for session: Session, hostLabel: String) -> Launch {

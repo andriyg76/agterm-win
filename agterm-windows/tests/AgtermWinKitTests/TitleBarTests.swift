@@ -13,6 +13,15 @@ struct TitleBarTests {
         #expect(bar.span(of: .close) == .init(left: 1254, right: 1300))
     }
 
+    @Test func theAttentionIndicatorLeadsTheFirstActionGroup() {
+        let shown = TitleBar(width: 1300, sidebarWidth: 240, dpi: 96, attention: true)
+        #expect(shown.trailing.first == .attention && shown.span(of: .attention).right == shown.span(of: .scratch).left)
+        #expect(shown.span(of: .zoom).right + 10 == shown.span(of: .dashboard).left && shown.title.right < bar.title.right)
+        #expect(shown.hit(x: shown.span(of: .attention).left + 1, y: 10, topBorder: 0) == .button(.attention))
+        #expect(bar.span(of: .attention).isEmpty && !bar.trailing.contains(.attention))
+        #expect(TitleBar.Button.attention.command == .attentionPalette)
+    }
+
     @Test func titleClearsTheMenuInTheCombinedCaption() {
         #expect(bar.title == .init(left: 388, right: 902))
         #expect(TitleBar(width: 1300, sidebarWidth: 0, dpi: 96).title.left == 388)
@@ -32,7 +41,7 @@ struct TitleBarTests {
         #expect(bar.hit(x: 100, y: 20, topBorder: 6) == .menuTab(0))
         #expect(bar.hit(x: 100, y: 40, topBorder: 6) == .outside)
         #expect(bar.hit(x: 600, y: 20, topBorder: 6) == .caption)
-        for button in TitleBar.Button.allCases {
+        for button in TitleBar.Button.allCases where button != .attention {
             let span = bar.span(of: button)
             #expect(bar.hit(x: (span.left + span.right) / 2, y: 20, topBorder: 6) == .button(button))
         }

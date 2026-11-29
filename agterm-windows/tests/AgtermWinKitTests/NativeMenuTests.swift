@@ -108,7 +108,18 @@ struct NativeMenuTests {
                                                                                       .copyName, .revealSession, .expandWorkspaces, .collapseWorkspaces,
                                                                                       .toggleWorkspaceCollapse, .clearFlagged, .editFlaggedSessions,
                                                                                       .flagAllSessions, .addToFocus, .clearFocus, .editFocusedWorkspaces,
-                                                                                      .newRootSession, .clearRecent, .duplicateSession, .duplicateCompanion])
+                                                                                      .newRootSession, .clearRecent, .duplicateSession, .duplicateCompanion,
+                                                                                      .markForAttention])
+    }
+
+    @Test func attentionStepsSitInNavigateAndAnIdleRowOffersMarkForAttention() {
+        let navigate = NativeMenu.navigate(NativeMenu.View(), sessionCount: 1).map(\.pick)
+        #expect(navigate.contains(.command(.previousAttention)) && navigate.contains(.command(.nextAttention)))
+        let row = { (idle: Bool) in
+            NativeMenu.sidebar(profiles: [], defaultProfile: 0, servers: [], destination: nil, canLaunch: true, canRename: true,
+                               canRestart: true, canClose: true, canMarkForAttention: idle).map(\.pick)
+        }
+        #expect(row(true).contains(.command(.markForAttention)) && !row(false).contains(.command(.markForAttention)))
     }
 
     @Test func openRecentListsClosedSessionsThenWorkspacesAndReopensByIndex() {

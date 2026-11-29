@@ -33,6 +33,8 @@ public protocol NativeControlHost: AnyObject {
     func performRemote(_ operation: RemoteOperation, window: UUID, select: Bool) async -> ControlResponse
     /// navigationOrder is the session rows the sidebar shows, in order, which `session.go` steps through.
     var navigationOrder: [UUID] { get }
+    /// agentStatus is a session's status glyph: a local session's own, a server row's from its catalog.
+    func agentStatus(of id: UUID) -> AgentStatus?
     /// closeSession closes a session; `undoable` keeps a local one's terminals for the grace period when Settings ▸
     /// General allows undo, answering the `undoID` `session.undo` takes.
     func closeSession(_ id: UUID, undoable: Bool) async -> ControlResponse
@@ -434,8 +436,13 @@ public enum NativeControl {
         guard let direction = SessionNavigation(wire: to) else { return failure("unknown direction: \(to)") }
         let next: UUID?
         switch direction {
-        case .next, .nextAttention: next = SessionSidebar.neighbor(of: host.selectedSession, in: order, forward: true)
-        case .previous, .previousAttention: next = SessionSidebar.neighbor(of: host.selectedSession, in: order, forward: false)
+        case .next: next = SessionSidebar.neighbor(of: host.selectedSession, in: order, forward: true)
+        case .previous: next = SessionSidebar.neighbor(of: host.selectedSession, in: order, forward: false)
+        case .nextAttention, .previousAttention:
+            // with no other session needing attention the selection stays, as on a Mac
+            next = SessionSidebar.attentionNeighbor(of: host.selectedSession, in: order, forward: direction == .nextAttention) {
+                host.agentStatus(of: $0)?.needsAttention == true
+            } ?? host.selectedSession
         case .first: next = order.first
         case .last: next = order.last
         case .position(let place): next = order.indices.contains(place - 1) ? order[place - 1] : nil

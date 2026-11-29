@@ -46,8 +46,26 @@ extension NativeShell {
         case .overlays: viewState.canToggleOverlay
         case .dashboard: dashboard != nil || !locals.isEmpty
         case .zoom: zoomed || viewState.canZoom
+        case .attention: anyNeedsAttention || paletteMode == .attention
         default: true
         }
+    }
+
+    /// anyNeedsAttention is a local or server session that is not idle, which the attention indicator lists.
+    var anyNeedsAttention: Bool { anySession { $0 != .idle } }
+
+    /// anyBlocked turns the attention indicator amber, as on a Mac.
+    var anyBlocked: Bool { anySession { $0 == .blocked } }
+
+    private func anySession(_ status: (AgentStatus) -> Bool) -> Bool {
+        locals.contains { status($0.activity.indicator.status) }
+            || servers.contains { $0.remote.store.workspaces.contains { $0.sessions.contains { status($0.agentIndicator.status) } } }
+    }
+
+    /// blockedColor is the sidebar's blocked glyph color as a COLORREF.
+    var blockedColor: UInt32 {
+        let rgb = StatusGlyph.rgb(AgentIndicator(status: .blocked)) ?? 0
+        return (rgb & 0xFF) << 16 | (rgb & 0xFF00) | (rgb >> 16) & 0xFF
     }
 
     func buttonIsActive(_ button: TitleBar.Button) -> Bool {
@@ -59,6 +77,7 @@ extension NativeShell {
         case .dashboard: viewState.dashboardOpen
         case .quick: viewState.quickShown
         case .zoom: zoomed
+        case .attention: paletteMode == .attention
         default: false
         }
     }

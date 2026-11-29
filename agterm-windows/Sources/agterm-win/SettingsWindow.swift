@@ -50,7 +50,7 @@ final class SettingsWindow {
     private enum Control: Int32 {
         case theme = 101, follows, darkTheme, fontFamily, size, sizeArrows, banners, sound, unseenCount, flash
         case directory, customDirectory, placement, confirmClose, rightClickPastes, scrollLines, scrollArrows, restoreMode, flaggedLayout
-        case installSkill, blockedSound, chooseDirectory, undoClose
+        case installSkill, blockedSound, chooseDirectory, undoClose, attentionIndicator
     }
 
     // the check box for `distributions[index]` has this id plus the index
@@ -211,6 +211,7 @@ final class SettingsWindow {
         let sound = add("BUTTON", "Play the notification sound", checkbox, 28, 74, 230, 22, id: Control.sound.rawValue)
         let unseen = add("BUTTON", "Count notifications beside a session's \u{25CF}", checkbox, 28, 100, 464, 22,
                          id: Control.unseenCount.rawValue)
+        let attention = add("BUTTON", "Show attention indicator", checkbox, 28, 126, 464, 22, id: Control.attentionIndicator.rawValue)
         _ = add("STATIC", "Flash the taskbar button", 0, 272, 48, 220, 18)
         let flash = add("COMBOBOX", "", list, 272, 68, 220, 200, id: Control.flash.rawValue)
 
@@ -262,6 +263,7 @@ final class SettingsWindow {
         check(banners, notifications.banners)
         check(sound, notifications.sound)
         check(unseen, notifications.unseenCount)
+        check(attention, notifications.attentionIndicator)
         EnableWindow(sound, notifications.banners ? true : false)
         TaskbarFlash.allCases.forEach { addString($0.title, to: flash, message: CB_ADDSTRING) }
         SendMessageW(flash, UINT(CB_SETCURSEL), WPARAM(TaskbarFlash.allCases.firstIndex(of: notifications.flash) ?? 0), 0)
@@ -363,7 +365,7 @@ final class SettingsWindow {
         let flashRow = row(.flash)
         let notifications = NotificationSettings(banners: checked(.banners), sound: checked(.sound),
                                                  flash: TaskbarFlash.allCases.indices.contains(flashRow) ? TaskbarFlash.allCases[flashRow] : .untilFocused,
-                                                 unseenCount: checked(.unseenCount))
+                                                 unseenCount: checked(.unseenCount), attentionIndicator: checked(.attentionIndicator))
         var general = original.general
         let directoryRow = row(.directory), placementRow = row(.placement)
         general.newSessionDirectory = Self.directories.indices.contains(directoryRow) ? Self.directories[directoryRow].0.rawValue : nil

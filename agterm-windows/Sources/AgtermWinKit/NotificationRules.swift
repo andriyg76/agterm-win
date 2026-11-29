@@ -26,12 +26,16 @@ public struct NotificationSettings: Codable, Equatable, Sendable {
     public var flash = TaskbarFlash.untilFocused
     /// unseenCount writes how many notifications a session had since it was last in view beside its ● marker.
     public var unseenCount = true
+    /// attentionIndicator shows the title bar's attention button, off by default as on a Mac.
+    public var attentionIndicator = false
 
-    public init(banners: Bool = true, sound: Bool = true, flash: TaskbarFlash = .untilFocused, unseenCount: Bool = true) {
+    public init(banners: Bool = true, sound: Bool = true, flash: TaskbarFlash = .untilFocused, unseenCount: Bool = true,
+                attentionIndicator: Bool = false) {
         self.banners = banners
         self.sound = sound
         self.flash = flash
         self.unseenCount = unseenCount
+        self.attentionIndicator = attentionIndicator
     }
 
     public init(from decoder: Decoder) throws {
@@ -40,6 +44,7 @@ public struct NotificationSettings: Codable, Equatable, Sendable {
         sound = try container.decodeIfPresent(Bool.self, forKey: .sound) ?? true
         flash = (try? container.decodeIfPresent(TaskbarFlash.self, forKey: .flash)) ?? .untilFocused
         unseenCount = try container.decodeIfPresent(Bool.self, forKey: .unseenCount) ?? true
+        attentionIndicator = try container.decodeIfPresent(Bool.self, forKey: .attentionIndicator) ?? false
     }
 }
 
