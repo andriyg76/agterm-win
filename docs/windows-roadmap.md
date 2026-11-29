@@ -29,7 +29,7 @@ Every item follows upstream agterm's behavior; see the [upstream parity rule](..
 
 ## Planned
 
-- **agterm-server for Windows.** A native Windows server, so upstream agterm on a Mac and agterm-linux attach to a Windows machine's sessions over ssh, as they attach to a Linux host today. It starts once the Windows client reaches parity with the WSL server.
+- **agterm-server for Windows.** A native Windows server, so upstream agterm on a Mac and agterm-linux attach to a Windows machine's sessions over ssh, as they attach to a Linux host today. It starts once the Windows client reaches parity with the WSL server. Scope: [#198](https://github.com/andriyg76/agterm-win/issues/198); zmx-win behind sshd: [zmx-win#14](https://github.com/andriyg76/zmx-win/pull/14); a client reaches such a host when `remotes.conf` tags it `os=windows`.
 - **zmx-win upstream.** Offer the Windows support to upstream zmx, so persistent Windows sessions are not tied to this fork.
 
 ## Reaching users
