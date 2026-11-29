@@ -48,6 +48,7 @@ public enum BuiltinAction: String, CaseIterable, Sendable {
     public var windowsDefaultChord: Chord? {
         switch self {
         case .newSession: Chord(mods: [.control], key: "n")
+        case .openDirectory: Chord(mods: [.control], key: "o")
         case .closeSession: Chord(mods: [.control], key: "w")
         case .nextSession: Chord(mods: [.control, .option], key: "right")
         case .previousSession: Chord(mods: [.control, .option], key: "left")

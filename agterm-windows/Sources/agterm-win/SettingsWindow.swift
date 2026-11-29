@@ -50,7 +50,7 @@ final class SettingsWindow {
     private enum Control: Int32 {
         case theme = 101, follows, darkTheme, fontFamily, size, sizeArrows, banners, sound, unseenCount, flash
         case directory, customDirectory, placement, confirmClose, rightClickPastes, scrollLines, scrollArrows, restoreMode, flaggedLayout
-        case installSkill, blockedSound
+        case installSkill, blockedSound, chooseDirectory
     }
 
     // the check box for `distributions[index]` has this id plus the index
@@ -163,8 +163,9 @@ final class SettingsWindow {
         page = 0
         _ = add("STATIC", "New sessions open in", 0, 28, 48, 300, 18)
         let directory = add("COMBOBOX", "", list, 28, 68, 300, 200, id: Control.directory.rawValue)
-        let custom = add("EDIT", original.general.newSessionCustomDirectory ?? "", Int32(ES_AUTOHSCROLL) | tab, 28, 100, 464, 24,
+        let custom = add("EDIT", original.general.newSessionCustomDirectory ?? "", Int32(ES_AUTOHSCROLL) | tab, 28, 100, 368, 24,
                          id: Control.customDirectory.rawValue, exStyle: Int32(WS_EX_CLIENTEDGE))
+        let choose = add("BUTTON", "Choose…", Int32(BS_PUSHBUTTON) | tab, 404, 99, 88, 26, id: Control.chooseDirectory.rawValue)
         _ = add("STATIC", "New sessions go", 0, 28, 136, 300, 18)
         let placement = add("COMBOBOX", "", list, 28, 156, 300, 200, id: Control.placement.rawValue)
         _ = add("STATIC", "Flagged view layout", 0, 340, 136, 152, 18)
@@ -229,6 +230,7 @@ final class SettingsWindow {
         Self.directories.forEach { addString($0.1, to: directory, message: CB_ADDSTRING) }
         SendMessageW(directory, UINT(CB_SETCURSEL), WPARAM(Self.directories.firstIndex { $0.0 == general.directory } ?? 0), 0)
         EnableWindow(custom, general.directory == .custom ? true : false)
+        EnableWindow(choose, general.directory == .custom ? true : false)
         Self.placements.forEach { addString($0.1, to: placement, message: CB_ADDSTRING) }
         SendMessageW(placement, UINT(CB_SETCURSEL), WPARAM(Self.placements.firstIndex { $0.0 == general.placement } ?? 0), 0)
         Self.flaggedLayouts.forEach { addString($0.1, to: flaggedLayout, message: CB_ADDSTRING) }
@@ -401,8 +403,15 @@ final class SettingsWindow {
         case Control.banners.rawValue where notification == BN_CLICKED:
             EnableWindow(item(.sound), checked(.banners) ? true : false)
         case Control.directory.rawValue where notification == CBN_SELCHANGE:
-            EnableWindow(item(.customDirectory), Self.directories.indices.contains(row(.directory))
-                && Self.directories[row(.directory)].0 == .custom ? true : false)
+            let custom = Self.directories.indices.contains(row(.directory)) && Self.directories[row(.directory)].0 == .custom
+            EnableWindow(item(.customDirectory), custom ? true : false)
+            EnableWindow(item(.chooseDirectory), custom ? true : false)
+        case Control.chooseDirectory.rawValue where notification == BN_CLICKED:
+            var path = [UInt16](repeating: 0, count: 32768)
+            if nt_pick_folder(UnsafeMutableRawPointer(window), Array("Choose a directory for new sessions".utf16) + [0],
+                              Array(text(.customDirectory).utf16) + [0], &path, Int32(path.count)) == 1 {
+                SetWindowTextW(item(.customDirectory), path)
+            }
         case Control.follows.rawValue where notification == BN_CLICKED:
             EnableWindow(item(.darkTheme), checked(.follows) ? true : false)
             changed()
