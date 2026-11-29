@@ -226,3 +226,77 @@ $shellCases["dashboard"] = {
     if (-not $none.ok) { $failures += "dashboard --close with none open replied $($none | ConvertTo-Json -Compress)" }
     $failures
 }
+
+function Get-Zoomed([string]$State) { "$((Invoke-Ctl $State @("tree")).result.tree.zoomedSurface)" }
+
+function Get-Sidebar([IntPtr]$Window) { [AgtermWin32]::VisibleChildren($Window, "SysTreeView32") | Select-Object -First 1 }
+
+# terminal zoom fills the window with one surface, by its chord, the title bar button and surface zoom: the sidebar
+# and the other pane step aside, leaving puts the split back at its ratio, and closing the zoomed split ends the zoom
+$shellCases["terminal-zoom"] = {
+    param($Shell)
+    [AgtermWin32]::SetThreadDpiAwarenessContext([IntPtr](-4)) | Out-Null
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    if ([AgtermWin32]::IsZoomed($window)) { [AgtermWin32]::ShowWindow($window, 9) | Out-Null }
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $failures = @()
+    Invoke-Ctl $state @("session", "split", "--target", $id) | Out-Null
+    if (-not (Wait-Until { @(Get-Panes $window).Count -eq 2 } 5)) { return @("the split never showed") }
+    Invoke-Ctl $state @("session", "resize", "--target", $id, "--split-ratio", "0.3") | Out-Null
+    $client = New-Object AgtermWin32+Rect
+    [AgtermWin32]::GetClientRect($window, [ref]$client) | Out-Null
+    $bar = Get-Bar $window
+    $origin = Get-ScreenPoint $window 0 0
+    $left = "surface:$($id):left"; $right = "surface:$($id):right"
+    $splitPane = Get-Panes $window | Sort-Object { (Get-Rect $_).Left } | Select-Object -Last 1
+
+    Note "chord"
+    [AgtermInput]::FocusOn($splitPane)
+    [AgtermInput]::SendChord($splitPane, 0x0D, $true)
+    if (-not (Wait-Until { (Get-Zoomed $state) -eq $right } 5)) { $failures += "Ctrl+Shift+Enter zoomed '$(Get-Zoomed $state)', not $right" }
+    $panes = Wait-Until { $p = Get-Panes $window; if ($p.Count -eq 1) { , $p } } 5
+    if (-not $panes) { $failures += "the zoom left $(@(Get-Panes $window).Count) terminals visible, not 1" }
+    else {
+        $r = Get-Rect $panes[0]
+        if ($panes[0] -ne $splitPane) { $failures += "the zoom shows the primary pane, not the focused split" }
+        if ($r.Left -ne $origin.X -or ($r.Right - $r.Left) -ne $client.Right) {
+            $failures += "the zoomed pane spans $($r.Left - $origin.X)..$($r.Right - $origin.X), not the client's 0..$($client.Right)"
+        }
+    }
+    if (Get-Sidebar $window) { $failures += "the sidebar stayed visible under the zoom" }
+    if (-not (Get-Node $state $id).splitFocused) { $failures += "the zoom moved focus off the split" }
+    Save-Snapshot $Shell "terminal-zoom"
+
+    Note "the button leaves"
+    Send-Click $window (Get-Centre $bar "zoom") $bar.Middle
+    if (-not (Wait-Until { -not (Get-Zoomed $state) } 5)) { $failures += "the zoom button did not leave the zoom" }
+    $panes = Wait-Until { $p = Get-Panes $window | Sort-Object { (Get-Rect $_).Left }; if ($p.Count -eq 2) { , $p } } 5
+    if (-not $panes) { $failures += "leaving the zoom left $(@(Get-Panes $window).Count) terminals visible, not 2" }
+    else {
+        $a = Get-Rect $panes[0]; $b = Get-Rect $panes[1]
+        $share = ($a.Right - $a.Left) / (($a.Right - $a.Left) + ($b.Right - $b.Left))
+        if ([Math]::Abs($share - 0.3) -gt 0.03) { $failures += "after the zoom the primary pane takes {0:N2} of the width, not 0.30" -f $share }
+    }
+    if (-not (Wait-Until { Get-Sidebar $window } 5)) { $failures += "the sidebar did not come back" }
+    Save-Snapshot $Shell "terminal-zoom-left"
+
+    Note "surface zoom"
+    $reply = Invoke-Ctl $state @("surface", "zoom", "show", "--target", $left)
+    if ($reply.result.id -ne $left -or (Get-Zoomed $state) -ne $left) { $failures += "surface zoom show replied $($reply | ConvertTo-Json -Compress)" }
+    $panes = Wait-Until { $p = Get-Panes $window; if ($p.Count -eq 1) { , $p } } 5
+    if (-not $panes -or $panes[0] -eq $splitPane) { $failures += "surface zoom on the left pane did not show it alone" }
+    $refused = Invoke-Ctl $state @("surface", "zoom", "show", "--target", "surface:$($id):scratch")
+    if ($refused.error -ne "surface not available: surface:$($id):scratch") { $failures += "zooming a missing scratch replied $($refused | ConvertTo-Json -Compress)" }
+    $quick = Invoke-Ctl $state @("surface", "zoom", "--target", "quick")
+    if ($quick.error -ne "surface not available: quick") { $failures += "zooming quick replied $($quick | ConvertTo-Json -Compress)" }
+
+    Note "closing the zoomed split ends it"
+    Invoke-Ctl $state @("surface", "zoom", "show", "--target", $right) | Out-Null
+    if ((Get-Zoomed $state) -ne $right) { $failures += "surface zoom did not move to the split" }
+    Invoke-Ctl $state @("session", "split", "close", "--target", $id) | Out-Null
+    if (-not (Wait-Until { -not (Get-Zoomed $state) } 5)) { $failures += "closing the zoomed split left '$(Get-Zoomed $state)' zoomed" }
+    if (-not (Wait-Until { Get-Sidebar $window } 5)) { $failures += "the sidebar did not come back after the split closed" }
+    $failures
+}

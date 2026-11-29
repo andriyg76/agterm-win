@@ -82,7 +82,7 @@ public struct TitleBar: Equatable, Sendable {
 
     public func span(of button: Button) -> Span {
         if let index = Button.trailing.firstIndex(of: button) {
-            let groupGap = index < 3 ? actionWidth / 4 : 0
+            let groupGap = index < 4 ? actionWidth / 4 : 0
             let right = width - 3 * captionWidth - Int32(Button.trailing.count - 1 - index) * actionWidth - groupGap
             return Span(left: right - actionWidth, right: right)
         }

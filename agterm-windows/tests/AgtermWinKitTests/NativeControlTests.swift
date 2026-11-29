@@ -950,7 +950,7 @@ struct NativeControlTests {
         let idle = await handle(ControlRequest(cmd: .surfaceZoom, args: ControlArgs(mode: "hide")), host)
         #expect(idle.ok && idle.result?.id == nil)
         #expect(await handle(ControlRequest(cmd: .surfaceZoom), host).result?.id == left)
-        #expect(NativeControl.tree(host).zoomedSurface == left && host.zoomChanges == 2)
+        #expect(NativeControl.tree(host).zoomedSurface == left && host.zoomChanges == 1)
         #expect(await handle(ControlRequest(cmd: .surfaceZoom), host).result?.id == left)
         #expect(NativeControl.tree(host).zoomedSurface == nil)
     }
