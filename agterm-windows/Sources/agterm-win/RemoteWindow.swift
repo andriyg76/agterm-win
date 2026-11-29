@@ -186,8 +186,9 @@ final class RemoteWindow: RemoteCatalogEffects {
                 self.onSound?(id, sound)
             },
             pageRequest: { [weak self] page in
-                guard let self else { return RemotePresentationClient.pagesUnsupported }
-                return self.onReplicaPage?(id, page) ?? RemotePresentationClient.pagesUnsupported
+                // `onReplicaPage?(...) ?? refusal` would turn a shown page's nil into the refusal
+                guard let show = self?.onReplicaPage else { return RemotePresentationClient.pagesUnsupported }
+                return show(id, page)
             },
             pageClose: { [weak self] change in
                 self?.onReplicaPageClose?(id, change)
