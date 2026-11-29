@@ -32,7 +32,7 @@ $shellCases["live-reset"] = {
     if (-not (Wait-Prompt $state $id)) { return @("the session showed no prompt") }
     $before = Wait-Until { Get-ZmxEntry $state $id | ? { $_.leaderPID } } 15
     if (-not $before) { return @("zmx list shows no daemon for the session") }
-    $Shell | Add-Member -Force -NotePropertyName ZmxEndpoint -Value (Invoke-Ctl $state @("zmx", "list")).result.zmx.endpoint
+    $Shell | Add-Member -Force -NotePropertyName ZmxEndpoint -NotePropertyValue (Invoke-Ctl $state @("zmx", "list")).result.zmx.endpoint
     $failures = @()
     if (-not $before.outdated) { $failures += "zmx list does not mark the session's daemon outdated" }
 
