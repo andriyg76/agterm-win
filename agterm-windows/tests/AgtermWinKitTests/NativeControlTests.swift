@@ -98,6 +98,8 @@ private final class FakeHost: NativeControlHost {
     }
 
     var navigationOrder: [UUID] { localSessions.map(\.id) }
+    var statuses: [UUID: AgentStatus] = [:]
+    func agentStatus(of id: UUID) -> AgentStatus? { statuses[id] }
 
     func closeSession(_ id: UUID, undoable: Bool) async -> ControlResponse {
         closed.append(id)
@@ -698,6 +700,20 @@ struct NativeControlTests {
         #expect(await handle(ControlRequest(cmd: .sessionGo, args: ControlArgs(to: "next")), host).result?.id == a.uuidString)
         #expect(await handle(ControlRequest(cmd: .sessionGo, args: ControlArgs(to: "2")), host).result?.id == b.uuidString)
         #expect(!(await handle(ControlRequest(cmd: .sessionGo, args: ControlArgs(to: "sideways")), host).ok))
+    }
+
+    @Test func attentionNavigationStopsOnlyOnBlockedAndCompletedSessions() async {
+        let host = FakeHost()
+        let a = host.add("a"), b = host.add("b"), c = host.add("c"), d = host.add("d")
+        host.statuses = [a: .idle, b: .active, c: .blocked, d: .completed]
+        host.selectedSession = a
+        let go = { (to: String) in await handle(ControlRequest(cmd: .sessionGo, args: ControlArgs(to: to)), host).result?.id }
+        #expect(await go("next-attention") == c.uuidString)
+        #expect(await go("next-attention") == d.uuidString)
+        #expect(await go("next-attention") == c.uuidString)
+        #expect(await go("prev-attention") == d.uuidString)
+        host.statuses[c] = .idle
+        #expect(await go("next-attention") == d.uuidString && host.selectedSession == d)
     }
 
     @Test func textReadsTheScreenByDefaultAndTheLastLinesOnRequest() async {

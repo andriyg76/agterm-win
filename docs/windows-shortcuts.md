@@ -27,6 +27,8 @@ These defaults are applied by this change. Existing menu/control actions stay av
 | Session Palette | Ctrl+P | Ctrl+P | Intentionally takes Ctrl+P from shell history navigation. |
 | Command Palette | Ctrl+Shift+P | Ctrl+Shift+P | Search application commands. |
 | Show Attention | Ctrl+Shift+I | Ctrl+Alt+I | Open the Attention palette for non-idle agent sessions. Ctrl+Shift+I still pastes on Windows. |
+| Previous / next Attention session | Ctrl+Option+Up / Down | Ctrl+Alt+Up / Down | Navigate menu: step through blocked and completed sessions in sidebar order, wrapping, revealing the pane that set the status. Keymap actions `previous_attention_session` / `next_attention_session`; `session go --to prev-attention|next-attention`. |
+| Mark for Attention | None | None | An idle session row's menu: a completed status that visiting the session keeps, so attention navigation stops on it. |
 | Dashboard | Command+Shift+G | Ctrl+Shift+G | Existing local-pane dashboard. |
 | Copy | Command+C | Ctrl+Shift+C; Ctrl+Insert | Ctrl+C also copies while a terminal selection exists; otherwise it reaches the process. |
 | Paste | Command+V | Ctrl+Shift+V; Shift+Insert; Ctrl+Shift+I | All three invoke the same paste action. |
@@ -55,7 +57,6 @@ or control; a documented reservation is not a system-wide or runtime registratio
 | New Workspace | Command+Shift+N | Ctrl+Shift+N | Workspace creation UI/action. |
 | Attach Remote | Command+Shift+R | Ctrl+Shift+R | Attach UI/action; no restart alias on this combination. |
 | MRU session switcher | Ctrl+Tab / Ctrl+Shift+Tab | Ctrl+Tab / Ctrl+Shift+Tab | Snapshot recent sessions, cycle while Ctrl is held, commit on Ctrl release, cancel with Esc, as on macOS. The former immediate sidebar-step bindings are removed now. |
-| Previous / next Attention session | Ctrl+Option+Up / Down | Ctrl+Alt+Up / Down | Navigation among sessions needing attention. |
 | Terminal Zoom | Command+Shift+Enter | Ctrl+Shift+Enter | Focused-terminal zoom action. |
 | Custom Command Palette | Ctrl+Shift+O | Ctrl+Shift+O | Windows custom-command execution and palette. |
 | Toggle Flag | Command+Shift+F | Ctrl+Shift+F | Session flags and action. |

@@ -134,6 +134,8 @@ struct WindowsKeymapTests {
         #expect(keymap.press(Chord(mods: [.control], key: "`")) == .command(.quickTerminal))
         #expect(press(&keymap, "t", control: true, shift: true) == .command(.reopenRecent))
         #expect(press(&keymap, "z", control: true, shift: true) == .command(.undoClose))
+        #expect(keymap.press(Chord(mods: [.control, .option], key: "up")) == .command(.previousAttention))
+        #expect(keymap.press(Chord(mods: [.control, .option], key: "down")) == .command(.nextAttention))
         for (command, _) in WindowsKeymap.actions { #expect(keymap.shortcuts[command] == command.shortcut) }
     }
 
