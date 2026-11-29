@@ -11,7 +11,8 @@ public enum NativeMenu {
              newCompanion, convertCompanion, attentionPalette, selectTheme, about, toggleSidebar, editProfiles, copyName, revealSession,
              expandWorkspaces, collapseWorkspaces, toggleWorkspaceCollapse, toggleFullscreen, clearFlagged, editFlaggedSessions,
              flagAllSessions, addToFocus, clearFocus, editFocusedWorkspaces, toggleTerminalZoom, openDirectory, newRootSession,
-             reopenRecent, undoClose, clearRecent, duplicateSession, duplicateCompanion
+             reopenRecent, undoClose, clearRecent, duplicateSession, duplicateCompanion, previousAttention, nextAttention,
+             markForAttention
 
         public var title: String {
             switch self {
@@ -82,6 +83,9 @@ public enum NativeMenu {
             case .clearRecent: "Clear Menu"
             case .duplicateSession: "Duplicate Session"
             case .duplicateCompanion: "Duplicate as Companion"
+            case .previousAttention: "Previous Attention Session"
+            case .nextAttention: "Next Attention Session"
+            case .markForAttention: "Mark for Attention"
             }
         }
 
@@ -250,7 +254,7 @@ public enum NativeMenu {
 
     public static func sidebar(profiles: [LaunchProfile], defaultProfile: Int, servers: [Server], destination: String?,
                                canLaunch: Bool, canRename: Bool?, canRestart: Bool, canClose: Bool, canReveal: Bool = false,
-                               canOpenDirectory: Bool = false, shortcuts: Shortcuts = [:]) -> [Entry] {
+                               canOpenDirectory: Bool = false, canMarkForAttention: Bool = false, shortcuts: Shortcuts = [:]) -> [Entry] {
         let local = profiles.enumerated().map { index, profile in
             Entry(title: profile.name, shortcut: "", pick: .profile(index), enabled: true, children: [])
         }
@@ -287,7 +291,10 @@ public enum NativeMenu {
             menu.append(Entry(title: "New Session Elsewhere", shortcut: "", pick: nil, enabled: true, children: elsewhere))
         }
         if let canRename {
-            menu += [.separator, .command(.renameSession, enabled: canRename, shortcuts), .command(.copyName, shortcuts),
+            // an idle session's row offers Mark for Attention, as on a Mac
+            menu.append(.separator)
+            if canMarkForAttention { menu.append(.command(.markForAttention, shortcuts)) }
+            menu += [.command(.renameSession, enabled: canRename, shortcuts), .command(.copyName, shortcuts),
                      .command(.restartSession, enabled: canRestart, shortcuts), .command(.revealSession, enabled: canReveal, shortcuts),
                      .command(.closeSession, enabled: canClose, shortcuts)]
         }
@@ -429,7 +436,9 @@ public enum NativeMenu {
         let dashboard = toggle(.dashboard, checked: view.dashboardOpen, enabled: view.canDashboard || view.dashboardOpen, shortcuts)
         return [.command(.sessionPalette, shortcuts), .command(.commandPalette, shortcuts), .command(.attentionPalette, shortcuts), dashboard,
                 .separator, .command(.previousSession, enabled: sessionCount > 1, shortcuts),
-                .command(.nextSession, enabled: sessionCount > 1, shortcuts), .separator,
+                .command(.nextSession, enabled: sessionCount > 1, shortcuts),
+                .command(.previousAttention, enabled: sessionCount > 0, shortcuts),
+                .command(.nextAttention, enabled: sessionCount > 0, shortcuts), .separator,
                 .command(.previousWorkspace, shortcuts), .command(.nextWorkspace, shortcuts), .separator,
                 .command(.focusLeftPane, enabled: view.hasSplit, shortcuts), .command(.focusRightPane, enabled: view.hasSplit, shortcuts)]
     }

@@ -178,7 +178,9 @@ final class NativeShell {
     private var tooltip: UnsafeMutableRawPointer?
     var palette: UnsafeMutableRawPointer?
     // the open palette, what it lists, and the rows its query leaves, which Enter's index refers to
-    private(set) var paletteMode: Palette.Mode?
+    private(set) var paletteMode: Palette.Mode? {
+        didSet { if paletteMode == .attention || oldValue == .attention { invalidateTitleBar() } }
+    }
     private var paletteRows: [Palette.Row] = []
     private var paletteShown: [Palette.Row] = []
     // the title bar's button under the mouse, and the one a press started on, which acts if the release is on it too
@@ -391,6 +393,12 @@ final class NativeShell {
 
     /// server(of:) is the server holding session `id`.
     func server(of id: Foundation.UUID) -> Server? { servers.first { $0.remote.session(id) != nil } }
+
+    func agentIndicator(of id: Foundation.UUID) -> AgentIndicator? {
+        local(id)?.activity.indicator ?? server(of: id)?.remote.store.session(withID: id)?.agentIndicator
+    }
+
+    func agentStatus(of id: Foundation.UUID) -> AgentStatus? { agentIndicator(of: id)?.status }
 
     private func serverSession(_ id: Foundation.UUID) -> Session? { servers.lazy.compactMap { $0.remote.session(id) }.first }
 
@@ -710,6 +718,7 @@ final class NativeShell {
                                 applyGeneral()
                                 saveSettings()
                                 rebuild()
+                                layout()
                             })
     }
 
@@ -1623,6 +1632,8 @@ final class NativeShell {
             if let selected, let hidden = selectedOverlayHidden { setOverlayHidden(selected, !hidden) }
         case .quickTerminal: toggleQuick()
         case .dashboard: toggleDashboard()
+        case .previousAttention: stepAttention(forward: false)
+        case .nextAttention: stepAttention(forward: true)
         case .reopenRecent: reopenRecent(nil)
         case .undoClose: undoClose()
         case .clearRecent: _ = localRecent.clear()
@@ -2594,6 +2605,8 @@ final class NativeShell {
         updateBlink(blinks)
         refreshSidebarFooter()
         titleChanged()
+        // the attention indicator's tone follows every status change, which reaches here
+        if settings.notifications.attentionIndicator { invalidateTitleBar() }
     }
 
     /// folded keeps a row the user folded or unfolded that way in its window's tree, as `workspace.collapse` and
@@ -2956,7 +2969,8 @@ final class NativeShell {
                                          destination: destinationName, canLaunch: canLaunchInSidebar(destination),
                                          canRename: session.map { canRename($0) }, canRestart: canRestart(session),
                                          canClose: canClose(session), canReveal: revealDirectory(session) != nil,
-                                         canOpenDirectory: canOpenDirectory(destination), shortcuts: menuShortcuts)
+                                         canOpenDirectory: canOpenDirectory(destination),
+                                         canMarkForAttention: session.flatMap(agentStatus(of:)) == .idle, shortcuts: menuShortcuts)
     }
 
     private func runSidebarPick(_ pick: NativeMenu.Pick?, destination: SidebarDestination, names: [String],
@@ -2984,6 +2998,9 @@ final class NativeShell {
             }
         case .command(.restartSession)?: restartFromUI(session)
         case .command(.revealSession)?: if let session { _ = revealSession(session) }
+        case .command(.markForAttention)?:
+            // a completed status without autoReset, so visiting the session keeps it, as on a Mac
+            if let session { _ = setStatus(session, ControlSessionStatusUpdate(status: .completed, blink: nil, autoReset: false, sound: nil, ifIdle: true)) }
         case .tint(let choice)?:
             if case .parts(let parts) = choice { tintPlacement = parts }
             tint(choice, session: session, workspace: session == nil ? structureWorkspace(destination) : nil, in: storeOf(destination),
@@ -3170,29 +3187,44 @@ final class NativeShell {
         switch row.target {
         case .flag, .focus: break
         case .session(let id):
-            let indicator = mode == .attention ? local(id)?.activity.indicator : nil
+            let indicator = mode == .attention ? agentIndicator(of: id) : nil
             select(id)
-            if let indicator, indicator.status == .blocked {
-                switch indicator.statusPane {
-                case .right:
-                    if let session = local(id), session.splitTerminal != nil {
-                        if session.scratchShown { setScratch(id, shown: false, command: nil) }
-                        localStore.setSplitVisibility(id, shown: true)
-                        session.stored.splitFocused = true
-                        panesChanged(id)
-                    }
-                case .scratch: if local(id)?.scratch != nil { setScratch(id, shown: true, command: nil) }
-                case .left, nil:
-                    if local(id)?.scratchShown == true { setScratch(id, shown: false, command: nil) }
-                    focusPaneKey(split: false)
-                }
-            }
+            revealStatusPane(id, indicator)
             focus()
         case .pick(let pick):
             run(pick)
         case .pickChoice, .pickCustom:
             break
         }
+    }
+
+    /// revealStatusPane shows and focuses the pane that set a blocked or completed status, as attention does on a Mac;
+    /// an active session keeps its current pane.
+    private func revealStatusPane(_ id: Foundation.UUID, _ indicator: AgentIndicator?) {
+        guard let indicator, indicator.status.needsAttention else { return }
+        switch indicator.statusPane {
+        case .right:
+            if let session = local(id), session.splitTerminal != nil {
+                if session.scratchShown { setScratch(id, shown: false, command: nil) }
+                localStore.setSplitVisibility(id, shown: true)
+                session.stored.splitFocused = true
+                panesChanged(id)
+            }
+        case .scratch: if local(id)?.scratch != nil { setScratch(id, shown: true, command: nil) }
+        case .left, nil:
+            if local(id)?.scratchShown == true { setScratch(id, shown: false, command: nil) }
+            focusPaneKey(split: false)
+        }
+    }
+
+    /// stepAttention selects the previous or next session needing attention in sidebar order, revealing its status pane.
+    private func stepAttention(forward: Bool) {
+        guard let next = SessionSidebar.attentionNeighbor(of: selected, in: tagged, forward: forward,
+                                                          stops: { agentStatus(of: $0)?.needsAttention == true }) else { return }
+        let indicator = agentIndicator(of: next)
+        select(next)
+        revealStatusPane(next, indicator)
+        focus()
     }
 
     func closePalette(refocus: Bool) {
@@ -3218,7 +3250,8 @@ final class NativeShell {
     private func titleBar(of window: HWND?) -> TitleBar {
         var client = RECT()
         GetClientRect(window, &client)
-        return TitleBar(width: client.right, sidebarWidth: sidebarWidth, dpi: dpi, hidden: fullscreen)
+        return TitleBar(width: client.right, sidebarWidth: sidebarWidth, dpi: dpi, hidden: fullscreen,
+                        attention: settings.notifications.attentionIndicator)
     }
 
     func invalidateTitleBar() {
@@ -3246,7 +3279,8 @@ final class NativeShell {
         }
         for button in TitleBar.Button.allCases where !button.isCaption {
             let span = bar.span(of: button)
-            let tip = Array((button.tip(Keys.keymap.shortcuts) ?? "").utf16) + [0]
+            let shown = button != .attention || bar.trailing.contains(.attention)
+            let tip = Array((shown ? button.tip(Keys.keymap.shortcuts) ?? "" : "").utf16) + [0]
             nt_tooltip_set(tooltip, UnsafeMutableRawPointer(window), UInt(button.rawValue + 1), span.left, 0, span.right, bar.height, tip)
         }
         for (command, button) in footerButtons {
@@ -3428,7 +3462,7 @@ final class NativeShell {
         case .maximize: ShowWindow(window, IsZoomed(window) ? SW_RESTORE : SW_MAXIMIZE)
         case .close: PostMessageW(window, UINT(WM_CLOSE), 0, 0)
         case .split: if enabled(button) { splitKey(nil) }
-        case .sidebar, .quick, .dashboard, .scratch, .overlays, .zoom:
+        case .sidebar, .quick, .dashboard, .scratch, .overlays, .zoom, .attention:
             if enabled(button), let command = button.command { windowCommand(command) }
         }
     }
@@ -3479,12 +3513,13 @@ final class NativeShell {
     fileprivate func paint() {
         let bar = titleBar
         let maximized = IsZoomed(window)
-        let buttons = TitleBar.Button.allCases.map { button in
+        let buttons = TitleBar.Button.allCases.filter { $0 != .attention || bar.trailing.contains(.attention) }.map { button in
             let span = bar.span(of: button)
             let lit = hovered == button && (pressed == nil || pressed == button)
             let state: Int32 = !enabled(button) ? 3 : lit ? (pressed == button ? 2 : 1) : buttonIsActive(button) ? 4 : 0
             return nt_title_button(left: span.left, right: span.right, glyph: button.glyph(maximized: maximized),
-                                   kind: button == .close ? 2 : button.isCaption ? 1 : 0, state: state)
+                                   kind: button == .close ? 2 : button.isCaption ? 1 : 0, state: state,
+                                   color: button == .attention && anyBlocked ? blockedColor : UInt32.max)
         }
         let spans = bar.menuSpans
         var labels = spans.map { Array(MenuBarLayout.titles[$0.index].utf16) + [0] }
@@ -3555,6 +3590,7 @@ private extension TitleBar.Button {
         case .split: 0xE8A0
         case .dashboard: 0xE8A9
         case .zoom: 0xE740
+        case .attention: 0xEA8F
         case .minimize: 0xE921
         case .maximize: maximized ? 0xE923 : 0xE922
         case .close: 0xE8BB

@@ -20,7 +20,7 @@ $settingsIds = @{
     theme = 101; follows = 102; darkTheme = 103; fontFamily = 104; size = 105; sizeArrows = 106
     banners = 107; sound = 108; unseenCount = 109; flash = 110
     directory = 111; customDirectory = 112; placement = 113; confirmClose = 114; rightClickPastes = 115; scrollLines = 116
-    scrollArrows = 117; installSkill = 120; blockedSound = 121; undoClose = 123
+    scrollArrows = 117; installSkill = 120; blockedSound = 121; undoClose = 123; attentionIndicator = 124
 }
 # NativeMenu.Command's raw values, which the shell's command message (WM_APP + 21, Keys.swift) carries
 $commandMessage = 0x8015; $newSessionCommand = 8; $settingsCommand = 19
@@ -180,6 +180,7 @@ $shellCases["settings"] = {
     if ([AgtermWin32]::IsWindowVisible((Get-Control $settings "theme"))) { $failures += "the Notifications tab left the Appearance tab shown" }
     Save-Snapshot $Shell "settings-notifications" $settings
     Set-Check $settings "banners" $false
+    Set-Check $settings "attentionIndicator" $true
     if ([AgtermSettings]::IsWindowEnabled((Get-Control $settings "sound"))) { $failures += "turning banners off left the sound choice enabled" }
     if (-not (Close-Settings $settings $true)) { return $failures + @("OK did not close Settings") }
 
@@ -191,6 +192,12 @@ $shellCases["settings"] = {
         if ($general.$key -ne $expected[$key]) { $failures += "native.json general.$key is '$($general.$key)', not '$($expected[$key])'" }
     }
     if ($saved.notifications.banners -ne $false) { $failures += "native.json keeps banners '$($saved.notifications.banners)'" }
+    if ($saved.notifications.attentionIndicator -ne $true) { $failures += "native.json keeps attentionIndicator '$($saved.notifications.attentionIndicator)'" }
+    Save-Snapshot $Shell "attention-indicator-idle"
+    Invoke-Ctl $state @("session", "status", "blocked", "--target", $first) | Out-Null
+    Start-Sleep -Milliseconds 300
+    Save-Snapshot $Shell "attention-indicator-blocked"
+    Invoke-Ctl $state @("session", "status", "idle", "--target", $first) | Out-Null
     if ($saved.appearance.fontFamily -ne "Consolas" -or $saved.fontPoints -ne 14) {
         $failures += "native.json keeps font '$($saved.appearance.fontFamily)' at $($saved.fontPoints)"
     }

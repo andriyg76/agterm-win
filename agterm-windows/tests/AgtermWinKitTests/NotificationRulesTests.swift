@@ -20,7 +20,7 @@ struct NotificationRulesTests {
     }
 
     @Test func settingsSurviveAndAnOlderFileGetsTheDefaults() throws {
-        let saved = NotificationSettings(banners: false, sound: false, flash: .once, unseenCount: false)
+        let saved = NotificationSettings(banners: false, sound: false, flash: .once, unseenCount: false, attentionIndicator: true)
         #expect(try JSONDecoder().decode(NotificationSettings.self, from: JSONEncoder().encode(saved)) == saved)
         #expect(try JSONDecoder().decode(NotificationSettings.self, from: Data(#"{"flash": "sideways"}"#.utf8)) == NotificationSettings())
     }
