@@ -125,6 +125,7 @@ struct NativeMenuTests {
 
     @Test func theIntegrationCasesPostTheseCommandValues() {
         #expect(NativeMenu.Command.editRemotes.rawValue == 71)
+        #expect(NativeMenu.Command.resetLiveSessions.rawValue == 72)
     }
 
     @Test func attentionStepsSitInNavigateAndAnIdleRowOffersMarkForAttention() {

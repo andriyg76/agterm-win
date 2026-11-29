@@ -2,7 +2,7 @@
 # the app quits, relaunches itself, and the next launch kills the outdated daemon before the session attaches a new one.
 # Dot-sourced by shell-cases.ps1; it posts the menu command as settings-cases.ps1 does, with its $commandMessage.
 
-$resetLiveCommand = 74  # NativeMenu.Command.resetLiveSessions
+$resetLiveCommand = 72  # NativeMenu.Command.resetLiveSessions
 
 # a build record dated tomorrow for the staged zmx makes every daemon this case starts predate the change
 $shellPreparations["live-reset"] = {
