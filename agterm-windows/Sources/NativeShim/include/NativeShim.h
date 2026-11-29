@@ -62,6 +62,9 @@ int32_t nt_take_notification(nt_terminal *terminal, uint16_t *title, int32_t tit
 // nt_take_naming is 1 once after the program's title (OSC 0/2) or working directory (OSC 7, 9;9, 1337) changed;
 // nt_title and nt_pwd return their length in UTF-16 units and write them when `capacity` holds them.
 int32_t nt_take_naming(nt_terminal *terminal);
+// nt_take_clipboard is 1 while a program's clipboard write (OSC 52, 1337, 5522) waits, the last one's length in
+// `length`; a buffer that holds it takes it, and the next call is 0 until another arrives. An empty text clears.
+int32_t nt_take_clipboard(nt_terminal *terminal, uint16_t *out, int32_t capacity, int32_t *length);
 int32_t nt_title(nt_terminal *terminal, uint16_t *out, int32_t capacity);
 int32_t nt_pwd(nt_terminal *terminal, uint16_t *out, int32_t capacity);
 void nt_select_all(nt_terminal *terminal);
@@ -161,6 +164,9 @@ void nt_common_controls_deactivate(uintptr_t cookie);
 // has no cancel, so it always returns one.
 int32_t nt_ask_choice(void *owner, const uint16_t *caption, const uint16_t *instruction, const uint16_t *content,
                       const uint16_t *const *buttons, int32_t count);
+// nt_ask_choice_verified adds a `verification` check box below the buttons, its state in `verified`.
+int32_t nt_ask_choice_verified(void *owner, const uint16_t *caption, const uint16_t *instruction, const uint16_t *content,
+                               const uint16_t *const *buttons, int32_t count, const uint16_t *verification, int32_t *verified);
 // A window of standard controls in the chrome palette. Controls created between nt_skin_controls_begin and
 // nt_skin_controls_end are comctl32 6's, which the visual styles reach; nt_skin_window then colors the window, its title
 // bar and its controls, and again after nt_set_chrome_colors.
