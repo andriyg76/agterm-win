@@ -90,7 +90,9 @@ enum RemoteServerInstaller {
         case 0: say("installed agterm-server \(release.version) on \(destination)")
         case 3: say("installed agterm-server \(release.version) on \(destination); the agent hooks are incomplete")
         case 4: say("installed agterm-server \(release.version) on \(destination); it starts with the next start of the user manager")
-        default: throw SocketClientError("the installer on \(destination) exited \(installed.status)")
+        default:
+            let output = RemoteCommands.outputText(installed.output)
+            throw SocketClientError(ServerInstall.installerFailure(destination: destination, status: installed.status, output: output))
         }
         return installed.status
     }
@@ -151,8 +153,8 @@ enum RemoteServerInstaller {
         return URL(fileURLWithPath: system32 + file)
     }
 
-    /// run starts `argv`, with `input` on its stdin, and returns what it printed; `passthrough` sends its output to this
-    /// command's stdout instead, stderr included, so a reader of one pipe sees every line in order.
+    /// run starts `argv`, with `input` on its stdin, and returns what it printed; `passthrough` also copies its output to
+    /// this command's stdout as it comes, stderr included, so a reader of one pipe sees every line in order.
     private static func run(_ argv: [String], input: URL? = nil, passthrough: Bool = false) throws
         -> (status: Int32, output: Data, errors: String) {
         let process = Process()
@@ -160,20 +162,21 @@ enum RemoteServerInstaller {
         process.arguments = Array(argv.dropFirst())
         process.standardInput = try input.map { try FileHandle(forReadingFrom: $0) } ?? FileHandle.nullDevice
         let output = Pipe(), errors = Pipe()
-        if passthrough {
-            process.standardError = FileHandle.standardOutput
-        } else {
-            process.standardOutput = output
-            process.standardError = errors
-        }
+        process.standardOutput = output
+        process.standardError = passthrough ? output : errors
         do {
             try process.run()
         } catch {
             throw SocketClientError("could not start \(argv[0]): \(error)")
         }
         guard !passthrough else {
+            var data = Data()
+            while case let chunk = output.fileHandleForReading.availableData, !chunk.isEmpty {
+                FileHandle.standardOutput.write(chunk)
+                data += chunk
+            }
             process.waitUntilExit()
-            return (process.terminationStatus, Data(), "")
+            return (process.terminationStatus, data, "")
         }
         // both pipes drain at once, so a chatty child cannot block on the one not being read
         nonisolated(unsafe) var errorData = Data()

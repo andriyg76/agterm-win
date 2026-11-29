@@ -108,4 +108,12 @@ public enum ServerInstall {
         default: 1
         }
     }
+
+    /// installerFailure names a failed installer run by its last printed line, which is the installer's own reason
+    /// (its errors go last and to the same stream), so a caller showing one line shows why.
+    public static func installerFailure(destination: String, status: Int32, output: String) -> String {
+        let head = "the installer on \(destination) exited \(status)"
+        let last = output.split(whereSeparator: \.isNewline).last { !$0.allSatisfy(\.isWhitespace) }
+        return last.map { "\(head): \($0)" } ?? head
+    }
 }

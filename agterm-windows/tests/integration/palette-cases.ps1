@@ -453,6 +453,56 @@ $shellCases["flagged-editing"] = {
     $failures
 }
 
+# Open Directory… asks for a folder, opening in the selected session's; Cancel starts nothing, and Select Folder starts a
+# session there, in that session's workspace
+$shellCases["open-directory"] = {
+    param($Shell)
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no visible agterm-shell window") }
+    $dir = Join-Path $env:TEMP "agterm-open-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    try {
+        $workspace = (Invoke-Ctl $state @("workspace", "new", "dev")).result.id
+        if (-not $workspace) { return @("workspace new dev failed") }
+        $id = New-PowerShellSession $state @("--cwd", $dir, "--workspace", $workspace)
+        if (-not $id -or -not (Wait-Until { (Get-Node $state $id).cwd -eq $dir } 30)) { return @("the session never reported $dir") }
+        Invoke-Ctl $state @("session", "select", "--target", $id) | Out-Null
+        $failures = @()
+        $before = @(Get-SessionNodes $state).Count
+        foreach ($answer in @("cancel", "choose")) {
+            Note "Open Directory, then $answer"
+            if (-not (Run-Command $window "open directory" "Open Directory…")) { return $failures + @("the command palette has no Open Directory…") }
+            $dialog = Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32770") | Select-Object -First 1 } 10
+            if (-not $dialog) { return $failures + @("Open Directory showed no folder picker") }
+            Start-Sleep -Milliseconds 800
+            Save-Snapshot $Shell "picker-$answer" $dialog
+            if ($answer -eq "cancel") {
+                [AgtermWin32]::PostMessageW($dialog, 0x0111, [IntPtr]2, [IntPtr]::Zero) | Out-Null   # WM_COMMAND IDCANCEL
+            } else {
+                [AgtermWin32]::PostMessageW([AgtermSettings]::GetDlgItem($dialog, 1), 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null   # BM_CLICK Select Folder
+            }
+            if (-not (Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32770").Count -eq 0 } 10)) { return $failures + @("the picker stayed open after $answer") }
+            if ($answer -eq "cancel") {
+                Start-Sleep -Seconds 1
+                if (@(Get-SessionNodes $state).Count -ne $before) { $failures += "Cancel started a session" }
+            }
+        }
+        $added = Wait-Until { Get-SessionNodes $state | ? { $_.id -ne $id -and $_.cwd -eq $dir } | Select-Object -First 1 } 30
+        if (-not $added) { $failures += "no session started in ${dir}: $((Get-SessionNodes $state | % { "$($_.name)=$($_.cwd)" }) -join ', ')" }
+        else {
+            $owner = (Invoke-Ctl $state @("tree")).result.tree.workspaces | ? { @($_.sessions | ? { $_.id -eq $added.id }).Count -gt 0 }
+            if ($owner.id -ne $workspace) { $failures += "the session went to workspace '$($owner.name)', not dev" }
+            if (-not $added.active) { $failures += "the new session is not selected" }
+            if (-not (Wait-Until { (Get-TreeCount $window) -eq 3 } 5)) { $failures += "the sidebar shows $(Get-TreeCount $window) rows, not dev and its two sessions" }
+        }
+        Save-Snapshot $Shell "opened"
+        $failures
+    } finally {
+        Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue
+    }
+}
+
 function Get-Focused([string]$State) {
     $tree = (Invoke-Ctl $State @("tree")).result.tree
     @($tree.workspaces | ? { $_.focused } | % { if ($_.root) { "top" } else { $_.name } } | Sort-Object) -join ","
