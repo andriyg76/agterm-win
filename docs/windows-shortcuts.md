@@ -37,6 +37,7 @@ These defaults are applied by this change. Existing menu/control actions stay av
 | Rename / Delete Window | None | None | Window menu and control actions; deleting the last window is refused. |
 | Previous / next window | None | None | Window menu and `window go`; steps through open windows, wrapping. |
 | Open Directory | Command+O | Ctrl+O | Pick a folder and start a local session there, in the selected session's workspace or the clicked workspace row's; unavailable for server workspaces. Takes Ctrl+O from nano's write-out and readline's operate-and-get-next. |
+| New Top-Level Session | None | None | File menu and palette: start the default profile among this window's top-level sessions, the server's in a server window. Keymap action `new_root_session`. |
 | New Session on Server | None | None | Explicit server menu/control action, separate from Ctrl+N's active-context behavior. |
 | Restart Session | None | None | Menu action. |
 | Rename Session | None | None | Menu/control action; F2 reaches the terminal. |
