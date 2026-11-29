@@ -50,12 +50,15 @@ extension NativeStructure {
     public func closeHud(_ target: String?, window: String?) -> ControlResponse { unserved("closeHud") }
     public func setSessionBackground(_ target: String?, window: String?, options: ControlSessionBackgroundOptions) -> ControlResponse { unserved("setSessionBackground") }
     public func readSessionText(_ target: String?, window: String?, options: ControlSessionTextOptions) -> ControlResponse { unserved("readSessionText") }
-    public func windowNew(name: String?, minimized: Bool) async -> ControlResponse { unserved("windowNew") }
-    public func windowList() -> ControlResponse { unserved("windowList") }
-    public func windowSelect(_ target: String?) async -> ControlResponse { unserved("windowSelect") }
-    public func windowClose(_ target: String?) async -> ControlResponse { unserved("windowClose") }
-    public func windowRename(_ target: String?, name: String) -> ControlResponse { unserved("windowRename") }
-    public func windowDelete(_ target: String?) -> ControlResponse { unserved("windowDelete") }
+    public func windowNew(name: String?, minimized: Bool) async -> ControlResponse {
+        windows?.windowNew(name: name, minimized: minimized) ?? unserved("windowNew")
+    }
+    public func windowList() -> ControlResponse { windows?.windowList() ?? unserved("windowList") }
+    public func windowSelect(_ target: String?) async -> ControlResponse { windows?.windowSelect(target) ?? unserved("windowSelect") }
+    public func windowGo(direction: WorkspaceNavigation) -> ControlResponse { windows?.windowGo(direction: direction) ?? unserved("windowGo") }
+    public func windowClose(_ target: String?) async -> ControlResponse { windows?.windowClose(target) ?? unserved("windowClose") }
+    public func windowRename(_ target: String?, name: String) -> ControlResponse { windows?.windowRename(target, name: name) ?? unserved("windowRename") }
+    public func windowDelete(_ target: String?) -> ControlResponse { windows?.windowDelete(target) ?? unserved("windowDelete") }
     public func windowResize(_ target: String?, width: Int, height: Int) -> ControlResponse { unserved("windowResize") }
     public func windowMove(_ target: String?, x: Int, y: Int, display: Int?) -> ControlResponse { unserved("windowMove") }
     public func windowZoom(_ target: String?) -> ControlResponse { unserved("windowZoom") }

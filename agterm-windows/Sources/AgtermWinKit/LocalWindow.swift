@@ -1,32 +1,33 @@
 import Foundation
 import agtermCore
 
-/// LocalWindow is agterm-win's own window as agtermCore models a Mac window: a store whose root and named workspaces
+/// LocalWindow is an agterm-win local window as agtermCore models a Mac window: a store whose root and named workspaces
 /// hold the local sessions, saved in `windows/<id>.json`. A session's `initialCommand` is the program its pane runs.
+/// `id` is the first window's, the one window of a build before named windows.
 @MainActor
 public enum LocalWindow {
     public nonisolated static let id = UUID(uuidString: "00000000-0000-0000-0000-00000000000B")!
 
-    public static func persistence(stateDirectory: URL) -> PersistenceStore {
-        PersistenceStore(directory: stateDirectory.appendingPathComponent("windows"), fileName: "\(id.uuidString).json")
+    public static func persistence(stateDirectory: URL, window: UUID = id) -> PersistenceStore {
+        PersistenceStore(directory: stateDirectory.appendingPathComponent("windows"), fileName: "\(window.uuidString).json")
     }
 
-    public static func file(stateDirectory: URL) -> URL {
-        stateDirectory.appendingPathComponent("windows").appendingPathComponent("\(id.uuidString).json")
+    public static func file(stateDirectory: URL, window: UUID = id) -> URL {
+        stateDirectory.appendingPathComponent("windows").appendingPathComponent("\(window.uuidString).json")
     }
 
-    /// load reads the window's saved tree. Without one it imports `legacy`, the sessions a build before workspaces kept
-    /// in `native.json`, into the root, selecting `legacySelected` as that build did. `paneIdentities` are the panes the
+    /// load reads window `window`'s saved tree. Without one the first window imports `legacy`, the sessions a build
+    /// before workspaces kept in `native.json`, into the root, selecting `legacySelected` as that build did. `paneIdentities` are the panes the
     /// saved tree claims, each given an identity a file from before Live sessions lacked, as a Mac window's are; nil
     /// when the file could not be read, so a Live launch reaps nothing. `controlEventSink` takes the store's events.
-    public static func load(stateDirectory: URL, legacy: [NativeSettings.LocalSession], legacySelected: Int?,
+    public static func load(stateDirectory: URL, window: UUID = id, legacy: [NativeSettings.LocalSession] = [], legacySelected: Int? = nil,
                             controlEventSink: ((ControlEventDraft) -> Void)? = nil,
                             paneFinalizer: (([UUID]) -> Void)? = nil) -> (store: AppStore, paneIdentities: Set<UUID>?) {
-        let persistence = persistence(stateDirectory: stateDirectory)
+        let persistence = persistence(stateDirectory: stateDirectory, window: window)
         let store = AppStore(persistence: persistence, controlEventSink: controlEventSink, paneFinalizer: paneFinalizer)
-        guard FileManager.default.fileExists(atPath: file(stateDirectory: stateDirectory).path) else {
+        guard FileManager.default.fileExists(atPath: file(stateDirectory: stateDirectory, window: window).path) else {
             store.ensureRoot()
-            importLegacy(legacy, selected: legacySelected, into: store)
+            if window == id { importLegacy(legacy, selected: legacySelected, into: store) }
             return (store, [])
         }
         guard var snapshot = try? persistence.loadChecked() else {

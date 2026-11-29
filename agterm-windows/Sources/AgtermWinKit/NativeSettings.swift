@@ -63,9 +63,11 @@ public struct NativeSettings: Codable, Equatable, Sendable {
     public var appearance = Appearance()
     public var notifications = NotificationSettings()
     public var general = GeneralSettings()
-    /// frame is the window's restored (not maximized) rectangle in screen pixels.
+    /// frame is the first window's restored (not maximized) rectangle in screen pixels.
     public var frame: Frame?
     public var maximized = false
+    /// placements are every other window's, by window id.
+    public var placements: [String: Placement] = [:]
     /// localSessions and selectedLocal are what a build before workspaces saved, read once into the local window's tree
     /// (`LocalWindow.load`) and never written.
     public var localSessions: [LocalSession] = []
@@ -83,6 +85,32 @@ public struct NativeSettings: Codable, Equatable, Sendable {
     public var blockedStatusSound: String?
 
     public init() {}
+
+    /// Placement is a window's restored rectangle and whether it was maximized.
+    public struct Placement: Codable, Equatable, Sendable {
+        public var frame: Frame
+        public var maximized: Bool
+
+        public init(frame: Frame, maximized: Bool) {
+            self.frame = frame
+            self.maximized = maximized
+        }
+    }
+
+    /// placement is where window `id` last was, nil before it ever closed.
+    public func placement(_ id: UUID) -> Placement? {
+        guard id == LocalWindow.id else { return placements[id.uuidString] }
+        return frame.map { Placement(frame: $0, maximized: maximized) }
+    }
+
+    public mutating func setPlacement(_ placement: Placement, for id: UUID) {
+        guard id == LocalWindow.id else {
+            placements[id.uuidString] = placement
+            return
+        }
+        frame = placement.frame
+        maximized = placement.maximized
+    }
 
     /// load reads `url`, falling back to the defaults for a missing or unreadable file, and for a font size out of range.
     public static func load(from url: URL) -> NativeSettings {
@@ -112,6 +140,7 @@ public struct NativeSettings: Codable, Equatable, Sendable {
         general = try container.decodeIfPresent(GeneralSettings.self, forKey: .general) ?? GeneralSettings()
         frame = try container.decodeIfPresent(Frame.self, forKey: .frame)
         maximized = try container.decodeIfPresent(Bool.self, forKey: .maximized) ?? false
+        placements = try container.decodeIfPresent([String: Placement].self, forKey: .placements) ?? [:]
         localSessions = try container.decodeIfPresent([LocalSession].self, forKey: .localSessions) ?? []
         selectedLocal = try container.decodeIfPresent(Int.self, forKey: .selectedLocal)
         defaultProfile = try container.decodeIfPresent(String.self, forKey: .defaultProfile)
@@ -132,6 +161,7 @@ public struct NativeSettings: Codable, Equatable, Sendable {
         try container.encode(general, forKey: .general)
         try container.encodeIfPresent(frame, forKey: .frame)
         try container.encode(maximized, forKey: .maximized)
+        if !placements.isEmpty { try container.encode(placements, forKey: .placements) }
         try container.encodeIfPresent(defaultProfile, forKey: .defaultProfile)
         try container.encode(serverLaunch, forKey: .serverLaunch)
         try container.encode(sidebarWidthPoints, forKey: .sidebarWidthPoints)
@@ -142,7 +172,7 @@ public struct NativeSettings: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case fontPoints, appearance, notifications, general, frame, maximized, localSessions, selectedLocal, defaultProfile,
+        case fontPoints, appearance, notifications, general, frame, maximized, placements, localSessions, selectedLocal, defaultProfile,
              serverLaunch, sidebarWidthPoints, sidebarVisible, sidebarTint, noticeBarPosition, blockedStatusSound
     }
 }

@@ -98,3 +98,98 @@ extern "C" int32_t nt_ask_choice(void *owner, const uint16_t *caption, const uin
     default: return 2;
     }
 }
+
+namespace {
+
+struct Prompt {
+    const uint16_t *initial;
+    uint16_t *text;
+    int32_t capacity;
+};
+
+constexpr int promptEdit = 100;
+
+// Template writes a dialog template in place: WORDs, strings and DWORD alignment, as DialogBoxIndirect reads it.
+struct Template {
+    WORD *at;
+    void word(WORD value) { *at++ = value; }
+    void dword(DWORD value) {
+        word(LOWORD(value));
+        word(HIWORD(value));
+    }
+    void text(const wchar_t *value) {
+        while (*value) word(*value++);
+        word(0);
+    }
+    void align() {
+        if (reinterpret_cast<uintptr_t>(at) & 2) word(0);
+    }
+    void item(DWORD style, short x, short y, short cx, short cy, WORD id, WORD atom, const wchar_t *title) {
+        align();
+        dword(style | WS_CHILD | WS_VISIBLE);
+        dword(0);
+        word(x), word(y), word(cx), word(cy);
+        word(id);
+        word(0xFFFF), word(atom);
+        text(title);
+        word(0);
+    }
+};
+
+INT_PTR CALLBACK promptProcedure(HWND dialog, UINT message, WPARAM wParam, LPARAM lParam) {
+    switch (message) {
+    case WM_INITDIALOG: {
+        SetWindowLongPtrW(dialog, DWLP_USER, lParam);
+        auto *prompt = reinterpret_cast<Prompt *>(lParam);
+        HWND edit = GetDlgItem(dialog, promptEdit);
+        SetWindowTextW(edit, reinterpret_cast<const wchar_t *>(prompt->initial));
+        SendMessageW(edit, EM_SETSEL, 0, -1);
+        nt_skin_window(dialog);
+        SetFocus(edit);
+        return FALSE;
+    }
+    case WM_COMMAND:
+        if (LOWORD(wParam) == IDOK) {
+            auto *prompt = reinterpret_cast<Prompt *>(GetWindowLongPtrW(dialog, DWLP_USER));
+            GetDlgItemTextW(dialog, promptEdit, reinterpret_cast<wchar_t *>(prompt->text), prompt->capacity);
+            EndDialog(dialog, 1);
+            return TRUE;
+        }
+        if (LOWORD(wParam) == IDCANCEL) {
+            EndDialog(dialog, 0);
+            return TRUE;
+        }
+        return FALSE;
+    default:
+        return FALSE;
+    }
+}
+
+}  // namespace
+
+int32_t nt_prompt_text(void *owner, const uint16_t *caption, const uint16_t *label, const uint16_t *initial, uint16_t *text,
+                       int32_t capacity) {
+    if (capacity < 1) return 0;
+    alignas(4) static WORD buffer[1024];
+    Template layout{buffer};
+    layout.dword(DS_MODALFRAME | DS_CENTER | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU);
+    layout.dword(0);
+    layout.word(4);
+    layout.word(0), layout.word(0), layout.word(220), layout.word(62);
+    layout.word(0);
+    layout.word(0);
+    layout.text(reinterpret_cast<const wchar_t *>(caption));
+    layout.word(9);
+    layout.text(L"Segoe UI");
+    layout.item(SS_LEFT, 7, 7, 206, 9, 0xFFFF, 0x0082, reinterpret_cast<const wchar_t *>(label));
+    layout.item(WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL, 7, 19, 206, 14, promptEdit, 0x0081, L"");
+    layout.item(WS_TABSTOP | BS_DEFPUSHBUTTON, 109, 41, 50, 14, IDOK, 0x0080, L"OK");
+    layout.item(WS_TABSTOP | BS_PUSHBUTTON, 163, 41, 50, 14, IDCANCEL, 0x0080, L"Cancel");
+    text[0] = 0;
+    Prompt prompt{initial, text, capacity};
+    uintptr_t cookie = nt_skin_controls_begin();
+    INT_PTR answered = DialogBoxIndirectParamW(GetModuleHandleW(nullptr), reinterpret_cast<LPCDLGTEMPLATEW>(buffer),
+                                               static_cast<HWND>(owner), promptProcedure, reinterpret_cast<LPARAM>(&prompt));
+    nt_skin_controls_end(cookie);
+    return answered == 1 ? 1 : 0;
+}
