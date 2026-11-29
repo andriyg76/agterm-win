@@ -11,8 +11,8 @@ public struct NativeStructure: ControlActions {
     public static let commands: Set<Command> = [
         .workspaceNew, .workspaceRename, .workspaceDelete, .workspaceSelect, .workspaceGo, .workspaceMove, .workspaceFocus,
         .workspaceFilter, .workspaceCollapse, .workspaceExpand, .workspaceFlag, .workspaceTint, .sessionMove, .sessionFlag, .sessionTint,
-        .sessionCollapse, .sessionExpand, .sessionCompanionNew, .sessionCompanionConvert, .sessionCompanionMove,
-        .sessionCompanionPromote, .sidebarMode, .sidebarExpand, .sidebarCollapse,
+        .sessionCollapse, .sessionExpand, .sessionDuplicate, .sessionCompanionNew, .sessionCompanionDuplicate, .sessionCompanionConvert,
+        .sessionCompanionMove, .sessionCompanionPromote, .sidebarMode, .sidebarExpand, .sidebarCollapse,
     ]
 
     /// NewSession is what a `session.new` without those options gets: Settings ▸ General's folder and the default
@@ -368,6 +368,36 @@ public struct NativeStructure: ControlActions {
                 return ControlResponse(ok: true, result: ControlResult(id: companion.id.uuidString, parent: companion.parentID?.uuidString))
             case .failure(.remoteParent): return failure("a remote session's companion is created by its server")
             case .failure: return failure("no such session")
+            }
+        }
+    }
+
+    /// duplicateSession adds a session right after the source in its folder, started with the source's launch program.
+    public func duplicateSession(_ target: String?, window: String?) -> ControlResponse {
+        withSession(target) { id in
+            guard let copy = store.duplicateSession(id) else { return failure("could not duplicate session") }
+            copy.initialCommand = store.session(withID: id)?.initialCommand
+            store.save()
+            return ok(copy.id)
+        }
+    }
+
+    /// duplicateAsCompanion adds the source's companion with its panes' folders and split, each pane started with the
+    /// source's launch program: Windows cannot read the program running in a pane, which a Mac replays.
+    public func duplicateAsCompanion(_ target: String?, window: String?, select: Bool) async -> ControlResponse {
+        withSession(target) { id in
+            guard let source = store.session(withID: id) else { return failure("no such session") }
+            guard source.content == .terminal else { return failure("a page session has no terminal to duplicate") }
+            guard !source.programOverlayVisible else { return failure("a program overlay covers the session; nothing was created") }
+            let right = source.hasSplit ? DuplicateReplay.Plan.shell(workingDirectory: source.cwd(for: .right)) : nil
+            switch store.duplicateAsCompanion(of: id, left: .shell(workingDirectory: source.cwd(for: .left)), right: right,
+                                              axis: source.splitAxis, ratio: source.splitRatio, select: select) {
+            case .failure(.remoteParent): return failure("a remote session's companion is created by its server")
+            case .failure: return failure("could not create companion")
+            case .success(let copy):
+                copy.initialCommand = source.initialCommand
+                store.save()
+                return ControlResponse(ok: true, result: ControlResult(id: copy.id.uuidString, parent: copy.parentID?.uuidString))
             }
         }
     }
