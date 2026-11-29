@@ -463,3 +463,13 @@ Causes not found, left as backlog items with their capture steps:
 - **Consistent with the evidence, not demonstrated:** the runner's antivirus or indexer holding the just-written
   file while the next atomic replace runs.
 - **Fix:** none yet; a rerun passes. A persistent failure would make it a product defect in Windows saves.
+
+### `AppStoreCompanionMembershipTests.aSoftCloseRemovesTheMember…` and `aBatchUndoPublishesOnlyTheFinalGrouping`
+
+- **Log:** `Expectation failed: store.undoPendingClose()`, then the frame list missing the undo's members; every
+  suite in the run reports about 82 s.
+- **Demonstrated cause:** both soft-closed with the real 3 s `pendingCloseGraceInterval` and undid after
+  `await nextMainTurn()`; on a saturated runner the grace ran out first, finalized the close, and the undo had
+  nothing left. Seen once, on `app (arm64)` for `windows-port` at 8a047654 (run 46258575862); the same job on the
+  PR's own head passed.
+- **Fix:** they soft-close with `grace: 60`, as `AppStoreCloseReselectionTests` does, and finalize explicitly.
