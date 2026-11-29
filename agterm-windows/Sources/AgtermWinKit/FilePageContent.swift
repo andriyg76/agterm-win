@@ -44,7 +44,7 @@ public struct FilePageContent: Equatable, Sendable {
     /// the page's budget; a picture left out renders as its alt text.
     public static func markdown(_ markdown: String, folder: String?, assets: PageAssets) -> Result<FilePageContent, PageFailure> {
         guard !assets.markdownScript.isEmpty, !assets.style.isEmpty else { return .failure(PageFailure("Markdown renderer resources are not bundled")) }
-        let images = folder.map { embed(MarkdownPage.imageReferences(in: markdown, folder: $0)) } ?? MarkdownPage.Embedded()
+        let images = folder.map { embed(imageReferences(in: markdown, folder: $0)) } ?? MarkdownPage.Embedded()
         return .success(FilePageContent(html: MarkdownPage.html(markdown: markdown, images: images, style: assets.style),
                                         scripts: assets.markdownScript, blockNetwork: false))
     }
@@ -76,7 +76,22 @@ public struct FilePageContent: Equatable, Sendable {
         }
     }
 
-    static func embed(_ references: [MarkdownPage.Image]) -> MarkdownPage.Embedded {
+    /// imageReferences is `MarkdownPage.imageReferences` for a drive-letter folder, which the core's POSIX check refuses:
+    /// references are judged lexically against a stand-in root, then mapped into `folder` and kept only while the
+    /// symlink-resolved file stays inside it.
+    static func imageReferences(in markdown: String, folder: String) -> [(reference: String, path: String)] {
+        let stand = "/agterm-page/"
+        let base = URL(fileURLWithPath: folder, isDirectory: true).standardizedFileURL
+        let inside = base.resolvingSymlinksInPath().pathComponents.map { $0.lowercased() }
+        return MarkdownPage.remoteImageReferences(in: markdown, folder: String(stand.dropLast())).compactMap { image in
+            guard image.path.hasPrefix(stand) else { return nil }
+            let file = base.appendingPathComponent(String(image.path.dropFirst(stand.count))).standardizedFileURL
+            let real = file.resolvingSymlinksInPath().pathComponents.map { $0.lowercased() }
+            return real.count > inside.count && real.starts(with: inside) ? (image.reference, file.path) : nil
+        }
+    }
+
+    static func embed(_ references: [(reference: String, path: String)]) -> MarkdownPage.Embedded {
         var embedded = MarkdownPage.Embedded(), read: [String: Int?] = [:]
         var bytes = 0, pixels = 0
         for image in references {
@@ -121,7 +136,7 @@ public enum ImageHeader {
         }
         if bytes.starts(with: [0x89, 0x50, 0x4E, 0x47]) { return positive(big(16, 4), big(20, 4)) }
         if bytes.starts(with: Array("GIF8".utf8)) { return positive(little(6, 2), little(8, 2)) }
-        if bytes.starts(with: Array("RIFF".utf8)), bytes.count > 30, Array(bytes[8..<12]) == Array("WEBP".utf8) {
+        if bytes.starts(with: Array("RIFF".utf8)), bytes.count >= 30, Array(bytes[8..<12]) == Array("WEBP".utf8) {
             switch String(decoding: bytes[12..<16], as: UTF8.self) {
             case "VP8 ": return positive(little(26, 2).map { $0 & 0x3FFF }, little(28, 2).map { $0 & 0x3FFF })
             case "VP8L":

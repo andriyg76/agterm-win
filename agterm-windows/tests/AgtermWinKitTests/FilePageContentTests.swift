@@ -33,7 +33,7 @@ struct FilePageContentTests {
 
     @Test func aMarkdownPageEmbedsItsLocalPicturesAndRunsTheRenderer() throws {
         let pictures = try folder(["chart.png": Data(Self.png)])
-        let page = try FilePageContent.markdown("# Title\n![chart](chart.png) ![gone](missing.png)", folder: pictures.path,
+        let page = try FilePageContent.markdown("# Title\n![chart](chart.png) ![gone](missing.png) ![out](../chart.png)", folder: pictures.path,
                                                 assets: assets()).get()
         #expect(page.html.contains("data:image/png;base64,"))
         #expect(page.scripts == "md();\nhl();\nrender()" && !page.blockNetwork)
@@ -62,7 +62,7 @@ struct FilePageContentTests {
     @Test func aLogTailThatMovedOnCountsTheLinesItDropped() {
         let stamp = BoundedFile.FileStamp(device: 1, inode: 2, size: 12, modifiedSeconds: 0, modifiedNanoseconds: 0)
         let old = LogTail.snapshot(Data("one\ntwo\nthree\n".utf8), offset: 0, maxLines: 10)
-        let new = LogTail.snapshot(Data("two\nthree\nfour\n".utf8), offset: 4, maxLines: 10)
+        let new = LogTail.snapshot(Data("\ntwo\nthree\nfour\n".utf8), offset: 3, maxLines: 10)
         let grown = BoundedFile.FileStamp(device: 1, inode: 2, size: 19, modifiedSeconds: 1, modifiedNanoseconds: 0)
         #expect(LogShift.shift(from: old, stamp: stamp, to: new, stamp: grown) == LogShift.Shift(dropped: 1))
         let other = BoundedFile.FileStamp(device: 1, inode: 3, size: 4, modifiedSeconds: 2, modifiedNanoseconds: 0)
