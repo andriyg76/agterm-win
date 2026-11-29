@@ -39,7 +39,7 @@ extension NativeControl {
                     guard pageSupported(source) else { return failure(NativeOverlay.pageRefusal) }
                     let page = HtmlOverlay(source: source, navigation: args?.navigation ?? false, javascript: args?.javascript ?? false,
                                            chromeless: args?.chromeless ?? false, persistent: args?.persistent ?? false,
-                                           browse: args?.browse ?? false)
+                                           browse: args?.browse ?? false, textLog: source.textPath == nil ? nil : textLog(args))
                     host.openPageOverlay(id, page, sizePercent: args?.sizePercent)
                 } else {
                     host.openOverlay(id, NativeOverlay.Open(command: args?.command ?? "", cwd: args?.cwd, wait: args?.wait == true,
@@ -106,7 +106,7 @@ extension NativeControl {
 
     private static func pageSupported(_ source: HtmlSource) -> Bool {
         switch source {
-        case .file, .url, .image: return true
+        case .file, .url, .image, .markdown, .text: return true
         default: return false
         }
     }
