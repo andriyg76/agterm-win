@@ -82,4 +82,18 @@ struct NativeSettingsTests {
         #expect(NativeSettings.Frame(left: 600, top: 900, right: 1000, bottom: 1200).fitted(in: area) == .init(left: 584, top: 713, right: 984, bottom: 1013))
         #expect(NativeSettings.Frame(left: -3000, top: 0, right: -2000, bottom: 400).fitted(in: area) == .init(left: 0, top: 0, right: 1000 - 16, bottom: 400))
     }
+
+    @Test func eachWindowKeepsItsOwnPlacement() throws {
+        var settings = NativeSettings()
+        let other = UUID()
+        let first = NativeSettings.Placement(frame: .init(left: 0, top: 0, right: 800, bottom: 600), maximized: true)
+        let second = NativeSettings.Placement(frame: .init(left: 40, top: 40, right: 840, bottom: 640), maximized: false)
+        settings.setPlacement(first, for: LocalWindow.id)
+        settings.setPlacement(second, for: other)
+        #expect(settings.frame == first.frame && settings.maximized)
+        try settings.save(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let loaded = NativeSettings.load(from: url)
+        #expect(loaded.placement(LocalWindow.id) == first && loaded.placement(other) == second && loaded.placement(UUID()) == nil)
+    }
 }

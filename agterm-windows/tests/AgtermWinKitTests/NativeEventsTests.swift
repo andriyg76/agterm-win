@@ -84,6 +84,24 @@ struct NativeEventsTests {
         #expect(recorded[0].session == id.uuidString && recorded[0].workspace == store.rootWorkspace!.id.uuidString)
     }
 
+    @Test func eachLocalWindowsStatusIsSyncedApartAndNamesItsWindow() async {
+        let events = NativeEvents(ring: ControlEventRing(runID: run))
+        let second = UUID()
+        events.localWindows = [LocalWindow.id, second]
+        let first = store(events), other = store(events, window: second)
+        let one = first.addSession(toWorkspace: first.rootWorkspace!.id, cwd: "", command: "cmd.exe", select: false)!.id
+        let two = other.addSession(toWorkspace: other.rootWorkspace!.id, cwd: "", command: "cmd.exe", select: false)!.id
+        events.launched()
+        events.sync(status(one), store: first)
+        events.sync(status(two), store: other, window: second)
+        other.setAgentIndicator(AgentIndicator(status: .completed), forSession: two)
+        events.sync(status(one, .blocked), store: first)
+        events.sync(status(two, .completed), store: other, window: second)
+        let recorded = await items(events, first, kinds: ["status"])
+        #expect(recorded.map(\.session) == [one.uuidString, two.uuidString])
+        #expect(recorded.map(\.window) == [LocalWindow.id.uuidString, second.uuidString])
+    }
+
     @Test func aNewOrGoneSessionRecordsNothing() async {
         let events = NativeEvents(ring: ControlEventRing(runID: run))
         let store = store(events)
