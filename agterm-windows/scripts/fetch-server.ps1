@@ -20,7 +20,7 @@ $lines = foreach ($arch in "aarch64", "x86_64") {
     $path = Join-Path $download $name
     $from = $url.Replace("{arch}", $arch)
     # agtermctl checks the tarball against the line for its asset name, so the URL must end in that name
-    if (-not $from.EndsWith("/$name")) { throw "SERVER_RELEASE's URL does not name $name: $from" }
+    if (-not $from.EndsWith("/$name")) { throw "SERVER_RELEASE's URL does not name ${name}: $from" }
     Invoke-WebRequest -UseBasicParsing $from -OutFile $path
     "$((Get-FileHash -Algorithm SHA256 $path).Hash.ToLowerInvariant())  $name"
 }
