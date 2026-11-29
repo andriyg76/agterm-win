@@ -34,6 +34,8 @@ extension NativeShell {
                                dashboardOpen: dashboard != nil, canToggleOverlay: selectedOverlayHidden != nil,
                                overlayShown: selectedOverlayHidden == false, sidebarVisible: settings.sidebarVisible)
         view.fullscreen = fullscreen
+        view.zoomed = zoomed
+        view.canZoom = activeZoomTarget.map(zoomAvailable) == true
         return view
     }
 
@@ -43,6 +45,7 @@ extension NativeShell {
         case .split, .scratch: viewState.canSplit
         case .overlays: viewState.canToggleOverlay
         case .dashboard: dashboard != nil || !locals.isEmpty
+        case .zoom: zoomed || viewState.canZoom
         default: true
         }
     }
@@ -55,6 +58,7 @@ extension NativeShell {
         case .overlays: selectedOverlayHidden == true
         case .dashboard: viewState.dashboardOpen
         case .quick: viewState.quickShown
+        case .zoom: zoomed
         default: false
         }
     }
@@ -86,6 +90,7 @@ extension NativeShell {
     /// rest; overlays then go over them.
     func placeSessions() {
         guard window != nil else { return }
+        if clearInvalidZoom() { return }
         let area = sessionArea
         if let dashboard {
             placeDashboard(dashboard, in: area)
@@ -94,6 +99,11 @@ extension NativeShell {
             placeServerPanes(in: area, inView: !localInView)
             for session in locals {
                 let inView = session.id == selected
+                if inView, let surface = zoomSurface(of: session.id) {
+                    let target = zoomTerminal(session.id, surface)
+                    for terminal in session.terminals { placePane(terminal, area, shown: terminal === target) }
+                    continue
+                }
                 let covered = session.scratchShown && session.scratch != nil
                 let layout = PaneLayout(area: area, split: session.splitTerminal == nil ? nil : session.split, divider: dividerThickness)
                 placePane(session.terminal, layout.primary, shown: inView && !covered)
@@ -398,6 +408,7 @@ extension NativeShell {
     }
 
     func openDashboard(_ members: [DashboardMember], fontMode: DashboardFontMode) {
+        zoom.clear()
         if dashboard != nil { closeDashboard(refocus: false) }
         quick?.hide()
         let inView = local(selected).map { DashboardMember(session: $0.id, surface: $0.split?.focused == true && $0.splitTerminal != nil ? .split : .primary) }

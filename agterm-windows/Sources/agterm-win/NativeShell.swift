@@ -116,7 +116,7 @@ final class NativeShell {
     }
 
     /// ServerOverlay is a catalog session's program overlay, run on its remote through the job helper the origin handed over.
-    private struct ServerOverlay {
+    struct ServerOverlay {
         var state: NativeOverlay
         let frame: OverlayFrame
         let job: String
@@ -124,7 +124,7 @@ final class NativeShell {
         var terminal: NativeTerminal { frame.terminal }
     }
 
-    private struct ServerPageOverlay {
+    struct ServerPageOverlay {
         var page: HtmlOverlay
         var sizePercent: Int?
         var hidden: Bool
@@ -170,7 +170,7 @@ final class NativeShell {
     /// checked and a menu color starts the row on it.
     var tintPlacement: Set<TintPart> = [.icon]
     var noticeWindow: NoticeBarWindow?
-    private var findBar: HWND?
+    var findBar: HWND?
     private var findFailed = false
     private var tooltip: UnsafeMutableRawPointer?
     var palette: UnsafeMutableRawPointer?
@@ -193,8 +193,8 @@ final class NativeShell {
     /// events is the `events.read` history; `syncEvents` reports what the local sessions' runtime changed.
     let events: NativeEvents
     /// serverOverlays holds a program overlay per catalog session the presentation stream opened.
-    private var serverOverlays: [Foundation.UUID: ServerOverlay] = [:]
-    private var serverPageOverlays: [Foundation.UUID: ServerPageOverlay] = [:]
+    var serverOverlays: [Foundation.UUID: ServerOverlay] = [:]
+    var serverPageOverlays: [Foundation.UUID: ServerPageOverlay] = [:]
     /// ServerHud is a mirrored passive panel over a catalog session; it does not take the keyboard from the terminal.
     /// ServerHud is a server session's HUD: a terminal running no program, fed `HudPainter`'s frames.
     private struct ServerHud {
@@ -253,6 +253,7 @@ final class NativeShell {
     var quick: QuickWindow?
     /// dashboard is the open dashboard, nil while closed; captions are its cells' name strips.
     var dashboard: NativeControl.Dashboard?
+    let zoom = TerminalZoomController()
     var captions: [HWND] = []
     /// recentSessions are the sessions most recently selected first, which the dashboard opens with.
     var recentSessions: [Foundation.UUID] = []
@@ -1465,7 +1466,14 @@ final class NativeShell {
               .toggleFullscreen].contains(command) {
             closeDashboard()
         }
+        if zoomed, Self.leavesZoom(command) {
+            zoom.clear()
+            zoomChanged()
+            // Close Session leaves the zoom and nothing else, as ⌘W does on a Mac
+            if command == .closeSession { return }
+        }
         switch command {
+        case .toggleTerminalZoom: toggleZoom()
         case .toggleFullscreen: setFullscreen(!fullscreen)
         case .toggleSidebar:
             setSidebarVisible(!settings.sidebarVisible)
@@ -1487,7 +1495,7 @@ final class NativeShell {
                 select(next)
                 focus()
             }
-        case .find: showFindBar()
+        case .find: if !zoomed { showFindBar() }
         case .sessionPalette: openPalette(.sessions)
         case .commandPalette: openPalette(.commands)
         case .editFlaggedSessions: openPalette(.flagEditor)
@@ -1683,7 +1691,7 @@ final class NativeShell {
         for session in locals {
             refreshPageOverlayState(session)
             if let page = session.pageOverlay {
-                let shown = session.id == selected && !page.hidden && dashboard == nil
+                let shown = session.id == selected && !page.hidden && dashboard == nil && zoomSurface(of: session.id) == nil
                 let floating = (page.sizePercent ?? 100) < 100
                 page.frame.place(NativeOverlay.panel(in: area, sizePercent: page.sizePercent), border: floating ? scaled(1) : 0, shown: shown)
                 session.terminals.forEach { EnableWindow($0.window, !shown && dashboard == nil) }
@@ -1693,19 +1701,23 @@ final class NativeShell {
                 session.terminals.forEach { EnableWindow($0.window, dashboard == nil) }
                 continue
             }
-            let shown = session.id == selected && !overlay.state.hidden && dashboard == nil
-            let floating = (overlay.state.sizePercent ?? 100) < 100
-            overlay.frame.place(NativeOverlay.panel(in: area, sizePercent: overlay.state.sizePercent), border: floating ? scaled(1) : 0, shown: shown)
+            let zoomed = zoomSurface(of: session.id)
+            let shown = session.id == selected && !overlay.state.hidden && dashboard == nil && (zoomed == nil || zoomed == .overlay)
+            let sizePercent = zoomed == .overlay ? nil : overlay.state.sizePercent
+            let floating = (sizePercent ?? 100) < 100
+            overlay.frame.place(NativeOverlay.panel(in: area, sizePercent: sizePercent), border: floating ? scaled(1) : 0, shown: shown)
             session.terminals.forEach { EnableWindow($0.window, !shown && dashboard == nil) }
         }
         for (sessionID, overlay) in serverOverlays {
-            let shown = sessionID == selected && running == sessionID && !overlay.state.hidden
-            let floating = (overlay.state.sizePercent ?? 100) < 100
-            overlay.frame.place(NativeOverlay.panel(in: area, sizePercent: overlay.state.sizePercent), border: floating ? scaled(1) : 0, shown: shown)
+            let zoomed = zoomSurface(of: sessionID)
+            let shown = sessionID == selected && running == sessionID && !overlay.state.hidden && (zoomed == nil || zoomed == .overlay)
+            let sizePercent = zoomed == .overlay ? nil : overlay.state.sizePercent
+            let floating = (sizePercent ?? 100) < 100
+            overlay.frame.place(NativeOverlay.panel(in: area, sizePercent: sizePercent), border: floating ? scaled(1) : 0, shown: shown)
         }
         for (sessionID, page) in serverPageOverlays {
             refreshServerPageOverlayState(sessionID)
-            let shown = sessionID == selected && running == sessionID && !page.hidden
+            let shown = sessionID == selected && running == sessionID && !page.hidden && zoomSurface(of: sessionID) == nil
             let floating = (page.sizePercent ?? 100) < 100
             page.frame.place(NativeOverlay.panel(in: area, sizePercent: page.sizePercent), border: floating ? scaled(1) : 0, shown: shown)
             if shown { remoteEnabled = false }
@@ -1713,7 +1725,8 @@ final class NativeShell {
         for sessionID in serverHuds.keys {
             placeServerHud(sessionID, in: area, shown: sessionID == selected && running == sessionID)
         }
-        if let running, let overlay = serverOverlays[running], selected == running, !overlay.state.hidden { remoteEnabled = false }
+        if let running, let overlay = serverOverlays[running], selected == running, !overlay.state.hidden,
+           zoomSurface(of: running) == nil || zoomSurface(of: running) == .overlay { remoteEnabled = false }
         for terminal in [remoteTerminal, remoteSplitTerminal, remoteScratchTerminal] { EnableWindow(terminal!.window, remoteEnabled) }
         // an ask draws above the overlays, and the find bar and the palette stay above both
         syncAskPanels()
@@ -2300,7 +2313,7 @@ final class NativeShell {
         guard window != nil else { return }
         let client = clientRect
         let width = sidebarWidth
-        let sidebarVisibility = settings.sidebarVisible ? SW_SHOW : SW_HIDE
+        let sidebarVisibility = settings.sidebarVisible && !zoomed ? SW_SHOW : SW_HIDE
         ShowWindow(tree?.assumingMemoryBound(to: HWND__.self), sidebarVisibility)
         for button in footerButtons.values { ShowWindow(button, sidebarVisibility) }
         noticeWindow?.state.update(noticeMessages)
@@ -2552,6 +2565,10 @@ final class NativeShell {
 
     func select(_ id: Foundation.UUID) {
         if dashboard != nil { closeDashboard(refocus: false) }
+        if zoomed, zoomSurface(of: id) == nil {
+            zoom.clear()
+            layout()
+        }
         let previous = selected
         selected = id
         if localStore.session(withID: id) != nil, localStore.selectedSessionID != id { _ = localStore.selectSession(id) }
@@ -2636,7 +2653,7 @@ final class NativeShell {
     /// focus gives the keyboard to what is in view: the dashboard's grid takes it in the window itself.
     func focus() {
         if focusAsk() { return }
-        SetFocus(dashboard != nil ? window : visibleTerminal.window)
+        SetFocus(dashboard != nil ? window : (zoomedTerminal ?? visibleTerminal).window)
     }
 
     static func handleSidebarShortcut(_ message: MSG) -> Bool {
@@ -3377,6 +3394,7 @@ private extension TitleBar.Button {
         case .quick: 0xE756
         case .split: 0xE8A0
         case .dashboard: 0xE8A9
+        case .zoom: 0xE740
         case .minimize: 0xE921
         case .maximize: maximized ? 0xE923 : 0xE922
         case .close: 0xE8BB

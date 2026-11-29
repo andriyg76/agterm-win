@@ -10,7 +10,7 @@ public enum NativeMenu {
              deleteWorkspace, toggleFlag, toggleFlaggedView, focusWorkspace, toggleWorkspaceFilter, previousWorkspace, nextWorkspace,
              newCompanion, convertCompanion, attentionPalette, selectTheme, about, toggleSidebar, editProfiles, copyName, revealSession,
              expandWorkspaces, collapseWorkspaces, toggleWorkspaceCollapse, toggleFullscreen, clearFlagged, editFlaggedSessions,
-             flagAllSessions, addToFocus, clearFocus, editFocusedWorkspaces
+             flagAllSessions, addToFocus, clearFocus, editFocusedWorkspaces, toggleTerminalZoom
 
         public var title: String {
             switch self {
@@ -73,6 +73,7 @@ public enum NativeMenu {
             case .collapseWorkspaces: "Collapse Workspaces"
             case .toggleWorkspaceCollapse: "Collapse Workspace"
             case .toggleFullscreen: "Enter Full Screen"
+            case .toggleTerminalZoom: "Toggle Terminal Zoom"
             }
         }
 
@@ -326,6 +327,9 @@ public enum NativeMenu {
         public var overlayShown = false
         public var sidebarVisible = true
         public var fullscreen = false
+        /// canZoom is a surface to zoom in view; zoomed is a zoom up.
+        public var canZoom = false
+        public var zoomed = false
 
         public init(canSplit: Bool = false, hasSplit: Bool = false, scratchShown: Bool = false, quickShown: Bool = false,
                     canDashboard: Bool = false, dashboardOpen: Bool = false, canToggleOverlay: Bool = false, overlayShown: Bool = false,
@@ -346,6 +350,7 @@ public enum NativeMenu {
         let scratch = toggle(.toggleScratch, checked: view.scratchShown, enabled: view.canSplit, shortcuts)
         let overlay = toggle(.toggleOverlay, checked: view.overlayShown, enabled: view.canToggleOverlay, shortcuts)
         let quick = toggle(.quickTerminal, checked: view.quickShown, enabled: true, shortcuts)
+        let zoom = toggle(.toggleTerminalZoom, checked: view.zoomed, enabled: view.zoomed || view.canZoom, shortcuts)
         let flag = toggle(.toggleFlag, checked: structure.flagged == true, enabled: structure.flagged != nil, shortcuts)
         var focus = toggle(.focusWorkspace, checked: structure.focused, enabled: structure.workspace == true, shortcuts)
         var addToFocus = Entry.command(.addToFocus, enabled: structure.workspace == true && !structure.focused, shortcuts)
@@ -365,7 +370,7 @@ public enum NativeMenu {
                 .command(.collapseWorkspaces, enabled: structure.workspaceRows, shortcuts), workspaceFold(structure, shortcuts), .separator,
                 .command(.toggleSplit, enabled: view.canSplit, shortcuts), .command(.toggleHorizontalSplit, enabled: view.canSplit, shortcuts),
                 .command(.swapPanes, enabled: view.hasSplit), .command(.closeSplit, enabled: view.hasSplit), scratch, overlay,
-                .separator, .command(.find, shortcuts), quick, fullscreen(view, shortcuts)]
+                zoom, .separator, .command(.find, shortcuts), quick, fullscreen(view, shortcuts)]
     }
 
     /// File groups workspace and session actions, followed by configuration.

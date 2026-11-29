@@ -114,6 +114,13 @@ public protocol NativeControlHost: AnyObject {
     func setFlaggedLayout(_ layout: FlaggedViewLayout)
     func openDashboard(_ members: [DashboardMember], fontMode: DashboardFontMode)
     func closeDashboard()
+    /// zoom is the window's terminal zoom; zoomChanged lays the window out for its target, or clears a target that
+    /// no longer exists.
+    var zoom: TerminalZoomController { get }
+    func zoomChanged()
+    /// activeZoomTarget is the surface a bare zoom fills the window with; zoomAvailable is whether `target` exists.
+    var activeZoomTarget: TerminalZoomTarget? { get }
+    func zoomAvailable(_ target: TerminalZoomTarget) -> Bool
     /// pickController is the window modal slot, shared by picks and GUI asks.
     var pickController: PickController { get }
     /// interactionSession is the store session `id` names, a local one or a server catalog row, which holds its terminal ask.
@@ -330,6 +337,8 @@ public enum NativeControl {
             return quick(request, host: host)
         case .dashboard:
             return dashboard(request, host: host)
+        case .surfaceZoom:
+            return surfaceZoom(request, host: host)
         case .sidebar:
             guard let mode = ControlToggleMode.parse(request.args?.mode, on: "show", off: "hide") else {
                 return failure("invalid sidebar mode: \(request.args?.mode ?? "toggle")")
@@ -494,6 +503,7 @@ public enum NativeControl {
         let dashboard = host.dashboard
         return ControlTree(workspaces: workspaces, sidebarVisible: host.sidebarVisible, sidebarMode: shape.sidebarMode,
                            sidebarFlaggedLayout: shape.sidebarFlaggedLayout, flaggedOrder: shape.flaggedOrder, sidebarWidth: host.sidebarWidthPoints, workspaceFilter: shape.workspaceFilter, quickVisible: host.quickShown,
+                           zoomedSurface: host.zoom.target?.controlID,
                            dashboardMembers: dashboard?.members.map(\.controlRef), dashboardHighlighted: dashboard?.highlighted?.controlRef,
                            dashboardFontSize: dashboard?.fontSize, dashboardFontMode: dashboard.map { NativeDashboard.fontModeName($0.fontMode) },
                            pickPending: host.pickController.pending?.id, askPending: host.pickController.pendingAsk?.id)
