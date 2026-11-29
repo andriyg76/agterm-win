@@ -97,6 +97,8 @@ struct ServerInstaller {
             probe = try ServerInstall.probeCommand(connection)
         } catch ServerInstall.Failure.sshOptionsForDefinedRemote(let name) {
             throw SocketClientError("'\(name)' is defined in \(RemoteCommands.fileName), which takes no ssh options")
+        } catch ServerInstall.Failure.windowsHost(let name) {
+            throw SocketClientError("'\(name)' is tagged os=windows in remotes.conf; agterm-server installs on Linux only")
         } catch {
             throw SocketClientError("destination must be a host, user@host or an ssh alias, not '\(connection.destination)'")
         }

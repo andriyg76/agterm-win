@@ -14,13 +14,28 @@ public struct RemoteCommands: Equatable, Sendable {
 
     public static let fileName = "remote.properties"
     public let entries: [Entry]
+    /// hostKinds is each `remotes.conf` destination's kind; a host it does not name is `.unix`.
+    public let hostKinds: [String: RemoteHostKind]
 
-    public init(entries: [Entry] = []) {
+    public init(entries: [Entry] = [], hostKinds: [String: RemoteHostKind] = [:]) {
         self.entries = entries
+        self.hostKinds = hostKinds
     }
 
     public func command(for name: String) -> [String]? {
         entries.first { $0.name == name }?.argv
+    }
+
+    /// kind is what an ssh destination runs agterm's commands with. A name this file defines is reached by its own
+    /// command, which runs `/bin/sh -c`, so it is `.unix` whatever `remotes.conf` says.
+    public func kind(for host: String) -> RemoteHostKind {
+        command(for: host) == nil ? hostKinds[host] ?? .unix : .unix
+    }
+
+    /// withHostKinds is these commands with `remotes`' kinds.
+    public func withHostKinds(_ remotes: Remotes) -> RemoteCommands {
+        RemoteCommands(entries: entries, hostKinds: Dictionary(remotes.entries.map { ($0.destination, $0.kind) },
+                                                                uniquingKeysWith: { first, _ in first }))
     }
 
     public var names: [String] { entries.map(\.name) }
@@ -192,13 +207,16 @@ public struct RemoteCommands: Equatable, Sendable {
 }
 
 extension RemoteCommands {
-    /// current is the file in the directory `use` named, read again whenever its modification date or size changes,
-    /// so an edit applies to the next remote command without a reload. Empty until `use` is called.
+    /// current is the file in the directory `use` named, with `remotes.conf`'s host kinds beside it, read again whenever
+    /// either's modification date or size changes, so an edit applies to the next remote command without a reload.
+    /// Empty until `use` is called.
     public static var current: RemoteCommands { registry.current() }
 
-    /// use names the config directory `current` reads; `diagnostics` hears each read that found problems.
+    /// use names the config directory `current` reads; `diagnostics` hears each read of this file that found problems.
+    /// `remotes.conf`'s own diagnostics are the app's to report, where it reads that file for the sidebar.
     public static func use(configDirectory: URL?, diagnostics: (@Sendable ([KeymapDiagnostic]) -> Void)? = nil) {
-        registry.use(configDirectory.map(path(configDirectory:)), diagnostics: diagnostics)
+        registry.use(configDirectory.map { (path(configDirectory: $0), ConfigPaths.remotesPath(configDirectory: $0)) },
+                     diagnostics: diagnostics)
     }
 
     /// useConfigured points `current` at the config directory a CLI shares with its app: Settings' choice, else
@@ -220,15 +238,15 @@ extension RemoteCommands {
 
     private final class Registry: @unchecked Sendable {
         private let lock = NSLock()
-        private var url: URL?
-        private var stamp: [FileAttributeKey: AnyHashable]?
+        private var urls: (commands: URL, remotes: URL)?
+        private var stamp: [[FileAttributeKey: AnyHashable]]?
         private var commands = RemoteCommands()
         private var diagnostics: (@Sendable ([KeymapDiagnostic]) -> Void)?
 
-        func use(_ url: URL?, diagnostics: (@Sendable ([KeymapDiagnostic]) -> Void)?) {
+        func use(_ urls: (commands: URL, remotes: URL)?, diagnostics: (@Sendable ([KeymapDiagnostic]) -> Void)?) {
             lock.lock()
             defer { lock.unlock() }
-            self.url = url
+            self.urls = urls
             self.diagnostics = diagnostics
             stamp = nil
             commands = RemoteCommands()
@@ -236,18 +254,24 @@ extension RemoteCommands {
 
         func current() -> RemoteCommands {
             lock.lock()
-            guard let url else { lock.unlock(); return RemoteCommands() }
-            let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
-            let now: [FileAttributeKey: AnyHashable] = [.modificationDate: attributes?[.modificationDate] as? Date ?? .distantPast,
-                                                        .size: attributes?[.size] as? Int ?? -1]
+            guard let urls else { lock.unlock(); return RemoteCommands() }
+            let now = [urls.commands, urls.remotes].map(Self.stamp(of:))
             guard now != stamp else { lock.unlock(); return commands }
-            let loaded = RemoteCommands.load(at: url)
+            let loaded = RemoteCommands.load(at: urls.commands)
+            // an unreadable remotes.conf leaves every host unix, as no file does
+            let remotes = (try? RemotesFile.load(at: urls.remotes))?.remotes ?? Remotes()
             stamp = now
-            commands = loaded.commands
+            commands = loaded.commands.withHostKinds(remotes)
+            let result = commands
             let report = diagnostics
             lock.unlock()
             if !loaded.diagnostics.isEmpty { report?(loaded.diagnostics) }
-            return loaded.commands
+            return result
+        }
+
+        private static func stamp(of url: URL) -> [FileAttributeKey: AnyHashable] {
+            let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+            return [.modificationDate: attributes?[.modificationDate] as? Date ?? .distantPast, .size: attributes?[.size] as? Int ?? -1]
         }
     }
 }

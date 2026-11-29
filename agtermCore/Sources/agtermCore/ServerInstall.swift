@@ -15,6 +15,8 @@ public enum ServerInstall {
         case checksumDuplicate(asset: String)
         /// sshOptionsForDefinedRemote means ssh options were given for a destination `remote.properties` defines.
         case sshOptionsForDefinedRemote(String)
+        /// windowsHost means `remotes.conf` tags the destination `os=windows`, which no tarball is built for.
+        case windowsHost(String)
     }
 
     public static let architectures = ["aarch64", "x86_64"]
@@ -105,6 +107,7 @@ public enum ServerInstall {
     private static func command(_ connection: TerminfoInstall.Connection, ssh: String, remotes: RemoteCommands, line: String,
                                 script: String) throws -> [String] {
         guard let prefix = remotes.command(for: connection.destination) else {
+            guard remotes.kind(for: connection.destination) == .unix else { throw Failure.windowsHost(connection.destination) }
             return try TerminfoInstall.sshCommand(connection, ssh: ssh) + [line]
         }
         guard connection == TerminfoInstall.Connection(destination: connection.destination) else {

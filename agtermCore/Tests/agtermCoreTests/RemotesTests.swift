@@ -75,4 +75,20 @@ struct RemotesTests {
         #expect(remotes.entries.isEmpty)
         #expect(diagnostics.isEmpty)
     }
+
+    @Test func anOsTagSetsTheKindAndIsNotPartOfTheLabel() {
+        let (remotes, diagnostics) = parseRemotesConf("winbox os=windows Build PC\nlinux os=Linux\nstudio Mac Studio\n")
+        #expect(diagnostics.isEmpty)
+        #expect(remotes.entries == [
+            RemoteEntry(destination: "winbox", label: "Build PC", line: 1, kind: .windows),
+            RemoteEntry(destination: "linux", label: "linux", line: 2, kind: .unix),
+            RemoteEntry(destination: "studio", label: "Mac Studio", line: 3, kind: .unix),
+        ])
+    }
+
+    @Test func anUnknownOsTagIsSkippedWithItsLine() {
+        let (remotes, diagnostics) = parseRemotesConf("good\nbad os=beos Box\n")
+        #expect(remotes.entries.map(\.destination) == ["good"])
+        #expect(diagnostics == [KeymapDiagnostic(line: 2, message: "'os=beos' for 'bad' is not os=unix or os=windows; remote skipped")])
+    }
 }
