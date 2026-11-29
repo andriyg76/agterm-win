@@ -46,7 +46,7 @@ final class ReplicaPageServeClient: @unchecked Sendable {
                 default: continue
                 }
             }
-            throw RemoteHost.Failure.reply("page channel ended before the file arrived")
+            throw RemoteHost.Failure.reply("page channel ended before the file arrived" + self.endReason())
         }
     }
 
@@ -67,7 +67,7 @@ final class ReplicaPageServeClient: @unchecked Sendable {
                 default: continue
                 }
             }
-            throw RemoteHost.Failure.reply("page channel ended before the log arrived")
+            throw RemoteHost.Failure.reply("page channel ended before the log arrived" + self.endReason())
         }
     }
 
@@ -95,6 +95,12 @@ final class ReplicaPageServeClient: @unchecked Sendable {
             if frame.id == id { return frame }
         }
         return nil
+    }
+
+    // what the helper said on its way out, so a channel the origin refused names why
+    private func endReason() -> String {
+        let said = String(decoding: process.readErrorsToEnd().prefix(400), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        return said.isEmpty ? "" : ": \(said)"
     }
 
     private func readLine() -> Data? {
