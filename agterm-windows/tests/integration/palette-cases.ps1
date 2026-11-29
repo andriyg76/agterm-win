@@ -578,3 +578,25 @@ $shellCases["focus-editing"] = {
     if (-not (Wait-Until { (Get-TreeCount $window) -eq 5 } 5)) { $failures += "Clear Focus left $(Get-TreeCount $window) rows, not the whole tree" }
     $failures
 }
+
+# New Top-Level Session starts the default profile among the top-level sessions, whichever workspace is selected
+$shellCases["top-level-session"] = {
+    param($Shell)
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no visible agterm-shell window") }
+    $workspace = (Invoke-Ctl $state @("workspace", "new", "dev")).result.id
+    if (-not $workspace) { return @("workspace new dev failed") }
+    $inside = New-PowerShellSession $state @("--workspace", $workspace)
+    if (-not $inside) { return @("no session in dev") }
+    Invoke-Ctl $state @("session", "select", "--target", $inside) | Out-Null
+    $before = @(Get-SessionNodes $state | % { $_.id })
+    if (-not (Run-Command $window "top-level" "New Top-Level Session")) { return @("the command palette has no New Top-Level Session") }
+    $added = Wait-Until { Get-SessionNodes $state | ? { $before -notcontains $_.id } | Select-Object -First 1 } 10
+    if (-not $added) { return @("New Top-Level Session made no session") }
+    $failures = @()
+    $root = (Invoke-Ctl $state @("tree")).result.tree.workspaces | ? { $_.root }
+    if (@($root.sessions | % { $_.id }) -notcontains $added.id) { $failures += "the new session is not top-level" }
+    if (-not $added.active) { $failures += "the new session is not selected" }
+    $failures
+}
