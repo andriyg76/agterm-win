@@ -27,9 +27,8 @@ struct WindowBookTests {
         var book = WindowBook(entries: [WindowEntry(id: UUID(), name: "window 1", isOpen: true),
                                         WindowEntry(id: UUID(), name: "window 4", isOpen: false),
                                         WindowEntry(id: UUID(), name: "notes", isOpen: true)])
-        #expect(book.add().name == "window 5")
-        #expect(book.add(name: "  logs ").name == "logs")
-        #expect(book.add(name: "   ").name == "window 6")
+        let numbered = book.add(), named = book.add(name: "  logs "), blank = book.add(name: "   ")
+        #expect([numbered.name, named.name, blank.name] == ["window 5", "logs", "window 6"])
     }
 
     @Test func aLibraryWithNothingOpenLaunchesItsFrontmostWindow() {
@@ -41,16 +40,17 @@ struct WindowBookTests {
 
     @Test func renameRefusesABlankName() {
         var book = WindowBook.load(stateDirectory: directory)
-        #expect(!book.rename(LocalWindow.id, to: " \t"))
-        #expect(book.rename(LocalWindow.id, to: " main "))
-        #expect(book.entry(LocalWindow.id)?.name == "main")
+        let blank = book.rename(LocalWindow.id, to: " \t"), renamed = book.rename(LocalWindow.id, to: " main ")
+        #expect(!blank && renamed && book.entry(LocalWindow.id)?.name == "main")
     }
 
     @Test func theLastWindowIsNeverRemoved() {
         var book = WindowBook.load(stateDirectory: directory)
-        #expect(!book.canRemove && !book.remove(LocalWindow.id))
+        let last = book.remove(LocalWindow.id)
+        #expect(!book.canRemove && !last)
         let second = book.add()
-        #expect(book.remove(second.id) && book.entries.map(\.id) == [LocalWindow.id] && book.frontmost == nil)
+        let removed = book.remove(second.id)
+        #expect(removed && book.entries.map(\.id) == [LocalWindow.id] && book.frontmost == nil)
     }
 
     @Test func steppingWrapsThroughOpenWindowsAndNeedsTwo() {
