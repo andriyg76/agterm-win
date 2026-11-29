@@ -82,13 +82,19 @@ public struct FilePageContent: Equatable, Sendable {
     static func imageReferences(in markdown: String, folder: String) -> [(reference: String, path: String)] {
         let stand = "/agterm-page/"
         let base = URL(fileURLWithPath: folder, isDirectory: true).standardizedFileURL
-        let inside = base.resolvingSymlinksInPath().pathComponents.map { $0.lowercased() }
+        let inside = comparable(base.resolvingSymlinksInPath().path) + "/"
         return MarkdownPage.remoteImageReferences(in: markdown, folder: String(stand.dropLast())).compactMap { image in
             guard image.path.hasPrefix(stand) else { return nil }
             let file = base.appendingPathComponent(String(image.path.dropFirst(stand.count))).standardizedFileURL
-            let real = file.resolvingSymlinksInPath().pathComponents.map { $0.lowercased() }
-            return real.count > inside.count && real.starts(with: inside) ? (image.reference, file.path) : nil
+            return comparable(file.resolvingSymlinksInPath().path).hasPrefix(inside) ? (image.reference, file.path) : nil
         }
+    }
+
+    // NTFS paths compare case-insensitively, and Foundation hands them back with either separator
+    private static func comparable(_ path: String) -> String {
+        var path = path.replacingOccurrences(of: "\\", with: "/").lowercased()
+        while path.hasSuffix("/") { path.removeLast() }
+        return path
     }
 
     static func embed(_ references: [(reference: String, path: String)]) -> MarkdownPage.Embedded {
