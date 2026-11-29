@@ -7,7 +7,7 @@ Every item follows upstream agterm's behavior; see the [upstream parity rule](..
 
 - **Wire-compatible with agterm.** The model, control protocol and `agtermctl` come from the shared `agtermCore`, so scripts, agent status hooks and the agent skill target one API on macOS, Linux and Windows.
 - **WSL as the default remote.** Coding agents on Windows mostly run in WSL. agterm-win starts and installs agterm-server in a distribution from the sidebar, and those sessions keep running when the app closes.
-- **agterm-server of the same release.** Each agterm-win release builds agterm-server from its own commit and ships it beside the installers. `SERVER_RELEASE`, rendered from `SERVER_RELEASE.template` during the release, names its tarball URL, and the installer carries the sha256 the release built; after the release, development builds install that server too.
+- **agterm-server of the same release.** Each agterm-win release builds agterm-server from its own commit and ships it beside the installers. The installer carries the sha256 the release built, and the release commits `SERVER_RELEASE` so development builds install that server too.
 - **zmx on Windows.** [zmx-win](https://github.com/andriyg76/zmx-win) gives local Windows shells persistent sessions, the same daemon upstream uses for Live sessions on macOS.
 
 ## Shipped

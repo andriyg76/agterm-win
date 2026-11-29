@@ -33,37 +33,17 @@ public enum ServerInstall {
             + assetName(version: version, architecture: architecture))!
     }
 
-    /// Release is `SERVER_RELEASE`, rendered from `SERVER_RELEASE.template`: the line `<owner>/<repo> <version>` naming the
-    /// release whose tarballs a build vouches for, then the tarball URL with `{arch}` left for the host.
+    /// Release is a `SERVER_RELEASE` line, `<owner>/<repo> <version>`: the release whose tarballs a build vouches for.
     public struct Release: Equatable, Sendable {
-        public static let architectureVariable = "{arch}"
-
         public let repository: String
         public let version: String
-        /// downloadTemplate is the second line; a file without one downloads from `ServerInstall.downloadURL`.
-        public let downloadTemplate: String?
 
         public init?(_ text: String) {
-            let lines = text.split(whereSeparator: \.isNewline)
-            let fields = lines.first?.split(separator: " ", omittingEmptySubsequences: true) ?? []
-            guard lines.count <= 2, fields.count == 2, fields[0].split(separator: "/").count == 2,
+            let fields = text.split(whereSeparator: \.isNewline).first?.split(separator: " ", omittingEmptySubsequences: true) ?? []
+            guard fields.count == 2, fields[0].split(separator: "/").count == 2,
                   fields[1].split(separator: ".").count == 3, fields[1].allSatisfy({ $0.isNumber || $0 == "." }) else { return nil }
             repository = String(fields[0])
             version = String(fields[1])
-            guard lines.count == 2 else {
-                downloadTemplate = nil
-                return
-            }
-            let template = String(lines[1])
-            let unrendered = template.replacingOccurrences(of: Self.architectureVariable, with: "")
-            guard template.hasPrefix("https://"), template.contains(Self.architectureVariable), !unrendered.contains("{"),
-                  !unrendered.contains("}"), !unrendered.contains(" ") else { return nil }
-            downloadTemplate = template
-        }
-
-        public func downloadURL(architecture: String) -> URL? {
-            guard let downloadTemplate else { return ServerInstall.downloadURL(version: version, architecture: architecture, repository: repository) }
-            return URL(string: downloadTemplate.replacingOccurrences(of: Self.architectureVariable, with: architecture))
         }
     }
 

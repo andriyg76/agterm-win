@@ -71,9 +71,7 @@ enum RemoteServerInstaller {
         if let source {
             try snapshot(source, to: file)
         } else {
-            guard let url = release.reference.downloadURL(architecture: architecture) else {
-                throw SocketClientError("SERVER_RELEASE names no valid download URL for \(architecture)")
-            }
+            let url = ServerInstall.downloadURL(version: release.version, architecture: architecture, repository: release.repository)
             say("downloading \(url.absoluteString)")
             let curl = try run([system32 + "curl.exe", "--fail", "--silent", "--show-error", "--location", "--proto", "=https",
                                 "--proto-redir", "=https", "--max-filesize", String(ServerInstall.downloadLimit), "--output",
@@ -101,7 +99,7 @@ enum RemoteServerInstaller {
 
     /// release is the server release and checksums agterm-win was built with: stage.ps1 puts both beside agtermctl.exe,
     /// and a build run from the source tree reads agterm-windows' own.
-    private static func release() throws -> (reference: ServerInstall.Release, version: String, checksums: String) {
+    private static func release() throws -> (repository: String, version: String, checksums: String) {
         let beside = URL(fileURLWithPath: Bundle.main.executablePath ?? "").deletingLastPathComponent()
         let tree = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("agterm-windows")
@@ -119,9 +117,9 @@ enum RemoteServerInstaller {
             throw SocketClientError("no SERVER_RELEASE and \(ServerInstall.checksumFile) beside agtermctl: \(error)")
         }
         guard let release = ServerInstall.Release(line) else {
-            throw SocketClientError("SERVER_RELEASE is not `<owner>/<repo> <version>` and its tarball URL: \(line.trimmingCharacters(in: .whitespacesAndNewlines))")
+            throw SocketClientError("SERVER_RELEASE is not `<owner>/<repo> <version>`: \(line.trimmingCharacters(in: .whitespacesAndNewlines))")
         }
-        return (release, release.version, checksums)
+        return (release.repository, release.version, checksums)
     }
 
     // agterm-win reads these lines from a pipe as they come

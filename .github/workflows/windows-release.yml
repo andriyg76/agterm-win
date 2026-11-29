@@ -105,15 +105,16 @@ jobs:
         with:
           name: server
           path: agterm-windows/build/server
-      # the installer vouches for the server this run built, which the release publishes beside it: SERVER_RELEASE is
-      # rendered for this release and the sha256 come from the server job, so a swapped artifact fails here
+      # the installer vouches for the server this run built, which the release publishes beside it; the sha256 come
+      # from the server job, so a swapped artifact fails here
       - name: Use the release's agterm-server
         env:
           SERVER_VERSION: ${{ needs.server.outputs.version }}
           SHA256_AARCH64: ${{ needs.server.outputs.sha256-aarch64 }}
           SHA256_X86_64: ${{ needs.server.outputs.sha256-x86_64 }}
         run: |
-          ./scripts/render-server-release.ps1 -Repository $env:GITHUB_REPOSITORY -Version $env:SERVER_VERSION
+          $line = "$env:GITHUB_REPOSITORY $env:SERVER_VERSION"
+          [IO.File]::WriteAllText("$PWD/SERVER_RELEASE", "$line`n")
           $sums = foreach ($arch in "aarch64", "x86_64") {
             $name = "agterm-server-$env:SERVER_VERSION-linux-$arch.tar.gz"
             $sha = (Get-Item "env:SHA256_$($arch.ToUpperInvariant())").Value
@@ -122,8 +123,7 @@ jobs:
           }
           New-Item -ItemType Directory -Force vendor/server | Out-Null
           [IO.File]::WriteAllText("$PWD/vendor/server/agterm-server.sha256", ($sums -join "`n") + "`n")
-          $line, $url = Get-Content SERVER_RELEASE -TotalCount 2
-          Set-Content vendor/server/.version "$line $url"
+          Set-Content vendor/server/.version $line
           Get-Content vendor/server/agterm-server.sha256
       - name: Inno Setup
         run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
@@ -308,14 +308,10 @@ jobs:
           if ($assets.Count -ne 8) { throw "expected the x64 and arm64 installers and portable zips, got $($assets -join ', ')" }
           $server = @(Get-ChildItem publish/server -Filter "agterm-server-$env:VERSION-linux-*.tar.gz") + @(Get-Item publish/server/agterm-server.sha256)
           if ($server.Count -ne 3) { throw "expected the aarch64 and x86_64 agterm-server tarballs and agterm-server.sha256, got $($server.Name -join ', ')" }
-          # the installers download what SERVER_RELEASE names and check it against the server job's sha256
-          ./agterm-windows/scripts/render-server-release.ps1 -Repository $env:GITHUB_REPOSITORY -Version $env:SERVER_VERSION -OutFile "$env:RUNNER_TEMP/SERVER_RELEASE"
-          $url = (Get-Content "$env:RUNNER_TEMP/SERVER_RELEASE")[1]
+          # the installers download v<SERVER_VERSION>'s tarballs from this repository, so they must be this release's
+          if ($env:SERVER_VERSION -ne $env:VERSION) { throw "the server is $env:SERVER_VERSION, the release $env:VERSION" }
           foreach ($arch in "aarch64", "x86_64") {
             $name = "agterm-server-$env:SERVER_VERSION-linux-$arch.tar.gz"
-            if ($url.Replace("{arch}", $arch) -ne "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v$env:VERSION/$name") {
-              throw "SERVER_RELEASE's URL for $arch is not this release's ${name}: $url"
-            }
             $sha = (Get-Item "env:SHA256_$($arch.ToUpperInvariant())").Value
             if ((Get-FileHash -Algorithm SHA256 "publish/server/$name").Hash.ToLowerInvariant() -ne $sha) { throw "$name is not the tarball the server job built" }
           }
@@ -344,7 +340,7 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git fetch origin $env:BRANCH
           git switch -C server-release "origin/$env:BRANCH"
-          Copy-Item "$env:RUNNER_TEMP/SERVER_RELEASE" agterm-windows/SERVER_RELEASE
+          [IO.File]::WriteAllText("$PWD/agterm-windows/SERVER_RELEASE", "$env:GITHUB_REPOSITORY $env:SERVER_VERSION`n")
           git add agterm-windows/SERVER_RELEASE
           git diff --cached --quiet
           if ($LASTEXITCODE) {
