@@ -13,6 +13,8 @@ struct WindowsPresentationTests {
         let kinds = Set(WindowsPresentation.kinds)
         #expect(kinds == WindowsPresentation.handled)
         #expect(kinds.isSuperset(of: [PresentationHub.askFormKind, PresentationHub.askOtherKind] + PresentationHub.pageKinds + PresentationHub.pickKinds))
-        #expect(!kinds.contains(PresentationHub.pageTextKind) && !kinds.contains(PresentationHub.overlayPointsKind))
+        #expect(kinds.isSuperset(of: [PresentationHub.pageContentKind, PresentationHub.pageDocumentKind, PresentationHub.pageTextKind,
+                                      PresentationHub.pageFilesKind, PresentationHub.pageExpandKind]))
+        #expect(!kinds.contains(PresentationHub.pageLinksKind) && !kinds.contains(PresentationHub.overlayPointsKind))
     }
 }

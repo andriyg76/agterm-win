@@ -77,6 +77,15 @@ public protocol NativeControlHost: AnyObject {
     func openPageOverlay(_ id: UUID, _ overlay: HtmlOverlay, sizePercent: Int?)
     /// closeOverlay ends a local session's overlay and its program, which then leaves no exit code.
     func closeOverlay(_ id: UUID)
+    /// textPageStore is the store holding session `id`'s page: the local window's, or a server's whose page this
+    /// viewer shows.
+    func textPageStore(_ id: UUID) -> AppStore?
+    /// textPageStep moves session `id`'s text page search, or its diff's change cursor; nil before the page is ready.
+    func textPageStep(_ id: UUID, forward: Bool, changes: Bool) async -> TextPageStep?
+    /// textPageGo shows a diff page's file `file`, a number or a path; nil when the page has no such file.
+    func textPageGo(_ id: UUID, file: String) async -> TextPageStep?
+    /// textPageChanged has session `id`'s page catch up with its model, and a server page report it to its origin.
+    func textPageChanged(_ id: UUID)
     func resizeOverlay(_ id: UUID, sizePercent: Int?)
     func setOverlayHidden(_ id: UUID, _ hidden: Bool)
     /// overlayScreen and overlaySelection read the overlay's terminal, as `screen(of:)` reads the session's.
@@ -325,6 +334,9 @@ public enum NativeControl {
         case .sessionOverlayOpen, .sessionOverlayClose, .sessionOverlayResize, .sessionOverlayResult, .sessionOverlayText,
              .sessionOverlayCopy, .sessionOverlayHide, .sessionOverlayShow, .sessionOverlayToggle:
             return await overlay(request, host: host)
+        case .sessionOverlaySearch, .sessionOverlayFollow, .sessionOverlayChanges, .sessionOverlayFiles, .sessionOverlayWrap,
+             .sessionOverlayExpand:
+            return await textPage(request, host: host)
         case .windowList:
             return ControlResponse(ok: true, result: ControlResult(windows: remoteWindows(host)))
         case .windowRemoteOpen:

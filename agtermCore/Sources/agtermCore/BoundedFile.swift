@@ -105,7 +105,12 @@ public enum BoundedFile {
 
     private static func withDescriptor<T>(path: String, maxBytes: Int?,
                                           _ body: (Int32, stat) -> Result<T, Failure>) -> Result<T, Failure> {
+        #if os(Windows)
+        // the UCRT opens in text mode by default, which rewrites CRLF and stops at the first 0x1A
+        let fd = open(path, O_RDONLY | _O_BINARY | _O_NOINHERIT)
+        #else
         let fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
+        #endif
         guard fd >= 0 else { return .failure(.unreadable) }
         defer { close(fd) }
         var info = stat()
