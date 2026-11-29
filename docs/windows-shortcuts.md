@@ -32,7 +32,10 @@ These defaults are applied by this change. Existing menu/control actions stay av
 | Paste | Command+V | Ctrl+Shift+V; Shift+Insert; Ctrl+Shift+I | All three invoke the same paste action. |
 | Select All | Command+A | Ctrl+Shift+A | Terminal selection. |
 | Settings | Command+, | Ctrl+,; Ctrl+Alt+S | Both open Settings. |
-| Quit | Command+Q | Alt+F4 | Native window close/quit handling. |
+| Close Window / Quit | Close button / Command+Q | Alt+F4 / None | Alt+F4 closes this window and keeps it in the window library; closing the last open local window quits. File ▸ Quit quits. |
+| New Window | Command+Option+N | None | Open a new named local window; local windows hold only local sessions. |
+| Rename / Delete Window | None | None | Window menu and control actions; deleting the last window is refused. |
+| Previous / next window | None | None | Window menu and `window go`; steps through open windows, wrapping. |
 | Open Directory | Command+O | Ctrl+O | Pick a folder and start a local session there, in the selected session's workspace or the clicked workspace row's; unavailable for server workspaces. Takes Ctrl+O from nano's write-out and readline's operate-and-get-next. |
 | New Session on Server | None | None | Explicit server menu/control action, separate from Ctrl+N's active-context behavior. |
 | Restart Session | None | None | Menu action. |
@@ -47,7 +50,6 @@ or control; a documented reservation is not a system-wide or runtime registratio
 
 | Feature | macOS default | Windows assignment | Remaining work |
 |---|---|---|---|
-| New Window | Command+Option+N | None | A standard new-window action. |
 | New Workspace | Command+Shift+N | Ctrl+Shift+N | Workspace creation UI/action. |
 | Attach Remote | Command+Shift+R | Ctrl+Shift+R | Attach UI/action; no restart alias on this combination. |
 | Reopen Recent | Command+Shift+T | Ctrl+Shift+T | Recent closed-session history/action. |
