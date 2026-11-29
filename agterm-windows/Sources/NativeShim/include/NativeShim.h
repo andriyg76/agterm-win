@@ -206,11 +206,13 @@ void nt_tree_apply_colors(void *tree);
 void nt_palette_apply_chrome(void *palette);
 
 // The window's own title bar. A button's `kind` is 0 an action icon, 1 a caption button, 2 close; `state` is 0 at
-// rest, 1 hovered, 2 pressed, 3 disabled; `glyph` is a Segoe MDL2 Assets code point.
+// rest, 1 hovered, 2 pressed, 3 disabled; `glyph` is a Segoe MDL2 Assets code point; `color` is the glyph's COLORREF,
+// 0xFFFFFFFF for the theme's.
 typedef struct {
     int32_t left, right;
     uint16_t glyph;
     int32_t kind, state;
+    uint32_t color;
 } nt_title_button;
 // nt_title_bar_paint paints the caption and menu strip above menu_bottom, then the background below them.
 typedef struct {
