@@ -279,6 +279,10 @@ void nt_page_execute(void *page, const uint16_t *script, int64_t token);
 /// message only when `capacity` holds it all; each new message posts NT_PAGE_STATE.
 int32_t nt_page_take_message(void *page, int64_t *token, uint16_t *out, int32_t capacity);
 
+// nt_pick_folder shows the system folder picker over `owner`, opening in `start` when it names a folder; it returns 1
+// with the chosen file-system path in `path`, and 0 on Cancel or a path longer than `capacity`.
+int32_t nt_pick_folder(void *owner, const uint16_t *title, const uint16_t *start, uint16_t *path, int32_t capacity);
+
 #ifdef __cplusplus
 }
 #endif
