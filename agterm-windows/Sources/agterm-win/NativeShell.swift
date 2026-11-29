@@ -924,6 +924,7 @@ final class NativeShell {
               let session = localStore.addSession(toWorkspace: target, cwd: cwd ?? newSessionDirectory, command: command,
                                                   at: newSessionIndex(destination, localStore.selectedSessionID)) else { return nil }
         syncLocals()
+        rebuild()
         select(session.id)
         return session.id
     }
