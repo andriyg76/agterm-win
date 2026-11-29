@@ -29,6 +29,23 @@ extension ProcessTable {
     }
 }
 
+/// ProcFile reads a `/proc` file.
+enum ProcFile {
+    /// text decodes the file lossily: the kernel cuts a command name to 15 bytes, which can split a multibyte character,
+    /// and a strict decode would then drop the whole line. Nil when the file cannot be read.
+    static func text(atPath path: String) -> String? {
+        data(atPath: path).map { String(decoding: $0, as: UTF8.self) }
+    }
+
+    /// data reads to EOF: Linux Foundation's `contents(atPath:)` takes a short read for the end, and a seq_file such as
+    /// mountinfo or maps returns about a page per read, so it cut a 4121-byte mountinfo at 4024.
+    static func data(atPath path: String) -> Data? {
+        guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
+        defer { try? handle.close() }
+        return (try? handle.readToEnd()) ?? Data()
+    }
+}
+
 /// ProcProcessTable reads `/proc`. Linux only; elsewhere the table cannot be read.
 public struct ProcProcessTable: ProcessTable {
     public init() {}
@@ -82,8 +99,8 @@ enum ProcReplay {
         #if os(Linux)
         let group = ProcCwd.foregroundGroup(of: leader) ?? leader
         let pid = group > 0 ? group : leader
-        let argv = FileManager.default.contents(atPath: "/proc/\(pid)/cmdline").flatMap(ProcForeground.parseCmdline)
-        let environment = FileManager.default.contents(atPath: "/proc/\(pid)/environ").flatMap(ProcForeground.parseCmdline)
+        let argv = ProcFile.data(atPath: "/proc/\(pid)/cmdline").flatMap(ProcForeground.parseCmdline)
+        let environment = ProcFile.data(atPath: "/proc/\(pid)/environ").flatMap(ProcForeground.parseCmdline)
         return RestartReplay.Observation(foreground: argv.flatMap { CommandRestore.paneForeground(argv: $0, extra: shell) },
                                          isDaemonLeader: pid == leader, workingDirectory: directory("/proc/\(pid)/cwd"),
                                          executablePath: link("/proc/\(pid)/exe"),

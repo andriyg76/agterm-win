@@ -104,4 +104,25 @@ struct ProcTableTests {
         #expect(ProcDaemon.row(pid: 100, stat: "100 (zsh) S 10 100 100 0 -1 0")?.ownsTerminal == false)
         #expect(ProcDaemon.row(pid: 100, stat: "100 (zsh) S 10 100 99 34816 120 0")?.ownsTerminal == false)
     }
+
+    #if os(Linux)
+    @Test func aProcFileLongerThanOneReadIsReadWhole() throws {
+        let posix = try #require(Self.posixRead("/proc/self/maps"))
+        #expect(posix.count > 8192, "this process's maps no longer spans several reads")
+
+        let maps = try #require(ProcFile.data(atPath: "/proc/self/maps"))
+
+        #expect(maps.count > posix.count / 2)
+    }
+
+    private static func posixRead(_ path: String) -> Data? {
+        let fd = open(path, O_RDONLY)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 65536)
+        while case let count = read(fd, &buffer, buffer.count), count > 0 { data.append(contentsOf: buffer[..<count]) }
+        return data
+    }
+    #endif
 }
