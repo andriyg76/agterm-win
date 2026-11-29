@@ -10,7 +10,8 @@ public enum NativeMenu {
              deleteWorkspace, toggleFlag, toggleFlaggedView, focusWorkspace, toggleWorkspaceFilter, previousWorkspace, nextWorkspace,
              newCompanion, convertCompanion, attentionPalette, selectTheme, about, toggleSidebar, editProfiles, copyName, revealSession,
              expandWorkspaces, collapseWorkspaces, toggleWorkspaceCollapse, toggleFullscreen, clearFlagged, editFlaggedSessions,
-             flagAllSessions, addToFocus, clearFocus, editFocusedWorkspaces, toggleTerminalZoom, openDirectory
+             flagAllSessions, addToFocus, clearFocus, editFocusedWorkspaces, toggleTerminalZoom, openDirectory, reopenRecent,
+             undoClose, clearRecent
 
         public var title: String {
             switch self {
@@ -75,6 +76,9 @@ public enum NativeMenu {
             case .toggleFullscreen: "Enter Full Screen"
             case .toggleTerminalZoom: "Toggle Terminal Zoom"
             case .openDirectory: "Open Directory…"
+            case .reopenRecent: "Reopen Last Closed Item"
+            case .undoClose: "Reopen Closed Item"
+            case .clearRecent: "Clear Menu"
             }
         }
 
@@ -119,6 +123,8 @@ public enum NativeMenu {
         /// moveUnder is a companion's Move Under item, by its index among the offered parents.
         case moveUnder(Int)
         case tint(TintChoice)
+        /// recent is an Open Recent item, by its index in the Recent Closed list the menu was given.
+        case recent(Int)
 
         static let sidebarSessionID = 999
         static let profileBase = 1000
@@ -128,6 +134,7 @@ public enum NativeMenu {
         static let moveToWorkspaceBase = 5000
         static let tintBase = 6000
         static let moveUnderBase = 7000
+        static let recentBase = 8000
 
         /// id is the Win32 menu item id; 0 is reserved for a dismissed menu.
         public var id: Int {
@@ -141,12 +148,15 @@ public enum NativeMenu {
             case .moveToWorkspace(let index): Self.moveToWorkspaceBase + index
             case .tint(let choice): Self.tintBase + choice.offset
             case .moveUnder(let index): Self.moveUnderBase + index
+            case .recent(let index): Self.recentBase + index
             }
         }
 
         public init?(id: Int) {
             if id == Self.sidebarSessionID {
                 self = .sidebarSession
+            } else if id >= Self.recentBase {
+                self = .recent(id - Self.recentBase)
             } else if id >= Self.moveUnderBase {
                 self = .moveUnder(id - Self.moveUnderBase)
             } else if id >= Self.tintBase {
@@ -378,7 +388,8 @@ public enum NativeMenu {
     /// File groups workspace and session actions, followed by configuration.
     public static func file(profiles: [LaunchProfile], defaultProfile: Int = 0, servers: [Server] = [], canCloseSession: Bool,
                             canRenameSession: Bool = false, canRestartSession: Bool = false, canRevealSession: Bool = false,
-                            structure: Structure = Structure(), localDefaultShortcut: Bool = true, shortcuts: Shortcuts = [:]) -> [Entry] {
+                            structure: Structure = Structure(), recent: [RecentClosedItem] = [], canUndoClose: Bool = false,
+                            localDefaultShortcut: Bool = true, shortcuts: Shortcuts = [:]) -> [Entry] {
         let named = structure.workspace == true
         let settings = Entry(title: "Settings", shortcut: "", pick: nil, enabled: true,
                              children: [.command(.settings), .command(.editKeymap), .command(.editProfiles), .command(.reloadKeymap)])
@@ -387,7 +398,24 @@ public enum NativeMenu {
             + sessions(profiles: profiles, defaultProfile: defaultProfile, servers: servers, canCloseSession: canCloseSession,
                        canRenameSession: canRenameSession, canRestartSession: canRestartSession, canRevealSession: canRevealSession,
                        structure: structure, localDefaultShortcut: localDefaultShortcut, shortcuts: shortcuts)
-            + [.separator, settings]
+            + [.separator] + Self.recent(recent, canUndoClose: canUndoClose, shortcuts: shortcuts) + [.separator, settings]
+    }
+
+    /// recent is the File menu's Recent Closed section, as on a Mac: Open Recent lists the closed sessions, then the closed
+    /// workspaces, newest first, then Clear Menu; Reopen Last Closed Item reopens the newest, and Reopen Closed Item
+    /// undoes a close still inside its grace period.
+    public static func recent(_ items: [RecentClosedItem], canUndoClose: Bool, shortcuts: Shortcuts = [:]) -> [Entry] {
+        let rows = items.enumerated().map { index, item in
+            (item.kind, Entry(title: item.subtitle.map { $0.isEmpty ? item.title : "\(item.title) - \($0)" } ?? item.title, shortcut: "",
+                              pick: .recent(index), enabled: true, children: []))
+        }
+        let sessions = rows.filter { $0.0 == .session }.map(\.1), workspaces = rows.filter { $0.0 == .workspace }.map(\.1)
+        var open = sessions
+        if !sessions.isEmpty, !workspaces.isEmpty { open.append(.separator) }
+        open += workspaces
+        if !open.isEmpty { open += [.separator, .command(.clearRecent, shortcuts)] }
+        return [Entry(title: "Open Recent", shortcut: "", pick: nil, enabled: !open.isEmpty, children: open),
+                .command(.reopenRecent, enabled: !items.isEmpty, shortcuts), .command(.undoClose, enabled: canUndoClose, shortcuts)]
     }
 
     public static func navigate(_ view: View, sessionCount: Int, shortcuts: Shortcuts = [:]) -> [Entry] {
@@ -545,11 +573,12 @@ public enum NativeMenu {
     public static func window(profiles: [LaunchProfile], defaultProfile: Int = 0, servers: [Server] = [], canCloseSession: Bool,
                               sessionCount: Int, canRenameSession: Bool = false, canRestartSession: Bool = false,
                               canRevealSession: Bool = false, hasSelection: Bool,
-                              canPaste: Bool, view: View = View(), structure: Structure = Structure(), localDefaultShortcut: Bool = true,
-                              shortcuts: Shortcuts = [:]) -> [Entry] {
+                              canPaste: Bool, view: View = View(), structure: Structure = Structure(), recent: [RecentClosedItem] = [],
+                              canUndoClose: Bool = false, localDefaultShortcut: Bool = true, shortcuts: Shortcuts = [:]) -> [Entry] {
         file(profiles: profiles, defaultProfile: defaultProfile, servers: servers, canCloseSession: canCloseSession,
              canRenameSession: canRenameSession, canRestartSession: canRestartSession, canRevealSession: canRevealSession,
-             structure: structure, localDefaultShortcut: localDefaultShortcut, shortcuts: shortcuts)
+             structure: structure, recent: recent, canUndoClose: canUndoClose, localDefaultShortcut: localDefaultShortcut,
+             shortcuts: shortcuts)
             + edit(hasSelection: hasSelection, canPaste: canPaste)
             + [Entry(title: "View", shortcut: "", pick: nil, enabled: true, children: Self.view(view, structure: structure, shortcuts: shortcuts))]
             + navigate(view, sessionCount: sessionCount, shortcuts: shortcuts) + help() + [.command(.quit)]

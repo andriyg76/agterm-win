@@ -17,7 +17,8 @@ public struct WindowsKeymap: Sendable {
         (.toggleFlaggedView, .toggleFlaggedView), (.editFlaggedSessions, .editFlaggedSessions), (.editFocusedWorkspaces, .editFocusedWorkspaces), (.focusWorkspace, .focusWorkspace), (.toggleWorkspaceFilter, .toggleWorkspaceFilter),
         (.previousWorkspace, .previousWorkspace), (.nextWorkspace, .nextWorkspace), (.newCompanion, .newCompanion),
         (.convertCompanion, .convertCompanion), (.toggleWorkspaceCollapse, .toggleWorkspaceCollapse),
-        (.toggleFullscreen, .toggleFullscreen), (.toggleTerminalZoom, .toggleTerminalZoom),
+        (.toggleFullscreen, .toggleFullscreen), (.toggleTerminalZoom, .toggleTerminalZoom), (.reopenRecent, .reopenRecent),
+        (.undoClose, .undoClose),
     ]
 
     /// reserved are the fixed chords of commands with no built-in action; a binding on one never fires.

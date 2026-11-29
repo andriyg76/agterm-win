@@ -37,10 +37,13 @@ public struct NativeStructure: ControlActions {
     let interactions: NativeControlHost?
     /// messages is the host whose local and server windows the `msg.*` addresses resolve across.
     let messages: NativeControlHost?
+    /// recent is the local window's Recent Closed list, which the `recent.*` commands read.
+    let recent: LocalRecent?
 
     public init(store: AppStore, newSession: NewSession? = nil, zmx: NativeZmx.Context? = nil, events: NativeEvents? = nil,
-                interactions: NativeControlHost? = nil, messages: NativeControlHost? = nil) {
+                interactions: NativeControlHost? = nil, messages: NativeControlHost? = nil, recent: LocalRecent? = nil) {
         self.store = store
+        self.recent = recent
         self.interactions = interactions
         self.messages = messages
         self.newSession = newSession
