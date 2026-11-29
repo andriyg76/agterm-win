@@ -3268,7 +3268,7 @@ final class NativeShell {
         case .maximize: ShowWindow(window, IsZoomed(window) ? SW_RESTORE : SW_MAXIMIZE)
         case .close: PostMessageW(window, UINT(WM_CLOSE), 0, 0)
         case .split: if enabled(button) { splitKey(nil) }
-        case .sidebar, .quick, .dashboard, .scratch, .overlays:
+        case .sidebar, .quick, .dashboard, .scratch, .overlays, .zoom:
             if enabled(button), let command = button.command { windowCommand(command) }
         }
     }
