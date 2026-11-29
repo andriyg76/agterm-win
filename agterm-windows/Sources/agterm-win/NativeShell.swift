@@ -3518,7 +3518,8 @@ final class NativeShell {
             let lit = hovered == button && (pressed == nil || pressed == button)
             let state: Int32 = !enabled(button) ? 3 : lit ? (pressed == button ? 2 : 1) : buttonIsActive(button) ? 4 : 0
             return nt_title_button(left: span.left, right: span.right, glyph: button.glyph(maximized: maximized),
-                                   kind: button == .close ? 2 : button.isCaption ? 1 : 0, state: state)
+                                   kind: button == .close ? 2 : button.isCaption ? 1 : 0, state: state,
+                                   color: button == .attention && anyBlocked ? blockedColor : UInt32.max)
         }
         let spans = bar.menuSpans
         var labels = spans.map { Array(MenuBarLayout.titles[$0.index].utf16) + [0] }
