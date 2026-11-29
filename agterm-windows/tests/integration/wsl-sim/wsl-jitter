@@ -1,0 +1,14 @@
+#!/bin/bash
+# wsl-jitter session|wslg <user>: holds one side of the /run/user/<uid> race back as WSLG asks. before: the session waits
+# for the WSLg mount; after: the mount waits for the user bus; race: each sleeps a random 0..JITTER_MS ms.
+run="/run/user/$(id -u "$2")"
+wait_for() { for _ in $(seq 300); do eval "$1" && return 0; sleep 0.1; done; echo "wsl-sim: $3 gave up waiting" >&2; }
+case "${WSLG:-race}:$1" in
+  before:session) wait_for "[[ -e /run/wsl-sim/wslg-$2 ]]" "" "the session" ;;
+  after:wslg) wait_for "[[ -S $run/bus ]]" "" "the WSLg mount" ;;
+  race:*)
+    ms=$(( RANDOM % (${JITTER_MS:-1500} + 1) ))
+    echo "wsl-sim: $1 waits ${ms} ms"
+    sleep "$(printf '%d.%03d' $((ms / 1000)) $((ms % 1000)))" ;;
+esac
+exit 0

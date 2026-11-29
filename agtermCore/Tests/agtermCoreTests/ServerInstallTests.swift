@@ -9,6 +9,19 @@ struct ServerInstallTests {
         #expect(ServerInstall.assetName(version: "1.2.3", architecture: "x86_64") == "agterm-server-1.2.3-linux-x86_64.tar.gz")
         #expect(ServerInstall.downloadURL(version: "1.2.3", architecture: "aarch64").absoluteString
             == "https://github.com/umputun/agterm/releases/download/v1.2.3/agterm-server-1.2.3-linux-aarch64.tar.gz")
+        #expect(ServerInstall.downloadURL(version: "0.44.1013", architecture: "x86_64", repository: "andriyg76/agterm-win").absoluteString
+            == "https://github.com/andriyg76/agterm-win/releases/download/v0.44.1013/agterm-server-0.44.1013-linux-x86_64.tar.gz")
+    }
+
+    @Test func aServerReleaseLineNamesItsRepositoryAndVersion() {
+        #expect(ServerInstall.Release("andriyg76/agterm-win 0.44.1013\n") == ServerInstall.Release("andriyg76/agterm-win  0.44.1013"))
+        #expect(ServerInstall.Release("umputun/agterm 0.44.1")?.repository == "umputun/agterm")
+        #expect(ServerInstall.Release("umputun/agterm 0.44.1")?.version == "0.44.1")
+    }
+
+    @Test(arguments: ["0.44.1", "umputun 0.44.1", "umputun/agterm v0.44.1", "umputun/agterm 0.44", "a/b 1.2.3 extra", ""])
+    func anyOtherServerReleaseLineIsRefused(_ text: String) {
+        #expect(ServerInstall.Release(text) == nil)
     }
 
     @Test(arguments: ["aarch64\n", "x86_64", "  x86_64 \r\n"])

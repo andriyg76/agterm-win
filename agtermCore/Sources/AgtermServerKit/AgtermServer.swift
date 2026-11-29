@@ -57,7 +57,7 @@ public final class AgtermServer {
         }
         let catalog = try CatalogRoot.load(directory: directory, name: configuration.catalogName)
         let runner = runner ?? ProcessZmxRunner(zmxPath: configuration.zmxPath, socketDirectory: configuration.zmxSocketDirectory,
-                                                baseEnvironment: environment)
+                                                currentPlacement: ServerPlacement.healing(environment: environment), baseEnvironment: environment)
         let panes = ServerPanes(configuration: configuration, runner: runner, shellPath: configuration.loginShell,
                                 catalogID: catalog.id, programVersion: identity.version, environment: environment)
         let persistence = PersistenceStore(directory: directory)

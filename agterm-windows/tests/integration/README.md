@@ -101,6 +101,8 @@ open it with `window remote open`, try `session new --remote`, and change its st
 that failure to drag the notice bar to the bottom and back, check the terminal reflows and the bar follows the theme,
 press Retry, and close it, reading the bar's text, position and pixels.
 
+`wsl-sim/` is a WSL-like distribution in Docker for reproducing the user manager and hidden-bus cases by hand (its README).
+
 `docker-remote-cases.ps1` builds `docker-remote\Dockerfile` (Ubuntu LTS, systemd as pid 1, a lingering user, since
 agterm-server runs only as a systemd user unit), starts it under a unique name with no published port, and defines it in
 `remote.properties` as `agterm-docker`, reached by `docker exec` through `docker-tty.exe`, which the case compiles from

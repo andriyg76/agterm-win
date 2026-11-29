@@ -56,8 +56,10 @@ foreach ($fetch in "fetch-server", "fetch-zmx", "fetch-ghostty-vt", "fetch-webvi
     if ($fetch -eq "fetch-server") { & (Join-Path $PSScriptRoot "$fetch.ps1") } else { & (Join-Path $PSScriptRoot "$fetch.ps1") -Arch $Arch }
 }
 
-# the sha256 the Mac app of the same release seals in, so a tarball replaced on GitHub since cannot pass
-if (-not $SkipDmgCheck) {
+# the sha256 the Mac app of the same release seals in, so a tarball replaced on GitHub since cannot pass; a server of
+# agterm-win's own release was built and hashed in the same workflow, so there is no DMG to compare with
+$serverRepository = ((Get-Content (Join-Path $root "SERVER_RELEASE") -TotalCount 1).Trim() -split '\s+')[0]
+if (-not $SkipDmgCheck -and $serverRepository -eq "umputun/agterm") {
     $sevenZip = Find-Tool $env:AGTERM_7Z "$env:ProgramFiles\7-Zip\7z.exe" "7z"
     $dmgDir = Join-Path $env:TEMP "agterm-dmg-$agterm"
     if (Test-Path $dmgDir) { Remove-Item -Recurse -Force $dmgDir }
