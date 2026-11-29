@@ -1,2 +1,0 @@
-{repository} {version}
-https://github.com/{repository}/releases/download/v{version}/agterm-server-{version}-linux-{arch}.tar.gz
