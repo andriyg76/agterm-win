@@ -28,7 +28,7 @@ struct WindowsLiveResetTests {
 
     @Test func onlyAPaneCreatedBeforeTheZmxChangeIsSelected() throws {
         let (store, daemons) = store(sessions: 2)
-        let records = try #require(client({ "name=\(daemons[0])\tpid=10\tcreated=999\nname=\(daemons[1])\tpid=11\tcreated=1001\n" }).listSessions())
+        let records = try #require(client({ "name=\(daemons[0])\tpid=10\tclients=1\tcreated=999\nname=\(daemons[1])\tpid=11\tclients=1\tcreated=1001\n" }).listSessions())
         let selection = WindowsLiveReset.select(claims: NativeZmx.claims(store), records: records, outdatedBefore: cutoff)
         #expect(selection.inventoryComplete)
         #expect(selection.targets.map(\.daemon) == [daemons[0]] && selection.targets.map(\.reason) == [.outdated])
@@ -89,7 +89,7 @@ struct WindowsLiveResetTests {
         let markers = LiveResetMarkerStore(directory: directory)
         try markers.write(LiveReset.Marker(targets: targets))
         var calls: [[String]] = []
-        let zmx = client({ "name=\(daemons[0])\tpid=10\tcreated=999\nname=\(daemons[1])\tpid=12\tcreated=999\n" }, calls: { calls.append($0) })
+        let zmx = client({ "name=\(daemons[0])\tpid=10\tclients=1\tcreated=999\nname=\(daemons[1])\tpid=12\tclients=1\tcreated=999\n" }, calls: { calls.append($0) })
         var alive: Set<Int32> = [10]
         let outcome = try #require(WindowsLiveReset.consume(markers, live: true, claims: NativeZmx.claims(store), client: zmx, outdatedBefore: cutoff,
                                                             isAlive: { alive.contains($0) }, pause: { alive = [] }))
@@ -109,7 +109,7 @@ struct WindowsLiveResetTests {
         try markers.write(LiveReset.Marker(targets: [LiveReset.Target(paneIdentity: claim.paneIdentity, sessionID: claim.sessionID,
                                                                        daemon: daemons[0], leaderPID: 10, reason: .outdated)]))
         var calls: [[String]] = []
-        let zmx = client({ "name=\(daemons[0])\tpid=10\tcreated=999\n" }, calls: { calls.append($0) })
+        let zmx = client({ "name=\(daemons[0])\tpid=10\tclients=1\tcreated=999\n" }, calls: { calls.append($0) })
         #expect(WindowsLiveReset.consume(markers, live: false, claims: NativeZmx.claims(store), client: zmx, outdatedBefore: cutoff,
                                          isAlive: { _ in true }) == nil)
         #expect(calls.isEmpty)
