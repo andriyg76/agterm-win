@@ -25,6 +25,7 @@ struct Decoration {
     wchar_t info[256];
     COLORREF tintLight, tintDark;
     int tintParts;
+    RECT glyphAt;  // where the glyph was last drawn, which a pulse frame repaints alone
 };
 
 constexpr int tintIcon = 1, tintName = 2;
@@ -38,17 +39,38 @@ bool ownsTitle(const Decoration &decoration) { return decoration.info[0] || deco
 constexpr int maxDecorations = 512;
 Decoration decorations[maxDecorations];
 int decorationCount = 0;
-bool blinkDimmed = false;
+int blinkLevel = 0;  // 0 full color to 255 dim, the pulse's current frame
 
-const Decoration *findDecoration(HTREEITEM item) {
+Decoration *findDecoration(HTREEITEM item) {
     for (int index = 0; index < decorationCount; index++) {
         if (decorations[index].item == item) return &decorations[index];
     }
     return nullptr;
 }
 
+COLORREF blend(COLORREF from, COLORREF to, int level) {
+    auto mix = [level](int a, int b) { return a + (b - a) * level / 255; };
+    return RGB(mix(GetRValue(from), GetRValue(to)), mix(GetGValue(from), GetGValue(to)), mix(GetBValue(from), GetBValue(to)));
+}
+
+// symbolFont is the sidebar's dot font. A glyph, not Ellipse: GDI fills shapes without antialiasing, ClearType smooths
+// text; and Segoe UI's own U+25CF is much smaller than its glyph box, so a lone circle draws as this font's U+2B24.
+HFONT symbolFont(UINT dpi) {
+    static HFONT font = nullptr;
+    static UINT fontDpi = 0;
+    if (!font || fontDpi != dpi) {
+        if (font) DeleteObject(font);
+        font = CreateFontW(-MulDiv(9, static_cast<int>(dpi), 72), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                           OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI Symbol");
+        fontDpi = dpi;
+    }
+    return font;
+}
+
+constexpr wchar_t largeCircle[] = L"\u2B24";
+
 // drawDecoration paints a session row's glyph, its tint dot, and the title and info line a row that owns its title draws
-void drawDecoration(const NMTVCUSTOMDRAW *draw, HTREEITEM handle, const Decoration &decoration, COLORREF text) {
+void drawDecoration(const NMTVCUSTOMDRAW *draw, HTREEITEM handle, Decoration &decoration, COLORREF text) {
     HWND window = draw->nmcd.hdr.hwndFrom;
     HDC dc = draw->nmcd.hdc;
     RECT row{}, label{};
@@ -60,44 +82,30 @@ void drawDecoration(const NMTVCUSTOMDRAW *draw, HTREEITEM handle, const Decorati
     const auto dpi = GetDpiForWindow(window);
     const int margin = MulDiv(8, dpi, 96);
     if (decoration.glyph[0]) {
-        const auto color = decoration.blink && blinkDimmed ? nt_chrome_sb_dim() : decoration.color;
-        if (decoration.glyph[0] == L'\u25CF' && !decoration.glyph[1]) {
-            // The text font renders the filled circle much smaller than its glyph box.
-            glyphWidth = MulDiv(10, dpi, 96);
-            const int right = row.right - margin;
-            const int top = row.top + (row.bottom - row.top - glyphWidth) / 2;
-            const auto oldBrush = SelectObject(dc, GetStockObject(DC_BRUSH));
-            const auto oldPen = SelectObject(dc, GetStockObject(NULL_PEN));
-            const auto oldBrushColor = SetDCBrushColor(dc, color);
-            Ellipse(dc, right - glyphWidth, top, right, top + glyphWidth);
-            SetDCBrushColor(dc, oldBrushColor);
-            SelectObject(dc, oldPen);
-            SelectObject(dc, oldBrush);
-        } else {
-            SIZE glyphSize{};
-            GetTextExtentPoint32W(dc, decoration.glyph, static_cast<int>(wcslen(decoration.glyph)), &glyphSize);
-            glyphWidth = glyphSize.cx;
-            RECT at{row.right - margin - glyphWidth, row.top, row.right - margin, row.bottom};
-            SetTextColor(dc, color);
-            DrawTextW(dc, decoration.glyph, -1, &at, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
-        }
+        const auto color = decoration.blink ? blend(decoration.color, nt_chrome_sb_dim(), blinkLevel) : decoration.color;
+        const bool circle = decoration.glyph[0] == L'\u25CF' && !decoration.glyph[1];
+        const wchar_t *glyph = circle ? largeCircle : decoration.glyph;
+        const auto oldFont = circle ? SelectObject(dc, symbolFont(dpi)) : nullptr;
+        SIZE glyphSize{};
+        GetTextExtentPoint32W(dc, glyph, static_cast<int>(wcslen(glyph)), &glyphSize);
+        glyphWidth = glyphSize.cx;
+        RECT at{row.right - margin - glyphWidth, row.top, row.right - margin, row.bottom};
+        SetTextColor(dc, color);
+        DrawTextW(dc, glyph, -1, &at, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+        if (oldFont) SelectObject(dc, oldFont);
+        decoration.glyphAt = at;
     }
     if (ownsTitle(decoration)) {
         int shift = 0;
         if (decoration.tintParts & tintIcon) {
-            // a glyph, not Ellipse: GDI fills shapes without antialiasing, ClearType smooths text
-            HFONT symbols = CreateFontW(-MulDiv(9, static_cast<int>(dpi), 72), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-                                        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI Symbol");
-            const auto oldFont = SelectObject(dc, symbols);
-            const wchar_t dot[] = L"⬤";
+            const auto oldFont = SelectObject(dc, symbolFont(dpi));
             SIZE size{};
-            GetTextExtentPoint32W(dc, dot, 1, &size);
+            GetTextExtentPoint32W(dc, largeCircle, 1, &size);
             const int lineBottom = decoration.info[0] ? (row.top + row.bottom) / 2 : row.bottom;
             RECT at{label.left + 2, row.top, label.left + 2 + size.cx, lineBottom};
             SetTextColor(dc, tintColor(decoration));
-            DrawTextW(dc, dot, 1, &at, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+            DrawTextW(dc, largeCircle, 1, &at, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
             SelectObject(dc, oldFont);
-            DeleteObject(symbols);
             shift = size.cx + MulDiv(4, dpi, 96);
         }
         wchar_t title[512] = {};
@@ -232,6 +240,13 @@ LRESULT CALLBACK treeProcedure(HWND tree, UINT message, WPARAM wParam, LPARAM lP
         }
     }
     if (message == WM_NCHITTEST && SendMessageW(GetParent(tree), NT_DIVIDER_HIT, 0, lParam)) return HTTRANSPARENT;
+    if (message == WM_SIZE) {
+        // a resize keeps the old pixels and paints only the uncovered strip, leaving right-edge glyphs and full-row
+        // highlights where the old edge was; the double-buffered repaint of the whole tree does not flicker
+        const LRESULT result = DefSubclassProc(tree, message, wParam, lParam);
+        InvalidateRect(tree, nullptr, FALSE);
+        return result;
+    }
     if (message == WM_NCDESTROY) RemoveWindowSubclass(tree, treeProcedure, 1);
     return DefSubclassProc(tree, message, wParam, lParam);
 }
@@ -282,9 +297,56 @@ extern "C" void nt_tree_apply_colors(void *tree) {
 
 extern "C" void nt_find_bar_set_dpi(void *bar, uint32_t dpi) { setFont(static_cast<HWND>(bar), dpi); }
 
+namespace {
+
+// A rebuild in progress: whether nt_tree_clear turned redrawing off, and where the user was, to put back after it.
+struct Rebuild {
+    bool redrawOff;
+    int firstVisible, selected;
+};
+Rebuild rebuild{};
+
+// visibleIndex is `target`'s position among the rows unfolded to view, or -1.
+int visibleIndex(HWND tree, HTREEITEM target) {
+    int index = 0;
+    for (HTREEITEM item = TreeView_GetRoot(tree); item && target; item = TreeView_GetNextVisible(tree, item), index++) {
+        if (item == target) return index;
+    }
+    return -1;
+}
+
+HTREEITEM visibleAt(HWND tree, int index) {
+    HTREEITEM item = TreeView_GetRoot(tree);
+    while (item && index-- > 0) item = TreeView_GetNextVisible(tree, item);
+    return item;
+}
+
+}  // namespace
+
 extern "C" void nt_tree_clear(void *tree) {
+    auto window = static_cast<HWND>(tree);
+    // WM_SETREDRAW TRUE shows a window, so a hidden sidebar is left as it is
+    const bool visible = IsWindowVisible(window);
+    rebuild = Rebuild{visible, visibleIndex(window, TreeView_GetFirstVisible(window)), visibleIndex(window, TreeView_GetSelection(window))};
+    if (visible) SendMessageW(window, WM_SETREDRAW, FALSE, 0);
     decorationCount = 0;
-    TreeView_DeleteAllItems(static_cast<HWND>(tree));
+    TreeView_DeleteAllItems(window);
+}
+
+extern "C" void nt_tree_end_rebuild(void *tree) {
+    auto window = static_cast<HWND>(tree);
+    if (HTREEITEM first = rebuild.firstVisible > 0 ? visibleAt(window, rebuild.firstVisible) : nullptr) {
+        TreeView_SelectSetFirstVisible(window, first);
+    }
+    // a selection that moved, a created session's, is brought into view; the same one keeps the user's scroll
+    if (HTREEITEM selected = TreeView_GetSelection(window); selected && visibleIndex(window, selected) != rebuild.selected) {
+        TreeView_EnsureVisible(window, selected);
+    }
+    if (rebuild.redrawOff) {
+        SendMessageW(window, WM_SETREDRAW, TRUE, 0);
+        InvalidateRect(window, nullptr, FALSE);
+    }
+    rebuild = Rebuild{};
 }
 
 extern "C" void nt_tree_decorate(void *tree, void *item, const uint16_t *glyph, uint32_t rgb, int32_t blink, const uint16_t *info,
@@ -301,6 +363,7 @@ extern "C" void nt_tree_decorate(void *tree, void *item, const uint16_t *glyph, 
     decoration.tintLight = RGB((tint_light >> 16) & 0xFF, (tint_light >> 8) & 0xFF, tint_light & 0xFF);
     decoration.tintDark = RGB((tint_dark >> 16) & 0xFF, (tint_dark >> 8) & 0xFF, tint_dark & 0xFF);
     decoration.tintParts = tint_parts;
+    decoration.glyphAt = RECT{};
     if (hasInfo) {
         TVITEMEXW change{};
         change.mask = TVIF_INTEGRAL;
@@ -310,11 +373,17 @@ extern "C" void nt_tree_decorate(void *tree, void *item, const uint16_t *glyph, 
     }
 }
 
-extern "C" int32_t nt_tree_blink(void *tree, int32_t dimmed) {
-    blinkDimmed = dimmed != 0;
+extern "C" int32_t nt_tree_blink(void *tree, int32_t level) {
+    blinkLevel = level < 0 ? 0 : level > 255 ? 255 : level;
+    auto window = static_cast<HWND>(tree);
     bool any = false;
-    for (int index = 0; index < decorationCount; index++) any = any || decorations[index].blink;
-    if (any) InvalidateRect(static_cast<HWND>(tree), nullptr, FALSE);
+    // a frame repaints only the pulsing glyphs; a whole-tree repaint at the pulse's frame rate costs every row
+    for (int index = 0; index < decorationCount; index++) {
+        const Decoration &decoration = decorations[index];
+        if (!decoration.blink) continue;
+        any = true;
+        if (!IsRectEmpty(&decoration.glyphAt)) InvalidateRect(window, &decoration.glyphAt, FALSE);
+    }
     return any ? 1 : 0;
 }
 
@@ -394,7 +463,7 @@ extern "C" intptr_t nt_tree_custom_draw(intptr_t notification, const uint8_t *di
     if (draw->nmcd.dwDrawStage == CDDS_PREPAINT) return CDRF_NOTIFYITEMDRAW;
     int64_t tag = static_cast<int64_t>(draw->nmcd.lItemlParam);
     const auto handle = reinterpret_cast<HTREEITEM>(draw->nmcd.dwItemSpec);
-    const Decoration *found = tag != 0 ? findDecoration(handle) : nullptr;
+    Decoration *found = tag != 0 ? findDecoration(handle) : nullptr;
     bool dim = tag > 0 && tag <= count && dimmed[tag - 1];
     const COLORREF text = dim ? nt_chrome_sb_dim() : nt_chrome_sb_text();
     if (draw->nmcd.dwDrawStage == CDDS_ITEMPOSTPAINT && found) {

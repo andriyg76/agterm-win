@@ -1272,8 +1272,9 @@ final class NativeShell {
     // notifications each server session had out of view, kept here as a Mac keeps its own count for a remote row
     private var serverUnseen: [Foundation.UUID: Int] = [:]
     private var blinking = false
-    fileprivate var blinkDimmed = false
     fileprivate static let blinkTimer: UINT_PTR = 0xA6E7
+    /// blinkFrame is the pulse's repaint interval in milliseconds, about 30 frames a second.
+    private static let blinkFrame: UINT = 33
     /// infoRevisions counts each session's `session.info` writes, so only the latest one's `--hide-after` takes it down.
     private var infoRevisions: [Foundation.UUID: Int] = [:]
 
@@ -2719,6 +2720,7 @@ final class NativeShell {
                     run.exited, run.activity.indicator, StatusGlyph.infoText(run.info))
         }
         nt_tree_clear(tree)
+        defer { nt_tree_end_rebuild(tree) }
         tagged = []
         dimmed = []
         items = [:]
@@ -2857,16 +2859,16 @@ final class NativeShell {
         guard let window, wanted != blinking else { return }
         blinking = wanted
         if wanted {
-            SetTimer(window, NativeShell.blinkTimer, 600, nil)
+            SetTimer(window, NativeShell.blinkTimer, NativeShell.blinkFrame, nil)
         } else {
             KillTimer(window, NativeShell.blinkTimer)
             if let tree { _ = nt_tree_blink(tree, 0) }
         }
     }
 
+    /// blinkTick draws the pulse frame for the clock rather than counting ticks, so a late WM_TIMER skips ahead, never slows it.
     fileprivate func blinkTick() {
-        blinkDimmed.toggle()
-        if let tree { _ = nt_tree_blink(tree, blinkDimmed ? 1 : 0) }
+        if let tree { _ = nt_tree_blink(tree, StatusGlyph.pulseLevel(milliseconds: GetTickCount64())) }
     }
 
     fileprivate func customDraw(_ notification: LPARAM) -> LRESULT? {

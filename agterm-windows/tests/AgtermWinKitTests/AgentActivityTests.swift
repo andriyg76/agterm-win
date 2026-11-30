@@ -75,6 +75,14 @@ struct AgentActivityTests {
         #expect(StatusGlyph.rgb(AgentIndicator()) == nil)
     }
 
+    @Test func pulseFadesOutAndBackOnePeriod() {
+        let period = StatusGlyph.pulsePeriod
+        #expect(StatusGlyph.pulseLevel(milliseconds: 0) == 0)
+        #expect(StatusGlyph.pulseLevel(milliseconds: period / 2) == 255)
+        #expect(StatusGlyph.pulseLevel(milliseconds: period / 4) == StatusGlyph.pulseLevel(milliseconds: 3 * period / 4))
+        #expect(StatusGlyph.pulseLevel(milliseconds: period * 7 + 10) == StatusGlyph.pulseLevel(milliseconds: 10))
+    }
+
     @Test func swapMovesEachPanesReportWithItsTerminal() {
         var activity = AgentActivity()
         activity.apply(update(.active, pane: .left), hasSplit: true)
