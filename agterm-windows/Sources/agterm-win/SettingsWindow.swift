@@ -67,7 +67,7 @@ final class SettingsWindow {
     ]
     private static let clipboardWrites: [(ClipboardWriteMode, String)] = [(.allow, "Allow"), (.ask, "Ask first"), (.deny, "Never")]
     // Re-run commands joins once agterm-win reads a pane's foreground command
-    private static let restoreModes: [RestoreMode] = [.none, .live]
+    private static let restoreModes: [RestoreMode] = [.none, .rerun, .live]
 
     /// show opens Settings over `owner`, or brings an open one to the front. `finish` gets the kept values, nil for a
     /// cancel.

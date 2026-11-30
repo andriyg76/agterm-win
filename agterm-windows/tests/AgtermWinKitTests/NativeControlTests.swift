@@ -70,9 +70,15 @@ private final class FakeHost: NativeControlHost {
 
     var restoreMode = RestoreMode.none
     var zmxClient: ZmxClient?
+    /// foregrounds are what a capture reads from each session's left pane.
+    var foregrounds: [UUID: [String]] = [:]
     var zmxContext: NativeZmx.Context {
         NativeZmx.Context(store: localStore, client: zmxClient, decision: RestoreMode.live.launchDecision(liveUnavailableReason: nil),
-                          configured: restoreMode, setConfigured: { [unowned self] in restoreMode = $0; return true })
+                          configured: restoreMode, setConfigured: { [unowned self] in restoreMode = $0; return true },
+                          capture: { [unowned self] in
+                              for (id, argv) in foregrounds { localStore.session(withID: id)?.foregroundCommand = argv }
+                              return foregrounds.count
+                          })
     }
 
     var remotes: [UUID: AppStore] = [:]
@@ -1183,13 +1189,29 @@ struct NativeControlTests {
         #expect(await handle(ControlRequest(cmd: .sessionSeen, target: id.uuidString), host).ok && host.seen == [id])
     }
 
-    @Test func restoreModeSavesLiveAndRefusesRerunOnWindows() async {
+    @Test func restoreModeSavesEachMode() async {
         let host = FakeHost()
         let live = await handle(ControlRequest(cmd: .restoreMode, args: ControlArgs(mode: "live")), host)
         #expect(live.ok && host.restoreMode == .live)
         let rerun = await handle(ControlRequest(cmd: .restoreMode, args: ControlArgs(mode: "rerun")), host)
-        #expect(!rerun.ok && host.restoreMode == .live)
-        #expect(await handle(ControlRequest(cmd: .restoreMode), host).result?.restore?.configured == "live")
+        #expect(rerun.ok && host.restoreMode == .rerun && rerun.result?.restore?.configured == "rerun")
+        #expect(await handle(ControlRequest(cmd: .restoreMode), host).result?.restore?.configured == "rerun")
+    }
+
+    @Test func restoreCaptureFillsTheSlotsOnlyInRerunMode() async throws {
+        let host = FakeHost()
+        let id = host.add("a")
+        host.foregrounds = [id: ["git.exe", "log"]]
+        #expect(await handle(ControlRequest(cmd: .restoreCapture), host).error
+            == "restore.capture requires rerun mode; configured restore mode is none")
+        host.restoreMode = .rerun
+        let captured = await handle(ControlRequest(cmd: .restoreCapture), host)
+        #expect(captured.ok && captured.result?.count == 1 && captured.result?.text == "captured 1 pane")
+        let session = try #require(host.localStore.session(withID: id))
+        #expect(session.foregroundCommand == ["git.exe", "log"])
+        session.pendingForegroundCommand = ["vim.exe"]
+        #expect(await handle(ControlRequest(cmd: .restoreClear), host).ok)
+        #expect(session.foregroundCommand == nil && session.pendingForegroundCommand == nil)
     }
 
     @Test func zmxKillEndsOnlyTheDaemonItsPaneClaims() async throws {

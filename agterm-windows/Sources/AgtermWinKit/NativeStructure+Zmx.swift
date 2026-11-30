@@ -5,7 +5,8 @@ import agtermCore
 /// dispatcher, as macOS `ControlServer+RestoreMode` and `+Zmx` do.
 @MainActor
 public enum NativeZmx {
-    public static let commands: Set<Command> = [.restoreMode, .zmxList, .zmxPrune, .zmxKill, .zmxKillPane, .zmxScreen, .zmxReset]
+    public static let commands: Set<Command> = [.restoreMode, .restoreCapture, .restoreClear, .zmxList, .zmxPrune, .zmxKill, .zmxKillPane,
+                                                .zmxScreen, .zmxReset]
 
     public struct Context {
         public var store: AppStore
@@ -19,12 +20,15 @@ public enum NativeZmx {
         public var liveReset: ControlLiveResetReadback?
         /// outdatedBefore is the launch's `ZmxBuildRecord` cutoff, which marks a `zmx list` row outdated.
         public var outdatedBefore: Date?
+        /// capture fills every local pane's foreground command slot, as a clean quit does, and returns how many it read.
+        public var capture: () -> Int
 
         public init(store: AppStore, client: ZmxClient?, decision: RestoreLaunchDecision, configured: RestoreMode,
                     setConfigured: @escaping (RestoreMode) -> Bool,
                     resetLive: @escaping () -> ControlResponse = { WindowsLiveReset.response(.refused(.notLive)) },
-                    liveReset: ControlLiveResetReadback? = nil, outdatedBefore: Date? = nil) {
+                    liveReset: ControlLiveResetReadback? = nil, outdatedBefore: Date? = nil, capture: @escaping () -> Int = { 0 }) {
             self.store = store
+            self.capture = capture
             self.client = client
             self.decision = decision
             self.configured = configured
@@ -87,14 +91,38 @@ extension NativeStructure {
         ControlResponse(ok: true, result: ControlResult(restore: restoreStatus(configured: zmx.configured)))
     }
 
-    /// setRestoreMode saves the mode for the next launch; this process keeps the one it started with. Re-run commands
-    /// is refused until agterm-win reads a pane's foreground command.
+    /// setRestoreMode saves the mode for the next launch; this process keeps the one it started with.
     public func setRestoreMode(_ mode: RestoreMode) -> ControlResponse {
-        guard mode != .rerun else { return ControlResponse(ok: false, error: "restore mode rerun is not available on Windows yet") }
         guard zmx.setConfigured(mode) else {
             return ControlResponse(ok: false, error: "could not save the restore mode; settings keep \(zmx.configured.rawValue)")
         }
         return ControlResponse(ok: true, result: ControlResult(restore: restoreStatus(configured: mode)))
+    }
+
+    /// captureRestoreCommands fills the slots a clean quit fills and saves them, so an exit that never quits cleanly
+    /// still re-runs; it refuses outside Re-run commands, with the Mac's text.
+    public func captureRestoreCommands() -> ControlResponse {
+        guard zmx.configured == .rerun else {
+            return ControlResponse(ok: false, error: "restore.capture requires rerun mode; configured restore mode is \(zmx.configured.rawValue)")
+        }
+        let captured = zmx.capture()
+        let panes = "\(captured) pane\(captured == 1 ? "" : "s")"
+        guard zmx.store.saveChecked() else {
+            return ControlResponse(ok: false, error: "captured \(panes) but the window's save failed; it keeps the argv in memory until it saves")
+        }
+        var result = ControlResult(count: captured)
+        result.text = "captured \(panes)"
+        return ControlResponse(ok: true, result: result)
+    }
+
+    /// clearRestoreCommands drops every captured command, the pending ones a launch has not replayed yet included,
+    /// and saves, so the next launch starts plain shells.
+    public func clearRestoreCommands() -> ControlResponse {
+        for session in zmx.store.workspaces.flatMap(\.sessions) { session.clearCapturedForegroundCommands() }
+        guard zmx.store.saveChecked() else {
+            return ControlResponse(ok: false, error: "cleared every pane but the window's save failed; it keeps its captured commands on disk until it saves")
+        }
+        return ControlResponse(ok: true)
     }
 
     func restoreStatus(configured: RestoreMode) -> ControlRestoreStatus {
