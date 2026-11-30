@@ -319,7 +319,8 @@ $shellCases["overlay-server-program"] = {
     $id = $session
 
     $mark = "overlay-server-gate"
-    Invoke-Ctl $state @("session", "overlay", "open", "echo $mark", "--target", $id) | Out-Null
+    # --wait keeps the overlay after echo exits, or it closes before tree is read
+    Invoke-Ctl $state @("session", "overlay", "open", "echo $mark", "--wait", "--target", $id) | Out-Null
     $node = Wait-Until { $n = Get-Node $state $id; if ($n.overlay) { $n } } 30
     if (-not $node) { return $failures + @("tree never reported overlay on $id") }
     if (-not (Wait-Until { (Invoke-Ctl $state @("session", "overlay", "text", "--target", $id)).result.text -match $mark } 30)) {
