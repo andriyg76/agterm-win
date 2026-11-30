@@ -117,6 +117,17 @@ public enum StatusGlyph {
         }
     }
 
+    /// pulsePeriod is a pulsing glyph's fade out and back in: a Mac's autoreversing 0.5 s opacity animation.
+    public static let pulsePeriod: UInt64 = 1000
+
+    /// pulseLevel is how far a pulsing glyph has faded into its row's background at `milliseconds`, 0 to 255: linearly
+    /// down to a Mac's 0.2 opacity and back, as a `CABasicAnimation`'s default timing does.
+    public static func pulseLevel(milliseconds: UInt64) -> Int32 {
+        let phase = Double(milliseconds % pulsePeriod) / Double(pulsePeriod)
+        let faded = (phase < 0.5 ? phase : 1 - phase) * 2 * (1 - 0.2)
+        return Int32((faded * 255).rounded())
+    }
+
     /// infoText is an info line as plain text, the spans' styling dropped.
     public static func infoText(_ info: SessionInfo?) -> String? {
         info.map { $0.spans.map(\.text).joined() }
