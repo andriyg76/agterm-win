@@ -429,7 +429,7 @@ $shellCases["docker-install-fails"] = {
     $notice = Wait-Until {
         $text = (Get-WSLBootstrapNotices $Shell) -join "`n"
         if ($text -match "install failed") { $text }
-    } 90
+    } 240   # three attempts, each downloading the tarball again, which takes about 30 s through a proxy
     if (-not $notice) { $failures += "the sidebar notice never reported the failed install" }
     elseif (-not $notice.Contains($dockerInstallFailsReason)) { $failures += "the notice '$notice' does not carry the installer's reason" }
     Save-Snapshot $Shell "install-fails" (Get-ServerShellWindow $Shell 0)
