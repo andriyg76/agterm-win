@@ -323,6 +323,7 @@ final class NativeShell {
         // so they all exist by now
         SetWindowPos(window, nil, 0, 0, 0, 0, UINT(SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE))
         restorePlacement()
+        applyGeneral()
         layout()
         if settings.placement(windowID)?.fullscreen == true { setFullscreen(true) }
     }
@@ -762,6 +763,7 @@ final class NativeShell {
     func settingsApplied() {
         applyAppearance(.init(appearance: settings.appearance, points: settings.fontPoints, notifications: settings.notifications,
                               general: settings.general))
+        applyGeneral()
         rebuild()
         layout()
         updateTips()
@@ -971,7 +973,8 @@ final class NativeShell {
         return FileManager.default.fileExists(atPath: path, isDirectory: &folder) && folder.boolValue
     }
 
-    /// applyGeneral hands Settings ▸ General's mouse choices to every terminal.
+    /// applyGeneral hands Settings ▸ General's mouse choices to every terminal and Agent Status' attention rule to this
+    /// window's sessions.
     func applyGeneral() {
         localStore.attentionIncludesActive = settings.agentStatus.includesActive
         NativeTerminal.rightClickPastes = settings.general.rightClickPastes
