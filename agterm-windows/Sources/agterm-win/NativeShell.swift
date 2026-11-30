@@ -4229,6 +4229,13 @@ extension NativeShell: NativeControlHost {
 
     func reloadGhosttyConfig() -> Int { reloadConfig(quiet: true) }
 
+    var linkOpenMode: LinkOpenMode { settings.general.effectiveLinkOpenMode }
+
+    func setLinkOpenMode(_ mode: LinkOpenMode) {
+        settings.general.linkOpenMode = mode == .browser ? nil : mode.rawValue
+        saveSettings()
+    }
+
     func setFontPoints(_ points: Float) { setFontSize(points) }
 
     /// remoteServers are a server window's own server, and in a local window every remote, started in its window or not.
