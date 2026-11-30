@@ -21,7 +21,8 @@ $settingsIds = @{
     banners = 107; sound = 108; unseenCount = 109; flash = 110
     directory = 111; customDirectory = 112; placement = 113; confirmClose = 114; rightClickPastes = 115; scrollLines = 116
     scrollArrows = 117; installSkill = 120; blockedSound = 121; undoClose = 123; attentionIndicator = 124; clipboardWrite = 125
-    sessionInfo = 126; quickSize = 127
+    sessionInfo = 126; quickSize = 127; activeColor = 128; blockedColor = 129; completedColor = 130; activeShape = 131
+    blockedShape = 132; completedShape = 133; statusReset = 134; includesActive = 135; resetStatus = 136
     # SettingsWindow.elementBase plus the element's index in InterfaceElement.allCases
     sessionName = 402; scratch = 407; overlayToggle = 409; newSession = 415
 }
@@ -408,5 +409,42 @@ $shellCases["settings-interface"] = {
     if (-not $interface.quickTerminalSizePercent) { $failures += "native.json keeps no quick terminal size" }
     if (-not (Wait-Until { -not [AgtermWin32]::IsWindowVisible($footerNew) } 5)) { $failures += "the sidebar's New Session button is still shown" }
     Save-Snapshot $Shell "interface-applied"
+    $failures
+}
+
+# Settings ▸ Agent Status sets each glyph's shape, the keystroke reset and whether attention navigation stops on active sessions
+$shellCases["settings-agent-status"] = {
+    param($Shell)
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no shell window") }
+    $first = New-PowerShellSession $state
+    $running = New-PowerShellSession $state @("--no-select")
+    if (-not $first -or -not $running) { return @("session new failed") }
+    Invoke-Ctl $state @("session", "status", "active", "--target", $running) | Out-Null
+    Invoke-Ctl $state @("session", "select", "--target", $first) | Out-Null
+    $failures = @()
+    $before = Invoke-Ctl $state @("session", "go", "--to", "next-attention")
+    if ($before.result.id -ne $first) { $failures += "attention navigation stopped on an active session by default" }
+
+    $settings = Open-Settings $Shell $window "agentStatus"
+    if (-not $settings) { return $failures + @("Settings did not open") }
+    $blocked = [AgtermWin32]::TextOf((Get-Control $settings "blockedColor"))
+    if ($blocked -ne "#FF9F0A") { $failures += "the blocked color reads '$blocked', not macOS's default #FF9F0A" }
+    Set-Row $settings "blockedShape" 8
+    Set-Row $settings "statusReset" 1
+    Set-Check $settings "includesActive" $true
+    Save-Snapshot $Shell "settings-agent-status" $settings
+    if (-not (Close-Settings $settings $true)) { return $failures + @("OK did not close Settings") }
+
+    $saved = (Get-Saved $state).agentStatus
+    if ($saved.blockedStatusShape -ne "star") { $failures += "native.json keeps blocked shape '$($saved.blockedStatusShape)'" }
+    if ($saved.statusReset -ne "enter") { $failures += "native.json keeps status reset '$($saved.statusReset)'" }
+    if ($saved.attentionIncludesActive -ne $true) { $failures += "native.json keeps attentionIncludesActive '$($saved.attentionIncludesActive)'" }
+    $after = Invoke-Ctl $state @("session", "go", "--to", "next-attention")
+    if ($after.result.id -ne $running) { $failures += "with active sessions included, next-attention went to '$($after.result.id)', not the active one" }
+    Invoke-Ctl $state @("session", "status", "blocked", "--target", $first) | Out-Null
+    Start-Sleep -Milliseconds 300
+    Save-Snapshot $Shell "agent-status-applied"
     $failures
 }
