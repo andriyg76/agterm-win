@@ -45,7 +45,8 @@ function Get-NoticeBar([IntPtr]$Window) { [AgtermWin32]::VisibleChildren($Window
 
 # Get-WSLBootstrapNotices is the notice the bar shows, its window text, empty while the bar is hidden.
 function Get-WSLBootstrapNotices($Shell) {
-    $bar = Get-NoticeBar (Get-ShellWindow $Shell)
+    $window = Get-ServerShellWindow $Shell 0
+    $bar = if ($window) { Get-NoticeBar $window }
     if ($bar) { @([AgtermWin32]::TextOf($bar) | ? { $_ }) } else { @() }
 }
 
@@ -99,6 +100,8 @@ $shellCases["wsl-at-launch"] = {
     if ($server.connected) { $failures += "$absent reads connected" }
     if ($server.launch -ne "atLaunch") { $failures += "$absent launch is '$($server.launch)'" }
     if ([AgtermWin32]::Visible($Shell.Process.Id, "#32770")) { $failures += "a chosen start asked" }
+    # the start reads as started before the inspect and ensure lines reach the log
+    $null = Wait-Until { (Get-AgtermWinLog $state).Contains("remote ensure $absent") } 15
     $log = Get-AgtermWinLog $state
     if (-not $log.Contains("starting agterm-server in $absent")) { $failures += "the log does not show the start" }
     if (-not $log.Contains("remote inspect $absent")) { $failures += "the log does not show remote inspect before connect" }
@@ -356,7 +359,8 @@ $shellCases["notice-bar"] = {
     [AgtermWin32]::SetThreadDpiAwarenessContext([IntPtr](-4)) | Out-Null
     $state = $Shell.State
     $failures = @()
-    $window = Get-ShellWindow $Shell
+    $window = Get-ServerShellWindow $Shell
+    if (-not $window) { return @("no server window opened") }
     Invoke-Ctl $state @("theme", "set", "Dracula") | Out-Null
     $bar = Wait-Until { $b = Get-NoticeBar $window; if ($b -and [AgtermWin32]::TextOf($b) -match "not reachable") { $b } } 30
     if (-not $bar) { return @("no error notice on screen: '$(Get-WSLBootstrapNotices $Shell)'") }

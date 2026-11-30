@@ -37,15 +37,18 @@ public struct NativeStructure: ControlActions {
     let interactions: NativeControlHost?
     /// messages is the host whose local and server windows the `msg.*` addresses resolve across.
     let messages: NativeControlHost?
+    /// windows is the window library the `window.*` commands manage.
+    let windows: NativeWindowLibrary?
     /// recent is the local window's Recent Closed list, which the `recent.*` commands read.
     let recent: LocalRecent?
     /// huds is the window whose sessions `hudCommands` reach and which draws their panels.
     let huds: NativeControlHost?
 
     public init(store: AppStore, newSession: NewSession? = nil, zmx: NativeZmx.Context? = nil, events: NativeEvents? = nil,
-                interactions: NativeControlHost? = nil, messages: NativeControlHost? = nil, recent: LocalRecent? = nil,
-                huds: NativeControlHost? = nil) {
+                interactions: NativeControlHost? = nil, messages: NativeControlHost? = nil, windows: NativeWindowLibrary? = nil,
+                recent: LocalRecent? = nil, huds: NativeControlHost? = nil) {
         self.store = store
+        self.windows = windows
         self.huds = huds
         self.recent = recent
         self.interactions = interactions
