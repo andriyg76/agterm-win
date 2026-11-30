@@ -137,4 +137,10 @@ struct ServerInstallTests {
             == "the installer on Ubuntu-26.04 exited 1: Failed to connect to user scope bus via local transport: No such file or directory")
         #expect(ServerInstall.installerFailure(destination: "Ubuntu", status: 1, output: " \n") == "the installer on Ubuntu exited 1")
     }
+
+    @Test func consoleTextReturnsEveryBareLineFeedToTheFirstColumnAcrossChunks() {
+        var previous: UInt8?
+        #expect(ServerInstall.consoleText(Data("a\nb\r\nc\r".utf8), previous: &previous) == Data("a\r\nb\r\nc\r".utf8))
+        #expect(ServerInstall.consoleText(Data("\nd\n".utf8), previous: &previous) == Data("\nd\r\n".utf8))
+    }
 }

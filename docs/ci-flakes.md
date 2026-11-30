@@ -464,6 +464,15 @@ Causes not found, left as backlog items with their capture steps:
   file while the next atomic replace runs.
 - **Fix:** none yet; a rerun passes. A persistent failure would make it a product defect in Windows saves.
 
+### `app (x64)` cancelled at the 60-minute limit during `swift build`
+
+- **Log:** `swift build --build-tests` prints `[Pre-planning 1 / 337]` and nothing more for 54 minutes, then compiles in about
+  two minutes; the job hits its 60-minute limit in the next `swift build` and ends with `The operation was canceled.`
+- **Runs:** job 141748974503 (run 46389760835, PR #207); `app (arm64)` passed the same commit in 16 minutes.
+- **Cause, not found.** SwiftPM's planning stalled before compiling anything, so the diff was never built; the runner
+  log records no activity during the stall.
+- **Fix:** none; rerun the failed job.
+
 ### `AppStoreCompanionMembershipTests.aSoftCloseRemovesTheMember…` and `aBatchUndoPublishesOnlyTheFinalGrouping`
 
 - **Log:** `Expectation failed: store.undoPendingClose()`, then the frame list missing the undo's members; every
