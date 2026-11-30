@@ -144,6 +144,10 @@ public protocol NativeControlHost: AnyObject {
     func guiTargetShown(_ id: UUID) -> Bool
     /// interactionsChanged shows the pick and asks as their slots now hold them, raising the window with `follow`.
     func interactionsChanged(follow: Bool)
+    /// hudStore is the store holding session `id`: the local window's, or its connected server's.
+    func hudStore(_ id: UUID) -> AppStore?
+    /// hudChanged draws session `id`'s HUD as its slot now holds it, restarting its `hideAfter` timer with `rearm`.
+    func hudChanged(_ id: UUID, rearm: Bool)
 }
 
 /// NativeControl answers the control requests the native window serves, in agtermCore's wire shapes so agtermctl's
@@ -225,6 +229,9 @@ public enum NativeControl {
             return ControlResponse(ok: true, result: ControlResult(app: AppIdentity(version: version)))
         case _ where NativeStructure.interactionCommands.contains(request.cmd):
             return await ControlDispatcher(actions: NativeStructure(store: host.localStore, interactions: host)).dispatch(request)
+                ?? failure("\(request.cmd.rawValue) is not supported on Windows")
+        case _ where NativeStructure.hudCommands.contains(request.cmd):
+            return await ControlDispatcher(actions: NativeStructure(store: host.localStore, huds: host)).dispatch(request)
                 ?? failure("\(request.cmd.rawValue) is not supported on Windows")
         case .msgSend, .msgRead, .msgAck:
             return await ControlDispatcher(actions: NativeStructure(store: host.localStore, messages: host)).dispatch(request)
@@ -544,7 +551,7 @@ public enum NativeControl {
                            split: shape.split, hasSplit: shape.hasSplit, backedByZmx: local.backedByZmx,
                            splitAxis: shape.splitAxis, splitRatio: shape.splitRatio,
                            splitFocused: shape.splitFocused, overlay: shape.overlay, overlaySizePercent: shape.overlaySizePercent,
-                           ask: shape.ask, pick: shape.pick, scratch: shape.scratch, flagged: shape.flagged, ended: local.exited ? true : nil, restoreCommand: local.commandLine,
+                           hud: shape.hud, ask: shape.ask, pick: shape.pick, scratch: shape.scratch, flagged: shape.flagged, ended: local.exited ? true : nil, restoreCommand: local.commandLine,
                            status: shown ? indicator.status.rawValue : nil, statusPane: shown ? indicator.statusPane?.rawValue : nil,
                            statusBlink: shown && indicator.blink ? true : nil, statusColor: shown ? indicator.color : nil,
                            statusShape: shown ? indicator.shape?.rawValue : nil,

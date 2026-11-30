@@ -61,6 +61,40 @@ $shellCases["overlay-local-refusals"] = {
     $failures
 }
 
+# a local HUD reads back from tree, leaves the terminal typable, is replaced by an overlay, and hides after its timer
+$shellCases["hud-local"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $failures = @()
+    $open = Invoke-Ctl $state @("session", "hud", "open", "building agterm", "--detail", "step 1 of 3", "--spinner", "--position", "top", "--target", $id)
+    if (-not $open.ok) { return @("hud open replied $($open | ConvertTo-Json -Compress)") }
+    $hud = (Get-Node $state $id).hud
+    if ($hud.message -ne "building agterm" -or $hud.detail -ne "step 1 of 3" -or $hud.position -ne "top-center" -or -not $hud.sizePercent) {
+        $failures += "tree reads hud $($hud | ConvertTo-Json -Compress)"
+    }
+    Invoke-Ctl $state @("session", "type", "echo under-the-hud`r", "--target", $id) | Out-Null
+    if (-not (Wait-Until { (Invoke-Ctl $state @("session", "text", "--target", $id)).result.text -match "under-the-hud" })) {
+        $failures += "the terminal under the hud did not take typing"
+    }
+    Save-Snapshot $Shell "hud"
+    $update = Invoke-Ctl $state @("session", "hud", "update", "tests passed", "--target", $id)
+    if (-not $update.ok -or (Get-Node $state $id).hud.message -ne "tests passed") { $failures += "hud update replied $($update | ConvertTo-Json -Compress)" }
+    $overlay = Invoke-Ctl $state @("session", "overlay", "open", "echo replaced& pause", "--target", $id)
+    $node = Get-Node $state $id
+    if (-not $overlay.ok -or $node.hud -or -not $node.overlay) { $failures += "overlay open over the hud left hud '$($node.hud | ConvertTo-Json -Compress)'" }
+    $refused = Invoke-Ctl $state @("session", "hud", "open", "late", "--target", $id)
+    if ($refused.error -ne "overlay already open") { $failures += "hud over a program replied $($refused | ConvertTo-Json -Compress)" }
+    Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+    $timed = Invoke-Ctl $state @("session", "hud", "open", "short", "--hide-after", "1", "--target", $id)
+    if (-not $timed.ok) { $failures += "hud --hide-after replied $($timed | ConvertTo-Json -Compress)" }
+    if (-not (Wait-Until { -not (Get-Node $state $id).hud } 10)) { $failures += "a --hide-after 1 hud stayed" }
+    $none = Invoke-Ctl $state @("session", "hud", "close", "--target", $id)
+    if ($none.error -ne "no hud") { $failures += "hud close with no hud replied $($none | ConvertTo-Json -Compress)" }
+    $failures
+}
+
 # an overlay takes the keyboard: Close Session's chord closes it and leaves the session; an exited --wait one closes on a key
 $shellCases["overlay-keys"] = {
     param($Shell)
