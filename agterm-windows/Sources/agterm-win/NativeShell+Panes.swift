@@ -83,6 +83,18 @@ extension NativeShell {
     }
 
     /// wirePane hands a pane's program events to its session; they find the pane by its terminal, which a swap moves.
+    /// openLink carries out a Ctrl+click on a web link in session `id`: its page overlay when Open links in names one and
+    /// the slot is free (a hidden page an earlier click opened gives way, as on macOS), else the browser.
+    func openLink(_ raw: String, session id: Foundation.UUID, browser: Bool) {
+        let mode = browser ? LinkOpenMode.browser : settings.general.effectiveLinkOpenMode
+        guard case .overlay(let url, _, let percent) = LinkPolicy.route(for: raw, mode: mode, origin: .pane(id)), !zoomed,
+              let session = localStore.session(withID: id) else { return NativeTerminal.openInBrowser(raw) }
+        if session.overlayHidden, session.htmlOverlay?.clicked == true { closeOverlay(id) }
+        guard localStore.session(withID: id)?.overlayActive == false else { return NativeTerminal.openInBrowser(raw) }
+        openPageOverlay(id, HtmlOverlay(source: .url(url), navigation: true, javascript: true, persistent: true, browse: true, clicked: true),
+                        sizePercent: percent)
+    }
+
     func wirePane(_ terminal: NativeTerminal, of id: Foundation.UUID) {
         terminal.onExit = { [unowned self, weak terminal] _ in if let terminal { paneExited(id, terminal) } }
         terminal.onAttention = { [unowned self] in localAttention(id) }
@@ -90,6 +102,7 @@ extension NativeShell {
         terminal.onNaming = { [unowned self, weak terminal] in if let terminal { localNaming(id, terminal) } }
         terminal.onFocus = { [unowned self, weak terminal] in if let terminal { paneFocused(id, terminal) } }
         terminal.onKeystroke = { [unowned self, weak terminal] in if let terminal { paneTyped(id, terminal, $0) } }
+        terminal.onLink = { [unowned self] in openLink($0, session: id, browser: $1) }
     }
 
     /// paneTyped clears an agent's status by the keystroke, in the pane the terminal is now: Settings has no status

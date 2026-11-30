@@ -62,13 +62,13 @@ final class SettingsWindow {
         case directory, customDirectory, placement, confirmClose, rightClickPastes, scrollLines, scrollArrows, restoreMode, flaggedLayout
         case installSkill, blockedSound, chooseDirectory, undoClose, attentionIndicator, clipboardWrite, sessionInfo, quickSize
         case activeColor, blockedColor, completedColor, activeShape, blockedShape, completedShape, statusReset, includesActive, resetStatus
-        case inputLayout, configDirectory, chooseConfig, defaultConfig, keymapDiagnostics, reloadKeymap, inheritGhostty
+        case inputLayout, configDirectory, chooseConfig, defaultConfig, keymapDiagnostics, reloadKeymap, inheritGhostty, linkOpenMode
     }
 
     // the check box for `distributions[index]` has this id plus the index
     private static let distributionBase: Int32 = 300
     // two a row, as many as the page holds; the menu starts any of them
-    private static let serverBoxes = 10
+    private static let serverBoxes = 8
     // the check box for an Interface element has this id plus the element's index in `InterfaceElement.allCases`
     static let elementBase: Int32 = 400
 
@@ -86,6 +86,10 @@ final class SettingsWindow {
         (.active, .activeColor, .activeShape), (.blocked, .blockedColor, .blockedShape), (.completed, .completedColor, .completedShape),
     ]
     private static let clipboardWrites: [(ClipboardWriteMode, String)] = [(.allow, "Allow"), (.ask, "Ask first"), (.deny, "Never")]
+    private static let linkOpenModes: [(LinkOpenMode, String)] = [
+        (.browser, "Browser"), (.overlay, "Session overlay"), (.overlay95, "Session overlay at 95%"),
+        (.overlay75, "Session overlay at 75%"), (.overlay50, "Session overlay at 50%"),
+    ]
     // Re-run commands joins once agterm-win reads a pane's foreground command
     private static let restoreModes: [RestoreMode] = [.none, .rerun, .live]
 
@@ -211,12 +215,14 @@ final class SettingsWindow {
         let lines = add("EDIT", "", Int32(ES_NUMBER) | tab, 28, 376, 60, 24, id: Control.scrollLines.rawValue, exStyle: Int32(WS_EX_CLIENTEDGE))
         let lineArrows = add("msctls_updown32", "", Int32(UDS_SETBUDDYINT) | Int32(UDS_ALIGNRIGHT) | Int32(UDS_ARROWKEYS), 0, 0, 0, 0,
                              id: Control.scrollArrows.rawValue)
-        _ = add("STATIC", "Start agterm-server at launch in", 0, 28, 412, 464, 18)
+        _ = add("STATIC", "Open links in", 0, 28, 416, 100, 18)
+        let linkOpenMode = add("COMBOBOX", "", list, 132, 412, 220, 200, id: Control.linkOpenMode.rawValue)
+        _ = add("STATIC", "Start agterm-server at launch in", 0, 28, 448, 464, 18)
         let serverBoxes = distributions.prefix(Self.serverBoxes).enumerated().map { index, distribution in
-            add("BUTTON", distribution, checkbox, 28 + Int32(index % 2) * 244, 434 + Int32(index / 2) * 24, 220, 22,
+            add("BUTTON", distribution, checkbox, 28 + Int32(index % 2) * 244, 470 + Int32(index / 2) * 24, 220, 22,
                 id: Self.distributionBase + Int32(index))
         }
-        if distributions.isEmpty { _ = add("STATIC", "remote.properties defines no remotes.", 0, 28, 434, 464, 18) }
+        if distributions.isEmpty { _ = add("STATIC", "remote.properties defines no remotes.", 0, 28, 470, 464, 18) }
 
         page = 1
         _ = add("STATIC", "Theme", 0, 28, 48, 220, 18)
@@ -320,6 +326,9 @@ final class SettingsWindow {
         SendMessageW(restore, UINT(CB_SETCURSEL), WPARAM(Self.restoreModes.firstIndex(of: general.restoreMode) ?? 0), 0)
         Self.clipboardWrites.forEach { addString($0.1, to: clipboardWrite, message: CB_ADDSTRING) }
         SendMessageW(clipboardWrite, UINT(CB_SETCURSEL), WPARAM(Self.clipboardWrites.firstIndex { $0.0 == general.clipboardWrite } ?? 0), 0)
+        Self.linkOpenModes.forEach { addString($0.1, to: linkOpenMode, message: CB_ADDSTRING) }
+        SendMessageW(linkOpenMode, UINT(CB_SETCURSEL),
+                     WPARAM(Self.linkOpenModes.firstIndex { $0.0 == general.effectiveLinkOpenMode } ?? 0), 0)
         check(confirmClose, general.confirmCloseSession)
         check(undoClose, general.undoClose)
         check(rightClick, general.rightClickPastes)
@@ -481,6 +490,9 @@ final class SettingsWindow {
         general.restoreMode = Self.restoreModes.indices.contains(restoreRow) ? Self.restoreModes[restoreRow] : .none
         let clipboardRow = row(.clipboardWrite)
         general.clipboardWrite = Self.clipboardWrites.indices.contains(clipboardRow) ? Self.clipboardWrites[clipboardRow].0 : .allow
+        let linkRow = row(.linkOpenMode)
+        let link = Self.linkOpenModes.indices.contains(linkRow) ? Self.linkOpenModes[linkRow].0 : .browser
+        general.linkOpenMode = link == .browser ? nil : link.rawValue
         general.confirmCloseSession = checked(.confirmClose)
         general.undoClose = checked(.undoClose)
         general.rightClickPastes = checked(.rightClickPastes)
