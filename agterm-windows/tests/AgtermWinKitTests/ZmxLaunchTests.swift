@@ -21,6 +21,12 @@ struct ZmxLaunchTests {
         #expect(wsl.commandLine.contains("wsl.exe -d Ubuntu") && wsl.daemonName == start.daemonName)
     }
 
+    @Test func aCapturedCommandRidesInTheCreateOnlyPayload() throws {
+        let launch = ZmxLaunch(executablePath: zmx, stateDirectory: #"C:\state"#, requested: .live)
+        let start = try #require(launch.start("cmd.exe", paneIdentity: UUID(), environment: [:], replaying: ["ping.exe", "-t", "127.0.0.1"]))
+        #expect(start.commandLine.hasSuffix(#"cmd.exe /k prompt $e]9;9;$P$e\$P$G&ping.exe -t 127.0.0.1"#))
+    }
+
     @Test func freshShellsAndAMissingZmxStartPlain() {
         let fresh = ZmxLaunch(executablePath: zmx, stateDirectory: #"C:\state"#, requested: .none)
         #expect(fresh.start("cmd.exe", paneIdentity: UUID(), environment: [:]) == nil)

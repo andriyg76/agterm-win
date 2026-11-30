@@ -789,6 +789,12 @@ final class NativeShell {
     }
 
     fileprivate func closing() {
+        // read while the shells still run; the next launch replays what this saves, and the other modes keep nothing
+        if [.rerun, .live].contains(settings.general.restoreMode) {
+            captureForegroundCommands()
+        } else {
+            localStore.workspaces.flatMap(\.sessions).forEach { $0.clearCapturedForegroundCommands() }
+        }
         for session in localStore.workspaces.flatMap(\.sessions) + servers.flatMap({ $0.remote.store.workspaces.flatMap(\.sessions) }) {
             session.cancelPendingAsk()
         }
@@ -1075,20 +1081,64 @@ final class NativeShell {
         var isFolder: ObjCBool = false
         let last = session.directory.flatMap { FileManager.default.fileExists(atPath: $0, isDirectory: &isFolder) && isFolder.boolValue ? $0 : nil }
         startPane(session.terminal, commandLine: session.commandLine, directory: last ?? ProcessInfo.processInfo.environment["USERPROFILE"],
-                  environment: sessionEnvironment(session.id), paneIdentity: session.stored.paneIdentity)
+                  environment: sessionEnvironment(session.id), paneIdentity: session.stored.paneIdentity,
+                  replaying: replayCommand(session.stored, pane: .left))
     }
 
-    /// startPane starts a primary or split pane's program, under its Live sessions daemon when this launch is Live.
+    // MARK: Re-run commands
+
+    /// restoreDenylist is `restore-denylist.conf`, read once a launch as on a Mac; without the file, the starter's
+    /// multiplexers.
+    private static let restoreDenylist: Set<String> = {
+        let file = Keys.configDirectory.appendingPathComponent("restore-denylist.conf")
+        guard let text = try? String(contentsOf: file, encoding: .utf8) else { return CommandRestore.defaultDenylist }
+        return CommandRestore.parseDenylist(text)
+    }()
+
+    /// replayCommand takes the argv pane `pane` saved at the last quit, once, when this launch re-runs commands or is
+    /// Live (where only a daemon that did not survive runs it) and the denylist lets it.
+    func replayCommand(_ stored: Session, pane: StatusPane) -> [String]? {
+        guard [.rerun, .live].contains(zmx.decision.active), let argv = stored.takePendingForegroundCommand(pane: pane),
+              WindowsRestore.shouldRestore(argv, denylist: Self.restoreDenylist) else { return nil }
+        return argv
+    }
+
+    /// captureForegroundCommands fills each local pane's foreground slot from what its shell runs now, as macOS
+    /// `captureForegroundCommands` does at quit and for `restore.capture`, and returns how many panes it read.
+    @discardableResult func captureForegroundCommands() -> Int {
+        let snapshot = ForegroundCommand.snapshot()
+        // a Live pane's shell is its daemon's child, which `zmx list` names
+        let leaders = locals.contains { $0.terminals.contains(where: \.backedByZmx) }
+            ? Dictionary((zmxClient.listSessions() ?? []).compactMap { row in row.leaderPID.map { (row.name, UInt32($0)) } }) { first, _ in first }
+            : [:]
+        func read(_ terminal: NativeTerminal?, _ identity: Foundation.UUID?) -> [String]? {
+            guard let terminal else { return nil }
+            let shell = terminal.backedByZmx ? identity.flatMap { leaders[ZmxSupport.localDaemonName(for: $0)] } : terminal.shellProcessID
+            return shell.flatMap { ForegroundCommand.command(shell: $0, in: snapshot) }
+        }
+        var captured = 0
+        for session in locals {
+            session.stored.foregroundCommand = read(session.terminal, session.stored.paneIdentity)
+            session.stored.splitForegroundCommand = read(session.splitTerminal, session.stored.splitPaneIdentity)
+            captured += [session.stored.foregroundCommand, session.stored.splitForegroundCommand].compactMap { $0 }.count
+        }
+        log("native shell: captured \(captured) foreground command(s)")
+        return captured
+    }
+
+    /// startPane starts a primary or split pane's program, under its Live sessions daemon when this launch is Live, and
+    /// running `argv` first when Re-run commands replays one.
     func startPane(_ terminal: NativeTerminal, commandLine: String, directory: String?, environment: [String: String],
-                   paneIdentity: Foundation.UUID?) {
+                   paneIdentity: Foundation.UUID?, replaying argv: [String]? = nil) {
         let environment = ShellIntegration.environment(for: commandLine, merging: environment)
-        if let paneIdentity, let wrapped = zmx.start(commandLine, paneIdentity: paneIdentity, environment: environment) {
+        if let paneIdentity, let wrapped = zmx.start(commandLine, paneIdentity: paneIdentity, environment: environment, replaying: argv) {
             terminal.backedByZmx = true
             terminal.start(wrapped.commandLine, directory: directory, environment: wrapped.environment)
             return
         }
         terminal.backedByZmx = false
-        terminal.start(ShellIntegration.commandLine(commandLine), directory: directory, environment: environment)
+        let line = argv.flatMap { ShellIntegration.commandLine(commandLine, replaying: $0) } ?? ShellIntegration.commandLine(commandLine)
+        terminal.start(line, directory: directory, environment: environment)
     }
 
     /// runZmx runs zmx.exe hidden, ending it when it outlives `timeout`, as macOS `ZmxClient.run` does.
@@ -3878,7 +3928,7 @@ extension NativeShell: NativeControlHost {
                               }
                           },
                           resetLive: { [unowned self] in resetLiveFromControl() }, liveReset: liveResetReadback,
-                          outdatedBefore: outdatedBefore)
+                          outdatedBefore: outdatedBefore, capture: { [unowned self] in captureForegroundCommands() })
     }
 
     var localSessions: [NativeControl.Local] {

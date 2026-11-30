@@ -252,8 +252,8 @@ public enum ZmxSupport {
     private static func creationArguments(_ configuration: Configuration, replaying argv: [String]?,
                                           creation: Creation?, denylist: Set<String>) -> [String] {
         #if os(Windows)
-        // the creation line is the pane's shell, so it starts whichever way it was given; argv replay is not
-        // read on Windows yet
+        // the creation line is the pane's shell, so it starts whichever way it was given; a captured argv is
+        // already in it, rendered for that shell by agterm-win's `ZmxLaunch.start`
         switch creation {
         case .returningToShell(let line), .endingPane(let line): return [line]
         case nil: return []
