@@ -8,6 +8,8 @@ import agtermCore
 @MainActor
 enum Keys {
     private(set) static var configDirectory = URL(fileURLWithPath: ".")
+    /// isolatedState is AGTERM_WIN_STATE_DIR, whose `config` folder is the default one.
+    static var isolatedState: String?
     static var keymap = WindowsKeymap(text: "")
     /// onReload lets the shell refresh what follows the keymap, its Win-key hook.
     static var onReload: (() -> Void)?
@@ -16,6 +18,26 @@ enum Keys {
         self.configDirectory = configDirectory
         keymap = WindowsKeymap.load(configDirectory: configDirectory)
         log("keymap: \(keymap.path), \(keymap.diagnostics.count) diagnostic(s)")
+    }
+
+    /// directory is the folder `settings` name, resolved as macOS resolves it.
+    static func directory(_ settings: KeyMappingSettings) -> URL {
+        settings.directory(stateDir: isolatedState, home: FileManager.default.homeDirectoryForCurrentUser)
+    }
+
+    /// useRemoteCommands points the remote commands at this folder's remote.properties.
+    static func useRemoteCommands() {
+        RemoteCommands.use(configDirectory: configDirectory) { diagnostics in
+            for diagnostic in diagnostics { log("remote.properties line \(diagnostic.line): \(diagnostic.message)") }
+        }
+    }
+
+    /// move points the keymap and remote commands at `directory`, as macOS's Key Mapping folder choice does; the
+    /// launch profiles and restore denylist follow on their next read.
+    static func move(to directory: URL) {
+        load(configDirectory: directory)
+        onReload?()
+        useRemoteCommands()
     }
 
     /// reload reads the file again, says what it found wrong unless `quiet`, and returns how many problems it found.

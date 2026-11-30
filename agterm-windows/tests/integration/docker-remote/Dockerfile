@@ -8,5 +8,8 @@ RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq 
     && rm -rf /var/lib/apt/lists/*
 # a fixed uid, since the remote's command names /run/user/<uid>; lingering is set as an administrator would
 RUN useradd -m -u 2000 -s /bin/bash agterm && mkdir -p /var/lib/systemd/linger && touch /var/lib/systemd/linger/agterm
+# WSL distributions and Docker Desktop share one kernel: systemd-binfmt's start clears binfmt_misc, WSLInterop
+# included, for every distribution
+RUN ln -sf /dev/null /etc/systemd/system/systemd-binfmt.service
 STOPSIGNAL SIGRTMIN+3
 CMD ["/sbin/init"]
