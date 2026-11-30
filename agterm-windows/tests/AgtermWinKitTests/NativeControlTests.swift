@@ -296,6 +296,10 @@ private final class FakeHost: NativeControlHost {
         SessionPickBook.shared.drain(pickController)
         interactionChanges.append(follow)
     }
+
+    var hudChanges: [(id: UUID, rearm: Bool)] = []
+    func hudStore(_ id: UUID) -> AppStore? { localStore.session(withID: id) != nil ? localStore : nil }
+    func hudChanged(_ id: UUID, rearm: Bool) { hudChanges.append((id, rearm)) }
 }
 
 @MainActor
@@ -753,6 +757,72 @@ struct NativeControlTests {
         let host = FakeHost()
         #expect(await handle(ControlRequest(cmd: .version), host).result?.app?.version == "1.2.3")
         #expect(await handle(ControlRequest(cmd: .sessionLead), host).error == "session.lead is not supported on Windows")
+    }
+
+    private func hudNode(_ host: FakeHost) async -> ControlHudNode? {
+        await handle(ControlRequest(cmd: .tree), host).result?.tree?.workspaces[0].sessions[0].hud
+    }
+
+    @Test func aHudOpensUpdatesAndClosesOverALocalSession() async {
+        let host = FakeHost()
+        let a = host.add("a")
+        let open = await overlay(.sessionHudOpen, host, target: a.uuidString,
+                                 ControlArgs(message: "building", detail: "step 1", hideAfter: 5, position: "top"))
+        #expect(open.ok && open.result?.id == a.uuidString)
+        let opened = await hudNode(host)
+        #expect(opened?.message == "building" && opened?.detail == "step 1" && opened?.position == "top-center" && opened?.hideAfter == 5)
+        #expect(await overlay(.sessionHudUpdate, host, target: a.uuidString, ControlArgs(message: "done")).ok)
+        #expect(await hudNode(host)?.message == "done")
+        #expect(await overlay(.sessionHudClose, host, target: a.uuidString).ok)
+        #expect(await hudNode(host) == nil)
+        #expect(host.hudChanges.map(\.rearm) == [true, true, false] && host.hudChanges.allSatisfy { $0.id == a })
+        #expect(await overlay(.sessionHudClose, host, target: a.uuidString).error == OverlayHudError.noHud)
+        #expect(await overlay(.sessionHudUpdate, host, target: a.uuidString, ControlArgs(message: "late")).error == OverlayHudError.noHud)
+    }
+
+    @Test func aHudReplacesAHudAndAnOverlayReplacesAHud() async {
+        let host = FakeHost()
+        let a = host.add("a")
+        #expect(await overlay(.sessionHudOpen, host, target: a.uuidString, ControlArgs(message: "one")).ok)
+        #expect(await overlay(.sessionHudOpen, host, target: a.uuidString, ControlArgs(message: "two")).ok)
+        #expect(await hudNode(host)?.message == "two")
+        #expect(await overlay(.sessionOverlayOpen, host, target: a.uuidString, ControlArgs(command: "top")).ok)
+        #expect(await hudNode(host) == nil)
+        #expect(await overlay(.sessionHudOpen, host, target: a.uuidString, ControlArgs(message: "three")).error == "overlay already open")
+    }
+
+    @Test func hudRefusalsAreTheMacs() async {
+        let host = FakeHost()
+        let a = host.add("a").uuidString
+        #expect(await overlay(.sessionHudOpen, host, target: a, ControlArgs(message: " ")).error == "session.hud.open requires a message")
+        #expect(await overlay(.sessionHudOpen, host, target: a, ControlArgs(message: "m", pane: "middle")).error == "--pane must be left or right")
+        #expect(await overlay(.sessionHudOpen, host, target: a, ControlArgs(message: "m", pane: "right")).error == PaneOverlayError.paneNotVisible)
+        #expect(await overlay(.sessionHudOpen, host, target: a, ControlArgs(message: "m", paneID: "bogus")).error == "unknown pane id: bogus")
+        #expect(await overlay(.sessionHudOpen, host, target: a, ControlArgs(message: "m", fontSize: 14)).ok)
+        #expect(await overlay(.sessionHudUpdate, host, target: a, ControlArgs(message: "m", fontSize: 14)).error
+            == "session.hud.update: --font-size is fixed at open; reopen the hud to change it")
+        #expect(await overlay(.sessionHudOpen, host, target: "nope", ControlArgs(message: "m")).ok == false)
+        #expect(host.hudChanges.count == 1)
+    }
+
+    @Test func aPaneHudFollowsItsPaneThroughASwap() async throws {
+        let host = FakeHost()
+        let a = host.add("a")
+        host.localStore.toggleSplit(a)
+        let session = try #require(host.localStore.session(withID: a))
+        if session.splitPaneIdentity == nil { session.splitPaneIdentity = UUID() }
+        #expect(await overlay(.sessionHudOpen, host, target: a.uuidString, ControlArgs(message: "tests", pane: "right")).ok)
+        #expect(await hudNode(host)?.pane == "right")
+        #expect(host.localStore.swapPanes(a, allowingUnrealized: true) == nil)
+        #expect(await hudNode(host)?.pane == "left")
+    }
+
+    @Test func aHudOnADisconnectedServerSessionIsRefused() async {
+        let host = FakeHost()
+        let id = UUID()
+        host.serverWorkspaces = [ControlWorkspaceNode(id: UUID().uuidString, name: "srv", active: false,
+                                                      sessions: [ControlSessionNode(id: id.uuidString, name: "remote", cwd: "~", active: false, split: false)])]
+        #expect(await overlay(.sessionHudOpen, host, target: id.uuidString, ControlArgs(message: "m")).error == NativeOverlay.serverDisconnectedRefusal)
     }
 
     private func overlay(_ cmd: agtermCore.Command, _ host: FakeHost, target: String? = nil, _ args: ControlArgs? = nil) async -> ControlResponse {

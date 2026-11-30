@@ -44,9 +44,6 @@ extension NativeStructure {
     public func sessionOverlayResult(_ target: String?, window: String?, pane: OverlayPane?) -> ControlResponse { unserved("sessionOverlayResult") }
     public func copySessionOverlaySelection(_ target: String?, window: String?, pane: OverlayPane?) -> ControlResponse { unserved("copySessionOverlaySelection") }
     public func readSessionOverlayText(_ target: String?, window: String?, options: ControlSessionOverlayTextOptions) -> ControlResponse { unserved("readSessionOverlayText") }
-    public func openHud(_ target: String?, window: String?, spec: HudSpec) -> ControlResponse { unserved("openHud") }
-    public func updateHud(_ target: String?, window: String?, spec: HudSpec) -> ControlResponse { unserved("updateHud") }
-    public func closeHud(_ target: String?, window: String?) -> ControlResponse { unserved("closeHud") }
     public func setSessionBackground(_ target: String?, window: String?, options: ControlSessionBackgroundOptions) -> ControlResponse { unserved("setSessionBackground") }
     public func readSessionText(_ target: String?, window: String?, options: ControlSessionTextOptions) -> ControlResponse { unserved("readSessionText") }
     public func windowNew(name: String?, minimized: Bool) async -> ControlResponse { unserved("windowNew") }
