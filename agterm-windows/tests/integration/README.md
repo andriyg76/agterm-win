@@ -83,6 +83,7 @@ passed and are recorded in `cases.json` under `skipped`.
 | `overlay-local-html` | local WebView2 `--html` | always (`overlay-html` alias) |
 | `restore-rerun` | Re-run commands: `restore.capture`, relaunch replay in PowerShell and Git Bash, denylist | always |
 | `restore-live` | Live sessions: a clean quit captures, a daemon that did not survive re-runs the command | always |
+| `link-open` | `browser links` and its `tree` read-back, a Ctrl+clicked link as the session's page overlay at overlay75's size, Settings' Open links in | always |
 | `ghostty-conf` | ghostty.conf's background and font-size at launch, `config reload` and its count, the global-config box | always |
 | `settings-key-mapping` | Settings ▸ Key Mapping: the folder from native.json, Reload's diagnostics, Use Default, the held layout | always |
 | `hud-local` | local `session hud` open, update, replace, `--hide-after` | always |

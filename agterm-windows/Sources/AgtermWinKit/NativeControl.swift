@@ -69,6 +69,9 @@ public protocol NativeControlHost: AnyObject {
     func reloadKeymap() -> Int
     /// reloadGhosttyConfig reads ghostty.conf again, redraws the terminals and returns how many problems it found.
     func reloadGhosttyConfig() -> Int
+    /// linkOpenMode is where a Ctrl+clicked web link opens, Settings ▸ General ▸ Open links in.
+    var linkOpenMode: LinkOpenMode { get }
+    func setLinkOpenMode(_ mode: LinkOpenMode)
     var appearance: Appearance { get }
     var themeCatalog: ThemeCatalog { get }
     var systemIsDark: Bool { get }
@@ -353,6 +356,13 @@ public enum NativeControl {
             return ControlResponse(ok: true, result: ControlResult(count: host.reloadKeymap()))
         case .configReload:
             return ControlResponse(ok: true, result: ControlResult(count: host.reloadGhosttyConfig()))
+        case .browserLinks:
+            if request.target != nil || request.args?.window != nil { return failure("browser.links takes no target or --window") }
+            if let raw = request.args?.mode {
+                guard let mode = LinkOpenMode(rawValue: raw) else { return failure("invalid link mode: \(raw)") }
+                host.setLinkOpenMode(mode)
+            }
+            return ControlResponse(ok: true, result: ControlResult(text: host.linkOpenMode.rawValue))
         case .sessionOverlayOpen, .sessionOverlayClose, .sessionOverlayResize, .sessionOverlayResult, .sessionOverlayText,
              .sessionOverlayCopy, .sessionOverlayHide, .sessionOverlayShow, .sessionOverlayToggle:
             return await overlay(request, host: host)
@@ -547,7 +557,7 @@ public enum NativeControl {
                            dashboardMembers: dashboard?.members.map(\.controlRef), dashboardHighlighted: dashboard?.highlighted?.controlRef,
                            dashboardFontSize: dashboard?.fontSize, dashboardFontMode: dashboard.map { NativeDashboard.fontModeName($0.fontMode) },
                            pickPending: host.pickController.pending?.id, askPending: host.pickController.pendingAsk?.id,
-                           liveReset: host.zmxContext.liveReset)
+                           liveReset: host.zmxContext.liveReset, linkOpenMode: host.linkOpenMode.rawValue)
     }
 
     /// sessionNode is a local session as it runs here, with the store's flag, tint and companion fields.

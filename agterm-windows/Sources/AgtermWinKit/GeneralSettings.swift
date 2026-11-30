@@ -28,8 +28,12 @@ public struct GeneralSettings: Codable, Equatable, Sendable {
     public var clipboardWrite = ClipboardWriteMode.allow
     /// inheritGlobalGhosttyConfig folds `~/.config/ghostty/config` in under ghostty.conf; off by default, as on macOS.
     public var inheritGlobalGhosttyConfig: Bool?
+    /// linkOpenMode is a `LinkOpenMode` raw value, as macOS stores it; nil is the browser.
+    public var linkOpenMode: String?
 
     public var inheritsGlobalGhosttyConfig: Bool { inheritGlobalGhosttyConfig ?? false }
+
+    public var effectiveLinkOpenMode: LinkOpenMode { linkOpenMode.flatMap(LinkOpenMode.init(rawValue:)) ?? .browser }
 
     public static let defaultScrollLines = 3
     public static let scrollLineRange = 1...10
@@ -50,6 +54,7 @@ public struct GeneralSettings: Codable, Equatable, Sendable {
         flaggedViewLayout = try container.decodeIfPresent(String.self, forKey: .flaggedViewLayout)
         clipboardWrite = (try? container.decodeIfPresent(ClipboardWriteMode.self, forKey: .clipboardWrite)).flatMap { $0 } ?? .allow
         inheritGlobalGhosttyConfig = try container.decodeIfPresent(Bool.self, forKey: .inheritGlobalGhosttyConfig)
+        linkOpenMode = try container.decodeIfPresent(String.self, forKey: .linkOpenMode)
     }
 
     public var flaggedLayout: FlaggedViewLayout {

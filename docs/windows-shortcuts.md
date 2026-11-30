@@ -46,6 +46,7 @@ These defaults are applied by this change. Existing menu/control actions stay av
 | Rename Session | None | None | Menu/control action; F2 reaches the terminal. |
 | Clear Scrollback | Terminal backend | None | Menu action; Ctrl+Shift+K is removed. |
 | Reopen Last Closed Item | Command+Shift+T | Ctrl+Shift+T | Reopen the newest local session or workspace in File ▸ Open Recent. Keymap action `reopen_recent`. |
+| Open link | Command+click; Command+Shift+click | Ctrl+click; Ctrl+Shift+click | A web link in a session's pane opens where Settings ▸ General ▸ Open links in says, the browser by default; with a session overlay chosen, Ctrl+Shift+click opens the browser instead. |
 | Reopen Closed Item | Command+Z | Ctrl+Shift+Z | Undo a local close within its grace period, the same terminals coming back, when Settings ▸ General allows undo. Keymap action `undo_close`; Ctrl+Z stays the shell's. |
 
 ## Assigned features awaiting Windows implementation
