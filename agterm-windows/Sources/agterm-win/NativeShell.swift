@@ -720,7 +720,7 @@ final class NativeShell {
         let listed = ServerLaunch.listed(available: remotes, choices: settings.serverLaunch)
         SettingsWindow.show(owner: window, values: .init(appearance: settings.appearance, points: settings.fontPoints,
                                                          notifications: settings.notifications, general: settings.general,
-                                                         interface: settings.interface, blockedStatusSound: settings.blockedStatusSound,
+                                                         interface: settings.interface, agentStatus: settings.agentStatus, blockedStatusSound: settings.blockedStatusSound,
                                                          serverAtLaunch: Set(ServerLaunch.atLaunch(settings.serverLaunch)),
                                                          liveUnavailable: zmx.decision.requested == .live ? zmx.decision.liveUnavailableReason : nil),
                             themes: TerminalAppearance.themes.catalog.names, fonts: TerminalAppearance.monospaceFonts,
@@ -734,6 +734,7 @@ final class NativeShell {
                                 settings.blockedStatusSound = kept.blockedStatusSound
                                 settings.general = kept.general
                                 settings.interface = kept.interface
+                                settings.agentStatus = kept.agentStatus
                                 settings.serverLaunch = ServerLaunch.choices(settings.serverLaunch, checked: kept.serverAtLaunch, listed: listed)
                                 applyGeneral()
                                 saveSettings()
@@ -1010,6 +1011,7 @@ final class NativeShell {
 
     /// applyGeneral hands Settings ▸ General's mouse choices to every terminal.
     private func applyGeneral() {
+        localStore.attentionIncludesActive = settings.agentStatus.includesActive
         NativeTerminal.rightClickPastes = settings.general.rightClickPastes
         NativeTerminal.scrollLines = settings.general.scrollLines
     }
@@ -2840,10 +2842,11 @@ final class NativeShell {
     /// decorate draws an agent's status glyph and info line on a session row, as a Mac's sidebar shows them.
     /// `info` false leaves the info line out, as Settings ▸ Interface's Session info picks.
     private func decorate(_ node: UnsafeMutableRawPointer, _ item: SessionSidebar.Item, info shown: Bool) {
-        let rgb = StatusGlyph.rgb(item.status)
+        let drawn = settings.agentStatus.glyph(item.status)
+        let rgb = drawn?.rgb
         let info = shown ? item.info.map { Array($0.utf16) + [0] } : nil
         guard rgb != nil || info != nil || item.tint != nil, let tree else { return }
-        let glyph = rgb.map { _ in Array(StatusGlyph.character(item.status.shape ?? .circle).utf16) + [0] }
+        let glyph = drawn.map { Array($0.character.utf16) + [0] }
         let parts = item.tint.map { ($0.shows(.icon) ? 1 : 0) | ($0.shows(.name) ? 2 : 0) } ?? 0
         nt_tree_decorate(tree, node, glyph, rgb ?? 0, item.status.blink ? 1 : 0, info, item.tint?.color.rgb(dark: false) ?? 0,
                          item.tint?.color.rgb(dark: true) ?? 0, Int32(parts))
@@ -3385,7 +3388,7 @@ final class NativeShell {
     /// stepAttention selects the previous or next session needing attention in sidebar order, revealing its status pane.
     private func stepAttention(forward: Bool) {
         guard let next = SessionSidebar.attentionNeighbor(of: selected, in: tagged, forward: forward,
-                                                          stops: { agentStatus(of: $0)?.needsAttention == true }) else { return }
+                                                          stops: { settings.agentStatus.stops(agentStatus(of: $0)) }) else { return }
         let indicator = agentIndicator(of: next)
         select(next)
         revealStatusPane(next, indicator)
