@@ -43,6 +43,10 @@ function Restart-WslSim {
 # Start-WslSim makes the distribution, installs agterm-server over a visible bus as a user would, then stops it and boots
 # again with WSLg's mount landing after the user manager's, so the window's start finds the bus hidden.
 function Start-WslSim([string]$state) {
+    # a chosen launch keeps the first-start question, which holds the main thread and waits for a person, out of this case,
+    # so it is written before anything that can fail: the window starts even when the preparation does not finish
+    New-Item -ItemType Directory -Force $state | Out-Null
+    Set-Content (Join-Path $state "native.json") "{`"serverLaunch`": {`"$($wslSim.Name)`": `"manual`"}}"
     try {
         $dir = Split-Path $state
         $tty = Join-Path $dir "docker-tty.exe"
@@ -68,8 +72,6 @@ function Start-WslSim([string]$state) {
         New-Item -ItemType Directory -Force $config | Out-Null
         $line = "$($wslSim.Name) = `"$($tty -replace '\\', '\\')`" exec -i $($wslSim.Container) /usr/local/sbin/wsl-enter -e"
         [IO.File]::WriteAllText((Join-Path $config "remote.properties"), "# seeded by the wsl-sim-heal case`n$line`n")
-        # a chosen launch keeps the first-start question, which holds the main thread, out of this case
-        Set-Content (Join-Path $state "native.json") "{`"serverLaunch`": {`"$($wslSim.Name)`": `"manual`"}}"
 
         $ErrorActionPreference = "Continue"
         $env:AGTERM_STATE_DIR = $state
