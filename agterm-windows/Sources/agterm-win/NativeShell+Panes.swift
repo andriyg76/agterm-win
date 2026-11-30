@@ -64,7 +64,7 @@ extension NativeShell {
 
     /// blockedColor is the sidebar's blocked glyph color as a COLORREF.
     var blockedColor: UInt32 {
-        let rgb = StatusGlyph.rgb(AgentIndicator(status: .blocked)) ?? 0
+        let rgb = settings.agentStatus.rgb(.blocked) ?? 0
         return (rgb & 0xFF) << 16 | (rgb & 0xFF00) | (rgb >> 16) & 0xFF
     }
 
@@ -99,7 +99,7 @@ extension NativeShell {
         let session = locals[index]
         let pane: StatusPane = terminal === session.scratch ? .scratch : terminal === session.splitTerminal ? .right : .left
         let before = session.activity
-        locals[index].activity.clear(by: keystroke, pane: pane, reset: .firstKey)
+        locals[index].activity.clear(by: keystroke, pane: pane, reset: settings.agentStatus.reset)
         if locals[index].activity.indicator != before.indicator { rebuild() }
     }
 

@@ -447,8 +447,9 @@ public enum NativeControl {
         case .previous: next = SessionSidebar.neighbor(of: host.selectedSession, in: order, forward: false)
         case .nextAttention, .previousAttention:
             // with no other session needing attention the selection stays, as on a Mac
+            let includesActive = host.localStore.attentionIncludesActive
             next = SessionSidebar.attentionNeighbor(of: host.selectedSession, in: order, forward: direction == .nextAttention) {
-                host.agentStatus(of: $0)?.needsAttention == true
+                AgentStatusSettings.stops(host.agentStatus(of: $0), includesActive: includesActive)
             } ?? host.selectedSession
         case .first: next = order.first
         case .last: next = order.last

@@ -26,7 +26,7 @@ extension NativeShell {
         terminal.onKeystroke = { [unowned self] keystroke in
             guard let running, let store = server(of: running)?.remote.store, let session = store.session(withID: running) else { return }
             let before = session.agentIndicator
-            store.clearStatus(by: keystroke, pane: pane ?? .scratch, reset: .firstKey, forSession: running)
+            store.clearStatus(by: keystroke, pane: pane ?? .scratch, reset: settings.agentStatus.reset, forSession: running)
             if session.agentIndicator != before { rebuild() }
         }
         if let pane, let named = CommandContext.Pane(rawValue: pane.rawValue) {

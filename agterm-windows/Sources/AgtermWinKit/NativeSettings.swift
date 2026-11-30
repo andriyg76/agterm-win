@@ -64,6 +64,7 @@ public struct NativeSettings: Codable, Equatable, Sendable {
     public var notifications = NotificationSettings()
     public var general = GeneralSettings()
     public var interface = InterfaceSettings()
+    public var agentStatus = AgentStatusSettings()
     /// frame is the window's restored (not maximized) rectangle in screen pixels.
     public var frame: Frame?
     public var maximized = false
@@ -114,6 +115,7 @@ public struct NativeSettings: Codable, Equatable, Sendable {
         notifications = try container.decodeIfPresent(NotificationSettings.self, forKey: .notifications) ?? NotificationSettings()
         general = try container.decodeIfPresent(GeneralSettings.self, forKey: .general) ?? GeneralSettings()
         interface = try container.decodeIfPresent(InterfaceSettings.self, forKey: .interface) ?? InterfaceSettings()
+        agentStatus = try container.decodeIfPresent(AgentStatusSettings.self, forKey: .agentStatus) ?? AgentStatusSettings()
         frame = try container.decodeIfPresent(Frame.self, forKey: .frame)
         maximized = try container.decodeIfPresent(Bool.self, forKey: .maximized) ?? false
         fullscreen = try container.decodeIfPresent(Bool.self, forKey: .fullscreen) ?? false
@@ -136,6 +138,7 @@ public struct NativeSettings: Codable, Equatable, Sendable {
         try container.encode(notifications, forKey: .notifications)
         try container.encode(general, forKey: .general)
         try container.encode(interface, forKey: .interface)
+        try container.encode(agentStatus, forKey: .agentStatus)
         try container.encodeIfPresent(frame, forKey: .frame)
         try container.encode(maximized, forKey: .maximized)
         try container.encode(fullscreen, forKey: .fullscreen)
@@ -149,7 +152,7 @@ public struct NativeSettings: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case fontPoints, appearance, notifications, general, interface, frame, maximized, fullscreen, localSessions, selectedLocal, defaultProfile,
+        case fontPoints, appearance, notifications, general, interface, agentStatus, frame, maximized, fullscreen, localSessions, selectedLocal, defaultProfile,
              serverLaunch, sidebarWidthPoints, sidebarVisible, sidebarTint, noticeBarPosition, blockedStatusSound
     }
 }
