@@ -52,7 +52,26 @@ Sessions on a WSL server run inside the distribution and survive it: open them a
 
 A failed start shows a notice bar with the reason and **Retry**, **Install** or **Restart WSL**, plus **Open Log**.
 The log records the probe, the install and the server's exit code.
-The first install downloads agterm-server from upstream agterm's GitHub release, so it needs network access to GitHub.
+The first install downloads agterm-server from GitHub, the release this build of agterm-win ships with, so it needs
+network access to GitHub.
+
+## WSLg hides the systemd user bus
+
+With `systemd=true`, WSLg can mount its own folder over `/run/user/<uid>` after systemd has started there, and the
+systemd user manager's sockets disappear from view: `systemctl --user` answers `Failed to connect to bus`, and
+agterm-server neither installs nor starts.
+It happens on some boots and not others.
+
+agterm-win and agterm-server repair it themselves: they restart the user manager in place, which brings its sockets
+and the user D-Bus back into the folder you now see, and the server starts.
+The notice bar shows "WSLg hides the systemd user bus; restoring it…" while that runs.
+
+On Ubuntu 22.04 and other distributions with systemd 249 or older, the user manager cannot be restarted that way.
+The notice then offers **Restart WSL**; by hand, run `wsl.exe --terminate <distribution>` from Windows and open the
+distribution again.
+
+`agterm-server heal-user-manager` in the distribution runs the repair by hand: exit 0 repaired, 4 still hidden,
+3 no user manager.
 
 ## SmartScreen warns on first run
 

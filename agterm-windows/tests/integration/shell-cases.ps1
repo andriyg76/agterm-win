@@ -283,6 +283,7 @@ $shellTeardowns = @{}
 
 . (Join-Path $PSScriptRoot "wsl-cases.ps1")
 . (Join-Path $PSScriptRoot "docker-remote-cases.ps1")
+. (Join-Path $PSScriptRoot "wsl-sim-cases.ps1")
 . (Join-Path $PSScriptRoot "overlay-cases.ps1")
 # after $shellPreparations and $shellTeardowns, which it fills
 . (Join-Path $PSScriptRoot "live-reset-cases.ps1")

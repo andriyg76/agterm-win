@@ -141,7 +141,7 @@ struct AppStoreCompanionMembershipTests {
         let closed = try store.addCompanion(to: parent.id).get()
         let sink = try viewer(of: parent, in: store)
 
-        #expect(store.softCloseSession(closed.id))
+        #expect(store.softCloseSession(closed.id, grace: 60))
         await nextMainTurn()
         #expect(sink.companionFrames == [members([kept])])
 
@@ -149,7 +149,7 @@ struct AppStoreCompanionMembershipTests {
         await nextMainTurn()
         #expect(sink.companionFrames == [members([kept]), members([kept, closed])])
 
-        #expect(store.softCloseSession(closed.id))
+        #expect(store.softCloseSession(closed.id, grace: 60))
         await nextMainTurn()
         store.finalizeAllPendingCloses()
         await nextMainTurn()
@@ -161,7 +161,7 @@ struct AppStoreCompanionMembershipTests {
         let first = try store.addCompanion(to: parent.id).get()
         let second = try store.addCompanion(to: parent.id).get()
         let sink = try viewer(of: parent, in: store)
-        #expect(store.softCloseSessions([first.id, second.id]))
+        #expect(store.softCloseSessions([first.id, second.id], grace: 60))
         await nextMainTurn()
 
         #expect(store.undoPendingClose())
