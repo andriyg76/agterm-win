@@ -19,7 +19,8 @@ public struct WindowsKeymap: Sendable {
         (.convertCompanion, .convertCompanion), (.toggleWorkspaceCollapse, .toggleWorkspaceCollapse),
         (.toggleFullscreen, .toggleFullscreen), (.toggleTerminalZoom, .toggleTerminalZoom), (.reopenRecent, .reopenRecent),
         (.undoClose, .undoClose), (.duplicateSession, .duplicateSession), (.duplicateCompanion, .duplicateCompanion),
-        (.previousAttention, .previousAttentionSession), (.nextAttention, .nextAttentionSession),
+        (.previousAttention, .previousAttentionSession), (.nextAttention, .nextAttentionSession), (.newWindow, .newWindow),
+        (.renameWindow, .renameWindow), (.deleteWindow, .deleteWindow), (.previousWindow, .previousWindow), (.nextWindow, .nextWindow),
     ]
 
     /// reserved are the fixed chords of commands with no built-in action; a binding on one never fires.

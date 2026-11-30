@@ -4,13 +4,10 @@ import NativeShim
 import WinSDK
 import agtermCore
 
-private nonisolated(unsafe) var shell: NativeShell!
-/// shellWindowID is the single agterm-win window for PickRegistry and SessionPickBook replica placement.
-private let shellWindowID = LocalWindow.id
-
-/// NativeShell is the application window: a Win32 sidebar beside the selected native terminal. It holds local
-/// sessions started from launch profiles, each with a terminal of its own, and the catalogs of the agterm-servers started
-/// on `remote.properties` remotes, whose sessions share one terminal that attaches whichever is selected.
+/// NativeShell is one application window: a Win32 sidebar beside the selected native terminal. A local window holds
+/// local sessions started from launch profiles, each with a terminal of its own; a server window holds the catalog of the
+/// agterm-server on one `remote.properties` remote, whose sessions share one terminal that attaches whichever is selected.
+/// What the windows share is NativeApp's.
 @MainActor
 final class NativeShell {
     /// LocalSession is what runs in a session of `localStore`: the store session owns its panes, overlay and their
@@ -151,26 +148,24 @@ final class NativeShell {
         var label: String { name }
     }
 
-    /// servers are the started agterm-servers, in the order they started; a remote's server is here only once started,
-    /// so nothing runs its command before then.
+    /// windowID is the window's library id, or a server window's `NativeControl.remoteWindowID`.
+    let windowID: Foundation.UUID
+    /// serverName is a server window's remote, nil for a local window.
+    let serverName: String?
+    /// servers is a server window's started agterm-server, empty in a local window and until it starts, so nothing runs
+    /// its command before then.
     private(set) var servers: [Server] = []
     /// remotes are the names `remote.properties` defines, each a remote that can hold a server, read again on each use.
     private var remotes: [String] { RemoteCommands.current.names }
-    // remotes whose first start is asking, so a Start the question's message loop delivers waits for the answer
-    private var asking: Set<String> = []
-    private let settingsURL: URL
-    var settings: NativeSettings
-    /// localStore is the local window's tree: its workspaces and the order and grouping of `locals`.
+    private var settingsURL: URL { NativeApp.settingsURL }
+    var settings: NativeSettings {
+        get { NativeApp.settings }
+        set { NativeApp.settings = newValue }
+    }
+    /// localStore is a local window's tree: its workspaces and the order and grouping of `locals`; a server window's is empty.
     let localStore: AppStore
-    /// zmx is this launch's restore decision, frozen for the process as on macOS, and zmxClient reaches its daemons.
-    let zmx: ZmxLaunch
-    let zmxClient: ZmxClient
-    /// outdatedBefore is this launch's `ZmxBuildRecord` cutoff; liveResetPending is the reset confirmed for the quit, and
-    /// liveResetLast what this launch's consumption of a marker did.
-    let outdatedBefore: Date?
-    var liveResetPending: LiveReset.Selection?
-    var liveResetLast: LiveReset.Outcome?
-    var liveResetNotice: NoticeBar.Message?
+    var zmx: ZmxLaunch { NativeApp.zmx }
+    var zmxClient: ZmxClient { NativeApp.zmxClient }
     var window: HWND?
     var tree: UnsafeMutableRawPointer?
     /// beforeFullscreen is the style and placement full screen replaced, nil while the window is not full screen.
@@ -207,7 +202,7 @@ final class NativeShell {
     /// them back or the store's grace period ends them.
     private var parked: [Foundation.UUID: LocalSession] = [:]
     /// events is the `events.read` history; `syncEvents` reports what the local sessions' runtime changed.
-    let events: NativeEvents
+    var events: NativeEvents { NativeApp.events }
     /// serverOverlays holds a program overlay per catalog session the presentation stream opened.
     var serverOverlays: [Foundation.UUID: ServerOverlay] = [:]
     var serverPageOverlays: [Foundation.UUID: ServerPageOverlay] = [:]
@@ -232,11 +227,7 @@ final class NativeShell {
     /// windowAskPanel draws the window modal slot's GUI ask, sessionAskPanel the selected session's own ask.
     var windowAskPanel: AskPanel?
     var sessionAskPanel: AskPanel?
-    /// detectedProfiles is what this launch found; `profiles` is that with profiles.properties over it.
-    private var detectedProfiles = LaunchProfiles.available(wslDistributions: [], powerShell7: NativeShell.powerShell7(),
-                                                            gitBash: NativeShell.gitBash())
-    private var profiles = LaunchProfiles.available(wslDistributions: [], powerShell7: NativeShell.powerShell7(),
-                                                    gitBash: NativeShell.gitBash())
+    private var profiles: [LaunchProfile] { NativeApp.profiles }
     var selected: Foundation.UUID?
     private var pendingCreatedSession: (server: Foundation.UUID, session: Foundation.UUID)?
     /// running is the server session the remote terminals show.
@@ -263,10 +254,11 @@ final class NativeShell {
     private var items: [Foundation.UUID: UnsafeMutableRawPointer] = [:]
     var darkBrush = CreateSolidBrush(0x262525)
     var dpi: UInt32 = 96
-    private var control: ControlSocket?
-    let version: String
-    /// quick is the quick terminal's panel, made on its first show.
-    var quick: QuickWindow?
+    var version: String { NativeApp.version }
+    var quick: QuickWindow? {
+        get { NativeApp.quick }
+        set { NativeApp.quick = newValue }
+    }
     /// dashboard is the open dashboard, nil while closed; captions are its cells' name strips.
     var dashboard: NativeControl.Dashboard?
     let zoom = TerminalZoomController()
@@ -282,56 +274,18 @@ final class NativeShell {
     /// closeSessionCoalesced swallows a second Close Session chord right after one dismissed an overlay; arm64 can deliver two.
     private var closeSessionCoalesced: Date?
 
-    /// open shows the window; `profiles` name launch profiles to start local sessions from once they are known.
-    /// `server` (`--wsl`) starts that remote's agterm-server as the menu does, installing it first when
-    /// `installServer`; the others start as agterm opens only where the user chose that.
-    static func open(settings: URL, profiles: [String], version: String, server: String?, installServer: Bool) {
-        nt_init_process()
-        shell = NativeShell(settingsURL: settings, version: version)
-        ClipboardWrites.shared.mode = { shell.settings.general.clipboardWrite }
-        shell.create(starting: profiles, server: server, installServer: installServer)
-    }
-
-    private init(settingsURL: URL, version: String) {
-        self.settingsURL = settingsURL
-        self.version = version
-        settings = NativeSettings.load(from: settingsURL)
-        let stateDirectory = settingsURL.deletingLastPathComponent()
-        zmx = ZmxLaunch(executablePath: localZmx(), stateDirectory: stateDirectory.path, requested: settings.general.restoreMode)
-        let client = ZmxClient(executablePath: zmx.executablePath, socketDirectory: zmx.socketDirectory, runner: Self.runZmx, log: { log($0) })
-        zmxClient = client
-        outdatedBefore = ZmxBuildRecord.launchCutoff(bundledID: WindowsLiveReset.bundledZmxID(executablePath: zmx.executablePath),
-                                                     directory: stateDirectory)
-        log("native shell: restore mode \(zmx.decision.requested.rawValue), active \(zmx.decision.active.rawValue)"
-            + (zmx.decision.liveUnavailableReason.map { ", live unavailable: \($0)" } ?? "") + ", zmx \(zmx.executablePath) in \(zmx.socketDirectory)")
-        let events = NativeEvents()
-        self.events = events
-        let loaded = LocalWindow.load(stateDirectory: stateDirectory, legacy: settings.localSessions, legacySelected: settings.selectedLocal,
-                                      controlEventSink: events.sink(window: LocalWindow.id),
-                                      paneFinalizer: { identities in MainActor.assumeIsolated { _ = client.kill(paneIdentities: identities) } })
-        localStore = loaded.store
-        liveResetLast = WindowsLiveReset.consume(LiveResetMarkerStore(directory: stateDirectory),
-                                                 live: zmx.decision.requested == .live && zmx.decision.active == .live,
-                                                 claims: NativeZmx.claims(loaded.store), client: client, outdatedBefore: outdatedBefore,
-                                                 isAlive: Self.processAlive, log: { log($0) })
-        liveResetNotice = liveResetLast.flatMap(WindowsLiveReset.notificationText).map {
-            NoticeBar.Message(source: "live-reset", text: $0, severity: .error)
-        }
-        client.reap(knownPaneIdentities: loaded.paneIdentities, decision: zmx.decision)
-        client.endLegacyDaemons(in: ZmxSupport.legacyWindowsSocketDirectory(forStateDirectory: legacyStateDirectory.path))
-        if !settings.localSessions.isEmpty || settings.selectedLocal != nil {
-            settings.localSessions = []
-            settings.selectedLocal = nil
-            saveSettings()
-        }
-        TerminalAppearance.use(settings.appearance)
-        applyGeneral()
+    init(windowID: Foundation.UUID, serverName: String?, store: AppStore) {
+        self.windowID = windowID
+        self.serverName = serverName
+        localStore = store
         applyChrome()
     }
 
-    private func create(starting requested: [String], server requestedServer: String?, installServer: Bool) {
+    /// create makes the window and its children and shows it where it last was.
+    func create() {
         let instance = GetModuleHandleW(nil)
-        let className = Array("agterm-shell".utf16) + [0]
+        // a server window's own class tells it apart from a local one, for UI tests and window tools
+        let className = Array((serverName == nil ? "agterm-shell" : "agterm-server").utf16) + [0]
         className.withUnsafeBufferPointer { name in
             var windowClass = WNDCLASSEXW()
             windowClass.cbSize = UINT(MemoryLayout<WNDCLASSEXW>.size)
@@ -363,50 +317,31 @@ final class NativeShell {
         remoteTerminal = makeServerTerminal(.left)
         remoteSplitTerminal = makeServerTerminal(.right)
         remoteScratchTerminal = makeServerTerminal(nil)
-        PickRegistry.shared.register(shellWindowID, controller: pickController)
-        NativeStructure.wireOwners(self)
-        try? FileManager.default.createDirectory(atPath: ControlResolve.windowsSocketRoot, withIntermediateDirectories: true)
-        control = ControlSocket.start(path: socketPath, host: self, version: version)
-        if control != nil { events.launched() }
-        startToasts()
-        Keys.onReload = { [unowned self] in
-            self.applyProfileFile()
-            WinKeyHook.update(window: self.window)
-            self.registerGlobalHotkey()
-            self.updateTips()
-        }
-        WinKeyHook.update(window: window)
-        registerGlobalHotkey()
-        DispatchQueue.main.async { Keys.report(window) }
+        PickRegistry.shared.register(windowID, controller: pickController)
+        NativeStructure.wireOwners { NativeApp.shells }
         // WM_NCCALCSIZE gives the caption to the client from here on; the taller client's WM_SIZE lays out every child,
         // so they all exist by now
         SetWindowPos(window, nil, 0, 0, 0, 0, UINT(SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE))
         restorePlacement()
+        applyGeneral()
         layout()
-        if settings.fullscreen { setFullscreen(true) }
+        if settings.placement(windowID)?.fullscreen == true { setFullscreen(true) }
+    }
+
+    /// started runs once the window is listed: a local window starts its saved sessions.
+    func started() {
         restoreLocals()
-        let starting = (requestedServer.map { [$0] } ?? []) + ServerLaunch.atLaunch(settings.serverLaunch).filter { $0 != requestedServer }
-        // after the window is up, so the question a first start asks has it to sit on, and after remote.properties is
-        // written on a first launch, since it defines the names they start
-        discoverProfiles(then: requested) { [self] in
-            for name in starting {
-                startServer(name, installing: installServer && name == requestedServer)
-            }
-        }
         catalogChanged()
-        if starting.isEmpty {
-            remoteTerminal.show(notice: ServerLaunch.notStartedNotice)
-            log("native shell: no agterm-server starts at launch")
-        }
+        if serverName == nil { remoteTerminal.show(notice: ServerLaunch.notStartedNotice) }
     }
 
     // MARK: agterm-server
 
     /// menuServers are the servers the menus offer: every remote the file defines, then any started that it no longer does.
-    private var menuServers: [String] {
-        let defined = remotes
-        return defined + servers.map(\.name).filter { !defined.contains($0) }
-    }
+    private var menuServers: [String] { NativeApp.remoteNames }
+
+    /// startedServer is `name`'s started server, in whichever window holds it.
+    private func startedServer(_ name: String) -> Server? { server(name) ?? NativeApp.serverShell(name)?.server(name) }
 
     private func server(_ name: String) -> Server? { servers.first { $0.name == name } }
 
@@ -431,20 +366,25 @@ final class NativeShell {
     private func serverEntries(for names: [String]) -> [NativeMenu.Server] {
         let current = currentServer?.name
         return names.map { name in
-            let started = server(name)
+            let started = startedServer(name)
             return NativeMenu.Server(label: name, started: started != nil, connected: started?.remote.connected == true,
                                      current: name == current)
         }
     }
 
-    /// startServer connects to `name`'s agterm-server, installing it first when `installing`; while nothing is
-    /// chosen for the name, a start that is `asking` first asks whether the server starts at launch.
-    private func startServer(_ name: String, installing: Bool = false, asking ask: Bool = true) {
-        guard server(name) == nil, !asking.contains(name) else { return }
+    /// startServer opens `name`'s server window, as Start agterm-server in does.
+    private func startServer(_ name: String) {
+        NativeApp.openServerWindow(name)
+    }
+
+    /// connect starts a server window's agterm-server, installing it first when `installing`; while nothing is chosen
+    /// for the name, a start that is `asking` first asks whether the server starts at launch.
+    func connect(installing: Bool, asking ask: Bool) {
+        guard let name = serverName, server(name) == nil, !NativeApp.asking.contains(name) else { return }
         if ask, ServerLaunch.asks(settings.serverLaunch[name]) {
-            asking.insert(name)
+            NativeApp.asking.insert(name)
             askServerLaunch(name)
-            asking.remove(name)
+            NativeApp.asking.remove(name)
         }
         let started = Server(RemoteWindow(host: RemoteHost(name: name), stateDirectory: stateDirectory,
                                           controlEventSink: events.sink(window: NativeControl.remoteWindowID(name))))
@@ -513,8 +453,8 @@ final class NativeShell {
             }
         }
         if HtmlOverlayReleases.shared.onReplicaRelease == nil {
-            HtmlOverlayReleases.shared.onReplicaRelease = { [weak self] local, origin in
-                self?.replicaPageReleased(local: local, origin: origin)
+            HtmlOverlayReleases.shared.onReplicaRelease = { local, origin in
+                NativeApp.shells.forEach { $0.replicaPageReleased(local: local, origin: origin) }
             }
         }
         servers.append(started)
@@ -522,6 +462,12 @@ final class NativeShell {
         if running == nil { remoteTerminal.show(notice: "") }
         catalogChanged()
         prepareAndConnect(started, forceInstall: installing)
+    }
+
+    /// reconnect probes a server window's server again while it is not connected.
+    func reconnect() {
+        guard let server = servers.first, !server.remote.connected else { return }
+        prepareAndConnect(server, forceInstall: false)
     }
 
     private func askServerLaunch(_ name: String) {
@@ -550,8 +496,9 @@ final class NativeShell {
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
                         server.bootstrapNotice = notice
-                        shell.layout()
-                        shell.catalogChanged()
+                        let owner = NativeApp.serverShell(host.name)
+                        owner?.layout()
+                        owner?.catalogChanged()
                         server.remote.start()
                     }
                 }
@@ -685,9 +632,9 @@ final class NativeShell {
     nonisolated private static func dispatchNotice(_ name: String, _ text: String, _ severity: NoticeBar.Severity) {
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                guard let server = shell.server(name) else { return }
+                guard let owner = NativeApp.serverShell(name), let server = owner.server(name) else { return }
                 server.bootstrapNotice = NoticeBar.Message(source: name, text: text, severity: severity)
-                shell.layout()
+                owner.layout()
             }
         }
     }
@@ -808,7 +755,20 @@ final class NativeShell {
                                 updateTips()
                                 titleChanged()
                                 invalidateTitleBar()
+                                NativeApp.settingsChanged(from: self)
                             })
+    }
+
+    /// settingsApplied shows the settings another window's Settings kept.
+    func settingsApplied() {
+        applyAppearance(.init(appearance: settings.appearance, points: settings.fontPoints, notifications: settings.notifications,
+                              general: settings.general))
+        applyGeneral()
+        rebuild()
+        layout()
+        updateTips()
+        titleChanged()
+        invalidateTitleBar()
     }
 
     /// systemAppearanceChanged follows Windows switching between light and dark mode.
@@ -826,7 +786,8 @@ final class NativeShell {
         let scale = Int32(GetDpiForWindow(window))
         current.right = current.left + MulDiv(current.right - current.left, scale, 96)
         current.bottom = current.top + MulDiv(current.bottom - current.top, scale, 96)
-        var rect = settings.frame.map { RECT(left: $0.left, top: $0.top, right: $0.right, bottom: $0.bottom) } ?? current
+        let saved = settings.placement(windowID)
+        var rect = saved.map { RECT(left: $0.frame.left, top: $0.frame.top, right: $0.frame.right, bottom: $0.frame.bottom) } ?? current
         if MonitorFromRect(&rect, DWORD(MONITOR_DEFAULTTONULL)) == nil { rect = current }
         var monitor = MONITORINFO()
         monitor.cbSize = DWORD(MemoryLayout<MONITORINFO>.size)
@@ -838,21 +799,15 @@ final class NativeShell {
         }
         var placement = WINDOWPLACEMENT()
         placement.length = UINT(MemoryLayout<WINDOWPLACEMENT>.size)
-        placement.showCmd = UINT(settings.maximized ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL)
+        placement.showCmd = UINT(saved?.maximized == true ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL)
         placement.rcNormalPosition = rect
         SetWindowPlacement(window, &placement)
     }
 
-    func saveSettings() {
-        do {
-            try settings.save(to: settingsURL)
-        } catch {
-            log("native shell: saving \(settingsURL.path) failed: \(error)")
-        }
-    }
+    func saveSettings() { NativeApp.saveSettings() }
 
-    /// confirmQuit asks before running local sessions end with the window.
-    fileprivate func confirmQuit() -> Bool {
+    /// confirmClose asks before running local sessions end with the window.
+    func confirmClose() -> Bool {
         // a session whose panes all run under Live sessions daemons keeps running
         let ending = locals.filter { !$0.exited && !$0.allPanesBackedByZmx }
         guard let question = NativeMenu.quitQuestion(runningLocalSessions: ending.count) else { return true }
@@ -870,24 +825,23 @@ final class NativeShell {
         for session in localStore.workspaces.flatMap(\.sessions) + servers.flatMap({ $0.remote.store.workspaces.flatMap(\.sessions) }) {
             session.cancelPendingAsk()
         }
-        PickRegistry.shared.unregister(shellWindowID)
+        PickRegistry.shared.unregister(windowID)
         for id in Array(huds.keys) {
             _ = server(of: id)?.remote.store.closeBridgedHud(forSession: id)
             dropHudPanel(id)
         }
+        servers.forEach { $0.remote.stop() }
         var placement = WINDOWPLACEMENT()
         placement.length = UINT(MemoryLayout<WINDOWPLACEMENT>.size)
         if let saved = beforeFullscreen?.placement { placement = saved } else if !GetWindowPlacement(window, &placement) { placement.length = 0 }
         if placement.length != 0 {
             let rect = placement.rcNormalPosition
-            settings.frame = .init(left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom)
-            settings.maximized = placement.showCmd == UINT(SW_SHOWMAXIMIZED)
+            settings.setPlacement(.init(frame: .init(left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom),
+                                        maximized: placement.showCmd == UINT(SW_SHOWMAXIMIZED), fullscreen: fullscreen), for: windowID)
         }
-        settings.fullscreen = fullscreen
         localStore.finalizeAllPendingCloses()
         localStore.save()
         saveSettings()
-        finishLiveReset()
     }
 
     // MARK: find
@@ -929,7 +883,7 @@ final class NativeShell {
 
     // MARK: launch profiles
 
-    private static func powerShell7() -> String? {
+    static func powerShell7() -> String? {
         let paths = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ";").map { "\($0)\\pwsh.exe" }
             + [#"C:\Program Files\PowerShell\7\pwsh.exe"#]
         return paths.first { FileManager.default.fileExists(atPath: $0) }
@@ -937,7 +891,7 @@ final class NativeShell {
 
     /// gitBash is Git for Windows' bash.exe: beside the git.exe PATH finds (`cmd\git.exe` or `mingw64\bin\git.exe`), else
     /// in a machine or per-user install.
-    private static func gitBash() -> String? {
+    static func gitBash() -> String? {
         let environment = ProcessInfo.processInfo.environment
         let parent = { (folder: Substring, levels: Int) in folder.split(separator: "\\").dropLast(levels).joined(separator: "\\") }
         let besideGit = (environment["PATH"] ?? "").split(separator: ";")
@@ -948,33 +902,22 @@ final class NativeShell {
         return (besideGit + installs).first { FileManager.default.fileExists(atPath: $0) }
     }
 
-    /// applyProfileFile puts profiles.properties over the detected profiles, writing the commented starter when there
-    /// is none; it runs once WSL has listed its distributions and again on Reload Keymap.
-    func applyProfileFile() {
-        let url = LaunchProfiles.path(configDirectory: Keys.configDirectory)
-        if !FileManager.default.fileExists(atPath: url.path) {
-            try? FileManager.default.createDirectory(at: Keys.configDirectory, withIntermediateDirectories: true)
-            try? Data(LaunchProfiles.template(detected: detectedProfiles).utf8).write(to: url, options: .withoutOverwriting)
-        }
-        let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-        let (overrides, diagnostics) = LaunchProfiles.overrides(fromProperties: text)
-        for diagnostic in diagnostics { log("profiles: line \(diagnostic.line): \(diagnostic.message)") }
-        profiles = LaunchProfiles.applying(overrides, to: detectedProfiles)
-        log("native shell: \(profiles.count) launch profile(s): \(profiles.map(\.name).joined(separator: ", "))")
+    /// profilesChanged names the sessions and menus after NativeApp's launch profiles once they change.
+    func profilesChanged() {
         refreshFallbacks()
         rebuild()
     }
 
     /// editProfiles opens profiles.properties as Edit Keymap opens keymap.conf; Reload Keymap applies it.
     private func editProfiles() {
-        applyProfileFile()
+        NativeApp.applyProfileFile()
         openInEditor(LaunchProfiles.path(configDirectory: Keys.configDirectory))
     }
 
     /// editRemotes opens remote.properties, first writing the commented starter when it is missing; the menus read it
     /// again on each open, so there is no reload.
     private func editRemotes() {
-        seedRemoteCommands([])
+        NativeApp.seedRemoteCommands([])
         openInEditor(RemoteCommands.path(configDirectory: Keys.configDirectory))
     }
 
@@ -989,57 +932,7 @@ final class NativeShell {
         }
     }
 
-    /// discoverProfiles adds the WSL distributions once `wsl.exe` lists them, off the UI thread: the first call can
-    /// wait for the WSL service.
-    private func discoverProfiles(then requested: [String], startServers: @escaping @MainActor () -> Void) {
-        let powerShell7 = Self.powerShell7(), gitBash = Self.gitBash()
-        DispatchQueue.global().async {
-            // without WSL, or with no distribution, wsl.exe prints why on stdout and fails; that text names none
-            var listing = Data()
-            if let wsl = try? HiddenProcess(commandLine: "wsl.exe --list --quiet", captureErrors: false) {
-                wsl.closeInput()
-                let output = wsl.readToEnd()
-                wsl.waitUntilExit()
-                if wsl.terminationStatus == 0 { listing = output }
-            }
-            let distributions = LaunchProfiles.distributions(fromWSLList: listing)
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    shell.detectedProfiles = LaunchProfiles.available(wslDistributions: distributions, powerShell7: powerShell7,
-                                                                      gitBash: gitBash)
-                    shell.applyProfileFile()
-                    shell.seedRemoteCommands(LaunchProfiles.serverDistributions(distributions))
-                    startServers()
-                    for name in requested {
-                        if let profile = LaunchProfiles.named(name, in: shell.profiles) {
-                            shell.newSession(profile)
-                        } else {
-                            log("native shell: no launch profile named \(name)")
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    /// seedRemoteCommands writes `remote.properties` with a line per WSL distribution when the file does not exist; an
-    /// existing file is the user's and is never rewritten.
-    private func seedRemoteCommands(_ distributions: [String]) {
-        let configDirectory = Keys.configDirectory
-        let url = RemoteCommands.path(configDirectory: configDirectory)
-        guard !FileManager.default.fileExists(atPath: url.path) else { return }
-        let text = RemoteCommands.template(distributions.map { (name: $0, command: "wsl.exe -d \($0) -e") })
-        do {
-            try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
-            try Data(text.utf8).write(to: url, options: .withoutOverwriting)
-            log("native shell: wrote \(url.path) with \(distributions.count) WSL distribution(s)")
-        } catch {
-            log("native shell: could not write \(url.path): \(error)")
-        }
-        catalogChanged()
-    }
-
-    private func newSession(_ profile: LaunchProfile, in workspace: Foundation.UUID? = nil) {
+    func newSession(_ profile: LaunchProfile, in workspace: Foundation.UUID? = nil) {
         newLocal(command: profile.commandLine, in: workspace)
     }
 
@@ -1047,6 +940,12 @@ final class NativeShell {
     /// places a new session, and shows it.
     @discardableResult
     func newLocal(command: String, in workspace: Foundation.UUID? = nil, cwd: String? = nil) -> Foundation.UUID? {
+        // local sessions live in local windows: a server window's opens in the local window last in front
+        if serverName != nil {
+            let local = NativeApp.frontLocal ?? NativeApp.newWindow()
+            NativeApp.raise(local)
+            return local.newLocal(command: command, cwd: cwd)
+        }
         guard let target = workspace ?? localStore.currentWorkspaceID,
               let destination = localStore.workspaces.first(where: { $0.id == target }),
               let session = localStore.addSession(toWorkspace: target, cwd: cwd ?? newSessionDirectory, command: command,
@@ -1074,8 +973,9 @@ final class NativeShell {
         return FileManager.default.fileExists(atPath: path, isDirectory: &folder) && folder.boolValue
     }
 
-    /// applyGeneral hands Settings ▸ General's mouse choices to every terminal.
-    private func applyGeneral() {
+    /// applyGeneral hands Settings ▸ General's mouse choices to every terminal and Agent Status' attention rule to this
+    /// window's sessions.
+    func applyGeneral() {
         localStore.attentionIncludesActive = settings.agentStatus.includesActive
         NativeTerminal.rightClickPastes = settings.general.rightClickPastes
         NativeTerminal.scrollLines = settings.general.scrollLines
@@ -1138,7 +1038,7 @@ final class NativeShell {
         case .scratch, nil: nil
         }
         var environment = ProcessInfo.processInfo.environment.merging(
-            SurfaceEnvironment.session(sessionID: id, windowID: LocalWindow.id, workspaceID: localStore.workspace(forSession: id)?.id,
+            SurfaceEnvironment.session(sessionID: id, windowID: windowID, workspaceID: localStore.workspace(forSession: id)?.id,
                                        socketPath: socketPath, programVersion: version, pane: pane, paneToken: token?.uuidString)
         ) { $1 }
         environment["AGTERM_STATE_DIR"] = stateDirectory.path
@@ -1215,7 +1115,7 @@ final class NativeShell {
     }
 
     /// runZmx runs zmx.exe hidden, ending it when it outlives `timeout`, as macOS `ZmxClient.run` does.
-    private static func runZmx(_ executable: String, _ invocation: ZmxClient.Invocation) -> (status: Int32, output: String)? {
+    static func runZmx(_ executable: String, _ invocation: ZmxClient.Invocation) -> (status: Int32, output: String)? {
         let line = RemoteHost.commandLine([executable] + invocation.arguments)
         guard let process = try? HiddenProcess(commandLine: line, captureErrors: invocation.mergesStderr,
                                                environment: invocation.environment) else { return nil }
@@ -1248,7 +1148,7 @@ final class NativeShell {
     }
 
     func syncEvents() {
-        events.sync(locals.map { (id: $0.id, name: $0.name, indicator: $0.activity.indicator) }, store: localStore)
+        events.sync(locals.map { (id: $0.id, name: $0.name, indicator: $0.activity.indicator) }, store: localStore, window: windowID)
     }
 
     func localExited(_ id: Foundation.UUID) {
@@ -1333,7 +1233,7 @@ final class NativeShell {
         FlashWindowEx(&flash)
     }
 
-    private var toastsReady = false
+    private var toastsReady: Bool { NativeApp.toastsReady }
     // notifications each server session had out of view, kept here as a Mac keeps its own count for a remote row
     private var serverUnseen: [Foundation.UUID: Int] = [:]
     private var blinking = false
@@ -1344,26 +1244,16 @@ final class NativeShell {
     /// infoRevisions counts each session's `session.info` writes, so only the latest one's `--hide-after` takes it down.
     private var infoRevisions: [Foundation.UUID: Int] = [:]
 
-    private func startToasts() {
-        let icon = (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).deletingLastPathComponent()
-            .appendingPathComponent("agterm.png")
-        let iconPath = FileManager.default.fileExists(atPath: icon.path) ? icon.path : ""
-        toastsReady = nt_toast_init(UnsafeMutableRawPointer(window), Self.toastMessage, Array(Self.appUserModelID.utf16) + [0],
-                                    Array("agterm".utf16) + [0], Array(iconPath.utf16) + [0]) != 0
-        log("notification: banners \(toastsReady ? "ready" : "unavailable")\(nt_is_packaged() != 0 ? " (packaged)" : "")")
-    }
-
     // agterm-win's identity outside the Store, under which Windows lists its notifications
     static let appUserModelID = "andriyg76.agterm-win"
-    fileprivate static let toastMessage = UINT(WM_APP + 22)
-
-    /// reveal answers a clicked banner: agterm comes to the front with the session selected.
-    fileprivate func reveal(_ id: Foundation.UUID) {
-        guard tagged.contains(id) else { return }
-        if IsIconic(window) { ShowWindow(window, SW_RESTORE) }
-        SetForegroundWindow(window)
+    /// reveal answers a clicked banner: the window comes to the front with the session selected; false when it does
+    /// not list the session.
+    func reveal(_ id: Foundation.UUID) -> Bool {
+        guard tagged.contains(id) else { return false }
+        NativeApp.raise(self)
         select(id)
         focus()
+        return true
     }
 
     private var defaultProfile: Int { NativeMenu.defaultProfile(named: settings.defaultProfile, in: profiles) }
@@ -1417,7 +1307,7 @@ final class NativeShell {
     }
 
     private var activeSidebarDestination: SidebarDestination {
-        selected.map(sidebarDestination(for:)) ?? .local(workspace: nil)
+        selected.map(sidebarDestination(for:)) ?? servers.first.map { .server($0.group, workspace: nil) } ?? .local(workspace: nil)
     }
 
     /// rootSidebarDestination is the local top level, as in a local window on macOS; a server's sessions keep
@@ -1752,7 +1642,7 @@ final class NativeShell {
             focus()
         case .newSession: launchInSidebar(activeSidebarDestination)
         case .newRootSession: launchInSidebar(rootSidebarDestination)
-        case .newServerSession: newServerSession(on: currentServer)
+        case .newServerSession: newServerSessionInFront()
         case .renameSession: startRename(selected)
         case .restartSession: restartFromUI(selected)
         case .revealSession: if let selected { _ = revealSession(selected) }
@@ -1775,7 +1665,11 @@ final class NativeShell {
         case .editFocusedWorkspaces: openPalette(.focusEditor)
         case .attentionPalette:
             if paletteMode == .attention { closePalette(refocus: true) } else { openPalette(.attention) }
-        case .quit: if confirmQuit() { DestroyWindow(window) }
+        case .quit: NativeApp.quit()
+        case .newWindow: NativeApp.newWindow()
+        case .renameWindow: renameWindowFromUI()
+        case .deleteWindow: deleteWindowFromUI()
+        case .previousWindow, .nextWindow: NativeApp.stepWindow(command == .nextWindow ? .next : .previous, from: self)
         case .settings: showSettings()
         case .selectTheme: showSettings(tab: .appearance)
         case .about:
@@ -2120,7 +2014,7 @@ final class NativeShell {
         let answer: @MainActor (PresentationFrame.Body) -> Void = { [weak server] body in
             server?.remote.answerPresentation(sessionID, body)
         }
-        guard SessionPickBook.shared.openReplica(pick, session: sessionID, window: shellWindowID, controller: pickController,
+        guard SessionPickBook.shared.openReplica(pick, session: sessionID, window: windowID, controller: pickController,
                                                answer: answer) else { return false }
         if pick.follow == true { select(sessionID) }
         syncInteractions()
@@ -2595,7 +2489,7 @@ final class NativeShell {
         reportReplicaPageState(sessionID: sessionID, local: slot.page.id)
     }
 
-    private func replicaPageReleased(local: Foundation.UUID, origin: Foundation.UUID) {
+    func replicaPageReleased(local: Foundation.UUID, origin: Foundation.UUID) {
         guard let (sessionID, slot) = serverPageOverlays.first(where: { $0.value.page.id == local }) else { return }
         let focused = slot.frame.hasFocus
         serverPageOverlays.removeValue(forKey: sessionID)
@@ -2716,7 +2610,7 @@ final class NativeShell {
 
     /// noticeMessages are each server's notice: its bootstrap step while one runs, else its catalog connection's.
     private var noticeMessages: [NoticeBar.Message] {
-        [liveResetNotice].compactMap { $0 } + servers.compactMap { server in
+        [NativeApp.liveResetNotice].compactMap { $0 } + servers.compactMap { server in
             if let bootstrap = server.bootstrapNotice { return bootstrap }
             let state = server.remote.mirror.state
             guard let text = state.windowNotice(host: server.label) else { return nil }
@@ -2754,7 +2648,7 @@ final class NativeShell {
                 let line = "wsl.exe --terminate " + WindowsCommandLine.quoted(distribution)
                 let status = (try? HiddenProcess(commandLine: line, captureErrors: false)).map { $0.closeInput(); $0.waitUntilExit(); return $0.terminationStatus }
                 log("native shell: \(line) exited \(status.map(String.init) ?? "before start")")
-                DispatchQueue.main.async { MainActor.assumeIsolated { shell.prepareAndConnect(server, forceInstall: false) } }
+                DispatchQueue.main.async { MainActor.assumeIsolated { NativeApp.serverShell(server.name)?.prepareAndConnect(server, forceInstall: false) } }
             }
         }
     }
@@ -3054,7 +2948,7 @@ final class NativeShell {
 
     static func handleSidebarShortcut(_ message: MSG) -> Bool {
         guard message.message == UINT(WM_KEYDOWN) || message.message == UINT(WM_SYSKEYDOWN),
-              let shell, let tree = shell.tree, message.hwnd == tree.assumingMemoryBound(to: HWND__.self),
+              let shell = NativeApp.shells.first(where: { $0.tree.map { message.hwnd == $0.assumingMemoryBound(to: HWND__.self) } ?? false }),
               let chord = Keys.chord(virtualKey: Int32(truncatingIfNeeded: message.wParam)) else { return false }
         switch Keys.keymap.press(chord) {
         case .command(let command): shell.windowCommand(command); return true
@@ -3154,11 +3048,12 @@ final class NativeShell {
                                    canRevealSession: revealDirectory(selected) != nil,
                                    canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
                                    recent: localRecent.list, canUndoClose: localStore.pendingCloseSummary != nil,
-                                   localDefaultShortcut: activeSidebarDestination.isLocal, canResetLive: canResetLive, shortcuts: shortcuts)
+                                   localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu, canResetLive: canResetLive,
+                                   shortcuts: shortcuts)
         case 1:
             return NativeMenu.edit(hasSelection: visibleTerminal.hasSelection, canPaste: IsClipboardFormatAvailable(UINT(CF_UNICODETEXT)))
         case 2: return NativeMenu.view(viewState, structure: activeStructure, shortcuts: shortcuts)
-        case 3: return NativeMenu.navigate(viewState, sessionCount: tagged.count, shortcuts: shortcuts)
+        case 3: return NativeMenu.navigate(viewState, sessionCount: tagged.count, canStepWindows: NativeApp.shells.count > 1, shortcuts: shortcuts)
         case 4: return NativeMenu.help()
         default: return []
         }
@@ -3181,7 +3076,54 @@ final class NativeShell {
                           canPaste: IsClipboardFormatAvailable(UINT(CF_UNICODETEXT)), view: viewState,
                           canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
                           recent: localRecent.list, canUndoClose: localStore.pendingCloseSummary != nil,
-                          localDefaultShortcut: activeSidebarDestination.isLocal, shortcuts: menuShortcuts)
+                          localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu,
+                          canStepWindows: NativeApp.shells.count > 1, shortcuts: menuShortcuts)
+    }
+
+    /// windowMenu is File's window section; a server window is named after its server and kept by it, not the library.
+    private var windowMenu: [NativeMenu.Entry] {
+        let windows = NativeApp.book.entries.map { entry in
+            NativeMenu.Window(name: entry.name, open: NativeApp.shells.contains { $0.windowID == entry.id })
+        }
+        let local = serverName == nil
+        return NativeMenu.windows(windows, canRename: local, canDelete: local && NativeApp.book.canRemove, shortcuts: menuShortcuts)
+    }
+
+    private func renameWindowFromUI() {
+        guard let entry = NativeApp.book.entry(windowID) else { return }
+        var text = [UInt16](repeating: 0, count: 256)
+        guard nt_prompt_text(UnsafeMutableRawPointer(window), Array("Rename Window".utf16) + [0], Array("Window name:".utf16) + [0],
+                             Array(entry.name.utf16) + [0], &text, Int32(text.count)) != 0 else { return }
+        if !NativeApp.renameWindow(windowID, to: String(decodingCString: text, as: UTF16.self)) { MessageBeep(UINT(MB_ICONWARNING)) }
+    }
+
+    private func deleteWindowFromUI() {
+        guard let entry = NativeApp.book.entry(windowID), NativeApp.book.canRemove else { return }
+        let question = "Delete \(entry.name)? Its sessions end and the window leaves Open Window."
+        guard MessageBoxW(window, Array(question.utf16) + [0], Array("agterm".utf16) + [0],
+                          UINT(MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2)) == IDOK else { return }
+        _ = NativeApp.deleteWindow(windowID)
+    }
+
+    /// newServerSessionInFront starts a session on this window's server, else on the first connected server window.
+    private func newServerSessionInFront() {
+        if let server = currentServer {
+            newServerSession(on: server)
+            return
+        }
+        guard let owner = NativeApp.shells.first(where: { $0.currentServer != nil }) else { return }
+        NativeApp.raise(owner)
+        owner.newServerSession(on: owner.currentServer)
+    }
+
+    /// serverSessionPicked starts a session on `name`'s server in its window, opening that window first when needed.
+    private func serverSessionPicked(_ name: String) {
+        guard let owner = NativeApp.serverShell(name), let server = owner.server(name) else {
+            NativeApp.openServerWindow(name)
+            return
+        }
+        if owner !== self { NativeApp.raise(owner) }
+        owner.newServerSession(on: server)
     }
 
     fileprivate func treeMenu(x: Int32, y: Int32) {
@@ -3270,7 +3212,8 @@ final class NativeShell {
             settings.defaultProfile = profiles[index].name
             saveSettings()
         case .startServer(let index)? where menuServers.indices.contains(index): startServer(menuServers[index])
-        case .serverSession(let index)? where menuServers.indices.contains(index): newServerSession(on: server(menuServers[index]))
+        case .serverSession(let index)? where menuServers.indices.contains(index): serverSessionPicked(menuServers[index])
+        case .openWindow(let index)? where NativeApp.book.entries.indices.contains(index): NativeApp.openWindow(NativeApp.book.entries[index].id)
         case .tint(let choice)?: tint(choice, session: selected, workspace: nil, in: activeStore, startingOn: [.icon])
         case .recent(let index)?: reopenRecent(index)
         default: break
@@ -3517,7 +3460,7 @@ final class NativeShell {
         invalidateTitleBar()
     }
 
-    private func updateTips() {
+    func updateTips() {
         let bar = titleBar
         let icon = bar.appIcon
         let systemMenuTip = Array("System menu".utf16) + [0]
@@ -3846,6 +3789,7 @@ private extension TitleBar.Button {
 
 private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
     MainActor.assumeIsolated {
+        guard let shell = NativeApp.shell(for: window) else { return DefWindowProcW(window, message, wParam, lParam) }
         switch message {
         case UINT(WM_SIZE):
             shell.resized()
@@ -3861,9 +3805,6 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             return DefWindowProcW(window, message, wParam, lParam)
         case UINT(WM_LBUTTONDBLCLK):
             shell.mouseDown(lParam, double: true)
-            return 0
-        case UINT(WM_HOTKEY):
-            if wParam == WPARAM(NativeShell.quickHotkey) { shell.toggleQuick() }
             return 0
         case UINT(WM_NOTIFY):
             if let result = shell.customDraw(lParam) { return result }
@@ -3907,6 +3848,7 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             return 1
         case UINT(WM_ACTIVATE):
             shell.activated(wParam & 0xFFFF != WPARAM(WA_INACTIVE))
+            if wParam & 0xFFFF != WPARAM(WA_INACTIVE) { NativeApp.activated(shell) }
             return DefWindowProcW(window, message, wParam, lParam)
         case UINT(WM_MOUSEMOVE):
             shell.mouseMoved(lParam)
@@ -3985,20 +3927,13 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             }
             return 0
         case UINT(WM_CLOSE):
-            if shell.confirmQuit() { DestroyWindow(window) }
+            NativeApp.closeWindow(shell)
             return 0
         case UINT(WM_SETTINGCHANGE):
             if let area = UnsafePointer<UInt16>(bitPattern: Int(lParam)), String(decodingCString: area, as: UTF16.self) == "ImmersiveColorSet" {
                 shell.systemAppearanceChanged()
             }
             return DefWindowProcW(window, message, wParam, lParam)
-        case NativeShell.toastMessage:
-            if let text = UnsafeMutablePointer<UInt16>(bitPattern: Int(lParam)) {
-                let group = String(decodingCString: text, as: UTF16.self)
-                nt_toast_free(text)
-                if let id = Foundation.UUID(uuidString: group) { shell.reveal(id) }
-            }
-            return 0
         case WinKeyHook.commandMessage:
             if let command = NativeMenu.Command(rawValue: Int(wParam)) { shell.windowCommand(command) }
             return 0
@@ -4006,10 +3941,8 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             shell.blinkTick()
             return 0
         case UINT(WM_DESTROY):
-            WinKeyHook.remove()
-            UnregisterHotKey(window, NativeShell.quickHotkey)
             shell.closing()
-            PostQuitMessage(0)
+            NativeApp.closed(shell)
             return 0
         default:
             return DefWindowProcW(window, message, wParam, lParam)
@@ -4021,19 +3954,21 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
 
 extension NativeShell: NativeControlHost {
     var zmxContext: NativeZmx.Context {
-        NativeZmx.Context(store: localStore, client: zmxClient, decision: zmx.decision, configured: settings.general.restoreMode,
-                          setConfigured: { [unowned self] mode in
-                              settings.general.restoreMode = mode
+        var context = NativeZmx.Context(store: localStore, client: zmxClient, decision: zmx.decision, configured: settings.general.restoreMode,
+                          setConfigured: { mode in
+                              NativeApp.settings.general.restoreMode = mode
                               do {
-                                  try settings.save(to: settingsURL)
+                                  try NativeApp.settings.save(to: NativeApp.settingsURL)
                                   return true
                               } catch {
-                                  log("native shell: saving \(settingsURL.path) failed: \(error)")
+                                  log("native shell: saving \(NativeApp.settingsURL.path) failed: \(error)")
                                   return false
                               }
                           },
-                          resetLive: { [unowned self] in resetLiveFromControl() }, liveReset: liveResetReadback,
-                          outdatedBefore: outdatedBefore, capture: { [unowned self] in captureForegroundCommands() })
+                          resetLive: { [unowned self] in resetLiveFromControl() }, liveReset: NativeApp.liveResetReadback,
+                          outdatedBefore: NativeApp.outdatedBefore, capture: { [unowned self] in captureForegroundCommands() })
+        context.walk = { NativeApp.zmxClaims }
+        return context
     }
 
     var localSessions: [NativeControl.Local] {
@@ -4162,8 +4097,9 @@ extension NativeShell: NativeControlHost {
         }
     }
 
+    /// remoteStore is a started server's tree, connected or not: as on a Mac, its catalog actions refuse while it is not.
     func remoteStore(_ window: Foundation.UUID) -> AppStore? {
-        servers.first { NativeControl.remoteWindowID($0.name) == window && $0.remote.connected }?.remote.store
+        servers.first { NativeControl.remoteWindowID($0.name) == window }?.remote.store
     }
 
     func structureChanged(_ store: AppStore, selectionMoved: Bool) {
@@ -4295,21 +4231,27 @@ extension NativeShell: NativeControlHost {
 
     func setFontPoints(_ points: Float) { setFontSize(points) }
 
+    /// remoteServers are a server window's own server, and in a local window every remote, started in its window or not.
     var remoteServers: [NativeControl.RemoteServer] {
-        menuServers.map { name in
-            let started = server(name)
+        (serverName.map { [$0] } ?? menuServers).map { name in
+            let started = startedServer(name)
             return NativeControl.RemoteServer(name: name, started: started != nil, state: started?.remote.mirror.state)
         }
     }
 
     func startRemoteServer(_ name: String) -> String? {
-        guard !asking.contains(name) else { return "agterm-server on \(name) is asking whether it starts at launch" }
-        if let existing = server(name) {
-            if !existing.remote.connected { prepareAndConnect(existing, forceInstall: false) }
-            return nil
-        }
-        startServer(name, asking: false)
-        return nil
+        NativeApp.openServerWindow(name, asking: false)
+    }
+
+    /// serverState is a server window's catalog stream.
+    var serverState: RemoteCatalogMirror.State? { servers.first?.remote.mirror.state }
+
+    /// holds is whether `target` resolves to one of this window's sessions or workspaces.
+    func holds(_ target: String) -> Bool {
+        let stores = [localStore] + servers.map(\.remote.store)
+        let ids = stores.flatMap { store in store.workspaces.map(\.id) + store.workspaces.flatMap(\.sessions).map(\.id) }
+        if case .resolved = ControlResolve.resolve(target, candidates: ids, active: nil) { return true }
+        return false
     }
 
     func newRemoteSession(_ name: String, _ create: RemoteSessionCreate) async -> ControlResponse {

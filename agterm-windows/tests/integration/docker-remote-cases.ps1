@@ -141,6 +141,9 @@ $shellCases["docker-remote"] = {
 
     $opened = Invoke-Ctl $state @("window", "remote", "open", $dockerRemoteName)
     if (-not $opened.ok) { return @("window remote open replied $($opened | ConvertTo-Json -Compress)") }
+    $server = Get-ServerShellWindow $Shell
+    if (-not $server) { return @("window remote open opened no server window") }
+    [AgtermWin32]::ShowWindow($server, 6) | Out-Null
     if (-not (Wait-Until { $w = Get-DockerRemoteWindow $state; $w.open -and $w.remote.state -eq "connected" } 60)) {
         return @("$dockerRemoteName did not connect: $((Invoke-Ctl $state @("window", "list")).result.windows | ConvertTo-Json -Compress -Depth 4)")
     }
@@ -257,9 +260,10 @@ $shellCases["server-panes"] = {
     param($Shell)
     $state = $Shell.State
     if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
-    $window = Get-ShellWindow $Shell
     $opened = Invoke-Ctl $state @("window", "remote", "open", $dockerRemoteName)
     if (-not $opened.ok) { return @("window remote open replied $($opened | ConvertTo-Json -Compress)") }
+    $window = Get-ServerShellWindow $Shell
+    if (-not $window) { return @("window remote open opened no server window") }
     if (-not (Wait-Until { (Get-DockerRemoteWindow $state).remote.state -eq "connected" } 60)) { return @("$dockerRemoteName did not connect") }
     $session = New-DockerSession $state
     if ($session.Failure) { return @($session.Failure) }
@@ -279,7 +283,7 @@ $shellCases["server-panes"] = {
     Invoke-Ctl $state @("session", "type", "--target", $id, "--pane", "right", "echo server-split-ok`r") | Out-Null
     if (-not (Wait-Until { (Get-PaneText $state $id "right") -match "server-split-ok" } 15)) { $failures += "the server split did not run what was typed into it" }
     if ((Get-PaneText $state $id "left") -match "server-split-ok") { $failures += "typing into the server split reached the primary pane" }
-    Save-Snapshot $Shell "server-split"
+    Save-Snapshot $Shell "server-split" $window
 
     Note "ratio and focus"
     $resized = Invoke-Ctl $state @("session", "resize", "--target", $id, "--split-ratio", "0.3")
@@ -337,7 +341,7 @@ $shellCases["server-panes"] = {
     if ($page.Code -ne 0) { $failures += "the origin did not take the markdown page: $($page.Out)" }
     $shown = Wait-Until { $n = Get-Node $state $id; if ($n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded") { $n.htmlOverlays[0] } } 30
     if (-not $shown) { $failures += "Windows never showed the server's markdown page: $((Get-Node $state $id).htmlOverlays | ConvertTo-Json -Compress)" }
-    else { Start-Sleep -Milliseconds 800; Save-Snapshot $Shell "server-markdown" }
+    else { Start-Sleep -Milliseconds 800; Save-Snapshot $Shell "server-markdown" $window }
     Invoke-InContainer ('$HOME/.local/bin/agtermctl session overlay close --target ' + $id) | Out-Null
     if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15)) { $failures += "closing the server's markdown page left it on Windows" }
     Note "server text page"
@@ -350,7 +354,7 @@ $shellCases["server-panes"] = {
         Invoke-InContainer ('$HOME/.local/bin/agtermctl session overlay search fix --target ' + $id) | Out-Null
         $step = Wait-Until { $r = Invoke-InContainer ('$HOME/.local/bin/agtermctl session overlay search --next --target ' + $id); if ($r.Out -match "of 2") { $r } } 15
         if (-not $step) { $failures += "the origin's search on the Windows page never answered N of 2" }
-        Save-Snapshot $Shell "server-text"
+        Save-Snapshot $Shell "server-text" $window
     }
     Invoke-InContainer ('$HOME/.local/bin/agtermctl session overlay close --target ' + $id) | Out-Null
 
@@ -364,7 +368,7 @@ $shellCases["server-panes"] = {
     $panel = Wait-Until { Get-HudPanel $window } 15
     if (-not $panel) { $failures += "no HUD panel showed for the server's HUD" }
     else {
-        Save-Snapshot $Shell "server-hud"
+        Save-Snapshot $Shell "server-hud" $window
         $rect = Get-Rect $panel
         $failures += @(Test-HudAnchor $rect $area "top-right")
         $colour = Get-ControlColour $window $panel 3 3
@@ -372,7 +376,7 @@ $shellCases["server-panes"] = {
         Invoke-InContainer ('$HOME/.local/bin/agtermctl session hud update moved --position bottom-left --no-frame --target ' + $id) | Out-Null
         $moved = Wait-Until { $p = Get-HudPanel $window; if ($p -and -not @(Test-HudAnchor (Get-Rect $p) $area "bottom-left")) { $p } } 15
         if (-not $moved) { $failures += "the HUD did not move bottom-left: $(Get-Rect (Get-HudPanel $window) | ConvertTo-Json -Compress)" }
-        else { Save-Snapshot $Shell "server-hud-moved" }
+        else { Save-Snapshot $Shell "server-hud-moved" $window }
         Invoke-InContainer ('$HOME/.local/bin/agtermctl session hud close --target ' + $id) | Out-Null
         if (-not (Wait-Until { -not (Get-HudPanel $window) } 15)) { $failures += "hud close left the panel" }
     }
@@ -428,7 +432,7 @@ $shellCases["docker-install-fails"] = {
     } 90
     if (-not $notice) { $failures += "the sidebar notice never reported the failed install" }
     elseif (-not $notice.Contains($dockerInstallFailsReason)) { $failures += "the notice '$notice' does not carry the installer's reason" }
-    Save-Snapshot $Shell "install-fails"
+    Save-Snapshot $Shell "install-fails" (Get-ServerShellWindow $Shell 0)
     $ErrorActionPreference = "Continue"
     $env:AGTERM_STATE_DIR = $state
     try {
