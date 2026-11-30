@@ -24,18 +24,18 @@ $shellCases["settings-key-mapping"] = {
 
     $settings = Open-Settings $Shell $window "keyMapping"
     if (-not $settings) { return $failures + @("Settings did not open") }
-    $shown = [AgtermWin32]::TextOf((Get-Control $settings "configDirectory"))
+    $shown = [AgtermSettings]::Text((Get-Control $settings "configDirectory"))
     if ($shown.TrimEnd("\") -ne $custom) { $failures += "the folder reads '$shown', not '$custom'" }
     if (-not [AgtermSettings]::IsWindowEnabled((Get-Control $settings "defaultConfig"))) { $failures += "Use Default is off for a folder of the user's" }
     Send-Notification $settings "reloadKeymap" 0
-    $diagnostics = [AgtermWin32]::TextOf((Get-Control $settings "keymapDiagnostics"))
+    $diagnostics = [AgtermSettings]::Text((Get-Control $settings "keymapDiagnostics"))
     if ($diagnostics -notmatch "'new_window' is not available on Windows") { $failures += "after Reload the diagnostics read '$diagnostics'" }
     Save-Snapshot $Shell "settings-key-mapping" $settings
 
     Send-Notification $settings "defaultConfig" 0
-    $shown = [AgtermWin32]::TextOf((Get-Control $settings "configDirectory"))
+    $shown = [AgtermSettings]::Text((Get-Control $settings "configDirectory"))
     if ($shown.TrimEnd("\") -ne (Join-Path $state "config")) { $failures += "after Use Default the folder reads '$shown'" }
-    $diagnostics = [AgtermWin32]::TextOf((Get-Control $settings "keymapDiagnostics"))
+    $diagnostics = [AgtermSettings]::Text((Get-Control $settings "keymapDiagnostics"))
     if ($diagnostics -ne "No issues.") { $failures += "after Use Default the diagnostics read '$diagnostics'" }
     if ([AgtermSettings]::IsWindowEnabled((Get-Control $settings "defaultConfig"))) { $failures += "Use Default stays on for the default folder" }
     if ($null -ne (Get-Saved $state).keyMapping.configDirectory) { $failures += "native.json keeps the folder after Use Default" }
