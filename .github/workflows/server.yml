@@ -4,9 +4,24 @@ name: server
 # tests when the server, the core it is built from or its packaging changed, and packages the tarballs when the
 # packaging changed. windows-release.yml calls it with the release's version, so every agterm-win release ships the
 # server it was tested with; the `server` artifact carries the two tarballs and agterm-server.sha256.
-# Packaging needs no Mac: terminfo compiles from scripts/terminfo with tic.
+# Packaging needs no Mac: terminfo compiles from scripts/terminfo with tic. A push to those branches runs both jobs too.
 on:
   pull_request:
+    branches: [windows-port, "version/v*", "release/v*"]
+    paths:
+      - "agtermCore/**"
+      - "agterm/Resources/agent-status/**"
+      - "plugins/agterm/skills/**"
+      - "scripts/server-*.sh"
+      - "scripts/setup.sh"
+      - "scripts/setup-zmx-linux.sh"
+      - "scripts/zmx-patches/**"
+      - "scripts/terminfo/**"
+      - "scripts/watchdog.sh"
+      - ".github/workflows/server.yml"
+  # the same run on the branch itself saves the zmx and SDK caches where every pull request and release can read them;
+  # a pull request's own caches stay in its scope
+  push:
     branches: [windows-port, "version/v*", "release/v*"]
     paths:
       - "agtermCore/**"
