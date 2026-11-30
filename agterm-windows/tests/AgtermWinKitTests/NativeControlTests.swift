@@ -815,7 +815,7 @@ struct NativeControlTests {
         let host = FakeHost()
         let id = UUID()
         host.serverWorkspaces = [ControlWorkspaceNode(id: UUID().uuidString, name: "srv", active: false,
-                                                      sessions: [ControlSessionNode(id: id.uuidString, name: "remote", active: false)])]
+                                                      sessions: [ControlSessionNode(id: id.uuidString, name: "remote", cwd: "~", active: false, split: false)])]
         #expect(await overlay(.sessionHudOpen, host, target: id.uuidString, ControlArgs(message: "m")).error == NativeOverlay.serverDisconnectedRefusal)
     }
 
