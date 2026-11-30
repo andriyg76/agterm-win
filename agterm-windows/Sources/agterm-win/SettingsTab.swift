@@ -5,6 +5,13 @@ enum SettingsTab: String, CaseIterable {
     case interface
     case notifications
     case agentStatus
+    case keyMapping
 
-    var title: String { self == .agentStatus ? "Agent Status" : rawValue.capitalized }
+    var title: String {
+        switch self {
+        case .agentStatus: "Agent Status"
+        case .keyMapping: "Key Mapping"
+        default: rawValue.capitalized
+        }
+    }
 }

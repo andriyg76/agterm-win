@@ -6,9 +6,9 @@ import agtermCore
 
 /// SettingsWindow is agterm-win's Settings, in tabs as macOS agterm's: General (new sessions, closing, the mouse, the
 /// remote.properties remotes whose agterm-server starts at launch), Appearance (themes and the font), Interface (title bar and
-/// sidebar chrome, the quick terminal's size), Notifications and Agent Status. An appearance change previews on the
-/// terminals at once; OK keeps every change, Cancel and closing put back what was there when the window opened, as the
-/// macOS theme picker previews, commits and cancels.
+/// sidebar chrome, the quick terminal's size), Notifications, Agent Status and Key Mapping. An appearance change previews
+/// on the terminals at once; OK keeps every change, Cancel and closing put back what was there when the window opened, as
+/// the macOS theme picker previews, commits and cancels. Key Mapping's folder choice and Reload act at once, as on macOS.
 @MainActor
 final class SettingsWindow {
     struct Values: Equatable {
@@ -18,6 +18,7 @@ final class SettingsWindow {
         var general: GeneralSettings
         var interface = InterfaceSettings()
         var agentStatus = AgentStatusSettings()
+        var keyMapping = KeyMappingSettings()
         var blockedStatusSound: String?
         /// serverAtLaunch are the remotes ticked to start their agterm-server at launch.
         var serverAtLaunch: Set<String> = []
@@ -31,6 +32,10 @@ final class SettingsWindow {
     private let themes: [String]
     private let fonts: [String]
     private let distributions: [String]
+    private let layouts: [InputLayoutLock.Layout]
+    /// moveConfig keeps a Key Mapping folder choice, nil for the default, and points the keymap at it.
+    private let moveConfig: (String?) -> Void
+    private var configDirectory: String?
     private let preview: (Values) -> Void
     private let finish: (Values?) -> Void
     private var window: HWND?
@@ -57,6 +62,7 @@ final class SettingsWindow {
         case directory, customDirectory, placement, confirmClose, rightClickPastes, scrollLines, scrollArrows, restoreMode, flaggedLayout
         case installSkill, blockedSound, chooseDirectory, undoClose, attentionIndicator, clipboardWrite, sessionInfo, quickSize
         case activeColor, blockedColor, completedColor, activeShape, blockedShape, completedShape, statusReset, includesActive, resetStatus
+        case inputLayout, configDirectory, chooseConfig, defaultConfig, keymapDiagnostics, reloadKeymap
     }
 
     // the check box for `distributions[index]` has this id plus the index
@@ -84,14 +90,14 @@ final class SettingsWindow {
     /// show opens Settings over `owner`, or brings an open one to the front. `finish` gets the kept values, nil for a
     /// cancel.
     static func show(owner: HWND?, values: Values, themes: [String], fonts: [String], distributions: [String], tab: SettingsTab = .general,
-                     preview: @escaping (Values) -> Void, finish: @escaping (Values?) -> Void) {
+                     moveConfig: @escaping (String?) -> Void, preview: @escaping (Values) -> Void, finish: @escaping (Values?) -> Void) {
         if let open = current, let window = open.window {
             open.select(tab)
             SetForegroundWindow(window)
             return
         }
-        let settings = SettingsWindow(values: values, themes: themes, fonts: fonts, distributions: distributions, preview: preview,
-                                      finish: finish)
+        let settings = SettingsWindow(values: values, themes: themes, fonts: fonts, distributions: distributions, moveConfig: moveConfig,
+                                      preview: preview, finish: finish)
         current = settings
         settings.create(owner: owner)
         settings.select(tab)
@@ -104,12 +110,15 @@ final class SettingsWindow {
         showPage()
     }
 
-    private init(values: Values, themes: [String], fonts: [String], distributions: [String], preview: @escaping (Values) -> Void,
-                 finish: @escaping (Values?) -> Void) {
+    private init(values: Values, themes: [String], fonts: [String], distributions: [String], moveConfig: @escaping (String?) -> Void,
+                 preview: @escaping (Values) -> Void, finish: @escaping (Values?) -> Void) {
         original = values
         self.themes = themes
         self.fonts = fonts
         self.distributions = distributions
+        layouts = InputLayoutLock.layouts
+        self.moveConfig = moveConfig
+        configDirectory = values.keyMapping.configDirectory
         self.preview = preview
         self.finish = finish
     }
@@ -274,6 +283,22 @@ final class SettingsWindow {
                                  id: Control.includesActive.rawValue)
         _ = add("BUTTON", "Reset to defaults", Int32(BS_PUSHBUTTON) | tab, 28, 478, 140, 28, id: Control.resetStatus.rawValue)
 
+        page = 5
+        _ = add("STATIC", "Keyboard Layout", 0, 28, 48, 464, 18)
+        _ = add("STATIC", "Lock in agterm", 0, 28, 74, 120, 18)
+        let inputLayout = add("COMBOBOX", "", list, 152, 70, 340, 300, id: Control.inputLayout.rawValue)
+        _ = add("STATIC", "Config Directory", 0, 28, 116, 464, 18)
+        _ = add("EDIT", "", Int32(ES_AUTOHSCROLL) | Int32(ES_READONLY) | tab, 28, 138, 464, 24, id: Control.configDirectory.rawValue,
+                exStyle: Int32(WS_EX_CLIENTEDGE))
+        _ = add("BUTTON", "Choose\u{2026}", Int32(BS_PUSHBUTTON) | tab, 28, 170, 92, 26, id: Control.chooseConfig.rawValue)
+        _ = add("BUTTON", "Use Default", Int32(BS_PUSHBUTTON) | tab, 128, 170, 100, 26, id: Control.defaultConfig.rawValue)
+        _ = add("STATIC", "The folder holding keymap.conf, profiles.properties, remote.properties and restore-denylist.conf. "
+                + "Changing it reloads the keymap and remote commands.", 0, 28, 204, 464, 36)
+        _ = add("STATIC", "Diagnostics", 0, 28, 252, 464, 18)
+        _ = add("EDIT", "", Int32(ES_MULTILINE) | Int32(ES_READONLY) | Int32(WS_VSCROLL) | tab, 28, 274, 464, 196,
+                id: Control.keymapDiagnostics.rawValue, exStyle: Int32(WS_EX_CLIENTEDGE))
+        _ = add("BUTTON", "Reload", Int32(BS_PUSHBUTTON) | tab, 28, 478, 92, 28, id: Control.reloadKeymap.rawValue)
+
         page = -1
         _ = add("BUTTON", "OK", Int32(BS_DEFPUSHBUTTON) | tab, 316, 576, 92, 28, id: Int32(IDOK))
         _ = add("BUTTON", "Cancel", Int32(BS_PUSHBUTTON) | tab, 416, 576, 92, 28, id: Int32(IDCANCEL))
@@ -335,6 +360,10 @@ final class SettingsWindow {
         Self.statusResets.forEach { addString($0.1, to: statusReset, message: CB_ADDSTRING) }
         SendMessageW(statusReset, UINT(CB_SETCURSEL), WPARAM(Self.statusResets.firstIndex { $0.0 == original.agentStatus.reset } ?? 0), 0)
         check(includesActive, original.agentStatus.includesActive)
+        (["Off"] + layoutRows.map(\.name)).forEach { addString($0, to: inputLayout, message: CB_ADDSTRING) }
+        let layoutRow = original.keyMapping.terminalInputSource.flatMap { id in layoutRows.firstIndex { $0.id == id } }.map { $0 + 1 } ?? 0
+        SendMessageW(inputLayout, UINT(CB_SETCURSEL), WPARAM(layoutRow), 0)
+        showKeymap()
         applyChrome()
         loading = false
         ShowWindow(window, SW_SHOW)
@@ -468,7 +497,7 @@ final class SettingsWindow {
         }.map(\.element)
         return Values(appearance: appearance, points: min(max(points, NativeMenu.pointRange.lowerBound), NativeMenu.pointRange.upperBound),
                       notifications: notifications, general: general, interface: interface, agentStatus: agentStatus,
-                      blockedStatusSound: blockedSoundName,
+                      keyMapping: keyMapping, blockedStatusSound: blockedSoundName,
                       serverAtLaunch: Set(serverAtLaunch))
     }
 
@@ -524,6 +553,40 @@ final class SettingsWindow {
         check(item(.includesActive), false)
     }
 
+    /// layoutRows are the installed layouts, plus a saved one Windows no longer has, so the list still shows the choice.
+    private var layoutRows: [InputLayoutLock.Layout] {
+        guard let saved = original.keyMapping.terminalInputSource, !layouts.contains(where: { $0.id == saved }) else { return layouts }
+        return layouts + [InputLayoutLock.Layout(id: saved, name: "\(saved) (unavailable)")]
+    }
+
+    /// keyMapping reads the Key Mapping tab's layout lock; its folder is kept as it changes.
+    private var keyMapping: KeyMappingSettings {
+        var settings = original.keyMapping
+        let layoutRow = row(.inputLayout)
+        settings.terminalInputSource = layoutRows.indices.contains(layoutRow - 1) ? layoutRows[layoutRow - 1].id : nil
+        settings.configDirectory = configDirectory
+        return settings
+    }
+
+    /// showKeymap writes the keymap's folder and problems, and offers Use Default only for a folder of the user's.
+    private func showKeymap() {
+        SetWindowTextW(item(.configDirectory), Array(configPath.utf16) + [0])
+        EnableWindow(item(.defaultConfig), configDirectory == nil ? false : true)
+        let diagnostics = Keys.keymap.diagnostics.map(KeyMappingSettings.diagnosticLine)
+        SetWindowTextW(item(.keymapDiagnostics), Array((diagnostics.isEmpty ? "No issues." : diagnostics.joined(separator: "\r\n")).utf16) + [0])
+    }
+
+    /// configPath is the keymap's folder as Windows writes paths.
+    private var configPath: String {
+        Keys.configDirectory.withUnsafeFileSystemRepresentation { $0.map { String(cString: $0) } } ?? Keys.configDirectory.path
+    }
+
+    private func useConfig(_ directory: String?) {
+        configDirectory = directory
+        moveConfig(directory)
+        showKeymap()
+    }
+
     /// blockedSoundName is the picked row's sound; row 0 is None.
     private var blockedSoundName: String? {
         let soundRow = row(.blockedSound)
@@ -542,6 +605,16 @@ final class SettingsWindow {
         case Control.blockedColor.rawValue where notification == BN_CLICKED: pickColor(.blocked)
         case Control.completedColor.rawValue where notification == BN_CLICKED: pickColor(.completed)
         case Control.resetStatus.rawValue where notification == BN_CLICKED: resetAgentStatus()
+        case Control.chooseConfig.rawValue where notification == BN_CLICKED:
+            var path = [UInt16](repeating: 0, count: 32768)
+            if nt_pick_folder(UnsafeMutableRawPointer(window), Array("Choose the folder holding keymap.conf".utf16) + [0],
+                              Array(configPath.utf16) + [0], &path, Int32(path.count)) == 1 {
+                useConfig(String(decoding: path.prefix { $0 != 0 }, as: UTF16.self))
+            }
+        case Control.defaultConfig.rawValue where notification == BN_CLICKED: useConfig(nil)
+        case Control.reloadKeymap.rawValue where notification == BN_CLICKED:
+            Keys.reload(owner: window, quiet: true)
+            showKeymap()
         case Control.blockedSound.rawValue where notification == CBN_SELCHANGE:
             if !loading, let name = blockedSoundName { StatusSoundPlayer.shared.preview(name) }
         case Control.banners.rawValue where notification == BN_CLICKED:

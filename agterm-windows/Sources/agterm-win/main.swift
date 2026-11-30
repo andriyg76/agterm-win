@@ -132,16 +132,18 @@ MainActor.assumeIsolated {
     nt_install_crash_log(Array(stateDirectory.appendingPathComponent("crash.log").path.utf16) + [0])
     log("agterm-win starting on \(UpdateCheck.hostName)")
     migrated.forEach(log)
-    Keys.load(configDirectory: configDirectory)
-    RemoteCommands.use(configDirectory: configDirectory) { diagnostics in
-        for diagnostic in diagnostics { log("remote.properties line \(diagnostic.line): \(diagnostic.message)") }
-    }
+    let saved = NativeSettings.load(from: stateDirectory.appendingPathComponent("native.json"))
+    // Settings ▸ Key Mapping can move keymap.conf and its neighbours; migration still fills the default folder
+    Keys.isolatedState = isolatedState?.path
+    let userConfig = Keys.directory(saved.keyMapping)
+    Keys.load(configDirectory: userConfig)
+    Keys.useRemoteCommands()
+    InputLayoutLock.use(saved.keyMapping.terminalInputSource)
     // the agtermctl this app runs (server install) resolves the same state directory, and with it remote.properties
     _ = SetEnvironmentVariableW(Array("AGTERM_STATE_DIR".utf16) + [0], Array(stateDirectory.path.utf16) + [0])
-    TerminalAppearance.themes = TerminalThemes(userDirectory: configDirectory.appendingPathComponent("themes"),
+    TerminalAppearance.themes = TerminalThemes(userDirectory: userConfig.appendingPathComponent("themes"),
                                                bundledDirectory: bundled("themes", source: "Resources/themes"))
     // a window without the sidebar draws and takes the mouse as Settings say too
-    let saved = NativeSettings.load(from: stateDirectory.appendingPathComponent("native.json"))
     TerminalAppearance.use(saved.appearance)
     NativeTerminal.rightClickPastes = saved.general.rightClickPastes
     NativeTerminal.scrollLines = saved.general.scrollLines
