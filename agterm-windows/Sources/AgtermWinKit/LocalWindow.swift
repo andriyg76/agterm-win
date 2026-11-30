@@ -41,9 +41,14 @@ public enum LocalWindow {
             return (store, nil)
         }
         let upgrade = PaneIdentityInventory.upgrade(&snapshot)
-        store.restore(from: snapshot)
+        // the launch arms each captured argv once, in slots a save never writes, as `WindowLibrary.loadStore` does; saving
+        // now strips the file, so a launch that dies before its panes start cannot replay them twice
+        store.restore(from: snapshot, launchRestore: true)
         store.ensureRoot()
-        if upgrade.changed { store.save() }
+        let carriedCaptures = snapshot.workspaces.contains { workspace in
+            workspace.sessions.contains { $0.foregroundCommand != nil || $0.splitForegroundCommand != nil }
+        }
+        if upgrade.changed || carriedCaptures { store.save() }
         return (store, upgrade.identities)
     }
 

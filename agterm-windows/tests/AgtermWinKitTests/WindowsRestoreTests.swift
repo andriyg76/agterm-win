@@ -41,6 +41,20 @@ struct WindowsRestoreTests {
         #expect(ShellIntegration.commandLine("powershell.exe -File build.ps1", replaying: ["git.exe"]) == nil)
     }
 
+    @MainActor @Test func aLaunchArmsACapturedCommandOnce() throws {
+        let state = FileManager.default.temporaryDirectory.appendingPathComponent("windows-restore-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: state, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: state) }
+        let first = LocalWindow.load(stateDirectory: state, legacy: [], legacySelected: nil).store
+        let session = try #require(first.addSession(toWorkspace: first.rootWorkspace!.id, cwd: "", command: "cmd.exe", select: false))
+        session.foregroundCommand = ["ping.exe", "-t", "127.0.0.1"]
+        #expect(first.saveChecked())
+        let relaunch = LocalWindow.load(stateDirectory: state, legacy: [], legacySelected: nil).store
+        #expect(relaunch.session(withID: session.id)?.pendingForegroundCommand == ["ping.exe", "-t", "127.0.0.1"])
+        let again = LocalWindow.load(stateDirectory: state, legacy: [], legacySelected: nil).store
+        #expect(again.session(withID: session.id)?.pendingForegroundCommand == nil)
+    }
+
     @Test func cmdReplaysTheCommandAfterItsPrompt() {
         #expect(ShellIntegration.commandLine("cmd.exe", replaying: ["ping.exe", "-t", "a&b"])
             == #"cmd.exe /k prompt $e]9;9;$P$e\$P$G&ping.exe -t "a&b""#)
