@@ -5,7 +5,8 @@ import WinSDK
 import agtermCore
 
 /// SettingsWindow is agterm-win's Settings, in tabs as macOS agterm's: General (new sessions, closing, the mouse, the
-/// remote.properties remotes whose agterm-server starts at launch), Appearance (themes and the font), Notifications and Agent Status. An appearance change previews on the
+/// remote.properties remotes whose agterm-server starts at launch), Appearance (themes and the font), Interface (title bar and
+/// sidebar chrome, the quick terminal's size), Notifications and Agent Status. An appearance change previews on the
 /// terminals at once; OK keeps every change, Cancel and closing put back what was there when the window opened, as the
 /// macOS theme picker previews, commits and cancels.
 @MainActor
@@ -15,6 +16,7 @@ final class SettingsWindow {
         var points: Float
         var notifications: NotificationSettings
         var general: GeneralSettings
+        var interface = InterfaceSettings()
         var blockedStatusSound: String?
         /// serverAtLaunch are the remotes ticked to start their agterm-server at launch.
         var serverAtLaunch: Set<String> = []
@@ -50,11 +52,13 @@ final class SettingsWindow {
     private enum Control: Int32 {
         case theme = 101, follows, darkTheme, fontFamily, size, sizeArrows, banners, sound, unseenCount, flash
         case directory, customDirectory, placement, confirmClose, rightClickPastes, scrollLines, scrollArrows, restoreMode, flaggedLayout
-        case installSkill, blockedSound, chooseDirectory, undoClose, attentionIndicator, clipboardWrite
+        case installSkill, blockedSound, chooseDirectory, undoClose, attentionIndicator, clipboardWrite, sessionInfo, quickSize
     }
 
     // the check box for `distributions[index]` has this id plus the index
     private static let distributionBase: Int32 = 300
+    // the check box for an Interface element has this id plus the element's index in `InterfaceElement.allCases`
+    static let elementBase: Int32 = 400
 
     private static let directories: [(AppSettings.NewSessionDirectory, String)] = [
         (.home, "Your home folder"), (.currentSession, "The selected session's folder"), (.custom, "This folder"),
@@ -210,6 +214,25 @@ final class SettingsWindow {
                          id: Control.sizeArrows.rawValue)
 
         page = 2
+        func elementBoxes(_ title: String, _ section: InterfaceElement.Section, top: Int32) -> Int32 {
+            _ = add("STATIC", title, 0, 28, top, 464, 18)
+            let elements = InterfaceSettings.elements(in: section)
+            for (index, element) in elements.enumerated() {
+                let box = add("BUTTON", element.displayName, checkbox, 28 + Int32(index % 2) * 244, top + 22 + Int32(index / 2) * 24, 220, 22,
+                              id: Self.elementId(element))
+                check(box, !original.interface.hidden.contains(element))
+            }
+            return top + 22 + Int32((elements.count + 1) / 2) * 24
+        }
+        let sidebarTop = elementBoxes("Title Bar", .titleBar, top: 48) + 16
+        let infoTop = elementBoxes("Sidebar", .sidebar, top: sidebarTop) + 8
+        _ = add("STATIC", "Session info", 0, 28, infoTop + 4, 120, 18)
+        let sessionInfo = add("COMBOBOX", "", list, 152, infoTop, 220, 200, id: Control.sessionInfo.rawValue)
+        _ = add("STATIC", "Quick Terminal", 0, 28, infoTop + 52, 464, 18)
+        _ = add("STATIC", "Size", 0, 28, infoTop + 78, 120, 18)
+        let quickSize = add("COMBOBOX", "", list, 152, infoTop + 74, 220, 200, id: Control.quickSize.rawValue)
+
+        page = 3
         let banners = add("BUTTON", "Show Windows notifications", checkbox, 28, 48, 230, 22, id: Control.banners.rawValue)
         let sound = add("BUTTON", "Play the notification sound", checkbox, 28, 74, 230, 22, id: Control.sound.rawValue)
         let unseen = add("BUTTON", "Count notifications beside a session's \u{25CF}", checkbox, 28, 100, 464, 22,
@@ -218,7 +241,7 @@ final class SettingsWindow {
         _ = add("STATIC", "Flash the taskbar button", 0, 272, 48, 220, 18)
         let flash = add("COMBOBOX", "", list, 272, 68, 220, 200, id: Control.flash.rawValue)
 
-        page = 3
+        page = 4
         _ = add("STATIC", "Agent skill", 0, 28, 48, 464, 18)
         _ = add("STATIC", "Teaches Claude Code and Codex to drive agterm with agtermctl. Installs into each agent's skills folder "
                 + "and leaves a same-named skill of your own alone.", 0, 28, 70, 464, 36)
@@ -263,6 +286,12 @@ final class SettingsWindow {
         SendMessageW(fontBox, UINT(CB_SETCURSEL), WPARAM(fontIndex), 0)
         buddy(arrows, size, range: Int(NativeMenu.pointRange.lowerBound)...Int(NativeMenu.pointRange.upperBound),
               value: Int(original.points.rounded()))
+
+        SessionInfoDisplay.allCases.forEach { addString($0.displayName, to: sessionInfo, message: CB_ADDSTRING) }
+        SendMessageW(sessionInfo, UINT(CB_SETCURSEL), WPARAM(SessionInfoDisplay.allCases.firstIndex(of: original.interface.infoDisplay) ?? 0), 0)
+        (["Default"] + QuickTerminalMetrics.sizePercentChoices.map { "\($0)% of screen" }).forEach { addString($0, to: quickSize, message: CB_ADDSTRING) }
+        let quickRow = original.interface.quickSizePercent.flatMap { QuickTerminalMetrics.sizePercentChoices.firstIndex(of: $0) }.map { $0 + 1 } ?? 0
+        SendMessageW(quickSize, UINT(CB_SETCURSEL), WPARAM(quickRow), 0)
 
         let notifications = original.notifications
         check(banners, notifications.banners)
@@ -347,6 +376,10 @@ final class SettingsWindow {
 
     private func item(_ control: Control) -> HWND? { GetDlgItem(window, control.rawValue) }
 
+    static func elementId(_ element: InterfaceElement) -> Int32 {
+        elementBase + Int32(InterfaceElement.allCases.firstIndex(of: element) ?? 0)
+    }
+
     private func checked(_ control: Control) -> Bool { SendMessageW(item(control), UINT(BM_GETCHECK), 0, 0) == LRESULT(BST_CHECKED) }
 
     private func row(_ control: Control, list: Bool = false) -> Int {
@@ -389,11 +422,21 @@ final class SettingsWindow {
         general.rightClickPastes = checked(.rightClickPastes)
         let lines = Int(Int32(truncatingIfNeeded: SendMessageW(item(.scrollArrows), Self.getPosition, 0, 0)))
         general.scrollLines = min(max(lines, GeneralSettings.scrollLineRange.lowerBound), GeneralSettings.scrollLineRange.upperBound)
+        var interface = original.interface
+        for element in InterfaceSettings.elements(in: .titleBar) + InterfaceSettings.elements(in: .sidebar) {
+            interface.setVisible(element, SendMessageW(GetDlgItem(window, Self.elementId(element)), UINT(BM_GETCHECK), 0, 0) == LRESULT(BST_CHECKED))
+        }
+        let infoRow = row(.sessionInfo)
+        let info = SessionInfoDisplay.allCases.indices.contains(infoRow) ? SessionInfoDisplay.allCases[infoRow] : .always
+        interface.sessionInfoDisplay = info == .always ? nil : info.rawValue
+        let quickRow = row(.quickSize)
+        interface.quickTerminalSizePercent = QuickTerminalMetrics.sizePercentChoices.indices.contains(quickRow - 1)
+            ? QuickTerminalMetrics.sizePercentChoices[quickRow - 1] : nil
         let serverAtLaunch = distributions.prefix(12).enumerated().filter { index, _ in
             SendMessageW(GetDlgItem(self.window, Self.distributionBase + Int32(index)), UINT(BM_GETCHECK), 0, 0) == LRESULT(BST_CHECKED)
         }.map(\.element)
         return Values(appearance: appearance, points: min(max(points, NativeMenu.pointRange.lowerBound), NativeMenu.pointRange.upperBound),
-                      notifications: notifications, general: general, blockedStatusSound: blockedSoundName,
+                      notifications: notifications, general: general, interface: interface, blockedStatusSound: blockedSoundName,
                       serverAtLaunch: Set(serverAtLaunch))
     }
 
