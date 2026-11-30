@@ -149,8 +149,11 @@ intptr_t nt_tree_custom_draw(intptr_t notification, const uint8_t *dimmed, int64
 // 1 a dot before the title standing for the Mac's row icon, 2 the title, 0 none.
 void nt_tree_decorate(void *tree, void *item, const uint16_t *glyph, uint32_t rgb, int32_t blink, const uint16_t *info,
                       uint32_t tint_light, uint32_t tint_dark, int32_t tint_parts);
-// nt_tree_blink sets the pulse frame, 0 full color to 255 dim, and repaints the pulsing glyphs; 1 while any row pulses.
+// nt_tree_blink sets the pulse frame, 0 opaque to 255 faded into the row's background, and repaints the pulsing glyphs;
+// 1 while any row pulses.
 int32_t nt_tree_blink(void *tree, int32_t level);
+// nt_animations_enabled is Windows' Settings ▸ Accessibility ▸ Animation effects, 1 when on.
+int32_t nt_animations_enabled(void);
 // The find bar: an edit control posting NT_FIND_NEXT (wParam 1 with Shift) on Enter and NT_FIND_CLOSE on Escape to
 // its parent; its text changes arrive as the parent's EN_CHANGE.
 // The shim's messages sit at WM_APP + 0x100 and up; the Swift side numbers its own WM_APP + n below that.
