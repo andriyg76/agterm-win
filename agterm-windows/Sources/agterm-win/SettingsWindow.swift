@@ -17,6 +17,7 @@ final class SettingsWindow {
         var notifications: NotificationSettings
         var general: GeneralSettings
         var interface = InterfaceSettings()
+        var agentStatus = AgentStatusSettings()
         var blockedStatusSound: String?
         /// serverAtLaunch are the remotes ticked to start their agterm-server at launch.
         var serverAtLaunch: Set<String> = []
@@ -42,6 +43,8 @@ final class SettingsWindow {
     /// buddies are the up-down arrows and their edit boxes, which attach anew after a re-layout.
     private var buddies: [(arrows: HWND?, edit: HWND?)] = []
     private var loading = true
+    /// statusColors are the Agent Status tab's picked colors as 0xRRGGBB, nil for a state's default.
+    private var statusColors: [AgentStatus: UInt32] = [:]
 
     // UDM_SETBUDDY, UDM_SETRANGE32, UDM_SETPOS32, UDM_GETPOS32; TCM_INSERTITEMW, TCM_GETCURSEL; TCN_SELCHANGE
     private static let setBuddy = UINT(WM_USER + 105), setRange = UINT(WM_USER + 111), setPosition = UINT(WM_USER + 113),
@@ -53,6 +56,7 @@ final class SettingsWindow {
         case theme = 101, follows, darkTheme, fontFamily, size, sizeArrows, banners, sound, unseenCount, flash
         case directory, customDirectory, placement, confirmClose, rightClickPastes, scrollLines, scrollArrows, restoreMode, flaggedLayout
         case installSkill, blockedSound, chooseDirectory, undoClose, attentionIndicator, clipboardWrite, sessionInfo, quickSize
+        case activeColor, blockedColor, completedColor, activeShape, blockedShape, completedShape, statusReset, includesActive, resetStatus
     }
 
     // the check box for `distributions[index]` has this id plus the index
@@ -68,6 +72,10 @@ final class SettingsWindow {
     ]
     private static let flaggedLayouts: [(FlaggedViewLayout, String)] = [
         (.flat, "Flat list"), (.plain, "Flat list, names only"), (.tree, "Workspace tree"),
+    ]
+    private static let statusResets: [(StatusReset, String)] = [(.firstKey, "On first key"), (.enter, "On Enter"), (.never, "Disabled")]
+    private static let statusControls: [(AgentStatus, color: Control, shape: Control)] = [
+        (.active, .activeColor, .activeShape), (.blocked, .blockedColor, .blockedShape), (.completed, .completedColor, .completedShape),
     ]
     private static let clipboardWrites: [(ClipboardWriteMode, String)] = [(.allow, "Allow"), (.ask, "Ask first"), (.deny, "Never")]
     // Re-run commands joins once agterm-win reads a pane's foreground command
@@ -246,9 +254,25 @@ final class SettingsWindow {
         _ = add("STATIC", "Teaches Claude Code and Codex to drive agterm with agtermctl. Installs into each agent's skills folder "
                 + "and leaves a same-named skill of your own alone.", 0, 28, 70, 464, 36)
         _ = add("BUTTON", "Install Agent Skill\u{2026}", Int32(BS_PUSHBUTTON) | tab, 28, 112, 180, 28, id: Control.installSkill.rawValue)
-        _ = add("STATIC", "Sound", 0, 28, 164, 464, 18)
-        _ = add("STATIC", "Blocked sound", 0, 28, 190, 120, 18)
-        let blockedSound = add("COMBOBOX", "", list, 152, 186, 220, 300, id: Control.blockedSound.rawValue)
+        _ = add("STATIC", "Colors and Shapes", 0, 28, 160, 464, 18)
+        for (index, (status, color, shape)) in Self.statusControls.enumerated() {
+            let top = 184 + Int32(index) * 30
+            _ = add("STATIC", status.rawValue.capitalized, 0, 28, top + 4, 120, 18)
+            _ = add("BUTTON", "", Int32(BS_PUSHBUTTON) | tab, 152, top, 100, 26, id: color.rawValue)
+            let shapes = add("COMBOBOX", "", list, 264, top + 1, 160, 300, id: shape.rawValue)
+            StatusShape.allCases.forEach { addString("\(StatusGlyph.character($0))  \($0.displayName)", to: shapes, message: CB_ADDSTRING) }
+            SendMessageW(shapes, UINT(CB_SETCURSEL), WPARAM(StatusShape.allCases.firstIndex(of: original.agentStatus.shape(status)) ?? 0), 0)
+        }
+        _ = add("STATIC", "Sound", 0, 28, 284, 464, 18)
+        _ = add("STATIC", "Blocked sound", 0, 28, 310, 120, 18)
+        let blockedSound = add("COMBOBOX", "", list, 152, 306, 220, 300, id: Control.blockedSound.rawValue)
+        _ = add("STATIC", "Typing", 0, 28, 350, 464, 18)
+        _ = add("STATIC", "Status reset", 0, 28, 376, 120, 18)
+        let statusReset = add("COMBOBOX", "", list, 152, 372, 220, 200, id: Control.statusReset.rawValue)
+        _ = add("STATIC", "Navigation", 0, 28, 416, 464, 18)
+        let includesActive = add("BUTTON", "Attention navigation includes active sessions", checkbox, 28, 438, 464, 22,
+                                 id: Control.includesActive.rawValue)
+        _ = add("BUTTON", "Reset to defaults", Int32(BS_PUSHBUTTON) | tab, 28, 478, 140, 28, id: Control.resetStatus.rawValue)
 
         page = -1
         _ = add("BUTTON", "OK", Int32(BS_DEFPUSHBUTTON) | tab, 316, 576, 92, 28, id: Int32(IDOK))
@@ -304,6 +328,13 @@ final class SettingsWindow {
         (["None"] + StatusSound.names.map(\.name)).forEach { addString($0, to: blockedSound, message: CB_ADDSTRING) }
         let soundRow = original.blockedStatusSound.flatMap { name in StatusSound.names.firstIndex { $0.name == name } }.map { $0 + 1 } ?? 0
         SendMessageW(blockedSound, UINT(CB_SETCURSEL), WPARAM(soundRow), 0)
+        for status in AgentStatusSettings.states {
+            if original.agentStatus.hasColor(status) { statusColors[status] = original.agentStatus.rgb(status) }
+            showColor(status)
+        }
+        Self.statusResets.forEach { addString($0.1, to: statusReset, message: CB_ADDSTRING) }
+        SendMessageW(statusReset, UINT(CB_SETCURSEL), WPARAM(Self.statusResets.firstIndex { $0.0 == original.agentStatus.reset } ?? 0), 0)
+        check(includesActive, original.agentStatus.includesActive)
         applyChrome()
         loading = false
         ShowWindow(window, SW_SHOW)
@@ -436,8 +467,61 @@ final class SettingsWindow {
             SendMessageW(GetDlgItem(self.window, Self.distributionBase + Int32(index)), UINT(BM_GETCHECK), 0, 0) == LRESULT(BST_CHECKED)
         }.map(\.element)
         return Values(appearance: appearance, points: min(max(points, NativeMenu.pointRange.lowerBound), NativeMenu.pointRange.upperBound),
-                      notifications: notifications, general: general, interface: interface, blockedStatusSound: blockedSoundName,
+                      notifications: notifications, general: general, interface: interface, agentStatus: agentStatus,
+                      blockedStatusSound: blockedSoundName,
                       serverAtLaunch: Set(serverAtLaunch))
+    }
+
+    /// agentStatus reads the Agent Status tab's glyph, typing and navigation controls.
+    private var agentStatus: AgentStatusSettings {
+        var settings = original.agentStatus
+        for (status, _, shape) in Self.statusControls {
+            let shapeRow = row(shape)
+            settings.set(status, rgb: statusColors[status],
+                         shape: StatusShape.allCases.indices.contains(shapeRow) ? StatusShape.allCases[shapeRow] : .circle)
+        }
+        let resetRow = row(.statusReset)
+        let reset = Self.statusResets.indices.contains(resetRow) ? Self.statusResets[resetRow].0 : .firstKey
+        settings.statusReset = reset == .firstKey ? nil : reset.rawValue
+        settings.attentionIncludesActive = checked(.includesActive) ? true : nil
+        return settings
+    }
+
+    /// showColor writes `status`'s color on its button as macOS's color well shows it, its hex value.
+    private func showColor(_ status: AgentStatus) {
+        guard let control = Self.statusControls.first(where: { $0.0 == status })?.color else { return }
+        let rgb = statusColors[status] ?? AgentStatusSettings().rgb(status) ?? 0
+        SetWindowTextW(item(control), Array(String(format: "#%06X", rgb).utf16) + [0])
+    }
+
+    /// pickColor opens the system color dialog on `status`'s color and keeps what it returns.
+    private func pickColor(_ status: AgentStatus) {
+        let rgb = statusColors[status] ?? AgentStatusSettings().rgb(status) ?? 0
+        var custom = [COLORREF](repeating: 0xFFFFFF, count: 16)
+        var dialog = CHOOSECOLORW()
+        dialog.lStructSize = DWORD(MemoryLayout<CHOOSECOLORW>.size)
+        dialog.hwndOwner = window
+        dialog.rgbResult = COLORREF((rgb & 0xFF) << 16 | (rgb & 0xFF00) | (rgb >> 16) & 0xFF)
+        dialog.Flags = DWORD(CC_RGBINIT | CC_FULLOPEN)
+        let picked = custom.withUnsafeMutableBufferPointer { colors in
+            dialog.lpCustColors = colors.baseAddress
+            return ChooseColorW(&dialog)
+        }
+        guard picked else { return }
+        let chosen = UInt32(dialog.rgbResult)
+        statusColors[status] = (chosen & 0xFF) << 16 | (chosen & 0xFF00) | (chosen >> 16) & 0xFF
+        showColor(status)
+    }
+
+    /// resetAgentStatus puts the glyphs, typing and navigation controls back to macOS's defaults, as its Reset does.
+    private func resetAgentStatus() {
+        statusColors = [:]
+        for (status, _, shape) in Self.statusControls {
+            showColor(status)
+            SendMessageW(item(shape), UINT(CB_SETCURSEL), WPARAM(StatusShape.allCases.firstIndex(of: .circle) ?? 0), 0)
+        }
+        SendMessageW(item(.statusReset), UINT(CB_SETCURSEL), 0, 0)
+        check(item(.includesActive), false)
     }
 
     /// blockedSoundName is the picked row's sound; row 0 is None.
@@ -454,6 +538,10 @@ final class SettingsWindow {
             let outcome = installAgentSkill()
             MessageBoxW(window, Array(outcome.text.utf16) + [0], Array(outcome.title.utf16) + [0],
                         UINT(MB_OK) | UINT(outcome.warning ? MB_ICONWARNING : MB_ICONINFORMATION))
+        case Control.activeColor.rawValue where notification == BN_CLICKED: pickColor(.active)
+        case Control.blockedColor.rawValue where notification == BN_CLICKED: pickColor(.blocked)
+        case Control.completedColor.rawValue where notification == BN_CLICKED: pickColor(.completed)
+        case Control.resetStatus.rawValue where notification == BN_CLICKED: resetAgentStatus()
         case Control.blockedSound.rawValue where notification == CBN_SELCHANGE:
             if !loading, let name = blockedSoundName { StatusSoundPlayer.shared.preview(name) }
         case Control.banners.rawValue where notification == BN_CLICKED:
