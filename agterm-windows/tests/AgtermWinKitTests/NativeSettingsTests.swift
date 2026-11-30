@@ -89,10 +89,10 @@ struct NativeSettingsTests {
         var settings = NativeSettings()
         let other = UUID()
         let first = NativeSettings.Placement(frame: .init(left: 0, top: 0, right: 800, bottom: 600), maximized: true)
-        let second = NativeSettings.Placement(frame: .init(left: 40, top: 40, right: 840, bottom: 640), maximized: false)
+        let second = NativeSettings.Placement(frame: .init(left: 40, top: 40, right: 840, bottom: 640), maximized: false, fullscreen: true)
         settings.setPlacement(first, for: LocalWindow.id)
         settings.setPlacement(second, for: other)
-        #expect(settings.frame == first.frame && settings.maximized)
+        #expect(settings.frame == first.frame && settings.maximized && !settings.fullscreen)
         try settings.save(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
         let loaded = NativeSettings.load(from: url)
