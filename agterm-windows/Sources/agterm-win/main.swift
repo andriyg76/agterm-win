@@ -135,8 +135,12 @@ MainActor.assumeIsolated {
     let saved = NativeSettings.load(from: stateDirectory.appendingPathComponent("native.json"))
     // Settings ▸ Key Mapping can move keymap.conf and its neighbours; migration still fills the default folder
     Keys.isolatedState = isolatedState?.path
+    if let isolatedState { Keys.home = isolatedState.appendingPathComponent("agent-home") }
     let userConfig = Keys.directory(saved.keyMapping)
     Keys.load(configDirectory: userConfig)
+    TerminalAppearance.config = GhosttyConfig.load(configDirectory: userConfig, inheritGlobal: saved.general.inheritsGlobalGhosttyConfig,
+                                                   home: Keys.home)
+    log("ghostty.conf: \(TerminalAppearance.config.diagnostics.count) diagnostic(s)")
     Keys.useRemoteCommands()
     InputLayoutLock.use(saved.keyMapping.terminalInputSource)
     // the agtermctl this app runs (server install) resolves the same state directory, and with it remote.properties

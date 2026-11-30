@@ -26,6 +26,10 @@ public struct GeneralSettings: Codable, Equatable, Sendable {
     public var flaggedViewLayout: String?
     /// clipboardWrite is what a program setting the clipboard gets; allowed by default, as on macOS.
     public var clipboardWrite = ClipboardWriteMode.allow
+    /// inheritGlobalGhosttyConfig folds `~/.config/ghostty/config` in under ghostty.conf; off by default, as on macOS.
+    public var inheritGlobalGhosttyConfig: Bool?
+
+    public var inheritsGlobalGhosttyConfig: Bool { inheritGlobalGhosttyConfig ?? false }
 
     public static let defaultScrollLines = 3
     public static let scrollLineRange = 1...10
@@ -45,6 +49,7 @@ public struct GeneralSettings: Codable, Equatable, Sendable {
         restoreMode = try container.decodeIfPresent(RestoreMode.self, forKey: .restoreMode) ?? .none
         flaggedViewLayout = try container.decodeIfPresent(String.self, forKey: .flaggedViewLayout)
         clipboardWrite = (try? container.decodeIfPresent(ClipboardWriteMode.self, forKey: .clipboardWrite)).flatMap { $0 } ?? .allow
+        inheritGlobalGhosttyConfig = try container.decodeIfPresent(Bool.self, forKey: .inheritGlobalGhosttyConfig)
     }
 
     public var flaggedLayout: FlaggedViewLayout {

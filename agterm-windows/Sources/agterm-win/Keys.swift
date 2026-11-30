@@ -10,6 +10,8 @@ enum Keys {
     private(set) static var configDirectory = URL(fileURLWithPath: ".")
     /// isolatedState is AGTERM_WIN_STATE_DIR, whose `config` folder is the default one.
     static var isolatedState: String?
+    /// home holds the global Ghostty config; an isolated instance's is under its state directory.
+    static var home = FileManager.default.homeDirectoryForCurrentUser
     static var keymap = WindowsKeymap(text: "")
     /// onReload lets the shell refresh what follows the keymap, its Win-key hook.
     static var onReload: (() -> Void)?

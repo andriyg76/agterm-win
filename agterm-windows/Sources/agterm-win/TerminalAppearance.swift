@@ -8,14 +8,23 @@ import WinSDK
 @MainActor
 enum TerminalAppearance {
     static var themes = TerminalThemes(userDirectory: URL(fileURLWithPath: "."), bundledDirectory: nil)
+    /// config is ghostty.conf, which gives what Settings leave at the default.
+    static var config = GhosttyConfig()
 
     /// use sets the theme and font every terminal takes; true when the font family changed, which refits the grid.
     @discardableResult
     static func use(_ appearance: Appearance) -> Bool {
-        NativeTerminal.theme = appearance.activeTheme(dark: isDark).flatMap(themes.theme(named:))
-        let refit = NativeTerminal.fontFamily != appearance.fontFamily
-        NativeTerminal.fontFamily = appearance.fontFamily
+        let name = appearance.activeTheme(dark: isDark) ?? config.themeName(dark: isDark)
+        NativeTerminal.theme = config.colored(name.flatMap(themes.theme(named:)))
+        let family = appearance.fontFamily ?? config.fontFamily
+        let refit = NativeTerminal.fontFamily != family
+        NativeTerminal.fontFamily = family
         return refit
+    }
+
+    /// points is the size terminals draw at: `chosen` unless it is the default, which ghostty.conf's font-size replaces.
+    static func points(_ chosen: Float) -> Float {
+        chosen != NativeMenu.defaultPoints ? chosen : config.fontPoints ?? chosen
     }
 
     /// isDark is Windows' app mode, Settings ▸ Personalization ▸ Colors; light when it cannot be read.

@@ -62,11 +62,13 @@ final class SettingsWindow {
         case directory, customDirectory, placement, confirmClose, rightClickPastes, scrollLines, scrollArrows, restoreMode, flaggedLayout
         case installSkill, blockedSound, chooseDirectory, undoClose, attentionIndicator, clipboardWrite, sessionInfo, quickSize
         case activeColor, blockedColor, completedColor, activeShape, blockedShape, completedShape, statusReset, includesActive, resetStatus
-        case inputLayout, configDirectory, chooseConfig, defaultConfig, keymapDiagnostics, reloadKeymap
+        case inputLayout, configDirectory, chooseConfig, defaultConfig, keymapDiagnostics, reloadKeymap, inheritGhostty
     }
 
     // the check box for `distributions[index]` has this id plus the index
     private static let distributionBase: Int32 = 300
+    // two a row, as many as the page holds; the menu starts any of them
+    private static let serverBoxes = 10
     // the check box for an Interface element has this id plus the element's index in `InterfaceElement.allCases`
     static let elementBase: Int32 = 400
 
@@ -201,19 +203,20 @@ final class SettingsWindow {
                             id: Control.undoClose.rawValue)
         let rightClick = add("BUTTON", "Right-click pastes (Shift+right-click opens the menu)", checkbox, 28, 300, 464, 22,
                              id: Control.rightClickPastes.rawValue)
-        _ = add("STATIC", "A mouse wheel notch scrolls this many lines", 0, 28, 332, 264, 18)
-        _ = add("STATIC", "Programs may set the clipboard", 0, 300, 332, 192, 18)
-        let clipboardWrite = add("COMBOBOX", "", list, 300, 352, 192, 200, id: Control.clipboardWrite.rawValue)
-        let lines = add("EDIT", "", Int32(ES_NUMBER) | tab, 28, 352, 60, 24, id: Control.scrollLines.rawValue, exStyle: Int32(WS_EX_CLIENTEDGE))
+        let inheritGhostty = add("BUTTON", "Use my global Ghostty config (~/.config/ghostty/config)", checkbox, 28, 324, 464, 22,
+                                 id: Control.inheritGhostty.rawValue)
+        _ = add("STATIC", "A mouse wheel notch scrolls this many lines", 0, 28, 356, 264, 18)
+        _ = add("STATIC", "Programs may set the clipboard", 0, 300, 356, 192, 18)
+        let clipboardWrite = add("COMBOBOX", "", list, 300, 376, 192, 200, id: Control.clipboardWrite.rawValue)
+        let lines = add("EDIT", "", Int32(ES_NUMBER) | tab, 28, 376, 60, 24, id: Control.scrollLines.rawValue, exStyle: Int32(WS_EX_CLIENTEDGE))
         let lineArrows = add("msctls_updown32", "", Int32(UDS_SETBUDDYINT) | Int32(UDS_ALIGNRIGHT) | Int32(UDS_ARROWKEYS), 0, 0, 0, 0,
                              id: Control.scrollArrows.rawValue)
-        _ = add("STATIC", "Start agterm-server at launch in", 0, 28, 388, 464, 18)
-        // two a row, as many as the page holds; the menu starts any of them
-        let serverBoxes = distributions.prefix(12).enumerated().map { index, distribution in
-            add("BUTTON", distribution, checkbox, 28 + Int32(index % 2) * 244, 410 + Int32(index / 2) * 24, 220, 22,
+        _ = add("STATIC", "Start agterm-server at launch in", 0, 28, 412, 464, 18)
+        let serverBoxes = distributions.prefix(Self.serverBoxes).enumerated().map { index, distribution in
+            add("BUTTON", distribution, checkbox, 28 + Int32(index % 2) * 244, 434 + Int32(index / 2) * 24, 220, 22,
                 id: Self.distributionBase + Int32(index))
         }
-        if distributions.isEmpty { _ = add("STATIC", "remote.properties defines no remotes.", 0, 28, 410, 464, 18) }
+        if distributions.isEmpty { _ = add("STATIC", "remote.properties defines no remotes.", 0, 28, 434, 464, 18) }
 
         page = 1
         _ = add("STATIC", "Theme", 0, 28, 48, 220, 18)
@@ -320,6 +323,7 @@ final class SettingsWindow {
         check(confirmClose, general.confirmCloseSession)
         check(undoClose, general.undoClose)
         check(rightClick, general.rightClickPastes)
+        check(inheritGhostty, general.inheritsGlobalGhosttyConfig)
         buddy(lineArrows, lines, range: GeneralSettings.scrollLineRange.lowerBound...GeneralSettings.scrollLineRange.upperBound,
               value: general.scrollLines)
         for (box, distribution) in zip(serverBoxes, distributions) { check(box, original.serverAtLaunch.contains(distribution)) }
@@ -480,6 +484,7 @@ final class SettingsWindow {
         general.confirmCloseSession = checked(.confirmClose)
         general.undoClose = checked(.undoClose)
         general.rightClickPastes = checked(.rightClickPastes)
+        general.inheritGlobalGhosttyConfig = checked(.inheritGhostty) ? true : nil
         let lines = Int(Int32(truncatingIfNeeded: SendMessageW(item(.scrollArrows), Self.getPosition, 0, 0)))
         general.scrollLines = min(max(lines, GeneralSettings.scrollLineRange.lowerBound), GeneralSettings.scrollLineRange.upperBound)
         var interface = original.interface
@@ -492,7 +497,7 @@ final class SettingsWindow {
         let quickRow = row(.quickSize)
         interface.quickTerminalSizePercent = QuickTerminalMetrics.sizePercentChoices.indices.contains(quickRow - 1)
             ? QuickTerminalMetrics.sizePercentChoices[quickRow - 1] : nil
-        let serverAtLaunch = distributions.prefix(12).enumerated().filter { index, _ in
+        let serverAtLaunch = distributions.prefix(Self.serverBoxes).enumerated().filter { index, _ in
             SendMessageW(GetDlgItem(self.window, Self.distributionBase + Int32(index)), UINT(BM_GETCHECK), 0, 0) == LRESULT(BST_CHECKED)
         }.map(\.element)
         return Values(appearance: appearance, points: min(max(points, NativeMenu.pointRange.lowerBound), NativeMenu.pointRange.upperBound),

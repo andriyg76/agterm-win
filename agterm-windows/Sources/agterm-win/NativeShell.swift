@@ -684,7 +684,7 @@ final class NativeShell {
     }
 
     func makeTerminal() -> NativeTerminal {
-        let terminal = NativeTerminal(parent: window, points: settings.fontPoints)
+        let terminal = NativeTerminal(parent: window, points: terminalPoints)
         terminal.onWindowCommand = { [unowned self] in windowCommand($0) }
         terminal.onFontSize = { [unowned self] in setFontSize($0) }
         terminal.setDPI(dpi)
@@ -695,13 +695,54 @@ final class NativeShell {
 
     func setFontSize(_ points: Float) {
         settings.fontPoints = points
-        shown.points = points
-        allTerminals.forEach { $0.setFontSize(points) }
+        shown.points = terminalPoints
+        allTerminals.forEach { $0.setFontSize(shown.points) }
         saveSettings()
     }
 
+    /// terminalPoints is the size terminals draw at: the chosen one, or ghostty.conf's in place of the default.
+    var terminalPoints: Float { TerminalAppearance.points(settings.fontPoints) }
+
+    /// reloadConfig reads ghostty.conf again and redraws every terminal with it, saying what it found wrong unless
+    /// `quiet`; it returns how many problems it found.
+    @discardableResult
+    func reloadConfig(quiet: Bool = false) -> Int {
+        TerminalAppearance.config = GhosttyConfig.load(configDirectory: Keys.configDirectory,
+                                                       inheritGlobal: settings.general.inheritsGlobalGhosttyConfig, home: Keys.home)
+        let diagnostics = TerminalAppearance.config.diagnostics
+        log("ghostty.conf: \(diagnostics.count) diagnostic(s)")
+        var values = shown
+        values.points = terminalPoints
+        let refit = TerminalAppearance.use(values.appearance)
+        applyChrome()
+        for terminal in allTerminals {
+            terminal.applyTheme()
+            if refit { terminal.applyFontFamily() }
+            terminal.setFontSize(values.points)
+        }
+        shown = values
+        if !quiet, !diagnostics.isEmpty {
+            let lines = diagnostics.prefix(12).map(KeyMappingSettings.diagnosticLine)
+            let path = GhosttyConfig.path(configDirectory: Keys.configDirectory).path
+            let text = "\(path)\n\n" + lines.joined(separator: "\n") + (diagnostics.count > 12 ? "\n\u{2026}" : "")
+            MessageBoxW(window, Array(text.utf16) + [0], Array("agterm ghostty.conf".utf16) + [0], UINT(MB_ICONWARNING))
+        }
+        return diagnostics.count
+    }
+
+    /// editGhosttyConfig opens ghostty.conf as Edit Keymap opens keymap.conf, writing the commented starter first;
+    /// Reload Config applies it.
+    private func editGhosttyConfig() {
+        let file = GhosttyConfig.path(configDirectory: Keys.configDirectory)
+        if !FileManager.default.fileExists(atPath: file.path) {
+            try? FileManager.default.createDirectory(at: Keys.configDirectory, withIntermediateDirectories: true)
+            try? Data(GhosttyConfig.starter.utf8).write(to: file)
+        }
+        openInEditor(file)
+    }
+
     // what the terminals draw with now: the saved appearance, or Settings' preview while it is open
-    private lazy var shown = SettingsWindow.Values(appearance: settings.appearance, points: settings.fontPoints,
+    private lazy var shown = SettingsWindow.Values(appearance: settings.appearance, points: terminalPoints,
                                                     notifications: settings.notifications, general: settings.general)
 
     /// applyAppearance draws every terminal with `values`, without saving them.
@@ -718,7 +759,8 @@ final class NativeShell {
 
     private func showSettings(tab: SettingsTab = .general) {
         let listed = ServerLaunch.listed(available: remotes, choices: settings.serverLaunch)
-        SettingsWindow.show(owner: window, values: .init(appearance: settings.appearance, points: settings.fontPoints,
+        let openedPoints = terminalPoints
+        SettingsWindow.show(owner: window, values: .init(appearance: settings.appearance, points: openedPoints,
                                                          notifications: settings.notifications, general: settings.general,
                                                          interface: settings.interface, agentStatus: settings.agentStatus, keyMapping: settings.keyMapping,
                                                          blockedStatusSound: settings.blockedStatusSound,
@@ -730,12 +772,15 @@ final class NativeShell {
                                 settings.keyMapping.configDirectory = directory
                                 saveSettings()
                                 Keys.move(to: Keys.directory(settings.keyMapping))
+                                reloadConfig(quiet: true)
                             },
                             preview: { [unowned self] in applyAppearance($0) },
                             finish: { [unowned self] kept in
                                 guard let kept else { return }
                                 settings.appearance = kept.appearance
-                                settings.fontPoints = kept.points
+                                // a size left as shown keeps ghostty.conf's in place of the default
+                                if kept.points != openedPoints { settings.fontPoints = kept.points }
+                                let inherits = settings.general.inheritsGlobalGhosttyConfig
                                 settings.notifications = kept.notifications
                                 settings.blockedStatusSound = kept.blockedStatusSound
                                 settings.general = kept.general
@@ -748,6 +793,7 @@ final class NativeShell {
                                 settings.serverLaunch = ServerLaunch.choices(settings.serverLaunch, checked: kept.serverAtLaunch, listed: listed)
                                 applyGeneral()
                                 saveSettings()
+                                if settings.general.inheritsGlobalGhosttyConfig != inherits { reloadConfig(quiet: true) }
                                 rebuild()
                                 layout()
                                 updateTips()
@@ -1679,7 +1725,7 @@ final class NativeShell {
     func windowCommand(_ command: NativeMenu.Command) {
         log("native shell: \(command)")
         if [.attentionPalette, .editFlaggedSessions, .editFocusedWorkspaces].contains(command), pickPalette != nil { return }
-        if dashboard != nil, ![.dashboard, .quickTerminal, .settings, .selectTheme, .about, .quit, .editKeymap, .editProfiles, .editRemotes, .reloadKeymap, .commandPalette, .toggleSidebar,
+        if dashboard != nil, ![.dashboard, .quickTerminal, .settings, .selectTheme, .about, .quit, .editKeymap, .editProfiles, .editRemotes, .reloadKeymap, .editGhosttyConfig, .reloadConfig, .commandPalette, .toggleSidebar,
               .toggleFullscreen].contains(command) {
             closeDashboard()
         }
@@ -1731,6 +1777,8 @@ final class NativeShell {
         case .editRemotes: editRemotes()
         case .resetLiveSessions: resetLiveFromMenu()
         case .reloadKeymap: Keys.reload(owner: window)
+        case .editGhosttyConfig: editGhosttyConfig()
+        case .reloadConfig: reloadConfig()
         case .toggleSplit: splitKey(.leftRight)
         case .toggleHorizontalSplit: splitKey(.topBottom)
         case .closeSplit: if let selected { closeSplit(selected) }
@@ -2191,7 +2239,7 @@ final class NativeShell {
 
     private func upsertHudPanel(_ sessionID: Foundation.UUID, spec: HudSpec) {
         if huds[sessionID] == nil {
-            let frame = OverlayFrame(parent: window, points: settings.fontPoints, dpi: dpi)
+            let frame = OverlayFrame(parent: window, points: terminalPoints, dpi: dpi)
             // a HUD is a message about the session, never a place to type or click
             EnableWindow(frame.window, false)
             frame.terminal.paint(HudPainter.hideCursor)
@@ -2202,7 +2250,7 @@ final class NativeShell {
         hud.body = ""
         let terminal = hud.frame.terminal
         terminal.background = spec.backgroundColor.flatMap { UInt32($0.dropFirst(), radix: 16) }
-        let points = Float(spec.fontSize ?? Double(settings.fontPoints))
+        let points = Float(spec.fontSize ?? Double(terminalPoints))
         if terminal.points != points { terminal.setFontSize(points) }
         huds[sessionID] = hud
     }
@@ -2299,7 +2347,7 @@ final class NativeShell {
     private func openServerReplicaOverlay(_ id: Foundation.UUID, job: String, command: String, wait: Bool, sizePercent: Int?, background: UInt32?) {
         if selected != id { select(id) }
         let focused = hasFocus(id)
-        let frame = OverlayFrame(parent: window, points: settings.fontPoints, dpi: dpi)
+        let frame = OverlayFrame(parent: window, points: terminalPoints, dpi: dpi)
         let terminal = frame.terminal
         terminal.onWindowCommand = { [unowned self] in windowCommand($0) }
         terminal.onFontSize = { [unowned self] in setFontSize($0) }
@@ -4216,7 +4264,7 @@ extension NativeShell: NativeControlHost {
         deliver(id, title: title, body: body, source: .control)
     }
 
-    var fontPoints: Float { settings.fontPoints }
+    var fontPoints: Float { terminalPoints }
 
     var keymap: ControlKeymap { Keys.keymap.control }
 
@@ -4233,6 +4281,8 @@ extension NativeShell: NativeControlHost {
     }
 
     func reloadKeymap() -> Int { Keys.reload(owner: window, quiet: true) }
+
+    func reloadGhosttyConfig() -> Int { reloadConfig(quiet: true) }
 
     func setFontPoints(_ points: Float) { setFontSize(points) }
 
@@ -4291,7 +4341,7 @@ extension NativeShell: NativeControlHost {
               localStore.openOverlay(id, command: open.command, cwd: open.cwd, wait: open.wait, sizePercent: open.sizePercent) else { return }
         if selected != id { select(id) }
         let focused = hasFocus(id)
-        let frame = OverlayFrame(parent: window, points: settings.fontPoints, dpi: dpi)
+        let frame = OverlayFrame(parent: window, points: terminalPoints, dpi: dpi)
         let terminal = frame.terminal
         terminal.onWindowCommand = { [unowned self] in windowCommand($0) }
         terminal.onFontSize = { [unowned self] in setFontSize($0) }
