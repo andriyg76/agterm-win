@@ -63,6 +63,7 @@ public struct NativeSettings: Codable, Equatable, Sendable {
     public var appearance = Appearance()
     public var notifications = NotificationSettings()
     public var general = GeneralSettings()
+    public var interface = InterfaceSettings()
     /// frame is the window's restored (not maximized) rectangle in screen pixels.
     public var frame: Frame?
     public var maximized = false
@@ -112,6 +113,7 @@ public struct NativeSettings: Codable, Equatable, Sendable {
         appearance = try container.decodeIfPresent(Appearance.self, forKey: .appearance) ?? Appearance()
         notifications = try container.decodeIfPresent(NotificationSettings.self, forKey: .notifications) ?? NotificationSettings()
         general = try container.decodeIfPresent(GeneralSettings.self, forKey: .general) ?? GeneralSettings()
+        interface = try container.decodeIfPresent(InterfaceSettings.self, forKey: .interface) ?? InterfaceSettings()
         frame = try container.decodeIfPresent(Frame.self, forKey: .frame)
         maximized = try container.decodeIfPresent(Bool.self, forKey: .maximized) ?? false
         fullscreen = try container.decodeIfPresent(Bool.self, forKey: .fullscreen) ?? false
@@ -133,6 +135,7 @@ public struct NativeSettings: Codable, Equatable, Sendable {
         try container.encode(appearance, forKey: .appearance)
         try container.encode(notifications, forKey: .notifications)
         try container.encode(general, forKey: .general)
+        try container.encode(interface, forKey: .interface)
         try container.encodeIfPresent(frame, forKey: .frame)
         try container.encode(maximized, forKey: .maximized)
         try container.encode(fullscreen, forKey: .fullscreen)
@@ -146,7 +149,7 @@ public struct NativeSettings: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case fontPoints, appearance, notifications, general, frame, maximized, fullscreen, localSessions, selectedLocal, defaultProfile,
+        case fontPoints, appearance, notifications, general, interface, frame, maximized, fullscreen, localSessions, selectedLocal, defaultProfile,
              serverLaunch, sidebarWidthPoints, sidebarVisible, sidebarTint, noticeBarPosition, blockedStatusSound
     }
 }

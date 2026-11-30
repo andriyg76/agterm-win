@@ -1,0 +1,53 @@
+import agtermCore
+
+/// InterfaceSettings are Settings ▸ Interface: macOS's chrome toggles for the elements agterm-win draws, the sidebar's info
+/// line and the quick terminal's size, stored and resolved as macOS's `AppSettings` fields of the same names.
+public struct InterfaceSettings: Codable, Equatable, Sendable {
+    public var hiddenInterfaceElements: [String]?
+    public var shownInterfaceElements: [String]?
+    public var sessionInfoDisplay: String?
+    public var quickTerminalSizePercent: Int?
+
+    public init() {}
+
+    /// drawn are the elements agterm-win's title bar and sidebar footer have; the rest of macOS's catalog has no control here.
+    static let drawn: Set<InterfaceElement> = [.sidebarToggle, .sessionName, .sessionContext, .scratch, .split, .overlayToggle,
+                                               .dashboard, .quickTerminal, .newWorkspace, .newSession, .flaggedView, .focusFilter]
+
+    /// elements are the section's toggles, in the order macOS's tab lists them.
+    public static func elements(in section: InterfaceElement.Section) -> [InterfaceElement] {
+        InterfaceElement.settingsOrder(in: section).filter(drawn.contains)
+    }
+
+    private var resolved: AppSettings {
+        AppSettings(quickTerminalSizePercent: quickTerminalSizePercent, hiddenInterfaceElements: hiddenInterfaceElements,
+                    shownInterfaceElements: shownInterfaceElements, sessionInfoDisplay: sessionInfoDisplay)
+    }
+
+    public var hidden: Set<InterfaceElement> { resolved.resolvedHiddenInterfaceElements }
+    public var infoDisplay: SessionInfoDisplay { resolved.effectiveSessionInfoDisplay }
+    public var quickSizePercent: Int? { resolved.effectiveQuickTerminalSizePercent }
+
+    /// setVisible records `element` as shown or hidden, in the list its default leaves it out of, as macOS does.
+    public mutating func setVisible(_ element: InterfaceElement, _ visible: Bool) {
+        func toggled(_ list: [String]?, insert: Bool) -> [String]? {
+            var names = Set(list ?? [])
+            if insert { names.insert(element.rawValue) } else { names.remove(element.rawValue) }
+            return names.isEmpty ? nil : names.sorted()
+        }
+        if element.hiddenByDefault {
+            shownInterfaceElements = toggled(shownInterfaceElements, insert: visible)
+        } else {
+            hiddenInterfaceElements = toggled(hiddenInterfaceElements, insert: !visible)
+        }
+    }
+
+    /// showsInfo is whether a sidebar draws its sessions' info lines: in its flagged view only, for `flagged`.
+    public func showsInfo(flaggedView: Bool) -> Bool {
+        switch infoDisplay {
+        case .always: true
+        case .flagged: flaggedView
+        case .off: false
+        }
+    }
+}

@@ -197,6 +197,8 @@ final class NativeShell {
     private var appIconHighlight = false
     private var windowActive = true
     private var shownTitle = "agterm"
+    /// paintedTitle is the bar's text: `shownTitle` less what Settings ▸ Interface hides.
+    private var paintedTitle = "agterm"
     var remoteTerminal: NativeTerminal!
     var locals: [LocalSession] = [] {
         didSet { syncEvents() }
@@ -718,7 +720,7 @@ final class NativeShell {
         let listed = ServerLaunch.listed(available: remotes, choices: settings.serverLaunch)
         SettingsWindow.show(owner: window, values: .init(appearance: settings.appearance, points: settings.fontPoints,
                                                          notifications: settings.notifications, general: settings.general,
-                                                         blockedStatusSound: settings.blockedStatusSound,
+                                                         interface: settings.interface, blockedStatusSound: settings.blockedStatusSound,
                                                          serverAtLaunch: Set(ServerLaunch.atLaunch(settings.serverLaunch)),
                                                          liveUnavailable: zmx.decision.requested == .live ? zmx.decision.liveUnavailableReason : nil),
                             themes: TerminalAppearance.themes.catalog.names, fonts: TerminalAppearance.monospaceFonts,
@@ -731,11 +733,15 @@ final class NativeShell {
                                 settings.notifications = kept.notifications
                                 settings.blockedStatusSound = kept.blockedStatusSound
                                 settings.general = kept.general
+                                settings.interface = kept.interface
                                 settings.serverLaunch = ServerLaunch.choices(settings.serverLaunch, checked: kept.serverAtLaunch, listed: listed)
                                 applyGeneral()
                                 saveSettings()
                                 rebuild()
                                 layout()
+                                updateTips()
+                                titleChanged()
+                                invalidateTitleBar()
                             })
     }
 
@@ -2621,7 +2627,8 @@ final class NativeShell {
         let width = sidebarWidth
         let sidebarVisibility = settings.sidebarVisible && !zoomed ? SW_SHOW : SW_HIDE
         ShowWindow(tree?.assumingMemoryBound(to: HWND__.self), sidebarVisibility)
-        for button in footerButtons.values { ShowWindow(button, sidebarVisibility) }
+        let footer = Set(footerShown(Array(footerButtons.keys)))
+        for (command, button) in footerButtons { ShowWindow(button, footer.contains(command) ? sidebarVisibility : SW_HIDE) }
         noticeWindow?.state.update(noticeMessages)
         let content = contentSpan
         noticeWindow?.place(y: noticeWindow?.state.position == .bottom ? content.bottom : titleBar.contentTop, width: client.right)
@@ -2716,6 +2723,7 @@ final class NativeShell {
         sidebarGroups = []
         var blinks = false
         func add(_ item: SessionSidebar.Item, under parent: UnsafeMutableRawPointer?, server: Server? = nil) {
+            let info = settings.interface.showsInfo(flaggedView: (server?.remote.store ?? localStore).sidebarMode == .flagged)
             let destination: SidebarDestination?
             let tag: Int64
             if item.isWorkspace {
@@ -2730,10 +2738,10 @@ final class NativeShell {
             guard let node = nt_tree_add(tree, parent, Array(item.title.utf16) + [0], tag, item.expanded ? 1 : 0) else { return }
             if let destination {
                 sidebarGroups.append((destination, node))
-                decorate(node, item)
+                decorate(node, item, info: info)
             } else {
                 items[item.id] = node
-                decorate(node, item)
+                decorate(node, item, info: info)
                 blinks = blinks || (item.status.blink && item.status.status != .idle)
             }
             item.children.forEach { add($0, under: node, server: server) }
@@ -2830,11 +2838,12 @@ final class NativeShell {
     }
 
     /// decorate draws an agent's status glyph and info line on a session row, as a Mac's sidebar shows them.
-    private func decorate(_ node: UnsafeMutableRawPointer, _ item: SessionSidebar.Item) {
+    /// `info` false leaves the info line out, as Settings ▸ Interface's Session info picks.
+    private func decorate(_ node: UnsafeMutableRawPointer, _ item: SessionSidebar.Item, info shown: Bool) {
         let rgb = StatusGlyph.rgb(item.status)
-        guard rgb != nil || item.info != nil || item.tint != nil, let tree else { return }
+        let info = shown ? item.info.map { Array($0.utf16) + [0] } : nil
+        guard rgb != nil || info != nil || item.tint != nil, let tree else { return }
         let glyph = rgb.map { _ in Array(StatusGlyph.character(item.status.shape ?? .circle).utf16) + [0] }
-        let info = item.info.map { Array($0.utf16) + [0] }
         let parts = item.tint.map { ($0.shows(.icon) ? 1 : 0) | ($0.shows(.name) ? 2 : 0) } ?? 0
         nt_tree_decorate(tree, node, glyph, rgb ?? 0, item.status.blink ? 1 : 0, info, item.tint?.color.rgb(dark: false) ?? 0,
                          item.tint?.color.rgb(dark: true) ?? 0, Int32(parts))
@@ -2990,11 +2999,26 @@ final class NativeShell {
     private func layoutSidebarFooter(width: Int32, top: Int32, height: Int32) {
         let gap = scaled(3)
         let size = min(scaled(24), max(0, (width - 5 * gap) / 4))
-        for (command, x) in [(NativeMenu.Command.newWorkspace, gap), (.newSession, 2 * gap + size),
-                             (.toggleWorkspaceFilter, width - 2 * (size + gap)), (.toggleFlaggedView, width - size - gap)] {
-            MoveWindow(footerButtons[command], x, top + gap, size, max(0, height - 2 * gap), true)
-        }
+        // the shown buttons close up toward their own edge: the new ones from the left, the view toggles from the right
+        let leading = footerShown([.newWorkspace, .newSession]), trailing = footerShown([.toggleWorkspaceFilter, .toggleFlaggedView])
+        let places = leading.enumerated().map { ($0.element, gap + Int32($0.offset) * (size + gap)) }
+            + trailing.enumerated().map { ($0.element, width - Int32(trailing.count - $0.offset) * (size + gap)) }
+        for (command, x) in places { MoveWindow(footerButtons[command], x, top + gap, size, max(0, height - 2 * gap), true) }
         refreshSidebarFooter()
+    }
+
+    /// footerShown are `commands` whose buttons Settings ▸ Interface leaves in the sidebar footer.
+    private func footerShown(_ commands: [NativeMenu.Command]) -> [NativeMenu.Command] {
+        let hidden = settings.interface.hidden
+        return commands.filter { command in
+            let element: InterfaceElement = switch command {
+            case .newWorkspace: .newWorkspace
+            case .newSession: .newSession
+            case .toggleWorkspaceFilter: .focusFilter
+            default: .flaggedView
+            }
+            return !hidden.contains(element)
+        }
     }
 
     private func refreshSidebarFooter() {
@@ -3392,7 +3416,7 @@ final class NativeShell {
         var client = RECT()
         GetClientRect(window, &client)
         return TitleBar(width: client.right, sidebarWidth: sidebarWidth, dpi: dpi, hidden: fullscreen,
-                        attention: settings.notifications.attentionIndicator)
+                        attention: settings.notifications.attentionIndicator, elements: settings.interface.hidden)
     }
 
     func invalidateTitleBar() {
@@ -3404,10 +3428,13 @@ final class NativeShell {
     /// titleChanged shows the selected session's name and agent context in the title bar and on the taskbar.
     func titleChanged() {
         let context = selected.flatMap { id in locals.first { $0.id == id }.map(\.context) ?? serverSession(id)?.effectiveContext }
-        let title = TitleBar.caption(name: selected.flatMap(name(of:)), context: context)
-        guard let window, title != shownTitle else { return }
+        let name = selected.flatMap(name(of:))
+        let title = TitleBar.caption(name: name, context: context)
+        let painted = TitleBar.caption(name: name, context: context, hidden: settings.interface.hidden)
+        guard let window, title != shownTitle || painted != paintedTitle else { return }
+        if title != shownTitle { SetWindowTextW(window, Array(title.utf16) + [0]) }
         shownTitle = title
-        SetWindowTextW(window, Array(title.utf16) + [0])
+        paintedTitle = painted
         invalidateTitleBar()
     }
 
@@ -3420,8 +3447,7 @@ final class NativeShell {
         }
         for button in TitleBar.Button.allCases where !button.isCaption {
             let span = bar.span(of: button)
-            let shown = button != .attention || bar.trailing.contains(.attention)
-            let tip = Array((shown ? button.tip(Keys.keymap.shortcuts) ?? "" : "").utf16) + [0]
+            let tip = Array((bar.shows(button) ? button.tip(Keys.keymap.shortcuts) ?? "" : "").utf16) + [0]
             nt_tooltip_set(tooltip, UnsafeMutableRawPointer(window), UInt(button.rawValue + 1), span.left, 0, span.right, bar.height, tip)
         }
         for (command, button) in footerButtons {
@@ -3654,7 +3680,7 @@ final class NativeShell {
     fileprivate func paint() {
         let bar = titleBar
         let maximized = IsZoomed(window)
-        let buttons = TitleBar.Button.allCases.filter { $0 != .attention || bar.trailing.contains(.attention) }.map { button in
+        let buttons = TitleBar.Button.allCases.filter(bar.shows).map { button in
             let span = bar.span(of: button)
             let lit = hovered == button && (pressed == nil || pressed == button)
             let state: Int32 = !enabled(button) ? 3 : lit ? (pressed == button ? 2 : 1) : buttonIsActive(button) ? 4 : 0
@@ -3671,7 +3697,7 @@ final class NativeShell {
         let tabCount = Int32(spans.count)
         withMenuTabLabels(&labels, tabs: &tabs) { tabPtr in
             buttons.withUnsafeBufferPointer { buttons in
-                let title = Array(shownTitle.utf16) + [0]
+                let title = Array(paintedTitle.utf16) + [0]
                 title.withUnsafeBufferPointer { title in
                     let iconLit = appIconHighlight || pressedAppIcon
                     nt_title_bar_paint(UnsafeMutableRawPointer(window), dpi, bar.height, bar.contentTop, bar.appIcon.right, iconLit ? 1 : 0,

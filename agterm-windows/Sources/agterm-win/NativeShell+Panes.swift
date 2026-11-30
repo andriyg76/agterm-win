@@ -553,7 +553,8 @@ extension NativeShell {
 
     func showQuick(pinned: Bool) {
         if quick == nil {
-            let made = QuickWindow(points: { [unowned self] in settings.fontPoints }, configure: { [unowned self] terminal in
+            let made = QuickWindow(points: { [unowned self] in settings.fontPoints }, sizePercent: { [unowned self] in settings.interface.quickSizePercent },
+                                   configure: { [unowned self] terminal in
                 terminal.onWindowCommand = { [unowned self] command in
                     if command == .quickTerminal || command == .closeSession { quick?.hide() } else { windowCommand(command) }
                 }
