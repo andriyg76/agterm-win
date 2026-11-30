@@ -5,6 +5,7 @@
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;
+using System.Text;
 public static class AgtermSettings {
     [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr window, int id);
     [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr window);
@@ -13,6 +14,13 @@ public static class AgtermSettings {
     // the system marshals the string of a message below WM_USER to the control's process
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageW(IntPtr window, uint message, IntPtr wParam, string lParam);
     [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageW(IntPtr window, uint message, IntPtr wParam, StringBuilder lParam);
+    // GetWindowTextW does not read another process's edit box; WM_GETTEXT does
+    public static string Text(IntPtr control) {
+        var text = new StringBuilder(4096);
+        SendMessageW(control, 0x000D, (IntPtr)text.Capacity, text);
+        return text.ToString();
+    }
 }
 '@
 
