@@ -15,8 +15,10 @@ final class ControlSocket: @unchecked Sendable {
         self.listener = listener
     }
 
-    /// start listens at `path` and serves `host`; nil, logged, when the socket cannot be bound.
-    static func start(path: String, host: NativeControlHost, version: String) -> ControlSocket? {
+    typealias Handler = @MainActor (ControlRequest) async -> ControlResponse
+
+    /// start listens at `path` and answers each request with `handle`; nil, logged, when the socket cannot be bound.
+    static func start(path: String, version: String, handle: @escaping Handler) -> ControlSocket? {
         let listener: Int32
         do {
             listener = try UnixSocket.listening(path: path)
@@ -26,20 +28,20 @@ final class ControlSocket: @unchecked Sendable {
         }
         log("control: listening at \(path)")
         let socket = ControlSocket(path: path, listener: listener)
-        let box = HostBox(host: host)
-        Thread.detachNewThread { socket.serve(box, version: version) }
+        let box = HandlerBox(handle: handle)
+        Thread.detachNewThread { socket.serve(box) }
         return socket
     }
 
-    private struct HostBox: @unchecked Sendable {
-        let host: NativeControlHost
+    private struct HandlerBox: @unchecked Sendable {
+        let handle: Handler
     }
 
     private final class ReplyBox: @unchecked Sendable {
         var response = ControlResponse(ok: false, error: "no response")
     }
 
-    private func serve(_ box: HostBox, version: String) {
+    private func serve(_ box: HandlerBox) {
         while true {
             let client = Int32(bitPattern: UInt32(truncatingIfNeeded: accept(SOCKET(UInt32(bitPattern: listener)), nil, nil)))
             guard client != -1 else {
@@ -50,15 +52,15 @@ final class ControlSocket: @unchecked Sendable {
             var timeout: DWORD = 5000
             setsockopt(SOCKET(UInt32(bitPattern: client)), SOL_SOCKET, SO_RCVTIMEO, withUnsafeBytes(of: &timeout) { $0.baseAddress!.assumingMemoryBound(to: CChar.self) },
                        Int32(MemoryLayout<DWORD>.size))
-            let resetConfirmed = handle(client, box: box, version: version)
+            let resetConfirmed = handle(client, box: box)
             UnixSocket.closeSocket(client)
             // zmx.reset quits only once its reply is out
-            if resetConfirmed { Task { @MainActor in (box.host as? NativeShell)?.terminateIfResetPending() } }
+            if resetConfirmed { Task { @MainActor in NativeApp.terminateIfResetPending() } }
         }
     }
 
     /// handle answers one request; true when it confirmed a Live sessions reset.
-    private func handle(_ client: Int32, box: HostBox, version: String) -> Bool {
+    private func handle(_ client: Int32, box: HandlerBox) -> Bool {
         guard let line = Self.readLine(client) else { return false }
         let reply = ReplyBox()
         var resetConfirmed = false
@@ -66,7 +68,7 @@ final class ControlSocket: @unchecked Sendable {
             let request = try JSONDecoder().decode(ControlRequest.self, from: line)
             let done = DispatchSemaphore(value: 0)
             Task { @MainActor in
-                reply.response = await NativeControl.handle(request, host: box.host, version: version)
+                reply.response = await box.handle(request)
                 log("control: \(request.cmd.rawValue) \(reply.response.ok ? "ok" : reply.response.error ?? "failed")")
                 done.signal()
             }

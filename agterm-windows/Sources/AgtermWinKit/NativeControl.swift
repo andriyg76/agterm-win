@@ -1,10 +1,12 @@
 import Foundation
 import agtermCore
 
-/// NativeControlHost is what the native window gives agtermctl: its local sessions, the agterm-server catalog's
+/// NativeControlHost is what a native window gives agtermctl: its local sessions, the agterm-server catalog's
 /// workspaces, and the effects behind each command. Every session id is either a local session's or a server one's.
 @MainActor
 public protocol NativeControlHost: AnyObject {
+    /// windowID is the window's library id, the one `--window` and its events name.
+    var windowID: UUID { get }
     /// localStore is the local window's tree; localSessions are what runs in its sessions, by id.
     var localStore: AppStore { get }
     var localSessions: [NativeControl.Local] { get }
@@ -24,7 +26,7 @@ public protocol NativeControlHost: AnyObject {
     var newSession: NativeStructure.NewSession? { get }
     /// zmxContext is what `restore.mode` and the local `zmx` commands act on.
     var zmxContext: NativeZmx.Context { get }
-    /// remoteStore is the mirror of the connected server behind remote window `window`.
+    /// remoteStore is the mirror of the started server behind remote window `window`, connected or not.
     func remoteStore(_ window: UUID) -> AppStore?
     /// structureChanged follows a command that changed `store`: terminals start or end for the sessions that came or
     /// went, the sidebar is drawn again, and with `selectionMoved` the store's selection is shown.
@@ -260,7 +262,7 @@ public enum NativeControl {
             case .failure(let refusal): return failure(refusal.message)
             case .success(let id):
                 host.setFullscreen(!host.fullscreen)
-                return ControlResponse(ok: true, result: ControlResult(id: (id ?? LocalWindow.id).uuidString))
+                return ControlResponse(ok: true, result: ControlResult(id: (id ?? host.windowID).uuidString))
             }
         case .sessionReveal:
             return await withSession(request.target, host: host) { id in
@@ -468,7 +470,7 @@ public enum NativeControl {
     /// server is started, with its stream's state, under an id derived from the name.
     static func remoteWindows(_ host: NativeControlHost) -> [ControlWindowNode] {
         // a remote window is a section of this one window, so it shares its full screen
-        [ControlWindowNode(id: LocalWindow.id.uuidString, name: "agterm", open: true, active: true, fullscreen: host.fullscreen)]
+        [ControlWindowNode(id: host.windowID.uuidString, name: "agterm", open: true, active: true, fullscreen: host.fullscreen)]
             + host.remoteServers.map { server in
             var node = ControlWindowNode(id: remoteWindowID(server.name).uuidString, name: server.name, open: server.started,
                                          active: false, fullscreen: server.started ? host.fullscreen : nil)
@@ -577,4 +579,8 @@ public enum NativeControl {
         if let last { trimmed = Array(trimmed.suffix(last)) }
         return trimmed.joined(separator: "\n")
     }
+}
+
+extension NativeControlHost {
+    public var windowID: UUID { LocalWindow.id }
 }

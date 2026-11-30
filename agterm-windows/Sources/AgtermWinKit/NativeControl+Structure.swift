@@ -14,8 +14,10 @@ extension NativeControl {
     static func window(_ target: String?, host: NativeControlHost) -> Result<UUID?, Refusal> {
         guard let target, target.lowercased() != "active" else { return .success(nil) }
         let remotes = host.remoteServers.map { remoteWindowID($0.name) }
-        switch ControlResolve.resolve(target, candidates: [LocalWindow.id] + remotes, active: LocalWindow.id) {
-        case .resolved(let id): return .success(id == LocalWindow.id ? nil : id)
+        // a server window's own id is its server's
+        let candidates = remotes.contains(host.windowID) ? remotes : [host.windowID] + remotes
+        switch ControlResolve.resolve(target, candidates: candidates, active: host.windowID) {
+        case .resolved(let id): return .success(remotes.contains(id) ? id : nil)
         case let resolution: return .failure(Refusal(message: ControlResolve.errorMessage(noun: "window", target: target, resolution: resolution)))
         }
     }

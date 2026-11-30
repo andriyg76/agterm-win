@@ -12,7 +12,8 @@ public enum NativeMenu {
              expandWorkspaces, collapseWorkspaces, toggleWorkspaceCollapse, toggleFullscreen, clearFlagged, editFlaggedSessions,
              flagAllSessions, addToFocus, clearFocus, editFocusedWorkspaces, toggleTerminalZoom, openDirectory, newRootSession,
              reopenRecent, undoClose, clearRecent, duplicateSession, duplicateCompanion, previousAttention, nextAttention,
-             markForAttention, editRemotes, resetLiveSessions, editGhosttyConfig, reloadConfig
+             markForAttention, editRemotes, resetLiveSessions, editGhosttyConfig, reloadConfig, newWindow, renameWindow, deleteWindow,
+             previousWindow, nextWindow
 
         public var title: String {
             switch self {
@@ -77,6 +78,11 @@ public enum NativeMenu {
             case .toggleFullscreen: "Enter Full Screen"
             case .toggleTerminalZoom: "Toggle Terminal Zoom"
             case .openDirectory: "Open Directory…"
+            case .newWindow: "New Window"
+            case .renameWindow: "Rename Window…"
+            case .deleteWindow: "Delete Window"
+            case .previousWindow: "Previous Window"
+            case .nextWindow: "Next Window"
             case .newRootSession: "New Top-Level Session"
             case .reopenRecent: "Reopen Last Closed Item"
             case .undoClose: "Reopen Closed Item"
@@ -135,6 +141,8 @@ public enum NativeMenu {
         /// moveUnder is a companion's Move Under item, by its index among the offered parents.
         case moveUnder(Int)
         case tint(TintChoice)
+        /// openWindow is an Open Window entry, by its index in the window library.
+        case openWindow(Int)
         /// recent is an Open Recent item, by its index in the Recent Closed list the menu was given.
         case recent(Int)
 
@@ -147,6 +155,7 @@ public enum NativeMenu {
         static let tintBase = 6000
         static let moveUnderBase = 7000
         static let recentBase = 8000
+        static let openWindowBase = 9000
 
         /// id is the Win32 menu item id; 0 is reserved for a dismissed menu.
         public var id: Int {
@@ -160,6 +169,7 @@ public enum NativeMenu {
             case .moveToWorkspace(let index): Self.moveToWorkspaceBase + index
             case .tint(let choice): Self.tintBase + choice.offset
             case .moveUnder(let index): Self.moveUnderBase + index
+            case .openWindow(let index): Self.openWindowBase + index
             case .recent(let index): Self.recentBase + index
             }
         }
@@ -167,6 +177,8 @@ public enum NativeMenu {
         public init?(id: Int) {
             if id == Self.sidebarSessionID {
                 self = .sidebarSession
+            } else if id >= Self.openWindowBase {
+                self = .openWindow(id - Self.openWindowBase)
             } else if id >= Self.recentBase {
                 self = .recent(id - Self.recentBase)
             } else if id >= Self.moveUnderBase {
@@ -254,6 +266,29 @@ public enum NativeMenu {
             self.connected = connected
             self.current = current
         }
+    }
+
+    /// Window is a window library entry as File ▸ Open Window lists it, checked while open.
+    public struct Window: Equatable, Sendable {
+        public var name: String
+        public var open: Bool
+
+        public init(name: String, open: Bool) {
+            self.name = name
+            self.open = open
+        }
+    }
+
+    /// windows is the File menu's window section, as a Mac's: Open Window picks a closed window to open or an open one
+    /// to raise, and Delete is disabled with one window left.
+    public static func windows(_ windows: [Window], canRename: Bool = true, canDelete: Bool, shortcuts: Shortcuts = [:]) -> [Entry] {
+        let library = windows.enumerated().map { index, window in
+            var entry = Entry(title: window.name, shortcut: "", pick: .openWindow(index), enabled: true, children: [])
+            entry.checked = window.open
+            return entry
+        }
+        return [.command(.newWindow, shortcuts), Entry(title: "Open Window", shortcut: "", pick: nil, enabled: !library.isEmpty, children: library),
+                .command(.renameWindow, enabled: canRename, shortcuts), .command(.deleteWindow, enabled: canDelete, shortcuts), .separator]
     }
 
     public static func sidebar(profiles: [LaunchProfile], defaultProfile: Int, servers: [Server], destination: String?,
@@ -406,13 +441,13 @@ public enum NativeMenu {
     public static func file(profiles: [LaunchProfile], defaultProfile: Int = 0, servers: [Server] = [], canCloseSession: Bool,
                             canRenameSession: Bool = false, canRestartSession: Bool = false, canRevealSession: Bool = false,
                             canNewRootSession: Bool = false, structure: Structure = Structure(), recent: [RecentClosedItem] = [],
-                            canUndoClose: Bool = false, localDefaultShortcut: Bool = true, canResetLive: Bool = false,
+                            canUndoClose: Bool = false, localDefaultShortcut: Bool = true, windows: [Entry] = [], canResetLive: Bool = false,
                             shortcuts: Shortcuts = [:]) -> [Entry] {
         let named = structure.workspace == true
         let settings = Entry(title: "Settings", shortcut: "", pick: nil, enabled: true,
                              children: [.command(.settings), .command(.editKeymap), .command(.editProfiles), .command(.editRemotes),
                                         .command(.editGhosttyConfig), .command(.reloadKeymap), .command(.reloadConfig)])
-        return [.command(.newWorkspace, shortcuts), .command(.renameWorkspace, enabled: named, shortcuts),
+        return windows + [.command(.newWorkspace, shortcuts), .command(.renameWorkspace, enabled: named, shortcuts),
                 .command(.deleteWorkspace, enabled: named, shortcuts), .separator]
             + sessions(profiles: profiles, defaultProfile: defaultProfile, servers: servers, canCloseSession: canCloseSession,
                        canRenameSession: canRenameSession, canRestartSession: canRestartSession, canRevealSession: canRevealSession,
@@ -438,14 +473,15 @@ public enum NativeMenu {
                 .command(.reopenRecent, enabled: !items.isEmpty, shortcuts), .command(.undoClose, enabled: canUndoClose, shortcuts)]
     }
 
-    public static func navigate(_ view: View, sessionCount: Int, shortcuts: Shortcuts = [:]) -> [Entry] {
+    public static func navigate(_ view: View, sessionCount: Int, canStepWindows: Bool = false, shortcuts: Shortcuts = [:]) -> [Entry] {
         let dashboard = toggle(.dashboard, checked: view.dashboardOpen, enabled: view.canDashboard || view.dashboardOpen, shortcuts)
         return [.command(.sessionPalette, shortcuts), .command(.commandPalette, shortcuts), .command(.attentionPalette, shortcuts), dashboard,
                 .separator, .command(.previousSession, enabled: sessionCount > 1, shortcuts),
                 .command(.nextSession, enabled: sessionCount > 1, shortcuts),
                 .command(.previousAttention, enabled: sessionCount > 0, shortcuts),
                 .command(.nextAttention, enabled: sessionCount > 0, shortcuts), .separator,
-                .command(.previousWorkspace, shortcuts), .command(.nextWorkspace, shortcuts), .separator,
+                .command(.previousWorkspace, shortcuts), .command(.nextWorkspace, shortcuts),
+                .command(.previousWindow, enabled: canStepWindows, shortcuts), .command(.nextWindow, enabled: canStepWindows, shortcuts), .separator,
                 .command(.focusLeftPane, enabled: view.hasSplit, shortcuts), .command(.focusRightPane, enabled: view.hasSplit, shortcuts)]
     }
 
@@ -598,14 +634,14 @@ public enum NativeMenu {
                               canRevealSession: Bool = false, hasSelection: Bool,
                               canPaste: Bool, view: View = View(), canNewRootSession: Bool = false, structure: Structure = Structure(),
                               recent: [RecentClosedItem] = [], canUndoClose: Bool = false, localDefaultShortcut: Bool = true,
-                              shortcuts: Shortcuts = [:]) -> [Entry] {
+                              windows: [Entry] = [], canStepWindows: Bool = false, shortcuts: Shortcuts = [:]) -> [Entry] {
         file(profiles: profiles, defaultProfile: defaultProfile, servers: servers, canCloseSession: canCloseSession,
              canRenameSession: canRenameSession, canRestartSession: canRestartSession, canRevealSession: canRevealSession,
              canNewRootSession: canNewRootSession, structure: structure, recent: recent, canUndoClose: canUndoClose,
-             localDefaultShortcut: localDefaultShortcut, shortcuts: shortcuts)
+             localDefaultShortcut: localDefaultShortcut, windows: windows, shortcuts: shortcuts)
             + edit(hasSelection: hasSelection, canPaste: canPaste)
             + [Entry(title: "View", shortcut: "", pick: nil, enabled: true, children: Self.view(view, structure: structure, shortcuts: shortcuts))]
-            + navigate(view, sessionCount: sessionCount, shortcuts: shortcuts) + help() + [.command(.quit)]
+            + navigate(view, sessionCount: sessionCount, canStepWindows: canStepWindows, shortcuts: shortcuts) + help() + [.command(.quit)]
     }
 
     /// closeQuestion is what closing an agterm-server session asks: it ends that session's programs on the server.

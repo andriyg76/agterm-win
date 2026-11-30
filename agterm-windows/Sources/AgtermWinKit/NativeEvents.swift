@@ -12,7 +12,10 @@ public final class NativeEvents {
     public let ring: ControlEventRing
     private var treeDebouncers: [UUID: Debouncer] = [:]
     private var recording = false
-    private var indicators: [UUID: AgentIndicator] = [:]
+    // each local window's sessions' last reported status
+    private var indicators: [UUID: [UUID: AgentIndicator]] = [:]
+    /// localWindows are the local windows' ids, whose status `sync` reports from the runtime rather than the store.
+    public var localWindows: Set<UUID> = [LocalWindow.id]
 
     public init(ring: ControlEventRing = ControlEventRing()) {
         self.ring = ring
@@ -26,7 +29,7 @@ public final class NativeEvents {
 
     func receive(_ draft: ControlEventDraft, window: UUID) {
         guard recording else { return }
-        if window == LocalWindow.id, Self.runtimeKinds.contains(draft.kind) { return }
+        if localWindows.contains(window), Self.runtimeKinds.contains(draft.kind) { return }
         guard draft.kind != .treeChanged else {
             let debouncer = treeDebouncers[window] ?? Debouncer()
             treeDebouncers[window] = debouncer
@@ -46,16 +49,16 @@ public final class NativeEvents {
         ring.append(ControlEventDraft(kind: .appLaunched))
     }
 
-    /// sync compares each local session's agent status with the last call's and records `status` for one that changed. A
-    /// session new to it or gone from it records nothing.
-    public func sync(_ sessions: [(id: UUID, name: String, indicator: AgentIndicator)], store: AppStore) {
-        let previous = indicators
-        indicators = Dictionary(sessions.map { ($0.id, $0.indicator) }) { first, _ in first }
+    /// sync compares each of `window`'s local sessions' agent status with the last call's and records `status` for one
+    /// that changed. A session new to it or gone from it records nothing.
+    public func sync(_ sessions: [(id: UUID, name: String, indicator: AgentIndicator)], store: AppStore, window: UUID = LocalWindow.id) {
+        let previous = indicators[window] ?? [:]
+        indicators[window] = Dictionary(sessions.map { ($0.id, $0.indicator) }) { first, _ in first }
         guard recording else { return }
         for session in sessions {
             guard let before = previous[session.id], before != session.indicator else { continue }
             let indicator = session.indicator
-            ring.append(ControlEventDraft(kind: .status, window: LocalWindow.id.uuidString,
+            ring.append(ControlEventDraft(kind: .status, window: window.uuidString,
                                           workspace: store.workspace(forSession: session.id)?.id.uuidString, session: session.id.uuidString,
                                           payload: ControlEventPayload(name: session.name, status: indicator.status.rawValue,
                                                                        pane: indicator.statusPane?.rawValue, blink: indicator.blink,
