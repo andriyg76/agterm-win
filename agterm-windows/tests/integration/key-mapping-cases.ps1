@@ -1,0 +1,53 @@
+# Settings > Key Mapping: the keymap's folder from native.json, its problems after Reload, Use Default moving the keymap back
+# at once, and the held keyboard layout kept on OK. Dot-sourced by shell-cases.ps1 after $shellPreparations, which it
+# fills; uses settings-cases.ps1's helpers.
+
+$shellPreparations["settings-key-mapping"] = {
+    param($state)
+    $custom = Join-Path $state "custom-config"
+    New-Item -ItemType Directory -Force $custom | Out-Null
+    # a problem at launch would open a message box, so the bad line comes after the window is up
+    Set-Content (Join-Path $custom "keymap.conf") "map ctrl+alt+t new_session"
+    Set-Content (Join-Path $state "native.json") (@{ keyMapping = @{ configDirectory = $custom } } | ConvertTo-Json -Compress)
+}
+
+$shellCases["settings-key-mapping"] = {
+    param($Shell)
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no shell window") }
+    $failures = @()
+    $custom = Join-Path $state "custom-config"
+    $path = (Invoke-Ctl $state @("keymap", "list")).result.keymap.path
+    if ($path -notlike "*custom-config*") { $failures += "keymap list reads '$path', not the folder native.json names" }
+    Add-Content (Join-Path $custom "keymap.conf") "map ctrl+alt+f new_window"
+
+    $settings = Open-Settings $Shell $window "keyMapping"
+    if (-not $settings) { return $failures + @("Settings did not open") }
+    $shown = [AgtermSettings]::Text((Get-Control $settings "configDirectory"))
+    if ($shown.TrimEnd("\") -ne $custom) { $failures += "the folder reads '$shown', not '$custom'" }
+    if (-not [AgtermSettings]::IsWindowEnabled((Get-Control $settings "defaultConfig"))) { $failures += "Use Default is off for a folder of the user's" }
+    Send-Notification $settings "reloadKeymap" 0
+    $diagnostics = [AgtermSettings]::Text((Get-Control $settings "keymapDiagnostics"))
+    if ($diagnostics -notmatch "'new_window' is not available on Windows") { $failures += "after Reload the diagnostics read '$diagnostics'" }
+    Save-Snapshot $Shell "settings-key-mapping" $settings
+
+    Send-Notification $settings "defaultConfig" 0
+    $shown = [AgtermSettings]::Text((Get-Control $settings "configDirectory"))
+    if ($shown.TrimEnd("\") -ne (Join-Path $state "config")) { $failures += "after Use Default the folder reads '$shown'" }
+    $diagnostics = [AgtermSettings]::Text((Get-Control $settings "keymapDiagnostics"))
+    if ($diagnostics -ne "No issues.") { $failures += "after Use Default the diagnostics read '$diagnostics'" }
+    if ([AgtermSettings]::IsWindowEnabled((Get-Control $settings "defaultConfig"))) { $failures += "Use Default stays on for the default folder" }
+    if ($null -ne (Get-Saved $state).keyMapping.configDirectory) { $failures += "native.json keeps the folder after Use Default" }
+    $path = (Invoke-Ctl $state @("keymap", "list")).result.keymap.path
+    if ($path -like "*custom-config*") { $failures += "keymap list still reads '$path' after Use Default" }
+
+    $layouts = [int][AgtermSettings]::SendMessageW((Get-Control $settings "inputLayout"), 0x0146, [IntPtr]::Zero, [IntPtr]::Zero)  # CB_GETCOUNT
+    if ($layouts -lt 2) { $failures += "Lock in agterm lists $layouts rows, no installed layout" }
+    Set-Row $settings "inputLayout" 1
+    Save-Snapshot $Shell "settings-key-mapping-layout" $settings
+    if (-not (Close-Settings $settings $true)) { return $failures + @("OK did not close Settings") }
+    $held = (Get-Saved $state).keyMapping.terminalInputSource
+    if ($held -notmatch "^[0-9A-F]{8}$") { $failures += "native.json holds layout '$held'" }
+    $failures
+}

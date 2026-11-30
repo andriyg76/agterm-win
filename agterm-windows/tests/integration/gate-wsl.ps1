@@ -43,7 +43,7 @@ function Get-Rootfs {
     $base = "https://cloud-images.ubuntu.com/wsl/releases/$Release/current"
     $file = "ubuntu-$(@{ '22.04' = 'jammy'; '24.04' = 'noble' }[$Release])-wsl-amd64-wsl.rootfs.tar.gz"
     New-Item -ItemType Directory -Force $Cache | Out-Null
-    $sums = (Invoke-WebRequest -UseBasicParsing "$base/SHA256SUMS").Content
+    $sums = [Text.Encoding]::ASCII.GetString((Invoke-WebRequest -UseBasicParsing "$base/SHA256SUMS").RawContentStream.ToArray())
     $line = @($sums -split "`n" | ? { $_ -match "\s\*?$([regex]::Escape($file))$" })
     if ($line.Count -ne 1) { throw "SHA256SUMS at $base lists no $file" }
     $expected = ($line[0] -split '\s+')[0].ToLowerInvariant()
@@ -79,6 +79,8 @@ Invoke-Root $New @'
 set -e
 id agterm >/dev/null 2>&1 || useradd -m -u 2000 -s /bin/bash agterm
 mkdir -p /var/lib/systemd/linger && touch /var/lib/systemd/linger/agterm
+# WSL distributions share one kernel: systemd-binfmt's start clears binfmt_misc, WSLInterop included, for every distribution
+ln -sf /dev/null /etc/systemd/system/systemd-binfmt.service
 printf '[boot]\nsystemd=true\n[user]\ndefault=agterm\n[interop]\nappendWindowsPath=false\n' > /etc/wsl.conf
 '@
 & wsl.exe --terminate $New | Out-Null

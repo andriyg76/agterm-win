@@ -13,5 +13,8 @@ COPY wsl-session@.service wslg@.service /etc/systemd/system/
 # the container shares the host kernel's boot id, so a persistent journal's -b would mix every boot
 RUN chmod 755 /usr/local/sbin/wsl-*  /usr/local/sbin/wslg-mount \
     && mkdir -p /etc/systemd/journald.conf.d && printf '[Journal]\nStorage=volatile\n' > /etc/systemd/journald.conf.d/volatile.conf
+# WSL distributions and Docker Desktop share one kernel: systemd-binfmt's start clears binfmt_misc, WSLInterop
+# included, for every distribution
+RUN ln -sf /dev/null /etc/systemd/system/systemd-binfmt.service
 STOPSIGNAL SIGRTMIN+3
 CMD ["/sbin/init"]
