@@ -60,6 +60,7 @@ A development build uses the committed `agterm-windows/SERVER_RELEASE` (`<owner>
 the server's resources or its packaging: the server tests always, the packaging when a packaging script changed.
 The package job restores each architecture's staged zmx and the static Linux SDK from the Actions cache, so it fetches
 zmx's dependencies (one lives on codeberg.org) only when `ZMX_REV`, the Zig version or `scripts/zmx-patches` change.
+`server.yml` also runs on pushes to those branches, which saves the caches where pull requests and releases read them.
 
 ## Code signing policy
 
