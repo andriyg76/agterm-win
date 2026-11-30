@@ -126,6 +126,12 @@ public enum ShellIntegration {
             guard arguments.allSatisfy({ plain.contains($0.lowercased()) }) else { return nil }
             let run = "& " + argv.map { "'" + $0.replacingOccurrences(of: "'", with: "''") + "'" }.joined(separator: " ")
             return commandLine + " -NoExit -EncodedCommand " + encoded(powerShellPrompt + "\n" + run)
+        case "bash":
+            // System32's bash.exe is WSL's launcher, whose Linux processes a Windows snapshot never shows
+            let flags = Set(["-i", "-l", "--login"])
+            guard !program.lowercased().replacingOccurrences(of: "/", with: "\\").contains("\\system32\\"),
+                  arguments.allSatisfy({ flags.contains($0) }) else { return nil }
+            return commandLine + " -c " + WindowsCommandLine.quoted(CommandRestore.shellQuotedLine(argv) + "; exec bash --login -i")
         case "cmd":
             guard arguments.isEmpty, !argv.contains(where: { $0.contains("%") || $0.contains("\"") }) else { return nil }
             let special = Set(" \t&|<>^(),;=!")

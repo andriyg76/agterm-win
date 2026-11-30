@@ -25,10 +25,20 @@ public enum WindowsRestore {
     static let shells: Set<String> = ["cmd", "powershell", "pwsh", "bash", "sh", "zsh", "fish", "nu", "wsl"]
 
     /// foreground is the newest child of `shell`, nil when the shell runs nothing. It is the command typed at the prompt,
-    /// not what that command started: `git log` replays as itself rather than as the `less` it pages through. A snapshot
-    /// lists processes in creation order, so the last child is the newest.
+    /// not what that command started: `git log` replays as itself rather than as the `less` it pages through. A child of
+    /// the shell's own name is a launcher's real shell (Git Bash's `bin\bash.exe` starts `usr\bin\bash.exe`), so the
+    /// walk goes through it. A snapshot lists processes in creation order, so the last child is the newest.
     public static func foreground(of shell: UInt32, in snapshot: [Process]) -> UInt32? {
-        snapshot.last { $0.parent == shell && $0.pid != shell && !consoleHosts.contains(name($0.executable)) }?.pid
+        let shellName = snapshot.first { $0.pid == shell }.map { name($0.executable) }
+        var current = shell
+        // a bound, since a reused pid can make the parent links cycle
+        for _ in 0..<8 {
+            guard let child = snapshot.last(where: { $0.parent == current && $0.pid != current && !consoleHosts.contains(name($0.executable)) })
+            else { return nil }
+            guard name(child.executable) == shellName else { return child.pid }
+            current = child.pid
+        }
+        return nil
     }
 
     /// name is a program as a denylist entry spells it: no folder, no `.exe`, lower case.

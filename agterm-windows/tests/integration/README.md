@@ -81,7 +81,8 @@ passed and are recorded in `cases.json` under `skipped`.
 | `overlay-local-refusals` | local ctl errors | always |
 | `overlay-local-program` | local program overlay lifecycle | always (`overlay` alias) |
 | `overlay-local-html` | local WebView2 `--html` | always (`overlay-html` alias) |
-| `restore-rerun` | Re-run commands: `restore.capture`, relaunch replay, denylist | always |
+| `restore-rerun` | Re-run commands: `restore.capture`, relaunch replay in PowerShell and Git Bash, denylist | always |
+| `restore-live` | Live sessions: a clean quit captures, a daemon that did not survive re-runs the command | always |
 | `overlay-keys` | local keyboard / Close Session | x64 (arm64 skip) |
 | `overlay-server-disconnected` | WSL smoke, overlay on unknown id | always |
 | `overlay-server-program` | WSL catalog program overlay | skip unless `AGTERM_WIN_GATE_WSL` |

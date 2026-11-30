@@ -247,7 +247,8 @@ public enum CommandRestore {
     /// the whole source, its starter listing the same multiplexers as `defaultDenylist`.
     public static func parseDenylist(_ text: String) -> Set<String> {
         var result: Set<String> = []
-        for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
+        // `isNewline`, not "\n": a CRLF file's line break is one "\r\n" Character, which a "\n" split never meets
+        for raw in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
             let line = raw.trimmingCharacters(in: .whitespaces)
             if line.isEmpty || line.hasPrefix("#") { continue }
             result.insert(line)

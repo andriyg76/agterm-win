@@ -16,6 +16,13 @@ struct WindowsRestoreTests {
         #expect(WindowsRestore.foreground(of: 10, in: [process(10, 1, "cmd.exe"), process(11, 10, "OpenConsole.exe")]) == nil)
     }
 
+    @Test func gitBashsLauncherIsWalkedThroughToItsRealShell() {
+        let launcher = process(10, 1, #"C:\Program Files\Git\bin\bash.exe"#)
+        let shell = process(11, 10, #"C:\Program Files\Git\usr\bin\bash.exe"#)
+        #expect(WindowsRestore.foreground(of: 10, in: [launcher, shell, process(12, 11, "vim.exe")]) == 12)
+        #expect(WindowsRestore.foreground(of: 10, in: [launcher, shell]) == nil)
+    }
+
     @Test func aShellAtItsPromptSavesNothing() {
         #expect(WindowsRestore.capture([#"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"#, "-NoLogo"]) == nil)
         #expect(WindowsRestore.capture(["cmd.exe", "/d"]) == nil)
@@ -53,6 +60,13 @@ struct WindowsRestoreTests {
         #expect(relaunch.session(withID: session.id)?.pendingForegroundCommand == ["ping.exe", "-t", "127.0.0.1"])
         let again = LocalWindow.load(stateDirectory: state, legacy: [], legacySelected: nil).store
         #expect(again.session(withID: session.id)?.pendingForegroundCommand == nil)
+    }
+
+    @Test func gitBashReplaysTheCommandThenALoginShell() throws {
+        let line = try #require(ShellIntegration.commandLine(#""C:\Program Files\Git\bin\bash.exe" --login -i"#, replaying: ["vim.exe", "a b"]))
+        #expect(line.hasPrefix(#""C:\Program Files\Git\bin\bash.exe" --login -i -c ""#))
+        #expect(line.contains("vim.exe") && line.contains("'a b'") && line.hasSuffix(#"; exec bash --login -i""#))
+        #expect(ShellIntegration.commandLine(#"C:\Windows\System32\bash.exe"#, replaying: ["vim"]) == nil)
     }
 
     @Test func cmdReplaysTheCommandAfterItsPrompt() {
