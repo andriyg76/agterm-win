@@ -41,7 +41,13 @@ jobs:
       - run: git config --global core.autocrlf false
         working-directory: .
       - uses: actions/checkout@v7
+      # the action caches its installer at %TEMP%\installer.exe, which actions/cache stores relative to the workspace: on a
+      # runner whose workspace is on D: the restore lands it on D:, the action then finds no installer on C: and fails.
+      # runner.temp shares the workspace's drive, so the cached path resolves on either.
       - uses: compnerd/gha-setup-swift@v0.5.1
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
         with:
           swift-version: ${{ env.SWIFT_VERSION }}
           swift-build: ${{ env.SWIFT_BUILD }}
