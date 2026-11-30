@@ -1275,6 +1275,7 @@ final class NativeShell {
     fileprivate static let blinkTimer: UINT_PTR = 0xA6E7
     /// blinkFrame is the pulse's repaint interval in milliseconds, about 30 frames a second.
     private static let blinkFrame: UINT = 33
+    private var blinkLevel: Int32 = 0
     /// infoRevisions counts each session's `session.info` writes, so only the latest one's `--hide-after` takes it down.
     private var infoRevisions: [Foundation.UUID: Int] = [:]
 
@@ -2862,13 +2863,19 @@ final class NativeShell {
             SetTimer(window, NativeShell.blinkTimer, NativeShell.blinkFrame, nil)
         } else {
             KillTimer(window, NativeShell.blinkTimer)
+            blinkLevel = 0
             if let tree { _ = nt_tree_blink(tree, 0) }
         }
     }
 
     /// blinkTick draws the pulse frame for the clock rather than counting ticks, so a late WM_TIMER skips ahead, never slows it.
+    /// With Windows' animation effects off a pulsing glyph holds still, as a Mac's does under Reduce Motion; read per tick,
+    /// so turning them back on resumes the pulse.
     fileprivate func blinkTick() {
-        if let tree { _ = nt_tree_blink(tree, StatusGlyph.pulseLevel(milliseconds: GetTickCount64())) }
+        let level = nt_animations_enabled() != 0 ? StatusGlyph.pulseLevel(milliseconds: GetTickCount64()) : 0
+        guard level != blinkLevel else { return }
+        blinkLevel = level
+        if let tree { _ = nt_tree_blink(tree, level) }
     }
 
     fileprivate func customDraw(_ notification: LPARAM) -> LRESULT? {

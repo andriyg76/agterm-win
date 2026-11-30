@@ -39,7 +39,7 @@ bool ownsTitle(const Decoration &decoration) { return decoration.info[0] || deco
 constexpr int maxDecorations = 512;
 Decoration decorations[maxDecorations];
 int decorationCount = 0;
-int blinkLevel = 0;  // 0 full color to 255 dim, the pulse's current frame
+int blinkLevel = 0;  // 0 opaque to 255 faded into the row's background, the pulse's current frame
 
 Decoration *findDecoration(HTREEITEM item) {
     for (int index = 0; index < decorationCount; index++) {
@@ -82,7 +82,9 @@ void drawDecoration(const NMTVCUSTOMDRAW *draw, HTREEITEM handle, Decoration &de
     const auto dpi = GetDpiForWindow(window);
     const int margin = MulDiv(8, dpi, 96);
     if (decoration.glyph[0]) {
-        const auto color = decoration.blink ? blend(decoration.color, nt_chrome_sb_dim(), blinkLevel) : decoration.color;
+        // a Mac fades the glyph's opacity, so it fades into whatever is behind it: the selection's highlight or the sidebar
+        const COLORREF behind = TreeView_GetItemState(window, handle, TVIS_SELECTED) & TVIS_SELECTED ? nt_chrome_sb_highlight() : nt_chrome_sb_bg();
+        const auto color = decoration.blink ? blend(decoration.color, behind, blinkLevel) : decoration.color;
         const bool circle = decoration.glyph[0] == L'\u25CF' && !decoration.glyph[1];
         const wchar_t *glyph = circle ? largeCircle : decoration.glyph;
         const auto oldFont = circle ? SelectObject(dc, symbolFont(dpi)) : nullptr;
@@ -385,6 +387,11 @@ extern "C" int32_t nt_tree_blink(void *tree, int32_t level) {
         if (!IsRectEmpty(&decoration.glyphAt)) InvalidateRect(window, &decoration.glyphAt, FALSE);
     }
     return any ? 1 : 0;
+}
+
+extern "C" int32_t nt_animations_enabled(void) {
+    BOOL enabled = TRUE;
+    return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0) && !enabled ? 0 : 1;
 }
 
 extern "C" void *nt_tree_add(void *tree, void *parent, const uint16_t *text, int64_t tag, int32_t expanded) {
