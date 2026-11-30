@@ -121,8 +121,9 @@ function Get-ShellWindow($Shell) {
     Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "agterm-shell") | Select-Object -First 1 } 10
 }
 
-# Get-Bar is TitleBar's layout at the window's size and dpi: each part's horizontal centre, in client pixels.
-function Get-Bar([IntPtr]$Window, [double]$SidebarWidthPts = 220) {
+# Get-Bar is TitleBar's layout at the window's size and dpi: each part's horizontal centre, in client pixels. The overlay
+# toggle is hidden by default, as Settings ▸ Interface leaves it on macOS; `$Overlays` is a bar that shows it.
+function Get-Bar([IntPtr]$Window, [double]$SidebarWidthPts = 220, [switch]$Overlays) {
     $dpi = [AgtermWin32]::GetDpiForWindow($Window)
     $scaled = { param($v) [int][Math]::Floor(($v * $dpi + 48) / 96) }
     $client = New-Object AgtermWin32+Rect
@@ -132,26 +133,27 @@ function Get-Bar([IntPtr]$Window, [double]$SidebarWidthPts = 220) {
     $gap = [int][Math]::Floor($action / 4)
     $x = 2 * $action + $gap
     $edge = $width - 3 * $caption
+    $actions = @("scratch", "split") + $(if ($Overlays) { @("overlays") } else { @() }) + @("zoom")
+    $n = $actions.Count + 2
     $labelW = { param($t) & $scaled ($t.Length * 7 + 20) }
     $menuGap = [Math]::Floor((& $labelW " ") / 5)
     $menus = [ordered]@{}
     foreach ($label in @("File", "Edit", "View", "Navigate", "Help")) {
         $w = & $labelW $label
-        if (($x + $w) -gt ($edge - 6 * $action - 2 * $gap)) { break }
+        if (($x + $w) -gt ($edge - $n * $action - 2 * $gap)) { break }
         $menus[$label.ToLowerInvariant()] = @($x, ($x + $w))
         $x += $w + $menuGap
     }
     $edge = $width - 3 * $caption
     $menuEnd = if ($menus.Count) { @($menus.Values)[-1][1] } else { 2 * $action }
     $titleLeft = [Math]::Max($sidebar, $menuEnd) + $gap
-    $titleRight = $edge - 6 * $action - 2 * $gap
+    $titleRight = $edge - $n * $action - 2 * $gap
     $spans = [ordered]@{}
     foreach ($key in $menus.Keys) { $spans[$key] = $menus[$key] }
     $spans.sidebar = @($action, (2 * $action))
-    $spans.scratch = @(($edge - 6 * $action - $gap), ($edge - 5 * $action - $gap))
-    $spans.split = @(($edge - 5 * $action - $gap), ($edge - 4 * $action - $gap))
-    $spans.overlays = @(($edge - 4 * $action - $gap), ($edge - 3 * $action - $gap))
-    $spans.zoom = @(($edge - 3 * $action - $gap), ($edge - 2 * $action - $gap))
+    for ($i = 0; $i -lt $actions.Count; $i++) {
+        $spans[$actions[$i]] = @(($edge - ($n - $i) * $action - $gap), ($edge - ($n - $i - 1) * $action - $gap))
+    }
     $spans.dashboard = @(($edge - 2 * $action), ($edge - $action))
     $spans.quick = @(($edge - $action), $edge)
     $spans.minimize = @(($width - 3 * $caption), ($width - 2 * $caption))
@@ -268,7 +270,7 @@ $shellCases["title-bar"] = {
     $origin = Get-ScreenPoint $window 0 0
     if ($origin.Y -ne $rect.Top) { $failures += "the client starts $($origin.Y - $rect.Top) px below the window's top: Windows' caption is still there" }
 
-    $expected = [ordered]@{ sidebar = $hitClient; scratch = $hitClient; split = $hitClient; overlays = $hitClient; dashboard = $hitClient; quick = $hitClient
+    $expected = [ordered]@{ sidebar = $hitClient; scratch = $hitClient; split = $hitClient; zoom = $hitClient; dashboard = $hitClient; quick = $hitClient
                             minimize = $hitMinimize; maximize = $hitMaximize; close = $hitClose }
     foreach ($label in @("file", "edit", "view", "navigate", "help")) {
         if (-not $bar.Spans[$label] -or (Get-Hit $window (Get-Centre $bar $label) $bar.MenuMiddle) -ne $hitClient) {

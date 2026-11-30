@@ -2,6 +2,7 @@
 enum SettingsTab: String, CaseIterable {
     case general
     case appearance
+    case interface
     case notifications
     case agentStatus
 
