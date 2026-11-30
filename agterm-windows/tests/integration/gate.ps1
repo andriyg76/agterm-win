@@ -56,7 +56,7 @@ if ($Build) {
     if ($LASTEXITCODE) { throw "git fetch $sha failed" }
     $tree = Join-Path $work "tree"
     New-Item -ItemType Directory $tree | Out-Null
-    & git -C $here archive -o (Join-Path $work "tests.zip") $sha agterm-windows/tests
+    & git -C (git -C $here rev-parse --show-toplevel) archive -o (Join-Path $work "tests.zip") $sha agterm-windows/tests
     if ($LASTEXITCODE) { throw "git archive $sha failed" }
     Expand-Archive (Join-Path $work "tests.zip") $tree
     $cases = Join-Path $tree "agterm-windows\tests\integration"
@@ -98,6 +98,8 @@ try {
     $lines += "- gate stopped: $_"
 } finally {
     Remove-Item Env:AGTERM_WIN_GATE_WSL
+    # a systemd distribution a case booted may have cleared WSLInterop on the shared kernel; restore it for every distribution
+    & wsl.exe -d $distribution -u root -e /bin/sh -c "[ -e /proc/sys/fs/binfmt_misc/WSLInterop ] || echo ':WSLInterop:M::MZ::/init:PF' > /proc/sys/fs/binfmt_misc/register" 2>$null
     & (Join-Path $here "gate-wsl.ps1") -Remove $distribution
 }
 $verdict = if ($code) { "FAIL" } else { "PASS" }
