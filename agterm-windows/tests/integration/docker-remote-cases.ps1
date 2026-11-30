@@ -51,7 +51,10 @@ function Start-DockerRemote([string]$state) {
     try {
         $dir = Split-Path $state
         $tty = Join-Path $dir "docker-tty.exe"
-        Add-Type -TypeDefinition (Get-Content (Join-Path $PSScriptRoot "docker-remote\DockerTty.cs") -Raw) -OutputAssembly $tty -OutputType ConsoleApplication
+        # PowerShell 7's Add-Type builds only libraries; .NET Framework's compiler builds the console executable on either
+        $csc = Join-Path $env:WINDIR "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+        $compiled = (& $csc /nologo /out:$tty (Join-Path $PSScriptRoot "docker-remote\DockerTty.cs") 2>&1 | Out-String).Trim()
+        if ($LASTEXITCODE) { throw "csc DockerTty.cs exited ${LASTEXITCODE}: $compiled" }
 
         $context = Join-Path $PSScriptRoot "docker-remote"
         $built = Invoke-Docker @("build", "-q", "-t", $dockerRemoteImage, $context)
