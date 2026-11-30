@@ -273,6 +273,7 @@ struct CommandRestoreTests {
         """
         #expect(CommandRestore.parseDenylist(text) == ["tmux", "screen", "zellij"])
         #expect(CommandRestore.parseDenylist("").isEmpty)
+        #expect(CommandRestore.parseDenylist("# not re-run\r\ntimeout\r\n") == ["timeout"])
         #expect(CommandRestore.parseDenylist("# only comments\n\n").isEmpty)
     }
 

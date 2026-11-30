@@ -57,8 +57,6 @@ extension NativeStructure {
     public func windowZoom(_ target: String?) -> ControlResponse { unserved("windowZoom") }
     public func windowFullscreen(_ target: String?) -> ControlResponse { unserved("windowFullscreen") }
     public func windowMinimize(_ target: String?, mode: ControlToggleMode) async -> ControlResponse { unserved("windowMinimize") }
-    public func clearRestoreCommands() -> ControlResponse { unserved("clearRestoreCommands") }
-    public func captureRestoreCommands() -> ControlResponse { unserved("captureRestoreCommands") }
 
     private func unserved(_ name: String) -> ControlResponse { ControlResponse(ok: false, error: "\(name) is not served here") }
 }

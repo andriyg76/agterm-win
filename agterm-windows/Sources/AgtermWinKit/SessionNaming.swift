@@ -114,6 +114,34 @@ public enum ShellIntegration {
         Data(script.utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }).base64EncodedString()
     }
 
+    /// commandLine(_:replaying:) starts the pane's shell running `argv`, back at its prompt once it ends: Re-run commands'
+    /// replay. Nil for a shell that takes no command this way, a profile given arguments of its own, or an argv cmd
+    /// would expand (`%`) or cannot quote (`"`); the pane then starts a plain shell.
+    public static func commandLine(_ commandLine: String, replaying argv: [String]) -> String? {
+        guard !argv.isEmpty else { return nil }
+        let (program, arguments) = split(commandLine)
+        switch WindowsRestore.name(program) {
+        case "powershell", "pwsh":
+            let plain = Set(["-nologo", "-noprofile"])
+            guard arguments.allSatisfy({ plain.contains($0.lowercased()) }) else { return nil }
+            let run = "& " + argv.map { "'" + $0.replacingOccurrences(of: "'", with: "''") + "'" }.joined(separator: " ")
+            return commandLine + " -NoExit -EncodedCommand " + encoded(powerShellPrompt + "\n" + run)
+        case "bash":
+            // System32's bash.exe is WSL's launcher, whose Linux processes a Windows snapshot never shows
+            let flags = Set(["-i", "-l", "--login"])
+            guard !program.lowercased().replacingOccurrences(of: "/", with: "\\").contains("\\system32\\"),
+                  arguments.allSatisfy({ flags.contains($0) }) else { return nil }
+            return commandLine + " -c " + WindowsCommandLine.quoted(CommandRestore.shellQuotedLine(argv) + "; exec bash --login -i")
+        case "cmd":
+            guard arguments.isEmpty, !argv.contains(where: { $0.contains("%") || $0.contains("\"") }) else { return nil }
+            let special = Set(" \t&|<>^(),;=!")
+            let run = argv.map { $0.isEmpty || $0.contains(where: special.contains) ? "\"\($0)\"" : $0 }.joined(separator: " ")
+            return commandLine + #" /k prompt $e]9;9;$P$e\$P$G&"# + run
+        default:
+            return nil
+        }
+    }
+
     private static func split(_ commandLine: String) -> (program: String, arguments: [String]) {
         if commandLine.hasPrefix("\"") {
             let body = commandLine.dropFirst()

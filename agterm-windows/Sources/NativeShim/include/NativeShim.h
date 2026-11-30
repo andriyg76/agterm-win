@@ -291,6 +291,14 @@ int32_t nt_page_take_message(void *page, int64_t *token, uint16_t *out, int32_t 
 // with the chosen file-system path in `path`, and 0 on Cancel or a path longer than `capacity`.
 int32_t nt_pick_folder(void *owner, const uint16_t *title, const uint16_t *start, uint16_t *path, int32_t capacity);
 
+// nt_process_snapshot calls `each` for every running process, in the Toolhelp snapshot's order, with its executable's
+// file name.
+typedef void (*nt_process_fn)(void *context, uint32_t pid, uint32_t parent, const uint16_t *executable);
+void nt_process_snapshot(nt_process_fn each, void *context);
+// nt_process_command_line returns the UTF-16 length of process `pid`'s command line, copied into `out` when `capacity`
+// holds it, or -1 when it cannot be read.
+int32_t nt_process_command_line(uint32_t pid, uint16_t *out, int32_t capacity);
+
 #ifdef __cplusplus
 }
 #endif
