@@ -212,7 +212,15 @@ jobs:
         with:
           path: build/server/${{ steps.zig.outputs.sdk }}.artifactbundle.tar.gz
           key: swift-static-sdk-${{ steps.zig.outputs.sdk_sha256 }}
+      - name: Cache zmx's Zig packages
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/zig-pkg
+          key: zig-pkg-${{ steps.zig.outputs.version }}-${{ steps.zig.outputs.zmx }}
+          restore-keys: zig-pkg-${{ steps.zig.outputs.version }}-
       - name: Stage zmx, the shell integration and terminfo
+        env:
+          AGTERM_ZIG_PKG_DIR: ${{ runner.temp }}/zig-pkg
         run: |
           zig_dist="zig-x86_64-linux-${{ steps.zig.outputs.version }}"
           curl -fsSL -o "/tmp/$zig_dist.tar.xz" "https://ziglang.org/download/${{ steps.zig.outputs.version }}/$zig_dist.tar.xz"
