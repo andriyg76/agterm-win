@@ -1,0 +1,51 @@
+import AgtermWinKit
+import Foundation
+import Testing
+import agtermCore
+
+struct WindowsRestoreTests {
+    private func process(_ pid: UInt32, _ parent: UInt32, _ executable: String) -> WindowsRestore.Process {
+        WindowsRestore.Process(pid: pid, parent: parent, executable: executable)
+    }
+
+    @Test func theForegroundIsTheShellsNewestChildNotWhatThatStarted() {
+        let snapshot = [process(10, 1, "pwsh.exe"), process(11, 10, "conhost.exe"), process(12, 10, "git.exe"),
+                        process(13, 12, "less.exe"), process(14, 10, "node.exe")]
+        #expect(WindowsRestore.foreground(of: 10, in: snapshot) == 14)
+        #expect(WindowsRestore.foreground(of: 10, in: Array(snapshot.prefix(4))) == 12)
+        #expect(WindowsRestore.foreground(of: 10, in: [process(10, 1, "cmd.exe"), process(11, 10, "OpenConsole.exe")]) == nil)
+    }
+
+    @Test func aShellAtItsPromptSavesNothing() {
+        #expect(WindowsRestore.capture([#"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"#, "-NoLogo"]) == nil)
+        #expect(WindowsRestore.capture(["cmd.exe", "/d"]) == nil)
+        #expect(WindowsRestore.capture(["cmd.exe", "/d", "/s", "/c", "npm run dev"]) == ["cmd.exe", "/d", "/s", "/c", "npm run dev"])
+        #expect(WindowsRestore.capture(["vim.exe", "notes.md"]) == ["vim.exe", "notes.md"])
+        #expect(WindowsRestore.capture([]) == nil)
+    }
+
+    @Test func theDenylistMatchesAProgramByItsName() {
+        #expect(WindowsRestore.name(#"C:\Program Files\Vim\vim91\VIM.EXE"#) == "vim")
+        #expect(!WindowsRestore.shouldRestore([#"C:\Program Files\Vim\vim91\vim.exe"#, "a.txt"], denylist: ["vim"]))
+        #expect(WindowsRestore.shouldRestore(["git.exe", "log"], denylist: ["vim"]))
+        #expect(!WindowsRestore.shouldRestore(["git.exe", "log\u{1B}[A"], denylist: []))
+    }
+
+    @Test func powerShellReplaysTheCommandAndKeepsItsPrompt() throws {
+        let line = try #require(ShellIntegration.commandLine("pwsh.exe -NoLogo", replaying: [#"C:\tools\it's.exe"#, "a b"]))
+        #expect(line.hasPrefix("pwsh.exe -NoLogo -NoExit -EncodedCommand "))
+        let script = try #require(Data(base64Encoded: String(line.split(separator: " ").last!)))
+        let units = stride(from: 0, to: script.count, by: 2).map { UInt16(script[$0]) | UInt16(script[$0 + 1]) << 8 }
+        let text = String(decoding: units, as: UTF16.self)
+        #expect(text.contains("]9;9;") && text.hasSuffix(#"& 'C:\tools\it''s.exe' 'a b'"#))
+        #expect(ShellIntegration.commandLine("powershell.exe -File build.ps1", replaying: ["git.exe"]) == nil)
+    }
+
+    @Test func cmdReplaysTheCommandAfterItsPrompt() {
+        #expect(ShellIntegration.commandLine("cmd.exe", replaying: ["ping.exe", "-t", "a&b"])
+            == #"cmd.exe /k prompt $e]9;9;$P$e\$P$G&ping.exe -t "a&b""#)
+        #expect(ShellIntegration.commandLine("cmd.exe", replaying: ["echo", "%PATH%"]) == nil)
+        #expect(ShellIntegration.commandLine("cmd.exe /k", replaying: ["ping.exe"]) == nil)
+        #expect(ShellIntegration.commandLine("wsl.exe -d Ubuntu", replaying: ["vim"]) == nil)
+    }
+}
