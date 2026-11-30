@@ -720,11 +720,17 @@ final class NativeShell {
         let listed = ServerLaunch.listed(available: remotes, choices: settings.serverLaunch)
         SettingsWindow.show(owner: window, values: .init(appearance: settings.appearance, points: settings.fontPoints,
                                                          notifications: settings.notifications, general: settings.general,
-                                                         interface: settings.interface, agentStatus: settings.agentStatus, blockedStatusSound: settings.blockedStatusSound,
+                                                         interface: settings.interface, agentStatus: settings.agentStatus, keyMapping: settings.keyMapping,
+                                                         blockedStatusSound: settings.blockedStatusSound,
                                                          serverAtLaunch: Set(ServerLaunch.atLaunch(settings.serverLaunch)),
                                                          liveUnavailable: zmx.decision.requested == .live ? zmx.decision.liveUnavailableReason : nil),
                             themes: TerminalAppearance.themes.catalog.names, fonts: TerminalAppearance.monospaceFonts,
                             distributions: listed, tab: tab,
+                            moveConfig: { [unowned self] directory in
+                                settings.keyMapping.configDirectory = directory
+                                saveSettings()
+                                Keys.move(to: Keys.directory(settings.keyMapping))
+                            },
                             preview: { [unowned self] in applyAppearance($0) },
                             finish: { [unowned self] kept in
                                 guard let kept else { return }
@@ -735,6 +741,10 @@ final class NativeShell {
                                 settings.general = kept.general
                                 settings.interface = kept.interface
                                 settings.agentStatus = kept.agentStatus
+                                if kept.keyMapping.terminalInputSource != settings.keyMapping.terminalInputSource {
+                                    settings.keyMapping.terminalInputSource = kept.keyMapping.terminalInputSource
+                                    InputLayoutLock.use(kept.keyMapping.terminalInputSource)
+                                }
                                 settings.serverLaunch = ServerLaunch.choices(settings.serverLaunch, checked: kept.serverAtLaunch, listed: listed)
                                 applyGeneral()
                                 saveSettings()
