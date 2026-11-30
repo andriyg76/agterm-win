@@ -170,6 +170,12 @@ if $need_zmx; then
   done
 
   ZMX_ZIG="$(zig_for "${AGTERM_ZMX_ZIG:-}")"
+  # zig fetches zmx's dependencies into zig-pkg beside its build.zig.zon, here a fresh temp tree every run; CI keeps a
+  # cached directory there, so a dependency host being down does not fail the build
+  if [[ -n "${AGTERM_ZIG_PKG_DIR:-}" ]]; then
+    mkdir -p "$AGTERM_ZIG_PKG_DIR"
+    ln -s "$AGTERM_ZIG_PKG_DIR" "$zmx_build/zig-pkg"
+  fi
 
   echo "building zmx with zig..."
   ( cd "$zmx_build" && "$ZMX_ZIG" build -Doptimize=ReleaseSafe -Dtarget="$ZMX_TARGET" )
