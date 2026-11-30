@@ -82,6 +82,11 @@ struct RemoteHost {
         }
     }
 
+    /// healUserManager asks the installed agterm-server to get the sockets a mount over the runtime dir hides back.
+    func healUserManager() -> UserManagerState {
+        WSLServerEnsure.healedState(exitCode: runLine("\"$HOME/.local/bin/agterm-server\" heal-user-manager >/dev/null 2>&1").status)
+    }
+
     /// startService asks systemd to start the user agterm-server unit and returns whether it became active.
     func startService() -> (ok: Bool, message: String) {
         let start = runLine("systemctl --user start agterm-server 2>&1")

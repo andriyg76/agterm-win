@@ -472,3 +472,13 @@ Causes not found, left as backlog items with their capture steps:
 - **Cause, not found.** SwiftPM's planning stalled before compiling anything, so the diff was never built; the runner
   log records no activity during the stall.
 - **Fix:** none; rerun the failed job.
+
+### `AppStoreCompanionMembershipTests.aSoftCloseRemovesTheMember…` and `aBatchUndoPublishesOnlyTheFinalGrouping`
+
+- **Log:** `Expectation failed: store.undoPendingClose()`, then the frame list missing the undo's members; every
+  suite in the run reports about 82 s.
+- **Demonstrated cause:** both soft-closed with the real 3 s `pendingCloseGraceInterval` and undid after
+  `await nextMainTurn()`; on a saturated runner the grace ran out first, finalized the close, and the undo had
+  nothing left. Seen once, on `app (arm64)` for `windows-port` at 8a047654 (run 46258575862); the same job on the
+  PR's own head passed.
+- **Fix:** they soft-close with `grace: 60`, as `AppStoreCloseReselectionTests` does, and finalize explicitly.
