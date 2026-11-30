@@ -160,6 +160,8 @@ private final class FakeHost: NativeControlHost {
     }
 
     var configReloads = 0
+    var linkOpenMode = LinkOpenMode.browser
+    func setLinkOpenMode(_ mode: LinkOpenMode) { linkOpenMode = mode }
 
     func reloadGhosttyConfig() -> Int {
         configReloads += 1
@@ -661,6 +663,16 @@ struct NativeControlTests {
         #expect(set.result?.theme == "Dracula" && set.result?.light == "Nord" && set.result?.sync == true)
         _ = await handle(ControlRequest(cmd: .themeSet, args: ControlArgs(dark: "none")), host)
         #expect(!host.appearance.followsSystem && host.appearance.activeTheme(dark: true) == "Nord")
+    }
+
+    @Test func browserLinksSetsAndReadsTheLinkOpenMode() async {
+        let host = FakeHost()
+        #expect(await handle(ControlRequest(cmd: .browserLinks), host).result?.text == "browser")
+        let set = await handle(ControlRequest(cmd: .browserLinks, args: ControlArgs(mode: "overlay75")), host)
+        #expect(set.result?.text == "overlay75" && host.linkOpenMode == .overlay75)
+        #expect(NativeControl.tree(host).linkOpenMode == "overlay75")
+        #expect(await handle(ControlRequest(cmd: .browserLinks, args: ControlArgs(mode: "tab")), host).error == "invalid link mode: tab")
+        #expect(host.linkOpenMode == .overlay75)
     }
 
     @Test func keymapListAndReloadReachTheHost() async {

@@ -66,6 +66,8 @@ final class NativeTerminal {
     var onWindowCommand: ((NativeMenu.Command) -> Void)?
     /// onFontSize takes a font command's new size, for a window that sizes all its terminals together.
     var onFontSize: ((Float) -> Void)?
+    /// onLink takes a Ctrl+clicked web link and whether Shift asked for the browser; without it every link opens there.
+    var onLink: ((String, Bool) -> Void)?
     /// onFocus runs when the terminal takes the keyboard, so a split session knows which pane has it.
     var onFocus: (() -> Void)?
     /// onKeystroke runs for each key typed and each `session.type`, which clear an agent's status as a Mac's do.
@@ -296,13 +298,17 @@ final class NativeTerminal {
         }
     }
 
+    static func openInBrowser(_ url: String) {
+        ShellExecuteW(nil, Array("open".utf16) + [0], Array(url.utf16) + [0], nil, nil, SW_SHOWNORMAL)
+    }
+
     /// mouseDown takes button 0 left, 1 middle, 2 right at a client pixel.
     fileprivate func mouseDown(_ button: Int32, x: Int32, y: Int32) {
         guard let terminal else { return }
         SetFocus(window)
-        if button == 0, modifiers == .control, let url = link(x: x, y: y) {
+        if button == 0, modifiers == .control || modifiers == [.control, .shift], let url = link(x: x, y: y) {
             log("native: opening \(url)")
-            ShellExecuteW(window, Array("open".utf16) + [0], Array(url.utf16) + [0], nil, nil, SW_SHOWNORMAL)
+            if let onLink { onLink(url, modifiers.contains(.shift)) } else { Self.openInBrowser(url) }
             return
         }
         SetCapture(window)
