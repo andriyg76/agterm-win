@@ -789,8 +789,12 @@ final class NativeShell {
     }
 
     fileprivate func closing() {
-        // read while the shells still run; the next launch replays what this saves
-        if settings.general.restoreMode == .rerun { captureForegroundCommands() }
+        // read while the shells still run; the next launch replays what this saves, and the other modes keep nothing
+        if [.rerun, .live].contains(settings.general.restoreMode) {
+            captureForegroundCommands()
+        } else {
+            localStore.workspaces.flatMap(\.sessions).forEach { $0.clearCapturedForegroundCommands() }
+        }
         for session in localStore.workspaces.flatMap(\.sessions) + servers.flatMap({ $0.remote.store.workspaces.flatMap(\.sessions) }) {
             session.cancelPendingAsk()
         }
@@ -1088,10 +1092,10 @@ final class NativeShell {
         return CommandRestore.parseDenylist(text)
     }()
 
-    /// replayCommand takes the argv pane `pane` saved at the last quit, once, when this launch re-runs commands and the
-    /// denylist lets it.
+    /// replayCommand takes the argv pane `pane` saved at the last quit, once, when this launch re-runs commands or is
+    /// Live (where only a daemon that did not survive runs it) and the denylist lets it.
     func replayCommand(_ stored: Session, pane: StatusPane) -> [String]? {
-        guard zmx.decision.active == .rerun, let argv = stored.takePendingForegroundCommand(pane: pane),
+        guard [.rerun, .live].contains(zmx.decision.active), let argv = stored.takePendingForegroundCommand(pane: pane),
               WindowsRestore.shouldRestore(argv, denylist: Self.restoreDenylist) else { return nil }
         return argv
     }
@@ -1100,13 +1104,19 @@ final class NativeShell {
     /// `captureForegroundCommands` does at quit and for `restore.capture`, and returns how many panes it read.
     @discardableResult func captureForegroundCommands() -> Int {
         let snapshot = ForegroundCommand.snapshot()
-        func read(_ terminal: NativeTerminal?) -> [String]? {
-            terminal?.shellProcessID.flatMap { ForegroundCommand.command(shell: $0, in: snapshot) }
+        // a Live pane's shell is its daemon's child, which `zmx list` names
+        let leaders = locals.contains { $0.terminals.contains(where: \.backedByZmx) }
+            ? Dictionary((zmxClient.listSessions() ?? []).compactMap { row in row.leaderPID.map { (row.name, UInt32($0)) } }) { first, _ in first }
+            : [:]
+        func read(_ terminal: NativeTerminal?, _ identity: Foundation.UUID?) -> [String]? {
+            guard let terminal else { return nil }
+            let shell = terminal.backedByZmx ? identity.flatMap { leaders[ZmxSupport.localDaemonName(for: $0)] } : terminal.shellProcessID
+            return shell.flatMap { ForegroundCommand.command(shell: $0, in: snapshot) }
         }
         var captured = 0
         for session in locals {
-            session.stored.foregroundCommand = read(session.terminal)
-            session.stored.splitForegroundCommand = read(session.splitTerminal)
+            session.stored.foregroundCommand = read(session.terminal, session.stored.paneIdentity)
+            session.stored.splitForegroundCommand = read(session.splitTerminal, session.stored.splitPaneIdentity)
             captured += [session.stored.foregroundCommand, session.stored.splitForegroundCommand].compactMap { $0 }.count
         }
         log("native shell: captured \(captured) foreground command(s)")
@@ -1118,7 +1128,7 @@ final class NativeShell {
     func startPane(_ terminal: NativeTerminal, commandLine: String, directory: String?, environment: [String: String],
                    paneIdentity: Foundation.UUID?, replaying argv: [String]? = nil) {
         let environment = ShellIntegration.environment(for: commandLine, merging: environment)
-        if let paneIdentity, let wrapped = zmx.start(commandLine, paneIdentity: paneIdentity, environment: environment) {
+        if let paneIdentity, let wrapped = zmx.start(commandLine, paneIdentity: paneIdentity, environment: environment, replaying: argv) {
             terminal.backedByZmx = true
             terminal.start(wrapped.commandLine, directory: directory, environment: wrapped.environment)
             return
