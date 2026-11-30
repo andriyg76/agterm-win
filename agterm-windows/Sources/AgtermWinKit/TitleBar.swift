@@ -1,3 +1,5 @@
+import agtermCore
+
 /// Application menu, sidebar toggle and caption controls sharing one title row in client pixels.
 public struct TitleBar: Equatable, Sendable {
     public enum Button: Int, CaseIterable, Sendable {
@@ -6,6 +8,19 @@ public struct TitleBar: Equatable, Sendable {
         /// trailing are the action buttons before the caption buttons, left to right; a bar showing the attention
         /// indicator puts it first.
         public static let trailing: [Button] = [.scratch, .split, .overlays, .zoom, .dashboard, .quick]
+
+        /// element is the Settings ▸ Interface toggle that hides the button; caption buttons, zoom and the attention indicator have none.
+        public var element: InterfaceElement? {
+            switch self {
+            case .sidebar: .sidebarToggle
+            case .scratch: .scratch
+            case .split: .split
+            case .overlays: .overlayToggle
+            case .dashboard: .dashboard
+            case .quick: .quickTerminal
+            default: nil
+            }
+        }
 
         /// isCaption is whether Windows handles the button as the frame's own (HTMINBUTTON and the rest), which is
         /// what gives maximize its Snap Layouts flyout.
@@ -66,11 +81,14 @@ public struct TitleBar: Equatable, Sendable {
     public let captionWidth: Int32
     private let sidebarWidth: Int32
     public let dpi: UInt32
-    /// trailing are the bar's action buttons: `Button.trailing`, after the attention indicator when it is shown.
+    /// trailing are the bar's action buttons: `Button.trailing` less the hidden ones, after the attention indicator when it is shown.
     public let trailing: [Button]
+    private let sidebarToggle: Bool
 
-    /// A `hidden` bar, the full-screen window's, has no height, so nothing in it is drawn or hit.
-    public init(width: Int32, sidebarWidth: Int32, dpi: UInt32, hidden: Bool = false, attention: Bool = false) {
+    /// A `hidden` bar, the full-screen window's, has no height, so nothing in it is drawn or hit. `elements` are the
+    /// Settings ▸ Interface elements hidden; the buttons left close up.
+    public init(width: Int32, sidebarWidth: Int32, dpi: UInt32, hidden: Bool = false, attention: Bool = false,
+                elements: Set<InterfaceElement> = []) {
         func scaled(_ value: Int32) -> Int32 { Int32((Int64(value) * Int64(dpi) + 48) / 96) }
         self.width = width
         self.sidebarWidth = sidebarWidth
@@ -79,20 +97,28 @@ public struct TitleBar: Equatable, Sendable {
         contentTop = height
         actionWidth = scaled(40)
         captionWidth = scaled(46)
-        trailing = (attention ? [.attention] : []) + Button.trailing
+        trailing = (attention ? [.attention] : []) + Button.trailing.filter { $0.element.map { !elements.contains($0) } ?? true }
+        sidebarToggle = !elements.contains(.sidebarToggle)
     }
 
     /// appIcon is the strip on the bar's left edge for the application icon and system menu.
     public var appIcon: Span { Span(left: 0, right: actionWidth) }
 
+    /// shows is whether the bar draws `button`.
+    public func shows(_ button: Button) -> Bool {
+        button.isCaption || trailing.contains(button) || (button == .sidebar && sidebarToggle)
+    }
+
     public func span(of button: Button) -> Span {
         if let index = trailing.firstIndex(of: button) {
-            let groupGap = index < trailing.count - 2 ? actionWidth / 4 : 0
+            // the window-wide dashboard and quick terminal stand apart from the session's buttons
+            let windowWide: Set<Button> = [.dashboard, .quick]
+            let groupGap = !windowWide.contains(button) && trailing.contains(where: windowWide.contains) ? actionWidth / 4 : 0
             let right = width - 3 * captionWidth - Int32(trailing.count - 1 - index) * actionWidth - groupGap
             return Span(left: right - actionWidth, right: right)
         }
         switch button {
-        case .sidebar: return Span(left: appIcon.right, right: appIcon.right + actionWidth)
+        case .sidebar: return Span(left: appIcon.right, right: appIcon.right + (sidebarToggle ? actionWidth : 0))
         case .minimize: return Span(left: width - 3 * captionWidth, right: width - 2 * captionWidth)
         case .maximize: return Span(left: width - 2 * captionWidth, right: width - captionWidth)
         case .attention: return Span(left: 0, right: 0)
@@ -104,13 +130,16 @@ public struct TitleBar: Equatable, Sendable {
     public var title: Span {
         let gap = actionWidth / 4
         let menuEnd = menuSpans.last?.span.right ?? span(of: .sidebar).right
-        return Span(left: max(sidebarWidth, menuEnd) + gap, right: span(of: trailing[0]).left - gap)
+        return Span(left: max(sidebarWidth, menuEnd) + gap, right: actionsLeft - gap)
     }
 
     public var menuSpans: [(index: Int, span: Span)] {
         MenuBarLayout.menuSpans(origin: span(of: .sidebar).right + actionWidth / 4,
-                                limit: span(of: trailing[0]).left - actionWidth / 4, dpi: dpi)
+                                limit: actionsLeft - actionWidth / 4, dpi: dpi)
     }
+
+    /// actionsLeft is where the action buttons start, the caption buttons' edge when every one is hidden.
+    private var actionsLeft: Int32 { trailing.first.map { span(of: $0).left } ?? width - 3 * captionWidth }
 
     public func menuTab(x: Int32, y: Int32) -> Int? {
         guard y >= 0, y < height else { return nil }
@@ -133,10 +162,11 @@ public struct TitleBar: Equatable, Sendable {
 }
 
 extension TitleBar {
-    /// caption is the bar's text: the session's name, then the context an agent set for it, as a Mac's title bar shows it.
-    public static func caption(name: String?, context: String?) -> String {
+    /// caption is the bar's text: the session's name, then the context an agent set for it, as a Mac's title bar shows it,
+    /// less what `hidden` takes out of the bar; the window's own text, the taskbar's, keeps both.
+    public static func caption(name: String?, context: String?, hidden: Set<InterfaceElement> = []) -> String {
         guard let name else { return "agterm" }
-        guard let context, !context.isEmpty else { return name }
-        return "\(name) \u{2014} \(context)"
+        let context = context.flatMap { $0.isEmpty || hidden.contains(.sessionContext) ? nil : $0 }
+        return [hidden.contains(.sessionName) ? nil : name, context].compactMap { $0 }.joined(separator: " \u{2014} ")
     }
 }

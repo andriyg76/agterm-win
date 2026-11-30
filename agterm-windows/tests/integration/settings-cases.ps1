@@ -21,6 +21,9 @@ $settingsIds = @{
     banners = 107; sound = 108; unseenCount = 109; flash = 110
     directory = 111; customDirectory = 112; placement = 113; confirmClose = 114; rightClickPastes = 115; scrollLines = 116
     scrollArrows = 117; installSkill = 120; blockedSound = 121; undoClose = 123; attentionIndicator = 124; clipboardWrite = 125
+    sessionInfo = 126; quickSize = 127
+    # SettingsWindow.elementBase plus the element's index in InterfaceElement.allCases
+    sessionName = 402; scratch = 407; overlayToggle = 409; newSession = 415
 }
 # NativeMenu.Command's raw values, which the shell's command message (WM_APP + 21, Keys.swift) carries
 $commandMessage = 0x8015; $newSessionCommand = 8; $settingsCommand = 19
@@ -35,7 +38,7 @@ function Open-Settings($Shell, [IntPtr]$Window, [string]$Tab) {
     if (-not $settings) { return $null }
     # the menu item shows General first, also on an open Settings; wait for that before moving on
     if (-not (Wait-Until { [AgtermWin32]::IsWindowVisible((Get-Control $settings "directory")) } 5)) { return $null }
-    $steps = [array]::IndexOf(@("general", "appearance", "notifications", "agentStatus"), $(if ($Tab) { $Tab } else { "general" }))
+    $steps = [array]::IndexOf(@("general", "appearance", "interface", "notifications", "agentStatus"), $(if ($Tab) { $Tab } else { "general" }))
     for ($i = 0; $i -lt $steps; $i++) { Next-Tab $settings }
     $settings
 }
@@ -370,5 +373,40 @@ $shellCases["status-sound"] = {
     $refused = Invoke-Ctl $state @("session", "status", "active", "--sound", "Gong", "--target", $id)
     if ($refused.ok -or $refused.error -notmatch "^unknown sound: Gong .*Reminder") { $failures += "an unknown sound replied $($refused | ConvertTo-Json -Compress)" }
     if ((Get-Node $state $id).status -ne "completed") { $failures += "the refused sound changed the status to $((Get-Node $state $id).status)" }
+    $failures
+}
+
+# Settings ▸ Interface hides title-bar and sidebar elements, as macOS's tab does, and keeps the choices in native.json
+$shellCases["settings-interface"] = {
+    param($Shell)
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no shell window") }
+    $failures = @()
+    $footerNew = [AgtermSettings]::GetDlgItem($window, $newSessionCommand)
+    if (-not [AgtermWin32]::IsWindowVisible($footerNew)) { $failures += "the sidebar's New Session button is hidden before Settings" }
+    $settings = Open-Settings $Shell $window "interface"
+    if (-not $settings) { return $failures + @("Settings did not open") }
+    if (-not [AgtermWin32]::IsWindowVisible((Get-Control $settings "scratch"))) { $failures += "the Interface tab is not shown" }
+    $checked = { param($name) [int][AgtermSettings]::SendMessageW((Get-Control $settings $name), 0x00F0, [IntPtr]::Zero, [IntPtr]::Zero) -eq 1 }  # BM_GETCHECK
+    if (-not (& $checked "scratch") -or (& $checked "overlayToggle")) { $failures += "the toggles do not start at macOS's defaults" }
+    Save-Snapshot $Shell "settings-interface" $settings
+    Set-Check $settings "scratch" $false
+    Set-Check $settings "sessionName" $false
+    Set-Check $settings "newSession" $false
+    Set-Check $settings "overlayToggle" $true
+    Set-Row $settings "sessionInfo" 2
+    Set-Row $settings "quickSize" 1
+    if (-not (Close-Settings $settings $true)) { return $failures + @("OK did not close Settings") }
+
+    $interface = (Get-Saved $state).interface
+    if ((@($interface.hiddenInterfaceElements) -join ",") -ne "newSession,scratch,sessionName") {
+        $failures += "native.json hides '$(@($interface.hiddenInterfaceElements) -join ",")'"
+    }
+    if ((@($interface.shownInterfaceElements) -join ",") -ne "overlayToggle") { $failures += "native.json shows '$(@($interface.shownInterfaceElements) -join ",")'" }
+    if ($interface.sessionInfoDisplay -ne "off") { $failures += "native.json keeps session info '$($interface.sessionInfoDisplay)'" }
+    if (-not $interface.quickTerminalSizePercent) { $failures += "native.json keeps no quick terminal size" }
+    if (-not (Wait-Until { -not [AgtermWin32]::IsWindowVisible($footerNew) } 5)) { $failures += "the sidebar's New Session button is still shown" }
+    Save-Snapshot $Shell "interface-applied"
     $failures
 }
