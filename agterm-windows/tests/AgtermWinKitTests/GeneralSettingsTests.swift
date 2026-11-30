@@ -1,6 +1,7 @@
 import AgtermWinKit
 import Foundation
 import Testing
+import agtermCore
 
 struct GeneralSettingsTests {
     private let home = #"C:\Users\me"#
