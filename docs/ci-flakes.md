@@ -430,6 +430,16 @@ above. That it follows the drag and paste tests releasing their named pasteboard
   commit passed, x64 passed, and three local runs on an x64 desktop passed.
 - **Fix.** None yet. Rerun the job; record a repeat here with its run id.
 
+### `sidebar-resize`: the drag from the 160 pt minimum does not move the divider
+
+- **Symptom.** `FAIL sidebar-resize: real drag from 160 pt to 300 pt left sidebar width 160 pt; expected 300 pt`, on
+  `app (x64)`; the case's first three drags passed.
+- **Cause.** Not found. It is consistent with the press missing the divider's hit-test zone right after the clamp,
+  but that is not demonstrated.
+- **Evidence.** Run 46393220043 (PR #185, `fa6bfa9b`) failed it once; `app (arm64)` passed the same commit and
+  `windows-port` passes it.
+- **Fix.** None yet, tracked in #208. Rerun the job; record a repeat here with its run id.
+
 ## Still open
 
 Causes not found, left as backlog items with their capture steps:

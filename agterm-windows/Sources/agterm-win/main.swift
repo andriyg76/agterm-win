@@ -169,7 +169,7 @@ MainActor.assumeIsolated {
             .map { arguments[$0 + 1] }
         let version = (try? serverRelease().version) ?? "dev"
         installAgentHooks(version: version)
-        NativeShell.open(settings: stateDirectory.appendingPathComponent("native.json"), profiles: profiles,
+        NativeApp.launch(settings: stateDirectory.appendingPathComponent("native.json"), profiles: profiles,
                          version: version, server: server, installServer: installServer)
     }
 }

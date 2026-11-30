@@ -83,6 +83,14 @@ final class RemoteWindow: RemoteCatalogEffects {
         client.start()
     }
 
+    /// stop ends the catalog stream and every presentation stream, as the server's window closes.
+    func stop() {
+        client.stop()
+        for id in Array(presenters.keys) { stopPresentation(id) }
+        ticking?.cancel()
+        ticking = nil
+    }
+
     func session(_ id: UUID) -> Session? {
         store.workspaces.lazy.flatMap(\.sessions).first { $0.id == id }
     }

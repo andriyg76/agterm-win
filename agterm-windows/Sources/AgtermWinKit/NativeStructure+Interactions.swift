@@ -2,17 +2,22 @@ import Foundation
 import agtermCore
 
 /// `pick.*` and `ask.*` go through agtermCore's dispatcher, which owns their validation and replies, to the window's
-/// slots, as upstream's `ControlServer+Pick` and `ControlServer+Ask` do for a Mac window. agterm-win has one window,
-/// so every pick and ask belongs to `LocalWindow.id`, whichever window `--window` names.
+/// slots, as upstream's `ControlServer+Pick` and `ControlServer+Ask` do for a Mac window. A pick or ask belongs to the
+/// window the request was routed to, `host.windowID`.
 extension NativeStructure {
     public static let interactionCommands: Set<Command> = [.pickOpen, .pickResult, .pickCancel, .askOpen, .askResult, .askCancel]
 
     /// wireOwners lets AskRegistry read a pending ask back from the slot that holds it, as both upstream hosts wire it.
     public static func wireOwners(_ host: NativeControlHost) {
-        AskRegistry.shared.resolveOwner = { [weak host] owner in
+        wireOwners { [weak host] in host.map { [$0] } ?? [] }
+    }
+
+    /// wireOwners reads an ask back from whichever of the open `hosts` holds its window or session.
+    public static func wireOwners(_ hosts: @escaping @MainActor () -> [NativeControlHost]) {
+        AskRegistry.shared.resolveOwner = { owner in
             switch owner {
-            case .window: host?.pickController.pendingAsk
-            case .session(let id, _): host?.interactionSession(id)?.askPending
+            case .window(let window): hosts().first { $0.windowID == window }?.pickController.pendingAsk
+            case .session(let id, _): hosts().lazy.compactMap { $0.interactionSession(id)?.askPending }.first
             }
         }
     }
@@ -38,7 +43,7 @@ extension NativeStructure {
         case .failure(let failed): return refusal(failed.message)
         case .success(let id):
             guard host.interactionSession(id) != nil else { return refusal("no such session") }
-            if let error = SessionPickBook.shared.openLocal(pick, session: id, window: LocalWindow.id, controller: host.pickController) {
+            if let error = SessionPickBook.shared.openLocal(pick, session: id, window: host.windowID, controller: host.pickController) {
                 return refusal(error)
             }
             host.interactionsChanged(follow: follow)
@@ -108,7 +113,7 @@ extension NativeStructure {
             case .rejected(let response): return response
             case let .resolved(identity, pane):
                 guard session.openAsk(ask, paneIdentity: identity) else { return refusal("ask already pending") }
-                AskRegistry.shared.register(id: ask.id, owner: .session(id, window: LocalWindow.id))
+                AskRegistry.shared.register(id: ask.id, owner: .session(id, window: host.windowID))
                 return ControlResponse(ok: true, result: ControlResult(id: ask.id, pane: pane?.rawValue))
             }
         }
@@ -135,7 +140,7 @@ extension NativeStructure {
         guard host.pickController.openAsk(ask.anchored(at: anchor)) else {
             return refusal(host.pickController.pendingAsk != nil ? "ask already pending" : "pick already pending")
         }
-        AskRegistry.shared.register(id: ask.id, owner: .window(LocalWindow.id))
+        AskRegistry.shared.register(id: ask.id, owner: .window(host.windowID))
         return ControlResponse(ok: true, result: ControlResult(id: ask.id, pane: anchor?.pane?.rawValue))
     }
 

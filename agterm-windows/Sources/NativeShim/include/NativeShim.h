@@ -170,6 +170,9 @@ void nt_common_controls_deactivate(uintptr_t cookie);
 // has no cancel, so it always returns one.
 int32_t nt_ask_choice(void *owner, const uint16_t *caption, const uint16_t *instruction, const uint16_t *content,
                       const uint16_t *const *buttons, int32_t count);
+// nt_prompt_text asks for one line of text, starting from `initial`; 1 with the answer in `text` on OK, 0 on Cancel.
+int32_t nt_prompt_text(void *owner, const uint16_t *caption, const uint16_t *label, const uint16_t *initial, uint16_t *text,
+                       int32_t capacity);
 // nt_ask_choice_verified adds a `verification` check box below the buttons, its state in `verified`.
 int32_t nt_ask_choice_verified(void *owner, const uint16_t *caption, const uint16_t *instruction, const uint16_t *content,
                                const uint16_t *const *buttons, int32_t count, const uint16_t *verification, int32_t *verified);
