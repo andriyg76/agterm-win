@@ -107,7 +107,10 @@ void nt_toast_free(void *text);
 #define NT_DIVIDER_HIT 0x8106
 void *nt_tree_create(void *parent, uint32_t dpi);
 void nt_tree_set_dpi(void *tree, uint32_t dpi);
+// nt_tree_clear starts a rebuild with redrawing off; nt_tree_end_rebuild ends it, painting the new rows at once, scrolled
+// as they were unless the selection moved.
 void nt_tree_clear(void *tree);
+void nt_tree_end_rebuild(void *tree);
 void *nt_tree_add(void *tree, void *parent, const uint16_t *text, int64_t tag, int32_t expanded);
 void nt_tree_select(void *tree, void *item);
 // nt_tree_selection_changed reads a WM_NOTIFY lParam: 1 with the item's tag when the user moved the selection.
@@ -146,8 +149,11 @@ intptr_t nt_tree_custom_draw(intptr_t notification, const uint8_t *dimmed, int64
 // 1 a dot before the title standing for the Mac's row icon, 2 the title, 0 none.
 void nt_tree_decorate(void *tree, void *item, const uint16_t *glyph, uint32_t rgb, int32_t blink, const uint16_t *info,
                       uint32_t tint_light, uint32_t tint_dark, int32_t tint_parts);
-// nt_tree_blink sets the pulse phase and repaints when a row blinks; 1 while any does.
-int32_t nt_tree_blink(void *tree, int32_t dimmed);
+// nt_tree_blink sets the pulse frame, 0 opaque to 255 faded into the row's background, and repaints the pulsing glyphs;
+// 1 while any row pulses.
+int32_t nt_tree_blink(void *tree, int32_t level);
+// nt_animations_enabled is Windows' Settings ▸ Accessibility ▸ Animation effects, 1 when on.
+int32_t nt_animations_enabled(void);
 // The find bar: an edit control posting NT_FIND_NEXT (wParam 1 with Shift) on Enter and NT_FIND_CLOSE on Escape to
 // its parent; its text changes arrive as the parent's EN_CHANGE.
 // The shim's messages sit at WM_APP + 0x100 and up; the Swift side numbers its own WM_APP + n below that.
