@@ -170,15 +170,17 @@ if $need_zmx; then
   done
 
   ZMX_ZIG="$(zig_for "${AGTERM_ZMX_ZIG:-}")"
-  # zig fetches zmx's dependencies into zig-pkg beside its build.zig.zon, here a fresh temp tree every run; CI keeps a
-  # cached directory there, so a dependency host being down does not fail the build
+  # zig fetches zmx's dependencies into zig-pkg beside its build.zig.zon, here a fresh temp tree every run; CI seeds it
+  # from a cached directory, so a dependency host being down does not fail the build. A copy, not a link: a package's
+  # build step runs from zig-pkg/<package> and reaches the build's .zig-cache through ../..
   if [[ -n "${AGTERM_ZIG_PKG_DIR:-}" ]]; then
-    mkdir -p "$AGTERM_ZIG_PKG_DIR"
-    ln -s "$AGTERM_ZIG_PKG_DIR" "$zmx_build/zig-pkg"
+    mkdir -p "$AGTERM_ZIG_PKG_DIR" "$zmx_build/zig-pkg"
+    cp -a "$AGTERM_ZIG_PKG_DIR/." "$zmx_build/zig-pkg/"
   fi
 
   echo "building zmx with zig..."
   ( cd "$zmx_build" && "$ZMX_ZIG" build -Doptimize=ReleaseSafe -Dtarget="$ZMX_TARGET" )
+  if [[ -n "${AGTERM_ZIG_PKG_DIR:-}" ]]; then cp -a "$zmx_build/zig-pkg/." "$AGTERM_ZIG_PKG_DIR/"; fi
   echo "testing the zmx patches..."
   # agterm panes export it, and a zmx test that unsets it aborts zig 0.17's test runner on its next log line
   ( cd "$zmx_build" && env -u ZMX_NO_DETACH_KEY "$ZMX_ZIG" build test )
