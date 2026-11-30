@@ -288,6 +288,7 @@ $shellTeardowns = @{}
 . (Join-Path $PSScriptRoot "live-reset-cases.ps1")
 . (Join-Path $PSScriptRoot "restore-cases.ps1")
 . (Join-Path $PSScriptRoot "key-mapping-cases.ps1")
+. (Join-Path $PSScriptRoot "ghostty-conf-cases.ps1")
 
 # Note marks a step in the log, so a case that stops shows where.
 function Note([string]$Text) { Write-Host ("  {0:HH:mm:ss} {1}" -f (Get-Date), $Text) }
