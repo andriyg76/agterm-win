@@ -34,7 +34,7 @@ struct NativeMenuTests {
         #expect(file.first { $0.pick == .command(.convertCompanion) }?.enabled == true)
         #expect(file.last?.title == "Settings")
         #expect(file.last?.children.compactMap(\.pick) == [.command(.settings), .command(.editKeymap), .command(.editProfiles), .command(.editRemotes),
-                                                               .command(.reloadKeymap)])
+                                                               .command(.editGhosttyConfig), .command(.reloadKeymap), .command(.reloadConfig)])
         #expect(!file.contains { $0.pick == .command(.copy) || $0.pick == .command(.nextSession) })
     }
 
@@ -120,12 +120,14 @@ struct NativeMenuTests {
                                                                                       .toggleWorkspaceCollapse, .clearFlagged, .editFlaggedSessions,
                                                                                       .flagAllSessions, .addToFocus, .clearFocus, .editFocusedWorkspaces,
                                                                                       .newRootSession, .clearRecent, .duplicateSession, .duplicateCompanion,
-                                                                                      .markForAttention, .editRemotes, .resetLiveSessions])
+                                                                                      .markForAttention, .editRemotes, .resetLiveSessions,
+                                                                                      .editGhosttyConfig, .reloadConfig])
     }
 
     @Test func theIntegrationCasesPostTheseCommandValues() {
         #expect(NativeMenu.Command.editRemotes.rawValue == 71)
         #expect(NativeMenu.Command.resetLiveSessions.rawValue == 72)
+        #expect(NativeMenu.Command.editGhosttyConfig.rawValue == 73 && NativeMenu.Command.reloadConfig.rawValue == 74)
     }
 
     @Test func attentionStepsSitInNavigateAndAnIdleRowOffersMarkForAttention() {

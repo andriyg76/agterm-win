@@ -32,6 +32,7 @@ $settingsIds = @{
     sessionInfo = 126; quickSize = 127; activeColor = 128; blockedColor = 129; completedColor = 130; activeShape = 131
     blockedShape = 132; completedShape = 133; statusReset = 134; includesActive = 135; resetStatus = 136
     inputLayout = 137; configDirectory = 138; chooseConfig = 139; defaultConfig = 140; keymapDiagnostics = 141; reloadKeymap = 142
+    inheritGhostty = 143
     # SettingsWindow.elementBase plus the element's index in InterfaceElement.allCases
     sessionName = 402; scratch = 407; overlayToggle = 409; newSession = 415
 }

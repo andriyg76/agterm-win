@@ -159,6 +159,13 @@ private final class FakeHost: NativeControlHost {
         return 2
     }
 
+    var configReloads = 0
+
+    func reloadGhosttyConfig() -> Int {
+        configReloads += 1
+        return 3
+    }
+
     var appearance = Appearance()
     var themeCatalog = ThemeCatalog(names: ["Dracula", "Nord"])
     var systemIsDark = false
@@ -662,6 +669,8 @@ struct NativeControlTests {
         #expect(list.result?.keymap?.actions.first { $0.action == "new_session" }?.chord == "ctrl+opt+t")
         let reload = await handle(ControlRequest(cmd: .keymapReload), host)
         #expect(reload.result?.count == 2 && host.reloads == 1)
+        let config = await handle(ControlRequest(cmd: .configReload), host)
+        #expect(config.result?.count == 3 && host.configReloads == 1)
     }
 
     @Test func aBlankRenameReachesTheHostToRestoreTheAutomaticName() async {

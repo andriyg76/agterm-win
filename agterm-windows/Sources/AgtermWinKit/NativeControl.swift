@@ -65,6 +65,8 @@ public protocol NativeControlHost: AnyObject {
     var keymap: ControlKeymap { get }
     /// reloadKeymap reads keymap.conf again and returns how many problems it found.
     func reloadKeymap() -> Int
+    /// reloadGhosttyConfig reads ghostty.conf again, redraws the terminals and returns how many problems it found.
+    func reloadGhosttyConfig() -> Int
     var appearance: Appearance { get }
     var themeCatalog: ThemeCatalog { get }
     var systemIsDark: Bool { get }
@@ -347,6 +349,8 @@ public enum NativeControl {
             return ControlResponse(ok: true, result: ControlResult(keymap: host.keymap))
         case .keymapReload:
             return ControlResponse(ok: true, result: ControlResult(count: host.reloadKeymap()))
+        case .configReload:
+            return ControlResponse(ok: true, result: ControlResult(count: host.reloadGhosttyConfig()))
         case .sessionOverlayOpen, .sessionOverlayClose, .sessionOverlayResize, .sessionOverlayResult, .sessionOverlayText,
              .sessionOverlayCopy, .sessionOverlayHide, .sessionOverlayShow, .sessionOverlayToggle:
             return await overlay(request, host: host)

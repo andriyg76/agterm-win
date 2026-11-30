@@ -432,7 +432,7 @@ extension NativeShell {
         if dashboard != nil { closeDashboard(refocus: false) }
         quick?.hide()
         let inView = local(selected).map { DashboardMember(session: $0.id, surface: $0.split?.focused == true && $0.splitTerminal != nil ? .split : .primary) }
-        let size = fontMode.appliedFontSize(memberCount: members.count, base: Double(settings.fontPoints))
+        let size = fontMode.appliedFontSize(memberCount: members.count, base: Double(terminalPoints))
         dashboard = NativeControl.Dashboard(members: members, highlighted: inView.flatMap { members.contains($0) ? $0 : nil } ?? members.first,
                                             fontMode: fontMode, fontSize: size)
         if let size { members.compactMap(memberTerminal).forEach { $0.setFontSize(Float(size)) } }
@@ -451,7 +451,7 @@ extension NativeShell {
     func closeDashboard(refocus: Bool) {
         guard let open = dashboard else { return }
         dashboard = nil
-        if open.fontSize != nil { open.members.compactMap(memberTerminal).forEach { $0.setFontSize(settings.fontPoints) } }
+        if open.fontSize != nil { open.members.compactMap(memberTerminal).forEach { $0.setFontSize(terminalPoints) } }
         captions.forEach { DestroyWindow($0) }
         captions = []
         placeSessions()
@@ -553,7 +553,7 @@ extension NativeShell {
 
     func showQuick(pinned: Bool) {
         if quick == nil {
-            let made = QuickWindow(points: { [unowned self] in settings.fontPoints }, sizePercent: { [unowned self] in settings.interface.quickSizePercent },
+            let made = QuickWindow(points: { [unowned self] in terminalPoints }, sizePercent: { [unowned self] in settings.interface.quickSizePercent },
                                    configure: { [unowned self] terminal in
                 terminal.onWindowCommand = { [unowned self] command in
                     if command == .quickTerminal || command == .closeSession { quick?.hide() } else { windowCommand(command) }
