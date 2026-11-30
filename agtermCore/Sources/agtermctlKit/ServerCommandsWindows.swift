@@ -1,6 +1,7 @@
 #if os(Windows)
 import ArgumentParser
 import Foundation
+import WinSDK
 import agtermCore
 
 /// Server is `server install` on agterm-win, where a host is a `remote.properties` remote, such as a WSL distribution.
@@ -175,9 +176,11 @@ enum RemoteServerInstaller {
             throw SocketClientError("could not start \(argv[0]): \(error)")
         }
         guard !passthrough else {
+            let console = GetFileType(GetStdHandle(STD_OUTPUT_HANDLE)) == DWORD(FILE_TYPE_CHAR)
             var data = Data()
+            var previous: UInt8?
             while case let chunk = output.fileHandleForReading.availableData, !chunk.isEmpty {
-                FileHandle.standardOutput.write(chunk)
+                FileHandle.standardOutput.write(console ? ServerInstall.consoleText(chunk, previous: &previous) : chunk)
                 data += chunk
             }
             process.waitUntilExit()

@@ -131,4 +131,17 @@ public enum ServerInstall {
         let last = output.split(whereSeparator: \.isNewline).last { !$0.allSatisfy(\.isWhitespace) }
         return last.map { "\(head): \($0)" } ?? head
     }
+
+    /// consoleText puts a CR before every LF that lacks one, `previous` carrying the last byte across chunks: bytes
+    /// written straight to a Windows console skip the C runtime's text-mode translation, and a bare LF there moves
+    /// down without returning to column 0.
+    public static func consoleText(_ chunk: Data, previous: inout UInt8?) -> Data {
+        var text = Data(capacity: chunk.count)
+        for byte in chunk {
+            if byte == 0x0A, previous != 0x0D { text.append(0x0D) }
+            text.append(byte)
+            previous = byte
+        }
+        return text
+    }
 }
