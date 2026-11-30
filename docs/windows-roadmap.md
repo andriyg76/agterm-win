@@ -19,6 +19,7 @@ Every item follows upstream agterm's behavior; see the [upstream parity rule](..
 - File ▸ Reset Live Sessions… and `agtermctl zmx reset --force` recreate Live sessions whose zmx daemon predates the last zmx update: agterm-win quits, reopens itself, and kills those daemons before the sessions attach again; `tree` and `zmx list` report `liveReset`.
 - Settings ▸ General ▸ Restore sessions ▸ Re-run commands: a clean quit, or `agtermctl restore capture`, saves what each PowerShell, cmd or Git Bash pane runs, and the next launch runs it again unless `restore-denylist.conf` names it; `restore clear` forgets it. In Live sessions a clean quit saves the same, and a pane whose daemon did not survive runs it again.
 - Attention navigation (Ctrl+Alt+Up/Down) through blocked and completed sessions, Mark for Attention on an idle row, and the title-bar attention indicator (Settings ▸ Notifications, off by default).
+- `session hud` progress panels over local and server sessions, session-wide or on one pane, with `--hide-after` and the `hud` read-back in `tree`.
 - Duplicate Session and Duplicate as Companion, locally and in a server window, with `session duplicate [--companion]`.
 - Recent closed items: File ▸ Open Recent, Reopen Last Closed Item, and undo of a local close within its grace period, with `recent.*` and `session.undo`.
 - `agtermctl` with the upstream control protocol, agent status for Claude Code and Codex, and `msg` between panes.
