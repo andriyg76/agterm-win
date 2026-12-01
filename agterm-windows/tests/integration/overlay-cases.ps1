@@ -289,6 +289,49 @@ $shellCases["overlay-local-text"] = {
     $failures
 }
 
+# Esc and Ctrl+. on a viewer page, pressed as the keyboard does: the first Esc clears the page's search, the second
+# closes the page and leaves its session; Ctrl+. closes a page with no search (#223)
+$shellCases["overlay-escape"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $window = Get-ShellWindow $Shell
+    $text = Join-Path $Shell.Dir "escape.log"
+    Set-Content -Path $text -Encoding utf8 -Value @("boot", "fix applied", "ready")
+    $failures = @()
+    $openPage = {
+        $open = Invoke-Ctl $state @("session", "overlay", "open", "--text", $text, "--target", $id)
+        if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { return "the text page never loaded: $($open | ConvertTo-Json -Compress)" }
+        if (-not (Bring-Front $window)) { return "could not bring the window forward for real key input" }
+        $frame = [AgtermWin32]::VisibleChildren($window, "agterm-page-overlay") | Select-Object -First 1
+        if (-not $frame) { return "no visible page frame" }
+        $r = Get-Rect $frame
+        # the page body, under the frame's close-button strip, takes the focus as a click there would give it
+        [AgtermInput]::Click([int](($r.Left + $r.Right) / 2), [int]($r.Top + ($r.Bottom - $r.Top) * 0.6))
+        Start-Sleep -Milliseconds 500
+    }
+    $searchQuery = { $t = (Get-Node $state $id).htmlOverlays[0].text; if ($t.search) { [string]$t.search.query } else { "" } }
+
+    $problem = & $openPage
+    if ($problem) { return @($problem) }
+    Invoke-Ctl $state @("session", "overlay", "search", "fix", "--target", $id) | Out-Null
+    if (-not (Wait-Until { (& $searchQuery) -eq "fix" } 15)) { return @("the page never showed the search for fix") }
+    [AgtermInput]::Press(0x1B)
+    if (-not (Wait-Until { (& $searchQuery) -eq "" } 10)) { $failures += "the first Esc left the search '$(& $searchQuery)'" }
+    if (-not (Get-Node $state $id).htmlOverlays) { return $failures + @("the first Esc closed the page past its search") }
+    Save-Snapshot $Shell "escape-cleared"
+    [AgtermInput]::Press(0x1B)
+    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10)) { $failures += "the second Esc left the page open" }
+    if (-not (Get-Node $state $id)) { return $failures + @("Esc closed the session under the page") }
+
+    $problem = & $openPage
+    if ($problem) { return $failures + @($problem) }
+    [AgtermInput]::Chord(0xBE, $false, $false)
+    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10)) { $failures += "Ctrl+. left a page without a search open" }
+    $failures
+}
+
 # Stage B smoke: synthetic WSL, overlay ctl on unknown catalog id, tree stays up.
 $shellCases["overlay-server-disconnected"] = {
     param($Shell)
