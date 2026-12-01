@@ -15,10 +15,15 @@ Next and planned work, including a native agterm-server for Windows that a Mac c
 <a href="https://get.microsoft.com/installer/download/9n0dd68bcxzx?referrer=appbadge" target="_self">
   <img src="https://get.microsoft.com/images/en-us%20dark.svg" width="200" alt="Get agterm-win from Microsoft Store" />
 </a>
+<a href="https://community.chocolatey.org/packages/agterm-win">
+  <img src="https://img.shields.io/badge/Chocolatey-install-80B5E3?style=for-the-badge&logo=chocolatey&logoColor=white" height="40" alt="Install agterm-win from Chocolatey" />
+</a>
 
 The Microsoft Store package supports **Windows 10 version 1903 or later** and is available for **x64 and ARM64**. Open **agterm-win** from the Start menu. The Store package makes `agtermctl` available as an app execution alias.
 
 [GitHub Releases](https://github.com/andriyg76/agterm-win/releases/latest) also provides an installer and a portable ZIP for each architecture, for **Windows 10 version 1809 or later**. The installer sets up a per-user install without admin rights and adds `agtermctl` to your `PATH`. For the portable build, extract the ZIP and run `agterm-win.exe`, then run `agtermctl.exe` from the extracted folder or add the folder to your `PATH`. Neither is code-signed yet, so SmartScreen warns on first run.
+
+With [Chocolatey](https://community.chocolatey.org/packages/agterm-win), `choco install agterm-win` installs the same per-user installer for your architecture, and `choco upgrade agterm-win` updates it.
 
 ## Work with sessions
 
