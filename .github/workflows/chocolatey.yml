@@ -1,9 +1,9 @@
 name: chocolatey
 
-# Packs agterm-win for a published release from this ref's packaging\chocolatey, attaches the .nupkg to the release and
-# pushes it to the Community Repository. windows-release calls it with the new version. Moderation wants a rejected
+# Packs agterm-win for a published release from this ref's packaging\chocolatey and pushes it to the Community
+# Repository. windows-release calls it with the new version and also attaches the .nupkg to the release. Moderation wants a rejected
 # version resubmitted as the same version: branch version-choco/v<version> from tag v<version>, fix it there, and run this
-# workflow by hand on that branch, which names the version.
+# workflow by hand on that branch, which names the version and pushes to Chocolatey only.
 on:
   workflow_call:
     inputs:
@@ -36,6 +36,7 @@ jobs:
           ./agterm-windows/scripts/package-managers.ps1 -Version $env:VERSION
           if (-not (Test-Path "agterm-windows/build/package-managers/$env:VERSION/agterm-win.$env:VERSION.nupkg")) { throw 'choco pack produced no nupkg' }
       - name: Attach nupkg to GitHub release
+        if: inputs.version != ''
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
