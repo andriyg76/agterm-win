@@ -63,6 +63,7 @@ final class SettingsWindow {
         case installSkill, blockedSound, chooseDirectory, undoClose, attentionIndicator, clipboardWrite, sessionInfo, quickSize
         case activeColor, blockedColor, completedColor, activeShape, blockedShape, completedShape, statusReset, includesActive, resetStatus
         case inputLayout, configDirectory, chooseConfig, defaultConfig, keymapDiagnostics, reloadKeymap, inheritGhostty, linkOpenMode
+        case confirmQuit
     }
 
     // the check box for `distributions[index]` has this id plus the index
@@ -202,7 +203,8 @@ final class SettingsWindow {
         let restore = add("COMBOBOX", "", list, 28, 212, 220, 200, id: Control.restoreMode.rawValue)
         let restoreHint = ["Changes apply after restarting agterm.", original.liveUnavailable].compactMap { $0 }.joined(separator: " ")
         _ = add("STATIC", restoreHint, 0, 260, 208, 232, 40)
-        let confirmClose = add("BUTTON", "Ask before closing a session", checkbox, 28, 252, 464, 22, id: Control.confirmClose.rawValue)
+        let confirmClose = add("BUTTON", "Ask before closing a session", checkbox, 28, 252, 232, 22, id: Control.confirmClose.rawValue)
+        let confirmQuit = add("BUTTON", "Confirm before quitting", checkbox, 272, 252, 220, 22, id: Control.confirmQuit.rawValue)
         let undoClose = add("BUTTON", "Allow undo after closing sessions and workspaces", checkbox, 28, 276, 464, 22,
                             id: Control.undoClose.rawValue)
         let rightClick = add("BUTTON", "Right-click pastes (Shift+right-click opens the menu)", checkbox, 28, 300, 464, 22,
@@ -330,6 +332,7 @@ final class SettingsWindow {
         SendMessageW(linkOpenMode, UINT(CB_SETCURSEL),
                      WPARAM(Self.linkOpenModes.firstIndex { $0.0 == general.effectiveLinkOpenMode } ?? 0), 0)
         check(confirmClose, general.confirmCloseSession)
+        check(confirmQuit, general.asksBeforeQuit)
         check(undoClose, general.undoClose)
         check(rightClick, general.rightClickPastes)
         check(inheritGhostty, general.inheritsGlobalGhosttyConfig)
@@ -494,6 +497,7 @@ final class SettingsWindow {
         let link = Self.linkOpenModes.indices.contains(linkRow) ? Self.linkOpenModes[linkRow].0 : .browser
         general.linkOpenMode = link == .browser ? nil : link.rawValue
         general.confirmCloseSession = checked(.confirmClose)
+        general.confirmQuit = checked(.confirmQuit) ? nil : false
         general.undoClose = checked(.undoClose)
         general.rightClickPastes = checked(.rightClickPastes)
         general.inheritGlobalGhosttyConfig = checked(.inheritGhostty) ? true : nil

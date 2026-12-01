@@ -654,12 +654,22 @@ public enum NativeMenu {
         "Close \(name)? Its program ends."
     }
 
+    /// QuitQuestion is what closing a window asks while local sessions still run: the question, what ends, and where
+    /// its "Don't ask again" is undone, as macOS's quit alert says (upstream #1115).
+    public struct QuitQuestion: Equatable, Sendable {
+        public let title: String
+        public let detail: String
+        public static let dontAsk = "Don't ask again"
+    }
+
     /// quitQuestion is what closing the window asks while local sessions still run, nil when nothing would be lost;
     /// agterm-server's sessions keep running on the server.
-    public static func quitQuestion(runningLocalSessions count: Int) -> String? {
+    public static func quitQuestion(runningLocalSessions count: Int) -> QuitQuestion? {
         guard count > 0 else { return nil }
-        return count == 1 ? "Quit agterm? A local session is still running and will end."
-            : "Quit agterm? \(count) local sessions are still running and will end."
+        let ending = count == 1 ? "A local session is still running and will end."
+            : "\(count) local sessions are still running and will end."
+        return QuitQuestion(title: "Quit agterm?",
+                            detail: ending + "\n\nYou can turn this confirmation back on in Settings ▸ General.")
     }
 
     public static let defaultPoints: Float = 11
