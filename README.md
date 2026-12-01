@@ -16,7 +16,7 @@ Next and planned work, including a native agterm-server for Windows that a Mac c
   <img src="https://get.microsoft.com/images/en-us%20dark.svg" width="200" alt="Get agterm-win from Microsoft Store" />
 </a>
 <a href="https://community.chocolatey.org/packages/agterm-win">
-  <img src="https://img.shields.io/badge/Chocolatey-choco_install_agterm--win-80B5E3?style=for-the-badge&logo=chocolatey&logoColor=white" height="72" alt="Install agterm-win from Chocolatey" />
+  <img src="https://img.shields.io/badge/Chocolatey-install-80B5E3?style=for-the-badge&logo=chocolatey&logoColor=white" height="40" alt="Install agterm-win from Chocolatey" />
 </a>
 
 The Microsoft Store package supports **Windows 10 version 1903 or later** and is available for **x64 and ARM64**. Open **agterm-win** from the Start menu. The Store package makes `agtermctl` available as an app execution alias.
