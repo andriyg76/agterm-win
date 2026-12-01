@@ -2341,6 +2341,11 @@ final class NativeShell {
         let frame = PageOverlayFrame(parent: window, dataFolder: stateDirectory.appendingPathComponent("WebView2")) { [weak self] in
             self?.closeOverlay(sessionID)
         }
+        let pageID = slot.page.id
+        frame.onEscape = { [weak self] in
+            guard let self, self.server(of: sessionID)?.remote.store.escapeClosesViewer(pageID) == true else { return }
+            self.closeOverlay(sessionID)
+        }
         var overlay = slot.page
         overlay.loadState = .loading
         serverPageOverlays[sessionID] = ServerPageOverlay(page: overlay, sizePercent: page.sizePercent, hidden: false,
@@ -2377,6 +2382,7 @@ final class NativeShell {
                     guard let channel else { throw PageLoadFailure.noChannel }
                     let fetched = try await channel.fetch(path: path)
                     let file = try Self.writeTempPageData(fetched.data, path: path)
+                    frame.configure(scripts: PageEscape.script, pageScripts: false, blockNetwork: false)
                     frame.load(file: file)
                 case .text(let path, let line):
                     guard let channel else { throw PageLoadFailure.noChannel }
@@ -4365,10 +4371,17 @@ extension NativeShell: NativeControlHost {
         let frame = PageOverlayFrame(parent: window, dataFolder: stateDirectory.appendingPathComponent("WebView2")) { [weak self] in
             self?.closeOverlay(id)
         }
+        let pageID = page.id
+        frame.onEscape = { [weak self] in
+            guard let self, self.localStore.escapeClosesViewer(pageID) else { return }
+            self.closeOverlay(id)
+        }
         switch page.source {
         case .file(let path, _): frame.load(file: path)
         case .url(let address): frame.load(url: address)
-        case .image(let path): frame.load(file: path)
+        case .image(let path):
+            frame.configure(scripts: PageEscape.script, pageScripts: false, blockNetwork: false)
+            frame.load(file: path)
         case .text(let path, let line):
             let text = TextPageController(frame: frame, store: localStore, sessionID: id, pageID: page.id, path: path, line: line,
                                           assets: pageAssets, channel: nil)
