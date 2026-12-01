@@ -51,3 +51,50 @@ function Read-HookPayload {
 function Test-HookField($Payload, [string] $Name) {
     return $null -ne $Payload -and ($Payload.PSObject.Properties.Name -contains $Name)
 }
+
+# Test-SpawnedByAgent is whether a second agent sits above this hook's own. A worker started from inside a session
+# (`claude -p` from a tool call, a Codex reviewer) inherits the spawner's AGTERM_* variables, so its hooks would repaint
+# the spawner's row. As on a Mac the answer comes from process ancestry, walked up to agterm-win: one agent means the
+# pane's own, a second means a worker, which stays silent. A consecutive run of one name counts once. An unreadable
+# ancestry answers no, since a false silence has no symptom.
+function Test-SpawnedByAgent {
+    # the agents the macOS adapters count, the same list as the shell integration's AGTERM_AGENT_RE
+    $agents = @('claude', 'codex', 'kimi', 'opencode', 'pi', 'gemini', 'cursor-agent', 'aider', 'crush', 'goose')
+    function Get-AgentName($Process) {
+        $name = [IO.Path]::GetFileNameWithoutExtension([string] $Process.Name).ToLowerInvariant()
+        if ($agents -contains $name) { return $name }
+        # node- and bun-hosted CLIs: npm's shim runs `node ...\@anthropic-ai\claude-code\cli.js`, so the package folder
+        # names the agent where a Mac's argv[1] would
+        if (@('node', 'bun', 'deno', 'python', 'python3') -contains $name -and $Process.CommandLine) {
+            if ($Process.CommandLine -match '[\\/]@anthropic-ai[\\/]claude-code[\\/]') { return 'claude' }
+            if ($Process.CommandLine -match '[\\/]@openai[\\/]codex[\\/]') { return 'codex' }
+            if ($Process.CommandLine -match '^("[^"]*"|\S+)\s+"?([^"\s]+)') {
+                $hosted = [IO.Path]::GetFileNameWithoutExtension($Matches[2]).ToLowerInvariant()
+                if ($agents -contains $hosted) { return $hosted }
+            }
+        }
+        return $null
+    }
+    try {
+        Import-Module "$PSHOME\Modules\CimCmdlets\CimCmdlets.psd1"
+        $table = @{}
+        foreach ($process in Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, Name, CommandLine -ErrorAction Stop) {
+            $table[[int] $process.ProcessId] = $process
+        }
+        $count = 0
+        $previous = $null
+        $id = [int] $table[[int] $PID].ParentProcessId
+        for ($step = 0; $step -lt 12 -and $table.ContainsKey($id); $step++) {
+            $process = $table[$id]
+            $name = Get-AgentName $process
+            if ($name) {
+                if ($name -ne $previous) { $count++ }
+                $previous = $name
+            } else { $previous = $null }
+            if ($count -gt 1) { return $true }
+            if ([IO.Path]::GetFileNameWithoutExtension([string] $process.Name) -eq 'agterm-win') { break }
+            $id = [int] $process.ParentProcessId
+        }
+    } catch { }
+    return $false
+}
