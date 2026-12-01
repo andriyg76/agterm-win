@@ -74,6 +74,10 @@ final class PageOverlayFrame {
 
     var shown: Bool { IsWindowVisible(window) }
 
+    func focus() {
+        if let page { nt_page_focus(page) }
+    }
+
     var hasFocus: Bool {
         guard let window, let focused = GetFocus() else { return false }
         return focused == window || IsChild(window, focused)

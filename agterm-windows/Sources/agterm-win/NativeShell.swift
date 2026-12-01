@@ -1945,6 +1945,7 @@ final class NativeShell {
     /// then hands to whichever of them is in view.
     func hasFocus(_ id: Foundation.UUID) -> Bool {
         guard let focused = GetFocus() else { return false }
+        if serverPageOverlays[id]?.frame.hasFocus == true || locals.first(where: { $0.id == id })?.pageFrame?.hasFocus == true { return true }
         if let overlay = serverOverlays[id] {
             if [overlay.terminal.window, overlay.frame.window].contains(focused) { return true }
         }
@@ -2355,6 +2356,7 @@ final class NativeShell {
         if page.follow { select(sessionID) }
         placeOverlays()
         rebuild()
+        if selected == sessionID { focus() }
         log("native shell: replica page over server session [\(sessionID)]: \(page.page)")
         return nil
     }
@@ -2963,6 +2965,7 @@ final class NativeShell {
     /// focus gives the keyboard to what is in view: the dashboard's grid takes it in the window itself.
     func focus() {
         if focusAsk() { return }
+        if let page = coveringPage { return page.focus() }
         SetFocus(dashboard != nil ? window : (zoomedTerminal ?? visibleTerminal).window)
     }
 
@@ -4406,6 +4409,7 @@ extension NativeShell: NativeControlHost {
         locals[index].pageFrame = frame
         placeOverlays()
         rebuild()
+        focus()
         log("native shell: page overlay over \(locals[index].name) [\(id)]")
     }
 
@@ -4424,6 +4428,13 @@ extension NativeShell: NativeControlHost {
                 frame.load(document: content.html)
             }
         }
+    }
+
+    /// coveringPage is the shown page over the session in view, which owns the keyboard as a Mac's covering page does.
+    private var coveringPage: PageOverlayFrame? {
+        guard dashboard == nil, let selected else { return nil }
+        if let slot = serverPageOverlays[selected] { return slot.hidden ? nil : slot.frame }
+        return locals.first { $0.id == selected }?.pageOverlay.flatMap { $0.hidden ? nil : $0.frame }
     }
 
     /// pageOnScreen is whether session `id`'s page is the one in view, which a log page follows only while it is.
