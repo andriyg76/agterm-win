@@ -304,21 +304,7 @@ jobs:
 
   winget:
     needs: [version, publish]
-    runs-on: windows-2022
-    timeout-minutes: 15
-    steps:
-      - name: Submit WinGet update
-        shell: pwsh
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-          WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_CREATE_GITHUB_TOKEN }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          if (-not $env:WINGET_CREATE_GITHUB_TOKEN) { throw 'Set the WINGET_CREATE_GITHUB_TOKEN repository secret before releasing.' }
-          $wingetCreate = Join-Path $env:RUNNER_TEMP 'wingetcreate.exe'
-          Invoke-WebRequest 'https://aka.ms/wingetcreate/latest' -OutFile $wingetCreate
-          & $wingetCreate update andriyg76.agterm-win `
-            --version $env:VERSION `
-            --urls "https://github.com/${{ github.repository }}/releases/download/v$env:VERSION/agterm-win-$env:VERSION-x64-setup.exe,https://github.com/${{ github.repository }}/releases/download/v$env:VERSION/agterm-win-$env:VERSION-arm64-setup.exe" `
-            --submit --no-open
-          if ($LASTEXITCODE) { throw 'WinGet manifest submission failed' }
+    uses: ./.github/workflows/winget.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+    secrets: inherit
