@@ -14,9 +14,45 @@
     <licenseUrl>https://github.com/andriyg76/agterm-win/blob/v{{Version}}/LICENSE</licenseUrl>
     <requireLicenseAcceptance>false</requireLicenseAcceptance>
     <releaseNotes>https://github.com/andriyg76/agterm-win/releases/tag/v{{Version}}</releaseNotes>
-    <tags>agterm terminal terminal-emulator ghostty cli</tags>
-    <summary>Windows port of agterm, a simply good terminal with a full control API.</summary>
-    <description>agterm-win is the Windows port of agterm: a native terminal built on libghostty with a workspace-to-session sidebar and a full control API driven by `agtermctl`. It installs per user and adds its folder to the user PATH so `agtermctl` runs from any shell. Requires Windows 10 1809 or later, x64 or arm64.</description>
+    <tags>agterm terminal terminal-emulator ghostty cli powershell wsl git-bash claude-code codex foss</tags>
+    <summary>A native Windows terminal with a workspace and session sidebar and a full control API, for PowerShell, Command Prompt, Git Bash and WSL, scripts and coding agents.</summary>
+    <description><![CDATA[agterm-win is the Windows port of [agterm](https://agterm.com): a simply good terminal with a full control API.
+
+Running several shells, servers and coding agents at once means many long-lived sessions, and a row of tabs loses
+track of them quickly. agterm-win keeps them in a sidebar instead, grouped in workspaces, each with a name that
+follows what it is doing and a status dot that shows which agent needs you.
+
+## Sessions for every shell
+Start Windows PowerShell, PowerShell 7, Command Prompt, Git Bash or any WSL distribution from a launch profile, or
+add your own in `profiles.properties`. A session names itself after its program's title or the folder it is in, or
+keeps a name you give it. Split it, open a scratch shell over it, or jump to any session from the palette.
+
+## Sessions that keep running
+With Live sessions turned on, local shells keep running when agterm-win closes and come back with their screen when
+it opens again. Sessions on agterm-server inside a WSL distribution keep running in Linux the same way. One click
+installs the server, checked against a hash built into the app.
+
+## Built for scripts and coding agents
+The bundled `agtermctl` drives agterm-win over a local socket with the same control API agterm has on macOS: create,
+rename, restart or close sessions, type into one, read its screen back, post a notification to it, and read or
+reload the keymap. Claude Code and Codex report active, blocked and finished on their session's status dot, so you
+see which of many agents is waiting on you.
+
+## A capable everyday terminal
+- Fast native rendering with Direct2D and DirectWrite, on the terminal engine from Ghostty (libghostty-vt).
+- Search the scrollback, select by word or line, copy and paste with bracketed paste.
+- Click web links to open them in your browser; drop files to type their paths, as Linux paths in WSL.
+- Mouse reporting for full-screen programs, and a marker plus a taskbar flash when a background session rings or notifies.
+- Rebind every built-in shortcut in `keymap.conf`, the same file format agterm uses on macOS, leader sequences and Win-key chords included.
+
+## Private by design
+No account, no telemetry, no analytics. agterm-win goes online only when you ask it to install agterm-server. To show
+agent status it adds hooks to Claude Code's and Codex's settings, saving a backup of each file first.
+
+## Package notes
+- Installs per user without admin rights and adds its folder to the user PATH, so `agtermctl` runs from any shell.
+- Windows 10 1809 or later, x64 or arm64; the package installs the native build for the OS architecture.
+]]></description>
   </metadata>
   <files>
     <file src="tools\**" target="tools" />
