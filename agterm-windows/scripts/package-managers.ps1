@@ -1,7 +1,7 @@
 # Renders packaging\winget and packaging\chocolatey for a published release into build\package-managers\<version>,
 # taking the x64 and arm64 installers' sha256 from the release, and packs the Chocolatey .nupkg when choco is on PATH.
 #   scripts\package-managers.ps1 -Version 0.44.1012
-# winget: the winget folder is the manifests/a/andriyg76/agterm-win/<version> directory of a microsoft/winget-pkgs PR.
+# winget: the winget workflow submits the winget folder as a microsoft/winget-pkgs PR; version-winget/v<version> resubmits one.
 # Chocolatey: the chocolatey workflow runs this, then attaches and pushes the nupkg; version-choco/v<version> resubmits one.
 param([Parameter(Mandatory)][string]$Version)
 $ErrorActionPreference = "Stop"

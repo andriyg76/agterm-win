@@ -34,7 +34,9 @@ Any other branch or kind/branch pairing fails before the build, and `windows-por
   release's zips are unsigned.
 - **winget / Chocolatey**: `scripts\package-managers.ps1 -Version <version>` renders `winget/` and `chocolatey/` for
   that release's two installers into `build\package-managers\<version>`. The winget folder goes to a `microsoft/winget-pkgs` PR as
-  `manifests/a/andriyg76/agterm-win/<version>`. The `chocolatey.yml` workflow runs it, attaches the `.nupkg` to the
+  `manifests/a/andriyg76/agterm-win/<version>`; the `winget.yml` workflow submits it with `wingetcreate submit` and
+  `WINGET_CREATE_GITHUB_TOKEN`, and a manual run on `version-winget/v<version>` resubmits that version from the branch.
+  The `chocolatey.yml` workflow runs it, attaches the `.nupkg` to the
   release and pushes it with `CHOCOLATEY_API_KEY`; `windows-release.yml` calls it. Moderation wants a rejected version
   resubmitted as the same version: branch `version-choco/v<version>` from the tag, fix the packaging there, run `chocolatey`
   by hand on that branch, which pushes to Chocolatey only, and merge the branch back into its line.

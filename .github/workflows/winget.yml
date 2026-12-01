@@ -1,0 +1,54 @@
+name: winget
+
+# Submits agterm-win's manifests for a published release, rendered from this ref's packaging\winget, as a
+# microsoft/winget-pkgs PR. windows-release calls it with the new version. A version whose PR needs a fix is resubmitted
+# as the same version: branch version-winget/v<version> from tag v<version>, fix it there, and run this workflow by
+# hand on that branch, which names the version.
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  winget:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Render manifests
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.version }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:INPUT_VERSION) { $env:VERSION = $env:INPUT_VERSION }
+          elseif ($env:BRANCH -match '^version-winget/v(\d+\.\d+\.\d+)$') { $env:VERSION = $Matches[1] }
+          else { throw "run by hand on version-winget/v<version>, not $env:BRANCH" }
+          "VERSION=$env:VERSION" >> $env:GITHUB_ENV
+          ./agterm-windows/scripts/package-managers.ps1 -Version $env:VERSION
+      - name: Submit WinGet manifests
+        shell: pwsh
+        env:
+          WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_CREATE_GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not $env:WINGET_CREATE_GITHUB_TOKEN) { throw 'Set the WINGET_CREATE_GITHUB_TOKEN repository secret.' }
+          $wingetCreate = Join-Path $env:RUNNER_TEMP 'wingetcreate.exe'
+          Invoke-WebRequest 'https://aka.ms/wingetcreate/latest' -OutFile $wingetCreate
+          & $wingetCreate submit --prtitle "New version: andriyg76.agterm-win version $env:VERSION" --no-open `
+            "agterm-windows/build/package-managers/$env:VERSION/winget"
+          if ($LASTEXITCODE) { throw 'WinGet manifest submission failed' }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: winget-manifests
+          path: agterm-windows/build/package-managers/${{ env.VERSION }}/winget
+          if-no-files-found: ignore
