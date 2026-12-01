@@ -196,77 +196,10 @@ jobs:
 
   chocolatey:
     needs: [version, publish]
-    runs-on: windows-2022
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v7
-        with:
-          pattern: installer-[ax]*
-          path: installers
-      - id: pack
-        name: Pack Chocolatey package
-        shell: pwsh
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-          REPOSITORY: ${{ github.repository }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $source = (Resolve-Path 'agterm-windows/packaging/chocolatey').Path
-          $out = "agterm-windows/build/package-managers/$env:VERSION/chocolatey"
-          New-Item -ItemType Directory -Force "$out/tools" | Out-Null
-          $installers = @{}
-          foreach ($arch in 'x64', 'arm64') {
-            $setup = Get-ChildItem installers -Recurse -Filter "agterm-win-$env:VERSION-$arch-setup.exe"
-            if (@($setup).Count -ne 1) { throw "expected one $arch installer, found $(@($setup).Count)" }
-            $installers[$arch] = @{
-              Url = "https://github.com/$env:REPOSITORY/releases/download/v$env:VERSION/$($setup.Name)"
-              Sha256 = (Get-FileHash -Algorithm SHA256 $setup.FullName).Hash.ToLowerInvariant()
-            }
-          }
-          $tokens = @{
-            Version = $env:VERSION
-            UrlX64 = $installers.x64.Url
-            Sha256X64 = $installers.x64.Sha256
-            UrlArm64 = $installers.arm64.Url
-            Sha256Arm64 = $installers.arm64.Sha256
-          }
-          foreach ($file in Get-ChildItem $source -Recurse -File) {
-            $text = [IO.File]::ReadAllText($file.FullName)
-            foreach ($name in $tokens.Keys) { $text = $text.Replace("{{$name}}", $tokens[$name]) }
-            if ($text -match '\{\{\w+\}\}') { throw "$($file.Name) has an unknown token $($Matches[0])" }
-            $relative = $file.FullName.Substring($source.Length).TrimStart('\', '/')
-            $target = Join-Path $out $relative
-            New-Item -ItemType Directory -Force (Split-Path -Parent $target) | Out-Null
-            [IO.File]::WriteAllText($target, $text, [Text.UTF8Encoding]::new($false))
-          }
-          choco pack "$out/agterm-win.nuspec" --out "agterm-windows/build/package-managers/$env:VERSION"
-          if ($LASTEXITCODE) { throw 'choco pack failed' }
-      - name: Attach nupkg to GitHub release
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          gh release upload "v$env:VERSION" "agterm-windows/build/package-managers/$env:VERSION/agterm-win.$env:VERSION.nupkg" --clobber
-          if ($LASTEXITCODE) { throw 'attaching the nupkg to the release failed' }
-      - name: Push Chocolatey package
-        shell: pwsh
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-          CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          choco push "agterm-windows/build/package-managers/$env:VERSION/agterm-win.$env:VERSION.nupkg" `
-            --source https://push.chocolatey.org/ --api-key $env:CHOCOLATEY_API_KEY
-          if ($LASTEXITCODE) { throw 'Chocolatey Community Repository upload failed' }
-      - uses: actions/upload-artifact@v7
-        if: always() && steps.pack.outcome == 'success'
-        with:
-          name: chocolatey-package
-          path: agterm-windows/build/package-managers/${{ needs.version.outputs.version }}/agterm-win.${{ needs.version.outputs.version }}.nupkg
-          if-no-files-found: error
+    uses: ./.github/workflows/chocolatey.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+    secrets: inherit
 
   publish:
     needs: [version, server, build]
