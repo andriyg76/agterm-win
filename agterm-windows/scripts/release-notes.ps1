@@ -1,6 +1,6 @@
 # Builds GitHub release notes for agterm-win from the pull requests merged between the previous release tag and HEAD.
 # A curated docs/release-notes/v<Version>.md wins verbatim. With OPENAI_API_KEY set, the API writes Features, Fixes
-# and a functional test per item; otherwise PRs are grouped by branch and title.
+# each described for users; otherwise PRs are grouped by branch and title.
 #   scripts\release-notes.ps1 -Version 0.44.1012 [-BaseTag v0.44.1.11] [-OutFile notes.md]
 # -BaseBranch is accepted for the release workflow and no longer used: the tag range selects the PRs.
 param(
@@ -102,10 +102,10 @@ function Invoke-OpenAiNotes {
 You write GitHub release notes for agterm-win (Windows port of agterm) for users and testers.
 Describe what changed for users; do not list commits. Base each item on the merged pull requests (title and body), using commits only for work no PR covers.
 Group changes under Markdown headings, omitting empty ones:
-- ``## New features``: one ``###`` subsection per user-visible feature, titled with the feature and its PR links (#NN); one or two sentences on what it does and where (menu, Settings tab, shortcut, ``agtermctl`` command); then ``Functional test:`` and 2-5 numbered steps a tester follows in the running app, each with the expected result.
-- ``## Fixes``: one bullet per user-visible bug: bold summary with PR links, what was wrong and is now right, then ``Test:`` with the steps that showed the bug and the now-correct result.
+- ``## New features``: one bullet per user-visible feature: bold name with its PR links (#NN), then two or three plain sentences on what the user can now do and where to find it (menu, Settings tab, shortcut, ``agtermctl`` command).
+- ``## Fixes``: one bullet per user-visible bug: bold summary with its PR links, then what used to go wrong and what happens now.
 - ``## Infrastructure``: one short bullet per area with no user-facing change (CI, gate, packaging, tests, agtermCore), no tests.
-Merge related PRs and commits into one item. Take steps only from what the PR bodies state (their test plans, integration cases, menu names); never invent menus, keys or commands. Skip merge commits and duplicates. Do not invent issue numbers. Do not repeat the version line (it is added separately).
+Merge related PRs and commits into one item. Name only menus, keys and commands the PR bodies state; never invent them. Write for users, not developers: no type names, files or test cases. Skip merge commits and duplicates. Do not invent issue numbers. Do not repeat the version line (it is added separately).
 "@
     $user = "Summarize this release payload as release notes body (Markdown only, no top-level H1):`n$payload"
     $body = @{
