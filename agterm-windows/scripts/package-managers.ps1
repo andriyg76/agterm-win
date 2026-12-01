@@ -2,7 +2,7 @@
 # taking the x64 and arm64 installers' sha256 from the release, and packs the Chocolatey .nupkg when choco is on PATH.
 #   scripts\package-managers.ps1 -Version 0.44.1012
 # winget: the winget folder is the manifests/a/andriyg76/agterm-win/<version> directory of a microsoft/winget-pkgs PR.
-# Chocolatey: the chocolatey workflow runs this, then attaches and pushes the nupkg; dispatch it to resubmit a version.
+# Chocolatey: the chocolatey workflow runs this, then attaches and pushes the nupkg; release/v<version> resubmits one.
 param([Parameter(Mandatory)][string]$Version)
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
