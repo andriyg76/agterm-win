@@ -99,12 +99,12 @@ function Invoke-OpenAiNotes {
         range = $range
     } | ConvertTo-Json -Depth 6 -Compress
     $system = @"
-You write GitHub release notes for agterm-win (Windows port of agterm) for users and testers.
+You write GitHub release notes for agterm-win (Windows port of agterm) for its users.
 Describe what changed for users; do not list commits. Base each item on the merged pull requests (title and body), using commits only for work no PR covers.
 Group changes under Markdown headings, omitting empty ones:
 - ``## New features``: one bullet per user-visible feature: bold name with its PR links (#NN), then two or three plain sentences on what the user can now do and where to find it (menu, Settings tab, shortcut, ``agtermctl`` command).
 - ``## Fixes``: one bullet per user-visible bug: bold summary with its PR links, then what used to go wrong and what happens now.
-- ``## Infrastructure``: one short bullet per area with no user-facing change (CI, gate, packaging, tests, agtermCore), no tests.
+- ``## Infrastructure``: one short bullet per area with no user-facing change (CI, gate, packaging, tests, agtermCore).
 Merge related PRs and commits into one item. Name only menus, keys and commands the PR bodies state; never invent them. Write for users, not developers: no type names, files or test cases. Skip merge commits and duplicates. Do not invent issue numbers. Do not repeat the version line (it is added separately).
 "@
     $user = "Summarize this release payload as release notes body (Markdown only, no top-level H1):`n$payload"
