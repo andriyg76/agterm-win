@@ -14,7 +14,9 @@ From a checkout of this repository on the box, in PowerShell 7:
 .\agterm-windows\tests\integration\gate.ps1 -App $env:TEMP\stage      # a local stage.ps1 output, this checkout's cases
 ```
 
-- `-Case` takes `run.ps1` wildcards, all cases by default, for example `-Case wsl-*,docker-remote,server-panes`.
+- By default it runs only the remote-window cases hosted CI skips: `docker-remote`, `server-panes`, `docker-install-fails`,
+  `wsl-sim-heal`, `overlay-server-program` and `overlay-server-html`. Every other case runs in hosted CI, and its
+  result there is the one that counts. `-Case` takes `run.ps1` wildcards to run others, for example `-Case wsl-*`.
 - `-NoServerGate` leaves out `wsl-server-gate.ps1`.
 - The cases come from the build's own commit, unpacked beside the build, so they match it and the checkout is left as it is.
 - The gate fails when any case fails or skips, since `run.ps1` counts a skip as a pass.
