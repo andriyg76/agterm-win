@@ -26,9 +26,11 @@ function Invoke-AdapterUnder([string]$State, [string]$Id, [string[]]$Chain, [str
     $bin = Join-Path $State "fake-agents"
     New-Item -ItemType Directory -Force $bin | Out-Null
     $path = Join-Path (Split-Path $exe) "agent-status\$Script"
-    $line = "`"$PSHOME\powershell.exe`" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$path`" " + ($Arguments -join " ")
-    [array]::Reverse($Chain)
-    foreach ($name in $Chain) {
+    # Windows PowerShell, as the agents run the adapters and Invoke-Adapter does; $PSHOME is PowerShell 7's under the gate
+    $line = "`"$((Get-Command powershell.exe).Source)`" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$path`" " + ($Arguments -join " ")
+    $inward = @($Chain)
+    [array]::Reverse($inward)
+    foreach ($name in $inward) {
         $fake = Join-Path $bin "$name.exe"
         if (-not (Test-Path $fake)) { Copy-Item "$env:SystemRoot\System32\cmd.exe" $fake }
         $line = "`"$fake`" /s /c `"$line`""
@@ -43,6 +45,8 @@ function Invoke-AdapterUnder([string]$State, [string]$Id, [string[]]$Chain, [str
         if ($Payload) { $process.StandardInput.Write($Payload) }
         $process.StandardInput.Close()
         if (-not $process.WaitForExit(60000)) { $process.Kill(); return "the adapter chain did not finish in 60 s" }
+        # the adapters always exit 0, so anything else is the chain failing to start one, which a silent case would hide
+        if ($process.ExitCode -ne 0) { return "the adapter chain $($Chain -join ' > ') exited $($process.ExitCode)" }
     } finally {
         Remove-Item Env:AGTERM_STATE_DIR, Env:AGTERM_SESSION_ID, Env:AGTERM_PANE, Env:AGTERMCTL
     }
@@ -146,7 +150,8 @@ $shellCases["agent-hooks-worker"] = {
     $out = Invoke-AdapterUnder $state $id @("agterm-win", "claude", "codex") "agterm-codex-status.ps1" @("stop") '{"last_assistant_message":"Done."}'
     if ($out) { $failures += $out }
     if ((& $status) -ne "active") { $failures += "a worker Codex's Stop replaced the spawner's active with '$(& $status)'" }
-    Invoke-AdapterUnder $state $id @("agterm-win", "codex", "claude") "agterm-claude-status.ps1" @("completed", "--auto-reset") '{"hook_event_name":"Stop"}' | Out-Null
+    $out = Invoke-AdapterUnder $state $id @("agterm-win", "codex", "claude") "agterm-claude-status.ps1" @("completed", "--auto-reset") '{"hook_event_name":"Stop"}'
+    if ($out) { $failures += $out }
     if ((& $status) -ne "active") { $failures += "a worker Claude's Stop replaced the spawner's active with '$(& $status)'" }
 
     $out = Invoke-AdapterUnder $state $id @("agterm-win", "codex") "agterm-codex-status.ps1" @("stop") '{"last_assistant_message":"Done."}'
