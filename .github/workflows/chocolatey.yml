@@ -1,0 +1,62 @@
+name: chocolatey
+
+# Packs agterm-win for a published release from this ref's packaging\chocolatey, attaches the .nupkg to the release and
+# pushes it to the Community Repository. windows-release calls it; run it by hand to resubmit a version moderation
+# rejected, which Chocolatey wants as the same version.
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "published release, e.g. 0.44.1013"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  chocolatey:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Pack Chocolatey package
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./agterm-windows/scripts/package-managers.ps1 -Version $env:VERSION
+          if (-not (Test-Path "agterm-windows/build/package-managers/$env:VERSION/agterm-win.$env:VERSION.nupkg")) { throw 'choco pack produced no nupkg' }
+      - name: Attach nupkg to GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          gh release upload "v$env:VERSION" "agterm-windows/build/package-managers/$env:VERSION/agterm-win.$env:VERSION.nupkg" --clobber
+          if ($LASTEXITCODE) { throw 'attaching the nupkg to the release failed' }
+      - name: Push Chocolatey package
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version }}
+          CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not $env:CHOCOLATEY_API_KEY) { throw 'Set the CHOCOLATEY_API_KEY repository secret.' }
+          choco push "agterm-windows/build/package-managers/$env:VERSION/agterm-win.$env:VERSION.nupkg" `
+            --source https://push.chocolatey.org/ --api-key $env:CHOCOLATEY_API_KEY
+          if ($LASTEXITCODE) { throw 'Chocolatey Community Repository upload failed' }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: chocolatey-package
+          path: agterm-windows/build/package-managers/${{ inputs.version }}/agterm-win.${{ inputs.version }}.nupkg
+          if-no-files-found: ignore

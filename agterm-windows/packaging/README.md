@@ -34,7 +34,9 @@ Any other branch or kind/branch pairing fails before the build, and `windows-por
   release's zips are unsigned.
 - **winget / Chocolatey**: `scripts\package-managers.ps1 -Version <version>` renders `winget/` and `chocolatey/` for
   that release's two installers into `build\package-managers\<version>`. The winget folder goes to a `microsoft/winget-pkgs` PR as
-  `manifests/a/andriyg76/agterm-win/<version>`; the `.nupkg` is pushed with `choco push` and the account's API key.
+  `manifests/a/andriyg76/agterm-win/<version>`. The `chocolatey.yml` workflow runs it, attaches the `.nupkg` to the
+  release and pushes it with `CHOCOLATEY_API_KEY`; `windows-release.yml` calls it, and a moderation fix is resubmitted
+  as the same version by dispatching it on the fixed branch.
   Both identifiers are `agterm-win`, leaving `agterm` to upstream.
 - **CI (`windows.yml`)**: after tests, `scripts\package-ci.ps1` builds an unsigned Inno installer, a portable zip and a
   Store MSIX (plus a registerable layout) and uploads `ci-installer-*`, `ci-portable-*`, `ci-msix-*`, and
