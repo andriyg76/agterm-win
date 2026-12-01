@@ -2343,8 +2343,9 @@ final class NativeShell {
         }
         let pageID = slot.page.id
         frame.onEscape = { [weak self] in
-            guard let self, self.server(of: sessionID)?.remote.store.escapeClosesViewer(pageID) == true else { return }
-            self.closeOverlay(sessionID)
+            let closes = self?.server(of: sessionID)?.remote.store.escapeClosesViewer(pageID) == true
+            log("native shell: unhandled Esc on page \(pageID) of remote session \(sessionID), closes: \(closes)")
+            if closes { self?.closeOverlay(sessionID) }
         }
         var overlay = slot.page
         overlay.loadState = .loading
@@ -4373,8 +4374,9 @@ extension NativeShell: NativeControlHost {
         }
         let pageID = page.id
         frame.onEscape = { [weak self] in
-            guard let self, self.localStore.escapeClosesViewer(pageID) else { return }
-            self.closeOverlay(id)
+            let closes = self?.localStore.escapeClosesViewer(pageID) == true
+            log("native shell: unhandled Esc on page \(pageID) of session \(id), closes: \(closes)")
+            if closes { self?.closeOverlay(id) }
         }
         switch page.source {
         case .file(let path, _): frame.load(file: path)

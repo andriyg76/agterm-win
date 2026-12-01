@@ -310,7 +310,11 @@ $shellCases["overlay-escape"] = {
         # the page body, under the frame's close-button strip, takes the focus as a click there would give it
         [AgtermInput]::Click([int](($r.Left + $r.Right) / 2), [int]($r.Top + ($r.Bottom - $r.Top) * 0.6))
         Start-Sleep -Milliseconds 500
+        $focus = [AgtermInput]::FocusOf($window)
+        $script:escapeFocus = "focus on '$([AgtermWin32]::ClassOf($focus))', agterm in front: $([AgtermInput]::GetForegroundWindow() -eq $window)"
+        Note $script:escapeFocus
     }
+    $escapeLog = { "($script:escapeFocus; log: $(((Get-AgtermWinLog $state) -split "`n" | Select-String 'Esc on page|page overlay' | Select-Object -Last 4) -join ' | '))" }
     $searchQuery = { $t = (Get-Node $state $id).htmlOverlays[0].text; if ($t.search) { [string]$t.search.query } else { "" } }
 
     $problem = & $openPage
@@ -318,17 +322,17 @@ $shellCases["overlay-escape"] = {
     Invoke-Ctl $state @("session", "overlay", "search", "fix", "--target", $id) | Out-Null
     if (-not (Wait-Until { (& $searchQuery) -eq "fix" } 15)) { return @("the page never showed the search for fix") }
     [AgtermInput]::Press(0x1B)
-    if (-not (Wait-Until { (& $searchQuery) -eq "" } 10)) { $failures += "the first Esc left the search '$(& $searchQuery)'" }
+    if (-not (Wait-Until { (& $searchQuery) -eq "" } 10)) { $failures += "the first Esc left the search '$(& $searchQuery)' $(& $escapeLog)" }
     if (-not (Get-Node $state $id).htmlOverlays) { return $failures + @("the first Esc closed the page past its search") }
     Save-Snapshot $Shell "escape-cleared"
     [AgtermInput]::Press(0x1B)
-    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10)) { $failures += "the second Esc left the page open" }
+    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10)) { $failures += "the second Esc left the page open $(& $escapeLog)" }
     if (-not (Get-Node $state $id)) { return $failures + @("Esc closed the session under the page") }
 
     $problem = & $openPage
     if ($problem) { return $failures + @($problem) }
     [AgtermInput]::Chord(0xBE, $false, $false)
-    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10)) { $failures += "Ctrl+. left a page without a search open" }
+    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10)) { $failures += "Ctrl+. left a page without a search open $(& $escapeLog)" }
     $failures
 }
 
