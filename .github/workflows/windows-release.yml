@@ -96,11 +96,22 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.version.outputs.sha }}
+      # both caches match windows.yml's (TEMP/TMP reason there), so a release reads what windows-port's CI saved
       - uses: compnerd/gha-setup-swift@v0.5.1
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
         with:
           swift-version: ${{ env.SWIFT_VERSION }}
           swift-build: ${{ env.SWIFT_BUILD }}
           build_arch: ${{ matrix.swift-arch }}
+          cache: true
+      # restored before the step below rewrites vendor/server with this release's own server; fetch-server.ps1's
+      # stamp refetches a mismatched one, so a vendor this run saves cannot pass a stale server to CI
+      - uses: actions/cache@v6
+        with:
+          path: agterm-windows/vendor
+          key: app-vendor-${{ matrix.arch }}-${{ env.SWIFT_BUILD }}-${{ hashFiles('agterm-windows/Package.swift', 'agtermCore/Package.swift', 'agtermCore/Package.resolved', 'agterm-windows/scripts/fetch-*.ps1') }}
       - uses: actions/download-artifact@v7
         with:
           name: server
