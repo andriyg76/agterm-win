@@ -304,11 +304,8 @@ $shellCases["overlay-escape"] = {
         $open = Invoke-Ctl $state @("session", "overlay", "open", "--text", $text, "--target", $id)
         if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { return "the text page never loaded: $($open | ConvertTo-Json -Compress)" }
         if (-not (Bring-Front $window)) { return "could not bring the window forward for real key input" }
-        $frame = [AgtermWin32]::VisibleChildren($window, "agterm-page-overlay") | Select-Object -First 1
-        if (-not $frame) { return "no visible page frame" }
-        $r = Get-Rect $frame
-        # the page body, under the frame's close-button strip, takes the focus as a click there would give it
-        [AgtermInput]::Click([int](($r.Left + $r.Right) / 2), [int]($r.Top + ($r.Bottom - $r.Top) * 0.6))
+        if (-not ([AgtermWin32]::VisibleChildren($window, "agterm-page-overlay") | Select-Object -First 1)) { return "no visible page frame" }
+        # the page covering the session takes the keyboard when it opens and when its window comes forward
         Start-Sleep -Milliseconds 500
         $focus = [AgtermInput]::FocusOf($window)
         $script:escapeFocus = "focus on '$([AgtermWin32]::ClassOf($focus))', agterm in front: $([AgtermInput]::GetForegroundWindow() -eq $window)"
