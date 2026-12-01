@@ -12,6 +12,9 @@ public struct GeneralSettings: Codable, Equatable, Sendable {
     public var newSessionPlacement: String?
     /// confirmCloseSession asks before a menu, key or sidebar close ends a local session; `session.close` never asks.
     public var confirmCloseSession = false
+    /// confirmQuit asks before closing a window ends local sessions, macOS's `AppSettings.confirmQuit`; nil asks, and
+    /// the question's "Don't ask again" stores false.
+    public var confirmQuit: Bool?
     /// undoClose keeps a closed session or workspace's terminals for `AppStore.pendingCloseGraceInterval`, so Reopen
     /// Closed Item brings them back, as macOS's `closeGraceUndoEnabled` does; on by default there too.
     public var undoClose = true
@@ -33,6 +36,8 @@ public struct GeneralSettings: Codable, Equatable, Sendable {
 
     public var inheritsGlobalGhosttyConfig: Bool { inheritGlobalGhosttyConfig ?? false }
 
+    public var asksBeforeQuit: Bool { confirmQuit ?? true }
+
     public var effectiveLinkOpenMode: LinkOpenMode { linkOpenMode.flatMap(LinkOpenMode.init(rawValue:)) ?? .browser }
 
     public static let defaultScrollLines = 3
@@ -46,6 +51,7 @@ public struct GeneralSettings: Codable, Equatable, Sendable {
         newSessionCustomDirectory = try container.decodeIfPresent(String.self, forKey: .newSessionCustomDirectory)
         newSessionPlacement = try container.decodeIfPresent(String.self, forKey: .newSessionPlacement)
         confirmCloseSession = try container.decodeIfPresent(Bool.self, forKey: .confirmCloseSession) ?? false
+        confirmQuit = try container.decodeIfPresent(Bool.self, forKey: .confirmQuit)
         undoClose = try container.decodeIfPresent(Bool.self, forKey: .undoClose) ?? true
         rightClickPastes = try container.decodeIfPresent(Bool.self, forKey: .rightClickPastes) ?? false
         let lines = try container.decodeIfPresent(Int.self, forKey: .scrollLines) ?? Self.defaultScrollLines
