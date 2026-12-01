@@ -6,6 +6,7 @@
 # while Stop checks the final assistant message for a question.
 #
 # AGTERM_CODEX_WATCH_FILE, AGTERM_CODEX_WATCH_MAX_CHECKS and AGTERM_CODEX_WATCH_INTERVAL tune the watcher as on a Mac.
+# A worker Codex started by another agent stays silent (Test-SpawnedByAgent).
 try {
     . "$PSScriptRoot\agterm-status-lib.ps1"
 
@@ -94,6 +95,9 @@ try {
         exit 0
     }
     if (-not $env:AGTERM_SESSION_ID -or -not $action) { exit 0 }
+    # a worker Codex (a reviewer another agent started) touches neither the watcher token nor the pane's status; the
+    # blocked watcher above was started by a hook that already passed this check
+    if (Test-SpawnedByAgent) { exit 0 }
 
     $file = Get-WatchFile $env:AGTERM_SESSION_ID $(if ($env:AGTERM_PANE) { $env:AGTERM_PANE } else { 'left' })
     $payload = Read-HookPayload
