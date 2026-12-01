@@ -3,7 +3,7 @@
   <metadata>
     <id>agterm-win</id>
     <version>{{Version}}</version>
-    <title>agterm (Windows port)</title>
+    <title>agterm win</title>
     <authors>Umputun, andriyg76</authors>
     <owners>andriyg76</owners>
     <projectUrl>https://github.com/andriyg76/agterm-win</projectUrl>

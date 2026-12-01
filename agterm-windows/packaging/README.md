@@ -37,7 +37,7 @@ Any other branch or kind/branch pairing fails before the build, and `windows-por
   `manifests/a/andriyg76/agterm-win/<version>`. The `chocolatey.yml` workflow runs it, attaches the `.nupkg` to the
   release and pushes it with `CHOCOLATEY_API_KEY`; `windows-release.yml` calls it. Moderation wants a rejected version
   resubmitted as the same version: branch `version-choco/v<version>` from the tag, fix the packaging there, run `chocolatey`
-  by hand on that branch, and merge the branch back into its line.
+  by hand on that branch, which pushes to Chocolatey only, and merge the branch back into its line.
   Both identifiers are `agterm-win`, leaving `agterm` to upstream.
 - **CI (`windows.yml`)**: after tests, `scripts\package-ci.ps1` builds an unsigned Inno installer, a portable zip and a
   Store MSIX (plus a registerable layout) and uploads `ci-installer-*`, `ci-portable-*`, `ci-msix-*`, and
