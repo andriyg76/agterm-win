@@ -437,7 +437,7 @@ above. That it follows the drag and paste tests releasing their named pasteboard
 - **Cause.** Not found. It is consistent with the press missing the divider's hit-test zone right after the clamp,
   but that is not demonstrated.
 - **Evidence.** Run 46393220043 (PR #185, `fa6bfa9b`) failed it once; `app (arm64)` passed the same commit and
-  `windows-port` passes it.
+  `windows-port` passes it. Run 46747614561 (PR #240, `362c0ceb`) repeated it, again on `app (x64)` alone.
 - **Fix.** None yet, tracked in #208. Rerun the job; record a repeat here with its run id.
 
 ## Still open
