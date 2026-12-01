@@ -319,7 +319,12 @@ $shellCases["overlay-escape"] = {
     Invoke-Ctl $state @("session", "overlay", "search", "fix", "--target", $id) | Out-Null
     if (-not (Wait-Until { (& $searchQuery) -eq "fix" } 15)) { return @("the page never showed the search for fix") }
     [AgtermInput]::Press(0x1B)
-    if (-not (Wait-Until { (& $searchQuery) -eq "" } 10)) { $failures += "the first Esc left the search '$(& $searchQuery)' $(& $escapeLog)" }
+    if (-not (Wait-Until { (& $searchQuery) -eq "" } 10)) {
+        # / then z types into the page's search field when keys reach the document at all
+        [AgtermInput]::Press(0xBF); Start-Sleep -Milliseconds 300; [AgtermInput]::Press(0x5A)
+        $typed = if (Wait-Until { (& $searchQuery) -ne "fix" } 5) { "typing / z made the search '$(& $searchQuery)'" } else { "typing / z left it too" }
+        return @("the first Esc left the search 'fix'; $typed $(& $escapeLog)")
+    }
     if (-not (Get-Node $state $id).htmlOverlays) { return $failures + @("the first Esc closed the page past its search") }
     Save-Snapshot $Shell "escape-cleared"
     [AgtermInput]::Press(0x1B)
