@@ -114,6 +114,18 @@ public static class AgtermInput {
         if (attached) AttachThreadInput(mine, theirs, false);
     }
 
+    [DllImport("user32.dll")] static extern uint MapVirtualKeyW(uint code, uint type);
+
+    // Stroke presses `key`, with Ctrl when asked, carrying each key's scan code as a keyboard does: Chromium reads a
+    // key's DOM key and code from the scan code, so a WebView2 page drops keybd_event's scan code 0.
+    public static void Stroke(byte key, bool control) {
+        byte ctrl = (byte)MapVirtualKeyW(0x11, 0), scan = (byte)MapVirtualKeyW(key, 0);
+        if (control) keybd_event(0x11, ctrl, 0, UIntPtr.Zero);
+        keybd_event(key, scan, 0, UIntPtr.Zero);
+        keybd_event(key, scan, 2, UIntPtr.Zero);
+        if (control) keybd_event(0x11, ctrl, 2, UIntPtr.Zero);
+    }
+
     public static void Press(byte key) {
         keybd_event(key, 0, 0, UIntPtr.Zero);
         keybd_event(key, 0, 2, UIntPtr.Zero);
