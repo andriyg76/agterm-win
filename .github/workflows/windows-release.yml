@@ -106,12 +106,12 @@ jobs:
           swift-build: ${{ env.SWIFT_BUILD }}
           build_arch: ${{ matrix.swift-arch }}
           cache: true
-      # restored before the step below rewrites vendor/server with this release's own server; fetch-server.ps1's
-      # stamp refetches a mismatched one, so a vendor this run saves cannot pass a stale server to CI
+      # restored before the step below rewrites vendor/server with this release's own server, so a release keeps a key of
+      # its own: saved under CI's, that server would miss CI's stamp and be refetched on every CI run
       - uses: actions/cache@v6
         with:
           path: agterm-windows/vendor
-          key: app-vendor-${{ matrix.arch }}-${{ env.SWIFT_BUILD }}-${{ hashFiles('agterm-windows/Package.swift', 'agtermCore/Package.swift', 'agtermCore/Package.resolved', 'agterm-windows/scripts/fetch-*.ps1') }}
+          key: app-vendor-release-${{ matrix.arch }}-${{ env.SWIFT_BUILD }}-${{ hashFiles('agterm-windows/Package.swift', 'agtermCore/Package.swift', 'agtermCore/Package.resolved', 'agterm-windows/scripts/fetch-*.ps1', 'agterm-windows/SERVER_RELEASE') }}
       - uses: actions/download-artifact@v7
         with:
           name: server
