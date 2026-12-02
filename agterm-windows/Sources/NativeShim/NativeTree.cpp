@@ -282,10 +282,21 @@ void setFont(HWND window, uint32_t dpi) {
 
 }  // namespace
 
-extern "C" void nt_tree_set_dpi(void *tree, uint32_t dpi) {
+extern "C" void nt_tree_set_metrics(void *tree, uint32_t dpi, int32_t compact) {
     auto window = static_cast<HWND>(tree);
     setFont(window, dpi);
-    TreeView_SetItemHeight(window, MulDiv(24, static_cast<int>(dpi), 96));
+    SetPropW(window, L"agtermCompact", reinterpret_cast<HANDLE>(static_cast<intptr_t>(compact ? 1 : 0)));
+    // the Mac's Compact takes 5 points off a row and 4 of its 14-point indent
+    TreeView_SetItemHeight(window, MulDiv(compact ? 19 : 24, static_cast<int>(dpi), 96));
+    if (!GetPropW(window, L"agtermIndent")) {
+        SetPropW(window, L"agtermIndent", reinterpret_cast<HANDLE>(static_cast<intptr_t>(TreeView_GetIndent(window))));
+    }
+    auto indent = static_cast<int>(reinterpret_cast<intptr_t>(GetPropW(window, L"agtermIndent")));
+    TreeView_SetIndent(window, compact ? MulDiv(indent, 10, 14) : indent);
+}
+
+extern "C" void nt_tree_set_dpi(void *tree, uint32_t dpi) {
+    nt_tree_set_metrics(tree, dpi, GetPropW(static_cast<HWND>(tree), L"agtermCompact") != nullptr);
 }
 
 extern "C" void nt_tree_apply_colors(void *tree) {

@@ -63,7 +63,7 @@ final class SettingsWindow {
         case installSkill, blockedSound, chooseDirectory, undoClose, attentionIndicator, clipboardWrite, sessionInfo, quickSize
         case activeColor, blockedColor, completedColor, activeShape, blockedShape, completedShape, statusReset, includesActive, resetStatus
         case inputLayout, configDirectory, chooseConfig, defaultConfig, keymapDiagnostics, reloadKeymap, inheritGhostty, linkOpenMode
-        case confirmQuit
+        case confirmQuit, sidebarDensity
     }
 
     // the check box for `distributions[index]` has this id plus the index
@@ -240,6 +240,8 @@ final class SettingsWindow {
         let size = add("EDIT", "", Int32(ES_NUMBER) | tab, 352, 358, 80, 24, id: Control.size.rawValue, exStyle: Int32(WS_EX_CLIENTEDGE))
         let arrows = add("msctls_updown32", "", Int32(UDS_SETBUDDYINT) | Int32(UDS_ALIGNRIGHT) | Int32(UDS_ARROWKEYS), 0, 0, 0, 0,
                          id: Control.sizeArrows.rawValue)
+        _ = add("STATIC", "Sidebar density", 0, 28, 402, 120, 18)
+        let density = add("COMBOBOX", "", list, 152, 398, 180, 200, id: Control.sidebarDensity.rawValue)
 
         page = 2
         func elementBoxes(_ title: String, _ section: InterfaceElement.Section, top: Int32) -> Int32 {
@@ -357,6 +359,8 @@ final class SettingsWindow {
         (["Default"] + QuickTerminalMetrics.sizePercentChoices.map { "\($0)% of screen" }).forEach { addString($0, to: quickSize, message: CB_ADDSTRING) }
         let quickRow = original.interface.quickSizePercent.flatMap { QuickTerminalMetrics.sizePercentChoices.firstIndex(of: $0) }.map { $0 + 1 } ?? 0
         SendMessageW(quickSize, UINT(CB_SETCURSEL), WPARAM(quickRow), 0)
+        SidebarDensity.allCases.forEach { addString($0.displayName, to: density, message: CB_ADDSTRING) }
+        SendMessageW(density, UINT(CB_SETCURSEL), WPARAM(SidebarDensity.allCases.firstIndex(of: original.interface.density) ?? 0), 0)
 
         let notifications = original.notifications
         check(banners, notifications.banners)
@@ -513,6 +517,8 @@ final class SettingsWindow {
         let quickRow = row(.quickSize)
         interface.quickTerminalSizePercent = QuickTerminalMetrics.sizePercentChoices.indices.contains(quickRow - 1)
             ? QuickTerminalMetrics.sizePercentChoices[quickRow - 1] : nil
+        let densityRow = row(.sidebarDensity)
+        interface.density = SidebarDensity.allCases.indices.contains(densityRow) ? SidebarDensity.allCases[densityRow] : .standard
         let serverAtLaunch = distributions.prefix(Self.serverBoxes).enumerated().filter { index, _ in
             SendMessageW(GetDlgItem(self.window, Self.distributionBase + Int32(index)), UINT(BM_GETCHECK), 0, 0) == LRESULT(BST_CHECKED)
         }.map(\.element)

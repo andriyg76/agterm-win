@@ -254,6 +254,8 @@ final class NativeShell {
     private var items: [Foundation.UUID: UnsafeMutableRawPointer] = [:]
     var darkBrush = CreateSolidBrush(0x262525)
     var dpi: UInt32 = 96
+    /// appliedDensity is the sidebar density the tree's rows were last sized for.
+    private var appliedDensity: SidebarDensity?
     var version: String { NativeApp.version }
     var quick: QuickWindow? {
         get { NativeApp.quick }
@@ -311,6 +313,7 @@ final class NativeShell {
         tooltip = nt_tooltip_create(UnsafeMutableRawPointer(window))
         palette = nt_palette_create(UnsafeMutableRawPointer(window), dpi)
         tree = nt_tree_create(UnsafeMutableRawPointer(window), dpi)
+        applySidebarDensity()
         makeSidebarFooter()
         makeNoticeBar()
         findBar = nt_find_bar_create(UnsafeMutableRawPointer(window), dpi)?.assumingMemoryBound(to: HWND__.self)
@@ -742,6 +745,7 @@ final class NativeShell {
                                 settings.general = kept.general
                                 settings.interface = kept.interface
                                 settings.agentStatus = kept.agentStatus
+                                applySidebarDensity()
                                 if kept.keyMapping.terminalInputSource != settings.keyMapping.terminalInputSource {
                                     settings.keyMapping.terminalInputSource = kept.keyMapping.terminalInputSource
                                     InputLayoutLock.use(kept.keyMapping.terminalInputSource)
@@ -764,11 +768,20 @@ final class NativeShell {
         applyAppearance(.init(appearance: settings.appearance, points: settings.fontPoints, notifications: settings.notifications,
                               general: settings.general))
         applyGeneral()
+        applySidebarDensity()
         rebuild()
         layout()
         updateTips()
         titleChanged()
         invalidateTitleBar()
+    }
+
+    /// applySidebarDensity sizes the sidebar's rows for Settings ▸ Appearance ▸ Sidebar density.
+    func applySidebarDensity() {
+        let density = settings.interface.density
+        guard let tree, density != appliedDensity else { return }
+        appliedDensity = density
+        nt_tree_set_metrics(tree, dpi, density == .compact ? 1 : 0)
     }
 
     /// systemAppearanceChanged follows Windows switching between light and dark mode.
@@ -4247,6 +4260,15 @@ extension NativeShell: NativeControlHost {
     func setLinkOpenMode(_ mode: LinkOpenMode) {
         settings.general.linkOpenMode = mode == .browser ? nil : mode.rawValue
         saveSettings()
+    }
+
+    var sidebarDensity: SidebarDensity { settings.interface.density }
+
+    /// setSidebarDensity is the Settings picker's choice for every window, as macOS's `sidebar.density` is app-wide.
+    func setSidebarDensity(_ density: SidebarDensity) {
+        settings.interface.density = density
+        saveSettings()
+        NativeApp.shells.forEach { $0.applySidebarDensity() }
     }
 
     func setFontPoints(_ points: Float) { setFontSize(points) }

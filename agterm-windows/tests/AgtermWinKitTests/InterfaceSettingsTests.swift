@@ -10,6 +10,17 @@ struct InterfaceSettingsTests {
         #expect(settings.infoDisplay == .always && settings.quickSizePercent == nil)
     }
 
+    @Test func densityIsStoredAsMacOSStoresIt() throws {
+        var settings = InterfaceSettings()
+        #expect(settings.density == .standard && settings.sidebarDensity == nil)
+        settings.density = .compact
+        #expect(settings.sidebarDensity == "compact")
+        let decoded = try JSONDecoder().decode(InterfaceSettings.self, from: JSONEncoder().encode(settings))
+        #expect(decoded.density == .compact)
+        settings.density = .standard
+        #expect(settings.sidebarDensity == nil)
+    }
+
     @Test func aToggleWritesTheListItsDefaultLeavesItOutOf() throws {
         var settings = InterfaceSettings()
         settings.setVisible(.scratch, false)
