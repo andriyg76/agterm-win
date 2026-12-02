@@ -276,9 +276,17 @@ jobs:
           }
           # a version/v* release is an older line than windows-port's, so it must not take GitHub's Latest
           $latest = if ($env:LATEST -eq 'true') { '--latest' } else { '--latest=false' }
-          gh release create "v$env:VERSION" --target $env:SHA @assets --title "agterm-win $env:VERSION (agterm $agterm)" `
-            --notes-file $notesPath $latest
-          if ($LASTEXITCODE) { throw 'gh release create failed' }
+          # a re-run after a later step failed finds its own release; refresh the assets instead of failing on the tag
+          gh release view "v$env:VERSION" --json tagName 2>$null | Out-Null
+          if ($LASTEXITCODE) {
+            gh release create "v$env:VERSION" --target $env:SHA @assets --title "agterm-win $env:VERSION (agterm $agterm)" `
+              --notes-file $notesPath $latest
+            if ($LASTEXITCODE) { throw 'gh release create failed' }
+          } else {
+            $global:LASTEXITCODE = 0
+            gh release upload "v$env:VERSION" @assets --clobber
+            if ($LASTEXITCODE) { throw 'gh release upload failed' }
+          }
           # development and CI builds install the server this release shipped from now on
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
@@ -296,9 +304,13 @@ jobs:
           if ($env:KIND -ne 'incremental') {
             $branch = "version/v$env:BASE_LINE"
             if (git ls-remote --heads origin $branch) { "$branch exists" } else {
-              gh api "repos/$env:GITHUB_REPOSITORY/git/refs" -f "ref=refs/heads/$branch" -f "sha=$(git rev-list -n 1 $env:BASE)"
-              if ($LASTEXITCODE) { throw "creating $branch failed" }
-              "created $branch at $env:BASE"
+              # GITHUB_TOKEN gets 403 on a ref whose workflows differ from the default branch's, which an older line's always do
+              $base = git rev-list -n 1 $env:BASE
+              gh api "repos/$env:GITHUB_REPOSITORY/git/refs" -f "ref=refs/heads/$branch" -f "sha=$base"
+              if ($LASTEXITCODE) {
+                "::warning::creating $branch failed; create it by hand: git push origin $($base):refs/heads/$branch"
+                $global:LASTEXITCODE = 0
+              } else { "created $branch at $env:BASE" }
             }
           }
 

@@ -114,7 +114,6 @@ Merge related PRs and commits into one item. Name only menus, keys and commands 
             @{ role = "system"; content = $system }
             @{ role = "user"; content = $user }
         )
-        temperature = 0.2
     } | ConvertTo-Json -Depth 5
     $response = Invoke-RestMethod -Method Post -Uri "https://api.openai.com/v1/chat/completions" `
         -Headers @{ Authorization = "Bearer $ApiKey" } `
