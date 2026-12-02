@@ -48,7 +48,7 @@ whole desktop after a `notify` to show its banner; CI uploads them in the `integ
 buttons and the keymap's chords, and reads back the tree, each pane's text and which terminals are on screen.
 
 `agent-status-cases.ps1` sets agent status, context and info and reads them back through the tree and the title bar,
-then runs the staged Claude Code and Codex adapters with a hook's JSON on stdin, as the agents run them. `agent-hooks-worker` runs them
+then runs the staged Claude Code, Codex, Copilot CLI and agy adapters with a hook's JSON on stdin, as the agents run them. `agent-hooks-worker` runs them
 beneath copies of cmd.exe named after agents (and `agterm-win`, where the adapters' ancestry walk stops), checking that a
 worker started by another agent leaves the spawner's status alone and a Codex directly in its pane still reports (#221).
 

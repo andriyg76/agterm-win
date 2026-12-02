@@ -13,7 +13,11 @@ public enum AgentHooksSetup {
     public static let claudeScript = "agterm-claude-status.ps1"
     public static let codexScript = "agterm-codex-status.ps1"
     public static let libraryScript = "agterm-status-lib.ps1"
-    static let scripts = ["agterm-agent-status.ps1", claudeScript, codexScript, libraryScript]
+    public static let copilotScript = "agterm-copilot-status.ps1"
+    public static let agyScript = "agterm-agy-status.ps1"
+    static let scripts = ["agterm-agent-status.ps1", claudeScript, codexScript, copilotScript, agyScript, libraryScript]
+    /// timeout is the seconds an agent gives one status hook, upstream's, in place of Claude Code's and Codex's 600.
+    static let timeout = AgentHooksInstall.statusHookTimeout
     // the line in the library whose path the install replaces with this build's agtermctl
     static let toolLine = "$AgtermCtl = 'agtermctl' # agterm-win installs its agtermctl path here"
 
@@ -66,11 +70,16 @@ public enum AgentHooksSetup {
                         commands[slot]["command"] = wanted
                         changed = true
                     }
+                    // a timeout the user set is kept
+                    if commands[slot]["timeout"] == nil {
+                        commands[slot]["timeout"] = timeout
+                        changed = true
+                    }
                 }
                 entries[index]["hooks"] = commands
             }
             if !found {
-                var entry: [String: Any] = ["hooks": [["type": "command", "command": wanted]]]
+                var entry: [String: Any] = ["hooks": [["type": "command", "command": wanted, "timeout": timeout]]]
                 if let matcher = hook.matcher { entry["matcher"] = matcher }
                 entries.append(entry)
                 changed = true
@@ -123,7 +132,8 @@ public enum AgentHooksSetup {
         Array(AgentHooksInstall.codexHookActions.flatMap { hook in
             let line = command(folder: folder, script: codexScript, arguments: hook.action)
                 .replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
-            return ["[[hooks.\(hook.event)]]", "[[hooks.\(hook.event).hooks]]", "type = \"command\"", "command = \"\(line)\"", ""]
+            return ["[[hooks.\(hook.event)]]", "[[hooks.\(hook.event).hooks]]", "type = \"command\"", "command = \"\(line)\"",
+                    "timeout = \(timeout)", ""]
         }.dropLast())
     }
 }
@@ -147,10 +157,10 @@ extension AgentHooksSetup {
         (try? String(contentsOf: stampPath(home: home), encoding: .utf8)) != stamp(version: version, tool: tool)
     }
 
-    /// install copies the bundled adapters from `source`, merges both agents' hooks into `home` and records the stamp
+    /// install copies the bundled adapters from `source`, merges the agents' hooks into `home` and records the stamp
     /// once nothing refused, so a refusal is retried at the next launch. Claude's file is written whether or not
-    /// Claude is installed yet, as a Mac's is; Codex's only where its home exists.
-    public static func install(home: URL, codexHome: URL?, source: URL, version: String, tool: String) -> Report {
+    /// Claude is installed yet, as a Mac's is; Codex's, Copilot's and agy's only where their config folder exists.
+    public static func install(home: URL, codexHome: URL?, copilotHome: URL? = nil, source: URL, version: String, tool: String) -> Report {
         var lines: [String] = []
         var complete = true
         let target = folder(home: home)
@@ -199,10 +209,34 @@ extension AgentHooksSetup {
         } else {
             lines.append("Codex: not installed (\(codexRoot.path)).")
         }
+        let copilot = copilotFolder(home: home, copilotHome: copilotHome)
+        lines.append(merge(into: copilot.appendingPathComponent("hooks/agterm-status.json"), when: copilot, name: "Copilot CLI",
+                           complete: &complete) { copilotHooks(existing: $0, folder: scriptFolder) })
+        let agy = agyFolder(home: home)
+        lines.append(merge(into: agy.appendingPathComponent("hooks.json"), when: agy, name: "Antigravity CLI",
+                           complete: &complete) { agyHooks(existing: $0, folder: scriptFolder) })
         if complete {
             complete = (try? stamp(version: version, tool: tool).write(to: stampPath(home: home), atomically: true, encoding: .utf8)) != nil
         }
         return Report(lines: lines, installed: complete)
+    }
+
+    // merge writes one agent's JSON hooks file while its config folder `when` exists
+    private static func merge(into file: URL, when folder: URL, name: String, complete: inout Bool,
+                              _ build: (String?) -> Result<(text: String, changed: Bool), Refusal>) -> String {
+        guard FileManager.default.fileExists(atPath: folder.path) else { return "\(name): not installed (\(folder.path))." }
+        let existing = try? String(contentsOf: file, encoding: .utf8)
+        if existing == nil, FileManager.default.fileExists(atPath: file.path) {
+            complete = false
+            return "\(name): \(file.lastPathComponent) is unreadable, left alone."
+        }
+        switch build(existing) {
+        case .failure(let refusal):
+            complete = false
+            return "\(name): \(refusal.message), left alone."
+        case .success(let merged):
+            return write(merged, existing: existing, to: file, name: name, complete: &complete)
+        }
     }
 
     // the .bak keeps the file as it was before this write, as a Mac's installer does

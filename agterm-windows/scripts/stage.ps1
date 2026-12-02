@@ -42,7 +42,7 @@ if ($env:GITHUB_ACTIONS -eq "true") {
 [IO.File]::WriteAllText((Join-Path $Output "build-info.json"), ($identity | ConvertTo-Json) + "`n")
 # the bundled terminal themes, agterm's macOS names from iTerm2-Color-Schemes at the commit ghostty's themes pin, with its LICENSE
 Copy-Item -Recurse (Join-Path $root "Resources\themes") (Join-Path $Output "themes")
-# the Claude Code and Codex status adapters agterm-win installs into ~\.config\agterm\agent-status
+# the agents' status adapters agterm-win installs into ~\.config\agterm\agent-status
 Copy-Item -Recurse (Join-Path $root "Resources\agent-status") (Join-Path $Output "agent-status")
 # the markdown and text page renderers, the Mac's own files with their licenses
 Copy-Item -Recurse (Join-Path $root "..\agterm\Resources\markdown") (Join-Path $Output "markdown")
