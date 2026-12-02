@@ -1,3 +1,4 @@
+#if !os(Windows) // drives the POSIX Copilot CLI status hook; agterm-win installs PowerShell adapters
 import Foundation
 import Testing
 
@@ -171,3 +172,4 @@ struct CopilotStatusHookTests {
         #expect(result.calls.isEmpty)
     }
 }
+#endif
