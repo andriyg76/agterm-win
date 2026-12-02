@@ -16,7 +16,7 @@ Resubmit **both** architecture MSIX from `windows-release` without changing iden
 | Field | Value |
 |-------|--------|
 | Privacy policy | https://github.com/andriyg76/agterm-win/blob/windows-port/agterm-windows/PRIVACY.md |
-| Website / developer URL | https://github.com/andriyg76/agterm-win |
+| Website / developer URL | https://agterm-win.gushuley.com |
 | Support | Use a **reachable email** in Partner Center |
 | Category | Developer tools |
 | Min OS | Windows 10 1903 (18362) |

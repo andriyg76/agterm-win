@@ -7,7 +7,7 @@ PublisherUrl: https://github.com/andriyg76
 PublisherSupportUrl: https://github.com/andriyg76/agterm-win/issues
 Author: Umputun
 PackageName: agterm
-PackageUrl: https://github.com/andriyg76/agterm-win
+PackageUrl: https://agterm-win.gushuley.com
 License: MIT
 LicenseUrl: https://github.com/andriyg76/agterm-win/blob/v{{Version}}/LICENSE
 ShortDescription: A native Windows terminal with a workspace and session sidebar and a full control API, for PowerShell, Command Prompt, Git Bash, WSL, scripts and coding agents.
