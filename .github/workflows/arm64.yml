@@ -1,0 +1,119 @@
+name: arm64
+
+# Informational, not a required check: runs the latest packages windows-port built on native arm64 hosts, which the
+# build workflows only cross-build (server.yml) or build without running (windows.yml's arm64 job). It rebuilds nothing
+# and runs no unit tests. A finished windows or server run re-checks only its own package.
+on:
+  workflow_run:
+    workflows: [windows, server]
+    types: [completed]
+    branches: [windows-port]
+  pull_request:
+    branches: [windows-port]
+    paths:
+      - ".github/workflows/arm64.yml"
+      - "scripts/server-smoke.sh"
+      - "agterm-windows/tests/integration/ci-run.ps1"
+  workflow_dispatch:
+
+concurrency:
+  group: arm64-${{ github.event.workflow_run.name || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  latest:
+    name: Find the latest packages
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      server-run: ${{ steps.find.outputs.server-run }}
+      windows-run: ${{ steps.find.outputs.windows-run }}
+      windows-sha: ${{ steps.find.outputs.windows-sha }}
+    steps:
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRIGGER: ${{ github.event.workflow_run.name }}
+        run: |
+          set -euo pipefail
+          latest() {
+            gh run list -R "$GITHUB_REPOSITORY" --workflow "$1" --branch windows-port --event push --status success -L 1 \
+              --json databaseId,headSha -q '.[0] | "\(.databaseId) \(.headSha)"'
+          }
+          if [[ -z "$TRIGGER" || "$TRIGGER" == server ]]; then
+            read -r run sha <<<"$(latest server.yml)"
+            echo "server.yml run $run ($sha)"
+            echo "server-run=$run" >> "$GITHUB_OUTPUT"
+          fi
+          if [[ -z "$TRIGGER" || "$TRIGGER" == windows ]]; then
+            read -r run sha <<<"$(latest windows.yml)"
+            echo "windows.yml run $run ($sha)"
+            echo "windows-run=$run" >> "$GITHUB_OUTPUT"
+            echo "windows-sha=$sha" >> "$GITHUB_OUTPUT"
+          fi
+
+  server:
+    name: agterm-server (aarch64)
+    needs: latest
+    if: needs.latest.outputs.server-run != ''
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Download the server package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "${{ needs.latest.outputs.server-run }}" -R "$GITHUB_REPOSITORY" -n server -D "$RUNNER_TEMP/server"
+      - name: Run the aarch64 tarball
+        run: scripts/server-smoke.sh "$RUNNER_TEMP"/server/agterm-server-*-linux-aarch64.tar.gz
+
+  app:
+    name: app integration (arm64)
+    needs: latest
+    if: needs.latest.outputs.windows-run != ''
+    runs-on: windows-11-arm
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # the cases read fixtures as LF, as a dev checkout has them
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - name: Download the portable zip and its cases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ needs.latest.outputs.windows-run }}
+          SHA: ${{ needs.latest.outputs.windows-sha }}
+        # the cases the package was built with, as gate.ps1 takes them; ci-run.ps1 comes from this checkout
+        run: |
+          $download = Join-Path $env:RUNNER_TEMP "download"
+          gh run download $env:RUN -R $env:GITHUB_REPOSITORY -n ci-portable-arm64 -D $download
+          if ($LASTEXITCODE) { throw "download of windows.yml run $env:RUN failed" }
+          $zip = @(Get-ChildItem $download -Recurse -Filter "*-arm64-portable.zip")
+          if ($zip.Count -ne 1) { throw "expected one arm64 portable zip, found $($zip.Count)" }
+          Expand-Archive $zip[0].FullName (Join-Path $env:RUNNER_TEMP "agterm-win")
+          git fetch -q --depth 1 origin $env:SHA
+          if ($LASTEXITCODE) { throw "git fetch $env:SHA failed" }
+          git archive -o (Join-Path $env:RUNNER_TEMP "tests.zip") $env:SHA agterm-windows/tests
+          if ($LASTEXITCODE) { throw "git archive $env:SHA failed" }
+          Expand-Archive (Join-Path $env:RUNNER_TEMP "tests.zip") (Join-Path $env:RUNNER_TEMP "tree")
+          "testing $($zip[0].Name) from windows.yml run $env:RUN ($env:SHA)"
+      - name: Integration
+        run: >-
+          ./agterm-windows/tests/integration/ci-run.ps1 -App "$env:RUNNER_TEMP\agterm-win" -Results "$env:RUNNER_TEMP\results"
+          -Cases "$env:RUNNER_TEMP\tree\agterm-windows\tests\integration"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: integration-results-arm64
+          # a window's AF_UNIX socket cannot be read, and the upload stops at the first one
+          path: |
+            ${{ runner.temp }}/results
+            !${{ runner.temp }}/results/**/*.sock
+          if-no-files-found: ignore

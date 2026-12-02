@@ -22,7 +22,9 @@ Overlay cases live in `overlay-cases.ps1` (local program/html, WSL catalog progr
 the window, to watch a case run. (`run.ps1` keeps the filter in `$casePatterns`; do not name a loop variable `$case`
 while `-Case` is set — PowerShell treats `$Case` and `$case` as the same variable.)
 
-CI runs the same cases on the runner desktop (`.github/workflows/windows.yml`).
+CI runs the same cases on the runner desktop through `ci-run.ps1`: `windows.yml` against its x64 build, and the
+informational `arm64.yml` against the arm64 portable zip of the latest `windows-port` build, with that build's cases.
+`arm64.yml` also runs the latest aarch64 agterm-server tarball on `ubuntu-24.04-arm` (`scripts/server-smoke.sh`).
 
 `-Case sidebar-resize` reproduces #62 with real mouse input through Windows hit testing. It grabs the divider
 from the sidebar and terminal sides, enlarges and shrinks it, checks the minimum clamp and the actual child-window
