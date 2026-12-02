@@ -44,6 +44,28 @@ Skill report), `wsl` (server question). Screenshot snapshots of each for review.
 - A card of its own: app icon, `agterm-win x.y.z (agterm a.b.c)`, build date, links (site, GitHub, licenses) as
   buttons. Keeps `Static` text so `title-bar-about` still reads version and build date.
 
+## Phase 3a: Settings and palettes restyled (second PR)
+
+- `NativeDraw` holds what the cards draw (push button, check box, drop-down list, field, `Painter`), and
+  `NativeSkin` draws Settings' own controls with it: the controls, ids and messages stay, so `settings-cases.ps1` keeps
+  driving them.
+- The tab control becomes a left navigation list (selection pill with an accent bar); clicks and Up/Down map onto its
+  own selection, so `TCN_SELCHANGE` and the cases' Right-arrow steps are unchanged.
+- Edits and list boxes lose their border for a rounded field drawn by the window around them; an edit with an up-down
+  keeps its own. OK reads **Save**.
+- Palettes: rounded panel (window region plus antialiased border), the field as the cards', a rounded selection.
+- Not yet: Key Mapping's folder applied on Save (it still moves at once).
+
+## Phase 3b: font sizes and HiDPI (same PR)
+
+- macOS's two separate sizes, `sidebarFontSize` and `interfaceFontSize` (9...20, default 13), on `Appearance`, set in
+  Settings ▸ Appearance and previewed like the theme. The rules are agtermCore's: the sidebar row is the size + 15
+  (`AppSettings.sidebarRowHeight`), the palette's subtitle, shortcut and width come from `InterfaceMetrics`.
+  GUI-only, as on macOS (`settings.md`).
+- HiDPI audit: icons load at the window's DPI (`nt_window_icons`), dashboard captions get a DPI font instead of the
+  System bitmap font, Settings' field insets follow a monitor-scale change. `.claude/rules/windows-native.md` makes the
+  audit part of every native change.
+
 ## Phase 3: Settings as a drawn card
 
 - Settings becomes a card like agwinterm's: left navigation list, sections with captions, rows of label plus control.

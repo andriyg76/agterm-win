@@ -86,12 +86,19 @@ public struct Appearance: Codable, Equatable, Sendable {
     public var followsSystem = false
     /// fontFamily nil is Cascadia Mono, then Consolas.
     public var fontFamily: String?
+    /// sidebarFontSize and interfaceFontSize are macOS's `AppSettings` fields of the same names, nil for 13: the sidebar's
+    /// text, and the palettes'. Read them through the effective sizes.
+    public var sidebarFontSize: Double?
+    public var interfaceFontSize: Double?
 
-    public init(theme: String? = nil, darkTheme: String? = nil, followsSystem: Bool = false, fontFamily: String? = nil) {
+    public init(theme: String? = nil, darkTheme: String? = nil, followsSystem: Bool = false, fontFamily: String? = nil,
+                sidebarFontSize: Double? = nil, interfaceFontSize: Double? = nil) {
         self.theme = theme
         self.darkTheme = darkTheme
         self.followsSystem = followsSystem
         self.fontFamily = fontFamily
+        self.sidebarFontSize = sidebarFontSize
+        self.interfaceFontSize = interfaceFontSize
     }
 
     public init(from decoder: Decoder) throws {
@@ -100,6 +107,21 @@ public struct Appearance: Codable, Equatable, Sendable {
         darkTheme = try container.decodeIfPresent(String.self, forKey: .darkTheme)
         followsSystem = try container.decodeIfPresent(Bool.self, forKey: .followsSystem) ?? false
         fontFamily = try container.decodeIfPresent(String.self, forKey: .fontFamily)
+        sidebarFontSize = try container.decodeIfPresent(Double.self, forKey: .sidebarFontSize)
+        interfaceFontSize = try container.decodeIfPresent(Double.self, forKey: .interfaceFontSize)
+    }
+
+    public var effectiveSidebarFontSize: Double {
+        AppSettings.clampSidebarFontSize(sidebarFontSize ?? AppSettings.defaultSidebarFontSize)
+    }
+
+    public var effectiveInterfaceFontSize: Double {
+        AppSettings.clampInterfaceFontSize(interfaceFontSize ?? AppSettings.defaultInterfaceFontSize)
+    }
+
+    /// stored is what Settings keeps for a size it shows, nil for the default.
+    public static func stored(fontSize: Double, default defaultSize: Double) -> Double? {
+        fontSize == defaultSize ? nil : fontSize
     }
 
     /// activeTheme is the theme on screen in the given app mode.

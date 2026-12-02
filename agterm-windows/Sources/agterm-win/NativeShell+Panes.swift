@@ -454,6 +454,7 @@ extension NativeShell {
             CreateWindowExW(0, Array("STATIC".utf16) + [0], nil, DWORD(WS_CHILD) | DWORD(SS_LEFT) | DWORD(SS_CENTERIMAGE) | DWORD(SS_ENDELLIPSIS),
                             0, 0, 1, 1, window, nil, instance, nil)
         }.compactMap { $0 }
+        captions.forEach { SendMessageW($0, UINT(WM_SETFONT), WPARAM(UInt(bitPattern: Int(bitPattern: captionFont))), 0) }
         log("native shell: dashboard of \(members.count) pane(s)")
         placeSessions()
         focus()

@@ -214,6 +214,9 @@ void endDrag(HWND tree, bool drop) {
     SendMessageW(GetParent(tree), NT_TREE_DRAG, 0, reinterpret_cast<LPARAM>(&query));
 }
 
+// nt_tree_set_metrics's text size and row height, in 1/16 pixel at 96 DPI
+constexpr wchar_t treeFontProp[] = L"agterm.tree.font", treeRowProp[] = L"agterm.tree.row";
+
 LRESULT CALLBACK treeProcedure(HWND tree, UINT message, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR) {
     if (drag.tree == tree) {
         switch (message) {
@@ -249,7 +252,11 @@ LRESULT CALLBACK treeProcedure(HWND tree, UINT message, WPARAM wParam, LPARAM lP
         InvalidateRect(tree, nullptr, FALSE);
         return result;
     }
-    if (message == WM_NCDESTROY) RemoveWindowSubclass(tree, treeProcedure, 1);
+    if (message == WM_NCDESTROY) {
+        RemoveWindowSubclass(tree, treeProcedure, 1);
+        RemovePropW(tree, treeFontProp);
+        RemovePropW(tree, treeRowProp);
+    }
     return DefSubclassProc(tree, message, wParam, lParam);
 }
 
@@ -272,8 +279,9 @@ extern "C" void *nt_tree_create(void *parent, uint32_t dpi) {
 
 namespace {
 
-void setFont(HWND window, uint32_t dpi) {
-    HFONT font = CreateFontW(-MulDiv(10, static_cast<int>(dpi), 72), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+// setFont gives `window` Segoe UI `pixels` high at 96 DPI, scaled to `dpi`; the find bar's is 10 points.
+void setFont(HWND window, uint32_t dpi, double pixels = 40.0 / 3) {
+    HFONT font = CreateFontW(-static_cast<int>(pixels * dpi / 96 + 0.5), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                              OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
     auto previous = reinterpret_cast<HFONT>(SendMessageW(window, WM_GETFONT, 0, 0));
     SendMessageW(window, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
@@ -282,21 +290,36 @@ void setFont(HWND window, uint32_t dpi) {
 
 }  // namespace
 
-extern "C" void nt_tree_set_metrics(void *tree, uint32_t dpi, int32_t compact) {
+static double treeMetric(HWND tree, const wchar_t *prop, double fallback) {
+    auto stored = reinterpret_cast<uintptr_t>(GetPropW(tree, prop));
+    return stored ? stored / 16.0 : fallback;
+}
+
+extern "C" void nt_tree_set_dpi(void *tree, uint32_t dpi) {
     auto window = static_cast<HWND>(tree);
-    setFont(window, dpi);
-    SetPropW(window, L"agtermCompact", reinterpret_cast<HANDLE>(static_cast<intptr_t>(compact ? 1 : 0)));
-    // the Mac's Compact takes 5 points off a row and 4 of its 14-point indent
-    TreeView_SetItemHeight(window, MulDiv(compact ? 19 : 24, static_cast<int>(dpi), 96));
+    bool compact = GetPropW(window, L"agtermCompact") != nullptr;
+    // before nt_tree_set_metrics: AppSettings' 13 and its Default row, 13 + 15
+    setFont(window, dpi, treeMetric(window, treeFontProp, 13));
+    TreeView_SetItemHeight(window, static_cast<int>(treeMetric(window, treeRowProp, 28) * dpi / 96 + 0.5));
     if (!GetPropW(window, L"agtermIndent")) {
         SetPropW(window, L"agtermIndent", reinterpret_cast<HANDLE>(static_cast<intptr_t>(TreeView_GetIndent(window))));
     }
     auto indent = static_cast<int>(reinterpret_cast<intptr_t>(GetPropW(window, L"agtermIndent")));
+    // the Mac's Compact takes 4 of its 14-point indent
     TreeView_SetIndent(window, compact ? MulDiv(indent, 10, 14) : indent);
 }
 
-extern "C" void nt_tree_set_dpi(void *tree, uint32_t dpi) {
-    nt_tree_set_metrics(tree, dpi, GetPropW(static_cast<HWND>(tree), L"agtermCompact") != nullptr);
+extern "C" void nt_tree_set_metrics(void *tree, double font, double row, int32_t compact) {
+    auto window = static_cast<HWND>(tree);
+    if (!window) return;
+    SetPropW(window, treeFontProp, reinterpret_cast<HANDLE>(static_cast<uintptr_t>(font * 16 + 0.5)));
+    SetPropW(window, treeRowProp, reinterpret_cast<HANDLE>(static_cast<uintptr_t>(row * 16 + 0.5)));
+    if (compact) {
+        SetPropW(window, L"agtermCompact", reinterpret_cast<HANDLE>(static_cast<intptr_t>(1)));
+    } else {
+        RemovePropW(window, L"agtermCompact");
+    }
+    nt_tree_set_dpi(tree, GetDpiForWindow(window));
 }
 
 extern "C" void nt_tree_apply_colors(void *tree) {
@@ -543,12 +566,15 @@ LRESULT CALLBACK findBarProcedure(HWND edit, UINT message, WPARAM wParam, LPARAM
 
 }  // namespace
 
-extern "C" void *nt_find_bar_create(void *parent, uint32_t dpi) {
+extern "C" void *nt_find_bar_create(void *parent, uint32_t dpi) { return nt_find_field_create(parent, dpi, 1); }
+
+void *nt_find_field_create(void *parent, uint32_t dpi, int32_t border) {
     // only comctl32 6's EDIT draws a cue banner: the find bar's "Find", a palette's hint and a pick's --prompt
     uintptr_t cookie = 0;
     bool active = nt_common_controls_activate(&cookie);
-    HWND edit = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_BORDER | ES_AUTOHSCROLL, 0, 0, 100, 24, static_cast<HWND>(parent),
-                                nullptr, GetModuleHandleW(nullptr), nullptr);
+    // the edit keeps the border it is created with, whatever its style says later
+    HWND edit = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | (border ? WS_BORDER : 0) | ES_AUTOHSCROLL, 0, 0, 100, 24,
+                                static_cast<HWND>(parent), nullptr, GetModuleHandleW(nullptr), nullptr);
     if (active) nt_common_controls_deactivate(cookie);
     if (!edit) return nullptr;
     SetWindowSubclass(edit, findBarProcedure, 1, 0);

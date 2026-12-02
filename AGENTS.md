@@ -51,3 +51,7 @@ Hosted CI skips the WSL and Docker cases. The agent working on a change runs the
 - Run it on the box, then post `gate-summary.md` on the PR and tick its test-plan line. A failure is fixed like red CI.
   When the box is not attached to the session, say so on the PR once and ask the user to attach it.
 - Run again after a later push changes those paths. The gate does not replace hosted CI: a red `windows.yml` is fixed first.
+
+# Native Windows UI
+
+Native Win32 work in `agterm-windows/` follows `.claude/rules/windows-native.md`, starting with its HiDPI audit: every change that creates, sizes or paints a window, control, font or icon is checked at the window's own DPI and across a monitor-scale change, and the PR states the audit's result.
