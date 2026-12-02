@@ -22,6 +22,15 @@ foreach ($hive in $hives) {
     }
 }
 
+# windows-11-arm's TEMP is 8.3 (C:\Users\RUNNER~1\...), while a shell started there reports the long folder the cases
+# compare with
+Add-Type -Namespace Win32 -Name LongPath -MemberDefinition @'
+[DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+public static extern uint GetLongPathName(string shortPath, System.Text.StringBuilder longPath, uint size);
+'@
+$long = [Text.StringBuilder]::new(1024)
+if ([Win32.LongPath]::GetLongPathName($env:TEMP, $long, $long.Capacity)) { $env:TEMP = $env:TMP = $long.ToString() }
+
 # nothing under test uses the screen's hosts, so they are closed on sight
 $sweeper = Start-Job {
     while ($true) {
