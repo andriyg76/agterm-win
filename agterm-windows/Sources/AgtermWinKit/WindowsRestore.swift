@@ -61,4 +61,18 @@ public enum WindowsRestore {
         guard let first = argv.first else { return false }
         return CommandRestore.shouldRestore(argv: [name(first)] + argv.dropFirst(), denylist: denylist)
     }
+
+    /// paneRun is what a restored pane starts with: a `session.restore` pin wins over the capture, `""` meaning a plain
+    /// shell, and the denylist judges only the capture, as `CommandRestore` does on a Mac.
+    public static func paneRun(pin: String?, capture: [String]?, denylist: Set<String>) -> PaneRun? {
+        if let pin { return pin.isEmpty ? nil : .line(pin) }
+        guard let capture, shouldRestore(capture, denylist: denylist) else { return nil }
+        return .replay(capture)
+    }
+}
+
+/// PaneRun is a program a pane's shell starts with and returns to its prompt from: a captured argv or a pinned line.
+public enum PaneRun: Equatable, Sendable {
+    case replay([String])
+    case line(String)
 }

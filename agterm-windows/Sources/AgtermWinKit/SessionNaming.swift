@@ -115,31 +115,67 @@ public enum ShellIntegration {
     }
 
     /// commandLine(_:replaying:) starts the pane's shell running `argv`, back at its prompt once it ends: Re-run commands'
-    /// replay. Nil for a shell that takes no command this way, a profile given arguments of its own, or an argv cmd
-    /// would expand (`%`) or cannot quote (`"`); the pane then starts a plain shell.
+    /// replay. Nil for a shell `restoringShell` refuses, or an argv cmd would expand (`%`) or cannot quote (`"`); the pane
+    /// then starts a plain shell.
     public static func commandLine(_ commandLine: String, replaying argv: [String]) -> String? {
-        guard !argv.isEmpty else { return nil }
+        guard !argv.isEmpty, let shell = restoringShell(commandLine) else { return nil }
+        switch shell {
+        case .powerShell:
+            let run = "& " + argv.map { "'" + $0.replacingOccurrences(of: "'", with: "''") + "'" }.joined(separator: " ")
+            return commandLine + " -NoExit -EncodedCommand " + encoded(powerShellPrompt + "\n" + run)
+        case .bash:
+            return commandLine + " -c " + WindowsCommandLine.quoted(CommandRestore.shellQuotedLine(argv) + "; exec bash --login -i")
+        case .cmd:
+            guard !argv.contains(where: { $0.contains("%") || $0.contains("\"") }) else { return nil }
+            let special = Set(" \t&|<>^(),;=!")
+            let run = argv.map { $0.isEmpty || $0.contains(where: special.contains) ? "\"\($0)\"" : $0 }.joined(separator: " ")
+            return commandLine + cmdPrompt + run
+        }
+    }
+
+    /// commandLine(_:running:) starts the pane's shell running `line` in its own syntax, back at its prompt once it ends:
+    /// a `session.restore` pin. Nil for a shell `restoringShell` refuses, a blank line, or a multi-line one for cmd.
+    public static func commandLine(_ commandLine: String, running line: String) -> String? {
+        guard !line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let shell = restoringShell(commandLine) else { return nil }
+        switch shell {
+        case .powerShell: return commandLine + " -NoExit -EncodedCommand " + encoded(powerShellPrompt + "\n" + line)
+        case .bash: return commandLine + " -c " + WindowsCommandLine.quoted(line + "\nexec bash --login -i")
+        case .cmd: return line.contains(where: \.isNewline) ? nil : commandLine + cmdPrompt + line
+        }
+    }
+
+    private enum RestoringShell { case powerShell, bash, cmd }
+
+    private static let cmdPrompt = #" /k prompt $e]9;9;$P$e\$P$G&"#
+
+    /// restoringShell is the shell a pane can start a program in: PowerShell with no options but -NoLogo/-NoProfile, a
+    /// bash with only login and interactive flags, or a bare cmd. Not a profile given arguments of its own.
+    private static func restoringShell(_ commandLine: String) -> RestoringShell? {
         let (program, arguments) = split(commandLine)
         switch WindowsRestore.name(program) {
         case "powershell", "pwsh":
             let plain = Set(["-nologo", "-noprofile"])
-            guard arguments.allSatisfy({ plain.contains($0.lowercased()) }) else { return nil }
-            let run = "& " + argv.map { "'" + $0.replacingOccurrences(of: "'", with: "''") + "'" }.joined(separator: " ")
-            return commandLine + " -NoExit -EncodedCommand " + encoded(powerShellPrompt + "\n" + run)
+            return arguments.allSatisfy { plain.contains($0.lowercased()) } ? .powerShell : nil
         case "bash":
             // System32's bash.exe is WSL's launcher, whose Linux processes a Windows snapshot never shows
             let flags = Set(["-i", "-l", "--login"])
-            guard !program.lowercased().replacingOccurrences(of: "/", with: "\\").contains("\\system32\\"),
-                  arguments.allSatisfy({ flags.contains($0) }) else { return nil }
-            return commandLine + " -c " + WindowsCommandLine.quoted(CommandRestore.shellQuotedLine(argv) + "; exec bash --login -i")
+            let wsl = program.lowercased().replacingOccurrences(of: "/", with: "\\").contains("\\system32\\")
+            return !wsl && arguments.allSatisfy { flags.contains($0) } ? .bash : nil
         case "cmd":
-            guard arguments.isEmpty, !argv.contains(where: { $0.contains("%") || $0.contains("\"") }) else { return nil }
-            let special = Set(" \t&|<>^(),;=!")
-            let run = argv.map { $0.isEmpty || $0.contains(where: special.contains) ? "\"\($0)\"" : $0 }.joined(separator: " ")
-            return commandLine + #" /k prompt $e]9;9;$P$e\$P$G&"# + run
+            return arguments.isEmpty ? .cmd : nil
         default:
             return nil
         }
+    }
+
+    /// commandLine(_:run:) is the pane's start for `run`, a plain shell where its shell cannot take it.
+    public static func commandLine(_ commandLine: String, run: PaneRun?) -> String {
+        let started: String? = switch run {
+        case .replay(let argv)?: self.commandLine(commandLine, replaying: argv)
+        case .line(let line)?: self.commandLine(commandLine, running: line)
+        case nil: nil
+        }
+        return started ?? self.commandLine(commandLine)
     }
 
     private static func split(_ commandLine: String) -> (program: String, arguments: [String]) {

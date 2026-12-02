@@ -364,7 +364,7 @@ struct NativeControlTests {
         let tree = try! #require(await handle(ControlRequest(cmd: .tree), host).result?.tree)
         let named = try! #require(tree.workspaces.first { $0.name == "dev" })
         #expect(named.sessions.map(\.name) == ["Windows PowerShell"] && named.sessions[0].active && named.active)
-        #expect(named.sessions[0].restoreCommand == "cmd.exe")
+        #expect(named.sessions[0].restoreCommand == nil)
         let served = scratchStore()
         served.ensureRoot()
         _ = served.addWorkspace(name: "srv")
@@ -1450,5 +1450,74 @@ struct NativeInteractionTests {
         #expect(tree.workspaces.flatMap(\.sessions).first { $0.id == id.uuidString }?.ask?.id == ask)
         host.pickController.cancel()
         host.localStore.session(withID: id)?.cancelPendingAsk()
+    }
+}
+
+@MainActor
+struct NativeControlRestoreTests {
+    private func restore(_ host: FakeHost, _ target: UUID?, mode: String, command: String? = nil, pane: String? = nil,
+                         paneID: String? = nil) async -> ControlResponse {
+        await NativeControl.handle(ControlRequest(cmd: .sessionRestore, target: target?.uuidString,
+                                                  args: ControlArgs(mode: mode, command: command, pane: pane, paneID: paneID)),
+                                   host: host, version: "1")
+    }
+
+    private func node(_ host: FakeHost, _ id: UUID) async -> ControlSessionNode? {
+        await NativeControl.handle(ControlRequest(cmd: .tree), host: host, version: "1").result?.tree?
+            .workspaces.flatMap(\.sessions).first { $0.id == id.uuidString }
+    }
+
+    @Test func aPinIsSavedAndReadBackOnTheSessionNode() async {
+        let host = FakeHost()
+        let id = host.add("cmd")
+        let set = await restore(host, id, mode: "set", command: "ping -t localhost")
+        #expect(set.ok && set.result?.id == id.uuidString && set.result?.pane == "left")
+        #expect(set.result?.text == "saved for rerun mode; active restore mode is live")
+        #expect(await node(host, id)?.restoreCommand == "ping -t localhost")
+        #expect(await restore(host, id, mode: "none").ok)
+        #expect(await node(host, id)?.restoreCommand == "")
+        let clear = await restore(host, id, mode: "clear")
+        #expect(clear.ok && clear.result?.text == nil)
+        #expect(await node(host, id)?.restoreCommand == nil)
+    }
+
+    @Test func aPinRefusesPanesThatAreNeverRestored() async {
+        let host = FakeHost()
+        let id = host.add("cmd")
+        #expect(await restore(host, id, mode: "set", command: "dir", pane: "scratch").error == "the scratch terminal is never restored")
+        #expect(await restore(host, id, mode: "set", command: "dir", pane: "right").error == "session has no split")
+        #expect(await restore(host, id, mode: "set", command: "dir", paneID: "nope").error == "unknown pane id: nope")
+        #expect(await restore(host, id, mode: "bogus").ok == false)
+    }
+
+    @Test func aPinRefusesALineItsShellCannotRun() async {
+        let host = FakeHost()
+        let wsl = host.add("Ubuntu", command: "wsl.exe -d Ubuntu")
+        #expect(await restore(host, wsl, mode: "set", command: "htop").error == NativeStructure.unrunnableRestore)
+        #expect(await restore(host, wsl, mode: "none").ok)
+        let cmd = host.add("cmd")
+        #expect(await restore(host, cmd, mode: "set", command: "echo a\necho b").error == NativeStructure.unrunnableRestore)
+    }
+
+    @Test func aServerWindowsRowIsRefusedAsOnAMac() async {
+        let host = FakeHost()
+        let served = scratchStore()
+        served.ensureRoot()
+        let row = served.addSession(toWorkspace: served.rootWorkspace!.id, cwd: "", command: "zsh", select: false)!
+        _ = host.startRemoteServer("Ubuntu")
+        host.remotes[NativeControl.remoteWindowID("Ubuntu")] = served
+        host.serverWorkspaces = served.controlTree(paneForeground: { _ in nil }, flaggedLayout: .tree).workspaces
+        #expect(await restore(host, row.id, mode: "set", command: "htop").error == "agterm-server keeps every pane running")
+    }
+
+    @Test func dismissActsOnlyOnARemoteWindow() async {
+        let host = FakeHost()
+        let dismiss = { (target: String?) in
+            await NativeControl.handle(ControlRequest(cmd: .windowRemoteDismiss, target: target), host: host, version: "1")
+        }
+        #expect(await dismiss(nil).error == "window.remote.dismiss acts only on a remote window")
+        let remote = NativeControl.remoteWindowID("Ubuntu")
+        _ = host.startRemoteServer("Ubuntu")
+        #expect(await dismiss(remote.uuidString).error == "remote window is not connected")
     }
 }

@@ -373,6 +373,10 @@ public enum NativeControl {
             return ControlResponse(ok: true, result: ControlResult(windows: remoteWindows(host)))
         case .windowRemoteOpen:
             return openRemoteWindow(request.args?.host, host: host)
+        case .windowRemoteDismiss:
+            return dismissRemoteUnknown(request.target, host: host)
+        case .sessionRestore:
+            return await restore(request, host: host)
         case .sessionRemoteNew:
             return await newRemoteSession(request, host: host)
         case .sessionSplit, .sessionSplitClose, .sessionSwap, .sessionFocus, .sessionResize, .sessionScratch:
@@ -568,7 +572,8 @@ public enum NativeControl {
                            split: shape.split, hasSplit: shape.hasSplit, backedByZmx: local.backedByZmx,
                            splitAxis: shape.splitAxis, splitRatio: shape.splitRatio,
                            splitFocused: shape.splitFocused, overlay: shape.overlay, overlaySizePercent: shape.overlaySizePercent,
-                           hud: shape.hud, ask: shape.ask, pick: shape.pick, scratch: shape.scratch, flagged: shape.flagged, ended: local.exited ? true : nil, restoreCommand: local.commandLine,
+                           hud: shape.hud, ask: shape.ask, pick: shape.pick, scratch: shape.scratch, flagged: shape.flagged, ended: local.exited ? true : nil,
+                           restoreCommand: shape.restoreCommand, splitRestoreCommand: shape.splitRestoreCommand,
                            status: shown ? indicator.status.rawValue : nil, statusPane: shown ? indicator.statusPane?.rawValue : nil,
                            statusBlink: shown && indicator.blink ? true : nil, statusColor: shown ? indicator.color : nil,
                            statusShape: shown ? indicator.shape?.rawValue : nil,

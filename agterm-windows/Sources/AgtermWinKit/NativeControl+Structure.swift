@@ -23,6 +23,7 @@ extension NativeControl {
     }
 
     private static let sessionTargeted: Set<Command> = [
+        .sessionRestore,
         .sessionMove, .sessionFlag, .sessionTint, .sessionCollapse, .sessionExpand, .sessionDuplicate, .sessionCompanionNew,
         .sessionCompanionDuplicate, .sessionCompanionConvert, .sessionCompanionMove, .sessionCompanionPromote,
     ]
