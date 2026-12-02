@@ -126,7 +126,7 @@ public struct TitleBar: Equatable, Sendable {
         case .sidebar: return Span(left: appIcon.right, right: appIcon.right + (sidebarToggle ? actionWidth : 0))
         case .minimize: return Span(left: width - 3 * captionWidth, right: width - 2 * captionWidth)
         case .maximize: return Span(left: width - 2 * captionWidth, right: width - captionWidth)
-        case .attention: return Span(left: 0, right: 0)
+        case .attention, .update: return Span(left: 0, right: 0)
         default: return Span(left: width - captionWidth, right: width)
         }
     }

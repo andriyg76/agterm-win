@@ -41,7 +41,7 @@ struct TitleBarTests {
         #expect(bar.hit(x: 100, y: 20, topBorder: 6) == .menuTab(0))
         #expect(bar.hit(x: 100, y: 40, topBorder: 6) == .outside)
         #expect(bar.hit(x: 600, y: 20, topBorder: 6) == .caption)
-        for button in TitleBar.Button.allCases where button != .attention {
+        for button in TitleBar.Button.allCases where bar.shows(button) {
             let span = bar.span(of: button)
             #expect(bar.hit(x: (span.left + span.right) / 2, y: 20, topBorder: 6) == .button(button))
         }
