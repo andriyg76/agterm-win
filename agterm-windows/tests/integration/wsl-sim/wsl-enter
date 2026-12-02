@@ -29,7 +29,7 @@ if [[ "$user" != root ]]; then
     >/dev/null 2>&1 < /dev/null &
 fi
 env=(HOME="$home" USER="$user" LOGNAME="$user" SHELL="$shell" PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-  XDG_RUNTIME_DIR="/run/user/$uid" WSL_DISTRO_NAME="${WSL_DISTRO_NAME:-$(hostname)}" WSLENV= NAME="$(hostname)"
+  XDG_RUNTIME_DIR="/run/user/$uid/" WSL_DISTRO_NAME="${WSL_DISTRO_NAME:-$(hostname)}" WSLENV= NAME="$(hostname)"
   HOSTTYPE="$(uname -m)" WAYLAND_DISPLAY=wayland-0 DISPLAY=:0 PULSE_SERVER=unix:/mnt/wslg/PulseServer)
 [[ -n "${TERM:-}" ]] && env+=(TERM="$TERM")
 cd "${dir:-$home}"
