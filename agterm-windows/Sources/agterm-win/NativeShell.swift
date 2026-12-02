@@ -681,7 +681,7 @@ final class NativeShell {
             let lines = diagnostics.prefix(12).map(KeyMappingSettings.diagnosticLine)
             let path = GhosttyConfig.path(configDirectory: Keys.configDirectory).path
             let text = "\(path)\n\n" + lines.joined(separator: "\n") + (diagnostics.count > 12 ? "\n\u{2026}" : "")
-            MessageBoxW(window, Array(text.utf16) + [0], Array("agterm ghostty.conf".utf16) + [0], UINT(MB_ICONWARNING))
+            nt_message_box(UnsafeMutableRawPointer(window), Array(text.utf16) + [0], Array("agterm ghostty.conf".utf16) + [0], UINT(MB_ICONWARNING))
         }
         return diagnostics.count
     }
@@ -1280,8 +1280,8 @@ final class NativeShell {
             let response = await newSession(on: server, workspace: workspace)
             log("native shell: new session on \(server.label): \(response.ok ? "ok" : response.error ?? "failed")")
             if !response.ok {
-                MessageBoxW(window, Array("New session on \(server.label) failed: \(response.error ?? "")".utf16) + [0],
-                            Array("agterm".utf16) + [0], UINT(MB_ICONERROR))
+                nt_message_box(UnsafeMutableRawPointer(window), Array("New session on \(server.label) failed: \(response.error ?? "")".utf16) + [0],
+                               Array("agterm".utf16) + [0], UINT(MB_ICONERROR))
             }
         }
     }
@@ -1410,8 +1410,8 @@ final class NativeShell {
     private func closeServerSession(_ id: Foundation.UUID) {
         guard let server = server(of: id), let session = server.remote.session(id) else { return }
         let question = NativeMenu.closeQuestion(session: session.displayName, server: server.label)
-        guard session.ended || MessageBoxW(window, Array(question.utf16) + [0], Array("agterm".utf16) + [0],
-                                           UINT(MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2)) == IDOK else { return }
+        guard session.ended || nt_message_box(UnsafeMutableRawPointer(window), Array(question.utf16) + [0], Array("agterm".utf16) + [0],
+                                              UINT(MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2)) == IDOK else { return }
         Task { @MainActor in _ = await perform(.closeSession(id, undoable: true), on: id) }
     }
 
@@ -1536,8 +1536,8 @@ final class NativeShell {
         guard let session = locals.first(where: { $0.id == id }) else { return }
         if settings.general.confirmCloseSession, !session.exited {
             let question = NativeMenu.closeLocalQuestion(session: session.name)
-            guard MessageBoxW(window, Array(question.utf16) + [0], Array("agterm".utf16) + [0],
-                              UINT(MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2)) == IDOK else { return }
+            guard nt_message_box(UnsafeMutableRawPointer(window), Array(question.utf16) + [0], Array("agterm".utf16) + [0],
+                                 UINT(MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2)) == IDOK else { return }
         }
         closeLocal(id)
     }
@@ -1687,7 +1687,7 @@ final class NativeShell {
         case .selectTheme: showSettings(tab: .appearance)
         case .about:
             let description = appBuildInfo(serverVersion: version).aboutText
-            MessageBoxW(window, Array(description.utf16) + [0], Array("About agterm".utf16) + [0], UINT(MB_OK | MB_ICONINFORMATION))
+            nt_message_box(UnsafeMutableRawPointer(window), Array(description.utf16) + [0], Array("About agterm".utf16) + [0], UINT(MB_OK | MB_ICONINFORMATION))
         case .editKeymap: Keys.edit(owner: window)
         case .editProfiles: editProfiles()
         case .editRemotes: editRemotes()
@@ -1746,8 +1746,8 @@ final class NativeShell {
             guard let workspace, let named = namedWorkspace(workspace) else { return }
             if !named.sessions.isEmpty {
                 let question = "Delete workspace \(named.name) and close its \(named.sessions.count) session(s)?"
-                guard MessageBoxW(window, Array(question.utf16) + [0], Array("agterm".utf16) + [0],
-                                  UINT(MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2)) == IDOK else { return }
+                guard nt_message_box(UnsafeMutableRawPointer(window), Array(question.utf16) + [0], Array("agterm".utf16) + [0],
+                                     UINT(MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2)) == IDOK else { return }
             }
             if settings.general.undoClose, localStore.workspaces.contains(where: { $0.id == workspace }) {
                 softClosed(localStore.softRemoveWorkspace(workspace))
@@ -1769,8 +1769,8 @@ final class NativeShell {
             guard count > 0 else { return }
             let question = count == 1 ? "Clear flagged sessions? This unflags 1 session. The session itself is not closed."
                 : "Clear flagged sessions? This unflags \(count) sessions. The sessions themselves are not closed."
-            guard MessageBoxW(window, Array(question.utf16) + [0], Array("agterm".utf16) + [0],
-                              UINT(MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2)) == IDOK else { return }
+            guard nt_message_box(UnsafeMutableRawPointer(window), Array(question.utf16) + [0], Array("agterm".utf16) + [0],
+                                 UINT(MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2)) == IDOK else { return }
             args.mode = "clear"
             structure(.sessionFlag, target: nil, args)
         case .addToFocus:
@@ -3113,8 +3113,8 @@ final class NativeShell {
     private func deleteWindowFromUI() {
         guard let entry = NativeApp.book.entry(windowID), NativeApp.book.canRemove else { return }
         let question = "Delete \(entry.name)? Its sessions end and the window leaves Open Window."
-        guard MessageBoxW(window, Array(question.utf16) + [0], Array("agterm".utf16) + [0],
-                          UINT(MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2)) == IDOK else { return }
+        guard nt_message_box(UnsafeMutableRawPointer(window), Array(question.utf16) + [0], Array("agterm".utf16) + [0],
+                             UINT(MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2)) == IDOK else { return }
         _ = NativeApp.deleteWindow(windowID)
     }
 

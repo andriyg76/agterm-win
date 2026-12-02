@@ -13,6 +13,8 @@ public struct ChromePalette: Equatable, Sendable {
     /// Default terminal colors when no theme file is selected.
     public static let defaultBackground: UInt32 = 0x0C0C0C
     public static let defaultForeground: UInt32 = 0xCCCCCC
+    /// fallbackAccent stands in when the theme has no usable blue.
+    public static let fallbackAccent: UInt32 = 0x4D8CF2
 
     /// recompute builds a palette from `theme` and a sidebar tint in agwinterm's -100...100 range.
     public static func recompute(theme: TerminalTheme?, sidebarTint: Int = 0) -> ChromePalette {
@@ -27,11 +29,11 @@ public struct ChromePalette: Equatable, Sendable {
         let sbBg = shade(sidebar, tintAmount)
         let palBg = shade(bg, dark ? 0.07 : -0.04)
 
-        var accent = color(theme, index: 12, fallback: fg)
+        var accent = theme?.palette[12] ?? theme?.palette[4] ?? fallbackAccent
         if luminance(accent) < 0.22, let alt = theme?.palette[4] {
             accent = alt
         }
-        if luminance(accent) < 0.18 { accent = 0x4D8CF2 }
+        if luminance(accent) < 0.18 { accent = fallbackAccent }
 
         let chromeText = mix(fg, bg, 0.04)
         let chromeDim = mix(fg, bg, dark ? 0.42 : 0.40)
@@ -60,10 +62,6 @@ public struct ChromePalette: Equatable, Sendable {
     /// colorref is a palette color (0xRRGGBB) in Win32's COLORREF order, 0x00BBGGRR.
     public static func colorref(_ rgb: UInt32) -> UInt32 {
         (rgb & 0xFF) << 16 | (rgb & 0xFF00) | (rgb >> 16 & 0xFF)
-    }
-
-    private static func color(_ theme: TerminalTheme?, index: Int, fallback: UInt32) -> UInt32 {
-        theme?.palette[index] ?? fallback
     }
 
     private static func luminance(_ rgb: UInt32) -> Float {

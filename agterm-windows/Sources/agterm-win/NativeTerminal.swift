@@ -112,7 +112,7 @@ final class NativeTerminal {
         guard terminal != nil else {
             let reason = String(decodingCString: error, as: UTF16.self)
             log("native: \(reason)")
-            MessageBoxW(parent ?? window, Array(reason.utf16) + [0], Array("agterm".utf16) + [0], UINT(MB_ICONERROR))
+            nt_message_box(UnsafeMutableRawPointer(parent ?? window), Array(reason.utf16) + [0], Array("agterm".utf16) + [0], UINT(MB_ICONERROR))
             exit(1)
         }
         applyTheme()
