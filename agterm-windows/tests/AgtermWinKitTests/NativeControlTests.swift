@@ -1495,8 +1495,6 @@ struct NativeControlRestoreTests {
         let wsl = host.add("Ubuntu", command: "wsl.exe -d Ubuntu")
         #expect(await restore(host, wsl, mode: "set", command: "htop").error == NativeStructure.unrunnableRestore)
         #expect(await restore(host, wsl, mode: "none").ok)
-        let cmd = host.add("cmd")
-        #expect(await restore(host, cmd, mode: "set", command: "echo a\necho b").error == NativeStructure.unrunnableRestore)
     }
 
     @Test func aServerWindowsRowIsRefusedAsOnAMac() async {

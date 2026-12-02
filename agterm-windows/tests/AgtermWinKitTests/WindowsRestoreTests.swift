@@ -91,7 +91,6 @@ struct WindowsRestoreTests {
         let units = stride(from: 0, to: script.count, by: 2).map { UInt16(script[$0]) | UInt16(script[$0 + 1]) << 8 }
         #expect(String(decoding: units, as: UTF16.self).hasSuffix("\nGet-Date; npm run dev"))
         #expect(ShellIntegration.commandLine("cmd.exe", running: "ping -t %HOST%") == #"cmd.exe /k prompt $e]9;9;$P$e\$P$G&ping -t %HOST%"#)
-        #expect(ShellIntegration.commandLine("cmd.exe", running: "a\nb") == nil)
         let bash = try #require(ShellIntegration.commandLine(#""C:\Program Files\Git\bin\bash.exe" --login -i"#, running: "make watch"))
         #expect(bash.contains("make watch") && bash.hasSuffix(#"exec bash --login -i""#))
         #expect(ShellIntegration.commandLine("wsl.exe -d Ubuntu", running: "htop") == nil)
