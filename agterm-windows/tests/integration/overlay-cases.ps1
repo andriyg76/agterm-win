@@ -289,6 +289,79 @@ $shellCases["overlay-local-text"] = {
     $failures
 }
 
+# a real key reaches a viewer page's own script: Esc clears a text page's search and leaves the page (#223)
+$shellCases["overlay-page-keys"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $text = Join-Path $Shell.Dir "keys.log"
+    Set-Content -Path $text -Encoding utf8 -Value @("boot", "fix applied", "ready")
+    $open = Invoke-Ctl $state @("session", "overlay", "open", "--text", $text, "--target", $id)
+    if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { return @("the text page never loaded: $($open | ConvertTo-Json -Compress)") }
+    $query = { $t = (Get-Node $state $id).htmlOverlays[0].text; if ($t.search) { [string]$t.search.query } else { "" } }
+    Invoke-Ctl $state @("session", "overlay", "search", "fix", "--target", $id) | Out-Null
+    if (-not (Wait-Until { (& $query) -eq "fix" } 15)) { return @("the page never showed the search for fix") }
+    $window = Get-ShellWindow $Shell
+    if (-not (Bring-Front $window)) { return @("could not bring the window forward for real input") }
+    $frame = [AgtermWin32]::VisibleChildren($window, "agterm-page-overlay") | Select-Object -First 1
+    if (-not $frame) { return @("no visible page frame") }
+    $bounds = New-Object AgtermSnapshot+Rect
+    [AgtermSnapshot]::GetWindowRect($frame, [ref]$bounds) | Out-Null
+    $x = [int](($bounds.Left + $bounds.Right) / 2); $y = [int]($bounds.Bottom - ($bounds.Bottom - $bounds.Top) / 4)
+    [AgtermInput]::Drag($x, $y, $x, $y)
+    Start-Sleep -Milliseconds 300
+    [AgtermInput]::Press(0x1B)
+    if (-not (Wait-Until { (& $query) -eq "" } 10)) {
+        return @("Esc left the search '$(& $query)' (focus on '$([AgtermWin32]::ClassOf([AgtermInput]::FocusOf($window)))')")
+    }
+    Save-Snapshot $Shell "page-keys"
+    $failures = @()
+    if (-not (Get-Node $state $id).htmlOverlays) { $failures += "Esc with a search closed the page" }
+    Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+    $failures
+}
+
+# Esc and Ctrl+. on a viewer page with no click first: the page covering the session takes the keyboard, the first Esc
+# clears its search, the second closes the page and leaves its session, and Ctrl+. closes a page with no search (#223)
+$shellCases["overlay-escape"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $window = Get-ShellWindow $Shell
+    $text = Join-Path $Shell.Dir "escape.log"
+    Set-Content -Path $text -Encoding utf8 -Value @("boot", "fix applied", "ready")
+    $failures = @()
+    $openPage = {
+        $open = Invoke-Ctl $state @("session", "overlay", "open", "--text", $text, "--target", $id)
+        if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { return "the text page never loaded: $($open | ConvertTo-Json -Compress)" }
+        if (-not (Bring-Front $window)) { return "could not bring the window forward for real key input" }
+        if (-not ([AgtermWin32]::VisibleChildren($window, "agterm-page-overlay") | Select-Object -First 1)) { return "no visible page frame" }
+        Start-Sleep -Milliseconds 500
+    }
+    $focus = { "(focus on '$([AgtermWin32]::ClassOf([AgtermInput]::FocusOf($window)))')" }
+    $searchQuery = { $t = (Get-Node $state $id).htmlOverlays[0].text; if ($t.search) { [string]$t.search.query } else { "" } }
+
+    $problem = & $openPage
+    if ($problem) { return @($problem) }
+    Invoke-Ctl $state @("session", "overlay", "search", "fix", "--target", $id) | Out-Null
+    if (-not (Wait-Until { (& $searchQuery) -eq "fix" } 15)) { return @("the page never showed the search for fix") }
+    [AgtermInput]::Stroke(0x1B, $false)
+    if (-not (Wait-Until { (& $searchQuery) -eq "" } 10)) { return @("the first Esc left the search 'fix' $(& $focus)") }
+    if (-not (Get-Node $state $id).htmlOverlays) { return @("the first Esc closed the page past its search") }
+    Save-Snapshot $Shell "escape-cleared"
+    [AgtermInput]::Stroke(0x1B, $false)
+    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10)) { $failures += "the second Esc left the page open $(& $focus)" }
+    if (-not (Get-Node $state $id)) { return $failures + @("Esc closed the session under the page") }
+
+    $problem = & $openPage
+    if ($problem) { return $failures + @($problem) }
+    [AgtermInput]::Stroke(0xBE, $true)
+    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10)) { $failures += "Ctrl+. left a page without a search open $(& $focus)" }
+    $failures
+}
+
 # Stage B smoke: synthetic WSL, overlay ctl on unknown catalog id, tree stays up.
 $shellCases["overlay-server-disconnected"] = {
     param($Shell)

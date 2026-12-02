@@ -17,7 +17,8 @@ Run on the current desktop (windows open and close on their own; leave them be):
 powershell -ExecutionPolicy Bypass -File tests\integration\run.ps1 -App $env:TEMP\agterm-win-stage -Results $env:TEMP\agterm-results
 ```
 
-Overlay cases live in `overlay-cases.ps1` (local program/html, WSL catalog program/html). Run them with
+Overlay cases live in `overlay-cases.ps1` (local program/html, WSL catalog program/html). `overlay-escape` presses Esc and Ctrl+. on a text page
+as real keys: the first Esc clears its search, the second closes it, and Ctrl+. closes a page with no search (#223). Run them with
 `-Case overlay*` (legacy names `overlay` and `overlay-html` still match). `-StepSeconds 2` pauses after every step that changes
 the window, to watch a case run. (`run.ps1` keeps the filter in `$casePatterns`; do not name a loop variable `$case`
 while `-Case` is set — PowerShell treats `$Case` and `$case` as the same variable.)
@@ -85,6 +86,8 @@ passed and are recorded in `cases.json` under `skipped`.
 | `overlay-local-refusals` | local ctl errors | always |
 | `overlay-local-program` | local program overlay lifecycle | always (`overlay` alias) |
 | `overlay-local-html` | local WebView2 `--html` | always (`overlay-html` alias) |
+| `overlay-page-keys` | a real Esc reaches a text page's own script and clears its search | always |
+| `overlay-escape` | with no click, Esc clears a text page's search then closes it; Ctrl+. closes a page with no search | always |
 | `restore-rerun` | Re-run commands: `restore.capture`, relaunch replay in PowerShell and Git Bash, denylist | always |
 | `restore-live` | Live sessions: a clean quit captures, a daemon that did not survive re-runs the command | always |
 | `link-open` | `browser links` and its `tree` read-back, a Ctrl+clicked link as the session's page overlay at overlay75's size, Settings' Open links in | always |

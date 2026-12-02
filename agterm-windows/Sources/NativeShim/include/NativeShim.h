@@ -287,6 +287,8 @@ int32_t nt_notice_bar_text_width(uint32_t dpi, const uint16_t *text);
 void *nt_page_create(void *parent, const uint16_t *data_folder);
 void nt_page_destroy(void *page);
 void nt_page_move(void *page, int32_t x, int32_t y, int32_t width, int32_t height);
+/// nt_page_focus gives the keyboard to the page's document.
+void nt_page_focus(void *page);
 void nt_page_navigate_file(void *page, const uint16_t *path);
 void nt_page_navigate_url(void *page, const uint16_t *url);
 /// nt_page_navigate_html loads UTF-16 document HTML in place (NavigateToString).
@@ -297,8 +299,8 @@ int32_t nt_page_title(void *page, uint16_t *out, int32_t capacity);
 /// nt_page_error is nt_page_title for the reason a failed page gives.
 int32_t nt_page_error(void *page, uint16_t *out, int32_t capacity);
 /// nt_page_configure applies to every later navigation: `scripts` (or null) runs at DOMContentLoaded through
-/// ExecuteScript, which page script settings and the document's CSP do not stop; `page_scripts` 0 turns the document's
-/// own JavaScript off; `block_network` 1 refuses every request but the document itself.
+/// ExecuteScript, which the document's CSP does not stop; `page_scripts` 0 turns JavaScript off, which also silences
+/// the listeners `scripts` adds; `block_network` 1 refuses every request but the document itself.
 void nt_page_configure(void *page, const uint16_t *scripts, int32_t page_scripts, int32_t block_network);
 /// nt_page_execute runs `script` in the top document; its JSON result arrives as a message carrying `token`.
 void nt_page_execute(void *page, const uint16_t *script, int64_t token);
