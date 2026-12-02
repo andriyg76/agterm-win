@@ -40,6 +40,8 @@ struct WindowsUpdatesTests {
         #expect(!WindowsUpdates.isNewer("0.45.3.0", than: "0.45.3"))
         #expect(!WindowsUpdates.isNewer("0.45.2", than: "0.45.3"))
         #expect(!WindowsUpdates.isNewer("0.45.3", than: "dev"))
+        #expect(WindowsUpdates.isNewer("0.44.1013", than: "0.44.0-agw.1"))
+        #expect(WindowsUpdates.isNewer("0.44.0-agw.2", than: "0.44.0-agw.1"))
     }
 
     @Test func eachChannelHasItsOwnWayToTheNewVersion() {
