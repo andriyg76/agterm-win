@@ -162,6 +162,8 @@ private final class FakeHost: NativeControlHost {
     var configReloads = 0
     var linkOpenMode = LinkOpenMode.browser
     func setLinkOpenMode(_ mode: LinkOpenMode) { linkOpenMode = mode }
+    var sidebarDensity = SidebarDensity.standard
+    func setSidebarDensity(_ density: SidebarDensity) { sidebarDensity = density }
 
     func reloadGhosttyConfig() -> Int {
         configReloads += 1
@@ -1517,5 +1519,40 @@ struct NativeControlRestoreTests {
         let remote = NativeControl.remoteWindowID("Ubuntu")
         _ = host.startRemoteServer("Ubuntu")
         #expect(await dismiss(remote.uuidString).error == "remote window is not connected")
+    }
+}
+
+@MainActor
+struct NativeControlSidebarDensityTests {
+    private func density(_ host: FakeHost, _ mode: String?) async -> ControlResponse {
+        await NativeControl.handle(ControlRequest(cmd: .sidebarDensity, args: ControlArgs(mode: mode)), host: host, version: "1")
+    }
+
+    @Test func densityIsSetToggledAndReadBack() async {
+        let host = FakeHost()
+        #expect(await density(host, "compact").result?.text == "compact")
+        #expect(host.sidebarDensity == .compact)
+        let tree = await NativeControl.handle(ControlRequest(cmd: .tree), host: host, version: "1").result?.tree
+        #expect(tree?.sidebarDensity == "compact")
+        #expect(await density(host, nil).result?.text == "default")
+        #expect(await density(host, "toggle").result?.text == "compact")
+        #expect(await density(host, "default").result?.text == "default" && host.sidebarDensity == .standard)
+    }
+
+    @Test func anUnknownDensityIsRefused() async {
+        let host = FakeHost()
+        #expect(await density(host, "tight").error == "invalid sidebar density: tight")
+        #expect(host.sidebarDensity == .standard)
+    }
+
+    @Test func aServerWindowsTreeReportsTheAppsDensity() async {
+        let host = FakeHost()
+        host.sidebarDensity = .compact
+        let served = scratchStore()
+        served.ensureRoot()
+        let remote = NativeControl.remoteWindowID("Ubuntu")
+        host.remotes[remote] = served
+        let tree = await NativeControl.handle(ControlRequest(cmd: .tree, args: ControlArgs(window: remote.uuidString)), host: host, version: "1")
+        #expect(tree.result?.tree?.sidebarDensity == "compact")
     }
 }

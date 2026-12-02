@@ -32,7 +32,7 @@ $settingsIds = @{
     sessionInfo = 126; quickSize = 127; activeColor = 128; blockedColor = 129; completedColor = 130; activeShape = 131
     blockedShape = 132; completedShape = 133; statusReset = 134; includesActive = 135; resetStatus = 136
     inputLayout = 137; configDirectory = 138; chooseConfig = 139; defaultConfig = 140; keymapDiagnostics = 141; reloadKeymap = 142
-    inheritGhostty = 143; linkOpenMode = 144; confirmQuit = 145
+    inheritGhostty = 143; linkOpenMode = 144; confirmQuit = 145; sidebarDensity = 146
     # SettingsWindow.elementBase plus the element's index in InterfaceElement.allCases
     sessionName = 402; scratch = 407; overlayToggle = 409; newSession = 415
 }
@@ -186,6 +186,7 @@ $shellCases["settings"] = {
     if ($consolas -lt 0) { $failures += "the font list lacks Consolas" } else { Set-Row $settings "fontFamily" $consolas }
     Set-Arrows $settings "sizeArrows" 14
     Send-Notification $settings "size" 0x0300  # EN_CHANGE
+    Set-Row $settings "sidebarDensity" 1
     $appearanceShown = [AgtermWin32]::IsWindowVisible((Get-Control $settings "theme"))
     $generalHidden = -not [AgtermWin32]::IsWindowVisible((Get-Control $settings "directory"))
     if (-not ($appearanceShown -and $generalHidden)) { $failures += "the Appearance tab shows theme $appearanceShown, hides General $generalHidden" }
@@ -207,6 +208,12 @@ $shellCases["settings"] = {
     foreach ($key in $expected.Keys) {
         if ($general.$key -ne $expected[$key]) { $failures += "native.json general.$key is '$($general.$key)', not '$($expected[$key])'" }
     }
+    if ($saved.interface.sidebarDensity -ne "compact") { $failures += "native.json keeps sidebarDensity '$($saved.interface.sidebarDensity)'" }
+    $treeDensity = (Invoke-Ctl $state @("tree")).result.tree.sidebarDensity
+    if ($treeDensity -ne "compact") { $failures += "tree reports sidebarDensity '$treeDensity'" }
+    Save-Snapshot $Shell "sidebar-compact"
+    if ((Invoke-Ctl $state @("sidebar", "density", "default")).result.text -ne "default") { $failures += "sidebar density default did not answer default" }
+    if ((Get-Saved $state).interface.sidebarDensity) { $failures += "sidebar density default left native.json compact" }
     if ($saved.notifications.banners -ne $false) { $failures += "native.json keeps banners '$($saved.notifications.banners)'" }
     if ($saved.notifications.attentionIndicator -ne $true) { $failures += "native.json keeps attentionIndicator '$($saved.notifications.attentionIndicator)'" }
     Save-Snapshot $Shell "attention-indicator-idle"
