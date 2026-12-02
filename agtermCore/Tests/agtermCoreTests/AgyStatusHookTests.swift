@@ -1,3 +1,4 @@
+#if !os(Windows) // drives the POSIX agy status hook; agterm-win installs PowerShell adapters
 import Foundation
 import Testing
 
@@ -129,3 +130,4 @@ struct AgyStatusHookTests {
         #expect(result.calls.isEmpty)
     }
 }
+#endif
