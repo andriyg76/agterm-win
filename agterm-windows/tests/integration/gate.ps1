@@ -3,11 +3,13 @@
 #   gate.ps1 -Build v0.44.1.11            a release's x64 portable zip
 #   gate.ps1 -Build 46158804275           a windows.yml run's ci-portable-x64 artifact (id or URL)
 #   gate.ps1 -App <staged folder>         a local stage.ps1 output, with this checkout's cases
+#   ... -Server 46839828871               installs the agterm-server a server.yml run built (id, URL or its unpacked folder)
 # The cases come from the build's own commit. Every case runs against a distribution of the gate's own (gate-wsl.ps1).
 # Exit 0 when everything passed and nothing skipped; gate-summary.md under -Results is the line for the PR.
 param(
     [string]$Build,
     [string]$App,
+    [string]$Server,
     # the remote-window cases hosted CI skips; every other case runs there, and its desktop is no gate concern
     [string[]]$Case = @("docker-remote", "server-panes", "docker-install-fails", "wsl-sim-heal", "overlay-server-program", "overlay-server-html"),
     [switch]$NoServerGate,
@@ -28,7 +30,9 @@ if ($session -eq 0) { $failures += "session 0 (a service) has no desktop for the
 if ($LASTEXITCODE) { $failures += "wsl --status exited $LASTEXITCODE; WSL2 is not installed" }
 $os = (& docker.exe version --format '{{.Server.Os}}' 2>&1 | Out-String).Trim()
 if ($os -ne "linux") { $failures += "docker answers '$os', not linux containers" }
-if ($Build -and -not (Get-Command gh -ErrorAction SilentlyContinue)) { $failures += "no gh on PATH to download $Build" }
+if (($Build -or $Server -match '^\d+$|actions/runs/') -and -not (Get-Command gh -ErrorAction SilentlyContinue)) {
+    $failures += "no gh on PATH to download $Build $Server"
+}
 if ($failures) { throw ($failures -join "; ") }
 
 if ($Build) {
@@ -67,6 +71,33 @@ if ($Build) {
     $label = "local stage $App (checkout $($sha.Substring(0, 7)))"
     $cases = $here
 }
+if ($Server) {
+    $serverDir = Join-Path $work "server"
+    if ($Server -match '^(\d+)$' -or $Server -match 'actions/runs/(\d+)') {
+        $run = $Matches[1]
+        $info = gh api "repos/$Repository/actions/runs/$run" | ConvertFrom-Json
+        if ($info.path -ne ".github/workflows/server.yml") { throw "run $run is $($info.path), not server.yml" }
+        gh run download $run -R $Repository -n server -D $serverDir
+        if ($LASTEXITCODE) { throw "download of server.yml run $run failed" }
+        $serverLabel = "server.yml run $run ($($info.head_branch) $($info.head_sha.Substring(0, 7)))"
+    } else {
+        Copy-Item -Recurse (Resolve-Path $Server).Path $serverDir
+        $serverLabel = $Server
+    }
+    $tarball = @(Get-ChildItem $serverDir -Recurse -Filter "agterm-server-*-linux-x86_64.tar.gz")
+    $sums = @(Get-ChildItem $serverDir -Recurse -Filter "agterm-server.sha256")
+    if ($tarball.Count -ne 1 -or $sums.Count -ne 1) { throw "$serverLabel holds no single x86_64 tarball and agterm-server.sha256" }
+    $version = $tarball[0].Name -replace '^agterm-server-(.+)-linux-x86_64\.tar\.gz$', '$1'
+    # a stage of the gate's own whose SERVER_RELEASE and checksums vouch for this server, which agtermctl's install checks
+    $stage = Join-Path $work "stage"
+    Copy-Item -Recurse $App $stage
+    Set-Content (Join-Path $stage "SERVER_RELEASE") "$Repository $version"
+    Copy-Item -Force $sums[0].FullName (Join-Path $stage "agterm-server.sha256")
+    $App = $stage
+    # the cases and gate-wsl.ps1 hand it to agtermctl server install --from, so nothing is downloaded from a release
+    $env:AGTERM_WIN_GATE_SERVER = $tarball[0].FullName
+    $label += " with agterm-server $version from $serverLabel"
+}
 # older cases start a server in the first distribution wsl -l lists, which may be someone's own
 if (-not (Select-String -Quiet 'AGTERM_WIN_GATE_WSL' (Join-Path $cases "wsl-cases.ps1"))) {
     throw "the cases of $label predate the gate distribution and would reach a working one"
@@ -98,7 +129,7 @@ try {
 } catch {
     $lines += "- gate stopped: $_"
 } finally {
-    Remove-Item Env:AGTERM_WIN_GATE_WSL
+    Remove-Item Env:AGTERM_WIN_GATE_WSL, Env:AGTERM_WIN_GATE_SERVER -ErrorAction SilentlyContinue
     # a systemd distribution a case booted may have cleared WSLInterop on the shared kernel; restore it for every distribution
     & wsl.exe -d $distribution -u root -e /bin/sh -c "[ -e /proc/sys/fs/binfmt_misc/WSLInterop ] || echo ':WSLInterop:M::MZ::/init:PF' > /proc/sys/fs/binfmt_misc/register" 2>$null
     & (Join-Path $here "gate-wsl.ps1") -Remove $distribution

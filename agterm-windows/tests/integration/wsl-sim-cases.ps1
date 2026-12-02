@@ -75,7 +75,7 @@ function Start-WslSim([string]$state) {
 
         $ErrorActionPreference = "Continue"
         $env:AGTERM_STATE_DIR = $state
-        try { $install = (& $ctl server install $wslSim.Name 2>&1 | Out-String).Trim(); $code = $LASTEXITCODE } finally { Remove-Item Env:AGTERM_STATE_DIR }
+        try { $install = (& $ctl server install $wslSim.Name @(if ($env:AGTERM_WIN_GATE_SERVER) { "--from", $env:AGTERM_WIN_GATE_SERVER }) 2>&1 | Out-String).Trim(); $code = $LASTEXITCODE } finally { Remove-Item Env:AGTERM_STATE_DIR }
         Set-Content (Join-Path $dir "server-install.txt") $install
         if ($code -ne 0 -and $code -ne 3) { throw "agtermctl server install $($wslSim.Name) exited $code`: $install" }
         # stopped and not started by the user manager, which would heal the bus itself before the window could
