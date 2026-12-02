@@ -34,7 +34,8 @@ struct NativeMenuTests {
         #expect(file.first { $0.pick == .command(.convertCompanion) }?.enabled == true)
         #expect(file.last?.title == "Settings")
         #expect(file.last?.children.compactMap(\.pick) == [.command(.settings), .command(.editKeymap), .command(.editProfiles), .command(.editRemotes),
-                                                               .command(.editGhosttyConfig), .command(.reloadKeymap), .command(.reloadConfig)])
+                                                               .command(.editGhosttyConfig), .command(.editHooks), .command(.reloadKeymap),
+                                                               .command(.reloadConfig), .command(.reloadHooks)])
         #expect(!file.contains { $0.pick == .command(.copy) || $0.pick == .command(.nextSession) })
     }
 
@@ -122,13 +123,15 @@ struct NativeMenuTests {
                                                                                       .newRootSession, .clearRecent, .duplicateSession, .duplicateCompanion,
                                                                                       .markForAttention, .editRemotes, .resetLiveSessions,
                                                                                       .editGhosttyConfig, .reloadConfig,
-                                                                                      .newWindow, .renameWindow, .deleteWindow, .previousWindow, .nextWindow])
+                                                                                      .newWindow, .renameWindow, .deleteWindow, .previousWindow, .nextWindow,
+                                                                                      .editHooks, .reloadHooks])
     }
 
     @Test func theIntegrationCasesPostTheseCommandValues() {
         #expect(NativeMenu.Command.editRemotes.rawValue == 71)
         #expect(NativeMenu.Command.resetLiveSessions.rawValue == 72)
         #expect(NativeMenu.Command.editGhosttyConfig.rawValue == 73 && NativeMenu.Command.reloadConfig.rawValue == 74)
+        #expect(NativeMenu.Command.editHooks.rawValue == 80 && NativeMenu.Command.reloadHooks.rawValue == 81)
     }
 
     @Test func attentionStepsSitInNavigateAndAnIdleRowOffersMarkForAttention() {

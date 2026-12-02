@@ -217,6 +217,7 @@ final class NativeShell {
     private var parked: [Foundation.UUID: LocalSession] = [:]
     /// events is the `events.read` history; `syncEvents` reports what the local sessions' runtime changed.
     var events: NativeEvents { NativeApp.events }
+    var hooks: NativeHooks { NativeApp.hooks }
     /// serverOverlays holds a program overlay per catalog session the presentation stream opened.
     var serverOverlays: [Foundation.UUID: ServerOverlay] = [:]
     var serverPageOverlays: [Foundation.UUID: ServerPageOverlay] = [:]
@@ -713,6 +714,31 @@ final class NativeShell {
         openInEditor(file)
     }
 
+    /// editHooks opens hooks.conf as Edit ghostty.conf opens its file, writing the commented starter first; Reload Hooks
+    /// applies it.
+    private func editHooks() {
+        hooks.ensureStarter()
+        openInEditor(hooks.path)
+    }
+
+    /// reloadHooks reads hooks.conf again and says what it found wrong, as Reload Config does.
+    private func reloadHooks() {
+        let count = hooks.reload()
+        log("hooks: \(count) diagnostic(s), \(hooks.list().hooks.count) hook(s)")
+        let diagnostics = hooks.diagnostics
+        guard !diagnostics.isEmpty else { return }
+        let lines = diagnostics.prefix(12).map(KeyMappingSettings.diagnosticLine)
+        let text = "\(hooks.path.path)\n\n" + lines.joined(separator: "\n") + (diagnostics.count > 12 ? "\n\u{2026}" : "")
+        nt_message_box(UnsafeMutableRawPointer(window), Array(text.utf16) + [0], Array("agterm hooks.conf".utf16) + [0], UINT(MB_ICONWARNING))
+    }
+
+    /// reportHookFailure banners a hook's failure once, as a Mac's HookController does, until it runs cleanly or reloads.
+    func reportHookFailure(_ entry: HookEntry, detail: String) {
+        guard toastsReady, settings.notifications.banners else { return }
+        let xml = NotificationRules.toast(title: "Hook \(entry.kind.rawValue) failed", body: detail, session: "agterm", sound: false)
+        _ = nt_toast_show(Array(xml.utf16) + [0], Array("hooks".utf16) + [0], Array("agterm-hooks".utf16) + [0])
+    }
+
     // what the terminals draw with now: the saved appearance, or Settings' preview while it is open
     private lazy var shown = SettingsWindow.Values(appearance: settings.appearance, points: terminalPoints,
                                                     notifications: settings.notifications, general: settings.general)
@@ -758,6 +784,7 @@ final class NativeShell {
                                 saveSettings()
                                 Keys.move(to: Keys.directory(settings.keyMapping))
                                 reloadConfig(quiet: true)
+                                hooks.reload()
                             },
                             preview: { [unowned self] in applyAppearance($0) },
                             finish: { [unowned self] kept in
@@ -1679,7 +1706,7 @@ final class NativeShell {
     func windowCommand(_ command: NativeMenu.Command) {
         log("native shell: \(command)")
         if [.attentionPalette, .editFlaggedSessions, .editFocusedWorkspaces].contains(command), pickPalette != nil { return }
-        if dashboard != nil, ![.dashboard, .quickTerminal, .settings, .selectTheme, .about, .quit, .editKeymap, .editProfiles, .editRemotes, .reloadKeymap, .editGhosttyConfig, .reloadConfig, .commandPalette, .toggleSidebar,
+        if dashboard != nil, ![.dashboard, .quickTerminal, .settings, .selectTheme, .about, .quit, .editKeymap, .editProfiles, .editRemotes, .reloadKeymap, .editGhosttyConfig, .reloadConfig, .editHooks, .reloadHooks, .commandPalette, .toggleSidebar,
               .toggleFullscreen].contains(command) {
             closeDashboard()
         }
@@ -1737,6 +1764,8 @@ final class NativeShell {
         case .reloadKeymap: Keys.reload(owner: window)
         case .editGhosttyConfig: editGhosttyConfig()
         case .reloadConfig: reloadConfig()
+        case .editHooks: editHooks()
+        case .reloadHooks: reloadHooks()
         case .toggleSplit: splitKey(.leftRight)
         case .toggleHorizontalSplit: splitKey(.topBottom)
         case .closeSplit: if let selected { closeSplit(selected) }

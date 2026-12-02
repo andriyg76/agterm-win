@@ -4,6 +4,14 @@ import agtermCore
 extension NativeStructure {
     public func controlTree(window: String?) -> ControlResponse { unserved("controlTree") }
     public func readEvents(_ options: ControlEventReadOptions) -> ControlResponse { events?.read(options) ?? unserved("readEvents") }
+    public func reloadHooks() -> ControlResponse {
+        guard let hooks else { return unserved("hooks.reload") }
+        return ControlResponse(ok: true, result: ControlResult(count: hooks.reload()))
+    }
+    public func listHooks() -> ControlResponse {
+        guard let hooks else { return unserved("hooks.list") }
+        return ControlResponse(ok: true, result: ControlResult(hooks: hooks.list()))
+    }
     public func selectSession(_ target: String?, window: String?) -> ControlResponse { unserved("selectSession") }
     public func goSession(window: String?, direction: SessionNavigation) -> ControlResponse { unserved("goSession") }
     public func closeSession(_ target: String?, window: String?) -> ControlResponse { unserved("closeSession") }
