@@ -62,6 +62,12 @@ extension NativeShell {
             || servers.contains { $0.remote.store.workspaces.contains { $0.sessions.contains { status($0.agentIndicator.status) } } }
     }
 
+    /// accentColor is the chrome's accent, the terminal palette's bright blue, as a COLORREF: macOS tints its update button so.
+    var accentColor: UInt32 {
+        let rgb = chromePalette.chromeAccent
+        return (rgb & 0xFF) << 16 | (rgb & 0xFF00) | (rgb >> 16) & 0xFF
+    }
+
     /// blockedColor is the sidebar's blocked glyph color as a COLORREF.
     var blockedColor: UInt32 {
         let rgb = settings.agentStatus.rgb(.blocked) ?? 0

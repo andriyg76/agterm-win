@@ -15,6 +15,9 @@ try {
         $name = $file.FullName.Substring($root.Length + 1).Replace('\', '/')
         [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $file.FullName, $name, [IO.Compression.CompressionLevel]::Optimal) | Out-Null
     }
+    # the install channel Check for Updates follows: a portable copy is pointed at its release page
+    $channel = New-Object IO.StreamWriter($archive.CreateEntry("channel").Open())
+    try { $channel.Write("zip") } finally { $channel.Dispose() }
 } finally {
     $archive.Dispose()
 }
