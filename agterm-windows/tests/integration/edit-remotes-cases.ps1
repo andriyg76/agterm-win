@@ -7,21 +7,36 @@ $editRemotesCommand = 71  # NativeMenu.Command.editRemotes
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;
+using System.Text;
 public static class AgtermOpenWith {
-    delegate bool EachWindow(IntPtr window, IntPtr data);
-    [DllImport("user32.dll")] static extern bool EnumWindows(EachWindow each, IntPtr data);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string className, string title);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
-    // Window finds a visible top-level window of `pid`, which Get-Process's MainWindowHandle misses for OpenWith.exe.
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr window, StringBuilder name, int capacity);
+    // Window finds a visible top-level window of `pid`. FindWindowEx walks every band, where EnumWindows and Get-Process's
+    // MainWindowHandle miss OpenWith.exe's immersive dialog.
     public static IntPtr Window(int pid) {
-        IntPtr found = IntPtr.Zero;
-        EnumWindows((window, data) => {
+        for (IntPtr window = FindWindowExW(IntPtr.Zero, IntPtr.Zero, null, null); window != IntPtr.Zero;
+             window = FindWindowExW(IntPtr.Zero, window, null, null)) {
             uint owner;
             GetWindowThreadProcessId(window, out owner);
-            if (owner == pid && IsWindowVisible(window)) { found = window; return false; }
-            return true;
-        }, IntPtr.Zero);
-        return found;
+            if (owner == pid && IsWindowVisible(window)) return window;
+        }
+        return IntPtr.Zero;
+    }
+    // Windows lists `pid`'s top-level windows with their class and visibility, for a failure message.
+    public static string Windows(int pid) {
+        var list = new StringBuilder();
+        for (IntPtr window = FindWindowExW(IntPtr.Zero, IntPtr.Zero, null, null); window != IntPtr.Zero;
+             window = FindWindowExW(IntPtr.Zero, window, null, null)) {
+            uint owner;
+            GetWindowThreadProcessId(window, out owner);
+            if (owner != pid) continue;
+            var name = new StringBuilder(256);
+            GetClassNameW(window, name, 256);
+            list.Append(name).Append(IsWindowVisible(window) ? "" : " (hidden)").Append("; ");
+        }
+        return list.ToString();
     }
 }
 '@
@@ -44,7 +59,10 @@ function Close-OpenedEditor($Shell, [string]$Name, [string]$Snapshot, [datetime]
     } 30
     if (-not $opened) {
         Save-ScreenSnapshot $Shell "$Snapshot-missing"
-        return "showed neither a window titled $Name nor the Open with dialog"
+        $openWith = @(Get-Process OpenWith -ErrorAction SilentlyContinue | ? { $Before -notcontains $_.Id })
+        $openWith | % { Stop-Process -Id $_.Id -ErrorAction SilentlyContinue }
+        return "showed neither a window titled $Name nor the Open with dialog; OpenWith.exe windows: " +
+               (($openWith | % { [AgtermOpenWith]::Windows($_.Id) }) -join " | ")
     }
     Start-Sleep -Milliseconds 500
     $process = $opened.Process
