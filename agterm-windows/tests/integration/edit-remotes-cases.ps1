@@ -13,6 +13,8 @@ public static class AgtermOpenWith {
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr window, StringBuilder name, int capacity);
+    [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+    public static void Close(IntPtr window) { PostMessageW(window, 0x0010, IntPtr.Zero, IntPtr.Zero); }  // WM_CLOSE
     // Window finds a visible top-level window of `pid`. FindWindowEx walks every band, where EnumWindows and Get-Process's
     // MainWindowHandle miss OpenWith.exe's immersive dialog.
     public static IntPtr Window(int pid) {
@@ -44,7 +46,7 @@ public static class AgtermOpenWith {
 # Close-OpenedEditor waits for what an Edit command opened `$Name` with and takes its snapshot: an editor window titled
 # with it, closed gently and only when the command started it, since an editor may show the file in a window it already
 # had and a forced stop could take its other unsaved documents; or, when the type has no program, the Open with dialog
-# of a new OpenWith.exe, which holds no document and is stopped. OpenWith.exe may also open the file itself with the
+# of a new OpenWith.exe, closed with WM_CLOSE and stopped only when that fails. OpenWith.exe may also open the file itself with the
 # type's last pick, so it is not waited on alone. It returns the failure, nothing when something opened.
 function Close-OpenedEditor($Shell, [string]$Name, [string]$Snapshot, [datetime]$Started, [int[]]$Before) {
     $opened = Wait-Until {
@@ -68,7 +70,11 @@ function Close-OpenedEditor($Shell, [string]$Name, [string]$Snapshot, [datetime]
     $process = $opened.Process
     if ($opened.Dialog -ne [IntPtr]::Zero) {
         Save-ScreenSnapshot $Shell $Snapshot
-        Stop-Process -Id $process.Id -ErrorAction SilentlyContinue
+        [AgtermOpenWith]::Close($opened.Dialog)
+        if (-not $process.WaitForExit(5000)) {
+            Stop-Process -Id $process.Id -ErrorAction SilentlyContinue
+            return "the Open with dialog did not close on WM_CLOSE"
+        }
     } else {
         Save-Snapshot $Shell $Snapshot $process.MainWindowHandle
         if ($Before -notcontains $process.Id -and $process.StartTime -ge $Started) { $process.CloseMainWindow() | Out-Null }
