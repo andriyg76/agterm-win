@@ -18,9 +18,6 @@ From a checkout of this repository on the box, in PowerShell 7:
   `wsl-sim-heal`, `overlay-server-program` and `overlay-server-html`. Every other case runs in hosted CI, and its
   result there is the one that counts. `-Case` takes `run.ps1` wildcards to run others, for example `-Case wsl-*`.
 - `-NoServerGate` leaves out `wsl-server-gate.ps1`.
-- `-Server` takes a `server.yml` run (id or URL) or a folder holding its `server` artifact: the gate's distribution and
-  the cases that install agterm-server get that build's tarball instead of the `SERVER_RELEASE` release, so a server
-  change is gated before it is released. The case files must be from a commit that has this.
 - The cases come from the build's own commit, unpacked beside the build, so they match it and the checkout is left as it is.
 - The gate fails when any case fails or skips, since `run.ps1` counts a skip as a pass.
 - `gate-summary.md` under `-Results` (default `%TEMP%\agterm-gate-results`) is the result as the PR records it.
