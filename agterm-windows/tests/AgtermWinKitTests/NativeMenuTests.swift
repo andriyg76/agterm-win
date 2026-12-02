@@ -52,8 +52,9 @@ struct NativeMenuTests {
     @Test func editAndHelpOwnTheirActions() {
         let edit = NativeMenu.edit(hasSelection: true, canPaste: true)
         #expect(edit.compactMap(\.pick) == [.command(.copy), .command(.paste), .command(.selectAll), .command(.clearScrollback)])
-        #expect(NativeMenu.help().map(\.title) == ["About"])
-        #expect(NativeMenu.help().compactMap(\.pick) == [.command(.about)])
+        #expect(NativeMenu.help().map(\.title) == ["Check for Updates…", "About"])
+        #expect(NativeMenu.help().compactMap(\.pick) == [.command(.checkForUpdates), .command(.about)])
+        #expect(NativeMenu.help().map(\.enabled) == [false, true] && NativeMenu.help(canCheckForUpdates: true)[0].enabled)
     }
 
     @Test func picksRoundTripThroughMenuIDs() {
@@ -124,7 +125,7 @@ struct NativeMenuTests {
                                                                                       .markForAttention, .editRemotes, .resetLiveSessions,
                                                                                       .editGhosttyConfig, .reloadConfig,
                                                                                       .newWindow, .renameWindow, .deleteWindow, .previousWindow, .nextWindow,
-                                                                                      .editHooks, .reloadHooks])
+                                                                                      .editHooks, .reloadHooks, .checkForUpdates])
     }
 
     @Test func theIntegrationCasesPostTheseCommandValues() {
@@ -132,6 +133,7 @@ struct NativeMenuTests {
         #expect(NativeMenu.Command.resetLiveSessions.rawValue == 72)
         #expect(NativeMenu.Command.editGhosttyConfig.rawValue == 73 && NativeMenu.Command.reloadConfig.rawValue == 74)
         #expect(NativeMenu.Command.editHooks.rawValue == 80 && NativeMenu.Command.reloadHooks.rawValue == 81)
+        #expect(NativeMenu.Command.checkForUpdates.rawValue == 82)
     }
 
     @Test func attentionStepsSitInNavigateAndAnIdleRowOffersMarkForAttention() {

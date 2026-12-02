@@ -36,8 +36,16 @@ struct InterfaceSettingsTests {
 
     @Test func onlyTheElementsWindowsDrawsGetAToggle() {
         #expect(InterfaceSettings.elements(in: .titleBar)
-            == [.sessionName, .sessionContext, .sidebarToggle, .scratch, .split, .overlayToggle, .dashboard, .quickTerminal])
+            == [.sessionName, .sessionContext, .sidebarToggle, .scratch, .split, .overlayToggle, .dashboard, .quickTerminal, .updates])
         #expect(InterfaceSettings.elements(in: .sidebar) == [.newWorkspace, .newSession, .flaggedView, .focusFilter])
+    }
+
+    @Test func anUpdateWaitingPutsItsButtonLastUnlessItsElementIsHidden() {
+        let bar = TitleBar(width: 1300, sidebarWidth: 240, dpi: 96, update: true)
+        #expect(bar.trailing.last == .update && bar.span(of: .update).right == bar.span(of: .minimize).left)
+        #expect(bar.hit(x: bar.span(of: .update).left + 1, y: 20, topBorder: 6) == .button(.update))
+        #expect(TitleBar.Button.update.command == .checkForUpdates && TitleBar.Button.update.tip() == "Update Available")
+        #expect(!TitleBar(width: 1300, sidebarWidth: 240, dpi: 96, elements: [.updates], update: true).shows(.update))
     }
 
     @Test func theInfoLineFollowsTheDisplayChoice() {
@@ -61,6 +69,7 @@ struct InterfaceSettingsTests {
         let none = TitleBar(width: 1300, sidebarWidth: 240, dpi: 96, elements: [.scratch, .split, .overlayToggle, .dashboard, .quickTerminal])
         #expect(none.trailing == [.zoom] && !none.title.isEmpty)
         #expect(TitleBar.caption(name: "build", context: "PR 12", hidden: [.sessionName]) == "PR 12")
+        #expect(!full.shows(.update))
         #expect(TitleBar.caption(name: "build", context: "PR 12", hidden: [.sessionContext]) == "build")
     }
 }

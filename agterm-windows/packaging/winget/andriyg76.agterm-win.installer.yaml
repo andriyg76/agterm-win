@@ -9,6 +9,8 @@ InstallModes:
 - silent
 - silentWithProgress
 UpgradeBehavior: install
+InstallerSwitches:
+  Custom: /CHANNEL=winget
 Commands:
 - agtermctl
 ReleaseDate: {{ReleaseDate}}

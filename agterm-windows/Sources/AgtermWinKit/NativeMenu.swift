@@ -13,7 +13,7 @@ public enum NativeMenu {
              flagAllSessions, addToFocus, clearFocus, editFocusedWorkspaces, toggleTerminalZoom, openDirectory, newRootSession,
              reopenRecent, undoClose, clearRecent, duplicateSession, duplicateCompanion, previousAttention, nextAttention,
              markForAttention, editRemotes, resetLiveSessions, editGhosttyConfig, reloadConfig, newWindow, renameWindow, deleteWindow,
-             previousWindow, nextWindow, editHooks, reloadHooks
+             previousWindow, nextWindow, editHooks, reloadHooks, checkForUpdates
 
         public var title: String {
             switch self {
@@ -97,6 +97,7 @@ public enum NativeMenu {
             case .reloadConfig: "Reload Config"
             case .editHooks: "Edit Hooks…"
             case .reloadHooks: "Reload Hooks"
+            case .checkForUpdates: "Check for Updates…"
             case .resetLiveSessions: "Reset Live Sessions…"
             }
         }
@@ -629,7 +630,10 @@ public enum NativeMenu {
         toggle(.toggleWorkspaceFilter, checked: structure.filtered, enabled: structure.canFilter, shortcuts)
     }
 
-    public static func help() -> [Entry] { [.command(.about)] }
+    /// help is Check for Updates… beside About; a build with no install channel has no updater, so the item is disabled.
+    public static func help(canCheckForUpdates: Bool = false) -> [Entry] {
+        [.command(.checkForUpdates, enabled: canCheckForUpdates), .command(.about)]
+    }
 
     /// The command palette lists the same actions as the menu bar, plus native Quit.
     public static func window(profiles: [LaunchProfile], defaultProfile: Int = 0, servers: [Server] = [], canCloseSession: Bool,
@@ -637,14 +641,16 @@ public enum NativeMenu {
                               canRevealSession: Bool = false, hasSelection: Bool,
                               canPaste: Bool, view: View = View(), canNewRootSession: Bool = false, structure: Structure = Structure(),
                               recent: [RecentClosedItem] = [], canUndoClose: Bool = false, localDefaultShortcut: Bool = true,
-                              windows: [Entry] = [], canStepWindows: Bool = false, shortcuts: Shortcuts = [:]) -> [Entry] {
+                              windows: [Entry] = [], canStepWindows: Bool = false, canCheckForUpdates: Bool = false,
+                              shortcuts: Shortcuts = [:]) -> [Entry] {
         file(profiles: profiles, defaultProfile: defaultProfile, servers: servers, canCloseSession: canCloseSession,
              canRenameSession: canRenameSession, canRestartSession: canRestartSession, canRevealSession: canRevealSession,
              canNewRootSession: canNewRootSession, structure: structure, recent: recent, canUndoClose: canUndoClose,
              localDefaultShortcut: localDefaultShortcut, windows: windows, shortcuts: shortcuts)
             + edit(hasSelection: hasSelection, canPaste: canPaste)
             + [Entry(title: "View", shortcut: "", pick: nil, enabled: true, children: Self.view(view, structure: structure, shortcuts: shortcuts))]
-            + navigate(view, sessionCount: sessionCount, canStepWindows: canStepWindows, shortcuts: shortcuts) + help() + [.command(.quit)]
+            + navigate(view, sessionCount: sessionCount, canStepWindows: canStepWindows, shortcuts: shortcuts)
+            + help(canCheckForUpdates: canCheckForUpdates) + [.command(.quit)]
     }
 
     /// closeQuestion is what closing an agterm-server session asks: it ends that session's programs on the server.

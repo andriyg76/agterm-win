@@ -147,6 +147,7 @@ enum NativeApp {
             }
         }
         if starting.isEmpty { log("native shell: no agterm-server starts at launch") }
+        NativeUpdates.shared.launched()
     }
 
     /// loadWindow reads local window `id`'s tree; the first window imports the sessions a build before workspaces kept.
