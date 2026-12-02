@@ -1006,11 +1006,13 @@ final class NativeShell {
     /// openInEditor opens `file` with what Windows opens its type with, else asks with Open with. `FindExecutableW` comes
     /// first because `ShellExecuteW` on a type with no program can show its own Open with without registering the pick.
     static func openInEditor(_ file: URL, owner: HWND?) {
-        let path = Array(file.path.utf16) + [0]
+        // OpenWith.exe opens no file named with forward slashes, the form `URL.path` gives
+        let native = file.withUnsafeFileSystemRepresentation { $0.map { String(cString: $0) } } ?? file.path
+        let path = Array(native.utf16) + [0]
         var program = [UInt16](repeating: 0, count: Int(MAX_PATH))
         let opened = Int(bitPattern: FindExecutableW(path, nil, &program)) > 32
             && Int(bitPattern: ShellExecuteW(owner, Array("open".utf16) + [0], path, nil, nil, SW_SHOWNORMAL)) > 32
-        log("native shell: open \(file.path) with \(opened ? String(decodingCString: program, as: UTF16.self) : "Open with")")
+        log("native shell: open \(native) with \(opened ? String(decodingCString: program, as: UTF16.self) : "Open with")")
         if !opened { nt_open_with(path) }
     }
 
