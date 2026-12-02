@@ -74,15 +74,7 @@ $shellCases["hooks"] = {
     $entries = @($text | ? { $_.Trim() -and $_.TrimStart()[0] -ne '#' })
     if ($entries.Count) { $failures += "the starter holds entries: $($entries -join ' | ')" }
     if (-not ($text | ? { $_ -like "*cmd.exe /d /s /c*" })) { $failures += "the starter does not name cmd.exe" }
-    # an editor may show the file in a window it already had open, so it is found by title, and closed gently only when
-    # this command started it; a forced stop could take an editor's other unsaved documents with it
-    $editor = Wait-Until { Get-Process | ? { $_.MainWindowTitle -like "*hooks.conf*" } | Select-Object -First 1 } 10
-    if (-not $editor) {
-        $failures += "Edit Hooks... showed no window titled hooks.conf"
-    } else {
-        Start-Sleep -Milliseconds 500
-        Save-Snapshot $Shell "edit-hooks" $editor.MainWindowHandle
-        if ($before -notcontains $editor.Id -and $editor.StartTime -ge $started) { $editor.CloseMainWindow() | Out-Null }
-    }
+    $editor = Close-OpenedEditor $Shell "hooks.conf" "edit-hooks" $started $before
+    if ($editor) { $failures += "Edit Hooks... $editor" }
     $failures
 }
