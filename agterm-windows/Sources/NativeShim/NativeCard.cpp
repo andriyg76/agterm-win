@@ -474,7 +474,10 @@ void build(Card &card) {
     Spec &spec = *card.spec;
     SetWindowTextW(card.dialog, spec.caption);
     // place() lays the card out again at each DPI; the dialog manager's own rescaling would fight it
-    SetDialogDpiChangeBehavior(card.dialog, DDC_DISABLE_ALL, DDC_DISABLE_ALL);
+    using Behavior = BOOL(WINAPI *)(HWND, DIALOG_DPI_CHANGE_BEHAVIORS, DIALOG_DPI_CHANGE_BEHAVIORS);
+    if (auto set = reinterpret_cast<Behavior>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetDialogDpiChangeBehavior"))) {
+        set(card.dialog, DDC_DISABLE_ALL, DDC_DISABLE_ALL);
+    }
     colors(card);
     frame(card);
     DWORD textStyle = SS_LEFT | SS_NOPREFIX | SS_EDITCONTROL;
