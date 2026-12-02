@@ -27,6 +27,8 @@ From a checkout of this repository on the box, in PowerShell 7:
 The gate never uses a distribution someone works in. Each run imports a fresh one named `agterm-gate-<timestamp>`
 from Ubuntu's WSL rootfs (`gate-wsl.ps1`), boots systemd with a lingering `agterm` user, installs agterm-server with
 the tested build's `agtermctl`, and passes the name to the cases as `AGTERM_WIN_GATE_WSL`.
+It waits for the user manager rather than its bus, which WSLg's mount over `/run/user/<uid>` can hide until the
+install's `heal-user-manager` restores it.
 It is unregistered when the run ends, and any `agterm-gate-*` a killed run left behind is removed at the start of the
 next. The script refuses every other name. The rootfs is cached under `%LOCALAPPDATA%\agterm-gate` and downloaded again
 only when Ubuntu's `SHA256SUMS` changes.

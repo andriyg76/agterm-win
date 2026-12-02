@@ -84,11 +84,12 @@ ln -sf /dev/null /etc/systemd/system/systemd-binfmt.service
 printf '[boot]\nsystemd=true\n[user]\ndefault=agterm\n[interop]\nappendWindowsPath=false\n' > /etc/wsl.conf
 '@
 & wsl.exe --terminate $New | Out-Null
+# the user manager, not its bus: WSLg's mount over /run/user/2000 can hide the bus until the install's heal restores it (#248)
 $booted = $false
 for ($try = 0; $try -lt 60 -and -not $booted; $try++) {
     $state = (& wsl.exe -d $New -u root -e systemctl is-system-running 2>$null | Out-String).Trim()
     $booted = $state -in @("running", "degraded") -and
-              ((& wsl.exe -d $New -e /bin/sh -c 'systemctl --user show-environment >/dev/null 2>&1 && echo ok' 2>$null | Out-String).Trim() -eq "ok")
+              ((& wsl.exe -d $New -u root -e systemctl is-active user@2000.service 2>$null | Out-String).Trim() -eq "active")
     if (-not $booted) { Start-Sleep -Seconds 1 }
 }
 if (-not $booted) { throw "$New did not boot systemd with agterm's user manager in 60 s ($state)" }
