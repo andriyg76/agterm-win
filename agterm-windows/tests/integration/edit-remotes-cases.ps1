@@ -28,22 +28,29 @@ public static class AgtermOpenWith {
 
 # Close-OpenedEditor waits for what an Edit command opened `$Name` with and takes its snapshot: an editor window titled
 # with it, closed gently and only when the command started it, since an editor may show the file in a window it already
-# had and a forced stop could take its other unsaved documents; or, when the type has no program, the Open with dialog,
-# an OpenWith.exe that holds no document, so it is stopped. It returns the failure, nothing when something opened.
+# had and a forced stop could take its other unsaved documents; or, when the type has no program, the Open with dialog
+# of a new OpenWith.exe, which holds no document and is stopped. OpenWith.exe may also open the file itself with the
+# type's last pick, so it is not waited on alone. It returns the failure, nothing when something opened.
 function Close-OpenedEditor($Shell, [string]$Name, [string]$Snapshot, [datetime]$Started, [int[]]$Before) {
-    $opened = Wait-Until { Get-Process | ? { ($_.MainWindowHandle -ne [IntPtr]::Zero -and $_.MainWindowTitle -like "*$Name*") -or
-                                             ($_.Name -eq "OpenWith" -and $Before -notcontains $_.Id) } | Select-Object -First 1 } 20
+    $opened = Wait-Until {
+        Get-Process | % {
+            if ($_.Name -eq "OpenWith" -and $Before -notcontains $_.Id) {
+                $dialog = [AgtermOpenWith]::Window($_.Id)
+                if ($dialog -ne [IntPtr]::Zero) { [pscustomobject]@{ Process = $_; Dialog = $dialog } }
+            } elseif ($_.MainWindowHandle -ne [IntPtr]::Zero -and $_.MainWindowTitle -like "*$Name*") {
+                [pscustomobject]@{ Process = $_; Dialog = [IntPtr]::Zero }
+            }
+        } | Select-Object -First 1
+    } 30
     if (-not $opened) { return "showed neither a window titled $Name nor the Open with dialog" }
-    if ($opened.Name -eq "OpenWith") {
-        $dialog = Wait-Until { $window = [AgtermOpenWith]::Window($opened.Id); if ($window -ne [IntPtr]::Zero) { $window } } 20
-        Start-Sleep -Milliseconds 500
-        if ($dialog) { Save-ScreenSnapshot $Shell $Snapshot }
-        Stop-Process -Id $opened.Id -ErrorAction SilentlyContinue
-        if (-not $dialog) { return "started OpenWith.exe, which showed no window" }
+    Start-Sleep -Milliseconds 500
+    $process = $opened.Process
+    if ($opened.Dialog -ne [IntPtr]::Zero) {
+        Save-ScreenSnapshot $Shell $Snapshot
+        Stop-Process -Id $process.Id -ErrorAction SilentlyContinue
     } else {
-        Start-Sleep -Milliseconds 500
-        Save-Snapshot $Shell $Snapshot $opened.MainWindowHandle
-        if ($Before -notcontains $opened.Id -and $opened.StartTime -ge $Started) { $opened.CloseMainWindow() | Out-Null }
+        Save-Snapshot $Shell $Snapshot $process.MainWindowHandle
+        if ($Before -notcontains $process.Id -and $process.StartTime -ge $Started) { $process.CloseMainWindow() | Out-Null }
     }
 }
 
