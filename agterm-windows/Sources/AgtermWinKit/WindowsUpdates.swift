@@ -72,10 +72,11 @@ public enum WindowsUpdates {
     public struct Version: Comparable, Sendable {
         let parts: [Int]
 
+        /// A fork suffix such as `-agw.1` counts by its numbers, so a dev stage of 0.44.0-agw.1 is older than 0.44.1013.
         public init?(_ text: String) {
-            let parts = text.split(separator: ".", omittingEmptySubsequences: false).map { Int($0) }
-            guard !parts.isEmpty, parts.allSatisfy({ $0 != nil && $0! >= 0 }) else { return nil }
-            self.parts = parts.map { $0! }
+            let parts = text.split(whereSeparator: { $0 == "." || $0 == "-" }).compactMap { Int($0) }
+            guard !parts.isEmpty, parts.allSatisfy({ $0 >= 0 }) else { return nil }
+            self.parts = parts
         }
 
         public static func < (lhs: Version, rhs: Version) -> Bool {
