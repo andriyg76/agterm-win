@@ -806,13 +806,26 @@ final class NativeShell {
 
     func saveSettings() { NativeApp.saveSettings() }
 
-    /// confirmClose asks before running local sessions end with the window.
+    /// confirmClose asks before running local sessions end with the window, unless Settings ▸ General's Confirm before
+    /// quitting is off. "Don't ask again" turns it off only on Quit: Cancel confirmed nothing.
     func confirmClose() -> Bool {
+        guard settings.general.asksBeforeQuit else { return true }
         // a session whose panes all run under Live sessions daemons keeps running
         let ending = locals.filter { !$0.exited && !$0.allPanesBackedByZmx }
         guard let question = NativeMenu.quitQuestion(runningLocalSessions: ending.count) else { return true }
-        return MessageBoxW(window, Array(question.utf16) + [0], Array("agterm".utf16) + [0],
-                           UINT(MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2)) == IDOK
+        let buttons = ["Quit", "Cancel"].map { Array($0.utf16) + [0] }
+        var dontAsk: Int32 = 0
+        let picked = withWideStrings(buttons) {
+            nt_ask_choice_verified(UnsafeMutableRawPointer(window), Array("agterm".utf16) + [0], Array(question.title.utf16) + [0],
+                                   Array(question.detail.utf16) + [0], $0, Int32(buttons.count),
+                                   Array(NativeMenu.QuitQuestion.dontAsk.utf16) + [0], &dontAsk)
+        }
+        guard picked == 0 else { return false }
+        if dontAsk != 0 {
+            settings.general.confirmQuit = false
+            saveSettings()
+        }
+        return true
     }
 
     fileprivate func closing() {

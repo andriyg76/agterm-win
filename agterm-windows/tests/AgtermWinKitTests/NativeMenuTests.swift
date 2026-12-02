@@ -332,10 +332,13 @@ struct NativeMenuTests {
         #expect(NativeMenu.points(after: .copy, from: 14) == 14)
     }
 
-    @Test func quitAsksOnlyWhileLocalSessionsRun() {
+    @Test func quitAsksOnlyWhileLocalSessionsRun() throws {
         #expect(NativeMenu.quitQuestion(runningLocalSessions: 0) == nil)
-        #expect(NativeMenu.quitQuestion(runningLocalSessions: 1) == "Quit agterm? A local session is still running and will end.")
-        #expect(NativeMenu.quitQuestion(runningLocalSessions: 3)?.contains("3 local sessions") == true)
+        let one = try #require(NativeMenu.quitQuestion(runningLocalSessions: 1))
+        #expect(one.title == "Quit agterm?")
+        #expect(one.detail.hasPrefix("A local session is still running and will end."))
+        #expect(one.detail.hasSuffix("You can turn this confirmation back on in Settings ▸ General."))
+        #expect(NativeMenu.quitQuestion(runningLocalSessions: 3)?.detail.hasPrefix("3 local sessions") == true)
     }
 
     @Test func newSessionOffersEachStartedServerWhileConnected() {
