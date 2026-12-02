@@ -4,17 +4,23 @@
 
 $editRemotesCommand = 71  # NativeMenu.Command.editRemotes
 
-# Close-OpenedEditor waits for what an Edit command opened `$Name` with: an editor window titled with it, or the Open
-# with dialog (OpenWith.exe) when its type has no program. It takes the window's snapshot and closes it gently only when
-# the command started it; an editor may show the file in a window it already had, and a forced stop could take that
-# editor's other unsaved documents with it. It returns the failure, nothing when something opened.
+# Close-OpenedEditor waits for what an Edit command opened `$Name` with and takes its snapshot: an editor window titled
+# with it, closed gently and only when the command started it, since an editor may show the file in a window it already
+# had and a forced stop could take its other unsaved documents; or, when the type has no program, the Open with dialog,
+# an OpenWith.exe whose window Get-Process does not report, so the desktop is taken and the process stopped. It returns
+# the failure, nothing when something opened.
 function Close-OpenedEditor($Shell, [string]$Name, [string]$Snapshot, [datetime]$Started, [int[]]$Before) {
-    $opened = Wait-Until { Get-Process | ? { $_.MainWindowHandle -ne [IntPtr]::Zero -and ($_.MainWindowTitle -like "*$Name*" -or
-                           ($_.Name -eq "OpenWith" -and $Before -notcontains $_.Id)) } | Select-Object -First 1 } 10
+    $opened = Wait-Until { Get-Process | ? { ($_.MainWindowHandle -ne [IntPtr]::Zero -and $_.MainWindowTitle -like "*$Name*") -or
+                                             ($_.Name -eq "OpenWith" -and $Before -notcontains $_.Id) } | Select-Object -First 1 } 10
     if (-not $opened) { return "showed neither a window titled $Name nor the Open with dialog" }
-    Start-Sleep -Milliseconds 500
-    Save-Snapshot $Shell $Snapshot $opened.MainWindowHandle
-    if ($Before -notcontains $opened.Id -and $opened.StartTime -ge $Started) { $opened.CloseMainWindow() | Out-Null }
+    Start-Sleep -Seconds 2
+    if ($opened.Name -eq "OpenWith") {
+        Save-ScreenSnapshot $Shell $Snapshot
+        Stop-Process -Id $opened.Id -ErrorAction SilentlyContinue
+    } else {
+        Save-Snapshot $Shell $Snapshot $opened.MainWindowHandle
+        if ($Before -notcontains $opened.Id -and $opened.StartTime -ge $Started) { $opened.CloseMainWindow() | Out-Null }
+    }
 }
 
 $shellCases["edit-remotes"] = {
