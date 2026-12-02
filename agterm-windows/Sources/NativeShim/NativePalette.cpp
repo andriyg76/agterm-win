@@ -23,7 +23,7 @@ struct Row {
 struct Palette {
     HWND panel = nullptr, edit = nullptr, list = nullptr;
     uint32_t dpi = 96;
-    HFONT font = nullptr, small = nullptr;
+    HFONT font = nullptr, smallFont = nullptr;
     HBRUSH brush = nullptr, fieldBrush = nullptr;
     RECT field{};
     Row *rows = nullptr;
@@ -56,13 +56,13 @@ void freeRows(Palette *palette) {
 
 void loadFonts(Palette *palette) {
     if (palette->font) DeleteObject(palette->font);
-    if (palette->small) DeleteObject(palette->small);
+    if (palette->smallFont) DeleteObject(palette->smallFont);
     auto make = [palette](int points) {
         return CreateFontW(-MulDiv(points, static_cast<int>(palette->dpi), 72), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
     };
     palette->font = make(10);
-    palette->small = make(9);
+    palette->smallFont = make(9);
 }
 
 int rowHeight(const Palette *palette) { return scaled(palette, 30); }
@@ -112,7 +112,7 @@ void drawRow(Palette *palette, const DRAWITEMSTRUCT *item) {
     SetBkMode(dc, TRANSPARENT);
     int pad = scaled(palette, 10), gap = scaled(palette, 12);
 
-    HGDIOBJ previous = SelectObject(dc, palette->small);
+    HGDIOBJ previous = SelectObject(dc, palette->smallFont);
     RECT detail = rect;
     detail.right -= pad;
     DrawTextW(dc, row.detail, -1, &detail, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
@@ -136,7 +136,7 @@ void drawRow(Palette *palette, const DRAWITEMSTRUCT *item) {
     DrawTextW(dc, row.title, -1, &title, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
 
     if (row.subtitle[0] && title.right + gap < end) {
-        SelectObject(dc, palette->small);
+        SelectObject(dc, palette->smallFont);
         RECT subtitle{title.right + gap, rect.top, end, rect.bottom};
         SetTextColor(dc, lit ? nt_chrome_pal_text() : nt_chrome_pal_dim());
         DrawTextW(dc, row.subtitle, -1, &subtitle, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
@@ -225,7 +225,7 @@ LRESULT CALLBACK panelProcedure(HWND panel, UINT message, WPARAM wParam, LPARAM 
     case WM_NCDESTROY:
         freeRows(palette);
         DeleteObject(palette->font);
-        DeleteObject(palette->small);
+        DeleteObject(palette->smallFont);
         DeleteObject(palette->brush);
         DeleteObject(palette->fieldBrush);
         delete palette;
