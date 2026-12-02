@@ -32,6 +32,7 @@ struct GeneralSettingsTests {
         let decoded = try JSONDecoder().decode(GeneralSettings.self, from: Data(#"{"scrollLines": 40, "newSessionDirectory": "sideways"}"#.utf8))
         #expect(decoded.scrollLines == GeneralSettings.defaultScrollLines && decoded.directory == .home && !decoded.rightClickPastes)
         #expect(decoded.restoreMode == .none && decoded.undoClose && decoded.clipboardWrite == .allow)
+        #expect(decoded.confirmQuit == nil && decoded.asksBeforeQuit)
         let unknown = try JSONDecoder().decode(GeneralSettings.self, from: Data(#"{"clipboardWrite": "sometimes"}"#.utf8))
         #expect(unknown.clipboardWrite == .allow && unknown.effectiveLinkOpenMode == .browser)
         let newer = try JSONDecoder().decode(GeneralSettings.self, from: Data(#"{"linkOpenMode": "overlay33"}"#.utf8))
@@ -43,6 +44,8 @@ struct GeneralSettingsTests {
         saved.scrollLines = 5
         saved.clipboardWrite = .ask
         saved.linkOpenMode = LinkOpenMode.overlay50.rawValue
-        #expect(try JSONDecoder().decode(GeneralSettings.self, from: JSONEncoder().encode(saved)) == saved)
+        saved.confirmQuit = false
+        let read = try JSONDecoder().decode(GeneralSettings.self, from: JSONEncoder().encode(saved))
+        #expect(read == saved && !read.asksBeforeQuit)
     }
 }

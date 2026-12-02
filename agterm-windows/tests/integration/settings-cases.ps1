@@ -32,7 +32,7 @@ $settingsIds = @{
     sessionInfo = 126; quickSize = 127; activeColor = 128; blockedColor = 129; completedColor = 130; activeShape = 131
     blockedShape = 132; completedShape = 133; statusReset = 134; includesActive = 135; resetStatus = 136
     inputLayout = 137; configDirectory = 138; chooseConfig = 139; defaultConfig = 140; keymapDiagnostics = 141; reloadKeymap = 142
-    inheritGhostty = 143; linkOpenMode = 144
+    inheritGhostty = 143; linkOpenMode = 144; confirmQuit = 145
     # SettingsWindow.elementBase plus the element's index in InterfaceElement.allCases
     sessionName = 402; scratch = 407; overlayToggle = 409; newSession = 415
 }
@@ -177,6 +177,7 @@ $shellCases["settings"] = {
     Set-Text $settings "customDirectory" "C:\Windows"
     Set-Row $settings "placement" 1
     Set-Check $settings "confirmClose" $true
+    Set-Check $settings "confirmQuit" $false
     Set-Check $settings "undoClose" $false
     Set-Check $settings "rightClickPastes" $true
     Set-Arrows $settings "scrollArrows" 7
@@ -201,7 +202,8 @@ $shellCases["settings"] = {
     $saved = Get-Saved $state
     $general = $saved.general
     $expected = [ordered]@{ newSessionDirectory = "custom"; newSessionCustomDirectory = "C:\Windows"; newSessionPlacement = "afterCurrent"
-                            confirmCloseSession = $true; undoClose = $false; rightClickPastes = $true; scrollLines = 7 }
+                            confirmCloseSession = $true; confirmQuit = $false; undoClose = $false; rightClickPastes = $true
+                            scrollLines = 7 }
     foreach ($key in $expected.Keys) {
         if ($general.$key -ne $expected[$key]) { $failures += "native.json general.$key is '$($general.$key)', not '$($expected[$key])'" }
     }
