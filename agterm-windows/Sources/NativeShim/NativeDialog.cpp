@@ -5,6 +5,7 @@
 #include <windows.h>
 #include <commctrl.h>
 #include <shobjidl.h>
+#include <shlobj.h>
 
 namespace {
 
@@ -88,4 +89,24 @@ int32_t nt_pick_folder(void *owner, const uint16_t *title, const uint16_t *start
     }
     if (SUCCEEDED(com)) CoUninitialize();
     return picked;
+}
+
+// showOpenWith owns `file`, a heap copy of the path, and frees it once the dialog is gone.
+static DWORD WINAPI showOpenWith(void *file) {
+    HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    OPENASINFO info = {static_cast<LPCWSTR>(file), nullptr, static_cast<OPEN_AS_INFO_FLAGS>(OAIF_EXEC | OAIF_ALLOW_REGISTRATION)};
+    SHOpenWithDialog(nullptr, &info);
+    if (SUCCEEDED(com)) CoUninitialize();
+    HeapFree(GetProcessHeap(), 0, file);
+    return 0;
+}
+
+void nt_open_with(const uint16_t *path) {
+    int length = lstrlenW(reinterpret_cast<LPCWSTR>(path));
+    auto copy = static_cast<wchar_t *>(HeapAlloc(GetProcessHeap(), 0, (length + 1) * sizeof(wchar_t)));
+    if (!copy) return;
+    lstrcpynW(copy, reinterpret_cast<LPCWSTR>(path), length + 1);
+    HANDLE thread = CreateThread(nullptr, 0, showOpenWith, copy, 0, nullptr);
+    if (thread) CloseHandle(thread);
+    else HeapFree(GetProcessHeap(), 0, copy);
 }

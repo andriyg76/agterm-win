@@ -18,6 +18,9 @@ Every install type, the Microsoft Store app included, uses the same two folders:
   - **Themes**: `themes`.
   - **Agent status scripts**: `agent-status`.
 
+Each Edit command, and Open Log, opens the file with the program Windows associates with its type; a type with none
+shows Open with, where the program picked can become its default.
+
 `AGTERM_WIN_STATE_DIR` moves the state folder, for example to run an isolated second instance, and that instance keeps
 its config in the state folder's `config`.
 
