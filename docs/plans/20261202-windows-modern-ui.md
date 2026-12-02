@@ -50,6 +50,11 @@ Skill report), `wsl` (server question). Screenshot snapshots of each for review.
 - Widgets: toggle (painted `BS_AUTOCHECKBOX`, role check box), dropdown (owner-drawn `ComboBox` first; a drawn popup
   with filter only if the theme list needs it), slider/spin (`Edit` + drawn arrows), color swatch (`ChooseColor`),
   path row (`Edit` + Choose… button), push buttons from Phase 1.
+- **Save, not live writes** (owner's decision on #241, unlike agwinterm, which writes each change as it is made):
+  - nothing is persisted until **Save**; **Cancel**, Esc and the close box drop every change;
+  - theme and font still preview on the terminals while the card is open, and Cancel puts the opening look back;
+  - the Key Mapping config folder becomes an ordinary setting applied on Save (today it moves at once);
+  - Reload Keymap and Install Agent Skill stay action buttons: they save nothing of the card's.
 - Keep it a separate top-level window first (no change to focus routing or overlay slots); moving it inside the main
   window as agwinterm does is a later, separate question.
 - Integration: `settings-cases.ps1` drives controls by id; keep ids where a Win32 control remains, and move the rest to
