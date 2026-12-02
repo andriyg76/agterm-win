@@ -62,7 +62,7 @@ $shellCases["hooks"] = {
     if (-not (Wait-Until { @((Invoke-Ctl $state @("hooks", "list")).result.hooks.hooks | % kind) -join "," -eq "session.closed" } 10)) {
         $failures += "Reload Hooks did not apply the edited file"
     }
-    Invoke-Ctl $state @("session", "close", $id) | Out-Null
+    Invoke-Ctl $state @("session", "close", "--target", $id) | Out-Null
     if (-not (Wait-Until { Test-Path "$out\closed.txt" } 10)) { $failures += "the reloaded session.closed hook wrote nothing" }
 
     Remove-Item $file
