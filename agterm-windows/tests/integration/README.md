@@ -83,6 +83,7 @@ passed and are recorded in `cases.json` under `skipped`.
 | `overlay-local-refusals` | local ctl errors | always |
 | `overlay-local-program` | local program overlay lifecycle | always (`overlay` alias) |
 | `overlay-local-html` | local WebView2 `--html` | always (`overlay-html` alias) |
+| `overlay-page-keys` | a real Esc reaches a text page's own script and clears its search | always |
 | `restore-rerun` | Re-run commands: `restore.capture`, relaunch replay in PowerShell and Git Bash, denylist | always |
 | `restore-live` | Live sessions: a clean quit captures, a daemon that did not survive re-runs the command | always |
 | `link-open` | `browser links` and its `tree` read-back, a Ctrl+clicked link as the session's page overlay at overlay75's size, Settings' Open links in | always |
