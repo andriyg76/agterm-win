@@ -134,13 +134,13 @@ public enum ShellIntegration {
     }
 
     /// commandLine(_:running:) starts the pane's shell running `line` in its own syntax, back at its prompt once it ends:
-    /// a `session.restore` pin. Nil for a shell `restoringShell` refuses, a blank line, or a multi-line one for cmd.
+    /// a `session.restore` pin, which the dispatcher keeps to one line. Nil for a shell `restoringShell` refuses or a blank line.
     public static func commandLine(_ commandLine: String, running line: String) -> String? {
         guard !line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let shell = restoringShell(commandLine) else { return nil }
         switch shell {
         case .powerShell: return commandLine + " -NoExit -EncodedCommand " + encoded(powerShellPrompt + "\n" + line)
         case .bash: return commandLine + " -c " + WindowsCommandLine.quoted(line + "\nexec bash --login -i")
-        case .cmd: return line.contains(where: \.isNewline) ? nil : commandLine + cmdPrompt + line
+        case .cmd: return commandLine + cmdPrompt + line
         }
     }
 
