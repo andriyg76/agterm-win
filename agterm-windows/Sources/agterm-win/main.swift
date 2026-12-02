@@ -98,8 +98,10 @@ private func installAgentHooks(version: String) {
     guard AgentHooksSetup.needsInstall(home: home, version: version, tool: tool) else { return }
     let source = bundled("agent-status", source: "Resources/agent-status")
     let codexHome = environment["CODEX_HOME"].map { URL(fileURLWithPath: $0) }
+    let copilotHome = environment["COPILOT_HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
     DispatchQueue.global(qos: .utility).async {
-        let report = AgentHooksSetup.install(home: home, codexHome: codexHome, source: source, version: version, tool: tool)
+        let report = AgentHooksSetup.install(home: home, codexHome: codexHome, copilotHome: copilotHome, source: source,
+                                             version: version, tool: tool)
         log("agent hooks: \(report.installed ? "installed" : "incomplete") for \(version) with \(tool): \(report.lines.joined(separator: " "))")
     }
 }
