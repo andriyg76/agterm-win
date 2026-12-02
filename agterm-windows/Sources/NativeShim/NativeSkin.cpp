@@ -16,7 +16,7 @@ namespace {
 using InitCommonControlsExFn = BOOL(WINAPI *)(const INITCOMMONCONTROLSEX *);
 
 constexpr UINT_PTR skinSubclass = 3;  // above the find bar's (1) and the palette's (2)
-// a framed child's inset, kx | ky << 16, between its slot and the field drawn around it
+// a framed child's kind, 1 for a one-line edit and 2 for a taller field, whose inset frameInset gives
 constexpr wchar_t framedProp[] = L"agterm.skin.frame";
 
 enum class Kind { push, check, combo, navigation, framed };
@@ -121,12 +121,19 @@ void paint(HWND window, HDC dc, const Control &control) {
     }
 }
 
+// frameInset is a framed child's inset between its slot and the field drawn around it, at its DPI now, so a move to
+// another monitor's scale takes the new one
+SIZE frameInset(HWND child) {
+    bool tall = reinterpret_cast<uintptr_t>(GetPropW(child, framedProp)) == 2;
+    return SIZE{draw::scaled(child, tall ? 4 : 6), draw::scaled(child, tall ? 4 : 3)};
+}
+
 RECT frameOf(HWND child) {
-    auto inset = reinterpret_cast<uintptr_t>(GetPropW(child, framedProp));
+    SIZE inset = frameInset(child);
     RECT rect;
     GetWindowRect(child, &rect);
     MapWindowPoints(nullptr, GetParent(child), reinterpret_cast<POINT *>(&rect), 2);
-    InflateRect(&rect, static_cast<int>(inset & 0xFFFF), static_cast<int>(inset >> 16));
+    InflateRect(&rect, inset.cx, inset.cy);
     return rect;
 }
 
@@ -188,12 +195,11 @@ LRESULT CALLBACK controlProcedure(HWND window, UINT message, WPARAM wParam, LPAR
     case WM_WINDOWPOSCHANGING: {
         auto *position = reinterpret_cast<WINDOWPOS *>(lParam);
         if (!framed || (position->flags & (SWP_NOMOVE | SWP_NOSIZE))) break;
-        auto inset = reinterpret_cast<uintptr_t>(GetPropW(window, framedProp));
-        int kx = static_cast<int>(inset & 0xFFFF), ky = static_cast<int>(inset >> 16);
-        position->x += kx;
-        position->y += ky;
-        position->cx -= 2 * kx;
-        position->cy -= 2 * ky;
+        SIZE inset = frameInset(window);
+        position->x += inset.cx;
+        position->y += inset.cy;
+        position->cx -= 2 * inset.cx;
+        position->cy -= 2 * inset.cy;
         break;
     }
     case WM_SETFOCUS:
@@ -299,14 +305,14 @@ void subclass(HWND child, Kind kind) {
     SetWindowSubclass(child, controlProcedure, skinSubclass, reinterpret_cast<DWORD_PTR>(new Control{kind}));
 }
 
-// frame drops `child`'s own border for a rounded field drawn by its parent around it, `kx` and `ky` inside its slot.
-void frame(HWND child, int kx, int ky) {
+// frame drops `child`'s own border for a rounded field drawn by its parent around it, inside its slot.
+void frame(HWND child, bool tall) {
     if (GetPropW(child, framedProp)) return;
     LONG style = GetWindowLongW(child, GWL_STYLE), exStyle = GetWindowLongW(child, GWL_EXSTYLE);
     if (!(style & WS_BORDER) && !(exStyle & WS_EX_CLIENTEDGE)) return;
     SetWindowLongW(child, GWL_STYLE, style & ~WS_BORDER);
     SetWindowLongW(child, GWL_EXSTYLE, exStyle & ~WS_EX_CLIENTEDGE);
-    SetPropW(child, framedProp, reinterpret_cast<HANDLE>(static_cast<uintptr_t>(kx) | static_cast<uintptr_t>(ky) << 16));
+    SetPropW(child, framedProp, reinterpret_cast<HANDLE>(static_cast<uintptr_t>(tall ? 2 : 1)));
     subclass(child, Kind::framed);
     RECT rect;
     GetWindowRect(child, &rect);
@@ -325,10 +331,10 @@ BOOL CALLBACK skinChild(HWND child, LPARAM) {
     } else if (isClass(child, L"Edit")) {
         SetWindowTheme(child, dark ? L"DarkMode_CFD" : L"CFD", nullptr);
         bool multiline = GetWindowLongW(child, GWL_STYLE) & ES_MULTILINE;
-        if (!hasUpDown(child)) frame(child, draw::scaled(child, multiline ? 4 : 6), draw::scaled(child, multiline ? 4 : 3));
+        if (!hasUpDown(child)) frame(child, multiline);
     } else if (isClass(child, L"ListBox")) {
         SetWindowTheme(child, explorer, nullptr);
-        frame(child, draw::scaled(child, 4), draw::scaled(child, 4));
+        frame(child, true);
     } else if (isClass(child, WC_TABCONTROLW)) {
         SetWindowTheme(child, explorer, nullptr);
         subclass(child, Kind::navigation);

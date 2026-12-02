@@ -56,6 +56,16 @@ Skill report), `wsl` (server question). Screenshot snapshots of each for review.
 - Palettes: rounded panel (window region plus antialiased border), the field as the cards', a rounded selection.
 - Not yet: Key Mapping's folder applied on Save (it still moves at once).
 
+## Phase 3b: font sizes and HiDPI (same PR)
+
+- macOS's two separate sizes, `sidebarFontSize` and `interfaceFontSize` (9...20, default 13), on `Appearance`, set in
+  Settings ▸ Appearance and previewed like the theme. The rules are agtermCore's: the sidebar row is the size + 15
+  (`AppSettings.sidebarRowHeight`), the palette's subtitle, shortcut and width come from `InterfaceMetrics`.
+  GUI-only, as on macOS (`settings.md`).
+- HiDPI audit: icons load at the window's DPI (`nt_window_icons`), dashboard captions get a DPI font instead of the
+  System bitmap font, Settings' field insets follow a monitor-scale change. `.claude/rules/windows-native.md` makes the
+  audit part of every native change.
+
 ## Phase 3: Settings as a drawn card
 
 - Settings becomes a card like agwinterm's: left navigation list, sections with captions, rows of label plus control.

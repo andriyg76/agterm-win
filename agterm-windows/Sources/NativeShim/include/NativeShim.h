@@ -51,6 +51,8 @@ int32_t nt_screen_text(nt_terminal *terminal, uint16_t *out, int32_t capacity);
 // nt_reset starts a fresh emulator at the current grid, dropping screen, scrollback, modes and selection.
 void nt_reset(nt_terminal *terminal);
 void nt_dark_title_bar(void *window);
+// nt_window_icons gives `window` the app icon at its DPI's sizes; call again after WM_DPICHANGED.
+void nt_window_icons(void *window);
 // nt_show_title puts the program's title on the terminal's top-level window.
 void nt_show_title(nt_terminal *terminal);
 // nt_take_attention is 1 once after the program rang the bell.
@@ -107,8 +109,8 @@ void nt_toast_free(void *text);
 #define NT_DIVIDER_HIT 0x8106
 void *nt_tree_create(void *parent, uint32_t dpi);
 void nt_tree_set_dpi(void *tree, uint32_t dpi);
-// nt_tree_set_metrics is nt_tree_set_dpi with the row spacing: `compact` shortens rows and their indent.
-void nt_tree_set_metrics(void *tree, uint32_t dpi, int32_t compact);
+// nt_tree_set_metrics sets the sidebar's text size and row height, in pixels at 96 DPI; `compact` also narrows the indent.
+void nt_tree_set_metrics(void *tree, double font, double row, int32_t compact);
 // nt_tree_clear starts a rebuild with redrawing off; nt_tree_end_rebuild ends it, painting the new rows at once, scrolled
 // as they were unless the selection moved.
 void nt_tree_clear(void *tree);
@@ -203,6 +205,9 @@ typedef struct {
 } nt_palette_row;
 void *nt_palette_create(void *parent, uint32_t dpi);
 void nt_palette_set_dpi(void *palette, uint32_t dpi);
+// nt_palette_set_metrics sets the palette's text sizes in pixels at 96 DPI (field and titles, subtitles, shortcut
+// hints) and the scale its rows and field take; InterfaceMetrics derives them.
+void nt_palette_set_metrics(void *palette, double base, double secondary, double shortcut, double scale);
 // nt_palette_open clears the field, shows the panel at `left`, `top` (parent client pixels) and focuses it.
 void nt_palette_open(void *palette, const uint16_t *cue, int32_t left, int32_t top, int32_t width);
 void nt_palette_place(void *palette, int32_t left, int32_t top, int32_t width);

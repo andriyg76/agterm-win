@@ -33,6 +33,7 @@ $settingsIds = @{
     blockedShape = 132; completedShape = 133; statusReset = 134; includesActive = 135; resetStatus = 136
     inputLayout = 137; configDirectory = 138; chooseConfig = 139; defaultConfig = 140; keymapDiagnostics = 141; reloadKeymap = 142
     inheritGhostty = 143; linkOpenMode = 144; confirmQuit = 145; sidebarDensity = 146
+    sidebarFontSize = 147; sidebarFontArrows = 148; interfaceFontSize = 149; interfaceFontArrows = 150
     # SettingsWindow.elementBase plus the element's index in InterfaceElement.allCases
     sessionName = 402; scratch = 407; overlayToggle = 409; newSession = 415
 }
@@ -192,6 +193,8 @@ $shellCases["settings"] = {
     Set-Arrows $settings "sizeArrows" 14
     Send-Notification $settings "size" 0x0300  # EN_CHANGE
     Set-Row $settings "sidebarDensity" 1
+    Set-Arrows $settings "sidebarFontArrows" 16
+    Set-Arrows $settings "interfaceFontArrows" 15
     $appearanceShown = [AgtermWin32]::IsWindowVisible((Get-Control $settings "theme"))
     $generalHidden = -not [AgtermWin32]::IsWindowVisible((Get-Control $settings "directory"))
     if (-not ($appearanceShown -and $generalHidden)) { $failures += "the Appearance tab shows theme $appearanceShown, hides General $generalHidden" }
@@ -229,6 +232,14 @@ $shellCases["settings"] = {
     if ($saved.appearance.fontFamily -ne "Consolas" -or $saved.fontPoints -ne 14) {
         $failures += "native.json keeps font '$($saved.appearance.fontFamily)' at $($saved.fontPoints)"
     }
+    if ($saved.appearance.sidebarFontSize -ne 16 -or $saved.appearance.interfaceFontSize -ne 15) {
+        $failures += "native.json keeps sidebar font $($saved.appearance.sidebarFontSize) and palette font $($saved.appearance.interfaceFontSize)"
+    }
+    # macOS's sidebar row: the font size plus 15, in pixels at 96 DPI
+    $tree = [AgtermWin32]::VisibleChildren($window, "SysTreeView32") | Select-Object -First 1
+    $rowHeight = [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)   # TVM_GETITEMHEIGHT
+    $expectedRow = [int][Math]::Round(31 * [AgtermWin32]::GetDpiForWindow($window) / 96)
+    if ([Math]::Abs($rowHeight - $expectedRow) -gt 1) { $failures += "a 16 px sidebar font left rows $rowHeight px high, not $expectedRow" }
     $sizes = @((Get-SessionNodes $state).fontSize | Select-Object -Unique)
     if ($sizes.Count -ne 1 -or $sizes[0] -ne 14) { $failures += "tree reports font sizes $($sizes -join ', ')" }
 

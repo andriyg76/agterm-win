@@ -175,6 +175,20 @@ final class NativeShell {
     var tintPlacement: Set<TintPart> = [.icon]
     var noticeWindow: NoticeBarWindow?
     var findBar: HWND?
+    /// paletteScale is `InterfaceMetrics.scale` for the palettes' font size, which their width grows by.
+    var paletteScale = 1.0
+    private var captionFontCache: (dpi: UInt32, font: HFONT?)?
+
+    /// captionFont is the dashboard captions' Segoe UI at the window's DPI; a STATIC without one draws the bitmap
+    /// System font, which no DPI scales.
+    var captionFont: HFONT? {
+        if let cached = captionFontCache, cached.dpi == dpi { return cached.font }
+        if let old = captionFontCache?.font { DeleteObject(old) }
+        let font = CreateFontW(-MulDiv(9, Int32(dpi), 72), 0, 0, 0, FW_NORMAL, 0, 0, 0, DWORD(DEFAULT_CHARSET), DWORD(OUT_DEFAULT_PRECIS),
+                               DWORD(CLIP_DEFAULT_PRECIS), DWORD(CLEARTYPE_QUALITY), DWORD(DEFAULT_PITCH), Array("Segoe UI".utf16) + [0])
+        captionFontCache = (dpi, font)
+        return font
+    }
     private var findFailed = false
     private var tooltip: UnsafeMutableRawPointer?
     var palette: UnsafeMutableRawPointer?
@@ -254,8 +268,6 @@ final class NativeShell {
     private var items: [Foundation.UUID: UnsafeMutableRawPointer] = [:]
     var darkBrush = CreateSolidBrush(0x262525)
     var dpi: UInt32 = 96
-    /// appliedDensity is the sidebar density the tree's rows were last sized for.
-    private var appliedDensity: SidebarDensity?
     var version: String { NativeApp.version }
     var quick: QuickWindow? {
         get { NativeApp.quick }
@@ -309,11 +321,12 @@ final class NativeShell {
         }
         self.window = window
         nt_dark_title_bar(UnsafeMutableRawPointer(window))
+        nt_window_icons(UnsafeMutableRawPointer(window))
         dpi = GetDpiForWindow(window)
         tooltip = nt_tooltip_create(UnsafeMutableRawPointer(window))
         palette = nt_palette_create(UnsafeMutableRawPointer(window), dpi)
         tree = nt_tree_create(UnsafeMutableRawPointer(window), dpi)
-        applySidebarDensity()
+        applyInterfaceFonts(settings.appearance)
         makeSidebarFooter()
         makeNoticeBar()
         findBar = nt_find_bar_create(UnsafeMutableRawPointer(window), dpi)?.assumingMemoryBound(to: HWND__.self)
@@ -708,12 +721,25 @@ final class NativeShell {
     private func applyAppearance(_ values: SettingsWindow.Values) {
         let refit = TerminalAppearance.use(values.appearance)
         applyChrome()
+        applyInterfaceFonts(values.appearance)
         for terminal in allTerminals {
             terminal.applyTheme()
             if refit { terminal.applyFontFamily() }
             if values.points != shown.points { terminal.setFontSize(values.points) }
         }
         shown = values
+    }
+
+    /// applyInterfaceFonts sizes the sidebar's text and rows and the palettes' text, rows and width, by macOS's rules.
+    private func applyInterfaceFonts(_ appearance: Appearance) {
+        let sidebar = appearance.effectiveSidebarFontSize
+        applySidebarMetrics(fontSize: sidebar)
+        let metrics = InterfaceMetrics(fontSize: appearance.effectiveInterfaceFontSize)
+        paletteScale = metrics.scale
+        if let palette {
+            nt_palette_set_metrics(palette, metrics.base, metrics.secondary, metrics.shortcut, metrics.scale)
+            if nt_palette_visible(palette) != 0 { placePalette() }
+        }
     }
 
     private func showSettings(tab: SettingsTab = .general) {
@@ -737,6 +763,7 @@ final class NativeShell {
                             finish: { [unowned self] kept in
                                 guard let kept else { return }
                                 settings.appearance = kept.appearance
+                                applyInterfaceFonts(kept.appearance)
                                 // a size left as shown keeps ghostty.conf's in place of the default
                                 if kept.points != openedPoints { settings.fontPoints = kept.points }
                                 let inherits = settings.general.inheritsGlobalGhosttyConfig
@@ -777,11 +804,13 @@ final class NativeShell {
     }
 
     /// applySidebarDensity sizes the sidebar's rows for Settings ▸ Appearance ▸ Sidebar density.
-    func applySidebarDensity() {
+    func applySidebarDensity() { applySidebarMetrics(fontSize: shown.appearance.effectiveSidebarFontSize) }
+
+    /// applySidebarMetrics gives the sidebar its text size and macOS's row for it and the density.
+    private func applySidebarMetrics(fontSize: Double) {
+        guard let tree else { return }
         let density = settings.interface.density
-        guard let tree, density != appliedDensity else { return }
-        appliedDensity = density
-        nt_tree_set_metrics(tree, dpi, density == .compact ? 1 : 0)
+        nt_tree_set_metrics(tree, fontSize, AppSettings.sidebarRowHeight(fontSize: fontSize, density: density), density == .compact ? 1 : 0)
     }
 
     /// systemAppearanceChanged follows Windows switching between light and dark mode.
@@ -2941,7 +2970,9 @@ final class NativeShell {
 
     fileprivate func dpiChanged(_ dpi: UInt32, suggested: RECT) {
         self.dpi = dpi
+        if let window { nt_window_icons(UnsafeMutableRawPointer(window)) }
         if let tree { nt_tree_set_dpi(tree, dpi) }
+        captions.forEach { SendMessageW($0, UINT(WM_SETFONT), WPARAM(UInt(bitPattern: Int(bitPattern: captionFont))), 1) }
         if let findBar { nt_find_bar_set_dpi(UnsafeMutableRawPointer(findBar), dpi) }
         if let palette { nt_palette_set_dpi(palette, dpi) }
         noticeWindow?.dpi = dpi
@@ -3322,7 +3353,7 @@ final class NativeShell {
     /// paletteFrame centres the palette over the terminal, under the title bar.
     private var paletteFrame: (Int32, Int32, Int32) {
         let area = max(clientRect.right - sidebarWidth, 1)
-        let width = max(min(scaled(640), area - scaled(32)), min(area, scaled(240)))
+        let width = max(min(scaled(Int32((640 * paletteScale).rounded())), area - scaled(32)), min(area, scaled(240)))
         return (sidebarWidth + (area - width) / 2, contentSpan.top + scaled(8), width)
     }
 
