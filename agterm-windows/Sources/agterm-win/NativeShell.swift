@@ -1008,10 +1008,10 @@ final class NativeShell {
     static func openInEditor(_ file: URL, owner: HWND?) {
         let path = Array(file.path.utf16) + [0]
         var program = [UInt16](repeating: 0, count: Int(MAX_PATH))
-        let associated = Int(bitPattern: FindExecutableW(path, nil, &program)) > 32
-        if !associated || Int(bitPattern: ShellExecuteW(owner, Array("open".utf16) + [0], path, nil, nil, SW_SHOWNORMAL)) <= 32 {
-            nt_open_with(path)
-        }
+        let opened = Int(bitPattern: FindExecutableW(path, nil, &program)) > 32
+            && Int(bitPattern: ShellExecuteW(owner, Array("open".utf16) + [0], path, nil, nil, SW_SHOWNORMAL)) > 32
+        log("native shell: open \(file.path) with \(opened ? String(decodingCString: program, as: UTF16.self) : "Open with")")
+        if !opened { nt_open_with(path) }
     }
 
     func newSession(_ profile: LaunchProfile, in workspace: Foundation.UUID? = nil) {

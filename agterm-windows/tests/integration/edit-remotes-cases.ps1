@@ -4,20 +4,44 @@
 
 $editRemotesCommand = 71  # NativeMenu.Command.editRemotes
 
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class AgtermOpenWith {
+    delegate bool EachWindow(IntPtr window, IntPtr data);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EachWindow each, IntPtr data);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
+    // Window finds a visible top-level window of `pid`, which Get-Process's MainWindowHandle misses for OpenWith.exe.
+    public static IntPtr Window(int pid) {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows((window, data) => {
+            uint owner;
+            GetWindowThreadProcessId(window, out owner);
+            if (owner == pid && IsWindowVisible(window)) { found = window; return false; }
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+}
+'@
+
 # Close-OpenedEditor waits for what an Edit command opened `$Name` with and takes its snapshot: an editor window titled
 # with it, closed gently and only when the command started it, since an editor may show the file in a window it already
 # had and a forced stop could take its other unsaved documents; or, when the type has no program, the Open with dialog,
-# an OpenWith.exe whose window Get-Process does not report, so the desktop is taken and the process stopped. It returns
-# the failure, nothing when something opened.
+# an OpenWith.exe that holds no document, so it is stopped. It returns the failure, nothing when something opened.
 function Close-OpenedEditor($Shell, [string]$Name, [string]$Snapshot, [datetime]$Started, [int[]]$Before) {
     $opened = Wait-Until { Get-Process | ? { ($_.MainWindowHandle -ne [IntPtr]::Zero -and $_.MainWindowTitle -like "*$Name*") -or
-                                             ($_.Name -eq "OpenWith" -and $Before -notcontains $_.Id) } | Select-Object -First 1 } 10
+                                             ($_.Name -eq "OpenWith" -and $Before -notcontains $_.Id) } | Select-Object -First 1 } 20
     if (-not $opened) { return "showed neither a window titled $Name nor the Open with dialog" }
-    Start-Sleep -Seconds 2
     if ($opened.Name -eq "OpenWith") {
-        Save-ScreenSnapshot $Shell $Snapshot
+        $dialog = Wait-Until { $window = [AgtermOpenWith]::Window($opened.Id); if ($window -ne [IntPtr]::Zero) { $window } } 20
+        Start-Sleep -Milliseconds 500
+        if ($dialog) { Save-ScreenSnapshot $Shell $Snapshot }
         Stop-Process -Id $opened.Id -ErrorAction SilentlyContinue
+        if (-not $dialog) { return "started OpenWith.exe, which showed no window" }
     } else {
+        Start-Sleep -Milliseconds 500
         Save-Snapshot $Shell $Snapshot $opened.MainWindowHandle
         if ($Before -notcontains $opened.Id -and $opened.StartTime -ge $Started) { $opened.CloseMainWindow() | Out-Null }
     }
