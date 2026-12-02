@@ -1,5 +1,7 @@
 # agterm-win modern Settings and dialogs (agwinterm's drawn-card model)
 
+Issue: #241.
+
 The main window stays dark and custom drawn.
 Settings, confirmations, prompts and About move off stock comctl32 (Windows 7/10 look) to drawn cards in the
 chrome palette, the way agwinterm (`yeroo/agwinterm`, `src/Agwinterm.Win32/Settings.cs`) draws its Settings.
