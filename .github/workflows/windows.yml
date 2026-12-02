@@ -60,9 +60,7 @@ jobs:
           # SERVER_RELEASE too: fetch-server.ps1 refetches when its stamp differs, and an exact hit never saves the result
           key: app-vendor-${{ matrix.arch }}-${{ env.SWIFT_BUILD }}-${{ hashFiles('agterm-windows/Package.swift', 'agtermCore/Package.swift', 'agtermCore/Package.resolved', 'agterm-windows/scripts/fetch-*.ps1', 'agterm-windows/SERVER_RELEASE') }}
       - run: ./scripts/fetch-server.ps1; ./scripts/fetch-ghostty-vt.ps1 -Arch ${{ matrix.arch }}; ./scripts/fetch-webview2.ps1 -Arch ${{ matrix.arch }}; ./scripts/fetch-zmx.ps1 -Arch ${{ matrix.arch }}
-      - run: |
-          swift build --build-tests -v
-          if ($LASTEXITCODE) { Write-Host "swift build exited $LASTEXITCODE"; swift package describe --type json | Select-Object -First 40; exit $LASTEXITCODE }
+      - run: swift build --build-tests
         env:
           AGTERM_WEBVIEW2_ARCH: ${{ matrix.arch }}
       - run: swift build --product agtermctl
