@@ -166,6 +166,9 @@ private final class FakeHost: NativeControlHost {
     func setLinkOpenMode(_ mode: LinkOpenMode) { linkOpenMode = mode }
     var sidebarDensity = SidebarDensity.standard
     func setSidebarDensity(_ density: SidebarDensity) { sidebarDensity = density }
+    var updateStatus: ControlUpdateStatus?
+    var updateReply = ControlResponse(ok: false, error: UpdateCheck.noFeed)
+    func checkForUpdates() async -> ControlResponse { updateReply }
 
     func reloadGhosttyConfig() -> Int {
         configReloads += 1

@@ -77,6 +77,9 @@ public protocol NativeControlHost: AnyObject {
     /// sidebarDensity is Settings ▸ Appearance ▸ Sidebar density, every window's.
     var sidebarDensity: SidebarDensity { get }
     func setSidebarDensity(_ density: SidebarDensity)
+    /// updateStatus is the update schedule `version` reports, nil for a build with no install channel.
+    var updateStatus: ControlUpdateStatus? { get }
+    func checkForUpdates() async -> ControlResponse
     var appearance: Appearance { get }
     var themeCatalog: ThemeCatalog { get }
     var systemIsDark: Bool { get }
@@ -240,7 +243,10 @@ public enum NativeControl {
                                                                                            sidebarDensity: host.sidebarDensity)))
             }
         case .version:
-            return ControlResponse(ok: true, result: ControlResult(app: AppIdentity(version: version)))
+            return ControlResponse(ok: true, result: ControlResult(app: AppIdentity(version: version), updates: host.updateStatus))
+        case .updateCheck:
+            if request.target != nil || request.args?.window != nil { return failure("update.check takes no target or --window") }
+            return await host.checkForUpdates()
         case _ where NativeStructure.interactionCommands.contains(request.cmd):
             return await ControlDispatcher(actions: NativeStructure(store: host.localStore, interactions: host)).dispatch(request)
                 ?? failure("\(request.cmd.rawValue) is not supported on Windows")

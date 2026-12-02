@@ -1709,7 +1709,7 @@ final class NativeShell {
         log("native shell: \(command)")
         if [.attentionPalette, .editFlaggedSessions, .editFocusedWorkspaces].contains(command), pickPalette != nil { return }
         if dashboard != nil, ![.dashboard, .quickTerminal, .settings, .selectTheme, .about, .quit, .editKeymap, .editProfiles, .editRemotes, .reloadKeymap, .editGhosttyConfig, .reloadConfig, .editHooks, .reloadHooks, .commandPalette, .toggleSidebar,
-              .toggleFullscreen].contains(command) {
+              .toggleFullscreen, .checkForUpdates].contains(command) {
             closeDashboard()
         }
         if zoomed, Self.leavesZoom(command) {
@@ -1768,6 +1768,7 @@ final class NativeShell {
         case .reloadConfig: reloadConfig()
         case .editHooks: editHooks()
         case .reloadHooks: reloadHooks()
+        case .checkForUpdates: NativeUpdates.shared.checkFromMenu()
         case .toggleSplit: splitKey(.leftRight)
         case .toggleHorizontalSplit: splitKey(.topBottom)
         case .closeSplit: if let selected { closeSplit(selected) }
@@ -2705,7 +2706,7 @@ final class NativeShell {
 
     /// noticeMessages are each server's notice: its bootstrap step while one runs, else its catalog connection's.
     private var noticeMessages: [NoticeBar.Message] {
-        [NativeApp.liveResetNotice].compactMap { $0 } + servers.compactMap { server in
+        [NativeApp.liveResetNotice, NativeUpdates.shared.notice].compactMap { $0 } + servers.compactMap { server in
             if let bootstrap = server.bootstrapNotice { return bootstrap }
             let state = server.remote.mirror.state
             guard let text = state.windowNotice(host: server.label) else { return nil }
@@ -3152,7 +3153,7 @@ final class NativeShell {
             return NativeMenu.edit(hasSelection: visibleTerminal.hasSelection, canPaste: IsClipboardFormatAvailable(UINT(CF_UNICODETEXT)))
         case 2: return NativeMenu.view(viewState, structure: activeStructure, shortcuts: shortcuts)
         case 3: return NativeMenu.navigate(viewState, sessionCount: tagged.count, canStepWindows: NativeApp.shells.count > 1, shortcuts: shortcuts)
-        case 4: return NativeMenu.help()
+        case 4: return NativeMenu.help(canCheckForUpdates: NativeUpdates.shared.available)
         default: return []
         }
     }
@@ -3175,7 +3176,8 @@ final class NativeShell {
                           canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
                           recent: localRecent.list, canUndoClose: localStore.pendingCloseSummary != nil,
                           localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu,
-                          canStepWindows: NativeApp.shells.count > 1, shortcuts: menuShortcuts)
+                          canStepWindows: NativeApp.shells.count > 1, canCheckForUpdates: NativeUpdates.shared.available,
+                          shortcuts: menuShortcuts)
     }
 
     /// windowMenu is File's window section; a server window is named after its server and kept by it, not the library.
@@ -3536,7 +3538,8 @@ final class NativeShell {
         var client = RECT()
         GetClientRect(window, &client)
         return TitleBar(width: client.right, sidebarWidth: sidebarWidth, dpi: dpi, hidden: fullscreen,
-                        attention: settings.notifications.attentionIndicator, elements: settings.interface.hidden)
+                        attention: settings.notifications.attentionIndicator, elements: settings.interface.hidden,
+                        update: NativeUpdates.shared.showsButton)
     }
 
     func invalidateTitleBar() {
@@ -3749,7 +3752,7 @@ final class NativeShell {
         case .maximize: ShowWindow(window, IsZoomed(window) ? SW_RESTORE : SW_MAXIMIZE)
         case .close: PostMessageW(window, UINT(WM_CLOSE), 0, 0)
         case .split: if enabled(button) { splitKey(nil) }
-        case .sidebar, .quick, .dashboard, .scratch, .overlays, .zoom, .attention:
+        case .sidebar, .quick, .dashboard, .scratch, .overlays, .zoom, .attention, .update:
             if enabled(button), let command = button.command { windowCommand(command) }
         }
     }
@@ -3806,7 +3809,7 @@ final class NativeShell {
             let state: Int32 = !enabled(button) ? 3 : lit ? (pressed == button ? 2 : 1) : buttonIsActive(button) ? 4 : 0
             return nt_title_button(left: span.left, right: span.right, glyph: button.glyph(maximized: maximized),
                                    kind: button == .close ? 2 : button.isCaption ? 1 : 0, state: state,
-                                   color: button == .attention && anyBlocked ? blockedColor : UInt32.max)
+                                   color: button == .attention && anyBlocked ? blockedColor : button == .update ? accentColor : UInt32.max)
         }
         let spans = bar.menuSpans
         var labels = spans.map { Array(MenuBarLayout.titles[$0.index].utf16) + [0] }
@@ -3878,6 +3881,7 @@ private extension TitleBar.Button {
         case .dashboard: 0xE8A9
         case .zoom: 0xE740
         case .attention: 0xEA8F
+        case .update: 0xE896
         case .minimize: 0xE921
         case .maximize: maximized ? 0xE923 : 0xE922
         case .close: 0xE8BB
@@ -4334,6 +4338,8 @@ extension NativeShell: NativeControlHost {
         saveSettings()
     }
 
+    var updateStatus: ControlUpdateStatus? { NativeUpdates.shared.status }
+    func checkForUpdates() async -> ControlResponse { await NativeUpdates.shared.checkFromControl() }
     var sidebarDensity: SidebarDensity { settings.interface.density }
 
     /// setSidebarDensity is the Settings picker's choice for every window, as macOS's `sidebar.density` is app-wide.
