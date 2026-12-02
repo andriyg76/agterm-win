@@ -31,7 +31,7 @@ With [Chocolatey](https://community.chocolatey.org/packages/agterm-win), `choco 
 
 - **Launch profiles.** Start Windows PowerShell, PowerShell 7, Command Prompt, Git Bash, or an installed WSL distribution, or add your own with **File ▸ Settings ▸ Edit Launch Profiles…**. The sidebar names sessions from the program title or working directory, and you can give a session a fixed name.
 - **Panes and navigation.** Split a session, open a scratch shell, and switch between sessions with the session palette. See the [Windows keyboard shortcuts](docs/windows-shortcuts.md) for defaults and keymap details.
-- **Persistent WSL sessions.** In the sidebar's new-session menu, choose **New Session Elsewhere → Start WSL Server** and pick a distribution. The app starts `agterm-server` inside that distribution, installing it when needed. Open a session on the server to keep its shell running when the Windows app closes.
+- **Persistent WSL sessions.** Choose **File ▸ New Session ▸ Start agterm-server in** and pick a distribution. The app starts `agterm-server` inside that distribution, installing it when needed. Open a session on the server to keep its shell running when the Windows app closes. The [WSL guide](https://agterm-win.gushuley.com/wsl) covers local WSL sessions, the `AGTERM_*` variables in WSL bash, and working in server sessions.
 
 ## Script agterm-win
 
