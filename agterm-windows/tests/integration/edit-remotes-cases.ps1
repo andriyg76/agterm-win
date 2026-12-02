@@ -42,7 +42,10 @@ function Close-OpenedEditor($Shell, [string]$Name, [string]$Snapshot, [datetime]
             }
         } | Select-Object -First 1
     } 30
-    if (-not $opened) { return "showed neither a window titled $Name nor the Open with dialog" }
+    if (-not $opened) {
+        Save-ScreenSnapshot $Shell "$Snapshot-missing"
+        return "showed neither a window titled $Name nor the Open with dialog"
+    }
     Start-Sleep -Milliseconds 500
     $process = $opened.Process
     if ($opened.Dialog -ne [IntPtr]::Zero) {
