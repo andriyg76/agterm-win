@@ -18,10 +18,11 @@ public struct PageAssets: Sendable {
         }
         let highlight = read("highlight-11.11.1.min.js")
         let markdown = [read("markdown-it-14.1.0.min.js"), highlight, read("render.js")]
-        markdownScript = markdown.allSatisfy { !$0.isEmpty } ? markdown.joined(separator: ";\n") : ""
+        // both are viewers, which close on an Esc their own layers leave (PageEscape)
+        markdownScript = markdown.allSatisfy { !$0.isEmpty } ? (markdown + [PageEscape.script]).joined(separator: ";\n") : ""
         style = read("page.css")
         let text = [highlight, read("text.js")]
-        textScript = text.allSatisfy { !$0.isEmpty } ? Self.bridge + "\n" + text.joined(separator: ";\n") : ""
+        textScript = text.allSatisfy { !$0.isEmpty } ? Self.bridge + "\n" + (text + [PageEscape.script]).joined(separator: ";\n") : ""
         textStyle = style + "\n" + read("text.css")
     }
 }
