@@ -23,6 +23,7 @@ These defaults are applied by this change. Existing menu/control actions stay av
 | Focus primary / second pane | Command+Option+Left / Right; Ctrl+1 / 2 | Ctrl+1 / Ctrl+2 | Primary = left/top; second = right/bottom. |
 | Scratch | Command+J | None | Menu/control action. |
 | Overlay | Command+Shift+J | Ctrl+Shift+J | Show/hide an existing local or server session overlay. Does not create an overlay when none exists. Page content with keyboard focus may own its keys. |
+| Close a viewer page | Esc; Command+. | Esc; Ctrl+. | On a picture, markdown, text, log, diff or JSONL page, one layer per press: an open diff file list, then the search, then the page. Web pages keep Esc for their own forms, and a page companion stays open. Ctrl+. stands for Command+., since Windows has no Command key and Ctrl+. is free in a page; held keys do not repeat. |
 | Quick Terminal | Ctrl+backtick | Ctrl+backtick | In-app toggle; a system-wide shortcut requires an explicit `global-hotkey` configuration. |
 | Session Palette | Ctrl+P | Ctrl+P | Intentionally takes Ctrl+P from shell history navigation. |
 | Command Palette | Ctrl+Shift+P | Ctrl+Shift+P | Search application commands. |

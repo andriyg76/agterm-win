@@ -40,6 +40,7 @@ struct PageView {
   bool blockNetwork = false;
   PageMessage *messages = nullptr;
   bool closed = false;
+  bool wantsFocus = false;
 };
 
 void changed(PageView *view) { PostMessageW(GetAncestor(view->host, GA_ROOT), NT_PAGE_STATE, 0, 0); }
@@ -222,6 +223,7 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                     }
                     free(view->pendingHtml);
                     view->pendingHtml = nullptr;
+                    if (view->wantsFocus && GetFocus() == view->host) controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
                     return S_OK;
                   })
                   .Get());
@@ -230,6 +232,13 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
     HRESULT started = CreateCoreWebView2EnvironmentWithOptions(nullptr, view->dataFolder[0] ? view->dataFolder : nullptr,
                                                                nullptr, envHandler.Get());
     if (FAILED(started)) fail(view, L"WebView2 environment failed", started);
+    return 0;
+  }
+  if (msg == WM_SETFOCUS) {
+    // the document takes keys only through MoveFocus; a focus that comes before the controller waits for it
+    PageView *view = pageOf(hwnd);
+    if (view && view->controller) view->controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+    else if (view) view->wantsFocus = true;
     return 0;
   }
   return DefWindowProcW(hwnd, msg, wParam, lParam);
@@ -298,6 +307,8 @@ extern "C" void nt_page_move(void *page, int32_t x, int32_t y, int32_t width, in
     view->controller->put_Bounds(bounds);
   }
 }
+
+extern "C" void nt_page_focus(void *page) { SetFocus(static_cast<HWND>(page)); }
 
 extern "C" void nt_page_navigate_file(void *page, const uint16_t *path) {
   HWND host = static_cast<HWND>(page);

@@ -282,6 +282,8 @@ int32_t nt_notice_bar_text_width(uint32_t dpi, const uint16_t *text);
 void *nt_page_create(void *parent, const uint16_t *data_folder);
 void nt_page_destroy(void *page);
 void nt_page_move(void *page, int32_t x, int32_t y, int32_t width, int32_t height);
+/// nt_page_focus gives the keyboard to the page's document.
+void nt_page_focus(void *page);
 void nt_page_navigate_file(void *page, const uint16_t *path);
 void nt_page_navigate_url(void *page, const uint16_t *url);
 /// nt_page_navigate_html loads UTF-16 document HTML in place (NavigateToString).
