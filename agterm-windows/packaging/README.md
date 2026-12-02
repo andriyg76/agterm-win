@@ -55,11 +55,13 @@ Any other branch or kind/branch pairing fails before the build, and `windows-por
 
 **agterm-server** ships with every release. `windows-release.yml` calls `server.yml` on the release commit, which runs
 the server tests and builds the aarch64 and x86_64 tarballs on Linux (`scripts/server-package.sh`, with the
-`xterm-ghostty` terminfo compiled from `scripts/terminfo`) stamped with the release's version, and the release carries both tarballs and
+`xterm-ghostty` terminfo compiled from `scripts/terminfo`) stamped `<version>-agw`, so it is told apart from upstream's, and the release carries both tarballs and
 `agterm-server.sha256`. The installers are built with that file and `SERVER_RELEASE` naming this repository and
 version, so `--install-server` and `agtermctl server install` download from this release and check against it.
 A development build uses the committed `agterm-windows/SERVER_RELEASE` (`<owner>/<repo> <version>`), whose tarballs
-`scripts\fetch-server.ps1` hashes; point it at an agterm-win release once one carries a server.
+`scripts\fetch-server.ps1` hashes. `server-release.yml`, run by hand on a branch, publishes an intermediate server
+without the terminal: the pre-release `server-v<VERSION>-agw.<N>` holding only the tarballs and `agterm-server.sha256`,
+then commits `SERVER_RELEASE` to that branch, so a pull request gates the server it changes before merge.
 `release.ps1` checks the sha256 against an upstream DMG only while `SERVER_RELEASE` names `umputun/agterm`.
 `server.yml` also gates pull requests into `windows-port`, `version/v*` and `release/v*` that change `agtermCore`,
 the server's resources or its packaging: the server tests always, the packaging when a packaging script changed.

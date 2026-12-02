@@ -13,13 +13,23 @@ struct ServerInstallTests {
             == "https://github.com/andriyg76/agterm-win/releases/download/v0.44.1013/agterm-server-0.44.1013-linux-x86_64.tar.gz")
     }
 
+    @Test func anAgtermWinServerDownloadsFromTheReleaseThatCarriesIt() {
+        #expect(ServerInstall.downloadURL(version: "0.44.1015-agw", architecture: "x86_64", repository: "andriyg76/agterm-win").absoluteString
+            == "https://github.com/andriyg76/agterm-win/releases/download/v0.44.1015/agterm-server-0.44.1015-agw-linux-x86_64.tar.gz")
+        #expect(ServerInstall.downloadURL(version: "0.44.0-agw.2", architecture: "aarch64", repository: "andriyg76/agterm-win").absoluteString
+            == "https://github.com/andriyg76/agterm-win/releases/download/server-v0.44.0-agw.2/agterm-server-0.44.0-agw.2-linux-aarch64.tar.gz")
+        #expect(ServerInstall.Release("andriyg76/agterm-win 0.44.0-agw.2")?.version == "0.44.0-agw.2")
+        #expect(ServerInstall.Release("andriyg76/agterm-win 0.44.1015-agw")?.version == "0.44.1015-agw")
+    }
+
     @Test func aServerReleaseLineNamesItsRepositoryAndVersion() {
         #expect(ServerInstall.Release("andriyg76/agterm-win 0.44.1013\n") == ServerInstall.Release("andriyg76/agterm-win  0.44.1013"))
         #expect(ServerInstall.Release("umputun/agterm 0.44.1")?.repository == "umputun/agterm")
         #expect(ServerInstall.Release("umputun/agterm 0.44.1")?.version == "0.44.1")
     }
 
-    @Test(arguments: ["0.44.1", "umputun 0.44.1", "umputun/agterm v0.44.1", "umputun/agterm 0.44", "a/b 1.2.3 extra", ""])
+    @Test(arguments: ["0.44.1", "umputun 0.44.1", "umputun/agterm v0.44.1", "umputun/agterm 0.44", "a/b 1.2.3 extra", "",
+                      "a/b 1.2.3-agw.", "a/b 1.2.3-win", "a/b 1.2.3-agw.1x"])
     func anyOtherServerReleaseLineIsRefused(_ text: String) {
         #expect(ServerInstall.Release(text) == nil)
     }
