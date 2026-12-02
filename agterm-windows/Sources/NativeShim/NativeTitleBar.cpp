@@ -28,6 +28,31 @@ void loadFonts(uint32_t dpi) {
     fonts ={dpi, font(16, dpi, L"Segoe MDL2 Assets"), font(10, dpi, L"Segoe MDL2 Assets"), font(13, dpi, L"Segoe UI")};
 }
 
+// appIcon is the app icon at `size` pixels, where LoadIcon gives the 32 of the system DPI whatever the window's; kept
+// per size for the process.
+HICON appIcon(int size) {
+    static struct {
+        int size;
+        HICON icon;
+    } cache[6]{};
+    for (auto &entry : cache) {
+        if (entry.icon && entry.size == size) return entry.icon;
+    }
+    // LoadImage picks the icon's nearest frame; LoadIconWithScaleDown would be finer, but it is only in the comctl32 6 this
+    // manifest-less executable does not load by default
+    auto icon = static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(1), IMAGE_ICON, size, size, LR_DEFAULTCOLOR));
+    if (!icon) return nullptr;
+    for (auto &entry : cache) {
+        if (!entry.icon) {
+            entry = {size, icon};
+            return icon;
+        }
+    }
+    DestroyIcon(cache[0].icon);
+    cache[0] = {size, icon};
+    return icon;
+}
+
 COLORREF fill(const nt_title_button &button) {
     bool close = button.kind == 2;
     if (button.state == 2) return nt_chrome_title_pressed(close);
@@ -86,11 +111,9 @@ extern "C" void nt_title_bar_paint(void *window, uint32_t dpi, int32_t height, i
                 FillRect(memory, &iconRect, brush);
                 DeleteObject(brush);
             }
-            HICON icon = reinterpret_cast<HICON>(GetClassLongPtrW(hwnd, GCLP_HICON));
-            if (!icon) icon = reinterpret_cast<HICON>(SendMessageW(hwnd, WM_GETICON, ICON_SMALL2, 0));
-            if (!icon) icon = LoadIconW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(1));
+            int iconSize = MulDiv(16, static_cast<int>(dpi), 96);
+            HICON icon = appIcon(iconSize);
             if (icon) {
-                int iconSize = MulDiv(16, static_cast<int>(dpi), 96);
                 int x = icon_width > iconSize ? (icon_width - iconSize) / 2 : 0;
                 int y = height > iconSize ? (height - iconSize) / 2 : 0;
                 DrawIconEx(memory, x, y, icon, iconSize, iconSize, 0, nullptr, DI_NORMAL);
@@ -221,4 +244,13 @@ extern "C" void nt_tooltip_set(void *tip, void *parent, uintptr_t id, int32_t le
     } else {
         SendMessageW(static_cast<HWND>(tip), TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&info));
     }
+}
+
+extern "C" void nt_window_icons(void *window) {
+    auto hwnd = static_cast<HWND>(window);
+    if (!hwnd) return;
+    UINT dpi = GetDpiForWindow(hwnd);
+    // the window owns neither: appIcon keeps them for the process
+    if (HICON big = appIcon(GetSystemMetricsForDpi(SM_CXICON, dpi))) SendMessageW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(big));
+    if (HICON little = appIcon(GetSystemMetricsForDpi(SM_CXSMICON, dpi))) SendMessageW(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(little));
 }

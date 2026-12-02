@@ -23,7 +23,9 @@ struct Row {
 struct Palette {
     HWND panel = nullptr, edit = nullptr, list = nullptr;
     uint32_t dpi = 96;
-    HFONT font = nullptr, smallFont = nullptr;
+    HFONT font = nullptr, subtitleFont = nullptr, shortcutFont = nullptr, fieldFont = nullptr;
+    // nt_palette_set_metrics's sizes in pixels at 96 DPI and its scale; these defaults are InterfaceMetrics at 13
+    double base = 13, secondary = 10, shortcut = 12, scale = 1;
     HBRUSH brush = nullptr, fieldBrush = nullptr;
     RECT field{};
     Row *rows = nullptr;
@@ -54,27 +56,45 @@ void freeRows(Palette *palette) {
     palette->count = 0;
 }
 
-void loadFonts(Palette *palette) {
-    if (palette->font) DeleteObject(palette->font);
-    if (palette->smallFont) DeleteObject(palette->smallFont);
-    auto make = [palette](int points) {
-        return CreateFontW(-MulDiv(points, static_cast<int>(palette->dpi), 72), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-                           OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-    };
-    palette->font = make(10);
-    palette->smallFont = make(9);
+// grown is a 96-DPI length at the palette's scale and DPI.
+int grown(const Palette *palette, int value) { return scaled(palette, static_cast<int>(value * palette->scale + 0.5)); }
+
+// setFieldFont gives the field its font, which the palette owns; the one it was created with is the find bar's.
+void setFieldFont(Palette *palette, HFONT font) {
+    if (!palette->edit) return;
+    auto previous = reinterpret_cast<HFONT>(SendMessageW(palette->edit, WM_GETFONT, 0, 0));
+    SendMessageW(palette->edit, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
+    if (previous && previous != palette->fieldFont) DeleteObject(previous);
 }
 
-int rowHeight(const Palette *palette) { return scaled(palette, 30); }
+void loadFonts(Palette *palette) {
+    HFONT fonts[] = {palette->font, palette->subtitleFont, palette->shortcutFont};
+    for (HFONT font : fonts) {
+        if (font) DeleteObject(font);
+    }
+    auto make = [palette](double pixels) {
+        return CreateFontW(-static_cast<int>(pixels * palette->dpi / 96 + 0.5), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                           OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+    };
+    palette->font = make(palette->base);
+    palette->subtitleFont = make(palette->secondary);
+    palette->shortcutFont = make(palette->shortcut);
+    HFONT field = make(palette->base);
+    setFieldFont(palette, field);
+    if (palette->fieldFont) DeleteObject(palette->fieldFont);
+    palette->fieldFont = field;
+}
+
+int rowHeight(const Palette *palette) { return grown(palette, 30); }
 
 // layout sizes the panel to its rows: the field, then up to ten rows, the list hidden while nothing matches.
 void layout(Palette *palette) {
-    int pad = scaled(palette, 8), field = scaled(palette, 28), gap = scaled(palette, 6);
+    int pad = scaled(palette, 8), field = grown(palette, 28), gap = scaled(palette, 6);
     int shown = palette->count < visibleRows ? palette->count : visibleRows;
     int inner = palette->width - 2 * pad;
     // the field is drawn by the panel around the borderless edit, as the cards draw theirs
     palette->field = {pad, pad, pad + inner, pad + field};
-    int line = scaled(palette, 20), inset = scaled(palette, 10);
+    int line = grown(palette, 20), inset = scaled(palette, 10);
     MoveWindow(palette->edit, pad + inset, pad + (field - line) / 2, inner - 2 * inset, line, TRUE);
     int listTop = pad + field + gap;
     MoveWindow(palette->list, pad, listTop, inner, shown * rowHeight(palette), TRUE);
@@ -112,7 +132,7 @@ void drawRow(Palette *palette, const DRAWITEMSTRUCT *item) {
     SetBkMode(dc, TRANSPARENT);
     int pad = scaled(palette, 10), gap = scaled(palette, 12);
 
-    HGDIOBJ previous = SelectObject(dc, palette->smallFont);
+    HGDIOBJ previous = SelectObject(dc, palette->shortcutFont);
     RECT detail = rect;
     detail.right -= pad;
     DrawTextW(dc, row.detail, -1, &detail, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
@@ -136,7 +156,7 @@ void drawRow(Palette *palette, const DRAWITEMSTRUCT *item) {
     DrawTextW(dc, row.title, -1, &title, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
 
     if (row.subtitle[0] && title.right + gap < end) {
-        SelectObject(dc, palette->smallFont);
+        SelectObject(dc, palette->subtitleFont);
         RECT subtitle{title.right + gap, rect.top, end, rect.bottom};
         SetTextColor(dc, lit ? nt_chrome_pal_text() : nt_chrome_pal_dim());
         DrawTextW(dc, row.subtitle, -1, &subtitle, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
@@ -225,7 +245,9 @@ LRESULT CALLBACK panelProcedure(HWND panel, UINT message, WPARAM wParam, LPARAM 
     case WM_NCDESTROY:
         freeRows(palette);
         DeleteObject(palette->font);
-        DeleteObject(palette->smallFont);
+        DeleteObject(palette->subtitleFont);
+        DeleteObject(palette->shortcutFont);
+        DeleteObject(palette->fieldFont);
         DeleteObject(palette->brush);
         DeleteObject(palette->fieldBrush);
         delete palette;
@@ -261,6 +283,7 @@ extern "C" void *nt_palette_create(void *parent, uint32_t dpi) {
         DestroyWindow(panel);
         return nullptr;
     }
+    setFieldFont(palette, palette->fieldFont);
     ShowWindow(palette->edit, SW_SHOW);
     SetWindowSubclass(palette->edit, keysProcedure, keysSubclass, reinterpret_cast<DWORD_PTR>(palette));
     palette->list = CreateWindowExW(0, L"LISTBOX", L"", WS_CHILD | WS_VSCROLL | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS | LBS_NOTIFY |
@@ -274,9 +297,21 @@ extern "C" void nt_palette_set_dpi(void *panel, uint32_t dpi) {
     if (!palette) return;
     palette->dpi = dpi;
     loadFonts(palette);
-    nt_find_bar_set_dpi(palette->edit, dpi);
     SendMessageW(palette->list, LB_SETITEMHEIGHT, 0, rowHeight(palette));
     layout(palette);
+}
+
+extern "C" void nt_palette_set_metrics(void *panel, double base, double secondary, double shortcut, double scale) {
+    Palette *palette = of(static_cast<HWND>(panel));
+    if (!palette) return;
+    palette->base = base;
+    palette->secondary = secondary;
+    palette->shortcut = shortcut;
+    palette->scale = scale;
+    loadFonts(palette);
+    SendMessageW(palette->list, LB_SETITEMHEIGHT, 0, rowHeight(palette));
+    layout(palette);
+    InvalidateRect(palette->list, nullptr, TRUE);
 }
 
 extern "C" void nt_palette_open(void *panel, const uint16_t *cue, int32_t left, int32_t top, int32_t width) {

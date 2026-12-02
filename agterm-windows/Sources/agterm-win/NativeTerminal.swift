@@ -106,7 +106,10 @@ final class NativeTerminal {
         terminals[window] = self
         // an elevated agterm still takes files dropped from a non-elevated Explorer (0x0049 is WM_COPYGLOBALDATA)
         for message in [UINT(WM_DROPFILES), UINT(WM_COPYDATA), 0x0049] { ChangeWindowMessageFilterEx(window, message, DWORD(MSGFLT_ALLOW), nil) }
-        if parent == nil { nt_dark_title_bar(UnsafeMutableRawPointer(window)) }
+        if parent == nil {
+            nt_dark_title_bar(UnsafeMutableRawPointer(window))
+            nt_window_icons(UnsafeMutableRawPointer(window))
+        }
         var error = [UInt16](repeating: 0, count: 512)
         terminal = nt_create(UnsafeMutableRawPointer(window), Array((Self.fontFamily ?? "").utf16) + [0], points, &error, Int32(error.count))
         guard terminal != nil else {

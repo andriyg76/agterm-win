@@ -63,7 +63,7 @@ final class SettingsWindow {
         case installSkill, blockedSound, chooseDirectory, undoClose, attentionIndicator, clipboardWrite, sessionInfo, quickSize
         case activeColor, blockedColor, completedColor, activeShape, blockedShape, completedShape, statusReset, includesActive, resetStatus
         case inputLayout, configDirectory, chooseConfig, defaultConfig, keymapDiagnostics, reloadKeymap, inheritGhostty, linkOpenMode
-        case confirmQuit, sidebarDensity
+        case confirmQuit, sidebarDensity, sidebarFontSize, sidebarFontArrows, interfaceFontSize, interfaceFontArrows
     }
 
     // the check box for `distributions[index]` has this id plus the index
@@ -171,6 +171,7 @@ final class SettingsWindow {
             return
         }
         self.window = window
+        nt_window_icons(UnsafeMutableRawPointer(window))
         font = Self.font(dpi: dpi)
 
         let skinned = nt_skin_controls_begin()
@@ -247,6 +248,16 @@ final class SettingsWindow {
                          id: Control.sizeArrows.rawValue)
         _ = add("STATIC", "Sidebar density", 0, 28, 402, 120, 18)
         let density = add("COMBOBOX", "", list, 152, 398, 180, 200, id: Control.sidebarDensity.rawValue)
+        _ = add("STATIC", "Sidebar font size", 0, 28, 444, 220, 18)
+        let sidebarSize = add("EDIT", "", Int32(ES_NUMBER) | tab, 28, 464, 80, 24, id: Control.sidebarFontSize.rawValue,
+                              exStyle: Int32(WS_EX_CLIENTEDGE))
+        let sidebarArrows = add("msctls_updown32", "", Int32(UDS_SETBUDDYINT) | Int32(UDS_ALIGNRIGHT) | Int32(UDS_ARROWKEYS), 0, 0, 0, 0,
+                                id: Control.sidebarFontArrows.rawValue)
+        _ = add("STATIC", "Palette and switcher font size", 0, 272, 444, 220, 18)
+        let interfaceSize = add("EDIT", "", Int32(ES_NUMBER) | tab, 272, 464, 80, 24, id: Control.interfaceFontSize.rawValue,
+                                exStyle: Int32(WS_EX_CLIENTEDGE))
+        let interfaceArrows = add("msctls_updown32", "", Int32(UDS_SETBUDDYINT) | Int32(UDS_ALIGNRIGHT) | Int32(UDS_ARROWKEYS), 0, 0, 0, 0,
+                                  id: Control.interfaceFontArrows.rawValue)
 
         page = 2
         func elementBoxes(_ title: String, _ section: InterfaceElement.Section, top: Int32) -> Int32 {
@@ -358,6 +369,11 @@ final class SettingsWindow {
         SendMessageW(fontBox, UINT(CB_SETCURSEL), WPARAM(fontIndex), 0)
         buddy(arrows, size, range: Int(NativeMenu.pointRange.lowerBound)...Int(NativeMenu.pointRange.upperBound),
               value: Int(original.points.rounded()))
+        buddy(sidebarArrows, sidebarSize, range: Int(AppSettings.sidebarFontSizeRange.lowerBound)...Int(AppSettings.sidebarFontSizeRange.upperBound),
+              value: Int(original.appearance.effectiveSidebarFontSize.rounded()))
+        buddy(interfaceArrows, interfaceSize,
+              range: Int(AppSettings.interfaceFontSizeRange.lowerBound)...Int(AppSettings.interfaceFontSizeRange.upperBound),
+              value: Int(original.appearance.effectiveInterfaceFontSize.rounded()))
 
         SessionInfoDisplay.allCases.forEach { addString($0.displayName, to: sessionInfo, message: CB_ADDSTRING) }
         SendMessageW(sessionInfo, UINT(CB_SETCURSEL), WPARAM(SessionInfoDisplay.allCases.firstIndex(of: original.interface.infoDisplay) ?? 0), 0)
@@ -408,6 +424,7 @@ final class SettingsWindow {
         font = Self.font(dpi: dpi)
         SetWindowPos(window, nil, suggested.left, suggested.top, suggested.right - suggested.left, suggested.bottom - suggested.top,
                      UINT(SWP_NOZORDER | SWP_NOACTIVATE))
+        nt_window_icons(UnsafeMutableRawPointer(window))
         for (control, frame) in placed {
             SendMessageW(control, UINT(WM_SETFONT), WPARAM(UInt(bitPattern: Int(bitPattern: font))), 0)
             MoveWindow(control, MulDiv(frame.left, dpi, 96), MulDiv(frame.top, dpi, 96), MulDiv(frame.right - frame.left, dpi, 96),
@@ -483,8 +500,13 @@ final class SettingsWindow {
         let follows = checked(.follows)
         let fontRow = row(.fontFamily)
         let points = Float(Int32(truncatingIfNeeded: SendMessageW(item(.sizeArrows), Self.getPosition, 0, 0)))
+        let position = { (arrows: Control) in Double(Int32(truncatingIfNeeded: SendMessageW(self.item(arrows), Self.getPosition, 0, 0))) }
+        let sidebarSize = AppSettings.clampSidebarFontSize(position(.sidebarFontArrows))
+        let interfaceSize = AppSettings.clampInterfaceFontSize(position(.interfaceFontArrows))
         let appearance = Appearance(theme: theme(row(.theme, list: true)), darkTheme: follows ? theme(row(.darkTheme, list: true)) : nil,
-                                    followsSystem: follows, fontFamily: fontRow > 0 && fontRow <= fonts.count ? fonts[fontRow - 1] : nil)
+                                    followsSystem: follows, fontFamily: fontRow > 0 && fontRow <= fonts.count ? fonts[fontRow - 1] : nil,
+                                    sidebarFontSize: Appearance.stored(fontSize: sidebarSize, default: AppSettings.defaultSidebarFontSize),
+                                    interfaceFontSize: Appearance.stored(fontSize: interfaceSize, default: AppSettings.defaultInterfaceFontSize))
         let flashRow = row(.flash)
         let notifications = NotificationSettings(banners: checked(.banners), sound: checked(.sound),
                                                  flash: TaskbarFlash.allCases.indices.contains(flashRow) ? TaskbarFlash.allCases[flashRow] : .untilFocused,
@@ -665,7 +687,8 @@ final class SettingsWindow {
             EnableWindow(item(.darkTheme), checked(.follows) ? true : false)
             changed()
         case Control.theme.rawValue where notification == LBN_SELCHANGE, Control.darkTheme.rawValue where notification == LBN_SELCHANGE,
-             Control.fontFamily.rawValue where notification == CBN_SELCHANGE, Control.size.rawValue where notification == EN_CHANGE:
+             Control.fontFamily.rawValue where notification == CBN_SELCHANGE, Control.size.rawValue where notification == EN_CHANGE,
+             Control.sidebarFontSize.rawValue where notification == EN_CHANGE, Control.interfaceFontSize.rawValue where notification == EN_CHANGE:
             changed()
         default: break
         }
