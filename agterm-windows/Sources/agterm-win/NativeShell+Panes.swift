@@ -213,7 +213,7 @@ extension NativeShell {
         }
         startPane(terminal, commandLine: session.commandLine, directory: existingFolder(stored.splitCwd ?? stored.initialSplitCwd ?? session.directory),
                   environment: sessionEnvironment(id, pane: .right), paneIdentity: stored.splitPaneIdentity,
-                  replaying: replayCommand(stored, pane: .right))
+                  run: paneRun(stored, pane: .right))
         log("native shell: split \(stored.splitAxis.rawValue) in [\(id)]")
         if dashboard != nil { dashboardSessionsChanged() }
     }

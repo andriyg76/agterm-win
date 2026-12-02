@@ -102,7 +102,7 @@ public struct NativeStructure: ControlActions {
 
     // MARK: resolution
 
-    private func failure(_ message: String) -> ControlResponse { ControlResponse(ok: false, error: message) }
+    func failure(_ message: String) -> ControlResponse { ControlResponse(ok: false, error: message) }
 
     private func resolveSession(_ target: String?) -> Result<UUID, Refusal> {
         let target = target ?? "active"
@@ -127,7 +127,7 @@ public struct NativeStructure: ControlActions {
         init(_ message: String) { self.message = message }
     }
 
-    private func withSession(_ target: String?, _ body: (UUID) -> ControlResponse) -> ControlResponse {
+    func withSession(_ target: String?, _ body: (UUID) -> ControlResponse) -> ControlResponse {
         switch resolveSession(target) {
         case .success(let id): body(id)
         case .failure(let refusal): failure(refusal.message)

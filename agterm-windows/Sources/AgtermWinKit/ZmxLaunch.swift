@@ -27,10 +27,10 @@ public struct ZmxLaunch: Sendable {
 
     /// start is how pane `paneIdentity` starts `commandLine`: through zmx while Live is active, nil for a plain start. A
     /// captured `argv` joins the create-only payload, so only a daemon that did not survive runs it again.
-    public func start(_ commandLine: String, paneIdentity: UUID, environment: [String: String], replaying argv: [String]? = nil) -> Start? {
+    public func start(_ commandLine: String, paneIdentity: UUID, environment: [String: String], run: PaneRun? = nil) -> Start? {
         guard decision.active == .live,
               case .success(let configuration) = ZmxSupport.configuration(for: inputs(paneIdentity, environment)) else { return nil }
-        let pane = argv.flatMap { ShellIntegration.commandLine(commandLine, replaying: $0) } ?? ShellIntegration.commandLine(commandLine)
+        let pane = ShellIntegration.commandLine(commandLine, run: run)
         let line = ZmxSupport.attachCommand(configuration, replaying: nil, paneCommand: pane, denylist: [])
         return Start(commandLine: line, environment: configuration.environment, daemonName: configuration.daemonName)
     }
