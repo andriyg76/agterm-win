@@ -291,6 +291,7 @@ $shellTeardowns = @{}
 . (Join-Path $PSScriptRoot "restore-cases.ps1")
 . (Join-Path $PSScriptRoot "key-mapping-cases.ps1")
 . (Join-Path $PSScriptRoot "ghostty-conf-cases.ps1")
+. (Join-Path $PSScriptRoot "hooks-cases.ps1")
 . (Join-Path $PSScriptRoot "link-open-cases.ps1")
 
 # Note marks a step in the log, so a case that stops shows where.

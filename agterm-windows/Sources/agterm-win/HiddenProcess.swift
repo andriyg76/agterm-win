@@ -132,6 +132,10 @@ final class HiddenProcess {
         input = nil
     }
 
+    var processID: Int32 {
+        Int32(bitPattern: GetProcessId(process))
+    }
+
     var isRunning: Bool {
         WaitForSingleObject(process, 0) == DWORD(WAIT_TIMEOUT)
     }

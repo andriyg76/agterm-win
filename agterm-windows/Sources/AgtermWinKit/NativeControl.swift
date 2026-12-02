@@ -22,6 +22,8 @@ public protocol NativeControlHost: AnyObject {
     func serverPageOverlay(for id: UUID) -> (page: HtmlOverlay, hidden: Bool)?
     /// events is the `events.read` history.
     var events: NativeEvents { get }
+    /// hooks is the app's `hooks.conf` and the scheduler running it.
+    var hooks: NativeHooks { get }
     /// newSession is what a local `session.new` starts without options.
     var newSession: NativeStructure.NewSession? { get }
     /// zmxContext is what `restore.mode` and the local `zmx` commands act on.
@@ -252,6 +254,9 @@ public enum NativeControl {
             // the dispatcher parses the cursor, kinds and limit and refuses them as on a Mac
             return await ControlDispatcher(actions: NativeStructure(store: host.localStore, events: host.events)).dispatch(request)
                 ?? failure("events.read is not supported on Windows")
+        case .hooksReload, .hooksList:
+            return await ControlDispatcher(actions: NativeStructure(store: host.localStore, hooks: host.hooks)).dispatch(request)
+                ?? failure("\(request.cmd.rawValue) is not supported on Windows")
         case .sessionNew:
             return await structure(request, host: host)
         case .sessionClose, .sessionTerminate:

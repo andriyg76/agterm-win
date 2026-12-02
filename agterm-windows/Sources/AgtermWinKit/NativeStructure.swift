@@ -43,11 +43,14 @@ public struct NativeStructure: ControlActions {
     let recent: LocalRecent?
     /// huds is the window whose sessions `hudCommands` reach and which draws their panels.
     let huds: NativeControlHost?
+    /// hooks is the app's `hooks.conf`, which `hooks.reload` and `hooks.list` reach.
+    let hooks: NativeHooks?
 
     public init(store: AppStore, newSession: NewSession? = nil, zmx: NativeZmx.Context? = nil, events: NativeEvents? = nil,
                 interactions: NativeControlHost? = nil, messages: NativeControlHost? = nil, windows: NativeWindowLibrary? = nil,
-                recent: LocalRecent? = nil, huds: NativeControlHost? = nil) {
+                recent: LocalRecent? = nil, huds: NativeControlHost? = nil, hooks: NativeHooks? = nil) {
         self.store = store
+        self.hooks = hooks
         self.windows = windows
         self.huds = huds
         self.recent = recent

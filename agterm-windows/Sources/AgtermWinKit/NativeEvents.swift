@@ -16,6 +16,9 @@ public final class NativeEvents {
     private var indicators: [UUID: [UUID: AgentIndicator]] = [:]
     /// localWindows are the local windows' ids, whose status `sync` reports from the runtime rather than the store.
     public var localWindows: Set<UUID> = [LocalWindow.id]
+    /// onEvent sees every event recorded, after the ring holds it: `hooks.conf`'s scheduler, as a Mac's
+    /// `WindowLibrary.onControlEvent` feeds it.
+    public var onEvent: ((ControlEvent) -> Void)?
 
     public init(ring: ControlEventRing = ControlEventRing()) {
         self.ring = ring
@@ -34,19 +37,24 @@ public final class NativeEvents {
             let debouncer = treeDebouncers[window] ?? Debouncer()
             treeDebouncers[window] = debouncer
             debouncer.schedule(after: 0.1) { [weak self] in
-                self?.ring.append(ControlEventDraft(kind: .treeChanged, window: window.uuidString))
+                self?.record(ControlEventDraft(kind: .treeChanged, window: window.uuidString))
             }
             return
         }
-        ring.append(ControlEventDraft(kind: draft.kind, window: window.uuidString, workspace: draft.workspace,
-                                      session: draft.session, payload: draft.payload))
+        record(ControlEventDraft(kind: draft.kind, window: window.uuidString, workspace: draft.workspace,
+                                 session: draft.session, payload: draft.payload))
+    }
+
+    private func record(_ draft: ControlEventDraft) {
+        let event = ring.append(draft)
+        onEvent?(event)
     }
 
     /// launched records `app.launched` once the control socket answers, and starts recording.
     public func launched() {
         guard !recording else { return }
         recording = true
-        ring.append(ControlEventDraft(kind: .appLaunched))
+        record(ControlEventDraft(kind: .appLaunched))
     }
 
     /// sync compares each of `window`'s local sessions' agent status with the last call's and records `status` for one
@@ -58,12 +66,12 @@ public final class NativeEvents {
         for session in sessions {
             guard let before = previous[session.id], before != session.indicator else { continue }
             let indicator = session.indicator
-            ring.append(ControlEventDraft(kind: .status, window: window.uuidString,
-                                          workspace: store.workspace(forSession: session.id)?.id.uuidString, session: session.id.uuidString,
-                                          payload: ControlEventPayload(name: session.name, status: indicator.status.rawValue,
-                                                                       pane: indicator.statusPane?.rawValue, blink: indicator.blink,
-                                                                       color: indicator.color, shape: indicator.shape?.rawValue,
-                                                                       previous: before.status.rawValue)))
+            record(ControlEventDraft(kind: .status, window: window.uuidString,
+                                     workspace: store.workspace(forSession: session.id)?.id.uuidString, session: session.id.uuidString,
+                                     payload: ControlEventPayload(name: session.name, status: indicator.status.rawValue,
+                                                                  pane: indicator.statusPane?.rawValue, blink: indicator.blink,
+                                                                  color: indicator.color, shape: indicator.shape?.rawValue,
+                                                                  previous: before.status.rawValue)))
         }
     }
 

@@ -24,6 +24,8 @@ enum NativeApp {
     static var liveReset = LiveResetState()
     /// events is the `events.read` history every window records into.
     static let events = NativeEvents()
+    /// hooks is hooks.conf, run against every event `events` records.
+    static let hooks = NativeHooks(launcher: WindowsHookLauncher(), configDirectory: { Keys.configDirectory })
     static private(set) var control: ControlSocket?
     /// quick is the quick terminal's panel, one per app, made on its first show.
     static var quick: QuickWindow?
@@ -105,6 +107,12 @@ enum NativeApp {
         NativeTerminal.scrollLines = settings.general.scrollLines
         makeMessageWindow()
         try? FileManager.default.createDirectory(atPath: ControlResolve.windowsSocketRoot, withIntermediateDirectories: true)
+        hooks.scheduler.onFailure = { entry, detail in
+            log("hooks: on \(entry.kind.rawValue) \(entry.command) failed: \(detail)")
+            front?.reportHookFailure(entry, detail: detail)
+        }
+        events.onEvent = { hooks.scheduler.dispatch($0) }
+        log("hooks: \(hooks.path.path), \(hooks.reload()) diagnostic(s), \(hooks.list().hooks.count) hook(s)")
         control = ControlSocket.start(path: socketPath, version: version) { await handle($0) }
         if control != nil { events.launched() }
         startToasts()

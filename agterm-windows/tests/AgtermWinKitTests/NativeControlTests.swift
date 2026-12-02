@@ -25,6 +25,8 @@ private final class PaneSurface: TerminalSurface {
 private final class FakeHost: NativeControlHost {
     let localStore: AppStore
     let events = NativeEvents()
+    let configDirectory = scratchConfigDirectory()
+    lazy var hooks = NativeHooks(launcher: RecordingLauncher(), configDirectory: { [configDirectory] in configDirectory })
     var localSessions: [NativeControl.Local] = []
     var selectedSession: UUID?
     var serverWorkspaces: [ControlWorkspaceNode] = []
@@ -328,6 +330,16 @@ struct NativeControlTests {
         #expect(page.result?.events?.items.map(\.kind) == [.appLaunched])
         #expect(await handle(ControlRequest(cmd: .eventsRead, args: ControlArgs(after: "0")), host).error
             == "events.read requires --run and --after together")
+    }
+
+    @Test func hooksReloadAndListAnswerFromTheAppsFileAndRefuseATarget() async throws {
+        let host = FakeHost()
+        try FileManager.default.createDirectory(at: host.configDirectory, withIntermediateDirectories: true)
+        try Data("on status echo a\nnonsense\n".utf8).write(to: ConfigPaths.hooksPath(configDirectory: host.configDirectory))
+        #expect(await handle(ControlRequest(cmd: .hooksReload), host).result?.count == 1)
+        let list = try #require(await handle(ControlRequest(cmd: .hooksList), host).result?.hooks)
+        #expect(list.hooks.map(\.command) == ["echo a"] && list.diagnostics.map(\.line) == [2])
+        #expect(await handle(ControlRequest(cmd: .hooksList, target: "x"), host).error == "hooks.list takes no target or --window")
     }
 
     @Test func windowListReportsEveryRemoteAsARemoteWindow() async {

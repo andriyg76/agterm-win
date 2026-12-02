@@ -64,6 +64,7 @@ final class SettingsWindow {
         case activeColor, blockedColor, completedColor, activeShape, blockedShape, completedShape, statusReset, includesActive, resetStatus
         case inputLayout, configDirectory, chooseConfig, defaultConfig, keymapDiagnostics, reloadKeymap, inheritGhostty, linkOpenMode
         case confirmQuit, sidebarDensity, sidebarFontSize, sidebarFontArrows, interfaceFontSize, interfaceFontArrows
+        case hooksDiagnostics, reloadHooks
     }
 
     // the check box for `distributions[index]` has this id plus the index
@@ -321,12 +322,16 @@ final class SettingsWindow {
                 exStyle: Int32(WS_EX_CLIENTEDGE))
         _ = add("BUTTON", "Choose\u{2026}", Int32(BS_PUSHBUTTON) | tab, 28, 170, 92, 26, id: Control.chooseConfig.rawValue)
         _ = add("BUTTON", "Use Default", Int32(BS_PUSHBUTTON) | tab, 128, 170, 100, 26, id: Control.defaultConfig.rawValue)
-        _ = add("STATIC", "The folder holding keymap.conf, profiles.properties, remote.properties and restore-denylist.conf. "
-                + "Changing it reloads the keymap and remote commands.", 0, 28, 204, 464, 36)
-        _ = add("STATIC", "Diagnostics", 0, 28, 252, 464, 18)
-        _ = add("EDIT", "", Int32(ES_MULTILINE) | Int32(ES_READONLY) | Int32(WS_VSCROLL) | tab, 28, 274, 464, 196,
+        _ = add("STATIC", "The folder holding keymap.conf, hooks.conf, profiles.properties, remote.properties and "
+                + "restore-denylist.conf. Changing it reloads the keymap, hooks and remote commands.", 0, 28, 204, 464, 36)
+        _ = add("STATIC", "Diagnostics", 0, 28, 248, 464, 18)
+        _ = add("EDIT", "", Int32(ES_MULTILINE) | Int32(ES_READONLY) | Int32(WS_VSCROLL) | tab, 28, 270, 464, 92,
                 id: Control.keymapDiagnostics.rawValue, exStyle: Int32(WS_EX_CLIENTEDGE))
-        _ = add("BUTTON", "Reload", Int32(BS_PUSHBUTTON) | tab, 28, 478, 92, 28, id: Control.reloadKeymap.rawValue)
+        _ = add("BUTTON", "Reload", Int32(BS_PUSHBUTTON) | tab, 28, 368, 92, 28, id: Control.reloadKeymap.rawValue)
+        _ = add("STATIC", "Hooks", 0, 28, 408, 464, 18)
+        _ = add("EDIT", "", Int32(ES_MULTILINE) | Int32(ES_READONLY) | Int32(WS_VSCROLL) | tab, 28, 430, 464, 72,
+                id: Control.hooksDiagnostics.rawValue, exStyle: Int32(WS_EX_CLIENTEDGE))
+        _ = add("BUTTON", "Reload", Int32(BS_PUSHBUTTON) | tab, 28, 508, 92, 28, id: Control.reloadHooks.rawValue)
 
         page = -1
         _ = add("BUTTON", "Save", Int32(BS_DEFPUSHBUTTON) | tab, 316, 576, 92, 28, id: Int32(IDOK))
@@ -628,6 +633,8 @@ final class SettingsWindow {
         EnableWindow(item(.defaultConfig), configDirectory == nil ? false : true)
         let diagnostics = Keys.keymap.diagnostics.map(KeyMappingSettings.diagnosticLine)
         SetWindowTextW(item(.keymapDiagnostics), Array((diagnostics.isEmpty ? "No issues." : diagnostics.joined(separator: "\r\n")).utf16) + [0])
+        let hooks = NativeApp.hooks.diagnostics.map(KeyMappingSettings.diagnosticLine)
+        SetWindowTextW(item(.hooksDiagnostics), Array((hooks.isEmpty ? "No issues." : hooks.joined(separator: "\r\n")).utf16) + [0])
     }
 
     /// configPath is the keymap's folder as Windows writes paths.
@@ -668,6 +675,9 @@ final class SettingsWindow {
         case Control.defaultConfig.rawValue where notification == BN_CLICKED: useConfig(nil)
         case Control.reloadKeymap.rawValue where notification == BN_CLICKED:
             Keys.reload(owner: window, quiet: true)
+            showKeymap()
+        case Control.reloadHooks.rawValue where notification == BN_CLICKED:
+            NativeApp.hooks.reload()
             showKeymap()
         case Control.blockedSound.rawValue where notification == CBN_SELCHANGE:
             if !loading, let name = blockedSoundName { StatusSoundPlayer.shared.preview(name) }

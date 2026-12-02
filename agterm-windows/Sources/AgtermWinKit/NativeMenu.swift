@@ -13,7 +13,7 @@ public enum NativeMenu {
              flagAllSessions, addToFocus, clearFocus, editFocusedWorkspaces, toggleTerminalZoom, openDirectory, newRootSession,
              reopenRecent, undoClose, clearRecent, duplicateSession, duplicateCompanion, previousAttention, nextAttention,
              markForAttention, editRemotes, resetLiveSessions, editGhosttyConfig, reloadConfig, newWindow, renameWindow, deleteWindow,
-             previousWindow, nextWindow
+             previousWindow, nextWindow, editHooks, reloadHooks
 
         public var title: String {
             switch self {
@@ -95,6 +95,8 @@ public enum NativeMenu {
             case .editRemotes: "Edit Remotes…"
             case .editGhosttyConfig: "Edit ghostty.conf…"
             case .reloadConfig: "Reload Config"
+            case .editHooks: "Edit Hooks…"
+            case .reloadHooks: "Reload Hooks"
             case .resetLiveSessions: "Reset Live Sessions…"
             }
         }
@@ -446,7 +448,8 @@ public enum NativeMenu {
         let named = structure.workspace == true
         let settings = Entry(title: "Settings", shortcut: "", pick: nil, enabled: true,
                              children: [.command(.settings), .command(.editKeymap), .command(.editProfiles), .command(.editRemotes),
-                                        .command(.editGhosttyConfig), .command(.reloadKeymap), .command(.reloadConfig)])
+                                        .command(.editGhosttyConfig), .command(.editHooks), .command(.reloadKeymap), .command(.reloadConfig),
+                                        .command(.reloadHooks)])
         return windows + [.command(.newWorkspace, shortcuts), .command(.renameWorkspace, enabled: named, shortcuts),
                 .command(.deleteWorkspace, enabled: named, shortcuts), .separator]
             + sessions(profiles: profiles, defaultProfile: defaultProfile, servers: servers, canCloseSession: canCloseSession,
