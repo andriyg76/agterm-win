@@ -36,6 +36,6 @@ extension NativeStructure {
         }
     }
 
-    static let unrunnableRestore = "this session's shell cannot run a restore line: PowerShell, a Git Bash or cmd can, "
+    public static let unrunnableRestore = "this session's shell cannot run a restore line: PowerShell, a Git Bash or cmd can, "
         + "and cmd only a single line"
 }
