@@ -130,6 +130,19 @@ struct UserManagerBusTests {
         #expect(host.bus(calls: Calls(), path: path).mountsOnRuntimeDirectory() == 2)
     }
 
+    @Test func aRuntimeDirWithATrailingSlashFindsTheMountOverIt() throws {
+        let host = try FakeHost()
+        defer { host.scratch.remove() }
+        host.mounts(2)
+        try host.process(120, comm: "systemd", argv: ["/usr/lib/systemd/systemd", "--user"])
+        let calls = Calls()
+        let bus = host.bus(calls: calls, path: host.scratch.runtime + "/")
+
+        #expect(bus.state == .hidden(manager: 120))
+        #expect(bus.heal() == .reachable)
+        #expect(calls.all == ["reexec 120", "restart dbus.socket"])
+    }
+
     @Test func aRunnerAsksForItsPlacementAtEachCreate() throws {
         let scratch = try ServerScratch()
         defer { scratch.remove() }
