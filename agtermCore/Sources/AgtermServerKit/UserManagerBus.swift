@@ -38,7 +38,10 @@ public struct UserManagerBus: Sendable {
 
     init(runtimeDirectory: String, proc: String, reexec: @escaping @Sendable (Int32) -> Void,
          restartBus: @escaping @Sendable () -> Void, healDeadline: TimeInterval = 5) {
-        self.runtimeDirectory = runtimeDirectory
+        // mountinfo has no trailing slash, and WSL exports XDG_RUNTIME_DIR with one (#249)
+        var directory = Substring(runtimeDirectory)
+        while directory.count > 1, directory.hasSuffix("/") { directory = directory.dropLast() }
+        self.runtimeDirectory = String(directory)
         self.proc = proc
         self.reexec = reexec
         self.restartBus = restartBus

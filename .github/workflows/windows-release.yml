@@ -72,7 +72,7 @@ jobs:
     needs: version
     uses: ./.github/workflows/server.yml
     with:
-      version: ${{ needs.version.outputs.version }}
+      version: ${{ needs.version.outputs.version }}-agw
       ref: ${{ needs.version.outputs.sha }}
       tests: false
 
@@ -250,10 +250,10 @@ jobs:
             "$($package.FullName).sha256"
           }
           if ($assets.Count -ne 8) { throw "expected the x64 and arm64 installers and portable zips, got $($assets -join ', ')" }
-          $server = @(Get-ChildItem publish/server -Filter "agterm-server-$env:VERSION-linux-*.tar.gz") + @(Get-Item publish/server/agterm-server.sha256)
+          $server = @(Get-ChildItem publish/server -Filter "agterm-server-$env:VERSION-agw-linux-*.tar.gz") + @(Get-Item publish/server/agterm-server.sha256)
           if ($server.Count -ne 3) { throw "expected the aarch64 and x86_64 agterm-server tarballs and agterm-server.sha256, got $($server.Name -join ', ')" }
-          # the installers download v<SERVER_VERSION>'s tarballs from this repository, so they must be this release's
-          if ($env:SERVER_VERSION -ne $env:VERSION) { throw "the server is $env:SERVER_VERSION, the release $env:VERSION" }
+          # the installers download <VERSION>-agw's tarballs from v<VERSION> (ServerInstall.releaseTag), so they must be this release's
+          if ($env:SERVER_VERSION -ne "$env:VERSION-agw") { throw "the server is $env:SERVER_VERSION, the release $env:VERSION" }
           foreach ($arch in "aarch64", "x86_64") {
             $name = "agterm-server-$env:SERVER_VERSION-linux-$arch.tar.gz"
             $sha = (Get-Item "env:SHA256_$($arch.ToUpperInvariant())").Value

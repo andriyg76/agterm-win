@@ -1,0 +1,87 @@
+name: server-release
+
+# An intermediate agterm-server release, run by hand on any branch: packages the server with server.yml as
+# <agterm-windows/VERSION>-agw.<N>, publishes the pre-release server-v<version> with only its tarballs and
+# agterm-server.sha256, and commits SERVER_RELEASE to that branch, so a pull request installs and gates its own server
+# before the terminal is released. N is one past the highest server-v<base>-agw.N tag. Full releases ship their own
+# server (windows-release.yml).
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: server-release
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+      sha: ${{ steps.next.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-tags: true
+          fetch-depth: 0
+      - id: next
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/* ]] || { echo "run on a branch, not $GITHUB_REF" >&2; exit 1; }
+          base="$(tr -d '[:space:]' < agterm-windows/VERSION)"
+          last="$(git tag --list "server-v$base-agw.*" | sed -nE "s/^server-v${base//./\\.}-agw\.([0-9]+)$/\1/p" | sort -n | tail -1)"
+          version="$base-agw.$(( ${last:-0} + 1 ))"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "releasing agterm-server $version from $GITHUB_REF_NAME"
+
+  server:
+    needs: version
+    uses: ./.github/workflows/server.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      ref: ${{ needs.version.outputs.sha }}
+
+  publish:
+    needs: [version, server]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: server
+          path: publish
+      - name: Publish the server pre-release and pin it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+          SHA: ${{ needs.version.outputs.sha }}
+          BRANCH: ${{ github.ref_name }}
+          SHA256_AARCH64: ${{ needs.server.outputs.sha256-aarch64 }}
+          SHA256_X86_64: ${{ needs.server.outputs.sha256-x86_64 }}
+        run: |
+          set -euo pipefail
+          [[ "${{ needs.server.outputs.version }}" == "$VERSION" ]]
+          assets=(publish/agterm-server.sha256)
+          for arch in aarch64 x86_64; do
+            name="publish/agterm-server-$VERSION-linux-$arch.tar.gz"
+            expected="SHA256_${arch^^}"
+            [[ "$(sha256sum "$name" | cut -d' ' -f1)" == "${!expected}" ]] || { echo "$name is not the tarball the server job built" >&2; exit 1; }
+            assets+=("$name")
+          done
+          # a pre-release never takes Latest, so winget, Chocolatey and the app's update check keep the terminal release
+          gh release create "server-v$VERSION" --target "$SHA" --prerelease --latest=false "${assets[@]}" \
+            --title "agterm-server $VERSION" \
+            --notes "Intermediate agterm-server build from $BRANCH ($SHA) for agterm-win's SERVER_RELEASE; no terminal installers."
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git fetch origin "$BRANCH"
+          git switch -C server-release "origin/$BRANCH"
+          printf '%s %s\n' "$GITHUB_REPOSITORY" "$VERSION" > agterm-windows/SERVER_RELEASE
+          git commit -am "agterm-windows: Install agterm-server $VERSION"
+          git push origin "HEAD:$BRANCH"

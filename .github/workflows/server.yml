@@ -37,7 +37,7 @@ on:
   workflow_call:
     inputs:
       version:
-        description: "the release's x.y.z, stamped into agterm-server and its tarball names"
+        description: "the server's x.y.z-agw or x.y.z-agw.N, stamped into agterm-server and its tarball names"
         required: true
         type: string
       ref:
@@ -89,7 +89,7 @@ jobs:
         # a pull request packages the unreleased line's version, as every unreleased build carries it
         run: |
           version="${{ inputs.version }}"
-          [[ -n "$version" ]] || version="$(tr -d '[:space:]' < agterm-windows/VERSION)"
+          [[ -n "$version" ]] || version="$(tr -d '[:space:]' < agterm-windows/VERSION)-agw"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
   tests:
