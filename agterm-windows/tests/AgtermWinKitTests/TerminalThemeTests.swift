@@ -62,4 +62,14 @@ struct TerminalThemeTests {
         #expect(try JSONDecoder().decode(NativeSettings.self, from: Data(#"{"appearance": {"theme": "Nord"}}"#.utf8)).appearance == Appearance(theme: "Nord"))
         #expect(try JSONDecoder().decode(NativeSettings.self, from: Data("{}".utf8)).appearance == Appearance())
     }
+
+    @Test func fontSizesDefaultTo13AndClampToTheMacRange() throws {
+        #expect(Appearance().effectiveSidebarFontSize == 13 && Appearance().effectiveInterfaceFontSize == 13)
+        let set = Appearance(sidebarFontSize: 30, interfaceFontSize: 4)
+        #expect(set.effectiveSidebarFontSize == 20 && set.effectiveInterfaceFontSize == 9)
+        let kept = Appearance(theme: "Nord", sidebarFontSize: 15, interfaceFontSize: 11)
+        #expect(try JSONDecoder().decode(Appearance.self, from: JSONEncoder().encode(kept)) == kept)
+        #expect(Appearance.stored(fontSize: 13, default: AppSettings.defaultSidebarFontSize) == nil)
+        #expect(Appearance.stored(fontSize: 16, default: AppSettings.defaultSidebarFontSize) == 16)
+    }
 }

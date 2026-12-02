@@ -33,6 +33,7 @@ $settingsIds = @{
     blockedShape = 132; completedShape = 133; statusReset = 134; includesActive = 135; resetStatus = 136
     inputLayout = 137; configDirectory = 138; chooseConfig = 139; defaultConfig = 140; keymapDiagnostics = 141; reloadKeymap = 142
     inheritGhostty = 143; linkOpenMode = 144; confirmQuit = 145; sidebarDensity = 146
+    sidebarFontSize = 147; sidebarFontArrows = 148; interfaceFontSize = 149; interfaceFontArrows = 150
     # SettingsWindow.elementBase plus the element's index in InterfaceElement.allCases
     sessionName = 402; scratch = 407; overlayToggle = 409; newSession = 415
 }
@@ -137,20 +138,25 @@ function Get-ControlColour([IntPtr]$Settings, [IntPtr]$Control, [int]$Dx, [int]$
     } finally { $shot.Bitmap.Dispose() }
 }
 
-# Test-SettingsChrome checks Settings is drawn in the chrome palette: its tab page in `$Page`, and with `-Dark` the OK
-# button and the folder field dark too, where Windows draws its own controls light.
+# Test-SettingsChrome checks Settings is drawn in the chrome palette: its navigation column in `$Page`, and with `-Dark`
+# Save in the accent and the folder field dark, where Windows draws its own controls light and grey.
 function Test-SettingsChrome([IntPtr]$Settings, [string]$Page, [string]$Label, [switch]$Dark) {
     $tabs = [AgtermWin32]::VisibleChildren($Settings, "SysTabControl32") | Select-Object -First 1
     $colour = Get-ControlColour $Settings $tabs 6 40
     if (-not (Test-Colour $colour $Page)) { "with $Label Settings' page is #$colour, not #$Page" }
     if (-not $Dark) { return }
-    foreach ($control in @(@("OK", [AgtermSettings]::GetDlgItem($Settings, 1)), @("the folder field", (Get-Control $Settings "customDirectory")))) {
-        $rect = New-Object AgtermWin32+Rect
-        [AgtermWin32]::GetWindowRect($control[1], [ref]$rect) | Out-Null
-        $colour = Get-ControlColour $Settings $control[1] 4 (($rect.Bottom - $rect.Top) / 2)
-        $level = ([Convert]::ToInt32($colour.Substring(0, 2), 16) + [Convert]::ToInt32($colour.Substring(2, 2), 16) + [Convert]::ToInt32($colour.Substring(4, 2), 16)) / 3
-        if ($level -gt 0x60) { "with $Label $($control[0]) is drawn #$colour" }
-    }
+    $channels = { param($c) @(0, 2, 4 | ForEach-Object { [Convert]::ToInt32($c.Substring($_, 2), 16) }) }
+    $save = [AgtermSettings]::GetDlgItem($Settings, 1)
+    $rect = New-Object AgtermWin32+Rect
+    [AgtermWin32]::GetWindowRect($save, [ref]$rect) | Out-Null
+    $colour = Get-ControlColour $Settings $save 12 (($rect.Bottom - $rect.Top) / 2)
+    $rgb = & $channels $colour
+    $spread = ($rgb | Measure-Object -Maximum).Maximum - ($rgb | Measure-Object -Minimum).Minimum
+    if ($spread -lt 0x30) { "with $Label Save is drawn #$colour, not in an accent colour" }
+    $field = Get-Control $Settings "customDirectory"
+    [AgtermWin32]::GetWindowRect($field, [ref]$rect) | Out-Null
+    $colour = Get-ControlColour $Settings $field 4 (($rect.Bottom - $rect.Top) / 2)
+    if (((& $channels $colour) | Measure-Object -Average).Average -gt 0x60) { "with $Label the folder field is drawn #$colour" }
 }
 
 # Settings ▸ General's choices reach native.json and what New Session and notify do; each tab shows only its own
@@ -187,6 +193,8 @@ $shellCases["settings"] = {
     Set-Arrows $settings "sizeArrows" 14
     Send-Notification $settings "size" 0x0300  # EN_CHANGE
     Set-Row $settings "sidebarDensity" 1
+    Set-Arrows $settings "sidebarFontArrows" 16
+    Set-Arrows $settings "interfaceFontArrows" 15
     $appearanceShown = [AgtermWin32]::IsWindowVisible((Get-Control $settings "theme"))
     $generalHidden = -not [AgtermWin32]::IsWindowVisible((Get-Control $settings "directory"))
     if (-not ($appearanceShown -and $generalHidden)) { $failures += "the Appearance tab shows theme $appearanceShown, hides General $generalHidden" }
@@ -224,6 +232,14 @@ $shellCases["settings"] = {
     if ($saved.appearance.fontFamily -ne "Consolas" -or $saved.fontPoints -ne 14) {
         $failures += "native.json keeps font '$($saved.appearance.fontFamily)' at $($saved.fontPoints)"
     }
+    if ($saved.appearance.sidebarFontSize -ne 16 -or $saved.appearance.interfaceFontSize -ne 15) {
+        $failures += "native.json keeps sidebar font $($saved.appearance.sidebarFontSize) and palette font $($saved.appearance.interfaceFontSize)"
+    }
+    # macOS's sidebar row: the font size plus 15, in pixels at 96 DPI
+    $tree = [AgtermWin32]::VisibleChildren($window, "SysTreeView32") | Select-Object -First 1
+    $rowHeight = [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)   # TVM_GETITEMHEIGHT
+    $expectedRow = [int][Math]::Round(31 * [AgtermWin32]::GetDpiForWindow($window) / 96)
+    if ([Math]::Abs($rowHeight - $expectedRow) -gt 1) { $failures += "a 16 px sidebar font left rows $rowHeight px high, not $expectedRow" }
     $sizes = @((Get-SessionNodes $state).fontSize | Select-Object -Unique)
     if ($sizes.Count -ne 1 -or $sizes[0] -ne 14) { $failures += "tree reports font sizes $($sizes -join ', ')" }
 

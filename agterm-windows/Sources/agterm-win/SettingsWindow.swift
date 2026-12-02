@@ -7,7 +7,7 @@ import agtermCore
 /// SettingsWindow is agterm-win's Settings, in tabs as macOS agterm's: General (new sessions, closing, the mouse, the
 /// remote.properties remotes whose agterm-server starts at launch), Appearance (themes and the font), Interface (title bar and
 /// sidebar chrome, the quick terminal's size), Notifications, Agent Status and Key Mapping. An appearance change previews
-/// on the terminals at once; OK keeps every change, Cancel and closing put back what was there when the window opened, as
+/// on the terminals at once; Save keeps every change, Cancel and closing put back what was there when the window opened, as
 /// the macOS theme picker previews, commits and cancels. Key Mapping's folder choice and Reload act at once, as on macOS.
 @MainActor
 final class SettingsWindow {
@@ -63,7 +63,7 @@ final class SettingsWindow {
         case installSkill, blockedSound, chooseDirectory, undoClose, attentionIndicator, clipboardWrite, sessionInfo, quickSize
         case activeColor, blockedColor, completedColor, activeShape, blockedShape, completedShape, statusReset, includesActive, resetStatus
         case inputLayout, configDirectory, chooseConfig, defaultConfig, keymapDiagnostics, reloadKeymap, inheritGhostty, linkOpenMode
-        case confirmQuit, sidebarDensity
+        case confirmQuit, sidebarDensity, sidebarFontSize, sidebarFontArrows, interfaceFontSize, interfaceFontArrows
     }
 
     // the check box for `distributions[index]` has this id plus the index
@@ -72,6 +72,8 @@ final class SettingsWindow {
     private static let serverBoxes = 8
     // the check box for an Interface element has this id plus the element's index in `InterfaceElement.allCases`
     static let elementBase: Int32 = 400
+    /// navigationWidth is the left column the tabs are listed in, in points.
+    private static let navigationWidth: Int32 = 144
 
     private static let directories: [(AppSettings.NewSessionDirectory, String)] = [
         (.home, "Your home folder"), (.currentSession, "The selected session's folder"), (.custom, "This folder"),
@@ -154,7 +156,7 @@ final class SettingsWindow {
         let dpi = Int32(owner.map { GetDpiForWindow($0) } ?? GetDpiForSystem())
         self.dpi = dpi
         let scaled = { (value: Int32) in MulDiv(value, dpi, 96) }
-        var frame = RECT(left: 0, top: 0, right: scaled(520), bottom: scaled(616))
+        var frame = RECT(left: 0, top: 0, right: scaled(520 + Self.navigationWidth), bottom: scaled(616))
         let style = DWORD(WS_OVERLAPPED) | DWORD(WS_CAPTION) | DWORD(WS_SYSMENU)
         AdjustWindowRectExForDpi(&frame, style, false, 0, UINT(dpi))
         var ownerFrame = RECT()
@@ -169,6 +171,7 @@ final class SettingsWindow {
             return
         }
         self.window = window
+        nt_window_icons(UnsafeMutableRawPointer(window))
         font = Self.font(dpi: dpi)
 
         let skinned = nt_skin_controls_begin()
@@ -176,17 +179,20 @@ final class SettingsWindow {
         func add(_ className: String, _ text: String, _ style: Int32, _ x: Int32, _ y: Int32, _ width: Int32, _ height: Int32,
                  id: Int32 = 0, exStyle: Int32 = 0) -> HWND? {
             let visible = page <= 0 ? DWORD(WS_VISIBLE) : 0
+            // everything but the navigation column sits to its right
+            let left = className == "SysTabControl32" ? x : x + Self.navigationWidth
             let child = CreateWindowExW(DWORD(exStyle), Array(className.utf16) + [0], Array(text.utf16) + [0],
                                         DWORD(WS_CHILD) | visible | DWORD(bitPattern: style),
-                                        scaled(x), scaled(y), scaled(width), scaled(height), window, HMENU(bitPattern: Int(id)), instance, nil)
+                                        scaled(left), scaled(y), scaled(width), scaled(height), window, HMENU(bitPattern: Int(id)), instance, nil)
             SendMessageW(child, UINT(WM_SETFONT), WPARAM(UInt(bitPattern: Int(bitPattern: font))), 1)
-            if let child, width > 0 { placed.append((child, RECT(left: x, top: y, right: x + width, bottom: y + height))) }
+            if let child, width > 0 { placed.append((child, RECT(left: left, top: y, right: left + width, bottom: y + height))) }
             if page >= 0 { pages[page].append(child) }
             return child
         }
         let tab = Int32(WS_TABSTOP), checkbox = Int32(BS_AUTOCHECKBOX) | Int32(WS_TABSTOP)
         let list = Int32(CBS_DROPDOWNLIST) | Int32(WS_VSCROLL) | tab
-        tabs = add("SysTabControl32", "", Int32(WS_CLIPSIBLINGS) | tab, 12, 8, 496, 556)
+        // the tab control is NativeSkin's navigation list; TCS_MULTILINE keeps it from adding scroll arrows of its own
+        tabs = add("SysTabControl32", "", Int32(WS_CLIPSIBLINGS) | Int32(TCS_MULTILINE) | tab, 0, 0, Self.navigationWidth + 4, 616)
         for (index, tab) in SettingsTab.allCases.enumerated() { addTab(tab.title, at: index) }
 
         page = 0
@@ -242,6 +248,16 @@ final class SettingsWindow {
                          id: Control.sizeArrows.rawValue)
         _ = add("STATIC", "Sidebar density", 0, 28, 402, 120, 18)
         let density = add("COMBOBOX", "", list, 152, 398, 180, 200, id: Control.sidebarDensity.rawValue)
+        _ = add("STATIC", "Sidebar font size", 0, 28, 444, 220, 18)
+        let sidebarSize = add("EDIT", "", Int32(ES_NUMBER) | tab, 28, 464, 80, 24, id: Control.sidebarFontSize.rawValue,
+                              exStyle: Int32(WS_EX_CLIENTEDGE))
+        let sidebarArrows = add("msctls_updown32", "", Int32(UDS_SETBUDDYINT) | Int32(UDS_ALIGNRIGHT) | Int32(UDS_ARROWKEYS), 0, 0, 0, 0,
+                                id: Control.sidebarFontArrows.rawValue)
+        _ = add("STATIC", "Palette and switcher font size", 0, 272, 444, 220, 18)
+        let interfaceSize = add("EDIT", "", Int32(ES_NUMBER) | tab, 272, 464, 80, 24, id: Control.interfaceFontSize.rawValue,
+                                exStyle: Int32(WS_EX_CLIENTEDGE))
+        let interfaceArrows = add("msctls_updown32", "", Int32(UDS_SETBUDDYINT) | Int32(UDS_ALIGNRIGHT) | Int32(UDS_ARROWKEYS), 0, 0, 0, 0,
+                                  id: Control.interfaceFontArrows.rawValue)
 
         page = 2
         func elementBoxes(_ title: String, _ section: InterfaceElement.Section, top: Int32) -> Int32 {
@@ -313,7 +329,7 @@ final class SettingsWindow {
         _ = add("BUTTON", "Reload", Int32(BS_PUSHBUTTON) | tab, 28, 478, 92, 28, id: Control.reloadKeymap.rawValue)
 
         page = -1
-        _ = add("BUTTON", "OK", Int32(BS_DEFPUSHBUTTON) | tab, 316, 576, 92, 28, id: Int32(IDOK))
+        _ = add("BUTTON", "Save", Int32(BS_DEFPUSHBUTTON) | tab, 316, 576, 92, 28, id: Int32(IDOK))
         _ = add("BUTTON", "Cancel", Int32(BS_PUSHBUTTON) | tab, 416, 576, 92, 28, id: Int32(IDCANCEL))
         nt_skin_controls_end(skinned)
 
@@ -353,6 +369,11 @@ final class SettingsWindow {
         SendMessageW(fontBox, UINT(CB_SETCURSEL), WPARAM(fontIndex), 0)
         buddy(arrows, size, range: Int(NativeMenu.pointRange.lowerBound)...Int(NativeMenu.pointRange.upperBound),
               value: Int(original.points.rounded()))
+        buddy(sidebarArrows, sidebarSize, range: Int(AppSettings.sidebarFontSizeRange.lowerBound)...Int(AppSettings.sidebarFontSizeRange.upperBound),
+              value: Int(original.appearance.effectiveSidebarFontSize.rounded()))
+        buddy(interfaceArrows, interfaceSize,
+              range: Int(AppSettings.interfaceFontSizeRange.lowerBound)...Int(AppSettings.interfaceFontSizeRange.upperBound),
+              value: Int(original.appearance.effectiveInterfaceFontSize.rounded()))
 
         SessionInfoDisplay.allCases.forEach { addString($0.displayName, to: sessionInfo, message: CB_ADDSTRING) }
         SendMessageW(sessionInfo, UINT(CB_SETCURSEL), WPARAM(SessionInfoDisplay.allCases.firstIndex(of: original.interface.infoDisplay) ?? 0), 0)
@@ -403,6 +424,7 @@ final class SettingsWindow {
         font = Self.font(dpi: dpi)
         SetWindowPos(window, nil, suggested.left, suggested.top, suggested.right - suggested.left, suggested.bottom - suggested.top,
                      UINT(SWP_NOZORDER | SWP_NOACTIVATE))
+        nt_window_icons(UnsafeMutableRawPointer(window))
         for (control, frame) in placed {
             SendMessageW(control, UINT(WM_SETFONT), WPARAM(UInt(bitPattern: Int(bitPattern: font))), 0)
             MoveWindow(control, MulDiv(frame.left, dpi, 96), MulDiv(frame.top, dpi, 96), MulDiv(frame.right - frame.left, dpi, 96),
@@ -478,8 +500,13 @@ final class SettingsWindow {
         let follows = checked(.follows)
         let fontRow = row(.fontFamily)
         let points = Float(Int32(truncatingIfNeeded: SendMessageW(item(.sizeArrows), Self.getPosition, 0, 0)))
+        let position = { (arrows: Control) in Double(Int32(truncatingIfNeeded: SendMessageW(self.item(arrows), Self.getPosition, 0, 0))) }
+        let sidebarSize = AppSettings.clampSidebarFontSize(position(.sidebarFontArrows))
+        let interfaceSize = AppSettings.clampInterfaceFontSize(position(.interfaceFontArrows))
         let appearance = Appearance(theme: theme(row(.theme, list: true)), darkTheme: follows ? theme(row(.darkTheme, list: true)) : nil,
-                                    followsSystem: follows, fontFamily: fontRow > 0 && fontRow <= fonts.count ? fonts[fontRow - 1] : nil)
+                                    followsSystem: follows, fontFamily: fontRow > 0 && fontRow <= fonts.count ? fonts[fontRow - 1] : nil,
+                                    sidebarFontSize: Appearance.stored(fontSize: sidebarSize, default: AppSettings.defaultSidebarFontSize),
+                                    interfaceFontSize: Appearance.stored(fontSize: interfaceSize, default: AppSettings.defaultInterfaceFontSize))
         let flashRow = row(.flash)
         let notifications = NotificationSettings(banners: checked(.banners), sound: checked(.sound),
                                                  flash: TaskbarFlash.allCases.indices.contains(flashRow) ? TaskbarFlash.allCases[flashRow] : .untilFocused,
@@ -660,7 +687,8 @@ final class SettingsWindow {
             EnableWindow(item(.darkTheme), checked(.follows) ? true : false)
             changed()
         case Control.theme.rawValue where notification == LBN_SELCHANGE, Control.darkTheme.rawValue where notification == LBN_SELCHANGE,
-             Control.fontFamily.rawValue where notification == CBN_SELCHANGE, Control.size.rawValue where notification == EN_CHANGE:
+             Control.fontFamily.rawValue where notification == CBN_SELCHANGE, Control.size.rawValue where notification == EN_CHANGE,
+             Control.sidebarFontSize.rawValue where notification == EN_CHANGE, Control.interfaceFontSize.rawValue where notification == EN_CHANGE:
             changed()
         default: break
         }
