@@ -6,6 +6,13 @@ Before implementing or changing an agterm-win option, command, or user-facing fe
 - Verify that the Windows implementation matches that behavior. Record any Windows-specific differences and why they are needed. If upstream has no equivalent, record that finding and state the intended Windows behavior.
 - Include the upstream reference and parity result in the PR’s `Summary`. Request changes when the comparison is missing or a behavioral difference is unexplained. Resolve those findings before merging.
 
+# Upstream version labels
+
+Every issue and PR for an upstream sync, a port of upstream behavior, a fix or a feature carries the label
+`agterm-v<major>.<minor>` of the upstream release `agterm-windows/AGTERM_VERSION` names when it is opened, such as
+`agterm-v0.45`. A sync PR and the ports it brings take the release they merge. The first sync to a new release creates
+its label.
+
 # Shared host adapters in agtermCore
 
 Host-free rules a terminal host applies to the model live in `agtermCore`, never as a Windows-only copy in `agterm-windows/`.
