@@ -711,14 +711,14 @@ final class NativeShell {
             try? FileManager.default.createDirectory(at: Keys.configDirectory, withIntermediateDirectories: true)
             try? Data(GhosttyConfig.starter.utf8).write(to: file)
         }
-        openInEditor(file)
+        Self.openInEditor(file, owner: window)
     }
 
     /// editHooks opens hooks.conf as Edit ghostty.conf opens its file, writing the commented starter first; Reload Hooks
     /// applies it.
     private func editHooks() {
         hooks.ensureStarter()
-        openInEditor(hooks.path)
+        Self.openInEditor(hooks.path, owner: window)
     }
 
     /// reloadHooks reads hooks.conf again and says what it found wrong, as Reload Config does.
@@ -993,24 +993,24 @@ final class NativeShell {
     /// editProfiles opens profiles.properties as Edit Keymap opens keymap.conf; Reload Keymap applies it.
     private func editProfiles() {
         NativeApp.applyProfileFile()
-        openInEditor(LaunchProfiles.path(configDirectory: Keys.configDirectory))
+        Self.openInEditor(LaunchProfiles.path(configDirectory: Keys.configDirectory), owner: window)
     }
 
     /// editRemotes opens remote.properties, first writing the commented starter when it is missing; the menus read it
     /// again on each open, so there is no reload.
     private func editRemotes() {
         NativeApp.seedRemoteCommands([])
-        openInEditor(RemoteCommands.path(configDirectory: Keys.configDirectory))
+        Self.openInEditor(RemoteCommands.path(configDirectory: Keys.configDirectory), owner: window)
     }
 
-    /// openInEditor opens `file` with what Windows opens its type with, else Notepad: a type with no program would
-    /// otherwise ask with Open with.
-    func openInEditor(_ file: URL) {
-        let verb = Array("open".utf16) + [0], path = Array(file.path.utf16) + [0]
+    /// openInEditor opens `file` with what Windows opens its type with, else asks with Open with. `FindExecutableW` comes
+    /// first because `ShellExecuteW` on a type with no program can show its own Open with without registering the pick.
+    static func openInEditor(_ file: URL, owner: HWND?) {
+        let path = Array(file.path.utf16) + [0]
         var program = [UInt16](repeating: 0, count: Int(MAX_PATH))
         let associated = Int(bitPattern: FindExecutableW(path, nil, &program)) > 32
-        if !associated || Int(bitPattern: ShellExecuteW(window, verb, path, nil, nil, SW_SHOWNORMAL)) <= 32 {
-            _ = ShellExecuteW(window, verb, Array("notepad.exe".utf16) + [0], path, nil, SW_SHOWNORMAL)
+        if !associated || Int(bitPattern: ShellExecuteW(owner, Array("open".utf16) + [0], path, nil, nil, SW_SHOWNORMAL)) <= 32 {
+            nt_open_with(path)
         }
     }
 

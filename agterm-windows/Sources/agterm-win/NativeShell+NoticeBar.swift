@@ -30,8 +30,8 @@ extension NativeShell {
         return true
     }
 
-    /// openLog opens agterm-win.log with what Windows opens .log files with, else Notepad.
+    /// openLog opens agterm-win.log with what Windows opens .log files with, else Open with.
     func openLog() {
-        openInEditor(stateDirectory.appendingPathComponent("agterm-win.log"))
+        Self.openInEditor(stateDirectory.appendingPathComponent("agterm-win.log"), owner: window)
     }
 }

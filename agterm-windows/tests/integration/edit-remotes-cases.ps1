@@ -1,7 +1,21 @@
-# File > Settings > Edit Remotes... writes remote.properties' commented starter when it is missing and opens it in an
-# editor. Dot-sourced by shell-cases.ps1; it posts the menu command as settings-cases.ps1 does, with its $commandMessage.
+# File > Settings > Edit Remotes... writes remote.properties' commented starter when it is missing and opens it with the
+# program Windows associates with .properties, else the Open with dialog. Dot-sourced by shell-cases.ps1; it posts the
+# menu command as settings-cases.ps1 does, with its $commandMessage.
 
 $editRemotesCommand = 71  # NativeMenu.Command.editRemotes
+
+# Close-OpenedEditor waits for what an Edit command opened `$Name` with: an editor window titled with it, or the Open
+# with dialog (OpenWith.exe) when its type has no program. It takes the window's snapshot and closes it gently only when
+# the command started it; an editor may show the file in a window it already had, and a forced stop could take that
+# editor's other unsaved documents with it. It returns the failure, nothing when something opened.
+function Close-OpenedEditor($Shell, [string]$Name, [string]$Snapshot, [datetime]$Started, [int[]]$Before) {
+    $opened = Wait-Until { Get-Process | ? { $_.MainWindowHandle -ne [IntPtr]::Zero -and ($_.MainWindowTitle -like "*$Name*" -or
+                           ($_.Name -eq "OpenWith" -and $Before -notcontains $_.Id)) } | Select-Object -First 1 } 10
+    if (-not $opened) { return "showed neither a window titled $Name nor the Open with dialog" }
+    Start-Sleep -Milliseconds 500
+    Save-Snapshot $Shell $Snapshot $opened.MainWindowHandle
+    if ($Before -notcontains $opened.Id -and $opened.StartTime -ge $Started) { $opened.CloseMainWindow() | Out-Null }
+}
 
 $shellCases["edit-remotes"] = {
     param($Shell)
@@ -14,6 +28,7 @@ $shellCases["edit-remotes"] = {
     if (-not (Wait-Until { Test-Path $file } 10)) { return @("the launch wrote no $file") }
     Remove-Item $file
     $started = Get-Date
+    $before = @(Get-Process | % Id)
     [AgtermSettings]::PostMessageW($window, $commandMessage, [IntPtr]$editRemotesCommand, [IntPtr]::Zero) | Out-Null
     if (-not (Wait-Until { Test-Path $file } 10)) { return @("Edit Remotes... wrote no $file") }
     $failures = @()
@@ -21,18 +36,7 @@ $shellCases["edit-remotes"] = {
     $entries = @($text | ? { $_.Trim() -and $_.TrimStart()[0] -notin @('#', '!') })
     if ($entries.Count) { $failures += "the starter holds entries: $($entries -join ' | ')" }
     if (-not ($text | ? { $_ -like "# remote.properties:*" })) { $failures += "the starter lacks its header comment" }
-    # whatever Windows opens .properties with, else Notepad
-    $opened = { Get-CimInstance Win32_Process | ? { $_.CreationDate -ge $started -and ($_.ParentProcessId -eq $Shell.Process.Id -or
-                                                     $_.Name -eq "notepad.exe") -and
-                                                     $_.Name -notin @("powershell.exe", "conhost.exe", "OpenConsole.exe", "zmx.exe") } }
-    $editor = Wait-Until { & $opened | % { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue } |
-                           ? { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1 } 10
-    if (-not $editor) {
-        $failures += "Edit Remotes... opened no editor; started since: $((& $opened | % Name) -join ', ')"
-    } else {
-        Start-Sleep -Milliseconds 500
-        Save-Snapshot $Shell "edit-remotes" $editor.MainWindowHandle
-        Stop-Process -Id $editor.Id -Force -ErrorAction SilentlyContinue
-    }
+    $editor = Close-OpenedEditor $Shell "remote.properties" "edit-remotes" $started $before
+    if ($editor) { $failures += "Edit Remotes... $editor" }
     $failures
 }

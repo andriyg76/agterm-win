@@ -61,7 +61,7 @@ enum Keys {
         nt_message_box(UnsafeMutableRawPointer(owner), Array(text.utf16) + [0], Array("agterm keymap".utf16) + [0], UINT(MB_ICONWARNING))
     }
 
-    /// edit opens keymap.conf with what Windows opens .conf files with, else Notepad, writing the commented starter
+    /// edit opens keymap.conf with what Windows opens .conf files with, else Open with, writing the commented starter
     /// first when there is no file.
     static func edit(owner: HWND?) {
         let path = KeymapStore(configDirectory: configDirectory).path
@@ -69,11 +69,7 @@ enum Keys {
             try? FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
             try? Data(ConfigPaths.starterKeymapConf().utf8).write(to: path)
         }
-        let verb = Array("open".utf16) + [0], file = Array(path.path.utf16) + [0]
-        let opened = ShellExecuteW(owner, verb, file, nil, nil, SW_SHOWNORMAL)
-        if Int(bitPattern: opened) <= 32 {
-            _ = ShellExecuteW(owner, verb, Array("notepad.exe".utf16) + [0], file, nil, SW_SHOWNORMAL)
-        }
+        NativeShell.openInEditor(path, owner: owner)
     }
 
     /// chord names a key with the modifiers held for the message being handled.

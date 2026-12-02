@@ -310,6 +310,9 @@ int32_t nt_page_take_message(void *page, int64_t *token, uint16_t *out, int32_t 
 // nt_pick_folder shows the system folder picker over `owner`, opening in `start` when it names a folder; it returns 1
 // with the chosen file-system path in `path`, and 0 on Cancel or a path longer than `capacity`.
 int32_t nt_pick_folder(void *owner, const uint16_t *title, const uint16_t *start, uint16_t *path, int32_t capacity);
+// nt_open_with shows the system Open with dialog for `path` on a thread of its own, so the caller's window keeps
+// working while it is up; the program picked opens the file and may become the default for its type.
+void nt_open_with(const uint16_t *path);
 
 // nt_process_snapshot calls `each` for every running process, in the Toolhelp snapshot's order, with its executable's
 // file name.
