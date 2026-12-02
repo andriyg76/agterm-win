@@ -101,7 +101,7 @@ extension NativeShell {
     func resetLiveFromMenu() {
         switch NativeApp.requestLiveReset(confirm: confirmLiveReset) {
         case .refused(let refusal):
-            MessageBoxW(window, Array(refusal.userMessage.utf16) + [0], Array("Reset Live Sessions".utf16) + [0], UINT(MB_OK | MB_ICONINFORMATION))
+            nt_message_box(UnsafeMutableRawPointer(window), Array(refusal.userMessage.utf16) + [0], Array("Reset Live Sessions".utf16) + [0], UINT(MB_OK | MB_ICONINFORMATION))
         case .cancelled: break
         case .confirmed: NativeApp.terminateIfResetPending()
         }

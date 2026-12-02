@@ -166,7 +166,11 @@ void nt_find_bar_set_dpi(void *bar, uint32_t dpi);
 bool nt_common_controls_activate(uintptr_t *cookie);
 void nt_common_controls_deactivate(uintptr_t cookie);
 
-// nt_ask_choice asks with one command button per entry of `buttons` and returns the picked one's index; the dialog
+// The card dialogs (NativeCard.cpp) are drawn in the chrome palette.
+// nt_message_box stands in for MessageBoxW: the MB_OK, MB_OKCANCEL, MB_YESNO and MB_YESNOCANCEL buttons, MB_DEFBUTTONn,
+// its IDOK/IDCANCEL/IDYES/IDNO answer, and Esc as MessageBoxW takes it. Icon flags are ignored.
+int32_t nt_message_box(void *owner, const uint16_t *text, const uint16_t *caption, uint32_t type);
+// nt_ask_choice asks with one button per entry of `buttons` and returns the picked one's index; the dialog
 // has no cancel, so it always returns one.
 int32_t nt_ask_choice(void *owner, const uint16_t *caption, const uint16_t *instruction, const uint16_t *content,
                       const uint16_t *const *buttons, int32_t count);

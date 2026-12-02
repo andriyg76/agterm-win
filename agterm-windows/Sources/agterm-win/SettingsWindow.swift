@@ -620,8 +620,8 @@ final class SettingsWindow {
         case Int32(IDCANCEL): close(keeping: nil)
         case Control.installSkill.rawValue where notification == BN_CLICKED:
             let outcome = installAgentSkill()
-            MessageBoxW(window, Array(outcome.text.utf16) + [0], Array(outcome.title.utf16) + [0],
-                        UINT(MB_OK) | UINT(outcome.warning ? MB_ICONWARNING : MB_ICONINFORMATION))
+            nt_message_box(UnsafeMutableRawPointer(window), Array(outcome.text.utf16) + [0], Array(outcome.title.utf16) + [0],
+                           UINT(MB_OK) | UINT(outcome.warning ? MB_ICONWARNING : MB_ICONINFORMATION))
         case Control.activeColor.rawValue where notification == BN_CLICKED: pickColor(.active)
         case Control.blockedColor.rawValue where notification == BN_CLICKED: pickColor(.blocked)
         case Control.completedColor.rawValue where notification == BN_CLICKED: pickColor(.completed)

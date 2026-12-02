@@ -1,5 +1,6 @@
 import AgtermWinKit
 import Foundation
+import NativeShim
 import WinSDK
 import agtermCore
 
@@ -57,7 +58,7 @@ enum Keys {
         guard !diagnostics.isEmpty else { return }
         let lines = diagnostics.prefix(12).map { $0.line > 0 ? "line \($0.line): \($0.message)" : $0.message }
         let text = "\(keymap.path)\n\n" + lines.joined(separator: "\n") + (diagnostics.count > 12 ? "\n…" : "")
-        MessageBoxW(owner, Array(text.utf16) + [0], Array("agterm keymap".utf16) + [0], UINT(MB_ICONWARNING))
+        nt_message_box(UnsafeMutableRawPointer(owner), Array(text.utf16) + [0], Array("agterm keymap".utf16) + [0], UINT(MB_ICONWARNING))
     }
 
     /// edit opens keymap.conf with what Windows opens .conf files with, else Notepad, writing the commented starter
