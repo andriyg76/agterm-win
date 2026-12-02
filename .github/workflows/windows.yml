@@ -12,9 +12,9 @@ concurrency:
   group: windows-${{ github.ref }}
   cancel-in-progress: true
 
-# windows-2022 keeps Visual Studio 2022 (MSVC 14.4x), the toolchain the Swift 6.4.3 clang supports and the dev
-# machine builds with; windows-2025 ships MSVC 14.5x, whose STL refuses that clang. NativeShim uses no STL, so
-# windows-11-arm's Visual Studio 2026 serves arm64 as it is
+# windows-2025 for x64: on windows-2022 (MSVC 14.44.35207) lld-link answers "not supported" linking a SwiftPM plugin
+# since 2026-12-02. NativeShim uses no STL, so the newer Visual Studio's STL check against the Swift 6.4.3 clang never
+# applies, as on windows-11-arm
 env:
   SWIFT_VERSION: swift-6.4.3-release
   SWIFT_BUILD: 6.4.3-RELEASE
@@ -28,7 +28,7 @@ jobs:
       matrix:
         include:
           # arm64 only builds and packages; the tests run on x64
-          - { arch: x64, runner: windows-2022, swift-arch: amd64, tests: true }
+          - { arch: x64, runner: windows-2025, swift-arch: amd64, tests: true }
           - { arch: arm64, runner: windows-11-arm, swift-arch: arm64, tests: false }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
