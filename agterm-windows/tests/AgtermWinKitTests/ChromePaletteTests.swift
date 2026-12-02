@@ -41,5 +41,15 @@ struct ChromePaletteTests {
         let palette = ChromePalette.recompute(theme: nil)
         #expect(palette.isDark)
         #expect(palette.chromeBg != 0)
+        #expect(palette.chromeAccent == ChromePalette.fallbackAccent)
+    }
+
+    @Test func accentFallsBackToBlueThenTheFixedAccent() {
+        var theme = TerminalTheme()
+        theme.background = 0x1E1E1E
+        theme.foreground = 0xD4D4D4
+        #expect(ChromePalette.recompute(theme: theme).chromeAccent == ChromePalette.fallbackAccent)
+        theme.palette[4] = 0x3B8EEA
+        #expect(ChromePalette.recompute(theme: theme).chromeAccent == 0x3B8EEA)
     }
 }
