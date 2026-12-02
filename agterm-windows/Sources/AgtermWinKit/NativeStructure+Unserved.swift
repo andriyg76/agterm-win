@@ -12,7 +12,6 @@ extension NativeStructure {
     public func revealSession(_ target: String?, window: String?) -> ControlResponse { unserved("revealSession") }
     public func markSessionSeen(_ target: String?, window: String?) -> ControlResponse { unserved("markSessionSeen") }
     public func setSessionStatus(_ target: String?, window: String?, update: ControlSessionStatusUpdate) async -> ControlResponse { unserved("setSessionStatus") }
-    public func setSessionRestore(_ target: String?, window: String?, update: ControlSessionRestoreUpdate) -> ControlResponse { unserved("setSessionRestore") }
     public func splitSession(_ target: String?, window: String?, mode: String?) -> ControlResponse { unserved("splitSession") }
     public func closeSessionSplit(_ target: String?, window: String?) -> ControlResponse { unserved("closeSessionSplit") }
     public func scratchSession(_ target: String?, window: String?, mode: String?, command: String?) -> ControlResponse { unserved("scratchSession") }

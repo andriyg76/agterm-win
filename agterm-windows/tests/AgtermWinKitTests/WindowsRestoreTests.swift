@@ -76,4 +76,25 @@ struct WindowsRestoreTests {
         #expect(ShellIntegration.commandLine("cmd.exe /k", replaying: ["ping.exe"]) == nil)
         #expect(ShellIntegration.commandLine("wsl.exe -d Ubuntu", replaying: ["vim"]) == nil)
     }
+
+    @Test func aPinWinsOverTheCaptureAndAnEmptyPinStartsAPlainShell() {
+        #expect(WindowsRestore.paneRun(pin: "npm run dev", capture: ["git.exe", "log"], denylist: []) == .line("npm run dev"))
+        #expect(WindowsRestore.paneRun(pin: "", capture: ["git.exe", "log"], denylist: []) == nil)
+        #expect(WindowsRestore.paneRun(pin: nil, capture: ["git.exe", "log"], denylist: []) == .replay(["git.exe", "log"]))
+        #expect(WindowsRestore.paneRun(pin: "vim a.txt", capture: nil, denylist: ["vim"]) == .line("vim a.txt"))
+        #expect(WindowsRestore.paneRun(pin: nil, capture: ["vim.exe"], denylist: ["vim"]) == nil)
+    }
+
+    @Test func aPinnedLineRunsInTheShellsOwnSyntax() throws {
+        let pwsh = try #require(ShellIntegration.commandLine("pwsh.exe", running: "Get-Date; npm run dev"))
+        let script = try #require(Data(base64Encoded: String(pwsh.split(separator: " ").last!)))
+        let units = stride(from: 0, to: script.count, by: 2).map { UInt16(script[$0]) | UInt16(script[$0 + 1]) << 8 }
+        #expect(String(decoding: units, as: UTF16.self).hasSuffix("\nGet-Date; npm run dev"))
+        #expect(ShellIntegration.commandLine("cmd.exe", running: "ping -t %HOST%") == #"cmd.exe /k prompt $e]9;9;$P$e\$P$G&ping -t %HOST%"#)
+        let bash = try #require(ShellIntegration.commandLine(#""C:\Program Files\Git\bin\bash.exe" --login -i"#, running: "make watch"))
+        #expect(bash.contains("make watch") && bash.hasSuffix(#"exec bash --login -i""#))
+        #expect(ShellIntegration.commandLine("wsl.exe -d Ubuntu", running: "htop") == nil)
+        #expect(ShellIntegration.commandLine("cmd.exe", running: "  ") == nil)
+        #expect(ShellIntegration.commandLine("wsl.exe -d Ubuntu", run: .line("htop")) == ShellIntegration.commandLine("wsl.exe -d Ubuntu"))
+    }
 }

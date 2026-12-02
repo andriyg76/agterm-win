@@ -1068,7 +1068,7 @@ final class NativeShell {
         let last = session.directory.flatMap { FileManager.default.fileExists(atPath: $0, isDirectory: &isFolder) && isFolder.boolValue ? $0 : nil }
         startPane(session.terminal, commandLine: session.commandLine, directory: last ?? ProcessInfo.processInfo.environment["USERPROFILE"],
                   environment: sessionEnvironment(session.id), paneIdentity: session.stored.paneIdentity,
-                  replaying: replayCommand(session.stored, pane: .left))
+                  run: paneRun(session.stored, pane: .left))
     }
 
     // MARK: Re-run commands
@@ -1081,12 +1081,13 @@ final class NativeShell {
         return CommandRestore.parseDenylist(text)
     }()
 
-    /// replayCommand takes the argv pane `pane` saved at the last quit, once, when this launch re-runs commands or is
-    /// Live (where only a daemon that did not survive runs it) and the denylist lets it.
-    func replayCommand(_ stored: Session, pane: StatusPane) -> [String]? {
-        guard [.rerun, .live].contains(zmx.decision.active), let argv = stored.takePendingForegroundCommand(pane: pane),
-              WindowsRestore.shouldRestore(argv, denylist: Self.restoreDenylist) else { return nil }
-        return argv
+    /// paneRun takes pane `pane`'s `session.restore` pin and the argv it saved at the last quit, once, when this launch
+    /// re-runs commands or is Live (where only a daemon that did not survive runs the argv, and a pin never applies).
+    func paneRun(_ stored: Session, pane: StatusPane) -> PaneRun? {
+        let mode = zmx.decision.active
+        guard [.rerun, .live].contains(mode) else { return nil }
+        let pin = stored.takePendingRestoreOverride(pane: pane), capture = stored.takePendingForegroundCommand(pane: pane)
+        return WindowsRestore.paneRun(pin: mode == .rerun ? pin : nil, capture: capture, denylist: Self.restoreDenylist)
     }
 
     /// captureForegroundCommands fills each local pane's foreground slot from what its shell runs now, as macOS
@@ -1115,16 +1116,15 @@ final class NativeShell {
     /// startPane starts a primary or split pane's program, under its Live sessions daemon when this launch is Live, and
     /// running `argv` first when Re-run commands replays one.
     func startPane(_ terminal: NativeTerminal, commandLine: String, directory: String?, environment: [String: String],
-                   paneIdentity: Foundation.UUID?, replaying argv: [String]? = nil) {
+                   paneIdentity: Foundation.UUID?, run: PaneRun? = nil) {
         let environment = ShellIntegration.environment(for: commandLine, merging: environment)
-        if let paneIdentity, let wrapped = zmx.start(commandLine, paneIdentity: paneIdentity, environment: environment, replaying: argv) {
+        if let paneIdentity, let wrapped = zmx.start(commandLine, paneIdentity: paneIdentity, environment: environment, run: run) {
             terminal.backedByZmx = true
             terminal.start(wrapped.commandLine, directory: directory, environment: wrapped.environment)
             return
         }
         terminal.backedByZmx = false
-        let line = argv.flatMap { ShellIntegration.commandLine(commandLine, replaying: $0) } ?? ShellIntegration.commandLine(commandLine)
-        terminal.start(line, directory: directory, environment: environment)
+        terminal.start(ShellIntegration.commandLine(commandLine, run: run), directory: directory, environment: environment)
     }
 
     /// runZmx runs zmx.exe hidden, ending it when it outlives `timeout`, as macOS `ZmxClient.run` does.

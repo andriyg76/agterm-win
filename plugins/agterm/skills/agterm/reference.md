@@ -1039,6 +1039,8 @@ error keeps those names for compatibility.
   mode. A pin never opts one session out of live mode. Deliberate pins bypass `restore-denylist.conf`
   (it names its command deliberately, so the denylist is never the reason it does not fire). It is typed
   verbatim as a shell line, so `cd x && claude --resume y` works as written.
+  On agterm-win the line is in the pane's shell's own syntax, PowerShell, Git Bash or cmd; a session of
+  any other shell (a WSL profile) is refused when it is set.
   A split hidden at quit keeps its identity and pin; showing it after restart creates the pane and applies
   the saved rerun policy. On a session attached from another Mac the pin is set on that Mac's pane; on one from
   agterm-server, or in its window, it is refused with `agterm-server keeps every pane running`.
