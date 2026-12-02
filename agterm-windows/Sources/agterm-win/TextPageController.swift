@@ -46,7 +46,8 @@ final class TextPageController {
         self.line = line
         self.assets = assets
         self.channel = channel
-        frame.configure(scripts: assets.textScript, pageScripts: false, blockNetwork: false)
+        // TextPage.html carries its own CSP; see FilePageContent.pageScripts
+        frame.configure(scripts: assets.textScript, pageScripts: true, blockNetwork: false)
         frame.onMessage = { [weak self] json in self?.receive(json) }
     }
 

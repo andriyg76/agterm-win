@@ -39,6 +39,13 @@ struct FilePageContentTests {
         #expect(page.scripts == "md();\nhl();\nrender()" && !page.blockNetwork)
     }
 
+    @Test func aViewerKeepsScriptsOnBehindItsOwnPolicyAndADocumentTurnsThemOff() throws {
+        let markdown = try FilePageContent.markdown("<script>x()</script>", folder: nil, assets: assets()).get()
+        #expect(markdown.pageScripts && markdown.html.contains("content=\"default-src 'none';") && !markdown.html.contains("script-src"))
+        #expect(try FilePageContent.text("<html></html>", assets: assets()).get().pageScripts)
+        #expect(try !FilePageContent.document(Data("<p>hi</p>".utf8), path: "a.html").get().pageScripts)
+    }
+
     @Test func aTextPageBridgesItsReportsToWebView2() throws {
         let page = try FilePageContent.text("<html></html>", assets: assets()).get()
         #expect(page.scripts?.hasPrefix("window.webkit={messageHandlers:{agtermTextPage:") == true)
