@@ -23,7 +23,7 @@ struct ZmxLaunchTests {
 
     @Test func aCapturedCommandRidesInTheCreateOnlyPayload() throws {
         let launch = ZmxLaunch(executablePath: zmx, stateDirectory: #"C:\state"#, requested: .live)
-        let start = try #require(launch.start("cmd.exe", paneIdentity: UUID(), environment: [:], replaying: ["ping.exe", "-t", "127.0.0.1"]))
+        let start = try #require(launch.start("cmd.exe", paneIdentity: UUID(), environment: [:], run: .replay(["ping.exe", "-t", "127.0.0.1"])))
         #expect(start.commandLine.hasSuffix(#"cmd.exe /k prompt $e]9;9;$P$e\$P$G&ping.exe -t 127.0.0.1"#))
     }
 

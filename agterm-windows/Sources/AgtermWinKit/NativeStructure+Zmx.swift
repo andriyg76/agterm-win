@@ -83,7 +83,7 @@ public enum NativeZmx {
 /// The zmx requirements; `zmx` is set only for NativeZmx's commands.
 extension NativeStructure {
     // a structure command's dispatcher never reaches these; were one to, it answers as an instance without zmx
-    private var zmx: NativeZmx.Context {
+    var zmx: NativeZmx.Context {
         zmxContext ?? NativeZmx.Context(store: store, client: nil, decision: RestoreMode.none.launchDecision(liveUnavailableReason: nil),
                                         configured: .none, setConfigured: { _ in false })
     }
