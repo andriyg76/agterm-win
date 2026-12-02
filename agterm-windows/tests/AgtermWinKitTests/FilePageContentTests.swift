@@ -36,7 +36,7 @@ struct FilePageContentTests {
         let page = try FilePageContent.markdown("# Title\n![chart](chart.png) ![gone](missing.png) ![out](../chart.png)", folder: pictures.path,
                                                 assets: assets()).get()
         #expect(page.html.components(separatedBy: ";base64,").count == 2)
-        #expect(page.scripts == "md();\nhl();\nrender()" && !page.blockNetwork)
+        #expect(page.scripts == "md();\nhl();\nrender();\n" + PageEscape.script && !page.blockNetwork)
     }
 
     @Test func aViewerKeepsScriptsOnBehindItsOwnPolicyAndADocumentTurnsThemOff() throws {
@@ -49,7 +49,7 @@ struct FilePageContentTests {
     @Test func aTextPageBridgesItsReportsToWebView2() throws {
         let page = try FilePageContent.text("<html></html>", assets: assets()).get()
         #expect(page.scripts?.hasPrefix("window.webkit={messageHandlers:{agtermTextPage:") == true)
-        #expect(page.scripts?.hasSuffix("hl();\ntext()") == true)
+        #expect(page.scripts?.hasSuffix("hl();\ntext();\n" + PageEscape.script) == true)
     }
 
     @Test func aMissingRendererRefusesThePage() throws {
