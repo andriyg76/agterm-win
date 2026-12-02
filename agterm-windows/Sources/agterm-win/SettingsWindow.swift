@@ -7,7 +7,7 @@ import agtermCore
 /// SettingsWindow is agterm-win's Settings, in tabs as macOS agterm's: General (new sessions, closing, the mouse, the
 /// remote.properties remotes whose agterm-server starts at launch), Appearance (themes and the font), Interface (title bar and
 /// sidebar chrome, the quick terminal's size), Notifications, Agent Status and Key Mapping. An appearance change previews
-/// on the terminals at once; OK keeps every change, Cancel and closing put back what was there when the window opened, as
+/// on the terminals at once; Save keeps every change, Cancel and closing put back what was there when the window opened, as
 /// the macOS theme picker previews, commits and cancels. Key Mapping's folder choice and Reload act at once, as on macOS.
 @MainActor
 final class SettingsWindow {
@@ -72,6 +72,8 @@ final class SettingsWindow {
     private static let serverBoxes = 8
     // the check box for an Interface element has this id plus the element's index in `InterfaceElement.allCases`
     static let elementBase: Int32 = 400
+    /// navigationWidth is the left column the tabs are listed in, in points.
+    private static let navigationWidth: Int32 = 144
 
     private static let directories: [(AppSettings.NewSessionDirectory, String)] = [
         (.home, "Your home folder"), (.currentSession, "The selected session's folder"), (.custom, "This folder"),
@@ -154,7 +156,7 @@ final class SettingsWindow {
         let dpi = Int32(owner.map { GetDpiForWindow($0) } ?? GetDpiForSystem())
         self.dpi = dpi
         let scaled = { (value: Int32) in MulDiv(value, dpi, 96) }
-        var frame = RECT(left: 0, top: 0, right: scaled(520), bottom: scaled(616))
+        var frame = RECT(left: 0, top: 0, right: scaled(520 + Self.navigationWidth), bottom: scaled(616))
         let style = DWORD(WS_OVERLAPPED) | DWORD(WS_CAPTION) | DWORD(WS_SYSMENU)
         AdjustWindowRectExForDpi(&frame, style, false, 0, UINT(dpi))
         var ownerFrame = RECT()
@@ -176,17 +178,20 @@ final class SettingsWindow {
         func add(_ className: String, _ text: String, _ style: Int32, _ x: Int32, _ y: Int32, _ width: Int32, _ height: Int32,
                  id: Int32 = 0, exStyle: Int32 = 0) -> HWND? {
             let visible = page <= 0 ? DWORD(WS_VISIBLE) : 0
+            // everything but the navigation column sits to its right
+            let left = className == "SysTabControl32" ? x : x + Self.navigationWidth
             let child = CreateWindowExW(DWORD(exStyle), Array(className.utf16) + [0], Array(text.utf16) + [0],
                                         DWORD(WS_CHILD) | visible | DWORD(bitPattern: style),
-                                        scaled(x), scaled(y), scaled(width), scaled(height), window, HMENU(bitPattern: Int(id)), instance, nil)
+                                        scaled(left), scaled(y), scaled(width), scaled(height), window, HMENU(bitPattern: Int(id)), instance, nil)
             SendMessageW(child, UINT(WM_SETFONT), WPARAM(UInt(bitPattern: Int(bitPattern: font))), 1)
-            if let child, width > 0 { placed.append((child, RECT(left: x, top: y, right: x + width, bottom: y + height))) }
+            if let child, width > 0 { placed.append((child, RECT(left: left, top: y, right: left + width, bottom: y + height))) }
             if page >= 0 { pages[page].append(child) }
             return child
         }
         let tab = Int32(WS_TABSTOP), checkbox = Int32(BS_AUTOCHECKBOX) | Int32(WS_TABSTOP)
         let list = Int32(CBS_DROPDOWNLIST) | Int32(WS_VSCROLL) | tab
-        tabs = add("SysTabControl32", "", Int32(WS_CLIPSIBLINGS) | tab, 12, 8, 496, 556)
+        // the tab control is NativeSkin's navigation list; TCS_MULTILINE keeps it from adding scroll arrows of its own
+        tabs = add("SysTabControl32", "", Int32(WS_CLIPSIBLINGS) | Int32(TCS_MULTILINE) | tab, 0, 0, Self.navigationWidth + 4, 616)
         for (index, tab) in SettingsTab.allCases.enumerated() { addTab(tab.title, at: index) }
 
         page = 0
@@ -313,7 +318,7 @@ final class SettingsWindow {
         _ = add("BUTTON", "Reload", Int32(BS_PUSHBUTTON) | tab, 28, 478, 92, 28, id: Control.reloadKeymap.rawValue)
 
         page = -1
-        _ = add("BUTTON", "OK", Int32(BS_DEFPUSHBUTTON) | tab, 316, 576, 92, 28, id: Int32(IDOK))
+        _ = add("BUTTON", "Save", Int32(BS_DEFPUSHBUTTON) | tab, 316, 576, 92, 28, id: Int32(IDOK))
         _ = add("BUTTON", "Cancel", Int32(BS_PUSHBUTTON) | tab, 416, 576, 92, 28, id: Int32(IDCANCEL))
         nt_skin_controls_end(skinned)
 

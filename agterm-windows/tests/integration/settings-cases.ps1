@@ -137,20 +137,25 @@ function Get-ControlColour([IntPtr]$Settings, [IntPtr]$Control, [int]$Dx, [int]$
     } finally { $shot.Bitmap.Dispose() }
 }
 
-# Test-SettingsChrome checks Settings is drawn in the chrome palette: its tab page in `$Page`, and with `-Dark` the OK
-# button and the folder field dark too, where Windows draws its own controls light.
+# Test-SettingsChrome checks Settings is drawn in the chrome palette: its navigation column in `$Page`, and with `-Dark`
+# Save in the accent and the folder field dark, where Windows draws its own controls light and grey.
 function Test-SettingsChrome([IntPtr]$Settings, [string]$Page, [string]$Label, [switch]$Dark) {
     $tabs = [AgtermWin32]::VisibleChildren($Settings, "SysTabControl32") | Select-Object -First 1
     $colour = Get-ControlColour $Settings $tabs 6 40
     if (-not (Test-Colour $colour $Page)) { "with $Label Settings' page is #$colour, not #$Page" }
     if (-not $Dark) { return }
-    foreach ($control in @(@("OK", [AgtermSettings]::GetDlgItem($Settings, 1)), @("the folder field", (Get-Control $Settings "customDirectory")))) {
-        $rect = New-Object AgtermWin32+Rect
-        [AgtermWin32]::GetWindowRect($control[1], [ref]$rect) | Out-Null
-        $colour = Get-ControlColour $Settings $control[1] 4 (($rect.Bottom - $rect.Top) / 2)
-        $level = ([Convert]::ToInt32($colour.Substring(0, 2), 16) + [Convert]::ToInt32($colour.Substring(2, 2), 16) + [Convert]::ToInt32($colour.Substring(4, 2), 16)) / 3
-        if ($level -gt 0x60) { "with $Label $($control[0]) is drawn #$colour" }
-    }
+    $channels = { param($c) @(0, 2, 4 | ForEach-Object { [Convert]::ToInt32($c.Substring($_, 2), 16) }) }
+    $save = [AgtermSettings]::GetDlgItem($Settings, 1)
+    $rect = New-Object AgtermWin32+Rect
+    [AgtermWin32]::GetWindowRect($save, [ref]$rect) | Out-Null
+    $colour = Get-ControlColour $Settings $save 12 (($rect.Bottom - $rect.Top) / 2)
+    $rgb = & $channels $colour
+    $spread = ($rgb | Measure-Object -Maximum).Maximum - ($rgb | Measure-Object -Minimum).Minimum
+    if ($spread -lt 0x30) { "with $Label Save is drawn #$colour, not in an accent colour" }
+    $field = Get-Control $Settings "customDirectory"
+    [AgtermWin32]::GetWindowRect($field, [ref]$rect) | Out-Null
+    $colour = Get-ControlColour $Settings $field 4 (($rect.Bottom - $rect.Top) / 2)
+    if (((& $channels $colour) | Measure-Object -Average).Average -gt 0x60) { "with $Label the folder field is drawn #$colour" }
 }
 
 # Settings ▸ General's choices reach native.json and what New Session and notify do; each tab shows only its own
