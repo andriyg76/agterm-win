@@ -256,13 +256,11 @@ extern "C" void *nt_palette_create(void *parent, uint32_t dpi) {
     loadFonts(palette);
     SetWindowLongPtrW(panel, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(palette));
     // the find bar's field, so the two look and type alike
-    palette->edit = static_cast<HWND>(nt_find_bar_create(panel, dpi));
+    palette->edit = static_cast<HWND>(nt_find_field_create(panel, dpi, 0));
     if (!palette->edit) {
         DestroyWindow(panel);
         return nullptr;
     }
-    SetWindowLongW(palette->edit, GWL_STYLE, GetWindowLongW(palette->edit, GWL_STYLE) & ~WS_BORDER);
-    SetWindowPos(palette->edit, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
     ShowWindow(palette->edit, SW_SHOW);
     SetWindowSubclass(palette->edit, keysProcedure, keysSubclass, reinterpret_cast<DWORD_PTR>(palette));
     palette->list = CreateWindowExW(0, L"LISTBOX", L"", WS_CHILD | WS_VSCROLL | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS | LBS_NOTIFY |
