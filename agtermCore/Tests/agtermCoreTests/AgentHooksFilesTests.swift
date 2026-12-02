@@ -150,6 +150,7 @@ struct AgentHooksFilesTests {
         #expect(!FileManager.default.fileExists(atPath: home.appendingPathComponent(".gemini").path))
     }
 
+    #if !os(Windows) // POSIX file modes, symlinks and executable bits
     @Test func agyHooksAreWrittenThroughALinkedHooksFile() throws {
         let home = try makeHome()
         defer { try? FileManager.default.removeItem(at: home) }
@@ -177,6 +178,7 @@ struct AgentHooksFilesTests {
         #expect(try files.install().agy == .alreadyConfigured)
         #expect(try String(contentsOf: target, encoding: .utf8) == written)
     }
+    #endif
 
     @Test(arguments: [AgentHooksFiles.AgyResult.merged, .alreadyConfigured, .userOwned, .unparseable, .unreadable, .writeFailed, .noAgy])
     func agyResultTextStaysOnOneLine(_ result: AgentHooksFiles.AgyResult) {
@@ -185,6 +187,7 @@ struct AgentHooksFilesTests {
         #expect(result.isWarning == [.userOwned, .unparseable, .unreadable, .writeFailed].contains(result))
     }
 
+    #if !os(Windows) // POSIX file modes, symlinks and executable bits
     @Test func agyHooksWriteFailureLeavesTheRestOfTheInstall() throws {
         let home = try makeHome()
         let fm = FileManager.default
@@ -206,6 +209,7 @@ struct AgentHooksFilesTests {
         #expect(outcome.isWarning)
         #expect(try String(contentsOf: target, encoding: .utf8) == "{}")
     }
+    #endif
 
     @Test func copilotHooksNeedItsConfigDirectory() throws {
         let home = try makeHome()
@@ -236,6 +240,7 @@ struct AgentHooksFilesTests {
         #expect(present.copilot.text(copilotHome: custom.path).contains(custom.path + "/hooks/agterm-status.json"))
     }
 
+    #if !os(Windows) // POSIX file modes, symlinks and executable bits
     @Test func copilotHooksReplaceTheCookbookRecipeFile() throws {
         let home = try makeHome()
         defer { try? FileManager.default.removeItem(at: home) }
@@ -257,6 +262,7 @@ struct AgentHooksFilesTests {
         #expect(try files.install().copilot == .alreadyConfigured)
         #expect(try read(home, ".copilot/hooks/agterm-status.json") == written)
     }
+    #endif
 
     @Test(arguments: [("\"permission_prompt\"", "\"permission_prompt|elicitation_dialog\""),
                       ("agterm-agent-status.sh", "agterm-copilot-status.sh")])
@@ -312,6 +318,7 @@ struct AgentHooksFilesTests {
         #expect(result.isWarning == [.cookbookKept, .userOwned, .unparseable, .unreadable, .writeFailed].contains(result))
     }
 
+    #if !os(Windows) // POSIX file modes, symlinks and executable bits
     @Test func copilotHooksWriteFailureLeavesTheRestOfTheInstall() throws {
         let home = try makeHome()
         let fm = FileManager.default
@@ -329,6 +336,7 @@ struct AgentHooksFilesTests {
         #expect(outcome.isWarning)
         #expect(!fm.fileExists(atPath: hooks.appendingPathComponent("agterm-status.json").path))
     }
+    #endif
 
     @Test func openCodePluginNeedsItsConfigDirectory() throws {
         let home = try makeHome()
