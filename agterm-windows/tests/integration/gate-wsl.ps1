@@ -84,25 +84,35 @@ ln -sf /dev/null /etc/systemd/system/systemd-binfmt.service
 printf '[boot]\nsystemd=true\n[user]\ndefault=agterm\n[interop]\nappendWindowsPath=false\n' > /etc/wsl.conf
 '@
 & wsl.exe --terminate $New | Out-Null
+# the user manager, not its bus: WSLg's mount over /run/user/2000 can hide the bus until the install below heals it (#248)
 $booted = $false
 for ($try = 0; $try -lt 60 -and -not $booted; $try++) {
     $state = (& wsl.exe -d $New -u root -e systemctl is-system-running 2>$null | Out-String).Trim()
     $booted = $state -in @("running", "degraded") -and
-              ((& wsl.exe -d $New -e /bin/sh -c 'systemctl --user show-environment >/dev/null 2>&1 && echo ok' 2>$null | Out-String).Trim() -eq "ok")
+              ((& wsl.exe -d $New -u root -e systemctl is-active user@2000.service 2>$null | Out-String).Trim() -eq "active")
     if (-not $booted) { Start-Sleep -Seconds 1 }
 }
 if (-not $booted) { throw "$New did not boot systemd with agterm's user manager in 60 s ($state)" }
 
 # the install the app itself runs, through a throwaway state directory that defines only this distribution
-$state = Join-Path $Cache "install-$New"
-New-Item -ItemType Directory -Force (Join-Path $state "config") | Out-Null
-[IO.File]::WriteAllText((Join-Path $state "config\remote.properties"), "$New = wsl.exe -d $New -e`n")
-$env:AGTERM_STATE_DIR = $state
-$ErrorActionPreference = "Continue"
-try { $install = (& $ctl server install $New 2>&1 | Out-String).Trim(); $code = $LASTEXITCODE }
-finally { Remove-Item Env:AGTERM_STATE_DIR; Remove-Item -Recurse -Force $state -ErrorAction SilentlyContinue }
-$ErrorActionPreference = "Stop"
-Write-Host $install
+function Install-Server {
+    $dir = Join-Path $Cache "install-$New"
+    New-Item -ItemType Directory -Force (Join-Path $dir "config") | Out-Null
+    [IO.File]::WriteAllText((Join-Path $dir "config\remote.properties"), "$New = wsl.exe -d $New -e`n")
+    $env:AGTERM_STATE_DIR = $dir
+    $ErrorActionPreference = "Continue"
+    try { $install = (& $ctl server install $New 2>&1 | Out-String).Trim(); $code = $LASTEXITCODE }
+    finally { Remove-Item Env:AGTERM_STATE_DIR; Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue }
+    Write-Host $install
+    $code
+}
+$code = Install-Server
+# 4: installed, but the bus is hidden; the installed server's heal gets it back, as the app's awaitUserManager does
+if ($code -eq 4) {
+    & wsl.exe -d $New -e /bin/sh -c '"$HOME/.local/bin/agterm-server" heal-user-manager'
+    if ($LASTEXITCODE) { throw "agterm-server heal-user-manager in $New exited $LASTEXITCODE" }
+    $code = Install-Server
+}
 # 3: installed, agent hooks incomplete, which nothing here uses
 if ($code -ne 0 -and $code -ne 3) { throw "agtermctl server install $New exited $code" }
 Write-Host "$New ready"
