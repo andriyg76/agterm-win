@@ -28,7 +28,8 @@ An agent watching a CI run reads that run's test results, not only its check sta
 - Failures go on the PR: each failed test or case with its reason, the run id and the head commit. A passing run's
   touched tests and cases go on the PR or the issue's close-out, with the run id and head commit. A relevant case that
   skipped or is missing from the run counts as not run, even with every check green.
-- Look at the screenshots of every case whose UI the change adds or alters, and attach the relevant ones.
+- A UI change also takes the run's screenshots of the cases it touches out of the results, looks at each, and attaches
+  them to the same PR or issue comment.
 - A failure in a test the change does not touch is still read before a rerun: `docs/ci-flakes.md` first, then the log.
 
 # Manual Windows gate
