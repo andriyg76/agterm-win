@@ -120,7 +120,7 @@ final class PageOverlayFrame {
     }
 
     /// configure sets what every later navigation gets: `scripts` run once the DOM is parsed, whatever the document's
-    /// CSP or `pageScripts`; `blockNetwork` refuses every request but the document.
+    /// CSP, but their listeners only while `pageScripts`; `blockNetwork` refuses every request but the document.
     func configure(scripts: String?, pageScripts: Bool, blockNetwork: Bool) {
         guard let page else { return }
         if let scripts {

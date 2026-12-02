@@ -2463,13 +2463,13 @@ final class NativeShell {
                     let fetched = try await channel.fetch(path: path)
                     guard let markdown = String(data: fetched.data, encoding: .utf8) else { throw PageLoadFailure.unreadable }
                     let content = try FilePageContent.markdown(markdown, folder: nil, assets: pageAssets).get()
-                    frame.configure(scripts: content.scripts, pageScripts: false, blockNetwork: false)
+                    frame.configure(scripts: content.scripts, pageScripts: content.pageScripts, blockNetwork: false)
                     frame.load(document: content.html)
                 case .document(let path):
                     guard let channel else { throw PageLoadFailure.noChannel }
                     let fetched = try await channel.fetch(path: path)
                     let content = try FilePageContent.document(fetched.data, path: path).get()
-                    frame.configure(scripts: nil, pageScripts: false, blockNetwork: true)
+                    frame.configure(scripts: nil, pageScripts: content.pageScripts, blockNetwork: true)
                     frame.load(document: content.html)
                 case .forwarded:
                     return
@@ -4487,7 +4487,7 @@ extension NativeShell: NativeControlHost {
                 store.failHtmlOverlay(pageID, error: failure.description)
                 self?.placeOverlays()
             case .success(let content):
-                frame.configure(scripts: content.scripts, pageScripts: false, blockNetwork: content.blockNetwork)
+                frame.configure(scripts: content.scripts, pageScripts: content.pageScripts, blockNetwork: content.blockNetwork)
                 frame.load(document: content.html)
             }
         }
