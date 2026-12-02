@@ -1,5 +1,6 @@
 #include "NativeShim.h"
 #include "NativeChrome.h"
+#include "NativeDraw.h"
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -23,7 +24,8 @@ struct Palette {
     HWND panel = nullptr, edit = nullptr, list = nullptr;
     uint32_t dpi = 96;
     HFONT font = nullptr, small = nullptr;
-    HBRUSH brush = nullptr;
+    HBRUSH brush = nullptr, fieldBrush = nullptr;
+    RECT field{};
     Row *rows = nullptr;
     int32_t count = 0;
     int32_t left = 0, top = 0, width = 0;
@@ -70,12 +72,19 @@ void layout(Palette *palette) {
     int pad = scaled(palette, 8), field = scaled(palette, 28), gap = scaled(palette, 6);
     int shown = palette->count < visibleRows ? palette->count : visibleRows;
     int inner = palette->width - 2 * pad;
-    MoveWindow(palette->edit, pad, pad, inner, field, TRUE);
+    // the field is drawn by the panel around the borderless edit, as the cards draw theirs
+    palette->field = {pad, pad, pad + inner, pad + field};
+    int line = scaled(palette, 20), inset = scaled(palette, 10);
+    MoveWindow(palette->edit, pad + inset, pad + (field - line) / 2, inner - 2 * inset, line, TRUE);
     int listTop = pad + field + gap;
     MoveWindow(palette->list, pad, listTop, inner, shown * rowHeight(palette), TRUE);
     ShowWindow(palette->list, shown > 0 ? SW_SHOWNA : SW_HIDE);
     int height = shown > 0 ? listTop + shown * rowHeight(palette) + pad : pad + field + pad;
     SetWindowPos(palette->panel, HWND_TOP, palette->left, palette->top, palette->width, height, SWP_NOACTIVATE);
+    // a child window cannot be transparent, so the corners are cut away; the antialiased border hides the steps
+    int diameter = 2 * scaled(palette, 8);
+    SetWindowRgn(palette->panel, CreateRoundRectRgn(0, 0, palette->width + 1, height + 1, diameter, diameter), TRUE);
+    InvalidateRect(palette->panel, nullptr, FALSE);
 }
 
 void select(Palette *palette, int32_t index) {
@@ -91,9 +100,15 @@ void drawRow(Palette *palette, const DRAWITEMSTRUCT *item) {
     HDC dc = item->hDC;
     RECT rect = item->rcItem;
     bool lit = (item->itemState & ODS_SELECTED) != 0;
-    HBRUSH fill = CreateSolidBrush(lit ? nt_chrome_pal_sel() : nt_chrome_pal_bg());
-    FillRect(dc, &rect, fill);
-    DeleteObject(fill);
+    {
+        draw::Painter painter(dc, rect);
+        painter.fill(rect, nt_chrome_pal_bg());
+        if (lit) {
+            RECT pill = rect;
+            InflateRect(&pill, -scaled(palette, 2), -scaled(palette, 1));
+            painter.round(pill, static_cast<float>(scaled(palette, 4)), nt_chrome_pal_sel(), nt_chrome_pal_sel(), 0);
+        }
+    }
     SetBkMode(dc, TRANSPARENT);
     int pad = scaled(palette, 10), gap = scaled(palette, 12);
 
@@ -149,6 +164,7 @@ LRESULT CALLBACK keysProcedure(HWND edit, UINT message, WPARAM wParam, LPARAM lP
     // Ctrl+J and Ctrl+K type line feed and vertical tab
     if (message == WM_CHAR && (wParam == 0x0A || wParam == 0x0B)) return 0;
     if (message == WM_KILLFOCUS) PostMessageW(palette->panel, NT_FIND_CLOSE, 1, 0);
+    if (message == WM_SETFOCUS || message == WM_KILLFOCUS) InvalidateRect(palette->panel, &palette->field, FALSE);
     if (message == WM_NCDESTROY) RemoveWindowSubclass(edit, keysProcedure, keysSubclass);
     return DefSubclassProc(edit, message, wParam, lParam);
 }
@@ -183,8 +199,8 @@ LRESULT CALLBACK panelProcedure(HWND panel, UINT message, WPARAM wParam, LPARAM 
     }
     case WM_CTLCOLOREDIT:
         SetTextColor(reinterpret_cast<HDC>(wParam), nt_chrome_pal_text());
-        SetBkColor(reinterpret_cast<HDC>(wParam), nt_chrome_pal_bg());
-        return reinterpret_cast<LRESULT>(palette->brush);
+        SetBkColor(reinterpret_cast<HDC>(wParam), draw::colors(nt_chrome_pal_bg()).field);
+        return reinterpret_cast<LRESULT>(palette->fieldBrush);
     case WM_CTLCOLORLISTBOX:
         return reinterpret_cast<LRESULT>(palette->brush);
     case WM_MEASUREITEM:
@@ -198,10 +214,11 @@ LRESULT CALLBACK panelProcedure(HWND panel, UINT message, WPARAM wParam, LPARAM 
         HDC dc = BeginPaint(panel, &paint);
         RECT rect;
         GetClientRect(panel, &rect);
-        FillRect(dc, &rect, palette->brush);
-        HBRUSH frame = CreateSolidBrush(nt_chrome_pal_border());
-        FrameRect(dc, &rect, frame);
-        DeleteObject(frame);
+        {
+            draw::Painter painter(dc, rect);
+            painter.round(rect, static_cast<float>(scaled(palette, 8)), nt_chrome_pal_bg(), nt_chrome_pal_border(), 1);
+            draw::field(painter, palette->edit, palette->field, draw::colors(nt_chrome_pal_bg()));
+        }
         EndPaint(panel, &paint);
         return 0;
     }
@@ -210,6 +227,7 @@ LRESULT CALLBACK panelProcedure(HWND panel, UINT message, WPARAM wParam, LPARAM 
         DeleteObject(palette->font);
         DeleteObject(palette->small);
         DeleteObject(palette->brush);
+        DeleteObject(palette->fieldBrush);
         delete palette;
         SetWindowLongPtrW(panel, GWLP_USERDATA, 0);
         return 0;
@@ -234,6 +252,7 @@ extern "C" void *nt_palette_create(void *parent, uint32_t dpi) {
     palette->panel = panel;
     palette->dpi = dpi;
     palette->brush = CreateSolidBrush(nt_chrome_pal_bg());
+    palette->fieldBrush = CreateSolidBrush(draw::colors(nt_chrome_pal_bg()).field);
     loadFonts(palette);
     SetWindowLongPtrW(panel, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(palette));
     // the find bar's field, so the two look and type alike
@@ -242,6 +261,8 @@ extern "C" void *nt_palette_create(void *parent, uint32_t dpi) {
         DestroyWindow(panel);
         return nullptr;
     }
+    SetWindowLongW(palette->edit, GWL_STYLE, GetWindowLongW(palette->edit, GWL_STYLE) & ~WS_BORDER);
+    SetWindowPos(palette->edit, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
     ShowWindow(palette->edit, SW_SHOW);
     SetWindowSubclass(palette->edit, keysProcedure, keysSubclass, reinterpret_cast<DWORD_PTR>(palette));
     palette->list = CreateWindowExW(0, L"LISTBOX", L"", WS_CHILD | WS_VSCROLL | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS | LBS_NOTIFY |
@@ -319,6 +340,8 @@ extern "C" void nt_palette_apply_chrome(void *panel) {
     if (!palette) return;
     DeleteObject(palette->brush);
     palette->brush = CreateSolidBrush(nt_chrome_pal_bg());
+    DeleteObject(palette->fieldBrush);
+    palette->fieldBrush = CreateSolidBrush(draw::colors(nt_chrome_pal_bg()).field);
     SetWindowTheme(palette->list, nt_chrome_is_dark() ? L"DarkMode_Explorer" : L"Explorer", nullptr);
     InvalidateRect(palette->panel, nullptr, TRUE);
     InvalidateRect(palette->list, nullptr, TRUE);

@@ -1,10 +1,10 @@
 #include "NativeShim.h"
 #include "NativeChrome.h"
+#include "NativeDraw.h"
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <commctrl.h>
-#include <d2d1.h>
 #include <dwmapi.h>
 
 // The card: a modal dialog drawn in the chrome palette like agwinterm's, built from real child windows so UIA names
@@ -50,9 +50,8 @@ struct Card {
     Spec *spec = nullptr;
     HWND dialog = nullptr;
     UINT dpi = 96;
-    HFONT body = nullptr, heading = nullptr, glyph = nullptr;
-    COLORREF contentBg = 0, footerBg = 0, text = 0, dim = 0, fieldBg = 0, border = 0, accent = 0, accentText = 0;
-    COLORREF neutral = 0, neutralHot = 0, neutralPressed = 0;
+    HFONT body = nullptr, heading = nullptr;
+    COLORREF contentBg = 0, footerBg = 0, text = 0, fieldBg = 0, border = 0;
     HBRUSH contentBrush = nullptr, fieldBrush = nullptr;
     HWND instruction = nullptr, content = nullptr, verification = nullptr, field = nullptr;
     HWND buttons[maxButtons]{};
@@ -60,131 +59,21 @@ struct Card {
     Control checkState;
     RECT fieldFrame{};
     int footerTop = 0;
-    ID2D1DCRenderTarget *target = nullptr;
 
     int scaled(int value) const { return MulDiv(value, static_cast<int>(dpi), 96); }
 };
 
-COLORREF mix(COLORREF a, COLORREF b, double t) {
-    auto channel = [t](int x, int y) { return static_cast<int>(x + (y - x) * t + 0.5); };
-    return RGB(channel(GetRValue(a), GetRValue(b)), channel(GetGValue(a), GetGValue(b)), channel(GetBValue(a), GetBValue(b)));
-}
-
-double luminance(COLORREF color) { return (0.299 * GetRValue(color) + 0.587 * GetGValue(color) + 0.114 * GetBValue(color)) / 255; }
-
 void colors(Card &card) {
-    bool dark = nt_chrome_is_dark();
-    const COLORREF white = RGB(0xFF, 0xFF, 0xFF);
     card.contentBg = nt_chrome_pal_bg();
     card.footerBg = nt_chrome_title_bg();
-    card.text = nt_chrome_pal_text();
-    card.dim = nt_chrome_pal_dim();
-    card.fieldBg = dark ? mix(card.contentBg, card.text, 0.07) : mix(card.contentBg, white, 0.7);
-    card.border = mix(card.contentBg, card.text, dark ? 0.16 : 0.18);
-    card.neutral = dark ? mix(card.footerBg, card.text, 0.10) : mix(card.footerBg, white, 0.7);
-    card.neutralHot = dark ? mix(card.footerBg, card.text, 0.15) : mix(card.footerBg, card.text, 0.04);
-    card.neutralPressed = dark ? mix(card.footerBg, card.text, 0.07) : mix(card.footerBg, card.text, 0.08);
-    card.accent = nt_chrome_accent();
-    card.accentText = luminance(card.accent) > 0.6 ? RGB(0, 0, 0) : white;
+    draw::Colors content = draw::colors(card.contentBg);
+    card.text = content.text;
+    card.fieldBg = content.field;
+    card.border = content.border;
     if (card.contentBrush) DeleteObject(card.contentBrush);
     if (card.fieldBrush) DeleteObject(card.fieldBrush);
     card.contentBrush = CreateSolidBrush(card.contentBg);
     card.fieldBrush = CreateSolidBrush(card.fieldBg);
-}
-
-ID2D1Factory *factory() {
-    static ID2D1Factory *made = [] {
-        ID2D1Factory *created = nullptr;
-        return SUCCEEDED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, &created)) ? created : nullptr;
-    }();
-    return made;
-}
-
-D2D1_COLOR_F d2dColor(COLORREF color) { return D2D1::ColorF(GetRValue(color) / 255.f, GetGValue(color) / 255.f, GetBValue(color) / 255.f); }
-
-// Painter fills and rounds shapes through Direct2D for antialiased corners, GDI when Direct2D is missing; text is drawn
-// with GDI after end(), since GDI must not draw between BeginDraw and EndDraw.
-struct Painter {
-    Card &card;
-    HDC dc;
-    RECT bounds;
-    ID2D1DCRenderTarget *target = nullptr;
-    ID2D1SolidColorBrush *brush = nullptr;
-
-    Painter(Card &owner, HDC context, const RECT &area) : card(owner), dc(context), bounds(area) {
-        if (!card.target && factory()) {
-            auto properties = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT,
-                                                           D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), 96, 96);
-            factory()->CreateDCRenderTarget(&properties, &card.target);
-        }
-        if (card.target && SUCCEEDED(card.target->BindDC(dc, &bounds)) &&
-            SUCCEEDED(card.target->CreateSolidColorBrush(d2dColor(0), &brush))) {
-            target = card.target;
-            target->BeginDraw();
-        }
-    }
-    Painter(const Painter &) = delete;
-    Painter &operator=(const Painter &) = delete;
-    ~Painter() { end(); }
-
-    D2D1_RECT_F local(const RECT &rect, float inset) const {
-        return D2D1::RectF(rect.left - bounds.left + inset, rect.top - bounds.top + inset, rect.right - bounds.left - inset,
-                           rect.bottom - bounds.top - inset);
-    }
-
-    void fill(const RECT &rect, COLORREF color) {
-        if (target) {
-            brush->SetColor(d2dColor(color));
-            target->FillRectangle(local(rect, 0), brush);
-            return;
-        }
-        HBRUSH solid = CreateSolidBrush(color);
-        FillRect(dc, &rect, solid);
-        DeleteObject(solid);
-    }
-
-    // round fills `rect` with `color` and strokes it `width` pixels wide inside its edge
-    void round(const RECT &rect, float radius, COLORREF color, COLORREF stroke, float width) {
-        if (target) {
-            D2D1_ROUNDED_RECT shape = D2D1::RoundedRect(local(rect, width / 2), radius, radius);
-            brush->SetColor(d2dColor(color));
-            target->FillRoundedRectangle(shape, brush);
-            if (width > 0) {
-                brush->SetColor(d2dColor(stroke));
-                target->DrawRoundedRectangle(shape, brush, width);
-            }
-            return;
-        }
-        HBRUSH solid = CreateSolidBrush(color);
-        HPEN pen = CreatePen(PS_SOLID, width > 0 ? static_cast<int>(width) : 1, width > 0 ? stroke : color);
-        HGDIOBJ oldBrush = SelectObject(dc, solid), oldPen = SelectObject(dc, pen);
-        int diameter = static_cast<int>(radius * 2);
-        RoundRect(dc, rect.left, rect.top, rect.right, rect.bottom, diameter, diameter);
-        SelectObject(dc, oldBrush);
-        SelectObject(dc, oldPen);
-        DeleteObject(solid);
-        DeleteObject(pen);
-    }
-
-    void end() {
-        if (brush) brush->Release();
-        brush = nullptr;
-        if (target && target->EndDraw() == static_cast<HRESULT>(D2DERR_RECREATE_TARGET)) {
-            card.target->Release();
-            card.target = nullptr;
-        }
-        target = nullptr;
-    }
-};
-
-bool showsFocus(HWND window) { return GetFocus() == window && !(SendMessageW(window, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS); }
-
-void drawLabel(HDC dc, HFONT font, COLORREF color, const wchar_t *text, RECT rect, UINT format) {
-    HGDIOBJ previous = SelectObject(dc, font);
-    SetBkMode(dc, TRANSPARENT);
-    SetTextColor(dc, color);
-    DrawTextW(dc, text, -1, &rect, format | DT_NOPREFIX);
-    SelectObject(dc, previous);
 }
 
 void hover(HWND window, Control &state, UINT message) {
@@ -199,7 +88,7 @@ void hover(HWND window, Control &state, UINT message) {
     }
 }
 
-// The window leaves room around the button's body for the keyboard focus ring.
+// The window leaves room around the button's body for the keyboard focus ring, as draw::pushButton does.
 int ringRoom(const Card &card) { return card.scaled(3); }
 
 void paintButton(Card &card, const DRAWITEMSTRUCT &item) {
@@ -207,77 +96,21 @@ void paintButton(Card &card, const DRAWITEMSTRUCT &item) {
     while (index < card.spec->count && card.buttons[index] != item.hwndItem) ++index;
     if (index == card.spec->count) return;
     const Control &state = card.states[index];
-    bool pressed = item.itemState & ODS_SELECTED;
     bool focused = (item.itemState & ODS_FOCUS) && !(item.itemState & ODS_NOFOCUSRECT);
-    COLORREF fill = state.isDefault ? (pressed ? mix(card.accent, card.footerBg, 0.25) : state.hot ? mix(card.accent, card.footerBg, 0.12) : card.accent)
-                                    : (pressed ? card.neutralPressed : state.hot ? card.neutralHot : card.neutral);
-    RECT body = item.rcItem;
-    InflateRect(&body, -ringRoom(card), -ringRoom(card));
-    float radius = static_cast<float>(card.scaled(4));
-    {
-        Painter painter(card, item.hDC, item.rcItem);
-        painter.fill(item.rcItem, card.footerBg);
-        if (focused) painter.round(item.rcItem, radius + ringRoom(card), card.footerBg, card.text, static_cast<float>(card.scaled(2)));
-        painter.round(body, radius, fill, state.isDefault ? fill : card.border, 1);
-    }
-    wchar_t label[128];
-    GetWindowTextW(item.hwndItem, label, 128);
-    drawLabel(item.hDC, card.body, state.isDefault ? card.accentText : card.text, label, body,
-              DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    draw::pushButton(item.hwndItem, item.hDC, card.footerBg, state.hot, item.itemState & ODS_SELECTED, focused, state.isDefault, card.body);
 }
 
-void paintCheck(Card &card, HWND box, HDC dc) {
-    RECT client;
-    GetClientRect(box, &client);
-    int size = card.scaled(20);
-    RECT glyph{client.left, (client.bottom - size) / 2, client.left + size, (client.bottom - size) / 2 + size};
-    bool checked = SendMessageW(box, BM_GETCHECK, 0, 0) == BST_CHECKED;
-    bool hot = card.checkState.hot || (SendMessageW(box, BM_GETSTATE, 0, 0) & BST_PUSHED);
-    float radius = static_cast<float>(card.scaled(4));
-    {
-        Painter painter(card, dc, client);
-        painter.fill(client, card.contentBg);
-        if (checked) {
-            COLORREF fill = hot ? mix(card.accent, card.contentBg, 0.12) : card.accent;
-            painter.round(glyph, radius, fill, fill, 1);
-        } else {
-            painter.round(glyph, radius, hot ? mix(card.fieldBg, card.text, 0.06) : card.fieldBg, card.dim, 1);
-        }
-    }
-    if (checked) drawLabel(dc, card.glyph, card.accentText, L"\xE73E", glyph, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-    wchar_t text[256];
-    GetWindowTextW(box, text, 256);
-    RECT label{glyph.right + card.scaled(8), client.top, client.right, client.bottom};
-    drawLabel(dc, card.body, IsWindowEnabled(box) ? card.text : nt_chrome_pal_disabled(), text, label,
-              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-    if (showsFocus(box)) {
-        RECT used = label;
-        HGDIOBJ previous = SelectObject(dc, card.body);
-        DrawTextW(dc, text, -1, &used, DT_LEFT | DT_SINGLELINE | DT_CALCRECT | DT_NOPREFIX);
-        SelectObject(dc, previous);
-        OffsetRect(&used, 0, (label.bottom - label.top - (used.bottom - used.top)) / 2);
-        InflateRect(&used, 2, 1);
-        DrawFocusRect(dc, &used);
-    }
-}
+void paintCheck(Card &card, HWND box, HDC dc) { draw::checkBox(box, dc, card.contentBg, card.checkState.hot, card.body); }
 
 void paintBackground(Card &card, HDC dc) {
     RECT client;
     GetClientRect(card.dialog, &client);
-    Painter painter(card, dc, client);
+    draw::Painter painter(dc, client);
     RECT content = client, footer = client;
     content.bottom = footer.top = card.footerTop;
     painter.fill(content, card.contentBg);
     painter.fill(footer, card.footerBg);
-    if (!card.field) return;
-    float radius = static_cast<float>(card.scaled(4));
-    painter.round(card.fieldFrame, radius, card.fieldBg, card.border, 1);
-    if (GetFocus() == card.field) {
-        RECT line = card.fieldFrame;
-        InflateRect(&line, -card.scaled(2), 0);
-        line.top = line.bottom - card.scaled(2);
-        painter.fill(line, card.accent);
-    }
+    if (card.field) draw::field(painter, card.field, card.fieldFrame, draw::colors(card.contentBg));
 }
 
 // Buttons are owner drawn, which the dialog manager never makes default: answering its WM_GETDLGCODE and keeping
@@ -330,11 +163,11 @@ LRESULT CALLBACK checkProcedure(HWND box, UINT message, WPARAM wParam, LPARAM lP
 }
 
 void releaseFonts(Card &card) {
-    HFONT fonts[] = {card.body, card.heading, card.glyph};
+    HFONT fonts[] = {card.body, card.heading};
     for (HFONT font : fonts) {
         if (font) DeleteObject(font);
     }
-    card.body = card.heading = card.glyph = nullptr;
+    card.body = card.heading = nullptr;
 }
 
 HFONT makeFont(int pixels, UINT dpi, int weight, const wchar_t *face) {
@@ -368,7 +201,6 @@ void place(Card &card, const RECT *suggested) {
     releaseFonts(card);
     card.body = makeFont(14, card.dpi, FW_NORMAL, L"Segoe UI");
     card.heading = makeFont(20, card.dpi, FW_SEMIBOLD, L"Segoe UI");
-    card.glyph = makeFont(12, card.dpi, FW_NORMAL, L"Segoe MDL2 Assets");
     if (card.instruction) SendMessageW(card.instruction, WM_SETFONT, reinterpret_cast<WPARAM>(card.heading), FALSE);
     HWND bodies[] = {card.content, card.field, card.verification};
     for (HWND child : bodies) {
@@ -572,9 +404,7 @@ INT_PTR CALLBACK cardProcedure(HWND dialog, UINT message, WPARAM wParam, LPARAM 
         releaseFonts(*card);
         if (card->contentBrush) DeleteObject(card->contentBrush);
         if (card->fieldBrush) DeleteObject(card->fieldBrush);
-        if (card->target) card->target->Release();
         card->contentBrush = card->fieldBrush = nullptr;
-        card->target = nullptr;
         return FALSE;
     }
     return FALSE;
