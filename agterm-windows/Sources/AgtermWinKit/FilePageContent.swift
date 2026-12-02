@@ -18,10 +18,11 @@ public struct PageAssets: Sendable {
         }
         let highlight = read("highlight-11.11.1.min.js")
         let markdown = [read("markdown-it-14.1.0.min.js"), highlight, read("render.js")]
-        markdownScript = markdown.allSatisfy { !$0.isEmpty } ? markdown.joined(separator: ";\n") : ""
+        // both are viewers, which close on an Esc their own layers leave (PageEscape)
+        markdownScript = markdown.allSatisfy { !$0.isEmpty } ? (markdown + [PageEscape.script]).joined(separator: ";\n") : ""
         style = read("page.css")
         let text = [highlight, read("text.js")]
-        textScript = text.allSatisfy { !$0.isEmpty } ? Self.bridge + "\n" + text.joined(separator: ";\n") : ""
+        textScript = text.allSatisfy { !$0.isEmpty } ? Self.bridge + "\n" + (text + [PageEscape.script]).joined(separator: ";\n") : ""
         textStyle = style + "\n" + read("text.css")
     }
 }
@@ -39,6 +40,9 @@ public struct FilePageContent: Equatable, Sendable {
     public let scripts: String?
     /// blockNetwork is a document page's: its HTML came from a file a program named, so it may load nothing.
     public let blockNetwork: Bool
+    /// pageScripts keeps WebView2's script switch on for a viewer, whose own CSP already refuses the document's
+    /// scripts: the switch off also silences every listener `scripts` adds, which a Mac content world keeps.
+    public let pageScripts: Bool
 
     /// markdown builds a page from `markdown` read beside `folder`, with the local pictures it names embedded within
     /// the page's budget; a picture left out renders as its alt text.
@@ -46,17 +50,17 @@ public struct FilePageContent: Equatable, Sendable {
         guard !assets.markdownScript.isEmpty, !assets.style.isEmpty else { return .failure(PageFailure("Markdown renderer resources are not bundled")) }
         let images = folder.map { embed(imageReferences(in: markdown, folder: $0)) } ?? MarkdownPage.Embedded()
         return .success(FilePageContent(html: MarkdownPage.html(markdown: markdown, images: images, style: assets.style),
-                                        scripts: assets.markdownScript, blockNetwork: false))
+                                        scripts: assets.markdownScript, blockNetwork: false, pageScripts: true))
     }
 
     public static func text(_ html: String, assets: PageAssets) -> Result<FilePageContent, PageFailure> {
         guard !assets.textScript.isEmpty else { return .failure(PageFailure("Text renderer resources are not bundled")) }
-        return .success(FilePageContent(html: html, scripts: assets.textScript, blockNetwork: false))
+        return .success(FilePageContent(html: html, scripts: assets.textScript, blockNetwork: false, pageScripts: true))
     }
 
     public static func document(_ data: Data, path: String) -> Result<FilePageContent, PageFailure> {
         guard let html = DocumentPage.page(data) else { return .failure(PageFailure("not a UTF-8 html file: \(path)")) }
-        return .success(FilePageContent(html: html, scripts: nil, blockNetwork: true))
+        return .success(FilePageContent(html: html, scripts: nil, blockNetwork: true, pageScripts: false))
     }
 
     /// readMarkdown reads a local markdown file through the shared bounded read.

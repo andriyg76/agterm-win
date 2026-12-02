@@ -13,8 +13,10 @@ final class PageOverlayFrame {
     private var page: UnsafeMutableRawPointer?
     private let closeButton: HWND?
     fileprivate let onClose: () -> Void
-    /// onMessage takes each `chrome.webview.postMessage` JSON from the top document.
+    /// onMessage takes each `chrome.webview.postMessage` JSON from the top document but `PageEscape.message`.
     var onMessage: ((String) -> Void)?
+    /// onEscape takes an Esc or Ctrl+. a viewer page left unhandled (PageEscape).
+    var onEscape: (() -> Void)?
     private var pending: [Int64: CheckedContinuation<String?, Never>] = [:]
     private var nextToken: Int64 = 1
     /// generated is the file a generated document was written to, removed with the next one and with the frame.
@@ -72,6 +74,10 @@ final class PageOverlayFrame {
 
     var shown: Bool { IsWindowVisible(window) }
 
+    func focus() {
+        if let page { nt_page_focus(page) }
+    }
+
     var hasFocus: Bool {
         guard let window, let focused = GetFocus() else { return false }
         return focused == window || IsChild(window, focused)
@@ -120,7 +126,7 @@ final class PageOverlayFrame {
     }
 
     /// configure sets what every later navigation gets: `scripts` run once the DOM is parsed, whatever the document's
-    /// CSP or `pageScripts`; `blockNetwork` refuses every request but the document.
+    /// CSP, but their listeners only while `pageScripts`; `blockNetwork` refuses every request but the document.
     func configure(scripts: String?, pageScripts: Bool, blockNetwork: Bool) {
         guard let page else { return }
         if let scripts {
@@ -156,7 +162,9 @@ final class PageOverlayFrame {
                 continue
             }
             let json = String(decoding: buffer.prefix(Int(length)), as: UTF16.self)
-            if token == 0 {
+            if token == 0, json == PageEscape.message {
+                onEscape?()
+            } else if token == 0 {
                 onMessage?(json)
             } else if let continuation = pending.removeValue(forKey: token) {
                 continuation.resume(returning: json == "null" ? nil : json)
@@ -205,6 +213,7 @@ final class PageOverlayFrame {
         for continuation in pending.values { continuation.resume(returning: nil) }
         pending = [:]
         onMessage = nil
+        onEscape = nil
         removeGenerated()
         if let page { nt_page_destroy(page) }
         if let window { DestroyWindow(window) }
