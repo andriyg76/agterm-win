@@ -19,6 +19,17 @@ macOS (upstream) and Linux ([agterm-linux](https://github.com/melonamin/agterm-l
 - An adapter upstream does not ship yet is a fork delta: keep it under `agtermCore/Sources/agtermCore/HostAdapters/`, one concern per file, so an upstream PR can move it together with the macOS adoption.
 - Name the adapter used, or the one added, in the PR's `Summary`.
 
+# CI results
+
+An agent watching a CI run reads that run's test results, not only its check states.
+
+- When the run ends, download its results (`integration-results-x64`: `cases.json` and each case's folder) and read
+  the job log of the unit tests, then pick the tests and integration cases the change touches.
+- Name each with its outcome, the run id and the head commit in the PR comment or the issue's close-out. A relevant case
+  that skipped or is missing from the run counts as not run, even with every check green.
+- Look at the screenshots of every case whose UI the change adds or alters, and attach the relevant ones.
+- A failure in a test the change does not touch is still read before a rerun: `docs/ci-flakes.md` first, then the log.
+
 # Manual Windows gate
 
 Hosted CI skips the WSL and Docker cases. The agent working on a change runs them itself on the Windows box with
