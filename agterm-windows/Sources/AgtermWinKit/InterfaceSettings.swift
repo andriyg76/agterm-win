@@ -7,6 +7,8 @@ public struct InterfaceSettings: Codable, Equatable, Sendable {
     public var shownInterfaceElements: [String]?
     public var sessionInfoDisplay: String?
     public var quickTerminalSizePercent: Int?
+    /// sidebarDensity is macOS's Settings ▸ Appearance ▸ Sidebar density, raw as macOS stores it; nil is Default.
+    public var sidebarDensity: String?
 
     public init() {}
 
@@ -21,12 +23,16 @@ public struct InterfaceSettings: Codable, Equatable, Sendable {
 
     private var resolved: AppSettings {
         AppSettings(quickTerminalSizePercent: quickTerminalSizePercent, hiddenInterfaceElements: hiddenInterfaceElements,
-                    shownInterfaceElements: shownInterfaceElements, sessionInfoDisplay: sessionInfoDisplay)
+                    shownInterfaceElements: shownInterfaceElements, sessionInfoDisplay: sessionInfoDisplay, sidebarDensity: sidebarDensity)
     }
 
     public var hidden: Set<InterfaceElement> { resolved.resolvedHiddenInterfaceElements }
     public var infoDisplay: SessionInfoDisplay { resolved.effectiveSessionInfoDisplay }
     public var quickSizePercent: Int? { resolved.effectiveQuickTerminalSizePercent }
+    public var density: SidebarDensity {
+        get { resolved.effectiveSidebarDensity }
+        set { sidebarDensity = newValue == .standard ? nil : newValue.rawValue }
+    }
 
     /// setVisible records `element` as shown or hidden, in the list its default leaves it out of, as macOS does.
     public mutating func setVisible(_ element: InterfaceElement, _ visible: Bool) {
