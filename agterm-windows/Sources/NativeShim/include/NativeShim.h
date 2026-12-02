@@ -107,6 +107,8 @@ void nt_toast_free(void *text);
 #define NT_DIVIDER_HIT 0x8106
 void *nt_tree_create(void *parent, uint32_t dpi);
 void nt_tree_set_dpi(void *tree, uint32_t dpi);
+// nt_tree_set_metrics is nt_tree_set_dpi with the row spacing: `compact` shortens rows and their indent.
+void nt_tree_set_metrics(void *tree, uint32_t dpi, int32_t compact);
 // nt_tree_clear starts a rebuild with redrawing off; nt_tree_end_rebuild ends it, painting the new rows at once, scrolled
 // as they were unless the selection moved.
 void nt_tree_clear(void *tree);

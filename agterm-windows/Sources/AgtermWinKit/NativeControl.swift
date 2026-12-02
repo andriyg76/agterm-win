@@ -72,6 +72,9 @@ public protocol NativeControlHost: AnyObject {
     /// linkOpenMode is where a Ctrl+clicked web link opens, Settings ▸ General ▸ Open links in.
     var linkOpenMode: LinkOpenMode { get }
     func setLinkOpenMode(_ mode: LinkOpenMode)
+    /// sidebarDensity is Settings ▸ Appearance ▸ Sidebar density, every window's.
+    var sidebarDensity: SidebarDensity { get }
+    func setSidebarDensity(_ density: SidebarDensity)
     var appearance: Appearance { get }
     var themeCatalog: ThemeCatalog { get }
     var systemIsDark: Bool { get }
@@ -229,8 +232,10 @@ public enum NativeControl {
             case .success(nil): return ControlResponse(ok: true, result: ControlResult(tree: tree(host)))
             case .success(let remote?):
                 guard let store = host.remoteStore(remote) else { return failure("remote window is not connected") }
+                // the density is the app's, so a server window's tree reports it as the local one does
                 return ControlResponse(ok: true, result: ControlResult(tree: store.controlTree(paneForeground: { _ in nil },
-                                                                                           flaggedLayout: host.flaggedLayout)))
+                                                                                           flaggedLayout: host.flaggedLayout,
+                                                                                           sidebarDensity: host.sidebarDensity)))
             }
         case .version:
             return ControlResponse(ok: true, result: ControlResult(app: AppIdentity(version: version)))
@@ -399,6 +404,16 @@ public enum NativeControl {
             }
             host.setSidebarWidth(points: points)
             return ControlResponse(ok: true, result: ControlResult(sidebarWidth: host.sidebarWidthPoints))
+        case .sidebarDensity:
+            let density: SidebarDensity
+            switch ControlSidebarDensityMode.parse(request.args?.mode) {
+            case .standard?: density = .standard
+            case .compact?: density = .compact
+            case .toggle?: density = host.sidebarDensity == .compact ? .standard : .compact
+            case nil: return failure("invalid sidebar density: \(request.args?.mode ?? "toggle")")
+            }
+            host.setSidebarDensity(density)
+            return ControlResponse(ok: true, result: ControlResult(text: density.rawValue))
         case .sidebarFlaggedLayout:
             let layout: FlaggedViewLayout
             switch ControlFlaggedLayoutMode.parse(request.args?.mode) {
@@ -561,7 +576,8 @@ public enum NativeControl {
                            dashboardMembers: dashboard?.members.map(\.controlRef), dashboardHighlighted: dashboard?.highlighted?.controlRef,
                            dashboardFontSize: dashboard?.fontSize, dashboardFontMode: dashboard.map { NativeDashboard.fontModeName($0.fontMode) },
                            pickPending: host.pickController.pending?.id, askPending: host.pickController.pendingAsk?.id,
-                           liveReset: host.zmxContext.liveReset, linkOpenMode: host.linkOpenMode.rawValue)
+                           liveReset: host.zmxContext.liveReset, linkOpenMode: host.linkOpenMode.rawValue,
+                           sidebarDensity: host.sidebarDensity.rawValue)
     }
 
     /// sessionNode is a local session as it runs here, with the store's flag, tint and companion fields.
