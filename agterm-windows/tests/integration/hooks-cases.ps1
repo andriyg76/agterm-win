@@ -67,23 +67,22 @@ $shellCases["hooks"] = {
 
     Remove-Item $file
     $started = Get-Date
+    $before = @(Get-Process | % Id)
     [AgtermSettings]::PostMessageW($window, $commandMessage, [IntPtr]$editHooksCommand, [IntPtr]::Zero) | Out-Null
     if (-not (Wait-Until { Test-Path $file } 10)) { return $failures + @("Edit Hooks... wrote no $file") }
     $text = Get-Content $file
     $entries = @($text | ? { $_.Trim() -and $_.TrimStart()[0] -ne '#' })
     if ($entries.Count) { $failures += "the starter holds entries: $($entries -join ' | ')" }
     if (-not ($text | ? { $_ -like "*cmd.exe /d /s /c*" })) { $failures += "the starter does not name cmd.exe" }
-    $opened = { Get-CimInstance Win32_Process | ? { $_.CreationDate -ge $started -and ($_.ParentProcessId -eq $Shell.Process.Id -or
-                                                     $_.Name -eq "notepad.exe") -and
-                                                     $_.Name -notin @("powershell.exe", "conhost.exe", "OpenConsole.exe", "zmx.exe", "cmd.exe", "more.com") } }
-    $editor = Wait-Until { & $opened | % { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue } |
-                           ? { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1 } 10
+    # an editor may show the file in a window it already had open, so it is found by title, and closed gently only when
+    # this command started it; a forced stop could take an editor's other unsaved documents with it
+    $editor = Wait-Until { Get-Process | ? { $_.MainWindowTitle -like "*hooks.conf*" } | Select-Object -First 1 } 10
     if (-not $editor) {
-        $failures += "Edit Hooks... opened no editor; started since: $((& $opened | % Name) -join ', ')"
+        $failures += "Edit Hooks... showed no window titled hooks.conf"
     } else {
         Start-Sleep -Milliseconds 500
         Save-Snapshot $Shell "edit-hooks" $editor.MainWindowHandle
-        Stop-Process -Id $editor.Id -Force -ErrorAction SilentlyContinue
+        if ($before -notcontains $editor.Id -and $editor.StartTime -ge $started) { $editor.CloseMainWindow() | Out-Null }
     }
     $failures
 }
