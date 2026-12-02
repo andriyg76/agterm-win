@@ -10,7 +10,7 @@ so the #143 wait and the hidden user bus (`UserManagerState.busHidden`, install 
 | a launch opens the user's login session (`login -f`), no lingering | `wsl-session@<user>`, a `PAMName=login` unit every launch starts |
 | the first `wsl.exe` boots the distribution and runs its command before the user manager is up | the launch starts a stopped container and does not wait |
 | WSLg binds its runtime dir over `/run/user/<uid>`, racing logind's tmpfs | `wslg@<user>`, ordered by `WSLG` in `/etc/wsl-sim.conf` |
-| `wsl.exe` sets `XDG_RUNTIME_DIR`, `WSL_DISTRO_NAME`, `WAYLAND_DISPLAY`… and opens no PAM session for the command | `wsl-enter` through `setpriv` |
+| `wsl.exe` sets `XDG_RUNTIME_DIR` (with a trailing slash), `WSL_DISTRO_NAME`, `WAYLAND_DISPLAY`… and opens no PAM session for the command | `wsl-enter` through `setpriv` |
 
 `WSLG` picks the outcome: `after` always hides the bus, `before` and `off` never do, `race` (default) does on roughly
 half the boots (4 of 10 in the first run). In `before`, logind finds `/run/user/<uid>` already mounted and keeps it, so

@@ -29,11 +29,19 @@ public enum ServerInstall {
 
     /// repository is the GitHub repository whose releases carry the tarballs; agterm-win names its own in `SERVER_RELEASE`.
     public static func downloadURL(version: String, architecture: String, repository: String = "umputun/agterm") -> URL {
-        URL(string: "https://github.com/\(repository)/releases/download/v\(version)/"
+        URL(string: "https://github.com/\(repository)/releases/download/\(releaseTag(version: version))/"
             + assetName(version: version, architecture: architecture))!
     }
 
-    /// Release is a `SERVER_RELEASE` line, `<owner>/<repo> <version>`: the release whose tarballs a build vouches for.
+    /// releaseTag is the tag whose release carries `version`'s tarballs: agterm-win's intermediate server release
+    /// `x.y.z-agw.N` has its own `server-v` tag, and a full agterm-win release `vx.y.z` ships `x.y.z-agw`.
+    public static func releaseTag(version: String) -> String {
+        if version.range(of: #"^\d+\.\d+\.\d+-agw\.\d+$"#, options: .regularExpression) != nil { return "server-v\(version)" }
+        return "v" + (version.hasSuffix("-agw") ? String(version.dropLast(4)) : version)
+    }
+
+    /// Release is a `SERVER_RELEASE` line, `<owner>/<repo> <version>`: the release whose tarballs a build vouches for;
+    /// the version is upstream's `x.y.z` or agterm-win's `x.y.z-agw` and `x.y.z-agw.N`.
     public struct Release: Equatable, Sendable {
         public let repository: String
         public let version: String
@@ -41,7 +49,7 @@ public enum ServerInstall {
         public init?(_ text: String) {
             let fields = text.split(whereSeparator: \.isNewline).first?.split(separator: " ", omittingEmptySubsequences: true) ?? []
             guard fields.count == 2, fields[0].split(separator: "/").count == 2,
-                  fields[1].split(separator: ".").count == 3, fields[1].allSatisfy({ $0.isNumber || $0 == "." }) else { return nil }
+                  fields[1].range(of: #"^\d+\.\d+\.\d+(-agw(\.\d+)?)?$"#, options: .regularExpression) != nil else { return nil }
             repository = String(fields[0])
             version = String(fields[1])
         }
