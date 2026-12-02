@@ -93,10 +93,20 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
   tests:
-    name: Server tests
+    name: Server tests (${{ matrix.arch }})
     # inputs are null outside workflow_call, and null == false in these expressions; ref is set only there
     if: inputs.ref == '' || inputs.tests
-    runs-on: ubuntu-24.04
+    # each tarball's server and zmx run their tests on their own CPU (#192); setup.sh pins only the x86_64 Zig, upstream's
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+            zig_sha256: a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795  # zig-aarch64-linux-0.17.1.tar.xz
+    runs-on: ${{ matrix.runner }}
     # build, then the watchdog's 10-minute test cap and its diagnostics, as ci.yml's linux job
     timeout-minutes: 45
     container:
@@ -129,19 +139,20 @@ jobs:
         id: zmx-cache
         uses: actions/cache@v6
         with:
-          path: build/linux/x86_64
-          key: zmx-linux-v2-${{ steps.zmx.outputs.rev }}-x86_64-${{ steps.zmx.outputs.zig_version }}-${{ hashFiles('scripts/zmx-patches/*.patch') }}
+          path: build/linux/${{ matrix.arch }}
+          key: zmx-linux-v2-${{ steps.zmx.outputs.rev }}-${{ matrix.arch }}-${{ steps.zmx.outputs.zig_version }}-${{ hashFiles('scripts/zmx-patches/*.patch') }}
       - name: Build the Linux zmx
         # the musl zmx agterm-server runs; AgtermServerTests drive real daemons with it
         if: steps.zmx-cache.outputs.cache-hit != 'true'
         run: |
           zig_version="${{ steps.zmx.outputs.zig_version }}"
-          zig_dist="zig-x86_64-linux-$zig_version"
+          arch="${{ matrix.arch }}"
+          zig_dist="zig-$arch-linux-$zig_version"
           curl -fsSL -o "/tmp/$zig_dist.tar.xz" "https://ziglang.org/download/$zig_version/$zig_dist.tar.xz"
-          echo "${{ steps.zmx.outputs.zig_sha256 }}  /tmp/$zig_dist.tar.xz" | sha256sum -c -
+          echo "${{ matrix.zig_sha256 || steps.zmx.outputs.zig_sha256 }}  /tmp/$zig_dist.tar.xz" | sha256sum -c -
           tar -xJf "/tmp/$zig_dist.tar.xz" -C /opt
-          AGTERM_ZMX_ZIG="/opt/$zig_dist/zig" AGTERM_ZMX_TARGET=x86_64-linux-musl \
-            AGTERM_ZMX_STAGE_DIR=build/linux/x86_64/zmx AGTERM_ZMX_STAMP_FILE=build/linux/x86_64/.zmx-build-stamp \
+          AGTERM_ZMX_ZIG="/opt/$zig_dist/zig" AGTERM_ZMX_TARGET=$arch-linux-musl \
+            AGTERM_ZMX_STAGE_DIR=build/linux/$arch/zmx AGTERM_ZMX_STAMP_FILE=build/linux/$arch/.zmx-build-stamp \
             scripts/setup.sh --zmx-only
       - name: Create the test user
         # root passes the permission checks several tests rely on failing
@@ -167,7 +178,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: server-test-hang
+          name: server-test-hang-${{ matrix.arch }}
           path: test-hang
           if-no-files-found: ignore
 
@@ -195,7 +206,7 @@ jobs:
           echo "sdk=$(sed -nE 's/^SDK=(.+)$/\1/p' scripts/server-build.sh)" >> "$GITHUB_OUTPUT"
           echo "sdk_sha256=$(sed -nE 's/^SDK_SHA256=(.+)$/\1/p' scripts/server-build.sh)" >> "$GITHUB_OUTPUT"
       # zmx fetches a dependency from codeberg.org, which does not always answer GitHub's runners: a staged zmx whose stamp
-      # matches the pin skips the build, so only a zmx, Zig or patch change fetches. The x86_64 key is Server tests' own.
+      # matches the pin skips the build, so only a zmx, Zig or patch change fetches. Both keys are Server tests' own.
       - name: Cache the aarch64 zmx
         uses: actions/cache@v6
         with:
