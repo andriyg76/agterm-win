@@ -51,11 +51,13 @@ Terminal contents and scrollback stay in memory: they are not written to disk an
 closes. With Live sessions, a `zmx` process per pane keeps its shell and screen in memory after agterm-win closes,
 until you close the session, start agterm-win with Fresh shells, or sign out.
 
-So that Claude Code and Codex can show their status in the sidebar, agterm-win installs status hooks on its first
-start and after each update, as agterm on a Mac does. It copies its PowerShell status scripts to
-`%USERPROFILE%\.config\agterm\agent-status`. It adds hook entries that run those scripts to
-`%USERPROFILE%\.claude\settings.json` and, when Codex is installed, to `config.toml` in Codex's folder
-(`CODEX_HOME`, else `%USERPROFILE%\.codex`). Each file it changes is first saved beside itself as `.bak`, and
+So that Claude Code, Codex, GitHub Copilot CLI and Antigravity CLI can show their status in the sidebar, agterm-win
+installs status hooks on its first start and after each update, as agterm on a Mac does. It copies its PowerShell
+status scripts to `%USERPROFILE%\.config\agterm\agent-status`. It adds hook entries that run those scripts to
+`%USERPROFILE%\.claude\settings.json`; when Codex is installed, to `config.toml` in Codex's folder (`CODEX_HOME`,
+else `%USERPROFILE%\.codex`); when Copilot CLI is installed, to `hooks\agterm-status.json` in its folder
+(`COPILOT_HOME`, else `%USERPROFILE%\.copilot`); and when Antigravity CLI is installed, to
+`%USERPROFILE%\.gemini\config\hooks.json`. Each file it changes is first saved beside itself as `.bak`, and
 everything else in it is kept. The scripts only report a status to agterm-win's own control socket.
 
 Sessions served by agterm-server keep their state inside your WSL distribution, under the Linux account's
