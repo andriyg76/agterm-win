@@ -312,6 +312,10 @@ int32_t nt_page_take_message(void *page, int64_t *token, uint16_t *out, int32_t 
 // nt_pick_folder shows the system folder picker over `owner`, opening in `start` when it names a folder; it returns 1
 // with the chosen file-system path in `path`, and 0 on Cancel or a path longer than `capacity`.
 int32_t nt_pick_folder(void *owner, const uint16_t *title, const uint16_t *start, uint16_t *path, int32_t capacity);
+// nt_store_update asks the Store for this package's update, writing its version into `version`; with `install` it then
+// downloads and installs it through the Store's own dialogs over `owner`. It blocks, so it runs on a worker thread.
+// Returns -1 on failure, 0 with no update, 1 with one found, 2 once installed, 3 when the user canceled the install.
+int32_t nt_store_update(void *owner, int32_t install, uint16_t *version, int32_t capacity);
 // nt_open_with shows the system Open with dialog for `path` on a thread of its own, so the caller's window keeps
 // working while it is up; the program picked opens the file and may become the default for its type.
 void nt_open_with(const uint16_t *path);

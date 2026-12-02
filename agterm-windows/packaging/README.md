@@ -41,6 +41,10 @@ Any other branch or kind/branch pairing fails before the build, and `windows-por
   resubmitted as the same version: branch `version-choco/v<version>` from the tag, fix the packaging there, run `chocolatey`
   by hand on that branch, which pushes to Chocolatey only, and merge the branch back into its line.
   Both identifiers are `agterm-win`, leaving `agterm` to upstream.
+- **Install channel**: Check for Updates follows the channel the app was installed from. The installer writes
+  `{app}\channel` from `/CHANNEL=` (`github` without it); the winget manifest passes `/CHANNEL=winget`, the Chocolatey
+  script `/CHANNEL=choco`, the portable zip carries a `channel` file reading `zip`, and a packaged (Store) app asks the
+  Store. A copy with no channel file, such as a dev stage, has no Check for Updates.
 - **CI (`windows.yml`)**: after tests, `scripts\package-ci.ps1` builds an unsigned Inno installer, a portable zip and a
   Store MSIX (plus a registerable layout) and uploads `ci-installer-*`, `ci-portable-*`, `ci-msix-*`, and
   `msix-store-layout-*` on every run.

@@ -90,17 +90,23 @@ function Wait-Until([scriptblock]$Condition, [int]$Seconds = 20) {
 
 # Start-Shell launches the window on a fresh state directory, after `$Prepare` seeds it, with `$Launch`'s arguments, and
 # waits for its socket unless `$Launch` says the case does: a modal dialog at launch holds every control request.
+# `$Launch.Environment` maps the state directory to variables set for the launch only.
 function Start-Shell([string]$Name, [scriptblock]$Prepare, $Launch) {
     $dir = Join-Path $Results $Name
     $state = Join-Path $dir "state"
     New-Item -ItemType Directory -Force $state | Out-Null
     if ($Prepare) { & $Prepare $state }
     $env:AGTERM_WIN_STATE_DIR = $state
+    $environment = if ($Launch.Environment) { & $Launch.Environment $state } else { @{} }
+    foreach ($name in $environment.Keys) { Set-Item "Env:$name" $environment[$name] }
     try {
         $style = if ($Launch.Minimized) { "Minimized" } else { "Normal" }
         $process = if ($Launch.Arguments) { Start-Process -FilePath $exe -ArgumentList $Launch.Arguments -WindowStyle $style -PassThru }
                    else { Start-Process -FilePath $exe -WindowStyle $style -PassThru }
-    } finally { Remove-Item Env:AGTERM_WIN_STATE_DIR }
+    } finally {
+        Remove-Item Env:AGTERM_WIN_STATE_DIR
+        foreach ($name in $environment.Keys) { Remove-Item "Env:$name" }
+    }
     $ready = if ($Launch.CaseWaits) { $true } else { Wait-Until { (Invoke-Ctl $state @("tree")).ok } 30 }
     $shell = [pscustomobject]@{ Dir = $dir; State = $state; Process = $process; Ready = [bool]$ready; Step = 0 }
     $stepShells[$state] = $shell
@@ -288,6 +294,7 @@ $shellTeardowns = @{}
 . (Join-Path $PSScriptRoot "overlay-cases.ps1")
 # after $shellPreparations and $shellTeardowns, which it fills
 . (Join-Path $PSScriptRoot "live-reset-cases.ps1")
+. (Join-Path $PSScriptRoot "updates-cases.ps1")
 . (Join-Path $PSScriptRoot "restore-cases.ps1")
 . (Join-Path $PSScriptRoot "key-mapping-cases.ps1")
 . (Join-Path $PSScriptRoot "ghostty-conf-cases.ps1")

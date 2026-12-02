@@ -1,6 +1,7 @@
 ; agterm-win's per-user installer, compiled by scripts/release.ps1 from a stage.ps1 folder:
 ;   ISCC /DAppVersion=0.44.2 /DAgtermVersion=0.44.1 /DArch=x64|arm64 /DStage=... /DOutput=... /DZmxRev=... [/DSign /Sagterm=...] agterm.iss
 ; Silent install for winget and the Store: /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+; /CHANNEL=winget|choco names the install channel Check for Updates follows; without it the channel is github
 
 #ifndef AppVersion
   #error pass /DAppVersion
@@ -69,6 +70,7 @@ Filename: "{app}\agterm-win.exe"; Description: "Launch agterm"; Flags: nowait po
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\zmx"
+Type: files; Name: "{app}\channel"
 
 [Code]
 // {app} goes on the user PATH so agtermctl runs from any shell, not only agterm's own sessions
@@ -110,6 +112,8 @@ var
 begin
   if CurStep <> ssPostInstall then Exit;
   AddToUserPath(ExpandConstant('{app}'));
+  // where Check for Updates looks and what it offers: winget and choco pass /CHANNEL, a plain run is GitHub's installer
+  SaveStringToFile(ExpandConstant('{app}\channel'), Lowercase(ExpandConstant('{param:CHANNEL|github}')), False);
   Root := ExpandConstant('{app}\zmx\');
   if FindFirst(Root + '*', Found) then
   try
