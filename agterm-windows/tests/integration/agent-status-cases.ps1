@@ -136,6 +136,53 @@ $shellCases["agent-hooks"] = {
     $failures
 }
 
+# upstream 0.45's adapters: AGTERM_CLAUDE_IGNORE_SHELLS lets a background shell end a Claude turn; the Copilot CLI
+# adapter maps its four actions, leaves a subagent's stop and a `copilot -p` run's end alone and prints nothing; the agy
+# adapter prints the decision agy needs and keeps a turn with background work active unless AGTERM_AGY_IGNORE_BACKGROUND
+$shellCases["agent-hooks-agents"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $failures = @()
+    $status = { (Get-Node $state $id).status }
+    $shellStop = '{"hook_event_name":"Stop","background_tasks":[{"type":"shell","status":"running"}]}'
+    $env:AGTERM_CLAUDE_IGNORE_SHELLS = "1"
+    try { Invoke-Adapter $state $id "agterm-claude-status.ps1" @("completed", "--auto-reset") $shellStop | Out-Null }
+    finally { Remove-Item Env:AGTERM_CLAUDE_IGNORE_SHELLS }
+    if ((& $status) -ne "completed") { $failures += "AGTERM_CLAUDE_IGNORE_SHELLS=1 left '$(& $status)' after a Stop with a running shell" }
+
+    $copilot = { param($action, $payload) Invoke-Adapter $state $id "agterm-copilot-status.ps1" @($action) $payload }
+    $out = & $copilot "work" '{"prompt":"go"}'
+    if ($out) { $failures += "the Copilot adapter printed '$out'" }
+    if ((& $status) -ne "active") { $failures += "Copilot work left '$(& $status)'" }
+    & $copilot "ask" '{"notificationType":"permission_prompt"}' | Out-Null
+    if ((& $status) -ne "blocked") { $failures += "Copilot ask left '$(& $status)'" }
+    & $copilot "stop" '{"agentId":"sub1"}' | Out-Null
+    if ((& $status) -ne "blocked") { $failures += "a Copilot subagent's stop replaced blocked with '$(& $status)'" }
+    & $copilot "stop" '{}' | Out-Null
+    if ((& $status) -ne "completed") { $failures += "Copilot stop left '$(& $status)'" }
+    & $copilot "end" '{"reason":"complete"}' | Out-Null
+    if ((& $status) -ne "completed") { $failures += "a copilot -p run's end replaced completed with '$(& $status)'" }
+    & $copilot "end" '{"reason":"user_exit"}' | Out-Null
+    if (& $status) { $failures += "Copilot end left '$(& $status)'" }
+
+    $agy = { param($action, $payload) Invoke-Adapter $state $id "agterm-agy-status.ps1" @($action) $payload }
+    $out = & $agy "invocation" '{}'
+    if ($out -ne "{}") { $failures += "agy invocation printed '$out'" }
+    if ((& $status) -ne "active") { $failures += "agy invocation left '$(& $status)'" }
+    $out = & $agy "ask" '{"toolName":"ask_question"}'
+    if ($out -ne '{"decision":"allow"}') { $failures += "agy ask printed '$out'" }
+    if ((& $status) -ne "blocked") { $failures += "agy ask left '$(& $status)'" }
+    $out = & $agy "stop" '{"fullyIdle":false}'
+    if ($out -ne '{"decision":"stop"}') { $failures += "agy stop printed '$out'" }
+    if ((& $status) -ne "active") { $failures += "agy stop with background work left '$(& $status)'" }
+    $env:AGTERM_AGY_IGNORE_BACKGROUND = "1"
+    try { & $agy "stop" '{"fullyIdle":false}' | Out-Null } finally { Remove-Item Env:AGTERM_AGY_IGNORE_BACKGROUND }
+    if ((& $status) -ne "completed") { $failures += "AGTERM_AGY_IGNORE_BACKGROUND=1 left '$(& $status)'" }
+    $failures
+}
+
 # a worker agent another agent started inherits its session, and its hooks leave that session's status alone; the same
 # adapter directly under one agent still reports (#221)
 $shellCases["agent-hooks-worker"] = {

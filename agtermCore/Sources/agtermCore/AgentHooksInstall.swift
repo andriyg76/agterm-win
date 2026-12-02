@@ -357,7 +357,7 @@ public enum AgentHooksInstall {
 
     /// statusHookTimeout is the seconds an agent gives one generated status hook before cancelling it; the
     /// agent's action goes ahead either way. Claude Code and Codex otherwise wait 600 s.
-    static let statusHookTimeout = 5
+    public static let statusHookTimeout = 5
 
     /// The destination directory for Pi's auto-discovered global extensions.
     static func piExtensionDirectory(home: String) -> String {

@@ -59,7 +59,7 @@ function Test-HookField($Payload, [string] $Name) {
 # ancestry answers no, since a false silence has no symptom.
 function Test-SpawnedByAgent {
     # the agents the macOS adapters count, the same list as the shell integration's AGTERM_AGENT_RE
-    $agents = @('claude', 'codex', 'kimi', 'opencode', 'pi', 'gemini', 'cursor-agent', 'aider', 'crush', 'goose')
+    $agents = @('claude', 'codex', 'agy', 'copilot', 'kimi', 'opencode', 'pi', 'gemini', 'cursor-agent', 'aider', 'crush', 'goose')
     function Get-AgentName($Process) {
         $name = [IO.Path]::GetFileNameWithoutExtension([string] $Process.Name).ToLowerInvariant()
         if ($agents -contains $name) { return $name }
@@ -68,6 +68,7 @@ function Test-SpawnedByAgent {
         if (@('node', 'bun', 'deno', 'python', 'python3') -contains $name -and $Process.CommandLine) {
             if ($Process.CommandLine -match '[\\/]@anthropic-ai[\\/]claude-code[\\/]') { return 'claude' }
             if ($Process.CommandLine -match '[\\/]@openai[\\/]codex[\\/]') { return 'codex' }
+            if ($Process.CommandLine -match '[\\/]@github[\\/]copilot[\\/]') { return 'copilot' }
             if ($Process.CommandLine -match '^("[^"]*"|\S+)\s+"?([^"\s]+)') {
                 $hosted = [IO.Path]::GetFileNameWithoutExtension($Matches[2]).ToLowerInvariant()
                 if ($agents -contains $hosted) { return $hosted }
