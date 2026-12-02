@@ -8,6 +8,8 @@ agterm-win is a native Windows terminal with a workspace and session sidebar and
 - **WSL as the default remote.** Start agterm-server in a WSL distribution from the sidebar; its sessions keep running when the app closes. The server is upstream's release build, unchanged.
 - **Persistent local sessions** on [zmx-win](https://github.com/andriyg76/zmx-win), a Windows port of the session daemon upstream agterm uses.
 
+Website: [agterm-win.gushuley.com](https://agterm-win.gushuley.com).
+
 Next and planned work, including a native agterm-server for Windows that a Mac can attach to over ssh: [roadmap](docs/windows-roadmap.md).
 
 ## Install
