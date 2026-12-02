@@ -24,3 +24,5 @@ COLORREF nt_chrome_sb_highlight();
 COLORREF nt_chrome_accent();
 int32_t nt_chrome_is_dark();
 HANDLE nt_common_controls_context();
+// nt_find_field_create is nt_find_bar_create's field, with or without its border.
+void *nt_find_field_create(void *parent, uint32_t dpi, int32_t border);
