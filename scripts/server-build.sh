@@ -24,7 +24,7 @@ case "$arch" in
   *) die "usage: $0 aarch64|x86_64 [VERSION]" ;;
 esac
 version="${2:-0.0.0}"
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "VERSION must be x.y.z, got $version"
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-agw(\.[0-9]+)?)?$ ]] || die "VERSION must be x.y.z, x.y.z-agw or x.y.z-agw.N, got $version"
 out="$ROOT/build/server/$arch"
 bundle="$ROOT/build/server/$SDK.artifactbundle.tar.gz"
 mkdir -p "$out"

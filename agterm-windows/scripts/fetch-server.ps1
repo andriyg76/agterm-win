@@ -12,7 +12,9 @@ $checksums = Join-Path $target "agterm-server.sha256"
 $stamp = Join-Path $target ".version"
 if ((Test-Path $stamp) -and ((Get-Content $stamp) -eq $line) -and (Test-Path $checksums)) { exit 0 }
 
-$base = "https://github.com/$repository/releases/download/v$version"
+# ServerInstall.releaseTag: an intermediate x.y.z-agw.N has a server-v tag, a release's x.y.z-agw rides on vx.y.z
+$tag = if ($version -match '^\d+\.\d+\.\d+-agw\.\d+$') { "server-v$version" } else { "v$($version -replace '-agw$', '')" }
+$base = "https://github.com/$repository/releases/download/$tag"
 $names = foreach ($arch in "aarch64", "x86_64") { "agterm-server-$version-linux-$arch.tar.gz" }
 # an agterm-win release publishes agterm-server.sha256, the file its own installers check against: a few hundred bytes
 # instead of both tarballs. Upstream's releases have none, so their tarballs are downloaded and hashed.
@@ -21,7 +23,7 @@ try {
     $published = (Invoke-WebRequest -UseBasicParsing "$base/agterm-server.sha256").Content
     if ($published -is [byte[]]) { $published = [Text.Encoding]::UTF8.GetString($published) }
     $parsed = @($published -split "`n" | ? { $_ } | % { $_.TrimEnd("`r") })
-    $wellFormed = $parsed | ? { $_ -match '^[0-9a-f]{64}  agterm-server-[\d.]+-linux-(aarch64|x86_64)\.tar\.gz$' }
+    $wellFormed = $parsed | ? { $_ -match '^[0-9a-f]{64}  agterm-server-[\d.]+(-agw(\.\d+)?)?-linux-(aarch64|x86_64)\.tar\.gz$' }
     $covers = @($names | ? { $name = $_; $parsed | ? { $_.EndsWith("  $name") } })
     if (@($wellFormed).Count -eq $parsed.Count -and $covers.Count -eq $names.Count) { $lines = $parsed }
 } catch { }
