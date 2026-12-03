@@ -49,6 +49,11 @@ bool showsFocus(HWND window);
 void pushButton(HWND button, HDC dc, COLORREF background, bool hot, bool pressed, bool focused, bool primary, HFONT font);
 void checkBox(HWND box, HDC dc, COLORREF background, bool hot, HFONT font);
 void comboBox(HWND combo, HDC dc, COLORREF background, bool hot, HFONT font);
+// toggle draws a check box as a switch: its label on the left, the switch at its right edge
+void toggle(HWND box, HDC dc, COLORREF background, bool hot, HFONT font);
+// spinButtons draws an up-down as two buttons side by side, lower on the left; `hot` and `pressed` are the half under
+// the mouse and the one held, -1 for none
+void spinButtons(HWND spin, HDC dc, COLORREF background, int hot, int pressed);
 // field paints the rounded frame of an Edit or ListBox whose own border is gone, `frame` being the child inflated
 void field(Painter &painter, HWND child, const RECT &frame, const Colors &colors);
 
