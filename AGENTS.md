@@ -49,6 +49,7 @@ Hosted CI skips the WSL and Docker cases. The agent working on a change runs the
   `tests/integration/{wsl,docker-remote,overlay,gate}*` needs a gate run on that PR's green `windows.yml` build.
   An issue fixed by such a change needs one before it is closed.
 - Run it on the box, then post `gate-summary.md` on the PR and tick its test-plan line. A failure is fixed like red CI.
+  A cloud session runs it with `scripts/azure-vm.sh gate` and stops the box after (`docs/windows-gate.md`).
   When the box is not attached to the session, say so on the PR once and ask the user to attach it.
 - Run again after a later push changes those paths. The gate does not replace hosted CI: a red `windows.yml` is fixed first.
 

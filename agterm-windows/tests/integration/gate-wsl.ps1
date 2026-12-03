@@ -23,7 +23,8 @@ function Assert-GateName([string]$Name) {
 function Get-Distributions { @((& wsl.exe -l -q 2>$null | Out-String) -replace "`0", "" -split "`r?`n" | % { $_.Trim() } | ? { $_ }) }
 
 function Invoke-Root([string]$Name, [string]$Line) {
-    & wsl.exe -d $Name -u root -e /bin/sh -c $Line
+    # a checkout with core.autocrlf (Git for Windows' default) gives the here-strings CRLF, which sh reads as `set -e\r`
+    & wsl.exe -d $Name -u root -e /bin/sh -c ($Line -replace "`r", "")
     if ($LASTEXITCODE) { throw "as root in $Name exited $LASTEXITCODE`: $Line" }
 }
 
