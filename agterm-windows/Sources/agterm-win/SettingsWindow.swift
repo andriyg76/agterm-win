@@ -219,8 +219,10 @@ final class SettingsWindow {
             CreateFontW(-MulDiv(points, dpi, 72), 0, 0, 0, weight, 0, 0, 0, DWORD(DEFAULT_CHARSET), DWORD(OUT_DEFAULT_PRECIS),
                         DWORD(CLIP_DEFAULT_PRECIS), DWORD(CLEARTYPE_QUALITY), DWORD(DEFAULT_PITCH), Array("Segoe UI".utf16) + [0])
         }
-        faces = [.body: font(points: 9, weight: FW_NORMAL), .heading: font(points: 15, weight: FW_SEMIBOLD),
-                 .caption: font(points: 10, weight: FW_SEMIBOLD)]
+        faces = [:]
+        for (face, points, weight) in [(Face.body, Int32(9), FW_NORMAL), (.heading, 15, FW_SEMIBOLD), (.caption, 10, FW_SEMIBOLD)] {
+            faces[face] = font(points: points, weight: weight)
+        }
     }
 
     private func releaseFonts(_ old: [Face: HFONT]) {
