@@ -1,6 +1,7 @@
 #include "NativeShim.h"
 #include "NativeChrome.h"
 #include "NativeDraw.h"
+#include "NativeMica.h"
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -53,6 +54,22 @@ LONG buttonType(HWND button) { return GetWindowLongW(button, GWL_STYLE) & BS_TYP
 bool isCheckBox(HWND button) { return buttonType(button) == BS_CHECKBOX || buttonType(button) == BS_AUTOCHECKBOX; }
 bool isPushButton(HWND button) { return buttonType(button) == BS_PUSHBUTTON || buttonType(button) == BS_DEFPUSHBUTTON; }
 HFONT fontOf(HWND window) { return reinterpret_cast<HFONT>(SendMessageW(window, WM_GETFONT, 0, 0)); }
+
+constexpr wchar_t micaEdgeProp[] = L"agterm.skin.micaEdge";
+
+// navigationMica puts Mica behind the section list, the whole left column up to its divider, as Windows 11's own
+// Settings has it; the page stays solid, its edits drawing text Mica would show through. The column's width is kept so
+// a move to another DPI, which lays it out again, extends the frame anew.
+void navigationMica(HWND tabs) {
+    HWND window = GetParent(tabs);
+    RECT rect;
+    GetWindowRect(tabs, &rect);
+    MapWindowPoints(nullptr, window, reinterpret_cast<POINT *>(&rect), 2);
+    auto edge = reinterpret_cast<intptr_t>(GetPropW(window, micaEdgeProp));
+    intptr_t wanted = rect.right - 1;  // the divider, drawn in the column's last pixel, stays solid
+    if (edge == wanted) return;
+    if (mica::enable(window, MARGINS{static_cast<int>(wanted), 0, 0, 0})) SetPropW(window, micaEdgeProp, reinterpret_cast<HANDLE>(wanted));
+}
 
 // navigationRow is the tab under `y` in the navigation list, -1 between and past them.
 int rowHeight(HWND tabs) { return draw::scaled(tabs, 36); }
@@ -173,9 +190,17 @@ LRESULT CALLBACK controlProcedure(HWND window, UINT message, WPARAM wParam, LPAR
         return 1;
     case WM_PAINT: {
         if (framed) break;
+        if (navigation && mica::available()) navigationMica(window);
         PAINTSTRUCT ps;
         HDC dc = BeginPaint(window, &ps);
-        paint(window, dc, *control);
+        if (navigation) {
+            RECT client;
+            GetClientRect(window, &client);
+            mica::Keyed keyed(window, dc, client, background());
+            paint(window, keyed.dc(), *control);
+        } else {
+            paint(window, dc, *control);
+        }
         EndPaint(window, &ps);
         return 0;
     }
@@ -404,6 +429,9 @@ extern "C" void nt_skin_window(void *window) {
     DwmSetWindowAttribute(hwnd, 36 /* DWMWA_TEXT_COLOR, Windows 11 */, &text, sizeof(text));
     SetWindowSubclass(hwnd, windowProcedure, skinSubclass, 0);
     EnumChildWindows(hwnd, skinChild, 0);
+    // a High Contrast change, which recolors through here, takes Mica away or gives it back
+    RemovePropW(hwnd, micaEdgeProp);
+    if (!mica::available()) mica::enable(hwnd, MARGINS{});
     RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
 }
 

@@ -139,11 +139,18 @@ function Get-ControlColour([IntPtr]$Settings, [IntPtr]$Control, [int]$Dx, [int]$
     } finally { $shot.Bitmap.Dispose() }
 }
 
-# Test-SettingsChrome checks Settings is drawn in the chrome palette: its navigation column in `$Page`, and with `-Dark`
+# Get-PageColour is Settings' page beside Save, as rrggbb: solid in the palette, where the section list may sit on Mica.
+function Get-PageColour([IntPtr]$Settings) {
+    $save = [AgtermSettings]::GetDlgItem($Settings, 1)
+    $rect = New-Object AgtermWin32+Rect
+    [AgtermWin32]::GetWindowRect($save, [ref]$rect) | Out-Null
+    Get-ControlColour $Settings $save -12 (($rect.Bottom - $rect.Top) / 2)
+}
+
+# Test-SettingsChrome checks Settings is drawn in the chrome palette: its page in `$Page`, and with `-Dark`
 # Save in the accent and the folder field dark, where Windows draws its own controls light and grey.
 function Test-SettingsChrome([IntPtr]$Settings, [string]$Page, [string]$Label, [switch]$Dark) {
-    $tabs = [AgtermWin32]::VisibleChildren($Settings, "SysTabControl32") | Select-Object -First 1
-    $colour = Get-ControlColour $Settings $tabs 6 40
+    $colour = Get-PageColour $Settings
     if (-not (Test-Colour $colour $Page)) { "with $Label Settings' page is #$colour, not #$Page" }
     if (-not $Dark) { return }
     $channels = { param($c) @(0, 2, 4 | ForEach-Object { [Convert]::ToInt32($c.Substring($_, 2), 16) }) }
@@ -385,8 +392,7 @@ $shellCases["settings-high-contrast"] = {
     Start-Sleep -Seconds 2
     $settings = Open-Settings $Shell $window "appearance"
     if ($settings) {
-        $tabs = [AgtermWin32]::VisibleChildren($settings, "SysTabControl32") | Select-Object -First 1
-        if ((Get-ControlColour $settings $tabs 6 40) -eq $window5) { $failures += "Settings kept High Contrast's #$window5 after it went off" }
+        if ((Get-PageColour $settings) -eq $window5) { $failures += "Settings kept High Contrast's #$window5 after it went off" }
         Save-Snapshot $Shell "high-contrast-off-settings" $settings
         Close-Settings $settings $false | Out-Null
     }
@@ -463,8 +469,7 @@ $shellCases["settings-always-dark"] = {
         Set-Row $settings "darkTheme" (Find-Row $settings "darkTheme" "Dracula") -List
         Start-Sleep -Milliseconds 300
         Save-Snapshot $Shell "always-dark-settings" $settings
-        $tabs = [AgtermWin32]::VisibleChildren($settings, "SysTabControl32") | Select-Object -First 1
-        $page = Get-ControlColour $settings $tabs 6 40
+        $page = Get-PageColour $settings
         if ((([Convert]::ToInt32($page.Substring(0, 2), 16) + [Convert]::ToInt32($page.Substring(2, 2), 16) + [Convert]::ToInt32($page.Substring(4, 2), 16)) / 3) -lt 0x90) {
             $failures += "under Always dark Settings' page is #$page, not the light theme's"
         }

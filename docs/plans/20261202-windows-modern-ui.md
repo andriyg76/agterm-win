@@ -84,7 +84,7 @@ Skill report), `wsl` (server question). Screenshot snapshots of each for review.
 
 ## Phase 4: polish
 
-- Mica (`DWMWA_SYSTEMBACKDROP_TYPE`, Windows 11 22H2+) for cards; needs alpha-correct painting, solid fill on Windows 10.
+- Mica (`DWMWA_SYSTEMBACKDROP_TYPE`, Windows 11 22H2+) behind cards without a field and Settings' section list, painted through `mica::Keyed`; solid fill on Windows 10, Server and High Contrast (#284).
 - High Contrast: system colors (`GetSysColor`) instead of the palette (#285).
 - Menus and the DWM border follow the selected theme's palette instead of a hard-coded `ForceDark` (#286); Settings ▸
   Appearance ▸ Always dark terminal and title bar keeps the terminal, title bar, frame and sidebar footer dark.
