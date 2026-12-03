@@ -1,6 +1,7 @@
 #include "NativeShim.h"
 #include "NativeChrome.h"
 #include "NativeDraw.h"
+#include "NativeMica.h"
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -102,14 +103,41 @@ void paintButton(Card &card, const DRAWITEMSTRUCT &item) {
     const Control &state = card.states[index];
     bool focused = (item.itemState & ODS_FOCUS) && !(item.itemState & ODS_NOFOCUSRECT);
     COLORREF under = card.spec->targets[index] ? card.contentBg : card.footerBg;
-    draw::pushButton(item.hwndItem, item.hDC, under, state.hot, item.itemState & ODS_SELECTED, focused, state.isDefault, card.body);
+    mica::Keyed keyed(item.hwndItem, item.hDC, item.rcItem, card.contentBg);
+    draw::pushButton(item.hwndItem, keyed.dc(), under, state.hot, item.itemState & ODS_SELECTED, focused, state.isDefault, card.body);
 }
 
-void paintCheck(Card &card, HWND box, HDC dc) { draw::checkBox(box, dc, card.contentBg, card.checkState.hot, card.body); }
+void paintCheck(Card &card, HWND box, HDC dc) {
+    RECT client;
+    GetClientRect(box, &client);
+    mica::Keyed keyed(box, dc, client, card.contentBg);
+    draw::checkBox(box, keyed.dc(), card.contentBg, card.checkState.hot, card.body);
+}
 
-void paintBackground(Card &card, HDC dc) {
+// The card's text: a static, painted through Keyed while the card has Mica behind it.
+LRESULT CALLBACK textProcedure(HWND text, UINT message, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR data) {
+    auto *card = reinterpret_cast<Card *>(data);
+    if (message == WM_PAINT && mica::on(text)) {
+        PAINTSTRUCT ps;
+        HDC dc = BeginPaint(text, &ps);
+        RECT client;
+        GetClientRect(text, &client);
+        {
+            mica::Keyed keyed(text, dc, client, card->contentBg);
+            DefSubclassProc(text, WM_PRINTCLIENT, reinterpret_cast<WPARAM>(keyed.dc()), PRF_CLIENT | PRF_ERASEBKGND);
+        }
+        EndPaint(text, &ps);
+        return 0;
+    }
+    if (message == WM_NCDESTROY) RemoveWindowSubclass(text, textProcedure, cardSubclass);
+    return DefSubclassProc(text, message, wParam, lParam);
+}
+
+void paintBackground(Card &card, HDC target) {
     RECT client;
     GetClientRect(card.dialog, &client);
+    mica::Keyed keyed(card.dialog, target, client, card.contentBg);
+    HDC dc = keyed.dc();
     draw::Painter painter(dc, client);
     RECT content = client, footer = client;
     content.bottom = footer.top = card.footerTop;
@@ -353,9 +381,15 @@ void build(Card &card) {
     }
     colors(card);
     frame(card);
+    // an edit draws its text outside WM_PAINT, with no alpha, which would let Mica through it: a card with a field stays solid
+    if (!spec.field) mica::enable(card.dialog, MARGINS{-1, -1, -1, -1});
     DWORD textStyle = SS_LEFT | SS_NOPREFIX | SS_EDITCONTROL;
     if (spec.instruction && *spec.instruction) card.instruction = add(card, L"Static", spec.instruction, textStyle, instructionId);
     if (spec.content && *spec.content) card.content = add(card, L"Static", spec.content, textStyle, contentId);
+    HWND texts[] = {card.instruction, card.content};
+    for (HWND text : texts) {
+        if (text) SetWindowSubclass(text, textProcedure, cardSubclass, reinterpret_cast<DWORD_PTR>(&card));
+    }
     if (spec.field) {
         card.field = add(card, L"Edit", spec.field, WS_TABSTOP | ES_AUTOHSCROLL, fieldId);
         SendMessageW(card.field, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, 0);
