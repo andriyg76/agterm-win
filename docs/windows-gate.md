@@ -44,6 +44,10 @@ distribution.
 - Docker Desktop on the WSL2 backend in Linux containers mode.
 - An unlocked interactive desktop while it runs: the cases open real windows and send keys to them.
 
+The project's box is the Azure VM `winx64` in `rg-winarm`. `scripts/azure-vm.sh start` boots it and waits for RDP;
+`scripts/azure-vm.sh stop` deallocates it, which must follow every session since a running VM is billed.
+The script reads the service principal from `AZ_APP_ID`, `AZ_SECRET`, `AZ_TENANT` and the IP from `AZ_VM_HOST`.
+
 ## When a run is needed
 
 A PR or issue whose change reaches WSL, the agterm-server install or start, `remote.properties` remotes, Docker remotes,
