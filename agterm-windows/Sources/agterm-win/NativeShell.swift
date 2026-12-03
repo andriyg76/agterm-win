@@ -1504,7 +1504,7 @@ final class NativeShell {
     private func closeServerSession(_ id: Foundation.UUID) {
         guard let server = server(of: id), let session = server.remote.session(id) else { return }
         let question = NativeMenu.closeQuestion(session: session.displayName, server: server.label)
-        let close = { [self] in Task { @MainActor in _ = await perform(.closeSession(id, undoable: true), on: id) } }
+        let close: () -> Void = { [self] in Task { @MainActor in _ = await perform(.closeSession(id, undoable: true), on: id) } }
         guard !session.ended else { return close() }
         present(.confirm(question)) { if $0.buttonID == "ok" { close() } }
     }
