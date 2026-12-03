@@ -22,6 +22,14 @@ struct WindowBookTests {
         #expect(loaded.launchIDs == [second.id] && loaded.frontmost == second.id)
     }
 
+    @Test func aStateDirectoryWithoutAnIndexOpensAWindowThatHoldsSessions() throws {
+        #expect(WindowBook.load(stateDirectory: directory, legacySessions: true).openIDs == [LocalWindow.id])
+        try FileManager.default.createDirectory(at: directory.appendingPathComponent("windows"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try Data("{}".utf8).write(to: LocalWindow.file(stateDirectory: directory))
+        #expect(WindowBook.load(stateDirectory: directory).launchIDs(serversOpening: true) == [LocalWindow.id])
+    }
+
     @Test func openServerWindowsLoadBackAndKeepTheLocalFallbackShut() throws {
         var book = WindowBook.load(stateDirectory: directory)
         book.setServerOpen("Ubuntu", true)

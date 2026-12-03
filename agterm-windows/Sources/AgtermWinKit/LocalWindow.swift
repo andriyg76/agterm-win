@@ -18,7 +18,7 @@ public enum LocalWindow {
         RecentClosedStore(directory: stateDirectory)
     }
 
-    public static func file(stateDirectory: URL, window: UUID = id) -> URL {
+    public nonisolated static func file(stateDirectory: URL, window: UUID = id) -> URL {
         stateDirectory.appendingPathComponent("windows").appendingPathComponent("\(window.uuidString).json")
     }
 

@@ -82,13 +82,17 @@ enum NativeApp {
         zmxClient = client
         log("native shell: restore mode \(zmx.decision.requested.rawValue), active \(zmx.decision.active.rawValue)"
             + (zmx.decision.liveUnavailableReason.map { ", live unavailable: \($0)" } ?? "") + ", zmx \(zmx.executablePath) in \(zmx.socketDirectory)")
-        book = WindowBook.load(stateDirectory: directory)
+        book = WindowBook.load(stateDirectory: directory, legacySessions: !settings.localSessions.isEmpty)
         let starting = serversAtLaunch(requested: requestedServer)
         // remote.properties defines the names a server window starts, so without it (a first launch) they wait for
         // discovery to write it and a local window holds the launch meanwhile, as it does for requested profiles
         let serversNow = requested.isEmpty && remoteCommandsExist ? starting.all : []
-        // the windows that open put themselves back; a remote dropped from remote.properties leaves the library
-        for name in book.servers { book.setServerOpen(name, false) }
+        // a remote dropped from remote.properties leaves the library; the rest stay until their windows open, so a launch
+        // that ends before discovery keeps them for the next one
+        if remoteCommandsExist {
+            let defined = RemoteCommands.current.names
+            for name in book.servers where !defined.contains(name) { book.setServerOpen(name, false) }
+        }
         let opening = book.launchIDs(serversOpening: !serversNow.isEmpty)
         // every window's panes are known daemons, a closed window's included, so a Live launch reaps only orphans
         var known: Set<Foundation.UUID>? = []

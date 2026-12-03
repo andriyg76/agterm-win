@@ -19,17 +19,19 @@ public struct WindowBook: Equatable, Sendable {
 
     public static func indexURL(stateDirectory: URL) -> URL { stateDirectory.appendingPathComponent("windows.json") }
 
-    /// load reads the index; one that is missing, unreadable or names no local window counts as absent.
-    public static func load(stateDirectory: URL) -> WindowBook {
+    /// load reads the index; one that is missing, unreadable or names no local window counts as absent. Without one,
+    /// "window 1" is open only when it holds sessions (`LocalWindow.file`, or `legacySessions` a build before workspaces
+    /// kept in `native.json`); an empty one opens only as `launchIDs`' fallback, so a starting server window keeps it shut.
+    public static func load(stateDirectory: URL, legacySessions: Bool = false) -> WindowBook {
+        let held = legacySessions || FileManager.default.fileExists(atPath: LocalWindow.file(stateDirectory: stateDirectory).path)
         if let data = try? Data(contentsOf: indexURL(stateDirectory: stateDirectory)),
            let index = try? JSONDecoder().decode(WindowsIndex.self, from: data), index.version == WindowsIndex.currentVersion {
             let locals = index.windows.filter { $0.source == nil }
             let servers = index.windows.compactMap { $0.isOpen ? $0.source?.host : nil }
             if !locals.isEmpty { return WindowBook(entries: locals, frontmost: index.frontmost, servers: servers) }
-            return WindowBook(entries: [WindowEntry(id: LocalWindow.id, name: "window 1", isOpen: false)], frontmost: LocalWindow.id, servers: servers)
+            return WindowBook(entries: [WindowEntry(id: LocalWindow.id, name: "window 1", isOpen: held)], frontmost: LocalWindow.id, servers: servers)
         }
-        // closed, so it opens only as `launchIDs`' fallback and a server window starting at launch keeps it shut
-        return WindowBook(entries: [WindowEntry(id: LocalWindow.id, name: "window 1", isOpen: false)], frontmost: LocalWindow.id)
+        return WindowBook(entries: [WindowEntry(id: LocalWindow.id, name: "window 1", isOpen: held)], frontmost: LocalWindow.id)
     }
 
     public func save(stateDirectory: URL) throws {
