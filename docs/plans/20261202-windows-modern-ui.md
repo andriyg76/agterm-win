@@ -65,7 +65,7 @@ Skill report), `wsl` (server question). Screenshot snapshots of each for review.
   System bitmap font, Settings' field insets follow a monitor-scale change. `.claude/rules/windows-native.md` makes the
   audit part of every native change.
 
-## Phase 3: Settings as a drawn card
+## Phase 3: Settings as a drawn card (#282)
 
 - Settings becomes a card like agwinterm's: left navigation list, sections with captions, rows of label plus control.
 - Widgets: toggle (painted `BS_AUTOCHECKBOX`, role check box), dropdown (owner-drawn `ComboBox` first; a drawn popup
