@@ -50,9 +50,9 @@ case "${1:-}" in
     invoke "$2" ;;
   gate)
     # Starts docs/windows-gate.md's gate.ps1 in $AZ_VM_USER's desktop session and returns; read it with gate-status.
-    [[ -n "${2:-}" ]] || { echo "usage: $0 gate <run id|release tag> [case,case...]" >&2; exit 2; }
+    [[ -n "${2:-}" ]] || { echo "usage: $0 gate <run id|release tag> [case,case...] [gate.ps1 ref]" >&2; exit 2; }
     login
-    out=$(invoke "$HERE/azure-vm/gate-start.ps1" "Build=$2" "Case=${3:-}" "User=$AZ_VM_USER" "Checkout=${AZ_VM_CHECKOUT:-}")
+    out=$(invoke "$HERE/azure-vm/gate-start.ps1" "Build=$2" "Case=${3:-}" "User=$AZ_VM_USER" "Ref=${4:-master}")
     echo "$out"
     grep -q '^gate: started' <<<"$out" ;;
   gate-status)
@@ -64,5 +64,5 @@ case "${1:-}" in
       "gate: passed") exit 0 ;; "gate: running") exit 3 ;; "gate: none") exit 4 ;; *) exit 1 ;;
     esac ;;
   *)
-    echo "usage: $0 start|stop|status|run <script.ps1>|gate <build> [cases]|gate-status" >&2; exit 2 ;;
+    echo "usage: $0 start|stop|status|run <script.ps1>|gate <build> [cases] [ref]|gate-status" >&2; exit 2 ;;
 esac
