@@ -84,6 +84,9 @@ public struct Appearance: Codable, Equatable, Sendable {
     /// darkTheme is used in dark mode while `followsSystem`.
     public var darkTheme: String?
     public var followsSystem = false
+    /// alwaysDark keeps the terminal, title bar, frame and sidebar footer dark under a light theme, drawing the terminal
+    /// with `darkTheme` (the built-in colors without one); menus, the sidebar, cards and palettes keep the light theme.
+    public var alwaysDark = false
     /// fontFamily nil is Cascadia Mono, then Consolas.
     public var fontFamily: String?
     /// sidebarFontSize and interfaceFontSize are macOS's `AppSettings` fields of the same names, nil for 13: the sidebar's
@@ -91,11 +94,12 @@ public struct Appearance: Codable, Equatable, Sendable {
     public var sidebarFontSize: Double?
     public var interfaceFontSize: Double?
 
-    public init(theme: String? = nil, darkTheme: String? = nil, followsSystem: Bool = false, fontFamily: String? = nil,
-                sidebarFontSize: Double? = nil, interfaceFontSize: Double? = nil) {
+    public init(theme: String? = nil, darkTheme: String? = nil, followsSystem: Bool = false, alwaysDark: Bool = false,
+                fontFamily: String? = nil, sidebarFontSize: Double? = nil, interfaceFontSize: Double? = nil) {
         self.theme = theme
         self.darkTheme = darkTheme
         self.followsSystem = followsSystem
+        self.alwaysDark = alwaysDark
         self.fontFamily = fontFamily
         self.sidebarFontSize = sidebarFontSize
         self.interfaceFontSize = interfaceFontSize
@@ -106,6 +110,7 @@ public struct Appearance: Codable, Equatable, Sendable {
         theme = try container.decodeIfPresent(String.self, forKey: .theme)
         darkTheme = try container.decodeIfPresent(String.self, forKey: .darkTheme)
         followsSystem = try container.decodeIfPresent(Bool.self, forKey: .followsSystem) ?? false
+        alwaysDark = try container.decodeIfPresent(Bool.self, forKey: .alwaysDark) ?? false
         fontFamily = try container.decodeIfPresent(String.self, forKey: .fontFamily)
         sidebarFontSize = try container.decodeIfPresent(Double.self, forKey: .sidebarFontSize)
         interfaceFontSize = try container.decodeIfPresent(Double.self, forKey: .interfaceFontSize)
@@ -128,6 +133,9 @@ public struct Appearance: Codable, Equatable, Sendable {
     public func activeTheme(dark: Bool) -> String? {
         followsSystem && dark ? darkTheme ?? theme : theme
     }
+
+    /// keepsTerminalDark is true when Always dark replaces a light selected theme in the terminal and title bar.
+    public func keepsTerminalDark(selectedIsDark: Bool) -> Bool { alwaysDark && !selectedIsDark }
 
     public enum Refusal: Error, Equatable, CustomStringConvertible {
         case both

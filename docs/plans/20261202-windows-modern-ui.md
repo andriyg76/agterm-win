@@ -86,12 +86,12 @@ Skill report), `wsl` (server question). Screenshot snapshots of each for review.
 
 - Mica (`DWMWA_SYSTEMBACKDROP_TYPE`, Windows 11 22H2+) for cards; needs alpha-correct painting, solid fill on Windows 10.
 - High Contrast: system colors (`GetSysColor`) instead of the palette.
-- Menus and the DWM border: drop the hard-coded `ForceDark` (`nt_init_process`) and always-dark `nt_dark_title_bar`
-  so a light terminal theme gets light menus and frame.
+- Menus and the DWM border follow the selected theme's palette instead of a hard-coded `ForceDark` (#286); Settings ▸
+  Appearance ▸ Always dark terminal and title bar keeps the terminal, title bar, frame and sidebar footer dark.
 
 ## Open questions
 
-- Cards follow the terminal-derived palette (now) or the Windows app mode?
+- Cards follow the terminal-derived palette (now) or the Windows app mode? Decided in #286: the selected theme.
 - Settings inside the main window (agwinterm) or a separate window (now)?
 
 ## Upstream parity

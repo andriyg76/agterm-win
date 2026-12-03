@@ -321,7 +321,7 @@ final class NativeShell {
             exit(1)
         }
         self.window = window
-        nt_dark_title_bar(UnsafeMutableRawPointer(window))
+        nt_dark_title_bar(UnsafeMutableRawPointer(window), ChromePalette.recompute(theme: NativeTerminal.theme).isDark ? 1 : 0)
         nt_window_icons(UnsafeMutableRawPointer(window))
         dpi = GetDpiForWindow(window)
         tooltip = nt_tooltip_create(UnsafeMutableRawPointer(window))
@@ -2727,7 +2727,7 @@ final class NativeShell {
 
     private func makeNoticeBar() {
         let bar = NoticeBarWindow(parent: window, position: settings.noticeBarPosition, dpi: dpi, tooltip: tooltip)
-        bar.colors = { [unowned self] in NoticeBar.colors(chromePalette, theme: NativeTerminal.theme, severity: $0) }
+        bar.colors = { [unowned self] in NoticeBar.colors(chromePalette, theme: TerminalAppearance.selected, severity: $0) }
         bar.area = { [unowned self] in (titleBar.contentTop, clientRect.bottom) }
         bar.onAction = { [unowned self] in noticeAction($0, $1) }
         bar.onPosition = { [unowned self] in setNoticePosition($0) }

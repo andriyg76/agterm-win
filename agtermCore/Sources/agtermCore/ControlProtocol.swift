@@ -465,6 +465,8 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// macOS appearance (stored as ghostty's dual `light:,dark:` form); `none` clears it. Bundled names only.
     public var light: String?
     public var dark: String?
+    /// alwaysDark is Windows' Settings ▸ Appearance ▸ Always dark terminal and title bar, for `theme.set`.
+    public var alwaysDark: Bool?
     /// Whether `dashboard` CLOSES the open dashboard instead of opening one (the CLI's `--close`). Mutually
     /// exclusive with targets (the ids to open) and with the font flags — closing takes no other argument.
     public var close: Bool?
@@ -551,7 +553,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
                 path: String? = nil, color: String? = nil, textColor: String? = nil, shape: String? = nil,
                 opacity: Double? = nil, fit: String? = nil,
                 position: String? = nil, repeats: Bool? = nil, all: Bool? = nil, lines: Int? = nil,
-                light: String? = nil, dark: String? = nil,
+                light: String? = nil, dark: String? = nil, alwaysDark: Bool? = nil,
                 close: Bool? = nil, fontSize: Double? = nil, autoSize: Bool? = nil, mru: Bool? = nil,
                 html: String? = nil, current: Bool? = nil, navigation: Bool? = nil, url: String? = nil,
                 javascript: Bool? = nil, value: String? = nil, page: String? = nil, chromeless: Bool? = nil,
@@ -637,6 +639,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
         self.lines = lines
         self.light = light
         self.dark = dark
+        self.alwaysDark = alwaysDark
         self.close = close
         self.fontSize = fontSize
         self.autoSize = autoSize
@@ -736,6 +739,8 @@ public struct ControlResult: Codable, Sendable, Equatable {
     public var sync: Bool?
     public var light: String?
     public var dark: String?
+    /// alwaysDark is the Windows app's Always dark terminal and title bar, on `theme.set`/`theme.list`; absent elsewhere.
+    public var alwaysDark: Bool?
     /// A page from the app-run event ring, present for `events.read` success and cursor errors.
     public var events: ControlEventBatch?
     /// The resolved keymap plus the live menu key equivalents, for `keymap.list`.
@@ -813,7 +818,7 @@ public struct ControlResult: Codable, Sendable, Equatable {
                 affected: Int? = nil,
                 theme: String? = nil, themes: [String]? = nil, ratio: Double? = nil,
                 sidebarWidth: Double? = nil, pane: String? = nil,
-                sync: Bool? = nil, light: String? = nil, dark: String? = nil,
+                sync: Bool? = nil, light: String? = nil, dark: String? = nil, alwaysDark: Bool? = nil,
                 events: ControlEventBatch? = nil, keymap: ControlKeymap? = nil, hooks: ControlHooks? = nil,
                 pick: ControlPickResult? = nil, ask: ControlAskResult? = nil, cursor: ControlCursor? = nil,
                 app: AppIdentity? = nil, restore: ControlRestoreStatus? = nil,
@@ -871,6 +876,7 @@ public struct ControlResult: Codable, Sendable, Equatable {
         self.sync = sync
         self.light = light
         self.dark = dark
+        self.alwaysDark = alwaysDark
         self.events = events
         self.keymap = keymap
         self.hooks = hooks

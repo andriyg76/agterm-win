@@ -360,9 +360,14 @@ public enum NativeControl {
             return ControlResponse(ok: true, result: themeResult(host, themes: host.themeCatalog.names))
         case .themeSet:
             let args = request.args
-            switch host.appearance.setting(name: args?.name, light: args?.light, dark: args?.dark, catalog: host.themeCatalog) {
+            // --always-dark alone keeps the themes, where a bare theme.set resets them to the built-in colors
+            let themed = args?.name != nil || args?.light != nil || args?.dark != nil || args?.alwaysDark == nil
+            let setting: Result<Appearance, Appearance.Refusal> = themed ? host.appearance.setting(name: args?.name, light: args?.light, dark: args?.dark, catalog: host.themeCatalog)
+                : .success(host.appearance)
+            switch setting {
             case .failure(let refusal): return failure(refusal.description)
-            case .success(let next):
+            case .success(var next):
+                if let alwaysDark = args?.alwaysDark { next.alwaysDark = alwaysDark }
                 host.setAppearance(next)
                 return ControlResponse(ok: true, result: themeResult(host, themes: nil))
             }
@@ -455,11 +460,11 @@ public enum NativeControl {
     static func failure(_ message: String) -> ControlResponse { ControlResponse(ok: false, error: message) }
 
     /// themeResult is `theme.list` and `theme.set`'s read-back, the macOS app's shape: the theme on screen, the light and
-    /// dark slots, and whether they follow the system.
+    /// dark slots, and whether they follow the system; plus Windows' Always dark terminal and title bar.
     private static func themeResult(_ host: NativeControlHost, themes: [String]?) -> ControlResult {
         let appearance = host.appearance
         return ControlResult(theme: appearance.activeTheme(dark: host.systemIsDark), themes: themes, sync: appearance.followsSystem,
-                             light: appearance.theme, dark: appearance.darkTheme)
+                             light: appearance.theme, dark: appearance.darkTheme, alwaysDark: appearance.alwaysDark)
     }
 
     /// resolve maps a target (id, unique prefix, or `active`/none for the selected session) to a session id.

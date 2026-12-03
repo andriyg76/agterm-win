@@ -1729,6 +1729,12 @@ struct CommandsTests {
             == ControlRequest(cmd: .themeSet, args: ControlArgs(dark: "none")))
     }
 
+    @Test func themeSetAlwaysDark() throws {
+        #expect(try request(["theme", "set", "--always-dark", "on"]) == ControlRequest(cmd: .themeSet, args: ControlArgs(alwaysDark: true)))
+        #expect(try request(["theme", "set", "--always-dark", "OFF"]) == ControlRequest(cmd: .themeSet, args: ControlArgs(alwaysDark: false)))
+        #expect(throws: (any Error).self) { try Agtermctl.parseAsRoot(["theme", "set", "--always-dark", "yes"]) }
+    }
+
     @Test func themeSetRejectsNamePlusLight() {
         #expect(throws: (any Error).self) {
             try Agtermctl.parseAsRoot(["theme", "set", "Dracula", "--light", "Builtin Light"])
