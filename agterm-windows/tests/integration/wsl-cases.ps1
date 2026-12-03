@@ -100,6 +100,8 @@ $shellCases["wsl-at-launch"] = {
     if ($server.connected) { $failures += "$absent reads connected" }
     if ($server.launch -ne "atLaunch") { $failures += "$absent launch is '$($server.launch)'" }
     if ([AgtermWin32]::Visible($Shell.Process.Id, "#32770")) { $failures += "a chosen start asked" }
+    $locals = @((Invoke-Ctl $state @("window", "list")).result.windows | ? { -not $_.remote -and $_.open })
+    if ($locals) { $failures += "a local window opened beside the server window: $($locals.name -join ', ')" }
     # the start reads as started before the inspect and ensure lines reach the log
     $null = Wait-Until { (Get-AgtermWinLog $state).Contains("remote ensure $absent") } 15
     $log = Get-AgtermWinLog $state
@@ -122,7 +124,7 @@ $shellCases["wsl-at-launch"] = {
     $again = Invoke-Ctl $state @("window", "remote", "open", $absent)
     if (-not $again.ok -or $again.result.id -ne $server.id) { $failures += "opening a started server replied $($again | ConvertTo-Json -Compress)" }
 
-    $settings = Open-Settings $Shell (Get-ShellWindow $Shell) "general"
+    $settings = Open-Settings $Shell (Get-ServerShellWindow $Shell) "general"
     if (-not $settings) { return $failures + @("Settings did not open") }
     $box = [AgtermWin32]::VisibleChildren($settings, "Button") | ? { [AgtermWin32]::TextOf($_) -eq $absent } | Select-Object -First 1
     if (-not $box) { return $failures + @("Settings ▸ General has no $absent check box") }
@@ -131,7 +133,7 @@ $shellCases["wsl-at-launch"] = {
     [AgtermSettings]::SendMessageW($box, 0x00F1, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null  # BM_SETCHECK unchecked
     if (-not (Close-Settings $settings $true)) { return $failures + @("OK did not close Settings") }
     if ((Get-ServerLaunch $state $absent) -ne "manual") { $failures += "unticking left native.json '$(Get-ServerLaunch $state $absent)'" }
-    $settings = Open-Settings $Shell (Get-ShellWindow $Shell) "general"
+    $settings = Open-Settings $Shell (Get-ServerShellWindow $Shell) "general"
     $box = [AgtermWin32]::VisibleChildren($settings, "Button") | ? { [AgtermWin32]::TextOf($_) -eq $absent } | Select-Object -First 1
     if (-not $box) { return $failures + @("Settings did not open again on the $absent check box") }
     if ([int][AgtermSettings]::SendMessageW($box, 0x00F0, [IntPtr]::Zero, [IntPtr]::Zero) -ne 0) { $failures += "the check box is ticked after the untick" }
