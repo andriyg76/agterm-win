@@ -344,7 +344,7 @@ final class AskPanel {
                 measure(choice.label, font: font, width: inner - marker).height
                     + (choice.subtitle.map { measure($0, font: font, width: inner - marker).height } ?? 0)
             }
-            if list.other != nil { heights.append(look.gui ? lineHeight + 2 * fieldPad : lineHeight + scaled(6)) }
+            if list.other != nil { heights.append(lineHeight + 2 * fieldPad) }
             let room = max(maxHeight - fixed - gap, lineHeight)
             // the rows that fit from firstRow; the list shows them and scrolls the rest into view
             var visible = 0, used: Int32 = 0
@@ -400,8 +400,7 @@ final class AskPanel {
         }
         if let other {
             if let row = layout.rows.first(where: { $0.index == otherIndex }) {
-                let frame = look.gui ? editorFrame(in: row.label, multiline: false)
-                    : Frame(x: row.label.x, y: row.label.y + scaled(2), width: row.label.width, height: row.label.height - scaled(4))
+                let frame = editorFrame(in: row.label, multiline: false)
                 MoveWindow(other, frame.x, frame.y, frame.width, frame.height, true)
                 ShowWindow(other, SW_SHOW)
             } else {
@@ -468,12 +467,11 @@ final class AskPanel {
                 let enabled = !isOther || draft.otherEnabled
                 let glyph = list.multiple ? (look.gui ? (on ? "☑" : "☐") : (on ? "[x]" : "[ ]"))
                     : (look.gui ? (on ? "◉" : "○") : (on ? "(•)" : "( )"))
-                let fieldRow = isOther && look.gui
-                if fieldRow {
+                if isOther {
                     fill(context, row.label.rect, fieldColor)
                     frameRect(context, row.label.rect, look.border)
                 }
-                let glyphY = fieldRow ? row.frame.y + (row.frame.height - lineHeight) / 2 : row.frame.y
+                let glyphY = isOther ? row.frame.y + (row.frame.height - lineHeight) / 2 : row.frame.y
                 draw(glyph, in: Frame(x: row.frame.x, y: glyphY, width: row.label.x - row.frame.x, height: lineHeight), font: font,
                      color: enabled ? (on && look.gui ? look.accent : look.foreground) : look.dim, context: context)
                 guard !isOther else { continue }
