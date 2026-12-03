@@ -163,9 +163,9 @@ public enum Palette {
         func flatten(_ entries: [NativeMenu.Entry], under parent: String?) -> [Row] {
             entries.flatMap { entry -> [Row] in
                 if !entry.children.isEmpty { return flatten(entry.children, under: entry.title) }
-                guard let pick = entry.pick, pick != .command(.commandPalette) else { return [] }
-                return [Row(title: parent.map { "\($0) › \(entry.title)" } ?? entry.title, detail: entry.shortcut, enabled: entry.enabled,
-                            target: .pick(pick))]
+                guard let pick = entry.pick, pick != .command(.commandPalette), entry.inPalette else { return [] }
+                let title = entry.paletteTitle ?? parent.map { "\($0) › \(entry.title)" } ?? entry.title
+                return [Row(title: title, detail: entry.shortcut, enabled: entry.enabled, target: .pick(pick))]
             }
         }
         return flatten(entries, under: nil).sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
