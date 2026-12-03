@@ -18,7 +18,8 @@ namespace {
 constexpr int contentId = 0xFFFF;
 constexpr int instructionId = 0xFFFE;
 constexpr int verificationId = 0xFFFD;
-constexpr int fieldId = 100;
+// out of the buttons' range: nt_ask_choice numbers them from 100
+constexpr int fieldId = 0xFFFC;
 constexpr UINT clickButton = WM_USER + 102;
 constexpr UINT_PTR cardSubclass = 4;  // above the skin's (3)
 constexpr int maxButtons = 8;

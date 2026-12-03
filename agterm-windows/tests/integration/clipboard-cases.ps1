@@ -46,7 +46,8 @@ $shellCases["clipboard-write"] = {
     Start-Sleep -Milliseconds 500
     Save-Snapshot $Shell "clipboard-write-ask" $dialog
     if ((Read-Clipboard) -ne "kept") { $failures += "the write set the clipboard before the prompt was answered" }
-    [AgtermWin32]::PostMessageW($dialog, 0x0400 + 102, [IntPtr]100, [IntPtr]::Zero) | Out-Null  # TDM_CLICK_BUTTON Allow
+    # a real click on the first button, whose WM_COMMAND once reached the card as its text field's and was dropped (#305)
+    [AgtermWin32]::PostMessageW([AgtermSettings]::GetDlgItem($dialog, 100), 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null  # BM_CLICK Allow
     if (-not (Wait-Until { (Read-Clipboard) -eq "yes" } 10)) { $failures += "Allow left the clipboard '$(Read-Clipboard)', not 'yes'" }
     if (-not (Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32770").Count -eq 0 } 5)) { $failures += "the prompt stayed open after Allow" }
     $failures
