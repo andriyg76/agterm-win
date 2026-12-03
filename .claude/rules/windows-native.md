@@ -22,7 +22,8 @@ paths:
   at 150% and 200% on a Windows box (`docs/windows-gate.md`) before it is called verified; the PR says when it was
   not.
 - `NativeDraw` (`Sources/NativeShim/NativeDraw.h`) holds what the cards, Settings and the palettes draw (push button,
-  check box, drop-down list, field, `Painter`). A new drawn control reuses it, so the windows keep one look.
+  check box, switch, spin buttons, drop-down list, field, `Painter`).
+  A new drawn control reuses it, so the windows keep one look.
 - The MSVC SDK defines macros the mingw headers do not: `small` (rpcndr.h, through d2d1.h), `near`, `far`,
   `interface`. A mingw syntax check misses them, so name nothing after them.
 - Functions only comctl32 6 exports (`TaskDialogIndirect`, `LoadIconWithScaleDown`) are resolved at run time under
