@@ -87,6 +87,18 @@ int spinHalf(HWND spin, int x) {
     return x < (client.right - client.left) / 2 ? 0 : 1;
 }
 
+// selectNavigation selects `row` as a click on its tab does: TCN_SELCHANGING may refuse it, TCN_SELCHANGE follows it.
+void selectNavigation(HWND tabs, int row) {
+    if (row == TabCtrl_GetCurSel(tabs)) return;
+    HWND parent = GetParent(tabs);
+    NMHDR header{tabs, static_cast<UINT_PTR>(GetDlgCtrlID(tabs)), static_cast<UINT>(TCN_SELCHANGING)};
+    if (SendMessageW(parent, WM_NOTIFY, header.idFrom, reinterpret_cast<LPARAM>(&header))) return;
+    TabCtrl_SetCurSel(tabs, row);
+    header.code = static_cast<UINT>(TCN_SELCHANGE);
+    SendMessageW(parent, WM_NOTIFY, header.idFrom, reinterpret_cast<LPARAM>(&header));
+    InvalidateRect(tabs, nullptr, FALSE);
+}
+
 // The tab control is drawn as a vertical navigation list, Settings' left column; it keeps its selection, its arrow keys
 // and its TCN_SELCHANGE, and paintNavigation and the clicks below stand in for its horizontal tabs.
 void paintNavigation(HWND tabs, HDC dc, int hot) {
@@ -208,6 +220,10 @@ LRESULT CALLBACK controlProcedure(HWND window, UINT message, WPARAM wParam, LPAR
         if (framed) break;
         paint(window, reinterpret_cast<HDC>(wParam), *control);
         return 0;
+    case WM_NCHITTEST:
+        // the tab control answers HTTRANSPARENT off its own horizontal tabs, which would pass the list's clicks to Settings
+        if (navigation) return HTCLIENT;
+        break;
     case WM_MOUSEMOVE:
         if (!framed) {
             int x = static_cast<short>(LOWORD(lParam)), y = static_cast<short>(HIWORD(lParam));
@@ -230,13 +246,17 @@ LRESULT CALLBACK controlProcedure(HWND window, UINT message, WPARAM wParam, LPAR
         if (!navigation) break;
         if (int row = navigationRow(window, static_cast<short>(HIWORD(lParam))); row >= 0) {
             SetFocus(window);
-            // without TCS_BUTTONS, moving the focus selects the tab and sends TCN_SELCHANGING and TCN_SELCHANGE
-            if (row != TabCtrl_GetCurSel(window)) SendMessageW(window, TCM_SETCURFOCUS, static_cast<WPARAM>(row), 0);
+            selectNavigation(window, row);
         }
         return 0;
-    case WM_KEYDOWN:
-        if (navigation && (wParam == VK_DOWN || wParam == VK_UP)) wParam = wParam == VK_DOWN ? VK_RIGHT : VK_LEFT;
-        break;
+    case WM_KEYDOWN: {
+        if (!navigation) break;
+        if (wParam == VK_DOWN || wParam == VK_UP) wParam = wParam == VK_DOWN ? VK_RIGHT : VK_LEFT;
+        LRESULT result = DefSubclassProc(window, message, wParam, lParam);
+        // the tab control invalidates only its own horizontal tabs, which clips the list's repaint to them
+        InvalidateRect(window, nullptr, FALSE);
+        return result;
+    }
     case WM_WINDOWPOSCHANGING: {
         auto *position = reinterpret_cast<WINDOWPOS *>(lParam);
         if (!framed || (position->flags & (SWP_NOMOVE | SWP_NOSIZE))) break;
