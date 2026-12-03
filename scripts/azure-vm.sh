@@ -34,6 +34,12 @@ case "${1:-}" in
   status)
     login
     state ;;
+  run)
+    # Runs a PowerShell file on the box as SYSTEM through Azure Run Command; needs Virtual Machine Contributor.
+    [[ -f "${2:-}" ]] || { echo "usage: $0 run <script.ps1>" >&2; exit 2; }
+    login
+    az vm run-command invoke -g "$RG" -n "$VM" --command-id RunPowerShellScript --scripts @"$2" \
+      --query "value[].message" -o tsv ;;
   *)
-    echo "usage: $0 start|stop|status" >&2; exit 2 ;;
+    echo "usage: $0 start|stop|status|run <script.ps1>" >&2; exit 2 ;;
 esac
