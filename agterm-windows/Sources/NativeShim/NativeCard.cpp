@@ -6,6 +6,7 @@
 #include <windows.h>
 #include <commctrl.h>
 #include <dwmapi.h>
+#include <shellapi.h>
 
 // The card: a modal dialog drawn in the chrome palette like agwinterm's, built from real child windows so UIA names
 // them and the integration tests drive them as before (docs/plans/20261202-windows-modern-ui.md).
@@ -33,6 +34,8 @@ struct Spec {
     const wchar_t *verification = nullptr;
     bool verified = false;
     const wchar_t *field = nullptr;  // non-null: a one-line field below the content, starting with this text
+    const wchar_t *targets[maxButtons]{};  // non-null: a link opening this URL or path, in a row under the text; it keeps the card open
+    bool icon = false;  // the app icon beside the text
     wchar_t *answer = nullptr;
     int capacity = 0;
     int picked = -1;
@@ -58,6 +61,7 @@ struct Card {
     Control states[maxButtons]{};
     Control checkState;
     RECT fieldFrame{};
+    RECT iconFrame{};
     int footerTop = 0;
 
     int scaled(int value) const { return MulDiv(value, static_cast<int>(dpi), 96); }
@@ -97,7 +101,8 @@ void paintButton(Card &card, const DRAWITEMSTRUCT &item) {
     if (index == card.spec->count) return;
     const Control &state = card.states[index];
     bool focused = (item.itemState & ODS_FOCUS) && !(item.itemState & ODS_NOFOCUSRECT);
-    draw::pushButton(item.hwndItem, item.hDC, card.footerBg, state.hot, item.itemState & ODS_SELECTED, focused, state.isDefault, card.body);
+    COLORREF under = card.spec->targets[index] ? card.contentBg : card.footerBg;
+    draw::pushButton(item.hwndItem, item.hDC, under, state.hot, item.itemState & ODS_SELECTED, focused, state.isDefault, card.body);
 }
 
 void paintCheck(Card &card, HWND box, HDC dc) { draw::checkBox(box, dc, card.contentBg, card.checkState.hot, card.body); }
@@ -111,6 +116,11 @@ void paintBackground(Card &card, HDC dc) {
     painter.fill(content, card.contentBg);
     painter.fill(footer, card.footerBg);
     if (card.field) draw::field(painter, card.field, card.fieldFrame, draw::colors(card.contentBg));
+    painter.end();
+    int size = card.iconFrame.right - card.iconFrame.left;
+    if (HICON icon = card.spec->icon ? nt_app_icon(size) : nullptr) {
+        DrawIconEx(dc, card.iconFrame.left, card.iconFrame.top, icon, size, size, 0, nullptr, DI_NORMAL);
+    }
 }
 
 // Buttons are owner drawn, which the dialog manager never makes default: answering its WM_GETDLGCODE and keeping
@@ -185,7 +195,7 @@ int measure(HDC dc, HFONT font, HWND window, int width) {
     return rect.bottom;
 }
 
-int textWidth(HDC dc, HFONT font, HWND window) {
+int labelWidth(HDC dc, HFONT font, HWND window) {
     wchar_t text[128];
     GetWindowTextW(window, text, 128);
     RECT rect{0, 0, 0, 0};
@@ -209,17 +219,44 @@ void place(Card &card, const RECT *suggested) {
     for (int index = 0; index < card.spec->count; ++index) SendMessageW(card.buttons[index], WM_SETFONT, reinterpret_cast<WPARAM>(card.body), FALSE);
 
     int margin = card.scaled(24), width = card.scaled(456), inner = width - 2 * margin;
+    int room = ringRoom(card), height = card.scaled(32), gap = card.scaled(8);
     HDC dc = GetDC(card.dialog);
     int y = margin;
-    auto stack = [&](HWND child, HFONT font, int gap) {
+    // with the icon the text starts beside it and the rest of the card keeps the full width
+    int textLeft = margin, textWidth = inner;
+    if (card.spec->icon) {
+        int size = card.scaled(48);
+        card.iconFrame = {margin, margin, margin + size, margin + size};
+        textLeft += size + card.scaled(16);
+        textWidth -= size + card.scaled(16);
+    }
+    auto stack = [&](HWND child, HFONT font, int space) {
         if (!child) return;
-        if (y > margin) y += gap;
-        int height = measure(dc, font, child, inner);
-        MoveWindow(child, margin, y, inner, height, FALSE);
-        y += height;
+        if (y > margin) y += space;
+        int tall = measure(dc, font, child, textWidth);
+        MoveWindow(child, textLeft, y, textWidth, tall, FALSE);
+        y += tall;
     };
     stack(card.instruction, card.heading, 0);
     stack(card.content, card.body, card.scaled(12));
+    if (card.spec->icon && y < card.iconFrame.bottom) y = card.iconFrame.bottom;
+    // links: natural widths, left to right, wrapping at the card's edge
+    int x = margin;
+    bool links = false;
+    for (int index = 0; index < card.spec->count; ++index) {
+        if (!card.spec->targets[index]) continue;
+        int linkWidth = labelWidth(dc, card.body, card.buttons[index]) + card.scaled(24);
+        if (!links) {
+            y += card.scaled(16);
+        } else if (x + linkWidth > margin + inner) {
+            x = margin;
+            y += height + gap;
+        }
+        MoveWindow(card.buttons[index], x - room, y - room, linkWidth + 2 * room, height + 2 * room, FALSE);
+        x += linkWidth + gap;
+        links = true;
+    }
+    if (links) y += height;
     if (card.field) {
         if (y > margin) y += card.scaled(12);
         card.fieldFrame = {margin, y, margin + inner, y + card.scaled(32)};
@@ -239,22 +276,26 @@ void place(Card &card, const RECT *suggested) {
     y += margin;
     card.footerTop = y;
 
-    int count = card.spec->count, gap = card.scaled(8), room = ringRoom(card), height = card.scaled(32);
+    HWND footer[maxButtons]{};
+    int count = 0;
+    for (int index = 0; index < card.spec->count; ++index) {
+        if (!card.spec->targets[index]) footer[count++] = card.buttons[index];
+    }
     int slots = count < 2 ? 2 : count;
     int equal = (inner - gap * (slots - 1)) / slots;
     bool fits = true;
-    for (int index = 0; index < count; ++index) fits = fits && textWidth(dc, card.body, card.buttons[index]) + card.scaled(24) <= equal;
+    for (int index = 0; index < count; ++index) fits = fits && labelWidth(dc, card.body, footer[index]) + card.scaled(24) <= equal;
     ReleaseDC(card.dialog, dc);
     y += margin;
     if (fits) {
-        int x = margin + inner - (count * equal + (count - 1) * gap);
+        x = margin + inner - (count * equal + (count - 1) * gap);
         for (int index = 0; index < count; ++index, x += equal + gap) {
-            MoveWindow(card.buttons[index], x - room, y - room, equal + 2 * room, height + 2 * room, FALSE);
+            MoveWindow(footer[index], x - room, y - room, equal + 2 * room, height + 2 * room, FALSE);
         }
         y += height;
     } else {
         for (int index = 0; index < count; ++index, y += height + gap) {
-            MoveWindow(card.buttons[index], margin - room, y - room, inner + 2 * room, height + 2 * room, FALSE);
+            MoveWindow(footer[index], margin - room, y - room, inner + 2 * room, height + 2 * room, FALSE);
         }
         y -= gap;
     }
@@ -337,6 +378,10 @@ void build(Card &card) {
 
 void finish(Card &card, int index) {
     Spec &spec = *card.spec;
+    if (spec.targets[index]) {
+        ShellExecuteW(card.dialog, L"open", spec.targets[index], nullptr, nullptr, SW_SHOWNORMAL);
+        return;
+    }
     if (card.field && spec.ids[index] == IDOK) GetWindowTextW(card.field, spec.answer, spec.capacity);
     if (card.verification) spec.verified = SendMessageW(card.verification, BM_GETCHECK, 0, 0) == BST_CHECKED;
     spec.picked = index;
@@ -518,6 +563,31 @@ extern "C" int32_t nt_prompt_text(void *owner, const uint16_t *caption, const ui
     spec.count = 2;
     spec.cancel = 1;
     return show(owner, spec) == 0 ? 1 : 0;
+}
+
+extern "C" void nt_about_card(void *owner, const uint16_t *caption, const uint16_t *title, const uint16_t *details,
+                              const uint16_t *const *links, const uint16_t *const *targets, int32_t count, const uint16_t *close) {
+    Spec spec;
+    spec.caption = wide(caption);
+    spec.instruction = wide(title);
+    spec.content = wide(details);
+    spec.icon = true;
+    for (int index = 0; index < count && spec.count < maxButtons - 1; ++index) {
+        spec.labels[spec.count] = wide(links[index]);
+        spec.targets[spec.count] = wide(targets[index]);
+        spec.ids[spec.count++] = 200 + index;
+    }
+    spec.labels[spec.count] = wide(close);
+    spec.ids[spec.count] = IDOK;
+    spec.initial = spec.cancel = spec.count++;
+    if (show(owner, spec) >= 0) return;
+    wchar_t body[2048] = {};
+    const wchar_t *parts[] = {spec.instruction, L"\n", spec.content};
+    size_t length = 0;
+    for (const wchar_t *part : parts) {
+        while (part && *part && length + 1 < sizeof(body) / sizeof(body[0])) body[length++] = *part++;
+    }
+    MessageBoxW(static_cast<HWND>(owner), body, spec.caption, MB_OK | MB_ICONINFORMATION);
 }
 
 // see NativeShim.cpp: the shim stays clear of the MSVC STL

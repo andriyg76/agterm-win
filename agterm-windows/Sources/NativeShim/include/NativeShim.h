@@ -184,6 +184,10 @@ int32_t nt_prompt_text(void *owner, const uint16_t *caption, const uint16_t *lab
 // nt_ask_choice_verified adds a `verification` check box below the buttons, its state in `verified`.
 int32_t nt_ask_choice_verified(void *owner, const uint16_t *caption, const uint16_t *instruction, const uint16_t *content,
                                const uint16_t *const *buttons, int32_t count, const uint16_t *verification, int32_t *verified);
+// nt_about_card shows the app icon, `title` and `details` (Static text), one link button per entry of `links` that
+// opens the matching `targets` URL or path and keeps the card open, and `close`, which Enter, Esc and the close box press.
+void nt_about_card(void *owner, const uint16_t *caption, const uint16_t *title, const uint16_t *details,
+                   const uint16_t *const *links, const uint16_t *const *targets, int32_t count, const uint16_t *close);
 // A window of standard controls in the chrome palette. Controls created between nt_skin_controls_begin and
 // nt_skin_controls_end are comctl32 6's, which the visual styles reach; nt_skin_window then colors the window, its title
 // bar and its controls, and again after nt_set_chrome_colors.
