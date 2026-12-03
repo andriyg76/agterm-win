@@ -47,6 +47,7 @@ distribution.
 The project's box is the Azure VM `winx64` in `rg-winarm`. `scripts/azure-vm.sh start` boots it and waits for RDP;
 `scripts/azure-vm.sh stop` deallocates it, which must follow every session since a running VM is billed.
 The script reads the service principal from `AZ_APP_ID`, `AZ_SECRET`, `AZ_TENANT` and the IP from `AZ_VM_HOST`.
+A Claude cloud session reaches the box only through the Azure API (start, stop, Run Command): its proxy allows no SSH or RDP.
 
 ## When a run is needed
 
