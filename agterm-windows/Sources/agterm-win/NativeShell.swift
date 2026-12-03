@@ -487,6 +487,18 @@ final class NativeShell {
         prepareAndConnect(server, forceInstall: false)
     }
 
+    private func showAbout() {
+        let info = appBuildInfo(serverVersion: version)
+        let links = AppBuildInfo.aboutLinks(licensesFolder: licensesFolder())
+        let labels = links.map { Array($0.label.utf16) + [0] }, targets = links.map { Array($0.target.utf16) + [0] }
+        withWideStrings(labels) { labels in
+            withWideStrings(targets) { targets in
+                nt_about_card(UnsafeMutableRawPointer(window), Array("About agterm".utf16) + [0], Array(info.aboutTitle.utf16) + [0],
+                              Array(info.aboutDetails.utf16) + [0], labels, targets, Int32(links.count), Array("Close".utf16) + [0])
+            }
+        }
+    }
+
     private func askServerLaunch(_ name: String) {
         let question = ServerLaunch.question(server: name)
         let answers = ServerLaunch.Answer.allCases
@@ -1756,9 +1768,7 @@ final class NativeShell {
         case .previousWindow, .nextWindow: NativeApp.stepWindow(command == .nextWindow ? .next : .previous, from: self)
         case .settings: showSettings()
         case .selectTheme: showSettings(tab: .appearance)
-        case .about:
-            let description = appBuildInfo(serverVersion: version).aboutText
-            nt_message_box(UnsafeMutableRawPointer(window), Array(description.utf16) + [0], Array("About agterm".utf16) + [0], UINT(MB_OK | MB_ICONINFORMATION))
+        case .about: showAbout()
         case .editKeymap: Keys.edit(owner: window)
         case .editProfiles: editProfiles()
         case .editRemotes: editRemotes()

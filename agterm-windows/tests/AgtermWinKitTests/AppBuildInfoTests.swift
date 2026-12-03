@@ -35,4 +35,10 @@ struct AppBuildInfoTests {
         #expect(!restored.sidebarVisible)
         #expect(restored.sidebarWidthPoints == 300)
     }
+
+    @Test func aboutLinksOpenTheInstalledLicensesOrTheRepositoryLicense() {
+        #expect(AppBuildInfo.aboutLinks(licensesFolder: #"C:\agterm\licenses"#).map(\.label) == ["Website", "GitHub", "Licenses"])
+        #expect(AppBuildInfo.aboutLinks(licensesFolder: #"C:\agterm\licenses"#).last?.target == #"C:\agterm\licenses"#)
+        #expect(AppBuildInfo.aboutLinks(licensesFolder: nil).last?.target.hasSuffix("/LICENSE") == true)
+    }
 }
