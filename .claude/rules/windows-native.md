@@ -24,6 +24,9 @@ paths:
 - `NativeDraw` (`Sources/NativeShim/NativeDraw.h`) holds what the cards, Settings and the palettes draw (push button,
   check box, switch, spin buttons, drop-down list, field, `Painter`).
   A new drawn control reuses it, so the windows keep one look.
+- On Mica (`NativeMica.h`, Windows 11 22H2+) a window's extended frame takes GDI's zero alpha as transparent: whatever
+  paints there goes through `mica::Keyed`, which keeps only the background key transparent. An edit draws text outside
+  `WM_PAINT`, so no edit sits on Mica.
 - The MSVC SDK defines macros the mingw headers do not: `small` (rpcndr.h, through d2d1.h), `near`, `far`,
   `interface`. A mingw syntax check misses them, so name nothing after them.
 - Functions only comctl32 6 exports (`TaskDialogIndirect`, `LoadIconWithScaleDown`) are resolved at run time under
