@@ -183,6 +183,10 @@ LRESULT CALLBACK controlProcedure(HWND window, UINT message, WPARAM wParam, LPAR
         if (framed) break;
         paint(window, reinterpret_cast<HDC>(wParam), *control);
         return 0;
+    case WM_NCHITTEST:
+        // the tab control answers HTTRANSPARENT off its own horizontal tabs, which would pass the list's clicks to Settings
+        if (navigation) return HTCLIENT;
+        break;
     case WM_MOUSEMOVE:
         if (!framed) {
             int x = static_cast<short>(LOWORD(lParam)), y = static_cast<short>(HIWORD(lParam));
