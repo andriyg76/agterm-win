@@ -16,11 +16,22 @@ public struct AppBuildInfo: Codable, Equatable, Sendable {
         self.pullRequest = pullRequest
     }
 
-    public var aboutText: String {
-        var lines = ["agterm for Windows", "Version \(version)" + (agtermVersion.map { " (agterm \($0))" } ?? "")]
+    public var aboutText: String { aboutTitle + "\n" + aboutDetails }
+
+    public var aboutTitle: String { "agterm for Windows" }
+
+    public var aboutDetails: String {
+        var lines = ["Version \(version)" + (agtermVersion.map { " (agterm \($0))" } ?? "")]
         if let buildDate { lines.append("Built \(buildDate)") }
         if let branch { lines.append("Branch \(branch)") }
         if let pullRequest { lines.append("PR #\(pullRequest)") }
         return lines.joined(separator: "\n")
+    }
+
+    /// aboutLinks are About's link buttons; Licenses opens the install's `licenses` folder when there is one.
+    public static func aboutLinks(licensesFolder: String?) -> [(label: String, target: String)] {
+        [("Website", "https://agterm-win.gushuley.com"),
+         ("GitHub", "https://github.com/andriyg76/agterm-win"),
+         ("Licenses", licensesFolder ?? "https://github.com/andriyg76/agterm-win/blob/windows-port/LICENSE")]
     }
 }

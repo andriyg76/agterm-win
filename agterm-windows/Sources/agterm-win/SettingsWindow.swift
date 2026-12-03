@@ -8,7 +8,7 @@ import agtermCore
 /// remote.properties remotes whose agterm-server starts at launch), Appearance (themes and the font), Interface (title bar and
 /// sidebar chrome, the quick terminal's size), Notifications, Agent Status and Key Mapping. An appearance change previews
 /// on the terminals at once; Save keeps every change, Cancel and closing put back what was there when the window opened, as
-/// the macOS theme picker previews, commits and cancels. Key Mapping's folder choice and Reload act at once, as on macOS.
+/// the macOS theme picker previews, commits and cancels. Key Mapping's folder applies on Save too; Reload acts at once.
 @MainActor
 final class SettingsWindow {
     struct Values: Equatable {
@@ -33,8 +33,7 @@ final class SettingsWindow {
     private let fonts: [String]
     private let distributions: [String]
     private let layouts: [InputLayoutLock.Layout]
-    /// moveConfig keeps a Key Mapping folder choice, nil for the default, and points the keymap at it.
-    private let moveConfig: (String?) -> Void
+    /// configDirectory is the Key Mapping folder Save keeps, nil for the default.
     private var configDirectory: String?
     private let preview: (Values) -> Void
     private let finish: (Values?) -> Void
@@ -100,14 +99,13 @@ final class SettingsWindow {
     /// show opens Settings over `owner`, or brings an open one to the front. `finish` gets the kept values, nil for a
     /// cancel.
     static func show(owner: HWND?, values: Values, themes: [String], fonts: [String], distributions: [String], tab: SettingsTab = .general,
-                     moveConfig: @escaping (String?) -> Void, preview: @escaping (Values) -> Void, finish: @escaping (Values?) -> Void) {
+                     preview: @escaping (Values) -> Void, finish: @escaping (Values?) -> Void) {
         if let open = current, let window = open.window {
             open.select(tab)
             SetForegroundWindow(window)
             return
         }
-        let settings = SettingsWindow(values: values, themes: themes, fonts: fonts, distributions: distributions, moveConfig: moveConfig,
-                                      preview: preview, finish: finish)
+        let settings = SettingsWindow(values: values, themes: themes, fonts: fonts, distributions: distributions, preview: preview, finish: finish)
         current = settings
         settings.create(owner: owner)
         settings.select(tab)
@@ -120,14 +118,13 @@ final class SettingsWindow {
         showPage()
     }
 
-    private init(values: Values, themes: [String], fonts: [String], distributions: [String], moveConfig: @escaping (String?) -> Void,
-                 preview: @escaping (Values) -> Void, finish: @escaping (Values?) -> Void) {
+    private init(values: Values, themes: [String], fonts: [String], distributions: [String], preview: @escaping (Values) -> Void,
+                 finish: @escaping (Values?) -> Void) {
         original = values
         self.themes = themes
         self.fonts = fonts
         self.distributions = distributions
         layouts = InputLayoutLock.layouts
-        self.moveConfig = moveConfig
         configDirectory = values.keyMapping.configDirectory
         self.preview = preview
         self.finish = finish
@@ -618,7 +615,7 @@ final class SettingsWindow {
         return layouts + [InputLayoutLock.Layout(id: saved, name: "\(saved) (unavailable)")]
     }
 
-    /// keyMapping reads the Key Mapping tab's layout lock; its folder is kept as it changes.
+    /// keyMapping reads the Key Mapping tab's layout lock and folder.
     private var keyMapping: KeyMappingSettings {
         var settings = original.keyMapping
         let layoutRow = row(.inputLayout)
@@ -627,24 +624,31 @@ final class SettingsWindow {
         return settings
     }
 
-    /// showKeymap writes the keymap's folder and problems, and offers Use Default only for a folder of the user's.
+    /// showKeymap writes the keymap's folder and problems, and offers Use Default only for a folder of the user's. A folder
+    /// not yet saved has no problems to show: its keymap is read on Save.
     private func showKeymap() {
         SetWindowTextW(item(.configDirectory), Array(configPath.utf16) + [0])
         EnableWindow(item(.defaultConfig), configDirectory == nil ? false : true)
         let diagnostics = Keys.keymap.diagnostics.map(KeyMappingSettings.diagnosticLine)
-        SetWindowTextW(item(.keymapDiagnostics), Array((diagnostics.isEmpty ? "No issues." : diagnostics.joined(separator: "\r\n")).utf16) + [0])
+        let problems = configDirectory != original.keyMapping.configDirectory ? Self.readOnSave
+            : diagnostics.isEmpty ? "No issues." : diagnostics.joined(separator: "\r\n")
+        SetWindowTextW(item(.keymapDiagnostics), Array(problems.utf16) + [0])
         let hooks = NativeApp.hooks.diagnostics.map(KeyMappingSettings.diagnosticLine)
         SetWindowTextW(item(.hooksDiagnostics), Array((hooks.isEmpty ? "No issues." : hooks.joined(separator: "\r\n")).utf16) + [0])
     }
 
-    /// configPath is the keymap's folder as Windows writes paths.
+    static let readOnSave = "The keymap in this folder is read on Save."
+
+    /// configPath is the chosen folder as Windows writes paths.
     private var configPath: String {
-        Keys.configDirectory.withUnsafeFileSystemRepresentation { $0.map { String(cString: $0) } } ?? Keys.configDirectory.path
+        var chosen = original.keyMapping
+        chosen.configDirectory = configDirectory
+        let folder = Keys.directory(chosen)
+        return folder.withUnsafeFileSystemRepresentation { $0.map { String(cString: $0) } } ?? folder.path
     }
 
     private func useConfig(_ directory: String?) {
         configDirectory = directory
-        moveConfig(directory)
         showKeymap()
     }
 
