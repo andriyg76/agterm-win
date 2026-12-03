@@ -26,10 +26,10 @@ public struct WindowBook: Equatable, Sendable {
             let locals = index.windows.filter { $0.source == nil }
             let servers = index.windows.compactMap { $0.isOpen ? $0.source?.host : nil }
             if !locals.isEmpty { return WindowBook(entries: locals, frontmost: index.frontmost, servers: servers) }
-            return WindowBook(entries: [WindowEntry(id: LocalWindow.id, name: "window 1", isOpen: servers.isEmpty)],
-                              frontmost: LocalWindow.id, servers: servers)
+            return WindowBook(entries: [WindowEntry(id: LocalWindow.id, name: "window 1", isOpen: false)], frontmost: LocalWindow.id, servers: servers)
         }
-        return WindowBook(entries: [WindowEntry(id: LocalWindow.id, name: "window 1", isOpen: true)], frontmost: LocalWindow.id)
+        // closed, so it opens only as `launchIDs`' fallback and a server window starting at launch keeps it shut
+        return WindowBook(entries: [WindowEntry(id: LocalWindow.id, name: "window 1", isOpen: false)], frontmost: LocalWindow.id)
     }
 
     public func save(stateDirectory: URL) throws {

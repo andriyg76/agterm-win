@@ -6,16 +6,15 @@ import agtermCore
 struct WindowBookTests {
     private let directory = FileManager.default.temporaryDirectory.appendingPathComponent("window-book-\(UUID().uuidString)")
 
-    @Test func aStateDirectoryWithoutAnIndexHasTheFirstWindowOpen() {
+    @Test func aStateDirectoryWithoutAnIndexLaunchesTheFirstWindowUnlessAServerOpens() {
         let book = WindowBook.load(stateDirectory: directory)
-        #expect(book.entries == [WindowEntry(id: LocalWindow.id, name: "window 1", isOpen: true)])
-        #expect(book.launchIDs == [LocalWindow.id])
+        #expect(book.entries == [WindowEntry(id: LocalWindow.id, name: "window 1", isOpen: false)])
+        #expect(book.launchIDs == [LocalWindow.id] && book.launchIDs(serversOpening: true).isEmpty)
     }
 
     @Test func savedLibraryLoadsBackWithoutServerWindows() throws {
         var book = WindowBook.load(stateDirectory: directory)
         let second = book.add(name: "build")
-        book.setOpen(LocalWindow.id, false)
         try book.save(stateDirectory: directory)
         defer { try? FileManager.default.removeItem(at: directory) }
         let loaded = WindowBook.load(stateDirectory: directory)
@@ -25,7 +24,6 @@ struct WindowBookTests {
 
     @Test func openServerWindowsLoadBackAndKeepTheLocalFallbackShut() throws {
         var book = WindowBook.load(stateDirectory: directory)
-        book.setOpen(LocalWindow.id, false)
         book.setServerOpen("Ubuntu", true)
         book.setServerOpen("Debian", true)
         book.setServerOpen("Debian", false)
