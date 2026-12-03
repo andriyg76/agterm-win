@@ -44,6 +44,25 @@ distribution.
 - Docker Desktop on the WSL2 backend in Linux containers mode.
 - An unlocked interactive desktop while it runs: the cases open real windows and send keys to them.
 
+The project's box is the Azure VM `winx64` in `rg-winarm`. `scripts/azure-vm.sh start` boots it and waits for RDP;
+`scripts/azure-vm.sh stop` deallocates it, which must follow every session since a running VM is billed.
+The script reads the service principal from `AZ_APP_ID`, `AZ_SECRET`, `AZ_TENANT` and the IP from `AZ_VM_HOST`.
+A Claude cloud session reaches the box only through the Azure API: its proxy allows no SSH or RDP.
+
+```bash
+scripts/azure-vm.sh gate v0.45.1 docker-remote   # a -Build value, optional comma-separated -Case names, optional ref
+scripts/azure-vm.sh gate-status                  # exit 0 passed, 1 failed, 3 running, 4 none started
+```
+
+Run Command executes as SYSTEM, which sees neither the per-user Docker Desktop and WSL distributions nor a desktop,
+so `gate` registers `gate.ps1` as the `agterm-gate` scheduled task in `AZ_VM_USER`'s session and returns.
+That session must be signed in and unlocked: the box signs `andrij_hu` in by autologon at boot.
+Its `gate.ps1` comes from its own clone in `%LOCALAPPDATA%\agterm-gate\remote\checkout` at the given ref (`master`
+by default), never from a checkout someone works in.
+It refuses while another gate runs, whose gate distribution it would remove.
+The log and results land in `%LOCALAPPDATA%\agterm-gate\remote`.
+`run <script.ps1>` executes any other PowerShell as SYSTEM.
+
 ## When a run is needed
 
 A PR or issue whose change reaches WSL, the agterm-server install or start, `remote.properties` remotes, Docker remotes,
