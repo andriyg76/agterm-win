@@ -140,7 +140,7 @@ void drawRow(Palette *palette, const DRAWITEMSTRUCT *item) {
     detail = rect;
     detail.left = rect.right - pad - detailWidth;
     detail.right = rect.right - pad;
-    SetTextColor(dc, lit ? nt_chrome_pal_text() : nt_chrome_pal_dim());
+    SetTextColor(dc, lit ? nt_chrome_sel_text() : nt_chrome_pal_dim());
     DrawTextW(dc, row.detail, -1, &detail, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 
     int end = (detailWidth > 0 ? detail.left - gap : rect.right - pad);
@@ -152,13 +152,13 @@ void drawRow(Palette *palette, const DRAWITEMSTRUCT *item) {
     if (title.right > end) title.right = end;
     title.top = rect.top;
     title.bottom = rect.bottom;
-    SetTextColor(dc, row.enabled ? nt_chrome_pal_text() : nt_chrome_pal_disabled());
+    SetTextColor(dc, !row.enabled ? nt_chrome_pal_disabled() : lit ? nt_chrome_sel_text() : nt_chrome_pal_text());
     DrawTextW(dc, row.title, -1, &title, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
 
     if (row.subtitle[0] && title.right + gap < end) {
         SelectObject(dc, palette->subtitleFont);
         RECT subtitle{title.right + gap, rect.top, end, rect.bottom};
-        SetTextColor(dc, lit ? nt_chrome_pal_text() : nt_chrome_pal_dim());
+        SetTextColor(dc, lit ? nt_chrome_sel_text() : nt_chrome_pal_dim());
         DrawTextW(dc, row.subtitle, -1, &subtitle, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
     }
     SelectObject(dc, previous);

@@ -230,6 +230,8 @@ typedef struct {
     uint32_t pal_bg, pal_border, pal_sel;
     uint32_t title_hover, title_pressed, close_hover, close_pressed;
     uint32_t title_inactive, title_disabled, client_bg;
+    // sel_text is a selected row's text, on sb_highlight and pal_sel
+    uint32_t sel_text;
     int32_t is_dark;
 } nt_chrome_palette;
 void nt_set_chrome_colors(const nt_chrome_palette *palette);

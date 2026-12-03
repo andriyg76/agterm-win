@@ -198,7 +198,9 @@ extern "C" void nt_sidebar_button_paint(intptr_t notification, uint32_t dpi, uin
     int saved = SaveDC(item.hDC);
     SelectObject(item.hDC, fonts.icons);
     SetBkMode(item.hDC, TRANSPARENT);
-    SetTextColor(item.hDC, disabled ? nt_frame_footer_dim() : checked ? nt_frame_footer_selected() : nt_frame_footer_text());
+    // High Contrast's accent is its highlight, which a checked button is also filled with
+    const COLORREF accent = nt_frame_footer_selected() == color ? nt_frame_footer_sel_text() : nt_frame_footer_selected();
+    SetTextColor(item.hDC, disabled ? nt_frame_footer_dim() : checked ? accent : nt_frame_footer_text());
     RECT rect = item.rcItem;
     const wchar_t character = static_cast<wchar_t>(glyph);
     DrawTextW(item.hDC, &character, 1, &rect, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
