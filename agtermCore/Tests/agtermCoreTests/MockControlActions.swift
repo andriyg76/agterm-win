@@ -95,6 +95,7 @@ final class MockControlActions: ControlActions {
         case sidebarViewMode(ControlSidebarViewMode)
         case flaggedViewLayout(ControlFlaggedLayoutMode)
         case sidebarDensity(ControlSidebarDensityMode)
+        case dialogStyle(ControlDialogStyleMode)
         case expand(window: String?)
         case collapse(window: String?)
         case sidebarWidth(points: Double, window: String?)
@@ -701,6 +702,11 @@ final class MockControlActions: ControlActions {
     func setSidebarDensity(_ mode: ControlSidebarDensityMode) -> ControlResponse {
         calls.append(.sidebarDensity(mode))
         return nextSidebarDensityResponse
+    }
+
+    func setDialogStyle(_ mode: ControlDialogStyleMode) -> ControlResponse {
+        calls.append(.dialogStyle(mode))
+        return ControlResponse(ok: true)
     }
 
     func expandSidebar(window: String?) -> ControlResponse {

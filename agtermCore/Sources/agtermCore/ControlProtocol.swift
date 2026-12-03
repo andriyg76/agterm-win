@@ -97,6 +97,8 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case sidebarExpand = "sidebar.expand"
     case sidebarCollapse = "sidebar.collapse"
     case sidebarWidth = "sidebar.width"
+    /// dialogStyle sets how the host draws its own dialogs; fork delta, served only by agterm-win.
+    case dialogStyle = "dialog.style"
     case notify
     case fontInc = "font.inc"
     case fontDec = "font.dec"

@@ -29,6 +29,9 @@ public struct AppDialog: Equatable, Sendable {
     /// field is a one-line text field above the buttons, starting with its value; the answer's `text` is its content.
     public var field: AskInputForm?
     public var links: [Link]
+    /// messageBoxIDs gives the classic card's OK and Cancel the command ids `MessageBoxW` gives them, which the
+    /// integration tests send; other buttons are numbered from 100.
+    public var messageBoxIDs = false
 
     public init(caption: String = "agterm", title: String, message: String? = nil, buttons: [ControlAskButton],
                 defaultID: String? = nil, cancelID: String? = nil, destructiveID: String? = nil, check: String? = nil,
@@ -47,19 +50,27 @@ public struct AppDialog: Equatable, Sendable {
 
     /// confirm is a destructive OK/Cancel question: Cancel is the default and what Esc picks, as `MB_DEFBUTTON2` was.
     public static func confirm(_ question: String, action: String = "OK", caption: String = "agterm") -> AppDialog {
-        AppDialog(caption: caption, title: question, buttons: [ControlAskButton(id: "ok", label: action), ControlAskButton(id: "cancel", label: "Cancel")],
-                  defaultID: "cancel", cancelID: "cancel", destructiveID: "ok")
+        var dialog = AppDialog(caption: caption, title: question,
+                               buttons: [ControlAskButton(id: "ok", label: action), ControlAskButton(id: "cancel", label: "Cancel")],
+                               defaultID: "cancel", cancelID: "cancel", destructiveID: "ok")
+        dialog.messageBoxIDs = true
+        return dialog
     }
 
     /// notice is an OK-only message; Enter and Esc both close it.
     public static func notice(_ text: String, caption: String = "agterm") -> AppDialog {
-        AppDialog(caption: caption, title: text, buttons: [ControlAskButton(id: "ok", label: "OK")], defaultID: "ok", cancelID: "ok")
+        var dialog = AppDialog(caption: caption, title: text, buttons: [ControlAskButton(id: "ok", label: "OK")], defaultID: "ok", cancelID: "ok")
+        dialog.messageBoxIDs = true
+        return dialog
     }
 
     /// prompt asks for one line of text, starting from `initial`; OK is the default, Esc cancels.
     public static func prompt(caption: String, label: String, initial: String) -> AppDialog {
-        AppDialog(caption: caption, title: label, buttons: [ControlAskButton(id: "ok", label: "OK"), ControlAskButton(id: "cancel", label: "Cancel")],
-                  defaultID: "ok", cancelID: "cancel", field: AskInputForm(mode: .line, value: initial))
+        var dialog = AppDialog(caption: caption, title: label,
+                               buttons: [ControlAskButton(id: "ok", label: "OK"), ControlAskButton(id: "cancel", label: "Cancel")],
+                               defaultID: "ok", cancelID: "cancel", field: AskInputForm(mode: .line, value: initial))
+        dialog.messageBoxIDs = true
+        return dialog
     }
 
     // MARK: the classic card
@@ -70,6 +81,18 @@ public struct AppDialog: Equatable, Sendable {
     public var destructiveIndex: Int { destructiveID.flatMap(index(of:)) ?? -1 }
 
     private func index(of id: String) -> Int? { buttons.firstIndex { $0.id == id } }
+
+    /// classicIDs are the card's command ids, nil to number them from 100.
+    public var classicIDs: [Int32]? {
+        guard messageBoxIDs else { return nil }
+        return buttons.enumerated().map { index, button in
+            switch button.id {
+            case "ok": 1  // IDOK
+            case "cancel": 2  // IDCANCEL
+            default: Int32(100 + index)
+            }
+        }
+    }
 
     /// classicAnswer is the card's answer: the button at `picked`, or a dismissal for an index out of range.
     public func classicAnswer(picked: Int, checked: Bool = false, text: String? = nil) -> Answer {

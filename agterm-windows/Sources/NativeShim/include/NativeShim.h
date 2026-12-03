@@ -175,16 +175,14 @@ void nt_common_controls_deactivate(uintptr_t cookie);
 // nt_message_box stands in for MessageBoxW: the MB_OK, MB_OKCANCEL, MB_YESNO and MB_YESNOCANCEL buttons, MB_DEFBUTTONn,
 // its IDOK/IDCANCEL/IDYES/IDNO answer, and Esc as MessageBoxW takes it. Icon flags are ignored.
 int32_t nt_message_box(void *owner, const uint16_t *text, const uint16_t *caption, uint32_t type);
-// nt_ask_choice asks with one button per entry of `buttons` and returns the picked one's index; the dialog
-// has no cancel, so it always returns one.
-int32_t nt_ask_choice(void *owner, const uint16_t *caption, const uint16_t *instruction, const uint16_t *content,
-                      const uint16_t *const *buttons, int32_t count);
-// nt_prompt_text asks for one line of text, starting from `initial`; 1 with the answer in `text` on OK, 0 on Cancel.
-int32_t nt_prompt_text(void *owner, const uint16_t *caption, const uint16_t *label, const uint16_t *initial, uint16_t *text,
-                       int32_t capacity);
-// nt_ask_choice_verified adds a `verification` check box below the buttons, its state in `verified`.
-int32_t nt_ask_choice_verified(void *owner, const uint16_t *caption, const uint16_t *instruction, const uint16_t *content,
-                               const uint16_t *const *buttons, int32_t count, const uint16_t *verification, int32_t *verified);
+// nt_ask_dialog asks with one button per entry of `buttons`, its command id from `ids` (null: 100 + its index),
+// `initial` the default (Enter), `cancel` what Esc and the close box pick (-1: neither is offered) and `destructive` the
+// one drawn red (-1: none). A non-null `verification` adds a check box, its state in `verified`; a non-null `field` a
+// one-line field starting with that text, its content in `text` on any answer but `cancel`. Returns the picked index.
+int32_t nt_ask_dialog(void *owner, const uint16_t *caption, const uint16_t *instruction, const uint16_t *content,
+                      const uint16_t *const *buttons, const int32_t *ids, int32_t count, int32_t initial, int32_t cancel,
+                      int32_t destructive, const uint16_t *verification, int32_t *verified, const uint16_t *field,
+                      uint16_t *text, int32_t capacity);
 // nt_about_card shows the app icon, `title` and `details` (Static text), one link button per entry of `links` that
 // opens the matching `targets` URL or path and keeps the card open, and `close`, which Enter, Esc and the close box press.
 void nt_about_card(void *owner, const uint16_t *caption, const uint16_t *title, const uint16_t *details,

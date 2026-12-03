@@ -233,6 +233,10 @@ final class NativeShell {
     }
     private var huds: [Foundation.UUID: HudPanel] = [:]
     let pickController = PickController()
+    /// appDialogs are the Terminal-style app dialogs waiting for or shown in the window modal slot.
+    let appDialogs = AppDialogQueue()
+    /// closeWaiters wait for the quit question's answer.
+    private var closeWaiters: [(Bool) -> Void] = []
     /// pickPalette is set while the palette lists a pick; it shares the palette with the session and command lists.
     var pickPalette: PendingPick?
     /// pickSeedQuery is the query the shown pick opened with while it is unedited: its `--select` seed holds until
@@ -398,7 +402,6 @@ final class NativeShell {
         if ask, ServerLaunch.asks(settings.serverLaunch[name]) {
             NativeApp.asking.insert(name)
             askServerLaunch(name)
-            NativeApp.asking.remove(name)
         }
         let started = Server(RemoteWindow(host: RemoteHost(name: name), stateDirectory: stateDirectory,
                                           controlEventSink: events.sink(window: NativeControl.remoteWindowID(name))))
@@ -487,6 +490,13 @@ final class NativeShell {
     private func showAbout() {
         let info = appBuildInfo(serverVersion: version)
         let links = AppBuildInfo.aboutLinks(licensesFolder: licensesFolder())
+        guard settings.interface.dialog == .classic else {
+            // the terminal style draws no icon: the version lines and a row of link buttons
+            let about = AppDialog(caption: "About agterm", title: info.aboutTitle, message: info.aboutDetails,
+                                  buttons: [ControlAskButton(id: "close", label: "Close")], defaultID: "close", cancelID: "close",
+                                  links: links.map { AppDialog.Link(label: $0.label, target: $0.target) })
+            return present(about)
+        }
         let labels = links.map { Array($0.label.utf16) + [0] }, targets = links.map { Array($0.target.utf16) + [0] }
         withWideStrings(labels) { labels in
             withWideStrings(targets) { targets in
@@ -499,15 +509,15 @@ final class NativeShell {
     private func askServerLaunch(_ name: String) {
         let question = ServerLaunch.question(server: name)
         let answers = ServerLaunch.Answer.allCases
-        let titles = answers.map { Array($0.title.utf16) + [0] }
-        let picked = Int(withWideStrings(titles) {
-            nt_ask_choice(UnsafeMutableRawPointer(window), Array("agterm".utf16) + [0], Array(question.title.utf16) + [0],
-                          Array(question.text.utf16) + [0], $0, Int32(titles.count))
-        })
-        let answer = answers.indices.contains(picked) ? answers[picked] : .notNow
-        settings.serverLaunch[name] = ServerLaunch.choice(after: answer)
-        saveSettings()
-        log("native shell: agterm-server on \(name) at launch: \(answer)")
+        let dialog = AppDialog(title: question.title, message: question.text,
+                               buttons: answers.map { ControlAskButton(id: "\($0)", label: $0.title) })
+        present(dialog) { [self] picked in
+            let answer = answers.first { "\($0)" == picked.buttonID } ?? .notNow
+            settings.serverLaunch[name] = ServerLaunch.choice(after: answer)
+            saveSettings()
+            log("native shell: agterm-server on \(name) at launch: \(answer)")
+            NativeApp.asking.remove(name)
+        }
     }
 
     /// prepareAndConnect probes agterm-server on the remote, installs or starts it when needed, then opens the catalog
@@ -707,7 +717,7 @@ final class NativeShell {
             let lines = diagnostics.prefix(12).map(KeyMappingSettings.diagnosticLine)
             let path = GhosttyConfig.path(configDirectory: Keys.configDirectory).path
             let text = "\(path)\n\n" + lines.joined(separator: "\n") + (diagnostics.count > 12 ? "\n\u{2026}" : "")
-            nt_message_box(UnsafeMutableRawPointer(window), Array(text.utf16) + [0], Array("agterm ghostty.conf".utf16) + [0], UINT(MB_ICONWARNING))
+            present(.notice(text, caption: "agterm ghostty.conf"))
         }
         return diagnostics.count
     }
@@ -738,7 +748,7 @@ final class NativeShell {
         guard !diagnostics.isEmpty else { return }
         let lines = diagnostics.prefix(12).map(KeyMappingSettings.diagnosticLine)
         let text = "\(hooks.path.path)\n\n" + lines.joined(separator: "\n") + (diagnostics.count > 12 ? "\n\u{2026}" : "")
-        nt_message_box(UnsafeMutableRawPointer(window), Array(text.utf16) + [0], Array("agterm hooks.conf".utf16) + [0], UINT(MB_ICONWARNING))
+        present(.notice(text, caption: "agterm hooks.conf"))
     }
 
     /// reportHookFailure banners a hook's failure once, as a Mac's HookController does, until it runs cleanly or reloads.
@@ -885,26 +895,30 @@ final class NativeShell {
 
     /// confirmClose asks before running local sessions end with the window, unless Settings ▸ General's Confirm before
     /// quitting is off or Live sessions keep them running: about the whole app on Quit, about this window alone on its
-    /// close box. "Don't ask again" turns it off only on Quit or Close: Cancel confirmed nothing.
-    func confirmClose(quitting: Bool = false) -> Bool {
-        guard settings.general.asksBeforeQuit, zmx.decision.active != .live else { return true }
+    /// close box. It runs `then` with the answer. "Don't ask again" turns it off only on Quit or Close: Cancel confirmed
+    /// nothing. A second request while the question is up waits for the same answer.
+    func confirmClose(quitting: Bool = false, then: @escaping (Bool) -> Void) {
+        guard settings.general.asksBeforeQuit, zmx.decision.active != .live else { return then(true) }
         let ending = locals.filter { !$0.exited && !$0.allPanesBackedByZmx }.count
         let question = quitting ? NativeMenu.quitQuestion(runningLocalSessions: ending)
             : NativeMenu.windowCloseQuestion(window: serverName ?? NativeApp.book.entry(windowID)?.name ?? "window", runningLocalSessions: ending)
-        guard let question else { return true }
-        let buttons = [quitting ? "Quit" : "Close", "Cancel"].map { Array($0.utf16) + [0] }
-        var dontAsk: Int32 = 0
-        let picked = withWideStrings(buttons) {
-            nt_ask_choice_verified(UnsafeMutableRawPointer(window), Array("agterm".utf16) + [0], Array(question.title.utf16) + [0],
-                                   Array(question.detail.utf16) + [0], $0, Int32(buttons.count),
-                                   Array(NativeMenu.QuitQuestion.dontAsk.utf16) + [0], &dontAsk)
+        guard let question else { return then(true) }
+        closeWaiters.append(then)
+        guard closeWaiters.count == 1 else { return }
+        let label = quitting ? "Quit" : "Close"
+        let dialog = AppDialog(title: question.title, message: question.detail,
+                               buttons: [ControlAskButton(id: "quit", label: label), ControlAskButton(id: "cancel", label: "Cancel")],
+                               defaultID: "quit", cancelID: "cancel", destructiveID: "quit", check: NativeMenu.QuitQuestion.dontAsk)
+        present(dialog) { [self] answer in
+            let quit = answer.buttonID == "quit"
+            if quit, answer.checked {
+                settings.general.confirmQuit = false
+                saveSettings()
+            }
+            let waiters = closeWaiters
+            closeWaiters = []
+            waiters.forEach { $0(quit) }
         }
-        guard picked == 0 else { return false }
-        if dontAsk != 0 {
-            settings.general.confirmQuit = false
-            saveSettings()
-        }
-        return true
     }
 
     fileprivate func closing() {
@@ -1361,8 +1375,7 @@ final class NativeShell {
             let response = await newSession(on: server, workspace: workspace)
             log("native shell: new session on \(server.label): \(response.ok ? "ok" : response.error ?? "failed")")
             if !response.ok {
-                nt_message_box(UnsafeMutableRawPointer(window), Array("New session on \(server.label) failed: \(response.error ?? "")".utf16) + [0],
-                               Array("agterm".utf16) + [0], UINT(MB_ICONERROR))
+                present(.notice("New session on \(server.label) failed: \(response.error ?? "")"))
             }
         }
     }
@@ -1491,9 +1504,9 @@ final class NativeShell {
     private func closeServerSession(_ id: Foundation.UUID) {
         guard let server = server(of: id), let session = server.remote.session(id) else { return }
         let question = NativeMenu.closeQuestion(session: session.displayName, server: server.label)
-        guard session.ended || nt_message_box(UnsafeMutableRawPointer(window), Array(question.utf16) + [0], Array("agterm".utf16) + [0],
-                                              UINT(MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2)) == IDOK else { return }
-        Task { @MainActor in _ = await perform(.closeSession(id, undoable: true), on: id) }
+        let close = { [self] in Task { @MainActor in _ = await perform(.closeSession(id, undoable: true), on: id) } }
+        guard !session.ended else { return close() }
+        present(.confirm(question)) { if $0.buttonID == "ok" { close() } }
     }
 
     /// canRename is whether `id` takes a new name: a local session, or a server session while the server is connected.
@@ -1616,9 +1629,8 @@ final class NativeShell {
         }
         guard let session = locals.first(where: { $0.id == id }) else { return }
         if settings.general.confirmCloseSession, !session.exited {
-            let question = NativeMenu.closeLocalQuestion(session: session.name)
-            guard nt_message_box(UnsafeMutableRawPointer(window), Array(question.utf16) + [0], Array("agterm".utf16) + [0],
-                                 UINT(MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2)) == IDOK else { return }
+            present(.confirm(NativeMenu.closeLocalQuestion(session: session.name))) { [self] in if $0.buttonID == "ok" { closeLocal(id) } }
+            return
         }
         closeLocal(id)
     }
@@ -1827,16 +1839,9 @@ final class NativeShell {
         case .openDirectory: openDirectory(destination)
         case .deleteWorkspace:
             guard let workspace, let named = namedWorkspace(workspace) else { return }
-            if !named.sessions.isEmpty {
-                let question = "Delete workspace \(named.name) and close its \(named.sessions.count) session(s)?"
-                guard nt_message_box(UnsafeMutableRawPointer(window), Array(question.utf16) + [0], Array("agterm".utf16) + [0],
-                                     UINT(MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2)) == IDOK else { return }
-            }
-            if settings.general.undoClose, localStore.workspaces.contains(where: { $0.id == workspace }) {
-                softClosed(localStore.softRemoveWorkspace(workspace))
-            } else {
-                structure(.workspaceDelete, target: workspace)
-            }
+            guard !named.sessions.isEmpty else { return deleteWorkspace(workspace) }
+            let question = "Delete workspace \(named.name) and close its \(named.sessions.count) session(s)?"
+            present(.confirm(question)) { [self] in if $0.buttonID == "ok" { deleteWorkspace(workspace) } }
         case .focusWorkspace:
             guard let target = focusTarget(workspace, session: session, destination: destination) else { return }
             structure(.workspaceFocus, target: target)
@@ -1852,10 +1857,8 @@ final class NativeShell {
             guard count > 0 else { return }
             let question = count == 1 ? "Clear flagged sessions? This unflags 1 session. The session itself is not closed."
                 : "Clear flagged sessions? This unflags \(count) sessions. The sessions themselves are not closed."
-            guard nt_message_box(UnsafeMutableRawPointer(window), Array(question.utf16) + [0], Array("agterm".utf16) + [0],
-                                 UINT(MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2)) == IDOK else { return }
             args.mode = "clear"
-            structure(.sessionFlag, target: nil, args)
+            present(.confirm(question)) { [self, args] in if $0.buttonID == "ok" { structure(.sessionFlag, target: nil, args) } }
         case .addToFocus:
             guard let target = focusTarget(workspace, session: session, destination: destination) else { return }
             setFocus(target, member: !storeOf(destination).focusedWorkspaceIDs.contains(target))
@@ -3210,18 +3213,25 @@ final class NativeShell {
 
     private func renameWindowFromUI() {
         guard let entry = NativeApp.book.entry(windowID) else { return }
-        var text = [UInt16](repeating: 0, count: 256)
-        guard nt_prompt_text(UnsafeMutableRawPointer(window), Array("Rename Window".utf16) + [0], Array("Window name:".utf16) + [0],
-                             Array(entry.name.utf16) + [0], &text, Int32(text.count)) != 0 else { return }
-        if !NativeApp.renameWindow(windowID, to: String(decodingCString: text, as: UTF16.self)) { MessageBeep(UINT(MB_ICONWARNING)) }
+        present(.prompt(caption: "Rename Window", label: "Window name:", initial: entry.name)) { [self] answer in
+            guard answer.buttonID == "ok", let name = answer.text else { return }
+            if !NativeApp.renameWindow(windowID, to: name) { MessageBeep(UINT(MB_ICONWARNING)) }
+        }
+    }
+
+    /// deleteWorkspace deletes a workspace with its sessions, softly while Settings ▸ General allows undo.
+    private func deleteWorkspace(_ workspace: Foundation.UUID) {
+        if settings.general.undoClose, localStore.workspaces.contains(where: { $0.id == workspace }) {
+            softClosed(localStore.softRemoveWorkspace(workspace))
+        } else {
+            structure(.workspaceDelete, target: workspace)
+        }
     }
 
     private func deleteWindowFromUI() {
         guard let entry = NativeApp.book.entry(windowID), NativeApp.book.canRemove else { return }
         let question = "Delete \(entry.name)? Its sessions end and the window leaves Open Window."
-        guard nt_message_box(UnsafeMutableRawPointer(window), Array(question.utf16) + [0], Array("agterm".utf16) + [0],
-                             UINT(MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2)) == IDOK else { return }
-        _ = NativeApp.deleteWindow(windowID)
+        present(.confirm(question)) { [self] in if $0.buttonID == "ok" { _ = NativeApp.deleteWindow(windowID) } }
     }
 
     /// newServerSessionInFront starts a session on this window's server, else on the first connected server window.
@@ -4071,6 +4081,7 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             shell.blinkTick()
             return 0
         case UINT(WM_DESTROY):
+            shell.appDialogs.dismissAll()
             shell.closing()
             NativeApp.closed(shell)
             return 0
@@ -4368,6 +4379,13 @@ extension NativeShell: NativeControlHost {
     var updateStatus: ControlUpdateStatus? { NativeUpdates.shared.status }
     func checkForUpdates() async -> ControlResponse { await NativeUpdates.shared.checkFromControl() }
     var sidebarDensity: SidebarDensity { settings.interface.density }
+    var dialogStyle: DialogStyle { settings.interface.dialog }
+
+    /// setDialogStyle is Settings ▸ Interface ▸ Dialog style; a dialog already up keeps the style it was shown in.
+    func setDialogStyle(_ style: DialogStyle) {
+        settings.interface.dialog = style
+        saveSettings()
+    }
 
     /// setSidebarDensity is the Settings picker's choice for every window, as macOS's `sidebar.density` is app-wide.
     func setSidebarDensity(_ density: SidebarDensity) {

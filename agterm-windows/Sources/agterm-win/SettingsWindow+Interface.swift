@@ -4,7 +4,8 @@ import NativeShim
 import WinSDK
 import agtermCore
 
-/// Settings ▸ Interface: which title-bar and sidebar elements show, the session info, and the quick terminal's size.
+/// Settings ▸ Interface: which title-bar and sidebar elements show, the session info, the quick terminal's size, and the
+/// dialog style.
 extension SettingsWindow {
     // the check box for an Interface element has this id plus the element's index in `InterfaceElement.allCases`
     static let elementBase: Int32 = 400
@@ -35,6 +36,18 @@ extension SettingsWindow {
         let quickSize = add("COMBOBOX", "", Self.dropList, 152, infoTop + 74, 220, 200, id: Control.quickSize.rawValue)
         fill(quickSize, ["Default"] + QuickTerminalMetrics.sizePercentChoices.map { "\($0)% of screen" },
              selected: original.interface.quickSizePercent.flatMap { QuickTerminalMetrics.sizePercentChoices.firstIndex(of: $0) }.map { $0 + 1 })
+        addCaption("Dialogs", 28, infoTop + 124, 464)
+        add("STATIC", "Style", 0, 28, infoTop + 152, 120, 18)
+        let dialogStyle = add("COMBOBOX", "", Self.dropList, 152, infoTop + 148, 220, 200, id: Control.dialogStyle.rawValue)
+        fill(dialogStyle, DialogStyle.allCases.map(Self.dialogStyleName), selected: DialogStyle.allCases.firstIndex(of: original.interface.dialog))
+    }
+
+    /// dialogStyleName is how Settings names a dialog style: the classic card, or drawn over the window like a terminal ask.
+    static func dialogStyleName(_ style: DialogStyle) -> String {
+        switch style {
+        case .classic: "Classic"
+        case .terminal: "Terminal"
+        }
     }
 
     /// interface reads Interface's elements, session info and quick terminal size, and Appearance's sidebar density.
@@ -51,6 +64,8 @@ extension SettingsWindow {
             ? QuickTerminalMetrics.sizePercentChoices[quickRow - 1] : nil
         let densityRow = row(.sidebarDensity)
         interface.density = SidebarDensity.allCases.indices.contains(densityRow) ? SidebarDensity.allCases[densityRow] : .standard
+        let dialogRow = row(.dialogStyle)
+        interface.dialog = DialogStyle.allCases.indices.contains(dialogRow) ? DialogStyle.allCases[dialogRow] : .classic
         return interface
     }
 }
