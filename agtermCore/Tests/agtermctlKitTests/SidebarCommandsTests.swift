@@ -44,6 +44,13 @@ struct SidebarCommandsTests {
         #expect(throws: (any Error).self) { try Agtermctl.parseAsRoot(["sidebar", "flagged-layout", "tree", "--window", "w"]) }
     }
 
+    @Test func dialogStyleDefaultsToggleAndNamesAStyle() throws {
+        #expect(try request(["dialog", "style"]) == ControlRequest(cmd: .dialogStyle, args: ControlArgs(mode: "toggle")))
+        #expect(try request(["dialog", "terminal"]) == ControlRequest(cmd: .dialogStyle, args: ControlArgs(mode: "terminal")))
+        #expect(throws: (any Error).self) { try Agtermctl.parseAsRoot(["dialog", "style", "gui"]) }
+        #expect(throws: (any Error).self) { try Agtermctl.parseAsRoot(["dialog", "style", "classic", "--window", "w"]) }
+    }
+
     @Test func sidebarDensityDefaultsToggle() throws {
         #expect(try request(["sidebar", "density"]) == ControlRequest(cmd: .sidebarDensity, args: ControlArgs(mode: "toggle")))
     }

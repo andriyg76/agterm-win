@@ -785,6 +785,8 @@ public struct ControlTree: Codable, Sendable, Equatable {
     /// sidebarDensity is the app-wide row spacing, `SidebarDensity.rawValue` (`default` | `compact`), the same on
     /// every window's `tree`. The read side of `sidebar.density`.
     public let sidebarDensity: String?
+    /// dialogStyle is the host's `DialogStyle.rawValue`, the read side of `dialog.style`; omitted by a host without one.
+    public let dialogStyle: String?
     /// flaggedOrder is the window's saved flagged order as session ids, the flat and plain rows' order and the
     /// read side of `session.flag move`; omitted when nothing is flagged.
     public let flaggedOrder: [String]?
@@ -861,8 +863,9 @@ public struct ControlTree: Codable, Sendable, Equatable {
                 dashboardFontMode: String? = nil, pickPending: String? = nil, askPending: String? = nil,
                 app: AppIdentity? = nil, liveReset: ControlLiveResetReadback? = nil,
                 indexUnsaved: Bool? = nil, snapshotUnsaved: Bool? = nil, linkOpenMode: String? = nil,
-                sidebarDensity: String? = nil) {
+                sidebarDensity: String? = nil, dialogStyle: String? = nil) {
         self.workspaces = workspaces
+        self.dialogStyle = dialogStyle
         self.snapshotUnsaved = snapshotUnsaved
         self.sidebarDensity = sidebarDensity
         self.linkOpenMode = linkOpenMode

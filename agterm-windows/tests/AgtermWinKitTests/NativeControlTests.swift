@@ -166,6 +166,8 @@ private final class FakeHost: NativeControlHost {
     func setLinkOpenMode(_ mode: LinkOpenMode) { linkOpenMode = mode }
     var sidebarDensity = SidebarDensity.standard
     func setSidebarDensity(_ density: SidebarDensity) { sidebarDensity = density }
+    var dialogStyle = DialogStyle.classic
+    func setDialogStyle(_ style: DialogStyle) { dialogStyle = style }
     var updateStatus: ControlUpdateStatus?
     var updateReply = ControlResponse(ok: false, error: UpdateCheck.noFeed)
     func checkForUpdates() async -> ControlResponse { updateReply }
@@ -1579,5 +1581,21 @@ struct NativeControlSidebarDensityTests {
         host.remotes[remote] = served
         let tree = await NativeControl.handle(ControlRequest(cmd: .tree, args: ControlArgs(window: remote.uuidString)), host: host, version: "1")
         #expect(tree.result?.tree?.sidebarDensity == "compact")
+    }
+}
+
+@MainActor
+struct NativeControlDialogStyleTests {
+    private func style(_ host: FakeHost, _ mode: String?) async -> ControlResponse {
+        await NativeControl.handle(ControlRequest(cmd: .dialogStyle, args: ControlArgs(mode: mode)), host: host, version: "1")
+    }
+
+    @Test func theStyleIsSetToggledAndReadBack() async {
+        let host = FakeHost()
+        #expect(await style(host, "terminal").result?.text == "terminal" && host.dialogStyle == .terminal)
+        let tree = await NativeControl.handle(ControlRequest(cmd: .tree), host: host, version: "1").result?.tree
+        #expect(tree?.dialogStyle == "terminal")
+        #expect(await style(host, nil).result?.text == "classic")
+        #expect(await style(host, "gui").error == "invalid dialog style: gui" && host.dialogStyle == .classic)
     }
 }

@@ -133,6 +133,10 @@ public extension ControlActions {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("sidebar.density"))
     }
 
+    func setDialogStyle(_: ControlDialogStyleMode) -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message("dialog.style"))
+    }
+
     func moveFlaggedSession(_: String?, window _: String?, anchor _: String,
                             placement _: FlaggedOrderPlacement) -> ControlResponse {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("session.flag move"))
