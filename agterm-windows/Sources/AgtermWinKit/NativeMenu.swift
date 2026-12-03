@@ -13,7 +13,7 @@ public enum NativeMenu {
              flagAllSessions, addToFocus, clearFocus, editFocusedWorkspaces, toggleTerminalZoom, openDirectory, newRootSession,
              reopenRecent, undoClose, clearRecent, duplicateSession, duplicateCompanion, previousAttention, nextAttention,
              markForAttention, editRemotes, resetLiveSessions, editGhosttyConfig, reloadConfig, newWindow, renameWindow, deleteWindow,
-             previousWindow, nextWindow, editHooks, reloadHooks, checkForUpdates
+             previousWindow, nextWindow, editHooks, reloadHooks, checkForUpdates, closeWindow
 
         public var title: String {
             switch self {
@@ -81,6 +81,7 @@ public enum NativeMenu {
             case .newWindow: "New Window"
             case .renameWindow: "Rename Window…"
             case .deleteWindow: "Delete Window"
+            case .closeWindow: "Close Window"
             case .previousWindow: "Previous Window"
             case .nextWindow: "Next Window"
             case .newRootSession: "New Top-Level Session"
@@ -125,7 +126,8 @@ public enum NativeMenu {
             case .paste: return "Ctrl+Shift+V / Shift+Insert / Ctrl+Shift+I"
             case .selectAll: return "Ctrl+Shift+A"
             case .settings: return "Ctrl+, / Ctrl+Alt+S"
-            case .quit: return "Alt+F4"
+            case .closeWindow: return "Alt+F4"
+            case .quit: return "Ctrl+Shift+Q"
             default: return ""
             }
         }
@@ -302,7 +304,8 @@ public enum NativeMenu {
             return entry
         }
         return [.command(.newWindow, shortcuts), Entry(title: "Open Window", shortcut: "", pick: nil, enabled: !library.isEmpty, children: library),
-                .command(.renameWindow, enabled: canRename, shortcuts), .command(.deleteWindow, enabled: canDelete, shortcuts), .separator]
+                .command(.renameWindow, enabled: canRename, shortcuts), .command(.deleteWindow, enabled: canDelete, shortcuts),
+                .command(.closeWindow, shortcuts), .separator]
     }
 
     public static func sidebar(profiles: [LaunchProfile], defaultProfile: Int, servers: [Server], destination: String?,
@@ -684,8 +687,8 @@ public enum NativeMenu {
         "Close \(name)? Its program ends."
     }
 
-    /// QuitQuestion is what closing a window asks while local sessions still run: the question, what ends, and where
-    /// its "Don't ask again" is undone, as macOS's quit alert says (upstream #1115).
+    /// QuitQuestion is what quitting or closing a window asks while local sessions still run: the question, what ends,
+    /// and where its "Don't ask again" is undone, as macOS's quit alert says (upstream #1115).
     public struct QuitQuestion: Equatable, Sendable {
         public let title: String
         public let detail: String
@@ -696,10 +699,20 @@ public enum NativeMenu {
     /// agterm-server's sessions keep running on the server.
     public static func quitQuestion(runningLocalSessions count: Int) -> QuitQuestion? {
         guard count > 0 else { return nil }
+        return QuitQuestion(title: "Quit agterm?", detail: endingDetail(count))
+    }
+
+    /// windowCloseQuestion is what a window's close box asks: it closes that window alone, as upstream's
+    /// "Close “name”?" sheet does, and the app ends only with its last window.
+    public static func windowCloseQuestion(window name: String, runningLocalSessions count: Int) -> QuitQuestion? {
+        guard count > 0 else { return nil }
+        return QuitQuestion(title: "Close \u{201C}\(name)\u{201D}?", detail: endingDetail(count))
+    }
+
+    private static func endingDetail(_ count: Int) -> String {
         let ending = count == 1 ? "A local session is still running and will end."
             : "\(count) local sessions are still running and will end."
-        return QuitQuestion(title: "Quit agterm?",
-                            detail: ending + "\n\nYou can turn this confirmation back on in Settings ▸ General.")
+        return ending + "\n\nYou can turn this confirmation back on in Settings ▸ General."
     }
 
     public static let defaultPoints: Float = 11

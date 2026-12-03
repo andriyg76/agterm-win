@@ -28,7 +28,8 @@ public struct WindowsKeymap: Sendable {
         Chord(mods: [.control, .shift], key: "c"): .copy, Chord(mods: [.control, .shift], key: "v"): .paste,
         Chord(mods: [.control, .shift], key: "a"): .selectAll, Chord(mods: [.control, .shift], key: "i"): .paste,
         Chord(mods: [.control], key: "insert"): .copy, Chord(mods: [.shift], key: "insert"): .paste,
-        Chord(mods: [.option], key: "f4"): .quit, Chord(mods: [.control], key: ","): .settings,
+        Chord(mods: [.option], key: "f4"): .closeWindow, Chord(mods: [.control, .shift], key: "q"): .quit,
+        Chord(mods: [.control], key: ","): .settings,
         Chord(mods: [.control, .option], key: "s"): .settings,
     ]
 
