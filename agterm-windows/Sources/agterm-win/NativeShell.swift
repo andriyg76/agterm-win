@@ -2013,7 +2013,7 @@ final class NativeShell {
         }
         if let running, let overlay = serverOverlays[running], selected == running, !overlay.state.hidden,
            zoomSurface(of: running) == nil || zoomSurface(of: running) == .overlay { remoteEnabled = false }
-        for terminal in inViewDeck.terminals { EnableWindow(terminal.window, remoteEnabled) }
+        enableServerDeck(remoteEnabled)
         // an ask draws above the overlays, and the find bar and the palette stay above both
         syncAskPanels()
         for panel in [findBar, palette?.assumingMemoryBound(to: HWND__.self)] where panel.map({ IsWindowVisible($0) }) == true {

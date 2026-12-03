@@ -37,8 +37,20 @@ final class ServerDeckEntry {
 extension NativeShell {
     /// makeServerDeckEntry makes session `id`'s terminals, or the idle ones for nil.
     func makeServerDeckEntry(_ id: Foundation.UUID?) -> ServerDeckEntry {
-        ServerDeckEntry(session: id, primary: makeServerTerminal(.left, of: id), split: makeServerTerminal(.right, of: id),
-                        scratch: makeServerTerminal(nil, of: id))
+        let entry = ServerDeckEntry(session: id, primary: makeServerTerminal(.left, of: id), split: makeServerTerminal(.right, of: id),
+                                    scratch: makeServerTerminal(nil, of: id))
+        // a terminal is created visible; an entry shows only once placeServerPanes puts it in view
+        entry.terminals.forEach { $0.setVisible(false) }
+        return entry
+    }
+
+    /// enableServerDeck enables the in-view entry's terminals as `enabled` says and disables every other entry's, so no
+    /// state set while another entry was in view outlives it.
+    func enableServerDeck(_ enabled: Bool) {
+        let inView = inViewDeck
+        for entry in [idleDeck!] + Array(serverDeck.values) {
+            for terminal in entry.terminals { EnableWindow(terminal.window, entry === inView && enabled) }
+        }
     }
 
     /// makeServerTerminal is one of session `id`'s terminals; `pane` names what its keys and title report, and a scratch
