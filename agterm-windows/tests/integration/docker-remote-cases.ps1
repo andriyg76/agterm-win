@@ -377,6 +377,8 @@ $shellCases["server-panes"] = {
         Save-Snapshot $Shell "server-text" $window
     }
     Invoke-InContainer ('$HOME/.local/bin/agtermctl session overlay close --target ' + $id) | Out-Null
+    # the panes under a shown page are disabled, and the HUD's anchors are measured from the enabled ones
+    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15)) { $failures += "closing the server's text page left it on Windows" }
 
     # the server's HUD is drawn from its whole spec: anchored with the edge margin, its own colours, a border only while
     # framed, and it clears itself at --hide-after (#118, #109)
