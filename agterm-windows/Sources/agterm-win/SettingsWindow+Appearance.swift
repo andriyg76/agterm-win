@@ -9,33 +9,33 @@ import agtermCore
 extension SettingsWindow {
     func addAppearance() {
         let appearance = original.appearance
-        add("STATIC", "Theme", 0, 28, 48, 220, 18)
-        let themeBox = add("COMBOBOX", "", Self.dropList, 28, 68, 220, 300, id: Control.theme.rawValue)
-        add("STATIC", "Dark mode theme", 0, 272, 48, 220, 18)
-        let darkBox = add("COMBOBOX", "", Self.dropList, 272, 68, 220, 300, id: Control.darkTheme.rawValue)
+        add("STATIC", "Theme", 0, 28, 48, 300, 18)
+        let themeBox = add("COMBOBOX", "", Self.dropList, 28, 68, 300, 300, id: Control.theme.rawValue)
+        add("STATIC", "Dark mode theme", 0, 28, 104, 300, 18)
+        let darkBox = add("COMBOBOX", "", Self.dropList, 28, 124, 300, 300, id: Control.darkTheme.rawValue)
         let rows = ["Default"] + themes
         fill(themeBox, rows, selected: row(of: appearance.theme))
         fill(darkBox, rows, selected: row(of: appearance.darkTheme ?? appearance.theme))
-        let follows = add("BUTTON", "Follow Windows light and dark mode", Self.toggle, 28, 112, 464, 22, id: Control.follows.rawValue)
+        let follows = add("BUTTON", "Follow Windows light and dark mode", Self.toggle, 28, 168, 464, 22, id: Control.follows.rawValue)
         check(follows, appearance.followsSystem)
-        check(add("BUTTON", "Always dark terminal and title bar", Self.toggle, 28, 136, 464, 22, id: Control.alwaysDark.rawValue),
+        check(add("BUTTON", "Always dark terminal and title bar", Self.toggle, 28, 192, 464, 22, id: Control.alwaysDark.rawValue),
               appearance.alwaysDark)
         EnableWindow(darkBox, appearance.followsSystem || appearance.alwaysDark ? true : false)
-        add("STATIC", "Font", 0, 28, 170, 300, 18)
-        let fontBox = add("COMBOBOX", "", Self.dropList, 28, 190, 300, 300, id: Control.fontFamily.rawValue)
+        add("STATIC", "Font", 0, 28, 226, 300, 18)
+        let fontBox = add("COMBOBOX", "", Self.dropList, 28, 246, 300, 300, id: Control.fontFamily.rawValue)
         fill(fontBox, ["Default (Cascadia Mono)"] + fonts, selected: appearance.fontFamily.flatMap { fonts.firstIndex(of: $0) }.map { $0 + 1 })
-        add("STATIC", "Size", 0, 352, 170, 140, 18)
-        addSpin(.size, .sizeArrows, 352, 190, width: 80, range: Int(NativeMenu.pointRange.lowerBound)...Int(NativeMenu.pointRange.upperBound),
+        add("STATIC", "Size", 0, 352, 226, 140, 18)
+        addSpin(.size, .sizeArrows, 352, 246, width: 80, range: Int(NativeMenu.pointRange.lowerBound)...Int(NativeMenu.pointRange.upperBound),
                 value: Int(original.points.rounded()))
-        add("STATIC", "Sidebar density", 0, 28, 234, 120, 18)
-        let density = add("COMBOBOX", "", Self.dropList, 152, 230, 180, 200, id: Control.sidebarDensity.rawValue)
+        add("STATIC", "Sidebar density", 0, 28, 290, 120, 18)
+        let density = add("COMBOBOX", "", Self.dropList, 152, 286, 180, 200, id: Control.sidebarDensity.rawValue)
         fill(density, SidebarDensity.allCases.map(\.displayName), selected: SidebarDensity.allCases.firstIndex(of: original.interface.density))
-        add("STATIC", "Sidebar font size", 0, 28, 276, 220, 18)
-        addSpin(.sidebarFontSize, .sidebarFontArrows, 28, 296, width: 80,
+        add("STATIC", "Sidebar font size", 0, 28, 332, 220, 18)
+        addSpin(.sidebarFontSize, .sidebarFontArrows, 28, 352, width: 80,
                 range: Int(AppSettings.sidebarFontSizeRange.lowerBound)...Int(AppSettings.sidebarFontSizeRange.upperBound),
                 value: Int(appearance.effectiveSidebarFontSize.rounded()))
-        add("STATIC", "Palette and switcher font size", 0, 272, 276, 220, 18)
-        addSpin(.interfaceFontSize, .interfaceFontArrows, 272, 296, width: 80,
+        add("STATIC", "Palette and switcher font size", 0, 272, 332, 220, 18)
+        addSpin(.interfaceFontSize, .interfaceFontArrows, 272, 352, width: 80,
                 range: Int(AppSettings.interfaceFontSizeRange.lowerBound)...Int(AppSettings.interfaceFontSizeRange.upperBound),
                 value: Int(appearance.effectiveInterfaceFontSize.rounded()))
     }
