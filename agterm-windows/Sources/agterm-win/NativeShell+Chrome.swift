@@ -6,13 +6,23 @@ import agtermCore
 extension NativeShell {
     private static let dividerSlop: Int32 = 4
 
+    /// chromePalette colors menus, the sidebar, cards and palettes from the selected theme.
     var chromePalette: ChromePalette {
+        ChromePalette.recompute(theme: TerminalAppearance.selected, sidebarTint: settings.sidebarTint)
+    }
+
+    /// framePalette colors the title bar, the window frame and the sidebar footer from the terminal's theme, which
+    /// Always dark terminal and title bar keeps dark.
+    var framePalette: ChromePalette {
         ChromePalette.recompute(theme: NativeTerminal.theme, sidebarTint: settings.sidebarTint)
     }
 
     func applyChrome() {
-        let colors = chromePalette
+        let colors = chromePalette, frame = framePalette
         colors.applyToShim()
+        frame.applyToShim(frame: true)
+        nt_set_app_dark(colors.isDark ? 1 : 0)
+        for top in [window, quick?.window] { if let top { nt_dark_title_bar(UnsafeMutableRawPointer(top), frame.isDark ? 1 : 0) } }
         if let tree { nt_tree_apply_colors(tree) }
         if let palette { nt_palette_apply_chrome(palette) }
         SettingsWindow.current?.applyChrome()

@@ -47,7 +47,7 @@ final class QuickWindow {
         window = CreateWindowExW(DWORD(WS_EX_TOOLWINDOW) | DWORD(WS_EX_TOPMOST), className, Array("Quick Terminal".utf16) + [0],
                                  DWORD(WS_POPUP) | DWORD(WS_CLIPCHILDREN), 0, 0, 800, 500, nil, nil, instance, nil)
         panel = self
-        if let window { nt_dark_title_bar(UnsafeMutableRawPointer(window)) }
+        if let window { nt_dark_title_bar(UnsafeMutableRawPointer(window), ChromePalette.recompute(theme: NativeTerminal.theme).isDark ? 1 : 0) }
     }
 
     var shown: Bool { window.map { IsWindowVisible($0) } ?? false }

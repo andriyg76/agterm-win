@@ -664,6 +664,16 @@ struct NativeControlTests {
         host.localStore.closeSession(b)
     }
 
+    @Test func themeSetAlwaysDarkKeepsTheThemesAndReadsBack() async {
+        let host = FakeHost()
+        host.appearance = Appearance(theme: "Nord", darkTheme: "Dracula")
+        let on = await handle(ControlRequest(cmd: .themeSet, args: ControlArgs(alwaysDark: true)), host)
+        #expect(on.ok && on.result?.alwaysDark == true && host.appearance == Appearance(theme: "Nord", darkTheme: "Dracula", alwaysDark: true))
+        #expect(await handle(ControlRequest(cmd: .themeList), host).result?.alwaysDark == true)
+        let renamed = await handle(ControlRequest(cmd: .themeSet, args: ControlArgs(name: "Dracula", alwaysDark: false)), host)
+        #expect(renamed.result?.alwaysDark == false && host.appearance.theme == "Dracula" && !host.appearance.alwaysDark)
+    }
+
     @Test func themeSetChangesTheAppearanceAndReadsItBack() async {
         let host = FakeHost()
         let set = await handle(ControlRequest(cmd: .themeSet, args: ControlArgs(name: "Nord")), host)

@@ -268,7 +268,7 @@ struct SocketClient {
         }
         if let themes = response.result?.themes {
             return formatThemes(themes, current: response.result?.theme, sync: response.result?.sync ?? false,
-                                light: response.result?.light, dark: response.result?.dark)
+                                light: response.result?.light, dark: response.result?.dark, alwaysDark: response.result?.alwaysDark)
         }
         if let keymap = response.result?.keymap {
             return formatKeymap(keymap)
@@ -470,10 +470,11 @@ struct SocketClient {
     /// case. With `sync` on, both the light and dark themes are marked under a header naming the
     /// appearance pair; otherwise the single `current` theme is marked.
     static func formatThemes(_ themes: [String], current: String?, sync: Bool = false,
-                             light: String? = nil, dark: String? = nil) -> String {
+                             light: String? = nil, dark: String? = nil, alwaysDark: Bool? = nil) -> String {
         let active: (String?) -> Bool = sync ? { $0 != nil && ($0 == light || $0 == dark) } : { $0 == current }
         func line(_ name: String?, _ label: String) -> String { (active(name) ? "* " : "  ") + label }
-        let body = ([line(nil, "default ghostty")] + themes.map { line($0, $0) }).joined(separator: "\n")
+        var body = ([line(nil, "default ghostty")] + themes.map { line($0, $0) }).joined(separator: "\n")
+        if let alwaysDark { body += "\nalways dark terminal and title bar: " + (alwaysDark ? "on" : "off") }
         guard sync else { return body }
         let header = "syncing with macOS appearance — light: \(light ?? "default ghostty"), dark: \(dark ?? "default ghostty")"
         return header + "\n" + body

@@ -681,12 +681,8 @@ bool terminalSize(GhosttyTerminal, void *userdata, GhosttySizeReportSize *size) 
 
 extern "C" void nt_init_process(void) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-    // uxtheme's unnamed SetPreferredAppMode (ordinal 135) is the only switch that makes popup menus dark; it is the
-    // one Explorer and Notepad use, and a build without it just keeps light menus
-    if (HMODULE theme = LoadLibraryExW(L"uxtheme.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)) {
-        using SetMode = int(WINAPI *)(int);
-        if (auto setMode = reinterpret_cast<SetMode>(GetProcAddress(theme, MAKEINTRESOURCEA(135)))) setMode(2 /* ForceDark */);
-    }
+    // dark until the first chrome palette sets the selected theme's mode
+    nt_set_app_dark(1);
 }
 
 extern "C" uint32_t nt_monitor_dpi(int32_t x, int32_t y) {
@@ -1146,9 +1142,21 @@ extern "C" int32_t nt_title(nt_terminal *terminal, uint16_t *out, int32_t capaci
 
 extern "C" int32_t nt_pwd(nt_terminal *terminal, uint16_t *out, int32_t capacity) { return give(terminal->pwd, out, capacity); }
 
-extern "C" void nt_dark_title_bar(void *window) {
-    BOOL dark = TRUE;
-    DwmSetWindowAttribute(static_cast<HWND>(window), 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof(dark));
+extern "C" void nt_dark_title_bar(void *window, int32_t dark) {
+    BOOL value = dark ? TRUE : FALSE;
+    DwmSetWindowAttribute(static_cast<HWND>(window), 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &value, sizeof(value));
+}
+
+// nt_set_app_dark makes popup menus and scroll bars follow the chrome palette rather than Windows' app mode. uxtheme's
+// unnamed SetPreferredAppMode (ordinal 135: 2 ForceDark, 3 ForceLight) is the only switch for menus, the one Explorer and
+// Notepad use; FlushMenuThemes (136) makes the next menu take it. A build without them keeps light menus.
+extern "C" void nt_set_app_dark(int32_t dark) {
+    static HMODULE theme = LoadLibraryExW(L"uxtheme.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!theme) return;
+    using SetMode = int(WINAPI *)(int);
+    using Flush = void(WINAPI *)();
+    if (auto setMode = reinterpret_cast<SetMode>(GetProcAddress(theme, MAKEINTRESOURCEA(135)))) setMode(dark ? 2 : 3);
+    if (auto flush = reinterpret_cast<Flush>(GetProcAddress(theme, MAKEINTRESOURCEA(136)))) flush();
 }
 
 extern "C" void nt_cell_at(nt_terminal *terminal, int32_t x, int32_t y, int32_t *column, int32_t *row) {
