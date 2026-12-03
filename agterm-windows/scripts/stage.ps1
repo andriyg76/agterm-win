@@ -40,7 +40,8 @@ if ($env:GITHUB_ACTIONS -eq "true") {
     }
 }
 [IO.File]::WriteAllText((Join-Path $Output "build-info.json"), ($identity | ConvertTo-Json) + "`n")
-# the bundled terminal themes, agterm's macOS names from iTerm2-Color-Schemes at the commit ghostty's themes pin, with its LICENSE
+# the bundled terminal themes, agterm's macOS names from iTerm2-Color-Schemes at the commit ghostty's themes pin, with its LICENSE,
+# and the Nordic themes adapted from coltondick/nordic-theme-main, whose license goes to licenses\nordic-theme
 Copy-Item -Recurse (Join-Path $root "Resources\themes") (Join-Path $Output "themes")
 # the agents' status adapters agterm-win installs into ~\.config\agterm\agent-status
 Copy-Item -Recurse (Join-Path $root "Resources\agent-status") (Join-Path $Output "agent-status")
@@ -69,6 +70,7 @@ if (-not (Test-Path (Join-Path $ghosttyVT "LICENSE"))) {
 Copy-Item (Join-Path $ghosttyVT "LICENSE") (Join-Path $Output "libghostty-vt-LICENSE")
 New-Item -ItemType Directory (Join-Path $Output "licenses") | Out-Null
 Copy-Item -Recurse (Join-Path $ghosttyVT "licenses") (Join-Path $Output "licenses\libghostty-vt")
+Copy-Item -Recurse (Join-Path $root "Resources\licenses\nordic-theme") (Join-Path $Output "licenses\nordic-theme")
 Get-ChildItem $build -Directory -Filter "*.resources" | % { Copy-Item -Recurse $_.FullName $Output }
 Get-ChildItem $SwiftRuntime -Filter "*.dll" | % { Copy-Item $_.FullName $Output }
 foreach ($dll in "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll") {

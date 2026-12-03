@@ -286,8 +286,8 @@ final class SettingsWindow {
 
     func checked(_ control: HWND?) -> Bool { SendMessageW(control, UINT(BM_GETCHECK), 0, 0) == LRESULT(BST_CHECKED) }
 
-    func row(_ control: Control, list: Bool = false) -> Int {
-        Int(SendMessageW(item(control), UINT(list ? LB_GETCURSEL : CB_GETCURSEL), 0, 0))
+    func row(_ control: Control) -> Int {
+        Int(SendMessageW(item(control), UINT(CB_GETCURSEL), 0, 0))
     }
 
     func text(_ control: Control) -> String {
