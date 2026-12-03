@@ -252,10 +252,14 @@ struct Theme: ParsableCommand {
             Light/Dark appearance (the light side seeds from the current theme)
             theme set --dark none     clear the dark theme (stop tracking the appearance)
             theme set                 ghostty's built-in default (clears everything)
+            theme set --always-dark on|off   Windows: keep the terminal and title bar dark under a light theme \
+            (the themes stay as they are)
             """)
         @Argument(help: "Light/single theme name (a bundled theme); omit for ghostty's built-in default.") var name: String?
         @Option(help: "Light-appearance theme (same slot as NAME).") var light: String?
         @Option(help: "Dark-appearance theme, or 'none' to clear it.") var dark: String?
+        @Option(help: "Windows only: on keeps the terminal and title bar dark under a light theme, off follows it.")
+        var alwaysDark: String?
         // theme is app-global (one settings model), so no `--window` selector.
         @OptionGroup var options: BasicOptions
 
@@ -263,10 +267,21 @@ struct Theme: ParsableCommand {
             if name != nil && light != nil {
                 throw ValidationError("Pass either a NAME or --light, not both.")
             }
+            if let alwaysDark, Self.onOff(alwaysDark) == nil {
+                throw ValidationError("--always-dark takes on or off, not '\(alwaysDark)'.")
+            }
         }
 
         func makeRequest() throws -> ControlRequest {
-            ControlRequest(cmd: .themeSet, args: ControlArgs(name: name, light: light, dark: dark))
+            ControlRequest(cmd: .themeSet, args: ControlArgs(name: name, light: light, dark: dark, alwaysDark: alwaysDark.flatMap(Self.onOff)))
+        }
+
+        static func onOff(_ value: String) -> Bool? {
+            switch value.lowercased() {
+            case "on": true
+            case "off": false
+            default: nil
+            }
         }
     }
 

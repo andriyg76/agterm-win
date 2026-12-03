@@ -42,6 +42,14 @@ struct TerminalThemeTests {
         #expect(Appearance(theme: "Nord", darkTheme: "Dracula").activeTheme(dark: true) == "Nord")
     }
 
+    @Test func alwaysDarkReplacesOnlyALightTheme() throws {
+        let appearance = Appearance(theme: "Solarized Light", alwaysDark: true)
+        #expect(appearance.keepsTerminalDark(selectedIsDark: false) && !appearance.keepsTerminalDark(selectedIsDark: true))
+        #expect(!Appearance(theme: "Solarized Light").keepsTerminalDark(selectedIsDark: false))
+        let saved = try JSONDecoder().decode(Appearance.self, from: JSONEncoder().encode(appearance))
+        #expect(saved.alwaysDark && (try JSONDecoder().decode(Appearance.self, from: Data("{}".utf8))).alwaysDark == false)
+    }
+
     @Test func themeSetFollowsTheMacRules() throws {
         let catalog = ThemeCatalog(names: ["Dracula", "Nord"])
         let start = Appearance(theme: "Nord")

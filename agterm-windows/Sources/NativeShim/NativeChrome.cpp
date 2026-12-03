@@ -27,51 +27,65 @@ struct Palette {
     COLORREF titleDisabled = RGB(0x6E, 0x6E, 0x6E);
     COLORREF clientBg = RGB(0x25, 0x25, 0x26);
     int isDark = 1;
-} chrome;
+} chrome, frame;
 
 COLORREF toColor(uint32_t rgb) { return RGB((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF); }
+
+void assign(Palette &into, const nt_chrome_palette *palette) {
+    into.chromeBg = toColor(palette->chrome_bg);
+    into.chromeText = toColor(palette->chrome_text);
+    into.chromeDim = toColor(palette->chrome_dim);
+    into.chromeAccent = toColor(palette->chrome_accent);
+    into.chromeBorder = toColor(palette->chrome_border);
+    into.sbBg = toColor(palette->sb_bg);
+    into.sbActiveText = toColor(palette->sb_active_text);
+    into.sbHeaderText = toColor(palette->sb_header_text);
+    into.sbDim = toColor(palette->sb_dim);
+    into.sbHighlight = toColor(palette->sb_highlight);
+    into.palBg = toColor(palette->pal_bg);
+    into.palBorder = toColor(palette->pal_border);
+    into.palSel = toColor(palette->pal_sel);
+    into.titleHover = toColor(palette->title_hover);
+    into.titlePressed = toColor(palette->title_pressed);
+    into.closeHover = toColor(palette->close_hover);
+    into.closePressed = toColor(palette->close_pressed);
+    into.titleInactive = toColor(palette->title_inactive);
+    into.titleDisabled = toColor(palette->title_disabled);
+    into.clientBg = toColor(palette->client_bg);
+    into.isDark = palette->is_dark;
+}
 
 }  // namespace
 
 extern "C" void nt_set_chrome_colors(const nt_chrome_palette *palette) {
-    if (!palette) return;
-    chrome.chromeBg = toColor(palette->chrome_bg);
-    chrome.chromeText = toColor(palette->chrome_text);
-    chrome.chromeDim = toColor(palette->chrome_dim);
-    chrome.chromeAccent = toColor(palette->chrome_accent);
-    chrome.chromeBorder = toColor(palette->chrome_border);
-    chrome.sbBg = toColor(palette->sb_bg);
-    chrome.sbActiveText = toColor(palette->sb_active_text);
-    chrome.sbHeaderText = toColor(palette->sb_header_text);
-    chrome.sbDim = toColor(palette->sb_dim);
-    chrome.sbHighlight = toColor(palette->sb_highlight);
-    chrome.palBg = toColor(palette->pal_bg);
-    chrome.palBorder = toColor(palette->pal_border);
-    chrome.palSel = toColor(palette->pal_sel);
-    chrome.titleHover = toColor(palette->title_hover);
-    chrome.titlePressed = toColor(palette->title_pressed);
-    chrome.closeHover = toColor(palette->close_hover);
-    chrome.closePressed = toColor(palette->close_pressed);
-    chrome.titleInactive = toColor(palette->title_inactive);
-    chrome.titleDisabled = toColor(palette->title_disabled);
-    chrome.clientBg = toColor(palette->client_bg);
-    chrome.isDark = palette->is_dark;
+    if (palette) assign(chrome, palette);
 }
 
-COLORREF nt_chrome_title_bg() { return chrome.chromeBg; }
-COLORREF nt_chrome_title_text() { return chrome.chromeText; }
+// the title bar, the frame and the sidebar footer, which Always dark terminal and title bar keeps apart from the rest
+extern "C" void nt_set_frame_colors(const nt_chrome_palette *palette) {
+    if (palette) assign(frame, palette);
+}
+
+COLORREF nt_chrome_title_bg() { return frame.chromeBg; }
+COLORREF nt_chrome_title_text() { return frame.chromeText; }
 COLORREF nt_chrome_title_glyph(int active, int disabled) {
-    if (disabled) return chrome.titleDisabled;
-    return active ? chrome.chromeText : chrome.titleInactive;
+    if (disabled) return frame.titleDisabled;
+    return active ? frame.chromeText : frame.titleInactive;
 }
 COLORREF nt_chrome_title_hover(int close) {
-    if (close == 2) return chrome.closeHover;
-    return chrome.titleHover;
+    if (close == 2) return frame.closeHover;
+    return frame.titleHover;
 }
 COLORREF nt_chrome_title_pressed(int close) {
-    if (close == 2) return chrome.closePressed;
-    return chrome.titlePressed;
+    if (close == 2) return frame.closePressed;
+    return frame.titlePressed;
 }
+COLORREF nt_chrome_surface_bg() { return chrome.chromeBg; }
+COLORREF nt_frame_footer_bg() { return frame.sbBg; }
+COLORREF nt_frame_footer_highlight() { return frame.sbHighlight; }
+COLORREF nt_frame_footer_text() { return frame.sbActiveText; }
+COLORREF nt_frame_footer_dim() { return frame.sbDim; }
+COLORREF nt_frame_footer_selected() { return frame.chromeAccent; }
 COLORREF nt_chrome_client_bg() { return chrome.clientBg; }
 COLORREF nt_chrome_pal_bg() { return chrome.palBg; }
 COLORREF nt_chrome_pal_border() { return chrome.palBorder; }

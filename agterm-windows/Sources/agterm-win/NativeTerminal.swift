@@ -107,7 +107,7 @@ final class NativeTerminal {
         // an elevated agterm still takes files dropped from a non-elevated Explorer (0x0049 is WM_COPYGLOBALDATA)
         for message in [UINT(WM_DROPFILES), UINT(WM_COPYDATA), 0x0049] { ChangeWindowMessageFilterEx(window, message, DWORD(MSGFLT_ALLOW), nil) }
         if parent == nil {
-            nt_dark_title_bar(UnsafeMutableRawPointer(window))
+            nt_dark_title_bar(UnsafeMutableRawPointer(window), ChromePalette.recompute(theme: Self.theme).isDark ? 1 : 0)
             nt_window_icons(UnsafeMutableRawPointer(window))
         }
         var error = [UInt16](repeating: 0, count: 512)
@@ -719,7 +719,7 @@ func showMenu(_ entries: [NativeMenu.Entry], owner: HWND?, at point: POINT) -> N
         menus.forEach { DestroyMenu($0) }
         swatches.forEach { DeleteObject($0) }
     }
-    let dark = ChromePalette.recompute(theme: NativeTerminal.theme, sidebarTint: 0).isDark
+    let dark = ChromePalette.recompute(theme: TerminalAppearance.selected, sidebarTint: 0).isDark
     let swatchSize = Int32(MulDiv(12, Int32(owner.map { GetDpiForWindow($0) } ?? 96), 96))
     func build(_ entries: [NativeMenu.Entry]) -> HMENU? {
         guard let menu = CreatePopupMenu() else { return nil }

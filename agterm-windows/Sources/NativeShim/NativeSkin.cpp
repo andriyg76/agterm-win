@@ -39,7 +39,7 @@ HBRUSH brush(COLORREF color, COLORREF &current, HBRUSH &cached) {
     return cached;
 }
 
-COLORREF background() { return nt_chrome_title_bg(); }
+COLORREF background() { return nt_chrome_surface_bg(); }
 COLORREF fieldColor() { return draw::colors(background()).field; }
 HBRUSH windowBrush() { return brush(background(), brushes.window, brushes.windowBrush); }
 HBRUSH fieldBrush() { return brush(fieldColor(), brushes.field, brushes.fieldBrush); }

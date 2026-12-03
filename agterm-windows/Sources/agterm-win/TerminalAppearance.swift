@@ -10,12 +10,23 @@ enum TerminalAppearance {
     static var themes = TerminalThemes(userDirectory: URL(fileURLWithPath: "."), bundledDirectory: nil)
     /// config is ghostty.conf, which gives what Settings leave at the default.
     static var config = GhosttyConfig()
+    /// selected is the theme menus, the sidebar, cards and palettes take; `NativeTerminal.theme` differs from it only
+    /// while Always dark terminal and title bar replaces a light one.
+    static var selected: TerminalTheme?
 
     /// use sets the theme and font every terminal takes; true when the font family changed, which refits the grid.
     @discardableResult
     static func use(_ appearance: Appearance) -> Bool {
+        let colored = { (name: String?) in config.colored(name.flatMap(themes.theme(named:))) }
         let name = appearance.activeTheme(dark: isDark) ?? config.themeName(dark: isDark)
-        NativeTerminal.theme = config.colored(name.flatMap(themes.theme(named:)))
+        selected = colored(name)
+        if appearance.keepsTerminalDark(selectedIsDark: ChromePalette.recompute(theme: selected).isDark) {
+            // ghostty.conf's dark side, or its colors, can still be light; the built-in colors are the dark that is left
+            let dark = colored(appearance.darkTheme ?? config.themeName(dark: true))
+            NativeTerminal.theme = ChromePalette.recompute(theme: dark).isDark ? dark : nil
+        } else {
+            NativeTerminal.theme = selected
+        }
         let family = appearance.fontFamily ?? config.fontFamily
         let refit = NativeTerminal.fontFamily != family
         NativeTerminal.fontFamily = family
