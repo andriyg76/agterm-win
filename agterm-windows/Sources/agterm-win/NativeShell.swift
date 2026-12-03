@@ -349,8 +349,11 @@ final class NativeShell {
     func started() {
         restoreLocals()
         catalogChanged()
-        if serverName == nil { remoteTerminal.show(notice: ServerLaunch.notStartedNotice) }
+        if serverName == nil { remoteTerminal.show(notice: NativeShell.noSessionNotice) }
     }
+
+    /// noSessionNotice is what a local window shows with no session in view, as upstream's detail pane does.
+    static let noSessionNotice = "No session selected"
 
     // MARK: agterm-server
 
@@ -476,7 +479,7 @@ final class NativeShell {
         }
         servers.append(started)
         log("native shell: starting agterm-server in \(started.label)")
-        if running == nil { remoteTerminal.show(notice: "") }
+        if running == nil { remoteTerminal.show(notice: serverName == nil ? NativeShell.noSessionNotice : "") }
         catalogChanged()
         prepareAndConnect(started, forceInstall: installing)
     }
