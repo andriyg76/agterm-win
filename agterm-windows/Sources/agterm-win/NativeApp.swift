@@ -318,7 +318,7 @@ enum NativeApp {
 
     /// quit closes every window once each agrees to end its local sessions, or without asking when `confirmed`.
     static func quit(confirmed: Bool = false) {
-        guard confirmed || shells.allSatisfy({ $0.confirmClose() }) else { return }
+        guard confirmed || shells.allSatisfy({ $0.confirmClose(quitting: true) }) else { return }
         quitting = true
         for shell in shells { DestroyWindow(shell.window) }
     }

@@ -494,7 +494,7 @@ final class NativeTerminal {
     /// while there is a selection), then the keymap. A window command does nothing in a window without a sidebar.
     private func shortcut(_ key: Int32) -> Shortcut? {
         guard let chord = Keys.chord(virtualKey: key) else { return nil }
-        if let command = WindowsKeymap.fixedCommand(for: chord, hasSelection: hasSelection), command != .quit,
+        if let command = WindowsKeymap.fixedCommand(for: chord, hasSelection: hasSelection), command != .closeWindow,
            command != .settings || onWindowCommand != nil {
             return .command(command)
         }

@@ -346,6 +346,19 @@ struct NativeMenuTests {
         #expect(NativeMenu.quitQuestion(runningLocalSessions: 3)?.detail.hasPrefix("3 local sessions") == true)
     }
 
+    @Test func altF4ClosesTheWindowAndCtrlShiftQQuits() {
+        #expect(WindowsKeymap.fixedCommand(for: Chord(mods: [.option], key: "f4"), hasSelection: false) == .closeWindow)
+        #expect(WindowsKeymap.fixedCommand(for: Chord(mods: [.control, .shift], key: "q"), hasSelection: false) == .quit)
+        #expect(NativeMenu.Command.closeWindow.shortcut == "Alt+F4" && NativeMenu.Command.quit.shortcut == "Ctrl+Shift+Q")
+    }
+
+    @Test func windowCloseAsksAboutTheWindowNotTheApp() throws {
+        #expect(NativeMenu.windowCloseQuestion(window: "Work", runningLocalSessions: 0) == nil)
+        let one = try #require(NativeMenu.windowCloseQuestion(window: "Work", runningLocalSessions: 1))
+        #expect(one.title == "Close \u{201C}Work\u{201D}?")
+        #expect(one.detail == NativeMenu.quitQuestion(runningLocalSessions: 1)?.detail)
+    }
+
     @Test func newSessionOffersEachStartedServerWhileConnected() {
         let servers = [NativeMenu.Server(label: "WSL Ubuntu", started: true, connected: true, current: true),
                        NativeMenu.Server(label: "WSL Debian", started: true, connected: false),
@@ -406,7 +419,7 @@ struct NativeMenuTests {
     @Test func fileOpensWithTheWindowLibrary() {
         let windows = NativeMenu.windows([.init(name: "window 1", open: true), .init(name: "notes", open: false)], canDelete: false)
         let file = NativeMenu.file(profiles: profiles, canCloseSession: false, windows: windows)
-        #expect(file.prefix(5).map(\.title) == ["New Window", "Open Window", "Rename Window…", "Delete Window", ""])
+        #expect(file.prefix(6).map(\.title) == ["New Window", "Open Window", "Rename Window…", "Delete Window", "Close Window", ""])
         let library = file[1].children
         #expect(library.map(\.title) == ["window 1", "notes"] && library.map(\.checked) == [true, false])
         #expect(library.map(\.pick) == [.openWindow(0), .openWindow(1)])
