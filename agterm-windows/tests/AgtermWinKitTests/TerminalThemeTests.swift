@@ -47,7 +47,8 @@ struct TerminalThemeTests {
         #expect(appearance.keepsTerminalDark(selectedIsDark: false) && !appearance.keepsTerminalDark(selectedIsDark: true))
         #expect(!Appearance(theme: "Solarized Light").keepsTerminalDark(selectedIsDark: false))
         let saved = try JSONDecoder().decode(Appearance.self, from: JSONEncoder().encode(appearance))
-        #expect(saved.alwaysDark && (try JSONDecoder().decode(Appearance.self, from: Data("{}".utf8))).alwaysDark == false)
+        let older = try JSONDecoder().decode(Appearance.self, from: Data("{}".utf8))
+        #expect(saved.alwaysDark && !older.alwaysDark)
     }
 
     @Test func themeSetFollowsTheMacRules() throws {
