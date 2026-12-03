@@ -256,6 +256,71 @@ void comboBox(HWND combo, HDC dc, COLORREF background, bool hot, HFONT font) {
     label(dc, glyphs(combo, 10), enabled ? palette.dim : palette.disabled, L"\xE70D", glyph, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 }
 
+void toggle(HWND box, HDC dc, COLORREF background, bool hot, HFONT font) {
+    Colors palette = colors(background);
+    RECT client;
+    GetClientRect(box, &client);
+    bool on = SendMessageW(box, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    bool enabled = IsWindowEnabled(box);
+    hot = enabled && (hot || (SendMessageW(box, BM_GETSTATE, 0, 0) & BST_PUSHED));
+    int width = scaled(box, 40), height = scaled(box, 20);
+    RECT track{client.right - width, (client.bottom - height) / 2, client.right, (client.bottom - height) / 2 + height};
+    int knob = scaled(box, hot ? 14 : 12), inset = (height - knob) / 2;
+    RECT dot{0, track.top + inset, 0, track.top + inset + knob};
+    dot.left = on ? track.right - inset - knob - scaled(box, 1) : track.left + inset + scaled(box, 1);
+    dot.right = dot.left + knob;
+    {
+        Painter painter(dc, client);
+        painter.fill(client, background);
+        float radius = static_cast<float>(height) / 2;
+        if (on) {
+            COLORREF fill = !enabled ? palette.border : hot ? mix(palette.accent, background, 0.12) : palette.accent;
+            painter.round(track, radius, fill, fill, 1);
+            painter.round(dot, static_cast<float>(knob) / 2, palette.accentText, palette.accentText, 0);
+        } else {
+            COLORREF edge = enabled ? palette.dim : palette.border;
+            painter.round(track, radius, hot ? mix(palette.field, palette.text, 0.06) : palette.field, edge, 1);
+            painter.round(dot, static_cast<float>(knob) / 2, edge, edge, 0);
+        }
+    }
+    wchar_t text[256];
+    windowText(box, text, 256);
+    RECT textRect{client.left, client.top, track.left - scaled(box, 8), client.bottom};
+    label(dc, font, enabled ? palette.text : palette.disabled, text, textRect, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    if (showsFocus(box)) {
+        RECT used = textRect;
+        HGDIOBJ previous = SelectObject(dc, font);
+        DrawTextW(dc, text, -1, &used, DT_LEFT | DT_SINGLELINE | DT_CALCRECT | DT_NOPREFIX);
+        SelectObject(dc, previous);
+        if (used.right > textRect.right) used.right = textRect.right;
+        OffsetRect(&used, 0, (textRect.bottom - textRect.top - (used.bottom - used.top)) / 2);
+        InflateRect(&used, 2, 1);
+        DrawFocusRect(dc, &used);
+    }
+}
+
+void spinButtons(HWND spin, HDC dc, COLORREF background, int hot, int pressed) {
+    Colors palette = colors(background);
+    RECT client;
+    GetClientRect(spin, &client);
+    bool enabled = IsWindowEnabled(spin);
+    int gap = scaled(spin, 4), half = (client.right - client.left - gap) / 2;
+    RECT halves[2] = {{client.left, client.top, client.left + half, client.bottom}, {client.right - half, client.top, client.right, client.bottom}};
+    float radius = static_cast<float>(scaled(spin, 4));
+    {
+        Painter painter(dc, client);
+        painter.fill(client, background);
+        for (int index = 0; index < 2; ++index) {
+            COLORREF fill = !enabled ? palette.neutral : pressed == index ? palette.neutralPressed : hot == index ? palette.neutralHot : palette.neutral;
+            painter.round(halves[index], radius, fill, palette.border, 1);
+        }
+    }
+    const wchar_t *chevrons[2] = {L"\xE70D", L"\xE70E"};
+    for (int index = 0; index < 2; ++index) {
+        label(dc, glyphs(spin, 10), enabled ? palette.text : palette.disabled, chevrons[index], halves[index], DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    }
+}
+
 void field(Painter &painter, HWND child, const RECT &frame, const Colors &colors) {
     float radius = static_cast<float>(scaled(child, 4));
     bool focused = GetFocus() == child;

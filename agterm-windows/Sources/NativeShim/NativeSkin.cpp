@@ -19,11 +19,11 @@ constexpr UINT_PTR skinSubclass = 3;  // above the find bar's (1) and the palett
 // a framed child's kind, 1 for a one-line edit and 2 for a taller field, whose inset frameInset gives
 constexpr wchar_t framedProp[] = L"agterm.skin.frame";
 
-enum class Kind { push, check, combo, navigation, framed };
+enum class Kind { push, toggle, combo, navigation, framed, spin };
 
 struct Control {
     Kind kind;
-    int hot = -1;  // the hovered navigation row, or 0 while a control is hovered
+    int hot = -1;  // the hovered navigation row or spin half, or 0 while another control is hovered
 };
 
 struct Brushes {
@@ -61,6 +61,13 @@ int navigationRow(HWND tabs, int y) {
     if (y < rowsTop(tabs)) return -1;
     int row = (y - rowsTop(tabs)) / rowHeight(tabs);
     return row < TabCtrl_GetItemCount(tabs) ? row : -1;
+}
+
+// spinHalf is the half of a horizontal up-down under `x`: 0 lowers, 1 raises.
+int spinHalf(HWND spin, int x) {
+    RECT client;
+    GetClientRect(spin, &client);
+    return x < (client.right - client.left) / 2 ? 0 : 1;
 }
 
 // The tab control is drawn as a vertical navigation list, Settings' left column; it keeps its selection, its arrow keys
@@ -114,7 +121,12 @@ void paint(HWND window, HDC dc, const Control &control) {
         draw::pushButton(window, dc, background(), hot, pressed, draw::showsFocus(window), buttonType(window) == BS_DEFPUSHBUTTON, fontOf(window));
         break;
     }
-    case Kind::check: draw::checkBox(window, dc, background(), hot, fontOf(window)); break;
+    case Kind::toggle: draw::toggle(window, dc, background(), hot, fontOf(window)); break;
+    case Kind::spin: {
+        bool held = GetCapture() == window && (GetKeyState(VK_LBUTTON) & 0x8000);
+        draw::spinButtons(window, dc, background(), control.hot, held ? control.hot : -1);
+        break;
+    }
     case Kind::combo: draw::comboBox(window, dc, background(), hot, fontOf(window)); break;
     case Kind::navigation: paintNavigation(window, dc, control.hot); break;
     case Kind::framed: break;
@@ -154,7 +166,7 @@ void hover(HWND window, Control &control, int hot) {
 
 LRESULT CALLBACK controlProcedure(HWND window, UINT message, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR data) {
     auto *control = reinterpret_cast<Control *>(data);
-    bool framed = control->kind == Kind::framed, navigation = control->kind == Kind::navigation;
+    bool framed = control->kind == Kind::framed, navigation = control->kind == Kind::navigation, spin = control->kind == Kind::spin;
     switch (message) {
     case WM_ERASEBKGND:
         if (framed) break;
@@ -172,7 +184,10 @@ LRESULT CALLBACK controlProcedure(HWND window, UINT message, WPARAM wParam, LPAR
         paint(window, reinterpret_cast<HDC>(wParam), *control);
         return 0;
     case WM_MOUSEMOVE:
-        if (!framed) hover(window, *control, navigation ? navigationRow(window, static_cast<short>(HIWORD(lParam))) : 0);
+        if (!framed) {
+            int x = static_cast<short>(LOWORD(lParam)), y = static_cast<short>(HIWORD(lParam));
+            hover(window, *control, navigation ? navigationRow(window, y) : spin ? spinHalf(window, x) : 0);
+        }
         break;
     case WM_MOUSELEAVE:
         if (!framed) {
@@ -182,6 +197,11 @@ LRESULT CALLBACK controlProcedure(HWND window, UINT message, WPARAM wParam, LPAR
         break;
     case WM_LBUTTONDOWN:
     case WM_LBUTTONDBLCLK:
+        if (spin) {
+            LRESULT result = DefSubclassProc(window, message, wParam, lParam);
+            InvalidateRect(window, nullptr, FALSE);
+            return result;
+        }
         if (!navigation) break;
         if (int row = navigationRow(window, static_cast<short>(HIWORD(lParam))); row >= 0) {
             SetFocus(window);
@@ -284,15 +304,16 @@ struct BuddySearch {
 
 BOOL CALLBACK findBuddy(HWND child, LPARAM data) {
     auto *search = reinterpret_cast<BuddySearch *>(data);
-    if (isClass(child, UPDOWN_CLASSW) && reinterpret_cast<HWND>(SendMessageW(child, UDM_GETBUDDY, 0, 0)) == search->edit) {
+    bool aligned = GetWindowLongW(child, GWL_STYLE) & (UDS_ALIGNLEFT | UDS_ALIGNRIGHT);
+    if (aligned && isClass(child, UPDOWN_CLASSW) && reinterpret_cast<HWND>(SendMessageW(child, UDM_GETBUDDY, 0, 0)) == search->edit) {
         search->found = true;
         return FALSE;
     }
     return TRUE;
 }
 
-// An up-down sizes its buddy edit to sit beside it, which a framed edit's inset would undo, so such an edit keeps its
-// own border.
+// An aligned up-down sizes its buddy edit to sit beside it, which a framed edit's inset would undo, so such an edit keeps
+// its own border; Settings' up-downs are placed beside their fields and drawn (Kind::spin).
 bool hasUpDown(HWND edit) {
     BuddySearch search{edit, false};
     EnumChildWindows(GetParent(edit), findBuddy, reinterpret_cast<LPARAM>(&search));
@@ -340,10 +361,12 @@ BOOL CALLBACK skinChild(HWND child, LPARAM) {
         subclass(child, Kind::navigation);
     } else if (isClass(child, L"Button") && isCheckBox(child)) {
         SetWindowTheme(child, explorer, nullptr);
-        subclass(child, Kind::check);
+        subclass(child, Kind::toggle);
     } else if (isClass(child, L"Button") && isPushButton(child)) {
         SetWindowTheme(child, explorer, nullptr);
         subclass(child, Kind::push);
+    } else if (isClass(child, UPDOWN_CLASSW) && !(GetWindowLongW(child, GWL_STYLE) & (UDS_ALIGNLEFT | UDS_ALIGNRIGHT))) {
+        subclass(child, Kind::spin);
     } else if (!isClass(child, L"Static")) {
         SetWindowTheme(child, explorer, nullptr);
     }
