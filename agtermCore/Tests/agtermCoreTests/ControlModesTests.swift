@@ -113,6 +113,15 @@ struct ControlModesTests {
         #expect(ControlFlaggedLayoutMode.parse("grid") == nil)
     }
 
+    @Test func dialogStyleModeParsesModesAndToggles() {
+        #expect(ControlDialogStyleMode.parse(nil) == .toggle && ControlDialogStyleMode.parse("toggle") == .toggle)
+        #expect(ControlDialogStyleMode.parse("classic") == .style(.classic) && ControlDialogStyleMode.parse("terminal") == .style(.terminal))
+        #expect(ControlDialogStyleMode.parse("Terminal") == nil && ControlDialogStyleMode.parse("gui") == nil)
+        #expect(ControlDialogStyleMode.toggle.desired(current: .classic) == .terminal)
+        #expect(ControlDialogStyleMode.toggle.desired(current: .terminal) == .classic)
+        #expect(ControlDialogStyleMode.style(.classic).desired(current: .classic) == .classic)
+    }
+
     @Test func sidebarDensityModeParsesModes() {
         #expect(ControlSidebarDensityMode.parse(nil) == .toggle)
         #expect(ControlSidebarDensityMode.parse("default") == .standard)

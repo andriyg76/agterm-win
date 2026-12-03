@@ -68,3 +68,11 @@ struct AppDialogTests {
         #expect(settings.dialogStyle == nil)
     }
 }
+
+extension AppDialogTests {
+    @Test func theMessageBoxPresetsKeepMessageBoxIDs() {
+        #expect(AppDialog.confirm("Delete?").classicIDs == [1, 2])
+        #expect(AppDialog.notice("Done").classicIDs == [1])
+        #expect(AppDialog(title: "Pick", buttons: [ControlAskButton(id: "ok", label: "OK")]).classicIDs == nil)
+    }
+}

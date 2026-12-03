@@ -2,6 +2,7 @@ import AgtermWinKit
 import Foundation
 import NativeShim
 import WinSDK
+import agtermCore
 
 /// ClipboardWrites applies Settings ▸ General's clipboard-write to every terminal's program writes, the quick
 /// terminal's and overlays' included; a "Don't ask again" answer lasts until agterm quits, as on macOS.
@@ -20,23 +21,18 @@ final class ClipboardWrites {
             // after the feed returns: the dialog's message loop must not reenter it
             DispatchQueue.main.async { [weak terminal] in
                 let owner = terminal?.window.flatMap { GetAncestor($0, UINT(GA_ROOT)) }
-                let answer = Self.prompt(owner: owner)
-                if let text = self.gate.answer(for: pane, allow: answer.allow, remember: answer.remember) {
-                    NativeTerminal.writeClipboard(Array(text.utf16) + [0], owner: owner)
+                // Deny is no cancel button: a cancel answers without its check box, and "Don't ask again" counts on Deny too
+                let dialog = AppDialog(title: "Allow a program to set the clipboard?",
+                                       message: "A program running in the terminal is trying to replace your clipboard contents.",
+                                       buttons: [ControlAskButton(id: "allow", label: "Allow"), ControlAskButton(id: "deny", label: "Deny")],
+                                       defaultID: "allow", check: "Don't ask again this session")
+                AppDialogs.present(dialog, owner: owner) { answer in
+                    let allow = answer.buttonID == "allow"
+                    if let text = self.gate.answer(for: pane, allow: allow, remember: answer.buttonID != nil && answer.checked) {
+                        NativeTerminal.writeClipboard(Array(text.utf16) + [0], owner: owner)
+                    }
                 }
             }
         }
-    }
-
-    private static func prompt(owner: HWND?) -> (allow: Bool, remember: Bool) {
-        let buttons = ["Allow", "Deny"].map { Array($0.utf16) + [0] }
-        var remember: Int32 = 0
-        let picked = withWideStrings(buttons) {
-            nt_ask_choice_verified(UnsafeMutableRawPointer(owner), Array("agterm".utf16) + [0],
-                                   Array("Allow a program to set the clipboard?".utf16) + [0],
-                                   Array("A program running in the terminal is trying to replace your clipboard contents.".utf16) + [0],
-                                   $0, Int32(buttons.count), Array("Don't ask again this session".utf16) + [0], &remember)
-        }
-        return (picked == 0, remember != 0)
     }
 }

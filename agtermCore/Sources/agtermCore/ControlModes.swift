@@ -91,6 +91,25 @@ public enum ControlSidebarDensityMode: Equatable, Sendable {
     }
 }
 
+/// Parsed style for `dialog.style`.
+public enum ControlDialogStyleMode: Equatable, Sendable {
+    case style(DialogStyle)
+    case toggle
+
+    public static func parse(_ mode: String?) -> ControlDialogStyleMode? {
+        if let style = DialogStyle(rawValue: mode ?? "toggle") { return .style(style) }
+        return mode == nil || mode == "toggle" ? .toggle : nil
+    }
+
+    /// desired is the style after this mode applies to `current`.
+    public func desired(current: DialogStyle) -> DialogStyle {
+        switch self {
+        case .style(let style): style
+        case .toggle: current == .terminal ? .classic : .terminal
+        }
+    }
+}
+
 /// Parsed layout for `sidebar.flagged-layout`.
 public enum ControlFlaggedLayoutMode: Equatable, Sendable {
     case flat

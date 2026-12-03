@@ -149,8 +149,19 @@ HFONT glyphs(HWND window, int pixels) {
 
 bool showsFocus(HWND window) { return GetFocus() == window && !(SendMessageW(window, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS); }
 
-void pushButton(HWND button, HDC dc, COLORREF background, bool hot, bool pressed, bool focused, bool primary, HFONT font) {
+void pushButton(HWND button, HDC dc, COLORREF background, bool hot, bool pressed, bool focused, bool primary, HFONT font, bool destructive) {
     Colors palette = colors(background);
+    COLORREF labelText = palette.text;
+    if (destructive) {
+        // AskPanel's destructive and destructiveDark
+        COLORREF red = nt_chrome_is_dark() ? RGB(0xFF, 0x63, 0x69) : RGB(0xE5, 0x48, 0x4D);
+        if (primary) {
+            palette.accent = red;
+            palette.accentText = RGB(0xFF, 0xFF, 0xFF);
+        } else {
+            labelText = red;
+        }
+    }
     RECT client;
     GetClientRect(button, &client);
     bool enabled = IsWindowEnabled(button);
@@ -190,7 +201,7 @@ void pushButton(HWND button, HDC dc, COLORREF background, bool hot, bool pressed
     RECT textRect = body;
     UINT format = DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS;
     if (swatch) textRect.left = chipRect.right;
-    label(dc, font, !enabled ? palette.disabled : primary ? palette.accentText : palette.text, text, textRect, format);
+    label(dc, font, !enabled ? palette.disabled : primary ? palette.accentText : labelText, text, textRect, format);
 }
 
 void checkBox(HWND box, HDC dc, COLORREF background, bool hot, HFONT font) {

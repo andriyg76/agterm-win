@@ -11,11 +11,14 @@ public enum NativeAsk {
     public enum Slot {
         case window(PickController)
         case session(Session)
+        /// app is an app dialog in the window modal slot, answered through its completion rather than a control result.
+        case app(AppDialogRun)
 
         public var ask: PendingAsk? {
             switch self {
             case .window(let controller): controller.pendingAsk
             case .session(let session): session.askPending
+            case .app(let run): run.shown ? run.controller.pendingAsk : nil
             }
         }
 
@@ -23,6 +26,7 @@ public enum NativeAsk {
             switch self {
             case .window(let controller): controller.askDraft
             case .session(let session): session.askDraft
+            case .app(let run): run.shown ? run.controller.askDraft : nil
             }
         }
 
@@ -31,6 +35,7 @@ public enum NativeAsk {
             switch self {
             case .window(let controller): controller.updateAskDraft(id: id, change)
             case .session(let session): session.updateAskDraft(id: id, change)
+            case .app(let run): run.controller.updateAskDraft(id: id, change)
             }
         }
 
@@ -39,6 +44,7 @@ public enum NativeAsk {
             switch self {
             case .window(let controller): controller.answerAsk(id: id, buttonAt: index)
             case .session(let session): session.answerAsk(id: id, buttonAt: index)
+            case .app(let run): run.answer(index)
             }
         }
 
@@ -48,6 +54,7 @@ public enum NativeAsk {
             switch self {
             case .window(let controller): controller.escapeAsk()
             case .session(let session): session.resolveAsk(id: id, ControlAskResult(result: .escaped))
+            case .app(let run): run.escape()
             }
         }
     }
