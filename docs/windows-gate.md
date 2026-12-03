@@ -47,8 +47,20 @@ distribution.
 The project's box is the Azure VM `winx64` in `rg-winarm`. `scripts/azure-vm.sh start` boots it and waits for RDP;
 `scripts/azure-vm.sh stop` deallocates it, which must follow every session since a running VM is billed.
 The script reads the service principal from `AZ_APP_ID`, `AZ_SECRET`, `AZ_TENANT` and the IP from `AZ_VM_HOST`.
-A Claude cloud session reaches the box only through the Azure API (start, stop, `run`): its proxy allows no SSH or RDP.
-`run` executes as SYSTEM, where WSL refuses to start (`WSL_E_LOCAL_SYSTEM_NOT_SUPPORTED`).
+A Claude cloud session reaches the box only through the Azure API: its proxy allows no SSH or RDP.
+
+```bash
+scripts/azure-vm.sh gate v0.45.1 docker-remote   # a -Build value, then optional comma-separated -Case names
+scripts/azure-vm.sh gate-status                  # exit 0 passed, 1 failed, 3 running, 4 none started
+```
+
+Run Command executes as SYSTEM, which sees neither the per-user Docker Desktop and WSL distributions nor a desktop,
+so `gate` registers `gate.ps1` as the `agterm-gate` scheduled task in `AZ_VM_USER`'s session and returns.
+That session must be signed in and unlocked: the box signs `andrij_hu` in by autologon at boot.
+It runs the checkout in `C:\Users\<user>\src\agterm-win` as it stands (`AZ_VM_CHECKOUT` overrides the path),
+and refuses while another `gate.ps1` runs, whose gate distribution it would remove.
+The log and results land in `%LOCALAPPDATA%\agterm-gate\remote`.
+`run <script.ps1>` executes any other PowerShell as SYSTEM.
 
 ## When a run is needed
 
