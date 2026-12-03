@@ -9,6 +9,8 @@ control-API asks), and upstream is not asked to take it.
 - Anchor, one rule: a Terminal-style dialog shows over the content area of the window it belongs to (session area,
   dashboard and empty window alike); a minimized window is restored first. Classic is used only when the app has no
   window. Quit asks window by window in z-order; the first Cancel stops it.
+- The Settings window keeps classic dialogs whatever the style: its messages (agent hooks and skill installs, keymap
+  report) are cards. `AppDialogs.present` finds no agterm window for a Settings owner and draws the card.
 - Control API: read-back and set. `dialog.style [classic|terminal]` sets it; the tree's top level reports
   `dialogStyle`. An app dialog in the window slot shows in ask read-back marked `origin: app` and refuses
   `ask answer`/`ask cancel` from a client.
