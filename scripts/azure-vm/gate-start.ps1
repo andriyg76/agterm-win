@@ -1,13 +1,12 @@
 # Run Command (SYSTEM) side of `azure-vm.sh gate`: starts gate.ps1 as a scheduled task in the user's desktop session,
 # since the cases need that desktop and the user's own Docker, WSL and gh, none of which SYSTEM sees.
-param([string]$Build, [string]$Case = "", [string]$User, [string]$Checkout)
+# The task runs gate.ps1 from its own clone at $Ref, never from a checkout someone works in.
+param([string]$Build, [string]$Case = "", [string]$User, [string]$Ref = "master")
 $ErrorActionPreference = "Stop"
 if (-not $Build -or -not $User) { throw "Build and User are required" }
-if (-not $Checkout) { $Checkout = "C:\Users\$User\src\agterm-win" }
-$gate = Join-Path $Checkout "agterm-windows\tests\integration\gate.ps1"
-if (-not (Test-Path $gate)) { throw "no $gate" }
+if (-not $Ref) { $Ref = "master" }
 # gate-wsl.ps1 -RemoveStale unregisters every agterm-gate-* distribution, so a second gate breaks the running one
-$running = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'gate\.ps1' }
+$running = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'gate\.ps1|agterm-gate\\remote\\run\.ps1' }
 if ($running) { throw "a gate is already running (pid $($running.ProcessId -join ', '))" }
 if (-not ((quser 2>$null | Out-String) -match "\b$User\b.*\bActive\b")) {
     throw "$User has no active desktop session; start the box so autologon signs in, or sign in over RDP"
@@ -16,13 +15,17 @@ $dir = "C:\Users\$User\AppData\Local\agterm-gate\remote"
 New-Item -ItemType Directory -Force $dir | Out-Null
 Remove-Item "$dir\exit.txt", "$dir\gate.log" -ErrorAction SilentlyContinue
 $cases = if ($Case) { "-Case " + (($Case -split ',' | ForEach-Object { "'$($_.Trim())'" }) -join ',') } else { "" }
+$checkout = "$dir\checkout"
 @"
 `$ErrorActionPreference = 'Continue'
-Set-Location '$Checkout'
-"checkout `$(git rev-parse --short HEAD) `$(git branch --show-current); build $Build" | Out-File '$dir\gate.log' -Encoding utf8
 `$code = 1
 try {
-    & '$gate' -Build '$Build' $cases -Results '$dir\results' *>&1 | Out-File '$dir\gate.log' -Append -Encoding utf8
+    if (-not (Test-Path '$checkout\.git')) { git clone -q --filter=blob:none https://github.com/andriyg76/agterm-win '$checkout' }
+    git -C '$checkout' fetch -q origin '$Ref'
+    if (`$LASTEXITCODE) { throw "git fetch $Ref failed" }
+    git -C '$checkout' checkout -q --detach FETCH_HEAD
+    "checkout `$(git -C '$checkout' rev-parse --short HEAD) ($Ref); build $Build" | Out-File '$dir\gate.log' -Encoding utf8
+    & '$checkout\agterm-windows\tests\integration\gate.ps1' -Build '$Build' $cases -Results '$dir\results' *>&1 | Out-File '$dir\gate.log' -Append -Encoding utf8
     `$code = `$LASTEXITCODE
 } catch { `$_ | Out-String | Out-File '$dir\gate.log' -Append -Encoding utf8 }
 `$code | Out-File '$dir\exit.txt' -Encoding ascii
@@ -33,4 +36,4 @@ $principal = New-ScheduledTaskPrincipal -UserId "$env:COMPUTERNAME\$User" -Logon
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 3) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 Register-ScheduledTask -TaskName agterm-gate -Action $action -Principal $principal -Settings $settings -Force | Out-Null
 Start-ScheduledTask -TaskName agterm-gate
-"gate: started $Build in ${User}'s session; log $dir\gate.log"
+"gate: started $Build with gate.ps1 at $Ref in ${User}'s session; log $dir\gate.log"
