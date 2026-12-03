@@ -83,7 +83,13 @@ enum NativeApp {
         log("native shell: restore mode \(zmx.decision.requested.rawValue), active \(zmx.decision.active.rawValue)"
             + (zmx.decision.liveUnavailableReason.map { ", live unavailable: \($0)" } ?? "") + ", zmx \(zmx.executablePath) in \(zmx.socketDirectory)")
         book = WindowBook.load(stateDirectory: directory)
-        let opening = book.launchIDs
+        let starting = serversAtLaunch(requested: requestedServer)
+        // remote.properties defines the names a server window starts, so without it (a first launch) they wait for
+        // discovery to write it and a local window holds the launch meanwhile, as it does for requested profiles
+        let serversNow = requested.isEmpty && remoteCommandsExist ? starting.all : []
+        // the windows that open put themselves back; a remote dropped from remote.properties leaves the library
+        for name in book.servers { book.setServerOpen(name, false) }
+        let opening = book.launchIDs(serversOpening: !serversNow.isEmpty)
         // every window's panes are known daemons, a closed window's included, so a Live launch reaps only orphans
         var known: Set<Foundation.UUID>? = []
         var stores: [Foundation.UUID: AppStore] = [:]
@@ -130,13 +136,11 @@ enum NativeApp {
         for id in opening where id != frontmost { openLocal(id, store: stores[id]) }
         if let frontmost { openLocal(frontmost, store: stores[frontmost]) }
         saveBook()
+        for name in serversNow { openStartingServer(name, saved: starting.saved, installing: installServer && name == requestedServer) }
         DispatchQueue.main.async { Keys.report(front?.window) }
-        let starting = (requestedServer.map { [$0] } ?? []) + ServerLaunch.atLaunch(settings.serverLaunch).filter { $0 != requestedServer }
-        // after the windows are up, so the question a first start asks has one to sit on, and after remote.properties is
-        // written on a first launch, since it defines the names they start
         discoverProfiles { [front] in
-            for name in starting {
-                _ = openServerWindow(name, installing: installServer && name == requestedServer)
+            if serversNow.isEmpty {
+                for name in starting.all { openStartingServer(name, saved: starting.saved, installing: installServer && name == requestedServer) }
             }
             for name in requested {
                 if let profile = LaunchProfiles.named(name, in: profiles) {
@@ -146,8 +150,26 @@ enum NativeApp {
                 }
             }
         }
-        if starting.isEmpty { log("native shell: no agterm-server starts at launch") }
+        if starting.all.isEmpty { log("native shell: no agterm-server starts at launch") }
         NativeUpdates.shared.launched()
+    }
+
+    /// serversAtLaunch are the server windows a launch opens: `--wsl`'s, those chosen to start at launch, then those open
+    /// at the last quit that `remote.properties` still defines. `saved` are the last, which reopen without asking.
+    private static func serversAtLaunch(requested: String?) -> (all: [String], saved: Set<String>) {
+        var all = (requested.map { [$0] } ?? []) + ServerLaunch.atLaunch(settings.serverLaunch).filter { $0 != requested }
+        let defined = RemoteCommands.current.names
+        let saved = book.servers.filter { !all.contains($0) && defined.contains($0) }
+        all += saved
+        return (all, Set(saved))
+    }
+
+    private static var remoteCommandsExist: Bool {
+        FileManager.default.fileExists(atPath: RemoteCommands.path(configDirectory: Keys.configDirectory).path)
+    }
+
+    private static func openStartingServer(_ name: String, saved: Set<String>, installing: Bool) {
+        _ = openServerWindow(name, installing: installing, asking: !saved.contains(name))
     }
 
     /// loadWindow reads local window `id`'s tree; the first window imports the sessions a build before workspaces kept.
@@ -225,6 +247,15 @@ enum NativeApp {
         openLocal(id)
     }
 
+    /// localForSession is where a local session started from a server window goes: the local window last in front, else
+    /// the library's frontmost closed one reopened, so closing every local window does not grow the library.
+    static func localForSession() -> NativeShell {
+        if let open = frontLocal { return open }
+        guard let id = book.launchIDs.first else { return newWindow() }
+        openWindow(id)
+        return frontLocal ?? newWindow()
+    }
+
     static func raise(_ shell: NativeShell) {
         if IsIconic(shell.window) { ShowWindow(shell.window, SW_RESTORE) }
         SetForegroundWindow(shell.window)
@@ -268,8 +299,9 @@ enum NativeApp {
     static func closed(_ shell: NativeShell) {
         shells.removeAll { $0 === shell }
         if active === shell { active = shells.last }
-        if shell.serverName == nil, !quitting, !localShells.isEmpty {
-            book.setOpen(shell.windowID, false)
+        // the last window stays open in the library, as every window does on File ▸ Quit, so the next launch has it back
+        if !quitting, !shells.isEmpty {
+            if let name = shell.serverName { book.setServerOpen(name, false) } else { book.setOpen(shell.windowID, false) }
             saveBook()
         }
         guard shells.isEmpty else { return }
@@ -322,6 +354,8 @@ enum NativeApp {
         }
         let shell = NativeShell(windowID: NativeControl.remoteWindowID(name), serverName: name, store: serverWindowStore(name))
         open(shell)
+        book.setServerOpen(name, true)
+        saveBook()
         shell.connect(installing: installing, asking: ask)
         return nil
     }

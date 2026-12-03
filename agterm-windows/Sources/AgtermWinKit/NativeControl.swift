@@ -525,7 +525,7 @@ public enum NativeControl {
     }
 
     /// remoteWindowID is the stable id of a remote's window: an FNV-1a hash of its name, the same every launch.
-    public static func remoteWindowID(_ name: String) -> UUID {
+    public nonisolated static func remoteWindowID(_ name: String) -> UUID {
         var high: UInt64 = 0xcbf2_9ce4_8422_2325, low: UInt64 = 0x8422_2325_cbf2_9ce4
         for byte in name.utf8 {
             high = (high ^ UInt64(byte)) &* 0x0000_0100_0000_01b3

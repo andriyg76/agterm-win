@@ -1037,7 +1037,7 @@ final class NativeShell {
     func newLocal(command: String, in workspace: Foundation.UUID? = nil, cwd: String? = nil) -> Foundation.UUID? {
         // local sessions live in local windows: a server window's opens in the local window last in front
         if serverName != nil {
-            let local = NativeApp.frontLocal ?? NativeApp.newWindow()
+            let local = NativeApp.localForSession()
             NativeApp.raise(local)
             return local.newLocal(command: command, cwd: cwd)
         }

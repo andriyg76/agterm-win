@@ -23,6 +23,24 @@ struct WindowBookTests {
         #expect(loaded.launchIDs == [second.id] && loaded.frontmost == second.id)
     }
 
+    @Test func openServerWindowsLoadBackAndKeepTheLocalFallbackShut() throws {
+        var book = WindowBook.load(stateDirectory: directory)
+        book.setOpen(LocalWindow.id, false)
+        book.setServerOpen("Ubuntu", true)
+        book.setServerOpen("Debian", true)
+        book.setServerOpen("Debian", false)
+        try book.save(stateDirectory: directory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let loaded = WindowBook.load(stateDirectory: directory)
+        #expect(loaded == book && loaded.servers == ["Ubuntu"])
+        #expect(loaded.launchIDs(serversOpening: true).isEmpty && loaded.launchIDs == [LocalWindow.id])
+    }
+
+    @Test func anOpenLocalWindowLaunchesBesideServerWindows() {
+        let book = WindowBook(entries: [WindowEntry(id: LocalWindow.id, name: "window 1", isOpen: true)], servers: ["Ubuntu"])
+        #expect(book.launchIDs(serversOpening: true) == [LocalWindow.id])
+    }
+
     @Test func newWindowsAreNumberedAfterTheHighestAutomaticName() {
         var book = WindowBook(entries: [WindowEntry(id: UUID(), name: "window 1", isOpen: true),
                                         WindowEntry(id: UUID(), name: "window 4", isOpen: false),
