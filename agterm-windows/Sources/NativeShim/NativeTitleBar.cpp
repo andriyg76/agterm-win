@@ -246,6 +246,8 @@ extern "C" void nt_tooltip_set(void *tip, void *parent, uintptr_t id, int32_t le
     }
 }
 
+HICON nt_app_icon(int size) { return appIcon(size); }
+
 extern "C" void nt_window_icons(void *window) {
     auto hwnd = static_cast<HWND>(window);
     if (!hwnd) return;

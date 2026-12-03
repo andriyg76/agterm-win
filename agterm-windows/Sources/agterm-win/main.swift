@@ -66,6 +66,14 @@ func appBuildInfo(serverVersion: String) -> AppBuildInfo {
     return AppBuildInfo(version: serverVersion, agtermVersion: serverVersion, buildDate: date)
 }
 
+/// licensesFolder is stage.ps1's `licenses` beside the executable, nil in a source build.
+func licensesFolder() -> String? {
+    let folder = executableFolder.appendingPathComponent("licenses")
+    var directory: ObjCBool = false
+    guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &directory), directory.boolValue else { return nil }
+    return (folder.withUnsafeFileSystemRepresentation { $0.map { String(cString: $0) } } ?? folder.path).replacingOccurrences(of: "/", with: "\\")
+}
+
 /// localZmx is the zmx.exe stage.ps1 put in zmx\<rev>, the folder zmx\current names, else the source tree's.
 func localZmx() -> String {
     let packaged = executableFolder.appendingPathComponent("zmx")
