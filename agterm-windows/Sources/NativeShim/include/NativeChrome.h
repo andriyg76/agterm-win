@@ -17,6 +17,7 @@ COLORREF nt_frame_footer_highlight();
 COLORREF nt_frame_footer_text();
 COLORREF nt_frame_footer_dim();
 COLORREF nt_frame_footer_selected();
+COLORREF nt_frame_footer_sel_text();
 COLORREF nt_chrome_pal_bg();
 COLORREF nt_chrome_pal_border();
 COLORREF nt_chrome_pal_sel();
@@ -29,6 +30,7 @@ COLORREF nt_chrome_sb_dim();
 COLORREF nt_chrome_sb_selected();
 COLORREF nt_chrome_sb_highlight();
 COLORREF nt_chrome_accent();
+COLORREF nt_chrome_sel_text();
 int32_t nt_chrome_is_dark();
 HANDLE nt_common_controls_context();
 // nt_app_icon is the app icon at `size` pixels, kept for the process.

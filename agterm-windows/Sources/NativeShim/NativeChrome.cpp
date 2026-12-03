@@ -26,6 +26,7 @@ struct Palette {
     COLORREF titleInactive = RGB(0x80, 0x80, 0x80);
     COLORREF titleDisabled = RGB(0x6E, 0x6E, 0x6E);
     COLORREF clientBg = RGB(0x25, 0x25, 0x26);
+    COLORREF selText = RGB(0xCC, 0xCC, 0xCC);
     int isDark = 1;
 } chrome, frame;
 
@@ -52,6 +53,7 @@ void assign(Palette &into, const nt_chrome_palette *palette) {
     into.titleInactive = toColor(palette->title_inactive);
     into.titleDisabled = toColor(palette->title_disabled);
     into.clientBg = toColor(palette->client_bg);
+    into.selText = toColor(palette->sel_text);
     into.isDark = palette->is_dark;
 }
 
@@ -86,6 +88,7 @@ COLORREF nt_frame_footer_highlight() { return frame.sbHighlight; }
 COLORREF nt_frame_footer_text() { return frame.sbActiveText; }
 COLORREF nt_frame_footer_dim() { return frame.sbDim; }
 COLORREF nt_frame_footer_selected() { return frame.chromeAccent; }
+COLORREF nt_frame_footer_sel_text() { return frame.selText; }
 COLORREF nt_chrome_client_bg() { return chrome.clientBg; }
 COLORREF nt_chrome_pal_bg() { return chrome.palBg; }
 COLORREF nt_chrome_pal_border() { return chrome.palBorder; }
@@ -99,4 +102,5 @@ COLORREF nt_chrome_sb_dim() { return chrome.sbDim; }
 COLORREF nt_chrome_sb_selected() { return chrome.chromeAccent; }
 COLORREF nt_chrome_sb_highlight() { return chrome.sbHighlight; }
 COLORREF nt_chrome_accent() { return chrome.chromeAccent; }
+COLORREF nt_chrome_sel_text() { return chrome.selText; }
 int32_t nt_chrome_is_dark() { return chrome.isDark; }

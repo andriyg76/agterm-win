@@ -48,6 +48,18 @@ enum TerminalAppearance {
         return status == 0 && value == 0
     }
 
+    /// systemColors are High Contrast's colors while it is on, Settings ▸ Accessibility ▸ Contrast themes; nil otherwise.
+    static var systemColors: ChromePalette.SystemColors? {
+        var contrast = HIGHCONTRASTW()
+        contrast.cbSize = UINT(MemoryLayout<HIGHCONTRASTW>.size)
+        guard SystemParametersInfoW(UINT(SPI_GETHIGHCONTRAST), contrast.cbSize, &contrast, 0), contrast.dwFlags & DWORD(HCF_HIGHCONTRASTON) != 0
+        else { return nil }
+        // GetSysColor's COLORREF is 0x00BBGGRR; colorref swaps the same two channels back
+        let color = { (index: Int32) in ChromePalette.colorref(UInt32(GetSysColor(index))) }
+        return .init(window: color(COLOR_WINDOW), text: color(COLOR_WINDOWTEXT), highlight: color(COLOR_HIGHLIGHT),
+                     highlightText: color(COLOR_HIGHLIGHTTEXT), grayText: color(COLOR_GRAYTEXT))
+    }
+
     /// monospaceFonts are the installed monospaced families, sorted.
     static var monospaceFonts: [String] {
         let length = nt_monospace_fonts(nil, 0)

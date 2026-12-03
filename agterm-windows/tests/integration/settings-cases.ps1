@@ -329,6 +329,70 @@ $shellCases["settings-system-theme"] = {
     $failures
 }
 
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class AgtermContrast {
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct HighContrast { public int Size; public int Flags; public IntPtr Scheme; }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool SystemParametersInfoW(uint action, uint size, ref HighContrast value, uint flags);
+    [DllImport("user32.dll")] public static extern int GetSysColor(int index);
+    public static bool On() {
+        var value = new HighContrast { Size = Marshal.SizeOf(typeof(HighContrast)) };
+        return SystemParametersInfoW(0x0042, (uint)value.Size, ref value, 0) && (value.Flags & 1) != 0;  // SPI_GETHIGHCONTRAST
+    }
+    // Set turns High Contrast on with Windows' own scheme or off, telling every window (SPIF_SENDCHANGE)
+    public static bool Set(bool on) {
+        var value = new HighContrast { Size = Marshal.SizeOf(typeof(HighContrast)), Flags = on ? 1 : 0 };
+        return SystemParametersInfoW(0x0043, (uint)value.Size, ref value, 0x2);  // SPI_SETHIGHCONTRAST
+    }
+}
+'@
+
+# High Contrast's colors replace the palette in Settings, the palettes and the sidebar while it is on, and the palette
+# comes back when it goes off (#285). It changes the desktop, so it runs on CI's runner only.
+$shellCases["settings-high-contrast"] = {
+    param($Shell)
+    if ($env:GITHUB_ACTIONS -ne "true") {
+        Note "skipped: it switches Windows' High Contrast, which only CI's runner may have changed"
+        return @()
+    }
+    [AgtermWin32]::SetThreadDpiAwarenessContext([IntPtr](-4)) | Out-Null
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no shell window") }
+    if ([AgtermContrast]::On()) { return @("High Contrast was already on") }
+    $failures = @()
+    try {
+        [AgtermContrast]::Set($true) | Out-Null
+        if (-not (Wait-Until { [AgtermContrast]::On() } 20)) {
+            Note "skipped: the runner did not turn High Contrast on"
+            return @()
+        }
+        Start-Sleep -Seconds 2
+        $c = [AgtermContrast]::GetSysColor(5)  # COLOR_WINDOW, 0x00BBGGRR
+        $window5 = "{0:x2}{1:x2}{2:x2}" -f ($c -band 0xFF), (($c -shr 8) -band 0xFF), (($c -shr 16) -band 0xFF)
+        Note "High Contrast's window colour is #$window5"
+        $settings = Open-Settings $Shell $window "appearance"
+        if (-not $settings) { return @("Settings did not open under High Contrast") }
+        $failures += Test-SettingsChrome $settings $window5 "High Contrast"
+        Save-Snapshot $Shell "high-contrast-settings" $settings
+        Save-Snapshot $Shell "high-contrast-window"
+        Close-Settings $settings $false | Out-Null
+    } finally {
+        [AgtermContrast]::Set($false) | Out-Null
+        Wait-Until { -not [AgtermContrast]::On() } 20 | Out-Null
+    }
+    Start-Sleep -Seconds 2
+    $settings = Open-Settings $Shell $window "appearance"
+    if ($settings) {
+        $tabs = [AgtermWin32]::VisibleChildren($settings, "SysTabControl32") | Select-Object -First 1
+        if ((Get-ControlColour $settings $tabs 6 40) -eq $window5) { $failures += "Settings kept High Contrast's #$window5 after it went off" }
+        Save-Snapshot $Shell "high-contrast-off-settings" $settings
+        Close-Settings $settings $false | Out-Null
+    }
+    $failures
+}
+
 # Get-Shade is how light a window's pixel is, 0 to 255: `$Dx`, `$Dy` from its client's top left. `-Screen` reads the
 # desktop, for a menu, which PrintWindow does not draw.
 function Get-Shade([IntPtr]$Window, [int]$Dx, [int]$Dy, [switch]$Screen) {
