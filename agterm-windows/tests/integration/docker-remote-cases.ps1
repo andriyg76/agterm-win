@@ -165,6 +165,26 @@ $shellCases["docker-remote"] = {
     else { Note "pane: $($Matches[0])" }
     Note "typed and read back"
 
+    # a second session takes the window's selection; the first, out of view, still answers type and text (#277)
+    $other = New-DockerSession $state
+    if ($other.Failure) { $failures += "second session: $($other.Failure)" }
+    else {
+        Invoke-Ctl $state @("session", "select", "--target", $other.Id) | Out-Null
+        $typed = Invoke-Ctl $state @("session", "type", "--target", $id, "echo hidden-$nonce-`$((7*6))`r")
+        if (-not $typed.ok) { $failures += "session type into the session out of view replied $($typed | ConvertTo-Json -Compress)" }
+        elseif (-not (Wait-SessionText $state $id "hidden-$nonce-42")) { $failures += "the session out of view did not read back what was typed" }
+        else { Note "typed and read back out of view" }
+        Invoke-Ctl $state @("session", "close", "--target", $other.Id) | Out-Null
+    }
+
+    # an ask the server pane names itself in with --pane-id shows over that pane (#278); closing the session ends it
+    Invoke-Ctl $state @("session", "select", "--target", $id) | Out-Null
+    Invoke-Ctl $state @("session", "type", "--target", $id, ("`$HOME/.local/bin/agtermctl ask pane-ask-$nonce --choice a=A --choice b=B " +
+        "--target `"`$AGTERM_SESSION_ID`" --pane-id `"`$AGTERM_PANE_ID`" --timeout 20`r")) | Out-Null
+    if (-not (Wait-Until { (Get-Node $state $id).ask } 15)) {
+        $failures += "an ask with --pane-id never showed on the server session: $((Invoke-Ctl $state @("session", "text", "--target", $id)).result.text)"
+    } else { Note "pane ask shown" }
+
     $tree = Get-ServerZmxTree
     $daemons = @($tree.sessions | ? { $_.id -eq $id } | % { $_.panes } | % { $_.daemon } | ? { $_ })
     if (-not $daemons) { $failures += "the server's zmx tree does not list session $id" }
@@ -357,6 +377,8 @@ $shellCases["server-panes"] = {
         Save-Snapshot $Shell "server-text" $window
     }
     Invoke-InContainer ('$HOME/.local/bin/agtermctl session overlay close --target ' + $id) | Out-Null
+    # the panes under a shown page are disabled, and the HUD's anchors are measured from the enabled ones
+    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15)) { $failures += "closing the server's text page left it on Windows" }
 
     # the server's HUD is drawn from its whole spec: anchored with the edge margin, its own colours, a border only while
     # framed, and it clears itself at --hide-after (#118, #109)

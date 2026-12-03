@@ -208,7 +208,6 @@ final class NativeShell {
     private var shownTitle = "agterm"
     /// paintedTitle is the bar's text: `shownTitle` less what Settings ▸ Interface hides.
     private var paintedTitle = "agterm"
-    var remoteTerminal: NativeTerminal!
     var locals: [LocalSession] = [] {
         didSet { syncEvents() }
     }
@@ -247,12 +246,9 @@ final class NativeShell {
     private var pendingCreatedSession: (server: Foundation.UUID, session: Foundation.UUID)?
     /// running is the server session the remote terminals show.
     var running: Foundation.UUID?
-    // what the remote terminal was last given, so a session that ends or comes back is shown again
-    private var runningLaunch: SessionSidebar.Launch?
-    /// remoteSplitTerminal and remoteScratchTerminal are the running session's split and scratch.
-    var remoteSplitTerminal: NativeTerminal!
-    var remoteScratchTerminal: NativeTerminal!
-    var serverPanes = ServerPanes()
+    /// serverDeck is every server session's terminals, by session; idleDeck shows while none is in view.
+    var serverDeck: [Foundation.UUID: ServerDeckEntry] = [:]
+    var idleDeck: ServerDeckEntry!
     private enum SidebarDestination: Equatable {
         case local(workspace: Foundation.UUID?)
         case server(Foundation.UUID, workspace: Foundation.UUID?)
@@ -331,9 +327,7 @@ final class NativeShell {
         makeSidebarFooter()
         makeNoticeBar()
         findBar = nt_find_bar_create(UnsafeMutableRawPointer(window), dpi)?.assumingMemoryBound(to: HWND__.self)
-        remoteTerminal = makeServerTerminal(.left)
-        remoteSplitTerminal = makeServerTerminal(.right)
-        remoteScratchTerminal = makeServerTerminal(nil)
+        idleDeck = makeServerDeckEntry(nil)
         PickRegistry.shared.register(windowID, controller: pickController)
         NativeStructure.wireOwners { NativeApp.shells }
         // WM_NCCALCSIZE gives the caption to the client from here on; the taller client's WM_SIZE lays out every child,
@@ -349,7 +343,7 @@ final class NativeShell {
     func started() {
         restoreLocals()
         catalogChanged()
-        if serverName == nil { remoteTerminal.show(notice: NativeShell.noSessionNotice) }
+        if serverName == nil { idleDeck.primary.show(notice: NativeShell.noSessionNotice) }
     }
 
     /// noSessionNotice is what a local window shows with no session in view, as upstream's detail pane does.
@@ -479,7 +473,7 @@ final class NativeShell {
         }
         servers.append(started)
         log("native shell: starting agterm-server in \(started.label)")
-        if running == nil { remoteTerminal.show(notice: serverName == nil ? NativeShell.noSessionNotice : "") }
+        if running == nil { idleDeck.primary.show(notice: serverName == nil ? NativeShell.noSessionNotice : "") }
         catalogChanged()
         prepareAndConnect(started, forceInstall: installing)
     }
@@ -2019,7 +2013,7 @@ final class NativeShell {
         }
         if let running, let overlay = serverOverlays[running], selected == running, !overlay.state.hidden,
            zoomSurface(of: running) == nil || zoomSurface(of: running) == .overlay { remoteEnabled = false }
-        for terminal in [remoteTerminal, remoteSplitTerminal, remoteScratchTerminal] { EnableWindow(terminal!.window, remoteEnabled) }
+        enableServerDeck(remoteEnabled)
         // an ask draws above the overlays, and the find bar and the palette stay above both
         syncAskPanels()
         for panel in [findBar, palette?.assumingMemoryBound(to: HWND__.self)] where panel.map({ IsWindowVisible($0) }) == true {
@@ -2036,7 +2030,7 @@ final class NativeShell {
             if [overlay.terminal.window, overlay.frame.window].contains(focused) { return true }
         }
         if id == running, local(id) == nil {
-            return [remoteTerminal, remoteSplitTerminal, remoteScratchTerminal].contains { $0.window == focused }
+            return inViewDeck.terminals.contains { $0.window == focused }
         }
         guard let session = locals.first(where: { $0.id == id }) else { return false }
         return (session.terminals.map(\.window) + [session.overlay?.terminal.window, session.overlay?.frame.window]).contains(focused)
@@ -2082,7 +2076,6 @@ final class NativeShell {
     // MARK: replica asks (catalog sessions)
 
     private func showReplicaAsk(on server: Server, sessionID: Foundation.UUID, ask: PresentationAsk) -> Bool {
-        guard ask.pane == nil else { return false }
         let answer: @MainActor (PresentationFrame.Body) -> Void = { [weak server] body in
             server?.remote.answerPresentation(sessionID, body)
         }
@@ -2652,7 +2645,7 @@ final class NativeShell {
 
     func scaled(_ value: Int32) -> Int32 { MulDiv(value, Int32(dpi), 96) }
 
-    var terminalsShown: [NativeTerminal] { [remoteTerminal, remoteSplitTerminal, remoteScratchTerminal] + locals.flatMap(\.terminals) }
+    var terminalsShown: [NativeTerminal] { serverDeckTerminals + locals.flatMap(\.terminals) }
 
     /// allTerminals adds the overlays', server overlays', and the quick terminal's, which draw and size as the sessions' do.
     private var allTerminals: [NativeTerminal] {
@@ -2994,17 +2987,17 @@ final class NativeShell {
         syncServerPanes()
     }
 
-    /// attachServerPrimary starts what the in-view server row's main pane attaches, when that changed since it last did.
-    func attachServerPrimary(_ session: Session, hostLabel: String, again: Bool = false) {
+    /// attachServerPrimary starts what server row `session`'s main pane attaches, when that changed since it last did.
+    func attachServerPrimary(_ session: Session, hostLabel: String, in entry: ServerDeckEntry, again: Bool = false) {
         let launch = SessionSidebar.launch(for: session, hostLabel: hostLabel)
-        guard again || launch != runningLaunch else { return }
-        runningLaunch = launch
+        guard again || launch != entry.launch else { return }
+        entry.launch = launch
         switch launch {
         case .command(let command):
-            log("native shell: showing \(session.displayName) [\(session.id)]")
-            remoteTerminal.start(command)
+            log("native shell: attaching \(session.displayName) [\(session.id)]")
+            entry.primary.start(command)
         case .notice(let text):
-            remoteTerminal.show(notice: text)
+            entry.primary.show(notice: text)
         }
     }
 
@@ -4319,12 +4312,11 @@ extension NativeShell: NativeControlHost {
 
     func selectSession(_ id: Foundation.UUID) { select(id) }
 
-    /// terminal is the terminal showing `id`'s pane: a local session's own, or the running ones for the server session they show.
+    /// terminal is the terminal showing `id`'s pane: a local session's own, or the server session's, in view or not.
     private func terminal(of id: Foundation.UUID, pane: NativePane?) -> NativeTerminal? {
         if let session = locals.first(where: { $0.id == id }) { return pane.map { session.pane($0) } ?? session.onScreen }
-        guard running == id else { return nil }
-        if let pane { return serverPane(pane) }
-        return serverOnScreen
+        if let pane { return serverPane(pane, of: id) }
+        return serverOnScreen(of: id)
     }
 
     func type(_ text: String, into id: Foundation.UUID, pane: NativePane?) -> Bool { terminal(of: id, pane: pane)?.type(text) ?? false }
