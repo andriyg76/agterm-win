@@ -165,6 +165,18 @@ $shellCases["docker-remote"] = {
     else { Note "pane: $($Matches[0])" }
     Note "typed and read back"
 
+    # a second session takes the window's selection; the first, out of view, still answers type and text (#277)
+    $other = New-DockerSession $state
+    if ($other.Failure) { $failures += "second session: $($other.Failure)" }
+    else {
+        Invoke-Ctl $state @("session", "select", "--target", $other.Id) | Out-Null
+        $typed = Invoke-Ctl $state @("session", "type", "--target", $id, "echo hidden-$nonce-`$((7*6))`r")
+        if (-not $typed.ok) { $failures += "session type into the session out of view replied $($typed | ConvertTo-Json -Compress)" }
+        elseif (-not (Wait-SessionText $state $id "hidden-$nonce-42")) { $failures += "the session out of view did not read back what was typed" }
+        else { Note "typed and read back out of view" }
+        Invoke-Ctl $state @("session", "close", "--target", $other.Id) | Out-Null
+    }
+
     $tree = Get-ServerZmxTree
     $daemons = @($tree.sessions | ? { $_.id -eq $id } | % { $_.panes } | % { $_.daemon } | ? { $_ })
     if (-not $daemons) { $failures += "the server's zmx tree does not list session $id" }

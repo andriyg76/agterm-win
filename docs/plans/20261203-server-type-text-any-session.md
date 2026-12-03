@@ -18,43 +18,32 @@ On macOS a remote window mounts a surface for every session (the deck), so the g
 
 ## Options
 
-- **A, recommended: send the command to the server.** agterm-server already serves `.sessionType` and `.sessionText`
+- **A: send the command to the server.** agterm-server already serves `.sessionType` and `.sessionText`
   for any of its sessions (`ServerCommandPolicy.served`, `ServerActions.typeSession`/`readSessionText`). They write
   to and read the pane's zmx daemon directly, so they work whatever this machine shows.
   The viewer reaches the server with `RemoteCatalogActions.request(_ words:)`, the command channel that already
   carries non-structural commands.
   Cost: one new forwarding path, and a round trip to WSL/ssh per call. The pane's own terminal, attached to the
   same daemon, shows the typed text as usual.
-- **B: keep a terminal per server session, as the macOS deck does.** Every server session would hold a live
+- **B, chosen: keep a terminal per server session, as the macOS deck does.** Every server session would hold a live
   ConPTY with a zmx attach. That is N attach processes per window instead of 1, and it is the whole server-pane
   layer (`NativeShell+ServerPanes.swift`) rebuilt. It is far larger than the bug.
 
-Option A needs no change to how panes are shown.
+Decision: B, so a server session out of view behaves as a local one does (OSC notifications, titles, type and text),
+not only for the two commands.
 
-## Fix (option A)
+## Done (option B)
 
-1. `NativeControl`, `.sessionType` / `.sessionText`: when the target resolves to a server session, forward the
-   request to that session's server instead of calling `host.type`/`host.screen`. This applies to every server
-   session, the selected one included, so the answer never depends on what is on screen.
-   The text argument goes through as given; `--pane`, `--pane-id`, `--all` and `--lines` go too.
-   `AGTERM_PANE_ID` inside a server pane is already the server's own id.
-2. Add a `type(...)`/`text(...)` pair to `RemoteWindow` (beside `perform`) that builds the agtermctl words, calls
-   `request`, and returns the server's `ControlResponse`. Map `no connection` and `did not answer` to the errors
-   the structural path already uses.
-3. Keep the local path for local sessions unchanged.
+- `NativeShell+ServerPanes.swift`: `ServerDeckEntry` holds one server session's primary, split and scratch terminals,
+  their attach state and the primary's last launch. `serverDeck` keeps one per server row in the window, and
+  `syncServerPanes` makes, attaches and tears them down as rows come and go. `idleDeck` shows while no server
+  session is in view.
+- `remoteTerminal`, `remoteSplitTerminal`, `remoteScratchTerminal`, `serverSplit` and `serverOnScreen` now read the
+  running session's entry, so the layout, zoom, HUD and focus code is unchanged.
+- `terminal(of:pane:)` answers any server session from its entry.
+- Entries out of view are laid out at the session area, hidden, so their grids match what they show when selected.
+- A terminal's callbacks capture its own session: OSC notifications and program titles of a session out of view
+  reach its sidebar entry, as on a Mac.
+- Cost: one ConPTY and one attach process per server pane in the window, as a Mac's deck holds one surface per pane.
 
-## Parity to confirm before coding
-
-- Default pane when neither `--pane` nor `--pane-id` is given: the server types into `left`. The Windows local path
-  types into the session's on-screen (focused) pane. Check upstream's `ControlServer+SessionActions` default and
-  match whichever upstream does, on both paths.
-- `session text` reads: the server reads the daemon grid (`zmx screen`), the local path reads the ConPTY screen.
-  Wrapping and trailing blank lines may differ. Compare both on the same pane once.
-
-## Tests
-
-- `agterm-windows/tests/integration` (server gate): open two server sessions. With the second one selected, run
-  `session type --target <first>` and then `session text --target <first>`, and check the text comes back. Then
-  select the first session and check its terminal shows what was typed.
-- `AgtermWinKitTests`: `NativeControl` sends type/text for a server session to the server, and runs them locally
-  for a local session.
+Verify: `docker-remote` integration case, "typed and read back out of view".
