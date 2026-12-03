@@ -32,6 +32,19 @@ struct ChromePaletteTests {
         #expect(base.sbBg != warm.sbBg)
     }
 
+    @Test func highContrastTakesWindowsColorsUnmixed() {
+        let black = ChromePalette.system(.init(window: 0x000000, text: 0xFFFFFF, highlight: 0x1AEBFF, highlightText: 0x000000, grayText: 0x3FF23F))
+        #expect(black.isDark && black.chromeBg == 0x000000 && black.sbBg == 0x000000 && black.palBg == 0x000000)
+        #expect(black.chromeText == 0xFFFFFF && black.palSel == 0x1AEBFF && black.sbHighlight == 0x1AEBFF && black.selText == 0x000000)
+        #expect(black.chromeDim == 0x3FF23F && black.titleHover == black.chromeBg)
+        let white = ChromePalette.system(.init(window: 0xFFFFFF, text: 0x000000, highlight: 0x37006E, highlightText: 0xFFFFFF, grayText: 0x600000))
+        #expect(!white.isDark && white.selText == 0xFFFFFF)
+    }
+
+    @Test func aThemeSelectionKeepsTheChromeText() {
+        #expect(ChromePalette.recompute(theme: nil).selText == ChromePalette.recompute(theme: nil).chromeText)
+    }
+
     @Test func colorrefSwapsRedAndBlue() {
         #expect(ChromePalette.colorref(0x282A36) == 0x362A28)
         #expect(ChromePalette.colorref(0xFF282A36) == 0x362A28)

@@ -506,7 +506,8 @@ extern "C" intptr_t nt_tree_custom_draw(intptr_t notification, const uint8_t *di
     const auto handle = reinterpret_cast<HTREEITEM>(draw->nmcd.dwItemSpec);
     Decoration *found = tag != 0 ? findDecoration(handle) : nullptr;
     bool dim = tag > 0 && tag <= count && dimmed[tag - 1];
-    const COLORREF text = dim ? nt_chrome_sb_dim() : nt_chrome_sb_text();
+    const bool selected = (TreeView_GetItemState(draw->nmcd.hdr.hwndFrom, handle, TVIS_SELECTED) & TVIS_SELECTED) != 0;
+    const COLORREF text = dim ? nt_chrome_sb_dim() : selected ? nt_chrome_sel_text() : nt_chrome_sb_text();
     if (draw->nmcd.dwDrawStage == CDDS_ITEMPOSTPAINT && found) {
         drawDecoration(draw, handle, *found, text);
         return CDRF_DODEFAULT;

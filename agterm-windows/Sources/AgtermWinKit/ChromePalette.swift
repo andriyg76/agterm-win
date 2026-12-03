@@ -9,6 +9,8 @@ public struct ChromePalette: Equatable, Sendable {
     public var palBg, palBorder, palSel: UInt32
     public var titleHover, titlePressed, closeHover, closePressed: UInt32
     public var titleInactive, titleDisabled, clientBg: UInt32
+    /// selText is a selected row's text, on `sbHighlight` and `palSel`.
+    public var selText: UInt32
 
     /// Default terminal colors when no theme file is selected.
     public static let defaultBackground: UInt32 = 0x0C0C0C
@@ -56,7 +58,32 @@ public struct ChromePalette: Equatable, Sendable {
                              chromeBorder: chromeBorder, sbBg: sbBg, sbActiveText: sbActiveText, sbHeaderText: sbHeaderText, sbDim: sbDim,
                              sbHighlight: sbHighlight, palBg: palBg, palBorder: palBorder, palSel: palSel, titleHover: titleHover,
                              titlePressed: titlePressed, closeHover: closeHover, closePressed: closePressed, titleInactive: titleInactive,
-                             titleDisabled: titleDisabled, clientBg: chromeBg)
+                             titleDisabled: titleDisabled, clientBg: chromeBg, selText: chromeText)
+    }
+
+    /// SystemColors are Windows' colors for High Contrast, 0xRRGGBB: GetSysColor's COLOR_WINDOW, COLOR_WINDOWTEXT,
+    /// COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT and COLOR_GRAYTEXT.
+    public struct SystemColors: Equatable, Sendable {
+        public var window, text, highlight, highlightText, grayText: UInt32
+
+        public init(window: UInt32, text: UInt32, highlight: UInt32, highlightText: UInt32, grayText: UInt32) {
+            self.window = window
+            self.text = text
+            self.highlight = highlight
+            self.highlightText = highlightText
+            self.grayText = grayText
+        }
+    }
+
+    /// system is the palette High Contrast draws with: Windows' colors as they are, no shade or mix, so the theme's
+    /// contrast holds; a selection is the highlight with its own text. Hovered title-bar buttons keep the background, as
+    /// their glyphs are drawn in the text color, which need not read on the highlight.
+    public static func system(_ colors: SystemColors) -> ChromePalette {
+        let (bg, fg, lit) = (colors.window, colors.text, colors.highlight)
+        return ChromePalette(isDark: luminance(bg) < 0.5, chromeBg: bg, chromeText: fg, chromeDim: colors.grayText, chromeAccent: lit,
+                             chromeBorder: fg, sbBg: bg, sbActiveText: fg, sbHeaderText: fg, sbDim: colors.grayText, sbHighlight: lit,
+                             palBg: bg, palBorder: fg, palSel: lit, titleHover: bg, titlePressed: bg, closeHover: bg, closePressed: bg,
+                             titleInactive: colors.grayText, titleDisabled: colors.grayText, clientBg: bg, selText: colors.highlightText)
     }
 
     /// colorref is a palette color (0xRRGGBB) in Win32's COLORREF order, 0x00BBGGRR.
