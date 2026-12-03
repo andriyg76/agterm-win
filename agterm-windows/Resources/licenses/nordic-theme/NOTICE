@@ -1,0 +1,11 @@
+Nordic Theme
+Copyright Colton (@coltondick)
+https://github.com/coltondick/nordic-theme-main (commit 51ed24c, 2026-05-04)
+Licensed under the Apache License, Version 2.0; see LICENSE beside this file.
+
+agterm-win's bundled terminal themes "Nordic Light", "Nordic Dark", "Nordic Blue Light" and
+"Nordic Blue Dark" are derived from its themes/nordic.yaml and themes/nordic-blue.yaml:
+the Home Assistant theme's colors were mapped onto a terminal's 16 ANSI colors, cursor and
+selection. Each theme file carries this notice of modification in its header.
+
+Its colors come from the Nord palette by Arctic Ice Studio (https://www.nordtheme.com), MIT licensed.

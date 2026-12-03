@@ -66,6 +66,8 @@ Use `agtermctl --help` to explore the CLI. The [upstream command reference](http
 
 agterm-win builds on upstream agterm: its `agtermCore` model, control API, `agtermctl`, and agent integrations come from there unchanged wherever Windows allows. Terminal emulation uses the VT engine of [Ghostty](https://github.com/ghostty-org/ghostty) (MIT), with native Windows rendering. Persistent sessions run on [zmx](https://github.com/andriyg76/zmx-win), a Windows fork of the session daemon upstream agterm bundles.
 
+The bundled Nordic Light, Nordic Dark, Nordic Blue Light and Nordic Blue Dark terminal themes are adapted from [Nordic Theme](https://github.com/coltondick/nordic-theme-main) by [@coltondick](https://github.com/coltondick) (Apache-2.0, on the [Nord](https://www.nordtheme.com) palette); its license and notice ship in `licenses\nordic-theme`. The other bundled themes come from [iTerm2-Color-Schemes](https://github.com/mbadolato/iTerm2-Color-Schemes) (MIT).
+
 ## License
 
 agterm-win is licensed under the [MIT License](LICENSE).
