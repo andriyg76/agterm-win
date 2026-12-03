@@ -18,7 +18,7 @@ namespace {
 constexpr int contentId = 0xFFFF;
 constexpr int instructionId = 0xFFFE;
 constexpr int verificationId = 0xFFFD;
-// out of the buttons' range: nt_ask_choice numbers them from 100
+// out of the buttons' range: nt_ask_dialog numbers them from 100
 constexpr int fieldId = 0xFFFC;
 constexpr UINT clickButton = WM_USER + 102;
 constexpr UINT_PTR cardSubclass = 4;  // above the skin's (3)
@@ -33,6 +33,7 @@ struct Spec {
     int count = 0;
     int initial = 0;  // the default button
     int cancel = -1;  // what Esc and the close box pick; -1 has neither
+    int destructive = -1;  // the button drawn red
     const wchar_t *verification = nullptr;
     bool verified = false;
     const wchar_t *field = nullptr;  // non-null: a one-line field below the content, starting with this text
@@ -105,7 +106,8 @@ void paintButton(Card &card, const DRAWITEMSTRUCT &item) {
     bool focused = (item.itemState & ODS_FOCUS) && !(item.itemState & ODS_NOFOCUSRECT);
     COLORREF under = card.spec->targets[index] ? card.contentBg : card.footerBg;
     mica::Keyed keyed(item.hwndItem, item.hDC, item.rcItem, card.contentBg);
-    draw::pushButton(item.hwndItem, keyed.dc(), under, state.hot, item.itemState & ODS_SELECTED, focused, state.isDefault, card.body);
+    draw::pushButton(item.hwndItem, keyed.dc(), under, state.hot, item.itemState & ODS_SELECTED, focused, state.isDefault, card.body,
+                     index == card.spec->destructive);
 }
 
 void paintCheck(Card &card, HWND box, HDC dc) {
@@ -417,7 +419,7 @@ void finish(Card &card, int index) {
         ShellExecuteW(card.dialog, L"open", spec.targets[index], nullptr, nullptr, SW_SHOWNORMAL);
         return;
     }
-    if (card.field && spec.ids[index] == IDOK) GetWindowTextW(card.field, spec.answer, spec.capacity);
+    if (card.field && index != spec.cancel) GetWindowTextW(card.field, spec.answer, spec.capacity);
     if (card.verification) spec.verified = SendMessageW(card.verification, BM_GETCHECK, 0, 0) == BST_CHECKED;
     spec.picked = index;
     EndDialog(card.dialog, 1);
@@ -543,15 +545,11 @@ extern "C" int32_t nt_message_box(void *owner, const uint16_t *text, const uint1
     return spec.ids[picked];
 }
 
-extern "C" int32_t nt_ask_choice(void *owner, const uint16_t *caption, const uint16_t *instruction, const uint16_t *content,
-                                 const uint16_t *const *buttons, int32_t count) {
-    return nt_ask_choice_verified(owner, caption, instruction, content, buttons, count, nullptr, nullptr);
-}
-
-extern "C" int32_t nt_ask_choice_verified(void *owner, const uint16_t *caption, const uint16_t *instruction, const uint16_t *content,
-                                          const uint16_t *const *buttons, int32_t count, const uint16_t *verification,
-                                          int32_t *verified) {
+extern "C" int32_t nt_ask_dialog(void *owner, const uint16_t *caption, const uint16_t *instruction, const uint16_t *content,
+                                 const uint16_t *const *buttons, const int32_t *ids, int32_t count, int32_t initial, int32_t cancel,
+                                 int32_t destructive, const uint16_t *verification, int32_t *verified, const uint16_t *field, uint16_t *text, int32_t capacity) {
     if (verified) *verified = 0;
+    if (text && capacity > 0) text[0] = 0;
     Spec spec;
     spec.caption = wide(caption);
     spec.instruction = wide(instruction);
@@ -559,45 +557,33 @@ extern "C" int32_t nt_ask_choice_verified(void *owner, const uint16_t *caption, 
     spec.count = count < maxButtons ? count : maxButtons;
     for (int index = 0; index < spec.count; ++index) {
         spec.labels[index] = wide(buttons[index]);
-        spec.ids[index] = 100 + index;
+        spec.ids[index] = ids ? ids[index] : 100 + index;
     }
+    spec.initial = initial;
+    spec.cancel = cancel < spec.count ? cancel : -1;
+    spec.destructive = destructive;
     spec.verification = wide(verification);
+    if (field && text && capacity > 0) {
+        spec.field = wide(field);
+        spec.answer = reinterpret_cast<wchar_t *>(text);
+        spec.capacity = capacity;
+    }
     int picked = show(owner, spec);
     if (picked >= 0) {
         if (verified) *verified = spec.verified ? 1 : 0;
         return picked;
     }
-    // no card: Yes, No and Cancel stand for the first two or three buttons, named in the text, and nothing is remembered
-    if (count < 2) return 0;
+    // no card: a plain message box, its OK standing for the default button and Cancel for the cancel button
     wchar_t body[2048] = {};
-    const wchar_t *parts[] = {spec.instruction, L"\n\n", spec.content, L"\n\nYes: ", spec.labels[0], L"\nNo: ", spec.labels[1],
-                              count < 3 ? L"" : L"\nCancel: ", count < 3 ? L"" : spec.labels[2]};
+    const wchar_t *parts[] = {spec.instruction, L"\n\n", spec.content};
     size_t length = 0;
     for (const wchar_t *part : parts) {
         while (part && *part && length + 1 < sizeof(body) / sizeof(body[0])) body[length++] = *part++;
     }
-    switch (MessageBoxW(static_cast<HWND>(owner), body, spec.caption, (count < 3 ? MB_YESNO : MB_YESNOCANCEL) | MB_ICONQUESTION)) {
-    case IDYES: return 0;
-    case IDNO: return 1;
-    default: return 2;
-    }
-}
-
-extern "C" int32_t nt_prompt_text(void *owner, const uint16_t *caption, const uint16_t *label, const uint16_t *initial, uint16_t *text,
-                                  int32_t capacity) {
-    if (!text || capacity < 1) return 0;
-    text[0] = 0;
-    Spec spec;
-    spec.caption = wide(caption);
-    spec.content = wide(label);
-    spec.field = initial ? wide(initial) : L"";
-    spec.answer = reinterpret_cast<wchar_t *>(text);
-    spec.capacity = capacity;
-    spec.labels[0] = L"OK", spec.ids[0] = IDOK;
-    spec.labels[1] = L"Cancel", spec.ids[1] = IDCANCEL;
-    spec.count = 2;
-    spec.cancel = 1;
-    return show(owner, spec) == 0 ? 1 : 0;
+    int answer = MessageBoxW(static_cast<HWND>(owner), body, spec.caption, (spec.cancel >= 0 ? MB_OKCANCEL : MB_OK) | MB_ICONQUESTION);
+    if (answer == IDCANCEL) return spec.cancel;
+    if (spec.answer) lstrcpynW(spec.answer, spec.field, spec.capacity);
+    return spec.initial >= 0 && spec.initial < spec.count ? spec.initial : 0;
 }
 
 extern "C" void nt_about_card(void *owner, const uint16_t *caption, const uint16_t *title, const uint16_t *details,

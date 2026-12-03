@@ -63,13 +63,14 @@ final class NativeUpdates {
 
     private func askPermission() {
         let titles = ["Check Automatically", "Don't Check"]
-        let picked = ask(caption: "agterm", instruction: "Check for updates automatically?",
-                         content: "Should agterm-win automatically check for updates? You can always check for updates manually from the Help menu.",
-                         buttons: titles)
-        NativeApp.settings.updates.automaticChecks = picked == 0
-        NativeApp.saveSettings()
-        log("updates: automatic checks \(picked == 0 ? "on" : "off")")
-        checkIfDue()
+        ask(caption: "agterm", instruction: "Check for updates automatically?",
+            content: "Should agterm-win automatically check for updates? You can always check for updates manually from the Help menu.",
+            buttons: titles) { [self] picked in
+            NativeApp.settings.updates.automaticChecks = picked == 0
+            NativeApp.saveSettings()
+            log("updates: automatic checks \(picked == 0 ? "on" : "off")")
+            checkIfDue()
+        }
     }
 
     private func checkIfDue() {
@@ -208,20 +209,22 @@ final class NativeUpdates {
         guard let offer, !dialogShown else { return }
         dialogShown = true
         let text = WindowsUpdates.dialogText(version: offer.version, current: current, action: offer.action)
-        let picked = ask(caption: "Software Update", instruction: text.instruction, content: text.content,
-                         buttons: WindowsUpdates.dialogButtons(offer.action))
-        dialogShown = false
-        let answer = WindowsUpdates.answer(button: picked)
-        log("updates: \(offer.version) answered \(answer)")
-        self.offer = nil
-        flow.updateCycleEnded()
-        refreshTitleBars()
-        switch answer {
-        case .later: break
-        case .skip:
-            NativeApp.settings.updates.skippedVersion = offer.version
-            NativeApp.saveSettings()
-        case .act: act(offer.action, version: offer.version)
+        // Esc and the close box remind later, the dialog's second button
+        ask(caption: "Software Update", instruction: text.instruction, content: text.content,
+            buttons: WindowsUpdates.dialogButtons(offer.action), cancel: 1) { [self] picked in
+            dialogShown = false
+            let answer = WindowsUpdates.answer(button: picked)
+            log("updates: \(offer.version) answered \(answer)")
+            self.offer = nil
+            flow.updateCycleEnded()
+            refreshTitleBars()
+            switch answer {
+            case .later: break
+            case .skip:
+                NativeApp.settings.updates.skippedVersion = offer.version
+                NativeApp.saveSettings()
+            case .act: act(offer.action, version: offer.version)
+            }
         }
     }
 
@@ -293,18 +296,21 @@ final class NativeUpdates {
         }
     }
 
-    private func ask(caption: String, instruction: String, content: String, buttons: [String]) -> Int {
-        let titles = buttons.map { Array($0.utf16) + [0] }
-        let owner = NativeApp.front?.window
-        return Int(withWideStrings(titles) {
-            nt_ask_choice(UnsafeMutableRawPointer(owner), Array(caption.utf16) + [0], Array(instruction.utf16) + [0],
-                          Array(content.utf16) + [0], $0, Int32(titles.count))
-        })
+    /// ask shows the question over the front window and runs `then` with the picked button's index; a dismissal picks
+    /// `cancel`, else the last button.
+    private func ask(caption: String, instruction: String, content: String, buttons: [String], cancel: Int? = nil,
+                     then: @escaping (Int) -> Void) {
+        let ids = buttons.indices.map { "button\($0)" }
+        let dialog = AppDialog(caption: caption, title: instruction, message: content,
+                               buttons: zip(ids, buttons).map { ControlAskButton(id: $0, label: $1) },
+                               cancelID: cancel.map { ids[$0] })
+        AppDialogs.present(dialog, owner: NativeApp.front?.window) { answer in
+            then(answer.buttonID.flatMap(ids.firstIndex(of:)) ?? cancel ?? buttons.count - 1)
+        }
     }
 
     private func message(_ title: String, _ text: String, icon: Int32) {
-        nt_message_box(UnsafeMutableRawPointer(NativeApp.front?.window), Array("\(title)\n\n\(text)".utf16) + [0],
-                       Array("Software Update".utf16) + [0], UINT(MB_OK) | UINT(icon))
+        AppDialogs.present(AppDialog.notice("\(title)\n\n\(text)", caption: "Software Update"), owner: NativeApp.front?.window)
     }
 
     nonisolated private static let system32 = (ProcessInfo.processInfo.environment["SystemRoot"] ?? "C:\\Windows") + "\\System32\\"

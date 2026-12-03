@@ -52,7 +52,7 @@ extension NativeShell {
     func syncAskPanels() {
         guard let window else { return }
         cancelUnanchoredWindowAsk()
-        let windowSlot = NativeAsk.Slot.window(pickController)
+        appDialogs.sync()
         windowAskPanel = panel(windowAskPanel, for: windowSlot, parent: window)
         if let panel = windowAskPanel, let ask = pickController.pendingAsk {
             panel.place(in: anchorRect(ask.anchor.flatMap { interactionSession($0.sessionID) }) ?? sessionArea, shown: true)

@@ -46,7 +46,9 @@ HFONT glyphs(HWND window, int pixels);
 bool showsFocus(HWND window);
 
 // The controls as the cards draw them, each filling its whole client rectangle over `background`.
-void pushButton(HWND button, HDC dc, COLORREF background, bool hot, bool pressed, bool focused, bool primary, HFONT font);
+// a destructive button takes the ask panel's red: its label at rest, its fill while it is the default
+void pushButton(HWND button, HDC dc, COLORREF background, bool hot, bool pressed, bool focused, bool primary, HFONT font,
+                bool destructive = false);
 void checkBox(HWND box, HDC dc, COLORREF background, bool hot, HFONT font);
 void comboBox(HWND combo, HDC dc, COLORREF background, bool hot, HFONT font);
 // toggle draws a check box as a switch: its label on the left, the switch at its right edge

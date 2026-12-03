@@ -290,13 +290,17 @@ enum NativeApp {
         return true
     }
 
-    /// closeWindow closes `shell` after asking about the local sessions it would end, as its close box does; false when
-    /// the user kept it. A local window is marked closed in the library unless it is the last open one.
-    @discardableResult
-    static func closeWindow(_ shell: NativeShell, asking: Bool = true) -> Bool {
-        if asking, !shell.confirmClose() { return false }
+    /// closeWindow closes `shell` after asking about the local sessions it would end, as its close box does; the window
+    /// stays while the question is up and when the user keeps it. A local window is marked closed in the library unless
+    /// it is the last open one.
+    static func closeWindow(_ shell: NativeShell, asking: Bool = true) {
+        guard asking else { return close(shell) }
+        shell.confirmClose { if $0 { close(shell) } }
+    }
+
+    private static func close(_ shell: NativeShell) {
+        guard shells.contains(where: { $0 === shell }) else { return }
         DestroyWindow(shell.window)
-        return true
     }
 
     /// closed runs once a window is destroyed: the library forgets it as open, and the app ends with the last window.
@@ -316,9 +320,21 @@ enum NativeApp {
         PostQuitMessage(0)
     }
 
-    /// quit closes every window once each agrees to end its local sessions, or without asking when `confirmed`.
+    /// quit closes every window once each agrees to end its local sessions, or without asking when `confirmed`. The
+    /// windows ask one at a time, frontmost first, and the first Cancel stops it.
     static func quit(confirmed: Bool = false) {
-        guard confirmed || shells.allSatisfy({ $0.confirmClose(quitting: true) }) else { return }
+        guard !confirmed else { return quitNow() }
+        var asking = shells
+        if let front, let index = asking.firstIndex(where: { $0 === front }) { asking.insert(asking.remove(at: index), at: 0) }
+        func ask(_ remaining: ArraySlice<NativeShell>) {
+            guard let shell = remaining.first else { return quitNow() }
+            guard shells.contains(where: { $0 === shell }) else { return ask(remaining.dropFirst()) }
+            shell.confirmClose(quitting: true) { if $0 { ask(remaining.dropFirst()) } }
+        }
+        ask(asking[...])
+    }
+
+    private static func quitNow() {
         quitting = true
         for shell in shells { DestroyWindow(shell.window) }
     }

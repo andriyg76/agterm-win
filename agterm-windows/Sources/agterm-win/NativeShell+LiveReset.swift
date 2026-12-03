@@ -98,26 +98,27 @@ struct LiveResetState {
 extension NativeShell {
     var canResetLive: Bool { NativeApp.canResetLive }
 
+    /// resetLiveFromMenu asks first; the selection is armed only once the user confirms, read again then, so the reset
+    /// covers what runs when the answer comes.
     func resetLiveFromMenu() {
-        switch NativeApp.requestLiveReset(confirm: confirmLiveReset) {
+        var asked: LiveReset.Selection?
+        switch NativeApp.requestLiveReset(confirm: { asked = $0; return false }) {
         case .refused(let refusal):
-            nt_message_box(UnsafeMutableRawPointer(window), Array(refusal.userMessage.utf16) + [0], Array("Reset Live Sessions".utf16) + [0], UINT(MB_OK | MB_ICONINFORMATION))
-        case .cancelled: break
-        case .confirmed: NativeApp.terminateIfResetPending()
+            present(.notice(refusal.userMessage, caption: "Reset Live Sessions"))
+        case .cancelled, .confirmed:
+            guard let asked else { return }
+            let text = WindowsLiveReset.dialogText(asked)
+            let dialog = AppDialog(title: text.title, message: text.body,
+                                   buttons: [ControlAskButton(id: "reset", label: "Reset"), ControlAskButton(id: "cancel", label: "Cancel")],
+                                   defaultID: "cancel", cancelID: "cancel", destructiveID: "reset")
+            present(dialog) { answer in
+                guard answer.buttonID == "reset" else { return }
+                if case .confirmed = NativeApp.requestLiveReset(confirm: { _ in true }) { NativeApp.terminateIfResetPending() }
+            }
         }
     }
 
     func resetLiveFromControl() -> ControlResponse {
         WindowsLiveReset.response(NativeApp.requestLiveReset(confirm: { _ in true }))
-    }
-
-    private func confirmLiveReset(_ selection: LiveReset.Selection) -> Bool {
-        let text = WindowsLiveReset.dialogText(selection)
-        let titles = [Array("Reset".utf16) + [0], Array("Cancel".utf16) + [0]]
-        let picked = withWideStrings(titles) {
-            nt_ask_choice(UnsafeMutableRawPointer(window), Array("agterm".utf16) + [0], Array(text.title.utf16) + [0],
-                          Array(text.body.utf16) + [0], $0, Int32(titles.count))
-        }
-        return picked == 0
     }
 }

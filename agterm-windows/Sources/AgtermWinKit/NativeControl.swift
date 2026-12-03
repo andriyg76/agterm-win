@@ -77,6 +77,9 @@ public protocol NativeControlHost: AnyObject {
     /// sidebarDensity is Settings ▸ Appearance ▸ Sidebar density, every window's.
     var sidebarDensity: SidebarDensity { get }
     func setSidebarDensity(_ density: SidebarDensity)
+    /// dialogStyle is Settings ▸ Interface ▸ Dialog style, every window's.
+    var dialogStyle: DialogStyle { get }
+    func setDialogStyle(_ style: DialogStyle)
     /// updateStatus is the update schedule `version` reports, nil for a build with no install channel.
     var updateStatus: ControlUpdateStatus? { get }
     func checkForUpdates() async -> ControlResponse
@@ -237,10 +240,11 @@ public enum NativeControl {
             case .success(nil): return ControlResponse(ok: true, result: ControlResult(tree: tree(host)))
             case .success(let remote?):
                 guard let store = host.remoteStore(remote) else { return failure("remote window is not connected") }
-                // the density is the app's, so a server window's tree reports it as the local one does
+                // the density and dialog style are the app's, so a server window's tree reports them as the local one does
                 return ControlResponse(ok: true, result: ControlResult(tree: store.controlTree(paneForeground: { _ in nil },
                                                                                            flaggedLayout: host.flaggedLayout,
-                                                                                           sidebarDensity: host.sidebarDensity)))
+                                                                                           sidebarDensity: host.sidebarDensity,
+                                                                                           dialogStyle: host.dialogStyle)))
             }
         case .version:
             return ControlResponse(ok: true, result: ControlResult(app: AppIdentity(version: version), updates: host.updateStatus))
@@ -430,6 +434,13 @@ public enum NativeControl {
             }
             host.setSidebarDensity(density)
             return ControlResponse(ok: true, result: ControlResult(text: density.rawValue))
+        case .dialogStyle:
+            guard let mode = ControlDialogStyleMode.parse(request.args?.mode) else {
+                return failure("invalid dialog style: \(request.args?.mode ?? "toggle")")
+            }
+            let style = mode.desired(current: host.dialogStyle)
+            host.setDialogStyle(style)
+            return ControlResponse(ok: true, result: ControlResult(text: style.rawValue))
         case .sidebarFlaggedLayout:
             let layout: FlaggedViewLayout
             switch ControlFlaggedLayoutMode.parse(request.args?.mode) {
@@ -593,7 +604,7 @@ public enum NativeControl {
                            dashboardFontSize: dashboard?.fontSize, dashboardFontMode: dashboard.map { NativeDashboard.fontModeName($0.fontMode) },
                            pickPending: host.pickController.pending?.id, askPending: host.pickController.pendingAsk?.id,
                            liveReset: host.zmxContext.liveReset, linkOpenMode: host.linkOpenMode.rawValue,
-                           sidebarDensity: host.sidebarDensity.rawValue)
+                           sidebarDensity: host.sidebarDensity.rawValue, dialogStyle: host.dialogStyle.rawValue)
     }
 
     /// sessionNode is a local session as it runs here, with the store's flag, tint and companion fields.

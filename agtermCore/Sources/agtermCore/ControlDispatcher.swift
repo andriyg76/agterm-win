@@ -56,7 +56,8 @@ public struct ControlDispatcher {
             return dispatchWorkspaceCommand(request)
         case .quick, .fontInc, .fontDec, .fontReset, .keymapReload, .keymapList, .keymapRun,
                 .configReload, .notify, .themeSet, .themeList, .sidebar, .sidebarMode, .sidebarFlaggedLayout,
-                .sidebarDensity, .sidebarExpand, .sidebarCollapse, .sidebarWidth, .restoreClear, .restoreCapture, .version:
+                .sidebarDensity, .sidebarExpand, .sidebarCollapse, .sidebarWidth, .restoreClear, .restoreCapture, .version,
+                .dialogStyle:
             return dispatchAppCommand(request)
         case .restoreMode, .zmxList, .zmxPrune, .zmxKill, .zmxKillPane, .zmxReset, .zmxTree, .zmxAttach, .zmxAttachGroup, .zmxPresent, .zmxScreen:
             return await dispatchZmxCommand(request)
@@ -525,6 +526,11 @@ public struct ControlDispatcher {
                 return ControlResponse(ok: false, error: "invalid sidebar density: \(request.args?.mode ?? "toggle")")
             }
             return actions.setSidebarDensity(mode)
+        case .dialogStyle:
+            guard let mode = ControlDialogStyleMode.parse(request.args?.mode) else {
+                return ControlResponse(ok: false, error: "invalid dialog style: \(request.args?.mode ?? "toggle")")
+            }
+            return actions.setDialogStyle(mode)
         case .sidebarExpand:
             return actions.expandSidebar(window: request.args?.window)
         case .sidebarCollapse:

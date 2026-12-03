@@ -349,7 +349,7 @@ visible before), `sidebarMode` (`tree` or `flagged` — the sidebar view mode, t
 `sidebarFlaggedLayout` (`flat`, `plain` or `tree` — how the flagged view is arranged, the read side
 of `sidebar flagged-layout`; app-wide, so every window reports the same value, under the ordinary tree
 too), `sidebarDensity` (`default` or `compact` — the sidebar row spacing, the read side of `sidebar density`;
-app-wide), `flaggedOrder` (the window's flagged session ids in the flat list's saved order, the read side of
+app-wide), `dialogStyle` (`classic` or `terminal`, agterm for Windows only, the read side of `dialog style`), `flaggedOrder` (the window's flagged session ids in the flat list's saved order, the read side of
 `session flag move`; omitted when nothing is flagged), `sidebarWidth` (the sidebar divider position in points, the read side of
 `sidebar width`, reported here and nowhere else), `workspaceFilter` (whether the window's workspace focus filter is currently APPLIED —
 the flag half of the focus set, whose member half is each workspace node's `focused`; the read side of
@@ -2053,6 +2053,13 @@ and their indent; `default` restores the standard spacing. `toggle` is the defau
 error. APP-WIDE, the same setting as Settings ▸ Appearance ▸ Sidebar density: no `--window`, no open window
 needed, and every window's sidebar follows at once. Returns the resulting density in `result.text`; read back
 as the tree's top-level `sidebarDensity`.
+
+`agtermctl dialog style [classic|terminal|toggle]` — agterm for Windows only: how the app's own confirmations,
+choices, rename prompts, notices and About appear, as classic cards or as asks drawn over the window's content.
+`toggle` is the default; an unknown style is an error. APP-WIDE, the same setting as Settings ▸ Interface ▸ Dialogs,
+no `--window`; a dialog already shown keeps its style. Returns the resulting style in `result.text`; read back as
+the tree's top-level `dialogStyle`. A Terminal-style app dialog holds the window's ask slot: `askPending` shows its
+id, prefixed `app-`, and `ask result` / `ask cancel` refuse it, so a script cannot confirm Quit or a delete.
 
 `agtermctl sidebar expand [--window W]` — expand every workspace row in a window's sidebar tree.
 Defaults to the frontmost window; `--window` (id / prefix / `active`) targets any OPEN window, so a

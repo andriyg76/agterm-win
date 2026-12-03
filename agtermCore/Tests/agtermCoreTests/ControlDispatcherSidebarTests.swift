@@ -40,6 +40,22 @@ struct ControlDispatcherSidebarTests {
         #expect(actions.calls == [.sidebarDensity(mode)])
     }
 
+    @Test(arguments: [("classic", .style(.classic)), ("terminal", .style(.terminal)), (nil, .toggle)] as [(String?, ControlDialogStyleMode)])
+    func dialogStyleRoutesTheParsedMode(_ raw: String?, _ mode: ControlDialogStyleMode) async {
+        let actions = MockControlActions()
+        let dispatcher = ControlDispatcher(actions: actions)
+        let response = await dispatcher.dispatch(ControlRequest(cmd: .dialogStyle, args: ControlArgs(mode: raw)))
+        #expect(response?.ok == true)
+        #expect(actions.calls == [.dialogStyle(mode)])
+    }
+
+    @Test func dialogStyleRejectsAnUnknownStyleWithoutCallingActions() async {
+        let actions = MockControlActions()
+        let response = await ControlDispatcher(actions: actions).dispatch(ControlRequest(cmd: .dialogStyle, args: ControlArgs(mode: "gui")))
+        #expect(response == ControlResponse(ok: false, error: "invalid dialog style: gui"))
+        #expect(actions.calls.isEmpty)
+    }
+
     @Test func sidebarDensityRejectsAnUnknownModeWithoutCallingActions() async {
         let actions = MockControlActions()
         let dispatcher = ControlDispatcher(actions: actions)

@@ -136,3 +136,66 @@ $shellCases["pick-ask"] = {
     if ((Wait-Outcome $state "ask" $ask.id).result -ne "cancelled") { $failures += "closing its session did not cancel the ask" }
     $failures
 }
+
+# dialog-style: with Settings ▸ Interface ▸ Dialog style on Terminal (set and read back through `dialog style`), the quit
+# question and Clear Flagged's confirmation are ask panels over the window, no card; Esc and Enter answer as on the card,
+# Cancel the default; no client can cancel them; Classic brings the card back (#311)
+$shellCases["dialog-style"] = {
+    param($Shell)
+    [AgtermWin32]::SetThreadDpiAwarenessContext([IntPtr](-4)) | Out-Null
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no visible agterm-shell window") }
+    $failures = @()
+    $session = Invoke-Ctl $state @("session", "new", "--name", "running", "--command", "cmd.exe /d /k")
+    if (-not $session.ok) { return @("session new failed: $($session | ConvertTo-Json -Compress)") }
+    Invoke-Ctl $state @("session", "select", "--target", $session.result.id) | Out-Null
+    $script:InFront = Bring-Front $window
+
+    Note "dialog style terminal, read back"
+    $reply = Invoke-Ctl $state @("dialog", "style", "terminal")
+    if ($reply.result.text -ne "terminal") { $failures += "dialog style terminal answered $($reply | ConvertTo-Json -Compress)" }
+    if ((Invoke-Ctl $state @("tree")).result.tree.dialogStyle -ne "terminal") { $failures += "the tree does not read back the terminal style" }
+
+    Note "closing the window asks in a panel; no client cancels it; Esc keeps the window"
+    [AgtermWin32]::PostMessageW($window, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null   # WM_CLOSE
+    $panel = Wait-Until { Get-AskPanel $window } 5
+    if (-not $panel) { return $failures + @("closing the window showed no ask panel") }
+    if ([AgtermWin32]::Visible($Shell.Process.Id, "#32770").Count -ne 0) { $failures += "the terminal style still opened a card" }
+    $pending = (Invoke-Ctl $state @("tree")).result.tree.askPending
+    if ($pending -notlike "app-*") { $failures += "the tree's askPending is '$pending', not an app- dialog" }
+    $cancel = Invoke-Ctl $state @("ask", "cancel", $pending)
+    if ($cancel.ok) { $failures += "ask cancel reached the quit question" }
+    Save-Snapshot $Shell "quit-question"
+    Send-Key $panel 0x1B
+    if (-not (Wait-Until { -not (Get-AskPanel $window) } 5)) { $failures += "Esc left the quit question up" }
+    Start-Sleep -Milliseconds 500
+    if ($Shell.Process.HasExited -or -not (Get-ShellWindow $Shell)) { return $failures + @("Esc on the quit question closed the window") }
+    if ((Invoke-Ctl $state @("tree")).result.tree.askPending) { $failures += "the quit question stayed in the ask slot" }
+
+    Note "Clear Flagged: Enter takes Cancel, Left then Enter clears"
+    Invoke-Ctl $state @("session", "flag", "on", "--target", $session.result.id) | Out-Null
+    if (-not (Wait-Until { (Get-Flagged $state) -eq "running" } 5)) { return $failures + @("session flag on did not flag the session") }
+    foreach ($keys in @(,@(0x0D)) + @(,@(0x25, 0x0D))) {
+        if (-not (Run-Command $window "clear flagged" "View › Clear Flagged")) { return $failures + @("the command palette has no View › Clear Flagged") }
+        $panel = Wait-Until { Get-AskPanel $window } 5
+        if (-not $panel) { return $failures + @("Clear Flagged showed no ask panel") }
+        if ($keys.Count -eq 2) { Save-Snapshot $Shell "clear-flagged" }
+        foreach ($key in $keys) { Send-Key $panel $key }
+        Wait-Until { -not (Get-AskPanel $window) } 5 | Out-Null
+        $expected = if ($keys.Count -eq 1) { "running" } else { "" }
+        if (-not (Wait-Until { (Get-Flagged $state) -eq $expected } 5)) { $failures += "keys $($keys -join ',') left '$(Get-Flagged $state)' flagged, not '$expected'" }
+    }
+
+    Note "dialog style classic brings the card back"
+    $reply = Invoke-Ctl $state @("dialog", "style", "classic")
+    if ($reply.result.text -ne "classic") { $failures += "dialog style classic answered $($reply | ConvertTo-Json -Compress)" }
+    [AgtermWin32]::PostMessageW($window, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+    $card = Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32770") | Select-Object -First 1 } 5
+    if (-not $card) { return $failures + @("the classic style showed no card") }
+    if (Get-AskPanel $window) { $failures += "the classic style also drew an ask panel" }
+    [AgtermWin32]::PostMessageW($card, 0x0111, [IntPtr]2, [IntPtr]::Zero) | Out-Null   # WM_COMMAND IDCANCEL, as Esc sends it
+    if (-not (Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32770").Count -eq 0 } 5)) { $failures += "Esc left the card open" }
+    if ($Shell.Process.HasExited) { $failures += "Cancel on the card quit agterm" }
+    $failures
+}
