@@ -3,44 +3,83 @@ import WinSDK
 import AgtermWinKit
 import agtermCore
 
-/// ServerPanes is what the running server session's split and scratch terminals attached, nil while one shows nothing.
+/// ServerPanes is what a server session's split and scratch terminals attached, nil while one shows nothing.
 struct ServerPanes {
-    var owner: Foundation.UUID?
     var split: String?
     var scratch: String?
 }
 
-/// The running server session shows the panes a local session does. Its catalog row carries the attach for each one,
-/// in `splitInitialCommand` and `scratchCommand`, and the terminals follow the row the way agterm-linux's remote catalog
+/// ServerDeckEntry is one server session's terminals in this window. Every server session keeps its own attached, as a
+/// Mac's remote window mounts every session in its deck, so `session type` and `session text` reach one out of view.
+/// The entry with no session is what the window shows while no server session is in view.
+final class ServerDeckEntry {
+    let session: Foundation.UUID?
+    let primary: NativeTerminal
+    let split: NativeTerminal
+    let scratch: NativeTerminal
+    var panes = ServerPanes()
+    /// launch is what `primary` was last given, so a session that ends or comes back is shown again.
+    var launch: SessionSidebar.Launch?
+
+    init(session: Foundation.UUID?, primary: NativeTerminal, split: NativeTerminal, scratch: NativeTerminal) {
+        self.session = session
+        self.primary = primary
+        self.split = split
+        self.scratch = scratch
+    }
+
+    var terminals: [NativeTerminal] { [primary, split, scratch] }
+}
+
+/// A server session shows the panes a local session does. Its catalog row carries the attach for each one, in
+/// `splitInitialCommand` and `scratchCommand`, and the terminals follow the row the way agterm-linux's remote catalog
 /// does. Axis, visibility and the scratch are the server's, while ratio and focus belong to this viewer.
 extension NativeShell {
-    /// makeServerTerminal is one of the running session's terminals; `pane` names what its keys and title report, and
-    /// a scratch reports no title.
-    func makeServerTerminal(_ pane: StatusPane?) -> NativeTerminal {
+    /// makeServerDeckEntry makes session `id`'s terminals, or the idle ones for nil.
+    func makeServerDeckEntry(_ id: Foundation.UUID?) -> ServerDeckEntry {
+        ServerDeckEntry(session: id, primary: makeServerTerminal(.left, of: id), split: makeServerTerminal(.right, of: id),
+                        scratch: makeServerTerminal(nil, of: id))
+    }
+
+    /// makeServerTerminal is one of session `id`'s terminals; `pane` names what its keys and title report, and a scratch
+    /// reports no title.
+    private func makeServerTerminal(_ pane: StatusPane?, of id: Foundation.UUID?) -> NativeTerminal {
         let terminal = makeTerminal()
+        guard let id else { return terminal }
         // OSC 9/777 of the pane it attaches; the server sends only `notify` through its stream
-        terminal.onNotification = { [unowned self] title, body in
-            if let running { deliver(running, title: title, body: body, source: .terminal) }
-        }
+        terminal.onNotification = { [unowned self] title, body in deliver(id, title: title, body: body, source: .terminal) }
         // the store forwards the clear to the server, as a Mac's bridged row does
         terminal.onKeystroke = { [unowned self] keystroke in
-            guard let running, let store = server(of: running)?.remote.store, let session = store.session(withID: running) else { return }
+            guard let store = server(of: id)?.remote.store, let session = store.session(withID: id) else { return }
             let before = session.agentIndicator
-            store.clearStatus(by: keystroke, pane: pane ?? .scratch, reset: settings.agentStatus.reset, forSession: running)
+            store.clearStatus(by: keystroke, pane: pane ?? .scratch, reset: settings.agentStatus.reset, forSession: id)
             if session.agentIndicator != before { rebuild() }
         }
         if let pane, let named = CommandContext.Pane(rawValue: pane.rawValue) {
-            terminal.onNaming = { [unowned self, unowned terminal] in if let running { serverNaming(running, terminal, pane: named) } }
-            terminal.onFocus = { [unowned self, unowned terminal] in serverPaneFocused(terminal) }
+            terminal.onNaming = { [unowned self, unowned terminal] in serverNaming(id, terminal, pane: named) }
+            terminal.onFocus = { [unowned self, unowned terminal] in serverPaneFocused(terminal, of: id) }
         }
         return terminal
     }
 
-    /// runningRow is the running session's catalog row and the store that mirrors it.
-    var runningRow: (row: Session, store: AppStore)? {
-        guard let running, let store = server(of: running)?.remote.store, let row = store.session(withID: running) else { return nil }
+    /// inViewDeck is the running session's entry, else the idle one.
+    var inViewDeck: ServerDeckEntry { running.flatMap { serverDeck[$0] } ?? idleDeck }
+
+    var remoteTerminal: NativeTerminal { inViewDeck.primary }
+    var remoteSplitTerminal: NativeTerminal { inViewDeck.split }
+    var remoteScratchTerminal: NativeTerminal { inViewDeck.scratch }
+
+    /// serverDeckTerminals are every server session's terminals, the idle ones included.
+    var serverDeckTerminals: [NativeTerminal] { idleDeck.terminals + serverDeck.values.flatMap(\.terminals) }
+
+    /// serverRow is server session `id`'s catalog row and the store that mirrors it.
+    func serverRow(_ id: Foundation.UUID) -> (row: Session, store: AppStore)? {
+        guard let store = server(of: id)?.remote.store, let row = store.session(withID: id) else { return nil }
         return (row, store)
     }
+
+    /// runningRow is the running session's catalog row and the store that mirrors it.
+    var runningRow: (row: Session, store: AppStore)? { running.flatMap(serverRow) }
 
     /// paneRow is the row behind session `id`'s panes here and its store: a local session's, or the running server row.
     func paneRow(_ id: Foundation.UUID) -> (row: Session, store: AppStore)? {
@@ -57,53 +96,78 @@ extension NativeShell {
         Task { _ = await perform(operation, on: running) }
     }
 
-    /// serverSplit is the running row's split while its terminal attached one.
-    var serverSplit: NativeSplit? {
-        guard let row = runningRow?.row, row.hasSplit, serverPanes.split != nil else { return nil }
+    /// serverSplit(of:) is server session `id`'s split while its terminal attached one.
+    func serverSplit(of id: Foundation.UUID) -> NativeSplit? {
+        guard let row = serverRow(id)?.row, row.hasSplit, serverDeck[id]?.panes.split != nil else { return nil }
         return NativeSplit(axis: row.splitAxis, ratio: row.splitRatio ?? NativeSplit.defaultRatio, shown: row.isSplit, focused: row.splitFocused)
     }
 
-    var serverScratchShown: Bool { runningRow?.row.scratchActive == true && serverPanes.scratch != nil }
+    func serverScratchShown(of id: Foundation.UUID) -> Bool {
+        serverRow(id)?.row.scratchActive == true && serverDeck[id]?.panes.scratch != nil
+    }
 
-    /// serverOnScreen is the running session's pane in view: a shown scratch, else the focused pane.
-    var serverOnScreen: NativeTerminal { serverPane(NativePane.onScreen(split: serverSplit, scratchShown: serverScratchShown)) ?? remoteTerminal }
+    /// serverOnScreen(of:) is the pane server session `id` shows: a shown scratch, else the focused pane.
+    func serverOnScreen(of id: Foundation.UUID) -> NativeTerminal? {
+        serverPane(NativePane.onScreen(split: serverSplit(of: id), scratchShown: serverScratchShown(of: id)), of: id) ?? serverDeck[id]?.primary
+    }
 
-    func serverPane(_ pane: NativePane) -> NativeTerminal? {
+    func serverPane(_ pane: NativePane, of id: Foundation.UUID) -> NativeTerminal? {
+        guard let entry = serverDeck[id] else { return nil }
         switch pane {
-        case .primary: remoteTerminal
-        case .split: serverPanes.split == nil ? nil : remoteSplitTerminal
-        case .scratch: serverPanes.scratch == nil ? nil : remoteScratchTerminal
+        case .primary: return entry.primary
+        case .split: return entry.panes.split == nil ? nil : entry.split
+        case .scratch: return entry.panes.scratch == nil ? nil : entry.scratch
         }
     }
 
-    /// syncServerPanes attaches, re-attaches or drops the running session's panes to match its row, then lays them out.
+    /// serverSplit is the running row's split while its terminal attached one.
+    var serverSplit: NativeSplit? { running.flatMap(serverSplit(of:)) }
+
+    var serverScratchShown: Bool { running.map(serverScratchShown(of:)) ?? false }
+
+    /// serverOnScreen is the running session's pane in view.
+    var serverOnScreen: NativeTerminal { running.flatMap(serverOnScreen(of:)) ?? remoteTerminal }
+
+    func serverPane(_ pane: NativePane) -> NativeTerminal? { running.flatMap { serverPane(pane, of: $0) } }
+
+    /// syncServerPanes gives every server session in this window its terminals, attaches, re-attaches or drops each
+    /// one's panes to match its row, drops the terminals of rows gone, then lays them out.
     func syncServerPanes() {
-        let current = runningRow
-        if serverPanes.owner != running {
-            serverPanes = ServerPanes(owner: running)
-            remoteSplitTerminal.show(notice: "")
-            remoteScratchTerminal.show(notice: "")
+        var rows: [Foundation.UUID: (row: Session, label: String)] = [:]
+        for server in servers {
+            for row in server.remote.store.workspaces.flatMap(\.sessions) { rows[row.id] = (row, server.label) }
         }
-        if let current, let owner = server(of: current.row.id) { attachServerPrimary(current.row, hostLabel: owner.label) }
-        let row = current?.row
-        attach(remoteSplitTerminal, row?.hasSplit == true ? row?.splitInitialCommand : nil, &serverPanes.split)
-        // a hidden scratch keeps its attach, and the row names it again only once its daemon changes
-        let scratch = row?.scratchDaemon == nil ? nil : row?.scratchCommand ?? serverPanes.scratch
-        attach(remoteScratchTerminal, scratch, &serverPanes.scratch)
+        for (id, entry) in serverDeck where rows[id] == nil {
+            entry.terminals.forEach { $0.teardown() }
+            serverDeck[id] = nil
+        }
+        for (id, found) in rows {
+            let entry = serverDeck[id] ?? makeServerDeckEntry(id)
+            serverDeck[id] = entry
+            syncServerPanes(of: found.row, hostLabel: found.label, in: entry)
+        }
         placeSessions()
     }
 
-    /// serverPaneNeedsAttach starts the running row's pane `identity` attaching again, as agterm-linux replaces the pane.
+    private func syncServerPanes(of row: Session, hostLabel: String, in entry: ServerDeckEntry) {
+        attachServerPrimary(row, hostLabel: hostLabel, in: entry)
+        attach(entry.split, row.hasSplit ? row.splitInitialCommand : nil, &entry.panes.split)
+        // a hidden scratch keeps its attach, and the row names it again only once its daemon changes
+        let scratch = row.scratchDaemon == nil ? nil : row.scratchCommand ?? entry.panes.scratch
+        attach(entry.scratch, scratch, &entry.panes.scratch)
+    }
+
+    /// serverPaneNeedsAttach starts server row `id`'s pane `identity` attaching again, as agterm-linux replaces the pane.
     func serverPaneNeedsAttach(_ identity: Foundation.UUID, session id: Foundation.UUID) {
-        guard id == running, let row = runningRow?.row, let owner = server(of: id) else { return }
+        guard let row = serverRow(id)?.row, let owner = server(of: id), let entry = serverDeck[id] else { return }
         if identity == row.splitPaneIdentity {
-            serverPanes.split = nil
+            entry.panes.split = nil
         } else if identity == row.scratchDaemon?.identity {
-            guard let command = row.scratchCommand ?? serverPanes.scratch else { return }
-            serverPanes.scratch = command
-            remoteScratchTerminal.start(command)
+            guard let command = row.scratchCommand ?? entry.panes.scratch else { return }
+            entry.panes.scratch = command
+            entry.scratch.start(command)
         } else {
-            attachServerPrimary(row, hostLabel: owner.label, again: true)
+            attachServerPrimary(row, hostLabel: owner.label, in: entry, again: true)
         }
         syncServerPanes()
     }
@@ -114,24 +178,34 @@ extension NativeShell {
         if let command { terminal.start(command) } else { terminal.show(notice: "") }
     }
 
-    /// placeServerPanes lays the running session's panes over `area`, all hidden while a local session is in view.
+    /// placeServerPanes lays the running session's panes over `area`, all hidden while a local session is in view. Every
+    /// other server session's panes take the same area hidden, so their grids stay the size they show at.
     func placeServerPanes(in area: Rect, inView: Bool) {
-        if inView, let running, let surface = zoomSurface(of: running) {
+        let shown = running.flatMap { serverDeck[$0] }
+        for (id, entry) in serverDeck where entry !== shown { placeServerEntry(entry, of: id, in: area, inView: false) }
+        idleDeck.terminals.forEach { placePane($0, area, shown: inView && shown == nil && $0 === idleDeck.primary) }
+        guard let running, let entry = shown else { return }
+        if inView, let surface = zoomSurface(of: running) {
             let target = zoomTerminal(running, surface)
-            for terminal in [remoteTerminal, remoteSplitTerminal, remoteScratchTerminal] { placePane(terminal!, area, shown: terminal === target) }
+            for terminal in entry.terminals { placePane(terminal, area, shown: terminal === target) }
             return
         }
-        let covered = serverScratchShown
-        let layout = PaneLayout(area: area, split: serverSplit, divider: dividerThickness)
-        placePane(remoteTerminal, layout.primary, shown: inView && !covered)
-        placePane(remoteSplitTerminal, layout.split, shown: inView && !covered && serverSplit != nil)
-        placePane(remoteScratchTerminal, area, shown: inView && covered)
+        placeServerEntry(entry, of: running, in: area, inView: inView)
+    }
+
+    private func placeServerEntry(_ entry: ServerDeckEntry, of id: Foundation.UUID, in area: Rect, inView: Bool) {
+        let split = serverSplit(of: id)
+        let covered = serverScratchShown(of: id)
+        let layout = PaneLayout(area: area, split: split, divider: dividerThickness)
+        placePane(entry.primary, layout.primary, shown: inView && !covered)
+        placePane(entry.split, layout.split ?? area, shown: inView && !covered && split != nil)
+        placePane(entry.scratch, area, shown: inView && covered)
     }
 
     /// serverPaneFocused follows a click into the other pane of the running session's shown split.
-    private func serverPaneFocused(_ terminal: NativeTerminal) {
-        guard let row = runningRow?.row, serverSplit?.shown == true else { return }
-        let inSplit = terminal === remoteSplitTerminal
+    private func serverPaneFocused(_ terminal: NativeTerminal, of id: Foundation.UUID) {
+        guard id == running, let entry = serverDeck[id], let row = runningRow?.row, serverSplit?.shown == true else { return }
+        let inSplit = terminal === entry.split
         guard inSplit != row.splitFocused else { return }
         row.splitFocused = inSplit
         rebuild()
