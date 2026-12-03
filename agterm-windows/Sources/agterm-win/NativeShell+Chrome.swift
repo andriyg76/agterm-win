@@ -6,15 +6,17 @@ import agtermCore
 extension NativeShell {
     private static let dividerSlop: Int32 = 4
 
-    /// chromePalette colors menus, the sidebar, cards and palettes from the selected theme.
+    /// chromePalette colors menus, the sidebar, cards and palettes from the selected theme, or High Contrast's colors.
     var chromePalette: ChromePalette {
-        ChromePalette.recompute(theme: TerminalAppearance.selected, sidebarTint: settings.sidebarTint)
+        if let system = TerminalAppearance.systemColors { return ChromePalette.system(system) }
+        return ChromePalette.recompute(theme: TerminalAppearance.selected, sidebarTint: settings.sidebarTint)
     }
 
     /// framePalette colors the title bar, the window frame and the sidebar footer from the terminal's theme, which
     /// Always dark terminal and title bar keeps dark.
     var framePalette: ChromePalette {
-        ChromePalette.recompute(theme: NativeTerminal.theme, sidebarTint: settings.sidebarTint)
+        if let system = TerminalAppearance.systemColors { return ChromePalette.system(system) }
+        return ChromePalette.recompute(theme: NativeTerminal.theme, sidebarTint: settings.sidebarTint)
     }
 
     func applyChrome() {

@@ -4044,7 +4044,13 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             if let area = UnsafePointer<UInt16>(bitPattern: Int(lParam)), String(decodingCString: area, as: UTF16.self) == "ImmersiveColorSet" {
                 shell.systemAppearanceChanged()
             }
+            if wParam == WPARAM(SPI_SETHIGHCONTRAST) { shell.applyChrome() }
             return DefWindowProcW(window, message, wParam, lParam)
+        case UINT(WM_SYSCOLORCHANGE):
+            // High Contrast's colors; the tree, a common control, takes the message only from its parent
+            if let tree = shell.tree { SendMessageW(tree.assumingMemoryBound(to: HWND__.self), message, wParam, lParam) }
+            shell.applyChrome()
+            return 0
         case WinKeyHook.commandMessage:
             if let command = NativeMenu.Command(rawValue: Int(wParam)) { shell.windowCommand(command) }
             return 0

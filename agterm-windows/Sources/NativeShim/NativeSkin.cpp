@@ -108,7 +108,7 @@ void paintNavigation(HWND tabs, HDC dc, int hot) {
         SendMessageW(tabs, TCM_GETITEMW, index, reinterpret_cast<LPARAM>(&item));
         RECT row = rowRect(index);
         row.left += draw::scaled(tabs, 16);
-        draw::label(dc, fontOf(tabs), index == selected ? colors.text : draw::mix(colors.text, colors.background, 0.15), text, row,
+        draw::label(dc, fontOf(tabs), index == selected ? nt_chrome_sel_text() : draw::mix(colors.text, colors.background, 0.15), text, row,
                     DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     }
 }
