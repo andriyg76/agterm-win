@@ -791,13 +791,6 @@ final class NativeShell {
                                                          liveUnavailable: zmx.decision.requested == .live ? zmx.decision.liveUnavailableReason : nil),
                             themes: TerminalAppearance.themes.catalog.names, fonts: TerminalAppearance.monospaceFonts,
                             distributions: listed, tab: tab,
-                            moveConfig: { [unowned self] directory in
-                                settings.keyMapping.configDirectory = directory
-                                saveSettings()
-                                Keys.move(to: Keys.directory(settings.keyMapping))
-                                reloadConfig(quiet: true)
-                                hooks.reload()
-                            },
                             preview: { [unowned self] in applyAppearance($0) },
                             finish: { [unowned self] kept in
                                 guard let kept else { return }
@@ -816,10 +809,16 @@ final class NativeShell {
                                     settings.keyMapping.terminalInputSource = kept.keyMapping.terminalInputSource
                                     InputLayoutLock.use(kept.keyMapping.terminalInputSource)
                                 }
+                                let moved = kept.keyMapping.configDirectory != settings.keyMapping.configDirectory
+                                settings.keyMapping.configDirectory = kept.keyMapping.configDirectory
                                 settings.serverLaunch = ServerLaunch.choices(settings.serverLaunch, checked: kept.serverAtLaunch, listed: listed)
                                 applyGeneral()
                                 saveSettings()
-                                if settings.general.inheritsGlobalGhosttyConfig != inherits { reloadConfig(quiet: true) }
+                                if moved {
+                                    Keys.move(to: Keys.directory(settings.keyMapping))
+                                    hooks.reload()
+                                }
+                                if moved || settings.general.inheritsGlobalGhosttyConfig != inherits { reloadConfig(quiet: true) }
                                 rebuild()
                                 layout()
                                 updateTips()

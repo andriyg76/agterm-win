@@ -1,5 +1,5 @@
-# Settings > Key Mapping: the keymap's folder from native.json, its problems after Reload, Use Default moving the keymap back
-# at once, and the held keyboard layout kept on OK. Dot-sourced by shell-cases.ps1 after $shellPreparations, which it
+# Settings > Key Mapping: the keymap's folder from native.json, its problems after Reload, Use Default dropped by Cancel and
+# moving the keymap back on Save, and the held keyboard layout kept on Save. Dot-sourced by shell-cases.ps1 after $shellPreparations, which it
 # fills; uses settings-cases.ps1's helpers.
 
 $shellPreparations["settings-key-mapping"] = {
@@ -36,17 +36,30 @@ $shellCases["settings-key-mapping"] = {
     $shown = [AgtermSettings]::Text((Get-Control $settings "configDirectory"))
     if ($shown.TrimEnd("\") -ne (Join-Path $state "config")) { $failures += "after Use Default the folder reads '$shown'" }
     $diagnostics = [AgtermSettings]::Text((Get-Control $settings "keymapDiagnostics"))
-    if ($diagnostics -ne "No issues.") { $failures += "after Use Default the diagnostics read '$diagnostics'" }
+    if ($diagnostics -ne "The keymap in this folder is read on Save.") { $failures += "after Use Default the diagnostics read '$diagnostics'" }
     if ([AgtermSettings]::IsWindowEnabled((Get-Control $settings "defaultConfig"))) { $failures += "Use Default stays on for the default folder" }
-    if ($null -ne (Get-Saved $state).keyMapping.configDirectory) { $failures += "native.json keeps the folder after Use Default" }
+    if ((Get-Saved $state).keyMapping.configDirectory -ne $custom) { $failures += "Use Default saved the folder before Save" }
     $path = (Invoke-Ctl $state @("keymap", "list")).result.keymap.path
-    if ($path -like "*custom-config*") { $failures += "keymap list still reads '$path' after Use Default" }
+    if ($path -notlike "*custom-config*") { $failures += "keymap list reads '$path' after Use Default, before Save" }
+    if (-not (Close-Settings $settings $false)) { return $failures + @("Cancel did not close Settings") }
+    if ((Get-Saved $state).keyMapping.configDirectory -ne $custom) { $failures += "native.json lost the folder after Cancel" }
+    $path = (Invoke-Ctl $state @("keymap", "list")).result.keymap.path
+    if ($path -notlike "*custom-config*") { $failures += "keymap list reads '$path' after Cancel" }
+
+    $settings = Open-Settings $Shell $window "keyMapping"
+    if (-not $settings) { return $failures + @("Settings did not open again") }
+    $shown = [AgtermSettings]::Text((Get-Control $settings "configDirectory"))
+    if ($shown.TrimEnd("\") -ne $custom) { $failures += "after Cancel the folder reads '$shown', not '$custom'" }
+    Send-Notification $settings "defaultConfig" 0
 
     $layouts = [int][AgtermSettings]::SendMessageW((Get-Control $settings "inputLayout"), 0x0146, [IntPtr]::Zero, [IntPtr]::Zero)  # CB_GETCOUNT
     if ($layouts -lt 2) { $failures += "Lock in agterm lists $layouts rows, no installed layout" }
     Set-Row $settings "inputLayout" 1
     Save-Snapshot $Shell "settings-key-mapping-layout" $settings
-    if (-not (Close-Settings $settings $true)) { return $failures + @("OK did not close Settings") }
+    if (-not (Close-Settings $settings $true)) { return $failures + @("Save did not close Settings") }
+    if ($null -ne (Get-Saved $state).keyMapping.configDirectory) { $failures += "native.json keeps the folder after Use Default and Save" }
+    $path = (Invoke-Ctl $state @("keymap", "list")).result.keymap.path
+    if ($path -like "*custom-config*") { $failures += "keymap list still reads '$path' after Use Default and Save" }
     $held = (Get-Saved $state).keyMapping.terminalInputSource
     if ($held -notmatch "^[0-9A-F]{8}$") { $failures += "native.json holds layout '$held'" }
     $failures

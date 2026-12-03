@@ -54,7 +54,6 @@ Skill report), `wsl` (server question). Screenshot snapshots of each for review.
 - Edits and list boxes lose their border for a rounded field drawn by the window around them; an edit with an up-down
   keeps its own. OK reads **Save**.
 - Palettes: rounded panel (window region plus antialiased border), the field as the cards', a rounded selection.
-- Not yet: Key Mapping's folder applied on Save (it still moves at once).
 
 ## Phase 3b: font sizes and HiDPI (same PR)
 
@@ -75,7 +74,7 @@ Skill report), `wsl` (server question). Screenshot snapshots of each for review.
 - **Save, not live writes** (owner's decision on #241, unlike agwinterm, which writes each change as it is made):
   - nothing is persisted until **Save**; **Cancel**, Esc and the close box drop every change;
   - theme and font still preview on the terminals while the card is open, and Cancel puts the opening look back;
-  - the Key Mapping config folder becomes an ordinary setting applied on Save (today it moves at once);
+  - the Key Mapping config folder is an ordinary setting applied on Save (#283);
   - Reload Keymap and Install Agent Skill stay action buttons: they save nothing of the card's.
 - Keep it a separate top-level window first (no change to focus routing or overlay slots); moving it inside the main
   window as agwinterm does is a later, separate question.
