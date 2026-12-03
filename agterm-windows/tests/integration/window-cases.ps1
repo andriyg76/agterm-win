@@ -84,7 +84,7 @@ $shellCases["window-menu"] = {
     $dialog = Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32770") | Select-Object -First 1 } 10
     if (-not $dialog) { return $failures + @("Rename Window… opened no dialog") }
     Save-Snapshot $Shell "rename-window" $dialog
-    [AgtermInput]::SetText([AgtermSettings]::GetDlgItem($dialog, 100), "notes")
+    [AgtermInput]::SetText([AgtermSettings]::GetDlgItem($dialog, 0xFFFC), "notes")   # the card's text field
     [AgtermWin32]::PostMessageW([AgtermSettings]::GetDlgItem($dialog, 1), 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
     if (-not (Wait-Until { -not ([AgtermWin32]::Visible($Shell.Process.Id, "#32770")) } 10)) { return $failures + @("the rename dialog stayed open") }
     if (-not (Wait-Until { (Get-Windows $state | % { $_.name }) -join "," -eq "window 1,notes" } 10)) {
