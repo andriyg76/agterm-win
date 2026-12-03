@@ -228,6 +228,14 @@ $shellCases = [ordered]@{
             Start-Sleep -Seconds 1
         }
         Save-Snapshot $Shell "dracula"
+        foreach ($nordic in "Nordic Light", "Nordic Dark", "Nordic Blue Light", "Nordic Blue Dark") {
+            $reply = Invoke-Ctl $state @("theme", "set", $nordic)
+            if ($reply.result.theme -ne $nordic) { $failures += "$nordic replied $($reply | ConvertTo-Json -Compress)" }
+        }
+        Invoke-Ctl $state @("theme", "set", "Nordic Light") | Out-Null
+        Start-Sleep -Milliseconds 500
+        Save-Snapshot $Shell "nordic-light"
+        Invoke-Ctl $state @("theme", "set", "Dracula") | Out-Null
         $saved = Get-Content (Join-Path $state "native.json") -Raw | ConvertFrom-Json
         if ($saved.appearance.theme -ne "Dracula") { $failures += "native.json keeps theme '$($saved.appearance.theme)'" }
         $missing = Invoke-Ctl $state @("theme", "set", "No Such Theme")

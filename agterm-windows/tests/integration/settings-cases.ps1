@@ -62,10 +62,9 @@ function Send-Notification([IntPtr]$Settings, [string]$Name, [int]$Code) {
     [AgtermSettings]::SendMessageW($Settings, 0x0111, [IntPtr](($Code -shl 16) -bor $settingsIds[$Name]), $control) | Out-Null
 }
 
-function Set-Row([IntPtr]$Settings, [string]$Name, [int]$Row, [switch]$List) {
-    $message = if ($List) { 0x0186 } else { 0x014E }  # LB_SETCURSEL, CB_SETCURSEL
-    [AgtermSettings]::SendMessageW((Get-Control $Settings $Name), $message, [IntPtr]$Row, [IntPtr]::Zero) | Out-Null
-    Send-Notification $Settings $Name 1  # LBN_SELCHANGE and CBN_SELCHANGE
+function Set-Row([IntPtr]$Settings, [string]$Name, [int]$Row) {
+    [AgtermSettings]::SendMessageW((Get-Control $Settings $Name), 0x014E, [IntPtr]$Row, [IntPtr]::Zero) | Out-Null  # CB_SETCURSEL
+    Send-Notification $Settings $Name 1  # CBN_SELCHANGE
 }
 
 function Set-Check([IntPtr]$Settings, [string]$Name, [bool]$On) {
@@ -79,11 +78,6 @@ function Set-Text([IntPtr]$Settings, [string]$Name, [string]$Text) {
 
 function Set-Arrows([IntPtr]$Settings, [string]$Name, [int]$Value) {
     [AgtermSettings]::SendMessageW((Get-Control $Settings $Name), 0x0400 + 113, [IntPtr]::Zero, [IntPtr]$Value) | Out-Null  # UDM_SETPOS32
-}
-
-# Find-Row is a list's row holding exactly `$Text`, -1 when none does.
-function Find-Row([IntPtr]$Settings, [string]$Name, [string]$Text) {
-    [int][AgtermSettings]::SendMessageW((Get-Control $Settings $Name), 0x01A2, [IntPtr]-1, $Text)  # LB_FINDSTRINGEXACT
 }
 
 # Next-Tab moves to the next tab as its arrow key does, which tells Settings with TCN_SELCHANGE.
@@ -266,9 +260,9 @@ $shellCases["settings"] = {
     $settings = Open-Settings $Shell $window "appearance"
     if (-not $settings) { return $failures + @("Settings… did not open Settings again") }
     if (-not [AgtermWin32]::IsWindowVisible((Get-Control $settings "theme"))) { $failures += "the Appearance tab is not shown" }
-    $dracula = Find-Row $settings "theme" "Dracula"
+    $dracula = Find-ComboRow $settings "theme" "Dracula"
     if ($dracula -lt 0) { return $failures + @("the theme list lacks Dracula") }
-    Set-Row $settings "theme" $dracula -List
+    Set-Row $settings "theme" $dracula
     Start-Sleep -Milliseconds 500
     Save-Snapshot $Shell "settings-preview"
     # the preview recolors Settings too: Dracula's #282a36 42% toward black
@@ -276,7 +270,7 @@ $shellCases["settings"] = {
     Close-Settings $settings $false | Out-Null
     if ((Invoke-Ctl $state @("theme", "list")).result.theme -or (Get-Saved $state).appearance.theme) { $failures += "Cancel kept the previewed theme" }
     $settings = Open-Settings $Shell $window "appearance"
-    Set-Row $settings "theme" (Find-Row $settings "theme" "Dracula") -List
+    Set-Row $settings "theme" (Find-ComboRow $settings "theme" "Dracula")
     Close-Settings $settings $true | Out-Null
     if ((Invoke-Ctl $state @("theme", "list")).result.theme -ne "Dracula") { $failures += "OK did not keep Dracula" }
     $background = Get-TerminalBackground $window
@@ -312,10 +306,10 @@ $shellCases["settings-system-theme"] = {
         Set-AppMode $window $true
         $settings = Open-Settings $Shell $window "appearance"
         if (-not $settings) { return @("Settings did not open") }
-        Set-Row $settings "theme" (Find-Row $settings "theme" "Dracula") -List
+        Set-Row $settings "theme" (Find-ComboRow $settings "theme" "Dracula")
         Set-Check $settings "follows" $true
         if (-not [AgtermSettings]::IsWindowEnabled((Get-Control $settings "darkTheme"))) { $failures += "following left the dark theme list disabled" }
-        Set-Row $settings "darkTheme" (Find-Row $settings "darkTheme" "Nord") -List
+        Set-Row $settings "darkTheme" (Find-ComboRow $settings "darkTheme" "Nord")
         Close-Settings $settings $true | Out-Null
         $list = (Invoke-Ctl $state @("theme", "list")).result
         if (-not $list.sync -or $list.light -ne "Dracula" -or $list.dark -ne "Nord" -or $list.theme -ne "Dracula") {
@@ -466,7 +460,7 @@ $shellCases["settings-always-dark"] = {
         if ([AgtermSettings]::IsWindowEnabled((Get-Control $settings "darkTheme"))) { $failures += "the dark theme list is enabled before either toggle" }
         Set-Check $settings "alwaysDark" $true
         if (-not [AgtermSettings]::IsWindowEnabled((Get-Control $settings "darkTheme"))) { $failures += "Always dark left the dark theme list disabled" }
-        Set-Row $settings "darkTheme" (Find-Row $settings "darkTheme" "Dracula") -List
+        Set-Row $settings "darkTheme" (Find-ComboRow $settings "darkTheme" "Dracula")
         Start-Sleep -Milliseconds 300
         Save-Snapshot $Shell "always-dark-settings" $settings
         $page = Get-PageColour $settings
