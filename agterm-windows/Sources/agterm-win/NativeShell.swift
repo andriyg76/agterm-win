@@ -343,8 +343,11 @@ final class NativeShell {
     func started() {
         restoreLocals()
         catalogChanged()
-        if serverName == nil { idleDeck.primary.show(notice: ServerLaunch.notStartedNotice) }
+        if serverName == nil { idleDeck.primary.show(notice: NativeShell.noSessionNotice) }
     }
+
+    /// noSessionNotice is what a local window shows with no session in view, as upstream's detail pane does.
+    static let noSessionNotice = "No session selected"
 
     // MARK: agterm-server
 
@@ -470,7 +473,7 @@ final class NativeShell {
         }
         servers.append(started)
         log("native shell: starting agterm-server in \(started.label)")
-        if running == nil { idleDeck.primary.show(notice: "") }
+        if running == nil { idleDeck.primary.show(notice: serverName == nil ? NativeShell.noSessionNotice : "") }
         catalogChanged()
         prepareAndConnect(started, forceInstall: installing)
     }
@@ -3154,7 +3157,10 @@ final class NativeShell {
         case 1:
             return NativeMenu.edit(hasSelection: visibleTerminal.hasSelection, canPaste: IsClipboardFormatAvailable(UINT(CF_UNICODETEXT)))
         case 2: return NativeMenu.view(viewState, structure: activeStructure, shortcuts: shortcuts)
-        case 3: return NativeMenu.navigate(viewState, sessionCount: tagged.count, canStepWindows: NativeApp.shells.count > 1, shortcuts: shortcuts)
+        case 3:
+            let open = openWindows
+            return NativeMenu.navigate(viewState, sessionCount: tagged.count, canStepWindows: NativeApp.shells.count > 1,
+                                       openWindows: open.names, currentWindow: open.current, shortcuts: shortcuts)
         case 4: return NativeMenu.help(canCheckForUpdates: NativeUpdates.shared.available)
         default: return []
         }
@@ -3170,16 +3176,24 @@ final class NativeShell {
     }
 
     private var windowEntries: [NativeMenu.Entry] {
-        NativeMenu.window(profiles: profiles, defaultProfile: defaultProfile, servers: serverEntries,
-                          canCloseSession: canClose(selected), sessionCount: tagged.count, canRenameSession: canRename(selected),
-                          canRestartSession: canRestart(selected), canRevealSession: revealDirectory(selected) != nil,
-                          hasSelection: visibleTerminal.hasSelection,
-                          canPaste: IsClipboardFormatAvailable(UINT(CF_UNICODETEXT)), view: viewState,
-                          canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
-                          recent: localRecent.list, canUndoClose: localStore.pendingCloseSummary != nil,
-                          localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu,
-                          canStepWindows: NativeApp.shells.count > 1, canCheckForUpdates: NativeUpdates.shared.available,
-                          shortcuts: menuShortcuts)
+        let open = openWindows
+        return NativeMenu.window(profiles: profiles, defaultProfile: defaultProfile, servers: serverEntries,
+                                 canCloseSession: canClose(selected), sessionCount: tagged.count, canRenameSession: canRename(selected),
+                                 canRestartSession: canRestart(selected), canRevealSession: revealDirectory(selected) != nil,
+                                 hasSelection: visibleTerminal.hasSelection,
+                                 canPaste: IsClipboardFormatAvailable(UINT(CF_UNICODETEXT)), view: viewState,
+                                 canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
+                                 recent: localRecent.list, canUndoClose: localStore.pendingCloseSummary != nil,
+                                 localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu,
+                                 canStepWindows: NativeApp.shells.count > 1, openWindows: open.names, currentWindow: open.current,
+                                 canCheckForUpdates: NativeUpdates.shared.available,
+                                 shortcuts: menuShortcuts)
+    }
+
+    /// openWindows names Navigate's window items in `NativeApp.windowOrder`, a server window after its server.
+    private var openWindows: (names: [String], current: Int?) {
+        let order = NativeApp.windowOrder
+        return (order.map { $0.serverName ?? NativeApp.book.entry($0.windowID)?.name ?? "" }, order.firstIndex { $0 === self })
     }
 
     /// windowMenu is File's window section; a server window is named after its server and kept by it, not the library.
@@ -3316,6 +3330,9 @@ final class NativeShell {
         case .startServer(let index)? where menuServers.indices.contains(index): startServer(menuServers[index])
         case .serverSession(let index)? where menuServers.indices.contains(index): serverSessionPicked(menuServers[index])
         case .openWindow(let index)? where NativeApp.book.entries.indices.contains(index): NativeApp.openWindow(NativeApp.book.entries[index].id)
+        case .goToWindow(let index)?:
+            let order = NativeApp.windowOrder
+            if order.indices.contains(index) { NativeApp.raise(order[index]) }
         case .tint(let choice)?: tint(choice, session: selected, workspace: nil, in: activeStore, startingOn: [.icon])
         case .recent(let index)?: reopenRecent(index)
         default: break

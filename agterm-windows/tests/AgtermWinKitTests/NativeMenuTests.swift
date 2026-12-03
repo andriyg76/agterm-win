@@ -416,9 +416,22 @@ struct NativeMenuTests {
     }
 
     @Test func openWindowPicksRoundTripThroughTheirMenuIDs() {
-        for pick: NativeMenu.Pick in [.openWindow(0), .openWindow(7), .moveUnder(2), .command(.nextWindow)] {
+        for pick: NativeMenu.Pick in [.openWindow(0), .openWindow(7), .goToWindow(0), .goToWindow(3), .moveUnder(2), .command(.nextWindow)] {
             #expect(NativeMenu.Pick(id: pick.id) == pick)
         }
+    }
+
+    @Test func navigateListsTheOpenWindowsAfterTheWindowSteps() {
+        let nav = NativeMenu.navigate(.init(), sessionCount: 1, canStepWindows: true, openWindows: ["window 1", "notes", "Ubuntu"],
+                                      currentWindow: 1)
+        guard let next = nav.firstIndex(where: { $0.pick == .command(.nextWindow) }) else { Issue.record("no Next Window"); return }
+        let section = Array(nav[(next + 1)...].prefix(5))
+        #expect(section.map(\.title) == ["", "window 1", "notes", "Ubuntu", ""])
+        #expect(section.map(\.pick) == [nil, .goToWindow(0), .goToWindow(1), .goToWindow(2), nil])
+        #expect(section.map(\.checked) == [false, false, true, false, false])
+        #expect(nav[next + 6].pick == .command(.focusLeftPane))
+        let lone = NativeMenu.navigate(.init(), sessionCount: 1, openWindows: ["window 1"], currentWindow: 0)
+        #expect(!lone.contains { if case .goToWindow? = $0.pick { true } else { false } })
     }
 
     @Test func windowSteppingNeedsAnotherOpenWindow() {

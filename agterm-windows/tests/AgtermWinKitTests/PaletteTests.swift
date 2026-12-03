@@ -99,6 +99,19 @@ struct PaletteTests {
         #expect(rows.first { $0.title == "Quit" }?.target == .pick(.command(.quit)))
     }
 
+    @Test func anOpenWindowIsOneWindowRowAndAClosedOneStaysUnderOpenWindow() {
+        let windows = NativeMenu.windows([.init(name: "window 1", open: true), .init(name: "notes", open: false)], canDelete: true)
+        let rows = Palette.commandRows(NativeMenu.window(profiles: [], canCloseSession: false, sessionCount: 1, hasSelection: false,
+                                                         canPaste: false, windows: windows, canStepWindows: true,
+                                                         openWindows: ["window 1", "Ubuntu"], currentWindow: 0))
+        let titles = rows.map(\.title)
+        #expect(titles.contains("Window: window 1") && titles.contains("Window: Ubuntu"))
+        #expect(!titles.contains("Open Window › window 1") && titles.contains("Open Window › notes"))
+        #expect(rows.first { $0.title == "Window: Ubuntu" }?.target == .pick(.goToWindow(1)))
+        #expect(rows.first { $0.title == "Window: window 1" }?.enabled == true)
+        #expect(!titles.contains("window 1") && !titles.contains("Ubuntu"))
+    }
+
     @Test func aBlankQueryKeepsTheOrderAndATypedOneRanks() {
         let rows = ["zeta", "api", "beta-api"].map { Palette.Row(title: $0, target: .pick(.command(.find))) }
         #expect(Palette.filter(rows, query: " \n").map(\.title) == ["zeta", "api", "beta-api"])

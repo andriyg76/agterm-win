@@ -92,8 +92,8 @@ $shellCases["window-menu"] = {
     }
 
     Note "open window and step"
-    if (-not (Run-Command $second "open window window 1" "Open Window › window 1")) { $failures += "the command palette has no Open Window › window 1" }
-    elseif (-not (Wait-Until { ((Get-Windows $state) | ? { $_.name -eq "window 1" }).active } 10)) { $failures += "Open Window did not raise window 1" }
+    if (-not (Run-Command $second "window: window 1" "Window: window 1")) { $failures += "the command palette has no Window: window 1" }
+    elseif (-not (Wait-Until { ((Get-Windows $state) | ? { $_.name -eq "window 1" }).active } 10)) { $failures += "Window: window 1 did not raise window 1" }
     if (-not (Run-Command $window "next window" "Next Window")) { $failures += "the command palette has no Next Window" }
     elseif (-not (Wait-Until { ((Get-Windows $state) | ? { $_.name -eq "notes" }).active } 10)) { $failures += "Next Window did not raise notes" }
 

@@ -146,6 +146,8 @@ public enum NativeMenu {
         case tint(TintChoice)
         /// openWindow is an Open Window entry, by its index in the window library.
         case openWindow(Int)
+        /// goToWindow is a Navigate window item, by its index among the open windows the menu was given.
+        case goToWindow(Int)
         /// recent is an Open Recent item, by its index in the Recent Closed list the menu was given.
         case recent(Int)
 
@@ -159,6 +161,7 @@ public enum NativeMenu {
         static let moveUnderBase = 7000
         static let recentBase = 8000
         static let openWindowBase = 9000
+        static let goToWindowBase = 10000
 
         /// id is the Win32 menu item id; 0 is reserved for a dismissed menu.
         public var id: Int {
@@ -173,6 +176,7 @@ public enum NativeMenu {
             case .tint(let choice): Self.tintBase + choice.offset
             case .moveUnder(let index): Self.moveUnderBase + index
             case .openWindow(let index): Self.openWindowBase + index
+            case .goToWindow(let index): Self.goToWindowBase + index
             case .recent(let index): Self.recentBase + index
             }
         }
@@ -180,6 +184,8 @@ public enum NativeMenu {
         public init?(id: Int) {
             if id == Self.sidebarSessionID {
                 self = .sidebarSession
+            } else if id >= Self.goToWindowBase {
+                self = .goToWindow(id - Self.goToWindowBase)
             } else if id >= Self.openWindowBase {
                 self = .openWindow(id - Self.openWindowBase)
             } else if id >= Self.recentBase {
@@ -217,6 +223,10 @@ public enum NativeMenu {
         public var checked = false
         /// swatch is a color the menu draws beside the title.
         public var swatch: TintValue?
+        /// paletteTitle replaces the command palette's `Parent › Title` for this entry.
+        public var paletteTitle: String?
+        /// inPalette is false for an entry another row already offers there.
+        public var inPalette = true
 
         public static let separator = Entry(title: "", shortcut: "", pick: nil, enabled: false, children: [])
 
@@ -283,11 +293,12 @@ public enum NativeMenu {
     }
 
     /// windows is the File menu's window section, as a Mac's: Open Window picks a closed window to open or an open one
-    /// to raise, and Delete is disabled with one window left.
+    /// to raise, and Delete is disabled with one window left. The palette offers an open one as Navigate's `Window:` row.
     public static func windows(_ windows: [Window], canRename: Bool = true, canDelete: Bool, shortcuts: Shortcuts = [:]) -> [Entry] {
         let library = windows.enumerated().map { index, window in
             var entry = Entry(title: window.name, shortcut: "", pick: .openWindow(index), enabled: true, children: [])
             entry.checked = window.open
+            entry.inPalette = !window.open
             return entry
         }
         return [.command(.newWindow, shortcuts), Entry(title: "Open Window", shortcut: "", pick: nil, enabled: !library.isEmpty, children: library),
@@ -477,7 +488,16 @@ public enum NativeMenu {
                 .command(.reopenRecent, enabled: !items.isEmpty, shortcuts), .command(.undoClose, enabled: canUndoClose, shortcuts)]
     }
 
-    public static func navigate(_ view: View, sessionCount: Int, canStepWindows: Bool = false, shortcuts: Shortcuts = [:]) -> [Entry] {
+    /// navigate lists the open windows after Previous/Next Window, as a Mac's Window menu does, once there are two;
+    /// `currentWindow` indexes `openWindows`.
+    public static func navigate(_ view: View, sessionCount: Int, canStepWindows: Bool = false, openWindows: [String] = [],
+                                currentWindow: Int? = nil, shortcuts: Shortcuts = [:]) -> [Entry] {
+        let windows: [Entry] = openWindows.count < 2 ? [] : openWindows.enumerated().map { index, name -> Entry in
+            var entry = Entry(title: name, shortcut: "", pick: .goToWindow(index), enabled: true, children: [])
+            entry.checked = index == currentWindow
+            entry.paletteTitle = "Window: \(name)"
+            return entry
+        } + [.separator]
         let dashboard = toggle(.dashboard, checked: view.dashboardOpen, enabled: view.canDashboard || view.dashboardOpen, shortcuts)
         return [.command(.sessionPalette, shortcuts), .command(.commandPalette, shortcuts), .command(.attentionPalette, shortcuts), dashboard,
                 .separator, .command(.previousSession, enabled: sessionCount > 1, shortcuts),
@@ -485,8 +505,8 @@ public enum NativeMenu {
                 .command(.previousAttention, enabled: sessionCount > 0, shortcuts),
                 .command(.nextAttention, enabled: sessionCount > 0, shortcuts), .separator,
                 .command(.previousWorkspace, shortcuts), .command(.nextWorkspace, shortcuts),
-                .command(.previousWindow, enabled: canStepWindows, shortcuts), .command(.nextWindow, enabled: canStepWindows, shortcuts), .separator,
-                .command(.focusLeftPane, enabled: view.hasSplit, shortcuts), .command(.focusRightPane, enabled: view.hasSplit, shortcuts)]
+                .command(.previousWindow, enabled: canStepWindows, shortcuts), .command(.nextWindow, enabled: canStepWindows, shortcuts), .separator]
+            + windows + [.command(.focusLeftPane, enabled: view.hasSplit, shortcuts), .command(.focusRightPane, enabled: view.hasSplit, shortcuts)]
     }
 
     /// Structure is what the sidebar's workspace section acts on: a workspace row (`workspace` not nil, true for a named
@@ -641,15 +661,16 @@ public enum NativeMenu {
                               canRevealSession: Bool = false, hasSelection: Bool,
                               canPaste: Bool, view: View = View(), canNewRootSession: Bool = false, structure: Structure = Structure(),
                               recent: [RecentClosedItem] = [], canUndoClose: Bool = false, localDefaultShortcut: Bool = true,
-                              windows: [Entry] = [], canStepWindows: Bool = false, canCheckForUpdates: Bool = false,
-                              shortcuts: Shortcuts = [:]) -> [Entry] {
+                              windows: [Entry] = [], canStepWindows: Bool = false, openWindows: [String] = [],
+                              currentWindow: Int? = nil, canCheckForUpdates: Bool = false, shortcuts: Shortcuts = [:]) -> [Entry] {
         file(profiles: profiles, defaultProfile: defaultProfile, servers: servers, canCloseSession: canCloseSession,
              canRenameSession: canRenameSession, canRestartSession: canRestartSession, canRevealSession: canRevealSession,
              canNewRootSession: canNewRootSession, structure: structure, recent: recent, canUndoClose: canUndoClose,
              localDefaultShortcut: localDefaultShortcut, windows: windows, shortcuts: shortcuts)
             + edit(hasSelection: hasSelection, canPaste: canPaste)
             + [Entry(title: "View", shortcut: "", pick: nil, enabled: true, children: Self.view(view, structure: structure, shortcuts: shortcuts))]
-            + navigate(view, sessionCount: sessionCount, canStepWindows: canStepWindows, shortcuts: shortcuts)
+            + navigate(view, sessionCount: sessionCount, canStepWindows: canStepWindows, openWindows: openWindows,
+                       currentWindow: currentWindow, shortcuts: shortcuts)
             + help(canCheckForUpdates: canCheckForUpdates) + [.command(.quit)]
     }
 

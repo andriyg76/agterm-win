@@ -273,6 +273,7 @@ final class AskPanel {
     private var cell: Int32 { look.gui ? scaled(8) : max(scaled(8), characterWidth) }
     private var characterWidth: Int32 { measure("0", font: font, width: nil).width }
     private var lineHeight: Int32 { measure("Ag", font: font, width: nil).height }
+    private var fieldPad: Int32 { look.gui ? scaled(4) : cell / 2 }
     private func scaled(_ value: Int32) -> Int32 { MulDiv(value, Int32(look.dpi), 96) }
 
     /// measure lays the panel out for `anchor`: the content's own width up to `NativeAsk.panelWidth`, an input field
@@ -332,7 +333,6 @@ final class AskPanel {
             if input.mode == .multiline, let editor {
                 lines = min(max(Int32(SendMessageW(editor, 0x00BA, 0, 0)), 5), 15) // EM_GETLINECOUNT
             }
-            let fieldPad: Int32 = look.gui ? scaled(4) : cell / 2
             var height = lines * lineHeight + 2 * fieldPad
             height = min(height, max(maxHeight - fixed - gap, lineHeight + 2 * fieldPad))
             layout.field = Frame(x: pad, y: formTop, width: inner, height: height)
@@ -344,7 +344,7 @@ final class AskPanel {
                 measure(choice.label, font: font, width: inner - marker).height
                     + (choice.subtitle.map { measure($0, font: font, width: inner - marker).height } ?? 0)
             }
-            if list.other != nil { heights.append(lineHeight + scaled(6)) }
+            if list.other != nil { heights.append(lineHeight + 2 * fieldPad) }
             let room = max(maxHeight - fixed - gap, lineHeight)
             // the rows that fit from firstRow; the list shows them and scrolls the rest into view
             var visible = 0, used: Int32 = 0
@@ -393,17 +393,28 @@ final class AskPanel {
 
     private func placeEditors() {
         if let editor, let field = layout.field {
-            let inset: Int32 = look.gui ? scaled(6) : cell / 2
-            MoveWindow(editor, field.x + inset, field.y + inset / 2, field.width - 2 * inset, field.height - inset, true)
+            var multiline = false
+            if case .input(let input) = slot.ask?.form { multiline = input.mode == .multiline }
+            let frame = editorFrame(in: field, multiline: multiline)
+            MoveWindow(editor, frame.x, frame.y, frame.width, frame.height, true)
         }
         if let other {
             if let row = layout.rows.first(where: { $0.index == otherIndex }) {
-                MoveWindow(other, row.label.x, row.label.y + scaled(2), row.label.width, row.label.height - scaled(4), true)
+                let frame = editorFrame(in: row.label, multiline: false)
+                MoveWindow(other, frame.x, frame.y, frame.width, frame.height, true)
                 ShowWindow(other, SW_SHOW)
             } else {
                 ShowWindow(other, SW_HIDE)
             }
         }
+    }
+
+    /// editorFrame is an EDIT's place in `field`: inset from the sides and, for one line, centered with room for the
+    /// edit's own top margin, which pushes its text past the bottom of an edit only a line tall.
+    private func editorFrame(in field: Frame, multiline: Bool) -> Frame {
+        let inset: Int32 = look.gui ? scaled(6) : cell / 2
+        let height = multiline ? field.height - inset : min(field.height, lineHeight + scaled(4))
+        return Frame(x: field.x + inset, y: field.y + (field.height - height) / 2, width: field.width - 2 * inset, height: height)
     }
 
     private var otherIndex: Int {
@@ -456,7 +467,12 @@ final class AskPanel {
                 let enabled = !isOther || draft.otherEnabled
                 let glyph = list.multiple ? (look.gui ? (on ? "☑" : "☐") : (on ? "[x]" : "[ ]"))
                     : (look.gui ? (on ? "◉" : "○") : (on ? "(•)" : "( )"))
-                draw(glyph, in: Frame(x: row.frame.x, y: row.frame.y, width: row.label.x - row.frame.x, height: lineHeight), font: font,
+                if isOther {
+                    fill(context, row.label.rect, fieldColor)
+                    frameRect(context, row.label.rect, look.border)
+                }
+                let glyphY = isOther ? row.frame.y + (row.frame.height - lineHeight) / 2 : row.frame.y
+                draw(glyph, in: Frame(x: row.frame.x, y: glyphY, width: row.label.x - row.frame.x, height: lineHeight), font: font,
                      color: enabled ? (on && look.gui ? look.accent : look.foreground) : look.dim, context: context)
                 guard !isOther else { continue }
                 draw(list.choices[row.index].label, in: row.label, font: font, color: look.foreground, context: context)
