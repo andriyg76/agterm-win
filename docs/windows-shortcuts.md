@@ -35,7 +35,7 @@ These defaults are applied by this change. Existing menu/control actions stay av
 | Paste | Command+V | Ctrl+Shift+V; Shift+Insert; Ctrl+Shift+I | All three invoke the same paste action. |
 | Select All | Command+A | Ctrl+Shift+A | Terminal selection. |
 | Settings | Command+, | Ctrl+,; Ctrl+Alt+S | Both open Settings. |
-| Close Window / Quit | Close button / Command+Q | Alt+F4 / None | Alt+F4 closes this window and keeps it in the window library; closing the last open local window quits. File ▸ Quit quits. |
+| Close Window / Quit | Close button / Command+Q | Alt+F4 / Ctrl+Shift+Q | The close button, Alt+F4 and File ▸ Close Window close this window and keep it in the window library; closing the last open local window quits. Ctrl+Shift+Q and File ▸ Quit quit. Outside Live sessions, running local sessions are confirmed first: "Close “name”?" for a window, "Quit agterm?" for the app. |
 | New Window | Command+Option+N | None | Open a new named local window; local windows hold only local sessions. |
 | Rename / Delete Window | None | None | Window menu and control actions; deleting the last window is refused. |
 | Previous / next window | None | None | Window menu and `window go`; steps through open windows, wrapping. |
