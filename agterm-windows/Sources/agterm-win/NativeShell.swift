@@ -2073,7 +2073,6 @@ final class NativeShell {
     // MARK: replica asks (catalog sessions)
 
     private func showReplicaAsk(on server: Server, sessionID: Foundation.UUID, ask: PresentationAsk) -> Bool {
-        guard ask.pane == nil else { return false }
         let answer: @MainActor (PresentationFrame.Body) -> Void = { [weak server] body in
             server?.remote.answerPresentation(sessionID, body)
         }

@@ -46,3 +46,11 @@ path macOS uses.
 - Should a viewer that cannot show an ask say so to the server, so the CLI fails at once instead of waiting until
   its deadline? Upstream holds it on purpose, and once this fix lands nothing forces the wait, so the plan leaves that
   behaviour as it is.
+
+## Done
+
+- `showReplicaAsk` no longer refuses a pane ask; `presentReplicaAsk` maps and checks the pane.
+- `anchorRect` splits the session area with the server session's own split (`serverSplit(of:)`).
+- A click into a server pane the ask covers hands focus back to the ask (`serverPaneFocused`), as on a local pane.
+
+Verify: `docker-remote` integration case, "pane ask shown".

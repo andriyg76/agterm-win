@@ -177,6 +177,14 @@ $shellCases["docker-remote"] = {
         Invoke-Ctl $state @("session", "close", "--target", $other.Id) | Out-Null
     }
 
+    # an ask the server pane names itself in with --pane-id shows over that pane (#278); closing the session ends it
+    Invoke-Ctl $state @("session", "select", "--target", $id) | Out-Null
+    Invoke-Ctl $state @("session", "type", "--target", $id, ("`$HOME/.local/bin/agtermctl ask pane-ask-$nonce --choice a=A --choice b=B " +
+        "--target `"`$AGTERM_SESSION_ID`" --pane-id `"`$AGTERM_PANE_ID`" --timeout 20`r")) | Out-Null
+    if (-not (Wait-Until { (Get-Node $state $id).ask } 15)) {
+        $failures += "an ask with --pane-id never showed on the server session: $((Invoke-Ctl $state @("session", "text", "--target", $id)).result.text)"
+    } else { Note "pane ask shown" }
+
     $tree = Get-ServerZmxTree
     $daemons = @($tree.sessions | ? { $_.id -eq $id } | % { $_.panes } | % { $_.daemon } | ? { $_ })
     if (-not $daemons) { $failures += "the server's zmx tree does not list session $id" }

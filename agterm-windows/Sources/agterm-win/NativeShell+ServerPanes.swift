@@ -202,9 +202,12 @@ extension NativeShell {
         placePane(entry.scratch, area, shown: inView && covered)
     }
 
-    /// serverPaneFocused follows a click into the other pane of the running session's shown split.
+    /// serverPaneFocused follows a click into the other pane of the running session's shown split; a click into a pane an
+    /// ask covers goes back to the ask, as on a local session.
     private func serverPaneFocused(_ terminal: NativeTerminal, of id: Foundation.UUID) {
-        guard id == running, let entry = serverDeck[id], let row = runningRow?.row, serverSplit?.shown == true else { return }
+        guard id == running, let entry = serverDeck[id], let row = runningRow?.row else { return }
+        if row.askCovers(terminal === entry.split ? .right : .left) { paneFocusedUnderAsk(id) }
+        guard serverSplit?.shown == true else { return }
         let inSplit = terminal === entry.split
         guard inSplit != row.splitFocused else { return }
         row.splitFocused = inSplit

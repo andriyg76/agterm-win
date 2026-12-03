@@ -95,8 +95,10 @@ extension NativeShell {
 
     /// anchorRect is where a session's ask goes: its pane while one is named, else the session's whole area.
     private func anchorRect(_ session: Session?) -> NativeOverlay.Rect? {
-        guard let session, let pane = session.askTargetPane, let local = local(session.id) else { return nil }
-        let layout = PaneLayout(area: sessionArea, split: local.splitTerminal == nil ? nil : local.split, divider: dividerThickness)
+        guard let session, let pane = session.askTargetPane else { return nil }
+        let split: NativeSplit?
+        if let local = local(session.id) { split = local.splitTerminal == nil ? nil : local.split } else { split = serverSplit(of: session.id) }
+        let layout = PaneLayout(area: sessionArea, split: split, divider: dividerThickness)
         return pane == .left ? layout.primary : layout.split
     }
 
