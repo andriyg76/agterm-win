@@ -39,6 +39,7 @@ These defaults are applied by this change. Existing menu/control actions stay av
 | New Window | Command+Option+N | None | Open a new named local window; local windows hold only local sessions. |
 | Rename / Delete Window | None | None | Window menu and control actions; deleting the last window is refused. |
 | Previous / next window | None | None | Window menu and `window go`; steps through open windows, wrapping. |
+| Go to a window | Window menu | None | Navigate lists the open windows, server windows by their server's name, with the current one checked; the command palette offers each as `Window: <name>`. File ▸ Open Window still lists the whole library; the palette keeps its `Open Window ›` rows for closed windows. |
 | Open Directory | Command+O | Ctrl+O | Pick a folder and start a local session there, in the selected session's workspace or the clicked workspace row's; unavailable for server workspaces. Takes Ctrl+O from nano's write-out and readline's operate-and-get-next. |
 | New Top-Level Session | None | None | File menu and palette: start the default profile among the local top-level sessions, whichever workspace is selected. Keymap action `new_root_session`. |
 | New Session on Server | None | None | Explicit server menu/control action, separate from Ctrl+N's active-context behavior. |
