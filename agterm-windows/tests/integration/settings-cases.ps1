@@ -649,3 +649,69 @@ $shellCases["settings-agent-status"] = {
     Save-Snapshot $Shell "agent-status-applied"
     $failures
 }
+
+# Settings' navigation list: a real click on any row, and the arrow keys, show that row's section and light that row alone.
+$shellCases["settings-navigation"] = {
+    param($Shell)
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no shell window") }
+    $settings = Open-Settings $Shell $window
+    if (-not $settings) { return @("Settings did not open") }
+    $tabs = [AgtermWin32]::VisibleChildren($settings, "SysTabControl32") | Select-Object -First 1
+    $frame = New-Object AgtermWin32+Rect
+    [AgtermWin32]::GetWindowRect($tabs, [ref]$frame) | Out-Null
+    $scale = ($frame.Right - $frame.Left) / 148.0  # SettingsWindow.navigationWidth + 4
+    $scaled = { param($value) [int][Math]::Round($value * $scale) }
+    # NativeSkin's rowsTop and rowHeight
+    $rowTop = { param($row) (& $scaled 4) + $row * (& $scaled 36) }
+    $titles = @("General", "Appearance", "Interface", "Notifications", "Agent Status", "Key Mapping")
+    $markers = @("directory", "theme", "scratch", "banners", "activeShape", "inputLayout")
+    $aside = Get-ScreenPoint $settings (& $scaled 400) (& $scaled 20)
+
+    $check = {
+        param([int]$Row, [string]$How)
+        $found = @()
+        if (-not (Wait-Until { [int][AgtermSettings]::SendMessageW($tabs, 0x130B, [IntPtr]::Zero, [IntPtr]::Zero) -eq $Row } 3)) {  # TCM_GETCURSEL
+            $found += "$How left $($titles[[int][AgtermSettings]::SendMessageW($tabs, 0x130B, [IntPtr]::Zero, [IntPtr]::Zero)]) selected"
+        }
+        if (-not (Wait-Until { [AgtermWin32]::IsWindowVisible((Get-Control $settings $markers[$Row])) } 3)) { $found += "$How did not show $($titles[$Row])" }
+        Start-Sleep -Milliseconds 300
+        $shot = Get-Shot $settings
+        try {
+            $outer = New-Object AgtermWin32+Rect
+            [AgtermWin32]::GetWindowRect($settings, [ref]$outer) | Out-Null
+            $colour = {
+                param($x, $y)
+                $c = $shot.Bitmap.GetPixel($frame.Left - $outer.Left + $x, $frame.Top - $outer.Top + $y)
+                "{0:x2}{1:x2}{2:x2}" -f $c.R, $c.G, $c.B
+            }
+            for ($i = 0; $i -lt $titles.Count; $i++) {
+                # above the label, left of it the column's own page
+                $y = (& $rowTop $i) + (& $scaled 4)
+                $page = & $colour (& $scaled 4) $y
+                $fill = & $colour (& $scaled 80) $y
+                $lit = -not (Test-Colour $fill $page)
+                if ($lit -ne ($i -eq $Row)) { $found += "after $How the $($titles[$i]) row is drawn #$fill on #$page" }
+            }
+        } finally { $shot.Bitmap.Dispose() }
+        Save-Snapshot $Shell ("settings-navigation-" + ($How -replace '[^a-z0-9]+', '-')) $settings
+        $found
+    }
+
+    $failures = @()
+    if (-not [AgtermInput]::Front($settings, $aside.X, $aside.Y)) { $failures += "Settings did not come to the front" }
+    foreach ($row in 3, 1, 5, 0, 4, 2) {
+        $at = Get-ScreenPoint $tabs (& $scaled 60) ((& $rowTop $row) + (& $scaled 16))
+        [AgtermInput]::Click($at.X, $at.Y)
+        $how = "click on $($titles[$row])".ToLower()
+        $failures += @(& $check $row $how)
+    }
+    # away from the list, so no row is lit as hovered
+    [AgtermWin32]::SetCursorPos($aside.X, $aside.Y) | Out-Null
+    foreach ($step in @(@(0x28, 3, "down"), @(0x28, 4, "down again"), @(0x26, 3, "up"))) {
+        [AgtermInput]::Stroke([byte]$step[0], $false)
+        $failures += @(& $check $step[1] "key $($step[2])")
+    }
+    if (-not (Close-Settings $settings $false)) { $failures += "Cancel did not close Settings" }
+    $failures
+}
