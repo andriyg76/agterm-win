@@ -9,6 +9,8 @@ public struct InterfaceSettings: Codable, Equatable, Sendable {
     public var quickTerminalSizePercent: Int?
     /// sidebarDensity is macOS's Settings ▸ Appearance ▸ Sidebar density, raw as macOS stores it; nil is Default.
     public var sidebarDensity: String?
+    /// dialogStyle is a `DialogStyle` raw value; nil is classic. Fork delta (#311).
+    public var dialogStyle: String?
 
     public init() {}
 
@@ -29,6 +31,10 @@ public struct InterfaceSettings: Codable, Equatable, Sendable {
     public var hidden: Set<InterfaceElement> { resolved.resolvedHiddenInterfaceElements }
     public var infoDisplay: SessionInfoDisplay { resolved.effectiveSessionInfoDisplay }
     public var quickSizePercent: Int? { resolved.effectiveQuickTerminalSizePercent }
+    public var dialog: DialogStyle {
+        get { dialogStyle.flatMap(DialogStyle.init(rawValue:)) ?? .classic }
+        set { dialogStyle = newValue == .classic ? nil : newValue.rawValue }
+    }
     public var density: SidebarDensity {
         get { resolved.effectiveSidebarDensity }
         set { sidebarDensity = newValue == .standard ? nil : newValue.rawValue }

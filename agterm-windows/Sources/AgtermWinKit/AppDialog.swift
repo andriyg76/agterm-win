@@ -1,0 +1,129 @@
+import Foundation
+import agtermCore
+
+/// AppDialog is one of agterm's own short dialogs, drawn as Settings ▸ Interface ▸ Dialog style says: the classic card or
+/// an ask over the window's content. Both answer by `AskNavigation`'s rules: Enter takes `defaultID`, Esc and the close
+/// box take `cancelID` (nothing when it is nil), and `destructiveID` is marked.
+public struct AppDialog: Equatable, Sendable {
+    /// Link is a button that opens `target` and keeps the dialog up (About's site, GitHub and licenses).
+    public struct Link: Equatable, Sendable {
+        public let label: String
+        public let target: String
+
+        public init(label: String, target: String) {
+            self.label = label
+            self.target = target
+        }
+    }
+
+    /// caption is the classic card's title bar text.
+    public var caption: String
+    public var title: String
+    public var message: String?
+    public var buttons: [ControlAskButton]
+    public var defaultID: String?
+    public var cancelID: String?
+    public var destructiveID: String?
+    /// check is the label of a check box under the buttons ("Don't ask again"); the answer's `checked` is its state.
+    public var check: String?
+    /// field is a one-line text field above the buttons, starting with its value; the answer's `text` is its content.
+    public var field: AskInputForm?
+    public var links: [Link]
+
+    public init(caption: String = "agterm", title: String, message: String? = nil, buttons: [ControlAskButton],
+                defaultID: String? = nil, cancelID: String? = nil, destructiveID: String? = nil, check: String? = nil,
+                field: AskInputForm? = nil, links: [Link] = []) {
+        self.caption = caption
+        self.title = title
+        self.message = message
+        self.buttons = buttons
+        self.defaultID = defaultID
+        self.cancelID = cancelID
+        self.destructiveID = destructiveID
+        self.check = check
+        self.field = field
+        self.links = links
+    }
+
+    /// confirm is a destructive OK/Cancel question: Cancel is the default and what Esc picks, as `MB_DEFBUTTON2` was.
+    public static func confirm(_ question: String, action: String = "OK", caption: String = "agterm") -> AppDialog {
+        AppDialog(caption: caption, title: question, buttons: [ControlAskButton(id: "ok", label: action), ControlAskButton(id: "cancel", label: "Cancel")],
+                  defaultID: "cancel", cancelID: "cancel", destructiveID: "ok")
+    }
+
+    /// notice is an OK-only message; Enter and Esc both close it.
+    public static func notice(_ text: String, caption: String = "agterm") -> AppDialog {
+        AppDialog(caption: caption, title: text, buttons: [ControlAskButton(id: "ok", label: "OK")], defaultID: "ok", cancelID: "ok")
+    }
+
+    /// prompt asks for one line of text, starting from `initial`; OK is the default, Esc cancels.
+    public static func prompt(caption: String, label: String, initial: String) -> AppDialog {
+        AppDialog(caption: caption, title: label, buttons: [ControlAskButton(id: "ok", label: "OK"), ControlAskButton(id: "cancel", label: "Cancel")],
+                  defaultID: "ok", cancelID: "cancel", field: AskInputForm(mode: .line, value: initial))
+    }
+
+    // MARK: the classic card
+
+    public var defaultIndex: Int { defaultID.flatMap(index(of:)) ?? 0 }
+    /// cancelIndex is -1 when Esc and the close box pick nothing, which the card then refuses.
+    public var cancelIndex: Int { cancelID.flatMap(index(of:)) ?? -1 }
+    public var destructiveIndex: Int { destructiveID.flatMap(index(of:)) ?? -1 }
+
+    private func index(of id: String) -> Int? { buttons.firstIndex { $0.id == id } }
+
+    /// classicAnswer is the card's answer: the button at `picked`, or a dismissal for an index out of range.
+    public func classicAnswer(picked: Int, checked: Bool = false, text: String? = nil) -> Answer {
+        guard buttons.indices.contains(picked) else { return Answer(buttonID: nil) }
+        return Answer(buttonID: buttons[picked].id, checked: checked, text: field == nil ? nil : text)
+    }
+
+    // MARK: the terminal style
+
+    static let checkID = "check"
+    static let linkPrefix = "link:"
+
+    /// ask is the dialog in the window modal slot: links first as buttons that keep it up, then `buttons`; the check box
+    /// is a one-item list.
+    public func ask(id: String) -> PendingAsk {
+        let linkButtons = links.enumerated().map { ControlAskButton(id: Self.linkPrefix + String($0.offset), label: $0.element.label) }
+        let form: AskForm? = if let field {
+            .input(field)
+        } else if let check {
+            .choices(AskChoiceForm(choices: [ControlAskChoice(id: Self.checkID, label: check)], multiple: true))
+        } else {
+            nil
+        }
+        return PendingAsk(id: id, title: title, message: message, buttons: linkButtons + buttons, defaultID: defaultID,
+                          destructiveID: destructiveID, style: .terminal, align: .right, form: form, cancelID: cancelID)
+    }
+
+    /// link is the target the ask's button at `index` opens instead of answering, nil for an answering button.
+    public func link(atAskButton index: Int) -> String? {
+        links.indices.contains(index) ? links[index].target : nil
+    }
+
+    /// answer reads the slot's result: a button by id, Esc as `cancelID`, an administrative cancel as a dismissal.
+    public func answer(_ result: ControlAskResult) -> Answer {
+        switch result.result {
+        case .answered:
+            guard let id = result.id, buttons.contains(where: { $0.id == id }) else { return Answer(buttonID: nil) }
+            return Answer(buttonID: id, checked: result.selected?.contains(Self.checkID) == true, text: field == nil ? nil : result.text)
+        case .escaped: return Answer(buttonID: cancelID)
+        case .pending, .cancelled: return Answer(buttonID: nil)
+        }
+    }
+
+    /// Answer is what the user picked: `buttonID` nil when the dialog went with no answer (Esc without a cancel button,
+    /// or the window closed under it).
+    public struct Answer: Equatable, Sendable {
+        public let buttonID: String?
+        public let checked: Bool
+        public let text: String?
+
+        public init(buttonID: String?, checked: Bool = false, text: String? = nil) {
+            self.buttonID = buttonID
+            self.checked = checked
+            self.text = text
+        }
+    }
+}
