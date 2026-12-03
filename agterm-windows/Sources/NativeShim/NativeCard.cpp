@@ -69,7 +69,7 @@ struct Card {
 
 void colors(Card &card) {
     card.contentBg = nt_chrome_pal_bg();
-    card.footerBg = nt_chrome_title_bg();
+    card.footerBg = nt_chrome_surface_bg();
     draw::Colors content = draw::colors(card.contentBg);
     card.text = content.text;
     card.fieldBg = content.field;

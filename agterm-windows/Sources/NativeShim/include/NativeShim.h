@@ -50,7 +50,8 @@ int32_t nt_mouse_modes(nt_terminal *terminal);
 int32_t nt_screen_text(nt_terminal *terminal, uint16_t *out, int32_t capacity);
 // nt_reset starts a fresh emulator at the current grid, dropping screen, scrollback, modes and selection.
 void nt_reset(nt_terminal *terminal);
-void nt_dark_title_bar(void *window);
+void nt_dark_title_bar(void *window, int32_t dark);
+void nt_set_app_dark(int32_t dark);
 // nt_window_icons gives `window` the app icon at its DPI's sizes; call again after WM_DPICHANGED.
 void nt_window_icons(void *window);
 // nt_show_title puts the program's title on the terminal's top-level window.
@@ -232,6 +233,8 @@ typedef struct {
     int32_t is_dark;
 } nt_chrome_palette;
 void nt_set_chrome_colors(const nt_chrome_palette *palette);
+// nt_set_frame_colors colors the title bar and the sidebar footer, which may keep dark under a light selected theme.
+void nt_set_frame_colors(const nt_chrome_palette *palette);
 void nt_tree_apply_colors(void *tree);
 void nt_palette_apply_chrome(void *palette);
 

@@ -34,7 +34,7 @@ $settingsIds = @{
     inputLayout = 137; configDirectory = 138; chooseConfig = 139; defaultConfig = 140; keymapDiagnostics = 141; reloadKeymap = 142
     inheritGhostty = 143; linkOpenMode = 144; confirmQuit = 145; sidebarDensity = 146
     sidebarFontSize = 147; sidebarFontArrows = 148; interfaceFontSize = 149; interfaceFontArrows = 150
-    hooksDiagnostics = 151; reloadHooks = 152
+    hooksDiagnostics = 151; reloadHooks = 152; alwaysDark = 153
     # SettingsWindow.elementBase plus the element's index in InterfaceElement.allCases
     sessionName = 402; scratch = 407; overlayToggle = 409; newSession = 415
 }
@@ -325,6 +325,102 @@ $shellCases["settings-system-theme"] = {
         Save-Snapshot $Shell "system-dark"
     } finally {
         if ($null -ne $before) { Set-AppMode $window ([bool]$before) } else { Remove-ItemProperty $personalize -Name AppsUseLightTheme -ErrorAction SilentlyContinue }
+    }
+    $failures
+}
+
+# Get-Shade is how light a window's pixel is, 0 to 255: `$Dx`, `$Dy` from its client's top left. `-Screen` reads the
+# desktop, for a menu, which PrintWindow does not draw.
+function Get-Shade([IntPtr]$Window, [int]$Dx, [int]$Dy, [switch]$Screen) {
+    if ($Screen) {
+        $at = Get-ScreenPoint $Window $Dx $Dy
+        $bitmap = New-Object System.Drawing.Bitmap 1, 1
+        $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+        try {
+            $graphics.CopyFromScreen($at.X, $at.Y, 0, 0, $bitmap.Size)
+            $c = $bitmap.GetPixel(0, 0)
+            return [int](($c.R + $c.G + $c.B) / 3)
+        } finally { $graphics.Dispose(); $bitmap.Dispose() }
+    }
+    $shot = Get-Shot $Window
+    try {
+        $c = $shot.Bitmap.GetPixel($shot.X + $Dx, $shot.Y + $Dy)
+        [int](($c.R + $c.G + $c.B) / 3)
+    } finally { $shot.Bitmap.Dispose() }
+}
+
+# Under a light theme menus, cards and the sidebar are light; Always dark terminal and title bar keeps the terminal and
+# the title bar dark without changing them, and theme.set's --always-dark sets what theme list reads back (#286).
+$shellCases["settings-always-dark"] = {
+    param($Shell)
+    [AgtermWin32]::SetThreadDpiAwarenessContext([IntPtr](-4)) | Out-Null
+    $state = $Shell.State
+    $processId = $Shell.Process.Id
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no shell window") }
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session did not start") }
+    $failures = @()
+    $bar = Get-Bar $window
+    $titleX = [int](($bar.Title[0] + $bar.Title[1]) / 2)
+
+    # Test-Light opens File and checks the menu is light, then the terminal and title bar are `$Dark` or not
+    function Test-Light([string]$Label, [bool]$Dark) {
+        $out = @()
+        Send-Click $window (Get-Centre $bar "file") $bar.MenuMiddle
+        $menu = Wait-Until { [AgtermWin32]::Visible($processId, "#32768") | Select-Object -First 1 } 5
+        if (-not $menu) { return @("$Label File opened no menu") }
+        Save-ScreenSnapshot $Shell "always-dark-$Label-menu"
+        $rect = New-Object AgtermWin32+Rect
+        [AgtermWin32]::GetWindowRect($menu, [ref]$rect) | Out-Null
+        $shade = Get-Shade $menu ([int](($rect.Right - $rect.Left) / 2)) 2 -Screen
+        if ($shade -lt 0x90) { $out += "$Label the File menu is dark ($shade) under a light theme" }
+        Send-Escape $menu
+        Wait-Until { [AgtermWin32]::Visible($processId, "#32768").Count -eq 0 } 5 | Out-Null
+        $terminal = Get-TerminalBackground $window
+        $terminalShade = ([Convert]::ToInt32($terminal.Substring(0, 2), 16) + [Convert]::ToInt32($terminal.Substring(2, 2), 16) + [Convert]::ToInt32($terminal.Substring(4, 2), 16)) / 3
+        if (($terminalShade -lt 0x60) -ne $Dark) { $out += "$Label the terminal is #$terminal" }
+        $title = Get-Shade $window $titleX 2
+        if (($title -lt 0x60) -ne $Dark) { $out += "$Label the title bar is $title" }
+        Save-Snapshot $Shell "always-dark-$Label-window"
+        $out
+    }
+
+    try {
+        Invoke-Ctl $state @("theme", "set", "Atom One Light", "--always-dark", "off") | Out-Null
+        Start-Sleep -Milliseconds 500
+        $failures += Test-Light "off" $false
+
+        $settings = Open-Settings $Shell $window "appearance"
+        if (-not $settings) { return $failures + @("Settings did not open") }
+        if ([AgtermSettings]::IsWindowEnabled((Get-Control $settings "darkTheme"))) { $failures += "the dark theme list is enabled before either toggle" }
+        Set-Check $settings "alwaysDark" $true
+        if (-not [AgtermSettings]::IsWindowEnabled((Get-Control $settings "darkTheme"))) { $failures += "Always dark left the dark theme list disabled" }
+        Set-Row $settings "darkTheme" (Find-Row $settings "darkTheme" "Dracula") -List
+        Start-Sleep -Milliseconds 300
+        Save-Snapshot $Shell "always-dark-settings" $settings
+        $tabs = [AgtermWin32]::VisibleChildren($settings, "SysTabControl32") | Select-Object -First 1
+        $page = Get-ControlColour $settings $tabs 6 40
+        if ((([Convert]::ToInt32($page.Substring(0, 2), 16) + [Convert]::ToInt32($page.Substring(2, 2), 16) + [Convert]::ToInt32($page.Substring(4, 2), 16)) / 3) -lt 0x90) {
+            $failures += "under Always dark Settings' page is #$page, not the light theme's"
+        }
+        Close-Settings $settings $true | Out-Null
+
+        $list = (Invoke-Ctl $state @("theme", "list")).result
+        if ($list.alwaysDark -ne $true -or $list.theme -ne "Atom One Light" -or $list.dark -ne "Dracula") {
+            $failures += "after Settings theme list is $($list | Select-Object theme, dark, alwaysDark | ConvertTo-Json -Compress)"
+        }
+        if (-not (Test-Colour (Get-TerminalBackground $window) "282a36")) { $failures += "Always dark did not draw the terminal in Dracula" }
+        $failures += Test-Light "on" $true
+        if ((Get-Saved $state).appearance.alwaysDark -ne $true) { $failures += "native.json does not keep alwaysDark" }
+
+        $off = (Invoke-Ctl $state @("theme", "set", "--always-dark", "off")).result
+        if ($off.alwaysDark -ne $false -or $off.light -ne "Atom One Light") { $failures += "--always-dark off read back $($off | ConvertTo-Json -Compress)" }
+        Start-Sleep -Milliseconds 500
+        $failures += Test-Light "off-again" $false
+    } finally {
+        Invoke-Ctl $state @("theme", "set", "--always-dark", "off") | Out-Null
+        Invoke-Ctl $state @("theme", "set") | Out-Null
     }
     $failures
 }

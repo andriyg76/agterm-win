@@ -10,6 +10,13 @@ COLORREF nt_chrome_title_glyph(int active, int disabled);
 COLORREF nt_chrome_title_hover(int close);
 COLORREF nt_chrome_title_pressed(int close);
 COLORREF nt_chrome_client_bg();
+// the cards' and Settings' surface, in the selected theme even while the title bar keeps dark
+COLORREF nt_chrome_surface_bg();
+COLORREF nt_frame_footer_bg();
+COLORREF nt_frame_footer_highlight();
+COLORREF nt_frame_footer_text();
+COLORREF nt_frame_footer_dim();
+COLORREF nt_frame_footer_selected();
 COLORREF nt_chrome_pal_bg();
 COLORREF nt_chrome_pal_border();
 COLORREF nt_chrome_pal_sel();
