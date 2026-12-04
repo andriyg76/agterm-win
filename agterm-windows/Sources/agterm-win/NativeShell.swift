@@ -2465,6 +2465,8 @@ final class NativeShell {
                     guard let html = String(data: fetched.data, encoding: .utf8) else {
                         throw PageLoadFailure.unreadable
                     }
+                    frame.setStartScript(WindowsHtmlBridgeScripts.pageScript(javascript: presentation.javascript))
+                    frame.onMessage = { [weak self] json in self?.serverPageBridgeRequest(sessionID, pageID: pageID, json: json) }
                     frame.load(html: html)
                 case .image(let path, _, _):
                     guard let channel else { throw PageLoadFailure.noChannel }
@@ -2500,6 +2502,32 @@ final class NativeShell {
             } catch {
                 server.remote.store.failHtmlOverlay(pageID, error: String(describing: error))
             }
+        }
+    }
+
+    /// serverPageBridgeRequest sends a file page's request to its origin, which places and runs it as a Mac's replica
+    /// page does, and settles the page's promise with the reply. The page's text is loaded as about:blank, so a document
+    /// it navigated to is refused.
+    private func serverPageBridgeRequest(_ sessionID: Foundation.UUID, pageID: Foundation.UUID, json: String) {
+        guard let message = WindowsHtmlBridgeScripts.request(fromMessage: json),
+              let slot = serverPageOverlays[sessionID], slot.page.id == pageID else { return }
+        let frame = slot.frame
+        guard frame.documentSource() == "about:blank" else {
+            Task { @MainActor in
+                _ = await frame.execute(WindowsHtmlBridgeScripts.failureScript(id: message.id, error: "navigation left the page"))
+            }
+            return
+        }
+        guard let channel = slot.channel else { return }
+        let request = String(decoding: message.request, as: UTF8.self)
+        Task { @MainActor in
+            let script: String
+            do {
+                script = WindowsHtmlBridgeScripts.replyScript(id: message.id, raw: try await channel.bridge(request: request))
+            } catch {
+                script = WindowsHtmlBridgeScripts.failureScript(id: message.id, error: "\(error)")
+            }
+            _ = await frame.execute(script)
         }
     }
 
@@ -4517,7 +4545,13 @@ extension NativeShell: NativeControlHost {
             if closes { self?.closeOverlay(id) }
         }
         switch page.source {
-        case .file(let path, _): frame.load(file: path)
+        case .file(let path, let grant):
+            frame.setStartScript(WindowsHtmlBridgeScripts.pageScript(javascript: page.javascript))
+            frame.onMessage = { [weak self, weak frame] json in
+                guard let frame else { return }
+                self?.localPageBridgeRequest(id, frame: frame, file: path, grant: grant, json: json)
+            }
+            frame.load(file: path)
         case .url(let address): frame.load(url: address)
         case .image(let path):
             frame.configure(scripts: PageEscape.script, pageScripts: true, blockNetwork: false)
@@ -4546,6 +4580,28 @@ extension NativeShell: NativeControlHost {
         rebuild()
         focus()
         log("native shell: page overlay over \(locals[index].name) [\(id)]")
+    }
+
+    /// localPageBridgeRequest runs a local file page's request through the control socket's own entry point, with what
+    /// the page left out filled from where it sits (`HtmlBridge`), and settles the page's promise with the response.
+    private func localPageBridgeRequest(_ sessionID: Foundation.UUID, frame: PageOverlayFrame, file: String, grant: String?,
+                                        json: String) {
+        guard let message = WindowsHtmlBridgeScripts.request(fromMessage: json) else { return }
+        let page = HtmlBridgePage(window: windowID.uuidString, session: sessionID, pane: nil)
+        Task { @MainActor in
+            let script: String
+            if !WindowsHtmlBridgeScripts.servesLocalFile(source: frame.documentSource() ?? "", file: file, grant: grant) {
+                script = WindowsHtmlBridgeScripts.failureScript(id: message.id, error: "navigation left the page's files")
+            } else {
+                switch HtmlBridge.request(from: message.request, page: page) {
+                case .failure(let refusal):
+                    script = WindowsHtmlBridgeScripts.failureScript(id: message.id, error: refusal.message)
+                case .success(let request):
+                    script = WindowsHtmlBridgeScripts.replyScript(id: message.id, response: await NativeApp.handle(request))
+                }
+            }
+            _ = await frame.execute(script)
+        }
     }
 
     /// loadFilePage builds a generated page off the main thread and shows it, or fails the page with the reason.
