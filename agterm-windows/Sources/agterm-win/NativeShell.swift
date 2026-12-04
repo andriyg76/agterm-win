@@ -267,6 +267,38 @@ final class NativeShell {
     private var footerButtons: [NativeMenu.Command: HWND] = [:]
     private var dimmed: [UInt8] = []
     private var items: [Foundation.UUID: UnsafeMutableRawPointer] = [:]
+    /// SidebarShape places a row: its id, depth in display order, kind and fold. SidebarDrawn is what the row shows.
+    private struct SidebarShape: Equatable, Sendable {
+        let id: Foundation.UUID
+        let depth: Int
+        let workspace: Bool
+        let expanded: Bool
+    }
+    private struct SidebarDrawn: Equatable, Sendable {
+        var title: String
+        var ended: Bool
+        var glyph: String?
+        var rgb: UInt32
+        var blink: Bool
+        var info: String?
+        var tintLight: UInt32
+        var tintDark: UInt32
+        var tintParts: Int32
+    }
+    private typealias SidebarRow = SidebarReconcile.Row<SidebarShape, SidebarDrawn>
+    /// SidebarRoot is a top-level row with the server whose tree it is, nil for the window's own.
+    private struct SidebarRoot {
+        let item: SessionSidebar.Item
+        let server: Server?
+    }
+    /// renderedRows is what the tree shows, nil until a build put every row in; rowNodes and rowTags line up with it.
+    private var renderedRows: [SidebarRow]?
+    private var rowNodes: [UnsafeMutableRawPointer] = []
+    private var rowTags: [Int64] = []
+    private var rebuildPosted = false
+    private var catalogPosted = false
+    private var sidebarSyncDeferred = false
+    private var laidOutNotices: [NoticeBar.Message] = []
     var darkBrush = CreateSolidBrush(0x262525)
     var dpi: UInt32 = 96
     var version: String { NativeApp.version }
@@ -405,7 +437,7 @@ final class NativeShell {
         }
         let started = Server(RemoteWindow(host: RemoteHost(name: name), stateDirectory: stateDirectory,
                                           controlEventSink: events.sink(window: NativeControl.remoteWindowID(name))))
-        started.remote.changed = { [weak self] in self?.catalogChanged() }
+        started.remote.changed = { [weak self] in self?.setNeedsCatalogChanged() }
         started.remote.onNotification = { [weak self] id, notification in
             self?.deliver(id, title: notification.title, body: notification.body, source: notification.source == "control" ? .control : .terminal)
         }
@@ -1280,7 +1312,7 @@ final class NativeShell {
         } else if terminal === locals[index].scratch {
             if let directory { locals[index].scratchDirectory = directory }
         }
-        if locals[index].name != before { rebuild() }
+        if locals[index].name != before { setNeedsRebuild() }
     }
 
     /// localAttention marks a session that rang or notified while it was not in view, and flashes the taskbar button
@@ -1290,7 +1322,7 @@ final class NativeShell {
         flashTaskbar()
         guard selected != id, !locals[index].attention else { return }
         locals[index].attention = true
-        rebuild()
+        setNeedsRebuild()
     }
 
     // MARK: notifications
@@ -1314,7 +1346,7 @@ final class NativeShell {
             } else {
                 serverUnseen[id, default: 0] += 1
             }
-            rebuild()
+            setNeedsRebuild()
         }
         flashTaskbar()
         guard settings.notifications.banners else {
@@ -1346,6 +1378,7 @@ final class NativeShell {
     private var serverUnseen: [Foundation.UUID: Int] = [:]
     private var blinking = false
     fileprivate static let blinkTimer: UINT_PTR = 0xA6E7
+    fileprivate static let sidebarSyncTimer: UINT_PTR = 0xA6E8
     /// blinkFrame is the pulse's repaint interval in milliseconds, about 30 frames a second.
     private static let blinkFrame: UINT = 33
     private var blinkLevel: Int32 = 0
@@ -2729,7 +2762,9 @@ final class NativeShell {
         ShowWindow(tree?.assumingMemoryBound(to: HWND__.self), sidebarVisibility)
         let footer = Set(footerShown(Array(footerButtons.keys)))
         for (command, button) in footerButtons { ShowWindow(button, footer.contains(command) ? sidebarVisibility : SW_HIDE) }
-        noticeWindow?.state.update(noticeMessages)
+        let notices = noticeMessages
+        laidOutNotices = notices
+        noticeWindow?.state.update(notices)
         let content = contentSpan
         noticeWindow?.place(y: noticeWindow?.state.position == .bottom ? content.bottom : titleBar.contentTop, width: client.right)
         let footerTop = max(content.top, content.bottom - scaled(27))
@@ -2792,8 +2827,8 @@ final class NativeShell {
         for server in servers where server.remote.connected {
             server.bootstrapNotice = nil
         }
-        rebuild()
-        layout()
+        // a status or info frame changes rows, not the window's layout
+        if rebuild() || noticeMessages != laidOutNotices { layout() }
         syncServerPanes()
         let workspaces = servers.flatMap { $0.remote.store.workspaces }
         if selectCreatedSession() { return }
@@ -2803,8 +2838,49 @@ final class NativeShell {
         if let next { select(next) } else if let local = locals.last { select(local.id) } else { selected = nil }
     }
 
-    func rebuild() {
-        guard let tree else { return }
+    /// setNeedsCatalogChanged takes a burst of a server's stream frames as one catalog change, once the current message is done.
+    private func setNeedsCatalogChanged() {
+        guard !catalogPosted else { return }
+        catalogPosted = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            catalogPosted = false
+            catalogChanged()
+        }
+    }
+
+    /// setNeedsRebuild redraws the sidebar once the current message is done, so a burst of status, name and attention
+    /// changes costs one pass, and none runs inside the tree's own notification.
+    func setNeedsRebuild() {
+        guard !rebuildPosted else { return }
+        rebuildPosted = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            rebuildPosted = false
+            rebuild()
+        }
+    }
+
+    /// deferSidebarSync retries a sidebar pass the tree could not take yet: one that would delete the row under a click,
+    /// a drag or a rename. Polled, since a click's tracking loop and a rename end inside comctl32.
+    private func deferSidebarSync() {
+        guard let window, !sidebarSyncDeferred else { return }
+        sidebarSyncDeferred = true
+        SetTimer(window, NativeShell.sidebarSyncTimer, 50, nil)
+    }
+
+    fileprivate func sidebarSyncTick() {
+        guard let window else { return }
+        KillTimer(window, NativeShell.sidebarSyncTimer)
+        sidebarSyncDeferred = false
+        if rebuild() { layout() }
+    }
+
+    /// rebuild brings the sidebar to the model: the whole tree when a row was added, removed, moved or folded, otherwise
+    /// each changed row in place (SidebarReconcile). True when the tree was built again.
+    @discardableResult
+    func rebuild() -> Bool {
+        guard let tree else { return false }
         // the layout is app-wide; every tree, a server's included, lists and navigates its flagged sessions by it
         let layout = settings.general.flaggedLayout
         ([localStore] + servers.map(\.remote.store)).forEach { $0.useFlaggedLayout(layout) }
@@ -2816,15 +2892,55 @@ final class NativeShell {
             return (SessionSidebar.localTitle(run.name, exited: run.exited, attention: run.attention || run.unseen > 0, unseen: counting ? run.unseen : 0),
                     run.exited, run.activity.indicator, StatusGlyph.infoText(run.info))
         }
+        var roots: [SidebarRoot] = local.map { SidebarRoot(item: $0, server: nil) }
+        for server in servers {
+            roots.append(SidebarRoot(item: SessionSidebar.server(id: server.group, label: server.label, store: server.remote.store, unseen: unseen),
+                                     server: server))
+        }
+        var rows: [SidebarRow] = []
+        func flatten(_ item: SessionSidebar.Item, server: Server?, depth: Int) {
+            let info = settings.interface.showsInfo(flaggedView: (server?.remote.store ?? localStore).sidebarMode == .flagged)
+            rows.append(SidebarRow(shape: SidebarShape(id: item.id, depth: depth, workspace: item.isWorkspace, expanded: item.expanded),
+                                   content: drawn(item, info: info)))
+            item.children.forEach { flatten($0, server: server, depth: depth + 1) }
+        }
+        roots.forEach { flatten($0.item, server: $0.server, depth: 0) }
+        let plan = SidebarReconcile.plan(from: renderedRows, to: rows)
+        let busy = nt_tree_busy(tree)
+        if busy & 2 != 0 || (plan == .rebuild && busy != 0) {
+            deferSidebarSync()
+            return false
+        }
+        switch plan {
+        case .update(let changed):
+            guard let rendered = renderedRows else { break }
+            for index in changed { update(rowNodes[index], tag: rowTags[index], from: rendered[index].content, to: rows[index].content) }
+            renderedRows = rows
+        case .rebuild:
+            build(roots, rows: rows)
+        }
+        syncSidebarSelection()
+        updateBlink(rows.contains { $0.content.blink })
+        refreshSidebarFooter()
+        titleChanged()
+        // the attention indicator's tone follows every status change, which reaches here
+        if settings.notifications.attentionIndicator { invalidateTitleBar() }
+        return plan == .rebuild
+    }
+
+    /// build puts every row in the tree again; `rows` is `roots` flattened in display order.
+    private func build(_ roots: [SidebarRoot], rows: [SidebarRow]) {
+        guard let tree else { return }
         nt_tree_clear(tree)
         defer { nt_tree_end_rebuild(tree) }
         tagged = []
         dimmed = []
         items = [:]
         sidebarGroups = []
-        var blinks = false
-        func add(_ item: SessionSidebar.Item, under parent: UnsafeMutableRawPointer?, server: Server? = nil) {
-            let info = settings.interface.showsInfo(flaggedView: (server?.remote.store ?? localStore).sidebarMode == .flagged)
+        rowNodes = []
+        rowTags = []
+        var complete = true
+        func add(_ item: SessionSidebar.Item, under parent: UnsafeMutableRawPointer?, server: Server?) {
             let destination: SidebarDestination?
             let tag: Int64
             if item.isWorkspace {
@@ -2836,27 +2952,28 @@ final class NativeShell {
                 dimmed.append(item.ended ? 1 : 0)
                 tag = Int64(tagged.count)
             }
-            guard let node = nt_tree_add(tree, parent, Array(item.title.utf16) + [0], tag, item.expanded ? 1 : 0) else { return }
-            if let destination {
-                sidebarGroups.append((destination, node))
-                decorate(node, item, info: info)
-            } else {
-                items[item.id] = node
-                decorate(node, item, info: info)
-                blinks = blinks || (item.status.blink && item.status.status != .idle)
+            guard let node = nt_tree_add(tree, parent, Array(item.title.utf16) + [0], tag, item.expanded ? 1 : 0) else {
+                complete = false
+                return
             }
+            if let destination { sidebarGroups.append((destination, node)) } else { items[item.id] = node }
+            decorate(node, rows[rowNodes.count].content)
+            rowNodes.append(node)
+            rowTags.append(tag)
             item.children.forEach { add($0, under: node, server: server) }
         }
-        local.forEach { add($0, under: nil) }
-        for server in servers {
-            add(SessionSidebar.server(id: server.group, label: server.label, store: server.remote.store, unseen: unseen), under: nil, server: server)
-        }
-        syncSidebarSelection()
-        updateBlink(blinks)
-        refreshSidebarFooter()
-        titleChanged()
-        // the attention indicator's tone follows every status change, which reaches here
-        if settings.notifications.attentionIndicator { invalidateTitleBar() }
+        roots.forEach { add($0.item, under: nil, server: $0.server) }
+        // a row the tree refused leaves the next pass nothing to compare against, so it builds again
+        renderedRows = complete ? rows : nil
+    }
+
+    /// update redraws one row in place, its title only when that changed.
+    private func update(_ node: UnsafeMutableRawPointer, tag: Int64, from before: SidebarDrawn, to after: SidebarDrawn) {
+        guard let tree else { return }
+        if tag > 0, Int(tag) <= dimmed.count { dimmed[Int(tag) - 1] = after.ended ? 1 : 0 }
+        let title = after.title != before.title ? Array(after.title.utf16) + [0] : nil
+        nt_tree_update(tree, node, title, after.glyph.map { Array($0.utf16) + [0] }, after.rgb, after.blink ? 1 : 0,
+                       after.info.map { Array($0.utf16) + [0] }, after.tintLight, after.tintDark, after.tintParts)
     }
 
     /// folded keeps a row the user folded or unfolded that way in its window's tree, as `workspace.collapse` and
@@ -2938,17 +3055,21 @@ final class NativeShell {
         nt_tree_select(tree, selected.flatMap { items[$0] })
     }
 
-    /// decorate draws an agent's status glyph and info line on a session row, as a Mac's sidebar shows them.
+    /// drawn is what `item`'s row shows: an agent's status glyph and info line, as a Mac's sidebar shows them, and its tint.
     /// `info` false leaves the info line out, as Settings ▸ Interface's Session info picks.
-    private func decorate(_ node: UnsafeMutableRawPointer, _ item: SessionSidebar.Item, info shown: Bool) {
-        let drawn = settings.agentStatus.glyph(item.status)
-        let rgb = drawn?.rgb
-        let info = shown ? item.info.map { Array($0.utf16) + [0] } : nil
-        guard rgb != nil || info != nil || item.tint != nil, let tree else { return }
-        let glyph = drawn.map { Array($0.character.utf16) + [0] }
+    private func drawn(_ item: SessionSidebar.Item, info shown: Bool) -> SidebarDrawn {
+        let glyph = settings.agentStatus.glyph(item.status)
         let parts = item.tint.map { ($0.shows(.icon) ? 1 : 0) | ($0.shows(.name) ? 2 : 0) } ?? 0
-        nt_tree_decorate(tree, node, glyph, rgb ?? 0, item.status.blink ? 1 : 0, info, item.tint?.color.rgb(dark: false) ?? 0,
-                         item.tint?.color.rgb(dark: true) ?? 0, Int32(parts))
+        return SidebarDrawn(title: item.title, ended: item.ended, glyph: glyph?.character, rgb: glyph?.rgb ?? 0,
+                            blink: glyph != nil && item.status.blink && item.status.status != .idle, info: shown ? item.info : nil,
+                            tintLight: item.tint?.color.rgb(dark: false) ?? 0, tintDark: item.tint?.color.rgb(dark: true) ?? 0,
+                            tintParts: Int32(parts))
+    }
+
+    private func decorate(_ node: UnsafeMutableRawPointer, _ drawn: SidebarDrawn) {
+        guard drawn.glyph != nil || drawn.info != nil || drawn.tintParts != 0, let tree else { return }
+        nt_tree_decorate(tree, node, drawn.glyph.map { Array($0.utf16) + [0] }, drawn.rgb, drawn.blink ? 1 : 0,
+                         drawn.info.map { Array($0.utf16) + [0] }, drawn.tintLight, drawn.tintDark, drawn.tintParts)
     }
 
     /// updateBlink runs the pulse timer only while some row's status blinks.
@@ -3004,9 +3125,9 @@ final class NativeShell {
         if let index = locals.firstIndex(where: { $0.id == id }), locals[index].attention || locals[index].unseen > 0 {
             locals[index].attention = false
             locals[index].unseen = 0
-            rebuild()
+            setNeedsRebuild()
         }
-        if serverUnseen.removeValue(forKey: id) != nil { rebuild() }
+        if serverUnseen.removeValue(forKey: id) != nil { setNeedsRebuild() }
         // banners already shown for the session say nothing new once it is in view
         if toastsReady { nt_toast_remove_group(Array(id.uuidString.utf16) + [0]) }
         syncSidebarSelection()
@@ -3041,7 +3162,7 @@ final class NativeShell {
         guard let session = server(of: id)?.remote.store.session(withID: id) else { return }
         let before = session.displayName
         session.recordReportedTitle(SessionNaming.programTitle(terminal.title) ?? "", pane: pane)
-        if session.displayName != before { rebuild() }
+        if session.displayName != before { setNeedsRebuild() }
     }
 
     // MARK: window
@@ -4108,6 +4229,9 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
         case UINT(WM_TIMER) where wParam == NativeShell.blinkTimer:
             shell.blinkTick()
             return 0
+        case UINT(WM_TIMER) where wParam == NativeShell.sidebarSyncTimer:
+            shell.sidebarSyncTick()
+            return 0
         case UINT(WM_DESTROY):
             shell.appDialogs.dismissAll()
             shell.closing()
@@ -4168,7 +4292,7 @@ extension NativeShell: NativeControlHost {
         if let sound = StatusSound.played(update, wasBlocked: wasBlocked, blockedDefault: settings.blockedStatusSound) {
             StatusSoundPlayer.shared.play(sound, source: "session.status")
         }
-        rebuild()
+        setNeedsRebuild()
         return true
     }
 
@@ -4178,7 +4302,7 @@ extension NativeShell: NativeControlHost {
         } else {
             _ = server(of: id)?.remote.store.setContext(context, forSession: id)
         }
-        rebuild()
+        setNeedsRebuild()
     }
 
     func setInfo(_ id: Foundation.UUID, _ info: SessionInfo?) {
@@ -4187,7 +4311,7 @@ extension NativeShell: NativeControlHost {
         } else {
             _ = server(of: id)?.remote.store.setInfo(info, forSession: id)
         }
-        rebuild()
+        setNeedsRebuild()
         let revision = (infoRevisions[id] ?? 0) + 1
         infoRevisions[id] = revision
         if let seconds = info?.hideAfter, seconds > 0 {
@@ -4206,7 +4330,7 @@ extension NativeShell: NativeControlHost {
         } else {
             return
         }
-        rebuild()
+        setNeedsRebuild()
     }
 
     /// expireInfo takes down a `--hide-after` info line, unless a later write replaced it.
@@ -4217,16 +4341,16 @@ extension NativeShell: NativeControlHost {
         } else {
             _ = server(of: id)?.remote.store.setInfo(nil, forSession: id)
         }
-        rebuild()
+        setNeedsRebuild()
     }
 
     func markSeen(_ id: Foundation.UUID) {
         if let index = locals.firstIndex(where: { $0.id == id }), locals[index].attention || locals[index].unseen > 0 {
             locals[index].attention = false
             locals[index].unseen = 0
-            rebuild()
+            setNeedsRebuild()
         } else if serverUnseen.removeValue(forKey: id) != nil {
-            rebuild()
+            setNeedsRebuild()
         }
     }
 
