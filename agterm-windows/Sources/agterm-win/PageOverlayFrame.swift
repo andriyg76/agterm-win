@@ -6,13 +6,18 @@ import agtermCore
 
 private nonisolated(unsafe) var pageFrames: [HWND: PageOverlayFrame] = [:]
 
-/// PageOverlayFrame hosts a WebView2 page over a session, in the same overlay rectangle as a program overlay.
+/// PageOverlayFrame hosts a WebView2 page over a session, in the same overlay rectangle as a program overlay, under the
+/// strip it paints itself (PageStrip) unless the page is chromeless.
 @MainActor
 final class PageOverlayFrame {
     private(set) var window: HWND?
     private var page: UnsafeMutableRawPointer?
-    private let closeButton: HWND?
-    fileprivate let onClose: () -> Void
+    private let tooltip: UnsafeMutableRawPointer?
+    private let onClose: () -> Void
+    /// onHide hides the page from its strip's Hide, with the page's own scope.
+    var onHide: (() -> Void)?
+    /// onNavigate takes the strip's other buttons: history, Reload, Open in Browser, Show in Explorer and Copy Link.
+    var onNavigate: ((PageStrip.Button) -> Void)?
     /// onMessage takes each `chrome.webview.postMessage` JSON from the top document but `PageEscape.message`.
     var onMessage: ((String) -> Void)?
     /// onEscape takes an Esc or Ctrl+. a viewer page left unhandled (PageEscape).
@@ -21,6 +26,13 @@ final class PageOverlayFrame {
     private var nextToken: Int64 = 1
     /// generated is the file a generated document was written to, removed with the next one and with the frame.
     private var generated: URL?
+    private var strip: PageStrip.Content?
+    private var colors = PageStrip.colors(ChromePalette.recompute(theme: nil), terminal: ChromePalette.defaultBackground)
+    private var inset: Int32 = 0
+    private var hovered: Int?
+    private var pressed: Int?
+
+    private static let borderColor: UInt32 = 0x808080
 
     private static func nullTerminatedUTF16(_ text: String) -> [UInt16] {
         var wide = Array(text.utf16)
@@ -28,7 +40,8 @@ final class PageOverlayFrame {
         return wide
     }
 
-    init(parent: HWND?, dataFolder: URL, onClose: @escaping () -> Void) {
+    init(parent: HWND?, dataFolder: URL, tooltip: UnsafeMutableRawPointer?, onClose: @escaping () -> Void) {
+        self.tooltip = tooltip
         self.onClose = onClose
         let instance = GetModuleHandleW(nil)
         let className = Self.nullTerminatedUTF16("agterm-page-overlay")
@@ -38,18 +51,12 @@ final class PageOverlayFrame {
             windowClass.lpfnWndProc = pageOverlayFrameProcedure
             windowClass.hInstance = instance
             windowClass.hCursor = LoadCursorW(nil, UnsafePointer<WCHAR>(bitPattern: 32512))
-            windowClass.hbrBackground = GetSysColorBrush(COLOR_BTNFACE)
             windowClass.lpszClassName = name.baseAddress
             RegisterClassExW(&windowClass)
         }
         let host = CreateWindowExW(0, className, nil, DWORD(WS_CHILD) | DWORD(WS_CLIPCHILDREN) | DWORD(WS_CLIPSIBLINGS),
                                    0, 0, 1, 1, parent, nil, instance, nil)
         window = host
-        closeButton = host.flatMap {
-            CreateWindowExW(0, Self.nullTerminatedUTF16("BUTTON"), Self.nullTerminatedUTF16("×"),
-                            DWORD(WS_CHILD) | DWORD(WS_VISIBLE) | DWORD(WS_TABSTOP) | DWORD(BS_PUSHBUTTON),
-                            0, 0, 1, 1, $0, nil, instance, nil)
-        }
         if let host {
             pageFrames[host] = self
             page = Self.nullTerminatedUTF16(dataFolder.path).withUnsafeBufferPointer {
@@ -58,18 +65,19 @@ final class PageOverlayFrame {
         }
     }
 
-    func place(_ rect: NativeOverlay.Rect, border: Int32, shown: Bool) {
+    /// place puts the frame at `rect`, `border` pixels around the strip and the page; a nil `strip` gives the page it all.
+    func place(_ rect: NativeOverlay.Rect, border: Int32, shown: Bool, strip: PageStrip.Content?, colors: PageStrip.Colors) {
         SetWindowPos(window, nil, rect.x, rect.y, rect.width, rect.height,
                      UINT(SWP_NOACTIVATE) | UINT(shown ? SWP_SHOWWINDOW : SWP_HIDEWINDOW))
-        let inset = max(border, 0)
+        inset = max(border, 0)
         let width = max(rect.width - 2 * inset, 1), height = max(rect.height - 2 * inset, 1)
-        let buttonSize = closeButton == nil ? 0 : MulDiv(28, Int32(GetDpiForWindow(window)), 96)
-        let header = min(buttonSize, max(height - 1, 0))
-        if let closeButton {
-            let buttonWidth = min(buttonSize, width)
-            SetWindowPos(closeButton, nil, inset + width - buttonWidth, inset, buttonWidth, header, UINT(SWP_NOACTIVATE))
-        }
+        let header = strip == nil ? 0 : min(PageStrip.height(dpi: dpi), max(height - 1, 0))
         if let page { nt_page_move(page, inset, inset + header, width, height - header) }
+        if strip?.buttons != self.strip?.buttons { hovered = nil }
+        self.strip = strip
+        self.colors = colors
+        updateTooltips()
+        InvalidateRect(window, nil, false)
     }
 
     var shown: Bool { IsWindowVisible(window) }
@@ -83,9 +91,107 @@ final class PageOverlayFrame {
         return focused == window || IsChild(window, focused)
     }
 
-    fileprivate func isCloseButton(_ sender: LPARAM) -> Bool {
-        guard let closeButton else { return false }
-        return sender == LPARAM(Int(bitPattern: closeButton))
+    // MARK: strip
+
+    private var dpi: UInt32 { window.map { GetDpiForWindow($0) } ?? 96 }
+
+    private var layout: PageStrip.Layout {
+        var client = RECT()
+        GetClientRect(window, &client)
+        return PageStrip.Layout(width: client.right - 2 * inset, dpi: dpi, leading: strip?.leading.count ?? 0,
+                                trailing: strip?.trailing.count ?? 0)
+    }
+
+    /// button is the strip button under the frame's client point (`x`, `y`).
+    private func button(x: Int32, y: Int32) -> Int? {
+        guard let strip, let index = layout.button(x: x - inset, y: y - inset),
+              !strip.disabled.contains(strip.buttons[index]) else { return nil }
+        return index
+    }
+
+    private func updateTooltips() {
+        let layout = self.layout
+        let buttons = strip?.buttons ?? []
+        for slot in 0..<8 {
+            let tip = slot < buttons.count ? Self.nullTerminatedUTF16(buttons[slot].label) : [0]
+            let span = slot < layout.buttons.count ? layout.buttons[slot] : .init(left: 0, right: 0)
+            nt_tooltip_set(tooltip, UnsafeMutableRawPointer(window), UInt(slot + 1), inset + span.left, inset + layout.buttonTop,
+                           inset + span.right, inset + layout.buttonBottom, tip)
+        }
+    }
+
+    fileprivate func paint() {
+        guard let strip else {
+            nt_page_frame_paint(UnsafeMutableRawPointer(window), dpi, inset, ChromePalette.colorref(Self.borderColor), nil)
+            return
+        }
+        let layout = self.layout
+        let ref = ChromePalette.colorref
+        let buttons = strip.buttons.indices.map { index in
+            let state: Int32 = pressed == index ? (hovered == index ? 2 : 1) : (pressed == nil && hovered == index ? 1 : 0)
+            let disabled = strip.disabled.contains(strip.buttons[index])
+            return nt_page_strip_button(left: layout.buttons[index].left, right: layout.buttons[index].right,
+                                        glyph: strip.buttons[index].glyph, state: disabled ? 0 : state,
+                                        color: ref(disabled ? colors.disabled : colors.text))
+        }
+        let dpi = self.dpi
+        let identity = Self.nullTerminatedUTF16(strip.identity)
+        let title = Self.nullTerminatedUTF16(strip.title ?? "")
+        identity.withUnsafeBufferPointer { identity in
+            title.withUnsafeBufferPointer { title in
+                buttons.withUnsafeBufferPointer { buttons in
+                    var painted = nt_page_strip(
+                        height: PageStrip.height(dpi: dpi), label_left: layout.label.left, label_right: layout.label.right,
+                        button_top: layout.buttonTop, button_bottom: layout.buttonBottom, identity: identity.baseAddress,
+                        title: strip.title == nil ? nil : title.baseAddress, buttons: buttons.baseAddress,
+                        button_count: Int32(buttons.count), background: ref(colors.background), text: ref(colors.text),
+                        title_color: ref(colors.title), separator: ref(colors.separator), rule: ref(colors.rule),
+                        hover: ref(colors.hover), pressed: ref(colors.pressed))
+                    nt_page_frame_paint(UnsafeMutableRawPointer(window), dpi, inset, ref(Self.borderColor), &painted)
+                }
+            }
+        }
+    }
+
+    fileprivate func mouseDown(x: Int32, y: Int32) {
+        guard let index = button(x: x, y: y) else { return }
+        pressed = index
+        SetCapture(window)
+        InvalidateRect(window, nil, false)
+    }
+
+    fileprivate func mouseMoved(x: Int32, y: Int32) {
+        var track = TRACKMOUSEEVENT(cbSize: DWORD(MemoryLayout<TRACKMOUSEEVENT>.size), dwFlags: DWORD(TME_LEAVE), hwndTrack: window, dwHoverTime: 0)
+        TrackMouseEvent(&track)
+        let lit = button(x: x, y: y)
+        guard lit != hovered else { return }
+        hovered = lit
+        InvalidateRect(window, nil, false)
+    }
+
+    fileprivate func mouseUp(x: Int32, y: Int32) {
+        guard let released = pressed else { return }
+        pressed = nil
+        ReleaseCapture()
+        InvalidateRect(window, nil, false)
+        guard button(x: x, y: y) == released, let strip, strip.buttons.indices.contains(released) else { return }
+        switch strip.buttons[released] {
+        case .hide: onHide?()
+        case .close: onClose()
+        case let button: onNavigate?(button)
+        }
+    }
+
+    fileprivate func captureLost() {
+        guard pressed != nil else { return }
+        pressed = nil
+        InvalidateRect(window, nil, false)
+    }
+
+    fileprivate func left() {
+        guard hovered != nil else { return }
+        hovered = nil
+        InvalidateRect(window, nil, false)
     }
 
     func load(file path: String) {
@@ -191,6 +297,31 @@ final class PageOverlayFrame {
         generated = nil
     }
 
+    /// address is what the page shows now, nil before it shows anything or while it shows a document the app
+    /// generated, which stands for its source (HtmlPageLocation).
+    func address() -> URL? {
+        guard let text = documentSource(), let url = URL(string: text) else { return nil }
+        if let generated, url.isFileURL, url.lastPathComponent == generated.lastPathComponent { return nil }
+        return url
+    }
+
+    /// history is where the page's history can go.
+    var history: (back: Bool, forward: Bool) {
+        let bits = page.map { nt_page_history($0) } ?? 0
+        return (bits & 1 != 0, bits & 2 != 0)
+    }
+
+    /// go steps the history back or forward; false when there is nowhere to go.
+    func go(back: Bool) -> Bool {
+        guard let page else { return false }
+        return nt_page_go(page, back ? -1 : 1) != 0
+    }
+
+    /// reload reloads the page shown, as a browser's Reload does.
+    func reload() {
+        if let page { nt_page_reload(page) }
+    }
+
     func loadState() -> HtmlLoadState {
         guard let page else { return .failed }
         switch nt_page_state(page) {
@@ -220,7 +351,11 @@ final class PageOverlayFrame {
     private static func text(_ page: UnsafeMutableRawPointer,
                              _ read: (UnsafeMutableRawPointer?, UnsafeMutablePointer<UInt16>?, Int32) -> Int32) -> String? {
         var buffer = [UInt16](repeating: 0, count: 512)
-        let length = read(page, &buffer, Int32(buffer.count))
+        var length = read(page, &buffer, Int32(buffer.count))
+        if length >= buffer.count {
+            buffer = [UInt16](repeating: 0, count: Int(length) + 1)
+            length = read(page, &buffer, Int32(buffer.count))
+        }
         guard length > 0, length < buffer.count else { return nil }
         return String(decoding: buffer.prefix(Int(length)), as: UTF16.self)
     }
@@ -230,6 +365,10 @@ final class PageOverlayFrame {
         pending = [:]
         onMessage = nil
         onEscape = nil
+        onHide = nil
+        onNavigate = nil
+        strip = nil
+        updateTooltips()
         removeGenerated()
         if let page { nt_page_destroy(page) }
         if let window { DestroyWindow(window) }
@@ -240,18 +379,33 @@ final class PageOverlayFrame {
 
 private let pageOverlayFrameProcedure: WNDPROC = { window, message, wParam, lParam in
     MainActor.assumeIsolated {
-        if let window {
-            switch message {
-            case UINT(WM_COMMAND) where wParam >> 16 & 0xFFFF == WPARAM(BN_CLICKED):
-                if let frame = pageFrames[window], frame.isCloseButton(lParam) {
-                    frame.onClose()
-                    return 0
-                }
-            case UINT(WM_NCDESTROY):
-                pageFrames[window] = nil
-            default:
-                break
-            }
+        guard let window, let frame = pageFrames[window] else { return DefWindowProcW(window, message, wParam, lParam) }
+        let x = Int32(Int16(truncatingIfNeeded: lParam)), y = Int32(Int16(truncatingIfNeeded: lParam >> 16))
+        switch message {
+        case UINT(WM_PAINT):
+            frame.paint()
+            return 0
+        case UINT(WM_ERASEBKGND):
+            return 1
+        case UINT(WM_LBUTTONDOWN):
+            frame.mouseDown(x: x, y: y)
+            return 0
+        case UINT(WM_MOUSEMOVE):
+            frame.mouseMoved(x: x, y: y)
+            return 0
+        case UINT(WM_LBUTTONUP):
+            frame.mouseUp(x: x, y: y)
+            return 0
+        case UINT(WM_MOUSELEAVE):
+            frame.left()
+            return 0
+        case UINT(WM_CAPTURECHANGED):
+            frame.captureLost()
+            return 0
+        case UINT(WM_NCDESTROY):
+            pageFrames[window] = nil
+        default:
+            break
         }
         return DefWindowProcW(window, message, wParam, lParam)
     }

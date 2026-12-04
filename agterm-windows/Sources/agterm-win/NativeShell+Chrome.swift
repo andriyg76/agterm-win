@@ -19,6 +19,19 @@ extension NativeShell {
         return ChromePalette.recompute(theme: NativeTerminal.theme, sidebarTint: settings.sidebarTint)
     }
 
+    /// pageStripColors color a page overlay's strip over the terminal it covers, as `framePalette` colors the frame.
+    var pageStripColors: PageStrip.Colors {
+        let palette = framePalette
+        let terminal = TerminalAppearance.systemColors == nil
+            ? NativeTerminal.theme?.background ?? ChromePalette.defaultBackground : palette.palBg
+        return PageStrip.colors(palette, terminal: terminal)
+    }
+
+    /// pageStrip is what `page`'s strip shows, Hide following the title bar's overlays button as on macOS.
+    func pageStrip(_ page: HtmlOverlay) -> PageStrip.Content? {
+        PageStrip.content(page, hideShown: !settings.interface.hidden.contains(.overlayToggle))
+    }
+
     func applyChrome() {
         let colors = chromePalette, frame = framePalette
         colors.applyToShim()
@@ -29,6 +42,7 @@ extension NativeShell {
         if let palette { nt_palette_apply_chrome(palette) }
         SettingsWindow.current?.applyChrome()
         noticeWindow?.invalidate()
+        placeOverlays()   // the page strips take the new theme
         refreshClientBrushes(colors)
         invalidateTitleBar()
         invalidateSidebarFooter()

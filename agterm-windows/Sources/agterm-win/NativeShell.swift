@@ -132,6 +132,8 @@ final class NativeShell {
         var offer: Int?
         var textPage: TextPageController?
         var appliedSeq = 0
+        /// presentation is what the origin sent, which Reload loads again.
+        var presentation: PresentationPage?
     }
 
     /// Server is an agterm-server started this launch, under its sidebar group.
@@ -2021,13 +2023,15 @@ final class NativeShell {
     func placeOverlays() {
         guard window != nil else { return }
         let area = sessionArea
+        let stripColors = pageStripColors
         var remoteEnabled = true
         for session in locals {
             refreshPageOverlayState(session)
             if let page = session.pageOverlay {
                 let shown = session.id == selected && !page.hidden && dashboard == nil && zoomSurface(of: session.id) == nil
                 let floating = (page.sizePercent ?? 100) < 100
-                page.frame.place(NativeOverlay.panel(in: area, sizePercent: page.sizePercent), border: floating ? scaled(1) : 0, shown: shown)
+                page.frame.place(NativeOverlay.panel(in: area, sizePercent: page.sizePercent), border: floating ? scaled(1) : 0, shown: shown,
+                                 strip: pageStrip(page.page), colors: stripColors)
                 session.terminals.forEach { EnableWindow($0.window, !shown && dashboard == nil) }
                 continue
             }
@@ -2053,7 +2057,8 @@ final class NativeShell {
             refreshServerPageOverlayState(sessionID)
             let shown = sessionID == selected && running == sessionID && !page.hidden && zoomSurface(of: sessionID) == nil
             let floating = (page.sizePercent ?? 100) < 100
-            page.frame.place(NativeOverlay.panel(in: area, sizePercent: page.sizePercent), border: floating ? scaled(1) : 0, shown: shown)
+            page.frame.place(NativeOverlay.panel(in: area, sizePercent: page.sizePercent), border: floating ? scaled(1) : 0, shown: shown,
+                             strip: pageStrip(serverPageOverlays[sessionID]?.page ?? page.page), colors: stripColors)
             if shown { remoteEnabled = false }
         }
         for id in Array(huds.keys) where hudStore(id)?.session(withID: id)?.hudActive != true { dropHudPanel(id) }
@@ -2471,9 +2476,11 @@ final class NativeShell {
                 return "the origin cannot be reached for this page"
             }
         }
-        let frame = PageOverlayFrame(parent: window, dataFolder: stateDirectory.appendingPathComponent("WebView2")) { [weak self] in
+        let frame = PageOverlayFrame(parent: window, dataFolder: stateDirectory.appendingPathComponent("WebView2"), tooltip: tooltip) { [weak self] in
             self?.closeOverlay(sessionID)
         }
+        frame.onHide = { [weak self] in self?.setOverlayHidden(sessionID, true) }
+        frame.onNavigate = { [weak self] in self?.pageButton(sessionID, $0) }
         let pageID = slot.page.id
         frame.onEscape = { [weak self] in
             let closes = self?.server(of: sessionID)?.remote.store.escapeClosesViewer(pageID) == true
@@ -2483,7 +2490,7 @@ final class NativeShell {
         var overlay = slot.page
         overlay.loadState = .loading
         serverPageOverlays[sessionID] = ServerPageOverlay(page: overlay, sizePercent: page.sizePercent, hidden: false,
-                                                          frame: frame, channel: channel, offer: page.offer)
+                                                          frame: frame, channel: channel, offer: page.offer, presentation: page)
         loadServerPageContent(on: server, sessionID: sessionID, presentation: page, frame: frame, channel: channel)
         if page.follow { select(sessionID) }
         placeOverlays()
@@ -2491,6 +2498,19 @@ final class NativeShell {
         if selected == sessionID { focus() }
         log("native shell: replica page over server session [\(sessionID)]: \(page.page)")
         return nil
+    }
+
+    /// reloadServerPage loads a replica page's content again from its origin; false once the page is gone.
+    func reloadServerPage(_ sessionID: Foundation.UUID) -> Bool {
+        guard let slot = serverPageOverlays[sessionID], let server = server(of: sessionID) else { return false }
+        if let text = slot.textPage {
+            text.load()
+        } else if let presentation = slot.presentation {
+            loadServerPageContent(on: server, sessionID: sessionID, presentation: presentation, frame: slot.frame, channel: slot.channel)
+        } else {
+            slot.frame.reload()
+        }
+        return true
     }
 
     private func loadServerPageContent(on server: Server, sessionID: Foundation.UUID, presentation: PresentationPage,
@@ -2595,8 +2615,10 @@ final class NativeShell {
         var page = slot.page
         page.loadState = slot.frame.loadState()
         if let error = slot.frame.loadError() { page.loadError = error }
-        if page.loadState == .loaded, let title = slot.frame.documentTitle() {
-            page.current = HtmlPageInfo(page: title, title: title, canGoBack: false, canGoForward: false)
+        if page.loadState == .loaded {
+            let history = slot.frame.history
+            page.current = HtmlPageLocation.pageInfo(page, shown: slot.frame.address(), title: slot.frame.documentTitle(),
+                                                     canGoBack: history.back, canGoForward: history.forward)
         }
         let prior = slot.page.loadState
         slot.page = page
@@ -4660,8 +4682,10 @@ extension NativeShell: NativeControlHost {
         let state = slot.frame.loadState()
         page.loadState = state
         if let error = slot.frame.loadError() { page.loadError = error }
-        if state == .loaded, let title = slot.frame.documentTitle() {
-            page.current = HtmlPageInfo(page: title, title: title, canGoBack: false, canGoForward: false)
+        if state == .loaded {
+            let history = slot.frame.history
+            page.current = HtmlPageLocation.pageInfo(page, shown: slot.frame.address(), title: slot.frame.documentTitle(),
+                                                     canGoBack: history.back, canGoForward: history.forward)
         }
         locals[index].stored.htmlOverlay = page
     }
@@ -4677,9 +4701,11 @@ extension NativeShell: NativeControlHost {
         guard let index = locals.firstIndex(where: { $0.id == id }),
               localStore.openHtmlOverlay(id, pane: nil, overlay: page, sizePercent: sizePercent) == nil else { return }
         if selected != id { select(id) }
-        let frame = PageOverlayFrame(parent: window, dataFolder: stateDirectory.appendingPathComponent("WebView2")) { [weak self] in
+        let frame = PageOverlayFrame(parent: window, dataFolder: stateDirectory.appendingPathComponent("WebView2"), tooltip: tooltip) { [weak self] in
             self?.closeOverlay(id)
         }
+        frame.onHide = { [weak self] in self?.setOverlayHidden(id, true) }
+        frame.onNavigate = { [weak self] in self?.pageButton(id, $0) }
         let pageID = page.id
         frame.onEscape = { [weak self] in
             let closes = self?.localStore.escapeClosesViewer(pageID) == true
@@ -4694,10 +4720,6 @@ extension NativeShell: NativeControlHost {
                 self?.localPageBridgeRequest(id, frame: frame, file: path, grant: grant, json: json)
             }
             frame.load(file: path)
-        case .url(let address): frame.load(url: address)
-        case .image(let path):
-            frame.configure(scripts: PageEscape.script, pageScripts: true, blockNetwork: false)
-            frame.load(file: path)
         case .text(let path, let line):
             let text = TextPageController(frame: frame, store: localStore, sessionID: id, pageID: page.id, path: path, line: line,
                                           assets: pageAssets, channel: nil)
@@ -4705,6 +4727,25 @@ extension NativeShell: NativeControlHost {
             text.onScreen = { [weak self] in self?.pageOnScreen(id) ?? false }
             locals[index].textPage = text
             text.load()
+        default:
+            loadPageSource(frame, page)
+        }
+        locals[index].pageFrame = frame
+        placeOverlays()
+        rebuild()
+        focus()
+        log("native shell: page overlay over \(locals[index].name) [\(id)]")
+    }
+
+    /// loadPageSource loads a local page's source into `frame`, again on a Reload of the source; a text page has its
+    /// controller instead.
+    func loadPageSource(_ frame: PageOverlayFrame, _ page: HtmlOverlay) {
+        switch page.source {
+        case .file(let path, _): frame.load(file: path)
+        case .url(let address): frame.load(url: address)
+        case .image(let path):
+            frame.configure(scripts: PageEscape.script, pageScripts: true, blockNetwork: false)
+            frame.load(file: path)
         case .markdown(let path):
             loadFilePage(frame, store: localStore, pageID: page.id) {
                 FilePageContent.readMarkdown(path: path).flatMap {
@@ -4715,13 +4756,8 @@ extension NativeShell: NativeControlHost {
             loadFilePage(frame, store: localStore, pageID: page.id) {
                 FilePageContent.readDocument(path: path).flatMap { FilePageContent.document($0, path: path) }
             }
-        default: break
+        case .text, .replica, .unreadable: break
         }
-        locals[index].pageFrame = frame
-        placeOverlays()
-        rebuild()
-        focus()
-        log("native shell: page overlay over \(locals[index].name) [\(id)]")
     }
 
     /// localPageBridgeRequest runs a local file page's request through the control socket's own entry point, with what
