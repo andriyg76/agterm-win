@@ -23,23 +23,33 @@ struct TitleBarTests {
     }
 
     @Test func titleClearsTheMenuInTheCombinedCaption() {
-        #expect(bar.title == .init(left: 388, right: 902))
+        #expect(bar.title == .init(left: 548, right: 902))
         #expect(TitleBar(width: 1300, sidebarWidth: 0, dpi: 96).title.left == 388)
         #expect(TitleBar(width: 200, sidebarWidth: 240, dpi: 96).title.isEmpty)
         #expect(bar.menuSpans.map { MenuBarLayout.titles[$0.index] } == ["File", "Edit", "View", "Navigate", "Help"])
     }
 
+    @Test func theToggleEndsTheSidebarAndTheMenuStartsOverTheTerminal() {
+        #expect(bar.span(of: .sidebar) == .init(left: 200, right: 240) && bar.menuSpans[0].span.left == 250)
+        let hidden = TitleBar(width: 1300, sidebarWidth: 0, dpi: 96)
+        #expect(hidden.span(of: .sidebar) == .init(left: 40, right: 80) && hidden.menuSpans[0].span.left == 90)
+        let noToggle = TitleBar(width: 1300, sidebarWidth: 0, dpi: 96, elements: [.sidebarToggle])
+        #expect(noToggle.span(of: .sidebar).isEmpty && noToggle.menuSpans[0].span.left == 50)
+        #expect(TitleBar(width: 1300, sidebarWidth: 240, dpi: 96, elements: [.sidebarToggle]).menuSpans[0].span.left == 250)
+    }
+
     @Test func spansScaleWithTheMonitor() {
         let scaled = TitleBar(width: 2600, sidebarWidth: 480, dpi: 192)
         #expect(scaled.height == 80 && scaled.contentTop == 80)
-        #expect(scaled.title.left == 776)
+        #expect(scaled.title.left == 1096 && scaled.span(of: .sidebar) == .init(left: 400, right: 480))
         #expect(scaled.span(of: .close) == .init(left: 2508, right: 2600))
     }
 
     @Test func hitSeparatesCombinedCaptionControlsFromContent() {
         #expect(bar.hit(x: 10, y: 20, topBorder: 6) == .appIcon)
-        #expect(bar.hit(x: 100, y: 20, topBorder: 6) == .menuTab(0))
-        #expect(bar.hit(x: 100, y: 40, topBorder: 6) == .outside)
+        #expect(bar.hit(x: 260, y: 20, topBorder: 6) == .menuTab(0))
+        #expect(bar.hit(x: 260, y: 40, topBorder: 6) == .outside)
+        #expect(bar.hit(x: 100, y: 20, topBorder: 6) == .caption)
         #expect(bar.hit(x: 600, y: 20, topBorder: 6) == .caption)
         for button in TitleBar.Button.allCases where bar.shows(button) {
             let span = bar.span(of: button)
