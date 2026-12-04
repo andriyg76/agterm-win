@@ -2021,13 +2021,15 @@ final class NativeShell {
     func placeOverlays() {
         guard window != nil else { return }
         let area = sessionArea
+        let stripColors = pageStripColors
         var remoteEnabled = true
         for session in locals {
             refreshPageOverlayState(session)
             if let page = session.pageOverlay {
                 let shown = session.id == selected && !page.hidden && dashboard == nil && zoomSurface(of: session.id) == nil
                 let floating = (page.sizePercent ?? 100) < 100
-                page.frame.place(NativeOverlay.panel(in: area, sizePercent: page.sizePercent), border: floating ? scaled(1) : 0, shown: shown)
+                page.frame.place(NativeOverlay.panel(in: area, sizePercent: page.sizePercent), border: floating ? scaled(1) : 0, shown: shown,
+                                 strip: pageStrip(page.page), colors: stripColors)
                 session.terminals.forEach { EnableWindow($0.window, !shown && dashboard == nil) }
                 continue
             }
@@ -2053,7 +2055,8 @@ final class NativeShell {
             refreshServerPageOverlayState(sessionID)
             let shown = sessionID == selected && running == sessionID && !page.hidden && zoomSurface(of: sessionID) == nil
             let floating = (page.sizePercent ?? 100) < 100
-            page.frame.place(NativeOverlay.panel(in: area, sizePercent: page.sizePercent), border: floating ? scaled(1) : 0, shown: shown)
+            page.frame.place(NativeOverlay.panel(in: area, sizePercent: page.sizePercent), border: floating ? scaled(1) : 0, shown: shown,
+                             strip: pageStrip(serverPageOverlays[sessionID]?.page ?? page.page), colors: stripColors)
             if shown { remoteEnabled = false }
         }
         for id in Array(huds.keys) where hudStore(id)?.session(withID: id)?.hudActive != true { dropHudPanel(id) }
@@ -2471,9 +2474,10 @@ final class NativeShell {
                 return "the origin cannot be reached for this page"
             }
         }
-        let frame = PageOverlayFrame(parent: window, dataFolder: stateDirectory.appendingPathComponent("WebView2")) { [weak self] in
+        let frame = PageOverlayFrame(parent: window, dataFolder: stateDirectory.appendingPathComponent("WebView2"), tooltip: tooltip) { [weak self] in
             self?.closeOverlay(sessionID)
         }
+        frame.onHide = { [weak self] in self?.setOverlayHidden(sessionID, true) }
         let pageID = slot.page.id
         frame.onEscape = { [weak self] in
             let closes = self?.server(of: sessionID)?.remote.store.escapeClosesViewer(pageID) == true
@@ -4677,9 +4681,10 @@ extension NativeShell: NativeControlHost {
         guard let index = locals.firstIndex(where: { $0.id == id }),
               localStore.openHtmlOverlay(id, pane: nil, overlay: page, sizePercent: sizePercent) == nil else { return }
         if selected != id { select(id) }
-        let frame = PageOverlayFrame(parent: window, dataFolder: stateDirectory.appendingPathComponent("WebView2")) { [weak self] in
+        let frame = PageOverlayFrame(parent: window, dataFolder: stateDirectory.appendingPathComponent("WebView2"), tooltip: tooltip) { [weak self] in
             self?.closeOverlay(id)
         }
+        frame.onHide = { [weak self] in self?.setOverlayHidden(id, true) }
         let pageID = page.id
         frame.onEscape = { [weak self] in
             let closes = self?.localStore.escapeClosesViewer(pageID) == true
