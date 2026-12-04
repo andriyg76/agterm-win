@@ -385,6 +385,11 @@ final class NativeShell {
     /// noSessionNotice is what a local window shows with no session in view, as upstream's detail pane does.
     static let noSessionNotice = "No session selected"
 
+    /// showRestoring is what a launch's window shows between its first paint and `started()`.
+    func showRestoring() {
+        idleDeck.primary.show(notice: "Restoring sessions\u{2026}")
+    }
+
     // MARK: agterm-server
 
     /// menuServers are the servers the menus offer: every remote the file defines, then any started that it no longer does.
@@ -1254,8 +1259,17 @@ final class NativeShell {
         terminal.start(ShellIntegration.commandLine(commandLine, run: run), directory: directory, environment: environment)
     }
 
-    /// runZmx runs zmx.exe hidden, ending it when it outlives `timeout`, as macOS `ZmxClient.run` does.
+    /// runZmxInBackground is runZmx for a caller off the main thread, as the launch reap is.
+    nonisolated static func runZmxInBackground(_ executable: String, _ invocation: ZmxClient.Invocation) -> (status: Int32, output: String)? {
+        runZmxProcess(executable, invocation)
+    }
+
     static func runZmx(_ executable: String, _ invocation: ZmxClient.Invocation) -> (status: Int32, output: String)? {
+        runZmxProcess(executable, invocation)
+    }
+
+    /// runZmxProcess runs zmx.exe hidden, ending it when it outlives `timeout`, as macOS `ZmxClient.run` does.
+    nonisolated private static func runZmxProcess(_ executable: String, _ invocation: ZmxClient.Invocation) -> (status: Int32, output: String)? {
         let line = RemoteHost.commandLine([executable] + invocation.arguments)
         guard let process = try? HiddenProcess(commandLine: line, captureErrors: invocation.mergesStderr,
                                                environment: invocation.environment) else { return nil }
@@ -4084,6 +4098,10 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             if shell.dashboardKey(Int32(truncatingIfNeeded: wParam)) { return 0 }
             return DefWindowProcW(window, message, wParam, lParam)
         case UINT(WM_SETCURSOR):
+            if lParam & 0xFFFF == LPARAM(HTCLIENT), let starting = Startup.cursor() {
+                SetCursor(starting)
+                return 1
+            }
             if lParam & 0xFFFF == LPARAM(HTCLIENT), shell.dividerCursor() { return 1 }
             return DefWindowProcW(window, message, wParam, lParam)
         case UINT(WM_LBUTTONDBLCLK):

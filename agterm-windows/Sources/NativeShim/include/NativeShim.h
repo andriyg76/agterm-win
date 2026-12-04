@@ -15,6 +15,11 @@ typedef void (*nt_reply_fn)(void *context, const uint8_t *bytes, uint32_t length
 void nt_init_process(void);
 // nt_monitor_dpi is the DPI of the monitor nearest the screen point, for sizing a window before it moves there.
 uint32_t nt_monitor_dpi(int32_t x, int32_t y);
+// The launch banner, on a thread of its own so it paints while the main thread starts the app. nt_splash_status sets
+// its line and nt_splash_close ends it; both are safe from any thread and after the banner is gone.
+void nt_splash_show(void);
+void nt_splash_status(const uint16_t *text);
+void nt_splash_close(void);
 // Appends unhandled exceptions and UCRT invalid-parameter aborts to `path` before the process dies.
 void nt_install_crash_log(const uint16_t *path);
 // nt_create returns NULL with the reason in `error` when the core or the renderer cannot start.
