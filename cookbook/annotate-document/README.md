@@ -72,7 +72,7 @@ review this html page as rendered
 review this draft before posting
 ```
 
-On the page, `j`/`k` move between blocks, `a` or Enter annotates the current one, `A` opens the note for the whole file, `t` lists headings, `m` lists notes, `n`/`p` jump between notes, and `s` (or the Hide notes button, left out of a narrow panel) hides the notes and cards and shows them again. `⌘↵` saves a note. `q` or the Submit button sends the review; `Esc`, `Q` or Cancel discards it, asking for a second press when notes would be lost. The skill file lists every key.
+On the page, `j`/`k` move between blocks, `a` or Enter annotates the current one, `A` opens the note for the whole file, `t` lists headings, `m` lists notes, `n`/`p` jump between notes, and `s` (or the Hide notes button, left out of a narrow panel) hides the notes and cards and shows them again. `⌘↵` (`Ctrl+↵` on Windows, as the page labels it) saves a note. `q` or the Submit button sends the review; `Esc`, `Q` or Cancel discards it, asking for a second press when notes would be lost. The skill file lists every key.
 
 The script runs without the skill too, from any shell or agent in an agterm session:
 

@@ -9,6 +9,8 @@
 //   fitArea(ta), noteKeys(), openToc(), openNotes()
 // call these from inside functions only: none is initialized while this code's top level runs
 const data = JSON.parse(document.getElementById('doc-data').textContent);
+// the save and submit chord as the platform spells it; the keys take Ctrl or ⌘ on every platform
+const SAVE_CHORD = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘↵' : 'Ctrl+↵';
 // match agterm's sidebar with an opaque page surface; the terminal look keeps the terminal's own background
 (() => {
   if (data.style === 'terminal') return;
@@ -100,7 +102,7 @@ const openTarget = (target) => {
     '<button type="button" class="primary" data-act="save">Save</button>' +
     '<button type="button" data-act="cancel">Cancel</button>' +
     '<button type="button" class="danger" data-act="delete">Delete</button>' +
-    '<span class="hint">⌘↵ save · esc cancel</span></div>';
+    '<span class="hint">' + SAVE_CHORD + ' save · esc cancel</span></div>';
   const ta = ed.querySelector('textarea');
   ta.placeholder = target.placeholder || NOTE_PLACEHOLDER;
   ta.value = target.value();
@@ -300,6 +302,7 @@ const output = () => {
 };
 
 const submitBtn = document.getElementById('submit-btn');
+submitBtn.querySelector('.key').textContent = SAVE_CHORD;
 const submitLabel = submitBtn.innerHTML;
 let blocked = null;
 const refuseSubmit = (open) => {
@@ -336,7 +339,7 @@ const keySubmit = () => {
   if (unanswered().length) { disarmSubmit(); submit(); return; }
   if (submitArmed || !(notes.size + agentNotes.filter(hasAnswer).length)) { disarmSubmit(); submit(); return; }
   clearTimeout(blocked);
-  submitBtn.textContent = 'Press ⌘↵ again';
+  submitBtn.textContent = 'Press ' + SAVE_CHORD + ' again';
   submitArmed = setTimeout(disarmSubmit, 3000);
 };
 const cancelBtn = document.getElementById('cancel-btn');
