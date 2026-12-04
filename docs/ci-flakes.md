@@ -166,6 +166,21 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
 - **Fix.** The poll is bounded by 3000 attempts of 10 ms instead of a deadline, so a long stall spends wall time
   but not attempts; `noteUndo` keeps no task handle to await.
 
+### `RemoteCatalogClientTests.aRefusedSubscribeKeepsTheOpenClaimForTheSnapshotAfterTheRetry`
+
+- **Symptom.** `store.session(withID: row.id)?.initialCommand == "attach d1 claim"` at line 358 after 84 s, Windows
+  `app (x64)` only, on branches that add core tests (#317, #323).
+- **Runs.** Jobs 145016604161 (run 47325820709) and 145018587494 (run 47326413358).
+- **Cause, consistent with the evidence, not reproduced as a failure.** The test waited for the reconnect with 50
+  `Task.yield`. The reconnect goes through the backoff sleep, the version probe and the new link, which wait for
+  worker threads a loaded suite keeps busy, while main-actor yields return at once. When the yields ran out first,
+  `links.last` was still the closed first link: the snapshot went there before the retry's probe made the origin a
+  Mac, so the row was inserted without its claim. The second link appeared during `deliver`, so the count check passed.
+- **Evidence.** In the Windows build container the case took 0.02 s alone and 98 s of a 99 s full `agtermCore` run,
+  where it still passed.
+- **Fix.** Every reconnect wait in the file polls up to 3000 attempts of 10 ms, and the case requires the second
+  link before it delivers to it.
+
 ### `SshConnectionPoolTests` cases waiting in `held()` on Linux
 
 - **Symptom.** `Expectation failed: await held()` in `callersArrivingDuringAStartShareIt`,
