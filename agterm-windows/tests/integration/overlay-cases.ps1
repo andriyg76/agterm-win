@@ -213,6 +213,30 @@ $shellCases["overlay-local-html"] = {
     $failures
 }
 
+# A --navigation page answers session.overlay.navigate and .reload through the handlers its strip's buttons use (#316, #125).
+$shellCases["overlay-local-html-navigation"] = {
+    param($Shell)
+    $state = $Shell.State
+    $page = Join-Path $overlayFixtures "overlay-page.html"
+    if (-not (Test-Path $page)) { return @("missing fixture $page") }
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $failures = @()
+    $open = Invoke-Ctl $state @("session", "overlay", "open", "--html", $page, "--navigation", "--target", $id)
+    if (-not $open.ok) { return @("overlay open replied $($open | ConvertTo-Json -Compress)") }
+    if (-not (Wait-PageLoaded $state $id)) { return $failures + @("the page never loaded") }
+    Save-Snapshot $Shell "overlay-html-navigation"
+    $back = Invoke-Ctl $state @("session", "overlay", "navigate", "back", "--target", $id)
+    if ($back.error -ne "no page to go back to") { $failures += "navigate back on a fresh page replied $($back | ConvertTo-Json -Compress)" }
+    foreach ($arguments in @(@(), @("--current"))) {
+        $reload = Invoke-Ctl $state (@("session", "overlay", "reload") + $arguments + @("--target", $id))
+        if (-not $reload.ok) { $failures += "reload $arguments replied $($reload | ConvertTo-Json -Compress)" }
+        if (-not (Wait-PageLoaded $state $id)) { $failures += "the page did not load again after reload $arguments" }
+    }
+    Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+    $failures
+}
+
 # Wait-PageLoaded is the session's first page once its document loaded, or null.
 function Wait-PageLoaded($state, [string]$id, [int]$Seconds = 45) {
     Wait-Until { $n = Get-Node $state $id; if ($n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded") { $n.htmlOverlays[0] } } $Seconds

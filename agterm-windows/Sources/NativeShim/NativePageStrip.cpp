@@ -89,7 +89,7 @@ extern "C" void nt_page_frame_paint(void *window, uint32_t dpi, int32_t inset, u
             for (int32_t i = 0; i < strip->button_count; ++i) {
                 const nt_page_strip_button &button = strip->buttons[i];
                 const wchar_t character[2] = {static_cast<wchar_t>(button.glyph), 0};
-                draw::label(memory, glyphs, strip->text, character,
+                draw::label(memory, glyphs, button.color, character,
                             RECT{inset + button.left, inset + strip->button_top, inset + button.right, inset + strip->button_bottom},
                             DT_CENTER | DT_VCENTER | DT_SINGLELINE);
             }

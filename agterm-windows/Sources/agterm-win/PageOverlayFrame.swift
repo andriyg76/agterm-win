@@ -16,6 +16,8 @@ final class PageOverlayFrame {
     private let onClose: () -> Void
     /// onHide hides the page from its strip's Hide, with the page's own scope.
     var onHide: (() -> Void)?
+    /// onNavigate takes the strip's other buttons: history, Reload, Open in Browser, Show in Explorer and Copy Link.
+    var onNavigate: ((PageStrip.Button) -> Void)?
     /// onMessage takes each `chrome.webview.postMessage` JSON from the top document but `PageEscape.message`.
     var onMessage: ((String) -> Void)?
     /// onEscape takes an Esc or Ctrl+. a viewer page left unhandled (PageEscape).
@@ -96,19 +98,21 @@ final class PageOverlayFrame {
     private var layout: PageStrip.Layout {
         var client = RECT()
         GetClientRect(window, &client)
-        return PageStrip.Layout(width: client.right - 2 * inset, dpi: dpi, buttonCount: strip?.buttons.count ?? 0)
+        return PageStrip.Layout(width: client.right - 2 * inset, dpi: dpi, leading: strip?.leading.count ?? 0,
+                                trailing: strip?.trailing.count ?? 0)
     }
 
     /// button is the strip button under the frame's client point (`x`, `y`).
     private func button(x: Int32, y: Int32) -> Int? {
-        guard strip != nil else { return nil }
-        return layout.button(x: x - inset, y: y - inset)
+        guard let strip, let index = layout.button(x: x - inset, y: y - inset),
+              !strip.disabled.contains(strip.buttons[index]) else { return nil }
+        return index
     }
 
     private func updateTooltips() {
         let layout = self.layout
         let buttons = strip?.buttons ?? []
-        for slot in 0..<2 {
+        for slot in 0..<8 {
             let tip = slot < buttons.count ? Self.nullTerminatedUTF16(buttons[slot].label) : [0]
             let span = slot < layout.buttons.count ? layout.buttons[slot] : .init(left: 0, right: 0)
             nt_tooltip_set(tooltip, UnsafeMutableRawPointer(window), UInt(slot + 1), inset + span.left, inset + layout.buttonTop,
@@ -125,8 +129,10 @@ final class PageOverlayFrame {
         let ref = ChromePalette.colorref
         let buttons = strip.buttons.indices.map { index in
             let state: Int32 = pressed == index ? (hovered == index ? 2 : 1) : (pressed == nil && hovered == index ? 1 : 0)
+            let disabled = strip.disabled.contains(strip.buttons[index])
             return nt_page_strip_button(left: layout.buttons[index].left, right: layout.buttons[index].right,
-                                        glyph: strip.buttons[index].glyph, state: state)
+                                        glyph: strip.buttons[index].glyph, state: disabled ? 0 : state,
+                                        color: ref(disabled ? colors.disabled : colors.text))
         }
         let dpi = self.dpi
         let identity = Self.nullTerminatedUTF16(strip.identity)
@@ -172,6 +178,7 @@ final class PageOverlayFrame {
         switch strip.buttons[released] {
         case .hide: onHide?()
         case .close: onClose()
+        case let button: onNavigate?(button)
         }
     }
 
@@ -290,6 +297,31 @@ final class PageOverlayFrame {
         generated = nil
     }
 
+    /// address is what the page shows now, nil before it shows anything or while it shows a document the app
+    /// generated, which stands for its source (HtmlPageLocation).
+    func address() -> URL? {
+        guard let text = documentSource(), let url = URL(string: text) else { return nil }
+        if let generated, url.isFileURL, url.lastPathComponent == generated.lastPathComponent { return nil }
+        return url
+    }
+
+    /// history is where the page's history can go.
+    var history: (back: Bool, forward: Bool) {
+        let bits = page.map { nt_page_history($0) } ?? 0
+        return (bits & 1 != 0, bits & 2 != 0)
+    }
+
+    /// go steps the history back or forward; false when there is nowhere to go.
+    func go(back: Bool) -> Bool {
+        guard let page else { return false }
+        return nt_page_go(page, back ? -1 : 1) != 0
+    }
+
+    /// reload reloads the page shown, as a browser's Reload does.
+    func reload() {
+        if let page { nt_page_reload(page) }
+    }
+
     func loadState() -> HtmlLoadState {
         guard let page else { return .failed }
         switch nt_page_state(page) {
@@ -319,7 +351,11 @@ final class PageOverlayFrame {
     private static func text(_ page: UnsafeMutableRawPointer,
                              _ read: (UnsafeMutableRawPointer?, UnsafeMutablePointer<UInt16>?, Int32) -> Int32) -> String? {
         var buffer = [UInt16](repeating: 0, count: 512)
-        let length = read(page, &buffer, Int32(buffer.count))
+        var length = read(page, &buffer, Int32(buffer.count))
+        if length >= buffer.count {
+            buffer = [UInt16](repeating: 0, count: Int(length) + 1)
+            length = read(page, &buffer, Int32(buffer.count))
+        }
         guard length > 0, length < buffer.count else { return nil }
         return String(decoding: buffer.prefix(Int(length)), as: UTF16.self)
     }
@@ -330,6 +366,7 @@ final class PageOverlayFrame {
         onMessage = nil
         onEscape = nil
         onHide = nil
+        onNavigate = nil
         strip = nil
         updateTooltips()
         removeGenerated()

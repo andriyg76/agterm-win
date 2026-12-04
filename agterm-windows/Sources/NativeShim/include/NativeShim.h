@@ -289,11 +289,12 @@ int32_t nt_notice_bar_text_width(uint32_t dpi, const uint16_t *text);
 
 // A page overlay's frame, laid out by PageStrip.Layout: the `border` color around the panel and, unless `strip` is null,
 // the strip `inset` pixels in from the frame's edges, `height` tall with its rule as the last row. Colors are COLORREFs;
-// a button's `state` is 0 at rest, 1 hovered, 2 pressed; `glyph` is a Segoe MDL2 Assets code point.
+// a button's `state` is 0 at rest, 1 hovered, 2 pressed; `glyph` is a Segoe MDL2 Assets code point drawn in `color`.
 typedef struct {
     int32_t left, right;
     uint16_t glyph;
     int32_t state;
+    uint32_t color;
 } nt_page_strip_button;
 typedef struct {
     int32_t height, label_left, label_right, button_top, button_bottom;
@@ -325,6 +326,12 @@ int32_t nt_page_title(void *page, uint16_t *out, int32_t capacity);
 int32_t nt_page_error(void *page, uint16_t *out, int32_t capacity);
 /// nt_page_source is nt_page_title for the address of the document the page shows now (about:blank for HTML text).
 int32_t nt_page_source(void *page, uint16_t *out, int32_t capacity);
+/// nt_page_history is where the page's history can go: bit 0 back, bit 1 forward; a change posts NT_PAGE_STATE.
+int32_t nt_page_history(void *page);
+/// nt_page_go steps the history back for a negative `delta`, else forward; 0 when there is nowhere to go.
+int32_t nt_page_go(void *page, int32_t delta);
+/// nt_page_reload reloads the page shown, as a browser's Reload does.
+void nt_page_reload(void *page);
 /// nt_page_configure applies to every later navigation: `scripts` (or null) runs at DOMContentLoaded through
 /// ExecuteScript, which the document's CSP does not stop; `page_scripts` 0 turns JavaScript off, which also silences
 /// the listeners `scripts` adds; `block_network` 1 refuses every request but the document itself.

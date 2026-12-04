@@ -69,6 +69,11 @@ extension NativeControl {
                 let hidden = request.cmd == .sessionOverlayHide || request.cmd == .sessionOverlayToggle && !slot.pageHidden
                 host.setOverlayHidden(id, hidden)
                 return ControlResponse(ok: true, result: ControlResult(id: id.uuidString, text: hidden ? "hidden" : "shown"))
+            case .sessionOverlayNavigate:
+                // overlayRefusal has checked `to`
+                if let refusal = host.navigatePage(id, HtmlNavigation(rawValue: args?.to ?? "") ?? .back) { return failure(refusal) }
+            case .sessionOverlayReload:
+                if let refusal = host.reloadPage(id, current: args?.current ?? false) { return failure(refusal) }
             default:
                 break
             }
@@ -76,6 +81,8 @@ extension NativeControl {
         }
         guard let overlay = slot.program else { return failure("no overlay") }
         switch request.cmd {
+        case .sessionOverlayNavigate, .sessionOverlayReload:
+            return failure(OverlayHtmlError.notHtml)
         case .sessionOverlayClose:
             host.closeOverlay(id)
         case .sessionOverlayResize:
@@ -133,6 +140,8 @@ extension NativeControl {
             if let percent, !(1...100).contains(percent) { return "session.overlay.resize: --size-percent must be 1...100" }
         case .sessionOverlayResult:
             if args?.page != nil { return OverlayHtmlError.unknownPage }
+        case .sessionOverlayNavigate:
+            if args?.to.flatMap(HtmlNavigation.init(rawValue:)) == nil { return OverlayHtmlError.navigation }
         case .sessionOverlayText:
             if args?.all == true, args?.lines != nil { return "--all and --lines are exclusive" }
             if let lines = args?.lines, lines <= 0 { return "--lines must be positive" }
