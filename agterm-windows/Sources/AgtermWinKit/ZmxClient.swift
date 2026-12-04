@@ -45,17 +45,25 @@ public struct ZmxClient {
     /// every detached app daemon, a Live one only those no saved pane claims. False when something could not be done.
     @discardableResult
     public func reap(knownPaneIdentities: Set<UUID>?, decision: RestoreLaunchDecision) -> Bool {
+        guard let sessions = listSessions() else { return false }
+        guard let names = Self.reapNames(sessions: sessions, knownPaneIdentities: knownPaneIdentities, decision: decision, log: log) else {
+            return true
+        }
+        return kill(names: names)
+    }
+
+    /// reapNames is what the launch reap ends of `sessions`, nil when it ends nothing.
+    public nonisolated static func reapNames(sessions: [ZmxSessionRecord], knownPaneIdentities: Set<UUID>?, decision: RestoreLaunchDecision,
+                                             log: (String) -> Void) -> [String]? {
         if decision.requested == .live, knownPaneIdentities == nil {
             log("zmx: skipping the live reap because the saved pane inventory is incomplete")
-            return true
+            return nil
         }
-        guard let sessions = listSessions() else { return false }
         let known = knownPaneIdentities.map { Set($0.map(ZmxSupport.localDaemonName(for:))) }
-        guard let names = ZmxReapPolicy.namesToKill(sessions: sessions, requestedMode: decision.requested, knownNames: known) else {
-            return true
-        }
+        guard let names = ZmxReapPolicy.namesToKill(sessions: sessions, requestedMode: decision.requested, knownNames: known),
+              !names.isEmpty else { return nil }
         log("zmx: launch reap (\(decision.requested.rawValue)) ends \(names.count) daemon(s)")
-        return kill(names: names)
+        return names
     }
 
     /// endLegacyDaemons ends every daemon agterm-win 0.44.1.11 and earlier started in `directory` and removes the folder:
@@ -111,6 +119,10 @@ public struct ZmxClient {
     }
 
     func invocation(_ arguments: [String], mergesStderr: Bool = false) -> Invocation {
+        Self.invocation(arguments, socketDirectory: socketDirectory, mergesStderr: mergesStderr)
+    }
+
+    nonisolated static func invocation(_ arguments: [String], socketDirectory: String, mergesStderr: Bool) -> Invocation {
         var environment = ProcessInfo.processInfo.environment
         environment["ZMX_DIR"] = socketDirectory
         environment.removeValue(forKey: "ZMX_SESSION")
@@ -121,6 +133,54 @@ public struct ZmxClient {
     private func invoke(_ arguments: [String], mergesStderr: Bool = false) -> String? {
         let invocation = invocation(arguments, mergesStderr: mergesStderr)
         guard let result = runner(executablePath, invocation) else {
+            log("zmx: \(arguments.first ?? "") did not finish")
+            return nil
+        }
+        log("zmx: \(arguments.joined(separator: " ")) exited \(result.status)")
+        guard result.status == 0 else { return nil }
+        return result.output
+    }
+}
+
+/// ZmxBackground runs the launch reap's `zmx list` and `zmx kill` off the main actor, so the first window paints and
+/// takes input while zmx.exe starts; the decision between the two stays with the caller, on the main actor.
+public struct ZmxBackground: Sendable {
+    public typealias Runner = @Sendable (_ executablePath: String, _ invocation: ZmxClient.Invocation) -> (status: Int32, output: String)?
+
+    public let executablePath: String
+    public let socketDirectory: String
+    private let runner: Runner
+    private let log: @Sendable (String) -> Void
+
+    public init(executablePath: String, socketDirectory: String, runner: @escaping Runner, log: @escaping @Sendable (String) -> Void = { _ in }) {
+        self.executablePath = executablePath
+        self.socketDirectory = socketDirectory
+        self.runner = runner
+        self.log = log
+    }
+
+    /// listSessions is ZmxClient's, nil when the listing could not be read.
+    public func listSessions() -> [ZmxSessionRecord]? {
+        guard let output = invoke(["list"], mergesStderr: false) else { return nil }
+        do {
+            return try ZmxListParser.parse(output)
+        } catch {
+            log("zmx: list output was incomplete: \(error)")
+            return nil
+        }
+    }
+
+    /// kill force-kills every name in one call, as ZmxClient's.
+    @discardableResult
+    public func kill(names: [String]) -> Bool {
+        var seen: Set<String> = []
+        let unique = names.filter { seen.insert($0).inserted }
+        guard !unique.isEmpty else { return true }
+        return invoke(["kill"] + unique + ["--force"], mergesStderr: true) != nil
+    }
+
+    private func invoke(_ arguments: [String], mergesStderr: Bool) -> String? {
+        guard let result = runner(executablePath, ZmxClient.invocation(arguments, socketDirectory: socketDirectory, mergesStderr: mergesStderr)) else {
             log("zmx: \(arguments.first ?? "") did not finish")
             return nil
         }

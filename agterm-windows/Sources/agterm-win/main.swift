@@ -131,12 +131,15 @@ func installAgentSkill() -> AgentSkillSetup.Outcome {
 @_silgen_name("_dispatch_main_queue_callback_4CF") private func drainMainQueue(_ message: UnsafeMutableRawPointer?)
 
 MainActor.assumeIsolated {
+    Startup.showBanner()
     // a Live sessions reset's relaunch starts before the quitting window exits, and must not share its state
     if let flag = CommandLine.arguments.firstIndex(of: "--after-reset"), flag + 1 < CommandLine.arguments.count,
        let pid = DWORD(CommandLine.arguments[flag + 1]), let previous = OpenProcess(DWORD(SYNCHRONIZE), false, pid) {
+        Startup.phase("Waiting for the previous agterm to quit")
         WaitForSingleObject(previous, 60_000)
         CloseHandle(previous)
     }
+    Startup.phase("Reading settings")
     try? FileManager.default.createDirectory(at: stateDirectory, withIntermediateDirectories: true)
     let migrated = StateMigration.run(from: legacyStateDirectory, state: stateDirectory, config: configDirectory)
     nt_install_crash_log(Array(stateDirectory.appendingPathComponent("crash.log").path.utf16) + [0])
@@ -147,6 +150,7 @@ MainActor.assumeIsolated {
     Keys.isolatedState = isolatedState?.path
     if let isolatedState { Keys.home = isolatedState.appendingPathComponent("agent-home") }
     let userConfig = Keys.directory(saved.keyMapping)
+    Startup.phase("Loading key mapping and terminal config")
     Keys.load(configDirectory: userConfig)
     TerminalAppearance.config = GhosttyConfig.load(configDirectory: userConfig, inheritGlobal: saved.general.inheritsGlobalGhosttyConfig,
                                                    home: Keys.home)
@@ -166,9 +170,11 @@ MainActor.assumeIsolated {
     if let flag = arguments.firstIndex(of: "--local") {
         let name = flag + 1 < arguments.count ? arguments[flag + 1] : "agterm"
         NativeTerminal.open(commandLine: "\"\(localZmx())\" attach \(name)")
+        Startup.windowShown()
     } else if let separator = arguments.firstIndex(of: "--") {
         let command = arguments[(separator + 1)...].joined(separator: " ")
         NativeTerminal.open(commandLine: command.isEmpty ? "powershell.exe" : command)
+        Startup.windowShown()
     } else {
         let flag = arguments.firstIndex(of: "--wsl")
         let installServer = arguments.contains("--install-server")
