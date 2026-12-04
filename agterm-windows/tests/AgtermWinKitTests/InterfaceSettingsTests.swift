@@ -64,7 +64,7 @@ struct InterfaceSettingsTests {
         let bar = TitleBar(width: 1300, sidebarWidth: 240, dpi: 96, elements: [.scratch, .sidebarToggle, .dashboard, .quickTerminal])
         #expect(bar.trailing == [.split, .overlays, .zoom] && !bar.shows(.scratch) && !bar.shows(.sidebar) && bar.shows(.close))
         #expect(bar.span(of: .zoom).right == bar.span(of: .minimize).left && bar.title.right > full.title.right)
-        #expect(bar.span(of: .sidebar).isEmpty && bar.menuSpans.first!.span.left < full.menuSpans.first!.span.left)
+        #expect(bar.span(of: .sidebar).isEmpty && bar.menuSpans.first!.span.left == full.menuSpans.first!.span.left)
         #expect(bar.hit(x: full.span(of: .sidebar).left + 1, y: 20, topBorder: 6) != .button(.sidebar))
         let none = TitleBar(width: 1300, sidebarWidth: 240, dpi: 96, elements: [.scratch, .split, .overlayToggle, .dashboard, .quickTerminal])
         #expect(none.trailing == [.zoom] && !none.title.isEmpty)

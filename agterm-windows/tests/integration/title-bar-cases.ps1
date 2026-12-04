@@ -136,7 +136,8 @@ function Get-Bar([IntPtr]$Window, [double]$SidebarWidthPts = 220, [switch]$Overl
     $width = $client.Right; $action = & $scaled 40; $caption = & $scaled 46; $height = & $scaled 40
     $sidebar = [int][Math]::Round($SidebarWidthPts * $dpi / 96)
     $gap = [int][Math]::Floor($action / 4)
-    $x = 2 * $action + $gap
+    $toggle = [Math]::Max($action, $sidebar - $action)
+    $x = [Math]::Max($sidebar, $toggle + $action) + $gap
     $edge = $width - 3 * $caption
     $actions = @("scratch", "split") + $(if ($Overlays) { @("overlays") } else { @() }) + @("zoom")
     $n = $actions.Count + 2
@@ -150,12 +151,12 @@ function Get-Bar([IntPtr]$Window, [double]$SidebarWidthPts = 220, [switch]$Overl
         $x += $w + $menuGap
     }
     $edge = $width - 3 * $caption
-    $menuEnd = if ($menus.Count) { @($menus.Values)[-1][1] } else { 2 * $action }
-    $titleLeft = [Math]::Max($sidebar, $menuEnd) + $gap
+    $menuEnd = if ($menus.Count) { @($menus.Values)[-1][1] } else { [Math]::Max($sidebar, $toggle + $action) }
+    $titleLeft = $menuEnd + $gap
     $titleRight = $edge - $n * $action - 2 * $gap
     $spans = [ordered]@{}
     foreach ($key in $menus.Keys) { $spans[$key] = $menus[$key] }
-    $spans.sidebar = @($action, (2 * $action))
+    $spans.sidebar = @($toggle, ($toggle + $action))
     for ($i = 0; $i -lt $actions.Count; $i++) {
         $spans[$actions[$i]] = @(($edge - ($n - $i) * $action - $gap), ($edge - ($n - $i - 1) * $action - $gap))
     }
@@ -333,7 +334,8 @@ $shellCases["title-bar"] = {
         $failures += "the title button did not hide the sidebar"
     }
     if ([AgtermWin32]::IsWindowVisible($footer)) { $failures += "the hidden sidebar kept its footer visible" }
-    Send-Click $window (Get-Centre $bar "sidebar") $bar.Middle
+    # the hidden sidebar's toggle closes up to the icon, so the restoring click lands there
+    Send-Click $window (Get-Centre (Get-Bar $window 0) "sidebar") $bar.Middle
     if (-not (Wait-Until { (Invoke-Ctl $state @("tree")).result.tree.sidebarVisible -eq $true })) {
         $failures += "the title button did not restore the sidebar"
     }
