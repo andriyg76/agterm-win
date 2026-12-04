@@ -30,6 +30,7 @@ struct PageView {
   int32_t state = 0; // 0 loading, 1 loaded, 2 failed
   wchar_t error[256]{};
   wchar_t title[512]{};
+  bool canGoBack = false, canGoForward = false;
   wchar_t pendingPath[MAX_PATH]{};
   wchar_t pendingUrl[2048]{};
   wchar_t *pendingHtml = nullptr;
@@ -46,6 +47,22 @@ struct PageView {
 };
 
 void changed(PageView *view) { PostMessageW(GetAncestor(view->host, GA_ROOT), NT_PAGE_STATE, 0, 0); }
+
+// readLocation copies what the web view shows now: its title and where its history can go (nt_page_source reads the
+// address live)
+void readLocation(PageView *view) {
+  if (!view->web) return;
+  PWSTR text = nullptr;
+  if (SUCCEEDED(view->web->get_DocumentTitle(&text)) && text) {
+    wcsncpy_s(view->title, text, _TRUNCATE);
+    CoTaskMemFree(text);
+  }
+  BOOL back = FALSE, forward = FALSE;
+  view->web->get_CanGoBack(&back);
+  view->web->get_CanGoForward(&forward);
+  view->canGoBack = back != FALSE;
+  view->canGoForward = forward != FALSE;
+}
 
 void enqueue(PageView *view, int64_t token, const wchar_t *json) {
   auto *message = new PageMessage();
@@ -220,12 +237,7 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                               if (success) {
                                 view->state = 1;
                                 view->error[0] = 0;
-                                PWSTR title = nullptr;
-                                view->web->get_DocumentTitle(&title);
-                                if (title) {
-                                  wcscpy_s(view->title, title);
-                                  CoTaskMemFree(title);
-                                }
+                                readLocation(view);
                               } else {
                                 COREWEBVIEW2_WEB_ERROR_STATUS status = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
                                 args->get_WebErrorStatus(&status);
@@ -237,6 +249,24 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                             })
                             .Get(),
                         &navToken);
+                    // a history step, a fragment change or a title the page sets later reach the model too
+                    EventRegistrationToken historyToken{}, titleToken{};
+                    web->add_HistoryChanged(Callback<ICoreWebView2HistoryChangedEventHandler>(
+                                                [view](ICoreWebView2 *, IUnknown *) -> HRESULT {
+                                                  readLocation(view);
+                                                  changed(view);
+                                                  return S_OK;
+                                                })
+                                                .Get(),
+                                            &historyToken);
+                    web->add_DocumentTitleChanged(Callback<ICoreWebView2DocumentTitleChangedEventHandler>(
+                                                      [view](ICoreWebView2 *, IUnknown *) -> HRESULT {
+                                                        readLocation(view);
+                                                        changed(view);
+                                                        return S_OK;
+                                                      })
+                                                      .Get(),
+                                                  &titleToken);
                     if (view->pendingFile && view->pendingPath[0]) {
                       wchar_t uri[MAX_PATH + 16];
                       fileUri(uri, sizeof(uri) / sizeof(uri[0]), view->pendingPath);
@@ -466,4 +496,29 @@ extern "C" int32_t nt_page_error(void *page, uint16_t *out, int32_t capacity) {
     memcpy(out, view->error, static_cast<size_t>(length + 1) * sizeof(wchar_t));
   }
   return length;
+}
+
+extern "C" int32_t nt_page_go(void *page, int32_t delta) {
+  PageView *view = pageOf(static_cast<HWND>(page));
+  if (!view || !view->web) return 0;
+  BOOL can = FALSE;
+  if (delta < 0) {
+    view->web->get_CanGoBack(&can);
+    if (can) view->web->GoBack();
+  } else {
+    view->web->get_CanGoForward(&can);
+    if (can) view->web->GoForward();
+  }
+  return can ? 1 : 0;
+}
+
+extern "C" void nt_page_reload(void *page) {
+  PageView *view = pageOf(static_cast<HWND>(page));
+  if (view && view->web) view->web->Reload();
+}
+
+extern "C" int32_t nt_page_history(void *page) {
+  PageView *view = pageOf(static_cast<HWND>(page));
+  if (!view) return 0;
+  return (view->canGoBack ? 1 : 0) | (view->canGoForward ? 2 : 0);
 }

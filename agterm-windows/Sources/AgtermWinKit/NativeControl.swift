@@ -112,6 +112,10 @@ public protocol NativeControlHost: AnyObject {
     func textPageChanged(_ id: UUID)
     func resizeOverlay(_ id: UUID, sizePercent: Int?)
     func setOverlayHidden(_ id: UUID, _ hidden: Bool)
+    /// navigatePage runs `navigation` on session `id`'s page, as its strip's buttons do; the refusal, nil once done.
+    func navigatePage(_ id: UUID, _ navigation: HtmlNavigation) -> String?
+    /// reloadPage reloads session `id`'s page: the page shown with `current`, else its source; the refusal, nil once started.
+    func reloadPage(_ id: UUID, current: Bool) -> String?
     /// overlayScreen and overlaySelection read the overlay's terminal, as `screen(of:)` reads the session's.
     func overlayScreen(of id: UUID) -> (lines: [String], rows: Int)?
     func overlaySelection(of id: UUID) -> String?
@@ -389,7 +393,8 @@ public enum NativeControl {
             }
             return ControlResponse(ok: true, result: ControlResult(text: host.linkOpenMode.rawValue))
         case .sessionOverlayOpen, .sessionOverlayClose, .sessionOverlayResize, .sessionOverlayResult, .sessionOverlayText,
-             .sessionOverlayCopy, .sessionOverlayHide, .sessionOverlayShow, .sessionOverlayToggle:
+             .sessionOverlayCopy, .sessionOverlayHide, .sessionOverlayShow, .sessionOverlayToggle, .sessionOverlayNavigate,
+             .sessionOverlayReload:
             return await overlay(request, host: host)
         case .sessionOverlaySearch, .sessionOverlayFollow, .sessionOverlayChanges, .sessionOverlayFiles, .sessionOverlayWrap,
              .sessionOverlayExpand:

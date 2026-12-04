@@ -198,6 +198,9 @@ private final class FakeHost: NativeControlHost {
     var opened: [NativeOverlay.Open] = []
     var overlayScreens: [UUID: (lines: [String], rows: Int)] = [:]
     var overlaySelections: [UUID: String] = [:]
+    var pageNavigations: [(UUID, HtmlNavigation)] = []
+    var pageNavigationRefusal: String?
+    var pageReloads: [(UUID, Bool)] = []
 
     private func editLocal(_ id: UUID, _ edit: (inout NativeControl.Local) -> Void) {
         guard let index = localSessions.firstIndex(where: { $0.id == id }) else { return }
@@ -244,6 +247,14 @@ private final class FakeHost: NativeControlHost {
     func setOverlayHidden(_ id: UUID, _ hidden: Bool) {
         if var overlay = serverOverlays[id] { overlay.hidden = hidden; serverOverlays[id] = overlay }
         else { localStore.setOverlaysHidden(id, pane: nil, hidden: hidden) }
+    }
+    func navigatePage(_ id: UUID, _ navigation: HtmlNavigation) -> String? {
+        pageNavigations.append((id, navigation))
+        return pageNavigationRefusal
+    }
+    func reloadPage(_ id: UUID, current: Bool) -> String? {
+        pageReloads.append((id, current))
+        return nil
     }
     func overlayScreen(of id: UUID) -> (lines: [String], rows: Int)? { overlayScreens[id] }
     func overlaySelection(of id: UUID) -> String? { overlaySelections[id] }
@@ -1008,6 +1019,39 @@ struct NativeControlTests {
         host.overlaySelections[a] = "picked"
         #expect(await overlay(.sessionOverlayCopy, host).result?.text == "picked")
         #expect(await overlay(.sessionOverlayClose, host).ok && host.localStore.session(withID: a)?.overlayActive == false)
+    }
+
+    @Test func navigateAndReloadDriveTheSessionsPage() async {
+        let host = FakeHost()
+        let a = host.add("a")
+        host.selectedSession = a
+        _ = await overlay(.sessionOverlayOpen, host, ControlArgs(html: "C:\\page.html"))
+        var args = ControlArgs(html: nil)
+        args.to = "back"
+        #expect(await overlay(.sessionOverlayNavigate, host, args).ok)
+        #expect(host.pageNavigations.map(\.1) == [.back])
+        host.pageNavigationRefusal = OverlayHtmlError.noHistory(.forward)
+        args.to = "forward"
+        #expect(await overlay(.sessionOverlayNavigate, host, args).error == OverlayHtmlError.noHistory(.forward))
+        args.to = "sideways"
+        #expect(await overlay(.sessionOverlayNavigate, host, args).error == OverlayHtmlError.navigation)
+        #expect(host.pageNavigations.count == 2)
+        var reload = ControlArgs(html: nil)
+        reload.current = true
+        #expect(await overlay(.sessionOverlayReload, host).ok)
+        #expect(await overlay(.sessionOverlayReload, host, reload).ok)
+        #expect(host.pageReloads.map(\.1) == [false, true])
+    }
+
+    @Test func navigateAndReloadRefuseAProgramOverlay() async {
+        let host = FakeHost()
+        host.selectedSession = host.add("a")
+        _ = await overlay(.sessionOverlayOpen, host, ControlArgs(command: "top"))
+        var args = ControlArgs(html: nil)
+        args.to = "back"
+        #expect(await overlay(.sessionOverlayNavigate, host, args).error == OverlayHtmlError.notHtml)
+        #expect(await overlay(.sessionOverlayReload, host).error == OverlayHtmlError.notHtml)
+        #expect(host.pageNavigations.isEmpty && host.pageReloads.isEmpty)
     }
 
     @Test func hideShowAndToggleReportTheStateTheyLeft() async {
