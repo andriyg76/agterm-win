@@ -94,6 +94,12 @@ final class RemoteCatalogClientTests {
         }
     }
 
+    // a reconnect waits for worker threads that a loaded suite keeps busy while main-actor yields return at once,
+    // so attempts of 10 ms bound the wait instead of a count of yields or a deadline (docs/ci-flakes.md)
+    private func settle(_ condition: () -> Bool) async {
+        for _ in 0..<3000 where !condition() { try? await Task.sleep(nanoseconds: 10_000_000) }
+    }
+
     private func client(sleep gate: Gate? = nil) -> RemoteCatalogClient {
         RemoteCatalogClient(mirror: mirror, transport: transport, runner: { [unowned self] argv in
             ran.append(argv)
@@ -193,7 +199,7 @@ final class RemoteCatalogClientTests {
         first.onClose("exit 255")
         let whileWaiting = (mirror.state, transport.links.count)
         gate.release()
-        for _ in 0..<50 where transport.links.count < 2 { await Task.yield() }
+        await settle { transport.links.count >= 2 }
         client.stop()
 
         #expect(whileWaiting.0 == .disconnected("the catalog stream from box ended: exit 255"))
@@ -223,12 +229,12 @@ final class RemoteCatalogClientTests {
         let client = client(sleep: gate)
 
         client.start()
-        for _ in 0..<50 where ran.isEmpty { await Task.yield() }
+        await settle { !ran.isEmpty }
         client.start()
         for _ in 0..<20 { await Task.yield() }
         let probesDuringBackoff = ran.count
         gate.release()
-        for _ in 0..<50 where transport.links.isEmpty { await Task.yield() }
+        await settle { !transport.links.isEmpty }
         client.start()
         for _ in 0..<20 { await Task.yield() }
         client.stop()
@@ -325,7 +331,7 @@ final class RemoteCatalogClientTests {
         first.onClose("exit 0")
         let whileWaiting = (mirror.state, transport.links.count, first.stopped)
         gate.release()
-        for _ in 0..<50 where transport.links.count < 2 { await Task.yield() }
+        await settle { transport.links.count >= 2 }
         client.stop()
 
         #expect(whileWaiting.0 == .disconnected("window w is closed on mac"))
@@ -347,7 +353,8 @@ final class RemoteCatalogClientTests {
 
         first.onClose("error: mac could not list its sessions")
         gate.release()
-        for _ in 0..<50 where transport.links.count < 2 { await Task.yield() }
+        await settle { transport.links.count >= 2 }
+        try #require(transport.links.count == 2)
         let second = try #require(transport.links.last)
         try second.deliver(.hello(CatalogHello(version: CatalogCodec.version, epoch: "e1", versions: Self.versions)))
         try second.deliver(.snapshot(CatalogSnapshot(epoch: "e1", rev: 0, catalogID: UUID(), versions: Self.versions,
