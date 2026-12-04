@@ -6,11 +6,13 @@ import WinSDK
 /// log, so a slow start says where it waited.
 @MainActor
 enum Startup {
-    private static let began = Date()
+    /// began is set by showBanner, the launch's first call; a static `let` would start at its first read instead.
+    private static var began = Date()
     private static var step: (name: String, since: Date)?
     private static var bannerShown = false
 
     static func showBanner() {
+        began = Date()
         bannerShown = true
         nt_splash_show()
     }
