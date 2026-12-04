@@ -197,14 +197,19 @@ $shellCases["overlay-local-html"] = {
     $Shell.Process.Refresh()
     $frame = [AgtermWin32]::VisibleChildren($Shell.Process.MainWindowHandle, "agterm-page-overlay") | Select-Object -First 1
     if (-not $frame) { return $failures + @("no visible WebView2 overlay frame") }
-    $button = [AgtermWin32]::VisibleChildren($frame, "Button") | Where-Object {
-        [AgtermWin32]::TextOf($_) -eq [string][char]0x00D7
-    } | Select-Object -First 1
-    if (-not $button) { return $failures + @("no visible WebView2 dismiss button") }
-    [AgtermWin32]::PostMessageW($button, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
-    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10)) { $failures += "dismiss button left the HTML overlay in tree" }
-    if ([AgtermWin32]::IsWindowVisible($frame)) { $failures += "dismiss button left the WebView2 frame visible" }
-    if (-not (Get-Node $state $id)) { $failures += "dismiss button closed the session under the overlay" }
+    # the strip is drawn, not a child control: Close is its rightmost button, 22x20 px at 96 DPI, 10 px from the edge,
+    # centred in the 28 px strip (PageStrip.Layout); a full-size page has no border
+    $rect = New-Object AgtermWin32+Rect
+    [AgtermWin32]::GetClientRect($frame, [ref]$rect) | Out-Null
+    $dpi = [AgtermWin32]::GetDpiForWindow($frame)
+    $x = $rect.Right - [Math]::Round(21 * $dpi / 96)
+    $y = [Math]::Round(14 * $dpi / 96)
+    $point = [IntPtr](($y -shl 16) -bor ($x -band 0xFFFF))
+    [AgtermWin32]::PostMessageW($frame, 0x0201, [IntPtr]1, $point) | Out-Null   # WM_LBUTTONDOWN
+    [AgtermWin32]::PostMessageW($frame, 0x0202, [IntPtr]::Zero, $point) | Out-Null   # WM_LBUTTONUP
+    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10)) { $failures += "the strip's Close left the HTML overlay in tree" }
+    if ([AgtermWin32]::IsWindowVisible($frame)) { $failures += "the strip's Close left the WebView2 frame visible" }
+    if (-not (Get-Node $state $id)) { $failures += "the strip's Close closed the session under the overlay" }
     $failures
 }
 

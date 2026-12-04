@@ -287,6 +287,24 @@ void nt_notice_bar_paint(void *window, uint32_t dpi, const nt_notice_bar *bar);
 // nt_notice_bar_text_width is `text`'s width in the bar's font at `dpi`, in pixels.
 int32_t nt_notice_bar_text_width(uint32_t dpi, const uint16_t *text);
 
+// A page overlay's frame, laid out by PageStrip.Layout: the `border` color around the panel and, unless `strip` is null,
+// the strip `inset` pixels in from the frame's edges, `height` tall with its rule as the last row. Colors are COLORREFs;
+// a button's `state` is 0 at rest, 1 hovered, 2 pressed; `glyph` is a Segoe MDL2 Assets code point.
+typedef struct {
+    int32_t left, right;
+    uint16_t glyph;
+    int32_t state;
+} nt_page_strip_button;
+typedef struct {
+    int32_t height, label_left, label_right, button_top, button_bottom;
+    const uint16_t *identity;
+    const uint16_t *title;
+    const nt_page_strip_button *buttons;
+    int32_t button_count;
+    uint32_t background, text, title_color, separator, rule, hover, pressed;
+} nt_page_strip;
+void nt_page_frame_paint(void *window, uint32_t dpi, int32_t inset, uint32_t border, const nt_page_strip *strip);
+
 // Page overlays (WebView2) in a child HWND. `state` is 0 loading, 1 loaded, 2 failed; each change posts
 // NT_PAGE_STATE to the top-level window, which reads it back.
 #define NT_PAGE_STATE 0x8105
