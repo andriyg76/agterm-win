@@ -36,6 +36,8 @@ struct PageView {
   wchar_t dataFolder[MAX_PATH]{};
   bool pendingFile = false;
   wchar_t *scripts = nullptr;
+  wchar_t *startScript = nullptr;
+  wchar_t *startScriptId = nullptr;
   bool pageScripts = true;
   bool blockNetwork = false;
   PageMessage *messages = nullptr;
@@ -75,6 +77,28 @@ PageView *pageOf(HWND host) {
     if (g_pageHosts[i] == host) return g_pages[i];
   }
   return nullptr;
+}
+
+// replaces the document-start script; a later navigation runs the new one before the page's own scripts
+void applyStartScript(PageView *view) {
+  if (!view->web) return;
+  if (view->startScriptId) {
+    view->web->RemoveScriptToExecuteOnDocumentCreated(view->startScriptId);
+    free(view->startScriptId);
+    view->startScriptId = nullptr;
+  }
+  if (!view->startScript) return;
+  HWND host = view->host;
+  view->web->AddScriptToExecuteOnDocumentCreated(
+      view->startScript,
+      Callback<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>([host](HRESULT result, LPCWSTR id) -> HRESULT {
+        PageView *live = pageOf(host);
+        if (live && SUCCEEDED(result) && id) {
+          free(live->startScriptId);
+          live->startScriptId = _wcsdup(id);
+        }
+        return S_OK;
+      }).Get());
 }
 
 bool reservePage(HWND host, PageView *view) {
@@ -144,6 +168,7 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                     if (bounds.bottom < 1) bounds.bottom = 1;
                     controller->put_Bounds(bounds);
                     applySettings(view);
+                    applyStartScript(view);
                     EventRegistrationToken messageToken{};
                     web->add_WebMessageReceived(
                         Callback<ICoreWebView2WebMessageReceivedEventHandler>(
@@ -286,6 +311,8 @@ extern "C" void nt_page_destroy(void *page) {
     if (view->controller) view->controller->Close();
     free(view->pendingHtml);
     free(view->scripts);
+    free(view->startScript);
+    free(view->startScriptId);
     while (view->messages) {
       PageMessage *message = view->messages;
       view->messages = message->next;
@@ -370,6 +397,17 @@ extern "C" int32_t nt_page_title(void *page, uint16_t *out, int32_t capacity) {
   return length;
 }
 
+extern "C" int32_t nt_page_source(void *page, uint16_t *out, int32_t capacity) {
+  PageView *view = pageOf(static_cast<HWND>(page));
+  if (!view || !view->web || capacity <= 0) return 0;
+  LPWSTR source = nullptr;
+  if (FAILED(view->web->get_Source(&source)) || !source) return 0;
+  int32_t length = static_cast<int32_t>(wcslen(source));
+  if (out && length < capacity) memcpy(out, source, static_cast<size_t>(length + 1) * sizeof(wchar_t));
+  CoTaskMemFree(source);
+  return length;
+}
+
 extern "C" void nt_page_configure(void *page, const uint16_t *scripts, int32_t pageScripts, int32_t blockNetwork) {
   PageView *view = pageOf(static_cast<HWND>(page));
   if (!view) return;
@@ -378,6 +416,14 @@ extern "C" void nt_page_configure(void *page, const uint16_t *scripts, int32_t p
   view->pageScripts = pageScripts != 0;
   view->blockNetwork = blockNetwork != 0;
   applySettings(view);
+}
+
+extern "C" void nt_page_start_script(void *page, const uint16_t *script) {
+  PageView *view = pageOf(static_cast<HWND>(page));
+  if (!view) return;
+  free(view->startScript);
+  view->startScript = script ? _wcsdup(reinterpret_cast<const wchar_t *>(script)) : nullptr;
+  applyStartScript(view);
 }
 
 extern "C" void nt_page_execute(void *page, const uint16_t *script, int64_t token) {

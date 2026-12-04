@@ -138,6 +138,16 @@ final class PageOverlayFrame {
         }
     }
 
+    /// setStartScript sets the script every later document runs at creation, before its own; it needs page scripts.
+    func setStartScript(_ script: String?) {
+        guard let page else { return }
+        if let script {
+            Self.nullTerminatedUTF16(script).withUnsafeBufferPointer { nt_page_start_script(page, $0.baseAddress) }
+        } else {
+            nt_page_start_script(page, nil)
+        }
+    }
+
     /// execute runs `script` in the top document and returns its result as JSON, or nil when it threw or the page went.
     func execute(_ script: String) async -> String? {
         guard let page else { return nil }
@@ -193,6 +203,12 @@ final class PageOverlayFrame {
     func documentTitle() -> String? {
         guard let page, nt_page_state(page) == 1 else { return nil }
         return Self.text(page, nt_page_title)
+    }
+
+    /// documentSource is the address of the document shown now, which a navigation the page started changes.
+    func documentSource() -> String? {
+        guard let page else { return nil }
+        return Self.text(page, nt_page_source)
     }
 
     func loadError() -> String? {

@@ -1,8 +1,8 @@
 import Foundation
 import agtermCore
 
-/// ReplicaPageServeClient holds one page-serve helper on a remote for a page's life: file reads and a log page's tail
-/// reads go over it one at a time, off the main thread, since every read blocks on the helper's output.
+/// ReplicaPageServeClient holds one page-serve helper on a remote for a page's life: file reads, a log page's tail
+/// reads and a file page's bridge requests go over it one at a time, off the main thread, since every read blocks on the helper's output.
 final class ReplicaPageServeClient: @unchecked Sendable {
     private let process: HiddenProcess
     private let queue = DispatchQueue(label: "agterm.page-channel")
@@ -68,6 +68,22 @@ final class ReplicaPageServeClient: @unchecked Sendable {
                 }
             }
             throw RemoteHost.Failure.reply("page channel ended before the log arrived" + self.endReason())
+        }
+    }
+
+    /// bridge sends a page's request, as the page wrote it, to the origin, which places and runs it; the reply is the
+    /// origin's response envelope as JSON text.
+    func bridge(request: String) async throws -> String {
+        try await run { id in
+            try self.send(.bridge(id: id, request: request))
+            while let frame = try self.frame(for: id) {
+                switch frame {
+                case .reply(_, let response): return response
+                case .failure(_, let error): throw RemoteHost.Failure.reply(error)
+                default: continue
+                }
+            }
+            throw RemoteHost.Failure.reply("page channel ended before the reply arrived" + self.endReason())
         }
     }
 
