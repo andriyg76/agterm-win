@@ -1,0 +1,90 @@
+import AgtermWinKit
+import Foundation
+import WinSDK
+import agtermCore
+
+/// A page overlay's navigation: one path for the strip's buttons and `session.overlay.navigate` / `.reload`, as macOS's
+/// `HtmlOverlayRegistry` is (umputun/agterm fa66d85d), with the rules in agtermCore's `HtmlPageLocation`.
+extension NativeShell {
+    /// shownPage is session `id`'s page with its frame, local or a server's replica.
+    private func shownPage(_ id: Foundation.UUID) -> (page: HtmlOverlay, frame: PageOverlayFrame)? {
+        if let slot = serverPageOverlays[id] { return (slot.page, slot.frame) }
+        return local(id)?.pageOverlay.map { ($0.page, $0.frame) }
+    }
+
+    /// navigatePage runs `navigation` on session `id`'s page; the refusal, nil once done.
+    func navigatePage(_ id: Foundation.UUID, _ navigation: HtmlNavigation) -> String? {
+        guard let (page, frame) = shownPage(id) else { return OverlayHtmlError.notHtml }
+        let history = frame.history
+        if let refusal = HtmlPageLocation.navigationRefusal(navigation, overlay: page, canGoBack: history.back,
+                                                            canGoForward: history.forward) {
+            log("native shell: page navigate \(navigation.rawValue) on session \(id) refused: \(refusal)")
+            return refusal
+        }
+        switch navigation {
+        case .back, .forward:
+            guard frame.go(back: navigation == .back) else { return OverlayHtmlError.noHistory(navigation) }
+        case .browser:
+            guard let url = HtmlPageLocation.browserURL(page, shown: frame.address()) else { return OverlayHtmlError.unreadablePage }
+            let target = Self.nativeTarget(url)
+            guard Int(bitPattern: ShellExecuteW(window, Array("open".utf16) + [0], Array(target.utf16) + [0], nil, nil, SW_SHOWNORMAL)) > 32 else {
+                return OverlayHtmlError.noBrowser
+            }
+        case .finder:
+            guard let url = HtmlPageLocation.revealURL(page, shown: frame.address()) else { return OverlayHtmlError.finderRequiresFile }
+            let arguments = "/select,\"\(Self.nativeTarget(url))\""
+            _ = ShellExecuteW(window, Array("open".utf16) + [0], Array("explorer.exe".utf16) + [0], Array(arguments.utf16) + [0], nil, SW_SHOWNORMAL)
+        }
+        log("native shell: page navigate \(navigation.rawValue) on session \(id)")
+        return nil
+    }
+
+    /// reloadPage reloads session `id`'s page: the page shown with `current`, else its source, as the Mac's toolbar and
+    /// `session.overlay.reload [--current]` do; the refusal, nil once started.
+    func reloadPage(_ id: Foundation.UUID, current: Bool) -> String? {
+        if serverPageOverlays[id] != nil {
+            log("native shell: replica page reload on session \(id)")
+            return reloadServerPage(id) ? nil : OverlayHtmlError.notRealized
+        }
+        guard let index = locals.firstIndex(where: { $0.id == id }), let slot = locals[index].pageOverlay else {
+            return OverlayHtmlError.notHtml
+        }
+        if let failure = localStore.reloadHtmlOverlay(id, pane: nil, target: current ? .current : .original) { return failure.message }
+        if let text = locals[index].textPage {
+            text.load()
+        } else if current, slot.frame.address() != nil {
+            // a generated document has no address of its own, so it is built again from its file instead
+            slot.frame.reload()
+        } else {
+            loadPageSource(slot.frame, slot.page)
+        }
+        log("native shell: page reload (\(current ? "current" : "original")) on session \(id)")
+        placeOverlays()
+        return nil
+    }
+
+    /// copyPageLink puts the address Open in Browser takes on the clipboard, a file's as its path.
+    func copyPageLink(_ id: Foundation.UUID) {
+        guard let (page, frame) = shownPage(id), let url = HtmlPageLocation.browserURL(page, shown: frame.address()) else { return }
+        NativeTerminal.writeClipboard(Array(Self.nativeTarget(url).utf16) + [0], owner: window)
+    }
+
+    /// pageButton runs a strip button but Hide and Close, which the frame wires itself.
+    func pageButton(_ id: Foundation.UUID, _ button: PageStrip.Button) {
+        switch button {
+        case .back: _ = navigatePage(id, .back)
+        case .forward: _ = navigatePage(id, .forward)
+        case .reload: _ = reloadPage(id, current: true)
+        case .browser: _ = navigatePage(id, .browser)
+        case .reveal: _ = navigatePage(id, .finder)
+        case .copyLink: copyPageLink(id)
+        case .hide, .close: break
+        }
+    }
+
+    // a file URL as the path Windows tools take, a web address as it is
+    private static func nativeTarget(_ url: URL) -> String {
+        guard url.isFileURL else { return url.absoluteString }
+        return (url.withUnsafeFileSystemRepresentation { $0.map { String(cString: $0) } } ?? url.path).replacingOccurrences(of: "/", with: "\\")
+    }
+}

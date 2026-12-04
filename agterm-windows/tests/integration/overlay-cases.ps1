@@ -197,14 +197,43 @@ $shellCases["overlay-local-html"] = {
     $Shell.Process.Refresh()
     $frame = [AgtermWin32]::VisibleChildren($Shell.Process.MainWindowHandle, "agterm-page-overlay") | Select-Object -First 1
     if (-not $frame) { return $failures + @("no visible WebView2 overlay frame") }
-    $button = [AgtermWin32]::VisibleChildren($frame, "Button") | Where-Object {
-        [AgtermWin32]::TextOf($_) -eq [string][char]0x00D7
-    } | Select-Object -First 1
-    if (-not $button) { return $failures + @("no visible WebView2 dismiss button") }
-    [AgtermWin32]::PostMessageW($button, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
-    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10)) { $failures += "dismiss button left the HTML overlay in tree" }
-    if ([AgtermWin32]::IsWindowVisible($frame)) { $failures += "dismiss button left the WebView2 frame visible" }
-    if (-not (Get-Node $state $id)) { $failures += "dismiss button closed the session under the overlay" }
+    # the strip is drawn, not a child control: Close is its rightmost button, 22x20 px at 96 DPI, 10 px from the edge,
+    # centred in the 28 px strip (PageStrip.Layout); a full-size page has no border
+    $rect = New-Object AgtermWin32+Rect
+    [AgtermWin32]::GetClientRect($frame, [ref]$rect) | Out-Null
+    $dpi = [AgtermWin32]::GetDpiForWindow($frame)
+    $x = $rect.Right - [Math]::Round(21 * $dpi / 96)
+    $y = [Math]::Round(14 * $dpi / 96)
+    $point = [IntPtr](($y -shl 16) -bor ($x -band 0xFFFF))
+    [AgtermWin32]::PostMessageW($frame, 0x0201, [IntPtr]1, $point) | Out-Null   # WM_LBUTTONDOWN
+    [AgtermWin32]::PostMessageW($frame, 0x0202, [IntPtr]::Zero, $point) | Out-Null   # WM_LBUTTONUP
+    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10)) { $failures += "the strip's Close left the HTML overlay in tree" }
+    if ([AgtermWin32]::IsWindowVisible($frame)) { $failures += "the strip's Close left the WebView2 frame visible" }
+    if (-not (Get-Node $state $id)) { $failures += "the strip's Close closed the session under the overlay" }
+    $failures
+}
+
+# A --navigation page answers session.overlay.navigate and .reload through the handlers its strip's buttons use (#316, #125).
+$shellCases["overlay-local-html-navigation"] = {
+    param($Shell)
+    $state = $Shell.State
+    $page = Join-Path $overlayFixtures "overlay-page.html"
+    if (-not (Test-Path $page)) { return @("missing fixture $page") }
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $failures = @()
+    $open = Invoke-Ctl $state @("session", "overlay", "open", "--html", $page, "--navigation", "--target", $id)
+    if (-not $open.ok) { return @("overlay open replied $($open | ConvertTo-Json -Compress)") }
+    if (-not (Wait-PageLoaded $state $id)) { return $failures + @("the page never loaded") }
+    Save-Snapshot $Shell "overlay-html-navigation"
+    $back = Invoke-Ctl $state @("session", "overlay", "navigate", "back", "--target", $id)
+    if ($back.error -ne "no page to go back to") { $failures += "navigate back on a fresh page replied $($back | ConvertTo-Json -Compress)" }
+    foreach ($arguments in @(@(), @("--current"))) {
+        $reload = Invoke-Ctl $state (@("session", "overlay", "reload") + $arguments + @("--target", $id))
+        if (-not $reload.ok) { $failures += "reload $arguments replied $($reload | ConvertTo-Json -Compress)" }
+        if (-not (Wait-PageLoaded $state $id)) { $failures += "the page did not load again after reload $arguments" }
+    }
+    Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
     $failures
 }
 
