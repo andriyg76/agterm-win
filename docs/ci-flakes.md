@@ -465,7 +465,8 @@ above. That it follows the drag and paste tests releasing their named pasteboard
   but that is not demonstrated.
 - **Evidence.** Run 46393220043 (PR #185, `fa6bfa9b`) failed it once; `app (arm64)` passed the same commit and
   `windows-port` passes it. Run 46747614561 (PR #240, `362c0ceb`) repeated it, again on `app (x64)` alone.
-- **Fix.** None yet, tracked in #208. Rerun the job; record a repeat here with its run id.
+- **Fix.** Worked around, cause still unknown (#208): the case now drags to the minimum last, so no grab starts
+  from the clamped width, and the restart check expects the clamped 160 pt. A repeat on another drag reopens this.
 
 ## Still open
 

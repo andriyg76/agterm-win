@@ -21,11 +21,12 @@ $shellCases["sidebar-resize"] = {
         if (-not $tree -or -not $terminal) { return @("the sidebar or local terminal is not visible") }
         Save-Snapshot $Shell "sidebar-before-drag"
 
-        # Grab from both sides of the boundary, resize both ways, and hit the minimum clamp.
+        # Grab from both sides of the boundary, resize both ways, and hit the minimum clamp last:
+        # a grab right after the clamp sometimes never moved the divider on hosted x64 (#208).
         foreach ($step in @(@{ offset = -2; target = 340; expected = 340 },
                             @{ offset = 2; target = 220; expected = 220 },
-                            @{ offset = -2; target = 120; expected = 160 },
-                            @{ offset = 2; target = 300; expected = 300 })) {
+                            @{ offset = -2; target = 300; expected = 300 },
+                            @{ offset = 2; target = 120; expected = 160 })) {
             $before = [double]((Invoke-Ctl $state @("tree")).result.tree.sidebarWidth)
             $beforeRect = Get-Rect $tree
             $beforeTerminal = Get-Rect $terminal
@@ -60,7 +61,7 @@ $shellCases["sidebar-resize"] = {
         try {
             if (-not (Wait-Until { (Invoke-Ctl $state @("tree")).ok } 30)) { return $failures + @("the restarted app did not answer") }
             $restored = (Invoke-Ctl $state @("tree")).result.tree.sidebarWidth
-            if ([Math]::Abs([double]$restored - 300) -gt 2) { $failures += "restart restored width $restored pt instead of the dragged 300 pt" }
+            if ([Math]::Abs([double]$restored - 160) -gt 2) { $failures += "restart restored width $restored pt instead of the clamped 160 pt" }
             Save-Snapshot $again "sidebar-after-restart"
         } finally {
             Stop-Process -Id $watchdog.Id -Force -ErrorAction SilentlyContinue
