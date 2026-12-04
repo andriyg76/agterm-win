@@ -404,7 +404,7 @@ $shellCases["title-bar"] = {
         $top = (Get-ScreenPoint $window 0 0).Y
         if ($top -ne $monitor.Work.Top) { $failures += "maximized, the bar starts at $top, not the work area's top $($monitor.Work.Top)" }
         $wide = Get-Bar $window
-        if (($hit = Get-Hit $window ([int]($wide.Width / 2)) 1) -ne $hitCaption) { $failures += "maximized, the top edge hit tests $hit, not the drag area" }
+        if (($hit = Get-Hit $window ([int](($wide.Title[0] + $wide.Title[1]) / 2)) 1) -ne $hitCaption) { $failures += "maximized, the top edge hit tests $hit, not the drag area" }
         Save-Snapshot $Shell "maximized"
         Send-FrameClick $window $hitMaximize (Get-Centre $wide "maximize") $wide.Middle
         if (-not (Wait-Until { -not [AgtermWin32]::IsZoomed($window) } 5)) { $failures += "restore did not restore" }
