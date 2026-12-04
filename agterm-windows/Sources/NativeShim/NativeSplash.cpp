@@ -153,7 +153,7 @@ DWORD WINAPI run(void *) {
     windowClass.cbSize = sizeof(windowClass);
     windowClass.lpfnWndProc = procedure;
     windowClass.hInstance = instance;
-    windowClass.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32650)) // IDC_APPSTARTING, whose macro is narrow without UNICODE;
+    windowClass.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32650)); // IDC_APPSTARTING, whose macro is narrow without UNICODE
     windowClass.lpszClassName = splashClass;
     RegisterClassExW(&windowClass);
 
