@@ -6,7 +6,7 @@ import agtermCore
 /// A page overlay's navigation: one path for the strip's buttons and `session.overlay.navigate` / `.reload`, as macOS's
 /// `HtmlOverlayRegistry` is (umputun/agterm fa66d85d), with the rules in agtermCore's `HtmlPageLocation`.
 extension NativeShell {
-    /// shownPage is session `id`'s page with its frame, local or a server's replica.
+    /// shownPage is session `id`'s page with its frame: a local session's, or a server session's, replica or not.
     private func shownPage(_ id: Foundation.UUID) -> (page: HtmlOverlay, frame: PageOverlayFrame)? {
         if let slot = serverPageOverlays[id] { return (slot.page, slot.frame) }
         return local(id)?.pageOverlay.map { ($0.page, $0.frame) }
@@ -42,21 +42,27 @@ extension NativeShell {
     /// reloadPage reloads session `id`'s page: the page shown with `current`, else its source, as the Mac's toolbar and
     /// `session.overlay.reload [--current]` do; the refusal, nil once started.
     func reloadPage(_ id: Foundation.UUID, current: Bool) -> String? {
-        if serverPageOverlays[id] != nil {
+        if let slot = serverPageOverlays[id], slot.page.replicaOf != nil {
             log("native shell: replica page reload on session \(id)")
             return reloadServerPage(id) ? nil : OverlayHtmlError.notRealized
         }
-        guard let index = locals.firstIndex(where: { $0.id == id }), let slot = locals[index].pageOverlay else {
+        // a page this machine opened, over a local session or a server's, loads from this machine's files
+        let viewer: (page: HtmlOverlay, frame: PageOverlayFrame, text: TextPageController?, store: AppStore)
+        if let slot = serverPageOverlays[id], let store = server(of: id)?.remote.store {
+            viewer = (slot.page, slot.frame, slot.textPage, store)
+        } else if let session = local(id), let slot = session.pageOverlay {
+            viewer = (slot.page, slot.frame, session.textPage, localStore)
+        } else {
             return OverlayHtmlError.notHtml
         }
-        if let failure = localStore.reloadHtmlOverlay(id, pane: nil, target: current ? .current : .original) { return failure.message }
-        if let text = locals[index].textPage {
+        if let failure = viewer.store.reloadHtmlOverlay(id, pane: nil, target: current ? .current : .original) { return failure.message }
+        if let text = viewer.text {
             text.load()
-        } else if current, slot.frame.address() != nil {
+        } else if current, viewer.frame.address() != nil {
             // a generated document has no address of its own, so it is built again from its file instead
-            slot.frame.reload()
+            viewer.frame.reload()
         } else {
-            loadPageSource(slot.frame, slot.page)
+            loadPageSource(viewer.frame, viewer.page, store: viewer.store)
         }
         log("native shell: page reload (\(current ? "current" : "original")) on session \(id)")
         placeOverlays()
