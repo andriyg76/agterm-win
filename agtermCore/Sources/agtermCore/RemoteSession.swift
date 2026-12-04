@@ -10,6 +10,8 @@ public enum RemoteSession {
         case invalidEndpoint
         /// definedRemote is an ssh-only request, a port forward, for a host `remote.properties` defines.
         case definedRemote
+        /// notCmdSafe is a word a Windows host's `cmd.exe` would expand or split: one holding `"`, `%` or a control character.
+        case notCmdSafe
     }
 
     /// One ssh invocation running the far side's own `zmx tree`, which returns its attachable sessions
@@ -27,8 +29,8 @@ public enum RemoteSession {
         // sshd runs the remote command through the ACCOUNT's shell, where a bare `VAR=value` assignment is
         // a syntax error in fish and tcsh; wrapped, every login shell sees one ordinary command, as
         // `attachCommand` already sends.
-        return invocation(host: host, command: ["/bin/sh", "-c", chain], connectTimeout: connectTimeout, interactive: false,
-                          controlPath: controlPath, remotes: remotes)
+        return try invocation(host: host, command: ["/bin/sh", "-c", chain], windows: ["agtermctl", "zmx", "tree", "--json"],
+                              connectTimeout: connectTimeout, interactive: false, controlPath: controlPath, remotes: remotes)
     }
 
     /// One ssh invocation carrying `session`'s presentation stream, for as long as the row is shown.
@@ -41,8 +43,8 @@ public enum RemoteSession {
         try validate(host: host)
         guard isPlain(session) else { throw InvocationError.invalidSession }
         let chain = cliPathPrefix + " && exec agtermctl zmx present " + CommandRestore.shellQuotedLine([session])
-        return invocation(host: host, command: ["/bin/sh", "-c", chain], connectTimeout: connectTimeout, interactive: false,
-                          controlPath: controlPath, remotes: remotes)
+        return try invocation(host: host, command: ["/bin/sh", "-c", chain], windows: ["agtermctl", "zmx", "present", session],
+                              connectTimeout: connectTimeout, interactive: false, controlPath: controlPath, remotes: remotes)
     }
 
     /// catalogCommand carries agterm-server's catalog stream for a remote window, for as long as it is open; plain
@@ -51,8 +53,8 @@ public enum RemoteSession {
                                       remotes: RemoteCommands = .current) throws -> [String] {
         try validate(host: host)
         let chain = cliPathPrefix + " && exec agtermctl catalog subscribe"
-        return invocation(host: host, command: ["/bin/sh", "-c", chain], connectTimeout: connectTimeout, interactive: false,
-                          controlPath: controlPath, remotes: remotes)
+        return try invocation(host: host, command: ["/bin/sh", "-c", chain], windows: ["agtermctl", "catalog", "subscribe"],
+                              connectTimeout: connectTimeout, interactive: false, controlPath: controlPath, remotes: remotes)
     }
 
     /// endedCommand is what a catalog row whose session ended shows in place of an attach: a line naming the host,
@@ -69,10 +71,11 @@ public enum RemoteSession {
                                      controlPath: String? = nil, remotes: RemoteCommands = .current) throws -> [String] {
         try validate(host: host)
         guard isPlain(job), token.map(isPlain) ?? true else { throw InvocationError.invalidSession }
-        let chain = cliPathPrefix + " && exec agtermctl session overlay run-job "
-            + CommandRestore.shellQuotedLine([job] + (token.map { ["--token", $0] } ?? []))
-        return invocation(host: host, command: ["/bin/sh", "-c", chain], connectTimeout: connectTimeout, interactive: true,
-                          controlPath: controlPath, remotes: remotes)
+        let arguments = [job] + (token.map { ["--token", $0] } ?? [])
+        let chain = cliPathPrefix + " && exec agtermctl session overlay run-job " + CommandRestore.shellQuotedLine(arguments)
+        return try invocation(host: host, command: ["/bin/sh", "-c", chain],
+                              windows: ["agtermctl", "session", "overlay", "run-job"] + arguments,
+                              connectTimeout: connectTimeout, interactive: true, controlPath: controlPath, remotes: remotes)
     }
 
     /// pageServeCommand uses plain ssh stdio to claim and carry a remote page's channel.
@@ -81,8 +84,9 @@ public enum RemoteSession {
         try validate(host: host)
         guard isPlain(token) else { throw InvocationError.invalidSession }
         let chain = cliPathPrefix + " && exec agtermctl session overlay page-serve " + CommandRestore.shellQuotedLine([token])
-        return invocation(host: host, command: ["/bin/sh", "-c", chain], connectTimeout: connectTimeout, interactive: false,
-                          controlPath: controlPath, remotes: remotes)
+        return try invocation(host: host, command: ["/bin/sh", "-c", chain],
+                              windows: ["agtermctl", "session", "overlay", "page-serve", token],
+                              connectTimeout: connectTimeout, interactive: false, controlPath: controlPath, remotes: remotes)
     }
 
     /// pasteReceiveCommand runs the far side's `agtermctl paste receive`, which reads a paste bundle on plain ssh stdin.
@@ -90,8 +94,8 @@ public enum RemoteSession {
                                            remotes: RemoteCommands = .current) throws -> [String] {
         try validate(host: host)
         let chain = cliPathPrefix + " && exec agtermctl paste receive"
-        return invocation(host: host, command: ["/bin/sh", "-c", chain], connectTimeout: connectTimeout, interactive: false,
-                          controlPath: controlPath, remotes: remotes)
+        return try invocation(host: host, command: ["/bin/sh", "-c", chain], windows: ["agtermctl", "paste", "receive"],
+                              connectTimeout: connectTimeout, interactive: false, controlPath: controlPath, remotes: remotes)
     }
 
     /// forwardCommand is a forward of its own for a row with no pooled master: ControlMaster and ControlPath are
@@ -136,8 +140,9 @@ public enum RemoteSession {
         try validate(host: host)
         let tail = operands.isEmpty ? [] : ["--"] + operands
         let chain = cliPathPrefix + " && agtermctl " + CommandRestore.shellQuotedLine(arguments + ["--json"] + tail)
-        return invocation(host: host, command: ["/bin/sh", "-c", chain], connectTimeout: connectTimeout, interactive: false,
-                          controlPath: controlPath, remotes: remotes, quote: CommandRestore.accountShellQuoted)
+        return try invocation(host: host, command: ["/bin/sh", "-c", chain], windows: ["agtermctl"] + arguments + ["--json"] + tail,
+                              connectTimeout: connectTimeout, interactive: false, controlPath: controlPath, remotes: remotes,
+                              quote: CommandRestore.accountShellQuoted)
     }
 
     /// sshd's PATH and a profile-less shell miss an installed CLI (exit 127), so `CommandPath`'s Mac directories and
@@ -181,8 +186,20 @@ public enum RemoteSession {
             endpoint.executable, "attach", daemon, "/bin/sh", "-c", guardScript,
         ]
         if let prefix = remotes.command(for: host) { return prefix + command }
+        let line: String
+        switch remotes.kind(for: host) {
+        case .unix:
+            line = CommandRestore.shellQuotedLine(command)
+        case .windows:
+            // an empty `set` unsets, as an empty assignment does to zmx; `exit /b 1` makes the vanished daemon's guard fail
+            let assignments = ["ZMX_SESSION=", "ZMX_SESSION_PREFIX=", "ZMX_NO_DETACH_KEY=1", "ZMX_DIR=" + endpoint.socketDirectory]
+                + (lead?.assignments ?? [])
+            let sets = try assignments.map { try "set \"" + cmdSafe($0) + "\"& " }.joined()
+            line = try sets + cmdLine([endpoint.executable, "attach", daemon, "cmd.exe", "/d", "/c",
+                                       "echo agterm: remote session is gone& exit /b 1"])
+        }
         var argv = sshArguments(host: host, connectTimeout: connectTimeout, interactive: true, controlPath: controlPath)
-            + [CommandRestore.shellQuotedLine(command)]
+            + [line]
         // why ERROR: control-api.md, Remote sessions
         argv.insert(contentsOf: ["-o", "LogLevel=ERROR"], at: argv.count - 2)
         return argv
@@ -241,7 +258,8 @@ public enum RemoteSession {
     public static func probeCommand(host: String, controlPath: String? = nil, remotes: RemoteCommands = .current) throws -> [String] {
         try validate(host: host)
         if let prefix = remotes.command(for: host) { return prefix + ["/bin/sh", "-c", "true"] }
-        return sshArguments(host: host, connectTimeout: 5, interactive: false, controlPath: controlPath) + ["true"]
+        return sshArguments(host: host, connectTimeout: 5, interactive: false, controlPath: controlPath)
+            + [remotes.kind(for: host) == .windows ? "exit 0" : "true"]
     }
 
     /// connectionWait defines `agterm_connection_wait`, for a command libghostty launches and the app cannot hold back
@@ -264,13 +282,37 @@ public enum RemoteSession {
         return CommandRestore.shellQuotedLine(["/usr/bin/env", "/bin/sh", "-c", script])
     }
 
-    /// invocation is ssh reaching `host` with `command` as one quoted line, or the command `remote.properties` defines for
-    /// `host` followed by `command`'s words: ssh's options, master and keepalive have no meaning there.
-    static func invocation(host: String, command: [String], connectTimeout: Int, interactive: Bool, controlPath: String?,
-                           remotes: RemoteCommands, quote: (String) -> String = { CommandRestore.shellQuotedLine([$0]) }) -> [String] {
+    /// invocation is ssh reaching `host` with `command` as one quoted line, or with `windows` as a `cmd.exe` line for a
+    /// Windows host, or the command `remote.properties` defines for `host` followed by `command`'s words: ssh's options,
+    /// master and keepalive have no meaning there.
+    static func invocation(host: String, command: [String], windows: [String], connectTimeout: Int, interactive: Bool,
+                           controlPath: String?, remotes: RemoteCommands,
+                           quote: (String) -> String = { CommandRestore.shellQuotedLine([$0]) }) throws -> [String] {
         if let prefix = remotes.command(for: host) { return prefix + command }
-        return sshArguments(host: host, connectTimeout: connectTimeout, interactive: interactive, controlPath: controlPath)
-            + [command.map(quote).joined(separator: " ")]
+        let line = remotes.kind(for: host) == .windows ? try cmdLine(windows) : command.map(quote).joined(separator: " ")
+        return sshArguments(host: host, connectTimeout: connectTimeout, interactive: interactive, controlPath: controlPath) + [line]
+    }
+
+    /// cmdLine is `words` as the line Windows OpenSSH hands to `cmd.exe /c`, each word one argument of the program's
+    /// own C runtime parse. The line starts unquoted, as `cmd /c` strips a leading quote and the last one.
+    static func cmdLine(_ words: [String]) throws -> String {
+        try words.map { word in
+            let safe = try cmdSafe(word)
+            let plain = !safe.isEmpty && safe.unicodeScalars.allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0)
+                || "-_./\\:=+,@".unicodeScalars.contains($0)) }
+            guard !plain else { return safe }
+            // the C runtime reads backslashes before the closing quote as escaping it
+            let trailing = String(repeating: "\\", count: safe.reversed().prefix { $0 == "\\" }.count)
+            return "\"" + safe + trailing + "\""
+        }.joined(separator: " ")
+    }
+
+    /// cmdSafe refuses what `cmd.exe` interprets even inside quotes.
+    static func cmdSafe(_ value: String) throws -> String {
+        guard !value.unicodeScalars.contains(where: { $0 == "\"" || $0 == "%" || $0.value < 0x20 || $0.value == 0x7f }) else {
+            throw InvocationError.notCmdSafe
+        }
+        return value
     }
 
     private static func sshArguments(host: String, connectTimeout: Int, interactive: Bool, controlPath: String? = nil) -> [String] {

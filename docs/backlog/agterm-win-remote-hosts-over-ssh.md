@@ -24,8 +24,8 @@ Runners, chosen per host:
 
 Needed besides the runners:
 
-- reading `remotes.conf` through agtermCore's `Remotes`, with a way to name a host's runner (a per-line option or
-  a setting), and the hosts in `NativeMenu` beside the WSL servers, which puts them in the palette;
+- reading `remotes.conf` through agtermCore's `Remotes`, with a way to name a host's runner (a per-line option like
+  the `os=` word that already names a Windows host, or a setting), and the hosts in `NativeMenu` beside the WSL servers, which puts them in the palette;
 - pane attach: `WSLHost.attachCommandLine` substitutes `placeholderHost`; a ssh host needs the full `-tt` argv
   quoted by `WindowsCommandLine.quoted`;
 - probe and `server install` over the runner, now written against `wsl.exe` in `WSLHost`;

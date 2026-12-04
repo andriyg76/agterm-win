@@ -822,11 +822,13 @@ The action palette over a split session. Attach Remote is greyed out: listed, bu
 <p>No output means agterm can reach the host. A password or host-key prompt means agterm fails the same way. agterm runs ssh from the app, which has the launch environment, not your shell's: an agent exported in <code>.zshrc</code> passes this check and still fails in agterm. Put <code>IdentityAgent</code> and key settings in <code>~/.ssh/config</code>, which both read.</p>
 <h3 id="remote-sessions-attach">Attach a session</h3>
 <p><strong>File ▸ Attach Remote…</strong> (the <code>attach_remote</code> action, ⌘⇧R by default) lists the Macs in <code>remotes.conf</code>:</p>
-<pre><code># remotes.conf, in the config directory: destination [label]
+<pre><code># remotes.conf, in the config directory: destination [os=unix|windows] [label]
 studio.local          Studio
-me@mini.lan           Mac mini</code></pre>
+me@mini.lan           Mac mini
+me@buildpc            os=windows Build PC</code></pre>
 <ul>
 <li>The destination is what ssh takes; the rest of the line is an optional picker label. Lines starting with <code>#</code> are comments.</li>
+<li><code>os=windows</code> marks a host whose OpenSSH Server runs commands with its default <code>cmd.exe</code>: agterm sends that host <code>cmd</code> lines instead of <code>/bin/sh -c</code>. A host without the word is <code>os=unix</code>. Server install refuses a Windows host.</li>
 <li>With more than one Mac listed, the picker asks which, then shows that Mac's sessions. The one you choose attaches in the current window, with its companions when it is a top-level session.</li>
 <li>A panel over the session reports the connection while it is made. A failure stays up for five seconds, over the new session when part of a group could not be attached.</li>
 <li>The item is greyed out while the file is missing or empty. An unusable line or an unreadable file is reported in a notification.</li>

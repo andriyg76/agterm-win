@@ -2662,7 +2662,8 @@ error naming the parent and what is missing; `membershipKnown: false` means the 
 A top-level attached row then follows its origin session: a companion created or moved under it there later attaches under the row without changing the selection or the origin's lead, unless this Mac already shows it, and one closed here is never attached again by itself. With two rows attached from one origin session a new companion gets one row, under either. A listed companion that is not attachable yet (ended, its daemon not up) waits for the next membership change or reconnect, so one restarted on the origin is picked up then, not at the restart. A page root attached from another Mac follows through a membership-only stream. An origin that predates the `companions` kind follows nothing; `followsCompanions` in `tree` reads it back.
 
 File ▸ Attach Remote… is the same flow in the GUI and has no command of its own: it offers the machines in
-`<config dir>/remotes.conf` (one `destination [label]` per line, `#` comments), asks which in the picker
+`<config dir>/remotes.conf` (one `destination [os=unix|windows] [label]` per line, `#` comments; `os=windows` sends
+that host `cmd.exe` lines instead of `/bin/sh -c`), asks which in the picker
 when there are several, then lists that machine's sessions and attaches the picked one, with its
 companions when it is a top-level session. It is the
 `attach_remote` keymap action, on Cmd-Shift-R unless `keymap.conf` maps another chord. A script composes
