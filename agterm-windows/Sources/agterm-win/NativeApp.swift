@@ -82,6 +82,7 @@ enum NativeApp {
         zmxClient = client
         log("native shell: restore mode \(zmx.decision.requested.rawValue), active \(zmx.decision.active.rawValue)"
             + (zmx.decision.liveUnavailableReason.map { ", live unavailable: \($0)" } ?? "") + ", zmx \(zmx.executablePath) in \(zmx.socketDirectory)")
+        Startup.phase("Reading windows")
         book = WindowBook.load(stateDirectory: directory, legacySessions: !settings.localSessions.isEmpty)
         let starting = serversAtLaunch(requested: requestedServer)
         // remote.properties defines the names a server window starts, so without it (a first launch) they wait for
@@ -102,9 +103,6 @@ enum NativeApp {
             if let identities = loaded.paneIdentities { known?.formUnion(identities) } else { known = nil }
             if opening.contains(entry.id) { stores[entry.id] = loaded.store }
         }
-        consumeLiveReset()
-        client.reap(knownPaneIdentities: known, decision: zmx.decision)
-        client.endLegacyDaemons(in: ZmxSupport.legacyWindowsSocketDirectory(forStateDirectory: legacyStateDirectory.path))
         if !settings.localSessions.isEmpty || settings.selectedLocal != nil {
             settings.localSessions = []
             settings.selectedLocal = nil
@@ -115,6 +113,7 @@ enum NativeApp {
         ClipboardWrites.shared.mode = { settings.general.clipboardWrite }
         NativeTerminal.rightClickPastes = settings.general.rightClickPastes
         NativeTerminal.scrollLines = settings.general.scrollLines
+        Startup.phase("Preparing hooks and notifications")
         makeMessageWindow()
         try? FileManager.default.createDirectory(atPath: ControlResolve.windowsSocketRoot, withIntermediateDirectories: true)
         hooks.scheduler.onFailure = { entry, detail in
@@ -123,8 +122,6 @@ enum NativeApp {
         }
         events.onEvent = { hooks.scheduler.dispatch($0) }
         log("hooks: \(hooks.path.path), \(hooks.reload()) diagnostic(s), \(hooks.list().hooks.count) hook(s)")
-        control = ControlSocket.start(path: socketPath, version: version) { await handle($0) }
-        if control != nil { events.launched() }
         startToasts()
         WinKeyHook.owns = { window in shells.contains { $0.window == window } }
         Keys.onReload = {
@@ -135,11 +132,80 @@ enum NativeApp {
         }
         WinKeyHook.update()
         registerGlobalHotkey()
+        // the windows paint before their sessions start: the reap below must finish first, and runs zmx.exe off the main thread
+        Startup.phase("Opening windows")
         for id in opening { book.setOpen(id, true) }
         let frontmost = book.frontmost.flatMap { opening.contains($0) ? $0 : nil } ?? opening.last
-        for id in opening where id != frontmost { openLocal(id, store: stores[id]) }
-        if let frontmost { openLocal(frontmost, store: stores[frontmost]) }
+        var pending: [NativeShell] = []
+        for id in opening where id != frontmost { pending.append(openLocal(id, store: stores[id], starting: false)) }
+        if let frontmost { pending.append(openLocal(frontmost, store: stores[frontmost], starting: false)) }
         saveBook()
+        pending.forEach { shell in
+            shell.showRestoring()
+            UpdateWindow(shell.window)
+        }
+        Startup.windowShown()
+        Startup.background = true
+        Startup.refreshCursor()
+        Startup.phase("Checking live sessions")
+        let launchKnown = known
+        // posted, so the windows' first paint is handled before anything else runs
+        DispatchQueue.main.async {
+            Startup.blocking {
+                consumeLiveReset()
+                client.endLegacyDaemons(in: ZmxSupport.legacyWindowsSocketDirectory(forStateDirectory: legacyStateDirectory.path))
+            }
+            reapInBackground(client, known: launchKnown) {
+                guard !quitting else { return }
+                Startup.phase("Starting sessions")
+                Startup.background = false
+                Startup.blocking {
+                    for shell in pending where shells.contains(where: { $0 === shell }) { shell.started() }
+                }
+                finishLaunch(version: version, requested: requested, requestedServer: requestedServer, installServer: installServer,
+                             starting: starting, serversNow: serversNow)
+            }
+        }
+    }
+
+    /// reapInBackground is ZmxClient.reap with both zmx calls off the main thread. Which daemons it ends is decided on
+    /// the main thread once the listing is in, adding the panes the open windows claim by then, so a session made
+    /// meanwhile is never reaped; the windows' saved panes attach only in `then`, after the reap.
+    private static func reapInBackground(_ client: ZmxClient, known saved: Set<Foundation.UUID>?, then done: @escaping @MainActor () -> Void) {
+        let decision = zmx.decision
+        let background = ZmxBackground(executablePath: client.executablePath, socketDirectory: client.socketDirectory,
+                                       runner: NativeShell.runZmxInBackground, log: { log($0) })
+        if decision.requested == .live, saved == nil {
+            log("zmx: skipping the live reap because the saved pane inventory is incomplete")
+            return done()
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let sessions = background.listSessions()
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let sessions else { return done() }
+                    let known = saved.map { saved in
+                        localShells.reduce(into: saved) { known, shell in
+                            known.formUnion(NativeZmx.claims(shell.localStore).claims.map(\.paneIdentity))
+                        }
+                    }
+                    guard let names = ZmxClient.reapNames(sessions: sessions, knownPaneIdentities: known, decision: decision, log: { log($0) }) else {
+                        return done()
+                    }
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        background.kill(names: names)
+                        DispatchQueue.main.async { MainActor.assumeIsolated { done() } }
+                    }
+                }
+            }
+        }
+    }
+
+    /// finishLaunch is what follows the windows' sessions: the control socket, the servers and the launch profiles.
+    private static func finishLaunch(version: String, requested: [String], requestedServer: String?, installServer: Bool,
+                                     starting: (all: [String], saved: Set<String>), serversNow: [String]) {
+        control = ControlSocket.start(path: socketPath, version: version) { await handle($0) }
+        if control != nil { events.launched() }
         for name in serversNow { openStartingServer(name, saved: starting.saved, installing: installServer && name == requestedServer) }
         DispatchQueue.main.async { Keys.report(front?.window) }
         discoverProfiles { [front] in
@@ -156,6 +222,7 @@ enum NativeApp {
         }
         if starting.all.isEmpty { log("native shell: no agterm-server starts at launch") }
         NativeUpdates.shared.launched()
+        Startup.finished()
     }
 
     /// serversAtLaunch are the server windows a launch opens: `--wsl`'s, those chosen to start at launch, then those open
@@ -185,19 +252,20 @@ enum NativeApp {
     }
 
     @discardableResult
-    private static func openLocal(_ id: Foundation.UUID, store: AppStore? = nil) -> NativeShell {
+    private static func openLocal(_ id: Foundation.UUID, store: AppStore? = nil, starting: Bool = true) -> NativeShell {
         let shell = NativeShell(windowID: id, serverName: nil, store: store ?? loadWindow(id).store)
-        open(shell)
+        open(shell, starting: starting)
         return shell
     }
 
-    private static func open(_ shell: NativeShell) {
+    /// open lists and shows `shell`; with `starting` false the caller runs `started()` later, as the launch does.
+    private static func open(_ shell: NativeShell, starting: Bool = true) {
         creating = shell
         shell.create()
         creating = nil
         shells.append(shell)
         active = shell
-        shell.started()
+        if starting { shell.started() }
     }
 
     static func saveSettings() {
