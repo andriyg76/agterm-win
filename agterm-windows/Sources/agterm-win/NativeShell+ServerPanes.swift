@@ -65,7 +65,7 @@ extension NativeShell {
             guard let store = server(of: id)?.remote.store, let session = store.session(withID: id) else { return }
             let before = session.agentIndicator
             store.clearStatus(by: keystroke, pane: pane ?? .scratch, reset: settings.agentStatus.reset, forSession: id)
-            if session.agentIndicator != before { rebuild() }
+            if session.agentIndicator != before { setNeedsRebuild() }
         }
         if let pane, let named = CommandContext.Pane(rawValue: pane.rawValue) {
             terminal.onNaming = { [unowned self, unowned terminal] in serverNaming(id, terminal, pane: named) }

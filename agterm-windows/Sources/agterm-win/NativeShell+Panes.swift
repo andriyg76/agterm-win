@@ -119,7 +119,7 @@ extension NativeShell {
         let pane: StatusPane = terminal === session.scratch ? .scratch : terminal === session.splitTerminal ? .right : .left
         let before = session.activity
         locals[index].activity.clear(by: keystroke, pane: pane, reset: settings.agentStatus.reset)
-        if locals[index].activity.indicator != before.indicator { rebuild() }
+        if locals[index].activity.indicator != before.indicator { setNeedsRebuild() }
     }
 
     // MARK: placement

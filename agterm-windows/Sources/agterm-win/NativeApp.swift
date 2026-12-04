@@ -452,7 +452,7 @@ enum NativeApp {
         } catch {
             log("native shell: could not write \(url.path): \(error)")
         }
-        shells.forEach { $0.rebuild() }
+        for shell in shells { shell.rebuild() }
     }
 
     // MARK: settings
