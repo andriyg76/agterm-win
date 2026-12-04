@@ -2623,10 +2623,9 @@ final class NativeShell {
         let prior = slot.page.loadState
         slot.page = page
         serverPageOverlays[sessionID] = slot
-        guard page.replicaOf != nil else { return }
         server.remote.store.setHtmlLoadState(page.id, state: page.loadState, error: page.loadError)
         if let current = page.current { server.remote.store.setHtmlPage(page.id, current) }
-        if page.loadState != prior || page.current != nil {
+        if page.replicaOf != nil, page.loadState != prior || page.current != nil {
             reportReplicaPageState(sessionID: sessionID, local: page.id)
         }
     }
@@ -2709,8 +2708,10 @@ final class NativeShell {
 
     private func clearServerPageOverlay(_ id: Foundation.UUID, notifyOrigin _: Bool) {
         if let slot = serverPageOverlays.removeValue(forKey: id) {
+            slot.textPage?.stop()
             slot.channel?.close()
             slot.frame.destroy()
+            if slot.page.replicaOf == nil { server(of: id)?.remote.store.closeOverlay(id) }
         }
         if let session = server(of: id)?.remote.session(id) {
             server(of: id)?.remote.store.closeReplicaPages(of: session)
@@ -4696,22 +4697,59 @@ extension NativeShell: NativeControlHost {
     }
 
     func openPageOverlay(_ id: Foundation.UUID, _ overlay: HtmlOverlay, sizePercent: Int?) {
+        if serverSession(id) != nil {
+            openServerPageOverlay(id, overlay, sizePercent: sizePercent)
+            return
+        }
         var page = overlay
         page.loadState = .loading
         guard let index = locals.firstIndex(where: { $0.id == id }),
               localStore.openHtmlOverlay(id, pane: nil, overlay: page, sizePercent: sizePercent) == nil else { return }
         if selected != id { select(id) }
+        let frame = viewerPageFrame(id, page: page, store: localStore)
+        locals[index].textPage = loadViewerPage(id, page: page, frame: frame, store: localStore)
+        locals[index].pageFrame = frame
+        placeOverlays()
+        rebuild()
+        focus()
+        log("native shell: page overlay over \(locals[index].name) [\(id)]")
+    }
+
+    /// openServerPageOverlay shows a page this machine's caller opened over a server session from this machine's files,
+    /// as a Mac shows one over a remote window's row; the server never sees it. The slot is the replica pages' one, with
+    /// no `replicaOf`.
+    private func openServerPageOverlay(_ id: Foundation.UUID, _ overlay: HtmlOverlay, sizePercent: Int?) {
+        guard serverConnected(id), serverOverlays[id] == nil, serverPageOverlays[id] == nil, let server = server(of: id) else { return }
+        var page = overlay
+        page.loadState = .loading
+        guard server.remote.store.openHtmlOverlay(id, pane: nil, overlay: page, sizePercent: sizePercent) == nil else { return }
+        let frame = viewerPageFrame(id, page: page, store: server.remote.store)
+        serverPageOverlays[id] = ServerPageOverlay(page: page, sizePercent: sizePercent, hidden: false, frame: frame, channel: nil,
+                                                   offer: nil)
+        serverPageOverlays[id]?.textPage = loadViewerPage(id, page: page, frame: frame, store: server.remote.store)
+        placeOverlays()
+        rebuild()
+        if selected == id { focus() }
+        log("native shell: page overlay over server session [\(id)]")
+    }
+
+    private func viewerPageFrame(_ id: Foundation.UUID, page: HtmlOverlay, store: AppStore) -> PageOverlayFrame {
         let frame = PageOverlayFrame(parent: window, dataFolder: stateDirectory.appendingPathComponent("WebView2"), tooltip: tooltip) { [weak self] in
             self?.closeOverlay(id)
         }
         frame.onHide = { [weak self] in self?.setOverlayHidden(id, true) }
         frame.onNavigate = { [weak self] in self?.pageButton(id, $0) }
         let pageID = page.id
-        frame.onEscape = { [weak self] in
-            let closes = self?.localStore.escapeClosesViewer(pageID) == true
+        frame.onEscape = { [weak self, weak store] in
+            let closes = store?.escapeClosesViewer(pageID) == true
             log("native shell: unhandled Esc on page \(pageID) of session \(id), closes: \(closes)")
             if closes { self?.closeOverlay(id) }
         }
+        return frame
+    }
+
+    /// loadViewerPage loads a page from this machine's files into `frame`; a text page answers its controller.
+    private func loadViewerPage(_ id: Foundation.UUID, page: HtmlOverlay, frame: PageOverlayFrame, store: AppStore) -> TextPageController? {
         switch page.source {
         case .file(let path, let grant):
             frame.setStartScript(WindowsHtmlBridgeScripts.pageScript(javascript: page.javascript))
@@ -4721,25 +4759,21 @@ extension NativeShell: NativeControlHost {
             }
             frame.load(file: path)
         case .text(let path, let line):
-            let text = TextPageController(frame: frame, store: localStore, sessionID: id, pageID: page.id, path: path, line: line,
+            let text = TextPageController(frame: frame, store: store, sessionID: id, pageID: page.id, path: path, line: line,
                                           assets: pageAssets, channel: nil)
             text.onChange = { [weak self] in self?.placeOverlays() }
             text.onScreen = { [weak self] in self?.pageOnScreen(id) ?? false }
-            locals[index].textPage = text
             text.load()
+            return text
         default:
-            loadPageSource(frame, page)
+            loadPageSource(frame, page, store: store)
         }
-        locals[index].pageFrame = frame
-        placeOverlays()
-        rebuild()
-        focus()
-        log("native shell: page overlay over \(locals[index].name) [\(id)]")
+        return nil
     }
 
-    /// loadPageSource loads a local page's source into `frame`, again on a Reload of the source; a text page has its
-    /// controller instead.
-    func loadPageSource(_ frame: PageOverlayFrame, _ page: HtmlOverlay) {
+    /// loadPageSource loads a page's source from this machine's files into `frame`, again on a Reload of the source; a
+    /// text page has its controller instead.
+    func loadPageSource(_ frame: PageOverlayFrame, _ page: HtmlOverlay, store: AppStore) {
         switch page.source {
         case .file(let path, _): frame.load(file: path)
         case .url(let address): frame.load(url: address)
@@ -4747,13 +4781,13 @@ extension NativeShell: NativeControlHost {
             frame.configure(scripts: PageEscape.script, pageScripts: true, blockNetwork: false)
             frame.load(file: path)
         case .markdown(let path):
-            loadFilePage(frame, store: localStore, pageID: page.id) {
+            loadFilePage(frame, store: store, pageID: page.id) {
                 FilePageContent.readMarkdown(path: path).flatMap {
                     FilePageContent.markdown($0, folder: URL(fileURLWithPath: path).deletingLastPathComponent().path, assets: pageAssets)
                 }
             }
         case .document(let path):
-            loadFilePage(frame, store: localStore, pageID: page.id) {
+            loadFilePage(frame, store: store, pageID: page.id) {
                 FilePageContent.readDocument(path: path).flatMap { FilePageContent.document($0, path: path) }
             }
         case .text, .replica, .unreadable: break
@@ -4826,6 +4860,18 @@ extension NativeShell: NativeControlHost {
         if focused { focus() }
     }
 
+    private func removeServerViewerPage(_ id: Foundation.UUID, frame: PageOverlayFrame) {
+        guard let slot = serverPageOverlays[id], slot.frame === frame else { return }
+        let focused = frame.hasFocus || hasFocus(id)
+        serverPageOverlays.removeValue(forKey: id)
+        slot.textPage?.stop()
+        server(of: id)?.remote.store.closeOverlay(id)
+        frame.destroy()
+        placeOverlays()
+        rebuild()
+        if focused { focus() }
+    }
+
     private func openServerCtlOverlay(_ id: Foundation.UUID, _ open: NativeOverlay.Open) {
         guard serverConnected(id), serverOverlays[id] == nil, serverPageOverlays[id] == nil,
               let server = server(of: id), let session = server.remote.session(id) else { return }
@@ -4861,7 +4907,7 @@ extension NativeShell: NativeControlHost {
 
     func textPageChanged(_ id: Foundation.UUID) {
         textPage(of: id)?.apply()
-        if let slot = serverPageOverlays[id] { reportReplicaPageState(sessionID: id, local: slot.page.id) }
+        if let slot = serverPageOverlays[id], slot.page.replicaOf != nil { reportReplicaPageState(sessionID: id, local: slot.page.id) }
         placeOverlays()
     }
 
@@ -4870,8 +4916,12 @@ extension NativeShell: NativeControlHost {
             removeServerOverlay(id, frame: slot.frame, notifyOrigin: serverOverlayOriginNotify(id))
             return
         }
-        if let origin = serverPageOverlays[id]?.page.replicaOf?.uuidString {
-            server(of: id)?.remote.store.closeReplicaPage(origin, forSession: id)
+        if let slot = serverPageOverlays[id] {
+            if let origin = slot.page.replicaOf?.uuidString {
+                server(of: id)?.remote.store.closeReplicaPage(origin, forSession: id)
+            } else {
+                removeServerViewerPage(id, frame: slot.frame)
+            }
             return
         }
         if let page = locals.first(where: { $0.id == id })?.pageOverlay {
@@ -4896,6 +4946,8 @@ extension NativeShell: NativeControlHost {
             serverPageOverlays[id] = slot
             if let origin = slot.page.replicaOf?.uuidString {
                 server(of: id)?.remote.store.resizeReplicaPage(origin, forSession: id, sizePercent: sizePercent)
+            } else {
+                server(of: id)?.remote.store.resizeOverlay(id, sizePercent: sizePercent)
             }
             placeOverlays()
             rebuild()
@@ -4922,6 +4974,8 @@ extension NativeShell: NativeControlHost {
             let focused = hasFocus(id)
             if let origin = slot.page.replicaOf?.uuidString {
                 server(of: id)?.remote.store.setReplicaPageHidden(origin, forSession: id, hidden: hidden)
+            } else {
+                server(of: id)?.remote.store.setOverlaysHidden(id, pane: nil, hidden: hidden)
             }
             slot.hidden = hidden
             serverPageOverlays[id] = slot

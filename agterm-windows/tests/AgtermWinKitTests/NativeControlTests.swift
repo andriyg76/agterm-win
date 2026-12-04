@@ -983,6 +983,19 @@ struct NativeControlTests {
         #expect(host.opened == [NativeOverlay.Open(command: "top", cwd: nil, wait: false, sizePercent: 50, background: nil)])
     }
 
+    @Test func aConnectedServerSessionShowsAPageFromThisMachine() async {
+        let host = FakeHost()
+        let server = ControlSessionNode(id: UUID().uuidString, name: "zsh", cwd: "~", active: false, split: false, backedByZmx: true)
+        host.serverWorkspaces = [ControlWorkspaceNode(id: UUID().uuidString, name: "dev", active: false, sessions: [server])]
+        #expect(await overlay(.sessionOverlayOpen, host, target: server.id, ControlArgs(html: "C:\\page.html")).error
+            == NativeOverlay.serverDisconnectedRefusal)
+        host.serverConnected = true
+        let open = await overlay(.sessionOverlayOpen, host, target: server.id, ControlArgs(html: "C:\\page.html"))
+        #expect(open.ok && open.result?.id == server.id)
+        #expect(host.openedPages.map { $0.0.uuidString } == [server.id])
+        #expect(host.openedPages.first?.1.source.kind == .file)
+    }
+
     @Test func resultIsRunningWhileOpenThenTheExitCode() async {
         let host = FakeHost()
         let a = host.add("a")

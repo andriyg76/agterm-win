@@ -433,7 +433,7 @@ $shellCases["overlay-server-program"] = {
     $failures
 }
 
-# Stage D on catalog session: --html when presenter (needs AGTERM_WIN_GATE_WSL).
+# A page opened from Windows on a catalog session, from Windows' files (#228; needs AGTERM_WIN_GATE_WSL).
 $shellCases["overlay-server-html"] = {
     param($Shell)
     $state = $Shell.State
@@ -460,6 +460,14 @@ $shellCases["overlay-server-html"] = {
     Save-Snapshot $Shell "overlay-server-html"
     $noRead = Invoke-Ctl $state @("session", "overlay", "text", "--target", $id)
     if ($noRead.error -ne "no overlay to read: the slot holds an html page") { $failures += "overlay text replied $($noRead | ConvertTo-Json -Compress)" }
+    Invoke-Ctl $state @("session", "overlay", "hide", "--target", $id) | Out-Null
+    if (-not (Wait-Until { @((Get-Node $state $id).hiddenOverlays) -contains "session" } 5)) { $failures += "hide left hiddenOverlays '$((Get-Node $state $id).hiddenOverlays)'" }
+    Invoke-Ctl $state @("session", "overlay", "show", "--target", $id) | Out-Null
+    if (-not (Wait-Until { @((Get-Node $state $id).hiddenOverlays) -notcontains "session" } 5)) { $failures += "show left hiddenOverlays '$((Get-Node $state $id).hiddenOverlays)'" }
+    $reload = Invoke-Ctl $state @("session", "overlay", "reload", "--target", $id)
+    if (-not $reload.ok) { $failures += "reload replied $($reload | ConvertTo-Json -Compress)" }
+    Invoke-Ctl $state @("session", "overlay", "resize", "--size-percent", "60", "--target", $id) | Out-Null
+    if (-not (Wait-Until { (Get-Node $state $id).overlaySizePercent -eq 60 } 5)) { $failures += "resize read back '$((Get-Node $state $id).overlaySizePercent)'" }
     Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
     if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15)) { $failures += "html overlay stayed on tree after close" }
     $failures
