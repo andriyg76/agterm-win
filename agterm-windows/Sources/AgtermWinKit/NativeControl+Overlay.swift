@@ -35,7 +35,6 @@ extension NativeControl {
             case .failure(let reason): return failure(reason.message)
             case .success(let source):
                 if let source {
-                    guard !host.isServerSession(id) else { return failure(NativeOverlay.serverRefusal) }
                     guard pageSupported(source) else { return failure(NativeOverlay.pageRefusal) }
                     let page = HtmlOverlay(source: source, navigation: args?.navigation ?? false, javascript: args?.javascript ?? false,
                                            chromeless: args?.chromeless ?? false, persistent: args?.persistent ?? false,
