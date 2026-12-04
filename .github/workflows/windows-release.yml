@@ -47,12 +47,10 @@ jobs:
         env:
           KIND: ${{ inputs.kind }}
           BRANCH: ${{ github.ref_name }}
-          MARKETING_TOKEN: ${{ secrets.MARKETING_TOKEN }}
         run: |
           if ($env:GITHUB_REF -notlike 'refs/heads/*') { throw "run on a branch, not $env:GITHUB_REF" }
           $next = ./agterm-windows/scripts/release-version.ps1 -Kind $env:KIND -Branch $env:BRANCH
           ./agterm-windows/scripts/release-notes.ps1 -Version $next.Version -Check
-          if (-not $env:MARKETING_TOKEN) { throw "set the MARKETING_TOKEN secret: the release adds its Store entry to agterm-win-marketing" }
           "version=$($next.Version)" >> $env:GITHUB_OUTPUT
           "base=$($next.Base)" >> $env:GITHUB_OUTPUT
           "base-line=$($next.BaseLine)" >> $env:GITHUB_OUTPUT
@@ -262,7 +260,7 @@ jobs:
           }
           $assets += $server.FullName
           $notesPath = "$env:RUNNER_TEMP/release-notes.md"
-          ./agterm-windows/scripts/release-notes.ps1 -Version $env:VERSION -OutFile $notesPath -StoreFile "$env:RUNNER_TEMP/store.md"
+          ./agterm-windows/scripts/release-notes.ps1 -Version $env:VERSION -OutFile $notesPath
           Add-Content $notesPath @"
 
           ---
@@ -310,26 +308,6 @@ jobs:
               "created $branch at $env:BASE"
             }
           }
-      # the release's Microsoft Store "What's new" entry, the notes' `## Store` section, tops the marketing repo's history
-      - name: Store entry
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.MARKETING_TOKEN }}
-          VERSION: ${{ needs.version.outputs.version }}
-          REPO: andriyg76/agterm-win-marketing
-          FILE: store/whats-new-en-US.md
-        run: |
-          $current = gh api "repos/$env:REPO/contents/$env:FILE" | ConvertFrom-Json
-          if ($LASTEXITCODE) { throw "reading $env:REPO/$env:FILE failed" }
-          $history = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($current.content))
-          if ($history -match "(?m)^## $([regex]::Escape($env:VERSION)) ") { "$env:FILE already has $env:VERSION"; return }
-          $entry = Get-Content -Raw -Encoding utf8 "$env:RUNNER_TEMP/store.md"
-          $first = [regex]::Match($history, '(?m)^## ')
-          $at = if ($first.Success) { $first.Index } else { $history.Length }
-          $updated = $history.Insert($at, $entry.TrimEnd() + "`n`n")
-          gh api -X PUT "repos/$env:REPO/contents/$env:FILE" -f "message=Store entry for agterm-win $env:VERSION" `
-            -f "content=$([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($updated)))" -f "sha=$($current.sha)" | Out-Null
-          if ($LASTEXITCODE) { throw "writing $env:REPO/$env:FILE failed; add the entry by hand" }
 
   winget:
     needs: [version, publish]

@@ -1,13 +1,12 @@
 # Prints or writes the GitHub release notes for agterm-win <Version>, written for users before the release runs:
 # docs/release-notes/v<Version>.md verbatim, or else docs/release-notes/next.md under the version line (the release
-# workflow then renames it to v<Version>.md). A last `## Store` section is the Microsoft Store "What's new" entry: it is
-# left out of the notes, and -StoreFile writes it under its version heading. -Check throws, before anything is built,
-# when the notes or their Store entry are missing.
-#   scripts\release-notes.ps1 -Version 0.45.5 [-OutFile notes.md] [-StoreFile store.md] [-Check]
+# workflow then renames it to v<Version>.md). A last `## Store` section is the Microsoft Store "What's new" entry, taken
+# from that file for the Store submission and left out of the notes. -Check throws, before anything is built, when the
+# notes or their Store entry are missing.
+#   scripts\release-notes.ps1 -Version 0.45.5 [-OutFile notes.md] [-Check]
 param(
     [Parameter(Mandatory)][string]$Version,
     [string]$OutFile = "",
-    [string]$StoreFile = "",
     [switch]$Check
 )
 $ErrorActionPreference = "Stop"
@@ -32,6 +31,4 @@ if ($Check) {
     if (-not $store) { throw "the release notes for $Version have no ``## Store`` section, the Microsoft Store entry" }
     return
 }
-$utf8 = [Text.UTF8Encoding]::new($false)
-if ($StoreFile) { [IO.File]::WriteAllText($StoreFile, "## $Version (MSIX $Version.0)`n`n$store`n", $utf8) }
-if ($OutFile) { [IO.File]::WriteAllText($OutFile, $notes, $utf8) } else { $notes }
+if ($OutFile) { [IO.File]::WriteAllText($OutFile, $notes, [Text.UTF8Encoding]::new($false)) } else { $notes }
