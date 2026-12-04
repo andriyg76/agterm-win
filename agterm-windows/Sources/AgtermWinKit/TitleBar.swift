@@ -123,7 +123,10 @@ public struct TitleBar: Equatable, Sendable {
             return Span(left: right - actionWidth, right: right)
         }
         switch button {
-        case .sidebar: return Span(left: appIcon.right, right: appIcon.right + (sidebarToggle ? actionWidth : 0))
+        case .sidebar:
+            // agwinterm's layout: the toggle ends the sidebar column, and closes up to the icon while it is hidden
+            let left = max(appIcon.right, sidebarWidth - actionWidth)
+            return Span(left: left, right: left + (sidebarToggle ? actionWidth : 0))
         case .minimize: return Span(left: width - 3 * captionWidth, right: width - 2 * captionWidth)
         case .maximize: return Span(left: width - 2 * captionWidth, right: width - captionWidth)
         case .attention, .update: return Span(left: 0, right: 0)
@@ -131,15 +134,15 @@ public struct TitleBar: Equatable, Sendable {
         }
     }
 
-    /// Keep the session name clear of the menu and aligned with the terminal when space permits.
+    /// The session name follows the menu, which starts over the terminal.
     public var title: Span {
         let gap = actionWidth / 4
-        let menuEnd = menuSpans.last?.span.right ?? span(of: .sidebar).right
-        return Span(left: max(sidebarWidth, menuEnd) + gap, right: actionsLeft - gap)
+        let menuEnd = menuSpans.last?.span.right ?? max(sidebarWidth, span(of: .sidebar).right)
+        return Span(left: menuEnd + gap, right: actionsLeft - gap)
     }
 
     public var menuSpans: [(index: Int, span: Span)] {
-        MenuBarLayout.menuSpans(origin: span(of: .sidebar).right + actionWidth / 4,
+        MenuBarLayout.menuSpans(origin: max(sidebarWidth, span(of: .sidebar).right) + actionWidth / 4,
                                 limit: actionsLeft - actionWidth / 4, dpi: dpi)
     }
 
