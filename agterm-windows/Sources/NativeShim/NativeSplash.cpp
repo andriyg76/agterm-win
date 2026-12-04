@@ -16,7 +16,7 @@ const int baseWidth = 380, baseHeight = 150;
 
 SRWLOCK statusLock = SRWLOCK_INIT;
 wchar_t statusText[256] = L"Starting…";
-HWND splashWindow = nullptr;
+HWND volatile splashWindow = nullptr;
 HANDLE splashReady = nullptr;
 volatile LONG closeRequested = 0;
 
