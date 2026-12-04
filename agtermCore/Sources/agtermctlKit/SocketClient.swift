@@ -36,14 +36,20 @@ struct SocketReply {
 /// socket, write the request line, read the single response line, decode it.
 struct SocketClient {
     let path: String
+    var environment = ProcessInfo.processInfo.environment
 
     /// 64 MiB cap on a response line. Requests stay small; a `session.text --all` response carries the
     /// whole scrollback and can reach several MiB. It comes from our own server, so the cap only guards
     /// against a runaway read (ghostty scrollback tops out near 10 MiB).
     private static let maxLineBytes = 64 << 20
 
-    /// Connect, send `request` as one newline-terminated JSON line, read the response line, decode it.
+    /// Send `request` and return its reply, retried on the pane's own session when agterm-server refuses `active`.
     func send(_ request: ControlRequest) throws -> SocketReply {
+        try ownSessionRetry(request, reply: exchange(request), environment: environment, send: exchange)
+    }
+
+    /// Connect, send `request` as one newline-terminated JSON line, read the response line, decode it.
+    func exchange(_ request: ControlRequest) throws -> SocketReply {
         var data = try JSONEncoder().encode(request)
         // the server rejects a request line over the shared cap (newline excluded, matching this count)
         // and closes the connection; check before writing so the caller gets this error instead of a
