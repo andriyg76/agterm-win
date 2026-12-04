@@ -380,6 +380,20 @@ $shellCases["server-panes"] = {
     # the panes under a shown page are disabled, and the HUD's anchors are measured from the enabled ones
     if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15)) { $failures += "closing the server's text page left it on Windows" }
 
+    # a file page the server opened reaches it through the page bridge: its own submit arrives as the page's outcome (#313)
+    Note "server page bridge"
+    $script = @'
+printf '<!doctype html><title>bridge</title><script>agterm.request("session.overlay.submit", {args: {value: "bridge-ok"}})</script>' > bridge.html
+p=$($HOME/.local/bin/agtermctl session overlay open --html $HOME/bridge.html --js --target TARGET --json | sed -n 's/.*"pageID":"\([^"]*\)".*/\1/p')
+for i in $(seq 30); do r=$($HOME/.local/bin/agtermctl session overlay result --page "$p"); case $r in *submitted*) echo "$r"; exit 0;; esac; sleep 1; done
+echo "$r"; exit 1
+'@
+    # through base64, so no quote of the script meets Windows argument quoting on its way to the container's sh
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($script.Replace("TARGET", $id).Replace("`r", "")))
+    $bridge = Invoke-InContainer "echo $encoded | base64 -d | sh"
+    if ($bridge.Code -ne 0 -or $bridge.Out -notmatch "bridge-ok") { $failures += "the server page's bridge submit never arrived: $($bridge.Out)" }
+    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15)) { $failures += "the submitted server page stayed on Windows" }
+
     # the server's HUD is drawn from its whole spec: anchored with the edge margin, its own colours, a border only while
     # framed, and it clears itself at --hide-after (#118, #109)
     Note "server hud"
