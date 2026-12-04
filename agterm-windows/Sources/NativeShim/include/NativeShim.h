@@ -154,6 +154,13 @@ intptr_t nt_tree_custom_draw(intptr_t notification, const uint8_t *dimmed, int64
 // 1 a dot before the title standing for the Mac's row icon, 2 the title, 0 none.
 void nt_tree_decorate(void *tree, void *item, const uint16_t *glyph, uint32_t rgb, int32_t blink, const uint16_t *info,
                       uint32_t tint_light, uint32_t tint_dark, int32_t tint_parts);
+// nt_tree_update redraws one row in place outside a rebuild: its title when `text` is not null, and its decoration as
+// nt_tree_decorate takes it, all of it replaced.
+void nt_tree_update(void *tree, void *item, const uint16_t *text, const uint16_t *glyph, uint32_t rgb, int32_t blink,
+                    const uint16_t *info, uint32_t tint_light, uint32_t tint_dark, int32_t tint_parts);
+// nt_tree_busy is 1 while the tree tracks a click or a drag, when a rebuild would delete the row under the pointer, and
+// 2 while a row is being renamed; 0 when idle.
+int32_t nt_tree_busy(void *tree);
 // nt_tree_blink sets the pulse frame, 0 opaque to 255 faded into the row's background, and repaints the pulsing glyphs;
 // 1 while any row pulses.
 int32_t nt_tree_blink(void *tree, int32_t level);

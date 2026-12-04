@@ -19,6 +19,7 @@ namespace {
 // A fixed table, since NativeShim links no C++ library; a sidebar past its size draws its later rows plain.
 struct Decoration {
     HTREEITEM item;
+    int64_t tag;
     wchar_t glyph[8];
     COLORREF color;
     bool blink;
@@ -41,11 +42,26 @@ Decoration decorations[maxDecorations];
 int decorationCount = 0;
 int blinkLevel = 0;  // 0 opaque to 255 faded into the row's background, the pulse's current frame
 
-Decoration *findDecoration(HTREEITEM item) {
-    for (int index = 0; index < decorationCount; index++) {
-        if (decorations[index].item == item) return &decorations[index];
-    }
+// A row's decoration by its tag (session n > 0, workspace -n), one past its index: custom draw asks for every row on
+// every paint. A row past the maps' size draws plain.
+constexpr int maxTags = 1024;
+short sessionSlots[maxTags + 1], groupSlots[maxTags + 1];
+
+short *slotOf(int64_t tag) {
+    if (tag > 0 && tag <= maxTags) return &sessionSlots[tag];
+    if (tag < 0 && -tag <= maxTags) return &groupSlots[-tag];
     return nullptr;
+}
+
+Decoration *findDecoration(int64_t tag) {
+    const short *slot = slotOf(tag);
+    return slot && *slot ? &decorations[*slot - 1] : nullptr;
+}
+
+void clearDecorations() {
+    decorationCount = 0;
+    memset(sessionSlots, 0, sizeof(sessionSlots));
+    memset(groupSlots, 0, sizeof(groupSlots));
 }
 
 COLORREF blend(COLORREF from, COLORREF to, int level) {
@@ -342,19 +358,43 @@ struct Rebuild {
 };
 Rebuild rebuild{};
 
-// visibleIndex is `target`'s position among the rows unfolded to view, or -1.
-int visibleIndex(HWND tree, HTREEITEM target) {
+// visibleIndices finds, in one walk of the rows unfolded to view, `first`'s and `second`'s positions (-1 when not
+// shown) and the row at position `at`.
+HTREEITEM visibleIndices(HWND tree, HTREEITEM first, int *firstIndex, HTREEITEM second, int *secondIndex, int at = -1) {
+    *firstIndex = *secondIndex = -1;
+    HTREEITEM found = nullptr;
     int index = 0;
-    for (HTREEITEM item = TreeView_GetRoot(tree); item && target; item = TreeView_GetNextVisible(tree, item), index++) {
-        if (item == target) return index;
+    for (HTREEITEM item = TreeView_GetRoot(tree); item; item = TreeView_GetNextVisible(tree, item), index++) {
+        if (item == first) *firstIndex = index;
+        if (item == second) *secondIndex = index;
+        if (index == at) found = item;
+        if ((!first || *firstIndex >= 0) && (!second || *secondIndex >= 0) && index >= at) break;
     }
-    return -1;
+    return found;
 }
 
-HTREEITEM visibleAt(HWND tree, int index) {
-    HTREEITEM item = TreeView_GetRoot(tree);
-    while (item && index-- > 0) item = TreeView_GetNextVisible(tree, item);
-    return item;
+// fill writes a row's decoration; false when it draws nothing.
+bool fill(Decoration &decoration, const uint16_t *glyph, uint32_t rgb, int32_t blink, const uint16_t *info, uint32_t tint_light,
+          uint32_t tint_dark, int32_t tint_parts) {
+    const bool hasGlyph = glyph && glyph[0], hasInfo = info && info[0];
+    decoration.glyph[0] = decoration.info[0] = 0;
+    if (hasGlyph) wcsncpy_s(decoration.glyph, reinterpret_cast<const wchar_t *>(glyph), _TRUNCATE);
+    if (hasInfo) wcsncpy_s(decoration.info, reinterpret_cast<const wchar_t *>(info), _TRUNCATE);
+    decoration.color = RGB((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
+    decoration.blink = hasGlyph && blink != 0;
+    decoration.tintLight = RGB((tint_light >> 16) & 0xFF, (tint_light >> 8) & 0xFF, tint_light & 0xFF);
+    decoration.tintDark = RGB((tint_dark >> 16) & 0xFF, (tint_dark >> 8) & 0xFF, tint_dark & 0xFF);
+    decoration.tintParts = tint_parts;
+    decoration.glyphAt = RECT{};
+    return hasGlyph || hasInfo || tint_parts;
+}
+
+void setLines(HWND tree, HTREEITEM item, int lines) {
+    TVITEMEXW change{};
+    change.mask = TVIF_INTEGRAL;
+    change.hItem = item;
+    change.iIntegral = lines;
+    SendMessageW(tree, TVM_SETITEMW, 0, reinterpret_cast<LPARAM>(&change));
 }
 
 }  // namespace
@@ -363,21 +403,21 @@ extern "C" void nt_tree_clear(void *tree) {
     auto window = static_cast<HWND>(tree);
     // WM_SETREDRAW TRUE shows a window, so a hidden sidebar is left as it is
     const bool visible = IsWindowVisible(window);
-    rebuild = Rebuild{visible, visibleIndex(window, TreeView_GetFirstVisible(window)), visibleIndex(window, TreeView_GetSelection(window))};
+    rebuild = Rebuild{visible, -1, -1};
+    visibleIndices(window, TreeView_GetFirstVisible(window), &rebuild.firstVisible, TreeView_GetSelection(window), &rebuild.selected);
     if (visible) SendMessageW(window, WM_SETREDRAW, FALSE, 0);
-    decorationCount = 0;
+    clearDecorations();
     TreeView_DeleteAllItems(window);
 }
 
 extern "C" void nt_tree_end_rebuild(void *tree) {
     auto window = static_cast<HWND>(tree);
-    if (HTREEITEM first = rebuild.firstVisible > 0 ? visibleAt(window, rebuild.firstVisible) : nullptr) {
-        TreeView_SelectSetFirstVisible(window, first);
-    }
+    HTREEITEM selected = TreeView_GetSelection(window);
+    int selectedIndex = -1, unused = -1;
+    HTREEITEM first = visibleIndices(window, selected, &selectedIndex, nullptr, &unused, rebuild.firstVisible);
+    if (first && rebuild.firstVisible > 0) TreeView_SelectSetFirstVisible(window, first);
     // a selection that moved, a created session's, is brought into view; the same one keeps the user's scroll
-    if (HTREEITEM selected = TreeView_GetSelection(window); selected && visibleIndex(window, selected) != rebuild.selected) {
-        TreeView_EnsureVisible(window, selected);
-    }
+    if (selected && selectedIndex != rebuild.selected) TreeView_EnsureVisible(window, selected);
     if (rebuild.redrawOff) {
         SendMessageW(window, WM_SETREDRAW, TRUE, 0);
         InvalidateRect(window, nullptr, FALSE);
@@ -387,26 +427,63 @@ extern "C" void nt_tree_end_rebuild(void *tree) {
 
 extern "C" void nt_tree_decorate(void *tree, void *item, const uint16_t *glyph, uint32_t rgb, int32_t blink, const uint16_t *info,
                                  uint32_t tint_light, uint32_t tint_dark, int32_t tint_parts) {
-    bool hasGlyph = glyph && glyph[0], hasInfo = info && info[0];
-    if ((!hasGlyph && !hasInfo && !tint_parts) || decorationCount == maxDecorations) return;
-    Decoration &decoration = decorations[decorationCount++];
-    decoration.item = static_cast<HTREEITEM>(item);
-    decoration.glyph[0] = decoration.info[0] = 0;
-    if (hasGlyph) wcsncpy_s(decoration.glyph, reinterpret_cast<const wchar_t *>(glyph), _TRUNCATE);
-    if (hasInfo) wcsncpy_s(decoration.info, reinterpret_cast<const wchar_t *>(info), _TRUNCATE);
-    decoration.color = RGB((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
-    decoration.blink = blink != 0;
-    decoration.tintLight = RGB((tint_light >> 16) & 0xFF, (tint_light >> 8) & 0xFF, tint_light & 0xFF);
-    decoration.tintDark = RGB((tint_dark >> 16) & 0xFF, (tint_dark >> 8) & 0xFF, tint_dark & 0xFF);
-    decoration.tintParts = tint_parts;
-    decoration.glyphAt = RECT{};
-    if (hasInfo) {
-        TVITEMEXW change{};
-        change.mask = TVIF_INTEGRAL;
-        change.hItem = decoration.item;
-        change.iIntegral = 2;
-        SendMessageW(static_cast<HWND>(tree), TVM_SETITEMW, 0, reinterpret_cast<LPARAM>(&change));
+    if (decorationCount == maxDecorations) return;
+    auto window = static_cast<HWND>(tree);
+    const auto handle = static_cast<HTREEITEM>(item);
+    Decoration &decoration = decorations[decorationCount];
+    if (!fill(decoration, glyph, rgb, blink, info, tint_light, tint_dark, tint_parts)) return;
+    const int64_t tag = itemTag(window, handle);
+    short *slot = slotOf(tag);
+    if (!slot) return;
+    decoration.item = handle;
+    decoration.tag = tag;
+    *slot = static_cast<short>(++decorationCount);
+    if (decoration.info[0]) setLines(window, handle, 2);
+}
+
+extern "C" void nt_tree_update(void *tree, void *item, const uint16_t *text, const uint16_t *glyph, uint32_t rgb, int32_t blink,
+                               const uint16_t *info, uint32_t tint_light, uint32_t tint_dark, int32_t tint_parts) {
+    auto window = static_cast<HWND>(tree);
+    const auto handle = static_cast<HTREEITEM>(item);
+    if (text) {
+        TVITEMW change{};
+        change.mask = TVIF_TEXT;
+        change.hItem = handle;
+        change.pszText = const_cast<wchar_t *>(reinterpret_cast<const wchar_t *>(text));
+        SendMessageW(window, TVM_SETITEMW, 0, reinterpret_cast<LPARAM>(&change));
     }
+    const int64_t tag = itemTag(window, handle);
+    Decoration *found = findDecoration(tag);
+    const bool hadInfo = found && found->info[0];
+    Decoration next{};
+    const bool shows = fill(next, glyph, rgb, blink, info, tint_light, tint_dark, tint_parts);
+    short *slot = slotOf(tag);
+    if (!found && shows && slot && decorationCount < maxDecorations) {
+        found = &decorations[decorationCount];
+        *slot = static_cast<short>(++decorationCount);
+    }
+    // a row that stops drawing keeps its slot, empty, so a status that comes and goes never grows the table
+    if (found) {
+        next.item = handle;
+        next.tag = tag;
+        *found = next;
+    }
+    if (hadInfo != (found && found->info[0])) {
+        setLines(window, handle, hadInfo ? 1 : 2);  // the tree lays out the rows below again and repaints them
+        return;
+    }
+    RECT row{};
+    if (TreeView_GetItemRect(window, handle, &row, FALSE)) InvalidateRect(window, &row, FALSE);
+}
+
+extern "C" int32_t nt_tree_busy(void *tree) {
+    auto window = static_cast<HWND>(tree);
+    if (!window) return 0;
+    int32_t busy = 0;
+    // the tree holds the mouse while it tracks a click for a drag start and through a drag; a rebuild then deletes the row
+    if (drag.tree == window || GetCapture() == window) busy |= 1;
+    if (TreeView_GetEditControl(window)) busy |= 2;
+    return busy;
 }
 
 extern "C" int32_t nt_tree_blink(void *tree, int32_t level) {
@@ -504,7 +581,7 @@ extern "C" intptr_t nt_tree_custom_draw(intptr_t notification, const uint8_t *di
     if (draw->nmcd.dwDrawStage == CDDS_PREPAINT) return CDRF_NOTIFYITEMDRAW;
     int64_t tag = static_cast<int64_t>(draw->nmcd.lItemlParam);
     const auto handle = reinterpret_cast<HTREEITEM>(draw->nmcd.dwItemSpec);
-    Decoration *found = tag != 0 ? findDecoration(handle) : nullptr;
+    Decoration *found = findDecoration(tag);
     bool dim = tag > 0 && tag <= count && dimmed[tag - 1];
     const bool selected = (TreeView_GetItemState(draw->nmcd.hdr.hwndFrom, handle, TVIS_SELECTED) & TVIS_SELECTED) != 0;
     const COLORREF text = dim ? nt_chrome_sb_dim() : selected ? nt_chrome_sel_text() : nt_chrome_sb_text();
