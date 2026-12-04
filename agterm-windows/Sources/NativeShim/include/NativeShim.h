@@ -305,10 +305,15 @@ int32_t nt_page_state(void *page);
 int32_t nt_page_title(void *page, uint16_t *out, int32_t capacity);
 /// nt_page_error is nt_page_title for the reason a failed page gives.
 int32_t nt_page_error(void *page, uint16_t *out, int32_t capacity);
+/// nt_page_source is nt_page_title for the address of the document the page shows now (about:blank for HTML text).
+int32_t nt_page_source(void *page, uint16_t *out, int32_t capacity);
 /// nt_page_configure applies to every later navigation: `scripts` (or null) runs at DOMContentLoaded through
 /// ExecuteScript, which the document's CSP does not stop; `page_scripts` 0 turns JavaScript off, which also silences
 /// the listeners `scripts` adds; `block_network` 1 refuses every request but the document itself.
 void nt_page_configure(void *page, const uint16_t *scripts, int32_t page_scripts, int32_t block_network);
+/// nt_page_start_script sets the script (or null) every later document runs at creation, before its own scripts;
+/// like them it needs `page_scripts`.
+void nt_page_start_script(void *page, const uint16_t *script);
 /// nt_page_execute runs `script` in the top document; its JSON result arrives as a message carrying `token`.
 void nt_page_execute(void *page, const uint16_t *script, int64_t token);
 /// nt_page_take_message reads the oldest message: token 0 is the top document's `chrome.webview.postMessage` JSON,
