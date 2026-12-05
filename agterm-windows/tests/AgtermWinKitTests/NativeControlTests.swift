@@ -204,6 +204,13 @@ private final class FakeHost: NativeControlHost {
 
     var configReloads = 0
     var linkOpenMode = LinkOpenMode.browser
+    var browserClearing = false
+    var clearRefusal: String?
+    var clears = 0
+    func clearBrowser() async -> String? {
+        clears += 1
+        return clearRefusal
+    }
     func setLinkOpenMode(_ mode: LinkOpenMode) { linkOpenMode = mode }
     var sidebarDensity = SidebarDensity.standard
     func setSidebarDensity(_ density: SidebarDensity) { sidebarDensity = density }
@@ -758,6 +765,24 @@ struct NativeControlTests {
         #expect(NativeControl.tree(host).linkOpenMode == "overlay75")
         #expect(await handle(ControlRequest(cmd: .browserLinks, args: ControlArgs(mode: "tab")), host).error == "invalid link mode: tab")
         #expect(host.linkOpenMode == .overlay75)
+    }
+
+    @Test func browserClearEmptiesTheSavedStoreAndAnswersItsRefusal() async {
+        let host = FakeHost()
+        #expect(await handle(ControlRequest(cmd: .browserClear), host).ok && host.clears == 1)
+        #expect(await handle(ControlRequest(cmd: .browserClear, target: "active"), host).error == "browser.clear takes no target or --window")
+        host.clearRefusal = BrowserClearError.pagesOpen(2)
+        #expect(await handle(ControlRequest(cmd: .browserClear), host).error == "browser.clear: 2 persistent pages still open")
+        #expect(host.clears == 2)
+    }
+
+    @Test func aPersistentURLPageWaitsForTheClear() async {
+        let host = FakeHost()
+        let id = host.add("a")
+        host.browserClearing = true
+        let open = { (args: ControlArgs) in await self.handle(ControlRequest(cmd: .sessionOverlayOpen, target: id.uuidString, args: args), host) }
+        #expect(await open(ControlArgs(url: "https://example.com", persistent: true)).error == BrowserClearError.clearing)
+        #expect(await open(ControlArgs(url: "https://example.com")).ok)
     }
 
     @Test func keymapListAndReloadReachTheHost() async {

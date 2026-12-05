@@ -217,6 +217,8 @@ final class NativeShell {
     /// parked are the soft-closed local sessions, their terminals hidden and running until Reopen Closed Item brings
     /// them back or the store's grace period ends them.
     private var parked: [Foundation.UUID: LocalSession] = [:]
+    /// browserClearing is true while `browser.clear` empties the saved WebView2 profile.
+    private(set) var browserClearing = false
     /// events is the `events.read` history; `syncEvents` reports what the local sessions' runtime changed.
     var events: NativeEvents { NativeApp.events }
     var hooks: NativeHooks { NativeApp.hooks }
@@ -2483,7 +2485,8 @@ final class NativeShell {
                 return "the origin cannot be reached for this page"
             }
         }
-        let frame = PageOverlayFrame(parent: window, dataFolder: stateDirectory.appendingPathComponent("WebView2"), tooltip: tooltip) { [weak self] in
+        let frame = PageOverlayFrame(parent: window, dataFolder: stateDirectory.appendingPathComponent("WebView2"), page: slot.page,
+                                     tooltip: tooltip) { [weak self] in
             self?.closeOverlay(sessionID)
         }
         frame.onHide = { [weak self] in self?.setOverlayHidden(sessionID, true) }
@@ -4593,6 +4596,35 @@ extension NativeShell: NativeControlHost {
         saveSettings()
     }
 
+    /// clearBrowser empties the saved profile persistent pages share, refusing while one is open, as a Mac's
+    /// clearPersistentStore. A profile no page ever created has nothing to remove.
+    func clearBrowser() async -> String? {
+        if browserClearing { return BrowserClearError.clearing }
+        let open = PageOverlayFrame.savedStorePages
+        if open > 0 { return BrowserClearError.pagesOpen(open) }
+        let folder = stateDirectory.appendingPathComponent("WebView2")
+        guard FileManager.default.fileExists(atPath: folder.path) else { return nil }
+        browserClearing = true
+        defer { browserClearing = false }
+        var wide = Array(folder.path.utf16)
+        wide.append(0)
+        let result: Int32 = await withCheckedContinuation { continuation in
+            let context = Unmanaged.passRetained(BrowserClearWaiter(continuation)).toOpaque()
+            wide.withUnsafeBufferPointer { path in
+                nt_browser_clear(path.baseAddress, { context, result in
+                    Unmanaged<BrowserClearWaiter>.fromOpaque(context!).takeRetainedValue().continuation.resume(returning: result)
+                }, context)
+            }
+        }
+        log("native shell: browser.clear on \(folder.path), result \(String(UInt32(bitPattern: result), radix: 16))")
+        return result == 0 ? nil : "WebView2 could not clear the saved data (0x\(String(UInt32(bitPattern: result), radix: 16)))"
+    }
+
+    private final class BrowserClearWaiter {
+        let continuation: CheckedContinuation<Int32, Never>
+        init(_ continuation: CheckedContinuation<Int32, Never>) { self.continuation = continuation }
+    }
+
     var updateStatus: ControlUpdateStatus? { NativeUpdates.shared.status }
     func checkForUpdates() async -> ControlResponse { await NativeUpdates.shared.checkFromControl() }
     var sidebarDensity: SidebarDensity { settings.interface.density }
@@ -4758,7 +4790,8 @@ extension NativeShell: NativeControlHost {
     }
 
     private func viewerPageFrame(_ id: Foundation.UUID, page: HtmlOverlay, store: AppStore) -> PageOverlayFrame {
-        let frame = PageOverlayFrame(parent: window, dataFolder: stateDirectory.appendingPathComponent("WebView2"), tooltip: tooltip) { [weak self] in
+        let frame = PageOverlayFrame(parent: window, dataFolder: stateDirectory.appendingPathComponent("WebView2"), page: page,
+                                     tooltip: tooltip) { [weak self] in
             self?.closeOverlay(id)
         }
         frame.onHide = { [weak self] in self?.setOverlayHidden(id, true) }

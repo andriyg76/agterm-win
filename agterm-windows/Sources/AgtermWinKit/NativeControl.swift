@@ -90,6 +90,10 @@ public protocol NativeControlHost: AnyObject {
     func reloadGhosttyConfig() -> Int
     /// linkOpenMode is where a Ctrl+clicked web link opens, Settings ▸ General ▸ Open links in.
     var linkOpenMode: LinkOpenMode { get }
+    /// browserClearing is true while `browser.clear` empties the saved profile.
+    var browserClearing: Bool { get }
+    /// clearBrowser empties the saved profile persistent pages share; it answers why it could not, nil when it did.
+    func clearBrowser() async -> String?
     func setLinkOpenMode(_ mode: LinkOpenMode)
     /// sidebarDensity is Settings ▸ Appearance ▸ Sidebar density, every window's.
     var sidebarDensity: SidebarDensity { get }
@@ -405,6 +409,10 @@ public enum NativeControl {
             return ControlResponse(ok: true, result: ControlResult(count: host.reloadKeymap()))
         case .configReload:
             return ControlResponse(ok: true, result: ControlResult(count: host.reloadGhosttyConfig()))
+        case .browserClear:
+            if request.target != nil || request.args?.window != nil { return failure("browser.clear takes no target or --window") }
+            if let refusal = await host.clearBrowser() { return failure("browser.clear: \(refusal)") }
+            return ControlResponse(ok: true)
         case .browserLinks:
             if request.target != nil || request.args?.window != nil { return failure("browser.links takes no target or --window") }
             if let raw = request.args?.mode {

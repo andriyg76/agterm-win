@@ -12,6 +12,9 @@ private nonisolated(unsafe) var pageFrames: [HWND: PageOverlayFrame] = [:]
 final class PageOverlayFrame {
     private(set) var window: HWND?
     private var page: UnsafeMutableRawPointer?
+    /// usesSavedStore is true for a page on the saved profile that `browser.clear` empties, as on a Mac.
+    let usesSavedStore: Bool
+    static var savedStorePages: Int { pageFrames.values.filter(\.usesSavedStore).count }
     private let tooltip: UnsafeMutableRawPointer?
     private let onClose: () -> Void
     /// onHide hides the page from its strip's Hide, with the page's own scope.
@@ -40,7 +43,9 @@ final class PageOverlayFrame {
         return wide
     }
 
-    init(parent: HWND?, dataFolder: URL, tooltip: UnsafeMutableRawPointer?, onClose: @escaping () -> Void) {
+    init(parent: HWND?, dataFolder: URL, page overlay: HtmlOverlay, tooltip: UnsafeMutableRawPointer?, onClose: @escaping () -> Void) {
+        // only a URL page keeps a login, as a Mac's HtmlOverlayRegistry.storage
+        if overlay.persistent, case .url = overlay.source { usesSavedStore = true } else { usesSavedStore = false }
         self.tooltip = tooltip
         self.onClose = onClose
         let instance = GetModuleHandleW(nil)
@@ -60,7 +65,7 @@ final class PageOverlayFrame {
         if let host {
             pageFrames[host] = self
             page = Self.nullTerminatedUTF16(dataFolder.path).withUnsafeBufferPointer {
-                nt_page_create(UnsafeMutableRawPointer(host), $0.baseAddress)
+                nt_page_create(UnsafeMutableRawPointer(host), $0.baseAddress, usesSavedStore ? 1 : 0)
             }
         }
     }
