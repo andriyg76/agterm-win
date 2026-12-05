@@ -20,8 +20,9 @@ $shellCases["session-lead"] = {
     if (-not (Wait-Until { (& $lead) -eq "leader" } 15)) { return @("the pane never reported the lead: $(Get-Node $state $id | ConvertTo-Json -Compress -Depth 4)") }
 
     Note "another client that claims the daemon covers the pane"
-    $tree = (Invoke-Ctl $state @("zmx", "tree")).result.remote
-    $daemon = ($tree.sessions | ? { $_.id -eq $id }).panes[0].daemon
+    # zmx tree names daemons portably for agterm-ssh.exe to map back; a local attach takes the local name
+    $daemon = ((Invoke-Ctl $state @("zmx", "list")).result.zmx.entries | ? { $_.sessionID -eq $id -and $_.pane -eq "left" } | Select-Object -First 1).daemon
+    if (-not $daemon) { return @("zmx list shows no daemon for the session's left pane") }
     $endpoint = $Shell.ZmxEndpoint
     $env:ZMX_DIR = $endpoint.socketDirectory
     $env:ZMX_MANAGED = "lead128" + [guid]::NewGuid().ToString("N").Substring(0, 8)
@@ -33,9 +34,7 @@ $shellCases["session-lead"] = {
     $Shell | Add-Member -Force -NotePropertyName LeadClient -NotePropertyValue $other
     if (-not (Wait-Until { (& $lead) -eq "follower" } 15)) {
         $client = if ($other.HasExited) { "exited $($other.ExitCode)" } else { "running" }
-        # zmx attach creates a daemon under an unknown name, so list what the claim reached
-        $daemons = (Invoke-Ctl $state @("zmx", "list")).result.zmx.entries | ConvertTo-Json -Compress -Depth 3
-        $failures += "the pane reads lead '$(& $lead)' after another client claimed it (client $client, stderr: $((Get-Content $otherErr -Raw -ErrorAction SilentlyContinue)); attached '$daemon' in $($endpoint | ConvertTo-Json -Compress); daemons $daemons)"
+        $failures += "the pane reads lead '$(& $lead)' after another client claimed $daemon (client $client, stderr: $((Get-Content $otherErr -Raw -ErrorAction SilentlyContinue)))"
     }
     Start-Sleep -Milliseconds 500
     Save-Snapshot $Shell "lead-cover"
