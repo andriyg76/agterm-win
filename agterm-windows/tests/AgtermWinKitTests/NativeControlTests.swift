@@ -202,6 +202,15 @@ private final class FakeHost: NativeControlHost {
         return 2
     }
 
+    var customCommands: [CustomCommand] = []
+    var started: [(name: String, session: UUID)] = []
+    var commandRefusal: String?
+    func customCommand(named name: String) -> CustomCommand? { customCommands.first { $0.name == name } }
+    func startCustomCommand(_ command: CustomCommand, session id: UUID) -> String? {
+        if commandRefusal == nil { started.append((command.name, id)) }
+        return commandRefusal
+    }
+
     var configReloads = 0
     var linkOpenMode = LinkOpenMode.browser
     var browserClearing = false
@@ -1925,5 +1934,33 @@ struct NativeControlSurfaceIOTests {
         #expect(mixed.error == "surface.cursor: --pane-id takes a session target")
         let unknown = await handle(ControlRequest(cmd: .surfaceCursor, args: ControlArgs(paneID: "p")), host)
         #expect(unknown.error == "unknown pane id: p")
+    }
+}
+
+@MainActor
+struct NativeControlCustomCommandTests {
+    private func run(_ host: FakeHost, _ name: String?, target: String? = nil) async -> ControlResponse {
+        await NativeControl.handle(ControlRequest(cmd: .keymapRun, target: target, args: ControlArgs(name: name)), host: host, version: "1")
+    }
+
+    @Test func keymapRunStartsTheNamedCommandInTheAddressedSession() async {
+        let host = FakeHost()
+        let a = host.add("a"), b = host.add("b")
+        host.selectedSession = a
+        host.customCommands = [CustomCommand(name: "lint", command: "x", shortcut: "")]
+        #expect(await run(host, "lint").result?.id == a.uuidString)
+        #expect(await run(host, "lint", target: b.uuidString).ok)
+        #expect(host.started.map(\.session) == [a, b])
+    }
+
+    @Test func keymapRunAnswersTheMacsRefusals() async {
+        let host = FakeHost()
+        host.selectedSession = host.add("a")
+        host.customCommands = [CustomCommand(name: "lint", command: "x", shortcut: "")]
+        #expect(await run(host, nil).error == "keymap.run requires a command name")
+        #expect(await run(host, "lint ").error == "no custom command named lint ")
+        host.commandRefusal = "cannot start"
+        #expect(await run(host, "lint").error == "lint did not start: cannot start")
+        #expect(host.started.isEmpty)
     }
 }

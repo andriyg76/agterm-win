@@ -20,7 +20,7 @@ $shellCases["settings-key-mapping"] = {
     $custom = Join-Path $state "custom-config"
     $path = (Invoke-Ctl $state @("keymap", "list")).result.keymap.path
     if ($path -notlike "*custom-config*") { $failures += "keymap list reads '$path', not the folder native.json names" }
-    Add-Content (Join-Path $custom "keymap.conf") "map ctrl+alt+f custom_command_palette"
+    Add-Content (Join-Path $custom "keymap.conf") "map ctrl+alt+f attach_remote"
 
     $settings = Open-Settings $Shell $window "keyMapping"
     if (-not $settings) { return $failures + @("Settings did not open") }
@@ -29,7 +29,7 @@ $shellCases["settings-key-mapping"] = {
     if (-not [AgtermSettings]::IsWindowEnabled((Get-Control $settings "defaultConfig"))) { $failures += "Use Default is off for a folder of the user's" }
     Send-Notification $settings "reloadKeymap" 0
     $diagnostics = [AgtermSettings]::Text((Get-Control $settings "keymapDiagnostics"))
-    if ($diagnostics -notmatch "'custom_command_palette' is not available on Windows") { $failures += "after Reload the diagnostics read '$diagnostics'" }
+    if ($diagnostics -notmatch "'attach_remote' is not available on Windows") { $failures += "after Reload the diagnostics read '$diagnostics'" }
     Save-Snapshot $Shell "settings-key-mapping" $settings
 
     Send-Notification $settings "defaultConfig" 0
