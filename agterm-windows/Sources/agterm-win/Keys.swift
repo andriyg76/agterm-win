@@ -112,6 +112,9 @@ enum WinKeyHook {
         case .pass: return false
         case .consumed: break
         case .command(let command): PostMessageW(window, commandMessage, WPARAM(command.rawValue), 0)
+        case .custom(let command):
+            // a low-level hook must return at once, so the command starts after it
+            DispatchQueue.main.async { MainActor.assumeIsolated { NativeApp.shells.first { $0.window == window }?.runCustomCommand(command, sessionless: true) } }
         }
         // a key the shell sees between Win's press and release keeps Start from opening on the release
         keybd_event(0xE8, 0, 0, 0)

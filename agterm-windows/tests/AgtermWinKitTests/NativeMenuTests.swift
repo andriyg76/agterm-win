@@ -473,4 +473,18 @@ struct NativeMenuTests {
             #expect(nav.first { $0.pick == .command(.nextWindow) }?.enabled == steps)
         }
     }
+
+    @Test func theCustomCommandsMenuPutsTheMostRunOnTopOnceTheyOutnumberTheLimit() {
+        let few = (1...3).map { CustomCommand(name: "c\($0)", command: "x", shortcut: $0 == 1 ? "ctrl+alt+1" : "") }
+        var usage = CustomCommandUsage()
+        usage.record(few[2])
+        #expect(NativeMenu.customCommands(few, usage: usage).map(\.title) == ["c1", "c2", "c3"])
+        #expect(NativeMenu.customCommands(few, usage: usage).first?.shortcut == "ctrl+alt+1")
+        let many = (1...7).map { CustomCommand(name: "c\($0)", command: "x", shortcut: "") }
+        usage.record(many[5])
+        usage.record(many[2])
+        let menu = NativeMenu.customCommands(many, usage: usage)
+        #expect(menu.map(\.title) == ["c3", "c6", "", "c1", "c2", "c4", "c5", "c7"])
+        #expect(menu[0].pick == .customCommand(2) && NativeMenu.Pick(id: NativeMenu.Pick.customCommand(6).id) == .customCommand(6))
+    }
 }

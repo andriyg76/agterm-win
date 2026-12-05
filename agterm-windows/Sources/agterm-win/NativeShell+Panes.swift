@@ -47,6 +47,8 @@ extension NativeShell {
         case .dashboard: dashboard != nil || !locals.isEmpty
         case .zoom: zoomed || viewState.canZoom
         case .attention: anyNeedsAttention || paletteMode == .attention
+        // the runner ignores a command picked with no session, so every row would do nothing
+        case .customCommands: !Keys.keymap.keymap.commands.isEmpty && selected != nil
         default: true
         }
     }
@@ -533,6 +535,9 @@ extension NativeShell {
             switch Keys.keymap.press(chord) {
             case .command(let command):
                 windowCommand(command)
+                return true
+            case .custom(let command):
+                runCustomCommand(command, sessionless: true)
                 return true
             case .consumed: return true
             case .pass: return false
