@@ -65,23 +65,13 @@ public enum ShellIntegration {
             guard arguments.allSatisfy({ plain.contains($0.lowercased()) }) else { return commandLine }
             return commandLine + " -NoExit -EncodedCommand " + encoded(powerShellPrompt)
         case "cmd.exe", "cmd":
-            // replaces a PROMPT of the user's own, which cmd offers no way to wrap
-            return arguments.isEmpty ? commandLine + #" /k prompt $e]9;9;$P$e\$P$G"# : commandLine
+            return arguments.isEmpty ? commandLine + " /k " + WindowsShellPrompt.cmd : commandLine
         default:
             return commandLine
         }
     }
 
-    /// powerShellPrompt wraps whatever prompt the profile left, so a prompt theme keeps working; Windows PowerShell 5.1
-    /// has no `e escape, hence [char]27.
-    static let powerShellPrompt = #"""
-    $global:__agtermPrompt = $function:prompt
-    function global:prompt {
-        $location = $executionContext.SessionState.Path.CurrentLocation
-        if ($location.Provider.Name -eq 'FileSystem') { [Console]::Write("$([char]27)]9;9;$($location.ProviderPath)$([char]27)\") }
-        if ($global:__agtermPrompt) { & $global:__agtermPrompt } else { "PS $location> " }
-    }
-    """#
+    static let powerShellPrompt = WindowsShellPrompt.powerShell
 
     /// environment is `environment` with what a bash profile needs to report its folder, which bash takes from the
     /// environment, not its command line: Git Bash's PROMPT_COMMAND with CHERE_INVOKING, which keeps its login profile from
@@ -109,10 +99,7 @@ public enum ShellIntegration {
         #"printf '\033]9;9;%s\033\\' "$(\#(converter) -w "$PWD")""#
     }
 
-    /// encoded is `-EncodedCommand`'s form: base64 of the UTF-16LE script, which no quoting can break.
-    static func encoded(_ script: String) -> String {
-        Data(script.utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }).base64EncodedString()
-    }
+    static func encoded(_ script: String) -> String { WindowsShellPrompt.encoded(script) }
 
     /// commandLine(_:replaying:) starts the pane's shell running `argv`, back at its prompt once it ends: Re-run commands'
     /// replay. Nil for a shell `restoringShell` refuses, or an argv cmd would expand (`%`) or cannot quote (`"`); the pane
@@ -146,7 +133,7 @@ public enum ShellIntegration {
 
     private enum RestoringShell { case powerShell, bash, cmd }
 
-    private static let cmdPrompt = #" /k prompt $e]9;9;$P$e\$P$G&"#
+    private static let cmdPrompt = " /k " + WindowsShellPrompt.cmd + "&"
 
     /// restoringShell is the shell a pane can start a program in: PowerShell with no options but -NoLogo/-NoProfile, a
     /// bash with only login and interactive flags, or a bare cmd. Not a profile given arguments of its own.

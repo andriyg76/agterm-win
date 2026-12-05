@@ -6,14 +6,14 @@ import agtermCore
 
 /// Server is `server install` on agterm-win, where a host is a `remote.properties` remote, such as a WSL distribution.
 struct Server: ParsableCommand {
-    static let configuration = CommandConfiguration(abstract: "agterm-server on remote.properties remotes.", subcommands: [Install.self])
+    static let configuration = CommandConfiguration(abstract: "agterm-server on remote.properties remotes.", subcommands: [Install.self, Probe.self])
 
     struct Install: ParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Install or upgrade agterm-server on a remote.properties remote.",
             discussion: """
             Installs the agterm-server release this agterm-win is locked to on a remote that remote.properties names, \
-            as agterm-win does when one needs it: asks the remote for its architecture, downloads that release tarball \
+            as agterm-win does when one needs it: asks the remote which shell, system and architecture it has, downloads that release tarball \
             from GitHub, checks it against the sha256 agterm-win was built with, unpacks it into \
             ~/.local/lib/agterm-server and runs its installer, each through the remote's command. --from FILE uses a \
             tarball already on this PC instead. Exits 0 when installed, 3 when installed but the agent hooks are \
@@ -33,6 +33,32 @@ struct Server: ParsableCommand {
     }
 }
 
+extension Server {
+    struct Probe: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Ask a remote.properties remote which shell, system and architecture it has, and whether agterm-server is released for it.",
+            discussion: """
+            Runs `server install`'s first step through the remote's command and changes nothing there: prints the shell \
+            family (posix or cmd), the system and architecture, and the agterm-server release it takes, or why there is \
+            none. Exits 0 when the remote answered, whether or not a release exists, and 1 when it could not be asked.
+            """)
+        @Argument(help: "The remote's name in remote.properties.") var destination: String
+        @Flag(name: .long, help: "Print the result as JSON.") var json = false
+
+        func run() throws {
+            RemoteCommands.useConfigured()
+            guard RemoteCommands.current.command(for: destination) != nil else {
+                throw SocketClientError("'\(destination)' is not defined in \(RemoteCommands.fileName)")
+            }
+            let platform = try ServerProbe.platform(TerminfoInstall.Connection(destination: destination)) { argv in
+                let answer = try RemoteServerInstaller.run(argv)
+                return (answer.status == 0, answer.output)
+            }
+            print(ServerProbe.report(host: destination, platform: platform, json: json))
+        }
+    }
+}
+
 /// RemoteServerInstaller runs the steps `ServerInstaller` runs over ssh on a Mac through a remote's own command.
 /// agterm-win's own install runs this command, so it is the one implementation.
 enum RemoteServerInstaller {
@@ -46,16 +72,9 @@ enum RemoteServerInstaller {
         let connection = TerminfoInstall.Connection(destination: destination)
         let release = try self.release()
 
-        let probe = try run(ServerInstall.probeCommand(connection))
-        guard probe.status == 0 else {
-            throw SocketClientError("exit \(probe.status) asking \(destination) for its architecture: \(probe.errors)")
-        }
-        let architecture: String
-        do {
-            architecture = try ServerInstall.architecture(probeOutput: probe.output)
-        } catch ServerInstall.Failure.unsupportedArchitecture(let name) {
-            throw SocketClientError("unsupported architecture '\(name)' on \(destination); agterm-server is built for "
-                + ServerInstall.architectures.joined(separator: " and "))
+        let architecture = try ServerProbe.linuxArchitecture(connection) { argv in
+            let answer = try run(argv)
+            return (answer.status == 0, answer.output)
         }
         let asset = ServerInstall.assetName(version: release.version, architecture: architecture)
         let expected: String
@@ -161,7 +180,7 @@ enum RemoteServerInstaller {
 
     /// run starts `argv`, with `input` on its stdin, and returns what it printed; `passthrough` also copies its output to
     /// this command's stdout as it comes, stderr included, so a reader of one pipe sees every line in order.
-    private static func run(_ argv: [String], input: URL? = nil, passthrough: Bool = false) throws
+    static func run(_ argv: [String], input: URL? = nil, passthrough: Bool = false) throws
         -> (status: Int32, output: Data, errors: String) {
         let process = Process()
         process.executableURL = executable(argv[0])
