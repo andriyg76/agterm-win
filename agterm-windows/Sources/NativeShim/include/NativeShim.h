@@ -15,6 +15,16 @@ typedef void (*nt_reply_fn)(void *context, const uint8_t *bytes, uint32_t length
 void nt_init_process(void);
 // nt_monitor_dpi is the DPI of the monitor nearest the screen point, for sizing a window before it moves there.
 uint32_t nt_monitor_dpi(int32_t x, int32_t y);
+
+/// nt_monitor is a display as `window.move --display` numbers them: its rectangle, its work area and its DPI.
+typedef struct nt_monitor {
+    int32_t left, top, right, bottom;
+    int32_t work_left, work_top, work_right, work_bottom;
+    uint32_t dpi;
+} nt_monitor;
+
+/// nt_monitors fills `out` with up to `capacity` displays, the primary first, and returns how many there are.
+int32_t nt_monitors(nt_monitor *out, int32_t capacity);
 // The launch banner, on a thread of its own so it paints while the main thread starts the app. nt_splash_status sets
 // its line and nt_splash_close ends it; both are safe from any thread and after the banner is gone.
 void nt_splash_show(void);
