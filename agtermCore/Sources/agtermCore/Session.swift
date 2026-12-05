@@ -41,7 +41,7 @@ public final class Session: Identifiable {
     /// Per-session agent status, driven over the control channel (`session.status`); the sidebar row's
     /// status glyph reacts. Ephemeral, as is `paneActivity`: each working pane's last `active`, shown when another ends.
     public var agentIndicator = AgentIndicator()
-    @ObservationIgnored var paneActivity: [StatusPane: AgentIndicator] = [:]
+    @ObservationIgnored public internal(set) var paneActivity: [StatusPane: AgentIndicator] = [:]
 
     /// Last time the status was set, idle and repeated values included; nil before any set, never persisted.
     /// Wall-clock: `controlTree` ships it as epoch seconds against `ControlEvent.ts`, where a monotonic instant means nothing.
