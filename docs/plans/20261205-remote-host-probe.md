@@ -110,6 +110,21 @@ same probe. Today the server is a systemd user unit only (`docker-remote/Dockerf
 that case stays, and a case without systemd is added. On a Windows container, whether a process started by
 `docker exec` outlives it is unverified.
 
+## Windows hosts without the shim (owner, 2026-12-05)
+
+agterm-win and agterm-linux reach a Windows host through plain cmd, with no `agterm-ssh.exe` and no PowerShell: the
+probe says the host is Windows, and the client builds cmd lines itself (as #260's `os=windows` did, now detected):
+- `agtermctl.exe` by absolute path: the server's install directory, else what `where agtermctl` found in the probe;
+- the portable daemon name mapped to the local one in the client (`ZmxSupport.localDaemonName`), and the cmd guard for
+  a gone session built there;
+- cmd cannot carry `%` or `"` safely in a `/c` line, so a word holding one, or a control character, never goes into
+  the line: the client sends `agtermctl.exe --argv-stdin` and the words as a JSON array on stdin (new CLI flag, CLI-only).
+  A pane attach keeps stdin for the terminal; its words are hex names and fixed assignments, refused if unsafe.
+- A host whose DefaultShell is PowerShell gets each line as `cmd /d /c "…"` if that holds up on `winx64`, else it is
+  refused with a hint to keep sshd's default cmd.
+`agterm-ssh.exe` as DefaultShell stays for an unchanged upstream Mac, which sends only `/bin/sh -c '…'`, and becomes an
+optional step there.
+
 ## 5. Control API
 
 `agtermctl server probe HOST [--json]`: shell, OS, architecture, running terminal (`version` kind and version), asset
