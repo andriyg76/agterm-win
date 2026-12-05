@@ -52,7 +52,13 @@ agterm-win installed but not running (the shim is present, the socket does not a
 task in the logged-on user's session (`schtasks /RU <user> /IT`, then `/Run`; a child of the ssh session would die with
 it). No logged-on user: refused with that reason. After the start, wait a bounded time for the socket.
 The CLI asks nothing: `--start` starts, without it the command exits non-zero naming `--start`.
-Open: whether the headless Linux server start (systemd, automatic today) asks the same way.
+
+Linux with agterm-linux installed but not running: agterm says so and asks "Start agterm-server, or wait for the
+terminal?". Start runs the server as today (systemd); Wait polls `version` until the terminal answers with
+`macCatalog`, bounded and cancellable, then attaches. CLI: `--start-server` or `--wait-terminal [SECONDS]`, neither
+exits non-zero naming both. No terminal installed: the server starts without asking, as today.
+Open: how the probe tells agterm-linux is installed (its binary on PATH, read from agterm-linux), and what a server
+and a terminal started later on the same host do to each other's daemons.
 
 ## 5. Control API
 
