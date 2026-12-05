@@ -19,7 +19,9 @@ $shellCases["custom-commands"] = {
     if (-not $window) { return @("no shell window") }
     $failures = @()
     $note = Join-Path $state "note.txt"
-    $id = (Get-Active $state).id
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    Invoke-Ctl $state @("session", "select", "--target", $id) | Out-Null
     $read = { if (Test-Path $note) { (Get-Content $note -Raw).Trim() } else { "" } }
 
     $listed = @((Invoke-Ctl $state @("keymap", "list")).result.keymap.commands | % { $_.name })
