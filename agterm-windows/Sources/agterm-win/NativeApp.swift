@@ -584,6 +584,13 @@ enum NativeApp {
 
     /// handle runs a control request on the window it names: `--window`, else the window holding its target session or
     /// workspace, else the front one. The library's own commands run here.
+    /// runCustomCommand starts a command a terminal's chord fired, in the window holding that terminal (the quick
+    /// terminal's is the front one).
+    static func runCustomCommand(_ command: CustomCommand, from terminal: NativeTerminal) {
+        let shell = shells.first { $0.paneOrigin(terminal) != nil } ?? front
+        shell?.runCustomCommand(command, from: shell?.paneOrigin(terminal) == nil ? nil : terminal, sessionless: true)
+    }
+
     static func handle(_ request: ControlRequest) async -> ControlResponse {
         if let served = await NativeOrigin.shared.request(request) { return served }
         if windowCommands.contains(request.cmd) {

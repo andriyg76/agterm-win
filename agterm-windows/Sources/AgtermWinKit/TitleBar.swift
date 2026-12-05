@@ -3,11 +3,11 @@ import agtermCore
 /// Application menu, sidebar toggle and caption controls sharing one title row in client pixels.
 public struct TitleBar: Equatable, Sendable {
     public enum Button: Int, CaseIterable, Sendable {
-        case minimize, maximize, close, scratch, split, overlays, zoom, dashboard, quick, sidebar, attention, update
+        case minimize, maximize, close, scratch, split, overlays, zoom, dashboard, quick, sidebar, attention, update, customCommands
 
         /// trailing are the action buttons before the caption buttons, left to right; a bar showing the attention
         /// indicator puts it first, and one announcing an update puts its button last, as macOS's sits at the far right.
-        public static let trailing: [Button] = [.scratch, .split, .overlays, .zoom, .dashboard, .quick]
+        public static let trailing: [Button] = [.scratch, .split, .overlays, .zoom, .dashboard, .quick, .customCommands]
 
         /// element is the Settings ▸ Interface toggle that hides the button; caption buttons, zoom and the attention indicator have none.
         public var element: InterfaceElement? {
@@ -19,6 +19,7 @@ public struct TitleBar: Equatable, Sendable {
             case .dashboard: .dashboard
             case .quick: .quickTerminal
             case .update: .updates
+            case .customCommands: .customCommands
             default: nil
             }
         }
@@ -39,6 +40,7 @@ public struct TitleBar: Equatable, Sendable {
             case .zoom: .toggleTerminalZoom
             case .attention: .attentionPalette
             case .update: .checkForUpdates
+            case .customCommands: .customCommandPalette
             default: nil
             }
         }
@@ -46,6 +48,10 @@ public struct TitleBar: Equatable, Sendable {
         /// tip is the tooltip of an action button, with the keymap's chord for its command.
         public func tip(_ shortcuts: NativeMenu.Shortcuts = [:]) -> String? {
             if self == .update { return "Update Available" }
+            if self == .customCommands {
+                let chord = shortcuts[.customCommandPalette] ?? NativeMenu.Command.customCommandPalette.shortcut
+                return chord.isEmpty ? "Custom commands" : "Custom commands (\(chord))"
+            }
             guard let command else { return nil }
             let chord = shortcuts[command] ?? command.shortcut
             return chord.isEmpty ? command.title : "\(command.title) (\(chord))"
@@ -90,9 +96,9 @@ public struct TitleBar: Equatable, Sendable {
 
     /// A `hidden` bar, the full-screen window's, has no height, so nothing in it is drawn or hit. `elements` are the
     /// Settings ▸ Interface elements hidden; the buttons left close up. `update` is an update waiting on the user, the
-    /// one button shown by state.
+    /// one button shown by state. The default leaves out the Custom Commands button, off until Settings shows it, as on macOS.
     public init(width: Int32, sidebarWidth: Int32, dpi: UInt32, hidden: Bool = false, attention: Bool = false,
-                elements: Set<InterfaceElement> = [], update: Bool = false) {
+                elements: Set<InterfaceElement> = [.customCommands], update: Bool = false) {
         func scaled(_ value: Int32) -> Int32 { Int32((Int64(value) * Int64(dpi) + 48) / 96) }
         self.width = width
         self.sidebarWidth = sidebarWidth
@@ -117,7 +123,7 @@ public struct TitleBar: Equatable, Sendable {
     public func span(of button: Button) -> Span {
         if let index = trailing.firstIndex(of: button) {
             // the window-wide dashboard and quick terminal stand apart from the session's buttons
-            let windowWide: Set<Button> = [.dashboard, .quick, .update]
+            let windowWide: Set<Button> = [.dashboard, .quick, .customCommands, .update]
             let groupGap = !windowWide.contains(button) && trailing.contains(where: windowWide.contains) ? actionWidth / 4 : 0
             let right = width - 3 * captionWidth - Int32(trailing.count - 1 - index) * actionWidth - groupGap
             return Span(left: right - actionWidth, right: right)
