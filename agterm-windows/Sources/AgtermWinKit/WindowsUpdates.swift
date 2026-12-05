@@ -167,9 +167,15 @@ public enum WindowsUpdates {
         }
     }
 
+    /// availableLine names an offer, in the update dialog and in About.
+    public static func availableLine(version: String) -> String { "agterm-win \(version) is available" }
+
+    /// aboutButton is About's button for an offer waiting; it brings up the offer's update dialog.
+    public static func aboutButton(version: String) -> String { "Update to \(version)…" }
+
     /// dialogText is the dialog's instruction and content; a command is spelled out, as there is no other place to read it.
     public static func dialogText(version: String, current: String, action: Action) -> (instruction: String, content: String) {
-        let instruction = "agterm-win \(version) is available"
+        let instruction = availableLine(version: version)
         var content = "You have agterm-win \(current)."
         if case .command(let line) = action { content += " Update it from a shell with:\n\n\(line)" }
         return (instruction, content)

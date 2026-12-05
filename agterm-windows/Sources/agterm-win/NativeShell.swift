@@ -527,22 +527,28 @@ final class NativeShell {
     }
 
     private func showAbout() {
-        let channel = NativeUpdates.shared.channel, info = appBuildInfo(serverVersion: version), details = info.aboutDetails(channel: channel)
+        let channel = NativeUpdates.shared.channel, offered = NativeUpdates.shared.offeredVersion, info = appBuildInfo(serverVersion: version)
+        let details = info.aboutDetails(channel: channel, offered: offered), update = offered.map { WindowsUpdates.aboutButton(version: $0) }
         let links = info.aboutLinks(licensesFolder: licensesFolder(), channel: channel)
         guard settings.interface.dialog == .classic else {
             // the terminal style draws no icon: the version lines and a row of link buttons
             let about = AppDialog(caption: "About agterm", title: info.aboutTitle, message: details,
-                                  buttons: [ControlAskButton(id: "close", label: "Close")], defaultID: "close", cancelID: "close",
-                                  links: links.map { AppDialog.Link(label: $0.label, target: $0.target) })
-            return present(about)
+                                  buttons: (update.map { [ControlAskButton(id: "update", label: $0)] } ?? []) + [ControlAskButton(id: "close", label: "Close")],
+                                  defaultID: "close", cancelID: "close", links: links.map { AppDialog.Link(label: $0.label, target: $0.target) })
+            return present(about) { if $0.buttonID == "update" { NativeUpdates.shared.checkFromMenu() } }
         }
         let labels = links.map { Array($0.label.utf16) + [0] }, targets = links.map { Array($0.target.utf16) + [0] }
-        withWideStrings(labels) { labels in
+        let action: [UInt16]? = update.map { Array($0.utf16) + [0] }
+        let picked = withWideStrings(labels) { labels in
             withWideStrings(targets) { targets in
-                nt_about_card(UnsafeMutableRawPointer(window), Array("About agterm".utf16) + [0], Array(info.aboutTitle.utf16) + [0],
-                              Array(details.utf16) + [0], labels, targets, Int32(links.count), Array("Close".utf16) + [0])
+                (action ?? []).withUnsafeBufferPointer { action in
+                    nt_about_card(UnsafeMutableRawPointer(window), Array("About agterm".utf16) + [0], Array(info.aboutTitle.utf16) + [0],
+                                  Array(details.utf16) + [0], labels, targets, Int32(links.count), update == nil ? nil : action.baseAddress,
+                                  Array("Close".utf16) + [0])
+                }
             }
         }
+        if picked == 1 { NativeUpdates.shared.checkFromMenu() }
     }
 
     private func askServerLaunch(_ name: String) {
