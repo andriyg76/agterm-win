@@ -16,7 +16,7 @@ extension ServerActions {
         case .success(let resolved): destination = resolved
         case .failure(let refusal): return refusal.response
         }
-        let cwd = options.cwd ?? panes.baseEnvironment["HOME"] ?? "/"
+        let cwd = options.cwd ?? panes.homeDirectory
         guard let session = store.addSession(toWorkspace: destination.workspace, cwd: cwd, command: options.command,
                                              name: options.name, wait: options.wait == true, at: destination.index, select: false,
                                              tint: tint) else {
