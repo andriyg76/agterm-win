@@ -27,10 +27,14 @@ $shellCases["session-lead"] = {
     $env:ZMX_MANAGED = "lead128" + [guid]::NewGuid().ToString("N").Substring(0, 8)
     $env:ZMX_MANAGED_CLAIM = "1"
     try {
-        $other = Start-Process $endpoint.executable -ArgumentList "attach", $daemon -WindowStyle Hidden -PassThru
+        $otherErr = Join-Path $state "lead-client.err"
+        $other = Start-Process $endpoint.executable -ArgumentList "attach", $daemon -WindowStyle Minimized -PassThru -RedirectStandardError $otherErr
     } finally { Remove-Item Env:ZMX_DIR, Env:ZMX_MANAGED, Env:ZMX_MANAGED_CLAIM }
     $Shell | Add-Member -Force -NotePropertyName LeadClient -NotePropertyValue $other
-    if (-not (Wait-Until { (& $lead) -eq "follower" } 15)) { $failures += "the pane reads lead '$(& $lead)' after another client claimed it" }
+    if (-not (Wait-Until { (& $lead) -eq "follower" } 15)) {
+        $client = if ($other.HasExited) { "exited $($other.ExitCode)" } else { "running" }
+        $failures += "the pane reads lead '$(& $lead)' after another client claimed it (client $client, stderr: $((Get-Content $otherErr -Raw -ErrorAction SilentlyContinue)))"
+    }
     Start-Sleep -Milliseconds 500
     Save-Snapshot $Shell "lead-cover"
     $typed = Invoke-Ctl $state @("session", "type", "dir", "--target", $id)

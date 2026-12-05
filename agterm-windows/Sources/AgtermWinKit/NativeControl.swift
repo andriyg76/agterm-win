@@ -90,15 +90,15 @@ public protocol NativeControlHost: AnyObject {
     func reloadGhosttyConfig() -> Int
     /// linkOpenMode is where a Ctrl+clicked web link opens, Settings ▸ General ▸ Open links in.
     var linkOpenMode: LinkOpenMode { get }
-    /// browserClearing is true while `browser.clear` empties the saved profile.
-    var browserClearing: Bool { get }
-    /// clearBrowser empties the saved profile persistent pages share; it answers why it could not, nil when it did.
-    func clearBrowser() async -> String?
     /// takeLead takes the lead of `pane` of session `id` from another client of its zmx daemon (`session.lead`); it
     /// answers the refusal, nil when the pane leads or is taking the lead.
     func takeLead(_ id: UUID, pane: StatusPane) -> String?
     /// leadCovered is whether that pane, the focused one when nil, is covered because another client leads it.
     func leadCovered(_ id: UUID, pane: StatusPane?) -> Bool
+    /// browserClearing is true while `browser.clear` empties the saved profile.
+    var browserClearing: Bool { get }
+    /// clearBrowser empties the saved profile persistent pages share; it answers why it could not, nil when it did.
+    func clearBrowser() async -> String?
     func setLinkOpenMode(_ mode: LinkOpenMode)
     /// sidebarDensity is Settings ▸ Appearance ▸ Sidebar density, every window's.
     var sidebarDensity: SidebarDensity { get }
