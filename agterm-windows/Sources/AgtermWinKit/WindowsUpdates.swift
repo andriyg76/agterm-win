@@ -28,6 +28,16 @@ public enum WindowsUpdates {
             }
         }
 
+        /// page is About's link to where this copy of `version` came from.
+        public func page(version: String) -> (label: String, target: String) {
+            switch self {
+            case .store: ("Microsoft Store", "https://apps.microsoft.com/detail/9N0DD68BCXZX")
+            case .winget: ("winget", "https://github.com/microsoft/winget-pkgs/tree/master/manifests/a/andriyg76/agterm-win")
+            case .choco: ("Chocolatey", "https://community.chocolatey.org/packages/agterm-win")
+            case .github, .zip: ("Release", "https://github.com/andriyg76/agterm-win/releases/tag/v\(version)")
+            }
+        }
+
         /// asksStore is whether the Store, not GitHub, reports the new version.
         public var asksStore: Bool { self == .store }
     }
@@ -157,9 +167,15 @@ public enum WindowsUpdates {
         }
     }
 
+    /// availableLine names an offer, in the update dialog and in About.
+    public static func availableLine(version: String) -> String { "agterm-win \(version) is available" }
+
+    /// aboutButton is About's button for an offer waiting; it brings up the offer's update dialog.
+    public static func aboutButton(version: String) -> String { "Update to \(version)…" }
+
     /// dialogText is the dialog's instruction and content; a command is spelled out, as there is no other place to read it.
     public static func dialogText(version: String, current: String, action: Action) -> (instruction: String, content: String) {
-        let instruction = "agterm-win \(version) is available"
+        let instruction = availableLine(version: version)
         var content = "You have agterm-win \(current)."
         if case .command(let line) = action { content += " Update it from a shell with:\n\n\(line)" }
         return (instruction, content)

@@ -102,6 +102,26 @@ final class OriginCatalogTests {
         #expect(ran.isEmpty)
     }
 
+    @Test func anOperationThroughAStoreLookupRunsWhileItFindsTheStoreAndIsRefusedOnceItDoesNot() async {
+        var open: AppStore? = store
+        let host = catalog.operation(store: { open }) { [unowned self] request in
+            ran.append(request)
+            return ControlResponse(ok: true)
+        }
+        var args = ControlArgs()
+        (args.opID, args.epoch, args.name) = ("op-1", catalog.hub.epoch, "renamed")
+        let applied = await catalog.book.serve(ControlRequest(cmd: .sessionRename, target: session.id.uuidString, args: args),
+                                               opID: "op-1", host: host)
+        open = nil
+        args.opID = "op-2"
+        let refused = await catalog.book.serve(ControlRequest(cmd: .sessionRename, target: session.id.uuidString, args: args),
+                                               opID: "op-2", host: host)
+
+        #expect(applied.ok)
+        #expect(refused.error == "the catalog's window is closed")
+        #expect(ran.count == 1)
+    }
+
     private func suspendedRename() async throws -> (Task<ControlResponse, Never>, () -> Void) {
         var gate: CheckedContinuation<Void, Never>?
         let host = catalog.operation(in: library) { [unowned self] request in

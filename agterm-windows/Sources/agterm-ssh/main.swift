@@ -1,5 +1,7 @@
-// agterm-ssh: the forced command of an ssh key in authorized_keys, so an upstream agterm on a Mac reaches agterm-win's
-// Live sessions; SshCommandShim says what it runs.
+// agterm-ssh: Windows OpenSSH's DefaultShell, so an upstream agterm on a Mac reaches agterm-win's Live sessions;
+// SshCommandShim says what it runs. sshd starts it per session as `agterm-ssh.exe -c <command>`. A key's forced command
+// gets SSH_ORIGINAL_COMMAND instead, but OpenSSH_for_Windows 9.5 hands every session multiplexed over one connection the
+// first session's command, and a Mac multiplexes its remote window's commands (#331).
 import AgtermWinKit
 import Foundation
 import WinSDK
@@ -34,7 +36,9 @@ func ownDirectory() -> URL {
 SetConsoleCtrlHandler(nil, true)
 let environment = ProcessInfo.processInfo.environment
 let shell = environment["ComSpec"] ?? #"C:\Windows\System32\cmd.exe"#
-guard let line = environment["SSH_ORIGINAL_COMMAND"] else { exit(run(shell, SshCommandShim.commandLine([shell]))) }
+let arguments = CommandLine.arguments
+let passed = arguments.count >= 3 && ["-c", "/c"].contains(arguments[1]) ? arguments.dropFirst(2).joined(separator: " ") : nil
+guard let line = passed ?? environment["SSH_ORIGINAL_COMMAND"] else { exit(run(shell, SshCommandShim.commandLine([shell]))) }
 switch SshCommandShim.plan(line) {
 case .agtermctl(let arguments):
     let agtermctl = ownDirectory().appendingPathComponent("agtermctl.exe").path
