@@ -27,6 +27,15 @@ struct MiscCommandsTests {
         #expect(throws: (any Error).self) { try Browser.Links.parse(["overlay", "--window", "w1"]) }
     }
 
+    @Test func serverUpdatesSendsItsModeOrNoneAndTakesNoWindow() throws {
+        #expect(try ServerUpdates.parse([]).makeRequest() == ControlRequest(cmd: .serverUpdates))
+        for mode in ["ask", "replace", "older"] {
+            #expect(try ServerUpdates.parse([mode]).makeRequest() == ControlRequest(cmd: .serverUpdates, args: ControlArgs(mode: mode)))
+        }
+        #expect(throws: (any Error).self) { try ServerUpdates.parse(["always"]) }
+        #expect(throws: (any Error).self) { try ServerUpdates.parse(["ask", "--window", "w1"]) }
+    }
+
     @Test func updateCheckSendsTheCommandAndTakesNoWindow() throws {
         #expect(try Update.Check.parse([]).makeRequest() == ControlRequest(cmd: .updateCheck))
         #expect(throws: (any Error).self) { try Update.Check.parse(["--window", "w1"]) }

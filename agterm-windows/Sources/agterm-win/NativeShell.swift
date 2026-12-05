@@ -575,6 +575,7 @@ final class NativeShell {
         layout()
         let host = server.remote.host
         let label = server.label
+        let policy = settings.general.serverUpdatePolicy
         DispatchQueue.global().async {
             let finish: (NoticeBar.Message?) -> Void = { notice in
                 DispatchQueue.main.async {
@@ -602,26 +603,49 @@ final class NativeShell {
             }
             let inspection = host.inspect()
             log("remote inspect \(host.name): \(inspection.health) — \(inspection.detail)")
-            let action = WSLServerEnsure.plan(health: inspection.health, expectedVersion: release.version)
+            let action = WSLServerEnsure.plan(health: inspection.health, expectedVersion: release.version, policy: policy)
             log("remote ensure \(host.name): \(action)")
-            switch action {
-            case .connect:
+            Self.carryOut(action, host: host, label: label, finish: finish)
+        }
+    }
+
+    /// carryOut runs the step `WSLServerEnsure.plan` chose; a version question asks in the server's window first.
+    nonisolated private static func carryOut(_ action: WSLServerEnsureAction, host: RemoteHost, label: String,
+                                             finish: @escaping (NoticeBar.Message?) -> Void) {
+        switch action {
+        case .connect:
+            finish(nil)
+        case .startServiceThenConnect:
+            Self.awaitUserManager(host, label: label)
+            Self.dispatchNotice(host.name, "\(label): starting agterm-server…", .progress)
+            let start = host.startService()
+            if start.ok {
                 finish(nil)
-            case .startServiceThenConnect:
-                Self.awaitUserManager(host, label: label)
-                Self.dispatchNotice(host.name, "\(label): starting agterm-server…", .progress)
-                let start = host.startService()
-                if start.ok {
-                    finish(nil)
-                } else {
-                    log("remote start service failed: \(start.message)")
-                    finish(Self.installWithRetries(host: host, label: label,
-                                                   preamble: "Service did not start (\(start.message)). Installing…"))
+            } else {
+                log("remote start service failed: \(start.message)")
+                finish(Self.installWithRetries(host: host, label: label,
+                                               preamble: "Service did not start (\(start.message)). Installing…"))
+            }
+        case .install(let reason):
+            finish(Self.installWithRetries(host: host, label: label, preamble: reason))
+        case .refuse(let reason):
+            finish(NoticeBar.Message(source: host.name, text: "\(label): \(reason)", severity: .error, actions: [.retry, .openLog]))
+        case .askVersion(let question):
+            Self.dispatchNotice(host.name, WSLServerEnsure.summarize(action: action, label: label), .progress)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    let answered: (Bool) -> Void = { update in
+                        DispatchQueue.global().async { carryOut(question.action(update: update), host: host, label: label, finish: finish) }
+                    }
+                    guard let owner = NativeApp.serverShell(host.name) else { return answered(false) }
+                    owner.present(question.dialog(label: label)) { answer in
+                        let reply = ServerVersionQuestion.answer(answer)
+                        if let reply { owner.setServerUpdates(reply.policy) }
+                        log("native shell: agterm-server \(question.installed) on \(host.name), this build \(question.expected): "
+                            + (reply.map { "\($0.update ? "update" : "keep"), from now on \($0.policy.rawValue)" } ?? "no answer, keep"))
+                        answered(reply?.update == true)
+                    }
                 }
-            case .install(let reason):
-                finish(Self.installWithRetries(host: host, label: label, preamble: reason))
-            case .refuse(let reason):
-                finish(NoticeBar.Message(source: host.name, text: "\(label): \(reason)", severity: .error, actions: [.retry, .openLog]))
             }
         }
     }
@@ -685,7 +709,9 @@ final class NativeShell {
             .appendingPathComponent("agtermctl.exe").path
         let install: HiddenProcess
         do {
-            install = try HiddenProcess(commandLine: RemoteHost.commandLine([ctl, "server", "install", host.name]), captureErrors: true)
+            // the app has decided by now: a question answered, the setting applied, or an explicit install
+            install = try HiddenProcess(commandLine: RemoteHost.commandLine([ctl, "server", "install", host.name, "--if-different", "replace"]),
+                                        captureErrors: true)
         } catch {
             log("server install failed: \(error)")
             return WSLServerEnsure.installNotice(exitCode: 1, error: String(describing: error), label: label, source: host.name)
@@ -4754,6 +4780,13 @@ extension NativeShell: NativeControlHost {
     private final class BrowserClearWaiter {
         let continuation: CheckedContinuation<Int32, Never>
         init(_ continuation: CheckedContinuation<Int32, Never>) { self.continuation = continuation }
+    }
+
+    var serverUpdates: ServerUpdatePolicy { settings.general.serverUpdatePolicy }
+
+    func setServerUpdates(_ policy: ServerUpdatePolicy) {
+        settings.general.serverUpdates = policy == .ask ? nil : policy
+        saveSettings()
     }
 
     var updateStatus: ControlUpdateStatus? { NativeUpdates.shared.status }

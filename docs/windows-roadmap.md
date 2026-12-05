@@ -14,7 +14,7 @@ Every item follows upstream agterm's behavior; see the [upstream parity rule](..
 
 - Native Win32 app for x64 and ARM64 with workspaces, sessions, splits, scratch, palettes, pick and ask dialogs, keymap and settings.
 - Launch profiles: Windows PowerShell, PowerShell 7, Command Prompt, Git Bash, WSL distributions, and user profiles in `profiles.properties`.
-- WSL agterm-server: start, install and attach from the sidebar, with each session's split and scratch.
+- WSL agterm-server: start, install and attach from the sidebar, with each session's split and scratch. A server of another version is replaced only as Settings ▸ General ▸ A remote's agterm-server differs says (`server updates`): ask (the default), always replace, or update older.
 - Named windows as on macOS: a window library in `windows.json`, local windows with their own trees, and a window per agterm-server. `window resize`, `move`, `zoom` (maximize) and `minimize` drive them in points on the window's monitor, read back as `window list`'s `geometry`, `zoomed` and `minimized`.
 - Programs set the clipboard over OSC 52, OSC 1337 Copy and OSC 5522, under Settings ▸ General ▸ Programs may set the clipboard (Allow by default, Ask first, Never); `agtermctl clipboard set` works in a Live pane.
 - File ▸ Reset Live Sessions… and `agtermctl zmx reset --force` recreate Live sessions whose zmx daemon predates the last zmx update: agterm-win quits, reopens itself, and kills those daemons before the sessions attach again; `tree` and `zmx list` report `liveReset`.

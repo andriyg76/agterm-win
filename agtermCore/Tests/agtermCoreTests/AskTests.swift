@@ -186,6 +186,13 @@ struct AskTests {
         }
     }
 
+    @Test func navigationWithoutAHighlightedDefaultAnswersNothingUntilAMove() {
+        var navigation = AskNavigation(buttons: buttons(count: 2), defaultID: "button-1", highlightsDefault: false)
+        #expect(navigation.activate() == nil)
+        navigation.moveForward()
+        #expect(navigation.activate() == 0)
+    }
+
     @Test func navigationMovesAwayFromDefault() {
         var navigation = AskNavigation(buttons: buttons(count: 6), defaultID: "button-2")
         navigation.moveForward()
