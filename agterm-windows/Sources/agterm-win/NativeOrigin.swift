@@ -199,8 +199,10 @@ extension NativeOrigin: PresentationStreamHost {
         case .pickResolve(let answer): SessionPickBook.shared.resolveRemote(answer, session: id)
         case .statusClear(let clear): store.applyPresenterClear(clear, forSession: id, reset: NativeApp.settings.agentStatus.reset)
         case .statusSeen(let seen): store.applyPresenterSeen(seen, forSession: id, badgeReset: AppSettings().effectiveBadgeReset)
-        default: break
+        default: return
         }
+        // the window draws status and badges from the store session, which only it knows changed
+        NativeApp.shells.first { /bin/zsh.localStore === store }?.setNeedsRebuild()
     }
 
     /// present answers `zmx.present` on `client`, then keeps the connection as a presentation stream; false when it
