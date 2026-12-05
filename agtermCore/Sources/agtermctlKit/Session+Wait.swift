@@ -16,6 +16,7 @@ struct SessionWaitDependencies {
     let sleep: (TimeInterval) -> Void
     /// Monotonic seconds, so a wall-clock change cannot stretch or cut the timeout.
     let now: () -> TimeInterval
+    var environment = ProcessInfo.processInfo.environment
 
     static func live(socketPath: String) -> SessionWaitDependencies {
         SessionWaitDependencies(
@@ -109,7 +110,7 @@ extension Session {
             let deadline = timeout.map { dependencies.now() + $0 }
             var stream = EventStreamState(kinds: [.status, .sessionClosed], limit: nil)
             _ = try stream.consume(dependencies.send(stream.makeRequest()))
-            let (id, current) = try resolveSession(send: dependencies.send)
+            let (id, current) = try resolveSession(send: dependencies.send, environment: dependencies.environment)
             if statuses.contains(current) { return .matched(id: id, status: current) }
 
             func pause(_ delay: TimeInterval) {
@@ -140,8 +141,9 @@ extension Session {
 
         /// Resolve `--target` the way the server does, across every open window's tree: `active` is the
         /// frontmost window's selected session, an id or unique prefix matches in any open window. An
-        /// absent status reads as idle.
-        func resolveSession(send: (ControlRequest) throws -> ControlResponse) throws -> (UUID, AgentStatus) {
+        /// absent status reads as idle. agterm-server selects nothing, so there `active` is the pane's own session.
+        func resolveSession(send: (ControlRequest) throws -> ControlResponse,
+                            environment: [String: String]) throws -> (UUID, AgentStatus) {
             let list = try send(ControlRequest(cmd: .windowList))
             guard list.ok, let windows = list.result?.windows else {
                 throw SocketClientError(list.error ?? "window.list response missing windows")
@@ -158,6 +160,10 @@ extension Session {
                 let nodes = tree.workspaces.flatMap(\.sessions)
                 sessions += nodes
                 if window.active { active = nodes.first(where: \.active).flatMap { UUID(uuidString: $0.id) } }
+            }
+            if active == nil, target.target.lowercased() == "active", let own = environment["AGTERM_SESSION_ID"].flatMap(UUID.init(uuidString:)),
+               try send(ControlRequest(cmd: .version)).result?.headless == true {
+                active = own
             }
             let resolution = ControlResolve.resolve(target.target, candidates: sessions.compactMap { UUID(uuidString: $0.id) },
                                                     active: active)
