@@ -194,7 +194,7 @@ extension ServerActions {
             case .success(let resolved): identity = resolved.identity
             case .failure(let refusal): return refusal.response
             }
-            guard let screen = panes.runner.screen(panes.daemonName(for: identity), all: options.all || options.lines != nil) else {
+            guard let screen = panes.runner.screen(panes.zmxName(for: identity), all: options.all || options.lines != nil) else {
                 return ControlResponse(ok: false, error: "failed to read surface buffer")
             }
             let text = options.lines.map(screen.lastLines) ?? screen.text
@@ -238,7 +238,7 @@ extension ServerActions {
         case .success(let found): resolved = found
         case .failure(let refusal): return refusal.response
         }
-        guard let screen = panes.runner.screen(panes.daemonName(for: resolved.identity), all: false),
+        guard let screen = panes.runner.screen(panes.zmxName(for: resolved.identity), all: false),
               let surface = TerminalZoomSurface(controlName: resolved.pane.rawValue) else {
             return ControlResponse(ok: false, error: "failed to read surface cursor")
         }
@@ -253,7 +253,7 @@ extension ServerActions {
             case .success(let pane): resolved = pane
             case .failure(let refusal): return refusal.response
             }
-            let name = panes.daemonName(for: resolved.identity)
+            let name = panes.zmxName(for: resolved.identity)
             let paced = KeystrokeSegments.paced(options.text)
             let bytes = KeystrokeSegments.ptyBytes(paced.head)
             guard bytes.isEmpty || panes.runner.type(name, bytes: bytes) else {

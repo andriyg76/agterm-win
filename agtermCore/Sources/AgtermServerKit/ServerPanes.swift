@@ -73,6 +73,11 @@ final class ServerPanes {
         scratches.contains(identity) ? ZmxSupport.scratchDaemonName(for: identity) : ZmxSupport.daemonName(for: identity)
     }
 
+    /// zmxName is `identity`'s daemon as this host's zmx knows it, which a payload never carries (`ZmxSupport.hostDaemonName`).
+    func zmxName(for identity: UUID) -> String {
+        ZmxSupport.hostDaemonName(daemonName(for: identity))
+    }
+
     /// start creates the pane's daemon. Nil when it is running, otherwise the refusal.
     func start(_ start: Start) -> String? {
         let identity = start.identity, session = start.session
@@ -97,7 +102,7 @@ final class ServerPanes {
         let home = baseEnvironment["HOME"] ?? "/"
         let directory = FileManager.default.fileExists(atPath: start.directory) ? start.directory : home
         startedAt[identity] = Date()
-        let name = start.scratch ? ZmxSupport.scratchDaemonName(for: identity) : ZmxSupport.daemonName(for: identity)
+        let name = ZmxSupport.hostDaemonName(start.scratch ? ZmxSupport.scratchDaemonName(for: identity) : ZmxSupport.daemonName(for: identity))
         do {
             try runner.create(PaneLaunch(name: name, argv: launch.argv, environment: launch.environment, directory: directory))
         } catch {
@@ -137,7 +142,7 @@ final class ServerPanes {
     /// closed, as on the Mac. A killed pane's foreground job gets the SIGHUP a closed terminal sends: `zmx kill`
     /// signals only the shell's own process group, and a creation command runs in another.
     func end(_ identities: [UUID]) {
-        let names = identities.map(daemonName(for:))
+        let names = identities.map(zmxName(for:))
         let jobs = foregroundJobs(of: names)
         for (identity, name) in zip(identities, names) {
             scratches.remove(identity)
@@ -169,8 +174,8 @@ final class ServerPanes {
     /// endUnownedScratches kills every listed scratch daemon this run does not own: one a previous run left, since a
     /// scratch never outlives its server, or one whose kill failed. A later listing retries it. It returns the rest.
     func endUnownedScratches(_ records: [ZmxSessionRecord]) -> [ZmxSessionRecord] {
-        let owned = Set(scratches.map(ZmxSupport.scratchDaemonName(for:)))
-        let unowned = records.filter { ZmxSupport.isScratchDaemonName($0.name) && !owned.contains($0.name) }
+        let owned = Set(scratches.map { ZmxSupport.hostDaemonName(ZmxSupport.scratchDaemonName(for: $0)) })
+        let unowned = records.filter { ZmxSupport.isHostScratchDaemonName($0.name) && !owned.contains($0.name) }
         for record in unowned where !runner.kill(record.name) {
             FileHandle.standardError.write(Data("agterm-server: could not end daemon \(record.name)\n".utf8))
         }
