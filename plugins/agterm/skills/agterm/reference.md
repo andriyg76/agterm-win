@@ -2940,9 +2940,10 @@ writes the file from `wsl -l -q` when it is absent and never rewrites it.
 upgrade agterm-server on a Linux host. On Windows it takes only a `remote.properties` name. Local-only like `terminfo install`, with the same `DESTINATION`, the
 same four ssh options, the same installer-owned execution settings and the same interactive connection.
 
-- It installs the release matching the app bundle this `agtermctl` belongs to: `uname -m` on the host picks
-  `aarch64` or `x86_64`, the tarball comes from that version's GitHub release, and no archive bytes are
-  sent to the host until its sha256 matches the line in the bundle's `Contents/Resources/agterm-server.sha256`.
+- It first runs `server probe`'s check (below): only Linux on `aarch64` or `x86_64` takes a release; a Mac, Windows or
+  any other system is refused with the reason before anything is downloaded.
+- It installs the release matching the app bundle this `agtermctl` belongs to: the probed architecture picks the
+  tarball, which comes from that version's GitHub release, and no archive bytes are sent to the host until its sha256 matches the line in the bundle's `Contents/Resources/agterm-server.sha256`.
 - The tarball unpacks into `~/.local/lib/agterm-server` by rename, so a running server keeps its binary,
   then its `install.sh` sets up the systemd user service, lingering and the agent hooks.
 - `--from FILE` uses a tarball already on this Mac instead of downloading one: its bytes are read once into a private
@@ -2952,6 +2953,12 @@ same four ssh options, the same installer-owned execution settings and the same 
 - Installation outcomes: exit 0 installed (`installed agterm-server VERSION on DESTINATION`), 3 installed with
   the agent hooks incomplete, 1 for any refusal or failure with the reason on stderr. A usage error keeps the
   parser's own exit code.
+
+`agtermctl server probe DESTINATION [--json] [-p PORT] [-i FILE ...] [-J HOST] [-F FILE]` — ask a host what it is,
+changing nothing there: the shell family it runs commands in (`posix`, `cmd` or `powershell`), its system and
+architecture, and the agterm-server release it takes or why there is none. A `remote.properties` remote, such as a
+container, is tried with `/bin/sh` and then `cmd`. `--json` prints `host`, `shell`, `system`, `architecture` and
+`server` (`{available, asset}` or `{available, reason}`). Exit 0 when the host answered, 1 when it could not be asked.
 
 ## update
 

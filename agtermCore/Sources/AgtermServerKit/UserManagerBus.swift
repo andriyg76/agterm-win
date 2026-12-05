@@ -1,5 +1,7 @@
 import Foundation
 
+#if !os(Windows)
+
 /// UserManagerBus gets a systemd user manager's sockets back after a later mount over `XDG_RUNTIME_DIR` hides them, as
 /// WSLg's runtime dir bound over `/run/user/<uid>` does at some WSL boots: the manager runs, but systemctl, systemd-run
 /// and D-Bus clients find nothing at the path. A reexec, SIGRTMIN+25, which the manager's own user may send, binds its
@@ -154,3 +156,11 @@ extension ServerPlacement {
         }
     }
 }
+#else
+extension ServerPlacement {
+    /// healing on Windows has no systemd: every daemon starts directly.
+    static func healing(environment: [String: String]) -> @Sendable () -> ServerPlacement {
+        { .direct }
+    }
+}
+#endif

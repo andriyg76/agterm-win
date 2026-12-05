@@ -55,6 +55,23 @@ public protocol NativeControlHost: AnyObject {
     /// screen is the pane's lines, oldest first, and how many of the last ones are on screen; nil when the pane has no
     /// terminal here.
     func screen(of id: UUID, pane: NativePane?) -> (lines: [String], rows: Int)?
+    /// selection is the main pane's selected text, empty without one; nil when that pane has no terminal here.
+    func selection(of id: UUID) -> String?
+    /// selectAll selects the main pane's whole buffer; false when it has no terminal here.
+    func selectAll(_ id: UUID) -> Bool
+    /// paste pastes the clipboard's text into `pane`, the main one when nil, as Ctrl+V does; false when that pane has
+    /// no terminal here.
+    func paste(into id: UUID, pane: NativePane?) -> Bool
+    /// pasteText pastes `text` as `session.paste.text` does, leaving the clipboard alone; false as `paste`.
+    func pasteText(_ text: String, into id: UUID, pane: NativePane?) -> Bool
+    /// search runs the find bar on selected session `id`: a non-nil `text` replaces the query and selects its newest
+    /// match, `step` moves to the next older or newer one; nil when its terminal is not here.
+    func search(_ id: UUID, text: String?, step: NativeControl.SearchStep?) -> NativeControl.SearchState?
+    func closeSearch()
+    /// cursorColumn is the zero-based cursor column of `target`'s terminal, nil when it has none here.
+    func cursorColumn(_ target: TerminalZoomTarget) -> Int?
+    /// quickCursorColumn is the quick terminal's, nil before it was ever shown.
+    var quickCursorColumn: Int? { get }
     /// notify shows a `notify` for the session and returns why no banner was shown, nil when one was.
     func notify(_ id: UUID, title: String, body: String) -> String?
     /// setStatus applies a `session.status` write to a local or server session; false for an `ifIdle` skip.
@@ -73,6 +90,10 @@ public protocol NativeControlHost: AnyObject {
     func reloadGhosttyConfig() -> Int
     /// linkOpenMode is where a Ctrl+clicked web link opens, Settings ▸ General ▸ Open links in.
     var linkOpenMode: LinkOpenMode { get }
+    /// browserClearing is true while `browser.clear` empties the saved profile.
+    var browserClearing: Bool { get }
+    /// clearBrowser empties the saved profile persistent pages share; it answers why it could not, nil when it did.
+    func clearBrowser() async -> String?
     /// takeLead takes the lead of `pane` of session `id` from another client of its zmx daemon (`session.lead`); it
     /// answers the refusal, nil when the pane leads or is taking the lead.
     func takeLead(_ id: UUID, pane: StatusPane) -> String?
@@ -178,6 +199,10 @@ public protocol NativeControlHost: AnyObject {
     func hudStore(_ id: UUID) -> AppStore?
     /// hudChanged draws session `id`'s HUD as its slot now holds it, restarting its `hideAfter` timer with `rearm`.
     func hudChanged(_ id: UUID, rearm: Bool)
+    /// hasScratch is whether session `id` has a scratch terminal, shown or hidden.
+    func hasScratch(_ id: UUID) -> Bool
+    /// backgroundChanged redraws session `id`'s panes with the backgrounds its store now holds.
+    func backgroundChanged(_ id: UUID)
 }
 
 /// NativeControl answers the control requests the native window serves, in agtermCore's wire shapes so agtermctl's
@@ -246,6 +271,11 @@ public enum NativeControl {
     }
 
     public static func handle(_ request: ControlRequest, host: NativeControlHost, version: String) async -> ControlResponse {
+        let page = PageSessionRefusal.refusal(request) { target, _ in
+            guard case .success(let id) = resolve(target, host: host) else { return false }
+            return host.hudStore(id)?.session(withID: id)?.content == .page
+        }
+        if let page { return page }
         if let refusal = coveredRefusal(request, host: host) { return failure(refusal) }
         if NativeStructure.commands.contains(request.cmd) { return await structure(request, host: host) }
         if NativeZmx.commands.contains(request.cmd) { return await NativeZmx.dispatch(request, context: host.zmxContext) }
@@ -272,6 +302,9 @@ public enum NativeControl {
         case _ where NativeStructure.interactionCommands.contains(request.cmd):
             return await ControlDispatcher(actions: NativeStructure(store: host.localStore, interactions: host)).dispatch(request)
                 ?? failure("\(request.cmd.rawValue) is not supported on Windows")
+        case .sessionBackground:
+            return await ControlDispatcher(actions: NativeStructure(store: host.localStore, huds: host)).dispatch(request)
+                ?? failure("session.background is not supported on Windows")
         case _ where NativeStructure.hudCommands.contains(request.cmd):
             return await ControlDispatcher(actions: NativeStructure(store: host.localStore, huds: host)).dispatch(request)
                 ?? failure("\(request.cmd.rawValue) is not supported on Windows")
@@ -399,6 +432,10 @@ public enum NativeControl {
             return ControlResponse(ok: true, result: ControlResult(count: host.reloadKeymap()))
         case .configReload:
             return ControlResponse(ok: true, result: ControlResult(count: host.reloadGhosttyConfig()))
+        case .browserClear:
+            if request.target != nil || request.args?.window != nil { return failure("browser.clear takes no target or --window") }
+            if let refusal = await host.clearBrowser() { return failure("browser.clear: \(refusal)") }
+            return ControlResponse(ok: true)
         case .browserLinks:
             if request.target != nil || request.args?.window != nil { return failure("browser.links takes no target or --window") }
             if let raw = request.args?.mode {
@@ -406,7 +443,7 @@ public enum NativeControl {
                 host.setLinkOpenMode(mode)
             }
             return ControlResponse(ok: true, result: ControlResult(text: host.linkOpenMode.rawValue))
-        case .sessionOverlayOpen, .sessionOverlayClose, .sessionOverlayResize, .sessionOverlayResult, .sessionOverlayText,
+        case .sessionOverlayOpen, .sessionOverlayClose, .sessionOverlayResize, .sessionOverlayResult, .sessionOverlaySubmit, .sessionOverlayText,
              .sessionOverlayCopy, .sessionOverlayHide, .sessionOverlayShow, .sessionOverlayToggle, .sessionOverlayNavigate,
              .sessionOverlayReload:
             return await overlay(request, host: host)
@@ -431,6 +468,8 @@ public enum NativeControl {
             return dashboard(request, host: host)
         case .surfaceZoom:
             return surfaceZoom(request, host: host)
+        case .sessionCopy, .sessionSelectAll, .sessionPaste, .sessionPasteText, .sessionSearch, .surfaceCursor:
+            return await surfaceIO(request, host: host)
         case .sidebar:
             guard let mode = ControlToggleMode.parse(request.args?.mode, on: "show", off: "hide") else {
                 return failure("invalid sidebar mode: \(request.args?.mode ?? "toggle")")
@@ -477,7 +516,7 @@ public enum NativeControl {
     }
 
     /// withPane resolves the session and `--pane`.
-    private static func withPane(_ request: ControlRequest, host: NativeControlHost,
+    static func withPane(_ request: ControlRequest, host: NativeControlHost,
                                  _ body: (UUID, NativePane?) async -> ControlResponse) async -> ControlResponse {
         var pane: NativePane?
         if let name = request.args?.pane {
@@ -537,7 +576,7 @@ public enum NativeControl {
         }
     }
 
-    private static func withSession(_ target: String?, host: NativeControlHost,
+    static func withSession(_ target: String?, host: NativeControlHost,
                                     _ body: (UUID) async -> ControlResponse) async -> ControlResponse {
         switch resolve(target, host: host) {
         case .success(let id): await body(id)
@@ -666,11 +705,12 @@ public enum NativeControl {
                            statusBlink: shown && indicator.blink ? true : nil, statusColor: shown ? indicator.color : nil,
                            statusShape: shown ? indicator.shape?.rawValue : nil,
                            statusChangedAt: local.statusChangedAt?.timeIntervalSince1970, activePanes: local.activePanes,
+                           background: shape.background, paneBackgrounds: shape.paneBackgrounds,
                            unseen: local.unseen > 0 ? local.unseen : local.attention ? 1 : nil, fontSize: Double(host.fontPoints),
                            surfaces: shape.surfaces, realized: shape.realized, context: local.context,
                            splitCwd: shape.splitCwd, scratchCwd: shape.scratchCwd,
                            htmlOverlays: shape.htmlOverlays, hiddenOverlays: shape.hiddenOverlays,
-                           tint: shape.tint, tintOn: shape.tintOn, parent: shape.parent, collapsed: shape.collapsed, info: local.info)
+                           tint: shape.tint, tintOn: shape.tintOn, parent: shape.parent, collapsed: shape.collapsed, content: shape.content, info: local.info)
     }
 
     /// text is what `session.text` reads: the screen by default, every line with `all`, or the last `last` lines once
