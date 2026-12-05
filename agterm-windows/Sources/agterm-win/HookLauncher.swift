@@ -10,7 +10,7 @@ final class WindowsHookLauncher: HookLauncher {
     func launch(entry: HookEntry, event: ControlEvent,
                 onDeliveryFailure: @escaping @MainActor @Sendable (String) -> Void,
                 onExit: @escaping @MainActor @Sendable (Int32) -> Void) throws -> Int32 {
-        let environment = NativeHooks.environment(event: event, socket: NativeApp.socketPath, stateDirectory: NativeApp.stateDirectory.path,
+        let environment = NativeHooks.environment(event: event, socket: NativeApp.socketPath,
                                                   cliDirectory: Bundle.main.executableURL?.deletingLastPathComponent().path,
                                                   base: ProcessInfo.processInfo.environment)
         let comSpec = environment.first { $0.key.uppercased() == "COMSPEC" }?.value

@@ -21,7 +21,7 @@ Every install type, the Microsoft Store app included, uses the same two folders:
 Each Edit command, and Open Log, opens the file with the program Windows associates with its type; a type with none
 shows Open with, where the program picked can become its default.
 
-`AGTERM_WIN_STATE_DIR` moves the state folder, for example to run an isolated second instance, and that instance keeps
+`AGTERM_STATE_DIR` moves the state folder, as on a Mac, for example to run an isolated second instance; that instance keeps
 its config in the state folder's `config`.
 
 agterm-win 0.44.1.11 and earlier kept everything in `%LOCALAPPDATA%\agterm-win` (the Store app in
@@ -35,7 +35,7 @@ started end at that start, and their `zmx` folder is removed.
 `agtermctl` finds the running app's control socket from `AGTERM_STATE_DIR`, or from the default state folder when it is unset.
 
 - Start agterm-win first; the CLI does not launch it.
-- Sessions get `AGTERM_STATE_DIR` from the app. In another terminal, a stale or different `AGTERM_STATE_DIR` points `agtermctl` at another instance's socket: unset it, or pass `--socket`.
+- Sessions inherit the app's `AGTERM_STATE_DIR` when it was started with one. In another terminal, a stale or different `AGTERM_STATE_DIR` points `agtermctl` at another instance's socket: unset it, or pass `--socket`.
 
 ## Checking the keymap
 
