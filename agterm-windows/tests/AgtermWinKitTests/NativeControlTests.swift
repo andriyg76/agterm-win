@@ -1705,8 +1705,13 @@ struct NativeControlDialogStyleTests {
         #expect(await style(host, nil).result?.text == "classic")
         #expect(await style(host, "gui").error == "invalid dialog style: gui" && host.dialogStyle == .classic)
     }
+}
 
-    // MARK: surface I/O (#124)
+@MainActor
+struct NativeControlSurfaceIOTests {
+    private func handle(_ request: ControlRequest, _ host: FakeHost) async -> ControlResponse {
+        await NativeControl.handle(request, host: host, version: "1.2.3")
+    }
 
     @Test func copyReadsTheMainSelectionAndNamesAnEmptyOrUnrealizedPane() async {
         let host = FakeHost()
