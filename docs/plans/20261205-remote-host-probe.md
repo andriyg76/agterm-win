@@ -113,24 +113,24 @@ Divergence from upstream for the same reason `LaunchProfile` exists locally. One
 
 | | agterm-win (origin, #331) | agterm-server-win |
 |---|---|---|
-| list | `NativeApp.profiles`: detected + `profiles.properties` | the same detection + its own `profiles.properties` |
-| default | Settings' default profile | the first profile, or `serve --profile NAME` |
+| list | `NativeApp.profiles`: detected + `profiles.properties` | the same detection; no file, the server has no config directory |
+| default | Settings' default profile | the profile that starts the server's own shell (`COMSPEC`) |
 | `version --json` | `profiles` beside `macCatalog` | `profiles` beside `versions`/`headless` |
-| start | `newSession(profile)` as the menu does | the profile's command line as the pane's shell under zmx-win |
+| start | the profile's command line, as the menu does | the default as the integrated shell; another as the pane's creation command |
 
-- `LaunchProfile`, `LaunchProfiles.available`, the overrides and `named` move from `AgtermWinKit` to `agtermCore`,
-  so both hosts build the list with one code path; only the detection inputs (WSL list, pwsh and Git Bash paths) stay
-  host-side.
+- `LaunchProfile` and its detection move from `AgtermWinKit` to the `AgtermLaunchProfiles` library in `agtermCore`'s
+  package, which agterm-linux never imports, so both hosts build the list with one code path.
 - `version --json` carries `profiles: [{name, default}]`; command lines stay on the host. A Mac or Linux host sends
   none.
-- `session.new` and `session.split` take an optional `profile` name. The host resolves it; no name means its default;
-  an unknown name is refused with the list; a host without profiles refuses any name. The session records its
-  profile (tree node `profile`), so restore, `session.restart` and a split without a name run the same shell.
+- `session.new` takes an optional `profile` name, matched ignoring case by `ControlDispatcher` against the host's
+  `ControlActions.launchProfiles()`; no name means the default; an unknown name is refused with the list; a host
+  without profiles refuses any name. The session records its profile (tree node `profile`, persisted).
+  `session.split --profile` follows once the split's shell is chosen per pane.
 - Client (agterm-win remote window, on either host): New Session and its menu list the host's profiles exactly as the
   local window lists local ones, the default first and on the usual key, the others in the submenu. With no
   `profiles` the client shows the plain New Session as today. An upstream Mac or agterm-linux viewer ignores the field
   and always gets the default.
-- CLI: `agtermctl session new --profile NAME` (and `split`), `agtermctl server profiles HOST`.
+- CLI: `agtermctl session new --profile NAME`; `agtermctl version` lists the profiles.
 - Order: the core move and the protocol first (one PR, both hosts answer `profiles` and `profile`), then the client
   menu. The #331 origin work and this PR touch `NativeApp`'s `version` hook; agree the field on the bus first.
 - Tests: list building and override in core, the `version` field from both hosts, name resolution and refusal,

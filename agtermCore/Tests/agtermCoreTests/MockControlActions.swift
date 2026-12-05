@@ -593,6 +593,9 @@ final class MockControlActions: ControlActions {
         return nextBrowserLinksResponse
     }
 
+    var profiles: [ControlLaunchProfile]?
+    func launchProfiles() -> [ControlLaunchProfile]? { profiles }
+
     func appIdentity() -> ControlResponse {
         calls.append(.version)
         return nextVersionResponse

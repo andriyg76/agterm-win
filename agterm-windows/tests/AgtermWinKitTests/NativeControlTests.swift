@@ -67,7 +67,9 @@ private final class FakeHost: NativeControlHost {
 
     var defaultCommand: String? = "powershell.exe"
     var newSession: NativeStructure.NewSession? {
-        NativeStructure.NewSession(cwd: #"C:\home"#, command: defaultCommand) { _, _ in nil }
+        let profiles = defaultCommand.map { [LaunchProfile(name: "Windows PowerShell", commandLine: $0),
+                                             LaunchProfile(name: "Command Prompt", commandLine: "cmd.exe")] } ?? []
+        return NativeStructure.NewSession(cwd: #"C:\home"#, profiles: profiles, defaultProfile: profiles.first) { _, _ in nil }
     }
 
     var restoreMode = RestoreMode.none
@@ -839,6 +841,26 @@ struct NativeControlTests {
         let plain = await handle(ControlRequest(cmd: .sessionNew), host)
         let profile = try! #require(plain.result?.id.flatMap(UUID.init(uuidString:)).flatMap(host.localStore.session(withID:)))
         #expect(profile.initialCommand == "powershell.exe" && profile.initialCwd == #"C:\home"#)
+    }
+
+    private func profileArgs(_ name: String) -> ControlArgs {
+        var args = ControlArgs()
+        args.profile = name
+        return args
+    }
+
+    @Test func newSessionStartsANamedProfileAndVersionListsThem() async {
+        let host = FakeHost()
+        let profiles = await handle(ControlRequest(cmd: .version), host).result?.profiles
+        #expect(profiles == [ControlLaunchProfile(name: "Windows PowerShell", default: true), ControlLaunchProfile(name: "Command Prompt")])
+        let created = await handle(ControlRequest(cmd: .sessionNew, args: profileArgs("command prompt")), host)
+        let id = try! #require(created.result?.id)
+        let stored = try! #require(UUID(uuidString: id).flatMap(host.localStore.session(withID:)))
+        #expect(stored.initialCommand == "cmd.exe" && stored.launchProfile == "Command Prompt")
+        let node = await handle(ControlRequest(cmd: .tree), host).result?.tree?.workspaces.flatMap(\.sessions).first { $0.id == id }
+        #expect(node?.profile == "Command Prompt")
+        let unknown = await handle(ControlRequest(cmd: .sessionNew, args: profileArgs("fish")), host)
+        #expect(unknown.error == "unknown profile: fish (available: Windows PowerShell, Command Prompt)")
     }
 
     @Test func newSessionWithNoSelectKeepsTheSelection() async {

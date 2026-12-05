@@ -47,6 +47,7 @@ extension RemoteOperation {
         }
         switch request.cmd {
         case .sessionNew:
+            shell.profile = args.profile
             if args.after != nil, args.before != nil { return refuse("use either --after or --before, not both") }
             if args.after != nil || args.before != nil, args.workspace != nil || args.workspaceName != nil {
                 return refuse("session.new takes --after/--before or a workspace, not both")

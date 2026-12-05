@@ -1,4 +1,4 @@
-import AgtermWinKit
+import AgtermLaunchProfiles
 import Foundation
 import Testing
 import agtermCore
@@ -61,5 +61,21 @@ struct LaunchProfileTests {
         let template = LaunchProfiles.template(detected: LaunchProfiles.available(wslDistributions: ["Ubuntu"], powerShell7: nil))
         #expect(template.contains("# WSL Ubuntu = wsl.exe -d Ubuntu --cd ~\n"))
         #expect(LaunchProfiles.overrides(fromProperties: template).overrides.isEmpty)
+    }
+
+    @Test func gitBashIsFoundBesideTheGitOnPathBeforeAnInstall() {
+        let files: Set = [#"C:\Git\cmd\git.exe"#, #"C:\Git\bin\bash.exe"#, #"C:\Program Files\Git\bin\bash.exe"#]
+        let environment = ["PATH": #"C:\Windows;C:\Git\cmd"#, "ProgramFiles": #"C:\Program Files"#]
+        #expect(LaunchProfiles.gitBash(environment: environment, fileExists: files.contains) == #"C:\Git\bin\bash.exe"#)
+        #expect(LaunchProfiles.gitBash(environment: ["ProgramFiles": #"C:\Program Files"#], fileExists: files.contains)
+            == #"C:\Program Files\Git\bin\bash.exe"#)
+        #expect(LaunchProfiles.powerShell7(environment: ["PATH": #"C:\Windows"#], fileExists: files.contains) == nil)
+    }
+
+    @Test func theProfileRunningAShellIsMatchedByProgramName() {
+        let profiles = LaunchProfiles.available(wslDistributions: ["Ubuntu"], powerShell7: #"C:\Program Files\PowerShell\7\pwsh.exe"#)
+        #expect(LaunchProfiles.running(#"C:\WINDOWS\system32\cmd.exe"#, in: profiles)?.name == "Command Prompt")
+        #expect(LaunchProfiles.running("pwsh", in: profiles)?.name == "PowerShell 7")
+        #expect(LaunchProfiles.running("bash.exe", in: profiles) == nil)
     }
 }
