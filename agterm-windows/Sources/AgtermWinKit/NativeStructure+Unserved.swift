@@ -61,11 +61,17 @@ extension NativeStructure {
     public func windowClose(_ target: String?) async -> ControlResponse { windows?.windowClose(target) ?? unserved("windowClose") }
     public func windowRename(_ target: String?, name: String) -> ControlResponse { windows?.windowRename(target, name: name) ?? unserved("windowRename") }
     public func windowDelete(_ target: String?) -> ControlResponse { windows?.windowDelete(target) ?? unserved("windowDelete") }
-    public func windowResize(_ target: String?, width: Int, height: Int) -> ControlResponse { unserved("windowResize") }
-    public func windowMove(_ target: String?, x: Int, y: Int, display: Int?) -> ControlResponse { unserved("windowMove") }
-    public func windowZoom(_ target: String?) -> ControlResponse { unserved("windowZoom") }
+    public func windowResize(_ target: String?, width: Int, height: Int) -> ControlResponse {
+        windows?.windowResize(target, width: width, height: height) ?? unserved("windowResize")
+    }
+    public func windowMove(_ target: String?, x: Int, y: Int, display: Int?) -> ControlResponse {
+        windows?.windowMove(target, x: x, y: y, display: display) ?? unserved("windowMove")
+    }
+    public func windowZoom(_ target: String?) -> ControlResponse { windows?.windowZoom(target) ?? unserved("windowZoom") }
     public func windowFullscreen(_ target: String?) -> ControlResponse { unserved("windowFullscreen") }
-    public func windowMinimize(_ target: String?, mode: ControlToggleMode) async -> ControlResponse { unserved("windowMinimize") }
+    public func windowMinimize(_ target: String?, mode: ControlToggleMode) async -> ControlResponse {
+        windows?.windowMinimize(target, mode: mode) ?? unserved("windowMinimize")
+    }
 
     private func unserved(_ name: String) -> ControlResponse { ControlResponse(ok: false, error: "\(name) is not served here") }
 }
