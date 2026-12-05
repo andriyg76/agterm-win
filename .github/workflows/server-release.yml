@@ -1,10 +1,11 @@
 name: server-release
 
 # An intermediate agterm-server release, run by hand on any branch: packages the server with server.yml as
-# <agterm-windows/VERSION>-agw.<N>, publishes the pre-release server-v<version> with only its tarballs and
-# agterm-server.sha256, and commits SERVER_RELEASE to that branch, so a pull request installs and gates its own server
-# before the terminal is released. N is one past the highest server-v<base>-agw.N tag. Full releases ship their own
-# server (windows-release.yml).
+# <base>-agw.pre<N>, publishes the pre-release server-v<version> with only its tarballs and agterm-server.sha256, and
+# commits SERVER_RELEASE to that branch, so a pull request installs and gates its own server before the terminal is
+# released. The base is the patch after the last release reachable from the branch, so an intermediate server always
+# numbers above the released one; N is one past the highest server-v<base>-agw.pre<N> tag. Full releases ship their
+# own server (windows-release.yml).
 on:
   workflow_dispatch:
 
@@ -30,9 +31,11 @@ jobs:
       - id: next
         run: |
           [[ "$GITHUB_REF" == refs/heads/* ]] || { echo "run on a branch, not $GITHUB_REF" >&2; exit 1; }
-          base="$(tr -d '[:space:]' < agterm-windows/VERSION)"
-          last="$(git tag --list "server-v$base-agw.*" | sed -nE "s/^server-v${base//./\\.}-agw\.([0-9]+)$/\1/p" | sort -n | tail -1)"
-          version="$base-agw.$(( ${last:-0} + 1 ))"
+          release="$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD)"
+          [[ "$release" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] || { echo "no x.y.z release tag reachable from HEAD (got '$release')" >&2; exit 1; }
+          base="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.$(( BASH_REMATCH[3] + 1 ))"
+          last="$(git tag --list "server-v$base-agw.pre*" | sed -nE "s/^server-v${base//./\\.}-agw\.pre([0-9]+)$/\1/p" | sort -n | tail -1)"
+          version="$base-agw.pre$(( ${last:-0} + 1 ))"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "releasing agterm-server $version from $GITHUB_REF_NAME"
