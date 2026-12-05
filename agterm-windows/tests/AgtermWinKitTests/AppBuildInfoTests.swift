@@ -45,20 +45,22 @@ struct AppBuildInfoTests {
     }
 
     @Test func aboutLinksOpenTheInstalledLicensesOrTheRepositoryLicense() {
-        #expect(AppBuildInfo.aboutLinks(licensesFolder: #"C:\agterm\licenses"#, channel: .zip).last?.target == #"C:\agterm\licenses"#)
-        #expect(AppBuildInfo.aboutLinks(licensesFolder: nil, channel: .zip).last?.target.hasSuffix("/LICENSE") == true)
+        let info = AppBuildInfo(version: "0.45.3", agtermVersion: nil, buildDate: nil)
+        #expect(info.aboutLinks(licensesFolder: #"C:\agterm\licenses"#, channel: .zip).last?.target == #"C:\agterm\licenses"#)
+        #expect(info.aboutLinks(licensesFolder: nil, channel: .zip).last?.target.hasSuffix("/LICENSE") == true)
     }
 
     @Test func eachInstallChannelLinksItsOwnPageAndADevelopmentBuildNone() {
         func links(_ channel: WindowsUpdates.Channel?) -> [String] {
-            AppBuildInfo.aboutLinks(licensesFolder: nil, channel: channel).map { "\($0.label) \($0.target)" }
+            AppBuildInfo(version: "0.45.3", agtermVersion: nil, buildDate: nil).aboutLinks(licensesFolder: nil, channel: channel)
+                .map { "\($0.label) \($0.target)" }
         }
         let site = "Website https://agterm-win.gushuley.com", github = "GitHub https://github.com/andriyg76/agterm-win"
         let licenses = "Licenses https://github.com/andriyg76/agterm-win/blob/windows-port/LICENSE"
         #expect(links(.store) == [site, github, "Microsoft Store https://apps.microsoft.com/detail/9N0DD68BCXZX", licenses])
         #expect(links(.winget) == [site, github, "winget https://github.com/microsoft/winget-pkgs/tree/master/manifests/a/andriyg76/agterm-win", licenses])
         #expect(links(.choco) == [site, github, "Chocolatey https://community.chocolatey.org/packages/agterm-win", licenses])
-        #expect(links(.github) == [site, github, "Releases https://github.com/andriyg76/agterm-win/releases", licenses])
+        #expect(links(.github) == [site, github, "Release https://github.com/andriyg76/agterm-win/releases/tag/v0.45.3", licenses])
         #expect(links(.zip) == links(.github))
         #expect(links(nil) == [site, github, licenses])
     }

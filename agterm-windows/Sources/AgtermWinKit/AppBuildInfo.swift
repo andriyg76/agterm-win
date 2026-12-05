@@ -30,10 +30,10 @@ public struct AppBuildInfo: Codable, Equatable, Sendable {
 
     /// aboutLinks are About's link buttons: the install channel's own page, none for a development build;
     /// Licenses opens the install's `licenses` folder when there is one.
-    public static func aboutLinks(licensesFolder: String?, channel: WindowsUpdates.Channel?) -> [(label: String, target: String)] {
+    public func aboutLinks(licensesFolder: String?, channel: WindowsUpdates.Channel?) -> [(label: String, target: String)] {
         var links: [(label: String, target: String)] = [("Website", "https://agterm-win.gushuley.com"),
                                                          ("GitHub", "https://github.com/andriyg76/agterm-win")]
-        if let channel { links.append(channel.page) }
+        if let channel { links.append(channel.page(version: version)) }
         links.append(("Licenses", licensesFolder ?? "https://github.com/andriyg76/agterm-win/blob/windows-port/LICENSE"))
         return links
     }
