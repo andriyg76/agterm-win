@@ -99,7 +99,7 @@ final class ServerPanes {
         if start.attachPending, start.program != .loginShell { environment["ZMX_HOLD_UNTIL_ATTACH"] = String(Self.attachHoldSeconds) }
         let integration = (configuration.resourcesDirectory as NSString).appendingPathComponent("shell-integration")
         let launch = shell.launch(integration: integration, environment: environment, program: start.program)
-        let home = baseEnvironment["HOME"] ?? "/"
+        let home = homeDirectory
         let directory = FileManager.default.fileExists(atPath: start.directory) ? start.directory : home
         startedAt[identity] = Date()
         let name = ZmxSupport.hostDaemonName(start.scratch ? ZmxSupport.scratchDaemonName(for: identity) : ZmxSupport.daemonName(for: identity))
@@ -199,6 +199,15 @@ final class ServerPanes {
         environment["AGTERM_STATE_DIR"] = configuration.stateDirectory
         if let terminfo = terminfoDirectory { environment["TERMINFO"] = terminfo }
         return environment
+    }
+
+    /// homeDirectory is where a pane starts without a directory: `USERPROFILE` on Windows, which sets no `HOME`.
+    var homeDirectory: String {
+        #if os(Windows)
+        baseEnvironment.first { $0.key.uppercased() == "USERPROFILE" }?.value ?? "C:\\"
+        #else
+        baseEnvironment["HOME"] ?? "/"
+        #endif
     }
 
     /// terminfoDirectory is the shipped `xterm-ghostty` entry's directory, nil when the resources lack it.
