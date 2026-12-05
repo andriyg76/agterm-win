@@ -1894,7 +1894,8 @@ struct NativeControlDetachTests {
         }
         _ = mirror.receive(.hello(CatalogHello(version: 1, epoch: "e1", versions: versions)))
         _ = mirror.receive(.snapshot(CatalogSnapshot(epoch: "e1", rev: 0, catalogID: UUID(), versions: versions,
-                                                      workspaces: [CatalogWorkspace(id: workspace, name: "w", sessions: sessions)])))
+                                                      workspaces: [CatalogWorkspace(id: workspace, name: "w", sessions: sessions),
+                                                                   CatalogWorkspace(id: UUID(), name: "", root: true, sessions: [])])))
         host.remotes[window] = store
         host.mirrors[window] = mirror
         host.serverWorkspaces = store.controlTree(paneForeground: { _ in nil }).workspaces
