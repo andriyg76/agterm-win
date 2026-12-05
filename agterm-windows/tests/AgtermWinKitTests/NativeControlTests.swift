@@ -237,6 +237,16 @@ private final class FakeHost: NativeControlHost {
         _ = localStore.openHtmlOverlay(id, pane: nil, overlay: overlay, sizePercent: sizePercent)
     }
 
+    /// handedOverlay is what `openRemoteOverlay` answers, as a Mac leading the session's pane would take it.
+    var handedOverlay: ControlResponse?
+    var handed: [NativeOverlay.Open] = []
+
+    func openRemoteOverlay(_ id: UUID, _ open: NativeOverlay.Open) -> ControlResponse? {
+        guard let handedOverlay else { return nil }
+        handed.append(open)
+        return handedOverlay
+    }
+
     func openOverlay(_ id: UUID, _ open: NativeOverlay.Open) {
         opened.append(open)
         if isServerSession(id) {
@@ -920,7 +930,8 @@ struct NativeControlTests {
         let open = await overlay(.sessionOverlayOpen, host, target: a.uuidString,
                                  ControlArgs(cwd: "C:\\src", command: "git log", wait: true, sizePercent: 60, color: "#102030"))
         #expect(open.ok && open.result?.id == a.uuidString)
-        #expect(host.opened == [NativeOverlay.Open(command: "git log", cwd: "C:\\src", wait: true, sizePercent: 60, background: 0x102030)])
+        #expect(host.opened == [NativeOverlay.Open(command: "git log", cwd: "C:\\src", wait: true, sizePercent: 60, background: 0x102030,
+                                                           color: "#102030")])
         #expect(host.selectedSession != a)
         let node = await handle(ControlRequest(cmd: .tree), host).result?.tree?.workspaces[0].sessions[0]
         #expect(node?.overlay == true && node?.overlaySizePercent == 60 && node?.hiddenOverlays == nil)
@@ -994,6 +1005,28 @@ struct NativeControlTests {
         host.serverWorkspaces = [ControlWorkspaceNode(id: UUID().uuidString, name: "dev", active: false, sessions: [server])]
         #expect(await overlay(.sessionOverlayOpen, host, target: server.id, ControlArgs(command: "top")).error
             == NativeOverlay.serverDisconnectedRefusal)
+    }
+
+    @Test func aProgramOverlayGoesToTheMacLeadingTheSessionInsteadOfOpeningHere() async {
+        let host = FakeHost()
+        let a = host.add("a")
+        host.handedOverlay = ControlResponse(ok: true, result: ControlResult(id: a.uuidString))
+        let open = await overlay(.sessionOverlayOpen, host, target: a.uuidString,
+                                 ControlArgs(command: "top", sizePercent: 40, follow: true, color: "#112233"))
+        #expect(open.ok && open.result?.id == a.uuidString)
+        #expect(host.handed == [NativeOverlay.Open(command: "top", cwd: nil, wait: false, sizePercent: 40, background: 0x112233,
+                                                   color: "#112233", follow: true)])
+        #expect(host.opened.isEmpty)
+        #expect(host.selectedSession != a)
+    }
+
+    @Test func aRefusedHandOffIsTheReply() async {
+        let host = FakeHost()
+        let a = host.add("a")
+        host.handedOverlay = ControlResponse(ok: false, error: OverlayResultError.tooLarge)
+        let open = await overlay(.sessionOverlayOpen, host, target: a.uuidString, ControlArgs(command: "top"))
+        #expect(open.error == OverlayResultError.tooLarge)
+        #expect(host.opened.isEmpty)
     }
 
     @Test func aConnectedServerSessionAcceptsAProgramOverlay() async {
