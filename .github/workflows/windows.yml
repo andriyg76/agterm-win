@@ -74,7 +74,9 @@ jobs:
       - name: agtermCore tests
         if: matrix.tests
         working-directory: agtermCore
-        run: swift test
+        # libdispatch workers take the exe's default stack (1 MiB), which the Debug overlay dispatch path outgrows;
+        # upstream gave the musl server 8 MiB for the same path (#1058)
+        run: swift test -Xlinker /STACK:8388608
       - name: Release build for packages
         run: |
           swift build -c release

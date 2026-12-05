@@ -1305,6 +1305,7 @@ struct SocketClientTests {
 
         #expect(format(ControlUpdateStatus(automaticChecks: true, lastCheck: 0)) == "0.43.0\nupdates: automatic, last checked 1970-01-01T00:00:00Z")
         #expect(format(ControlUpdateStatus(automaticChecks: false, lastCheck: nil)) == "0.43.0\nupdates: manual, never checked")
+        #expect(format(ControlUpdateStatus(automaticChecks: true, lastCheck: nil, channel: "winget")) == "0.43.0\nupdates: winget, automatic, never checked")
     }
 
     @Test func formatsTheVersionsAHeadlessServerAdvertises() {
