@@ -6,13 +6,24 @@ $shellPreparations["zmx-tree-origin"] = {
     Set-Content (Join-Path $state "native.json") '{"general": {"restoreMode": "live"}}'
 }
 
-# Invoke-Shim runs agterm-ssh.exe as sshd runs a forced command, with the client's line in SSH_ORIGINAL_COMMAND.
-function Invoke-Shim([string]$State, [string]$Line) {
+# Invoke-Shim runs agterm-ssh.exe as sshd runs its DefaultShell, `agterm-ssh.exe -c <line>`; with -Forced, as a key's forced
+# command, with the line in SSH_ORIGINAL_COMMAND.
+function Invoke-Shim([string]$State, [string]$Line, [switch]$Forced) {
     $ErrorActionPreference = "Continue"
     $env:AGTERM_STATE_DIR = $State
-    $env:SSH_ORIGINAL_COMMAND = $Line
-    try { $out = (& (Join-Path (Split-Path $ctl) "agterm-ssh.exe") 2>&1 | Out-String).Trim() }
-    finally { Remove-Item Env:AGTERM_STATE_DIR, Env:SSH_ORIGINAL_COMMAND }
+    $shim = Join-Path (Split-Path $ctl) "agterm-ssh.exe"
+    try {
+        if ($Forced) {
+            $env:SSH_ORIGINAL_COMMAND = $Line
+            $out = (& $shim 2>&1 | Out-String).Trim()
+        } else {
+            # sshd quotes the command as one argument, as Start-Process passes this line
+            $process = Start-Process $shim -ArgumentList "-c `"$($Line -replace '"', '\"')`"" -NoNewWindow -Wait -PassThru `
+                -RedirectStandardOutput "$State\shim.out" -RedirectStandardError "$State\shim.err"
+            $global:LASTEXITCODE = $process.ExitCode
+            $out = ((Get-Content "$State\shim.out", "$State\shim.err" -Raw -ErrorAction SilentlyContinue) -join "").Trim()
+        }
+    } finally { Remove-Item Env:AGTERM_STATE_DIR, Env:SSH_ORIGINAL_COMMAND -ErrorAction SilentlyContinue }
     [pscustomobject]@{ Code = $LASTEXITCODE; Out = $out }
 }
 
@@ -32,11 +43,15 @@ $shellCases["zmx-tree-origin"] = {
     if ($daemon -notmatch '^agterm-[0-9a-f]{32}$') { $failures += "zmx tree names the daemon '$daemon', not agterm-<32 hex>" }
     if (-not (Test-Path $tree.result.remote.endpoint.executable)) { $failures += "zmx tree's endpoint executable $($tree.result.remote.endpoint.executable) does not exist" }
 
-    Note "agterm-ssh.exe runs a Mac's zmx tree line"
+    Note "agterm-ssh.exe runs a Mac's zmx tree line as DefaultShell and as a forced command"
     $mac = "'/bin/sh' '-c' 'PATH=`"`$PATH:/opt/homebrew/bin:/usr/local/bin:`$HOME/.local/bin`" && agtermctl zmx tree --json'"
     $shim = Invoke-Shim $state $mac
     $remote = try { ($shim.Out | ConvertFrom-Json).result.remote } catch { $null }
     if ($shim.Code -ne 0 -or -not ($remote.sessions | ? { $_.id -eq $id })) { $failures += "the shim's zmx tree exited $($shim.Code): $($shim.Out)" }
+
+    $forced = Invoke-Shim $state $mac -Forced
+    $remote = try { ($forced.Out | ConvertFrom-Json).result.remote } catch { $null }
+    if ($forced.Code -ne 0 -or -not ($remote.sessions | ? { $_.id -eq $id })) { $failures += "the forced-command shim's zmx tree exited $($forced.Code): $($forced.Out)" }
 
     Note "the probe exits 0 and any other line goes to cmd"
     $probe = Invoke-Shim $state "true"
@@ -53,7 +68,7 @@ $shellCases["zmx-tree-origin"] = {
     $failures
 }
 
-# Get-CatalogSnapshot runs a Mac's `catalog subscribe` line through agterm-ssh.exe, sends the viewer's hello for `$Window` and
+# Get-CatalogSnapshot runs a Mac's `catalog subscribe` line through agterm-ssh.exe as sshd's DefaultShell, sends the viewer's hello for `$Window` and
 # returns the first snapshot frame, or $null within 15 s.
 function Get-CatalogSnapshot([string]$State, [string]$Window) {
     $info = New-Object System.Diagnostics.ProcessStartInfo (Join-Path (Split-Path $ctl) "agterm-ssh.exe")
@@ -61,7 +76,7 @@ function Get-CatalogSnapshot([string]$State, [string]$Window) {
     $info.RedirectStandardInput = $true
     $info.RedirectStandardOutput = $true
     $info.EnvironmentVariables["AGTERM_STATE_DIR"] = $State
-    $info.EnvironmentVariables["SSH_ORIGINAL_COMMAND"] = "'/bin/sh' '-c' 'PATH=`"`$PATH:/opt/homebrew/bin`" && exec agtermctl catalog subscribe'"
+    $info.Arguments = "-c `"'/bin/sh' '-c' 'PATH=\`"`$PATH:/opt/homebrew/bin\`" && exec agtermctl catalog subscribe'`"
     $process = [System.Diagnostics.Process]::Start($info)
     try {
         $process.StandardInput.WriteLine((@{ kind = "hello"; hello = @{ version = 1; window = $Window; pageRows = $true } } | ConvertTo-Json -Compress))
