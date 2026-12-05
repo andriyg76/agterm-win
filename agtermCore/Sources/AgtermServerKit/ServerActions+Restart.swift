@@ -34,7 +34,7 @@ extension ServerActions {
         }
         if session.ended { return await restartEnded(session, pane: pane, command: options.command) }
         guard session.daemonBackedPanes.contains(pane.identity) else { return Self.restartFailure("the pane's shell is not running") }
-        let daemon = ZmxSupport.daemonName(for: pane.identity)
+        let daemon = panes.zmxName(for: pane.identity)
         guard let oldPid = await leader(of: daemon, otherThan: nil, within: .zero) else {
             return Self.restartFailure("the pane's shell is not running")
         }
@@ -98,7 +98,7 @@ extension ServerActions {
         guard pane.role == .left else { return Self.restartFailure("an ended session restarts its primary pane") }
         guard let command else { return Self.restartFailure("an ended session has no program to replay; pass --command") }
         let workspace = store.sessionLocation(ofSession: session.id)?.workspace
-        let target = launchTarget(ZmxSupport.daemonName(for: pane.identity))
+        let target = launchTarget(panes.zmxName(for: pane.identity))
         if let refusal = panes.start(.init(identity: pane.identity, session: session, workspace: workspace, pane: .left,
                                            program: .returning(command), directory: session.effectiveCwd)) {
             return Self.restartFailure(refusal)
@@ -192,7 +192,7 @@ extension ServerActions {
                 if !announced {
                     announced = true
                     panes.confirmed(identity)
-                    streams.noteRespawn(session: session.id, daemon: target.name)
+                    streams.noteRespawn(session: session.id, daemon: ZmxSupport.daemonName(for: identity))
                 }
                 if shell == .ran {
                     entry.leader = pid

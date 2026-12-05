@@ -88,3 +88,30 @@ $shellCases["updates"] = {
     if ($status.automaticChecks -ne $true -or $status.channel -ne "zip") { $failures += "version reports updates $($status | ConvertTo-Json -Compress)" }
     $failures
 }
+
+# #363: a running agterm-win checks again once a day has passed, without a relaunch. The last check is seeded 20 s short
+# of a day, so the launch check finds nothing due and the shortened schedule tick makes the check.
+$shellPreparations["updates-tick"] = {
+    param($state)
+    $last = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - 24 * 60 * 60 + 20
+    & $shellPreparations["updates"] $state
+    Set-Content (Join-Path $state "native.json") "{`"updates`": {`"launchedBefore`": true, `"automaticChecks`": true, `"lastCheck`": $last}}"
+}
+$shellLaunches["updates-tick"] = @{
+    Environment = {
+        param($state)
+        @{ AGTERM_WIN_UPDATE_CHANNEL = "zip"; AGTERM_WIN_UPDATE_FEED = ([Uri](Join-Path $state "feed.json")).AbsoluteUri; AGTERM_WIN_UPDATE_TICK = "2" }
+    }
+}
+
+$shellCases["updates-tick"] = {
+    param($Shell)
+    $state = $Shell.State
+    $seeded = (Get-Content (Join-Path $state "native.json") -Raw | ConvertFrom-Json).updates.lastCheck
+    $log = Join-Path $state "agterm-win.log"
+    Note "the schedule tick makes the check once it falls due"
+    $checked = Wait-Until { $last = (Invoke-Ctl $state @("version")).result.updates.lastCheck; if ($last -and $last -gt $seeded) { $last } } 45
+    if (-not $checked) { return @("no check ran after the seeded one: version reports $((Invoke-Ctl $state @("version")).result.updates | ConvertTo-Json -Compress)") }
+    if (-not (Get-Content $log -Encoding UTF8 | ? { $_ -match "a check fell due on the schedule tick" })) { return @("the check did not come from the schedule tick") }
+    @()
+}

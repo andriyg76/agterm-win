@@ -213,6 +213,33 @@ $shellCases["overlay-local-html"] = {
     $failures
 }
 
+# A page is a selector: open answers its pageID, `overlay submit` answers it and closes it, and `overlay result --page` reads
+# that outcome, or dismissed for a page closed unanswered, after the page is gone (#125).
+$shellCases["overlay-page-outcome"] = {
+    param($Shell)
+    $state = $Shell.State
+    $page = Join-Path $overlayFixtures "overlay-page.html"
+    if (-not (Test-Path $page)) { return @("missing fixture $page") }
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $failures = @()
+    $outcome = { param($pageID) (Invoke-Ctl $state @("session", "overlay", "result", "--page", $pageID)).result.pageOutcome }
+    $open = Invoke-Ctl $state @("session", "overlay", "open", "--html", $page, "--target", $id)
+    $pageID = $open.result.pageID
+    if (-not $open.ok -or -not $pageID) { return @("overlay open replied $($open | ConvertTo-Json -Compress)") }
+    if ((& $outcome $pageID).outcome -ne "pending") { $failures += "an open page reads $(& $outcome $pageID | ConvertTo-Json -Compress)" }
+    $submitted = Invoke-Ctl $state @("session", "overlay", "submit", "--value", "main", "--target", $id)
+    if (-not $submitted.ok) { $failures += "submit replied $($submitted | ConvertTo-Json -Compress)" }
+    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10)) { $failures += "submit left the page open" }
+    $answer = & $outcome $pageID
+    if ($answer.outcome -ne "submitted" -or $answer.value -ne "main") { $failures += "the submitted page reads $($answer | ConvertTo-Json -Compress)" }
+
+    $second = (Invoke-Ctl $state @("session", "overlay", "open", "--html", $page, "--target", $id)).result.pageID
+    Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+    if ((& $outcome $second).outcome -ne "dismissed") { $failures += "a closed page reads $(& $outcome $second | ConvertTo-Json -Compress)" }
+    $failures
+}
+
 # A --navigation page answers session.overlay.navigate and .reload through the handlers its strip's buttons use (#316, #125).
 $shellCases["overlay-local-html-navigation"] = {
     param($Shell)

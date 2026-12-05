@@ -989,6 +989,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <p>The host needs systemd with a user manager, logind for lingering, bash and tar, and zsh, fish or bash as the login shell. A password or host-key prompt is answered in the terminal you run the command from.</p>
 <p>What the install does:</p>
 <ul>
+<li>First asks the host which shell, system and architecture it has; only Linux on aarch64 or x86_64 takes a release, and anything else is refused with the reason. <code>agtermctl server probe HOST</code> runs that check alone.</li>
 <li>Downloads the agterm-server release matching the app's version for the host's architecture (aarch64 or x86_64), and refuses it unless its sha256 matches the one the app was built with.</li>
 <li>Puts the server in <code>~/.local/lib/agterm-server</code> with links in <code>~/.local/bin</code>.</li>
 <li>Writes <code>~/.config/systemd/user/agterm-server.service</code> only when it is absent, so later runs keep your edits, and starts or restarts the service.</li>

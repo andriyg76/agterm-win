@@ -35,6 +35,7 @@ struct PageView {
   wchar_t pendingUrl[2048]{};
   wchar_t *pendingHtml = nullptr;
   wchar_t dataFolder[MAX_PATH]{};
+  bool persistent = false;
   bool pendingFile = false;
   wchar_t *scripts = nullptr;
   wchar_t *startScript = nullptr;
@@ -45,6 +46,18 @@ struct PageView {
   bool closed = false;
   bool wantsFocus = false;
 };
+
+// a page that keeps no login runs InPrivate, so its cookies and storage end with it, as a Mac's non-persistent store does;
+// a persistent page takes the saved default profile that nt_browser_clear empties
+HRESULT createController(PageView *view, ICoreWebView2Environment *env, ICoreWebView2CreateCoreWebView2ControllerCompletedHandler *done) {
+  ComPtr<ICoreWebView2Environment10> env10;
+  ComPtr<ICoreWebView2ControllerOptions> options;
+  if (!view->persistent && SUCCEEDED(env->QueryInterface(IID_PPV_ARGS(&env10))) &&
+      SUCCEEDED(env10->CreateCoreWebView2ControllerOptions(&options)) && SUCCEEDED(options->put_IsInPrivateModeEnabled(TRUE))) {
+    return env10->CreateCoreWebView2ControllerWithOptions(view->host, options.Get(), done);
+  }
+  return env->CreateCoreWebView2Controller(view->host, done);
+}
 
 void changed(PageView *view) { PostMessageW(GetAncestor(view->host, GA_ROOT), NT_PAGE_STATE, 0, 0); }
 
@@ -166,8 +179,8 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
             fail(view, L"WebView2 environment failed", result);
             return S_OK;
           }
-          return env->CreateCoreWebView2Controller(
-              view->host,
+          return createController(
+              view, env,
               Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
                   [view, env = ComPtr<ICoreWebView2Environment>(env)](HRESULT result, ICoreWebView2Controller *controller) -> HRESULT {
                     if (FAILED(result) || !controller) {
@@ -314,7 +327,7 @@ void ensureHostClass() {
 
 } // namespace
 
-extern "C" void *nt_page_create(void *parent, const uint16_t *dataFolder) {
+extern "C" void *nt_page_create(void *parent, const uint16_t *dataFolder, int32_t persistent) {
   ensureHostClass();
   HWND parentHwnd = static_cast<HWND>(parent);
   HWND host = CreateWindowExW(WS_EX_NOPARENTNOTIFY, L"agterm-page", nullptr,
@@ -325,6 +338,7 @@ extern "C" void *nt_page_create(void *parent, const uint16_t *dataFolder) {
   view->parent = parentHwnd;
   view->host = host;
   if (dataFolder) wcscpy_s(view->dataFolder, reinterpret_cast<const wchar_t *>(dataFolder));
+  view->persistent = persistent != 0;
   if (!reservePage(host, view)) {
     delete view;
     DestroyWindow(host);
@@ -521,4 +535,69 @@ extern "C" int32_t nt_page_history(void *page) {
   PageView *view = pageOf(static_cast<HWND>(page));
   if (!view) return 0;
   return (view->canGoBack ? 1 : 0) | (view->canGoForward ? 2 : 0);
+}
+
+namespace {
+
+struct BrowserClear {
+  HWND host = nullptr;
+  ComPtr<ICoreWebView2Controller> controller;
+  nt_browser_cleared_fn done = nullptr;
+  void *context = nullptr;
+};
+
+void finishClear(BrowserClear *job, HRESULT result) {
+  if (job->controller) job->controller->Close();
+  if (job->host) DestroyWindow(job->host);
+  job->done(job->context, static_cast<int32_t>(result));
+  delete job;
+}
+
+} // namespace
+
+// the saved profile is reachable only through a web view, so a hidden one is opened on it for the removal
+extern "C" void nt_browser_clear(const uint16_t *dataFolder, nt_browser_cleared_fn done, void *context) {
+  auto *job = new BrowserClear();
+  job->done = done;
+  job->context = context;
+  job->host = CreateWindowExW(0, L"STATIC", nullptr, WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+  HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+  if (!job->host || (FAILED(com) && com != RPC_E_CHANGED_MODE)) return finishClear(job, job->host ? com : E_FAIL);
+  auto envHandler = Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
+      [job](HRESULT result, ICoreWebView2Environment *env) -> HRESULT {
+        if (FAILED(result) || !env) {
+          finishClear(job, FAILED(result) ? result : E_FAIL);
+          return S_OK;
+        }
+        HRESULT started = env->CreateCoreWebView2Controller(
+            job->host, Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
+                           [job](HRESULT result, ICoreWebView2Controller *controller) -> HRESULT {
+                             if (FAILED(result) || !controller) {
+                               finishClear(job, FAILED(result) ? result : E_FAIL);
+                               return S_OK;
+                             }
+                             job->controller = controller;
+                             ComPtr<ICoreWebView2> web;
+                             ComPtr<ICoreWebView2_13> web13;
+                             ComPtr<ICoreWebView2Profile> profile;
+                             ComPtr<ICoreWebView2Profile2> profile2;
+                             if (FAILED(controller->get_CoreWebView2(&web)) || !web || FAILED(web.As(&web13)) ||
+                                 FAILED(web13->get_Profile(&profile)) || FAILED(profile.As(&profile2))) {
+                               finishClear(job, E_NOINTERFACE);
+                               return S_OK;
+                             }
+                             HRESULT clearing = profile2->ClearBrowsingDataAll(
+                                 Callback<ICoreWebView2ClearBrowsingDataCompletedHandler>([job](HRESULT result) -> HRESULT {
+                                   finishClear(job, result);
+                                   return S_OK;
+                                 }).Get());
+                             if (FAILED(clearing)) finishClear(job, clearing);
+                             return S_OK;
+                           })
+                           .Get());
+        if (FAILED(started)) finishClear(job, started);
+        return S_OK;
+      });
+  HRESULT started = CreateCoreWebView2EnvironmentWithOptions(nullptr, reinterpret_cast<const wchar_t *>(dataFolder), nullptr, envHandler.Get());
+  if (FAILED(started)) finishClear(job, started);
 }

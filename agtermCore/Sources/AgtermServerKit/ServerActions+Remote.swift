@@ -18,9 +18,9 @@ extension ServerActions {
             if session.hasSplit, let split = session.splitPaneIdentity { roles.append((split, "right")) }
             for (identity, role) in roles where session.daemonBackedPanes.contains(identity) {
                 let name = ZmxSupport.daemonName(for: identity)
-                if running.contains(name) { daemons[session.id.uuidString, default: [:]][role] = name }
+                if running.contains(ZmxSupport.hostDaemonName(name)) { daemons[session.id.uuidString, default: [:]][role] = name }
             }
-            if let scratch = session.scratchDaemon, running.contains(ZmxSupport.scratchDaemonName(for: scratch.identity)) {
+            if let scratch = session.scratchDaemon, running.contains(ZmxSupport.hostDaemonName(ZmxSupport.scratchDaemonName(for: scratch.identity))) {
                 daemons[session.id.uuidString, default: [:]]["scratch"] = ZmxSupport.scratchDaemonName(for: scratch.identity)
             }
         }
