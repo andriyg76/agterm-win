@@ -18,8 +18,12 @@ public struct RemoteShellOptions: Equatable, Sendable {
     public var tint: SidebarTint?
     /// wait holds the pane open after its command ends, as `--wait` does.
     public var wait: Bool
+    /// profile is a Windows server's launch profile, by name; the server checks it.
+    public var profile: String?
 
-    public init(name: String? = nil, cwd: String? = nil, command: String? = nil, tint: SidebarTint? = nil, wait: Bool = false) {
+    public init(name: String? = nil, cwd: String? = nil, command: String? = nil, tint: SidebarTint? = nil, wait: Bool = false,
+                profile: String? = nil) {
+        self.profile = profile
         self.name = name
         self.cwd = cwd
         self.command = command
@@ -29,7 +33,7 @@ public struct RemoteShellOptions: Equatable, Sendable {
 
     /// words carry each value joined to its flag, so a value starting with `-` is never read as an option.
     var words: [String] {
-        [("--name", name), ("--cwd", cwd), ("--command", command)].compactMap { flag, value in value.map { flag + "=" + $0 } }
+        [("--name", name), ("--cwd", cwd), ("--command", command), ("--profile", profile)].compactMap { flag, value in value.map { flag + "=" + $0 } }
             + (tint?.creationWords ?? []) + (wait ? ["--wait"] : [])
     }
 }
@@ -224,7 +228,7 @@ public enum RemoteOperation: Equatable, Sendable {
     var attachesPane: Bool {
         switch self {
         case .newSession(_, _, let shell), .newSessionInNamedWorkspace(_, _, let shell), .newCompanion(_, let shell):
-            shell.command != nil
+            shell.command != nil || shell.profile != nil
         case .restart, .duplicateCompanion: true
         case .setScratch(_, let shown, let command): shown && command != nil
         default: false

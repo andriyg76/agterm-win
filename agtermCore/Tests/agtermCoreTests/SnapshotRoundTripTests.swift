@@ -210,6 +210,17 @@ struct SnapshotRoundTripTests {
         #expect(r.wasRestored == true) // the surface factory gates the re-run on this
     }
 
+    @Test func launchProfileRoundTripsThroughSnapshotAndReadsBackOnTheTree() {
+        let store = makeStore()
+        let ws = store.addWorkspace(name: "work")
+        let session = store.addSession(toWorkspace: ws.id, cwd: "/a", command: "wsl.exe -d Ubuntu --cd ~")!
+        session.launchProfile = "WSL Ubuntu"
+        let restored = makeStore()
+        restored.restore(from: store.snapshot())
+        #expect(restored.workspaces[0].sessions[0].launchProfile == "WSL Ubuntu")
+        #expect(restored.controlTree().workspaces.flatMap(\.sessions).map(\.profile) == ["WSL Ubuntu"])
+    }
+
     @Test func commandWaitRoundTripsThroughSnapshot() {
         // a restored session that re-runs its command must hold again, like the original (issue #254).
         let store = makeStore()

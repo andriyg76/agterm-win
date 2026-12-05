@@ -193,10 +193,13 @@ public struct ControlSessionCreateOptions: Equatable, Sendable {
     public let before: String?
     /// Create in the background (`--no-select`): skip select+focus, leaving the current selection untouched.
     public let noSelect: Bool
+    /// The launch profile to start, already checked against the host's `launchProfiles()`.
+    public let profile: String?
 
     public init(window: String?, cwd: String?, workspace: String?, workspaceName: String?,
                 createWorkspace: Bool?, command: String?, wait: Bool? = nil, name: String?,
-                after: String? = nil, before: String? = nil, noSelect: Bool = false) {
+                after: String? = nil, before: String? = nil, noSelect: Bool = false, profile: String? = nil) {
+        self.profile = profile
         self.window = window
         self.cwd = cwd
         self.workspace = workspace

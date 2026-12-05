@@ -290,7 +290,9 @@ public enum NativeControl {
                                                                                            dialogStyle: host.dialogStyle)))
             }
         case .version:
-            return ControlResponse(ok: true, result: ControlResult(app: AppIdentity(version: version), updates: host.updateStatus))
+            var result = ControlResult(app: AppIdentity(version: version), updates: host.updateStatus)
+            result.profiles = host.newSession?.controlProfiles
+            return ControlResponse(ok: true, result: result)
         case .updateCheck:
             if request.target != nil || request.args?.window != nil { return failure("update.check takes no target or --window") }
             return await host.checkForUpdates()
@@ -684,7 +686,7 @@ public enum NativeControl {
                            splitAxis: shape.splitAxis, splitRatio: shape.splitRatio,
                            splitFocused: shape.splitFocused, overlay: shape.overlay, overlaySizePercent: shape.overlaySizePercent,
                            hud: shape.hud, ask: shape.ask, pick: shape.pick, scratch: shape.scratch, flagged: shape.flagged, ended: local.exited ? true : nil,
-                           restoreCommand: shape.restoreCommand, splitRestoreCommand: shape.splitRestoreCommand,
+                           profile: shape.profile, restoreCommand: shape.restoreCommand, splitRestoreCommand: shape.splitRestoreCommand,
                            status: shown ? indicator.status.rawValue : nil, statusPane: shown ? indicator.statusPane?.rawValue : nil,
                            statusBlink: shown && indicator.blink ? true : nil, statusColor: shown ? indicator.color : nil,
                            statusShape: shown ? indicator.shape?.rawValue : nil,

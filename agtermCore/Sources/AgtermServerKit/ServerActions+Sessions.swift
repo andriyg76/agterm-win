@@ -17,13 +17,15 @@ extension ServerActions {
         case .failure(let refusal): return refusal.response
         }
         let cwd = options.cwd ?? panes.homeDirectory
-        guard let session = store.addSession(toWorkspace: destination.workspace, cwd: cwd, command: options.command,
+        let creation = creation(options)
+        guard let session = store.addSession(toWorkspace: destination.workspace, cwd: cwd, command: creation.command,
                                              name: options.name, wait: options.wait == true, at: destination.index, select: false,
                                              tint: tint) else {
             return ControlResponse(ok: false, error: "could not create session")
         }
+        session.launchProfile = creation.profile
         if let refusal = panes.start(.init(identity: session.paneIdentity, session: session, workspace: destination.workspace,
-                                           pane: .left, program: .creation(options.command, wait: options.wait),
+                                           pane: .left, program: .creation(creation.command, wait: options.wait),
                                            directory: cwd)) {
             store.discardSession(session.id, alreadyFinalized: session.paneIdentity)
             return ControlResponse(ok: false, error: refusal)

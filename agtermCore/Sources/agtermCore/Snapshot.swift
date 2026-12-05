@@ -200,6 +200,8 @@ public struct SessionSnapshot: Codable, Equatable, Sendable {
     /// Whether a `--command` session holds its surface after the command exits (`--wait`), so a restored
     /// command session holds again instead of vanishing. nil (missing key) decodes as false.
     public var commandWait: Bool?
+    /// The launch profile a Windows host started the session from (`Session.launchProfile`).
+    public var profile: String?
     /// The split pane's creation command, the split analogue of `initialCommand`.
     public var splitInitialCommand: String?
     /// Whether the split pane's creation command holds after exit. nil (missing key) decodes as false.
@@ -235,7 +237,7 @@ public struct SessionSnapshot: Codable, Equatable, Sendable {
                 splitAxis: SplitAxis? = nil, fontSize: Double? = nil,
                 splitCwd: String? = nil, splitRatio: Double? = nil, flagged: Bool? = nil,
                 foregroundCommand: [String]? = nil, splitForegroundCommand: [String]? = nil,
-                initialCommand: String? = nil, commandWait: Bool? = nil,
+                initialCommand: String? = nil, commandWait: Bool? = nil, profile: String? = nil,
                 splitInitialCommand: String? = nil, splitCommandWait: Bool? = nil,
                 backgroundWatermark: BackgroundWatermark? = nil, paneBackgrounds: PaneBackgrounds? = nil,
                 restoreCommand: String? = nil, splitRestoreCommand: String? = nil,
@@ -263,6 +265,7 @@ public struct SessionSnapshot: Codable, Equatable, Sendable {
         self.foregroundCommand = foregroundCommand
         self.splitForegroundCommand = splitForegroundCommand
         self.initialCommand = initialCommand
+        self.profile = profile
         self.commandWait = commandWait
         self.splitInitialCommand = splitInitialCommand
         self.splitCommandWait = splitCommandWait
@@ -278,7 +281,7 @@ public struct SessionSnapshot: Codable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id, paneIdentity, splitPaneIdentity, customName, cwd, isSplit, hasSplit, splitAxis
         case fontSize, splitCwd, splitRatio, flagged
-        case foregroundCommand, splitForegroundCommand, initialCommand, commandWait
+        case foregroundCommand, splitForegroundCommand, initialCommand, commandWait, profile
         case splitInitialCommand, splitCommandWait, backgroundWatermark, paneBackgrounds
         case restoreCommand, splitRestoreCommand, context, lastSelectedAt, tint, parentID, collapsed, page, ended
         case scratchPaneIdentity, leads
@@ -308,6 +311,7 @@ public struct SessionSnapshot: Codable, Equatable, Sendable {
         foregroundCommand = (try? c.decodeIfPresent([String].self, forKey: .foregroundCommand)) ?? nil
         splitForegroundCommand = (try? c.decodeIfPresent([String].self, forKey: .splitForegroundCommand)) ?? nil
         initialCommand = (try? c.decodeIfPresent(String.self, forKey: .initialCommand)) ?? nil
+        profile = (try? c.decodeIfPresent(String.self, forKey: .profile)) ?? nil
         commandWait = (try? c.decodeIfPresent(Bool.self, forKey: .commandWait)) ?? nil
         splitInitialCommand = (try? c.decodeIfPresent(String.self, forKey: .splitInitialCommand)) ?? nil
         splitCommandWait = (try? c.decodeIfPresent(Bool.self, forKey: .splitCommandWait)) ?? nil

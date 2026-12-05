@@ -111,3 +111,40 @@ public enum LaunchProfiles {
             .filter { !$0.isEmpty }
     }
 }
+
+public extension LaunchProfiles {
+    /// powerShell7 is pwsh.exe on PATH, else in its machine-wide install.
+    static func powerShell7(environment: [String: String], fileExists: (String) -> Bool) -> String? {
+        let paths = (environment["PATH"] ?? "").split(separator: ";").map { "\($0)\\pwsh.exe" } + [#"C:\Program Files\PowerShell\7\pwsh.exe"#]
+        return paths.first(where: fileExists)
+    }
+
+    /// gitBash is Git for Windows' bash.exe: beside the git.exe PATH finds (`cmd\git.exe` or `mingw64\bin\git.exe`), else
+    /// in a machine or per-user install.
+    static func gitBash(environment: [String: String], fileExists: (String) -> Bool) -> String? {
+        let parent = { (folder: Substring, levels: Int) in folder.split(separator: "\\").dropLast(levels).joined(separator: "\\") }
+        let besideGit = (environment["PATH"] ?? "").split(separator: ";")
+            .filter { fileExists("\($0)\\git.exe") }
+            .flatMap { ["\(parent($0, 1))\\bin\\bash.exe", "\(parent($0, 2))\\bin\\bash.exe"] }
+        let installs = [environment["ProgramFiles"], environment["LOCALAPPDATA"].map { "\($0)\\Programs" }].compactMap { $0 }
+            .map { "\($0)\\Git\\bin\\bash.exe" }
+        return (besideGit + installs).first(where: fileExists)
+    }
+
+    /// running finds the profile whose program is `shell`, by file name ignoring case and `.exe`, so a host whose own
+    /// shell is cmd or PowerShell can name the profile that starts it.
+    static func running(_ shell: String, in profiles: [LaunchProfile]) -> LaunchProfile? {
+        func program(_ path: String) -> String {
+            var name = path.split(whereSeparator: { $0 == "\\" || $0 == "/" }).last.map { $0.lowercased() } ?? ""
+            if name.hasSuffix(".exe") { name.removeLast(4) }
+            return name
+        }
+        let wanted = program(shell)
+        return profiles.first { WindowsCommandLine.split($0.commandLine).first.map(program) == wanted }
+    }
+
+    /// control is the list `version` reports, `defaultName` marked.
+    static func control(_ profiles: [LaunchProfile], defaultName: String?) -> [ControlLaunchProfile] {
+        profiles.map { ControlLaunchProfile(name: $0.name, default: $0.name == defaultName) }
+    }
+}

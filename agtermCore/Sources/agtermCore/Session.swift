@@ -234,6 +234,8 @@ public final class Session: Identifiable {
     /// foreground-pid capture because that pane's group is led by unreadable setuid-root `login` — re-runs it
     /// on restore in `rerun` launch mode (via `wasRestored`); a fresh session always runs it.
     @ObservationIgnored public var initialCommand: String?
+    /// The launch profile a Windows host started the session from; persisted, read back as the node's `profile`.
+    @ObservationIgnored public var launchProfile: String?
 
     /// Whether a `--command` session HOLDS its surface after the command exits — libghostty's "press any key
     /// to close" prompt, final output intact — instead of closing; set via `session.new --command … --wait`.
