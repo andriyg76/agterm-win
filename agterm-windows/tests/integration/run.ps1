@@ -51,11 +51,11 @@ function Invoke-Case([string]$Name, [string]$Arguments) {
     $dir = Join-Path $Results $Name
     New-Item -ItemType Directory -Force $dir | Out-Null
     $screen = Join-Path $dir "screen.txt"
-    $env:AGTERM_WIN_STATE_DIR = Join-Path $dir "state"
+    $env:AGTERM_STATE_DIR = Join-Path $dir "state"
     $env:AGTERM_WIN_TEST_SCREEN = $screen
     $process = Start-Process -FilePath $exe -ArgumentList $Arguments -PassThru
     $timedOut = -not $process.WaitForExit($CaseTimeoutSeconds * 1000)
-    Remove-Item Env:AGTERM_WIN_STATE_DIR, Env:AGTERM_WIN_TEST_SCREEN -ErrorAction SilentlyContinue
+    Remove-Item Env:AGTERM_STATE_DIR, Env:AGTERM_WIN_TEST_SCREEN -ErrorAction SilentlyContinue
     if ($timedOut) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
     [pscustomobject]@{
         Dir = $dir

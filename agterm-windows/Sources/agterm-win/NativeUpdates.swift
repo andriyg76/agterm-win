@@ -40,6 +40,9 @@ final class NativeUpdates {
 
     var status: ControlUpdateStatus? { channel.map(NativeApp.settings.updates.status(channel:)) }
 
+    /// offeredVersion is the find waiting on the user, which About offers as well.
+    var offeredVersion: String? { offer?.version }
+
     /// showsButton is a scheduled find the title bar announces, as macOS's gentle reminder.
     var showsButton: Bool { flow.reminderPending }
 

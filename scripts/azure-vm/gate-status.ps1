@@ -5,7 +5,11 @@ $task = Get-ScheduledTask -TaskName agterm-gate -ErrorAction SilentlyContinue
 if (-not $task) { "gate: none"; exit }
 if (Test-Path "$dir\gate.log") { Get-Content "$dir\gate.log" -Tail 25 }
 $summary = "$dir\results\gate-summary.md"
-if ($task.State -eq "Running" -or -not (Test-Path "$dir\exit.txt")) { "gate: running"; exit }
+if ($task.State -eq "Running" -or -not (Test-Path "$dir\exit.txt")) {
+    $heavy = "C:\ProgramData\agterm-heavy\heavy.ps1"
+    if (Test-Path $heavy) { & $heavy -Status }
+    "gate: running"; exit
+}
 "--- gate-summary.md"
 if (Test-Path $summary) { Get-Content $summary }
 $code = (Get-Content "$dir\exit.txt" -Raw).Trim()

@@ -28,7 +28,7 @@ agterm-win does not see, log or forward their traffic.
 ## What is stored on your computer
 
 State is under `%USERPROFILE%\.local\state\agterm-win` and config under `%USERPROFILE%\.config\agterm`, the same for
-the Store app and every other install, beside one registry key. `AGTERM_WIN_STATE_DIR` names another state folder,
+the Store app and every other install, beside one registry key. `AGTERM_STATE_DIR` names another state folder,
 which then holds the config in its `config` folder. agterm-win 0.44.1.11 and earlier kept both in
 `%LOCALAPPDATA%\agterm-win`; the first start of a later version moves them while the new folders hold none, and ends
 the Live sessions an older version started, removing their `zmx` folder.

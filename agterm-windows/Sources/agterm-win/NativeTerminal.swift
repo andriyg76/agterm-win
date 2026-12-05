@@ -571,7 +571,7 @@ final class NativeTerminal {
         highSurrogate = nil
         let text = String(decoding: units, as: UTF16.self)
         send(TerminalInput.character(text, alt: alt))
-        if let keystroke = AgentActivity.keystroke(text) { onKeystroke?(alt ? .other : keystroke) }
+        if let keystroke = StatusKeystroke.typed(text) { onKeystroke?(alt ? .other : keystroke) }
     }
 
     private func paste() {
@@ -601,7 +601,7 @@ final class NativeTerminal {
     func type(_ text: String) -> Bool {
         guard console != nil else { return false }
         send(TerminalInput.paste(text, bracketed: false))
-        if let keystroke = AgentActivity.keystroke(text) { onKeystroke?(keystroke) }
+        if let keystroke = StatusKeystroke.typed(text) { onKeystroke?(keystroke) }
         return true
     }
 
