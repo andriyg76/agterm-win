@@ -125,10 +125,7 @@ func installAgentSkill() -> AgentSkillSetup.Outcome {
     return outcome
 }
 
-// Swift's main actor is the main dispatch queue, which nothing drains while a Win32 message loop blocks; these are
-// the hooks CoreFoundation's run loop uses for the same purpose on Windows.
-@_silgen_name("_dispatch_get_main_queue_handle_4CF") private func mainQueueHandle() -> HANDLE?
-@_silgen_name("_dispatch_main_queue_callback_4CF") private func drainMainQueue(_ message: UnsafeMutableRawPointer?)
+MainQueue.start()
 
 MainActor.assumeIsolated {
     Startup.showBanner()
@@ -190,20 +187,13 @@ MainActor.assumeIsolated {
     }
 }
 
-var queueHandle = mainQueueHandle()
 var message = MSG()
-loop: while true {
-    let woke = MsgWaitForMultipleObjectsEx(queueHandle == nil ? 0 : 1, &queueHandle, INFINITE, DWORD(QS_ALLINPUT),
-                                           DWORD(MWMO_INPUTAVAILABLE))
-    if queueHandle != nil, woke == WAIT_OBJECT_0 { drainMainQueue(nil) }
-    while PeekMessageW(&message, nil, 0, 0, UINT(PM_REMOVE)) {
-        if message.message == UINT(WM_QUIT) { break loop }
-        // Tab, Enter and Esc move through Settings' controls as in a dialog
-        if let settings = MainActor.assumeIsolated({ SettingsWindow.current?.handle }), IsDialogMessageW(settings, &message) { continue }
-        if MainActor.assumeIsolated({ NativeShell.handleSidebarShortcut(message) }) { continue }
-        if MainActor.assumeIsolated({ AskPanel.handleKey(message) }) { continue }
-        TranslateMessage(&message)
-        DispatchMessageW(&message)
-    }
+while GetMessageW(&message, nil, 0, 0) {
+    // Tab, Enter and Esc move through Settings' controls as in a dialog
+    if let settings = MainActor.assumeIsolated({ SettingsWindow.current?.handle }), IsDialogMessageW(settings, &message) { continue }
+    if MainActor.assumeIsolated({ NativeShell.handleSidebarShortcut(message) }) { continue }
+    if MainActor.assumeIsolated({ AskPanel.handleKey(message) }) { continue }
+    TranslateMessage(&message)
+    DispatchMessageW(&message)
 }
 log("agterm-win exiting")
