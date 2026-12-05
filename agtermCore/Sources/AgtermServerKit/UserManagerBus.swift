@@ -156,4 +156,11 @@ extension ServerPlacement {
         }
     }
 }
+#else
+extension ServerPlacement {
+    /// healing on Windows has no systemd: every daemon starts directly.
+    static func healing(environment: [String: String]) -> @Sendable () -> ServerPlacement {
+        { .direct }
+    }
+}
 #endif
