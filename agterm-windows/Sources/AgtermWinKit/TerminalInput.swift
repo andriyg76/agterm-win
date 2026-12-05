@@ -56,6 +56,18 @@ public enum TerminalInput {
         return bracketed ? "\u{1b}[200~\(typed)\u{1b}[201~" : typed
     }
 
+    /// pasteText is `session.paste.text`'s encoding, libghostty's `paste.zig` `encode`: xterm's unsafe control bytes
+    /// become spaces, so the text cannot end a bracket or signal the program, and without bracketed paste each LF is CR.
+    public static func pasteText(_ text: String, bracketed: Bool) -> String {
+        let unsafe: Set<UInt32> = [0x00, 0x08, 0x05, 0x04, 0x1B, 0x7F, 0x03, 0x1C, 0x15, 0x1A, 0x11, 0x13, 0x17, 0x16, 0x12, 0x0F]
+        var scalars = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars {
+            scalars.append(unsafe.contains(scalar.value) ? " " : (!bracketed && scalar == "\n" ? "\r" : scalar))
+        }
+        let encoded = String(scalars)
+        return bracketed ? "\u{1b}[200~\(encoded)\u{1b}[201~" : encoded
+    }
+
     /// mouse is one report for a 1-based cell: `button` 0 left, 1 middle, 2 right, 3 none (motion), 64/65 wheel.
     /// SGR when the program set ?1006, else the X10 bytes, which cap the cell at 223.
     public static func mouse(button: Int, column: Int, row: Int, release: Bool, motion: Bool = false,

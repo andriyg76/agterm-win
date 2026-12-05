@@ -280,6 +280,9 @@ final class NativeTerminal {
 
     var hasSelection: Bool { terminal.map { nt_has_selection($0) != 0 } ?? false }
 
+    /// realized is whether the emulator exists, which every read and edit of its buffer needs.
+    var realized: Bool { terminal != nil }
+
     private var applicationCursor: Bool { terminal.map { nt_application_cursor($0) != 0 } ?? false }
 
     private var mouseModes: Int32 { terminal.map { nt_mouse_modes($0) } ?? 0 }
@@ -343,6 +346,49 @@ final class NativeTerminal {
         lastMatch = found
         if let found { nt_select_cells(terminal, Int32(found.line), Int32(found.column), Int32(found.cells)) } else { nt_select_clear(terminal) }
         return found != nil
+    }
+
+    /// searchState counts `needle`'s matches and places the selected one among them, counted from the newest.
+    func searchState(_ needle: String) -> NativeControl.SearchState? {
+        guard let terminal else { return nil }
+        guard !needle.isEmpty else { return NativeControl.SearchState(total: nil, selected: nil) }
+        let count = ScrollbackSearch.count(needle, lineCount: Int(nt_line_count(terminal)), line: { line in
+            let length = nt_line_runes(terminal, Int32(line), nil, 0)
+            var runes = [UInt32](repeating: 0, count: Int(length))
+            nt_line_runes(terminal, Int32(line), &runes, length)
+            return runes
+        }, match: lastMatch)
+        return NativeControl.SearchState(total: count.total, selected: count.selected)
+    }
+
+    /// clearSearch forgets the last match and its selection, as an emptied query does.
+    func clearSearch() {
+        lastMatch = nil
+        if let terminal { nt_select_clear(terminal) }
+    }
+
+    /// cursorColumn is the emulator's zero-based cursor column, nil before the terminal exists.
+    var cursorColumn: Int? { terminal.map { Int(nt_cursor_column($0)) } }
+
+    /// selectAll is Select All; false before the terminal exists.
+    func selectAll() -> Bool {
+        guard let terminal else { return false }
+        nt_select_all(terminal)
+        return true
+    }
+
+    /// pasteClipboard is Ctrl+V; false while no program runs.
+    func pasteClipboard() -> Bool {
+        guard terminal != nil, console != nil else { return false }
+        paste()
+        return true
+    }
+
+    /// pasteText pastes `text` without the clipboard, encoded as `session.paste.text` asks; false while no program runs.
+    func pasteText(_ text: String) -> Bool {
+        guard let terminal, console != nil else { return false }
+        send(TerminalInput.pasteText(text, bracketed: nt_bracketed_paste(terminal) != 0))
+        return true
     }
 
     /// link is the web address under a client pixel; Ctrl+click opens it, over a program that takes the mouse too.
