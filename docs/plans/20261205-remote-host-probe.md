@@ -81,10 +81,14 @@ found form instead of the fixed `/bin/sh -c`, so a Windows container gets `cmd /
 
 A container has no desktop session, so step 4 never offers to start agterm-win there, and the Linux
 "wait for the terminal" ask applies only where agterm-linux is installed.
-Server start: today it is a systemd user unit only (`docker-remote/Dockerfile` boots systemd as pid 1 for that).
-A container without systemd needs a start of its own (a detached process that outlives `docker exec`), or the probe
-says the container must run systemd. On a Windows container, whether a process started by `docker exec` outlives it is
-unverified.
+Server start without systemd (owner, 2026-12-05): a separate detached process, no systemd required. Where no systemd
+user manager answers (`systemctl --user` fails, as in a container whose pid 1 is not systemd), the start runs the server
+in a session of its own (`setsid`, busybox included) with output to a log in its state directory, and returns once the
+socket answers, bounded. The server's own state-directory lock keeps a second start from running a second server.
+Nothing restarts it: a container restart ends it and its zmx daemons, and the next connect starts it again through the
+same probe. Today the server is a systemd user unit only (`docker-remote/Dockerfile` boots systemd as pid 1 for that);
+that case stays, and a case without systemd is added. On a Windows container, whether a process started by
+`docker exec` outlives it is unverified.
 
 ## 5. Control API
 
