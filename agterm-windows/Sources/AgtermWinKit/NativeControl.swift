@@ -55,6 +55,23 @@ public protocol NativeControlHost: AnyObject {
     /// screen is the pane's lines, oldest first, and how many of the last ones are on screen; nil when the pane has no
     /// terminal here.
     func screen(of id: UUID, pane: NativePane?) -> (lines: [String], rows: Int)?
+    /// selection is the main pane's selected text, empty without one; nil when that pane has no terminal here.
+    func selection(of id: UUID) -> String?
+    /// selectAll selects the main pane's whole buffer; false when it has no terminal here.
+    func selectAll(_ id: UUID) -> Bool
+    /// paste pastes the clipboard's text into `pane`, the main one when nil, as Ctrl+V does; false when that pane has
+    /// no terminal here.
+    func paste(into id: UUID, pane: NativePane?) -> Bool
+    /// pasteText pastes `text` as `session.paste.text` does, leaving the clipboard alone; false as `paste`.
+    func pasteText(_ text: String, into id: UUID, pane: NativePane?) -> Bool
+    /// search runs the find bar on selected session `id`: a non-nil `text` replaces the query and selects its newest
+    /// match, `step` moves to the next older or newer one; nil when its terminal is not here.
+    func search(_ id: UUID, text: String?, step: NativeControl.SearchStep?) -> NativeControl.SearchState?
+    func closeSearch()
+    /// cursorColumn is the zero-based cursor column of `target`'s terminal, nil when it has none here.
+    func cursorColumn(_ target: TerminalZoomTarget) -> Int?
+    /// quickCursorColumn is the quick terminal's, nil before it was ever shown.
+    var quickCursorColumn: Int? { get }
     /// notify shows a `notify` for the session and returns why no banner was shown, nil when one was.
     func notify(_ id: UUID, title: String, body: String) -> String?
     /// setStatus applies a `session.status` write to a local or server session; false for an `ifIdle` skip.
@@ -420,6 +437,8 @@ public enum NativeControl {
             return dashboard(request, host: host)
         case .surfaceZoom:
             return surfaceZoom(request, host: host)
+        case .sessionCopy, .sessionSelectAll, .sessionPaste, .sessionPasteText, .sessionSearch, .surfaceCursor:
+            return await surfaceIO(request, host: host)
         case .sidebar:
             guard let mode = ControlToggleMode.parse(request.args?.mode, on: "show", off: "hide") else {
                 return failure("invalid sidebar mode: \(request.args?.mode ?? "toggle")")
@@ -466,7 +485,7 @@ public enum NativeControl {
     }
 
     /// withPane resolves the session and `--pane`.
-    private static func withPane(_ request: ControlRequest, host: NativeControlHost,
+    static func withPane(_ request: ControlRequest, host: NativeControlHost,
                                  _ body: (UUID, NativePane?) async -> ControlResponse) async -> ControlResponse {
         var pane: NativePane?
         if let name = request.args?.pane {
@@ -500,7 +519,7 @@ public enum NativeControl {
         }
     }
 
-    private static func withSession(_ target: String?, host: NativeControlHost,
+    static func withSession(_ target: String?, host: NativeControlHost,
                                     _ body: (UUID) async -> ControlResponse) async -> ControlResponse {
         switch resolve(target, host: host) {
         case .success(let id): await body(id)
