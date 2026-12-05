@@ -17,7 +17,7 @@ final class NativeUpdates {
     /// offer is the find waiting on the user, behind the title-bar button or an open dialog.
     private var offer: (version: String, action: WindowsUpdates.Action)?
     private var dialogShown = false
-    private var timer: Timer?
+    private var tick: DispatchSourceTimer?
     #if arch(arm64)
     private let arch = "arm64"
     #else
@@ -58,9 +58,14 @@ final class NativeUpdates {
         } else if NativeApp.settings.updates.asksPermission {
             DispatchQueue.main.async { MainActor.assumeIsolated { self.askPermission() } }
         }
-        timer = Timer.scheduledTimer(withTimeInterval: 15 * 60, repeats: true) { _ in
-            MainActor.assumeIsolated { NativeUpdates.shared.checkIfDue() }
-        }
+        // a dispatch timer on the main queue, which the Win32 loop drains; a Foundation Timer needs RunLoop.main, which
+        // nothing runs on Windows. AGTERM_WIN_UPDATE_TICK (seconds) shortens it for the integration case.
+        let seconds = ProcessInfo.processInfo.environment["AGTERM_WIN_UPDATE_TICK"].flatMap(Double.init) ?? 15 * 60
+        let tick = DispatchSource.makeTimerSource(queue: .main)
+        tick.schedule(deadline: .now() + seconds, repeating: seconds)
+        tick.setEventHandler { MainActor.assumeIsolated { NativeUpdates.shared.checkIfDue(tick: true) } }
+        tick.resume()
+        self.tick = tick
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { MainActor.assumeIsolated { self.checkIfDue() } }
     }
 
@@ -76,8 +81,9 @@ final class NativeUpdates {
         }
     }
 
-    private func checkIfDue() {
+    private func checkIfDue(tick: Bool = false) {
         guard flow.phase == .idle, NativeApp.settings.updates.checkDue(now: Date().timeIntervalSince1970) else { return }
+        if tick { log("updates: a check fell due on the schedule tick") }
         flow.reserveCheck()
         fetch { [self] result in
             switch result {
