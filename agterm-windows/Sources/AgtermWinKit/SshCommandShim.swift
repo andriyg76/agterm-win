@@ -53,7 +53,7 @@ public enum SshCommandShim {
         return word[..<split].allSatisfy { $0 == "_" || ($0.isASCII && ($0.isLetter || $0.isNumber)) }
     }
 
-    static func isOperator(_ word: String) -> Bool { ["&&", "||", ";", "|", "&"].contains(word) }
+    static func isOperator(_ word: String) -> Bool { ["&&", "||", ";", ";;", "|", "&", "<", ">", ">>", "<<", "(", ")"].contains(word) }
 
     /// words splits `line` as a POSIX shell does, without expansion; nil for an unterminated quote.
     public static func words(_ line: String) -> [String]? {
@@ -61,7 +61,9 @@ public enum SshCommandShim {
         var current = ""
         var inWord = false
         var iterator = line.makeIterator()
+        var previous: Character?
         while let character = iterator.next() {
+            defer { previous = character }
             switch character {
             case " ", "\t", "\n":
                 if inWord { words.append(current) }
@@ -91,6 +93,13 @@ public enum SshCommandShim {
                 inWord = true
                 guard let escaped = iterator.next() else { return nil }
                 if escaped != "\n" { current.append(escaped) }
+            case ";", "&", "|", "<", ">", "(", ")":
+                // an unquoted operator is a word of its own, so `chain` sees `agtermctl x; del y` as more than agtermctl
+                if inWord { words.append(current) }
+                current = ""
+                inWord = false
+                if previous == character, let last = words.last, last == String(character) { words[words.count - 1].append(character) }
+                else { words.append(String(character)) }
             default:
                 inWord = true
                 current.append(character)

@@ -40,6 +40,7 @@ struct SshCommandShimTests {
     @Test func wordsFollowPosixQuoting() {
         #expect(SshCommandShim.words(#"a 'b c' "d \"e\" \$f \g" h\ i"#) == ["a", "b c", #"d "e" $f \g"#, "h i"])
         #expect(SshCommandShim.words("''") == [""])
+        #expect(SshCommandShim.words("a&&b ; c|d '&'&") == ["a", "&&", "b", ";", "c", "|", "d", "&", "&"])
         #expect(SshCommandShim.words(#""open"#) == nil)
     }
 
