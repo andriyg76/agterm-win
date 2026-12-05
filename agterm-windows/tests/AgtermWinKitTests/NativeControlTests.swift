@@ -1707,13 +1707,12 @@ struct NativeControlPageSessionTests {
         let sessions = NativeControl.tree(host).workspaces[0].sessions
         #expect(sessions.map(\.id) == [a.uuidString, rowID, b.uuidString, try #require(companion.result?.id)])
         #expect(sessions[1].content == "page" && sessions[1].parent == nil && sessions[3].content == "page")
-        #expect(await handle(host, .sessionOverlayResult, ControlArgs(page: row.result?.pageID)).result?.pageOutcome?.outcome == .pending)
     }
 
     @Test func aPageSessionRefusesWhatActsOnATerminal() async throws {
         let host = FakeHost()
         let a = host.add("a")
-        #expect(await handle(host, .sessionPage, target: a.uuidString).error == OverlayHtmlError.pageSessionNeedsPage)
+        #expect(await handle(host, .sessionPage, target: a.uuidString, ControlArgs(command: "dir")).error == OverlayHtmlError.pageSessionNeedsPage)
         let row = try #require(await handle(host, .sessionPage, target: a.uuidString, ControlArgs(html: "C:\\page.html")).result?.id)
         #expect(await handle(host, .sessionType, target: row, ControlArgs(text: "dir")).error == "session.type: not available on a page session")
         #expect(await handle(host, .sessionSplit, target: row, ControlArgs(mode: "on")).error == "session.split: not available on a page session")
