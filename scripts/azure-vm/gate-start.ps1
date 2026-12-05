@@ -25,6 +25,17 @@ try {
     if (`$LASTEXITCODE) { throw "git fetch $Ref failed" }
     git -C '$checkout' checkout -q --detach FETCH_HEAD
     "checkout `$(git -C '$checkout' rev-parse --short HEAD) ($Ref); build $Build" | Out-File '$dir\gate.log' -Encoding utf8
+    # Docker Desktop is a per-user install that does not start with the autologon session; the gate needs its Linux engine
+    `$desktop = @("`$env:LOCALAPPDATA\Programs\DockerDesktop", "`$env:ProgramFiles\Docker\Docker") | ? { Test-Path "`$_\Docker Desktop.exe" } | Select-Object -First 1
+    if (`$desktop) {
+        `$engine = { (& "`$desktop\resources\bin\docker.exe" info --format '{{.OSType}}' 2>`$null) -eq 'linux' }
+        if (-not (& `$engine)) {
+            Start-Process "`$desktop\Docker Desktop.exe"
+            `$up = `$false
+            for (`$i = 0; `$i -lt 60 -and -not `$up; `$i++) { Start-Sleep 5; `$up = & `$engine }
+            "started Docker Desktop: engine `$(if (`$up) { 'up' } else { 'not up after 5 min' })" | Out-File '$dir\gate.log' -Append -Encoding utf8
+        }
+    }
     & '$checkout\agterm-windows\tests\integration\gate.ps1' -Build '$Build' $cases -Results '$dir\results' *>&1 | Out-File '$dir\gate.log' -Append -Encoding utf8
     `$code = `$LASTEXITCODE
 } catch { `$_ | Out-String | Out-File '$dir\gate.log' -Append -Encoding utf8 }

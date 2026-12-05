@@ -11,9 +11,9 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 # Run Command prints the script's stdout and stderr; the script's own exit code does not reach az.
 invoke() {
   local script=$1; shift
-  local params=(); (($#)) && params=(--parameters "$@")
+  local params=(); (($#)) && params=(--parameters "$@")  # bash 3.2 (macOS) calls an empty array unbound under set -u
   az vm run-command invoke -g "$RG" -n "$VM" --command-id RunPowerShellScript --scripts @"$script" \
-    "${params[@]}" --query "value[].message" -o tsv
+    ${params[@]+"${params[@]}"} --query "value[].message" -o tsv
 }
 
 login() {
