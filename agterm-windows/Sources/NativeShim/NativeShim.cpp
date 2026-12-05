@@ -16,6 +16,7 @@
 #include <string.h>
 #include <wchar.h>
 
+
 namespace {
 
 template <typename T> T lesser(T a, T b) { return b < a ? b : a; }
@@ -791,6 +792,38 @@ extern "C" uint32_t nt_monitor_dpi(int32_t x, int32_t y) {
     UINT dpiX = 96, dpiY = 96;
     if (FAILED(GetDpiForMonitor(MonitorFromPoint(POINT{x, y}, MONITOR_DEFAULTTONEAREST), MDT_EFFECTIVE_DPI, &dpiX, &dpiY))) return 96;
     return dpiX;
+}
+
+namespace {
+struct MonitorList {
+    nt_monitor *out;
+    int32_t capacity;
+    int32_t count;
+};
+}
+
+// The primary monitor comes first, as `window.move --display 0` names it; the rest keep EnumDisplayMonitors' order.
+extern "C" int32_t nt_monitors(nt_monitor *out, int32_t capacity) {
+    MonitorList list{out, capacity, 0};
+    EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR monitor, HDC, LPRECT, LPARAM data) -> BOOL {
+        MONITORINFO info{sizeof(info)};
+        if (!GetMonitorInfoW(monitor, &info)) return TRUE;
+        UINT dpiX = 96, dpiY = 96;
+        if (FAILED(GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &dpiX, &dpiY))) dpiX = 96;
+        nt_monitor entry{info.rcMonitor.left, info.rcMonitor.top, info.rcMonitor.right, info.rcMonitor.bottom,
+                         info.rcWork.left, info.rcWork.top, info.rcWork.right, info.rcWork.bottom, dpiX};
+        auto *list = reinterpret_cast<MonitorList *>(data);
+        if (list->count >= list->capacity) return FALSE;
+        if (info.dwFlags & MONITORINFOF_PRIMARY) {
+            for (int32_t i = list->count; i > 0; i--) list->out[i] = list->out[i - 1];
+            list->out[0] = entry;
+        } else {
+            list->out[list->count] = entry;
+        }
+        list->count++;
+        return TRUE;
+    }, reinterpret_cast<LPARAM>(&list));
+    return list.count;
 }
 
 extern "C" void nt_install_crash_log(const uint16_t *path) {
