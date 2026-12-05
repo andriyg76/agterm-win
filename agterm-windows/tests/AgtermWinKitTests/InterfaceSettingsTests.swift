@@ -36,7 +36,7 @@ struct InterfaceSettingsTests {
 
     @Test func onlyTheElementsWindowsDrawsGetAToggle() {
         #expect(InterfaceSettings.elements(in: .titleBar)
-            == [.sessionName, .sessionContext, .sidebarToggle, .scratch, .split, .overlayToggle, .dashboard, .quickTerminal, .updates])
+            == [.sessionName, .sessionContext, .sidebarToggle, .scratch, .split, .overlayToggle, .dashboard, .quickTerminal, .customCommands, .updates])
         #expect(InterfaceSettings.elements(in: .sidebar) == [.newWorkspace, .newSession, .flaggedView, .focusFilter])
     }
 
@@ -62,11 +62,11 @@ struct InterfaceSettingsTests {
     @Test func hiddenButtonsCloseUpAndTheCaptionDropsItsParts() {
         let full = TitleBar(width: 1300, sidebarWidth: 240, dpi: 96)
         let bar = TitleBar(width: 1300, sidebarWidth: 240, dpi: 96, elements: [.scratch, .sidebarToggle, .dashboard, .quickTerminal])
-        #expect(bar.trailing == [.split, .overlays, .zoom] && !bar.shows(.scratch) && !bar.shows(.sidebar) && bar.shows(.close))
-        #expect(bar.span(of: .zoom).right == bar.span(of: .minimize).left && bar.title.right > full.title.right)
+        #expect(bar.trailing == [.split, .overlays, .zoom, .customCommands] && !bar.shows(.scratch) && !bar.shows(.sidebar) && bar.shows(.close))
+        #expect(bar.span(of: .customCommands).right == bar.span(of: .minimize).left && bar.title.right > full.title.right)
         #expect(bar.span(of: .sidebar).isEmpty && bar.menuSpans.first!.span.left == full.menuSpans.first!.span.left)
         #expect(bar.hit(x: full.span(of: .sidebar).left + 1, y: 20, topBorder: 6) != .button(.sidebar))
-        let none = TitleBar(width: 1300, sidebarWidth: 240, dpi: 96, elements: [.scratch, .split, .overlayToggle, .dashboard, .quickTerminal])
+        let none = TitleBar(width: 1300, sidebarWidth: 240, dpi: 96, elements: [.scratch, .split, .overlayToggle, .dashboard, .quickTerminal, .customCommands])
         #expect(none.trailing == [.zoom] && !none.title.isEmpty)
         #expect(TitleBar.caption(name: "build", context: "PR 12", hidden: [.sessionName]) == "PR 12")
         #expect(!full.shows(.update))

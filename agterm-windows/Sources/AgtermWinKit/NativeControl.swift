@@ -88,6 +88,10 @@ public protocol NativeControlHost: AnyObject {
     var keymap: ControlKeymap { get }
     /// reloadKeymap reads keymap.conf again and returns how many problems it found.
     func reloadKeymap() -> Int
+    /// customCommand is keymap.conf's command named `name`.
+    func customCommand(named name: String) -> CustomCommand?
+    /// startCustomCommand runs `command` against session `id`, answering why it did not start.
+    func startCustomCommand(_ command: CustomCommand, session id: UUID) -> String?
     /// reloadGhosttyConfig reads ghostty.conf again, redraws the terminals and returns how many problems it found.
     func reloadGhosttyConfig() -> Int
     /// linkOpenMode is where a Ctrl+clicked web link opens, Settings ▸ General ▸ Open links in.
@@ -424,6 +428,14 @@ public enum NativeControl {
             return ControlResponse(ok: true, result: ControlResult(keymap: host.keymap))
         case .keymapReload:
             return ControlResponse(ok: true, result: ControlResult(count: host.reloadKeymap()))
+        case .keymapRun:
+            // matched exactly, as the Mac's dispatcher does: a name differing only by spaces is another name
+            guard let name = request.args?.name, !name.isEmpty else { return failure("keymap.run requires a command name") }
+            guard let command = host.customCommand(named: name) else { return failure("no custom command named \(name)") }
+            return await withSession(request.target, host: host) { id in
+                if let reason = host.startCustomCommand(command, session: id) { return failure("\(name) did not start: \(reason)") }
+                return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+            }
         case .configReload:
             return ControlResponse(ok: true, result: ControlResult(count: host.reloadGhosttyConfig()))
         case .browserClear:

@@ -13,7 +13,7 @@ public enum NativeMenu {
              flagAllSessions, addToFocus, clearFocus, editFocusedWorkspaces, toggleTerminalZoom, openDirectory, newRootSession,
              reopenRecent, undoClose, clearRecent, duplicateSession, duplicateCompanion, previousAttention, nextAttention,
              markForAttention, editRemotes, resetLiveSessions, editGhosttyConfig, reloadConfig, newWindow, renameWindow, deleteWindow,
-             previousWindow, nextWindow, editHooks, reloadHooks, checkForUpdates, closeWindow, clearStatus, detachedSessions
+             previousWindow, nextWindow, editHooks, reloadHooks, checkForUpdates, closeWindow, clearStatus, detachedSessions, customCommandPalette
 
         public var title: String {
             switch self {
@@ -82,6 +82,7 @@ public enum NativeMenu {
             case .renameWindow: "Rename Window…"
             case .deleteWindow: "Delete Window"
             case .closeWindow: "Close Window"
+            case .customCommandPalette: "Custom Commands"
             case .previousWindow: "Previous Window"
             case .nextWindow: "Next Window"
             case .newRootSession: "New Top-Level Session"
@@ -154,6 +155,8 @@ public enum NativeMenu {
         case goToWindow(Int)
         /// recent is an Open Recent item, by its index in the Recent Closed list the menu was given.
         case recent(Int)
+        /// customCommand is a row of the Custom Commands button's menu, by the command's index in keymap.conf.
+        case customCommand(Int)
 
         static let sidebarSessionID = 999
         static let profileBase = 1000
@@ -166,6 +169,7 @@ public enum NativeMenu {
         static let recentBase = 8000
         static let openWindowBase = 9000
         static let goToWindowBase = 10000
+        static let customCommandBase = 11000
 
         /// id is the Win32 menu item id; 0 is reserved for a dismissed menu.
         public var id: Int {
@@ -182,12 +186,15 @@ public enum NativeMenu {
             case .openWindow(let index): Self.openWindowBase + index
             case .goToWindow(let index): Self.goToWindowBase + index
             case .recent(let index): Self.recentBase + index
+            case .customCommand(let index): Self.customCommandBase + index
             }
         }
 
         public init?(id: Int) {
             if id == Self.sidebarSessionID {
                 self = .sidebarSession
+            } else if id >= Self.customCommandBase {
+                self = .customCommand(id - Self.customCommandBase)
             } else if id >= Self.goToWindowBase {
                 self = .goToWindow(id - Self.goToWindowBase)
             } else if id >= Self.openWindowBase {
@@ -498,6 +505,21 @@ public enum NativeMenu {
                 .command(.reopenRecent, enabled: !items.isEmpty, shortcuts), .command(.undoClose, enabled: canUndoClose, shortcuts)]
     }
 
+    /// mostUsedCommandLimit is how many most-run commands lead the Custom Commands menu, and the count above which they do.
+    public static let mostUsedCommandLimit = 5
+
+    /// customCommands is the Custom Commands button's menu, the Mac's popover: every command with its chord, the most-run
+    /// ones above a separator once there are more than the limit. Both groups keep file order.
+    public static func customCommands(_ commands: [CustomCommand], usage: CustomCommandUsage) -> [Entry] {
+        let leading = commands.count > mostUsedCommandLimit ? Set(usage.mostUsed(of: commands, limit: mostUsedCommandLimit).map(\.id)) : []
+        let entry = { (index: Int) in
+            Entry(title: commands[index].name, shortcut: commands[index].shortcut, pick: .customCommand(index), enabled: true, children: [])
+        }
+        let top = commands.indices.filter { leading.contains(commands[$0].id) }.map(entry)
+        let rest = commands.indices.filter { !leading.contains(commands[$0].id) }.map(entry)
+        return top.isEmpty ? rest : top + [.separator] + rest
+    }
+
     /// navigate lists the open windows after Previous/Next Window, as a Mac's Window menu does, once there are two;
     /// `currentWindow` indexes `openWindows`.
     public static func navigate(_ view: View, sessionCount: Int, canStepWindows: Bool = false, openWindows: [String] = [],
@@ -509,7 +531,8 @@ public enum NativeMenu {
             return entry
         } + [.separator]
         let dashboard = toggle(.dashboard, checked: view.dashboardOpen, enabled: view.canDashboard || view.dashboardOpen, shortcuts)
-        return [.command(.sessionPalette, shortcuts), .command(.commandPalette, shortcuts), .command(.attentionPalette, shortcuts), dashboard,
+        return [.command(.sessionPalette, shortcuts), .command(.commandPalette, shortcuts), .command(.customCommandPalette, shortcuts),
+                .command(.attentionPalette, shortcuts), dashboard,
                 .separator, .command(.previousSession, enabled: sessionCount > 1, shortcuts),
                 .command(.nextSession, enabled: sessionCount > 1, shortcuts),
                 .command(.previousAttention, enabled: sessionCount > 0, shortcuts),

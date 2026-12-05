@@ -79,8 +79,22 @@ struct WindowsKeymapTests {
         let keymap = WindowsKeymap(text: "map ctrl+alt+d attach_remote\ncommand \"git\" ctrl+alt+g lazygit")
         let messages = keymap.diagnostics.map(\.message)
         #expect(messages.contains("'attach_remote' is not available on Windows"))
-        #expect(messages.contains("custom commands are not supported on Windows yet; 1 skipped"))
-        #expect(keymap.control.actions.allSatisfy { $0.action != "attach_remote" } && keymap.control.commands.isEmpty)
+        #expect(!messages.contains { $0.contains("custom commands") })
+        #expect(keymap.control.actions.allSatisfy { $0.action != "attach_remote" } && keymap.control.commands.map(\.name) == ["git"])
+    }
+
+    @Test func customCommandsFireFromAChordALeaderAndARepeatingTail() {
+        var keymap = WindowsKeymap(text: """
+            command "git" ctrl+alt+g lazygit
+            command "grow" ctrl+a>shift+k --repeat echo grow
+            command "menu-only" echo plain
+            """)
+        let git = keymap.command(named: "git"), grow = keymap.command(named: "grow")
+        #expect(git?.command == "lazygit" && keymap.command(named: "menu-only") != nil && keymap.command(named: "nope") == nil)
+        #expect(press(&keymap, "g", control: true, alt: true) == git.map(WindowsKeymap.Press.custom))
+        #expect(press(&keymap, "a", control: true) == .consumed)
+        #expect(press(&keymap, "k", shift: true) == grow.map(WindowsKeymap.Press.custom))
+        #expect(press(&keymap, "k", shift: true) == grow.map(WindowsKeymap.Press.custom))
     }
 
     @Test func aGlobalHotkeyBecomesRegisterHotKeysChord() {
