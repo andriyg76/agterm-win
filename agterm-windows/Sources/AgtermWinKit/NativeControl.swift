@@ -191,6 +191,10 @@ public protocol NativeControlHost: AnyObject {
     func hudStore(_ id: UUID) -> AppStore?
     /// hudChanged draws session `id`'s HUD as its slot now holds it, restarting its `hideAfter` timer with `rearm`.
     func hudChanged(_ id: UUID, rearm: Bool)
+    /// hasScratch is whether session `id` has a scratch terminal, shown or hidden.
+    func hasScratch(_ id: UUID) -> Bool
+    /// backgroundChanged redraws session `id`'s panes with the backgrounds its store now holds.
+    func backgroundChanged(_ id: UUID)
 }
 
 /// NativeControl answers the control requests the native window serves, in agtermCore's wire shapes so agtermctl's
@@ -282,6 +286,9 @@ public enum NativeControl {
         case _ where NativeStructure.interactionCommands.contains(request.cmd):
             return await ControlDispatcher(actions: NativeStructure(store: host.localStore, interactions: host)).dispatch(request)
                 ?? failure("\(request.cmd.rawValue) is not supported on Windows")
+        case .sessionBackground:
+            return await ControlDispatcher(actions: NativeStructure(store: host.localStore, huds: host)).dispatch(request)
+                ?? failure("session.background is not supported on Windows")
         case _ where NativeStructure.hudCommands.contains(request.cmd):
             return await ControlDispatcher(actions: NativeStructure(store: host.localStore, huds: host)).dispatch(request)
                 ?? failure("\(request.cmd.rawValue) is not supported on Windows")
@@ -656,6 +663,7 @@ public enum NativeControl {
                            statusBlink: shown && indicator.blink ? true : nil, statusColor: shown ? indicator.color : nil,
                            statusShape: shown ? indicator.shape?.rawValue : nil,
                            statusChangedAt: local.statusChangedAt?.timeIntervalSince1970, activePanes: local.activePanes,
+                           background: shape.background, paneBackgrounds: shape.paneBackgrounds,
                            unseen: local.unseen > 0 ? local.unseen : local.attention ? 1 : nil, fontSize: Double(host.fontPoints),
                            surfaces: shape.surfaces, realized: shape.realized, context: local.context,
                            splitCwd: shape.splitCwd, scratchCwd: shape.scratchCwd,

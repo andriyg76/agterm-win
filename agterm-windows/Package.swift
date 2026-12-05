@@ -23,7 +23,7 @@ let package = Package(
             linkerSettings: [.linkedLibrary("d2d1"), .linkedLibrary("dwrite"), .linkedLibrary("dwmapi"), .linkedLibrary("user32"),
                              .linkedLibrary("comctl32"), .linkedLibrary("uxtheme"), .linkedLibrary("gdi32"),
                              .linkedLibrary("ntdll"), .linkedLibrary("runtimeobject"), .linkedLibrary("advapi32"), .linkedLibrary("shell32"),
-                             .linkedLibrary("ole32"), .linkedLibrary("oleaut32"), .linkedLibrary("shlwapi"), .linkedLibrary("version"), .linkedLibrary("shcore"),
+                             .linkedLibrary("ole32"), .linkedLibrary("oleaut32"), .linkedLibrary("shlwapi"), .linkedLibrary("version"), .linkedLibrary("shcore"), .linkedLibrary("windowscodecs"),
                              .unsafeFlags(["\(webviewRoot)/lib/\(webviewArch)/WebView2LoaderStatic.lib"])]
         ),
         // the Win32-free logic the native window runs, so `swift test` covers it on any host
