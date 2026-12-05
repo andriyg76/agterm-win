@@ -17,6 +17,17 @@ public enum WindowsUpdates {
             return Channel(rawValue: word.lowercased())
         }
 
+        /// installLine is About's line naming how this copy was installed.
+        public var installLine: String {
+            switch self {
+            case .store: "Installed from Microsoft Store"
+            case .winget: "Installed with winget"
+            case .choco: "Installed with Chocolatey"
+            case .github: "Installed with the GitHub installer"
+            case .zip: "Portable zip"
+            }
+        }
+
         /// asksStore is whether the Store, not GitHub, reports the new version.
         public var asksStore: Bool { self == .store }
     }
@@ -200,5 +211,7 @@ public struct UpdateSettings: Codable, Equatable, Sendable {
     /// offers is whether a find is shown: a version the user skipped is offered again only by Check for Updates….
     public func offers(_ version: String, userInitiated: Bool) -> Bool { userInitiated || version != skippedVersion }
 
-    public var status: ControlUpdateStatus { ControlUpdateStatus(automaticChecks: automaticChecks == true, lastCheck: lastCheck) }
+    public func status(channel: WindowsUpdates.Channel) -> ControlUpdateStatus {
+        ControlUpdateStatus(automaticChecks: automaticChecks == true, lastCheck: lastCheck, channel: channel.rawValue)
+    }
 }
