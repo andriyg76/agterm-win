@@ -28,11 +28,13 @@ public struct AppBuildInfo: Codable, Equatable, Sendable {
         return lines.joined(separator: "\n")
     }
 
-    /// aboutLinks are About's link buttons; Licenses opens the install's `licenses` folder when there is one.
-    public static func aboutLinks(licensesFolder: String?) -> [(label: String, target: String)] {
-        [("Website", "https://agterm-win.gushuley.com"),
-         ("GitHub", "https://github.com/andriyg76/agterm-win"),
-         ("Microsoft Store", "https://apps.microsoft.com/detail/9N0DD68BCXZX"),
-         ("Licenses", licensesFolder ?? "https://github.com/andriyg76/agterm-win/blob/windows-port/LICENSE")]
+    /// aboutLinks are About's link buttons: the Store page for an installed copy, none for a development build;
+    /// Licenses opens the install's `licenses` folder when there is one.
+    public static func aboutLinks(licensesFolder: String?, channel: WindowsUpdates.Channel?) -> [(label: String, target: String)] {
+        var links: [(label: String, target: String)] = [("Website", "https://agterm-win.gushuley.com"),
+                                                         ("GitHub", "https://github.com/andriyg76/agterm-win")]
+        if channel != nil { links.append(("Microsoft Store", "https://apps.microsoft.com/detail/9N0DD68BCXZX")) }
+        links.append(("Licenses", licensesFolder ?? "https://github.com/andriyg76/agterm-win/blob/windows-port/LICENSE"))
+        return links
     }
 }

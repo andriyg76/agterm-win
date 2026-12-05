@@ -45,9 +45,16 @@ struct AppBuildInfoTests {
     }
 
     @Test func aboutLinksOpenTheInstalledLicensesOrTheRepositoryLicense() {
-        #expect(AppBuildInfo.aboutLinks(licensesFolder: #"C:\agterm\licenses"#).map(\.label) == ["Website", "GitHub", "Microsoft Store", "Licenses"])
-        #expect(AppBuildInfo.aboutLinks(licensesFolder: nil)[2].target == "https://apps.microsoft.com/detail/9N0DD68BCXZX")
-        #expect(AppBuildInfo.aboutLinks(licensesFolder: #"C:\agterm\licenses"#).last?.target == #"C:\agterm\licenses"#)
-        #expect(AppBuildInfo.aboutLinks(licensesFolder: nil).last?.target.hasSuffix("/LICENSE") == true)
+        #expect(AppBuildInfo.aboutLinks(licensesFolder: #"C:\agterm\licenses"#, channel: .zip).last?.target == #"C:\agterm\licenses"#)
+        #expect(AppBuildInfo.aboutLinks(licensesFolder: nil, channel: .zip).last?.target.hasSuffix("/LICENSE") == true)
+    }
+
+    @Test func everyInstallChannelLinksTheStorePageAndADevelopmentBuildDoesNot() {
+        for channel in WindowsUpdates.Channel.allCases {
+            let links = AppBuildInfo.aboutLinks(licensesFolder: nil, channel: channel)
+            #expect(links.map(\.label) == ["Website", "GitHub", "Microsoft Store", "Licenses"])
+            #expect(links[2].target == "https://apps.microsoft.com/detail/9N0DD68BCXZX")
+        }
+        #expect(AppBuildInfo.aboutLinks(licensesFolder: nil, channel: nil).map(\.label) == ["Website", "GitHub", "Licenses"])
     }
 }
