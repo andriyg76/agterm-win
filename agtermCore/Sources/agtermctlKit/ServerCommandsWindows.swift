@@ -59,8 +59,8 @@ enum RemoteServerInstaller {
         let connection = TerminfoInstall.Connection(destination: destination)
         let release = try self.release()
 
-        let installed = installedVersion(destination)
-        switch ServerInstall.decision(installed: installed, shipped: release.version, destination: destination, ifDifferent: ifDifferent) {
+        let current = installedVersion(destination)
+        switch ServerInstall.decision(installed: current, shipped: release.version, destination: destination, ifDifferent: ifDifferent) {
         case .install: break
         case .keep(let version):
             say("kept agterm-server \(version) on \(destination)")
