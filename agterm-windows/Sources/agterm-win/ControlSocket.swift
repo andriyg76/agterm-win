@@ -78,7 +78,7 @@ final class ControlSocket: @unchecked Sendable {
         do {
             let request = try JSONDecoder().decode(ControlRequest.self, from: line)
             if request.cmd == .catalogSubscribe {
-                let adopted = NativeOrigin.shared.subscribe(client) { Self.send($0, to: client) }
+                let adopted = NativeOrigin.subscribe(client) { Self.send($0, to: client) }
                 log("control: catalog.subscribe \(adopted ? "streaming" : "refused")")
                 return adopted ? .streaming : .answered
             }

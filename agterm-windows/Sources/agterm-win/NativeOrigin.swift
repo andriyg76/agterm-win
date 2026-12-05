@@ -46,7 +46,7 @@ final class NativeOrigin: CatalogStreamHost {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 10_000_000_000)
                 guard let self, !self.catalogStreams.isEmpty else { break }
-                _ = await self.refreshEvidence()
+                _ = self.refreshEvidence()
             }
             self?.evidenceLoop = nil
         }
@@ -78,14 +78,10 @@ final class NativeOrigin: CatalogStreamHost {
         for stream in catalogStreams where stream.serves(catalog.hub) { stream.refuse(reason: "the origin window is closed", final: false) }
     }
 
-    /// refreshEvidence joins `zmx list` with every window's claims, off the main actor for the list.
+    /// refreshEvidence joins `zmx list` with every window's claims, on the main actor as agterm-win's other `zmx list` reads.
     @discardableResult
-    func refreshEvidence() async -> Bool {
-        nonisolated(unsafe) let client = NativeApp.zmxClient!
-        let observed = await withCheckedContinuation { continuation in
-            Thread.detachNewThread { continuation.resume(returning: client.listSessions()) }
-        }
-        guard let observed else { return false }
+    func refreshEvidence() -> Bool {
+        guard let observed = NativeApp.zmxClient.listSessions() else { return false }
         let walk = NativeApp.zmxClaims
         let evidence = CatalogPaneEvidence(inventory: ZmxInventory.join(observed: observed, claims: walk.claims, inventoryComplete: walk.complete))
         self.evidence = evidence
@@ -95,21 +91,21 @@ final class NativeOrigin: CatalogStreamHost {
 
     /// subscribe answers `catalog.subscribe` on `client`, then keeps the connection as a catalog stream; false when it
     /// refused, and the caller closes the connection.
-    nonisolated func subscribe(_ client: Int32, reply: (ControlResponse) -> Bool) -> Bool {
+    nonisolated static func subscribe(_ client: Int32, reply: (ControlResponse) -> Bool) -> Bool {
         let answer = DispatchSemaphore(value: 0)
         nonisolated(unsafe) var response = ControlResponse(ok: false, error: "internal")
         Task { @MainActor in
-            if versions.live != true {
+            if shared.versions.live != true {
                 response = ControlResponse(ok: false, error: "Live sessions are required to serve a remote window")
             } else {
-                let listed = await refreshEvidence()
+                let listed = shared.refreshEvidence()
                 response = ControlResponse(ok: listed, error: listed ? nil : "could not list live sessions")
             }
             answer.signal()
         }
         answer.wait()
         guard reply(response), response.ok else { return false }
-        Task { @MainActor in adoptCatalogStream(descriptor: client) }
+        Task { @MainActor in shared.adoptCatalogStream(descriptor: client) }
         return true
     }
 
@@ -122,7 +118,7 @@ final class NativeOrigin: CatalogStreamHost {
         case .failure(let refusal): return ControlResponse(ok: false, error: refusal.message(host: hostName))
         case .success(let found): origin = found
         }
-        await refreshEvidence()
+        refreshEvidence()
         let catalog = catalog(origin.id, store: origin.store)
         let window = origin.id
         let host = catalog.operation(store: { NativeApp.shells.first { $0.windowID == window }?.localStore }) { request in
@@ -146,7 +142,7 @@ final class NativeOrigin: CatalogStreamHost {
         }
         guard let opID = request.args?.opID else { return nil }
         let response = await catalog.book.serve(request, opID: opID, host: host)
-        await refreshEvidence()
+        refreshEvidence()
         return response
     }
 }
