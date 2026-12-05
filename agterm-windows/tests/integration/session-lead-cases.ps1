@@ -33,7 +33,9 @@ $shellCases["session-lead"] = {
     $Shell | Add-Member -Force -NotePropertyName LeadClient -NotePropertyValue $other
     if (-not (Wait-Until { (& $lead) -eq "follower" } 15)) {
         $client = if ($other.HasExited) { "exited $($other.ExitCode)" } else { "running" }
-        $failures += "the pane reads lead '$(& $lead)' after another client claimed it (client $client, stderr: $((Get-Content $otherErr -Raw -ErrorAction SilentlyContinue)))"
+        # zmx attach creates a daemon under an unknown name, so list what the claim reached
+        $daemons = (Invoke-Ctl $state @("zmx", "list")).result.zmx.entries | ConvertTo-Json -Compress -Depth 3
+        $failures += "the pane reads lead '$(& $lead)' after another client claimed it (client $client, stderr: $((Get-Content $otherErr -Raw -ErrorAction SilentlyContinue)); attached '$daemon' in $($endpoint | ConvertTo-Json -Compress); daemons $daemons)"
     }
     Start-Sleep -Milliseconds 500
     Save-Snapshot $Shell "lead-cover"
