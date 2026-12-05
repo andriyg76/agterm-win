@@ -101,6 +101,9 @@ public protocol NativeControlHost: AnyObject {
     /// clearBrowser empties the saved profile persistent pages share; it answers why it could not, nil when it did.
     func clearBrowser() async -> String?
     func setLinkOpenMode(_ mode: LinkOpenMode)
+    /// serverUpdates is Settings ▸ General ▸ A remote's agterm-server differs (#333).
+    var serverUpdates: ServerUpdatePolicy { get }
+    func setServerUpdates(_ policy: ServerUpdatePolicy)
     /// sidebarDensity is Settings ▸ Appearance ▸ Sidebar density, every window's.
     var sidebarDensity: SidebarDensity { get }
     func setSidebarDensity(_ density: SidebarDensity)
@@ -283,11 +286,12 @@ public enum NativeControl {
             case .success(nil): return ControlResponse(ok: true, result: ControlResult(tree: tree(host)))
             case .success(let remote?):
                 guard let store = host.remoteStore(remote) else { return failure("remote window is not connected") }
-                // the density and dialog style are the app's, so a server window's tree reports them as the local one does
+                // the density, dialog style and server updates are the app's, so a server window's tree reports them as the local one does
                 return ControlResponse(ok: true, result: ControlResult(tree: store.controlTree(paneForeground: { _ in nil },
                                                                                            flaggedLayout: host.flaggedLayout,
                                                                                            sidebarDensity: host.sidebarDensity,
-                                                                                           dialogStyle: host.dialogStyle)))
+                                                                                           dialogStyle: host.dialogStyle,
+                                                                                           serverUpdates: host.serverUpdates)))
             }
         case .version:
             var result = ControlResult(app: AppIdentity(version: version), updates: host.updateStatus)
@@ -451,6 +455,13 @@ public enum NativeControl {
                 host.setLinkOpenMode(mode)
             }
             return ControlResponse(ok: true, result: ControlResult(text: host.linkOpenMode.rawValue))
+        case .serverUpdates:
+            if request.target != nil || request.args?.window != nil { return failure("server.updates takes no target or --window") }
+            if let raw = request.args?.mode {
+                guard let policy = ServerUpdatePolicy(rawValue: raw) else { return failure("invalid server update mode: \(raw) (ask, replace or older)") }
+                host.setServerUpdates(policy)
+            }
+            return ControlResponse(ok: true, result: ControlResult(text: host.serverUpdates.rawValue))
         case .sessionOverlayOpen, .sessionOverlayClose, .sessionOverlayResize, .sessionOverlayResult, .sessionOverlaySubmit, .sessionOverlayText,
              .sessionOverlayCopy, .sessionOverlayHide, .sessionOverlayShow, .sessionOverlayToggle, .sessionOverlayNavigate,
              .sessionOverlayReload:
@@ -674,7 +685,8 @@ public enum NativeControl {
                            dashboardFontSize: dashboard?.fontSize, dashboardFontMode: dashboard.map { NativeDashboard.fontModeName($0.fontMode) },
                            pickPending: host.pickController.pending?.id, askPending: host.pickController.pendingAsk?.id,
                            liveReset: host.zmxContext.liveReset, linkOpenMode: host.linkOpenMode.rawValue,
-                           sidebarDensity: host.sidebarDensity.rawValue, dialogStyle: host.dialogStyle.rawValue)
+                           sidebarDensity: host.sidebarDensity.rawValue, dialogStyle: host.dialogStyle.rawValue,
+                           serverUpdates: host.serverUpdates.rawValue)
     }
 
     /// sessionNode is a local session as it runs here, with the store's flag, tint and companion fields.

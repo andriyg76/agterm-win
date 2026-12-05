@@ -88,6 +88,17 @@ function Wait-Until([scriptblock]$Condition, [int]$Seconds = 20) {
     $null
 }
 
+# Set-ReplaceServerUpdates keeps the server version question (#333) out of test runs: a server of another version is
+# replaced, unless the case's own native.json chose a mode
+function Set-ReplaceServerUpdates([string]$State) {
+    $path = Join-Path $State "native.json"
+    $settings = if (Test-Path $path) { [IO.File]::ReadAllText($path) | ConvertFrom-Json } else { [pscustomobject]@{} }
+    if (-not $settings.general) { $settings | Add-Member general ([pscustomobject]@{}) -Force }
+    if ($settings.general.serverUpdates) { return }
+    $settings.general | Add-Member serverUpdates "replace" -Force
+    [IO.File]::WriteAllText($path, ($settings | ConvertTo-Json -Depth 32))
+}
+
 # Start-Shell launches the window on a fresh state directory, after `$Prepare` seeds it, with `$Launch`'s arguments, and
 # waits for its socket unless `$Launch` says the case does: a modal dialog at launch holds every control request.
 # `$Launch.Environment` maps the state directory to variables set for the launch only.
@@ -96,6 +107,7 @@ function Start-Shell([string]$Name, [scriptblock]$Prepare, $Launch) {
     $state = Join-Path $dir "state"
     New-Item -ItemType Directory -Force $state | Out-Null
     if ($Prepare) { & $Prepare $state }
+    Set-ReplaceServerUpdates $state
     $env:AGTERM_STATE_DIR = $state
     $environment = if ($Launch.Environment) { & $Launch.Environment $state } else { @{} }
     foreach ($name in $environment.Keys) { Set-Item "Env:$name" $environment[$name] }
@@ -300,6 +312,7 @@ $shellTeardowns = @{}
 
 . (Join-Path $PSScriptRoot "wsl-cases.ps1")
 . (Join-Path $PSScriptRoot "docker-remote-cases.ps1")
+. (Join-Path $PSScriptRoot "server-version-cases.ps1")
 . (Join-Path $PSScriptRoot "wsl-sim-cases.ps1")
 . (Join-Path $PSScriptRoot "overlay-cases.ps1")
 # after $shellPreparations and $shellTeardowns, which it fills
