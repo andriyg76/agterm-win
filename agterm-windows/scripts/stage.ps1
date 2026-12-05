@@ -13,7 +13,7 @@ $build = Join-Path $root ".build\$Configuration"
 $agterm = Get-Content (Join-Path $root "AGTERM_VERSION") -TotalCount 1
 if (-not $Version) { $Version = (Get-Content (Join-Path $root "VERSION") -TotalCount 1).Trim() }
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version must be a.b.c, got $Version" }
-foreach ($exe in "agterm-win.exe", "agtermctl.exe") {
+foreach ($exe in "agterm-win.exe", "agtermctl.exe", "agterm-ssh.exe") {
     if (-not (Test-Path (Join-Path $build $exe))) { throw "build $Configuration first: no $build\$exe (swift build --product agtermctl builds the CLI)" }
 }
 if (-not $SwiftRuntime) {
@@ -24,7 +24,7 @@ if (-not $SwiftRuntime) {
 }
 if (Test-Path $Output) { Remove-Item -Recurse -Force $Output }
 New-Item -ItemType Directory $Output | Out-Null
-Copy-Item (Join-Path $build "agterm-win.exe"), (Join-Path $build "agtermctl.exe") $Output
+Copy-Item (Join-Path $build "agterm-win.exe"), (Join-Path $build "agtermctl.exe"), (Join-Path $build "agterm-ssh.exe") $Output
 Copy-Item (Join-Path $root "AGTERM_VERSION"), (Join-Path $root "SERVER_RELEASE"), (Join-Path $root "vendor\server\agterm-server.sha256") $Output
 $identity = [ordered]@{
     version = $Version

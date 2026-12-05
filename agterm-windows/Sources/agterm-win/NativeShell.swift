@@ -4302,6 +4302,7 @@ extension NativeShell: NativeControlHost {
                           resetLive: { [unowned self] in resetLiveFromControl() }, liveReset: NativeApp.liveResetReadback,
                           outdatedBefore: NativeApp.outdatedBefore, capture: { [unowned self] in captureForegroundCommands() })
         context.walk = { NativeApp.zmxClaims }
+        context.windows = { NativeApp.remoteWindowProjections }
         return context
     }
 
