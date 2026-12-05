@@ -1,5 +1,6 @@
 # zmx tree and agterm-ssh.exe (#331): a Live session is offered to another machine by its portable daemon name, the
-# shim runs the lines an upstream Mac sends over ssh, and a Mac's remote window subscribes to a window's catalog. Dot-sourced by shell-cases.ps1.
+# shim runs the lines an upstream Mac sends over ssh, a Mac's remote window subscribes to a window's catalog, and a Mac
+# presents a session. Dot-sourced by shell-cases.ps1.
 
 $shellPreparations["zmx-tree-origin"] = {
     param($state)
@@ -63,23 +64,28 @@ $shellCases["zmx-tree-origin"] = {
     $version = Invoke-Ctl $state @("version")
     if (-not $version.result.macCatalog.live) { $failures += "version reports no live macCatalog: $($version | ConvertTo-Json -Compress -Depth 6)" }
     $window = (Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.open } | Select-Object -First 1
-    $snapshot = Get-CatalogSnapshot $state $window.id
+    $snapshot = Get-StreamSnapshot $state "agtermctl catalog subscribe" @{ version = 1; window = $window.id; pageRows = $true }
     if (-not ($snapshot.workspaces.sessions | ? { $_.id -eq $id })) { $failures += "the catalog snapshot of window $($window.id) lacks session ${id}: $($snapshot | ConvertTo-Json -Compress -Depth 4)" }
+
+    Note "a Mac's zmx present gets the session's presentation snapshot with its status"
+    Invoke-Ctl $state @("session", "status", "blocked", "--target", $id) | Out-Null
+    $presented = Get-StreamSnapshot $state "agtermctl zmx present $id" @{ version = 1; kinds = @("status", "hud", "context", "info"); mode = "mirror" }
+    if ($presented.status.status -ne "blocked") { $failures += "the presentation snapshot of $id lacks its blocked status: $($presented | ConvertTo-Json -Compress -Depth 4)" }
     $failures
 }
 
-# Get-CatalogSnapshot runs a Mac's `catalog subscribe` line through agterm-ssh.exe as sshd's DefaultShell, sends the viewer's hello for `$Window` and
-# returns the first snapshot frame, or $null within 15 s.
-function Get-CatalogSnapshot([string]$State, [string]$Window) {
+# Get-StreamSnapshot runs a Mac's streaming line (`catalog subscribe`, `zmx present <id>`) through agterm-ssh.exe as sshd's
+# DefaultShell, sends the viewer's `$Hello` frame and returns the first snapshot frame's body, or $null within 15 s.
+function Get-StreamSnapshot([string]$State, [string]$Command, [hashtable]$Hello) {
     $info = New-Object System.Diagnostics.ProcessStartInfo (Join-Path (Split-Path $ctl) "agterm-ssh.exe")
     $info.UseShellExecute = $false
     $info.RedirectStandardInput = $true
     $info.RedirectStandardOutput = $true
     $info.EnvironmentVariables["AGTERM_STATE_DIR"] = $State
-    $info.Arguments = '-c "''/bin/sh'' ''-c'' ''PATH=\"$PATH:/opt/homebrew/bin\" && exec agtermctl catalog subscribe''"'
+    $info.Arguments = '-c "''/bin/sh'' ''-c'' ''PATH=\"$PATH:/opt/homebrew/bin\" && exec ' + $Command + '''"'
     $process = [System.Diagnostics.Process]::Start($info)
     try {
-        $process.StandardInput.WriteLine((@{ kind = "hello"; hello = @{ version = 1; window = $Window; pageRows = $true } } | ConvertTo-Json -Compress))
+        $process.StandardInput.WriteLine((@{ kind = "hello"; gen = 0; rev = 0; hello = $Hello } | ConvertTo-Json -Compress -Depth 4))
         $process.StandardInput.Flush()
         $deadline = (Get-Date).AddSeconds(15)
         while ((Get-Date) -lt $deadline) {
@@ -88,7 +94,7 @@ function Get-CatalogSnapshot([string]$State, [string]$Window) {
             if ($null -eq $read.Result) { return $null }
             $frame = $read.Result | ConvertFrom-Json
             if ($frame.kind -eq "snapshot") { return $frame.snapshot }
-            if ($frame.kind -eq "refused") { Note "catalog refused: $($frame.reason)"; return $null }
+            if ($frame.kind -eq "refused") { Note "$Command refused: $($frame.reason)"; return $null }
         }
         $null
     } finally {

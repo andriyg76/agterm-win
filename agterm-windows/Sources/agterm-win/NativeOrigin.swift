@@ -1,9 +1,12 @@
 import AgtermWinKit
 import Foundation
+import Observation
 import agtermCore
 
-/// NativeOrigin serves agterm-win's local windows to a Mac's remote window, as agterm-linux b1445afb's `LinuxOriginCatalog`
-/// does: `version`'s `macCatalog`, `catalog.subscribe` streams and catalog operations. Every pane of an open window starts
+/// NativeOrigin serves agterm-win's local windows to a Mac, as agterm-linux b1445afb's `LinuxOriginCatalog` and
+/// `ControlServer+Presentation` do: `version`'s `macCatalog`, `catalog.subscribe` streams, catalog operations and
+/// `zmx.present` streams, and the overlays, asks and picks a session hands to the Mac leading its pane
+/// (`ControlServer+OverlayJobs`, `LinuxOpenWork`). Every pane of an open window starts
 /// with it, so the Linux host's `prepareOriginPanes`, which starts panes GTK never realized, has no counterpart.
 @MainActor
 final class NativeOrigin: CatalogStreamHost {
@@ -13,6 +16,21 @@ final class NativeOrigin: CatalogStreamHost {
     var catalogHeartbeat: Task<Void, Never>?
     var catalogHelloDeadline: TimeInterval { 5 }
     var catalogHubs: [CatalogHub] { catalogs.values.map(\.hub) }
+
+    let presentationHub = PresentationHub(staleTimeout: 30)
+    var presentationStreams: [PresentationStream] = []
+    var presentationHeartbeat: Task<Void, Never>?
+    var presentationHelloDeadline: TimeInterval { 5 }
+    private lazy var mailRelay = PresentationMailRelay { [unowned self] in
+        for id in presentationHub.subscribedSessions { localStore(forSession: id)?.publishPresentationMail(forSession: id) }
+        for catalog in catalogs.values { catalog.publisher.markDirty() }
+    }
+    private var presentationWired = false
+    private var openWorkTracking = 0
+
+    let overlayJobs = OverlayJobs()
+    var overlayJobStreams: [String: OverlayJobStream] = [:]
+    var pendingJobCancels: Set<String> = []
 
     private var catalogs: [Foundation.UUID: OriginCatalog] = [:]
     private var evidence = CatalogPaneEvidence()
@@ -144,5 +162,159 @@ final class NativeOrigin: CatalogStreamHost {
         let response = await catalog.book.serve(request, opID: opID, host: host)
         refreshEvidence()
         return response
+    }
+}
+
+extension NativeOrigin: OverlayJobStreamHost {
+    /// runJob answers `session.overlay.job.run` on `client`, then hands the connection to the claimed job; false when it
+    /// refused, and the caller closes the connection.
+    nonisolated static func runJob(_ client: Int32, target: String?, token: String?, reply: (ControlResponse) -> Bool) -> Bool {
+        let answer = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var response = ControlResponse(ok: false, error: "internal")
+        Task { @MainActor in
+            if let target, Foundation.UUID(uuidString: target) != nil {
+                response = shared.claimJobStream(target, token: token)
+            } else {
+                response = ControlResponse(ok: false, error: target == nil ? "session.overlay.job.run requires a job id" : "invalid job id")
+            }
+            answer.signal()
+        }
+        answer.wait()
+        guard let job = target, response.ok else {
+            _ = reply(response)
+            return false
+        }
+        guard reply(response) else {
+            Task { @MainActor in shared.overlayJobs.helperGone(job) }
+            return false
+        }
+        Task { @MainActor in shared.adoptOverlayJobStream(descriptor: client, job: job) }
+        return true
+    }
+}
+
+extension NativeOrigin: PresentationStreamHost {
+    private var localStores: [AppStore] { NativeApp.shells.filter { $0.serverName == nil }.map(\.localStore) }
+
+    private func localShell(forSession id: Foundation.UUID) -> NativeShell? {
+        NativeApp.shells.first { $0.serverName == nil && $0.localStore.session(withID: id) != nil }
+    }
+
+    private func localStore(forSession id: Foundation.UUID) -> AppStore? {
+        localStores.first { $0.session(withID: id) != nil || $0.pendingCloseSession(withID: id) != nil }
+    }
+
+    func presentationSourceExists(_ session: Foundation.UUID) -> Bool { localStore(forSession: session) != nil }
+
+    /// presentationSnapshot carries an empty respawn count in this run's epoch: agterm-win does not watch a daemon's
+    /// owner respawn yet, so a viewer never sees a count go back.
+    func presentationSnapshot(forSession id: Foundation.UUID) -> PresentationSnapshot {
+        var snapshot = localStore(forSession: id)?.presentationSnapshot(forSession: id) ?? PresentationSnapshot(status: nil, hud: nil)
+        snapshot.respawns = PresentationRespawns(epoch: epoch, generations: [:])
+        return snapshot
+    }
+
+    /// prepareForPresentationStream puts the hub on every local window's store, as the Linux host's
+    /// `attachPresentationHub` does on each adoption, so a window opened since publishes too.
+    func prepareForPresentationStream() {
+        for store in localStores {
+            if store.presentationHub !== presentationHub { store.presentationHub = presentationHub }
+            if store.overlayJobs !== overlayJobs { store.overlayJobs = overlayJobs }
+        }
+        if !presentationWired {
+            presentationWired = true
+            presentationHub.onOwnerLost = { [weak self] id, owner in self?.presenterLost(forSession: id, owner: owner) }
+            presentationHub.onPresenterFrame = { [weak self] id, sender, body in self?.receivePresenterFrame(body, forSession: id, from: sender) }
+            presentationHub.onOpenWork = { [weak self] id in self?.reconcileOpenWork(forSession: id) }
+            overlayJobs.onFinished = { [weak self] job in
+                self?.pendingJobCancels.remove(job.id)
+                guard let shell = self?.localShell(forSession: job.session) else { return }
+                shell.localStore.finishRemoteOverlay(job)
+                shell.setNeedsRebuild()
+            }
+            mailRelay.start()
+        }
+        dropOrphanedPresentationStreams()
+        trackOpenWorkPlaces()
+    }
+
+    private func presenterLost(forSession id: Foundation.UUID, owner: Int) {
+        guard let shell = localShell(forSession: id) else { return }
+        shell.localStore.remoteOverlayOwnerLost(forSession: id, owner: owner)
+        shell.setNeedsRebuild()
+    }
+
+    /// receivePresenterFrame applies what a viewer's presenter sent, as agterm-linux b1445afb's
+    /// `LinuxPresenterFrameRouter` does.
+    private func receivePresenterFrame(_ body: PresentationFrame.Body, forSession id: Foundation.UUID, from sender: Int) {
+        guard let shell = localShell(forSession: id) else { return }
+        let store = shell.localStore
+        switch body {
+        case .askResolve(let answer): store.resolveRemoteAsk(answer, forSession: id)
+        case .pickResolve(let answer): SessionPickBook.shared.resolveRemote(answer, session: id)
+        case .pickRejected(let ref):
+            SessionPickBook.shared.handBack(session: id, owner: ref.owner, refused: ref, to: shell.pickController, window: shell.windowID)
+            shell.syncInteractions()
+        case .statusClear(let clear): store.applyPresenterClear(clear, forSession: id, reset: NativeApp.settings.agentStatus.reset)
+        case .statusSeen(let seen): store.applyPresenterSeen(seen, forSession: id, badgeReset: AppSettings().effectiveBadgeReset)
+        // a refused ask is not a lost presenter: its overlay jobs stay with it
+        case .askRejected(let ref) where store.isPresentingRemotely(ref, forSession: id):
+            shell.takeBackRemoteAsk(forSession: id, owner: ref.owner)
+        case .overlayRejected(let change): store.rejectRemoteOverlay(change.job, forSession: id, from: sender)
+        case .overlayClosed(let change): store.remoteOverlaySurfaceClosed(change.job, forSession: id, from: sender)
+        default: return
+        }
+        // the window draws status, badges and slots from the store session, which only it knows changed
+        shell.setNeedsRebuild()
+    }
+
+    /// reconcileOpenWork moves a session's open ask, pick and overlays to where its pane lead now is, as agterm-linux's
+    /// `LinuxOpenWork` does.
+    private func reconcileOpenWork(forSession id: Foundation.UUID) {
+        guard let shell = localShell(forSession: id) else { return }
+        if shell.localStore.reconcileOpenWork(forSession: id, local: shell.openWorkLocal).offered {
+            scheduleOverlayJobExpiry(after: OverlayJobs.launchWindow)
+        }
+        shell.syncInteractions()
+        shell.setNeedsRebuild()
+        trackOpenWorkPlaces()
+    }
+
+    /// trackOpenWorkPlaces schedules a placement pass for every presented session once what decides a place changes:
+    /// a pane's lead, the window's modal slot or selection, or the session's ask and overlay slots.
+    private func trackOpenWorkPlaces() {
+        openWorkTracking &+= 1
+        let generation = openWorkTracking
+        withObservationTracking {
+            for id in presentationHub.subscribedSessions {
+                guard let shell = localShell(forSession: id), let session = shell.localStore.session(withID: id) else { continue }
+                for pane in [session.paneIdentity, session.splitPaneIdentity].compactMap({ $0 }) { _ = ZmxLeadBook.shared.role(pane: pane) }
+                _ = shell.pickController.modalPending
+                _ = shell.localStore.selectedSessionID
+                _ = session.askPending
+                _ = (session.overlayActive, session.hudActive)
+            }
+        } onChange: {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                for id in presentationHub.subscribedSessions { presentationHub.scheduleOpenWork(id) }
+                if openWorkTracking == generation { trackOpenWorkPlaces() }
+            }
+        }
+    }
+
+    /// present answers `zmx.present` on `client`, then keeps the connection as a presentation stream; false when it
+    /// refused, and the caller closes the connection.
+    nonisolated static func present(_ client: Int32, target: String?, reply: (ControlResponse) -> Bool) -> Bool {
+        let answer = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var response = ControlResponse(ok: false, error: "internal")
+        Task { @MainActor in
+            response = NativeControl.openPresentation(target, in: shared.localStores)
+            answer.signal()
+        }
+        answer.wait()
+        guard reply(response), response.ok, let id = response.result?.id.flatMap(Foundation.UUID.init(uuidString:)) else { return false }
+        Task { @MainActor in shared.adoptPresentationStream(descriptor: client, session: id) }
+        return true
     }
 }

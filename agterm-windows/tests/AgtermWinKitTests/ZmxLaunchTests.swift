@@ -27,6 +27,14 @@ struct ZmxLaunchTests {
         #expect(start.commandLine.hasSuffix(#"cmd.exe /k prompt $e]9;9;$P$e\$P$G&ping.exe -t 127.0.0.1"#))
     }
 
+    @Test func aLeadAttachmentRidesInTheAttachEnvironment() throws {
+        let launch = ZmxLaunch(executablePath: zmx, stateDirectory: #"C:\state"#, requested: .live)
+        let lead = ZmxLeadAttachment(claim: true)
+        let start = try #require(launch.start("cmd.exe", paneIdentity: UUID(), environment: [:], lead: lead))
+        #expect(start.environment["ZMX_MANAGED"] == lead.nonce && start.environment["ZMX_MANAGED_CLAIM"] == "1")
+        #expect(try #require(launch.start("cmd.exe", paneIdentity: UUID(), environment: [:])).environment["ZMX_MANAGED"] == nil)
+    }
+
     @Test func freshShellsAndAMissingZmxStartPlain() {
         let fresh = ZmxLaunch(executablePath: zmx, stateDirectory: #"C:\state"#, requested: .none)
         #expect(fresh.start("cmd.exe", paneIdentity: UUID(), environment: [:]) == nil)
