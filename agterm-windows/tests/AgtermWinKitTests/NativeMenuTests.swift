@@ -125,7 +125,7 @@ struct NativeMenuTests {
                                                                                       .markForAttention, .editRemotes, .resetLiveSessions,
                                                                                       .editGhosttyConfig, .reloadConfig,
                                                                                       .newWindow, .renameWindow, .deleteWindow, .previousWindow, .nextWindow,
-                                                                                      .editHooks, .reloadHooks, .checkForUpdates])
+                                                                                      .editHooks, .reloadHooks, .checkForUpdates, .detachedSessions])
     }
 
     @Test func theIntegrationCasesPostTheseCommandValues() {
@@ -381,8 +381,23 @@ struct NativeMenuTests {
         #expect(start?.children.map(\.enabled) == [false, true])
     }
 
-    @Test func closingAServerSessionNamesWhatEnds() {
-        #expect(NativeMenu.closeQuestion(session: "api", server: "WSL Ubuntu") == "Close api on WSL Ubuntu? Its programs on the server end.")
+    @Test func closingAServerSessionOffersDetachAndTerminateAsOnAMac() {
+        let open = AppDialog.detachOrTerminate("“api”", host: "WSL Ubuntu", terminateBlocked: nil, undoable: true)
+        #expect(open.title == "Close “api” on WSL Ubuntu?")
+        #expect(open.buttons.map(\.id) == ["detach", "terminate", "cancel"] && open.defaultID == "detach" && open.cancelID == "cancel")
+        #expect(open.destructiveID == "terminate" && open.message?.contains("File > Detached Sessions brings it back") == true)
+        let offline = AppDialog.detachOrTerminate("“api”", host: "WSL Ubuntu", terminateBlocked: "Terminate needs a connection to WSL Ubuntu.",
+                                                  undoable: true)
+        #expect(offline.buttons.map(\.id) == ["detach", "cancel"] && offline.destructiveID == nil)
+        #expect(offline.message?.hasSuffix("Terminate needs a connection to WSL Ubuntu.") == true)
+    }
+
+    @Test func detachedSessionsSitsInFileAndFollowsItsGate() {
+        let off = NativeMenu.sessions(profiles: profiles, canCloseSession: true).first { $0.pick == .command(.detachedSessions) }
+        let on = NativeMenu.sessions(profiles: profiles, canCloseSession: true, canOpenDetached: true)
+            .first { $0.pick == .command(.detachedSessions) }
+        #expect(off?.title == "Detached Sessions…" && off?.enabled == false && on?.enabled == true)
+        #expect(WindowsKeymap.actions.contains { $0.command == .detachedSessions && $0.action == .detachedSessions })
     }
 
     @Test func renameIsEnabledByTheCaller() {

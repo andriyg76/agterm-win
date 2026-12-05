@@ -13,7 +13,7 @@ public enum NativeMenu {
              flagAllSessions, addToFocus, clearFocus, editFocusedWorkspaces, toggleTerminalZoom, openDirectory, newRootSession,
              reopenRecent, undoClose, clearRecent, duplicateSession, duplicateCompanion, previousAttention, nextAttention,
              markForAttention, editRemotes, resetLiveSessions, editGhosttyConfig, reloadConfig, newWindow, renameWindow, deleteWindow,
-             previousWindow, nextWindow, editHooks, reloadHooks, checkForUpdates, closeWindow
+             previousWindow, nextWindow, editHooks, reloadHooks, checkForUpdates, closeWindow, detachedSessions
 
         public var title: String {
             switch self {
@@ -100,6 +100,7 @@ public enum NativeMenu {
             case .reloadHooks: "Reload Hooks"
             case .checkForUpdates: "Check for Updates…"
             case .resetLiveSessions: "Reset Live Sessions…"
+            case .detachedSessions: "Detached Sessions…"
             }
         }
 
@@ -362,7 +363,7 @@ public enum NativeMenu {
     /// server, enabled until it is started; Default Profile picks that default.
     public static func sessions(profiles: [LaunchProfile], defaultProfile: Int = 0, servers: [Server] = [], canCloseSession: Bool,
                                 canRenameSession: Bool = false, canRestartSession: Bool = false, canRevealSession: Bool = false,
-                                canNewRootSession: Bool = false, structure: Structure = Structure(),
+                                canNewRootSession: Bool = false, structure: Structure = Structure(), canOpenDetached: Bool = false,
                                 localDefaultShortcut: Bool = true, shortcuts: Shortcuts = [:]) -> [Entry] {
         let newSessionShortcut = shortcuts[.newSession] ?? Command.newSession.shortcut
         var launches = profiles.enumerated().map { index, profile in
@@ -386,6 +387,7 @@ public enum NativeMenu {
         }
         return [Entry(title: Command.newSession.title, shortcut: "", pick: nil, enabled: !launches.isEmpty, children: launches),
                 .command(.newRootSession, enabled: canNewRootSession, shortcuts), .command(.openDirectory, enabled: structure.canOpenDirectory, shortcuts),
+                .command(.detachedSessions, enabled: canOpenDetached, shortcuts),
                 Entry(title: "Default Profile", shortcut: "", pick: nil, enabled: !defaults.isEmpty, children: defaults),
                 .command(.renameSession, enabled: canRenameSession, shortcuts), .command(.restartSession, enabled: canRestartSession),
                 .command(.newCompanion, enabled: structure.flagged != nil, shortcuts),
@@ -458,8 +460,8 @@ public enum NativeMenu {
     public static func file(profiles: [LaunchProfile], defaultProfile: Int = 0, servers: [Server] = [], canCloseSession: Bool,
                             canRenameSession: Bool = false, canRestartSession: Bool = false, canRevealSession: Bool = false,
                             canNewRootSession: Bool = false, structure: Structure = Structure(), recent: [RecentClosedItem] = [],
-                            canUndoClose: Bool = false, localDefaultShortcut: Bool = true, windows: [Entry] = [], canResetLive: Bool = false,
-                            shortcuts: Shortcuts = [:]) -> [Entry] {
+                            canUndoClose: Bool = false, canOpenDetached: Bool = false, localDefaultShortcut: Bool = true, windows: [Entry] = [],
+                            canResetLive: Bool = false, shortcuts: Shortcuts = [:]) -> [Entry] {
         let named = structure.workspace == true
         let settings = Entry(title: "Settings", shortcut: "", pick: nil, enabled: true,
                              children: [.command(.settings), .command(.editKeymap), .command(.editProfiles), .command(.editRemotes),
@@ -469,8 +471,8 @@ public enum NativeMenu {
                 .command(.deleteWorkspace, enabled: named, shortcuts), .separator]
             + sessions(profiles: profiles, defaultProfile: defaultProfile, servers: servers, canCloseSession: canCloseSession,
                        canRenameSession: canRenameSession, canRestartSession: canRestartSession, canRevealSession: canRevealSession,
-                       canNewRootSession: canNewRootSession, structure: structure, localDefaultShortcut: localDefaultShortcut,
-                       shortcuts: shortcuts)
+                       canNewRootSession: canNewRootSession, structure: structure, canOpenDetached: canOpenDetached,
+                       localDefaultShortcut: localDefaultShortcut, shortcuts: shortcuts)
             + [.separator] + Self.recent(recent, canUndoClose: canUndoClose, shortcuts: shortcuts) + [.separator, .command(.resetLiveSessions, enabled: canResetLive), settings]
     }
 
@@ -663,23 +665,18 @@ public enum NativeMenu {
                               sessionCount: Int, canRenameSession: Bool = false, canRestartSession: Bool = false,
                               canRevealSession: Bool = false, hasSelection: Bool,
                               canPaste: Bool, view: View = View(), canNewRootSession: Bool = false, structure: Structure = Structure(),
-                              recent: [RecentClosedItem] = [], canUndoClose: Bool = false, localDefaultShortcut: Bool = true,
-                              windows: [Entry] = [], canStepWindows: Bool = false, openWindows: [String] = [],
+                              recent: [RecentClosedItem] = [], canUndoClose: Bool = false, canOpenDetached: Bool = false,
+                              localDefaultShortcut: Bool = true, windows: [Entry] = [], canStepWindows: Bool = false, openWindows: [String] = [],
                               currentWindow: Int? = nil, canCheckForUpdates: Bool = false, shortcuts: Shortcuts = [:]) -> [Entry] {
         file(profiles: profiles, defaultProfile: defaultProfile, servers: servers, canCloseSession: canCloseSession,
              canRenameSession: canRenameSession, canRestartSession: canRestartSession, canRevealSession: canRevealSession,
              canNewRootSession: canNewRootSession, structure: structure, recent: recent, canUndoClose: canUndoClose,
-             localDefaultShortcut: localDefaultShortcut, windows: windows, shortcuts: shortcuts)
+             canOpenDetached: canOpenDetached, localDefaultShortcut: localDefaultShortcut, windows: windows, shortcuts: shortcuts)
             + edit(hasSelection: hasSelection, canPaste: canPaste)
             + [Entry(title: "View", shortcut: "", pick: nil, enabled: true, children: Self.view(view, structure: structure, shortcuts: shortcuts))]
             + navigate(view, sessionCount: sessionCount, canStepWindows: canStepWindows, openWindows: openWindows,
                        currentWindow: currentWindow, shortcuts: shortcuts)
             + help(canCheckForUpdates: canCheckForUpdates) + [.command(.quit)]
-    }
-
-    /// closeQuestion is what closing an agterm-server session asks: it ends that session's programs on the server.
-    public static func closeQuestion(session name: String, server: String) -> String {
-        "Close \(name) on \(server)? Its programs on the server end."
     }
 
     /// closeLocalQuestion is what closing a local session asks while Settings ▸ General asks first.
