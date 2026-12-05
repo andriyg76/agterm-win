@@ -64,7 +64,14 @@ public final class OriginCatalog {
     /// `library` has open for the window at each step.
     public func operation(in library: WindowLibrary,
                           run: @escaping @MainActor (ControlRequest) async -> ControlResponse) -> some CatalogOperationHost {
-        OriginCatalogOperation(catalog: self, library: library, run: run)
+        operation(store: { [window] in library.store(for: window) }, run: run)
+    }
+
+    /// operation(store:run:) is `operation(in:run:)` for a host that keeps no `WindowLibrary`: `store` is the store open
+    /// for the window at each step, nil once it closed.
+    public func operation(store: @escaping @MainActor () -> AppStore?,
+                          run: @escaping @MainActor (ControlRequest) async -> ControlResponse) -> some CatalogOperationHost {
+        OriginCatalogOperation(catalog: self, store: store, run: run)
     }
 
     private func snapshot() -> CatalogSnapshot {
@@ -77,18 +84,19 @@ public final class OriginCatalog {
 @MainActor
 final class OriginCatalogOperation: CatalogOperationHost {
     let catalog: OriginCatalog
-    let library: WindowLibrary
+    let store: @MainActor () -> AppStore?
     let run: @MainActor (ControlRequest) async -> ControlResponse
 
-    init(catalog: OriginCatalog, library: WindowLibrary, run: @escaping @MainActor (ControlRequest) async -> ControlResponse) {
+    init(catalog: OriginCatalog, store: @escaping @MainActor () -> AppStore?,
+         run: @escaping @MainActor (ControlRequest) async -> ControlResponse) {
         self.catalog = catalog
-        self.library = library
+        self.store = store
         self.run = run
     }
 
     // a window closed while the operation ran must not be saved: a reopen gives its file to a new store, a delete
     // removed it
-    var operationStore: AppStore? { library.store(for: catalog.window) }
+    var operationStore: AppStore? { store() }
     var operationHub: CatalogHub { catalog.hub }
 
     /// operationRefusal refuses what reaches outside the window, what a page row cannot take, and an operation
