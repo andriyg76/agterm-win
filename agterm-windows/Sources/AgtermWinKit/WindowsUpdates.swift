@@ -28,6 +28,16 @@ public enum WindowsUpdates {
             }
         }
 
+        /// page is About's link to where this copy came from.
+        public var page: (label: String, target: String) {
+            switch self {
+            case .store: ("Microsoft Store", "https://apps.microsoft.com/detail/9N0DD68BCXZX")
+            case .winget: ("winget", "https://github.com/microsoft/winget-pkgs/tree/master/manifests/a/andriyg76/agterm-win")
+            case .choco: ("Chocolatey", "https://community.chocolatey.org/packages/agterm-win")
+            case .github, .zip: ("Releases", "https://github.com/andriyg76/agterm-win/releases")
+            }
+        }
+
         /// asksStore is whether the Store, not GitHub, reports the new version.
         public var asksStore: Bool { self == .store }
     }

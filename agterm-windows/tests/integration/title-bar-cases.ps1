@@ -511,7 +511,10 @@ $shellCases["title-bar-menus"] = {
             if ($text -notmatch '(?m)^(Installed (from|with) .+|Portable zip|Development build)$') { $failures += "About does not say how it was installed: $text" }
             Save-ScreenSnapshot $Shell "about"
             $buttons = @([AgtermWin32]::VisibleChildren($about, "Button") | ForEach-Object { [AgtermWin32]::TextOf($_) })
-            $expectedButtons = if ($text -match '(?m)^Development build$') { "Website,GitHub,Licenses,Close" } else { "Website,GitHub,Microsoft Store,Licenses,Close" }
+            $channelPage = @{ "Installed from Microsoft Store" = "Microsoft Store,"; "Installed with winget" = "winget,"; "Installed with Chocolatey" = "Chocolatey,"
+                "Installed with the GitHub installer" = "Releases,"; "Portable zip" = "Releases," }
+            $installLine = @($text -split "`n" | Where-Object { $channelPage.ContainsKey($_) })[0]
+            $expectedButtons = "Website,GitHub,$(if ($installLine) { $channelPage[$installLine] })Licenses,Close"
             if (($buttons -join ",") -ne $expectedButtons) { $failures += "About has the buttons $($buttons -join ',')" }
             [AgtermWin32]::PostMessageW($about, 0x0111, [IntPtr]2, [IntPtr]::Zero) | Out-Null   # WM_COMMAND IDCANCEL, as Esc sends it
             $closed = Wait-Until { -not ([AgtermWin32]::Visible($processId, "#32770") | Where-Object { $_ -eq $about }) } 5

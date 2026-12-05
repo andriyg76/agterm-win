@@ -49,12 +49,17 @@ struct AppBuildInfoTests {
         #expect(AppBuildInfo.aboutLinks(licensesFolder: nil, channel: .zip).last?.target.hasSuffix("/LICENSE") == true)
     }
 
-    @Test func everyInstallChannelLinksTheStorePageAndADevelopmentBuildDoesNot() {
-        for channel in WindowsUpdates.Channel.allCases {
-            let links = AppBuildInfo.aboutLinks(licensesFolder: nil, channel: channel)
-            #expect(links.map(\.label) == ["Website", "GitHub", "Microsoft Store", "Licenses"])
-            #expect(links[2].target == "https://apps.microsoft.com/detail/9N0DD68BCXZX")
+    @Test func eachInstallChannelLinksItsOwnPageAndADevelopmentBuildNone() {
+        func links(_ channel: WindowsUpdates.Channel?) -> [String] {
+            AppBuildInfo.aboutLinks(licensesFolder: nil, channel: channel).map { "\($0.label) \($0.target)" }
         }
-        #expect(AppBuildInfo.aboutLinks(licensesFolder: nil, channel: nil).map(\.label) == ["Website", "GitHub", "Licenses"])
+        let site = "Website https://agterm-win.gushuley.com", github = "GitHub https://github.com/andriyg76/agterm-win"
+        let licenses = "Licenses https://github.com/andriyg76/agterm-win/blob/windows-port/LICENSE"
+        #expect(links(.store) == [site, github, "Microsoft Store https://apps.microsoft.com/detail/9N0DD68BCXZX", licenses])
+        #expect(links(.winget) == [site, github, "winget https://github.com/microsoft/winget-pkgs/tree/master/manifests/a/andriyg76/agterm-win", licenses])
+        #expect(links(.choco) == [site, github, "Chocolatey https://community.chocolatey.org/packages/agterm-win", licenses])
+        #expect(links(.github) == [site, github, "Releases https://github.com/andriyg76/agterm-win/releases", licenses])
+        #expect(links(.zip) == links(.github))
+        #expect(links(nil) == [site, github, licenses])
     }
 }
