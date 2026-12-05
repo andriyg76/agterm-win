@@ -48,7 +48,7 @@ Every item follows upstream agterm's behavior; see the [upstream parity rule](..
 ## Planned
 
 - **agterm-server for Windows.** A native Windows server, so upstream agterm on a Mac and agterm-linux attach to a Windows machine's sessions over ssh, as they attach to a Linux host today. It starts once the Windows client reaches parity with the WSL server.
-- **Attach from a Mac to agterm-win's Live sessions (#331).** `agtermctl zmx tree` lists them. `agterm-ssh.exe`, set as the forced command of the ssh key in `authorized_keys`, runs the lines an unchanged upstream Mac sends, because Windows OpenSSH runs them through `cmd.exe`. The presentation stream and a setup page with a screencast follow.
+- **Attach from a Mac to agterm-win's Live sessions (#331).** `agtermctl zmx tree` lists them. `agterm-ssh.exe`, set as Windows OpenSSH's DefaultShell, runs the lines an unchanged upstream Mac sends, which `cmd.exe` cannot; a key's forced command is not enough, since OpenSSH_for_Windows 9.5 gives every multiplexed session the first one's command. A Mac mirrors an agterm-win window through `catalog subscribe`. The presentation stream and a setup page with a screencast follow.
 - **zmx-win upstream.** Offer the Windows support to upstream zmx, so persistent Windows sessions are not tied to this fork.
 
 ## Reaching users
