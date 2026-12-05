@@ -285,6 +285,8 @@ public struct ControlSessionNode: Codable, Sendable, Equatable {
     public let commandWait: Bool?
     /// The split pane's hold-after-exit policy; nil/omitted without a holding split creation command.
     public let splitCommandWait: Bool?
+    /// The launch profile the session was started from, on a host that serves profiles.
+    public let profile: String?
     /// The LIVE foreground process command (full argv) in the main pane; nil/omitted when the foreground IS a
     /// recognized shell (`foregroundShell` names it) and whenever the process cannot be read — no foreground
     /// pid, a setuid leader like `top`/`sudo`, an unresolved zmx pane, a failed syscall. Shares the restore
@@ -429,7 +431,7 @@ public struct ControlSessionNode: Codable, Sendable, Equatable {
                 hud: ControlHudNode? = nil, ask: ControlSessionAsk? = nil, pick: ControlSessionPick? = nil,
                 scratch: Bool = false, flagged: Bool = false, ended: Bool? = nil, pending: String? = nil, scratchBacked: Bool? = nil,
                 scratchPaneID: String? = nil, scratchPendingMessages: Int? = nil, interactions: [ControlInteraction]? = nil,
-                commandWait: Bool? = nil, splitCommandWait: Bool? = nil,
+                commandWait: Bool? = nil, splitCommandWait: Bool? = nil, profile: String? = nil,
                 foreground: [String]? = nil, splitForeground: [String]? = nil,
                 foregroundShell: String? = nil, splitForegroundShell: String? = nil,
                 restoreCommand: String? = nil, splitRestoreCommand: String? = nil, status: String? = nil,
@@ -484,6 +486,7 @@ public struct ControlSessionNode: Codable, Sendable, Equatable {
         self.context = context
         self.commandWait = commandWait
         self.splitCommandWait = splitCommandWait
+        self.profile = profile
         self.foreground = foreground
         self.splitForeground = splitForeground
         self.foregroundShell = foregroundShell

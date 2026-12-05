@@ -67,7 +67,9 @@ private final class FakeHost: NativeControlHost {
 
     var defaultCommand: String? = "powershell.exe"
     var newSession: NativeStructure.NewSession? {
-        NativeStructure.NewSession(cwd: #"C:\home"#, command: defaultCommand) { _, _ in nil }
+        let profiles = defaultCommand.map { [LaunchProfile(name: "Windows PowerShell", commandLine: $0),
+                                             LaunchProfile(name: "Command Prompt", commandLine: "cmd.exe")] } ?? []
+        return NativeStructure.NewSession(cwd: #"C:\home"#, profiles: profiles, defaultProfile: profiles.first) { _, _ in nil }
     }
 
     var restoreMode = RestoreMode.none
@@ -87,6 +89,8 @@ private final class FakeHost: NativeControlHost {
 
     var remotes: [UUID: AppStore] = [:]
     func remoteStore(_ window: UUID) -> AppStore? { remotes[window] }
+    var mirrors: [UUID: RemoteCatalogMirror] = [:]
+    func remoteMirror(_ window: UUID) -> RemoteCatalogMirror? { mirrors[window] }
 
     var structureChanges = 0
     func structureChanged(_ store: AppStore, selectionMoved: Bool) {
@@ -200,6 +204,15 @@ private final class FakeHost: NativeControlHost {
     func reloadKeymap() -> Int {
         reloads += 1
         return 2
+    }
+
+    var customCommands: [CustomCommand] = []
+    var started: [(name: String, session: UUID)] = []
+    var commandRefusal: String?
+    func customCommand(named name: String) -> CustomCommand? { customCommands.first { $0.name == name } }
+    func startCustomCommand(_ command: CustomCommand, session id: UUID) -> String? {
+        if commandRefusal == nil { started.append((command.name, id)) }
+        return commandRefusal
     }
 
     var configReloads = 0
@@ -854,6 +867,26 @@ struct NativeControlTests {
         let plain = await handle(ControlRequest(cmd: .sessionNew), host)
         let profile = try! #require(plain.result?.id.flatMap(UUID.init(uuidString:)).flatMap(host.localStore.session(withID:)))
         #expect(profile.initialCommand == "powershell.exe" && profile.initialCwd == #"C:\home"#)
+    }
+
+    private func profileArgs(_ name: String) -> ControlArgs {
+        var args = ControlArgs()
+        args.profile = name
+        return args
+    }
+
+    @Test func newSessionStartsANamedProfileAndVersionListsThem() async {
+        let host = FakeHost()
+        let profiles = await handle(ControlRequest(cmd: .version), host).result?.profiles
+        #expect(profiles == [ControlLaunchProfile(name: "Windows PowerShell", default: true), ControlLaunchProfile(name: "Command Prompt")])
+        let created = await handle(ControlRequest(cmd: .sessionNew, args: profileArgs("command prompt")), host)
+        let id = try! #require(created.result?.id)
+        let stored = try! #require(UUID(uuidString: id).flatMap(host.localStore.session(withID:)))
+        #expect(stored.initialCommand == "cmd.exe" && stored.launchProfile == "Command Prompt")
+        let node = await handle(ControlRequest(cmd: .tree), host).result?.tree?.workspaces.flatMap(\.sessions).first { $0.id == id }
+        #expect(node?.profile == "Command Prompt")
+        let unknown = await handle(ControlRequest(cmd: .sessionNew, args: profileArgs("fish")), host)
+        #expect(unknown.error == "unknown profile: fish (available: Windows PowerShell, Command Prompt)")
     }
 
     @Test func newSessionWithNoSelectKeepsTheSelection() async {
@@ -2012,5 +2045,108 @@ struct NativeControlSurfaceIOTests {
         #expect(mixed.error == "surface.cursor: --pane-id takes a session target")
         let unknown = await handle(ControlRequest(cmd: .surfaceCursor, args: ControlArgs(paneID: "p")), host)
         #expect(unknown.error == "unknown pane id: p")
+    }
+}
+
+@MainActor
+struct NativeControlCustomCommandTests {
+    private func run(_ host: FakeHost, _ name: String?, target: String? = nil) async -> ControlResponse {
+        await NativeControl.handle(ControlRequest(cmd: .keymapRun, target: target, args: ControlArgs(name: name)), host: host, version: "1")
+    }
+
+    @Test func keymapRunStartsTheNamedCommandInTheAddressedSession() async {
+        let host = FakeHost()
+        let a = host.add("a"), b = host.add("b")
+        host.selectedSession = a
+        host.customCommands = [CustomCommand(name: "lint", command: "x", shortcut: "")]
+        #expect(await run(host, "lint").result?.id == a.uuidString)
+        #expect(await run(host, "lint", target: b.uuidString).ok)
+        #expect(host.started.map(\.session) == [a, b])
+    }
+
+    @Test func keymapRunAnswersTheMacsRefusals() async {
+        let host = FakeHost()
+        host.selectedSession = host.add("a")
+        host.customCommands = [CustomCommand(name: "lint", command: "x", shortcut: "")]
+        #expect(await run(host, nil).error == "keymap.run requires a command name")
+        #expect(await run(host, "lint ").error == "no custom command named lint ")
+        host.commandRefusal = "cannot start"
+        #expect(await run(host, "lint").error == "lint did not start: cannot start")
+        #expect(host.started.isEmpty)
+    }
+}
+
+private final class DetachEffects: RemoteCatalogEffects {
+    var saves = 0
+    func attachCommand(host: String, pane: CatalogPane, claim _: Bool) -> String { "attach \(host) \(pane.daemon)" }
+    func catalogRowAdded(_: Session) {}
+    func catalogRowRemoved(_: UUID) {}
+    func catalogRowEnded(_: UUID) {}
+    func catalogPaneNeedsAttach(_: UUID, session _: UUID) {}
+    func catalogBound(_: UUID) -> Bool { true }
+    func catalogStateChanged(_: RemoteCatalogMirror.State) {}
+    func catalogViewStateChanged() { saves += 1 }
+}
+
+@MainActor
+struct NativeControlDetachTests {
+    private let host = FakeHost()
+    private let effects = DetachEffects()
+    private let window = NativeControl.remoteWindowID("Ubuntu")
+    private let mirror: RemoteCatalogMirror
+    private let store: AppStore
+    private let a = UUID(), b = UUID(), workspace = UUID()
+
+    init() {
+        store = scratchStore()
+        mirror = RemoteCatalogMirror(host: "Ubuntu", store: store, effects: effects, viewState: RemoteWindowViewState())
+        let endpoint = ControlZmxEndpoint(executable: "/srv/zmx", socketDirectory: "/run/zmx")
+        let versions = CatalogVersions(server: "1.2.3", protocolVersion: 1, catalog: 1)
+        let sessions = [a, b].map { id in
+            let pane = CatalogPane(identity: UUID(), daemon: "agterm-\(id.uuidString)", endpoint: endpoint)
+            return CatalogSession(fields: CatalogSessionFields(id: id, name: "s", parent: nil, cwd: "/srv", primary: pane.identity, axis: nil,
+                                                               shown: false, lifecycle: .live), panes: [pane])
+        }
+        _ = mirror.receive(.hello(CatalogHello(version: 1, epoch: "e1", versions: versions)))
+        _ = mirror.receive(.snapshot(CatalogSnapshot(epoch: "e1", rev: 0, catalogID: UUID(), versions: versions,
+                                                      workspaces: [CatalogWorkspace(id: workspace, name: "w", sessions: sessions),
+                                                                   CatalogWorkspace(id: UUID(), name: "", root: true, sessions: [])])))
+        host.remotes[window] = store
+        host.mirrors[window] = mirror
+        host.serverWorkspaces = store.controlTree(paneForeground: { _ in nil }).workspaces
+    }
+
+    private func handle(_ cmd: Command, target: String? = nil, _ args: ControlArgs? = nil) async -> ControlResponse {
+        await NativeControl.handle(ControlRequest(cmd: cmd, target: target, args: args), host: host, version: "1.2.3")
+    }
+
+    @Test func aServerSessionDetachesAndReattachesByItsId() async {
+        let detached = await handle(.sessionDetach, target: a.uuidString)
+        #expect(detached.ok && detached.result?.affected == 1)
+        #expect(store.session(withID: a) == nil && store.session(withID: b) != nil && effects.saves > 0)
+        #expect(mirror.detachedItems.map(\.id) == [a] && host.structureChanges > 0)
+        let listed = await handle(.windowList).result?.windows?.first { $0.id == window.uuidString }
+        #expect(listed?.remote?.detachedSessions == [a.uuidString])
+
+        let reattached = await handle(.sessionReattach, target: String(a.uuidString.prefix(8)))
+        #expect(reattached.ok && reattached.result?.id == a.uuidString && store.session(withID: a) != nil)
+        #expect(await handle(.sessionReattach, target: a.uuidString).error == "no such detached session")
+    }
+
+    @Test func aServerWorkspaceDetachesAndReattaches() async {
+        #expect(await handle(.workspaceDetach, target: workspace.uuidString).ok)
+        #expect(store.workspaces.contains { $0.id == workspace } == false && mirror.detachedItems.map(\.kind) == [.workspace])
+        #expect(await handle(.workspaceReattach, target: workspace.uuidString).ok)
+        #expect(store.workspaces.contains { $0.id == workspace })
+        #expect(await handle(.workspaceDetach, target: "root", ControlArgs(window: window.uuidString)).error
+            == "top-level sessions are not a workspace")
+    }
+
+    @Test func aLocalSessionIsRefusedAsOnAMac() async {
+        let local = host.add("local")
+        #expect(await handle(.sessionDetach, target: local.uuidString).error == "session.detach acts only on a remote window")
+        #expect(await handle(.sessionDetach, ControlArgs(targets: [a.uuidString, local.uuidString])).error
+            == "session.detach acts only on a remote window")
+        #expect(mirror.detachedItems.isEmpty)
     }
 }

@@ -27,6 +27,7 @@ These defaults are applied by this change. Existing menu/control actions stay av
 | Quick Terminal | Ctrl+backtick | Ctrl+backtick | In-app toggle; a system-wide shortcut requires an explicit `global-hotkey` configuration. |
 | Session Palette | Ctrl+P | Ctrl+P | Intentionally takes Ctrl+P from shell history navigation. |
 | Command Palette | Ctrl+Shift+P | Ctrl+Shift+P | Search application commands. |
+| Custom Commands | Ctrl+Shift+O | Ctrl+Shift+O | Navigate ▸ Custom Commands: run a `keymap.conf` command against the selected session. |
 | Show Attention | Ctrl+Shift+I | Ctrl+Alt+I | Open the Attention palette for non-idle agent sessions, also from the title-bar attention indicator when Settings ▸ Notifications shows it. Ctrl+Shift+I still pastes on Windows. |
 | Previous / next Attention session | Ctrl+Option+Up / Down | Ctrl+Alt+Up / Down | Navigate menu: step through blocked and completed sessions in sidebar order, wrapping, revealing the pane that set the status. Keymap actions `previous_attention_session` / `next_attention_session`; `session go --to prev-attention|next-attention`. |
 | Clear Status | None | None | File menu, the command palette, and the menu of a session row with a status: clears the status by hand, as `agtermctl session status idle` does. |
@@ -64,7 +65,6 @@ or control; a documented reservation is not a system-wide or runtime registratio
 | Attach Remote | Command+Shift+R | Ctrl+Shift+R | Attach UI/action; no restart alias on this combination. |
 | MRU session switcher | Ctrl+Tab / Ctrl+Shift+Tab | Ctrl+Tab / Ctrl+Shift+Tab | Snapshot recent sessions, cycle while Ctrl is held, commit on Ctrl release, cancel with Esc, as on macOS. The former immediate sidebar-step bindings are removed now. |
 | Terminal Zoom | Command+Shift+Enter | Ctrl+Shift+Enter | Focused-terminal zoom action. |
-| Custom Command Palette | Ctrl+Shift+O | Ctrl+Shift+O | Windows custom-command execution and palette. |
 | Toggle Flag | Command+Shift+F | Ctrl+Shift+F | Session flags and action. |
 | Fullscreen | Command+Ctrl+F | F11 | True fullscreen/window restoration, not maximization; a window that quits in full screen reopens in it. Win+Shift+F is unassigned. |
 | Toggle Sidebar | Command+Ctrl+S | None | Sidebar visibility action; Ctrl+Alt+S belongs to Settings. |

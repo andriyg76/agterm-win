@@ -7,10 +7,10 @@ import agtermCore
 public struct WindowsKeymap: Sendable {
     /// actions are the built-ins agterm-win has, each behind the command it runs.
     public static let actions: [(command: NativeMenu.Command, action: BuiltinAction)] = [
-        (.newSession, .newSession), (.newRootSession, .newRootSession), (.openDirectory, .openDirectory), (.newServerSession, .newRemoteSession), (.renameSession, .renameSession),
+        (.newSession, .newSession), (.newRootSession, .newRootSession), (.openDirectory, .openDirectory), (.detachedSessions, .detachedSessions), (.newServerSession, .newRemoteSession), (.renameSession, .renameSession),
         (.closeSession, .closeSession), (.nextSession, .nextSession), (.previousSession, .previousSession),
         (.find, .toggleSearch), (.fontBigger, .increaseFontSize), (.fontSmaller, .decreaseFontSize), (.fontReset, .resetFontSize),
-        (.sessionPalette, .sessionPalette), (.commandPalette, .commandPalette), (.attentionPalette, .showAttention), (.toggleSplit, .toggleSplit),
+        (.sessionPalette, .sessionPalette), (.commandPalette, .commandPalette), (.customCommandPalette, .customCommandPalette), (.attentionPalette, .showAttention), (.toggleSplit, .toggleSplit),
         (.toggleHorizontalSplit, .toggleHorizontalSplit), (.focusLeftPane, .focusLeftPane), (.focusRightPane, .focusRightPane),
         (.toggleScratch, .toggleScratch), (.toggleOverlay, .toggleOverlay), (.quickTerminal, .quickTerminal), (.dashboard, .dashboard),
         (.toggleSidebar, .toggleSidebar), (.newWorkspace, .newWorkspace), (.renameWorkspace, .renameWorkspace), (.deleteWorkspace, .deleteWorkspace), (.toggleFlag, .toggleFlag),
@@ -71,15 +71,18 @@ public struct WindowsKeymap: Sendable {
         for action in BuiltinAction.allCases where mapped.contains(action) && !available.contains(action) {
             notes.append(KeymapDiagnostic(line: 0, message: "'\(action.rawValue)' is not available on Windows"))
         }
-        if !keymap.commands.isEmpty {
-            notes.append(KeymapDiagnostic(line: 0, message: "custom commands are not supported on Windows yet; \(keymap.commands.count) skipped"))
-        }
         self.keymap = keymap
         self.diagnostics = notes
         self.path = path
         self.binds = binds
-        let repeating = Set(keymap.builtinRepeating.filter(available.contains).map(KeybindTarget.builtin))
-        matcher = KeybindMatcher(binds.map { ($0.keybind, .builtin($0.action)) }, repeating: repeating)
+        var repeating = Set(keymap.builtinRepeating.filter(available.contains).map(KeybindTarget.builtin))
+        var targets = binds.map { ($0.keybind, KeybindTarget.builtin($0.action)) }
+        for command in keymap.commands where !command.shortcut.isEmpty {
+            guard let keybinds = parseKeybinds(command.shortcut) else { continue }
+            targets += keybinds.map { ($0, .command(command.id)) }
+            if command.repeats { repeating.insert(.command(command.id)) }
+        }
+        matcher = KeybindMatcher(targets, repeating: repeating)
     }
 
     /// load reads `<configDirectory>/keymap.conf`; a missing file is the defaults.
@@ -89,15 +92,16 @@ public struct WindowsKeymap: Sendable {
         return WindowsKeymap(keymap: keymap, diagnostics: diagnostics, path: store.path.path)
     }
 
-    /// control is what `keymap.list` reads: the actions agterm-win has, and every problem the file holds, custom
-    /// commands left out since they do not run here.
+    /// control is what `keymap.list` reads: the actions agterm-win has, the custom commands and every problem the file holds.
     public var control: ControlKeymap {
         var projected = ControlKeymap.project(keymap: keymap, diagnostics: diagnostics, path: path)
         let available = Set(Self.actions.map(\.action.rawValue))
         projected.actions.removeAll { !available.contains($0.action) }
-        projected.commands = []
         return projected
     }
+
+    /// command is the custom command named `name`; the parser keeps one per name.
+    public func command(named name: String) -> CustomCommand? { keymap.commands.first { $0.name == name } }
 
     public static func command(for action: BuiltinAction) -> NativeMenu.Command? {
         actions.first { $0.action == action }?.command
@@ -125,6 +129,7 @@ public struct WindowsKeymap: Sendable {
 
     public enum Press: Equatable, Sendable {
         case command(NativeMenu.Command)
+        case custom(CustomCommand)
         /// consumed is a chord the keymap took without a command to run: a leader, or the key that abandoned one.
         case consumed
         case pass
@@ -139,7 +144,7 @@ public struct WindowsKeymap: Sendable {
         }
         switch matcher.advance(chord) {
         case .fired(.builtin(let action)): return Self.command(for: action).map(Press.command) ?? .consumed
-        case .fired(.command): return .consumed
+        case .fired(.command(let id)): return keymap.commands.first { $0.id == id }.map(Press.custom) ?? .consumed
         case .armed: return .consumed
         case .unmatched: return pending ? .consumed : .pass
         }
