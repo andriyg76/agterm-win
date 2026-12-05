@@ -36,9 +36,9 @@ public final class ServerControlSocket: @unchecked Sendable {
     public func start() throws {
         let fd = try UnixSocket.listening(path: path)
         guard let loop = ControlAcceptLoop(listenFD: fd) else {
-            close(fd)
-            unlink(path)
-            throw UnixSocket.Failure.system("accept loop setup failed: \(String(cString: strerror(errno)))")
+            UnixSocket.closeSocket(fd)
+            try? FileManager.default.removeItem(atPath: path)
+            throw UnixSocket.Failure.system("accept loop setup failed")
         }
         lock.withLock { self.loop = loop }
         let handler = handler, adopter = adopter
@@ -58,20 +58,17 @@ public final class ServerControlSocket: @unchecked Sendable {
         }
         guard let loop else { return }
         loop.stop()
-        unlink(path)
+        try? FileManager.default.removeItem(atPath: path)
     }
 
     static func serve(_ conn: Int32, handler: @escaping Handler, adopter: Adopter? = nil) {
         var handedOff = false
-        defer { if !handedOff { close(conn) } }
+        defer { if !handedOff { UnixSocket.closeSocket(conn) } }
         #if canImport(Darwin)
         var noSigPipe: Int32 = 1
         setsockopt(conn, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size))
         #endif
-        var readTimeout = timeval(tv_sec: readTimeoutSeconds, tv_usec: 0)
-        setsockopt(conn, SOL_SOCKET, SO_RCVTIMEO, &readTimeout, socklen_t(MemoryLayout<timeval>.size))
-        var writeTimeout = timeval(tv_sec: writeTimeoutSeconds, tv_usec: 0)
-        setsockopt(conn, SOL_SOCKET, SO_SNDTIMEO, &writeTimeout, socklen_t(MemoryLayout<timeval>.size))
+        UnixSocket.setTimeouts(conn, read: readTimeoutSeconds, write: writeTimeoutSeconds)
 
         guard let line = readLine(conn) else {
             _ = write(conn, ControlResponse(ok: false, error: "request too large or read failed"))
@@ -97,7 +94,7 @@ public final class ServerControlSocket: @unchecked Sendable {
         let deadline = DispatchTime.now() + .seconds(readDeadlineSeconds)
         while true {
             if DispatchTime.now() > deadline { return nil }
-            let count = read(conn, &byte, 1)
+            let count = UnixSocket.read(conn, &byte, 1)
             if count == 0 { return buffer.isEmpty ? nil : buffer }
             if count < 0 {
                 if errno == EINTR { continue }

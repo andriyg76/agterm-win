@@ -1,0 +1,192 @@
+# Remote host probe: shell, platform, running terminal, server
+
+Issue: #198 (Install and release, Transport). Before anything is downloaded or changed on a host, agterm asks it
+what it is and decides: attach, start, install, or say there is nothing for this platform.
+
+## Stages (owner, 2026-12-05)
+
+1. **Probe** — done (8bb93de): `RemoteHostProbe` (sections 1, 2), `server install` runs it first, `server probe`.
+2. **Server distribution** — get the server onto the host in the probed shell's syntax:
+   - Linux and Linux containers: the tarball, unpacked as today, through the found form (`/bin/sh -c` or the remote's
+     own command); the installed version read back.
+   - `agterm-server-win.exe` builds on winx64 (2026-12-05, `swift build --product agterm-server-win`): POSIX code is
+     guarded, not yet ported. On Windows the process table cannot be read (terminate by pid only), `ServerProcess` runs
+     helpers through `Process`, daemons start with no systemd scope, a console control event stops the server, and
+     `ServerConfiguration` still demands `XDG_RUNTIME_DIR` and a `/`-rooted path, so `serve` refuses to start there.
+     Next: a Windows runtime/state layout, zmx-win as the daemon, Toolhelp32 process table, then `AgtermServerTests`.
+   - Windows: build `agterm-server-win.exe` first (#198 scope: `AgtermServerKit` compiling on Windows, process table,
+     server process, shell, 8 MiB stack), release it as a `windows-<arch>` zip, unpack into `%LOCALAPPDATA%` through
+     cmd alone, with `--argv-stdin` for unsafe words (section "Windows hosts without the shim").
+3. **Server start** — Linux with systemd as today; without systemd a detached process (section "Defined remotes");
+   Windows outside the ssh session's job (scheduled task or breakaway); each waits, bounded, for the socket.
+4. **Shells on a Windows host** — agterm-win and the server list their shells and the client starts the default or the chosen one
+   (section "Shells on a Windows host").
+5. **Terminal or server** — `version` decides attach, start or install (section 3); the asks: start agterm-win, and
+   on Linux start the server or wait for the terminal (section 4); the handover from server to terminal after that.
+
+## 1. Shell family
+
+One line that no target shell rejects:
+
+```
+echo agterm-probe '%OS%'
+```
+
+| Shell | Output |
+|---|---|
+| sh-compatible (bash, zsh, dash, ksh; fish and tcsh land here too, and run our `/bin/sh -c '…'` wrapper) | `agterm-probe %OS%` |
+| cmd | `agterm-probe 'Windows_NT'` |
+| PowerShell 5.1 / 7 | `agterm-probe` and `%OS%` on separate lines |
+| `agterm-ssh.exe` as DefaultShell | `agterm-probe agterm-ssh <version>` (the shim recognizes the probe) |
+
+Anything else: unknown shell, refused with the host's output. The parser finds the line starting `agterm-probe`, so a
+login banner or cmd's `\r` does not matter.
+
+## 2. Platform
+
+A second call in the found family: sh `uname -sm`; cmd `echo %PROCESSOR_ARCHITECTURE%`; PowerShell `$IsWindows` and
+`$env:PROCESSOR_ARCHITECTURE`; the shim `GetNativeSystemInfo`. PowerShell install lines run as `cmd /c "…"`, so
+DefaultShell need not change.
+
+| Platform | agterm-server |
+|---|---|
+| Linux x86_64 / aarch64 | `linux-<arch>` tarball |
+| Darwin | none: a Mac is an origin in Live sessions mode |
+| Windows AMD64 / ARM64 | none yet; `windows-<arch>` zip with `agterm-server-win.exe` once released |
+| PowerShell on Linux, other OS | refused with the reason |
+
+The Windows server executable is `agterm-server-win.exe` (owner, 2026-12-05). Every place that names the server binary
+(the installed-version check, the start, `ServerInstall`'s paths) takes it from the platform, never a fixed
+`agterm-server`.
+
+## 3. Running terminal or server
+
+`agtermctl version --json` on the host, in its shell family (through the shim on Windows):
+
+| `version` | Host | Action |
+|---|---|---|
+| `macCatalog` | origin terminal: Mac in Live sessions, agterm-linux, agterm-win (#356) | attach |
+| `versions` + `headless` | agterm-server | attach; another version asks (#333) |
+| neither | a terminal that cannot serve (Mac outside Live, old build) | say what to enable or update |
+| no answer / no `agtermctl` | nothing running | start what is installed, else install |
+
+## 4. Start asks first
+
+agterm-win installed but not running (the shim is present, the socket does not answer): agterm asks
+"agterm-win is installed on HOST but not running. Start it?" and starts it only on Start, through a one-off scheduled
+task in the logged-on user's session (`schtasks /RU <user> /IT`, then `/Run`; a child of the ssh session would die with
+it). No logged-on user: refused with that reason. After the start, wait a bounded time for the socket.
+The CLI asks nothing: `--start` starts, without it the command exits non-zero naming `--start`.
+
+Linux with agterm-linux installed but not running: agterm says so and asks "Start agterm-server, or wait for the
+terminal?". Start runs the server as today (systemd); Wait polls `version` until the terminal answers with
+`macCatalog`, bounded and cancellable, then attaches. CLI: `--start-server` or `--wait-terminal [SECONDS]`, neither
+exits non-zero naming both. No terminal installed: the server starts without asking, as today.
+agterm-linux counts as installed when `agterm-linux` resolves on the host's PATH (owner, 2026-12-05), asked with
+`command -v agterm-linux`, since `which` is missing from minimal images.
+
+### Server and terminal on one host (read from agterm-linux b1445afb)
+
+- agterm-linux installs `/usr/bin/agterm-linux` and its own `/usr/bin/agtermctl`, which defaults `AGTERM_STATE_DIR` to
+  `~/.local/share/agterm` (`agterm-linux/Sources/agtermctl/main.swift`); the app uses the same directory
+  (`PersistenceStore.defaultDirectory`). agterm-server uses `~/.local/state/agterm`.
+- So today they never collide: two locks, two sockets, two zmx directories (`/tmp/agterm-zmx-<hash>` for the app,
+  `$XDG_RUNTIME_DIR/agterm-zmx-<hash>` for the server), and two separate sets of sessions.
+- A remote command's `PATH="$PATH:…:$HOME/.local/bin"` puts `/usr/bin` first, so where agterm-linux is installed a
+  bare remote `agtermctl` reaches the terminal, never the server.
+- State format: the server keeps one `workspaces.json`; the app keeps `windows.json` and `windows/<id>.json`, and
+  migrates a legacy `workspaces.json` into one window only while `windows.json` is absent (`WindowLibrary`).
+
+Handover, proposed (owner interest, 2026-12-05): the terminal stops the server cleanly and serves its sessions, and a
+viewer notices through its reconnect, whose `version` now carries `macCatalog` (`checkVersions` re-reads it on every
+reconnect). Needs: one state directory and one zmx directory for both, or the terminal adopting the server's;
+the server reading back what the app wrote (it reads only `workspaces.json`); claims, so a Live launch does not reap
+the server's daemons; a clean stop that systemd's `Restart=` does not undo; a viewer's server-opened window
+reconnecting to an origin terminal without `--origin-window`. Until then, the terminal and the server stay apart and
+the probe prefers the terminal.
+
+## Shells on a Windows host (owner, 2026-12-05)
+
+A Mac or Linux host has one login shell; a Windows host has several, so every Windows host a client attaches to, the
+terminal and the server alike, serves its launch profiles and the client starts the default or the chosen one.
+Divergence from upstream for the same reason `LaunchProfile` exists locally. One contract, two hosts:
+
+| | agterm-win (origin, #331) | agterm-server-win |
+|---|---|---|
+| list | `NativeApp.profiles`: detected + `profiles.properties` | the same detection + its own `profiles.properties` |
+| default | Settings' default profile | the first profile, or `serve --profile NAME` |
+| `version --json` | `profiles` beside `macCatalog` | `profiles` beside `versions`/`headless` |
+| start | `newSession(profile)` as the menu does | the profile's command line as the pane's shell under zmx-win |
+
+- `LaunchProfile`, `LaunchProfiles.available`, the overrides and `named` move from `AgtermWinKit` to `agtermCore`,
+  so both hosts build the list with one code path; only the detection inputs (WSL list, pwsh and Git Bash paths) stay
+  host-side.
+- `version --json` carries `profiles: [{name, default}]`; command lines stay on the host. A Mac or Linux host sends
+  none.
+- `session.new` and `session.split` take an optional `profile` name. The host resolves it; no name means its default;
+  an unknown name is refused with the list; a host without profiles refuses any name. The session records its
+  profile (tree node `profile`), so restore, `session.restart` and a split without a name run the same shell.
+- Client (agterm-win remote window, on either host): New Session and its menu list the host's profiles exactly as the
+  local window lists local ones, the default first and on the usual key, the others in the submenu. With no
+  `profiles` the client shows the plain New Session as today. An upstream Mac or agterm-linux viewer ignores the field
+  and always gets the default.
+- CLI: `agtermctl session new --profile NAME` (and `split`), `agtermctl server profiles HOST`.
+- Order: the core move and the protocol first (one PR, both hosts answer `profiles` and `profile`), then the client
+  menu. The #331 origin work and this PR touch `NativeApp`'s `version` hook; agree the field on the bus first.
+- Tests: list building and override in core, the `version` field from both hosts, name resolution and refusal,
+  restore with the recorded profile; manual on `winx64`: a remote window on agterm-win and on agterm-server-win
+  starting cmd, PowerShell and a WSL profile.
+
+## Defined remotes: WSL, Linux and Windows containers
+
+A `remote.properties` remote (`wsl.exe -d X -e`, `docker exec -i box`) runs its words as a program, with no shell
+in between, so the line probe of step 1 has nothing to parse it. The probe tries programs in order and takes the first
+that runs: `/bin/sh -c 'echo agterm-probe %OS%'`, then `cmd /c echo agterm-probe '%OS%'`, then
+`powershell -NoProfile -c …`. A start failure (exit 126/127, docker's "executable file not found") moves to the next;
+a container with none of them (distroless) is refused as having no shell. Every later command for that remote uses the
+found form instead of the fixed `/bin/sh -c`, so a Windows container gets `cmd /c` lines.
+
+| Remote | Probe answers | Notes |
+|---|---|---|
+| WSL, Linux container (glibc or musl, busybox sh included) | sh, Linux | server as on an ssh host |
+| Windows container, nanoserver | cmd, Windows | no PowerShell, no Task Scheduler |
+| Windows container, servercore | cmd, Windows | PowerShell present, cmd still wins the order |
+
+A container has no desktop session, so step 4 never offers to start agterm-win there, and the Linux
+"wait for the terminal" ask applies only where agterm-linux is installed.
+Server start without systemd (owner, 2026-12-05): a separate detached process, no systemd required. Where no systemd
+user manager answers (`systemctl --user` fails, as in a container whose pid 1 is not systemd), the start runs the server
+in a session of its own (`setsid`, busybox included) with output to a log in its state directory, and returns once the
+socket answers, bounded. The server's own state-directory lock keeps a second start from running a second server.
+Nothing restarts it: a container restart ends it and its zmx daemons, and the next connect starts it again through the
+same probe. Today the server is a systemd user unit only (`docker-remote/Dockerfile` boots systemd as pid 1 for that);
+that case stays, and a case without systemd is added. On a Windows container, whether a process started by
+`docker exec` outlives it is unverified.
+
+## Windows hosts without the shim (owner, 2026-12-05)
+
+agterm-win and agterm-linux reach a Windows host through plain cmd, with no `agterm-ssh.exe` and no PowerShell: the
+probe says the host is Windows, and the client builds cmd lines itself (as #260's `os=windows` did, now detected):
+- `agtermctl.exe` by absolute path: the server's install directory, else what `where agtermctl` found in the probe;
+- the portable daemon name mapped to the local one in the client (`ZmxSupport.localDaemonName`), and the cmd guard for
+  a gone session built there;
+- cmd cannot carry `%` or `"` safely in a `/c` line, so a word holding one, or a control character, never goes into
+  the line: the client sends `agtermctl.exe --argv-stdin` and the words as a JSON array on stdin (new CLI flag, CLI-only).
+  A pane attach keeps stdin for the terminal; its words are hex names and fixed assignments, refused if unsafe.
+- A host whose DefaultShell is PowerShell gets each line as `cmd /d /c "…"` if that holds up on `winx64`, else it is
+  refused with a hint to keep sshd's default cmd.
+`agterm-ssh.exe` as DefaultShell stays for an unchanged upstream Mac, which sends only `/bin/sh -c '…'`, and becomes an
+optional step there.
+
+## 5. Control API
+
+`agtermctl server probe HOST [--json]`: shell, OS, architecture, running terminal (`version` kind and version), asset
+or the reason there is none, installed server version, and the action. CLI-only like `server install` (the
+exemption list in `.claude/rules/control-api.md`). `server install` and the app's remote window open run the same
+probe first.
+
+## Tests
+
+Host-free: each probe output row, each platform row, each `version` row, the shim's `.probe` plan.
+Manual on `winx64`: DefaultShell cmd, PowerShell and `agterm-ssh.exe`; agterm-win running and stopped (the start ask);
+WSL with bash and fish.
