@@ -67,6 +67,6 @@ $shellCases["updates"] = {
     $settings = Get-Content (Join-Path $state "native.json") -Raw | ConvertFrom-Json
     if ($settings.updates.skippedVersion -ne "999.0.0") { $failures += "native.json updates are $($settings.updates | ConvertTo-Json -Compress)" }
     $status = (Invoke-Ctl $state @("version")).result.updates
-    if ($status.automaticChecks -ne $true) { $failures += "version reports updates $($status | ConvertTo-Json -Compress)" }
+    if ($status.automaticChecks -ne $true -or $status.channel -ne "zip") { $failures += "version reports updates $($status | ConvertTo-Json -Compress)" }
     $failures
 }
