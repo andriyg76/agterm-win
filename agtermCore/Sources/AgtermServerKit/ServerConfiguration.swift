@@ -75,8 +75,12 @@ public struct ServerConfiguration: Sendable, Equatable {
     }
 
     private static func passwordDatabaseShell() -> String? {
+        #if os(Windows)
+        return nil
+        #else
         guard let entry = getpwuid(getuid()), let shell = entry.pointee.pw_shell else { return nil }
         let path = String(cString: shell)
         return path.isEmpty ? nil : path
+        #endif
     }
 }
