@@ -7,6 +7,8 @@ let package = Package(
     products: [
         .library(name: "agtermCore", targets: ["agtermCore"]),
         .library(name: "AgtermResponsibility", targets: ["AgtermResponsibility"]),
+        // Windows hosts' shells (agterm-win and agterm-server-win); a Mac or Linux host has one login shell
+        .library(name: "AgtermLaunchProfiles", targets: ["AgtermLaunchProfiles"]),
         .executable(name: "agtermctl", targets: ["agtermctl"]),
         .executable(name: "agterm-server", targets: ["agterm-server"]),
     ],
@@ -17,6 +19,8 @@ let package = Package(
     targets: [
         .target(name: "agtermCore", dependencies: [.product(name: "TOMLDecoder", package: "TOMLDecoder")]),
         .target(name: "AgtermResponsibility"),
+        .target(name: "AgtermLaunchProfiles", dependencies: ["agtermCore"]),
+        .testTarget(name: "AgtermLaunchProfilesTests", dependencies: ["AgtermLaunchProfiles"]),
         .testTarget(name: "agtermCoreTests", dependencies: ["agtermCore"]),
         .target(
             name: "agtermctlKit",
@@ -29,7 +33,7 @@ let package = Package(
         // debug-only fixture: it imports agtermctlKit @testable, and release builds name their products.
         .executableTarget(name: "session-wait-watchdog-probe", dependencies: ["agtermctlKit"]),
         .testTarget(name: "agtermctlKitTests", dependencies: ["agtermctlKit", "agtermctl", "session-wait-watchdog-probe"]),
-        .target(name: "AgtermServerKit", dependencies: ["agtermCore"]),
+        .target(name: "AgtermServerKit", dependencies: ["agtermCore", "AgtermLaunchProfiles"]),
         .executableTarget(
             name: "agterm-server",
             dependencies: ["AgtermServerKit", "agtermCore", .product(name: "ArgumentParser", package: "swift-argument-parser")]

@@ -1,4 +1,4 @@
-import AgtermWinKit
+import AgtermLaunchProfiles
 import Foundation
 import Testing
 import agtermCore
