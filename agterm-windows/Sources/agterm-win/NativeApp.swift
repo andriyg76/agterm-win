@@ -579,7 +579,8 @@ enum NativeApp {
     private static let libraryStore = serverWindowStore("")
 
     private static let windowCommands: Set<agtermCore.Command> = [.windowNew, .windowList, .windowSelect, .windowGo, .windowClose,
-                                                                  .windowRename, .windowDelete]
+                                                                  .windowRename, .windowDelete, .windowResize, .windowMove,
+                                                                  .windowZoom, .windowMinimize]
 
     /// handle runs a control request on the window it names: `--window`, else the window holding its target session or
     /// workspace, else the front one. The library's own commands run here.
@@ -651,12 +652,14 @@ enum NativeApp {
         let locals = book.entries.map { entry in
             let open = shells.first { $0.windowID == entry.id }
             return ControlWindowNode(id: entry.id.uuidString, name: entry.name, open: open != nil, active: open != nil && open === front,
-                                     fullscreen: open?.fullscreen)
+                                     geometry: open?.geometry, fullscreen: open?.fullscreen, zoomed: open?.windowMaximized,
+                                     minimized: open?.windowMinimized)
         }
         let servers = remoteNames.map { name in
             let open = serverShell(name)
             var node = ControlWindowNode(id: NativeControl.remoteWindowID(name).uuidString, name: name, open: open != nil,
-                                         active: open != nil && open === front, fullscreen: open?.fullscreen)
+                                         active: open != nil && open === front, geometry: open?.geometry, fullscreen: open?.fullscreen,
+                                         zoomed: open?.windowMaximized, minimized: open?.windowMinimized)
             node.remote = ControlRemoteWindow(host: name, catalogID: nil, state: open?.serverState)
             return node
         }
@@ -741,6 +744,55 @@ private struct NativeWindowActions: NativeWindowLibrary {
             guard NativeApp.book.entry(id) != nil else { return ControlResponse(ok: false, error: "a server window cannot be deleted") }
             guard NativeApp.deleteWindow(id) else { return ControlResponse(ok: false, error: "cannot delete the last window") }
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+        }
+    }
+
+    func windowResize(_ target: String?, width: Int, height: Int) -> ControlResponse {
+        openShell(target) { shell in
+            // a full-screen window's frame is its monitor's, where a Mac would answer ok and leave it there
+            guard let size = shell.resizeWindow(width: width, height: height) else { return ControlResponse(ok: false, error: Self.fullScreenRefusal) }
+            return ControlResponse(ok: true, result: ControlResult(id: shell.windowID.uuidString, width: size.width, height: size.height))
+        }
+    }
+
+    func windowMove(_ target: String?, x: Int, y: Int, display: Int?) -> ControlResponse {
+        let count = NativeShell.monitors.count
+        if let display, display < 0 || display >= count { return ControlResponse(ok: false, error: "display \(display) out of range (have \(count))") }
+        return openShell(target) { shell in
+            guard shell.moveWindow(x: x, y: y, display: display) else { return ControlResponse(ok: false, error: Self.fullScreenRefusal) }
+            return ControlResponse(ok: true, result: ControlResult(id: shell.windowID.uuidString))
+        }
+    }
+
+    func windowZoom(_ target: String?) -> ControlResponse {
+        openShell(target) { shell in
+            // maximizing under full screen would leave the monitor-covering frame for a maximized one
+            guard !shell.fullscreen else { return ControlResponse(ok: false, error: Self.fullScreenRefusal) }
+            shell.toggleMaximized()
+            return ControlResponse(ok: true, result: ControlResult(id: shell.windowID.uuidString))
+        }
+    }
+
+    func windowMinimize(_ target: String?, mode: ControlToggleMode) -> ControlResponse {
+        openShell(target) { shell in
+            guard !shell.fullscreen else {
+                return ControlResponse(ok: false, error: "cannot minimize a full-screen window — window.fullscreen it first")
+            }
+            shell.setMinimized(mode.desiredValue(current: shell.windowMinimized))
+            return ControlResponse(ok: true, result: ControlResult(id: shell.windowID.uuidString))
+        }
+    }
+
+    private static let fullScreenRefusal = "window is full screen — window.fullscreen it first"
+
+    private func openShell(_ target: String?, _ body: (NativeShell) -> ControlResponse) -> ControlResponse {
+        switch NativeApp.resolveWindow(target) {
+        case .failure(let refusal): return ControlResponse(ok: false, error: refusal.message)
+        case .success(let id):
+            guard let shell = NativeApp.shells.first(where: { $0.windowID == id }) else {
+                return ControlResponse(ok: false, error: "window not open — window.select it first")
+            }
+            return body(shell)
         }
     }
 }
