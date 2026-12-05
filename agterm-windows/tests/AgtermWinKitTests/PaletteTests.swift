@@ -150,4 +150,15 @@ struct PaletteTests {
         ])
         #expect(rows.map(\.title) == ["new blocked", "old blocked", "active", "completed"])
     }
+
+    @Test func customCommandsAreRowsInFileOrderWithTheirChordAndOpenFromNavigate() {
+        let commands = parseKeymap("command \"zed\" ctrl+alt+z zed .\ncommand \"build\" make").0.commands
+        let rows = Palette.customCommandRows(commands, badge: "custom", enabled: true)
+        #expect(rows.map(\.title) == ["zed", "build"] && rows.map(\.detail) == ["ctrl+alt+z", ""] && rows.allSatisfy { $0.subtitle == "custom" })
+        #expect(rows.map(\.target) == [.customCommand("zed"), .customCommand("build")])
+        #expect(Palette.customCommandRows(commands, enabled: false).allSatisfy { !$0.enabled && $0.subtitle.isEmpty })
+        let navigate = NativeMenu.navigate(.init(), sessionCount: 1).map(\.pick)
+        #expect(navigate.firstIndex(of: .command(.customCommandPalette)) == navigate.firstIndex(of: .command(.commandPalette)).map { $0 + 1 })
+        #expect(NativeMenu.Command.customCommandPalette.shortcut == "Ctrl+Shift+O" && Palette.Mode.customCommands.cue == "Run a custom command…")
+    }
 }

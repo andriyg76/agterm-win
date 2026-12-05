@@ -9,12 +9,31 @@ final class HiddenProcess {
 
     private let process: HANDLE
     private var input: HANDLE?
-    private let output: HANDLE
+    private let output: HANDLE?
     private let errors: HANDLE?
+
+    /// End is one of the child's standard handles: a pipe this side reads or writes, or an existing file.
+    private enum End {
+        case pipe
+        case file(String)
+    }
 
     /// `input` is a file for the child's stdin, else a pipe `write` feeds. `captureErrors` false sends its stderr to NUL;
     /// true leaves it for `readErrorsToEnd`. A nil `environment` passes this process's own.
-    init(commandLine: String, input file: URL? = nil, captureErrors: Bool, environment: [String: String]? = nil) throws {
+    convenience init(commandLine: String, input file: URL? = nil, captureErrors: Bool, environment: [String: String]? = nil) throws {
+        try self.init(commandLine: commandLine, input: file.map { .file($0.path) } ?? .pipe, output: .pipe,
+                      errors: captureErrors ? .pipe : .file("NUL"), environment: environment, directory: nil)
+    }
+
+    /// detached starts a child no pipe ties to this process, so it outlives the app: stdin and stdout are NUL, and stderr
+    /// goes to `errors`, an existing file, or NUL.
+    convenience init(detached commandLine: String, errors file: URL?, environment: [String: String], directory: String?) throws {
+        try self.init(commandLine: commandLine, input: .file("NUL"), output: .file("NUL"), errors: .file(file?.path ?? "NUL"),
+                      environment: environment, directory: directory)
+    }
+
+    private init(commandLine: String, input inputEnd: End, output outputEnd: End, errors errorsEnd: End, environment: [String: String]?,
+                 directory: String?) throws {
         var security = SECURITY_ATTRIBUTES(nLength: DWORD(MemoryLayout<SECURITY_ATTRIBUTES>.size),
                                            lpSecurityDescriptor: nil, bInheritHandle: true)
         var parentEnds: [HANDLE] = [], childEnds: [HANDLE] = []
@@ -41,11 +60,17 @@ final class HiddenProcess {
             }
             childEnds.append(handle)
         }
-        var input: HANDLE?
-        if let file { try open(file.path, access: DWORD(GENERIC_READ)) } else { input = try pipe(childReads: true) }
-        let output = try pipe(childReads: false)
-        let errors = captureErrors ? try pipe(childReads: false) : nil
-        if !captureErrors { try open("NUL", access: DWORD(GENERIC_WRITE)) }
+        func end(_ end: End, childReads: Bool) throws -> HANDLE? {
+            switch end {
+            case .pipe: return try pipe(childReads: childReads)
+            case .file(let path):
+                try open(path, access: childReads ? DWORD(GENERIC_READ) : DWORD(GENERIC_WRITE))
+                return nil
+            }
+        }
+        let input = try end(inputEnd, childReads: true)
+        let output = try end(outputEnd, childReads: false)
+        let errors = try end(errorsEnd, childReads: false)
 
         // only these handles reach the child, so a pipe spawned on another thread never keeps this one's open
         var inherited = childEnds
@@ -63,6 +88,7 @@ final class HiddenProcess {
         var info = PROCESS_INFORMATION()
         var line = Array(commandLine.utf16) + [0]
         var block = environment.map(PseudoConsole.environmentBlock) ?? []
+        let folder = directory.map { Array($0.utf16) + [0] } ?? []
         let flags = DWORD(EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW) | (block.isEmpty ? 0 : DWORD(CREATE_UNICODE_ENVIRONMENT))
         let started = inherited.withUnsafeMutableBufferPointer { handles in
             guard UpdateProcThreadAttribute(attributes, 0, Self.handleListAttribute, handles.baseAddress,
@@ -77,8 +103,10 @@ final class HiddenProcess {
             return withUnsafeMutablePointer(to: &startup) { pointer in
                 pointer.withMemoryRebound(to: STARTUPINFOW.self, capacity: 1) { startupInfo in
                     block.withUnsafeMutableBufferPointer { variables in
-                        CreateProcessW(nil, &line, nil, nil, true, flags, variables.isEmpty ? nil : UnsafeMutableRawPointer(variables.baseAddress),
-                                       nil, startupInfo, &info)
+                        folder.withUnsafeBufferPointer { directory in
+                            CreateProcessW(nil, &line, nil, nil, true, flags, variables.isEmpty ? nil : UnsafeMutableRawPointer(variables.baseAddress),
+                                           directory.isEmpty ? nil : directory.baseAddress, startupInfo, &info)
+                        }
                     }
                 }
             }
@@ -97,18 +125,18 @@ final class HiddenProcess {
 
     deinit {
         closeInput()
-        CloseHandle(output)
+        if let output { CloseHandle(output) }
         if let errors { CloseHandle(errors) }
         CloseHandle(process)
     }
 
     /// read returns the next chunk of stdout, empty once the child's end is closed.
     func read() -> Data {
-        Self.read(output)
+        output.map(Self.read) ?? Data()
     }
 
     func readToEnd() -> Data {
-        Self.readToEnd(output)
+        output.map(Self.readToEnd) ?? Data()
     }
 
     func readErrorsToEnd() -> Data {

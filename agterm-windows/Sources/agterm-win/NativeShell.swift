@@ -1403,7 +1403,7 @@ final class NativeShell {
         FlashWindowEx(&flash)
     }
 
-    private var toastsReady: Bool { NativeApp.toastsReady }
+    var toastsReady: Bool { NativeApp.toastsReady }
     // notifications each server session had out of view, kept here as a Mac keeps its own count for a remote row
     private var serverUnseen: [Foundation.UUID: Int] = [:]
     private var blinking = false
@@ -1880,6 +1880,8 @@ final class NativeShell {
         case .find: if !zoomed { showFindBar() }
         case .sessionPalette: openPalette(.sessions)
         case .commandPalette: openPalette(.commands)
+        case .customCommandPalette:
+            if paletteMode == .customCommands { closePalette(refocus: true) } else { openPalette(.customCommands) }
         case .editFlaggedSessions: openPalette(.flagEditor)
         case .editFocusedWorkspaces: openPalette(.focusEditor)
         case .attentionPalette:
@@ -3343,6 +3345,7 @@ final class NativeShell {
               let chord = Keys.chord(virtualKey: Int32(truncatingIfNeeded: message.wParam)) else { return false }
         switch Keys.keymap.press(chord) {
         case .command(let command): shell.windowCommand(command); return true
+        case .custom(let command): shell.runCustomCommand(command, sessionless: true); return true
         case .consumed: return true
         case .pass: return false
         }
@@ -3719,6 +3722,9 @@ final class NativeShell {
             return Palette.focusRows([(nil, localStore, true)] + servers.map { ($0.label, $0.remote.store, $0.remote.connected) })
         case .commands:
             return Palette.commandRows(windowEntries + NativeMenu.sessionTints(enabled: selected != nil && !activeStore.marksBlocked))
+                + Palette.customCommandRows(Keys.keymap.keymap.commands, badge: "custom", enabled: selected != nil)
+        case .customCommands:
+            return Palette.customCommandRows(Keys.keymap.keymap.commands, enabled: selected != nil)
         case .attention:
             let localRows = locals.map { local in
                 let workspace = localStore.workspace(forSession: local.id)
@@ -3824,6 +3830,8 @@ final class NativeShell {
             focus()
         case .pick(let pick):
             run(pick)
+        case .customCommand(let name):
+            if let command = Keys.keymap.command(named: name) { runCustomCommand(command) }
         case .pickChoice, .pickCustom:
             break
         }
@@ -4098,6 +4106,7 @@ final class NativeShell {
         case .split: if enabled(button) { splitKey(nil) }
         case .sidebar, .quick, .dashboard, .scratch, .overlays, .zoom, .attention, .update:
             if enabled(button), let command = button.command { windowCommand(command) }
+        case .customCommands: if enabled(button) { showCustomCommands(under: button) }
         }
     }
 
@@ -4226,6 +4235,7 @@ private extension TitleBar.Button {
         case .zoom: 0xE740
         case .attention: 0xEA8F
         case .update: 0xE896
+        case .customCommands: 0xE712
         case .minimize: 0xE921
         case .maximize: maximized ? 0xE923 : 0xE922
         case .close: 0xE8BB
@@ -4274,6 +4284,9 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
                 switch Keys.keymap.press(chord) {
                 case .command(let command):
                     shell.windowCommand(command)
+                    return 1
+                case .custom(let command):
+                    shell.runCustomCommand(command, sessionless: true)
                     return 1
                 case .consumed: return 1
                 case .pass: break
@@ -4710,6 +4723,10 @@ extension NativeShell: NativeControlHost {
     }
 
     func reloadKeymap() -> Int { Keys.reload(owner: window, quiet: true) }
+
+    func customCommand(named name: String) -> CustomCommand? { Keys.keymap.command(named: name) }
+
+    func startCustomCommand(_ command: CustomCommand, session id: Foundation.UUID) -> String? { runCustomCommand(command, session: id) }
 
     func reloadGhosttyConfig() -> Int { reloadConfig(quiet: true) }
 
