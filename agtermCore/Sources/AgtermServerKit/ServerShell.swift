@@ -2,29 +2,46 @@ import Foundation
 import agtermCore
 
 /// ServerShell is the login shell agterm-server starts its panes with and how ghostty's shell integration is
-/// loaded into it: zsh and fish as the Mac's Live panes load it, bash through its POSIX-mode `ENV`.
+/// loaded into it: zsh and fish as the Mac's Live panes load it, bash through its POSIX-mode `ENV`; on Windows, cmd and
+/// PowerShell with agterm-win's OSC 9;9 prompt.
 public enum ServerShell: Equatable, Sendable {
     case zsh(String)
     case fish(String)
     case bash(String)
+    case cmd(String)
+    case powerShell(String)
 
     /// named is the shell at `path`, nil for one the server does not run.
     public static func named(_ path: String) -> ServerShell? {
-        switch (path as NSString).lastPathComponent {
+        #if os(Windows)
+        var name = path.split(whereSeparator: { $0 == "\\" || $0 == "/" }).last.map { $0.lowercased() } ?? ""
+        if name.hasSuffix(".exe") { name.removeLast(4) }
+        return switch name {
+        case "cmd": .cmd(path)
+        case "powershell", "pwsh": .powerShell(path)
+        default: nil
+        }
+        #else
+        return switch (path as NSString).lastPathComponent {
         case "zsh": .zsh(path)
         case "fish": .fish(path)
         case "bash": .bash(path)
         default: nil
         }
+        #endif
     }
 
     public static func refusal(_ path: String) -> String {
+        #if os(Windows)
+        "agterm-server panes run cmd or PowerShell; \(path) is not supported"
+        #else
         "agterm-server panes run zsh, fish or bash; \(path) is not supported"
+        #endif
     }
 
     public var path: String {
         switch self {
-        case .zsh(let path), .fish(let path), .bash(let path): path
+        case .zsh(let path), .fish(let path), .bash(let path), .cmd(let path), .powerShell(let path): path
         }
     }
 
@@ -107,6 +124,44 @@ public enum ServerShell: Equatable, Sendable {
             case .replay(let argv): ZmxReplayScript.renderBash(argv: argv, exports: rearmExports(environment), shell: path)
             }
             return ([path, "--posix"] + (script.map { ["-lic", $0] } ?? ["-l"]), environment)
+        case .cmd:
+            return (cmdArguments(program), environment)
+        case .powerShell:
+            return (powerShellArguments(program), environment)
         }
+    }
+
+    /// cmdArguments are cmd's words; zmx-win quotes each into the command line, and cmd /c and /k strip the quotes
+    /// around a line that is not a program's name. A replay word cmd would expand (`%`) or cannot quote (`"`) starts
+    /// the plain shell instead, as agterm-win's own replay does.
+    private func cmdArguments(_ program: Program) -> [String] {
+        let prompt = WindowsShellPrompt.cmd
+        switch program {
+        case .loginShell: return [path, "/k", prompt]
+        case .command(let line, wait: false): return [path, "/d", "/c", line]
+        case .command(let line, wait: true): return [path, "/d", "/c", line + " & pause"]
+        case .returning(let line): return [path, "/k", prompt + "&" + line]
+        case .replay(let argv):
+            guard !argv.contains(where: { $0.contains("%") || $0.contains("\"") }) else { return [path, "/k", prompt] }
+            let special = Set(" \t&|<>^(),;=!")
+            let run = argv.map { $0.isEmpty || $0.contains(where: special.contains) ? "\"\($0)\"" : $0 }.joined(separator: " ")
+            return [path, "/k", prompt + "&" + run]
+        }
+    }
+
+    /// powerShellArguments carry every script as `-EncodedCommand`, which no quoting can break.
+    private func powerShellArguments(_ program: Program) -> [String] {
+        let shell = [path, "-NoLogo"]
+        let prompt = WindowsShellPrompt.powerShell
+        let holding = "\nWrite-Host -NoNewline 'Press any key to close'; [void][Console]::ReadKey($true)"
+        let script: (exits: Bool, text: String) = switch program {
+        case .loginShell: (false, prompt)
+        case .command(let line, wait: false): (true, line)
+        case .command(let line, wait: true): (true, line + holding)
+        case .returning(let line): (false, prompt + "\n" + line)
+        case .replay(let argv):
+            (false, prompt + "\n& " + argv.map { "'" + $0.replacingOccurrences(of: "'", with: "''") + "'" }.joined(separator: " "))
+        }
+        return shell + (script.exits ? [] : ["-NoExit"]) + ["-EncodedCommand", WindowsShellPrompt.encoded(script.text)]
     }
 }

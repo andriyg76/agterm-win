@@ -42,4 +42,12 @@ struct ScrollbackSearchTests {
         let found = ScrollbackSearch.find("好!", lineCount: 1, line: { _ in row }, after: nil, backward: true)
         #expect(found == .init(line: 0, column: 2, cells: 3))
     }
+
+    @Test func countPlacesTheSelectedMatchFromTheNewest() {
+        let newest = find("build", after: nil)
+        #expect(ScrollbackSearch.count("build", lineCount: lines.count, line: runes, match: newest) == (3, 1))
+        let older = find("build", after: newest)
+        #expect(ScrollbackSearch.count("build", lineCount: lines.count, line: runes, match: older) == (3, 2))
+        #expect(ScrollbackSearch.count("nope", lineCount: lines.count, line: runes, match: nil) == (0, nil))
+    }
 }

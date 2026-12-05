@@ -6,6 +6,12 @@ extension NativeControl {
     static func overlay(_ request: ControlRequest, host: NativeControlHost) async -> ControlResponse {
         let args = request.args
         if let refusal = overlayRefusal(request) { return failure(refusal) }
+        // a page's outcome outlives the page, its session and its window, so `--page` names no session
+        if request.cmd == .sessionOverlayResult, let page = args?.page {
+            guard let id = UUID(uuidString: page) else { return failure(OverlayHtmlError.invalidPageID) }
+            guard let outcome = HtmlPageOutcomes.shared.outcome(for: id) else { return failure(OverlayHtmlError.unknownPage) }
+            return ControlResponse(ok: true, result: ControlResult(pageOutcome: outcome))
+        }
         let id: UUID
         switch resolve(request.target, host: host) {
         case .failure(let refusal): return failure(refusal.message)
@@ -37,12 +43,16 @@ extension NativeControl {
             case .success(let source):
                 if let source {
                     guard pageSupported(source) else { return failure(NativeOverlay.pageRefusal) }
+                    // a Mac's persistent page gets no store while it is cleared
+                    if args?.persistent == true, case .url = source, host.browserClearing { return failure(BrowserClearError.clearing) }
                     let page = HtmlOverlay(source: source, navigation: args?.navigation ?? false, javascript: args?.javascript ?? false,
                                            chromeless: args?.chromeless ?? false, persistent: args?.persistent ?? false,
                                            browse: args?.browse ?? false, textLog: source.textPath == nil ? nil : textLog(args))
                     if let handed = host.openRemotePage(id, page, sizePercent: args?.sizePercent, color: args?.color,
                                                         follow: args?.follow == true) { return handed }
                     host.openPageOverlay(id, page, sizePercent: args?.sizePercent)
+                    if args?.follow == true { host.selectSession(id) }
+                    return ControlResponse(ok: true, result: ControlResult(id: id.uuidString, pageID: page.id.uuidString))
                 } else {
                     let open = NativeOverlay.Open(command: args?.command ?? "", cwd: args?.cwd, wait: args?.wait == true,
                                                   sizePercent: args?.sizePercent, background: NativeOverlay.background(args?.color),
@@ -54,6 +64,12 @@ extension NativeControl {
                 if args?.follow == true { host.selectSession(id) }
                 return done
             }
+        case .sessionOverlaySubmit:
+            guard let page = slot.page else { return failure(slot.program == nil ? OverlayHtmlError.noOverlay : OverlayHtmlError.notHtml) }
+            // the outcome is recorded first, so the close's own dismissal finds the page answered
+            HtmlPageOutcomes.shared.settle(page.id, like: ControlHtmlPageOutcome(pageID: page.id.uuidString, outcome: .submitted, value: args?.value))
+            host.closeOverlay(id)
+            return done
         case .sessionOverlayResult:
             if let session = host.localStore.session(withID: id) { return session.overlayResult(pane: nil) }
             if slot.page != nil { return failure(OverlayHtmlError.noResult) }
@@ -142,7 +158,7 @@ extension NativeControl {
         var occupied: Bool { program != nil || page != nil || remote }
     }
 
-    private static func pageSupported(_ source: HtmlSource) -> Bool {
+    static func pageSupported(_ source: HtmlSource) -> Bool {
         switch source {
         case .file, .url, .image, .markdown, .text: return true
         default: return false
@@ -169,8 +185,8 @@ extension NativeControl {
             if full, percent != nil { return "session.overlay.resize: --full is mutually exclusive with --size-percent" }
             if !full, percent == nil { return "session.overlay.resize requires --size-percent, --width/--height or --full" }
             if let percent, !(1...100).contains(percent) { return "session.overlay.resize: --size-percent must be 1...100" }
-        case .sessionOverlayResult:
-            if args?.page != nil { return OverlayHtmlError.unknownPage }
+        case .sessionOverlaySubmit:
+            if args?.value == nil { return OverlayHtmlError.submitValue }
         case .sessionOverlayNavigate:
             if args?.to.flatMap(HtmlNavigation.init(rawValue:)) == nil { return OverlayHtmlError.navigation }
         case .sessionOverlayText:
