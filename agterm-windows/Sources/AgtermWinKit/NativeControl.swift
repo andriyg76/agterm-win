@@ -395,7 +395,7 @@ public enum NativeControl {
                 host.setLinkOpenMode(mode)
             }
             return ControlResponse(ok: true, result: ControlResult(text: host.linkOpenMode.rawValue))
-        case .sessionOverlayOpen, .sessionOverlayClose, .sessionOverlayResize, .sessionOverlayResult, .sessionOverlayText,
+        case .sessionOverlayOpen, .sessionOverlayClose, .sessionOverlayResize, .sessionOverlayResult, .sessionOverlaySubmit, .sessionOverlayText,
              .sessionOverlayCopy, .sessionOverlayHide, .sessionOverlayShow, .sessionOverlayToggle, .sessionOverlayNavigate,
              .sessionOverlayReload:
             return await overlay(request, host: host)
