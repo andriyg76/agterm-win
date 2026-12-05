@@ -55,6 +55,12 @@ function Read-VersionQuestion($Shell) {
     [pscustomobject]@{ Card = $card; Text = $text; Default = $default; Checked = $checked }
 }
 
+# Get-TreeFields names a tree reply's top-level fields, or its error, for a failure message
+function Get-TreeFields($Reply) {
+    if (-not $Reply.ok) { return "error $($Reply.error)" }
+    ($Reply.result.tree.PSObject.Properties | ? { $_.Name -ne "workspaces" } | % { "$($_.Name)=$($_.Value)" }) -join " "
+}
+
 function Answer-VersionQuestion($Question, [int]$Button) {
     [AgtermWin32]::SendMessageW($Question.Card, 0x0466, [IntPtr]$Button, [IntPtr]::Zero) | Out-Null  # the card's click message
     Wait-Until { -not [AgtermSettings]::IsWindow($Question.Card) } 10
@@ -90,7 +96,8 @@ $shellCases["docker-server-older-asks"] = {
     $version = Get-RemoteServerVersion
     if ($version -ne $versionFake.Shipped) { $failures += "the remote's server reads $version after Update, not $($versionFake.Shipped)" }
     if (-not (Wait-Until { (Invoke-Ctl $state @("tree")).ok } 30)) { return $failures + @("the control socket did not answer after the question") }
-    if ((Invoke-Ctl $state @("tree")).result.tree.serverUpdates -ne "ask") { $failures += "tree's serverUpdates is not ask after Keep asking" }
+    $tree = Invoke-Ctl $state @("tree")
+    if ($tree.result.tree.serverUpdates -ne "ask") { $failures += "tree's serverUpdates reads '$($tree.result.tree.serverUpdates)', not ask after Keep asking; top-level fields: $(Get-TreeFields $tree)" }
     $failures
 }
 
@@ -120,7 +127,8 @@ $shellCases["docker-server-suffix-asks"] = {
     if (-not (Answer-VersionQuestion $question $versionKeepButton)) { return $failures + @("the question stayed up after Keep installed") }
 
     if (-not (Wait-Until { (Invoke-Ctl $state @("tree")).ok } 30)) { return $failures + @("the control socket did not answer after the question") }
-    if ((Invoke-Ctl $state @("tree")).result.tree.serverUpdates -ne "older") { $failures += "tree's serverUpdates is not older" }
+    $tree = Invoke-Ctl $state @("tree")
+    if ($tree.result.tree.serverUpdates -ne "older") { $failures += "tree's serverUpdates reads '$($tree.result.tree.serverUpdates)', not older; top-level fields: $(Get-TreeFields $tree)" }
     if ((Get-Saved $state).general.serverUpdates -ne "older") { $failures += "native.json does not keep serverUpdates older" }
     if (-not (Wait-Until { (Get-AgtermWinLog $state).Contains("keep, from now on older") } 10)) { $failures += "the log does not record the answer" }
     if ((Get-AgtermWinLog $state) -match "server install exited") { $failures += "Keep installed still ran the install" }

@@ -1663,15 +1663,17 @@ struct NativeControlSidebarDensityTests {
         #expect(host.sidebarDensity == .standard)
     }
 
-    @Test func aServerWindowsTreeReportsTheAppsDensity() async {
+    @Test func aServerWindowsTreeReportsTheAppsDensityAndServerUpdates() async {
         let host = FakeHost()
         host.sidebarDensity = .compact
+        host.serverUpdates = .older
         let served = scratchStore()
         served.ensureRoot()
         let remote = NativeControl.remoteWindowID("Ubuntu")
         host.remotes[remote] = served
         let tree = await NativeControl.handle(ControlRequest(cmd: .tree, args: ControlArgs(window: remote.uuidString)), host: host, version: "1")
         #expect(tree.result?.tree?.sidebarDensity == "compact")
+        #expect(tree.result?.tree?.serverUpdates == "older")
     }
 }
 
