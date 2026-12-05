@@ -73,6 +73,11 @@ public protocol NativeControlHost: AnyObject {
     func reloadGhosttyConfig() -> Int
     /// linkOpenMode is where a Ctrl+clicked web link opens, Settings ▸ General ▸ Open links in.
     var linkOpenMode: LinkOpenMode { get }
+    /// takeLead takes the lead of `pane` of session `id` from another client of its zmx daemon (`session.lead`); it
+    /// answers the refusal, nil when the pane leads or is taking the lead.
+    func takeLead(_ id: UUID, pane: StatusPane) -> String?
+    /// leadCovered is whether that pane, the focused one when nil, is covered because another client leads it.
+    func leadCovered(_ id: UUID, pane: StatusPane?) -> Bool
     func setLinkOpenMode(_ mode: LinkOpenMode)
     /// sidebarDensity is Settings ▸ Appearance ▸ Sidebar density, every window's.
     var sidebarDensity: SidebarDensity { get }
@@ -238,9 +243,12 @@ public enum NativeControl {
     }
 
     public static func handle(_ request: ControlRequest, host: NativeControlHost, version: String) async -> ControlResponse {
+        if let refusal = coveredRefusal(request, host: host) { return failure(refusal) }
         if NativeStructure.commands.contains(request.cmd) { return await structure(request, host: host) }
         if NativeZmx.commands.contains(request.cmd) { return await NativeZmx.dispatch(request, context: host.zmxContext) }
         switch request.cmd {
+        case .sessionLead:
+            return takeLead(request, host: host)
         case .tree:
             switch window(request.args?.window, host: host) {
             case .failure(let refusal): return failure(refusal.message)
@@ -489,6 +497,32 @@ public enum NativeControl {
     /// resolve maps a target (id, unique prefix, or `active`/none for the selected session) to a session id.
     struct Refusal: Error {
         let message: String
+    }
+
+    public static let coveredRefusal = "pane is covered while another host leads it; take the lead first (session lead)"
+
+    /// coveredRefusal answers a command that acts on a pane's own terminal while another client leads that pane: the
+    /// daemon drops what the pane sends, and its grid is laid out for the leader's size. A Mac routes typing and reads
+    /// through the daemon instead; zmx-win has no `type` yet, so Windows refuses them as it does paste.
+    private static func coveredRefusal(_ request: ControlRequest, host: NativeControlHost) -> String? {
+        let acts: Set<agtermCore.Command> = [.sessionType, .sessionPaste, .sessionPasteText, .sessionCopy, .sessionSelectAll, .sessionSearch]
+        guard acts.contains(request.cmd), case .success(let id) = resolve(request.target, host: host) else { return nil }
+        let pane = request.args?.pane.flatMap(StatusPane.init(controlName:))
+        return host.leadCovered(id, pane: pane) ? coveredRefusal : nil
+    }
+
+    private static func takeLead(_ request: ControlRequest, host: NativeControlHost) -> ControlResponse {
+        var pane = StatusPane.left
+        if let raw = request.args?.pane {
+            guard let parsed = StatusPane(controlName: raw) else { return failure("invalid pane: \(raw)") }
+            pane = parsed
+        }
+        switch resolve(request.target, host: host) {
+        case .failure(let refusal): return failure(refusal.message)
+        case .success(let id):
+            if let refusal = host.takeLead(id, pane: pane) { return failure(refusal) }
+            return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+        }
     }
 
     static func resolve(_ target: String?, host: NativeControlHost) -> Result<UUID, Refusal> {
