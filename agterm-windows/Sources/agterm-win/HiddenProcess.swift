@@ -64,7 +64,7 @@ final class HiddenProcess {
             switch end {
             case .pipe: return try pipe(childReads: childReads)
             case .file(let path):
-                try open(path, access: DWORD(childReads ? GENERIC_READ : GENERIC_WRITE))
+                try open(path, access: childReads ? DWORD(GENERIC_READ) : DWORD(GENERIC_WRITE))
                 return nil
             }
         }
