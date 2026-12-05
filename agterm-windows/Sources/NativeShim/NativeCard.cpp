@@ -586,22 +586,30 @@ extern "C" int32_t nt_ask_dialog(void *owner, const uint16_t *caption, const uin
     return spec.initial >= 0 && spec.initial < spec.count ? spec.initial : 0;
 }
 
-extern "C" void nt_about_card(void *owner, const uint16_t *caption, const uint16_t *title, const uint16_t *details,
-                              const uint16_t *const *links, const uint16_t *const *targets, int32_t count, const uint16_t *close) {
+extern "C" int32_t nt_about_card(void *owner, const uint16_t *caption, const uint16_t *title, const uint16_t *details,
+                                 const uint16_t *const *links, const uint16_t *const *targets, int32_t count, const uint16_t *action,
+                                 const uint16_t *close) {
     Spec spec;
     spec.caption = wide(caption);
     spec.instruction = wide(title);
     spec.content = wide(details);
     spec.icon = true;
-    for (int index = 0; index < count && spec.count < maxButtons - 1; ++index) {
+    for (int index = 0; index < count && spec.count < maxButtons - 2; ++index) {
         spec.labels[spec.count] = wide(links[index]);
         spec.targets[spec.count] = wide(targets[index]);
         spec.ids[spec.count++] = 200 + index;
     }
+    int actionIndex = -1;
+    if (action) {
+        actionIndex = spec.count;
+        spec.labels[spec.count] = wide(action);
+        spec.ids[spec.count++] = 100;
+    }
     spec.labels[spec.count] = wide(close);
     spec.ids[spec.count] = IDOK;
     spec.initial = spec.cancel = spec.count++;
-    if (show(owner, spec) >= 0) return;
+    int picked = show(owner, spec);
+    if (picked >= 0) return picked == actionIndex ? 1 : 0;
     wchar_t body[2048] = {};
     const wchar_t *parts[] = {spec.instruction, L"\n", spec.content};
     size_t length = 0;
@@ -609,6 +617,7 @@ extern "C" void nt_about_card(void *owner, const uint16_t *caption, const uint16
         while (part && *part && length + 1 < sizeof(body) / sizeof(body[0])) body[length++] = *part++;
     }
     MessageBoxW(static_cast<HWND>(owner), body, spec.caption, MB_OK | MB_ICONINFORMATION);
+    return 0;
 }
 
 // see NativeShim.cpp: the shim stays clear of the MSVC STL
