@@ -674,7 +674,7 @@ public enum NativeControl {
                            splitAxis: shape.splitAxis, splitRatio: shape.splitRatio,
                            splitFocused: shape.splitFocused, overlay: shape.overlay, overlaySizePercent: shape.overlaySizePercent,
                            hud: shape.hud, ask: shape.ask, pick: shape.pick, scratch: shape.scratch, flagged: shape.flagged, ended: local.exited ? true : nil,
-                           restoreCommand: shape.restoreCommand, splitRestoreCommand: shape.splitRestoreCommand,
+                           profile: shape.profile, restoreCommand: shape.restoreCommand, splitRestoreCommand: shape.splitRestoreCommand,
                            status: shown ? indicator.status.rawValue : nil, statusPane: shown ? indicator.statusPane?.rawValue : nil,
                            statusBlink: shown && indicator.blink ? true : nil, statusColor: shown ? indicator.color : nil,
                            statusShape: shown ? indicator.shape?.rawValue : nil,
