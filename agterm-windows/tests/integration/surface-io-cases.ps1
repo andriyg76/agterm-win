@@ -1,5 +1,5 @@
 # Surface I/O over the socket (#124): select-all read back with copy, paste from the clipboard and from stdin read back
-# with session text, scrollback search with its counter, and the cursor column.
+# with session text, scrollback search with its counter, and the cursor column after a paste.
 # Dot-sourced by shell-cases.ps1 after clipboard-cases.ps1, whose helpers it shares.
 
 # Invoke-CtlStdin is Invoke-Ctl with `$Text` on agtermctl's stdin.
@@ -46,16 +46,16 @@ $shellCases["clipboard-search"] = {
     Note "paste puts the clipboard at the prompt; paste --stdin pastes its own text"
     if (-not (Invoke-Ctl $state @("session", "paste", "--target", $id)).ok) { $failures += "paste failed" }
     if (-not (Wait-Until { (& $screen) -match 'clip-124' } 10)) { $failures += "the pasted clipboard never showed: $(& $screen)" }
-    $piped = Invoke-CtlStdin $state @("session", "paste", "--stdin", "--target", $id) " stdin-124"
-    if (-not $piped.ok) { $failures += "paste --stdin replied $($piped | ConvertTo-Json -Compress)" }
-    if (-not (Wait-Until { (& $screen) -match 'clip-124 stdin-124' } 10)) { $failures += "the stdin paste never showed: $(& $screen)" }
-
-    Note "the cursor column follows the pasted text"
+    # read before paste --stdin: PowerShell's pipe ends the stdin text with a newline, which moves the cursor to the next line
     $cursor = Invoke-Ctl $state @("surface", "cursor", "--target", "surface:$($id):left")
-    $line = ((& $screen) -split "`n" | Where-Object { $_ -match 'clip-124 stdin-124' } | Select-Object -Last 1)
+    $line = ((& $screen) -split "`n" | Where-Object { $_ -match 'clip-124\s*$' } | Select-Object -Last 1)
     $expected = if ($line) { $line.TrimEnd().Length } else { -1 }
     if (-not $cursor.ok -or $cursor.result.cursor.column -ne $expected) {
         $failures += "surface cursor replied $($cursor | ConvertTo-Json -Compress), the line '$line' ends at $expected"
     }
+    $piped = Invoke-CtlStdin $state @("session", "paste", "--stdin", "--target", $id) " stdin-124"
+    if (-not $piped.ok) { $failures += "paste --stdin replied $($piped | ConvertTo-Json -Compress)" }
+    if (-not (Wait-Until { (& $screen) -match 'clip-124 stdin-124' } 10)) { $failures += "the stdin paste never showed: $(& $screen)" }
+
     $failures
 }
