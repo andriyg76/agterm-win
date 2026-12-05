@@ -517,6 +517,17 @@ Causes not found, left as backlog items with their capture steps:
   file while the next atomic replace runs.
 - **Fix:** none yet; a rerun passes. A persistent failure would make it a product defect in Windows saves.
 
+### `PasteBundleTests.theReaderRefusesWhatItCannotPlaceSafely(raw:failure:)`
+
+- **Log:** for the `"agterm-paste 1\n"` argument, `expected error "nothing to paste"` but
+  `Error Domain=NSCocoaErrorDomain Code=512` with `NSPOSIXErrorDomain Code=9 "Bad file descriptor"` naming the
+  fixture's `paste-*/raw-*` temp file; the other 11 arguments pass.
+- **Demonstrated cause:** the fixture's read of the raw bundle file it had just written failed with `EBADF`, so the
+  reader never saw the input. Seen once, on `app (x64)` job 144238414259 (run 47102115873, PR #304); the rerun passed.
+- **Consistent with the evidence, not demonstrated:** the same Windows temp-file contention as
+  `RecentClosedTests` above.
+- **Fix:** none yet; rerun the failed job.
+
 ### `app (x64)` cancelled at the 60-minute limit during `swift build`
 
 - **Log:** `swift build --build-tests` prints `[Pre-planning 1 / 337]` and nothing more for 54 minutes, then compiles in about
