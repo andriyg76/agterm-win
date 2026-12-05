@@ -1,5 +1,8 @@
 import Foundation
 import agtermCore
+#if os(Windows)
+import WinSDK
+#endif
 
 /// ProcessTable is what agterm-server reads of the host's processes to end a pane's foreground job the way a closed
 /// terminal would. A fake stands in for it in tests.
@@ -12,7 +15,11 @@ public protocol ProcessTable: Sendable {
 extension ProcessTable {
     /// foregroundJob is the job holding `shell`'s terminal, nil when the table cannot be read.
     func foregroundJob(of shell: Int32) -> [ProcessRecord]? {
+        #if os(Windows)
+        snapshot().map { ProcessSweep.childJob(of: shell, in: $0) }
+        #else
         snapshot().map { ProcessSweep.foregroundJob(of: shell, in: $0) }
+        #endif
     }
 
     /// isRunning is whether any process of `job` still runs; an unreadable table counts as running.
@@ -46,7 +53,7 @@ enum ProcFile {
     }
 }
 
-/// ProcProcessTable reads `/proc`. Linux only; elsewhere the table cannot be read.
+/// ProcProcessTable reads `/proc` on Linux and a Toolhelp32 snapshot on Windows; elsewhere the table cannot be read.
 public struct ProcProcessTable: ProcessTable {
     public init() {}
 
@@ -61,13 +68,50 @@ public struct ProcProcessTable: ProcessTable {
                   let line = ProcFile.text(atPath: "/proc/\(pid)/stat") else { return nil }
             return Self.record(pid: pid, stat: line, bootTime: boot, ticksPerSecond: ticks)
         }
+        #elseif os(Windows)
+        let snapshot = CreateToolhelp32Snapshot(DWORD(TH32CS_SNAPPROCESS), 0)
+        guard let snapshot, snapshot != INVALID_HANDLE_VALUE else { return nil }
+        defer { CloseHandle(snapshot) }
+        var entry = PROCESSENTRY32W()
+        entry.dwSize = DWORD(MemoryLayout<PROCESSENTRY32W>.size)
+        var records: [ProcessRecord] = []
+        var more = Process32FirstW(snapshot, &entry)
+        while more {
+            let pid = Int32(bitPattern: entry.th32ProcessID)
+            let executable = withUnsafeBytes(of: entry.szExeFile) { String(decodingCString: $0.bindMemory(to: UInt16.self).baseAddress!, as: UTF16.self) }
+            records.append(ProcessRecord(pid: pid, started: Self.started(entry.th32ProcessID), parent: Int32(bitPattern: entry.th32ParentProcessID),
+                                         executable: executable))
+            more = Process32NextW(snapshot, &entry)
+        }
+        return records
         #else
         return nil
         #endif
     }
 
+    #if os(Windows)
+    /// started is the creation time in microseconds since the epoch, 0 for a process this account cannot open.
+    private static func started(_ pid: DWORD) -> Int64 {
+        guard let process = OpenProcess(DWORD(PROCESS_QUERY_LIMITED_INFORMATION), false, pid) else { return 0 }
+        defer { CloseHandle(process) }
+        var creation = FILETIME(), exit = FILETIME(), kernel = FILETIME(), user = FILETIME()
+        guard GetProcessTimes(process, &creation, &exit, &kernel, &user) else { return 0 }
+        let ticks = Int64(creation.dwHighDateTime) << 32 | Int64(creation.dwLowDateTime)
+        return ticks / 10 - 11_644_473_600 * 1_000_000
+    }
+    #endif
+
     public func signal(_ signal: Int32, pids: [Int32]) {
+        #if os(Windows)
+        // Windows has no signals: every ending signal terminates the process, as a closed console would
+        for pid in pids {
+            guard let handle = OpenProcess(DWORD(PROCESS_TERMINATE), false, DWORD(bitPattern: pid)) else { continue }
+            TerminateProcess(handle, 128 + UINT(signal))
+            CloseHandle(handle)
+        }
+        #else
         for pid in pids { _ = kill(pid, signal) }
+        #endif
     }
 
     /// record parses one `/proc/<pid>/stat`, counting fields after the command name's closing parenthesis since the
@@ -93,7 +137,8 @@ public struct ProcProcessTable: ProcessTable {
 }
 
 /// ProcReplay reads the process holding a pane's terminal for a replay: its argv, working directory, image and PATH,
-/// all from the one pid in the foreground, the shell itself while it waits at a prompt. Linux only.
+/// all from the one pid in the foreground, the shell itself while it waits at a prompt. Linux, and Windows in part
+/// (`WindowsForeground`).
 enum ProcReplay {
     static func observation(leader: Int32, shell: String?) -> RestartReplay.Observation {
         #if os(Linux)
@@ -105,6 +150,8 @@ enum ProcReplay {
                                          isDaemonLeader: pid == leader, workingDirectory: directory("/proc/\(pid)/cwd"),
                                          executablePath: link("/proc/\(pid)/exe"),
                                          searchPath: environment.flatMap(searchPath))
+        #elseif os(Windows)
+        return WindowsForeground.observation(leader: leader, shell: shell)
         #else
         return RestartReplay.Observation(foreground: nil, isDaemonLeader: false, workingDirectory: nil)
         #endif
@@ -115,6 +162,7 @@ enum ProcReplay {
         environment.first { $0.hasPrefix("PATH=") }.map { String($0.dropFirst(5)) }
     }
 
+    #if os(Linux)
     private static func link(_ path: String) -> String? {
         guard let resolved = realpath(path, nil) else { return nil }
         defer { free(resolved) }
@@ -127,10 +175,11 @@ enum ProcReplay {
               isDirectory.boolValue else { return nil }
         return resolved
     }
+    #endif
 }
 
 /// ProcDaemon finds a zmx daemon's shell from `/proc` alone, so a restart sees it run without `zmx list`, which
-/// waits on every other daemon. Linux only; elsewhere there is none.
+/// waits on every other daemon. Windows asks zmx-win's listing; elsewhere there is none.
 enum ProcDaemon {
     /// Target is one launch's daemon: its name, this server's socket directory and zmx executable, and the launch
     /// instant in clock ticks since boot, before which none of this launch's processes started.
@@ -164,14 +213,35 @@ enum ProcDaemon {
 
     /// leader is the shell pid of `target`'s daemon, nil while none runs.
     static func leader(_ target: Target) -> Int32? {
+        #if os(Windows)
+        listedLeaders(directory: target.directory, executable: target.executable)?[target.name]
+        #else
         scanned { select($0, target: target, row: $1) } ?? nil
+        #endif
     }
 
     /// leaders maps every daemon this server created in `directory` with `executable` to its shell pid, from one pass
-    /// over `/proc`; nil when `/proc` cannot be read, and off Linux.
+    /// over `/proc`, or zmx-win's listing on Windows; nil when neither can be read.
     static func leaders(directory: String, executable: String) -> [String: Int32]? {
+        #if os(Windows)
+        listedLeaders(directory: directory, executable: executable)
+        #else
         scanned { collect($0, directory: directory, executable: executable, row: $1) }
+        #endif
     }
+
+    #if os(Windows)
+    /// listedLeaders reads `zmx list`'s `pid=` fields: Windows has no `/proc` to find a daemon's argv and environment in.
+    private static func listedLeaders(directory: String, executable: String) -> [String: Int32]? {
+        var environment = ProcessInfo.processInfo.environment
+        environment["ZMX_DIR"] = directory
+        environment["ZMX_SESSION"] = ""
+        environment["ZMX_SESSION_PREFIX"] = ""
+        guard let output = try? ServerProcess.run([executable, "list"], environment: environment, timeout: ProcessZmxRunner.timeout),
+              output.status == 0, output.stdoutComplete, let records = try? ZmxListParser.parse(output.stdout) else { return nil }
+        return Dictionary(records.compactMap { record in record.leaderPID.map { (record.name, $0) } }) { first, _ in first }
+    }
+    #endif
 
     private static func scanned<T>(_ body: ([Process], (Int32) -> ZmxDaemonLeader.Row?) -> T) -> T? {
         #if os(Linux)

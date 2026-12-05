@@ -15,6 +15,20 @@ struct ZmxSupportTests {
         #expect(id.utf8.count == 16 && ZmxSupport.isLocalID(id) && id == ZmxSupport.opaqueID("pane", length: 16))
     }
 
+    @Test func aWindowsHostKnowsPaneAndScratchDaemonsByShortOpaqueNames() {
+        let identity = UUID()
+        let pane = ZmxSupport.daemonName(for: identity), scratch = ZmxSupport.scratchDaemonName(for: identity)
+        #expect(ZmxSupport.hostDaemonName(pane, opaque: false) == pane)
+        #expect(ZmxSupport.hostDaemonName(scratch, opaque: false) == scratch)
+        #expect(ZmxSupport.hostDaemonName(pane, opaque: true) == ZmxSupport.opaqueID(
+            identity.uuidString.replacingOccurrences(of: "-", with: "").lowercased(), length: 16))
+        let hostScratch = ZmxSupport.hostDaemonName(scratch, opaque: true)
+        #expect(hostScratch.count == 16 && hostScratch.hasPrefix("0"))
+        #expect(ZmxSupport.isHostScratchDaemonName(hostScratch, opaque: true))
+        #expect(!ZmxSupport.isHostScratchDaemonName(ZmxSupport.hostDaemonName(pane, opaque: true), opaque: true))
+        #expect(ZmxSupport.hostDaemonName("other", opaque: true) == "other")
+    }
+
     #if !os(Windows) // the macOS and Linux login-shell attach; agterm-win's is ZmxLaunchTests'
     @Test func helperWrapsStructuredReplayWithoutChangingTheScript() {
         let name = "agterm-pane"

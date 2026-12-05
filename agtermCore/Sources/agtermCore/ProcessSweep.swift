@@ -7,12 +7,18 @@ public struct ProcessRecord: Equatable, Hashable, Sendable {
     public let group: Int32
     /// foreground is the foreground process group of the process's terminal, 0 without one.
     public let foreground: Int32
+    /// parent is the parent pid, read where there are no process groups (Windows); 0 elsewhere.
+    public let parent: Int32
+    /// executable is the image name, read where there are no process groups (Windows); empty elsewhere.
+    public let executable: String
 
-    public init(pid: Int32, started: Int64, group: Int32 = 0, foreground: Int32 = 0) {
+    public init(pid: Int32, started: Int64, group: Int32 = 0, foreground: Int32 = 0, parent: Int32 = 0, executable: String = "") {
         self.pid = pid
         self.started = started
         self.group = group
         self.foreground = foreground
+        self.parent = parent
+        self.executable = executable
     }
 }
 
@@ -25,6 +31,22 @@ public enum ProcessSweep {
         guard let leader = table.first(where: { $0.pid == shell }), leader.foreground > 1,
               leader.foreground != leader.group else { return [] }
         return table.filter { $0.group == leader.foreground && $0.pid != shell }
+    }
+
+    /// childJob is Windows' stand-in for `foregroundJob`, which has no process groups or controlling terminal: the
+    /// shell's newest child that is not a console host, with its descendants, as agterm-win picks a pane's foreground.
+    public static func childJob(of shell: Int32, in table: [ProcessRecord]) -> [ProcessRecord] {
+        let consoleHosts: Set<String> = ["conhost.exe", "openconsole.exe"]
+        guard let child = table.filter({ $0.parent == shell && $0.pid != shell && !consoleHosts.contains($0.executable.lowercased()) })
+            .max(by: { $0.started < $1.started }) else { return [] }
+        var job = [child], frontier: Set<Int32> = [child.pid]
+        // a bound, since a reused pid can make the parent links cycle
+        for _ in 0..<8 where !frontier.isEmpty {
+            let next = table.filter { frontier.contains($0.parent) && $0.pid != shell && !job.contains($0) }
+            job += next
+            frontier = Set(next.map(\.pid))
+        }
+        return job
     }
 
     /// survivors returns the snapshot entries still running in `table`, matched on pid and start time.

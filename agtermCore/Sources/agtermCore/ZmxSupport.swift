@@ -425,7 +425,7 @@ public enum ZmxSupport {
         }
     }
 
-    private static func compactUUID(_ id: UUID) -> String {
+    static func compactUUID(_ id: UUID) -> String {
         id.uuidString.replacingOccurrences(of: "-", with: "").lowercased()
     }
 

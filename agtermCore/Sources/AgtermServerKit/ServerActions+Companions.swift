@@ -48,7 +48,7 @@ extension ServerActions {
             return .refused(ControlResponse(ok: false, error: "\(pane.rawValue) pane is covered by a program overlay; nothing was created"))
         }
         let identity = pane == .left ? source.paneIdentity : source.splitPaneIdentity
-        guard let identity, let leader = leaders[ZmxSupport.daemonName(for: identity)] else {
+        guard let identity, let leader = leaders[panes.zmxName(for: identity)] else {
             return .refused(ControlResponse(ok: false, error: "\(pane.rawValue) pane is not running; nothing was created"))
         }
         let shell = (panes.shellPath as NSString).lastPathComponent

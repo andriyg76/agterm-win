@@ -84,7 +84,7 @@ extension ServerActions {
         if let pinned, let refusal = ZmxPaneRole.pinRefusal(pinned, identity: claim.paneIdentity, pane: pane) {
             return ControlResponse(ok: false, error: refusal)
         }
-        let daemon = ZmxSupport.daemonName(for: claim.paneIdentity)
+        let daemon = panes.zmxName(for: claim.paneIdentity)
         guard let shells = panes.daemonShells() else {
             return ControlResponse(ok: false, error: "could not read the daemons' shells")
         }

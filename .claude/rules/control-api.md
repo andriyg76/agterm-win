@@ -266,6 +266,8 @@ over injectable effects, and no archive bytes are sent to the host until the tar
 A `remote.properties` name runs the same three steps through its command (below) and refuses ssh's options.
 On agterm-win (`ServerCommandsWindows.swift`) it installs only on such a name, with curl.exe and certutil, and the
 app's install button runs it.
+Its first step is `RemoteHostProbe` (shell family, then system and architecture), which `server probe` runs alone;
+both stay under this exemption, opening no socket.
 
 `paste receive` is the fourth. It stages a paste bundle on the host whose program a pasted file must reach,
 run by the viewing Mac over ssh (`RemoteSession.pasteReceiveCommand`); [[libghostty]] owns the bundle and

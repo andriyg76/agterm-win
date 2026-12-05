@@ -114,7 +114,7 @@ public final class ServerActions: ControlActions {
     }
 
     private func foreground(of identity: UUID, shells: [String: Int32]) -> CommandRestore.PaneForeground? {
-        guard let leader = shells[ZmxSupport.daemonName(for: identity)], let argv = foregroundArgv(leader) else { return nil }
+        guard let leader = shells[panes.zmxName(for: identity)], let argv = foregroundArgv(leader) else { return nil }
         return CommandRestore.paneForeground(argv: argv, extra: (panes.shellPath as NSString).lastPathComponent)
     }
 

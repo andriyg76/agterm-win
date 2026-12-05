@@ -7,6 +7,29 @@ extension ZmxSupport {
         String(base58(sha256(Array(text.utf8))).prefix(length))
     }
 
+    /// hostDaemonName is the name zmx knows a portable pane or scratch daemon name by on this host: on Windows (`opaque`)
+    /// agterm-win's short opaque name, with a scratch's marked by a leading `0`, which base58 never emits; elsewhere
+    /// `portable` itself. Wire payloads keep the portable name.
+    public static func hostDaemonName(_ portable: String, opaque: Bool = isWindowsHost) -> String {
+        guard opaque else { return portable }
+        if let identity = paneIdentity(fromDaemonName: portable) { return opaqueID(compactUUID(identity), length: localIDLength) }
+        guard isScratchDaemonName(portable) else { return portable }
+        return scratchMarker + opaqueID(String(portable.dropFirst(scratchNamePrefix.count)), length: localIDLength - 1)
+    }
+
+    /// isHostScratchDaemonName reports whether `name` is the shape `hostDaemonName` gives a scratch daemon.
+    public static func isHostScratchDaemonName(_ name: String, opaque: Bool = isWindowsHost) -> Bool {
+        opaque ? name.count == localIDLength && name.hasPrefix(scratchMarker) : isScratchDaemonName(name)
+    }
+
+    static let scratchMarker = "0"
+
+    #if os(Windows)
+    public static let isWindowsHost = true
+    #else
+    public static let isWindowsHost = false
+    #endif
+
     static let base58Alphabet = Array("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz".utf8)
 
     static func base58(_ bytes: [UInt8]) -> String {

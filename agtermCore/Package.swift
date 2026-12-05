@@ -46,11 +46,12 @@ package.targets[0].dependencies.append(.product(name: "Markdown", package: "swif
 #endif
 
 #if os(Windows)
-// agterm-server hosts sessions on Linux; the Windows client only connects to one. agtermctl drives agterm-win's own
-// control socket; its tests run on macOS and Linux.
+// the Windows server ships as agterm-server-win.exe (docs/plans/20261205-remote-host-probe.md); its tests and
+// agtermctl's run on macOS and Linux until the port reaches them.
 package.products.removeAll { $0.name == "agterm-server" }
+package.products.append(.executable(name: "agterm-server-win", targets: ["agterm-server"]))
 package.targets.removeAll {
-    ["AgtermServerKit", "agterm-server", "AgtermServerTests", "session-wait-watchdog-probe", "agtermctlKitTests"].contains($0.name)
+    ["AgtermServerTests", "session-wait-watchdog-probe", "agtermctlKitTests"].contains($0.name)
 }
 #endif
 

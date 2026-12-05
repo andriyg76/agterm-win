@@ -2,6 +2,9 @@ import AgtermServerKit
 import ArgumentParser
 import Foundation
 import agtermCore
+#if os(Windows)
+import WinSDK
+#endif
 
 // ahead of everything: a spawn helper must exec before this process starts threads or opens anything
 CleanExec.runIfRequested()
@@ -11,10 +14,16 @@ struct ServerCommand: ParsableCommand {
         commandName: "agterm-server",
         abstract: "Run agterm sessions on this host for a Mac's remote window.",
         version: ServerVersion.current,
-        subcommands: [Serve.self, InstallHooks.self, HealUserManager.self],
+        subcommands: platformSubcommands,
         defaultSubcommand: Serve.self
     )
 }
+
+#if os(Windows)
+let platformSubcommands: [ParsableCommand.Type] = [Serve.self, InstallHooks.self]
+#else
+let platformSubcommands: [ParsableCommand.Type] = [Serve.self, InstallHooks.self, HealUserManager.self]
+#endif
 
 struct Serve: ParsableCommand {
     static let configuration = CommandConfiguration(abstract: "Serve the catalog and its sessions (the default).")
@@ -54,6 +63,9 @@ struct HealUserManager: ParsableCommand {
 
 /// The running executable's directory: `/proc/self/exe` or `_NSGetExecutablePath`, resolved, never `argv[0]`.
 func executableDirectory() -> String {
+    #if os(Windows)
+    return Bundle.main.executableURL?.deletingLastPathComponent().path ?? FileManager.default.currentDirectoryPath
+    #else
     #if canImport(Darwin)
     var size = UInt32(0)
     _ = _NSGetExecutablePath(nil, &size)
@@ -66,7 +78,14 @@ func executableDirectory() -> String {
     guard let resolved else { return FileManager.default.currentDirectoryPath }
     defer { free(resolved) }
     return (String(cString: resolved) as NSString).deletingLastPathComponent
+    #endif
 }
+
+#if os(Windows)
+let agtermctlExecutable = "agtermctl.exe"
+#else
+let agtermctlExecutable = "agtermctl"
+#endif
 
 // exits 1 when a step was skipped or refused, so an install script can report the hooks as incomplete
 func installHooks(_ command: InstallHooks) -> Never {
@@ -74,7 +93,7 @@ func installHooks(_ command: InstallHooks) -> Never {
     let install = ServerHookInstall(
         resourcesDirectory: command.resources ?? (directory as NSString).appendingPathComponent("resources"),
         home: FileManager.default.homeDirectoryForCurrentUser,
-        toolPath: (directory as NSString).appendingPathComponent("agtermctl"),
+        toolPath: (directory as NSString).appendingPathComponent(agtermctlExecutable),
         environment: ProcessInfo.processInfo.environment,
         openCode: command.opencode.flatMap(AgentHooksInstall.OpenCode.Version.init(rawValue:)))
     do {
@@ -94,6 +113,7 @@ do {
     ServerCommand.exit(withError: error)
 }
 if let install = parsed as? InstallHooks { installHooks(install) }
+#if !os(Windows)
 if parsed is HealUserManager {
     switch UserManagerBus(environment: ProcessInfo.processInfo.environment)?.heal() {
     case .reachable: exit(0)
@@ -101,9 +121,12 @@ if parsed is HealUserManager {
     case .absent, nil: exit(3)
     }
 }
+#endif
 guard let command = parsed as? Serve else { ServerCommand.exit(withError: CleanExit.helpRequest(ServerCommand.self)) }
 // replies and streams write with MSG_NOSIGNAL; this covers the pipes to the zmx processes the server runs
+#if !os(Windows)
 signal(SIGPIPE, SIG_IGN)
+#endif
 
 let configuration: ServerConfiguration
 do {
@@ -125,6 +148,16 @@ do {
 }
 FileHandle.standardError.write(Data("agterm-server: serving \(configuration.socketPath)\n".utf8))
 
+#if os(Windows)
+// a console control event (Ctrl+C, Ctrl+Break, the console closing, logoff) is the Windows stop request
+SetConsoleCtrlHandler({ _ in
+    Task { @MainActor in
+        server.stop()
+        exit(0)
+    }
+    return true
+}, true)
+#else
 var stopSources: [DispatchSourceSignal] = []
 for number in [SIGTERM, SIGINT] {
     signal(number, SIG_IGN)
@@ -140,4 +173,5 @@ for number in [SIGTERM, SIGINT] {
     source.resume()
     stopSources.append(source)
 }
+#endif
 dispatchMain()

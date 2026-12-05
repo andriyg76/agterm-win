@@ -59,7 +59,7 @@ final class PaneObserver {
         for session in store.workspaces.flatMap(\.sessions) where !session.ended && session.content == .terminal {
             var gone: [UUID] = []
             for (identity, role) in panesOf(session) {
-                if let record = listed[ZmxSupport.daemonName(for: identity)] {
+                if let record = listed[panes.zmxName(for: identity)] {
                     session.daemonBackedPanes.insert(identity)
                     updateCwd(of: session, role: role, leader: record.leaderPID)
                 } else if !panes.started(identity, since: listedAt), !panes.isRestarting(identity) {
@@ -79,7 +79,7 @@ final class PaneObserver {
     private func settleScratches(_ listed: [String: ZmxSessionRecord], listedAt: Date) {
         for session in store.workspaces.flatMap(\.sessions) {
             guard let scratch = session.scratchDaemon else { continue }
-            if let record = listed[ZmxSupport.scratchDaemonName(for: scratch.identity)] {
+            if let record = listed[ZmxSupport.hostDaemonName(ZmxSupport.scratchDaemonName(for: scratch.identity))] {
                 updateCwd(of: session, role: .scratch, leader: record.leaderPID)
                 continue
             }
@@ -179,11 +179,13 @@ enum ProcCwd {
         return group
     }
 
+    #if os(Linux)
     private static func link(_ path: String) -> String? {
         guard let resolved = realpath(path, nil) else { return nil }
         defer { free(resolved) }
         return String(cString: resolved)
     }
+    #endif
 }
 
 /// ProcForeground reads the argv of the program in the foreground of a pane's terminal from `/proc`, the shell
@@ -194,6 +196,8 @@ enum ProcForeground {
         let group = ProcCwd.foregroundGroup(of: leader) ?? leader
         guard let data = ProcFile.data(atPath: "/proc/\(group)/cmdline") else { return nil }
         return parseCmdline(data)
+        #elseif os(Windows)
+        return WindowsForeground.argv(leader: leader)
         #else
         return nil
         #endif
