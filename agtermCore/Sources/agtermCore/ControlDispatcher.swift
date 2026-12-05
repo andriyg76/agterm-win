@@ -143,6 +143,19 @@ public struct ControlDispatcher {
         return actions.readEvents(ControlEventReadOptions(cursor: cursor, kinds: kinds, limit: limit))
     }
 
+    /// launchProfile resolves `session.new --profile` to the host's spelling, matched ignoring case: a host that starts only
+    /// its login shell would drop the unknown field, so the name is checked here rather than left to start a shell nobody
+    /// asked for.
+    private func launchProfile(named name: String, command: String?) -> Result<String, ProfileRejection> {
+        if command != nil { return .failure(ProfileRejection("use either --command or --profile, not both")) }
+        guard let profiles = actions.launchProfiles() else { return .failure(ProfileRejection("this host has no launch profiles")) }
+        guard let match = profiles.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else {
+            let available = profiles.map(\.name).joined(separator: ", ")
+            return .failure(ProfileRejection("unknown profile: \(name) (available: \(available))"))
+        }
+        return .success(match.name)
+    }
+
     private func dispatchSessionCommand(_ request: ControlRequest) async -> ControlResponse {
         switch request.cmd {
         case .sessionNew:
@@ -164,6 +177,13 @@ public struct ControlDispatcher {
             if args?.wait == true, args?.command == nil {
                 return ControlResponse(ok: false, error: "--wait requires --command")
             }
+            var profile: String?
+            if let requested = args?.profile {
+                switch launchProfile(named: requested, command: args?.command) {
+                case .success(let name): profile = name
+                case .failure(let refusal): return ControlResponse(ok: false, error: refusal.message)
+                }
+            }
             let tint: SidebarTint?
             switch Self.creationTint(args) {
             case .success(let value): tint = value
@@ -180,7 +200,8 @@ public struct ControlDispatcher {
                 name: args?.name,
                 after: args?.after,
                 before: args?.before,
-                noSelect: args?.noSelect == true
+                noSelect: args?.noSelect == true,
+                profile: profile
             ), tint: tint)
         case .sessionDuplicate:
             // no options: the source session names its own workspace AND its cwd, so a duplicate is fully
@@ -493,7 +514,13 @@ public struct ControlDispatcher {
             }
             return actions.runCustomCommand(name: name, target: request.target, window: request.args?.window)
         case .version:
-            return actions.appIdentity()
+            var response = actions.appIdentity()
+            if response.ok, let profiles = actions.launchProfiles() {
+                var result = response.result ?? ControlResult()
+                result.profiles = profiles
+                response.result = result
+            }
+            return response
         case .configReload:
             return actions.reloadGhosttyConfig()
         case .notify:
@@ -739,4 +766,9 @@ public struct ControlDispatcher {
             preconditionFailure("unexpected window command: \(request.cmd.rawValue)")
         }
     }
+}
+
+struct ProfileRejection: Error {
+    let message: String
+    init(_ message: String) { self.message = message }
 }

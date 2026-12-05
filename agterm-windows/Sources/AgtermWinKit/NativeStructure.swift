@@ -19,14 +19,19 @@ public struct NativeStructure: ControlActions {
     /// profile's program, at the place Settings ▸ General puts a session started without a placement.
     public struct NewSession {
         public var cwd: String
-        public var command: String?
+        public var profiles: [LaunchProfile]
+        /// defaultProfile is Settings' default, the one a session without a profile or command starts.
+        public var defaultProfile: LaunchProfile?
         public var index: (Workspace, UUID?) -> Int?
 
-        public init(cwd: String, command: String?, index: @escaping (Workspace, UUID?) -> Int?) {
+        public init(cwd: String, profiles: [LaunchProfile], defaultProfile: LaunchProfile?, index: @escaping (Workspace, UUID?) -> Int?) {
             self.cwd = cwd
-            self.command = command
+            self.profiles = profiles
+            self.defaultProfile = defaultProfile
             self.index = index
         }
+
+        public var controlProfiles: [ControlLaunchProfile] { LaunchProfiles.control(profiles, defaultName: defaultProfile?.name) }
     }
 
     let store: AppStore
@@ -73,9 +78,13 @@ public struct NativeStructure: ControlActions {
 
     public func createSession(_ options: ControlSessionCreateOptions) -> ControlResponse { createSession(options, tint: nil) }
 
+    public func launchProfiles() -> [ControlLaunchProfile]? { newSession?.controlProfiles }
+
     public func createSession(_ options: ControlSessionCreateOptions, tint: SidebarTint?) -> ControlResponse {
         guard let newSession else { return failure("session.new is not served here") }
-        guard let command = options.command ?? newSession.command else { return failure("no launch profile to start a session from") }
+        let profile = options.command != nil ? nil : options.profile.flatMap { LaunchProfiles.named($0, in: newSession.profiles) }
+            ?? newSession.defaultProfile
+        guard let command = options.command ?? profile?.commandLine else { return failure("no launch profile to start a session from") }
         let destination: (workspace: UUID, index: Int?)
         if let anchor = options.after ?? options.before {
             switch anchorLocation(anchor) {
@@ -100,6 +109,7 @@ public struct NativeStructure: ControlActions {
                                              name: options.name, at: destination.index, select: !options.noSelect, tint: tint) else {
             return failure("could not create session")
         }
+        session.launchProfile = profile?.name
         return ok(session.id)
     }
 

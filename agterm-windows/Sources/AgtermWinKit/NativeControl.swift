@@ -286,7 +286,9 @@ public enum NativeControl {
                                                                                            dialogStyle: host.dialogStyle)))
             }
         case .version:
-            return ControlResponse(ok: true, result: ControlResult(app: AppIdentity(version: version), updates: host.updateStatus))
+            var result = ControlResult(app: AppIdentity(version: version), updates: host.updateStatus)
+            result.profiles = host.newSession?.controlProfiles
+            return ControlResponse(ok: true, result: result)
         case .updateCheck:
             if request.target != nil || request.args?.window != nil { return failure("update.check takes no target or --window") }
             return await host.checkForUpdates()
