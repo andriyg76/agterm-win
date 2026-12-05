@@ -19,7 +19,9 @@ what it is and decides: attach, start, install, or say there is nothing for this
      cmd alone, with `--argv-stdin` for unsafe words (section "Windows hosts without the shim").
 3. **Server start** — Linux with systemd as today; without systemd a detached process (section "Defined remotes");
    Windows outside the ssh session's job (scheduled task or breakaway); each waits, bounded, for the socket.
-4. **Terminal or server** — `version` decides attach, start or install (section 3); the asks: start agterm-win, and
+4. **Shells on a Windows server** — the server lists its shells and the client starts the default or the chosen one
+   (section "Shells on a Windows server").
+5. **Terminal or server** — `version` decides attach, start or install (section 3); the asks: start agterm-win, and
    on Linux start the server or wait for the terminal (section 4); the handover from server to terminal after that.
 
 ## 1. Shell family
@@ -102,6 +104,26 @@ the server reading back what the app wrote (it reads only `workspaces.json`); cl
 the server's daemons; a clean stop that systemd's `Restart=` does not undo; a viewer's server-opened window
 reconnecting to an origin terminal without `--origin-window`. Until then, the terminal and the server stay apart and
 the probe prefers the terminal.
+
+## Shells on a Windows server (owner, 2026-12-05)
+
+A Linux agterm-server has one login shell (`ServerConfiguration.loginShell`); a Windows host has several, so
+`agterm-server-win` serves agterm-win's launch profiles and the client picks one. Divergence from upstream for the same
+reason `LaunchProfile` exists locally.
+- The server builds its list with `LaunchProfiles.available` + `profiles.properties` from its own config directory
+  (Windows PowerShell, PowerShell 7, Command Prompt, Git Bash, each WSL distribution), moved into `agtermCore` so
+  `AgtermServerKit` can use it. The first profile, or the file's `default =` choice, is the default.
+- `version --json` from a Windows server carries `profiles: [{name, default}]`; command lines stay on the server.
+- `session.new` and `session.split` take an optional `profile` name. The server resolves it to its command line and
+  starts it under zmx-win as the pane's shell; no name means the default; an unknown name is refused with the list.
+  The session records its profile, so restore, `session.restart` and a split without a name run the same shell.
+- Client (agterm-win remote window): New Session and its menu list the server's profiles exactly as the local window
+  lists local ones, with the default first and bound to the usual key; Ctrl+click or the submenu picks another.
+  A Linux server sends no `profiles`, and the client shows the plain New Session as today.
+- CLI: `agtermctl session new --profile NAME` (and `split`), `agtermctl server profiles HOST`; the tree's session node
+  shows `profile`.
+- Tests: list building and override, the `version` field, name resolution and refusal, restore with the recorded
+  profile; manual on `winx64`: a remote window starting cmd, PowerShell and a WSL profile.
 
 ## Defined remotes: WSL, Linux and Windows containers
 
