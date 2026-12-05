@@ -1564,12 +1564,61 @@ final class NativeShell {
     /// serverConnected is whether session `id` is on a server that is connected now.
     private func serverConnected(_ id: Foundation.UUID) -> Bool { server(of: id)?.remote.connected == true }
 
+    /// closeServerSession is a Mac remote window's close: a group with nothing running left goes at once; otherwise
+    /// Detach hides it here and keeps it running, and Terminate ends it on the server.
     private func closeServerSession(_ id: Foundation.UUID) {
         guard let server = server(of: id), let session = server.remote.session(id) else { return }
-        let question = NativeMenu.closeQuestion(session: session.displayName, server: server.label)
-        let close: () -> Void = { [self] in Task { @MainActor in _ = await perform(.closeSession(id, undoable: true), on: id) } }
-        guard !session.ended else { return close() }
-        present(.confirm(question)) { if $0.buttonID == "ok" { close() } }
+        let terminate: () -> Void = { [self] in Task { @MainActor in _ = await perform(.closeSession(id, undoable: true), on: id) } }
+        let connected = server.remote.connected
+        if connected, server.remote.mirror.closeScope(session: id)?.live == false { return terminate() }
+        let blocked = connected ? nil : "Terminate needs a connection to \(server.label)."
+        present(.detachOrTerminate("“\(session.displayName)”", host: server.label, terminateBlocked: blocked, undoable: true)) { [self] in
+            switch $0.buttonID {
+            case "detach": detachServerRow(.sessionDetach, id)
+            case "terminate": terminate()
+            default: break
+            }
+        }
+    }
+
+    /// detachServerRow hides a server session or workspace through its `agtermctl` command.
+    private func detachServerRow(_ command: Command, _ id: Foundation.UUID) {
+        Task { @MainActor in
+            let reply = await NativeControl.handle(ControlRequest(cmd: command, target: id.uuidString), host: self, version: "")
+            log("native shell: \(command.rawValue) \(id): \(reply.ok ? "ok" : reply.error ?? "failed")")
+        }
+    }
+
+    /// openDetachedSessions lists the active server's detached workspaces and sessions in the window picker; the pick
+    /// is shown again, and an ended session's record is removed on the server.
+    private func openDetachedSessions() {
+        guard case .server(let group, _) = activeSidebarDestination, let server = sidebarServer(group) else { return }
+        let detached = server.remote.mirror.detachedItems
+        guard !detached.isEmpty else { return }
+        let items = detached.map { item in
+            ControlPickItem(id: item.id.uuidString, label: item.name,
+                            subtitle: item.kind == .workspace ? "Workspace" : item.ended ? "Ended" : nil)
+        }
+        let pick = PendingPick(id: UUID().uuidString, items: items, prompt: "Reattach which?")
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            // pick() opens the slot before it suspends; the palette is drawn once the slot holds it
+            let waiting = Task { @MainActor in await self.pickController.pick(pick) }
+            for _ in 0..<8 where pickController.pending?.id != pick.id { await Task.yield() }
+            interactionsChanged(follow: false)
+            guard let picked = await waiting.value, picked.result == .picked else { return }
+            guard let item = server.remote.mirror.detachedItems.first(where: { $0.id.uuidString == picked.id }) else {
+                return present(.notice("\(picked.label ?? "It") is no longer detached."))
+            }
+            if item.kind == .session, item.ended {
+                guard server.remote.connected else { return present(.notice("\(server.label) is not connected.")) }
+                _ = await perform(.closeSession(item.id), on: item.id)
+                return
+            }
+            let reply = await NativeControl.handle(ControlRequest(cmd: item.kind == .workspace ? .workspaceReattach : .sessionReattach,
+                                                                  target: item.id.uuidString), host: self, version: "")
+            if !reply.ok { present(.notice(reply.error ?? "not reattached")) }
+        }
     }
 
     /// canRename is whether `id` takes a new name: a local session, or a server session while the server is connected.
@@ -1681,7 +1730,8 @@ final class NativeShell {
     }
 
     private func canClose(_ id: Foundation.UUID?) -> Bool {
-        locals.contains { $0.id == id } || id.map(serverConnected) == true
+        // a server session closes while disconnected too: Detach needs no connection
+        locals.contains { $0.id == id } || id.map(isServerSession) == true
     }
 
     private func closeFromUI(_ id: Foundation.UUID?) {
@@ -1868,6 +1918,7 @@ final class NativeShell {
         case .previousAttention: stepAttention(forward: false)
         case .nextAttention: stepAttention(forward: true)
         case .reopenRecent: reopenRecent(nil)
+        case .detachedSessions: openDetachedSessions()
         case .undoClose: undoClose()
         case .clearStatus: clearStatus(selected)
         case .clearRecent: _ = localRecent.clear()
@@ -1905,6 +1956,9 @@ final class NativeShell {
         case .openDirectory: openDirectory(destination)
         case .deleteWorkspace:
             guard let workspace, let named = namedWorkspace(workspace) else { return }
+            if case .server(let group, _) = destination, let server = sidebarServer(group) {
+                return deleteServerWorkspace(workspace, name: named.name, on: server)
+            }
             guard !named.sessions.isEmpty else { return deleteWorkspace(workspace) }
             let question = "Delete workspace \(named.name) and close its \(named.sessions.count) session(s)?"
             present(.confirm(question)) { [self] in if $0.buttonID == "ok" { deleteWorkspace(workspace) } }
@@ -3389,6 +3443,7 @@ final class NativeShell {
                                    canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
                                    recent: localRecent.list, canUndoClose: localStore.pendingCloseSummary != nil,
                                    canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
+                                   canOpenDetached: canOpenDetached,
                                    localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu, canResetLive: canResetLive,
                                    shortcuts: shortcuts)
         case 1:
@@ -3412,6 +3467,12 @@ final class NativeShell {
         run(showMenu(menuBarEntries(tab: index), owner: window, at: corner))
     }
 
+    /// canOpenDetached is Detached Sessions…'s gate: the active server has something detached to bring back.
+    private var canOpenDetached: Bool {
+        guard case .server(let group, _) = activeSidebarDestination, let server = sidebarServer(group) else { return false }
+        return !server.remote.mirror.detachedItems.isEmpty
+    }
+
     private var windowEntries: [NativeMenu.Entry] {
         let open = openWindows
         return NativeMenu.window(profiles: profiles, defaultProfile: defaultProfile, servers: serverEntries,
@@ -3422,6 +3483,7 @@ final class NativeShell {
                                  canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
                                  recent: localRecent.list, canUndoClose: localStore.pendingCloseSummary != nil,
                                  canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
+                                 canOpenDetached: canOpenDetached,
                                  localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu,
                                  canStepWindows: NativeApp.shells.count > 1, openWindows: open.names, currentWindow: open.current,
                                  canCheckForUpdates: NativeUpdates.shared.available,
@@ -3452,6 +3514,25 @@ final class NativeShell {
     }
 
     /// deleteWorkspace deletes a workspace with its sessions, softly while Settings ▸ General allows undo.
+    /// deleteServerWorkspace is Delete Workspace in a server's sidebar: Detach hides it here, Terminate deletes it on the
+    /// server with every session in it.
+    private func deleteServerWorkspace(_ workspace: Foundation.UUID, name: String, on server: Server) {
+        let blocked: String? = if !server.remote.connected {
+            "Terminate needs a connection to \(server.label)."
+        } else if !server.remote.mirror.canTerminateWorkspace {
+            "\(server.label) keeps at least one workspace, so its only one cannot be terminated."
+        } else {
+            nil
+        }
+        present(.detachOrTerminate("“\(name)”", host: server.label, terminateBlocked: blocked, undoable: false)) { [self] in
+            switch $0.buttonID {
+            case "detach": detachServerRow(.workspaceDetach, workspace)
+            case "terminate": structure(.workspaceDelete, target: workspace)
+            default: break
+            }
+        }
+    }
+
     private func deleteWorkspace(_ workspace: Foundation.UUID) {
         if settings.general.undoClose, localStore.workspaces.contains(where: { $0.id == workspace }) {
             softClosed(localStore.softRemoveWorkspace(workspace))
@@ -4479,6 +4560,10 @@ extension NativeShell: NativeControlHost {
         servers.first { NativeControl.remoteWindowID($0.name) == window }?.remote.store
     }
 
+    func remoteMirror(_ window: Foundation.UUID) -> RemoteCatalogMirror? {
+        servers.first { NativeControl.remoteWindowID($0.name) == window }?.remote.mirror
+    }
+
     func structureChanged(_ store: AppStore, selectionMoved: Bool) {
         guard store === localStore else {
             rebuild()
@@ -4715,6 +4800,7 @@ extension NativeShell: NativeControlHost {
 
     /// serverState is a server window's catalog stream.
     var serverState: RemoteCatalogMirror.State? { servers.first?.remote.mirror.state }
+    var serverStore: AppStore? { servers.first?.remote.store }
 
     /// holds is whether `target` resolves to one of this window's sessions or workspaces.
     func holds(_ target: String) -> Bool {

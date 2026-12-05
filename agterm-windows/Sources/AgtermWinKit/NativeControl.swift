@@ -30,6 +30,8 @@ public protocol NativeControlHost: AnyObject {
     var zmxContext: NativeZmx.Context { get }
     /// remoteStore is the mirror of the started server behind remote window `window`, connected or not.
     func remoteStore(_ window: UUID) -> AppStore?
+    /// remoteMirror is the catalog mirror behind remote window `window`, which keeps what it detached.
+    func remoteMirror(_ window: UUID) -> RemoteCatalogMirror?
     /// structureChanged follows a command that changed `store`: terminals start or end for the sessions that came or
     /// went, the sidebar is drawn again, and with `selectionMoved` the store's selection is shown.
     func structureChanged(_ store: AppStore, selectionMoved: Bool)
@@ -308,6 +310,9 @@ public enum NativeControl {
             // the dispatcher parses the cursor, kinds and limit and refuses them as on a Mac
             return await ControlDispatcher(actions: NativeStructure(store: host.localStore, events: host.events)).dispatch(request)
                 ?? failure("events.read is not supported on Windows")
+        case _ where NativeStructure.detachCommands.contains(request.cmd):
+            return await ControlDispatcher(actions: NativeStructure(store: host.localStore, detach: host)).dispatch(request)
+                ?? failure("\(request.cmd.rawValue) is not supported on Windows")
         case .hooksReload, .hooksList:
             return await ControlDispatcher(actions: NativeStructure(store: host.localStore, hooks: host.hooks)).dispatch(request)
                 ?? failure("\(request.cmd.rawValue) is not supported on Windows")
@@ -587,9 +592,13 @@ public enum NativeControl {
         // a remote window is a section of this one window, so it shares its full screen
         [ControlWindowNode(id: host.windowID.uuidString, name: "agterm", open: true, active: true, fullscreen: host.fullscreen)]
             + host.remoteServers.map { server in
-            var node = ControlWindowNode(id: remoteWindowID(server.name).uuidString, name: server.name, open: server.started,
+            let id = remoteWindowID(server.name)
+            var node = ControlWindowNode(id: id.uuidString, name: server.name, open: server.started,
                                          active: false, fullscreen: server.started ? host.fullscreen : nil)
-            node.remote = ControlRemoteWindow(host: server.name, catalogID: nil, state: server.state)
+            let store = host.remoteStore(id)
+            node.remote = ControlRemoteWindow(host: server.name, catalogID: nil, state: server.state,
+                                              detachedSessions: store?.catalogDetachedSessions ?? [],
+                                              detachedWorkspaces: store?.catalogDetachedWorkspaces ?? [])
             return node
         }
     }

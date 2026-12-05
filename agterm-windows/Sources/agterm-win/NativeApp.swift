@@ -667,7 +667,10 @@ enum NativeApp {
             var node = ControlWindowNode(id: NativeControl.remoteWindowID(name).uuidString, name: name, open: open != nil,
                                          active: open != nil && open === front, geometry: open?.geometry, fullscreen: open?.fullscreen,
                                          zoomed: open?.windowMaximized, minimized: open?.windowMinimized)
-            node.remote = ControlRemoteWindow(host: name, catalogID: nil, state: open?.serverState)
+            let store = open?.serverStore
+            node.remote = ControlRemoteWindow(host: name, catalogID: nil, state: open?.serverState,
+                                              detachedSessions: store?.catalogDetachedSessions ?? [],
+                                              detachedWorkspaces: store?.catalogDetachedWorkspaces ?? [])
             return node
         }
         return locals + servers
