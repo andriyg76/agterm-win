@@ -6,7 +6,7 @@ import agtermCore
 
 /// Server is `server install` on agterm-win, where a host is a `remote.properties` remote, such as a WSL distribution.
 struct Server: ParsableCommand {
-    static let configuration = CommandConfiguration(abstract: "agterm-server on remote.properties remotes.", subcommands: [Install.self, Probe.self])
+    static let configuration = CommandConfiguration(abstract: "agterm-server on remote.properties remotes.", subcommands: [Install.self, Probe.self, ServerUpdates.self])
 
     struct Install: ParsableCommand {
         static let configuration = CommandConfiguration(
@@ -16,18 +16,31 @@ struct Server: ParsableCommand {
             as agterm-win does when one needs it: asks the remote which shell, system and architecture it has, downloads that release tarball \
             from GitHub, checks it against the sha256 agterm-win was built with, unpacks it into \
             ~/.local/lib/agterm-server and runs its installer, each through the remote's command. --from FILE uses a \
-            tarball already on this PC instead. Exits 0 when installed, 3 when installed but the agent hooks are \
-            incomplete, 4 when installed but left to start with the next start of the remote's user manager, and 1 on failure, with the reason on stderr.
+            tarball already on this PC instead. When the remote's agterm-server answers with another version, \
+            --if-different says what to do: replace it, keep it, or replace only an older one with the same suffix \
+            (older); without it nothing is installed. Exits 0 when installed or kept, 3 when installed but the agent hooks are \
+            incomplete, 4 when installed but left to start with the next start of the remote's user manager, 5 when a \
+            server of another version needs --if-different, and 1 on failure, with the reason on stderr.
             """)
         @Argument(help: "The remote's name in remote.properties.") var destination: String
         @Option(name: .customLong("from"),
                 help: ArgumentHelp("Use a tarball already on this PC instead of downloading one; it must still match the sha256.",
                                    valueName: "file"))
         var source: String?
+        @Option(name: .customLong("if-different"),
+                help: ArgumentHelp("What to do with an installed agterm-server of another version: replace, keep or older.",
+                                   valueName: "mode"))
+        var ifDifferent: String?
+
+        func validate() throws {
+            guard let ifDifferent, ServerInstall.IfDifferent(rawValue: ifDifferent) == nil else { return }
+            throw ValidationError("--if-different must be replace, keep or older")
+        }
 
         func run() throws {
             RemoteCommands.useConfigured()
-            let code = try RemoteServerInstaller.install(destination: destination, source: source)
+            let code = try RemoteServerInstaller.install(destination: destination, source: source,
+                                                         ifDifferent: ifDifferent.flatMap(ServerInstall.IfDifferent.init(rawValue:)))
             if code != 0 { throw ExitCode(code) }
         }
     }
@@ -64,13 +77,24 @@ extension Server {
 enum RemoteServerInstaller {
     private static let system32 = (ProcessInfo.processInfo.environment["SystemRoot"] ?? #"C:\Windows"#) + #"\System32\"#
 
-    static func install(destination: String, source: String?) throws -> Int32 {
+    static func install(destination: String, source: String?, ifDifferent: ServerInstall.IfDifferent?) throws -> Int32 {
         guard RemoteCommands.current.command(for: destination) != nil else {
             throw SocketClientError("'\(destination)' is not defined in \(RemoteCommands.fileName); agtermctl on Windows "
                 + "installs agterm-server only on a remote defined there")
         }
         let connection = TerminfoInstall.Connection(destination: destination)
         let release = try self.release()
+
+        let current = installedVersion(destination)
+        switch ServerInstall.decision(installed: current, shipped: release.version, destination: destination, ifDifferent: ifDifferent) {
+        case .install: break
+        case .keep(let version):
+            say("kept agterm-server \(version) on \(destination)")
+            return 0
+        case .refuse(let reason):
+            FileHandle.standardError.write(Data((reason + "\n").utf8))
+            return ServerInstall.refusedExitCode
+        }
 
         let architecture = try ServerProbe.linuxArchitecture(connection) { argv in
             let answer = try run(argv)
@@ -140,6 +164,13 @@ enum RemoteServerInstaller {
             throw SocketClientError("SERVER_RELEASE is not `<owner>/<repo> <version>`: \(line.trimmingCharacters(in: .whitespacesAndNewlines))")
         }
         return (release.repository, release.version, checksums)
+    }
+
+    /// installedVersion asks the remote's own agtermctl for its server's version, nil when none answers.
+    private static func installedVersion(_ destination: String) -> String? {
+        guard let argv = try? RemoteSession.controlCommand(host: destination, arguments: ["version"]),
+              let reply = try? run(argv), reply.status == 0 else { return nil }
+        return ServerInstall.installedVersion(versionReply: reply.output)
     }
 
     // agterm-win reads these lines from a pipe as they come

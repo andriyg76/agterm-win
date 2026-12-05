@@ -207,11 +207,13 @@ int32_t nt_message_box(void *owner, const uint16_t *text, const uint16_t *captio
 // nt_ask_dialog asks with one button per entry of `buttons`, its command id from `ids` (null: 100 + its index),
 // `initial` the default (Enter), `cancel` what Esc and the close box pick (-1: neither is offered) and `destructive` the
 // one drawn red (-1: none). A non-null `verification` adds a check box, its state in `verified`; a non-null `field` a
-// one-line field starting with that text, its content in `text` on any answer but `cancel`. Returns the picked index.
+// one-line field starting with that text, its content in `text` on any answer but `cancel`; `choiceCount` `choices` a
+// radio list starting with item `*choice` checked (-1: none), the checked one in `*choice` on an answer. `initial` -1
+// has no default button, so Enter answers nothing until a button has focus. Returns the picked index.
 int32_t nt_ask_dialog(void *owner, const uint16_t *caption, const uint16_t *instruction, const uint16_t *content,
                       const uint16_t *const *buttons, const int32_t *ids, int32_t count, int32_t initial, int32_t cancel,
                       int32_t destructive, const uint16_t *verification, int32_t *verified, const uint16_t *field,
-                      uint16_t *text, int32_t capacity);
+                      uint16_t *text, int32_t capacity, const uint16_t *const *choices, int32_t choiceCount, int32_t *choice);
 // nt_about_card shows the app icon, `title` and `details` (Static text), one link button per entry of `links` that
 // opens the matching `targets` URL or path and keeps the card open, an `action` button when it is not null, and `close`,
 // which Enter, Esc and the close box press. It returns 1 when `action` was pressed, else 0.

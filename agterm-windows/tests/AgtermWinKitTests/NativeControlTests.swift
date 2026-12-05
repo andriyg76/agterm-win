@@ -225,6 +225,8 @@ private final class FakeHost: NativeControlHost {
         return clearRefusal
     }
     func setLinkOpenMode(_ mode: LinkOpenMode) { linkOpenMode = mode }
+    var serverUpdates = ServerUpdatePolicy.ask
+    func setServerUpdates(_ policy: ServerUpdatePolicy) { serverUpdates = policy }
     var sidebarDensity = SidebarDensity.standard
     func setSidebarDensity(_ density: SidebarDensity) { sidebarDensity = density }
     var dialogStyle = DialogStyle.classic
@@ -800,6 +802,18 @@ struct NativeControlTests {
         let open = { (args: ControlArgs) in await self.handle(ControlRequest(cmd: .sessionOverlayOpen, target: id.uuidString, args: args), host) }
         #expect(await open(ControlArgs(url: "https://example.com", persistent: true)).error == BrowserClearError.clearing)
         #expect(await open(ControlArgs(url: "https://example.com")).ok)
+    }
+
+    @Test func serverUpdatesSetsAndReadsThePolicy() async {
+        let host = FakeHost()
+        #expect(await handle(ControlRequest(cmd: .serverUpdates), host).result?.text == "ask")
+        #expect(NativeControl.tree(host).serverUpdates == "ask")
+        let set = await handle(ControlRequest(cmd: .serverUpdates, args: ControlArgs(mode: "older")), host)
+        #expect(set.result?.text == "older" && host.serverUpdates == .older)
+        #expect(NativeControl.tree(host).serverUpdates == "older")
+        #expect(await handle(ControlRequest(cmd: .serverUpdates, args: ControlArgs(mode: "always")), host).error
+            == "invalid server update mode: always (ask, replace or older)")
+        #expect(await handle(ControlRequest(cmd: .serverUpdates, target: "active"), host).error == "server.updates takes no target or --window")
     }
 
     @Test func keymapListAndReloadReachTheHost() async {
@@ -1773,15 +1787,17 @@ struct NativeControlSidebarDensityTests {
         #expect(host.sidebarDensity == .standard)
     }
 
-    @Test func aServerWindowsTreeReportsTheAppsDensity() async {
+    @Test func aServerWindowsTreeReportsTheAppsDensityAndServerUpdates() async {
         let host = FakeHost()
         host.sidebarDensity = .compact
+        host.serverUpdates = .older
         let served = scratchStore()
         served.ensureRoot()
         let remote = NativeControl.remoteWindowID("Ubuntu")
         host.remotes[remote] = served
         let tree = await NativeControl.handle(ControlRequest(cmd: .tree, args: ControlArgs(window: remote.uuidString)), host: host, version: "1")
         #expect(tree.result?.tree?.sidebarDensity == "compact")
+        #expect(tree.result?.tree?.serverUpdates == "older")
     }
 }
 

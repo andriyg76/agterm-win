@@ -12,4 +12,17 @@ extension ControlDispatcher {
         }
         return actions.linkOpenMode(mode)
     }
+
+    /// `server.updates` sets or reads what agterm-win does when a remote's agterm-server differs from the one it ships;
+    /// app-global like `browser.links`.
+    func dispatchServerUpdates(_ request: ControlRequest) -> ControlResponse {
+        if request.target != nil || request.args?.window != nil {
+            return ControlResponse(ok: false, error: "server.updates takes no target or --window")
+        }
+        guard let raw = request.args?.mode else { return actions.serverUpdates(nil) }
+        guard let policy = ServerUpdatePolicy(rawValue: raw) else {
+            return ControlResponse(ok: false, error: "invalid server update mode: \(raw) (ask, replace or older)")
+        }
+        return actions.serverUpdates(policy)
+    }
 }

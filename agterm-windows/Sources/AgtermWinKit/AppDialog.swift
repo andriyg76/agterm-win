@@ -28,6 +28,10 @@ public struct AppDialog: Equatable, Sendable {
     public var check: String?
     /// field is a one-line text field above the buttons, starting with its value; the answer's `text` is its content.
     public var field: AskInputForm?
+    /// choices is a radio list above the buttons; the answer's `choice` is the selected id.
+    public var choices: AskChoiceForm?
+    /// hasDefault false leaves every button unhighlighted, so Enter answers nothing until one is chosen.
+    public var hasDefault = true
     public var links: [Link]
     /// messageBoxIDs gives the classic card's OK and Cancel the command ids `MessageBoxW` gives them, which the
     /// integration tests send; other buttons are numbered from 100.
@@ -90,7 +94,8 @@ public struct AppDialog: Equatable, Sendable {
 
     // MARK: the classic card
 
-    public var defaultIndex: Int { defaultID.flatMap(index(of:)) ?? 0 }
+    /// defaultIndex is -1 for a dialog without a default.
+    public var defaultIndex: Int { hasDefault ? defaultID.flatMap(index(of:)) ?? 0 : -1 }
     /// cancelIndex is -1 when Esc and the close box pick nothing, which the card then refuses.
     public var cancelIndex: Int { cancelID.flatMap(index(of:)) ?? -1 }
     public var destructiveIndex: Int { destructiveID.flatMap(index(of:)) ?? -1 }
@@ -110,9 +115,17 @@ public struct AppDialog: Equatable, Sendable {
     }
 
     /// classicAnswer is the card's answer: the button at `picked`, or a dismissal for an index out of range.
-    public func classicAnswer(picked: Int, checked: Bool = false, text: String? = nil) -> Answer {
+    public func classicAnswer(picked: Int, checked: Bool = false, text: String? = nil, choice: Int = -1) -> Answer {
         guard buttons.indices.contains(picked) else { return Answer(buttonID: nil) }
-        return Answer(buttonID: buttons[picked].id, checked: checked, text: field == nil ? nil : text)
+        let options = choices?.choices ?? []
+        return Answer(buttonID: buttons[picked].id, checked: checked, text: field == nil ? nil : text,
+                      choice: options.indices.contains(choice) ? options[choice].id : nil)
+    }
+
+    /// classicChoice is the index of the radio item the card starts with checked, -1 for none.
+    public var classicChoice: Int {
+        guard let choices else { return -1 }
+        return choices.checked.first.flatMap { id in choices.choices.firstIndex { $0.id == id } } ?? 0
     }
 
     // MARK: the terminal style
@@ -126,12 +139,14 @@ public struct AppDialog: Equatable, Sendable {
         let linkButtons = links.enumerated().map { ControlAskButton(id: Self.linkPrefix + String($0.offset), label: $0.element.label) }
         let form: AskForm? = if let field {
             .input(field)
+        } else if let choices {
+            .choices(choices)
         } else if let check {
             .choices(AskChoiceForm(choices: [ControlAskChoice(id: Self.checkID, label: check)], multiple: true))
         } else {
             nil
         }
-        return PendingAsk(id: id, title: title, message: message, buttons: linkButtons + buttons, defaultID: defaultID,
+        return PendingAsk(id: id, title: title, message: message, buttons: linkButtons + buttons, defaultID: hasDefault ? defaultID : nil,
                           destructiveID: destructiveID, style: .terminal, align: .right, form: form, cancelID: cancelID)
     }
 
@@ -145,7 +160,8 @@ public struct AppDialog: Equatable, Sendable {
         switch result.result {
         case .answered:
             guard let id = result.id, buttons.contains(where: { $0.id == id }) else { return Answer(buttonID: nil) }
-            return Answer(buttonID: id, checked: result.selected?.contains(Self.checkID) == true, text: field == nil ? nil : result.text)
+            return Answer(buttonID: id, checked: choices == nil && result.selected?.contains(Self.checkID) == true,
+                          text: field == nil ? nil : result.text, choice: choices == nil ? nil : result.selected?.first)
         case .escaped: return Answer(buttonID: cancelID)
         case .pending, .cancelled: return Answer(buttonID: nil)
         }
@@ -157,11 +173,13 @@ public struct AppDialog: Equatable, Sendable {
         public let buttonID: String?
         public let checked: Bool
         public let text: String?
+        public let choice: String?
 
-        public init(buttonID: String?, checked: Bool = false, text: String? = nil) {
+        public init(buttonID: String?, checked: Bool = false, text: String? = nil, choice: String? = nil) {
             self.buttonID = buttonID
             self.checked = checked
             self.text = text
+            self.choice = choice
         }
     }
 }
