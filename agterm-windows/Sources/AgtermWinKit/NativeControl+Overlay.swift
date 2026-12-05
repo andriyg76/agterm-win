@@ -40,6 +40,8 @@ extension NativeControl {
                     let page = HtmlOverlay(source: source, navigation: args?.navigation ?? false, javascript: args?.javascript ?? false,
                                            chromeless: args?.chromeless ?? false, persistent: args?.persistent ?? false,
                                            browse: args?.browse ?? false, textLog: source.textPath == nil ? nil : textLog(args))
+                    if let handed = host.openRemotePage(id, page, sizePercent: args?.sizePercent, color: args?.color,
+                                                        follow: args?.follow == true) { return handed }
                     host.openPageOverlay(id, page, sizePercent: args?.sizePercent)
                 } else {
                     let open = NativeOverlay.Open(command: args?.command ?? "", cwd: args?.cwd, wait: args?.wait == true,
@@ -91,8 +93,16 @@ extension NativeControl {
                 if host.localStore.resizeRemoteOverlay(id, sizePercent: args?.full == true ? nil : args?.sizePercent) == false {
                     return failure(OverlayResultError.viewerGone)
                 }
-            case .sessionOverlayNavigate, .sessionOverlayReload:
-                return failure(OverlayHtmlError.notHtml)
+            case .sessionOverlayHide, .sessionOverlayShow, .sessionOverlayToggle:
+                // a page shown on the presenting Mac is asked to change; a program there is refused
+                let mode: OverlayVisibilityMode = request.cmd == .sessionOverlayHide ? .hide : request.cmd == .sessionOverlayShow ? .show : .toggle
+                let wasHidden = host.localStore.session(withID: id)?.remoteOverlays.slot(nil)?.page?.hidden ?? false
+                if let refusal = host.localStore.applyOverlayVisibility(id, pane: nil, mode: mode) { return failure(refusal.message) }
+                let hidden = mode == .hide || mode == .toggle && !wasHidden
+                return ControlResponse(ok: true, result: ControlResult(id: id.uuidString, text: hidden ? "hidden" : "shown"))
+            case .sessionOverlayNavigate, .sessionOverlayReload, .sessionOverlayText, .sessionOverlayCopy:
+                return failure(host.localStore.session(withID: id)?.remoteOverlays.slot(nil)?.page != nil
+                               ? OverlayHtmlError.remotePage : OverlayResultError.shownElsewhere)
             default:
                 return failure(OverlayResultError.shownElsewhere)
             }

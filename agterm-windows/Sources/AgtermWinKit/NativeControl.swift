@@ -105,6 +105,8 @@ public protocol NativeControlHost: AnyObject {
     /// openRemoteOverlay hands a local session's program overlay to the Mac leading its pane; nil when no Mac does,
     /// and the overlay opens here.
     func openRemoteOverlay(_ id: UUID, _ open: NativeOverlay.Open) -> ControlResponse?
+    /// openRemotePage hands a local session's page to the Mac leading its pane; nil when the page opens here.
+    func openRemotePage(_ id: UUID, _ overlay: HtmlOverlay, sizePercent: Int?, color: String?, follow: Bool) -> ControlResponse?
     /// openPageOverlay shows a local HTML or URL page in the session-wide overlay slot.
     func openPageOverlay(_ id: UUID, _ overlay: HtmlOverlay, sizePercent: Int?)
     /// closeOverlay ends a local session's overlay and its program, which then leaves no exit code.
@@ -687,4 +689,5 @@ public enum NativeControl {
 extension NativeControlHost {
     public var windowID: UUID { LocalWindow.id }
     public func openRemoteOverlay(_ id: UUID, _ open: NativeOverlay.Open) -> ControlResponse? { nil }
+    public func openRemotePage(_ id: UUID, _ overlay: HtmlOverlay, sizePercent: Int?, color: String?, follow: Bool) -> ControlResponse? { nil }
 }
