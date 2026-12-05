@@ -32,7 +32,7 @@ struct ServerCommandsTests {
 
         #expect(try ServerInstaller(effects: effects.value).install(.init(destination: "box"), source: link.path) == 0)
         #expect(effects.calls.map(\.phase) == ["shell", "probe", "unpack", "installer"])
-        #expect(effects.calls[1].detail == "tarball")
+        #expect(effects.calls[2].detail == "tarball")
     }
 
     @Test func aMismatchedLocalTarballNeverUnpacks() throws {
@@ -87,10 +87,10 @@ struct ServerCommandsTests {
 
         #expect(code == 0)
         #expect(effects.calls.map(\.phase) == ["shell", "probe", "download", "unpack", "installer"])
-        #expect(effects.calls[1].detail
+        #expect(effects.calls[2].detail
             == "https://github.com/umputun/agterm/releases/download/v1.2.3/agterm-server-1.2.3-linux-x86_64.tar.gz")
-        #expect(effects.calls[2].argv.last == "sh -c '\(ServerInstall.unpackScript)'")
-        #expect(effects.calls[2].detail == "tarball")
+        #expect(effects.calls[3].argv.last == "sh -c '\(ServerInstall.unpackScript)'")
+        #expect(effects.calls[3].detail == "tarball")
         #expect(effects.printed == ["installed agterm-server 1.2.3 on box"])
     }
 
