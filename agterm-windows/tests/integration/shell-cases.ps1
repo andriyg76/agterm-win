@@ -271,6 +271,7 @@ $shellCases = [ordered]@{
 . (Join-Path $PSScriptRoot "recent-cases.ps1")
 . (Join-Path $PSScriptRoot "duplicate-cases.ps1")
 . (Join-Path $PSScriptRoot "attention-cases.ps1")
+. (Join-Path $PSScriptRoot "clear-status-cases.ps1")
 . (Join-Path $PSScriptRoot "edit-remotes-cases.ps1")
 . (Join-Path $PSScriptRoot "pick-ask-cases.ps1")
 . (Join-Path $PSScriptRoot "settings-cases.ps1")
@@ -312,6 +313,7 @@ $shellTeardowns = @{}
 . (Join-Path $PSScriptRoot "hooks-cases.ps1")
 . (Join-Path $PSScriptRoot "link-open-cases.ps1")
 . (Join-Path $PSScriptRoot "page-session-cases.ps1")
+. (Join-Path $PSScriptRoot "background-cases.ps1")
 . (Join-Path $PSScriptRoot "browser-clear-cases.ps1")
 
 # Note marks a step in the log, so a case that stops shows where.
