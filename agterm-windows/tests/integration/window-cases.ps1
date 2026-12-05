@@ -105,3 +105,52 @@ $shellCases["window-menu"] = {
     if ($Shell.Process.HasExited) { $failures += "closing one of two windows quit agterm" }
     $failures
 }
+
+# window.resize, move, zoom and minimize, each read back through window.list as on a Mac (#366).
+$shellCases["window-geometry"] = {
+    param($Shell)
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no visible agterm-shell window") }
+    $failures = @()
+    $node = { @(Get-Windows $state) | ? { $_.open } | Select-Object -First 1 }
+    $id = (& $node).id
+    if (-not (& $node).geometry) { return @("window list reported no geometry: $(& $node | ConvertTo-Json -Compress)") }
+
+    Note "resize and move, read back in points"
+    $resized = Invoke-Ctl $state @("window", "resize", $id, "--width", "900", "--height", "600")
+    if (-not $resized.ok -or $resized.result.width -ne 900 -or $resized.result.height -ne 600) { $failures += "resize replied $($resized | ConvertTo-Json -Compress)" }
+    if (-not (Invoke-Ctl $state @("window", "move", $id, "--x", "120", "--y", "90")).ok) { $failures += "move failed" }
+    $geometry = (& $node).geometry
+    if ($geometry.x -ne 120 -or $geometry.y -ne 90 -or $geometry.width -ne 900 -or $geometry.height -ne 600) {
+        $failures += "geometry after resize and move is $($geometry | ConvertTo-Json -Compress)"
+    }
+    Save-Snapshot $Shell "window-geometry" $window
+    $huge = Invoke-Ctl $state @("window", "resize", $id, "--width", "99999", "--height", "99999")
+    if (-not $huge.ok -or $huge.result.width -ge 99999) { $failures += "an oversized resize was not clamped: $($huge | ConvertTo-Json -Compress)" }
+    $range = Invoke-Ctl $state @("window", "move", $id, "--x", "0", "--y", "0", "--display", "99")
+    if ($range.ok -or $range.error -notmatch '^display 99 out of range') { $failures += "a missing display replied $($range | ConvertTo-Json -Compress)" }
+    Invoke-Ctl $state @("window", "resize", $id, "--width", "900", "--height", "600") | Out-Null
+
+    Note "zoom maximizes and a second zoom restores"
+    Invoke-Ctl $state @("window", "zoom", $id) | Out-Null
+    if (-not (Wait-Until { (& $node).zoomed -eq $true } 5) -or -not [AgtermWin32]::IsZoomed($window)) { $failures += "zoom did not maximize: $(& $node | ConvertTo-Json -Compress)" }
+    Invoke-Ctl $state @("window", "zoom", $id) | Out-Null
+    if (-not (Wait-Until { (& $node).zoomed -eq $false } 5)) { $failures += "a second zoom did not restore" }
+    if ((& $node).geometry.width -ne 900) { $failures += "the restored width is $((& $node).geometry.width), not 900" }
+
+    Note "minimize on and off are idempotent and keep the restore frame"
+    Invoke-Ctl $state @("window", "minimize", $id, "on") | Out-Null
+    Invoke-Ctl $state @("window", "minimize", $id, "on") | Out-Null
+    if (-not (Wait-Until { (& $node).minimized -eq $true } 5) -or -not [AgtermWin32]::IsIconic($window)) { $failures += "minimize on did not minimize" }
+    if ((& $node).geometry.width -ne 900) { $failures += "a minimized window reported $((& $node).geometry | ConvertTo-Json -Compress)" }
+    Invoke-Ctl $state @("window", "minimize", $id, "off") | Out-Null
+    if (-not (Wait-Until { (& $node).minimized -eq $false } 5) -or [AgtermWin32]::IsIconic($window)) { $failures += "minimize off did not restore" }
+
+    Note "a full-screen window refuses minimize"
+    Invoke-Ctl $state @("window", "fullscreen", $id) | Out-Null
+    $refused = Invoke-Ctl $state @("window", "minimize", $id, "on")
+    if ($refused.ok -or $refused.error -notmatch 'full-screen') { $failures += "minimize under full screen replied $($refused | ConvertTo-Json -Compress)" }
+    Invoke-Ctl $state @("window", "fullscreen", $id) | Out-Null
+    $failures
+}
