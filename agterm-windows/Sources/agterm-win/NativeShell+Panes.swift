@@ -594,7 +594,6 @@ extension NativeShell {
         let commandLine = quickProfileCommandLine ?? "cmd.exe"
         var environment = ProcessInfo.processInfo.environment.merging(
             SurfaceEnvironment.quickTerminal(socketPath: socketPath, programVersion: version)) { $1 }
-        environment["AGTERM_STATE_DIR"] = stateDirectory.path
         terminal.start(ShellIntegration.commandLine(commandLine), directory: existingFolder(local(selected)?.directory),
                        environment: ShellIntegration.environment(for: commandLine, merging: environment))
         log("native shell: quick terminal started")
