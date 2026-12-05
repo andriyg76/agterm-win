@@ -23,7 +23,7 @@ typedef struct nt_monitor {
     uint32_t dpi;
 } nt_monitor;
 
-/// nt_monitors fills `out` with up to `capacity` displays, the primary first, and returns how many there are.
+/// nt_monitors fills `out` with up to `capacity` displays, the primary first, and returns how many it filled.
 int32_t nt_monitors(nt_monitor *out, int32_t capacity);
 // The launch banner, on a thread of its own so it paints while the main thread starts the app. nt_splash_status sets
 // its line and nt_splash_close ends it; both are safe from any thread and after the banner is gone.
