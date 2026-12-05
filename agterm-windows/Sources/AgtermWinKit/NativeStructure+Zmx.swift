@@ -6,12 +6,14 @@ import agtermCore
 @MainActor
 public enum NativeZmx {
     public static let commands: Set<Command> = [.restoreMode, .restoreCapture, .restoreClear, .zmxList, .zmxPrune, .zmxKill, .zmxKillPane,
-                                                .zmxScreen, .zmxReset]
+                                                .zmxScreen, .zmxReset, .zmxTree]
 
     public struct Context {
         public var store: AppStore
         /// walk is every window's pane claims, closed windows' included, so their daemons are never orphans; nil walks `store`.
         public var walk: (() -> ZmxClaimWalk)?
+        /// windows is every open local window's tree, what `zmx tree` offers another machine.
+        public var windows: (() -> [RemoteWindowProjection])?
         public var client: ZmxClient?
         public var decision: RestoreLaunchDecision
         public var configured: RestoreMode
@@ -146,6 +148,26 @@ extension NativeStructure {
     }
 
     public func resetLiveSessions() -> ControlResponse { zmx.resetLive() }
+
+    /// remoteTree answers `zmx tree` with no host, as agterm-linux `localAttachableSessions` does: what a Mac's
+    /// `zmx tree HOST` runs here over ssh. Reaching another host from Windows is #73.
+    ///
+    /// Each daemon is listed by its portable `daemonName(for:)`, since a Mac's `attachCommand` refuses agterm-win's
+    /// opaque local names; `agterm-ssh.exe` maps it back when the attach arrives.
+    public func remoteTree(host: String?) async -> ControlResponse {
+        guard host == nil else { return ControlResponse(ok: false, error: "zmx.tree with a host is not supported on Windows") }
+        guard let client = zmx.client else { return ControlResponse(ok: false, error: NativeZmx.unavailable) }
+        guard let observed = client.listSessions() else { return ControlResponse(ok: false, error: "could not read the zmx session list") }
+        let walk = zmx.walk?() ?? NativeZmx.claims(zmx.store)
+        var daemons: [String: [String: String]] = [:]
+        for row in ZmxInventory.join(observed: observed, claims: walk.claims, inventoryComplete: walk.complete).rows
+        where row.state == .claimed && row.observation == .running {
+            guard let claim = row.claim else { continue }
+            daemons[claim.sessionID.uuidString, default: [:]][claim.pane.rawValue] = ZmxSupport.daemonName(for: claim.paneIdentity)
+        }
+        let tree = RemoteTreeMerger.candidates(windows: zmx.windows?() ?? [], daemons: daemons, endpoint: client.endpoint)
+        return ControlResponse(ok: true, result: ControlResult(remote: tree))
+    }
 
     public func pruneZmxDaemons() -> ControlResponse {
         guard let client = zmx.client else { return ControlResponse(ok: false, error: NativeZmx.unavailable) }
