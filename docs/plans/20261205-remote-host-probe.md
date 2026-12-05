@@ -63,7 +63,26 @@ terminal?". Start runs the server as today (systemd); Wait polls `version` until
 exits non-zero naming both. No terminal installed: the server starts without asking, as today.
 agterm-linux counts as installed when `agterm-linux` resolves on the host's PATH (owner, 2026-12-05), asked with
 `command -v agterm-linux`, since `which` is missing from minimal images.
-Open: what a server and a terminal started later on the same host do to each other's daemons.
+
+### Server and terminal on one host (read from agterm-linux b1445afb)
+
+- agterm-linux installs `/usr/bin/agterm-linux` and its own `/usr/bin/agtermctl`, which defaults `AGTERM_STATE_DIR` to
+  `~/.local/share/agterm` (`agterm-linux/Sources/agtermctl/main.swift`); the app uses the same directory
+  (`PersistenceStore.defaultDirectory`). agterm-server uses `~/.local/state/agterm`.
+- So today they never collide: two locks, two sockets, two zmx directories (`/tmp/agterm-zmx-<hash>` for the app,
+  `$XDG_RUNTIME_DIR/agterm-zmx-<hash>` for the server), and two separate sets of sessions.
+- A remote command's `PATH="$PATH:…:$HOME/.local/bin"` puts `/usr/bin` first, so where agterm-linux is installed a
+  bare remote `agtermctl` reaches the terminal, never the server.
+- State format: the server keeps one `workspaces.json`; the app keeps `windows.json` and `windows/<id>.json`, and
+  migrates a legacy `workspaces.json` into one window only while `windows.json` is absent (`WindowLibrary`).
+
+Handover, proposed (owner interest, 2026-12-05): the terminal stops the server cleanly and serves its sessions, and a
+viewer notices through its reconnect, whose `version` now carries `macCatalog` (`checkVersions` re-reads it on every
+reconnect). Needs: one state directory and one zmx directory for both, or the terminal adopting the server's;
+the server reading back what the app wrote (it reads only `workspaces.json`); claims, so a Live launch does not reap
+the server's daemons; a clean stop that systemd's `Restart=` does not undo; a viewer's server-opened window
+reconnecting to an origin terminal without `--origin-window`. Until then, the terminal and the server stay apart and
+the probe prefers the terminal.
 
 ## Defined remotes: WSL, Linux and Windows containers
 
