@@ -238,6 +238,11 @@ public enum NativeControl {
     }
 
     public static func handle(_ request: ControlRequest, host: NativeControlHost, version: String) async -> ControlResponse {
+        let page = PageSessionRefusal.refusal(request) { target, _ in
+            guard case .success(let id) = resolve(target, host: host) else { return false }
+            return host.hudStore(id)?.session(withID: id)?.content == .page
+        }
+        if let page { return page }
         if NativeStructure.commands.contains(request.cmd) { return await structure(request, host: host) }
         if NativeZmx.commands.contains(request.cmd) { return await NativeZmx.dispatch(request, context: host.zmxContext) }
         switch request.cmd {
@@ -633,7 +638,7 @@ public enum NativeControl {
                            surfaces: shape.surfaces, realized: shape.realized, context: local.context,
                            splitCwd: shape.splitCwd, scratchCwd: shape.scratchCwd,
                            htmlOverlays: shape.htmlOverlays, hiddenOverlays: shape.hiddenOverlays,
-                           tint: shape.tint, tintOn: shape.tintOn, parent: shape.parent, collapsed: shape.collapsed, info: local.info)
+                           tint: shape.tint, tintOn: shape.tintOn, parent: shape.parent, collapsed: shape.collapsed, content: shape.content, info: local.info)
     }
 
     /// text is what `session.text` reads: the screen by default, every line with `all`, or the last `last` lines once
