@@ -57,9 +57,8 @@ public final class NativeHooks {
         return "\"\(shell)\" /d /s /c \"\(line)\""
     }
 
-    /// environment is what a hook runs with: the app's own, the `AGT_*` set a Mac exports, the state directory so a bare
-    /// agtermctl finds this app, and agtermctl's folder first on PATH.
-    public static func environment(event: ControlEvent, socket: String, stateDirectory: String, cliDirectory: String?,
+    /// environment is what a hook runs with: the app's own, the `AGT_*` set a Mac exports, and agtermctl's folder first on PATH.
+    public static func environment(event: ControlEvent, socket: String, cliDirectory: String?,
                                    base: [String: String]) -> [String: String] {
         var environment = base
         environment["AGT_EVENT_KIND"] = event.kind.rawValue
@@ -69,7 +68,6 @@ public final class NativeHooks {
         environment["AGT_WORKSPACE_ID"] = event.workspace ?? ""
         environment["AGT_WINDOW_ID"] = event.window ?? ""
         environment["AGT_SOCKET"] = socket
-        environment["AGTERM_STATE_DIR"] = stateDirectory
         if let cliDirectory {
             let key = environment.keys.first { $0.uppercased() == "PATH" } ?? "Path"
             environment[key] = cliDirectory + ";" + (environment[key] ?? "")
