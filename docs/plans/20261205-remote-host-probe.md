@@ -60,6 +60,28 @@ exits non-zero naming both. No terminal installed: the server starts without ask
 Open: how the probe tells agterm-linux is installed (its binary on PATH, read from agterm-linux), and what a server
 and a terminal started later on the same host do to each other's daemons.
 
+## Defined remotes: WSL, Linux and Windows containers
+
+A `remote.properties` remote (`wsl.exe -d X -e`, `docker exec -i box`) runs its words as a program, with no shell
+in between, so the line probe of step 1 has nothing to parse it. The probe tries programs in order and takes the first
+that runs: `/bin/sh -c 'echo agterm-probe %OS%'`, then `cmd /c echo agterm-probe '%OS%'`, then
+`powershell -NoProfile -c …`. A start failure (exit 126/127, docker's "executable file not found") moves to the next;
+a container with none of them (distroless) is refused as having no shell. Every later command for that remote uses the
+found form instead of the fixed `/bin/sh -c`, so a Windows container gets `cmd /c` lines.
+
+| Remote | Probe answers | Notes |
+|---|---|---|
+| WSL, Linux container (glibc or musl, busybox sh included) | sh, Linux | server as on an ssh host |
+| Windows container, nanoserver | cmd, Windows | no PowerShell, no Task Scheduler |
+| Windows container, servercore | cmd, Windows | PowerShell present, cmd still wins the order |
+
+A container has no desktop session, so step 4 never offers to start agterm-win there, and the Linux
+"wait for the terminal" ask applies only where agterm-linux is installed.
+Server start: today it is a systemd user unit only (`docker-remote/Dockerfile` boots systemd as pid 1 for that).
+A container without systemd needs a start of its own (a detached process that outlives `docker exec`), or the probe
+says the container must run systemd. On a Windows container, whether a process started by `docker exec` outlives it is
+unverified.
+
 ## 5. Control API
 
 `agtermctl server probe HOST [--json]`: shell, OS, architecture, running terminal (`version` kind and version), asset
