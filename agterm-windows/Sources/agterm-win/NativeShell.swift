@@ -217,6 +217,8 @@ final class NativeShell {
     /// parked are the soft-closed local sessions, their terminals hidden and running until Reopen Closed Item brings
     /// them back or the store's grace period ends them.
     private var parked: [Foundation.UUID: LocalSession] = [:]
+    /// browserClearing is true while `browser.clear` empties the saved WebView2 profile.
+    private(set) var browserClearing = false
     /// events is the `events.read` history; `syncEvents` reports what the local sessions' runtime changed.
     var events: NativeEvents { NativeApp.events }
     var hooks: NativeHooks { NativeApp.hooks }
@@ -4557,8 +4559,6 @@ extension NativeShell: NativeControlHost {
         settings.general.linkOpenMode = mode == .browser ? nil : mode.rawValue
         saveSettings()
     }
-
-    private(set) var browserClearing = false
 
     /// clearBrowser empties the saved profile persistent pages share, refusing while one is open, as a Mac's
     /// clearPersistentStore. A profile no page ever created has nothing to remove.
