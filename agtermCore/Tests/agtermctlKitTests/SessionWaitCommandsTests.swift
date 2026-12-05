@@ -22,6 +22,8 @@ struct SessionWaitCommandsTests {
         var requests: [ControlRequest] = []
         var sleeps: [TimeInterval] = []
         var clock: TimeInterval = 0
+        var environment: [String: String] = [:]
+        var headless: Bool?
 
         init(trees: [String: ControlTree], windows: [ControlWindowNode]) {
             self.trees = trees
@@ -34,6 +36,10 @@ struct SessionWaitCommandsTests {
                     self.requests.append(request)
                     switch request.cmd {
                     case .windowList: return ControlResponse(ok: true, result: ControlResult(windows: self.windows))
+                    case .version:
+                        var result = ControlResult()
+                        result.headless = self.headless
+                        return ControlResponse(ok: true, result: result)
                     case .tree:
                         guard let tree = self.trees[request.args?.window ?? ""] else {
                             return ControlResponse(ok: false, error: "window not open")
@@ -48,7 +54,8 @@ struct SessionWaitCommandsTests {
                     self.sleeps.append(delay)
                     self.clock += delay
                 },
-                now: { self.clock }
+                now: { self.clock },
+                environment: environment
             )
         }
 
@@ -99,6 +106,22 @@ struct SessionWaitCommandsTests {
         #expect(fake.requests.last?.args?.after == "7")
         #expect(fake.requests.last?.args?.run == run.uuidString)
         #expect(fake.requests.last?.args?.kinds == ["status", "session.closed"])
+    }
+
+    @Test func agtermServerResolvesActiveToTheOwnSession() throws {
+        let fake = app(worker: "completed")
+        fake.environment = ["AGTERM_SESSION_ID": worker.uuidString]
+        fake.headless = true
+        let outcome = try command(["--until", "completed"]).wait(dependencies: fake.dependencies)
+        #expect(outcome == .matched(id: worker, status: .completed))
+    }
+
+    @Test(arguments: [nil, false] as [Bool?])
+    func anAppWithNoSelectionKeepsRefusingActive(headless: Bool?) throws {
+        let fake = app(worker: "completed")
+        fake.environment = ["AGTERM_SESSION_ID": worker.uuidString]
+        fake.headless = headless
+        #expect(throws: SocketClientError.self) { try command(["--until", "completed"]).wait(dependencies: fake.dependencies) }
     }
 
     @Test func absentStatusReadsAsIdle() throws {

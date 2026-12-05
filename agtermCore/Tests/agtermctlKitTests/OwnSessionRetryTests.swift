@@ -43,6 +43,16 @@ struct OwnSessionRetryTests {
         #expect(!reply.response.ok)
     }
 
+    @Test func anOmittedTargetRetriesOnTheOwnSession() throws {
+        let bare = ControlRequest(cmd: .askOpen)
+        let (reply, sent) = try run(bare, headless: true)
+
+        var retried = bare
+        retried.target = "own"
+        #expect(sent == [ControlRequest(cmd: .version), retried])
+        #expect(reply.response.ok)
+    }
+
     @Test func anExplicitTargetIsNeverRewritten() throws {
         let named = ControlRequest(cmd: .sessionStatus, target: "abc", args: ControlArgs(status: "completed"))
         let refusal = SocketReply(ControlResponse(ok: false, error: ControlResolve.notFoundMessage(noun: "session", target: "abc")))

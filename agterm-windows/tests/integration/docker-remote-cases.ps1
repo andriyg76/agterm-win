@@ -355,14 +355,17 @@ $shellCases["server-panes"] = {
     if (-not (Wait-Until { -not (Get-PaneNode $state $id "right").pendingMessages } 15)) { $failures += "the ack left the server mail pending" }
 
     # Windows lists page.content and page.text, so the origin hands its markdown and text pages over, and a search the
-    # origin runs is answered by the page Windows shows (#156)
+    # origin runs is answered by the page Windows shows (#156); with no --target the server's own pane is meant (#272)
     Note "server markdown page"
-    $page = Invoke-InContainer ('printf ''# Server page\n\n- **one**\n- two\n'' > page.md; $HOME/.local/bin/agtermctl session overlay open --markdown $HOME/page.md --target ' + $id)
+    $own = @{ AGTERM_SESSION_ID = $id }
+    $page = Invoke-InContainer 'printf ''# Server page\n\n- **one**\n- two\n'' > page.md; $HOME/.local/bin/agtermctl session overlay open --markdown $HOME/page.md' $own
     if ($page.Code -ne 0) { $failures += "the origin did not take the markdown page: $($page.Out)" }
+    $wait = Invoke-InContainer '$HOME/.local/bin/agtermctl session wait --until idle --until active --until completed --until blocked --timeout 10 --json' $own
+    if ($wait.Code -ne 0 -or $wait.Out -notmatch $id) { $failures += "an untargeted session wait on the server did not resolve its own session: $($wait.Out)" }
     $shown = Wait-Until { $n = Get-Node $state $id; if ($n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded") { $n.htmlOverlays[0] } } 30
     if (-not $shown) { $failures += "Windows never showed the server's markdown page: $((Get-Node $state $id).htmlOverlays | ConvertTo-Json -Compress)" }
     else { Start-Sleep -Milliseconds 800; Save-Snapshot $Shell "server-markdown" $window }
-    Invoke-InContainer ('$HOME/.local/bin/agtermctl session overlay close --target ' + $id) | Out-Null
+    Invoke-InContainer '$HOME/.local/bin/agtermctl session overlay close' $own | Out-Null
     if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15)) { $failures += "closing the server's markdown page left it on Windows" }
     Note "server text page"
     $page = Invoke-InContainer ('printf ''alpha fix\nbeta\nfix again\n'' > notes.txt; $HOME/.local/bin/agtermctl session overlay open --text $HOME/notes.txt --target ' + $id)

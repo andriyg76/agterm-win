@@ -43,6 +43,26 @@ struct SocketClientTests {
         #expect(server.received?.target == "active")
     }
 
+    @Test func everySendRetriesARefusedActiveOnTheOwnSession() throws {
+        let server = ScriptedStubServer { request in
+            switch (request.cmd, request.target) {
+            case (.version, _):
+                var result = ControlResult()
+                result.headless = true
+                return ControlResponse(ok: true, result: result)
+            case (_, "own"): return ControlResponse(ok: true, result: ControlResult(id: "overlay"))
+            default: return ControlResponse(ok: false, error: ControlResolve.notFoundMessage(noun: "session", target: "active"))
+            }
+        }
+        try server.start()
+        defer { server.stop() }
+
+        let client = SocketClient(path: server.path, environment: ["AGTERM_SESSION_ID": "own"])
+        let reply = try client.send(ControlRequest(cmd: .sessionOverlayOpen, target: "active", args: ControlArgs(command: "true")))
+
+        #expect(reply.response.result?.id == "overlay")
+    }
+
     @Test func roundTripErrorResponse() throws {
         let canned = ControlResponse(ok: false, error: "cannot delete last workspace")
         let server = StubServer(response: canned)
