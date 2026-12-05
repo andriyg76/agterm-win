@@ -7,6 +7,7 @@
 #include <dwrite.h>
 #include <dwrite_1.h>
 #include <shellscalingapi.h>
+#include <wincodec.h>
 #include <ghostty/vt.h>
 
 #include <math.h>
@@ -279,6 +280,13 @@ struct nt_terminal {
     uint32_t foreground = 0xCCCCCC, background = 0x1E1E1E;
     uint32_t cursor = 0xCCCCCC;  // the effective cursor color, OSC 12 included
     uint32_t cursorText = UINT32_MAX;  // a theme's cursor-text; above 0xFFFFFF the background
+    // the session background (#126): an image, or the text in white as a mask the paint tints
+    Com<IWICBitmap> mark;
+    Com<ID2D1Bitmap> markBitmap;  // `mark` on the current target
+    bool markIsText = false;
+    uint32_t markColor = UINT32_MAX;  // the text's tint; above 0xFFFFFF the live foreground
+    float markOpacity = 1;
+    int32_t markFit = 0, markPosition = 4, markRepeat = 0;
     Buffer<Cell> grid, history;
     Text title, pwd;
     Buffer<UINT16> glyphs;
@@ -500,6 +508,100 @@ struct nt_terminal {
         target->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_CLEARTYPE);
         target->CreateSolidColorBrush(color(foreground), brush.put());
         return true;
+    }
+
+    // renderText draws `text` in bold white at 256 px with the Mac's 0.3 em padding, so a fit scales it up crisply
+    bool renderText(IWICImagingFactory *factory, const wchar_t *text) {
+        const float size = 256, padding = size * 0.3f;
+        Com<IDWriteTextFormat> format;
+        Com<IDWriteTextLayout> layout;
+        if (FAILED(dwrite->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STYLE_NORMAL,
+                                            DWRITE_FONT_STRETCH_NORMAL, size, L"", format.put()))) return false;
+        format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+        if (FAILED(dwrite->CreateTextLayout(text, static_cast<UINT32>(wcslen(text)), format.Get(), 1e6f, 1e6f, layout.put()))) return false;
+        DWRITE_TEXT_METRICS metrics{};
+        layout->GetMetrics(&metrics);
+        UINT width = static_cast<UINT>(ceilf(metrics.widthIncludingTrailingWhitespace + 2 * padding));
+        UINT height = static_cast<UINT>(ceilf(metrics.height + 2 * padding));
+        if (width == 0 || height == 0 || static_cast<UINT64>(width) * height > 64000000) return false;
+        Com<IWICBitmap> bitmap;
+        Com<ID2D1RenderTarget> canvas;
+        Com<ID2D1SolidColorBrush> white;
+        auto properties = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_SOFTWARE,
+                                                       D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96);
+        if (FAILED(factory->CreateBitmap(width, height, GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnLoad, bitmap.put())) ||
+            FAILED(d2d->CreateWicBitmapRenderTarget(bitmap.Get(), properties, canvas.put())) ||
+            FAILED(canvas->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 1), white.put()))) return false;
+        canvas->BeginDraw();
+        canvas->Clear(D2D1::ColorF(0, 0, 0, 0));
+        canvas->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+        canvas->DrawTextLayout(D2D1::Point2F(padding, padding), layout.Get(), white.Get());
+        if (FAILED(canvas->EndDraw())) return false;
+        mark = static_cast<Com<IWICBitmap> &&>(bitmap);
+        return true;
+    }
+
+    bool loadImage(IWICImagingFactory *factory, const wchar_t *path) {
+        Com<IWICBitmapDecoder> decoder;
+        Com<IWICBitmapFrameDecode> frame;
+        Com<IWICFormatConverter> converter;
+        Com<IWICBitmap> bitmap;
+        if (FAILED(factory->CreateDecoderFromFilename(path, nullptr, GENERIC_READ, WICDecodeMetadataCacheOnLoad, decoder.put())) ||
+            FAILED(decoder->GetFrame(0, frame.put())) || FAILED(factory->CreateFormatConverter(converter.put())) ||
+            FAILED(converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0,
+                                         WICBitmapPaletteTypeCustom)) ||
+            FAILED(factory->CreateBitmapFromSource(converter.Get(), WICBitmapCacheOnLoad, bitmap.put()))) return false;
+        mark = static_cast<Com<IWICBitmap> &&>(bitmap);
+        return true;
+    }
+
+    // paintMark draws the background as ghostty's background-image keys do: fit (contain, cover, stretch, none at its
+    // pixel size), one of nine anchors row by row from the top left, and repeat tiling the rest of the area from there
+    void paintMark() {
+        if (!mark) return;
+        if (!markBitmap && FAILED(target->CreateBitmapFromWicBitmap(mark.Get(), nullptr, markBitmap.put()))) return;
+        D2D1_SIZE_F area = target->GetSize();
+        D2D1_SIZE_U pixels = markBitmap->GetPixelSize();
+        float width = pixels.width / scale(), height = pixels.height / scale();
+        if (width <= 0 || height <= 0) return;
+        float scaleX = 1, scaleY = 1;
+        switch (markFit) {
+        case 0: scaleX = scaleY = lesser(area.width / width, area.height / height); break;
+        case 1: scaleX = scaleY = greater(area.width / width, area.height / height); break;
+        case 2: scaleX = area.width / width; scaleY = area.height / height; break;
+        default: break;
+        }
+        float tileWidth = width * scaleX, tileHeight = height * scaleY;
+        if (tileWidth < 1 || tileHeight < 1) return;
+        float x = (area.width - tileWidth) * static_cast<float>(markPosition % 3) / 2;
+        float y = (area.height - tileHeight) * static_cast<float>(markPosition / 3) / 2;
+        float left = x, top = y, right = x + tileWidth, bottom = y + tileHeight;
+        if (markRepeat) {
+            left = x - ceilf(x / tileWidth) * tileWidth;
+            top = y - ceilf(y / tileHeight) * tileHeight;
+            right = area.width;
+            bottom = area.height;
+        }
+        target->PushAxisAlignedClip(D2D1::RectF(0, 0, area.width, area.height), D2D1_ANTIALIAS_MODE_ALIASED);
+        if (markIsText) {
+            D2D1_COLOR_F tint = color(markColor <= 0xFFFFFF ? markColor : foreground);
+            tint.a = markOpacity;
+            brush->SetColor(tint);
+            target->SetAntialiasMode(D2D1_ANTIALIAS_MODE_ALIASED);  // FillOpacityMask's requirement
+        }
+        int tiles = 0;
+        for (float row = top; row < bottom && tiles < 4096; row += tileHeight) {
+            for (float column = left; column < right && tiles < 4096; column += tileWidth, tiles++) {
+                D2D1_RECT_F rect = D2D1::RectF(column, row, column + tileWidth, row + tileHeight);
+                if (markIsText) {
+                    target->FillOpacityMask(markBitmap.Get(), brush.Get(), D2D1_OPACITY_MASK_CONTENT_GRAPHICS, &rect, nullptr);
+                } else {
+                    target->DrawBitmap(markBitmap.Get(), rect, markOpacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, nullptr);
+                }
+            }
+        }
+        if (markIsText) target->SetAntialiasMode(D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        target->PopAxisAlignedClip();
     }
 
     Style style(const Cell &cell) const {
@@ -747,6 +849,8 @@ extern "C" void nt_destroy(nt_terminal *terminal) {
     if (!terminal) return;
     if (terminal->render) ghostty_render_state_free(terminal->render);
     if (terminal->emulator) ghostty_terminal_free(terminal->emulator);
+    terminal->markBitmap.Reset();
+    terminal->mark.Reset();
     terminal->brush.Reset();
     terminal->target.Reset();
     for (auto &face : terminal->faces) face.Reset();
@@ -806,6 +910,7 @@ extern "C" void nt_paint(nt_terminal *terminal) {
     ID2D1HwndRenderTarget *target = terminal->target.Get();
     target->BeginDraw();
     target->Clear(color(terminal->background));
+    terminal->paintMark();
     float origin = terminal->paddingPixels / terminal->scale();
     if (terminal->hasSelection) terminal->paintSpan = terminal->range();
     for (uint32_t row = 0; row < rows; row++) {
@@ -853,6 +958,7 @@ extern "C" void nt_paint(nt_terminal *terminal) {
         }
     }
     if (target->EndDraw() == D2DERR_RECREATE_TARGET) {
+        terminal->markBitmap.Reset();
         terminal->brush.Reset();
         terminal->target.Reset();
         InvalidateRect(terminal->window, nullptr, FALSE);
@@ -1180,3 +1286,22 @@ extern "C" int32_t nt_bracketed_paste(nt_terminal *terminal) {
 #ifdef _YVALS_CORE_H_
 #error "NativeShim must not include the MSVC STL"
 #endif
+
+extern "C" int32_t nt_set_watermark(nt_terminal *terminal, const uint16_t *image, const uint16_t *text, uint32_t color, float opacity,
+                                    int32_t fit, int32_t position, int32_t repeat) {
+    terminal->mark.Reset();
+    terminal->markBitmap.Reset();
+    terminal->markIsText = !image && text;
+    terminal->markColor = color;
+    terminal->markOpacity = clamped(opacity, 0.f, 1.f);
+    terminal->markFit = clamped(fit, 0, 3);
+    terminal->markPosition = clamped(position, 0, 8);
+    terminal->markRepeat = repeat;
+    InvalidateRect(terminal->window, nullptr, FALSE);
+    if (!image && !text) return 1;
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    Com<IWICImagingFactory> factory;
+    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(factory.put())))) return 0;
+    return image ? terminal->loadImage(factory.Get(), reinterpret_cast<const wchar_t *>(image))
+                 : terminal->renderText(factory.Get(), reinterpret_cast<const wchar_t *>(text));
+}
