@@ -91,6 +91,9 @@ public final class AgtermServer {
         server.actions.recentClosed = recentClosed
         historyChanged = { [weak server] in MainActor.assumeIsolated { server?.actions.recentItems = nil } }
         server.actions.pendingCloses = pendingCloses
+        #if os(Windows)
+        ServerProfiles.detect(into: server.actions, environment: environment)
+        #endif
         // an operation that committed in an earlier run is answered at a revision this run's viewers can reach
         store.catalogOperations?.adopt(epoch: server.actions.streams.catalogHub.epoch, rev: server.actions.streams.catalogHub.rev)
         let socket = ServerControlSocket(path: configuration.socketPath, handler: { [weak server] request in

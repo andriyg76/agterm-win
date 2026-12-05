@@ -146,6 +146,8 @@ public protocol ControlActions {
     /// the effective mode either way.
     func linkOpenMode(_ mode: LinkOpenMode?) -> ControlResponse
     func appIdentity() -> ControlResponse
+    /// launchProfiles are the shells a Windows host starts by name; nil where the account's login shell is the only one.
+    func launchProfiles() -> [ControlLaunchProfile]?
     /// `update.check` asks the app's updater to check now; a host with no updater refuses.
     func checkForUpdates() async -> ControlResponse
     func reloadGhosttyConfig() -> ControlResponse

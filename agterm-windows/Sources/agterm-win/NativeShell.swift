@@ -1038,22 +1038,11 @@ final class NativeShell {
     // MARK: launch profiles
 
     static func powerShell7() -> String? {
-        let paths = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ";").map { "\($0)\\pwsh.exe" }
-            + [#"C:\Program Files\PowerShell\7\pwsh.exe"#]
-        return paths.first { FileManager.default.fileExists(atPath: $0) }
+        LaunchProfiles.powerShell7(environment: ProcessInfo.processInfo.environment, fileExists: FileManager.default.fileExists(atPath:))
     }
 
-    /// gitBash is Git for Windows' bash.exe: beside the git.exe PATH finds (`cmd\git.exe` or `mingw64\bin\git.exe`), else
-    /// in a machine or per-user install.
     static func gitBash() -> String? {
-        let environment = ProcessInfo.processInfo.environment
-        let parent = { (folder: Substring, levels: Int) in folder.split(separator: "\\").dropLast(levels).joined(separator: "\\") }
-        let besideGit = (environment["PATH"] ?? "").split(separator: ";")
-            .filter { FileManager.default.fileExists(atPath: "\($0)\\git.exe") }
-            .flatMap { ["\(parent($0, 1))\\bin\\bash.exe", "\(parent($0, 2))\\bin\\bash.exe"] }
-        let installs = [environment["ProgramFiles"], environment["LOCALAPPDATA"].map { "\($0)\\Programs" }].compactMap { $0 }
-            .map { "\($0)\\Git\\bin\\bash.exe" }
-        return (besideGit + installs).first { FileManager.default.fileExists(atPath: $0) }
+        LaunchProfiles.gitBash(environment: ProcessInfo.processInfo.environment, fileExists: FileManager.default.fileExists(atPath:))
     }
 
     /// profilesChanged names the sessions and menus after NativeApp's launch profiles once they change.
@@ -1089,23 +1078,24 @@ final class NativeShell {
     }
 
     func newSession(_ profile: LaunchProfile, in workspace: Foundation.UUID? = nil) {
-        newLocal(command: profile.commandLine, in: workspace)
+        newLocal(command: profile.commandLine, in: workspace, profile: profile.name)
     }
 
     /// newLocal adds a session running `command` to `workspace`, the current one when nil, where Settings ▸ General
     /// places a new session, and shows it.
     @discardableResult
-    func newLocal(command: String, in workspace: Foundation.UUID? = nil, cwd: String? = nil) -> Foundation.UUID? {
+    func newLocal(command: String, in workspace: Foundation.UUID? = nil, cwd: String? = nil, profile: String? = nil) -> Foundation.UUID? {
         // local sessions live in local windows: a server window's opens in the local window last in front
         if serverName != nil {
             let local = NativeApp.localForSession()
             NativeApp.raise(local)
-            return local.newLocal(command: command, cwd: cwd)
+            return local.newLocal(command: command, cwd: cwd, profile: profile)
         }
         guard let target = workspace ?? localStore.currentWorkspaceID,
               let destination = localStore.workspaces.first(where: { $0.id == target }),
               let session = localStore.addSession(toWorkspace: target, cwd: cwd ?? newSessionDirectory, command: command,
                                                   at: newSessionIndex(destination, localStore.selectedSessionID)) else { return nil }
+        session.launchProfile = profile
         syncLocals()
         rebuild()
         select(session.id)
@@ -1535,7 +1525,7 @@ final class NativeShell {
         }
         let folder = String(decoding: path.prefix { $0 != 0 }, as: UTF16.self)
         log("native shell: open directory \(folder)")
-        newLocal(command: profiles[defaultProfile].commandLine, in: workspace, cwd: folder)
+        newLocal(command: profiles[defaultProfile].commandLine, in: workspace, cwd: folder, profile: profiles[defaultProfile].name)
         focus()
     }
 
@@ -4536,8 +4526,8 @@ extension NativeShell: NativeControlHost {
     }
 
     var newSession: NativeStructure.NewSession? {
-        let command = profiles.indices.contains(defaultProfile) ? profiles[defaultProfile].commandLine : nil
-        return NativeStructure.NewSession(cwd: newSessionDirectory, command: command) { [weak self] workspace, selected in
+        let fallback = profiles.indices.contains(defaultProfile) ? profiles[defaultProfile] : nil
+        return NativeStructure.NewSession(cwd: newSessionDirectory, profiles: profiles, defaultProfile: fallback) { [weak self] workspace, selected in
             self?.newSessionIndex(workspace, selected)
         }
     }

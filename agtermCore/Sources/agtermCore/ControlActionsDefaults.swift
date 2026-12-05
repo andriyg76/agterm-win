@@ -5,6 +5,8 @@ import Foundation
 // Mac-only commands refuse by name rather than answering an empty success, and compatibility overloads
 // delegate to the older form.
 public extension ControlActions {
+    func launchProfiles() -> [ControlLaunchProfile]? { nil }
+
     func resolveMessagePane(_: MessageAddress) -> Result<MessageRecipient, MessagePaneError> {
         .failure(.unsupported)
     }

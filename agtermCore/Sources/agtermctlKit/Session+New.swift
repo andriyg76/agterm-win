@@ -9,6 +9,8 @@ extension Session {
         @Option(name: .long, help: "Target workspace by name; errors if not found unless --create-workspace. Mutually exclusive with --workspace.") var workspaceName: String?
         @Flag(name: .long, help: "With --workspace-name, create the workspace when it does not exist (reuse it otherwise).") var createWorkspace = false
         @Option(name: .long, help: "Run this command as the session's process instead of the login shell (no echoed command line; the session closes when it exits).") var command: String?
+        @Option(name: .long, help: "Start this launch profile, by name, on a Windows host (`agtermctl version` lists them); excludes --command.")
+        var profile: String?
         @Flag(name: .long, help: "With --command, hold the session open after the command exits (press any key to close) instead of closing immediately.") var wait = false
         @Option(name: .long, help: "Initial session name (defaults to the auto basename).") var name: String?
         @Option(name: .long, help: "Place the new session right AFTER this anchor session (id/prefix/active); the anchor carries its own workspace, replacing --workspace.") var after: String?
@@ -54,6 +56,9 @@ extension Session {
             if wait, command == nil {
                 throw ValidationError("--wait requires --command")
             }
+            if profile != nil, command != nil || parent != nil || remote != nil {
+                throw ValidationError("--profile takes no --command, --parent or --remote")
+            }
         }
 
         func run() throws {
@@ -78,10 +83,11 @@ extension Session {
                     ControlArgs(name: name, cwd: cwd, noSelect: noSelect ? true : nil, command: command,
                                 wait: wait ? true : nil))))))
             }
-            return attach.stamp(operation.stamp(ControlRequest(cmd: .sessionNew, args: options.withWindow(tint.apply(to:
-                ControlArgs(name: name, cwd: cwd, workspace: workspace, workspaceName: workspaceName,
-                            createWorkspace: createWorkspace ? true : nil, noSelect: noSelect ? true : nil,
-                            command: command, wait: wait ? true : nil, after: after, before: before))))))
+            var args = ControlArgs(name: name, cwd: cwd, workspace: workspace, workspaceName: workspaceName,
+                                   createWorkspace: createWorkspace ? true : nil, noSelect: noSelect ? true : nil,
+                                   command: command, wait: wait ? true : nil, after: after, before: before)
+            args.profile = profile
+            return attach.stamp(operation.stamp(ControlRequest(cmd: .sessionNew, args: options.withWindow(tint.apply(to: args)))))
         }
     }
 }
