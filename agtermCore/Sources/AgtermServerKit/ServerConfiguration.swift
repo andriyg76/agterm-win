@@ -44,7 +44,12 @@ public struct ServerConfiguration: Sendable, Equatable {
     public var socketPath: String { ControlResolve.socketPath(stateDir: stateDirectory, appSupport: stateDirectory) }
 
     public var zmxSocketDirectory: String {
+        #if os(Windows)
+        // AF_UNIX paths stop at 107 bytes with the daemon name; agterm-win's short socket root keeps them under it
+        ZmxSupport.socketDirectory(forStateDirectory: stateDirectory)
+        #else
         ZmxSupport.socketDirectory(forStateDirectory: stateDirectory, runtimeDirectory: runtimeDirectory)
+        #endif
     }
 
     /// resolve fills what the caller left unset: the state dir from `AGTERM_STATE_DIR` or the platform default
@@ -54,25 +59,50 @@ public struct ServerConfiguration: Sendable, Equatable {
                                catalogName: String? = nil, loginShell: String? = nil, environment: [String: String],
                                executableDirectory: String, workingDirectory: String? = nil,
                                fileManager: FileManager = .default) throws -> ServerConfiguration {
+        #if os(Windows)
+        let runtime = ControlResolve.windowsSocketRoot
+        let defaultState = windowsStateDirectory(environment: environment)
+        #else
         guard let runtime = environment["XDG_RUNTIME_DIR"], !runtime.isEmpty else { throw Failure.missingRuntimeDirectory }
         var isDirectory: ObjCBool = false
         guard runtime.hasPrefix("/"), fileManager.fileExists(atPath: runtime, isDirectory: &isDirectory), isDirectory.boolValue,
               fileManager.isWritableFile(atPath: runtime) else {
             throw Failure.unusableRuntimeDirectory(runtime)
         }
-        let named = stateDirectory ?? environment["AGTERM_STATE_DIR"].flatMap { $0.isEmpty ? nil : $0 }
-            ?? ControlResolve.defaultStateDirectory(environment: environment)
+        let defaultState = ControlResolve.defaultStateDirectory(environment: environment)
+        #endif
+        let named = stateDirectory ?? environment["AGTERM_STATE_DIR"].flatMap { $0.isEmpty ? nil : $0 } ?? defaultState
         let base = workingDirectory ?? fileManager.currentDirectoryPath
         // joined before standardizing: Linux Foundation drops a relativeTo base while collapsing `..`
-        let state = named.hasPrefix("/") ? named : URL(fileURLWithPath: base + "/" + named).standardized.path
-        let zmx = zmxPath ?? (executableDirectory as NSString).appendingPathComponent("zmx")
+        let state = (named as NSString).isAbsolutePath ? named : URL(fileURLWithPath: base + "/" + named).standardized.path
+        let zmx = zmxPath ?? (executableDirectory as NSString).appendingPathComponent(zmxExecutable)
         guard fileManager.isExecutableFile(atPath: zmx) else { throw Failure.missingZmx(zmx) }
         let resources = resourcesDirectory ?? (executableDirectory as NSString).appendingPathComponent("resources")
         let name = catalogName ?? ProcessInfo.processInfo.hostName.split(separator: ".").first.map(String.init) ?? "server"
         return ServerConfiguration(stateDirectory: state, runtimeDirectory: runtime, zmxPath: zmx,
                                    resourcesDirectory: resources, catalogName: name,
-                                   loginShell: loginShell ?? passwordDatabaseShell() ?? environment["SHELL"] ?? "/bin/sh")
+                                   loginShell: loginShell ?? passwordDatabaseShell() ?? defaultShell(environment))
     }
+
+    #if os(Windows)
+    static let zmxExecutable = "zmx.exe"
+
+    /// windowsStateDirectory is apart from agterm-win's state root, as agterm-linux's is from the Linux server's, so
+    /// the two never take each other's lock or sessions.
+    static func windowsStateDirectory(environment: [String: String]) -> String {
+        "\(environment["USERPROFILE"] ?? NSTemporaryDirectory())\\.local\\state\\agterm-server"
+    }
+
+    private static func defaultShell(_ environment: [String: String]) -> String {
+        environment.first { $0.key.uppercased() == "COMSPEC" }?.value ?? "cmd.exe"
+    }
+    #else
+    static let zmxExecutable = "zmx"
+
+    private static func defaultShell(_ environment: [String: String]) -> String {
+        environment["SHELL"] ?? "/bin/sh"
+    }
+    #endif
 
     private static func passwordDatabaseShell() -> String? {
         #if os(Windows)
