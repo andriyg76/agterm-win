@@ -31,8 +31,12 @@ DefaultShell need not change.
 |---|---|
 | Linux x86_64 / aarch64 | `linux-<arch>` tarball |
 | Darwin | none: a Mac is an origin in Live sessions mode |
-| Windows AMD64 / ARM64 | none yet; `windows-<arch>` zip once released |
+| Windows AMD64 / ARM64 | none yet; `windows-<arch>` zip with `agterm-server-win.exe` once released |
 | PowerShell on Linux, other OS | refused with the reason |
+
+The Windows server executable is `agterm-server-win.exe` (owner, 2026-12-05). Every place that names the server binary
+(the installed-version check, the start, `ServerInstall`'s paths) takes it from the platform, never a fixed
+`agterm-server`.
 
 ## 3. Running terminal or server
 
