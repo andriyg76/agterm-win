@@ -527,11 +527,11 @@ final class NativeShell {
     }
 
     private func showAbout() {
-        let info = appBuildInfo(serverVersion: version)
+        let info = appBuildInfo(serverVersion: version), details = info.aboutDetails(channel: NativeUpdates.shared.channel)
         let links = AppBuildInfo.aboutLinks(licensesFolder: licensesFolder())
         guard settings.interface.dialog == .classic else {
             // the terminal style draws no icon: the version lines and a row of link buttons
-            let about = AppDialog(caption: "About agterm", title: info.aboutTitle, message: info.aboutDetails,
+            let about = AppDialog(caption: "About agterm", title: info.aboutTitle, message: details,
                                   buttons: [ControlAskButton(id: "close", label: "Close")], defaultID: "close", cancelID: "close",
                                   links: links.map { AppDialog.Link(label: $0.label, target: $0.target) })
             return present(about)
@@ -540,7 +540,7 @@ final class NativeShell {
         withWideStrings(labels) { labels in
             withWideStrings(targets) { targets in
                 nt_about_card(UnsafeMutableRawPointer(window), Array("About agterm".utf16) + [0], Array(info.aboutTitle.utf16) + [0],
-                              Array(info.aboutDetails.utf16) + [0], labels, targets, Int32(links.count), Array("Close".utf16) + [0])
+                              Array(details.utf16) + [0], labels, targets, Int32(links.count), Array("Close".utf16) + [0])
             }
         }
     }
