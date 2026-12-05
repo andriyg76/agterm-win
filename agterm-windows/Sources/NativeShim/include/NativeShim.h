@@ -84,6 +84,12 @@ int32_t nt_take_naming(nt_terminal *terminal);
 // `length`; a buffer that holds it takes it, and the next call is 0 until another arrives. An empty text clears.
 int32_t nt_take_clipboard(nt_terminal *terminal, uint16_t *out, int32_t capacity, int32_t *length);
 int32_t nt_title(nt_terminal *terminal, uint16_t *out, int32_t capacity);
+// nt_take_lead_report is a zmx role report (a title under "zmx-role;"), which never becomes the title: -1 when none is
+// waiting, else its length, taken once `capacity` holds it.
+int32_t nt_take_lead_report(nt_terminal *terminal, uint16_t *out, int32_t capacity);
+// nt_set_cover covers the pane with `title` and `hint` (both may be null) while another client leads its daemon; a null
+// title uncovers it.
+void nt_set_cover(nt_terminal *terminal, const uint16_t *title, const uint16_t *hint);
 int32_t nt_pwd(nt_terminal *terminal, uint16_t *out, int32_t capacity);
 void nt_select_all(nt_terminal *terminal);
 // Search reads lines by buffer index, 0 the oldest scrollback line, and selects a match, scrolling it into view.
