@@ -163,9 +163,9 @@ struct StreamBridge: Sendable {
     func pump() {
         let socket = socket
         // every caller bridges this process's own stdin and stdout
-        let input = GetStdHandle(STD_INPUT_HANDLE)
         let output = GetStdHandle(STD_OUTPUT_HANDLE)
         let upstream = Thread {
+            let input = GetStdHandle(STD_INPUT_HANDLE)
             var chunk = [UInt8](repeating: 0, count: 16 * 1024)
             while true {
                 var count: DWORD = 0
