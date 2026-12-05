@@ -388,7 +388,7 @@ struct SocketClient {
     }
 
     static func formatUpdates(_ updates: ControlUpdateStatus) -> String {
-        let mode = updates.automaticChecks ? "automatic" : "manual"
+        let mode = (updates.channel.map { "\($0), " } ?? "") + (updates.automaticChecks ? "automatic" : "manual")
         guard let last = updates.lastCheck else { return "updates: \(mode), never checked" }
         let date = ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: last))
         return "updates: \(mode), last checked \(date)"
