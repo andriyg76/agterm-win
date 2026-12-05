@@ -37,7 +37,7 @@ on:
   workflow_call:
     inputs:
       version:
-        description: "the server's x.y.z-agw or x.y.z-agw.N, stamped into agterm-server and its tarball names"
+        description: "the server's x.y.z-agw, x.y.z-agw.preN or x.y.z-agw.N, stamped into agterm-server and its tarball names"
         required: true
         type: string
       ref:
