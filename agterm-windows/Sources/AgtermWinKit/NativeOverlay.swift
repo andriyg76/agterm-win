@@ -23,13 +23,19 @@ public struct NativeOverlay: Equatable, Sendable {
         public let sizePercent: Int?
         /// background is the overlay's own `--color` as 0xRRGGBB, the theme's when nil.
         public let background: UInt32?
+        /// color and follow are `--color` and `--follow` as given, for a Mac this overlay is handed to.
+        public let color: String?
+        public let follow: Bool
 
-        public init(command: String, cwd: String?, wait: Bool, sizePercent: Int?, background: UInt32?) {
+        public init(command: String, cwd: String?, wait: Bool, sizePercent: Int?, background: UInt32?, color: String? = nil,
+                    follow: Bool = false) {
             self.command = command
             self.cwd = cwd
             self.wait = wait
             self.sizePercent = sizePercent
             self.background = background
+            self.color = color
+            self.follow = follow
         }
     }
 

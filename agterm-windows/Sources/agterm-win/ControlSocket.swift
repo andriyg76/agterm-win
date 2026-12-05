@@ -82,6 +82,21 @@ final class ControlSocket: @unchecked Sendable {
                 log("control: catalog.subscribe \(adopted ? "streaming" : "refused")")
                 return adopted ? .streaming : .answered
             }
+            if request.cmd == .zmxPresent {
+                let adopted = NativeOrigin.present(client, target: request.target) { Self.send($0, to: client) }
+                log("control: zmx.present \(adopted ? "streaming" : "refused")")
+                return adopted ? .streaming : .answered
+            }
+            if request.cmd == .sessionOverlayJobRun {
+                let adopted = NativeOrigin.runJob(client, target: request.target, token: request.args?.token) { Self.send($0, to: client) }
+                log("control: session.overlay.job.run \(adopted ? "streaming" : "refused")")
+                return adopted ? .streaming : .answered
+            }
+            if request.cmd == .sessionOverlayPageServe {
+                let adopted = NativeOrigin.servePage(client, token: request.target) { Self.send($0, to: client) }
+                log("control: session.overlay.page.serve \(adopted ? "streaming" : "refused")")
+                return adopted ? .streaming : .answered
+            }
             let done = DispatchSemaphore(value: 0)
             Task { @MainActor in
                 reply.response = await box.handle(request)

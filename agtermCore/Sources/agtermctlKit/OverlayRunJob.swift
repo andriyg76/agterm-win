@@ -344,17 +344,4 @@ extension Session.Overlay {
         }
     }
 }
-#else
-extension Session.Overlay {
-    /// RunJob is host plumbing another Mac drives over ssh; Windows hosts no overlay jobs.
-    struct RunJob: ParsableCommand {
-        static let configuration = CommandConfiguration(commandName: "run-job", abstract: "Run a remote overlay job (not on Windows).",
-                                                        shouldDisplay: false)
-
-        @Argument var job: String
-        @Option(name: .long) var token: String?
-
-        func run() throws { throw ValidationError("remote overlay jobs are not run on Windows") }
-    }
-}
 #endif

@@ -28,7 +28,8 @@ extension NativeControl {
             var program = session.programOverlayActive ? NativeOverlay(sizePercent: session.overlaySizePercent, wait: session.overlayWait) : nil
             program?.hidden = session.overlayHidden
             let page = session.htmlOverlayActive ? session.htmlOverlay : nil
-            slot = OverlaySlot(program: program, exitCode: session.overlayExitCode, page: page, pageHidden: page != nil && session.overlayHidden)
+            slot = OverlaySlot(program: program, exitCode: session.overlayExitCode, page: page, pageHidden: page != nil && session.overlayHidden,
+                               remote: session.remoteOverlays.slot(nil) != nil)
         } else {
             return failure("no such session: \(id.uuidString)")
         }
@@ -45,13 +46,18 @@ extension NativeControl {
                     let page = HtmlOverlay(source: source, navigation: args?.navigation ?? false, javascript: args?.javascript ?? false,
                                            chromeless: args?.chromeless ?? false, persistent: args?.persistent ?? false,
                                            browse: args?.browse ?? false, textLog: source.textPath == nil ? nil : textLog(args))
+                    if let handed = host.openRemotePage(id, page, sizePercent: args?.sizePercent, color: args?.color,
+                                                        follow: args?.follow == true) { return handed }
                     host.openPageOverlay(id, page, sizePercent: args?.sizePercent)
                     if args?.follow == true { host.selectSession(id) }
                     return ControlResponse(ok: true, result: ControlResult(id: id.uuidString, pageID: page.id.uuidString))
                 } else {
-                    host.openOverlay(id, NativeOverlay.Open(command: args?.command ?? "", cwd: args?.cwd, wait: args?.wait == true,
-                                                            sizePercent: args?.sizePercent,
-                                                            background: NativeOverlay.background(args?.color)))
+                    let open = NativeOverlay.Open(command: args?.command ?? "", cwd: args?.cwd, wait: args?.wait == true,
+                                                  sizePercent: args?.sizePercent, background: NativeOverlay.background(args?.color),
+                                                  color: args?.color, follow: args?.follow == true)
+                    // the Mac showing it follows, not this window
+                    if let handed = host.openRemoteOverlay(id, open) { return handed }
+                    host.openOverlay(id, open)
                 }
                 if args?.follow == true { host.selectSession(id) }
                 return done
@@ -63,6 +69,7 @@ extension NativeControl {
             host.closeOverlay(id)
             return done
         case .sessionOverlayResult:
+            if let session = host.localStore.session(withID: id) { return session.overlayResult(pane: nil) }
             if slot.page != nil { return failure(OverlayHtmlError.noResult) }
             if slot.program != nil { return failure(OverlayResultError.stillRunning) }
             guard let code = slot.exitCode else { return failure(OverlayResultError.noResult) }
@@ -89,6 +96,29 @@ extension NativeControl {
                 if let refusal = host.reloadPage(id, current: args?.current ?? false) { return failure(refusal) }
             default:
                 break
+            }
+            return done
+        }
+        if slot.remote {
+            switch request.cmd {
+            case .sessionOverlayClose:
+                host.localStore.closeRemoteOverlay(id, pane: nil)
+            case .sessionOverlayResize:
+                if host.localStore.resizeRemoteOverlay(id, sizePercent: args?.full == true ? nil : args?.sizePercent) == false {
+                    return failure(OverlayResultError.viewerGone)
+                }
+            case .sessionOverlayHide, .sessionOverlayShow, .sessionOverlayToggle:
+                // a page shown on the presenting Mac is asked to change; a program there is refused
+                let mode: OverlayVisibilityMode = request.cmd == .sessionOverlayHide ? .hide : request.cmd == .sessionOverlayShow ? .show : .toggle
+                let wasHidden = host.localStore.session(withID: id)?.remoteOverlays.slot(nil)?.page?.hidden ?? false
+                if let refusal = host.localStore.applyOverlayVisibility(id, pane: nil, mode: mode) { return failure(refusal.message) }
+                let hidden = mode == .hide || mode == .toggle && !wasHidden
+                return ControlResponse(ok: true, result: ControlResult(id: id.uuidString, text: hidden ? "hidden" : "shown"))
+            case .sessionOverlayNavigate, .sessionOverlayReload, .sessionOverlayText, .sessionOverlayCopy:
+                return failure(host.localStore.session(withID: id)?.remoteOverlays.slot(nil)?.page != nil
+                               ? OverlayHtmlError.remotePage : OverlayResultError.shownElsewhere)
+            default:
+                return failure(OverlayResultError.shownElsewhere)
             }
             return done
         }
@@ -121,7 +151,9 @@ extension NativeControl {
         var exitCode: Int?
         var page: HtmlOverlay?
         var pageHidden: Bool
-        var occupied: Bool { program != nil || page != nil }
+        /// remote is a program this window handed to the Mac leading the session's pane.
+        var remote = false
+        var occupied: Bool { program != nil || page != nil || remote }
     }
 
     private static func pageSupported(_ source: HtmlSource) -> Bool {
