@@ -33,6 +33,7 @@ Every item follows upstream agterm's behavior; see the [upstream parity rule](..
 - Attention navigation (Ctrl+Alt+Up/Down) through blocked and completed sessions, Mark for Attention on an idle row, and the title-bar attention indicator (Settings ▸ Notifications, off by default).
 - `session hud` progress panels over local and server sessions, session-wide or on one pane, with `--hide-after` and the `hud` read-back in `tree`.
 - `session overlay open --html|--url|--image|--markdown-file|--text-file` on a server session shows the page in this window from Windows' own files, as a Mac shows one over a remote window's session; the server never sees it (#228).
+- `session overlay open --page|--companion` makes sidebar rows that show a page and run no shell, as on macOS; they are saved and reopened with the window. A server's page rows and `session.companion.page.attach` wait for page serving (#331).
 - Duplicate Session and Duplicate as Companion, locally and in a server window, with `session duplicate [--companion]`.
 - Recent closed items: File ▸ Open Recent, Reopen Last Closed Item, and undo of a local close within its grace period, with `recent.*` and `session.undo`.
 - `agtermctl` with the upstream control protocol, agent status for Claude Code, Codex, GitHub Copilot CLI and Antigravity CLI (hooks give up after 5 s; `AGTERM_CLAUDE_IGNORE_SHELLS` and `AGTERM_AGY_IGNORE_BACKGROUND` as upstream), and `msg` between panes.

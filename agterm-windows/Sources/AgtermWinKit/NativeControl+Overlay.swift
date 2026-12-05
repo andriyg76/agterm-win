@@ -110,7 +110,7 @@ extension NativeControl {
         var occupied: Bool { program != nil || page != nil }
     }
 
-    private static func pageSupported(_ source: HtmlSource) -> Bool {
+    static func pageSupported(_ source: HtmlSource) -> Bool {
         switch source {
         case .file, .url, .image, .markdown, .text: return true
         default: return false
