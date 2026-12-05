@@ -381,6 +381,10 @@ private final class FakeHost: NativeControlHost {
     var hudChanges: [(id: UUID, rearm: Bool)] = []
     func hudStore(_ id: UUID) -> AppStore? { localStore.session(withID: id) != nil ? localStore : nil }
     func hudChanged(_ id: UUID, rearm: Bool) { hudChanges.append((id, rearm)) }
+    var scratches: Set<UUID> = []
+    var backgroundChanges: [UUID] = []
+    func hasScratch(_ id: UUID) -> Bool { scratches.contains(id) }
+    func backgroundChanged(_ id: UUID) { backgroundChanges.append(id) }
 }
 
 @MainActor
@@ -1792,6 +1796,40 @@ struct NativeControlPageSessionTests {
         #expect(await handle(host, .sessionType, target: row, ControlArgs(text: "dir")).error == "session.type: not available on a page session")
         #expect(await handle(host, .sessionSplit, target: row, ControlArgs(mode: "on")).error == "session.split: not available on a page session")
         #expect(await handle(host, .sessionType, target: a.uuidString, ControlArgs(text: "dir")).error != "session.type: not available on a page session")
+    }
+}
+
+@MainActor
+struct NativeControlBackgroundTests {
+    private func background(_ host: FakeHost, _ args: ControlArgs) async -> ControlResponse {
+        await NativeControl.handle(ControlRequest(cmd: .sessionBackground, args: args), host: host, version: "1.2.3")
+    }
+
+    @Test func aBackgroundIsStoredDrawnAndReadBackPerPane() async throws {
+        let host = FakeHost()
+        let id = host.add("a")
+        host.selectedSession = id
+        #expect(await background(host, ControlArgs(text: "PROD", mode: "text", color: "#ff0000", opacity: 0.3, position: "bottom-right")).ok)
+        let node = { NativeControl.tree(host).workspaces[0].sessions[0] }
+        #expect(node().background == BackgroundWatermark(kind: .text, text: "PROD", colorHex: "#ff0000", opacity: 0.3, position: .bottomRight))
+        #expect(host.backgroundChanges == [id])
+        #expect(await background(host, ControlArgs(text: "PROD", mode: "text", color: "#ff0000", opacity: 0.3, position: "bottom-right")).ok)
+        #expect(host.backgroundChanges == [id])
+        #expect(await background(host, ControlArgs(mode: "color", pane: "left", color: "#102030")).ok)
+        #expect(node().paneBackgrounds?[.left] == BackgroundWatermark(kind: .color, colorHex: "#102030"))
+        #expect(await background(host, ControlArgs(mode: "clear")).ok && node().background == nil && node().paneBackgrounds != nil)
+    }
+
+    @Test func aBackgroundRefusesWhatTheMacRefuses() async throws {
+        let host = FakeHost()
+        host.selectedSession = host.add("a")
+        #expect(await background(host, ControlArgs(mode: "image", path: "C:\\wall.gif")).error == "unsupported image (PNG or JPEG only): C:\\wall.gif")
+        #expect(await background(host, ControlArgs(mode: "image", path: "C:\\missing.png")).error == "no such image file: C:\\missing.png")
+        #expect(await background(host, ControlArgs(mode: "color", pane: "right", color: "#fff")).error == "invalid color: #fff (#rrggbb)")
+        #expect(await background(host, ControlArgs(mode: "color", pane: "right", color: "#ffffff")).error == "session has no split pane")
+        #expect(await background(host, ControlArgs(mode: "color", pane: "scratch", color: "#ffffff")).error == "session has no scratch terminal")
+        #expect(await background(host, ControlArgs(mode: "stripes")).error == "invalid background mode: stripes (image|text|color|clear)")
+        #expect(host.backgroundChanges.isEmpty)
     }
 }
 
