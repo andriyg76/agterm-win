@@ -499,7 +499,7 @@ public enum NativeControl {
         let message: String
     }
 
-    static let coveredRefusal = "pane is covered while another host leads it; take the lead first (session lead)"
+    public static let coveredRefusal = "pane is covered while another host leads it; take the lead first (session lead)"
 
     /// coveredRefusal answers a command that acts on a pane's own terminal while another client leads that pane: the
     /// daemon drops what the pane sends, and its grid is laid out for the leader's size. A Mac routes typing and reads
