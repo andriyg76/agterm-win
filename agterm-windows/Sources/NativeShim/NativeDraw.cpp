@@ -204,27 +204,9 @@ void pushButton(HWND button, HDC dc, COLORREF background, bool hot, bool pressed
     label(dc, font, !enabled ? palette.disabled : primary ? palette.accentText : labelText, text, textRect, format);
 }
 
-void checkBox(HWND box, HDC dc, COLORREF background, bool hot, HFONT font) {
-    Colors palette = colors(background);
-    RECT client;
-    GetClientRect(box, &client);
-    int size = scaled(box, 18);
-    RECT glyph{client.left, (client.bottom - size) / 2, client.left + size, (client.bottom - size) / 2 + size};
-    bool checked = SendMessageW(box, BM_GETCHECK, 0, 0) == BST_CHECKED;
-    bool enabled = IsWindowEnabled(box);
-    hot = enabled && (hot || (SendMessageW(box, BM_GETSTATE, 0, 0) & BST_PUSHED));
-    float radius = static_cast<float>(scaled(box, 4));
-    {
-        Painter painter(dc, client);
-        painter.fill(client, background);
-        if (checked) {
-            COLORREF fill = !enabled ? palette.border : hot ? mix(palette.accent, background, 0.12) : palette.accent;
-            painter.round(glyph, radius, fill, fill, 1);
-        } else {
-            painter.round(glyph, radius, hot ? mix(palette.field, palette.text, 0.06) : palette.field, enabled ? palette.dim : palette.border, 1);
-        }
-    }
-    if (checked) label(dc, glyphs(box, 12), palette.accentText, L"\xE73E", glyph, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+namespace {
+// boxLabel draws a check box's or radio button's text right of its glyph, with the focus rectangle around it
+void boxLabel(HWND box, HDC dc, const Colors &palette, bool enabled, HFONT font, const RECT &client, const RECT &glyph) {
     wchar_t text[256];
     windowText(box, text, 256);
     RECT textRect{glyph.right + scaled(box, 8), client.top, client.right, client.bottom};
@@ -239,6 +221,41 @@ void checkBox(HWND box, HDC dc, COLORREF background, bool hot, HFONT font) {
         DrawFocusRect(dc, &used);
     }
 }
+// a radio button is a check box with a round glyph: checked fills it with the accent around a dot
+void selector(HWND box, HDC dc, COLORREF background, bool hot, HFONT font, bool round) {
+    Colors palette = colors(background);
+    RECT client;
+    GetClientRect(box, &client);
+    int size = scaled(box, 18);
+    RECT glyph{client.left, (client.bottom - size) / 2, client.left + size, (client.bottom - size) / 2 + size};
+    bool checked = SendMessageW(box, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    bool enabled = IsWindowEnabled(box);
+    hot = enabled && (hot || (SendMessageW(box, BM_GETSTATE, 0, 0) & BST_PUSHED));
+    float radius = static_cast<float>(round ? size / 2 : scaled(box, 4));
+    {
+        Painter painter(dc, client);
+        painter.fill(client, background);
+        if (checked) {
+            COLORREF fill = !enabled ? palette.border : hot ? mix(palette.accent, background, 0.12) : palette.accent;
+            painter.round(glyph, radius, fill, fill, 1);
+            if (round) {
+                RECT dot = glyph;
+                InflateRect(&dot, -size * 3 / 10, -size * 3 / 10);
+                float dotRadius = static_cast<float>((dot.right - dot.left) / 2);
+                painter.round(dot, dotRadius, palette.accentText, palette.accentText, 1);
+            }
+        } else {
+            painter.round(glyph, radius, hot ? mix(palette.field, palette.text, 0.06) : palette.field, enabled ? palette.dim : palette.border, 1);
+        }
+    }
+    if (checked && !round) label(dc, glyphs(box, 12), palette.accentText, L"\xE73E", glyph, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    boxLabel(box, dc, palette, enabled, font, client, glyph);
+}
+}  // namespace
+
+void checkBox(HWND box, HDC dc, COLORREF background, bool hot, HFONT font) { selector(box, dc, background, hot, font, false); }
+
+void radio(HWND box, HDC dc, COLORREF background, bool hot, HFONT font) { selector(box, dc, background, hot, font, true); }
 
 void comboBox(HWND combo, HDC dc, COLORREF background, bool hot, HFONT font) {
     Colors palette = colors(background);

@@ -49,21 +49,27 @@ enum AppDialogs {
         var text = [UInt16](repeating: 0, count: 1024)
         var checked: Int32 = 0
         let classicIDs = dialog.classicIDs
+        let choices = (dialog.choices?.choices ?? []).map { Array($0.label.utf16) + [0] }
+        var choice = Int32(dialog.classicChoice)
         let picked = withWideStrings(labels) { buttons in
-            withOptionalWide(check) { check in
-                withOptionalWide(field) { field in
-                    withOptionalWide(instruction) { instruction in
-                        withOptionalIDs(classicIDs) { ids in
-                            nt_ask_dialog(UnsafeMutableRawPointer(owner), Array(dialog.caption.utf16) + [0], instruction,
-                                          content, buttons, ids, Int32(labels.count), Int32(dialog.defaultIndex),
-                                          Int32(dialog.cancelIndex), Int32(dialog.destructiveIndex), check, &checked, field, &text,
-                                          Int32(text.count))
+            // an empty array may lend no base address, and the card ignores a list of count 0
+            withWideStrings(choices.isEmpty ? [[0]] : choices) { choiceLabels in
+                withOptionalWide(check) { check in
+                    withOptionalWide(field) { field in
+                        withOptionalWide(instruction) { instruction in
+                            withOptionalIDs(classicIDs) { ids in
+                                nt_ask_dialog(UnsafeMutableRawPointer(owner), Array(dialog.caption.utf16) + [0], instruction,
+                                              content, buttons, ids, Int32(labels.count), Int32(dialog.defaultIndex),
+                                              Int32(dialog.cancelIndex), Int32(dialog.destructiveIndex), check, &checked, field, &text,
+                                              Int32(text.count), choiceLabels, Int32(choices.count), &choice)
+                            }
                         }
                     }
                 }
             }
         }
-        return dialog.classicAnswer(picked: Int(picked), checked: checked != 0, text: String(decodingCString: text, as: UTF16.self))
+        return dialog.classicAnswer(picked: Int(picked), checked: checked != 0, text: String(decodingCString: text, as: UTF16.self),
+                                    choice: Int(choice))
     }
 
     /// open opens a link target, a URL or a path, as the classic card's link buttons do.

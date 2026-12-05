@@ -73,6 +73,7 @@ final class MockControlActions: ControlActions {
         case recentOpen(target: String?, window: String?)
         case browserClear
         case browserLinks(LinkOpenMode?)
+        case serverUpdates(ServerUpdatePolicy?)
         case version
         case updateCheck
         case configReload
@@ -591,6 +592,11 @@ final class MockControlActions: ControlActions {
     func linkOpenMode(_ mode: LinkOpenMode?) -> ControlResponse {
         calls.append(.browserLinks(mode))
         return nextBrowserLinksResponse
+    }
+
+    func serverUpdates(_ policy: ServerUpdatePolicy?) -> ControlResponse {
+        calls.append(.serverUpdates(policy))
+        return ControlResponse(ok: true)
     }
 
     func appIdentity() -> ControlResponse {

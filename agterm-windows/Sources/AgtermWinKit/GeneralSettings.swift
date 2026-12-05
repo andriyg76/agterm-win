@@ -33,10 +33,14 @@ public struct GeneralSettings: Codable, Equatable, Sendable {
     public var inheritGlobalGhosttyConfig: Bool?
     /// linkOpenMode is a `LinkOpenMode` raw value, as macOS stores it; nil is the browser.
     public var linkOpenMode: String?
+    /// serverUpdates is what happens when a remote's agterm-server differs from the shipped one (#333); nil asks.
+    public var serverUpdates: ServerUpdatePolicy?
 
     public var inheritsGlobalGhosttyConfig: Bool { inheritGlobalGhosttyConfig ?? false }
 
     public var asksBeforeQuit: Bool { confirmQuit ?? true }
+
+    public var serverUpdatePolicy: ServerUpdatePolicy { serverUpdates ?? .ask }
 
     public var effectiveLinkOpenMode: LinkOpenMode { linkOpenMode.flatMap(LinkOpenMode.init(rawValue:)) ?? .browser }
 
@@ -61,6 +65,7 @@ public struct GeneralSettings: Codable, Equatable, Sendable {
         clipboardWrite = (try? container.decodeIfPresent(ClipboardWriteMode.self, forKey: .clipboardWrite)).flatMap { $0 } ?? .allow
         inheritGlobalGhosttyConfig = try container.decodeIfPresent(Bool.self, forKey: .inheritGlobalGhosttyConfig)
         linkOpenMode = try container.decodeIfPresent(String.self, forKey: .linkOpenMode)
+        serverUpdates = (try? container.decodeIfPresent(ServerUpdatePolicy.self, forKey: .serverUpdates)).flatMap { $0 }
     }
 
     public var flaggedLayout: FlaggedViewLayout {

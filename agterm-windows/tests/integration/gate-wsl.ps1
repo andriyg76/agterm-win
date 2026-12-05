@@ -101,7 +101,7 @@ New-Item -ItemType Directory -Force (Join-Path $state "config") | Out-Null
 [IO.File]::WriteAllText((Join-Path $state "config\remote.properties"), "$New = wsl.exe -d $New -e`n")
 $env:AGTERM_STATE_DIR = $state
 $ErrorActionPreference = "Continue"
-try { $install = (& $ctl server install $New 2>&1 | Out-String).Trim(); $code = $LASTEXITCODE }
+try { $install = (& $ctl server install $New --if-different replace 2>&1 | Out-String).Trim(); $code = $LASTEXITCODE }
 finally { Remove-Item Env:AGTERM_STATE_DIR; Remove-Item -Recurse -Force $state -ErrorAction SilentlyContinue }
 $ErrorActionPreference = "Stop"
 Write-Host $install

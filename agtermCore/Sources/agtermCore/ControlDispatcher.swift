@@ -82,6 +82,8 @@ public struct ControlDispatcher {
             return dispatchRecentCommand(request)
         case .browserClear, .browserLinks:
             return await dispatchBrowserCommand(request)
+        case .serverUpdates:
+            return dispatchServerUpdates(request)
         case .updateCheck:
             return await dispatchUpdateCheck(request)
         case .quickType, .quickText:

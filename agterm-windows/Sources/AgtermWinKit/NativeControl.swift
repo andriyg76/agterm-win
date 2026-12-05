@@ -74,6 +74,9 @@ public protocol NativeControlHost: AnyObject {
     /// linkOpenMode is where a Ctrl+clicked web link opens, Settings ▸ General ▸ Open links in.
     var linkOpenMode: LinkOpenMode { get }
     func setLinkOpenMode(_ mode: LinkOpenMode)
+    /// serverUpdates is Settings ▸ General ▸ A remote's agterm-server differs (#333).
+    var serverUpdates: ServerUpdatePolicy { get }
+    func setServerUpdates(_ policy: ServerUpdatePolicy)
     /// sidebarDensity is Settings ▸ Appearance ▸ Sidebar density, every window's.
     var sidebarDensity: SidebarDensity { get }
     func setSidebarDensity(_ density: SidebarDensity)
@@ -392,6 +395,13 @@ public enum NativeControl {
                 host.setLinkOpenMode(mode)
             }
             return ControlResponse(ok: true, result: ControlResult(text: host.linkOpenMode.rawValue))
+        case .serverUpdates:
+            if request.target != nil || request.args?.window != nil { return failure("server.updates takes no target or --window") }
+            if let raw = request.args?.mode {
+                guard let policy = ServerUpdatePolicy(rawValue: raw) else { return failure("invalid server update mode: \(raw) (ask, replace or older)") }
+                host.setServerUpdates(policy)
+            }
+            return ControlResponse(ok: true, result: ControlResult(text: host.serverUpdates.rawValue))
         case .sessionOverlayOpen, .sessionOverlayClose, .sessionOverlayResize, .sessionOverlayResult, .sessionOverlayText,
              .sessionOverlayCopy, .sessionOverlayHide, .sessionOverlayShow, .sessionOverlayToggle, .sessionOverlayNavigate,
              .sessionOverlayReload:
@@ -609,7 +619,8 @@ public enum NativeControl {
                            dashboardFontSize: dashboard?.fontSize, dashboardFontMode: dashboard.map { NativeDashboard.fontModeName($0.fontMode) },
                            pickPending: host.pickController.pending?.id, askPending: host.pickController.pendingAsk?.id,
                            liveReset: host.zmxContext.liveReset, linkOpenMode: host.linkOpenMode.rawValue,
-                           sidebarDensity: host.sidebarDensity.rawValue, dialogStyle: host.dialogStyle.rawValue)
+                           sidebarDensity: host.sidebarDensity.rawValue, dialogStyle: host.dialogStyle.rawValue,
+                           serverUpdates: host.serverUpdates.rawValue)
     }
 
     /// sessionNode is a local session as it runs here, with the store's flag, tint and companion fields.

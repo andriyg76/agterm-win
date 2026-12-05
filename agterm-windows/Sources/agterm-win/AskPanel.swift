@@ -52,7 +52,9 @@ final class AskPanel {
         self.slot = slot
         self.look = look
         askID = ask.id
-        navigation = AskNavigation(buttons: ask.buttons, defaultID: ask.defaultID, destructiveID: ask.destructiveID)
+        let highlightsDefault = if case .app(let run) = slot { run.dialog.hasDefault } else { true }
+        navigation = AskNavigation(buttons: ask.buttons, defaultID: ask.defaultID, destructiveID: ask.destructiveID,
+                                   highlightsDefault: highlightsDefault)
         let instance = GetModuleHandleW(nil)
         let className = Array("agterm-ask".utf16) + [0]
         className.withUnsafeBufferPointer { name in
