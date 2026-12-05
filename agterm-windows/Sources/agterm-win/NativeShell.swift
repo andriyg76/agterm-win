@@ -1862,6 +1862,7 @@ final class NativeShell {
         case .nextAttention: stepAttention(forward: true)
         case .reopenRecent: reopenRecent(nil)
         case .undoClose: undoClose()
+        case .clearStatus: clearStatus(selected)
         case .clearRecent: _ = localRecent.clear()
         case _ where command.isStructure:
             runStructure(command, session: selected, destination: activeSidebarDestination)
@@ -3357,6 +3358,7 @@ final class NativeShell {
                                    canRevealSession: revealDirectory(selected) != nil,
                                    canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
                                    recent: localRecent.list, canUndoClose: localStore.pendingCloseSummary != nil,
+                                   canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
                                    localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu, canResetLive: canResetLive,
                                    shortcuts: shortcuts)
         case 1:
@@ -3389,6 +3391,7 @@ final class NativeShell {
                                  canPaste: IsClipboardFormatAvailable(UINT(CF_UNICODETEXT)), view: viewState,
                                  canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
                                  recent: localRecent.list, canUndoClose: localStore.pendingCloseSummary != nil,
+                                 canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
                                  localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu,
                                  canStepWindows: NativeApp.shells.count > 1, openWindows: open.names, currentWindow: open.current,
                                  canCheckForUpdates: NativeUpdates.shared.available,
@@ -3484,7 +3487,8 @@ final class NativeShell {
                                          canRename: session.map { canRename($0) }, canRestart: canRestart(session),
                                          canClose: canClose(session), canReveal: revealDirectory(session) != nil,
                                          canOpenDirectory: canOpenDirectory(destination),
-                                         canMarkForAttention: session.flatMap(agentStatus(of:)) == .idle, shortcuts: menuShortcuts)
+                                         canMarkForAttention: session.flatMap(agentStatus(of:)) == .idle,
+                                         canClearStatus: session.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false, shortcuts: menuShortcuts)
     }
 
     private func runSidebarPick(_ pick: NativeMenu.Pick?, destination: SidebarDestination, names: [String],
@@ -3512,6 +3516,7 @@ final class NativeShell {
             }
         case .command(.restartSession)?: restartFromUI(session)
         case .command(.revealSession)?: if let session { _ = revealSession(session) }
+        case .command(.clearStatus)?: clearStatus(session)
         case .command(.markForAttention)?:
             // a completed status without autoReset, so visiting the session keeps it, as on a Mac
             if let session { _ = setStatus(session, ControlSessionStatusUpdate(status: .completed, blink: nil, autoReset: false, sound: nil, ifIdle: true)) }
@@ -4331,6 +4336,13 @@ extension NativeShell: NativeControlHost {
             local.info = $0.info
             return local
         }
+    }
+
+    /// clearStatus is File ▸ Clear Status and a row's Clear Status: `agtermctl session status idle` by hand, as on a Mac.
+    private func clearStatus(_ id: Foundation.UUID?) {
+        guard let id, let store = hudStore(id) else { return }
+        store.clearStatus(id)
+        setNeedsRebuild()
     }
 
     func setStatus(_ id: Foundation.UUID, _ update: ControlSessionStatusUpdate) -> Bool {
