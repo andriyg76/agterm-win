@@ -123,4 +123,8 @@ public protocol NativeWindowLibrary {
     func windowClose(_ target: String?) -> ControlResponse
     func windowRename(_ target: String?, name: String) -> ControlResponse
     func windowDelete(_ target: String?) -> ControlResponse
+    func windowResize(_ target: String?, width: Int, height: Int) -> ControlResponse
+    func windowMove(_ target: String?, x: Int, y: Int, display: Int?) -> ControlResponse
+    func windowZoom(_ target: String?) -> ControlResponse
+    func windowMinimize(_ target: String?, mode: ControlToggleMode) -> ControlResponse
 }

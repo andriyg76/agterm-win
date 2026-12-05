@@ -1109,6 +1109,25 @@ struct NativeControlTests {
         #expect(await overlay(.sessionOverlayResize, host, ControlArgs(sizePercent: 40)).ok && host.localStore.session(withID: host.localSessions[0].id)?.overlaySizePercent == 40)
     }
 
+    @Test func aPageAnswersItsOutcomeAfterASubmitOrAClose() async {
+        let host = FakeHost()
+        host.selectedSession = host.add("a")
+        #expect(await overlay(.sessionOverlaySubmit, host, ControlArgs(value: "x")).error == OverlayHtmlError.noOverlay)
+        let first = await overlay(.sessionOverlayOpen, host, ControlArgs(html: "C:\\page.html")).result?.pageID
+        let result = { (page: String?) in await self.overlay(.sessionOverlayResult, host, ControlArgs(page: page)) }
+        #expect(await result(first).result?.pageOutcome?.outcome == .pending)
+        #expect(await overlay(.sessionOverlaySubmit, host).error == OverlayHtmlError.submitValue)
+        #expect(await overlay(.sessionOverlaySubmit, host, ControlArgs(value: "blue")).ok)
+        #expect(await result(first).result?.pageOutcome == ControlHtmlPageOutcome(pageID: first ?? "", outcome: .submitted, value: "blue"))
+        #expect(host.localStore.session(withID: host.localSessions[0].id)?.htmlOverlayActive == false)
+        let second = await overlay(.sessionOverlayOpen, host, ControlArgs(html: "C:\\page.html")).result?.pageID
+        _ = await overlay(.sessionOverlayClose, host)
+        #expect(await result(second).result?.pageOutcome?.outcome == .dismissed && second != first)
+        #expect(await result("nope").error == OverlayHtmlError.invalidPageID)
+        _ = await overlay(.sessionOverlayOpen, host, ControlArgs(command: "top"))
+        #expect(await overlay(.sessionOverlaySubmit, host, ControlArgs(value: "x")).error == OverlayHtmlError.notHtml)
+    }
+
     @Test func overlayCommandsOnAServerSessionNeedAConnection() async {
         let host = FakeHost()
         let server = ControlSessionNode(id: UUID().uuidString, name: "zsh", cwd: "~", active: false, split: false, backedByZmx: true)
@@ -1707,6 +1726,7 @@ struct NativeControlPageSessionTests {
         let sessions = NativeControl.tree(host).workspaces[0].sessions
         #expect(sessions.map(\.id) == [a.uuidString, rowID, b.uuidString, try #require(companion.result?.id)])
         #expect(sessions[1].content == "page" && sessions[1].parent == nil && sessions[3].content == "page")
+        #expect(await handle(host, .sessionOverlayResult, ControlArgs(page: row.result?.pageID)).result?.pageOutcome?.outcome == .pending)
     }
 
     @Test func aPageSessionRefusesWhatActsOnATerminal() async throws {
