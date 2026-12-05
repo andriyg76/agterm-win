@@ -125,7 +125,7 @@ struct NativeMenuTests {
                                                                                       .markForAttention, .editRemotes, .resetLiveSessions,
                                                                                       .editGhosttyConfig, .reloadConfig,
                                                                                       .newWindow, .renameWindow, .deleteWindow, .previousWindow, .nextWindow,
-                                                                                      .editHooks, .reloadHooks, .checkForUpdates, .detachedSessions])
+                                                                                      .editHooks, .reloadHooks, .checkForUpdates, .clearStatus, .detachedSessions])
     }
 
     @Test func theIntegrationCasesPostTheseCommandValues() {
@@ -144,6 +144,25 @@ struct NativeMenuTests {
                                canRestart: true, canClose: true, canMarkForAttention: idle).map(\.pick)
         }
         #expect(row(true).contains(.command(.markForAttention)) && !row(false).contains(.command(.markForAttention)))
+    }
+
+    @Test func clearStatusFollowsReopenClosedItemAndARowWithAStatusOffersIt() {
+        let file = { (status: Bool) in NativeMenu.file(profiles: [], canCloseSession: true, canClearStatus: status) }
+        let picks = file(true).map(\.pick)
+        let undo = picks.firstIndex(of: .command(.undoClose))
+        #expect(undo.map { picks[$0 + 1] } == .command(.clearStatus))
+        #expect(file(true).first { $0.pick == .command(.clearStatus) }?.enabled == true)
+        #expect(file(false).first { $0.pick == .command(.clearStatus) }?.enabled == false)
+        let row = { (status: Bool) in
+            NativeMenu.sidebar(profiles: [], defaultProfile: 0, servers: [], destination: nil, canLaunch: true, canRename: true,
+                               canRestart: true, canClose: true, canClearStatus: status).map(\.pick)
+        }
+        #expect(row(true).contains(.command(.clearStatus)) && !row(false).contains(.command(.clearStatus)))
+        let palette = NativeMenu.window(profiles: [], canCloseSession: true, sessionCount: 1, hasSelection: false, canPaste: false,
+                                        canClearStatus: true)
+        #expect(Palette.commandRows(palette).first { $0.target == .pick(.command(.clearStatus)) }?.enabled == true)
+        #expect(WindowsKeymap.actions.contains { $0.command == .clearStatus && $0.action == .clearStatus })
+        #expect(NativeMenu.Command.clearStatus.rawValue == NativeMenu.Command.closeWindow.rawValue + 1)
     }
 
     @Test func openRecentListsClosedSessionsThenWorkspacesAndReopensByIndex() {
