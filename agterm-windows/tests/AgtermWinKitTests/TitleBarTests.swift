@@ -5,7 +5,7 @@ struct TitleBarTests {
     private let bar = TitleBar(width: 1300, sidebarWidth: 240, dpi: 96)
 
     @Test func actionGroupsPrecedeTheNativeCaptionControls() {
-        #expect(TitleBar.Button.trailing == [.scratch, .split, .overlays, .zoom, .dashboard, .quick])
+        #expect(TitleBar.Button.trailing == [.scratch, .split, .overlays, .zoom, .dashboard, .quick, .customCommands] && !bar.shows(.customCommands))
         #expect(bar.span(of: .scratch) == .init(left: 912, right: 952))
         #expect(bar.span(of: .zoom).right + 10 == bar.span(of: .dashboard).left)
         #expect(bar.span(of: .quick).right == bar.span(of: .minimize).left)
@@ -75,5 +75,13 @@ struct TitleBarTests {
         #expect(TitleBar.Button.dashboard.tip() == "Dashboard (Ctrl+Shift+G)")
         #expect(TitleBar.Button.split.command == .toggleSplit && TitleBar.Button.quick.command == .quickTerminal)
         #expect(TitleBar.Button.allCases.filter(\.isCaption) == [.minimize, .maximize, .close])
+    }
+
+    @Test func customCommandsCloseTheWindowWideGroupOnceShown() {
+        let shown = TitleBar(width: 1300, sidebarWidth: 240, dpi: 96, elements: [])
+        #expect(shown.trailing.last == .customCommands && shown.span(of: .customCommands).right == shown.span(of: .minimize).left)
+        #expect(shown.span(of: .quick).right == shown.span(of: .customCommands).left)
+        #expect(TitleBar.Button.customCommands.tip() == "Custom commands (Ctrl+Shift+O)")
+        #expect(TitleBar.Button.customCommands.tip([.customCommandPalette: ""]) == "Custom commands")
     }
 }

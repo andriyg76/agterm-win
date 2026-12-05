@@ -5,7 +5,7 @@ import agtermCore
 /// the ☰ menu's commands. Rows match their title and subtitle; an empty query keeps the source order.
 public enum Palette {
     public enum Mode: Equatable, Sendable {
-        case sessions, commands, attention, flagEditor, focusEditor
+        case sessions, commands, attention, flagEditor, focusEditor, customCommands
 
         public var cue: String {
             switch self {
@@ -14,6 +14,7 @@ public enum Palette {
             case .attention: "Go to attention"
             case .flagEditor: "Flag or unflag sessions"
             case .focusEditor: "Focus or unfocus workspaces"
+            case .customCommands: "Run a custom command…"
             }
         }
     }
@@ -29,6 +30,8 @@ public enum Palette {
         case pickChoice(String)
         /// pickCustom is a pick's free-text row, carrying the trimmed query it answers with.
         case pickCustom(String)
+        /// customCommand is a keymap.conf command, by its name.
+        case customCommand(String)
     }
 
     public struct Row: Equatable, Sendable {
@@ -169,6 +172,12 @@ public enum Palette {
             }
         }
         return flatten(entries, under: nil).sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+    }
+
+    /// customCommandRows are keymap.conf's commands in file order with their chord as written, each badged `badge` as the
+    /// command palette tags them; with no session a palette run would do nothing, so they are inert.
+    public static func customCommandRows(_ commands: [CustomCommand], badge: String = "", enabled: Bool) -> [Row] {
+        commands.map { Row(title: $0.name, subtitle: badge, detail: $0.shortcut, enabled: enabled, target: .customCommand($0.name)) }
     }
 
     /// filter narrows `rows` to `query`, best match first; a blank query keeps them as they are.
