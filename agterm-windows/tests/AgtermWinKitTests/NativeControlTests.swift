@@ -75,12 +75,14 @@ private final class FakeHost: NativeControlHost {
     /// foregrounds are what a capture reads from each session's left pane.
     var foregrounds: [UUID: [String]] = [:]
     var zmxContext: NativeZmx.Context {
-        NativeZmx.Context(store: localStore, client: zmxClient, decision: RestoreMode.live.launchDecision(liveUnavailableReason: nil),
-                          configured: restoreMode, setConfigured: { [unowned self] in restoreMode = $0; return true },
-                          capture: { [unowned self] in
-                              for (id, argv) in foregrounds { localStore.session(withID: id)?.foregroundCommand = argv }
-                              return foregrounds.count
-                          })
+        var context = NativeZmx.Context(store: localStore, client: zmxClient, decision: RestoreMode.live.launchDecision(liveUnavailableReason: nil),
+                                        configured: restoreMode, setConfigured: { [unowned self] in restoreMode = $0; return true },
+                                        capture: { [unowned self] in
+                                            for (id, argv) in foregrounds { localStore.session(withID: id)?.foregroundCommand = argv }
+                                            return foregrounds.count
+                                        })
+        context.windows = { [unowned self] in [RemoteWindowProjection(id: LocalWindow.id.uuidString, name: "window 1", tree: NativeControl.tree(self))] }
+        return context
     }
 
     var remotes: [UUID: AppStore] = [:]
@@ -1409,6 +1411,24 @@ struct NativeControlTests {
         #expect(calls.last == ["kill", daemon, "--force"])
         #expect(await !kill("right").ok)
         #expect(!calls.contains { $0.contains(stranger) })
+    }
+
+    @Test func zmxTreeOffersRunningSessionsByTheirPortableDaemonName() async throws {
+        let host = FakeHost()
+        let live = host.add("live")
+        let gone = host.add("gone")
+        for index in host.localSessions.indices { host.localSessions[index].backedByZmx = true }
+        let pane = try #require(host.localStore.session(withID: live)).paneIdentity
+        host.zmxClient = ZmxClient(executablePath: #"C:\zmx.exe"#, socketDirectory: #"C:\zmx"#) { _, invocation in
+            invocation.arguments == ["list"] ? (0, "name=\(ZmxSupport.localDaemonName(for: pane))\tclients=1\n") : (1, "")
+        }
+        let tree = try #require(await handle(ControlRequest(cmd: .zmxTree), host).result?.remote)
+        #expect(tree.endpoint == ControlZmxEndpoint(executable: #"C:\zmx.exe"#, socketDirectory: #"C:\zmx"#))
+        #expect(tree.sessions.map(\.id) == [live.uuidString])
+        #expect(tree.sessions.first?.panes.map(\.daemon) == [ZmxSupport.daemonName(for: pane)])
+        #expect(!tree.sessions.contains { $0.id == gone.uuidString })
+        let withHost = await handle(ControlRequest(cmd: .zmxTree, args: ControlArgs(host: "mac")), host)
+        #expect(withHost.error == "zmx.tree with a host is not supported on Windows")
     }
 
     @Test func zmxCommandsWithoutZmxSayItIsUnavailable() async {
