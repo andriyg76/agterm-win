@@ -64,7 +64,7 @@ the server tests and builds the aarch64 and x86_64 tarballs on Linux (`scripts/s
 version, so `--install-server` and `agtermctl server install` download from this release and check against it.
 A development build uses the committed `agterm-windows/SERVER_RELEASE` (`<owner>/<repo> <version>`), whose tarballs
 `scripts\fetch-server.ps1` hashes. `server-release.yml`, run by hand on a branch, publishes an intermediate server
-without the terminal: the pre-release `server-v<VERSION>-agw.<N>` holding only the tarballs and `agterm-server.sha256`,
+without the terminal: the pre-release `server-v<next patch>-agw.pre<N>` holding only the tarballs and `agterm-server.sha256`,
 then commits `SERVER_RELEASE` to that branch, so a pull request gates the server it changes before merge.
 `release.ps1` checks the sha256 against an upstream DMG only while `SERVER_RELEASE` names `umputun/agterm`.
 `server.yml` also gates pull requests into `windows-port`, `version/v*` and `release/v*` that change `agtermCore`,
