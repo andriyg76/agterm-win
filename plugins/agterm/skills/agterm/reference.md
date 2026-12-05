@@ -351,7 +351,7 @@ visible before), `sidebarMode` (`tree` or `flagged` — the sidebar view mode, t
 `sidebarFlaggedLayout` (`flat`, `plain` or `tree` — how the flagged view is arranged, the read side
 of `sidebar flagged-layout`; app-wide, so every window reports the same value, under the ordinary tree
 too), `sidebarDensity` (`default` or `compact` — the sidebar row spacing, the read side of `sidebar density`;
-app-wide), `dialogStyle` (`classic` or `terminal`, agterm for Windows only, the read side of `dialog style`), `flaggedOrder` (the window's flagged session ids in the flat list's saved order, the read side of
+app-wide), `dialogStyle` (`classic` or `terminal`, agterm for Windows only, the read side of `dialog style`), `serverUpdates` (`ask`, `replace` or `older`, agterm for Windows only, the read side of `server updates`), `flaggedOrder` (the window's flagged session ids in the flat list's saved order, the read side of
 `session flag move`; omitted when nothing is flagged), `sidebarWidth` (the sidebar divider position in points, the read side of
 `sidebar width`, reported here and nowhere else), `workspaceFilter` (whether the window's workspace focus filter is currently APPLIED —
 the flag half of the focus set, whose member half is each workspace node's `focused`; the read side of
@@ -2955,6 +2955,19 @@ same four ssh options, the same installer-owned execution settings and the same 
 - Installation outcomes: exit 0 installed (`installed agterm-server VERSION on DESTINATION`), 3 installed with
   the agent hooks incomplete, 1 for any refusal or failure with the reason on stderr. A usage error keeps the
   parser's own exit code.
+- On Windows, `--if-different replace|keep|older` says what to do when the remote's agterm-server answers with a
+  version other than the one agterm-win ships: `replace` installs, `keep` leaves it (`kept agterm-server VERSION on
+  DESTINATION`, exit 0), `older` replaces only a server with the same suffix (what follows the first `-`) and a lower
+  `x.y.z`. Without it such a server is left alone and the command exits 5 naming both versions. No server, or one that
+  does not answer, is installed as before.
+
+`agtermctl server updates [ask|replace|older]` — agterm for Windows only: what agterm-win does when it starts a remote's
+agterm-server of another version. `ask` (the default) asks: Update is the default answer for an older server with the
+same suffix, and there is none for a newer one or another suffix (`-agw.1` against `-agw.2`, `-agw` against
+`-agw.pre1`); the question also sets this setting from then on. `replace` always installs this build's server, `older`
+replaces only an older one with the same suffix and keeps any other. APP-WIDE, the same setting as Settings ▸ General ▸
+A remote's agterm-server differs, no `--window`. With no mode it reads; returns the resulting mode in `result.text`; read
+back as the tree's top-level `serverUpdates`.
 
 `agtermctl server probe DESTINATION [--json] [-p PORT] [-i FILE ...] [-J HOST] [-F FILE]` — ask a host what it is,
 changing nothing there: the shell family it runs commands in (`posix`, `cmd` or `powershell`), its system and

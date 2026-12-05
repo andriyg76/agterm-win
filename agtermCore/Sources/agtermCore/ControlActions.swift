@@ -145,6 +145,9 @@ public protocol ControlActions {
     /// `browser.links` sets where a clicked web link opens, or with nil only reads it; the reply's text is
     /// the effective mode either way.
     func linkOpenMode(_ mode: LinkOpenMode?) -> ControlResponse
+    /// `server.updates` sets what happens to a remote's agterm-server of another version, or with nil only reads it; the
+    /// reply's text is the effective policy either way. Only agterm-win installs servers.
+    func serverUpdates(_ policy: ServerUpdatePolicy?) -> ControlResponse
     func appIdentity() -> ControlResponse
     /// launchProfiles are the shells a Windows host starts by name; nil where the account's login shell is the only one.
     func launchProfiles() -> [ControlLaunchProfile]?
