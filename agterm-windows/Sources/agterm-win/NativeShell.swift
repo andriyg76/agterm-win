@@ -1147,7 +1147,7 @@ final class NativeShell {
     /// syncLocals starts a terminal for each local store session without one and ends the terminals of sessions the
     /// store no longer has, keeping `locals` in the store's order.
     func syncLocals() {
-        let sessions = localStore.workspaces.flatMap(\.sessions).filter { $0.remoteHost == nil && $0.content == .terminal }
+        let sessions = localStore.workspaces.flatMap(\.sessions).filter { $0.remoteHost == nil && ($0.content == .terminal || $0.content == .page) }
         let ids = Set(sessions.map(\.id))
         let pending = Dictionary(localStore.pendingCloseMembers().map { ($0.session.id, $0.session) }) { first, _ in first }
         for gone in locals where !ids.contains(gone.id) {
@@ -1308,6 +1308,11 @@ final class NativeShell {
         locals.append(session)
         layout()
         log("native shell: new \(session.name) session [\(session.id)]")
+        // a page row runs no program: its terminal stays unrealized under the page, as a Mac's page row has no shell
+        if stored.content == .page {
+            showStoredPage(session.id)
+            return
+        }
         launch(session)
         if stored.hasSplit { startSplitPane(session.id) }
     }
@@ -4808,6 +4813,16 @@ extension NativeShell: NativeControlHost {
     /// openServerPageOverlay shows a page this machine's caller opened over a server session from this machine's files,
     /// as a Mac shows one over a remote window's row; the server never sees it. The slot is the replica pages' one, with
     /// no `replicaOf`.
+    /// showStoredPage draws the page the store already holds for page row `id`: one it created, restored or reopened.
+    private func showStoredPage(_ id: Foundation.UUID) {
+        guard let index = locals.firstIndex(where: { $0.id == id }), locals[index].pageFrame == nil,
+              let page = locals[index].stored.htmlOverlay else { return }
+        let frame = viewerPageFrame(id, page: page, store: localStore)
+        locals[index].textPage = loadViewerPage(id, page: page, frame: frame, store: localStore)
+        locals[index].pageFrame = frame
+        placeOverlays()
+    }
+
     private func openServerPageOverlay(_ id: Foundation.UUID, _ overlay: HtmlOverlay, sizePercent: Int?) {
         guard serverConnected(id), serverOverlays[id] == nil, serverPageOverlays[id] == nil, let server = server(of: id) else { return }
         var page = overlay
@@ -5016,7 +5031,12 @@ extension NativeShell: NativeControlHost {
             return
         }
         if let page = locals.first(where: { $0.id == id })?.pageOverlay {
-            removePageOverlay(id, frame: page.frame)
+            // closing a page row's page is closing the row, through the session close and its undo, as a Mac's strip X does
+            if local(id)?.stored.content == .page {
+                closeLocal(id)
+            } else {
+                removePageOverlay(id, frame: page.frame)
+            }
             return
         }
         guard let frame = locals.first(where: { $0.id == id })?.overlay?.frame else { return }
