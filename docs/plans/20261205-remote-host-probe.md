@@ -9,11 +9,11 @@ what it is and decides: attach, start, install, or say there is nothing for this
 2. **Server distribution** — get the server onto the host in the probed shell's syntax:
    - Linux and Linux containers: the tarball, unpacked as today, through the found form (`/bin/sh -c` or the remote's
      own command); the installed version read back.
-   - First Windows build of `AgtermServerKit` (winx64, 2026-12-05, Package.swift's Windows exclusion lifted locally):
-     stops at `ServerProcess.swift`'s `pid_t`; the compiler halts the module there, so the full list comes file by file.
-     Platform code sits in about eight of its 37 files (4568 lines): `ProcTable`, `PaneObserver`, `ServerProcess`,
-     `ServerPanes`, `ZmxRunner`, `UserManagerBus` (systemd, Linux only), `ServerConfiguration`, `agterm-server/main.swift`,
-     plus signal use in `ServerControlSocket`, `ServerActions+Restart`, `ServerActions+Zmx`, `ServerHookInstall`.
+   - `agterm-server-win.exe` builds on winx64 (2026-12-05, `swift build --product agterm-server-win`): POSIX code is
+     guarded, not yet ported. On Windows the process table cannot be read (terminate by pid only), `ServerProcess` runs
+     helpers through `Process`, daemons start with no systemd scope, a console control event stops the server, and
+     `ServerConfiguration` still demands `XDG_RUNTIME_DIR` and a `/`-rooted path, so `serve` refuses to start there.
+     Next: a Windows runtime/state layout, zmx-win as the daemon, Toolhelp32 process table, then `AgtermServerTests`.
    - Windows: build `agterm-server-win.exe` first (#198 scope: `AgtermServerKit` compiling on Windows, process table,
      server process, shell, 8 MiB stack), release it as a `windows-<arch>` zip, unpack into `%LOCALAPPDATA%` through
      cmd alone, with `--argv-stdin` for unsafe words (section "Windows hosts without the shim").
