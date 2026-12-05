@@ -4783,6 +4783,7 @@ extension NativeShell: NativeControlHost {
 
     /// serverState is a server window's catalog stream.
     var serverState: RemoteCatalogMirror.State? { servers.first?.remote.mirror.state }
+    var serverStore: AppStore? { servers.first?.remote.store }
 
     /// holds is whether `target` resolves to one of this window's sessions or workspaces.
     func holds(_ target: String) -> Bool {
