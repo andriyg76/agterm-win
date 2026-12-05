@@ -1,5 +1,8 @@
 import Foundation
 import agtermCore
+#if os(Windows)
+import WinSDK
+#endif
 
 /// ProcessTable is what agterm-server reads of the host's processes to end a pane's foreground job the way a closed
 /// terminal would. A fake stands in for it in tests.
@@ -67,7 +70,16 @@ public struct ProcProcessTable: ProcessTable {
     }
 
     public func signal(_ signal: Int32, pids: [Int32]) {
+        #if os(Windows)
+        // Windows has no signals: every ending signal terminates the process, as a closed console would
+        for pid in pids {
+            guard let handle = OpenProcess(DWORD(PROCESS_TERMINATE), false, DWORD(bitPattern: pid)) else { continue }
+            TerminateProcess(handle, 128 + UINT(signal))
+            CloseHandle(handle)
+        }
+        #else
         for pid in pids { _ = kill(pid, signal) }
+        #endif
     }
 
     /// record parses one `/proc/<pid>/stat`, counting fields after the command name's closing parenthesis since the
@@ -115,6 +127,7 @@ enum ProcReplay {
         environment.first { $0.hasPrefix("PATH=") }.map { String($0.dropFirst(5)) }
     }
 
+    #if os(Linux)
     private static func link(_ path: String) -> String? {
         guard let resolved = realpath(path, nil) else { return nil }
         defer { free(resolved) }
@@ -127,6 +140,7 @@ enum ProcReplay {
               isDirectory.boolValue else { return nil }
         return resolved
     }
+    #endif
 }
 
 /// ProcDaemon finds a zmx daemon's shell from `/proc` alone, so a restart sees it run without `zmx list`, which

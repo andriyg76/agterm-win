@@ -92,6 +92,17 @@ public enum UnixSocket {
         _ = closesocket(SOCKET(UInt32(bitPattern: fd)))
     }
 
+    /// setTimeouts bounds each receive and send on `fd`, in seconds; 0 waits forever.
+    public static func setTimeouts(_ fd: Int32, read: Int, write: Int) {
+        for (option, seconds) in [(SO_RCVTIMEO, read), (SO_SNDTIMEO, write)] {
+            var milliseconds = DWORD(seconds * 1000)
+            withUnsafeBytes(of: &milliseconds) {
+                _ = setsockopt(SOCKET(UInt32(bitPattern: fd)), SOL_SOCKET, option,
+                               $0.baseAddress?.assumingMemoryBound(to: CChar.self), Int32($0.count))
+            }
+        }
+    }
+
     /// read receives up to `count` bytes, 0 at end of stream and negative on failure, as POSIX read does.
     public static func read(_ fd: Int32, _ bytes: UnsafeMutableRawPointer, _ count: Int) -> Int {
         Int(recv(SOCKET(UInt32(bitPattern: fd)), bytes.assumingMemoryBound(to: CChar.self), Int32(count), 0))
@@ -143,6 +154,14 @@ public enum UnixSocket {
         #else
         _ = Musl.close(fd)
         #endif
+    }
+
+    /// setTimeouts bounds each receive and send on `fd`, in seconds; 0 waits forever.
+    public static func setTimeouts(_ fd: Int32, read: Int, write: Int) {
+        var receive = timeval(tv_sec: read, tv_usec: 0)
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &receive, socklen_t(MemoryLayout<timeval>.size))
+        var send = timeval(tv_sec: write, tv_usec: 0)
+        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &send, socklen_t(MemoryLayout<timeval>.size))
     }
 
     public static func shutdown(_ fd: Int32) {

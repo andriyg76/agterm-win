@@ -179,11 +179,13 @@ enum ProcCwd {
         return group
     }
 
+    #if os(Linux)
     private static func link(_ path: String) -> String? {
         guard let resolved = realpath(path, nil) else { return nil }
         defer { free(resolved) }
         return String(cString: resolved)
     }
+    #endif
 }
 
 /// ProcForeground reads the argv of the program in the foreground of a pane's terminal from `/proc`, the shell
