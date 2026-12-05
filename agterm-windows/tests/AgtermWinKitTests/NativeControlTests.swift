@@ -1799,6 +1799,9 @@ struct NativeControlBackgroundTests {
         #expect(await background(host, ControlArgs(mode: "color", pane: "scratch", color: "#ffffff")).error == "session has no scratch terminal")
         #expect(await background(host, ControlArgs(mode: "stripes")).error == "invalid background mode: stripes (image|text|color|clear)")
         #expect(host.backgroundChanges.isEmpty)
+    }
+}
+
 @MainActor
 struct NativeControlSurfaceIOTests {
     private func handle(_ request: ControlRequest, _ host: FakeHost) async -> ControlResponse {
