@@ -11,15 +11,15 @@ import agtermCore
 struct Server: ParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "agterm-server on Linux hosts.",
-        subcommands: [Install.self]
+        subcommands: [Install.self, Probe.self]
     )
 
     struct Install: ParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Install or upgrade agterm-server on a Linux host over ssh.",
             discussion: """
-            Installs the agterm-server release matching this app's version: asks the host for its architecture \
-            (aarch64 or x86_64), downloads that release tarball from GitHub, checks it against the sha256 the app \
+            Installs the agterm-server release matching this app's version: asks the host which shell, system and \
+            architecture it has (Linux on aarch64 or x86_64 gets a release), downloads that release tarball from GitHub, checks it against the sha256 the app \
             was built with, unpacks it into ~/.local/lib/agterm-server and runs its installer, which sets up the \
             systemd user service, enables linger and installs the agent hooks. Running it again upgrades in place. \
             --from FILE uses a tarball already on this Mac instead of downloading one; it must match the same \
@@ -61,6 +61,48 @@ struct Server: ParsableCommand {
     }
 }
 
+extension Server {
+    struct Probe: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Ask a host which shell, system and architecture it has, and whether agterm-server is released for it.",
+            discussion: """
+            Runs `server install`'s first step and changes nothing on the host: prints the shell family it runs commands \
+            in (posix, cmd or powershell), its system and architecture, and the agterm-server release it takes, or why \
+            there is none. Exits 0 when the host answered, whether or not a release exists, and 1 when it could not be \
+            asked or its answer did not parse.
+            """)
+        @Argument(help: "The host, as ssh would take it: host, user@host, or an alias from ~/.ssh/config; or a remote.properties name.")
+        var destination: String
+        @Option(name: .short, help: ArgumentHelp("Port to connect to on the remote host.", valueName: "port"))
+        var port: Int?
+        @Option(name: .short, help: ArgumentHelp("Identity file for public key authentication. Repeat to offer several.",
+                                                 valueName: "file"))
+        var identity: [String] = []
+        @Option(name: .customShort("J"), help: ArgumentHelp("Jump host, as ssh -J takes it.", valueName: "host"))
+        var jump: String?
+        @Option(name: .customShort("F"), help: ArgumentHelp("Per-user ssh configuration file.", valueName: "file"))
+        var config: String?
+        @Flag(name: .long, help: "Print the result as JSON.")
+        var json = false
+
+        func run() throws {
+            RemoteCommands.useConfigured()
+            let connection = TerminfoInstall.Connection(destination: destination, port: port, identities: identity, jump: jump,
+                                                        config: config)
+            let platform = try ServerProbe.platform(connection) { argv in
+                let answer: (outcome: ForegroundSpawn.Outcome, output: Data)
+                do {
+                    answer = try ForegroundSpawn.capture(argv, environment: ProcessInfo.processInfo.environment)
+                } catch let failure as ForegroundSpawn.Failure {
+                    throw SocketClientError("could not start \(argv[0]): \(failure.operation) failed with \(String(cString: strerror(failure.errno)))")
+                }
+                return (answer.outcome == .exited(0), answer.output)
+            }
+            print(ServerProbe.report(host: destination, platform: platform, json: json))
+        }
+    }
+}
+
 /// ServerInstaller runs `server install`'s steps over injectable effects, so tests drive every refusal and the
 /// order of the ssh phases without ssh or the network. Refusals throw `SocketClientError`, which exits 1.
 struct ServerInstaller {
@@ -92,9 +134,8 @@ struct ServerInstaller {
     /// install returns 0 or 3 once the host's installer ran, and throws for every refusal and failure. A `source`
     /// tarball on this Mac replaces the download and must match the same checksum line.
     func install(_ connection: TerminfoInstall.Connection, source: String? = nil) throws -> Int32 {
-        let probe: [String]
         do {
-            probe = try ServerInstall.probeCommand(connection)
+            _ = try RemoteHostProbe.shellCommands(connection)
         } catch ServerInstall.Failure.sshOptionsForDefinedRemote(let name) {
             throw SocketClientError("'\(name)' is defined in \(RemoteCommands.fileName), which takes no ssh options")
         } catch {
@@ -102,7 +143,10 @@ struct ServerInstaller {
         }
         let release = try releaseInfo()
 
-        let architecture = try probeArchitecture(probe)
+        let architecture = try ServerProbe.linuxArchitecture(connection) { argv in
+            let answer = try spawn { try effects.capture(argv) }
+            return (answer.outcome == .exited(0), answer.output)
+        }
         let asset = ServerInstall.assetName(version: release.version, architecture: architecture)
         let expected: String
         do {
@@ -165,17 +209,6 @@ struct ServerInstaller {
         let file = bundle.appendingPathComponent("Contents/Resources/\(ServerInstall.checksumFile)")
         guard let checksums = try? String(contentsOf: file, encoding: .utf8) else { throw SocketClientError(refusal) }
         return (identity.version, checksums)
-    }
-
-    private func probeArchitecture(_ argv: [String]) throws -> String {
-        let probe = try spawn { try effects.capture(argv) }
-        guard probe.outcome == .exited(0) else { throw SocketClientError("ssh exited with \(probe.outcome) asking the host for its architecture") }
-        do {
-            return try ServerInstall.architecture(probeOutput: probe.output)
-        } catch ServerInstall.Failure.unsupportedArchitecture(let name) {
-            throw SocketClientError("unsupported host architecture '\(name)'; agterm-server is built for "
-                + ServerInstall.architectures.joined(separator: " and "))
-        }
     }
 
     private func spawn<T>(_ body: () throws -> T) throws -> T {
