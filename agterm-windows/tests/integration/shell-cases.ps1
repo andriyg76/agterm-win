@@ -304,6 +304,7 @@ $shellTeardowns = @{}
 . (Join-Path $PSScriptRoot "live-reset-cases.ps1")
 . (Join-Path $PSScriptRoot "zmx-origin-cases.ps1")
 . (Join-Path $PSScriptRoot "updates-cases.ps1")
+. (Join-Path $PSScriptRoot "modal-cases.ps1")
 . (Join-Path $PSScriptRoot "restore-cases.ps1")
 . (Join-Path $PSScriptRoot "key-mapping-cases.ps1")
 . (Join-Path $PSScriptRoot "ghostty-conf-cases.ps1")
