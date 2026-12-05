@@ -107,6 +107,11 @@ void nt_set_font_family(nt_terminal *terminal, const uint16_t *family);
 // `palette` is 256 such values, or NULL for the built-in palette.
 void nt_set_theme(nt_terminal *terminal, uint32_t foreground, uint32_t background, uint32_t cursor, uint32_t cursor_text,
                   uint32_t selection, const uint32_t *palette);
+// nt_set_watermark draws a session background under the cells: the PNG or JPEG at `image`, else `text` rasterized in
+// bold and tinted `color` (above 0xFFFFFF the foreground); neither clears it. `fit` is contain, cover, stretch, none;
+// `position` 0...8 the anchors row by row from the top left. 0 when the image could not be read.
+int32_t nt_set_watermark(nt_terminal *terminal, const uint16_t *image, const uint16_t *text, uint32_t color, float opacity,
+                         int32_t fit, int32_t position, int32_t repeat);
 // nt_monospace_fonts writes the installed monospaced families, each ended by a newline, when `capacity` holds them all;
 // it returns their length in UTF-16 units.
 int32_t nt_monospace_fonts(uint16_t *out, int32_t capacity);
