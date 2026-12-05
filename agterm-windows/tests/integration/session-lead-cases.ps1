@@ -46,7 +46,11 @@ $shellCases["session-lead"] = {
     Note "session lead takes it back"
     $taken = Invoke-Ctl $state @("session", "lead", "--target", $id)
     if (-not $taken.ok) { $failures += "session lead replied $($taken | ConvertTo-Json -Compress)" }
-    if (-not (Wait-Until { (& $lead) -eq "leader" } 15)) { $failures += "the pane reads lead '$(& $lead)' after session lead" }
+    if (-not (Wait-Until { (& $lead) -eq "leader" } 15)) {
+        $screen = (Invoke-Ctl $state @("session", "text", "--target", $id, "--pane", "left", "--lines", "8")).result.text
+        $entry = (Invoke-Ctl $state @("zmx", "list")).result.zmx.entries | ? { $_.daemon -eq $daemon } | Select-Object -First 1
+        $failures += "the pane reads lead '$(& $lead)' after session lead (daemon clients $($entry.clients); screen: $screen)"
+    }
     $typed = Invoke-Ctl $state @("session", "type", "--target", $id, "echo lead-128`r")
     if (-not $typed.ok) { $failures += "typing after the lead came back replied $($typed | ConvertTo-Json -Compress)" }
     Save-Snapshot $Shell "lead-taken"
