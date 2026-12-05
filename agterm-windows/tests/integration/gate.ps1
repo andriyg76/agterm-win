@@ -9,7 +9,7 @@ param(
     [string]$Build,
     [string]$App,
     # the remote-window cases hosted CI skips; every other case runs there, and its desktop is no gate concern
-    [string[]]$Case = @("docker-remote", "server-panes", "docker-install-fails", "wsl-sim-heal", "overlay-server-program", "overlay-server-html"),
+    [string[]]$Case = @("docker-remote", "server-panes", "server-detach", "docker-install-fails", "wsl-sim-heal", "overlay-server-program", "overlay-server-html"),
     [switch]$NoServerGate,
     [string]$Results = (Join-Path $env:TEMP "agterm-gate-results"),
     [string]$Repository = "andriyg76/agterm-win"

@@ -45,11 +45,14 @@ public struct NativeStructure: ControlActions {
     let huds: NativeControlHost?
     /// hooks is the app's `hooks.conf`, which `hooks.reload` and `hooks.list` reach.
     let hooks: NativeHooks?
+    /// detach is the host whose server windows `detachCommands` hide sessions and workspaces in.
+    let detach: NativeControlHost?
 
     public init(store: AppStore, newSession: NewSession? = nil, zmx: NativeZmx.Context? = nil, events: NativeEvents? = nil,
                 interactions: NativeControlHost? = nil, messages: NativeControlHost? = nil, windows: NativeWindowLibrary? = nil,
-                recent: LocalRecent? = nil, huds: NativeControlHost? = nil, hooks: NativeHooks? = nil) {
+                recent: LocalRecent? = nil, huds: NativeControlHost? = nil, hooks: NativeHooks? = nil, detach: NativeControlHost? = nil) {
         self.store = store
+        self.detach = detach
         self.hooks = hooks
         self.windows = windows
         self.huds = huds

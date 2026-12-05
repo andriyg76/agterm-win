@@ -42,16 +42,23 @@ final class RemoteWindow: RemoteCatalogEffects {
     // a presentation stream per server session, as a Mac's remote window keeps them
     private var presenters: [UUID: RemotePresentationClient] = [:]
     private var ticking: Task<Void, Never>?
+    /// viewStateFile keeps what this window detached, as a Mac's window library does; the rest of a Mac's remote view
+    /// state (fonts, ratios, folds) is not kept on Windows.
+    private let viewStateFile: URL
 
     init(host: RemoteHost, stateDirectory: URL, controlEventSink: ((ControlEventDraft) -> Void)? = nil) {
         self.host = host
         transport = RemoteTransport(host: host)
         let windows = stateDirectory.appendingPathComponent("windows")
         try? FileManager.default.createDirectory(at: windows, withIntermediateDirectories: true)
-        store = AppStore(persistence: PersistenceStore(directory: windows, fileName: "remote-\(NativeControl.remoteWindowID(host.name).uuidString).json"),
+        let id = NativeControl.remoteWindowID(host.name).uuidString
+        store = AppStore(persistence: PersistenceStore(directory: windows, fileName: "remote-\(id).json"),
                          controlEventSink: controlEventSink, paneFinalizer: nil)
+        viewStateFile = windows.appendingPathComponent("remote-\(id)-view.json")
+        let saved = (try? Data(contentsOf: viewStateFile)).flatMap { try? JSONDecoder().decode(RemoteWindowViewState.self, from: $0) }
         mirror = RemoteCatalogMirror(host: host.name, store: store, effects: self,
-                                     viewState: RemoteWindowViewState())
+                                     viewState: RemoteWindowViewState(detachedSessions: saved?.detachedSessions ?? [],
+                                                                      detachedWorkspaces: saved?.detachedWorkspaces ?? []))
         client = RemoteCatalogClient(mirror: mirror, transport: transport, runner: transport.runner)
         actions = RemoteCatalogActions(mirror: mirror, runner: transport.runner)
         store.remoteActions = actions
@@ -244,6 +251,17 @@ final class RemoteWindow: RemoteCatalogEffects {
         log("bound to catalog \(catalogID)")
         return true
     }
+    func catalogViewStateChanged() {
+        let captured = RemoteWindowViewState.capture(from: store)
+        let kept = RemoteWindowViewState(detachedSessions: captured.detachedSessions, detachedWorkspaces: captured.detachedWorkspaces)
+        do {
+            try JSONEncoder().encode(kept).write(to: viewStateFile, options: .atomic)
+        } catch {
+            log("remote \(host.name): saving the detached sessions failed: \(error)")
+        }
+        changed()
+    }
+
     func catalogStateChanged(_ state: RemoteCatalogMirror.State) {
         log("catalog state: \(state)")
         changed()
