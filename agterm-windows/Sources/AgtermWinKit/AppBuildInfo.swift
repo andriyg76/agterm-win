@@ -16,22 +16,29 @@ public struct AppBuildInfo: Codable, Equatable, Sendable {
         self.pullRequest = pullRequest
     }
 
-    public var aboutText: String { aboutTitle + "\n" + aboutDetails }
+    public func aboutText(channel: WindowsUpdates.Channel?, offered: String? = nil) -> String {
+        aboutTitle + "\n" + aboutDetails(channel: channel, offered: offered)
+    }
 
     public var aboutTitle: String { "agterm for Windows" }
 
-    public var aboutDetails: String {
-        var lines = ["Version \(version)" + (agtermVersion.map { " (agterm \($0))" } ?? "")]
+    /// aboutDetails names the version, how it was installed and an update the last check found (`offered`).
+    public func aboutDetails(channel: WindowsUpdates.Channel?, offered: String? = nil) -> String {
+        var lines = ["Version \(version)" + (agtermVersion.map { " (agterm \($0))" } ?? ""), channel?.installLine ?? "Development build"]
+        if let offered { lines.append(WindowsUpdates.availableLine(version: offered)) }
         if let buildDate { lines.append("Built \(buildDate)") }
         if let branch { lines.append("Branch \(branch)") }
         if let pullRequest { lines.append("PR #\(pullRequest)") }
         return lines.joined(separator: "\n")
     }
 
-    /// aboutLinks are About's link buttons; Licenses opens the install's `licenses` folder when there is one.
-    public static func aboutLinks(licensesFolder: String?) -> [(label: String, target: String)] {
-        [("Website", "https://agterm-win.gushuley.com"),
-         ("GitHub", "https://github.com/andriyg76/agterm-win"),
-         ("Licenses", licensesFolder ?? "https://github.com/andriyg76/agterm-win/blob/windows-port/LICENSE")]
+    /// aboutLinks are About's link buttons: the install channel's own page, none for a development build;
+    /// Licenses opens the install's `licenses` folder when there is one.
+    public func aboutLinks(licensesFolder: String?, channel: WindowsUpdates.Channel?) -> [(label: String, target: String)] {
+        var links: [(label: String, target: String)] = [("Website", "https://agterm-win.gushuley.com"),
+                                                         ("GitHub", "https://github.com/andriyg76/agterm-win")]
+        if let channel { links.append(channel.page(version: version)) }
+        links.append(("Licenses", licensesFolder ?? "https://github.com/andriyg76/agterm-win/blob/windows-port/LICENSE"))
+        return links
     }
 }

@@ -37,10 +37,13 @@ public struct ControlRestoreStatus: Codable, Sendable, Equatable {
 public struct ControlUpdateStatus: Codable, Sendable, Equatable {
     public let automaticChecks: Bool
     public let lastCheck: Double?
+    /// channel is how this copy was installed where builds ship through several (agterm-win), nil on macOS.
+    public let channel: String?
 
-    public init(automaticChecks: Bool, lastCheck: Double?) {
+    public init(automaticChecks: Bool, lastCheck: Double?, channel: String? = nil) {
         self.automaticChecks = automaticChecks
         self.lastCheck = lastCheck
+        self.channel = channel
     }
 }
 

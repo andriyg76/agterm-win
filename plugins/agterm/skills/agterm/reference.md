@@ -2986,7 +2986,8 @@ Errors:
 - `update.check is not available on agterm-server` — what a pane of a Linux server's remote window gets. A pane of
   another Mac's window reaches that Mac, which checks and is the HOST the reply names.
 
-`version` reads back the schedule as `result.updates`.
+`version` reads back the schedule as `result.updates`. On agterm for Windows it also carries `channel`, how that copy
+was installed (`store`, `winget`, `choco`, `github`, `zip`); a development build has no channel and no `updates`.
 
 ## version
 
