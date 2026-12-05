@@ -174,6 +174,14 @@ private final class FakeHost: NativeControlHost {
 
     var configReloads = 0
     var linkOpenMode = LinkOpenMode.browser
+    var leadRefusal: String?
+    var leads: [(UUID, StatusPane)] = []
+    var coveredPanes: Set<UUID> = []
+    func takeLead(_ id: UUID, pane: StatusPane) -> String? {
+        if leadRefusal == nil { leads.append((id, pane)) }
+        return leadRefusal
+    }
+    func leadCovered(_ id: UUID, pane: StatusPane?) -> Bool { coveredPanes.contains(id) }
     func setLinkOpenMode(_ mode: LinkOpenMode) { linkOpenMode = mode }
     var sidebarDensity = SidebarDensity.standard
     func setSidebarDensity(_ density: SidebarDensity) { sidebarDensity = density }
@@ -832,7 +840,7 @@ struct NativeControlTests {
     @Test func versionAndUnsupportedCommands() async {
         let host = FakeHost()
         #expect(await handle(ControlRequest(cmd: .version), host).result?.app?.version == "1.2.3")
-        #expect(await handle(ControlRequest(cmd: .sessionLead), host).error == "session.lead is not supported on Windows")
+        #expect(await handle(ControlRequest(cmd: .debugAppearance), host).error == "debug.appearance is not supported on Windows")
     }
 
     private func hudNode(_ host: FakeHost) async -> ControlHudNode? {
@@ -1689,3 +1697,32 @@ struct NativeControlDialogStyleTests {
         #expect(await style(host, "gui").error == "invalid dialog style: gui" && host.dialogStyle == .classic)
     }
 }
+
+@MainActor
+struct NativeControlLeadTests {
+    private func handle(_ host: FakeHost, _ cmd: agtermCore.Command, target: String? = nil, _ args: ControlArgs? = nil) async -> ControlResponse {
+        await NativeControl.handle(ControlRequest(cmd: cmd, target: target, args: args), host: host, version: "1.2.3")
+    }
+
+    @Test func sessionLeadTakesTheNamedPaneAndPassesItsRefusalOn() async {
+        let host = FakeHost()
+        let a = host.add("a")
+        #expect(await handle(host, .sessionLead, target: a.uuidString).result?.id == a.uuidString)
+        #expect(await handle(host, .sessionLead, target: a.uuidString, ControlArgs(pane: "right")).ok)
+        #expect(host.leads.map(\.1) == [.left, .right])
+        #expect(await handle(host, .sessionLead, target: a.uuidString, ControlArgs(pane: "middle")).error == "invalid pane: middle")
+        host.leadRefusal = "pane has no lead to take"
+        #expect(await handle(host, .sessionLead, target: a.uuidString).error == "pane has no lead to take")
+    }
+
+    @Test func aCoveredPaneRefusesWhatActsOnItsTerminal() async {
+        let host = FakeHost()
+        let a = host.add("a")
+        host.coveredPanes = [a]
+        #expect(await handle(host, .sessionType, target: a.uuidString, ControlArgs(text: "dir")).error == NativeControl.coveredRefusal)
+        #expect(await handle(host, .sessionSelectAll, target: a.uuidString).error == NativeControl.coveredRefusal)
+        host.coveredPanes = []
+        #expect(await handle(host, .sessionType, target: a.uuidString, ControlArgs(text: "dir")).error != NativeControl.coveredRefusal)
+    }
+}
+

@@ -109,6 +109,8 @@ extension NativeShell {
         terminal.onFocus = { [unowned self, weak terminal] in if let terminal { paneFocused(id, terminal) } }
         terminal.onKeystroke = { [unowned self, weak terminal] in if let terminal { paneTyped(id, terminal, $0) } }
         terminal.onLink = { [unowned self] in openLink($0, session: id, browser: $1) }
+        terminal.onLeadReport = { [unowned self, weak terminal] in if let terminal { reportPaneLead($0, from: terminal) } }
+        terminal.onTakeLead = { [unowned self, weak terminal] in if let terminal { takePaneLead(terminal) } }
     }
 
     /// paneTyped clears an agent's status by the keystroke, in the pane the terminal is now: Settings has no status
