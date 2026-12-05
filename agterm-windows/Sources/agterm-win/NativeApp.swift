@@ -659,7 +659,6 @@ enum NativeApp {
         return locals + servers
     }
 
-    /// zmxClaims are every local window's pane claims, a closed window's read from its file, as `WindowLibrary.paneClaims`.
     /// remoteWindowProjections is every open local window's tree, the windows `zmx tree` offers another machine.
     static var remoteWindowProjections: [RemoteWindowProjection] {
         book.entries.compactMap { entry in
@@ -667,6 +666,7 @@ enum NativeApp {
         }
     }
 
+    /// zmxClaims are every local window's pane claims, a closed window's read from its file, as `WindowLibrary.paneClaims`.
     static var zmxClaims: ZmxClaimWalk {
         var claims: [ZmxPaneClaim] = []
         var complete = true
