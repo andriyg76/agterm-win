@@ -1769,6 +1769,37 @@ struct NativeControlDialogStyleTests {
 }
 
 @MainActor
+struct NativeControlPageSessionTests {
+    private func handle(_ host: FakeHost, _ cmd: agtermCore.Command, target: String? = nil, _ args: ControlArgs? = nil) async -> ControlResponse {
+        await NativeControl.handle(ControlRequest(cmd: cmd, target: target, args: args), host: host, version: "1.2.3")
+    }
+
+    @Test func aPageSessionAndAPageCompanionAreRowsThatShowAPage() async throws {
+        let host = FakeHost()
+        let a = host.add("a"), b = host.add("b")
+        let row = await handle(host, .sessionPage, target: a.uuidString, ControlArgs(html: "C:\\page.html"))
+        let rowID = try #require(row.result?.id)
+        #expect(row.result?.pageID != nil)
+        let companion = await handle(host, .sessionCompanionPage, target: b.uuidString, ControlArgs(html: "C:\\page.html"))
+        #expect(companion.result?.parent == b.uuidString && companion.result?.pageID != nil)
+        let sessions = NativeControl.tree(host).workspaces[0].sessions
+        #expect(sessions.map(\.id) == [a.uuidString, rowID, b.uuidString, try #require(companion.result?.id)])
+        #expect(sessions[1].content == "page" && sessions[1].parent == nil && sessions[3].content == "page")
+        #expect(await handle(host, .sessionOverlayResult, ControlArgs(page: row.result?.pageID)).result?.pageOutcome?.outcome == .pending)
+    }
+
+    @Test func aPageSessionRefusesWhatActsOnATerminal() async throws {
+        let host = FakeHost()
+        let a = host.add("a")
+        #expect(await handle(host, .sessionPage, target: a.uuidString, ControlArgs(command: "dir")).error == OverlayHtmlError.pageSessionNeedsPage)
+        let row = try #require(await handle(host, .sessionPage, target: a.uuidString, ControlArgs(html: "C:\\page.html")).result?.id)
+        #expect(await handle(host, .sessionType, target: row, ControlArgs(text: "dir")).error == "session.type: not available on a page session")
+        #expect(await handle(host, .sessionSplit, target: row, ControlArgs(mode: "on")).error == "session.split: not available on a page session")
+        #expect(await handle(host, .sessionType, target: a.uuidString, ControlArgs(text: "dir")).error != "session.type: not available on a page session")
+    }
+}
+
+@MainActor
 struct NativeControlBackgroundTests {
     private func background(_ host: FakeHost, _ args: ControlArgs) async -> ControlResponse {
         await NativeControl.handle(ControlRequest(cmd: .sessionBackground, args: args), host: host, version: "1.2.3")
