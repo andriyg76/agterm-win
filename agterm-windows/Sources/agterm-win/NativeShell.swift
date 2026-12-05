@@ -22,17 +22,18 @@ final class NativeShell {
         var exited = false
         /// attention is a bell since the session was last in view.
         var attention = false
-        /// unseen counts notifications since the session was last in view.
-        var unseen = 0
         /// overlayFrame and pageFrame draw the store session's program or page overlay.
         var overlayFrame: OverlayFrame?
         var pageFrame: PageOverlayFrame?
         /// textPage drives a text page's document in `pageFrame`.
         var textPage: TextPageController?
-        /// activity, context and info are what agents report over `session.status`, `.context` and `.info`.
-        var activity = AgentActivity()
-        var context: String?
-        var info: SessionInfo?
+        /// unseen, indicator, context and info are the store session's, which keeps and publishes them as on a Mac.
+        var unseen: Int { stored.unseenCount }
+        var indicator: AgentIndicator { stored.agentIndicator }
+        var context: String? { stored.context }
+        var info: SessionInfo? { stored.info }
+        /// activePanes is the tree's `activePanes`: the panes still reporting work.
+        var activePanes: [String] { StatusPane.allCases.filter { stored.paneActivity[$0] != nil }.map(\.rawValue) }
 
         var programTitle: String? {
             get { stored.oscTitle }
@@ -406,7 +407,7 @@ final class NativeShell {
     func server(of id: Foundation.UUID) -> Server? { servers.first { $0.remote.session(id) != nil } }
 
     func agentIndicator(of id: Foundation.UUID) -> AgentIndicator? {
-        local(id)?.activity.indicator ?? server(of: id)?.remote.store.session(withID: id)?.agentIndicator
+        hudStore(id)?.session(withID: id)?.agentIndicator
     }
 
     func agentStatus(of id: Foundation.UUID) -> AgentStatus? { agentIndicator(of: id)?.status }
@@ -1310,7 +1311,7 @@ final class NativeShell {
     }
 
     func syncEvents() {
-        events.sync(locals.map { (id: $0.id, name: $0.name, indicator: $0.activity.indicator) }, store: localStore, window: windowID)
+        events.sync(locals.map { (id: $0.id, name: $0.name, indicator: $0.indicator) }, store: localStore, window: windowID)
     }
 
     func localExited(_ id: Foundation.UUID) {
@@ -1363,8 +1364,8 @@ final class NativeShell {
         let owner = localStore.session(withID: id) != nil ? localStore : server(of: id)?.remote.store
         _ = owner?.recordNotificationEvent(forSession: id, title: title, body: body, origin: .terminal)
         if selected != id || !inFront {
-            if let index = locals.firstIndex(where: { $0.id == id }) {
-                locals[index].unseen += 1
+            if let local = local(id) {
+                local.stored.unseenCount += 1
             } else {
                 serverUnseen[id, default: 0] += 1
             }
@@ -2895,6 +2896,8 @@ final class NativeShell {
     /// setNeedsRebuild redraws the sidebar once the current message is done, so a burst of status, name and attention
     /// changes costs one pass, and none runs inside the tree's own notification.
     func setNeedsRebuild() {
+        // status lives on the store session, so a change there reaches the event ring here, not through locals
+        syncEvents()
         guard !rebuildPosted else { return }
         rebuildPosted = true
         DispatchQueue.main.async { [weak self] in
@@ -2923,6 +2926,7 @@ final class NativeShell {
     /// each changed row in place (SidebarReconcile). True when the tree was built again.
     @discardableResult
     func rebuild() -> Bool {
+        syncEvents()
         guard let tree else { return false }
         // the layout is app-wide; every tree, a server's included, lists and navigates its flagged sessions by it
         let layout = settings.general.flaggedLayout
@@ -2933,7 +2937,7 @@ final class NativeShell {
         let local = SessionSidebar.items(localStore) { session in
             guard let run = runtimes[session.id] else { return (session.displayName, false, AgentIndicator(), nil) }
             return (SessionSidebar.localTitle(run.name, exited: run.exited, attention: run.attention || run.unseen > 0, unseen: counting ? run.unseen : 0),
-                    run.exited, run.activity.indicator, StatusGlyph.infoText(run.info))
+                    run.exited, run.indicator, StatusGlyph.infoText(run.info))
         }
         var roots: [SidebarRoot] = local.map { SidebarRoot(item: $0, server: nil) }
         for server in servers {
@@ -3167,7 +3171,7 @@ final class NativeShell {
         recentSessions.insert(id, at: 0)
         if let index = locals.firstIndex(where: { $0.id == id }), locals[index].attention || locals[index].unseen > 0 {
             locals[index].attention = false
-            locals[index].unseen = 0
+            localStore.clearUnseen(id)
             setNeedsRebuild()
         }
         if serverUnseen.removeValue(forKey: id) != nil { setNeedsRebuild() }
@@ -3603,7 +3607,7 @@ final class NativeShell {
             let localRows = locals.map { local in
                 let workspace = localStore.workspace(forSession: local.id)
                 let subtitle = workspace?.isRoot == false ? workspace?.name ?? "" : ""
-                return (local.id, local.name, subtitle, local.activity.indicator.status, local.activity.changedAt)
+                return (local.id, local.name, subtitle, local.indicator.status, local.stored.statusChangedAt)
             }
             let serverRows = servers.flatMap { server in
                 server.remote.store.workspaces.flatMap { workspace in
@@ -4317,7 +4321,9 @@ extension NativeShell: NativeControlHost {
             var local = NativeControl.Local(id: $0.id, name: $0.name, commandLine: $0.commandLine, exited: $0.exited, attention: $0.attention,
                                             unseen: $0.unseen, cwd: $0.directory ?? "", title: $0.programTitle)
             local.backedByZmx = $0.allPanesBackedByZmx
-            local.activity = $0.activity
+            local.indicator = $0.indicator
+            local.statusChangedAt = $0.stored.statusChangedAt
+            local.activePanes = $0.activePanes
             local.context = $0.context
             local.info = $0.info
             return local
@@ -4325,18 +4331,11 @@ extension NativeShell: NativeControlHost {
     }
 
     func setStatus(_ id: Foundation.UUID, _ update: ControlSessionStatusUpdate) -> Bool {
-        let wasBlocked: Bool
-        if let index = locals.firstIndex(where: { $0.id == id }) {
-            wasBlocked = locals[index].activity.indicator.status == .blocked
-            guard locals[index].activity.apply(update, hasSplit: locals[index].splitTerminal != nil) else { return false }
-        } else if let store = server(of: id)?.remote.store, let session = store.session(withID: id) {
-            wasBlocked = session.agentIndicator.status == .blocked
-            let indicator = AgentIndicator(status: update.status, blink: update.blink ?? false, autoReset: update.autoReset ?? false,
-                                           color: update.color, shape: update.shape, statusPane: update.pane)
-            guard store.applyControlStatus(indicator, forSession: id, ifIdle: update.ifIdle) != .skipped else { return false }
-        } else {
-            return false
-        }
+        guard let store = hudStore(id), let session = store.session(withID: id) else { return false }
+        let wasBlocked = session.agentIndicator.status == .blocked
+        let indicator = AgentIndicator(status: update.status, blink: update.blink ?? false, autoReset: update.autoReset ?? false,
+                                       color: update.color, shape: update.shape, statusPane: update.pane)
+        guard store.applyControlStatus(indicator, forSession: id, ifIdle: update.ifIdle) != .skipped else { return false }
         if let sound = StatusSound.played(update, wasBlocked: wasBlocked, blockedDefault: settings.blockedStatusSound) {
             StatusSoundPlayer.shared.play(sound, source: "session.status")
         }
@@ -4345,20 +4344,12 @@ extension NativeShell: NativeControlHost {
     }
 
     func setContext(_ id: Foundation.UUID, _ context: String?) {
-        if let index = locals.firstIndex(where: { $0.id == id }) {
-            locals[index].context = context
-        } else {
-            _ = server(of: id)?.remote.store.setContext(context, forSession: id)
-        }
+        _ = hudStore(id)?.setContext(context, forSession: id)
         setNeedsRebuild()
     }
 
     func setInfo(_ id: Foundation.UUID, _ info: SessionInfo?) {
-        if let index = locals.firstIndex(where: { $0.id == id }) {
-            locals[index].info = info
-        } else {
-            _ = server(of: id)?.remote.store.setInfo(info, forSession: id)
-        }
+        _ = hudStore(id)?.setInfo(info, forSession: id)
         setNeedsRebuild()
         let revision = (infoRevisions[id] ?? 0) + 1
         infoRevisions[id] = revision
@@ -4370,32 +4361,22 @@ extension NativeShell: NativeControlHost {
     }
 
     fileprivate func statusVisited(_ id: Foundation.UUID) {
-        if let index = locals.firstIndex(where: { $0.id == id }) {
-            guard locals[index].activity.indicator.autoReset else { return }
-            locals[index].activity.visited()
-        } else if let store = server(of: id)?.remote.store, store.session(withID: id)?.agentIndicator.autoReset == true {
-            store.clearStatus(id, reason: .select)
-        } else {
-            return
-        }
+        guard let store = hudStore(id), store.session(withID: id)?.agentIndicator.autoReset == true else { return }
+        store.clearStatus(id, reason: .select)
         setNeedsRebuild()
     }
 
     /// expireInfo takes down a `--hide-after` info line, unless a later write replaced it.
     private func expireInfo(_ id: Foundation.UUID, _ revision: Int) {
         guard infoRevisions[id] == revision else { return }
-        if let index = locals.firstIndex(where: { $0.id == id }) {
-            locals[index].info = nil
-        } else {
-            _ = server(of: id)?.remote.store.setInfo(nil, forSession: id)
-        }
+        _ = hudStore(id)?.setInfo(nil, forSession: id)
         setNeedsRebuild()
     }
 
     func markSeen(_ id: Foundation.UUID) {
         if let index = locals.firstIndex(where: { $0.id == id }), locals[index].attention || locals[index].unseen > 0 {
             locals[index].attention = false
-            locals[index].unseen = 0
+            localStore.clearUnseen(id)
             setNeedsRebuild()
         } else if serverUnseen.removeValue(forKey: id) != nil {
             setNeedsRebuild()

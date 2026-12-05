@@ -145,13 +145,22 @@ private final class FakeHost: NativeControlHost {
         notified.append(id)
         return bannersOff ? ControlNotify.bannersOffNote : nil
     }
+    // as the app does: the store session keeps the state, and the local row reports it
     func setStatus(_ id: UUID, _ update: ControlSessionStatusUpdate) -> Bool {
-        var applied = false
-        editLocal(id) { applied = $0.activity.apply(update, hasSplit: localStore.session(withID: id)?.hasSplit == true) }
-        return applied
+        let indicator = AgentIndicator(status: update.status, blink: update.blink ?? false, autoReset: update.autoReset ?? false,
+                                       color: update.color, shape: update.shape, statusPane: update.pane)
+        guard localStore.applyControlStatus(indicator, forSession: id, ifIdle: update.ifIdle) != .skipped else { return false }
+        syncLocal(id)
+        return true
     }
-    func setContext(_ id: UUID, _ context: String?) { editLocal(id) { $0.context = context } }
-    func setInfo(_ id: UUID, _ info: SessionInfo?) { editLocal(id) { $0.info = info } }
+    func setContext(_ id: UUID, _ context: String?) {
+        localStore.setContext(context, forSession: id)
+        syncLocal(id)
+    }
+    func setInfo(_ id: UUID, _ info: SessionInfo?) {
+        localStore.setInfo(info, forSession: id)
+        syncLocal(id)
+    }
     var seen: [UUID] = []
     func markSeen(_ id: UUID) { seen.append(id) }
     func setFontPoints(_ points: Float) { fontPoints = points }
@@ -204,9 +213,13 @@ private final class FakeHost: NativeControlHost {
     var pageNavigationRefusal: String?
     var pageReloads: [(UUID, Bool)] = []
 
-    private func editLocal(_ id: UUID, _ edit: (inout NativeControl.Local) -> Void) {
-        guard let index = localSessions.firstIndex(where: { $0.id == id }) else { return }
-        edit(&localSessions[index])
+    private func syncLocal(_ id: UUID) {
+        guard let index = localSessions.firstIndex(where: { $0.id == id }), let session = localStore.session(withID: id) else { return }
+        localSessions[index].indicator = session.agentIndicator
+        localSessions[index].statusChangedAt = session.statusChangedAt
+        localSessions[index].activePanes = StatusPane.allCases.filter { session.paneActivity[$0] != nil }.map(\.rawValue)
+        localSessions[index].context = session.context
+        localSessions[index].info = session.info
     }
 
     var openedPages: [(UUID, HtmlOverlay)] = []
