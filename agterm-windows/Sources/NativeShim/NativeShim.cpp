@@ -15,7 +15,6 @@
 #include <string.h>
 #include <wchar.h>
 
-#include <vector>
 
 namespace {
 
@@ -693,8 +692,17 @@ extern "C" uint32_t nt_monitor_dpi(int32_t x, int32_t y) {
     return dpiX;
 }
 
+namespace {
+struct MonitorList {
+    nt_monitor *out;
+    int32_t capacity;
+    int32_t count;
+};
+}
+
+// The primary monitor comes first, as `window.move --display 0` names it; the rest keep EnumDisplayMonitors' order.
 extern "C" int32_t nt_monitors(nt_monitor *out, int32_t capacity) {
-    std::vector<nt_monitor> monitors;
+    MonitorList list{out, capacity, 0};
     EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR monitor, HDC, LPRECT, LPARAM data) -> BOOL {
         MONITORINFO info{sizeof(info)};
         if (!GetMonitorInfoW(monitor, &info)) return TRUE;
@@ -702,12 +710,18 @@ extern "C" int32_t nt_monitors(nt_monitor *out, int32_t capacity) {
         if (FAILED(GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &dpiX, &dpiY))) dpiX = 96;
         nt_monitor entry{info.rcMonitor.left, info.rcMonitor.top, info.rcMonitor.right, info.rcMonitor.bottom,
                          info.rcWork.left, info.rcWork.top, info.rcWork.right, info.rcWork.bottom, dpiX};
-        auto *list = reinterpret_cast<std::vector<nt_monitor> *>(data);
-        if (info.dwFlags & MONITORINFOF_PRIMARY) list->insert(list->begin(), entry); else list->push_back(entry);
+        auto *list = reinterpret_cast<MonitorList *>(data);
+        if (list->count >= list->capacity) return FALSE;
+        if (info.dwFlags & MONITORINFOF_PRIMARY) {
+            for (int32_t i = list->count; i > 0; i--) list->out[i] = list->out[i - 1];
+            list->out[0] = entry;
+        } else {
+            list->out[list->count] = entry;
+        }
+        list->count++;
         return TRUE;
-    }, reinterpret_cast<LPARAM>(&monitors));
-    for (int32_t i = 0; i < capacity && i < static_cast<int32_t>(monitors.size()); i++) out[i] = monitors[i];
-    return static_cast<int32_t>(monitors.size());
+    }, reinterpret_cast<LPARAM>(&list));
+    return list.count;
 }
 
 extern "C" void nt_install_crash_log(const uint16_t *path) {
