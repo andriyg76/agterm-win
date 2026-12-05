@@ -96,7 +96,7 @@ function Start-Shell([string]$Name, [scriptblock]$Prepare, $Launch) {
     $state = Join-Path $dir "state"
     New-Item -ItemType Directory -Force $state | Out-Null
     if ($Prepare) { & $Prepare $state }
-    $env:AGTERM_WIN_STATE_DIR = $state
+    $env:AGTERM_STATE_DIR = $state
     $environment = if ($Launch.Environment) { & $Launch.Environment $state } else { @{} }
     foreach ($name in $environment.Keys) { Set-Item "Env:$name" $environment[$name] }
     try {
@@ -104,7 +104,7 @@ function Start-Shell([string]$Name, [scriptblock]$Prepare, $Launch) {
         $process = if ($Launch.Arguments) { Start-Process -FilePath $exe -ArgumentList $Launch.Arguments -WindowStyle $style -PassThru }
                    else { Start-Process -FilePath $exe -WindowStyle $style -PassThru }
     } finally {
-        Remove-Item Env:AGTERM_WIN_STATE_DIR
+        Remove-Item Env:AGTERM_STATE_DIR
         foreach ($name in $environment.Keys) { Remove-Item "Env:$name" }
     }
     $ready = if ($Launch.CaseWaits) { $true } else { Wait-Until { (Invoke-Ctl $state @("tree")).ok } 30 }
@@ -304,6 +304,7 @@ $shellTeardowns = @{}
 . (Join-Path $PSScriptRoot "live-reset-cases.ps1")
 . (Join-Path $PSScriptRoot "zmx-origin-cases.ps1")
 . (Join-Path $PSScriptRoot "updates-cases.ps1")
+. (Join-Path $PSScriptRoot "modal-cases.ps1")
 . (Join-Path $PSScriptRoot "restore-cases.ps1")
 . (Join-Path $PSScriptRoot "key-mapping-cases.ps1")
 . (Join-Path $PSScriptRoot "ghostty-conf-cases.ps1")
