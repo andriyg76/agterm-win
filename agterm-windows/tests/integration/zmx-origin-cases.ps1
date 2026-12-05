@@ -85,7 +85,7 @@ function Get-StreamSnapshot([string]$State, [string]$Command, [hashtable]$Hello)
     $info.Arguments = '-c "''/bin/sh'' ''-c'' ''PATH=\"$PATH:/opt/homebrew/bin\" && exec ' + $Command + '''"'
     $process = [System.Diagnostics.Process]::Start($info)
     try {
-        $process.StandardInput.WriteLine((@{ kind = "hello"; hello = $Hello } | ConvertTo-Json -Compress))
+        $process.StandardInput.WriteLine((@{ kind = "hello"; gen = 0; rev = 0; hello = $Hello } | ConvertTo-Json -Compress -Depth 4))
         $process.StandardInput.Flush()
         $deadline = (Get-Date).AddSeconds(15)
         while ((Get-Date) -lt $deadline) {
