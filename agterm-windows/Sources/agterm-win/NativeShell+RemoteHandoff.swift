@@ -37,6 +37,29 @@ extension NativeShell {
 }
 
 extension NativeShell {
+    /// openRemotePage hands a local session's page to the Mac leading its pane, as agterm-linux b1445afb's
+    /// `ControlActions+FilePages` does; the Mac reads a file page's files back over `session.overlay.page.serve`.
+    func openRemotePage(_ id: Foundation.UUID, _ overlay: HtmlOverlay, sizePercent: Int?, color: String?, follow: Bool) -> ControlResponse? {
+        guard locals.contains(where: { $0.id == id }) else { return nil }
+        let options = ControlSessionOverlayOpenOptions(command: "", cwd: nil, wait: false, sizePercent: sizePercent, backgroundColor: color,
+                                                       follow: follow, page: overlay.source, navigation: overlay.navigation,
+                                                       javascript: overlay.javascript, chromeless: overlay.chromeless,
+                                                       persistent: overlay.persistent, browse: overlay.browse, textLog: overlay.textLog)
+        switch localStore.openRemotePage(id, overlay: overlay, options: options) {
+        case .local: return nil
+        case .slotTaken: return ControlResponse(ok: false, error: "overlay already open")
+        case .paneMissing: return ControlResponse(ok: false, error: PaneOverlayError.paneNotVisible)
+        case .unsupported: return ControlResponse(ok: false, error: OverlayHtmlError.presenter)
+        case .loopback: return ControlResponse(ok: false, error: OverlayHtmlError.remoteLoopback)
+        case .tooLarge: return ControlResponse(ok: false, error: OverlayHtmlError.remoteTooLarge)
+        case .pointsUnsupported: return ControlResponse(ok: false, error: OverlayPointError.remote)
+        case .opened:
+            if overlay.source.kind != .url { NativeOrigin.shared.schedulePageClaimExpiry(after: AppStore.pageClaimWindow) }
+            setNeedsRebuild()
+            return ControlResponse(ok: true, result: ControlResult(id: id.uuidString, pageID: overlay.id.uuidString))
+        }
+    }
+
     /// takeBackRemoteAsk shows here an ask the Mac it was handed to refused, as agterm-linux's `takeBackRemoteAsk`:
     /// in the window modal slot when its session is in view, else it ends.
     func takeBackRemoteAsk(forSession id: Foundation.UUID, owner: Int) {

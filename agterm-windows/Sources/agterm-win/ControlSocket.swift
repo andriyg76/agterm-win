@@ -92,6 +92,11 @@ final class ControlSocket: @unchecked Sendable {
                 log("control: session.overlay.job.run \(adopted ? "streaming" : "refused")")
                 return adopted ? .streaming : .answered
             }
+            if request.cmd == .sessionOverlayPageServe {
+                let adopted = NativeOrigin.servePage(client, token: request.target) { Self.send($0, to: client) }
+                log("control: session.overlay.page.serve \(adopted ? "streaming" : "refused")")
+                return adopted ? .streaming : .answered
+            }
             let done = DispatchSemaphore(value: 0)
             Task { @MainActor in
                 reply.response = await box.handle(request)

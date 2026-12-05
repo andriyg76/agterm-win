@@ -241,6 +241,14 @@ private final class FakeHost: NativeControlHost {
     var handedOverlay: ControlResponse?
     var handed: [NativeOverlay.Open] = []
 
+    var handedPages: [HtmlOverlay] = []
+
+    func openRemotePage(_ id: UUID, _ overlay: HtmlOverlay, sizePercent: Int?, color: String?, follow: Bool) -> ControlResponse? {
+        guard let handedOverlay else { return nil }
+        handedPages.append(overlay)
+        return handedOverlay
+    }
+
     func openRemoteOverlay(_ id: UUID, _ open: NativeOverlay.Open) -> ControlResponse? {
         guard let handedOverlay else { return nil }
         handed.append(open)
@@ -1018,6 +1026,16 @@ struct NativeControlTests {
                                                    color: "#112233", follow: true)])
         #expect(host.opened.isEmpty)
         #expect(host.selectedSession != a)
+    }
+
+    @Test func aPageGoesToTheMacLeadingTheSessionInsteadOfOpeningHere() async {
+        let host = FakeHost()
+        let a = host.add("a")
+        host.handedOverlay = ControlResponse(ok: true, result: ControlResult(id: a.uuidString))
+        let open = await overlay(.sessionOverlayOpen, host, target: a.uuidString, ControlArgs(url: "https://example.com/"))
+        #expect(open.ok)
+        #expect(host.handedPages.map(\.source) == [.url(URL(string: "https://example.com/")!)])
+        #expect(host.openedPages.isEmpty)
     }
 
     @Test func aRefusedHandOffIsTheReply() async {

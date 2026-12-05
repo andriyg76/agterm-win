@@ -31,6 +31,8 @@ final class NativeOrigin: CatalogStreamHost {
     let overlayJobs = OverlayJobs()
     var overlayJobStreams: [String: OverlayJobStream] = [:]
     var pendingJobCancels: Set<String> = []
+    var pageServeStreams: [Foundation.UUID: PageServeStream] = [:]
+    var pendingPageClaims: [String: PendingPageClaim] = [:]
 
     private var catalogs: [Foundation.UUID: OriginCatalog] = [:]
     private var evidence = CatalogPaneEvidence()
@@ -193,6 +195,108 @@ extension NativeOrigin: OverlayJobStreamHost {
     }
 }
 
+/// The pages a session hands to the Mac leading its pane, served back to that Mac over `session.overlay.page.serve`,
+/// as agterm-linux b1445afb's `LinuxPageServeHost` and `ControlServer+PageServe` do.
+extension NativeOrigin: PageServeHost {
+    private var openPageStores: [AppStore] { NativeApp.shells.filter { $0.serverName == nil }.map(\.localStore) }
+
+    func claimRemotePage(token: String) -> (page: Foundation.UUID, served: PageServeClaim)? {
+        for store in openPageStores {
+            guard let claim = store.claimRemotePage(token: token) else { continue }
+            return (claim.overlay.id, PageServeClaim(source: claim.overlay.source, links: claim.overlay.markdownLinks, log: claim.overlay.textLog))
+        }
+        return nil
+    }
+
+    /// remotePagePlace is where page `page` is reserved now, nil once it ended or the stream it was handed to is gone.
+    func remotePagePlace(_ page: Foundation.UUID) -> (session: Foundation.UUID, pane: OverlayPane?, window: Foundation.UUID?)? {
+        for shell in NativeApp.shells where shell.serverName == nil {
+            for session in shell.localStore.workspaces.flatMap(\.sessions) {
+                guard let slot = session.remoteOverlays.slot(job: page.uuidString), slot.page != nil,
+                      let owner = slot.owner, presentationHub.isConnected(owner: owner) else { continue }
+                return (session.id, slot.pane, shell.windowID)
+            }
+        }
+        return nil
+    }
+
+    func endRemotePage(_ page: Foundation.UUID) {
+        for shell in NativeApp.shells where shell.serverName == nil {
+            for session in shell.localStore.workspaces.flatMap(\.sessions) {
+                guard let slot = session.remoteOverlays.slot(job: page.uuidString) else { continue }
+                shell.localStore.closeRemoteOverlay(session.id, pane: slot.pane)
+                shell.setNeedsRebuild()
+                return
+            }
+        }
+    }
+
+    func reofferLostPage(_ page: Foundation.UUID) -> Bool { openPageStores.contains { $0.remotePageLost(page) } }
+    func isCurrentPageClaim(_ page: Foundation.UUID, token: String) -> Bool {
+        openPageStores.lazy.compactMap { $0.remotePageClaimToken(page) }.first == token
+    }
+    func isPageCandidateClaim(_ page: Foundation.UUID, token: String) -> Bool {
+        openPageStores.contains { $0.pageCandidateClaimed(page, token: token) }
+    }
+    func commitPageCandidate(_ page: Foundation.UUID, token: String) -> PageMove? {
+        for store in openPageStores {
+            if let move = store.commitPageCandidate(page, token: token) { return move }
+        }
+        return nil
+    }
+    func finishPageMove(_ move: PageMove) { openPageStores.forEach { $0.finishPageMove(move) } }
+    func pageCandidateFailed(_ page: Foundation.UUID, token: String) -> Bool {
+        openPageStores.contains { $0.failPageCandidate(page, token: token) }
+    }
+
+    func dispatchPageBridge(_ request: ControlRequest) async -> ControlResponse? { await NativeApp.handle(request) }
+
+    nonisolated static func pageMimeType(_ path: String) -> String {
+        mimeTypes[(path as NSString).pathExtension.lowercased()] ?? "application/octet-stream"
+    }
+
+    // agterm-server's table: Windows keeps no MIME database a plain process can read without the registry
+    private nonisolated static let mimeTypes = [
+        "html": "text/html", "htm": "text/html", "css": "text/css", "js": "text/javascript", "mjs": "text/javascript",
+        "json": "application/json", "svg": "image/svg+xml", "png": "image/png", "jpg": "image/jpeg",
+        "jpeg": "image/jpeg", "gif": "image/gif", "webp": "image/webp", "ico": "image/x-icon", "txt": "text/plain",
+        "md": "text/markdown", "woff": "font/woff", "woff2": "font/woff2", "ttf": "font/ttf", "otf": "font/otf",
+        "wasm": "application/wasm", "xml": "application/xml", "pdf": "application/pdf", "mp4": "video/mp4",
+        "webm": "video/webm", "mp3": "audio/mpeg", "wav": "audio/wav",
+    ]
+
+    /// schedulePageClaimExpiry ends every file page whose channel was not claimed in time, once `seconds` passed.
+    func schedulePageClaimExpiry(after seconds: TimeInterval) {
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64((seconds + 0.1) * 1_000_000_000))
+            guard let self else { return }
+            for store in openPageStores { store.expireRemotePageClaims() }
+        }
+    }
+
+    /// servePage answers `session.overlay.page.serve` on `client`, then keeps the connection as the page's channel; false
+    /// when it refused, and the caller closes the connection.
+    nonisolated static func servePage(_ client: Int32, token: String?, reply: (ControlResponse) -> Bool) -> Bool {
+        guard let token, !token.isEmpty else {
+            _ = reply(ControlResponse(ok: false, error: "page-serve requires a token"))
+            return false
+        }
+        let answer = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var response = ControlResponse(ok: false, error: "page not claimable")
+        Task { @MainActor in
+            response = shared.claimPageStream(token)
+            answer.signal()
+        }
+        answer.wait()
+        let written = reply(response)
+        guard response.ok, let page = response.result?.id.flatMap(Foundation.UUID.init(uuidString:)) else { return false }
+        Task { @MainActor in
+            if written { shared.adoptPageServeStream(descriptor: client, page: page, token: token) } else { shared.pageClaimUnanswered(page, token: token) }
+        }
+        return written
+    }
+}
+
 extension NativeOrigin: PresentationStreamHost {
     private var localStores: [AppStore] { NativeApp.shells.filter { $0.serverName == nil }.map(\.localStore) }
 
@@ -226,6 +330,8 @@ extension NativeOrigin: PresentationStreamHost {
             presentationHub.onOwnerLost = { [weak self] id, owner in self?.presenterLost(forSession: id, owner: owner) }
             presentationHub.onPresenterFrame = { [weak self] id, sender, body in self?.receivePresenterFrame(body, forSession: id, from: sender) }
             presentationHub.onOpenWork = { [weak self] id in self?.reconcileOpenWork(forSession: id) }
+            RemotePageEnds.shared.onEnd = { [weak self] page in self?.pageChannelEnded(page) }
+            RemotePageEnds.shared.onWithdrawn = { [weak self] page in self?.pageChannelEnded(page) }
             overlayJobs.onFinished = { [weak self] job in
                 self?.pendingJobCancels.remove(job.id)
                 guard let shell = self?.localShell(forSession: job.session) else { return }
@@ -236,6 +342,11 @@ extension NativeOrigin: PresentationStreamHost {
         }
         dropOrphanedPresentationStreams()
         trackOpenWorkPlaces()
+    }
+
+    private func pageChannelEnded(_ page: Foundation.UUID) {
+        pendingPageClaims = pendingPageClaims.filter { $0.value.page != page }
+        pageServeStreams.removeValue(forKey: page)?.shutdown()
     }
 
     private func presenterLost(forSession id: Foundation.UUID, owner: Int) {
@@ -262,6 +373,9 @@ extension NativeOrigin: PresentationStreamHost {
             shell.takeBackRemoteAsk(forSession: id, owner: ref.owner)
         case .overlayRejected(let change): store.rejectRemoteOverlay(change.job, forSession: id, from: sender)
         case .overlayClosed(let change): store.remoteOverlaySurfaceClosed(change.job, forSession: id, from: sender)
+        case .pageState, .pageResult, .pageRejected, .pageClosed:
+            if case .pageRejected(let change) = body { log("origin: presenter refused page \(change.page): \(change.reason ?? "no reason")") }
+            store.receiveRemotePageFrame(body, forSession: id, from: sender)
         default: return
         }
         // the window draws status, badges and slots from the store session, which only it knows changed
@@ -274,6 +388,7 @@ extension NativeOrigin: PresentationStreamHost {
         guard let shell = localShell(forSession: id) else { return }
         if shell.localStore.reconcileOpenWork(forSession: id, local: shell.openWorkLocal).offered {
             scheduleOverlayJobExpiry(after: OverlayJobs.launchWindow)
+            schedulePageClaimExpiry(after: AppStore.pageClaimWindow)
         }
         shell.syncInteractions()
         shell.setNeedsRebuild()
