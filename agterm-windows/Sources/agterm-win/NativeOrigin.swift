@@ -202,7 +202,7 @@ extension NativeOrigin: PresentationStreamHost {
         default: return
         }
         // the window draws status and badges from the store session, which only it knows changed
-        NativeApp.shells.first { /bin/zsh.localStore === store }?.setNeedsRebuild()
+        NativeApp.shells.first { $0.localStore === store }?.setNeedsRebuild()
     }
 
     /// present answers `zmx.present` on `client`, then keeps the connection as a presentation stream; false when it
