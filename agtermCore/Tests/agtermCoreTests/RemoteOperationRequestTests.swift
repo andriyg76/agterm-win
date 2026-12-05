@@ -55,6 +55,15 @@ struct RemoteOperationRequestTests {
         #expect(parsed == .operation(.newSession(workspace: workspace.id, shell: shell), select: true))
     }
 
+    @Test func aNewSessionsProfileGoesToTheServerWhichChecksIt() throws {
+        let parsed = parse(.sessionNew) { $0.workspace = workspace.id.uuidString; $0.profile = "WSL Ubuntu" }
+
+        let shell = RemoteShellOptions(profile: "WSL Ubuntu")
+        #expect(parsed == .operation(.newSession(workspace: workspace.id, shell: shell), select: true))
+        guard case .operation(let operation, _) = parsed else { throw CancellationError() }
+        #expect(operation.words.contains("--profile=WSL Ubuntu") && operation.attachesPane)
+    }
+
     @Test func aNewSessionBesideAnAnchorTakesTheAnchorsWorkspace() {
         let parsed = parse(.sessionNew) { $0.before = second.id.uuidString; $0.noSelect = true }
 

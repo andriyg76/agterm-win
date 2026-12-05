@@ -125,7 +125,7 @@ struct NativeMenuTests {
                                                                                       .markForAttention, .editRemotes, .resetLiveSessions,
                                                                                       .editGhosttyConfig, .reloadConfig,
                                                                                       .newWindow, .renameWindow, .deleteWindow, .previousWindow, .nextWindow,
-                                                                                      .editHooks, .reloadHooks, .checkForUpdates, .clearStatus])
+                                                                                      .editHooks, .reloadHooks, .checkForUpdates, .clearStatus, .detachedSessions])
     }
 
     @Test func theIntegrationCasesPostTheseCommandValues() {
@@ -400,8 +400,23 @@ struct NativeMenuTests {
         #expect(start?.children.map(\.enabled) == [false, true])
     }
 
-    @Test func closingAServerSessionNamesWhatEnds() {
-        #expect(NativeMenu.closeQuestion(session: "api", server: "WSL Ubuntu") == "Close api on WSL Ubuntu? Its programs on the server end.")
+    @Test func closingAServerSessionOffersDetachAndTerminateAsOnAMac() {
+        let open = AppDialog.detachOrTerminate("“api”", host: "WSL Ubuntu", terminateBlocked: nil, undoable: true)
+        #expect(open.title == "Close “api” on WSL Ubuntu?")
+        #expect(open.buttons.map(\.id) == ["detach", "terminate", "cancel"] && open.defaultID == "detach" && open.cancelID == "cancel")
+        #expect(open.destructiveID == "terminate" && open.message?.contains("File > Detached Sessions brings it back") == true)
+        let offline = AppDialog.detachOrTerminate("“api”", host: "WSL Ubuntu", terminateBlocked: "Terminate needs a connection to WSL Ubuntu.",
+                                                  undoable: true)
+        #expect(offline.buttons.map(\.id) == ["detach", "cancel"] && offline.destructiveID == nil)
+        #expect(offline.message?.hasSuffix("Terminate needs a connection to WSL Ubuntu.") == true)
+    }
+
+    @Test func detachedSessionsSitsInFileAndFollowsItsGate() {
+        let off = NativeMenu.sessions(profiles: profiles, canCloseSession: true).first { $0.pick == .command(.detachedSessions) }
+        let on = NativeMenu.sessions(profiles: profiles, canCloseSession: true, canOpenDetached: true)
+            .first { $0.pick == .command(.detachedSessions) }
+        #expect(off?.title == "Detached Sessions…" && off?.enabled == false && on?.enabled == true)
+        #expect(WindowsKeymap.actions.contains { $0.command == .detachedSessions && $0.action == .detachedSessions })
     }
 
     @Test func renameIsEnabledByTheCaller() {
@@ -472,5 +487,19 @@ struct NativeMenuTests {
             #expect(nav.first { $0.pick == .command(.previousWindow) }?.enabled == steps)
             #expect(nav.first { $0.pick == .command(.nextWindow) }?.enabled == steps)
         }
+    }
+
+    @Test func theCustomCommandsMenuPutsTheMostRunOnTopOnceTheyOutnumberTheLimit() {
+        let few = (1...3).map { CustomCommand(name: "c\($0)", command: "x", shortcut: $0 == 1 ? "ctrl+alt+1" : "") }
+        var usage = CustomCommandUsage()
+        usage.record(few[2])
+        #expect(NativeMenu.customCommands(few, usage: usage).map(\.title) == ["c1", "c2", "c3"])
+        #expect(NativeMenu.customCommands(few, usage: usage).first?.shortcut == "ctrl+alt+1")
+        let many = (1...7).map { CustomCommand(name: "c\($0)", command: "x", shortcut: "") }
+        usage.record(many[5])
+        usage.record(many[2])
+        let menu = NativeMenu.customCommands(many, usage: usage)
+        #expect(menu.map(\.title) == ["c3", "c6", "", "c1", "c2", "c4", "c5", "c7"])
+        #expect(menu[0].pick == .customCommand(2) && NativeMenu.Pick(id: NativeMenu.Pick.customCommand(6).id) == .customCommand(6))
     }
 }

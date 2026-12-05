@@ -587,6 +587,7 @@ final class NativeTerminal {
 
     private enum Shortcut {
         case command(NativeMenu.Command)
+        case custom(CustomCommand)
         /// consumed is a key the keymap took without a command: a leader, or the key that abandoned one.
         case consumed
     }
@@ -603,6 +604,7 @@ final class NativeTerminal {
         case .command(let command):
             let fontCommand = [.fontBigger, .fontSmaller, .fontReset].contains(command)
             return onWindowCommand != nil || fontCommand ? .command(command) : nil
+        case .custom(let command): return .custom(command)
         case .consumed: return .consumed
         case .pass: return nil
         }
@@ -624,7 +626,11 @@ final class NativeTerminal {
             var queued = MSG()
             while PeekMessageW(&queued, window, UINT(WM_CHAR), UINT(WM_CHAR), UINT(PM_REMOVE)) {}
             while PeekMessageW(&queued, window, UINT(WM_SYSCHAR), UINT(WM_SYSCHAR), UINT(PM_REMOVE)) {}
-            if case .command(let command) = shortcut { perform(command) }
+            switch shortcut {
+            case .command(let command): perform(command)
+            case .custom(let command): NativeApp.runCustomCommand(command, from: self)
+            case .consumed: break
+            }
             return true
         }
         if key == VK_APPS {

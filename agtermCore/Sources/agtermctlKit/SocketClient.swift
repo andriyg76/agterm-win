@@ -384,6 +384,9 @@ struct SocketClient {
             lines.append("server: \(versions.server), protocol: \(versions.protocolVersion), catalog: \(versions.catalog)")
         }
         if let updates = result.updates { lines.append(formatUpdates(updates)) }
+        if let profiles = result.profiles, !profiles.isEmpty {
+            lines.append("profiles: " + profiles.map { $0.default == true ? "\($0.name) (default)" : $0.name }.joined(separator: ", "))
+        }
         return lines.joined(separator: "\n")
     }
 

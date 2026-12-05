@@ -52,7 +52,7 @@ public final class NativeHooks {
 
     /// commandLine runs a hook line under cmd.exe: `/d` skips AutoRun, and `/s` with the outer quotes hands the line over
     /// as written, so its own quotes, `&&` and `%VAR%` reach cmd untouched.
-    public static func commandLine(_ line: String, comSpec: String?) -> String {
+    public nonisolated static func commandLine(_ line: String, comSpec: String?) -> String {
         let shell = comSpec.flatMap { $0.isEmpty ? nil : $0 } ?? "cmd.exe"
         return "\"\(shell)\" /d /s /c \"\(line)\""
     }

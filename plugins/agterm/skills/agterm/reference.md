@@ -204,6 +204,8 @@ of `session resize`, record it to restore the exact divider position),
 to restore focus via `session focus left|right`),
 `commandWait`/`splitCommandWait` (whether either pane's `--command` was created with `--wait` to hold open
 after exit, the read side of `session new --wait`; each omitted for a plain or non-holding pane),
+`profile` (the launch profile a Windows host started the session from, the read side of `session new --profile NAME`;
+`agtermctl version` lists a Windows host's profiles and marks the default; omitted on macOS and Linux, which have none),
 `overlay` (overlay shown),
 `overlaySizePercent` (an open overlay's size — the
 floating panel's percent of the pane, 1–100; omitted = a full-pane overlay or no overlay, so gate on

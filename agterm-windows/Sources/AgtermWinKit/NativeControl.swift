@@ -30,6 +30,8 @@ public protocol NativeControlHost: AnyObject {
     var zmxContext: NativeZmx.Context { get }
     /// remoteStore is the mirror of the started server behind remote window `window`, connected or not.
     func remoteStore(_ window: UUID) -> AppStore?
+    /// remoteMirror is the catalog mirror behind remote window `window`, which keeps what it detached.
+    func remoteMirror(_ window: UUID) -> RemoteCatalogMirror?
     /// structureChanged follows a command that changed `store`: terminals start or end for the sessions that came or
     /// went, the sidebar is drawn again, and with `selectionMoved` the store's selection is shown.
     func structureChanged(_ store: AppStore, selectionMoved: Bool)
@@ -86,6 +88,10 @@ public protocol NativeControlHost: AnyObject {
     var keymap: ControlKeymap { get }
     /// reloadKeymap reads keymap.conf again and returns how many problems it found.
     func reloadKeymap() -> Int
+    /// customCommand is keymap.conf's command named `name`.
+    func customCommand(named name: String) -> CustomCommand?
+    /// startCustomCommand runs `command` against session `id`, answering why it did not start.
+    func startCustomCommand(_ command: CustomCommand, session id: UUID) -> String?
     /// reloadGhosttyConfig reads ghostty.conf again, redraws the terminals and returns how many problems it found.
     func reloadGhosttyConfig() -> Int
     /// linkOpenMode is where a Ctrl+clicked web link opens, Settings ▸ General ▸ Open links in.
@@ -297,7 +303,9 @@ public enum NativeControl {
                                                                                            dialogStyle: host.dialogStyle)))
             }
         case .version:
-            return ControlResponse(ok: true, result: ControlResult(app: AppIdentity(version: version), updates: host.updateStatus))
+            var result = ControlResult(app: AppIdentity(version: version), updates: host.updateStatus)
+            result.profiles = host.newSession?.controlProfiles
+            return ControlResponse(ok: true, result: result)
         case .updateCheck:
             if request.target != nil || request.args?.window != nil { return failure("update.check takes no target or --window") }
             return await host.checkForUpdates()
@@ -317,6 +325,9 @@ public enum NativeControl {
             // the dispatcher parses the cursor, kinds and limit and refuses them as on a Mac
             return await ControlDispatcher(actions: NativeStructure(store: host.localStore, events: host.events)).dispatch(request)
                 ?? failure("events.read is not supported on Windows")
+        case _ where NativeStructure.detachCommands.contains(request.cmd):
+            return await ControlDispatcher(actions: NativeStructure(store: host.localStore, detach: host)).dispatch(request)
+                ?? failure("\(request.cmd.rawValue) is not supported on Windows")
         case .hooksReload, .hooksList:
             return await ControlDispatcher(actions: NativeStructure(store: host.localStore, hooks: host.hooks)).dispatch(request)
                 ?? failure("\(request.cmd.rawValue) is not supported on Windows")
@@ -432,6 +443,14 @@ public enum NativeControl {
             return ControlResponse(ok: true, result: ControlResult(keymap: host.keymap))
         case .keymapReload:
             return ControlResponse(ok: true, result: ControlResult(count: host.reloadKeymap()))
+        case .keymapRun:
+            // matched exactly, as the Mac's dispatcher does: a name differing only by spaces is another name
+            guard let name = request.args?.name, !name.isEmpty else { return failure("keymap.run requires a command name") }
+            guard let command = host.customCommand(named: name) else { return failure("no custom command named \(name)") }
+            return await withSession(request.target, host: host) { id in
+                if let reason = host.startCustomCommand(command, session: id) { return failure("\(name) did not start: \(reason)") }
+                return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+            }
         case .configReload:
             return ControlResponse(ok: true, result: ControlResult(count: host.reloadGhosttyConfig()))
         case .browserClear:
@@ -614,9 +633,13 @@ public enum NativeControl {
         // a remote window is a section of this one window, so it shares its full screen
         [ControlWindowNode(id: host.windowID.uuidString, name: "agterm", open: true, active: true, fullscreen: host.fullscreen)]
             + host.remoteServers.map { server in
-            var node = ControlWindowNode(id: remoteWindowID(server.name).uuidString, name: server.name, open: server.started,
+            let id = remoteWindowID(server.name)
+            var node = ControlWindowNode(id: id.uuidString, name: server.name, open: server.started,
                                          active: false, fullscreen: server.started ? host.fullscreen : nil)
-            node.remote = ControlRemoteWindow(host: server.name, catalogID: nil, state: server.state)
+            let store = host.remoteStore(id)
+            node.remote = ControlRemoteWindow(host: server.name, catalogID: nil, state: server.state,
+                                              detachedSessions: store?.catalogDetachedSessions ?? [],
+                                              detachedWorkspaces: store?.catalogDetachedWorkspaces ?? [])
             return node
         }
     }
@@ -702,7 +725,7 @@ public enum NativeControl {
                            splitAxis: shape.splitAxis, splitRatio: shape.splitRatio,
                            splitFocused: shape.splitFocused, overlay: shape.overlay, overlaySizePercent: shape.overlaySizePercent,
                            hud: shape.hud, ask: shape.ask, pick: shape.pick, scratch: shape.scratch, flagged: shape.flagged, ended: local.exited ? true : nil,
-                           restoreCommand: shape.restoreCommand, splitRestoreCommand: shape.splitRestoreCommand,
+                           profile: shape.profile, restoreCommand: shape.restoreCommand, splitRestoreCommand: shape.splitRestoreCommand,
                            status: shown ? indicator.status.rawValue : nil, statusPane: shown ? indicator.statusPane?.rawValue : nil,
                            statusBlink: shown && indicator.blink ? true : nil, statusColor: shown ? indicator.color : nil,
                            statusShape: shown ? indicator.shape?.rawValue : nil,

@@ -27,7 +27,8 @@ let package = Package(
                              .unsafeFlags(["\(webviewRoot)/lib/\(webviewArch)/WebView2LoaderStatic.lib"])]
         ),
         // the Win32-free logic the native window runs, so `swift test` covers it on any host
-        .target(name: "AgtermWinKit", dependencies: [.product(name: "agtermCore", package: "agtermCore")]),
+        .target(name: "AgtermWinKit", dependencies: [.product(name: "agtermCore", package: "agtermCore"),
+                                                     .product(name: "AgtermLaunchProfiles", package: "agtermCore")]),
         // the ssh forced command that runs an upstream client's POSIX lines here (#331)
         .executableTarget(name: "agterm-ssh", dependencies: ["AgtermWinKit"], linkerSettings: [.linkedLibrary("kernel32")]),
         .testTarget(name: "AgtermWinKitTests", dependencies: ["AgtermWinKit"], path: "tests/AgtermWinKitTests"),
