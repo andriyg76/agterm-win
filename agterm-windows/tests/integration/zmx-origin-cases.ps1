@@ -76,7 +76,7 @@ function Get-CatalogSnapshot([string]$State, [string]$Window) {
     $info.RedirectStandardInput = $true
     $info.RedirectStandardOutput = $true
     $info.EnvironmentVariables["AGTERM_STATE_DIR"] = $State
-    $info.Arguments = "-c `"'/bin/sh' '-c' 'PATH=\`"`$PATH:/opt/homebrew/bin\`" && exec agtermctl catalog subscribe'`"
+    $info.Arguments = '-c "''/bin/sh'' ''-c'' ''PATH=\"$PATH:/opt/homebrew/bin\" && exec agtermctl catalog subscribe''"'
     $process = [System.Diagnostics.Process]::Start($info)
     try {
         $process.StandardInput.WriteLine((@{ kind = "hello"; hello = @{ version = 1; window = $Window; pageRows = $true } } | ConvertTo-Json -Compress))
