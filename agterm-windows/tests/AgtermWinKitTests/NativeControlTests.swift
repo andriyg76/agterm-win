@@ -164,6 +164,8 @@ private final class FakeHost: NativeControlHost {
     var configReloads = 0
     var linkOpenMode = LinkOpenMode.browser
     func setLinkOpenMode(_ mode: LinkOpenMode) { linkOpenMode = mode }
+    var serverUpdates = ServerUpdatePolicy.ask
+    func setServerUpdates(_ policy: ServerUpdatePolicy) { serverUpdates = policy }
     var sidebarDensity = SidebarDensity.standard
     func setSidebarDensity(_ density: SidebarDensity) { sidebarDensity = density }
     var dialogStyle = DialogStyle.classic
@@ -713,6 +715,18 @@ struct NativeControlTests {
         #expect(NativeControl.tree(host).linkOpenMode == "overlay75")
         #expect(await handle(ControlRequest(cmd: .browserLinks, args: ControlArgs(mode: "tab")), host).error == "invalid link mode: tab")
         #expect(host.linkOpenMode == .overlay75)
+    }
+
+    @Test func serverUpdatesSetsAndReadsThePolicy() async {
+        let host = FakeHost()
+        #expect(await handle(ControlRequest(cmd: .serverUpdates), host).result?.text == "ask")
+        #expect(NativeControl.tree(host).serverUpdates == "ask")
+        let set = await handle(ControlRequest(cmd: .serverUpdates, args: ControlArgs(mode: "older")), host)
+        #expect(set.result?.text == "older" && host.serverUpdates == .older)
+        #expect(NativeControl.tree(host).serverUpdates == "older")
+        #expect(await handle(ControlRequest(cmd: .serverUpdates, args: ControlArgs(mode: "always")), host).error
+            == "invalid server update mode: always (ask, replace or older)")
+        #expect(await handle(ControlRequest(cmd: .serverUpdates, target: "active"), host).error == "server.updates takes no target or --window")
     }
 
     @Test func keymapListAndReloadReachTheHost() async {

@@ -86,6 +86,20 @@ struct ControlDispatcherBrowserTests {
         #expect(try JSONDecoder().decode(ControlRequest.self, from: data) == open)
     }
 
+    @Test func serverUpdatesSetsReadsAndRefusesBeforeAnyAction() async {
+        let actions = MockControlActions()
+        let dispatcher = ControlDispatcher(actions: actions)
+
+        _ = await dispatcher.dispatch(ControlRequest(cmd: .serverUpdates))
+        _ = await dispatcher.dispatch(ControlRequest(cmd: .serverUpdates, args: ControlArgs(mode: "older")))
+        let unknown = await dispatcher.dispatch(ControlRequest(cmd: .serverUpdates, args: ControlArgs(mode: "always")))
+        let targeted = await dispatcher.dispatch(ControlRequest(cmd: .serverUpdates, target: "active"))
+
+        #expect(actions.calls == [.serverUpdates(nil), .serverUpdates(.older)])
+        #expect(unknown == ControlResponse(ok: false, error: "invalid server update mode: always (ask, replace or older)"))
+        #expect(targeted == ControlResponse(ok: false, error: "server.updates takes no target or --window"))
+    }
+
     @Test(arguments: [(1, "1 persistent page still open"), (3, "3 persistent pages still open")])
     func browserClearNamesHowManyPagesBlockIt(_ count: Int, _ message: String) {
         #expect(BrowserClearError.pagesOpen(count) == message)

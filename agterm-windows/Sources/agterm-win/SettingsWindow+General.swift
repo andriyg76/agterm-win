@@ -26,6 +26,7 @@ extension SettingsWindow {
         (.browser, "Browser"), (.overlay, "Session overlay"), (.overlay95, "Session overlay at 95%"),
         (.overlay75, "Session overlay at 75%"), (.overlay50, "Session overlay at 50%"),
     ]
+    static let serverUpdatePolicies: [(ServerUpdatePolicy, String)] = [(.ask, "Ask"), (.replace, "Always replace"), (.older, "Update older")]
     // Re-run commands joins once agterm-win reads a pane's foreground command
     static let restoreModes: [RestoreMode] = [.none, .rerun, .live]
 
@@ -65,16 +66,20 @@ extension SettingsWindow {
         add("STATIC", "Programs may set the clipboard", 0, 300, 356, 192, 18)
         let clipboardWrite = add("COMBOBOX", "", Self.dropList, 300, 376, 192, 200, id: Control.clipboardWrite.rawValue)
         fill(clipboardWrite, Self.clipboardWrites.map(\.1), selected: Self.clipboardWrites.firstIndex { $0.0 == general.clipboardWrite })
-        add("STATIC", "Open links in", 0, 28, 416, 100, 18)
-        let linkOpenMode = add("COMBOBOX", "", Self.dropList, 132, 412, 220, 200, id: Control.linkOpenMode.rawValue)
+        add("STATIC", "Open links in", 0, 28, 406, 240, 18)
+        let linkOpenMode = add("COMBOBOX", "", Self.dropList, 28, 426, 240, 200, id: Control.linkOpenMode.rawValue)
         fill(linkOpenMode, Self.linkOpenModes.map(\.1), selected: Self.linkOpenModes.firstIndex { $0.0 == general.effectiveLinkOpenMode })
-        addCaption("Start agterm-server at launch in", 28, 448, 464)
+        add("STATIC", "A remote's agterm-server differs", 0, 300, 406, 192, 18)
+        let serverUpdates = add("COMBOBOX", "", Self.dropList, 300, 426, 192, 200, id: Control.serverUpdates.rawValue)
+        fill(serverUpdates, Self.serverUpdatePolicies.map(\.1),
+             selected: Self.serverUpdatePolicies.firstIndex { $0.0 == general.serverUpdatePolicy })
+        addCaption("Start agterm-server at launch in", 28, 458, 464)
         for (index, distribution) in distributions.prefix(Self.serverBoxes).enumerated() {
-            let box = add("BUTTON", distribution, Self.toggle, 28 + Int32(index % 2) * 244, 472 + Int32(index / 2) * 24, 220, 22,
+            let box = add("BUTTON", distribution, Self.toggle, 28 + Int32(index % 2) * 244, 480 + Int32(index / 2) * 23, 220, 22,
                           id: Self.distributionBase + Int32(index))
             check(box, original.serverAtLaunch.contains(distribution))
         }
-        if distributions.isEmpty { add("STATIC", "remote.properties defines no remotes.", 0, 28, 472, 464, 18) }
+        if distributions.isEmpty { add("STATIC", "remote.properties defines no remotes.", 0, 28, 480, 464, 18) }
     }
 
     var general: GeneralSettings {
@@ -94,6 +99,9 @@ extension SettingsWindow {
         let linkRow = row(.linkOpenMode)
         let link = Self.linkOpenModes.indices.contains(linkRow) ? Self.linkOpenModes[linkRow].0 : .browser
         general.linkOpenMode = link == .browser ? nil : link.rawValue
+        let serverRow = row(.serverUpdates)
+        let policy = Self.serverUpdatePolicies.indices.contains(serverRow) ? Self.serverUpdatePolicies[serverRow].0 : .ask
+        general.serverUpdates = policy == .ask ? nil : policy
         general.confirmCloseSession = checked(.confirmClose)
         general.confirmQuit = checked(.confirmQuit) ? nil : false
         general.undoClose = checked(.undoClose)

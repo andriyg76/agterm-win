@@ -65,7 +65,7 @@ final class SettingsWindow {
         case activeColor, blockedColor, completedColor, activeShape, blockedShape, completedShape, statusReset, includesActive, resetStatus
         case inputLayout, configDirectory, chooseConfig, defaultConfig, keymapDiagnostics, reloadKeymap, inheritGhostty, linkOpenMode
         case confirmQuit, sidebarDensity, sidebarFontSize, sidebarFontArrows, interfaceFontSize, interfaceFontArrows
-        case hooksDiagnostics, reloadHooks, alwaysDark, dialogStyle
+        case hooksDiagnostics, reloadHooks, alwaysDark, dialogStyle, serverUpdates
     }
 
     static let tabStop = Int32(WS_TABSTOP)
