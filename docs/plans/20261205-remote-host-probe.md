@@ -61,8 +61,9 @@ Linux with agterm-linux installed but not running: agterm says so and asks "Star
 terminal?". Start runs the server as today (systemd); Wait polls `version` until the terminal answers with
 `macCatalog`, bounded and cancellable, then attaches. CLI: `--start-server` or `--wait-terminal [SECONDS]`, neither
 exits non-zero naming both. No terminal installed: the server starts without asking, as today.
-Open: how the probe tells agterm-linux is installed (its binary on PATH, read from agterm-linux), and what a server
-and a terminal started later on the same host do to each other's daemons.
+agterm-linux counts as installed when `agterm-linux` resolves on the host's PATH (owner, 2026-12-05), asked with
+`command -v agterm-linux`, since `which` is missing from minimal images.
+Open: what a server and a terminal started later on the same host do to each other's daemons.
 
 ## Defined remotes: WSL, Linux and Windows containers
 
