@@ -165,11 +165,11 @@ private final class FakeHost: NativeControlHost {
 
     var customCommands: [CustomCommand] = []
     var started: [(name: String, session: UUID)] = []
-    var startRefusal: String?
+    var commandRefusal: String?
     func customCommand(named name: String) -> CustomCommand? { customCommands.first { $0.name == name } }
     func startCustomCommand(_ command: CustomCommand, session id: UUID) -> String? {
-        if startRefusal == nil { started.append((command.name, id)) }
-        return startRefusal
+        if commandRefusal == nil { started.append((command.name, id)) }
+        return commandRefusal
     }
 
     var configReloads = 0
@@ -1708,7 +1708,7 @@ struct NativeControlCustomCommandTests {
         host.customCommands = [CustomCommand(name: "lint", command: "x", shortcut: "")]
         #expect(await run(host, nil).error == "keymap.run requires a command name")
         #expect(await run(host, "lint ").error == "no custom command named lint ")
-        host.startRefusal = "cannot start"
+        host.commandRefusal = "cannot start"
         #expect(await run(host, "lint").error == "lint did not start: cannot start")
         #expect(host.started.isEmpty)
     }
