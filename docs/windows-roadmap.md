@@ -31,7 +31,7 @@ Every item follows upstream agterm's behavior; see the [upstream parity rule](..
 - Settings ▸ General ▸ Open links in: a Ctrl+clicked web link opens in the browser or as the session's page overlay at full size, 95%, 75% or 50% (`agtermctl browser links`, `tree`'s `linkOpenMode`); Ctrl+Shift+click keeps the browser.
 - A `--persistent` URL page keeps its login in a saved WebView2 profile; every other page runs InPrivate, so nothing it stores outlives it. `agtermctl browser clear` empties the saved profile, and refuses while a persistent page is open, as on macOS.
 - Settings ▸ Key Mapping: hold one installed keyboard layout while agterm is active, move `keymap.conf` and its neighbours to another folder (applied on Save), and read the keymap's problems with Reload.
-- Attention navigation (Ctrl+Alt+Up/Down) through blocked and completed sessions, Mark for Attention on an idle row, and the title-bar attention indicator (Settings ▸ Notifications, off by default).
+- Attention navigation (Ctrl+Alt+Up/Down) through blocked and completed sessions, Mark for Attention on an idle row, Clear Status (File menu, palette, and a row with a status), and the title-bar attention indicator (Settings ▸ Notifications, off by default).
 - `session hud` progress panels over local and server sessions, session-wide or on one pane, with `--hide-after` and the `hud` read-back in `tree`.
 - `session overlay open --html|--url|--image|--markdown-file|--text-file` on a server session shows the page in this window from Windows' own files, as a Mac shows one over a remote window's session; the server never sees it (#228).
 - A page overlay answers its caller as on macOS: the open reply's `pageID`, `session overlay submit --value`, and `session overlay result --page`, which `overlay open --block` waits on.
@@ -51,7 +51,7 @@ Every item follows upstream agterm's behavior; see the [upstream parity rule](..
 ## Planned
 
 - **agterm-server for Windows.** A native Windows server, so upstream agterm on a Mac and agterm-linux attach to a Windows machine's sessions over ssh, as they attach to a Linux host today. It starts once the Windows client reaches parity with the WSL server.
-- **Attach from a Mac to agterm-win's Live sessions (#331).** `agtermctl zmx tree` lists them. `agterm-ssh.exe`, set as Windows OpenSSH's DefaultShell, runs the lines an unchanged upstream Mac sends, which `cmd.exe` cannot; a key's forced command is not enough, since OpenSSH_for_Windows 9.5 gives every multiplexed session the first one's command. A Mac mirrors an agterm-win window through `catalog subscribe`. The presentation stream and a setup page with a screencast follow.
+- **Attach from a Mac to agterm-win's Live sessions (#331).** `agtermctl zmx tree` lists them. `agterm-ssh.exe`, set as Windows OpenSSH's DefaultShell, runs the lines an unchanged upstream Mac sends, which `cmd.exe` cannot; a key's forced command is not enough, since OpenSSH_for_Windows 9.5 gives every multiplexed session the first one's command. A Mac mirrors an agterm-win window through `catalog subscribe`, and a session's status, context, info, notify, HUD and mail through `zmx present`. Handing asks, picks, overlays and pages to the Mac, and a setup page with a screencast, follow.
 - **zmx-win upstream.** Offer the Windows support to upstream zmx, so persistent Windows sessions are not tied to this fork.
 
 ## Reaching users

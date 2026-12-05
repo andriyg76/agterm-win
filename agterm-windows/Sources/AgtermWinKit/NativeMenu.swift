@@ -13,7 +13,7 @@ public enum NativeMenu {
              flagAllSessions, addToFocus, clearFocus, editFocusedWorkspaces, toggleTerminalZoom, openDirectory, newRootSession,
              reopenRecent, undoClose, clearRecent, duplicateSession, duplicateCompanion, previousAttention, nextAttention,
              markForAttention, editRemotes, resetLiveSessions, editGhosttyConfig, reloadConfig, newWindow, renameWindow, deleteWindow,
-             previousWindow, nextWindow, editHooks, reloadHooks, checkForUpdates, closeWindow, detachedSessions
+             previousWindow, nextWindow, editHooks, reloadHooks, checkForUpdates, closeWindow, clearStatus, detachedSessions
 
         public var title: String {
             switch self {
@@ -93,6 +93,7 @@ public enum NativeMenu {
             case .previousAttention: "Previous Attention Session"
             case .nextAttention: "Next Attention Session"
             case .markForAttention: "Mark for Attention"
+            case .clearStatus: "Clear Status"
             case .editRemotes: "Edit Remotes…"
             case .editGhosttyConfig: "Edit ghostty.conf…"
             case .reloadConfig: "Reload Config"
@@ -311,7 +312,8 @@ public enum NativeMenu {
 
     public static func sidebar(profiles: [LaunchProfile], defaultProfile: Int, servers: [Server], destination: String?,
                                canLaunch: Bool, canRename: Bool?, canRestart: Bool, canClose: Bool, canReveal: Bool = false,
-                               canOpenDirectory: Bool = false, canMarkForAttention: Bool = false, shortcuts: Shortcuts = [:]) -> [Entry] {
+                               canOpenDirectory: Bool = false, canMarkForAttention: Bool = false, canClearStatus: Bool = false,
+                               shortcuts: Shortcuts = [:]) -> [Entry] {
         let local = profiles.enumerated().map { index, profile in
             Entry(title: profile.name, shortcut: "", pick: .profile(index), enabled: true, children: [])
         }
@@ -348,8 +350,9 @@ public enum NativeMenu {
             menu.append(Entry(title: "New Session Elsewhere", shortcut: "", pick: nil, enabled: true, children: elsewhere))
         }
         if let canRename {
-            // an idle session's row offers Mark for Attention, as on a Mac
+            // a row with a status offers Clear Status, an idle one Mark for Attention, as on a Mac
             menu.append(.separator)
+            if canClearStatus { menu.append(.command(.clearStatus, shortcuts)) }
             if canMarkForAttention { menu.append(.command(.markForAttention, shortcuts)) }
             menu += [.command(.renameSession, enabled: canRename, shortcuts), .command(.copyName, shortcuts),
                      .command(.restartSession, enabled: canRestart, shortcuts), .command(.revealSession, enabled: canReveal, shortcuts),
@@ -460,7 +463,7 @@ public enum NativeMenu {
     public static func file(profiles: [LaunchProfile], defaultProfile: Int = 0, servers: [Server] = [], canCloseSession: Bool,
                             canRenameSession: Bool = false, canRestartSession: Bool = false, canRevealSession: Bool = false,
                             canNewRootSession: Bool = false, structure: Structure = Structure(), recent: [RecentClosedItem] = [],
-                            canUndoClose: Bool = false, canOpenDetached: Bool = false, localDefaultShortcut: Bool = true, windows: [Entry] = [],
+                            canUndoClose: Bool = false, canClearStatus: Bool = false, canOpenDetached: Bool = false, localDefaultShortcut: Bool = true, windows: [Entry] = [],
                             canResetLive: Bool = false, shortcuts: Shortcuts = [:]) -> [Entry] {
         let named = structure.workspace == true
         let settings = Entry(title: "Settings", shortcut: "", pick: nil, enabled: true,
@@ -473,7 +476,9 @@ public enum NativeMenu {
                        canRenameSession: canRenameSession, canRestartSession: canRestartSession, canRevealSession: canRevealSession,
                        canNewRootSession: canNewRootSession, structure: structure, canOpenDetached: canOpenDetached,
                        localDefaultShortcut: localDefaultShortcut, shortcuts: shortcuts)
-            + [.separator] + Self.recent(recent, canUndoClose: canUndoClose, shortcuts: shortcuts) + [.separator, .command(.resetLiveSessions, enabled: canResetLive), settings]
+            // Clear Status follows Reopen Closed Item, as on a Mac
+            + [.separator] + Self.recent(recent, canUndoClose: canUndoClose, shortcuts: shortcuts)
+            + [.command(.clearStatus, enabled: canClearStatus, shortcuts), .separator, .command(.resetLiveSessions, enabled: canResetLive), settings]
     }
 
     /// recent is the File menu's Recent Closed section, as on a Mac: Open Recent lists the closed sessions, then the closed
@@ -665,13 +670,13 @@ public enum NativeMenu {
                               sessionCount: Int, canRenameSession: Bool = false, canRestartSession: Bool = false,
                               canRevealSession: Bool = false, hasSelection: Bool,
                               canPaste: Bool, view: View = View(), canNewRootSession: Bool = false, structure: Structure = Structure(),
-                              recent: [RecentClosedItem] = [], canUndoClose: Bool = false, canOpenDetached: Bool = false,
+                              recent: [RecentClosedItem] = [], canUndoClose: Bool = false, canClearStatus: Bool = false, canOpenDetached: Bool = false,
                               localDefaultShortcut: Bool = true, windows: [Entry] = [], canStepWindows: Bool = false, openWindows: [String] = [],
                               currentWindow: Int? = nil, canCheckForUpdates: Bool = false, shortcuts: Shortcuts = [:]) -> [Entry] {
         file(profiles: profiles, defaultProfile: defaultProfile, servers: servers, canCloseSession: canCloseSession,
              canRenameSession: canRenameSession, canRestartSession: canRestartSession, canRevealSession: canRevealSession,
              canNewRootSession: canNewRootSession, structure: structure, recent: recent, canUndoClose: canUndoClose,
-             canOpenDetached: canOpenDetached, localDefaultShortcut: localDefaultShortcut, windows: windows, shortcuts: shortcuts)
+             canClearStatus: canClearStatus, canOpenDetached: canOpenDetached, localDefaultShortcut: localDefaultShortcut, windows: windows, shortcuts: shortcuts)
             + edit(hasSelection: hasSelection, canPaste: canPaste)
             + [Entry(title: "View", shortcut: "", pick: nil, enabled: true, children: Self.view(view, structure: structure, shortcuts: shortcuts))]
             + navigate(view, sessionCount: sessionCount, canStepWindows: canStepWindows, openWindows: openWindows,

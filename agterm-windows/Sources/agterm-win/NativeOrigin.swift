@@ -2,8 +2,9 @@ import AgtermWinKit
 import Foundation
 import agtermCore
 
-/// NativeOrigin serves agterm-win's local windows to a Mac's remote window, as agterm-linux b1445afb's `LinuxOriginCatalog`
-/// does: `version`'s `macCatalog`, `catalog.subscribe` streams and catalog operations. Every pane of an open window starts
+/// NativeOrigin serves agterm-win's local windows to a Mac, as agterm-linux b1445afb's `LinuxOriginCatalog` and
+/// `ControlServer+Presentation` do: `version`'s `macCatalog`, `catalog.subscribe` streams, catalog operations and
+/// `zmx.present` streams. Every pane of an open window starts
 /// with it, so the Linux host's `prepareOriginPanes`, which starts panes GTK never realized, has no counterpart.
 @MainActor
 final class NativeOrigin: CatalogStreamHost {
@@ -13,6 +14,16 @@ final class NativeOrigin: CatalogStreamHost {
     var catalogHeartbeat: Task<Void, Never>?
     var catalogHelloDeadline: TimeInterval { 5 }
     var catalogHubs: [CatalogHub] { catalogs.values.map(\.hub) }
+
+    let presentationHub = PresentationHub(staleTimeout: 30)
+    var presentationStreams: [PresentationStream] = []
+    var presentationHeartbeat: Task<Void, Never>?
+    var presentationHelloDeadline: TimeInterval { 5 }
+    private lazy var mailRelay = PresentationMailRelay { [unowned self] in
+        for id in presentationHub.subscribedSessions { localStore(forSession: id)?.publishPresentationMail(forSession: id) }
+        for catalog in catalogs.values { catalog.publisher.markDirty() }
+    }
+    private var presentationWired = false
 
     private var catalogs: [Foundation.UUID: OriginCatalog] = [:]
     private var evidence = CatalogPaneEvidence()
@@ -144,5 +155,68 @@ final class NativeOrigin: CatalogStreamHost {
         let response = await catalog.book.serve(request, opID: opID, host: host)
         refreshEvidence()
         return response
+    }
+}
+
+extension NativeOrigin: PresentationStreamHost {
+    private var localStores: [AppStore] { NativeApp.shells.filter { $0.serverName == nil }.map(\.localStore) }
+
+    private func localStore(forSession id: Foundation.UUID) -> AppStore? {
+        localStores.first { $0.session(withID: id) != nil || $0.pendingCloseSession(withID: id) != nil }
+    }
+
+    func presentationSourceExists(_ session: Foundation.UUID) -> Bool { localStore(forSession: session) != nil }
+
+    /// presentationSnapshot carries an empty respawn count in this run's epoch: agterm-win does not watch a daemon's
+    /// owner respawn yet, so a viewer never sees a count go back.
+    func presentationSnapshot(forSession id: Foundation.UUID) -> PresentationSnapshot {
+        var snapshot = localStore(forSession: id)?.presentationSnapshot(forSession: id) ?? PresentationSnapshot(status: nil, hud: nil)
+        snapshot.respawns = PresentationRespawns(epoch: epoch, generations: [:])
+        return snapshot
+    }
+
+    /// prepareForPresentationStream puts the hub on every local window's store, as the Linux host's
+    /// `attachPresentationHub` does on each adoption, so a window opened since publishes too.
+    func prepareForPresentationStream() {
+        for store in localStores where store.presentationHub !== presentationHub { store.presentationHub = presentationHub }
+        if !presentationWired {
+            presentationWired = true
+            presentationHub.onOwnerLost = { [weak self] id, owner in
+                self?.localStore(forSession: id)?.remoteOverlayOwnerLost(forSession: id, owner: owner)
+            }
+            presentationHub.onPresenterFrame = { [weak self] id, _, body in self?.receivePresenterFrame(body, forSession: id) }
+            mailRelay.start()
+        }
+        dropOrphanedPresentationStreams()
+    }
+
+    /// receivePresenterFrame applies what a viewer's presenter sent that the store settles alone: answers and status.
+    /// Work handed to a viewer (asks, picks, overlays, pages) arrives with the hand-off.
+    private func receivePresenterFrame(_ body: PresentationFrame.Body, forSession id: Foundation.UUID) {
+        guard let store = localStore(forSession: id) else { return }
+        switch body {
+        case .askResolve(let answer): store.resolveRemoteAsk(answer, forSession: id)
+        case .pickResolve(let answer): SessionPickBook.shared.resolveRemote(answer, session: id)
+        case .statusClear(let clear): store.applyPresenterClear(clear, forSession: id, reset: NativeApp.settings.agentStatus.reset)
+        case .statusSeen(let seen): store.applyPresenterSeen(seen, forSession: id, badgeReset: AppSettings().effectiveBadgeReset)
+        default: return
+        }
+        // the window draws status and badges from the store session, which only it knows changed
+        NativeApp.shells.first { $0.localStore === store }?.setNeedsRebuild()
+    }
+
+    /// present answers `zmx.present` on `client`, then keeps the connection as a presentation stream; false when it
+    /// refused, and the caller closes the connection.
+    nonisolated static func present(_ client: Int32, target: String?, reply: (ControlResponse) -> Bool) -> Bool {
+        let answer = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var response = ControlResponse(ok: false, error: "internal")
+        Task { @MainActor in
+            response = NativeControl.openPresentation(target, in: shared.localStores)
+            answer.signal()
+        }
+        answer.wait()
+        guard reply(response), response.ok, let id = response.result?.id.flatMap(Foundation.UUID.init(uuidString:)) else { return false }
+        Task { @MainActor in shared.adoptPresentationStream(descriptor: client, session: id) }
+        return true
     }
 }
