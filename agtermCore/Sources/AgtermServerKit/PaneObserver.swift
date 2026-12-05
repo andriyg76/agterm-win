@@ -59,7 +59,7 @@ final class PaneObserver {
         for session in store.workspaces.flatMap(\.sessions) where !session.ended && session.content == .terminal {
             var gone: [UUID] = []
             for (identity, role) in panesOf(session) {
-                if let record = listed[ZmxSupport.daemonName(for: identity)] {
+                if let record = listed[panes.zmxName(for: identity)] {
                     session.daemonBackedPanes.insert(identity)
                     updateCwd(of: session, role: role, leader: record.leaderPID)
                 } else if !panes.started(identity, since: listedAt), !panes.isRestarting(identity) {
@@ -79,7 +79,7 @@ final class PaneObserver {
     private func settleScratches(_ listed: [String: ZmxSessionRecord], listedAt: Date) {
         for session in store.workspaces.flatMap(\.sessions) {
             guard let scratch = session.scratchDaemon else { continue }
-            if let record = listed[ZmxSupport.scratchDaemonName(for: scratch.identity)] {
+            if let record = listed[ZmxSupport.hostDaemonName(ZmxSupport.scratchDaemonName(for: scratch.identity))] {
                 updateCwd(of: session, role: .scratch, leader: record.leaderPID)
                 continue
             }
