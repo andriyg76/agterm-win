@@ -44,6 +44,12 @@ struct AppBuildInfoTests {
         ])
     }
 
+    @Test func aboutOffersAnUpdateTheLastCheckFound() {
+        let info = AppBuildInfo(version: "0.45.3", agtermVersion: nil, buildDate: nil)
+        #expect(info.aboutDetails(channel: .winget, offered: "0.46.0") == "Version 0.45.3\nInstalled with winget\nagterm-win 0.46.0 is available")
+        #expect(WindowsUpdates.aboutButton(version: "0.46.0") == "Update to 0.46.0…")
+    }
+
     @Test func aboutLinksOpenTheInstalledLicensesOrTheRepositoryLicense() {
         let info = AppBuildInfo(version: "0.45.3", agtermVersion: nil, buildDate: nil)
         #expect(info.aboutLinks(licensesFolder: #"C:\agterm\licenses"#, channel: .zip).last?.target == #"C:\agterm\licenses"#)

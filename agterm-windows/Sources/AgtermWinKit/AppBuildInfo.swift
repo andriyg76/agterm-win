@@ -16,12 +16,16 @@ public struct AppBuildInfo: Codable, Equatable, Sendable {
         self.pullRequest = pullRequest
     }
 
-    public func aboutText(channel: WindowsUpdates.Channel?) -> String { aboutTitle + "\n" + aboutDetails(channel: channel) }
+    public func aboutText(channel: WindowsUpdates.Channel?, offered: String? = nil) -> String {
+        aboutTitle + "\n" + aboutDetails(channel: channel, offered: offered)
+    }
 
     public var aboutTitle: String { "agterm for Windows" }
 
-    public func aboutDetails(channel: WindowsUpdates.Channel?) -> String {
+    /// aboutDetails names the version, how it was installed and an update the last check found (`offered`).
+    public func aboutDetails(channel: WindowsUpdates.Channel?, offered: String? = nil) -> String {
         var lines = ["Version \(version)" + (agtermVersion.map { " (agterm \($0))" } ?? ""), channel?.installLine ?? "Development build"]
+        if let offered { lines.append(WindowsUpdates.availableLine(version: offered)) }
         if let buildDate { lines.append("Built \(buildDate)") }
         if let branch { lines.append("Branch \(branch)") }
         if let pullRequest { lines.append("PR #\(pullRequest)") }

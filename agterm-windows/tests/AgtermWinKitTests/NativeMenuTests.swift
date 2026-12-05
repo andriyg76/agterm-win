@@ -133,7 +133,7 @@ struct NativeMenuTests {
         #expect(NativeMenu.Command.resetLiveSessions.rawValue == 72)
         #expect(NativeMenu.Command.editGhosttyConfig.rawValue == 73 && NativeMenu.Command.reloadConfig.rawValue == 74)
         #expect(NativeMenu.Command.editHooks.rawValue == 80 && NativeMenu.Command.reloadHooks.rawValue == 81)
-        #expect(NativeMenu.Command.checkForUpdates.rawValue == 82)
+        #expect(NativeMenu.Command.checkForUpdates.rawValue == 82 && NativeMenu.Command.about.rawValue == 45)
     }
 
     @Test func attentionStepsSitInNavigateAndAnIdleRowOffersMarkForAttention() {

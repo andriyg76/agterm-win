@@ -1,8 +1,10 @@
-# Check for Updates (#92) against a local release feed on the zip channel: the scheduled check puts its find in the title
-# bar, `update check` brings it up, Remind Me Later keeps it, the menu checks again and Skip This Version silences it.
+﻿# Check for Updates (#92) against a local release feed on the zip channel: the scheduled check puts its find in the title
+# bar and About (#347), whose Update button brings it up; `update check` finds it again, Remind Me Later keeps it, the
+# menu checks again and Skip This Version silences it.
 # Dot-sourced by shell-cases.ps1; it posts the menu command as settings-cases.ps1 does, with its $commandMessage.
 
 $checkForUpdatesCommand = 82  # NativeMenu.Command.checkForUpdates
+$aboutCommand = 45  # NativeMenu.Command.about
 
 # a launch after the first with automatic checks on and none made yet checks 5 s after launch
 $shellPreparations["updates"] = {
@@ -47,12 +49,28 @@ $shellCases["updates"] = {
     Start-Sleep -Milliseconds 500
     Save-Snapshot $Shell "updates-title-bar"
 
-    Note "update check brings the waiting find up; Remind Me Later keeps it"
+    Note "About offers the waiting find; its Update button brings the update dialog up"
+    [AgtermSettings]::PostMessageW($window, $commandMessage, [IntPtr]$aboutCommand, [IntPtr]::Zero) | Out-Null
+    $about = Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32770") | Where-Object { [AgtermWin32]::TextOf($_) -eq "About agterm" } | Select-Object -First 1 } 10
+    if (-not $about) { return $failures + @("Help > About opened no About dialog") }
+    Start-Sleep -Milliseconds 500
+    $text = ([AgtermWin32]::VisibleChildren($about, "Static") | ForEach-Object { [AgtermWin32]::TextOf($_) }) -join "`n"
+    if ($text -notmatch '(?m)^Portable zip$' -or $text -notmatch '(?m)^agterm-win 999\.0\.0 is available$') { $failures += "About reads: $text" }
+    $buttons = @([AgtermWin32]::VisibleChildren($about, "Button") | ForEach-Object { [AgtermWin32]::TextOf($_) })
+    if (($buttons -join ",") -ne "Website,GitHub,Release,Licenses,Update to 999.0.0…,Close") { $failures += "About has the buttons $($buttons -join ',')" }
+    Save-Snapshot $Shell "updates-about" $about
+    [AgtermWin32]::PostMessageW($about, 0x0111, [IntPtr]100, [IntPtr]::Zero) | Out-Null   # WM_COMMAND: the card's Update button
+    if (-not (Wait-Until { -not ([AgtermWin32]::Visible($Shell.Process.Id, "#32770") | Where-Object { $_ -eq $about }) } 5)) { return $failures + @("About stayed open after Update") }
+    $dialog = Wait-UpdateDialog $Shell
+    if (-not $dialog) { return $failures + @("About's Update button showed no update dialog") }
+    Save-Snapshot $Shell "updates-dialog" $dialog
+    if (-not (Close-UpdateDialog $Shell $dialog 101)) { return $failures + @("the dialog stayed open after Remind Me Later") }
+
+    Note "update check finds it again; Remind Me Later keeps it"
     $reply = Invoke-Ctl $state @("update", "check")
-    if (-not $reply.ok -or $reply.result.text -notmatch "^update window opened") { $failures += "update check over the waiting find replied $($reply | ConvertTo-Json -Compress)" }
+    if (-not $reply.ok -or $reply.result.text -notmatch "999\.0\.0 is available on .*opening the update window") { $failures += "update check replied $($reply | ConvertTo-Json -Compress)" }
     $dialog = Wait-UpdateDialog $Shell
     if (-not $dialog) { return $failures + @("update check showed no update dialog") }
-    Save-Snapshot $Shell "updates-dialog" $dialog
     if (-not (Close-UpdateDialog $Shell $dialog 101)) { return $failures + @("the dialog stayed open after Remind Me Later") }
 
     Note "Check for Updates... asks again; Skip This Version silences 999.0.0"
