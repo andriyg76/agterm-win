@@ -668,13 +668,13 @@ public enum NativeMenu {
                               sessionCount: Int, canRenameSession: Bool = false, canRestartSession: Bool = false,
                               canRevealSession: Bool = false, hasSelection: Bool,
                               canPaste: Bool, view: View = View(), canNewRootSession: Bool = false, structure: Structure = Structure(),
-                              recent: [RecentClosedItem] = [], canUndoClose: Bool = false, localDefaultShortcut: Bool = true,
-                              windows: [Entry] = [], canStepWindows: Bool = false, openWindows: [String] = [],
+                              recent: [RecentClosedItem] = [], canUndoClose: Bool = false, canClearStatus: Bool = false,
+                              localDefaultShortcut: Bool = true, windows: [Entry] = [], canStepWindows: Bool = false, openWindows: [String] = [],
                               currentWindow: Int? = nil, canCheckForUpdates: Bool = false, shortcuts: Shortcuts = [:]) -> [Entry] {
         file(profiles: profiles, defaultProfile: defaultProfile, servers: servers, canCloseSession: canCloseSession,
              canRenameSession: canRenameSession, canRestartSession: canRestartSession, canRevealSession: canRevealSession,
              canNewRootSession: canNewRootSession, structure: structure, recent: recent, canUndoClose: canUndoClose,
-             localDefaultShortcut: localDefaultShortcut, windows: windows, shortcuts: shortcuts)
+             canClearStatus: canClearStatus, localDefaultShortcut: localDefaultShortcut, windows: windows, shortcuts: shortcuts)
             + edit(hasSelection: hasSelection, canPaste: canPaste)
             + [Entry(title: "View", shortcut: "", pick: nil, enabled: true, children: Self.view(view, structure: structure, shortcuts: shortcuts))]
             + navigate(view, sessionCount: sessionCount, canStepWindows: canStepWindows, openWindows: openWindows,

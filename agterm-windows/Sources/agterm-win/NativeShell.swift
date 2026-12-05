@@ -3388,6 +3388,7 @@ final class NativeShell {
                                  canPaste: IsClipboardFormatAvailable(UINT(CF_UNICODETEXT)), view: viewState,
                                  canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
                                  recent: localRecent.list, canUndoClose: localStore.pendingCloseSummary != nil,
+                                 canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
                                  localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu,
                                  canStepWindows: NativeApp.shells.count > 1, openWindows: open.names, currentWindow: open.current,
                                  canCheckForUpdates: NativeUpdates.shared.available,

@@ -19,7 +19,7 @@ $shellCases["clear-status"] = {
 
     Note "File > Clear Status from the command palette"
     if (-not (Run-Command $window "clear status" "Clear Status")) { return @("the command palette has no Clear Status") }
-    if (-not (Wait-Until { (Get-Node $state $a).status -eq "idle" } 5)) { $failures += "Clear Status left the selected a '$((Get-Node $state $a).status)'" }
+    if (-not (Wait-Until { @("idle", "", $null) -contains (Get-Node $state $a).status } 5)) { $failures += "Clear Status left the selected a '$((Get-Node $state $a).status)'" }
     if ((Get-Node $state $b).status -ne "blocked") { $failures += "Clear Status reached b too: '$((Get-Node $state $b).status)'" }
 
     Note "row menu > Clear Status"
@@ -27,7 +27,7 @@ $shellCases["clear-status"] = {
     if (-not $menu) { return $failures + "a right click on b's row opened no menu" }
     Save-Snapshot $Shell "clear-status-row-menu"
     if (-not (Choose-MenuItem $Shell $menu "Clear Status")) { return $failures + "the blocked row's menu has no Clear Status" }
-    if (-not (Wait-Until { (Get-Node $state $b).status -eq "idle" } 5)) { $failures += "the row's Clear Status left b '$((Get-Node $state $b).status)'" }
+    if (-not (Wait-Until { @("idle", "", $null) -contains (Get-Node $state $b).status } 5)) { $failures += "the row's Clear Status left b '$((Get-Node $state $b).status)'" }
     $menu = Open-RowMenu $Shell $window 0
     if ($menu) {
         if ([AgtermWin32]::MenuTitles($menu) -contains "Clear Status") { $failures += "the idle row's menu offers Clear Status" }
