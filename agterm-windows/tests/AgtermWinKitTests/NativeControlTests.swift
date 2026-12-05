@@ -87,6 +87,8 @@ private final class FakeHost: NativeControlHost {
 
     var remotes: [UUID: AppStore] = [:]
     func remoteStore(_ window: UUID) -> AppStore? { remotes[window] }
+    var mirrors: [UUID: RemoteCatalogMirror] = [:]
+    func remoteMirror(_ window: UUID) -> RemoteCatalogMirror? { mirrors[window] }
 
     var structureChanges = 0
     func structureChanged(_ store: AppStore, selectionMoved: Bool) {
@@ -1925,5 +1927,80 @@ struct NativeControlSurfaceIOTests {
         #expect(mixed.error == "surface.cursor: --pane-id takes a session target")
         let unknown = await handle(ControlRequest(cmd: .surfaceCursor, args: ControlArgs(paneID: "p")), host)
         #expect(unknown.error == "unknown pane id: p")
+    }
+}
+
+private final class DetachEffects: RemoteCatalogEffects {
+    var saves = 0
+    func attachCommand(host: String, pane: CatalogPane, claim _: Bool) -> String { "attach \(host) \(pane.daemon)" }
+    func catalogRowAdded(_: Session) {}
+    func catalogRowRemoved(_: UUID) {}
+    func catalogRowEnded(_: UUID) {}
+    func catalogPaneNeedsAttach(_: UUID, session _: UUID) {}
+    func catalogBound(_: UUID) -> Bool { true }
+    func catalogStateChanged(_: RemoteCatalogMirror.State) {}
+    func catalogViewStateChanged() { saves += 1 }
+}
+
+@MainActor
+struct NativeControlDetachTests {
+    private let host = FakeHost()
+    private let effects = DetachEffects()
+    private let window = NativeControl.remoteWindowID("Ubuntu")
+    private let mirror: RemoteCatalogMirror
+    private let store: AppStore
+    private let a = UUID(), b = UUID(), workspace = UUID()
+
+    init() {
+        store = scratchStore()
+        mirror = RemoteCatalogMirror(host: "Ubuntu", store: store, effects: effects, viewState: RemoteWindowViewState())
+        let endpoint = ControlZmxEndpoint(executable: "/srv/zmx", socketDirectory: "/run/zmx")
+        let versions = CatalogVersions(server: "1.2.3", protocolVersion: 1, catalog: 1)
+        let sessions = [a, b].map { id in
+            let pane = CatalogPane(identity: UUID(), daemon: "agterm-\(id.uuidString)", endpoint: endpoint)
+            return CatalogSession(fields: CatalogSessionFields(id: id, name: "s", parent: nil, cwd: "/srv", primary: pane.identity, axis: nil,
+                                                               shown: false, lifecycle: .live), panes: [pane])
+        }
+        _ = mirror.receive(.hello(CatalogHello(version: 1, epoch: "e1", versions: versions)))
+        _ = mirror.receive(.snapshot(CatalogSnapshot(epoch: "e1", rev: 0, catalogID: UUID(), versions: versions,
+                                                      workspaces: [CatalogWorkspace(id: workspace, name: "w", sessions: sessions),
+                                                                   CatalogWorkspace(id: UUID(), name: "", root: true, sessions: [])])))
+        host.remotes[window] = store
+        host.mirrors[window] = mirror
+        host.serverWorkspaces = store.controlTree(paneForeground: { _ in nil }).workspaces
+    }
+
+    private func handle(_ cmd: Command, target: String? = nil, _ args: ControlArgs? = nil) async -> ControlResponse {
+        await NativeControl.handle(ControlRequest(cmd: cmd, target: target, args: args), host: host, version: "1.2.3")
+    }
+
+    @Test func aServerSessionDetachesAndReattachesByItsId() async {
+        let detached = await handle(.sessionDetach, target: a.uuidString)
+        #expect(detached.ok && detached.result?.affected == 1)
+        #expect(store.session(withID: a) == nil && store.session(withID: b) != nil && effects.saves > 0)
+        #expect(mirror.detachedItems.map(\.id) == [a] && host.structureChanges > 0)
+        let listed = await handle(.windowList).result?.windows?.first { $0.id == window.uuidString }
+        #expect(listed?.remote?.detachedSessions == [a.uuidString])
+
+        let reattached = await handle(.sessionReattach, target: String(a.uuidString.prefix(8)))
+        #expect(reattached.ok && reattached.result?.id == a.uuidString && store.session(withID: a) != nil)
+        #expect(await handle(.sessionReattach, target: a.uuidString).error == "no such detached session")
+    }
+
+    @Test func aServerWorkspaceDetachesAndReattaches() async {
+        #expect(await handle(.workspaceDetach, target: workspace.uuidString).ok)
+        #expect(store.workspaces.contains { $0.id == workspace } == false && mirror.detachedItems.map(\.kind) == [.workspace])
+        #expect(await handle(.workspaceReattach, target: workspace.uuidString).ok)
+        #expect(store.workspaces.contains { $0.id == workspace })
+        #expect(await handle(.workspaceDetach, target: "root", ControlArgs(window: window.uuidString)).error
+            == "top-level sessions are not a workspace")
+    }
+
+    @Test func aLocalSessionIsRefusedAsOnAMac() async {
+        let local = host.add("local")
+        #expect(await handle(.sessionDetach, target: local.uuidString).error == "session.detach acts only on a remote window")
+        #expect(await handle(.sessionDetach, ControlArgs(targets: [a.uuidString, local.uuidString])).error
+            == "session.detach acts only on a remote window")
+        #expect(mirror.detachedItems.isEmpty)
     }
 }
