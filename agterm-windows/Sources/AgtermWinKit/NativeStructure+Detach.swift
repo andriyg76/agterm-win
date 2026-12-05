@@ -69,7 +69,9 @@ extension NativeStructure {
                 return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
             }
         }
-        if case .resolved = host.localStore.resolveWorkspaceTarget(target) { return failure("workspace.detach acts only on a remote window") }
+        if window == nil, case .resolved = host.localStore.resolveWorkspaceTarget(target) {
+            return failure("workspace.detach acts only on a remote window")
+        }
         return failure("no such workspace: \(target)")
     }
 
