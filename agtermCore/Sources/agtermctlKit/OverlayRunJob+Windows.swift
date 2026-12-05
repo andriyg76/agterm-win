@@ -34,12 +34,11 @@ final class OverlayJobRunner: @unchecked Sendable {
     }
 
     /// Runs `context` to the end and returns the program's exit code, or 127 when it could not be launched.
-    func run(_ context: OverlayLaunchContext, baseEnvironment: [String: String]) -> Int32 {
-        let environment = baseEnvironment.merging(context.environment) { _, fromContext in fromContext }
+    func run(_ context: OverlayLaunchContext) -> Int32 {
         let process: HANDLE
         let job: HANDLE
         do {
-            (process, job) = try Self.spawn(context.command, cwd: context.cwd, environment: environment)
+            (process, job) = try Self.spawn(context.command, cwd: context.cwd, environment: context.environment)
         } catch {
             report(.launchFailed(String(describing: error)))
             return 127
@@ -109,25 +108,24 @@ final class OverlayJobRunner: @unchecked Sendable {
     }
 
     /// spawn starts `commandLine` suspended inside a job that ends its whole tree when closed, then lets it run.
+    /// The context's variables are set on this process and inherited: a hand-built block failed with error 87.
     private static func spawn(_ commandLine: String, cwd: String, environment: [String: String]) throws -> (HANDLE, HANDLE) {
         guard let job = CreateJobObjectW(nil, nil) else { throw SocketClientError("CreateJobObject failed (\(GetLastError()))") }
         var limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION()
         limits.BasicLimitInformation.LimitFlags = DWORD(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)
         SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits,
                                 DWORD(MemoryLayout<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>.size))
-        var block = environment.sorted { $0.key.uppercased() < $1.key.uppercased() }
-            .flatMap { Array("\($0.key)=\($0.value)".utf16) + [0] } + [0]
+        for (name, value) in environment {
+            _ = name.withCString(encodedAs: UTF16.self) { key in value.withCString(encodedAs: UTF16.self) { SetEnvironmentVariableW(key, $0) } }
+        }
         var startup = STARTUPINFOW()
         startup.cb = DWORD(MemoryLayout<STARTUPINFOW>.size)
         var info = PROCESS_INFORMATION()
         var line = Array(commandLine.utf16) + [0]
         let directory = FileManager.default.fileExists(atPath: cwd) ? cwd : nil
         let created = line.withUnsafeMutableBufferPointer { command in
-            block.withUnsafeMutableBufferPointer { env in
-                withOptionalWide(directory) { folder in
-                    CreateProcessW(nil, command.baseAddress, nil, nil, false,
-                                   DWORD(CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT), env.baseAddress, folder, &startup, &info)
-                }
+            withOptionalWide(directory) { folder in
+                CreateProcessW(nil, command.baseAddress, nil, nil, false, DWORD(CREATE_SUSPENDED), nil, folder, &startup, &info)
             }
         }
         guard created else {
@@ -190,7 +188,7 @@ extension Session.Overlay {
                 if event != DWORD(CTRL_C_EVENT), event != DWORD(CTRL_BREAK_EVENT) { consoleRunner?.cancel() }
                 return true
             }, true)
-            let status = runner.run(context, baseEnvironment: ProcessInfo.processInfo.environment)
+            let status = runner.run(context)
             throw ExitCode(status)
         }
     }
