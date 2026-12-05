@@ -58,7 +58,7 @@ extension NativeShell {
     var anyBlocked: Bool { anySession { $0 == .blocked } }
 
     private func anySession(_ status: (AgentStatus) -> Bool) -> Bool {
-        locals.contains { status($0.activity.indicator.status) }
+        locals.contains { status($0.indicator.status) }
             || servers.contains { $0.remote.store.workspaces.contains { $0.sessions.contains { status($0.agentIndicator.status) } } }
     }
 
@@ -117,9 +117,9 @@ extension NativeShell {
         guard let index = locals.firstIndex(where: { $0.id == id }) else { return }
         let session = locals[index]
         let pane: StatusPane = terminal === session.scratch ? .scratch : terminal === session.splitTerminal ? .right : .left
-        let before = session.activity
-        locals[index].activity.clear(by: keystroke, pane: pane, reset: settings.agentStatus.reset)
-        if locals[index].activity.indicator != before.indicator { setNeedsRebuild() }
+        let before = session.indicator
+        localStore.clearStatus(by: keystroke, pane: pane, reset: settings.agentStatus.reset, forSession: id)
+        if session.indicator != before { setNeedsRebuild() }
     }
 
     // MARK: placement
@@ -229,7 +229,6 @@ extension NativeShell {
         guard let index = locals.firstIndex(where: { $0.id == id }), locals[index].splitTerminal != nil else { return }
         let hadFocus = hasFocus(id)
         localStore.closeSplit(id)
-        locals[index].activity.paneEnded(.right)
         panesLeft(id, hadFocus: hadFocus)
     }
 
@@ -237,7 +236,6 @@ extension NativeShell {
         if id == running, serverRowInView?.hasSplit == true { return sendServerPane(.swap(id)) }
         guard let index = locals.firstIndex(where: { $0.id == id }), locals[index].splitTerminal != nil,
               localStore.swapPanes(id) == nil else { return }
-        locals[index].activity.swapped()
         placeSessions()
         rebuild()
     }
@@ -266,8 +264,6 @@ extension NativeShell {
         } else if terminal === locals[index].terminal, locals[index].splitTerminal != nil {
             let hadFocus = hasFocus(id)
             localStore.closePrimaryPane(id)
-            locals[index].activity.swapped()
-            locals[index].activity.paneEnded(.right)
             panesLeft(id, hadFocus: hadFocus)
         } else if terminal === locals[index].terminal {
             localExited(id)
@@ -425,7 +421,6 @@ extension NativeShell {
         guard locals[index].scratch != nil else { return }
         let hadFocus = hasFocus(id)
         localStore.closeScratch(id)
-        locals[index].activity.paneEnded(.scratch)
         placeSessions()
         if hadFocus { focus() }
     }
@@ -594,7 +589,6 @@ extension NativeShell {
         let commandLine = quickProfileCommandLine ?? "cmd.exe"
         var environment = ProcessInfo.processInfo.environment.merging(
             SurfaceEnvironment.quickTerminal(socketPath: socketPath, programVersion: version)) { $1 }
-        environment["AGTERM_STATE_DIR"] = stateDirectory.path
         terminal.start(ShellIntegration.commandLine(commandLine), directory: existingFolder(local(selected)?.directory),
                        environment: ShellIntegration.environment(for: commandLine, merging: environment))
         log("native shell: quick terminal started")
