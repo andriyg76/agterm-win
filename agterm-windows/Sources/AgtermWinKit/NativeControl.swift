@@ -187,7 +187,10 @@ public enum NativeControl {
         public let title: String?
         /// backedByZmx is whether every pane runs under a Live sessions daemon, as a Mac session node reports it.
         public var backedByZmx = false
-        public var activity = AgentActivity()
+        /// indicator, statusChangedAt and activePanes are the store session's agent status, as the tree reports it.
+        public var indicator = AgentIndicator()
+        public var statusChangedAt: Date?
+        public var activePanes: [String] = []
         /// context is the title-bar context (`session.context`), info the sidebar info line (`session.info`).
         public var context: String?
         public var info: SessionInfo?
@@ -614,7 +617,7 @@ public enum NativeControl {
 
     /// sessionNode is a local session as it runs here, with the store's flag, tint and companion fields.
     private static func sessionNode(_ local: Local, shape: ControlSessionNode, host: NativeControlHost) -> ControlSessionNode {
-        let indicator = local.activity.indicator
+        let indicator = local.indicator
         let shown = indicator.status != .idle
         return ControlSessionNode(id: local.id.uuidString, name: local.name, cwd: local.cwd, title: local.title, active: shape.active,
                            split: shape.split, hasSplit: shape.hasSplit, backedByZmx: local.backedByZmx,
@@ -625,7 +628,7 @@ public enum NativeControl {
                            status: shown ? indicator.status.rawValue : nil, statusPane: shown ? indicator.statusPane?.rawValue : nil,
                            statusBlink: shown && indicator.blink ? true : nil, statusColor: shown ? indicator.color : nil,
                            statusShape: shown ? indicator.shape?.rawValue : nil,
-                           statusChangedAt: local.activity.changedAt?.timeIntervalSince1970, activePanes: local.activity.activePanes,
+                           statusChangedAt: local.statusChangedAt?.timeIntervalSince1970, activePanes: local.activePanes,
                            unseen: local.unseen > 0 ? local.unseen : local.attention ? 1 : nil, fontSize: Double(host.fontPoints),
                            surfaces: shape.surfaces, realized: shape.realized, context: local.context,
                            splitCwd: shape.splitCwd, scratchCwd: shape.scratchCwd,
