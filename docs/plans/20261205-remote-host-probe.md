@@ -3,6 +3,20 @@
 Issue: #198 (Install and release, Transport). Before anything is downloaded or changed on a host, agterm asks it
 what it is and decides: attach, start, install, or say there is nothing for this platform.
 
+## Stages (owner, 2026-12-05)
+
+1. **Probe** — done (8bb93de): `RemoteHostProbe` (sections 1, 2), `server install` runs it first, `server probe`.
+2. **Server distribution** — get the server onto the host in the probed shell's syntax:
+   - Linux and Linux containers: the tarball, unpacked as today, through the found form (`/bin/sh -c` or the remote's
+     own command); the installed version read back.
+   - Windows: build `agterm-server-win.exe` first (#198 scope: `AgtermServerKit` compiling on Windows, process table,
+     server process, shell, 8 MiB stack), release it as a `windows-<arch>` zip, unpack into `%LOCALAPPDATA%` through
+     cmd alone, with `--argv-stdin` for unsafe words (section "Windows hosts without the shim").
+3. **Server start** — Linux with systemd as today; without systemd a detached process (section "Defined remotes");
+   Windows outside the ssh session's job (scheduled task or breakaway); each waits, bounded, for the socket.
+4. **Terminal or server** — `version` decides attach, start or install (section 3); the asks: start agterm-win, and
+   on Linux start the server or wait for the terminal (section 4); the handover from server to terminal after that.
+
 ## 1. Shell family
 
 One line that no target shell rejects:
