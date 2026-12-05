@@ -57,6 +57,21 @@ public struct AppDialog: Equatable, Sendable {
         return dialog
     }
 
+    /// detachOrTerminate asks how to close `name` on server `host`, as a Mac's remote window does: Detach hides it here and
+    /// keeps it running, Terminate ends it there, and a non-nil `terminateBlocked` says why Terminate is not offered.
+    public static func detachOrTerminate(_ name: String, host: String, terminateBlocked: String?, undoable: Bool) -> AppDialog {
+        let terminate = terminateBlocked ?? (undoable
+            ? "Terminate ends it on \(host) for every computer showing it; Reopen Closed Item brings it back for a few seconds."
+            : "Terminate ends it on \(host) for every computer showing it, with no undo.")
+        var buttons = [ControlAskButton(id: "detach", label: "Detach")]
+        if terminateBlocked == nil { buttons.append(ControlAskButton(id: "terminate", label: "Terminate")) }
+        buttons.append(ControlAskButton(id: "cancel", label: "Cancel"))
+        return AppDialog(title: "Close \(name) on \(host)?",
+                         message: "Detach hides it on this computer and leaves it running on \(host); File > Detached Sessions brings it back. "
+                             + terminate,
+                         buttons: buttons, defaultID: "detach", cancelID: "cancel", destructiveID: terminateBlocked == nil ? "terminate" : nil)
+    }
+
     /// notice is an OK-only message; Enter and Esc both close it.
     public static func notice(_ text: String, caption: String = "agterm") -> AppDialog {
         var dialog = AppDialog(caption: caption, title: text, buttons: [ControlAskButton(id: "ok", label: "OK")], defaultID: "ok", cancelID: "ok")
