@@ -512,7 +512,7 @@ $shellCases["title-bar-menus"] = {
             Save-ScreenSnapshot $Shell "about"
             $buttons = @([AgtermWin32]::VisibleChildren($about, "Button") | ForEach-Object { [AgtermWin32]::TextOf($_) })
             $channelPage = @{ "Installed from Microsoft Store" = "Microsoft Store,"; "Installed with winget" = "winget,"; "Installed with Chocolatey" = "Chocolatey,"
-                "Installed with the GitHub installer" = "Releases,"; "Portable zip" = "Releases," }
+                "Installed with the GitHub installer" = "Release,"; "Portable zip" = "Release," }
             $installLine = @($text -split "`n" | Where-Object { $channelPage.ContainsKey($_) })[0]
             $expectedButtons = "Website,GitHub,$(if ($installLine) { $channelPage[$installLine] })Licenses,Close"
             if (($buttons -join ",") -ne $expectedButtons) { $failures += "About has the buttons $($buttons -join ',')" }

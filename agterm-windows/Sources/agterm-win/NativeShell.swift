@@ -528,7 +528,7 @@ final class NativeShell {
 
     private func showAbout() {
         let channel = NativeUpdates.shared.channel, info = appBuildInfo(serverVersion: version), details = info.aboutDetails(channel: channel)
-        let links = AppBuildInfo.aboutLinks(licensesFolder: licensesFolder(), channel: channel)
+        let links = info.aboutLinks(licensesFolder: licensesFolder(), channel: channel)
         guard settings.interface.dialog == .classic else {
             // the terminal style draws no icon: the version lines and a row of link buttons
             let about = AppDialog(caption: "About agterm", title: info.aboutTitle, message: details,
