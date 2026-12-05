@@ -36,7 +36,7 @@ Every item follows upstream agterm's behavior; see the [upstream parity rule](..
 - A page overlay answers its caller as on macOS: the open reply's `pageID`, `session overlay submit --value`, and `session overlay result --page`, which `overlay open --block` waits on.
 - Duplicate Session and Duplicate as Companion, locally and in a server window, with `session duplicate [--companion]`.
 - Recent closed items: File ▸ Open Recent, Reopen Last Closed Item, and undo of a local close within its grace period, with `recent.*` and `session.undo`.
-- `agtermctl` with the upstream control protocol, agent status for Claude Code, Codex, GitHub Copilot CLI and Antigravity CLI (hooks give up after 5 s; `AGTERM_CLAUDE_IGNORE_SHELLS` and `AGTERM_AGY_IGNORE_BACKGROUND` as upstream), and `msg` between panes.
+- `agtermctl` with the upstream control protocol, agent status for Claude Code, Codex, GitHub Copilot CLI and Antigravity CLI (hooks give up after 5 s; `AGTERM_CLAUDE_IGNORE_SHELLS` and `AGTERM_AGY_IGNORE_BACKGROUND` as upstream), and `msg` between panes. `session copy`, `select-all`, `paste` (also `--stdin`), `search` and `surface cursor` drive a pane's selection, clipboard paste, scrollback search and cursor column as on macOS; the Windows paste carries text only.
 - Distribution: Microsoft Store, GitHub Releases installer and portable ZIP.
 
 ## Next

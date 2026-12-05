@@ -1209,6 +1209,10 @@ extern "C" int32_t nt_bracketed_paste(nt_terminal *terminal) {
     return info.bracketedPaste != 0;
 }
 
+extern "C" int32_t nt_cursor_column(nt_terminal *terminal) {
+    return static_cast<int32_t>(terminal->info().cursorColumn);
+}
+
 // Swift's Clang and the MSVC STL accept only each other's matching versions, so the shim stays clear of the STL
 #ifdef _YVALS_CORE_H_
 #error "NativeShim must not include the MSVC STL"

@@ -4518,6 +4518,42 @@ extension NativeShell: NativeControlHost {
 
     func screen(of id: Foundation.UUID, pane: NativePane?) -> (lines: [String], rows: Int)? { terminal(of: id, pane: pane)?.screen }
 
+    func selection(of id: Foundation.UUID) -> String? {
+        guard let main = terminal(of: id, pane: .primary), main.realized else { return nil }
+        return main.selection ?? ""
+    }
+
+    func selectAll(_ id: Foundation.UUID) -> Bool { terminal(of: id, pane: .primary)?.selectAll() ?? false }
+
+    func paste(into id: Foundation.UUID, pane: NativePane?) -> Bool { terminal(of: id, pane: pane ?? .primary)?.pasteClipboard() ?? false }
+
+    func pasteText(_ text: String, into id: Foundation.UUID, pane: NativePane?) -> Bool {
+        terminal(of: id, pane: pane ?? .primary)?.pasteText(text) ?? false
+    }
+
+    /// search sets the find bar's query, whose change notification runs the search, only when it differs: an unchanged
+    /// query keeps its match, as on a Mac.
+    func search(_ id: Foundation.UUID, text: String?, step: NativeControl.SearchStep?) -> NativeControl.SearchState? {
+        let shown = visibleTerminal
+        guard shown.realized else { return nil }
+        showFindBar()
+        if let text, text != findText {
+            SetWindowTextW(findBar, Array(text.utf16) + [0])
+            if text.isEmpty { shown.clearSearch() }
+        }
+        if let step { search(backward: step == .older, restart: false) }
+        return shown.searchState(findText)
+    }
+
+    func closeSearch() { closeFindBar() }
+
+    func cursorColumn(_ target: TerminalZoomTarget) -> Int? {
+        guard case let .session(id, surface) = target else { return nil }
+        return zoomTerminal(id, surface)?.cursorColumn
+    }
+
+    var quickCursorColumn: Int? { quick?.terminal?.cursorColumn }
+
     func setQuick(shown: Bool) {
         if shown { showQuick(pinned: true) } else { quick?.hide() }
     }

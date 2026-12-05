@@ -37,6 +37,15 @@ public enum ScrollbackSearch {
         return nil
     }
 
+    /// count is how many matches `needle` has, and which of them, counted from the newest, `match` is: `session.search`'s
+    /// counter, where the first match a search selects is the newest.
+    public static func count(_ needle: String, lineCount: Int, line: (Int) -> [UInt32], match: Match?) -> (total: Int, selected: Int?) {
+        let wanted = Array(needle.lowercased())
+        guard !wanted.isEmpty else { return (0, nil) }
+        let all = (0..<lineCount).flatMap { matchesIn(line($0), wanted: wanted, line: $0) }
+        return (all.count, match.flatMap(all.firstIndex(of:)).map { all.count - $0 })
+    }
+
     private static func matchesIn(_ runes: [UInt32], wanted: [Character], line: Int) -> [Match] {
         var characters: [Character] = [], cells: [Int] = []
         for (cell, rune) in runes.enumerated() where rune != TerminalLink.wideTail {
