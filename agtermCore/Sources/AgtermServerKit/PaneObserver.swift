@@ -196,6 +196,8 @@ enum ProcForeground {
         let group = ProcCwd.foregroundGroup(of: leader) ?? leader
         guard let data = ProcFile.data(atPath: "/proc/\(group)/cmdline") else { return nil }
         return parseCmdline(data)
+        #elseif os(Windows)
+        return WindowsForeground.argv(leader: leader)
         #else
         return nil
         #endif

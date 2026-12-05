@@ -137,7 +137,8 @@ public struct ProcProcessTable: ProcessTable {
 }
 
 /// ProcReplay reads the process holding a pane's terminal for a replay: its argv, working directory, image and PATH,
-/// all from the one pid in the foreground, the shell itself while it waits at a prompt. Linux only.
+/// all from the one pid in the foreground, the shell itself while it waits at a prompt. Linux, and Windows in part
+/// (`WindowsForeground`).
 enum ProcReplay {
     static func observation(leader: Int32, shell: String?) -> RestartReplay.Observation {
         #if os(Linux)
@@ -149,6 +150,8 @@ enum ProcReplay {
                                          isDaemonLeader: pid == leader, workingDirectory: directory("/proc/\(pid)/cwd"),
                                          executablePath: link("/proc/\(pid)/exe"),
                                          searchPath: environment.flatMap(searchPath))
+        #elseif os(Windows)
+        return WindowsForeground.observation(leader: leader, shell: shell)
         #else
         return RestartReplay.Observation(foreground: nil, isDaemonLeader: false, workingDirectory: nil)
         #endif
