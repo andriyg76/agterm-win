@@ -52,6 +52,10 @@ final class NativeTerminal {
     var background: UInt32? {
         didSet { applyTheme() }
     }
+    /// watermark is the session background this pane renders (#126); a color replaces the theme's background under `background`.
+    var watermark: BackgroundWatermark? {
+        didSet { if watermark != oldValue { applyWatermark() } }
+    }
     /// onAttention runs when the program rings the bell.
     var onAttention: (() -> Void)?
     /// onNotification runs with the title and body of an OSC 9 or 777 notification.
@@ -128,9 +132,29 @@ final class NativeTerminal {
         var palette = [UInt32](repeating: unset, count: 256)
         for (index, color) in theme?.palette ?? [:] { palette[index] = color }
         palette.withUnsafeBufferPointer { entries in
-            nt_set_theme(terminal, theme?.foreground ?? unset, background ?? theme?.background ?? unset, theme?.cursor ?? unset,
+            let solid = watermark?.kind == .color ? NativeOverlay.background(watermark?.colorHex) : nil
+            nt_set_theme(terminal, theme?.foreground ?? unset, background ?? solid ?? theme?.background ?? unset, theme?.cursor ?? unset,
                          theme?.cursorText ?? unset, theme?.selectionBackground ?? unset, theme == nil ? nil : entries.baseAddress)
         }
+    }
+
+    private func applyWatermark() {
+        guard let terminal else { return }
+        applyTheme()
+        let mark = watermark
+        let image = mark?.kind == .image ? mark?.imagePath.flatMap { WatermarkConfig.isValidImagePath($0) ? $0 : nil } : nil
+        let text = mark?.kind == .text ? mark?.text.flatMap { WatermarkConfig.isValidText($0) ? $0 : nil } : nil
+        let fit = mark?.fit.flatMap { BackgroundWatermark.Fit.allCases.firstIndex(of: $0) } ?? 0
+        let position = mark?.position.flatMap { BackgroundWatermark.Position.allCases.firstIndex(of: $0) } ?? 4
+        let tint = NativeOverlay.background(mark?.colorHex) ?? UInt32.max
+        let wide = { (value: String?) in (value.map { Array($0.utf16) + [0] } ?? []) }
+        let drawn = wide(image).withUnsafeBufferPointer { imagePath in
+            wide(text).withUnsafeBufferPointer { characters in
+                nt_set_watermark(terminal, image == nil ? nil : imagePath.baseAddress, text == nil ? nil : characters.baseAddress, tint,
+                                 Float(mark?.opacity ?? 1), Int32(fit), Int32(position), mark?.repeats == true ? 1 : 0)
+            }
+        }
+        if drawn == 0 { log("native: session background \(mark?.kind.rawValue ?? "") could not be drawn: \(image ?? text ?? "")") }
     }
 
     /// applyFontFamily switches to `NativeTerminal.fontFamily` and refits the grid.

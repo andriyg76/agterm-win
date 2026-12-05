@@ -2265,6 +2265,27 @@ final class NativeShell {
 
     // MARK: HUDs
 
+    func hasScratch(_ id: Foundation.UUID) -> Bool {
+        local(id).map { $0.scratch != nil } ?? (serverPane(.scratch, of: id) != nil)
+    }
+
+    func backgroundChanged(_ id: Foundation.UUID) {
+        applyBackgrounds()
+    }
+
+    /// applyBackgrounds hands every pane the background its row gives it, a pane override over the session's (#126); a
+    /// terminal redraws only when its own changed, so a swap, a restore or a new pane picks it up here.
+    func applyBackgrounds() {
+        let panes: [(NativePane, StatusPane)] = [(.primary, .left), (.split, .right), (.scratch, .scratch)]
+        for session in locals {
+            for (pane, status) in panes { session.pane(pane)?.watermark = session.stored.effectiveBackground(for: status) }
+        }
+        for id in serverDeck.keys {
+            guard let row = serverRow(id)?.row else { continue }
+            for (pane, status) in panes { serverPane(pane, of: id)?.watermark = row.effectiveBackground(for: status) }
+        }
+    }
+
     func hudStore(_ id: Foundation.UUID) -> AppStore? {
         local(id) != nil ? localStore : server(of: id)?.remote.store
     }
@@ -2931,6 +2952,7 @@ final class NativeShell {
     @discardableResult
     func rebuild() -> Bool {
         syncEvents()
+        applyBackgrounds()
         guard let tree else { return false }
         // the layout is app-wide; every tree, a server's included, lists and navigates its flagged sessions by it
         let layout = settings.general.flaggedLayout
