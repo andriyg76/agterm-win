@@ -6,24 +6,24 @@ struct AppBuildInfoTests {
     @Test func packagedReleaseShowsItsVersionUpstreamAndBuildDate() throws {
         let data = Data(#"{"version":"0.44.2","agtermVersion":"0.44.1","buildDate":"2026-11-26T14:00:00Z"}"#.utf8)
         let info = try JSONDecoder().decode(AppBuildInfo.self, from: data)
-        #expect(info.aboutText == "agterm for Windows\nVersion 0.44.2 (agterm 0.44.1)\nBuilt 2026-11-26T14:00:00Z")
+        #expect(info.aboutText(channel: .winget) == "agterm for Windows\nVersion 0.44.2 (agterm 0.44.1)\nInstalled with winget\nBuilt 2026-11-26T14:00:00Z")
     }
 
     @Test func identityFromBeforeTheUpstreamFieldStillDecodes() throws {
         let data = Data(#"{"version":"0.44.1.7","buildDate":"2026-11-26T14:00:00Z"}"#.utf8)
         let info = try JSONDecoder().decode(AppBuildInfo.self, from: data)
-        #expect(info.aboutText == "agterm for Windows\nVersion 0.44.1.7\nBuilt 2026-11-26T14:00:00Z")
+        #expect(info.aboutText(channel: .zip) == "agterm for Windows\nVersion 0.44.1.7\nPortable zip\nBuilt 2026-11-26T14:00:00Z")
     }
 
     @Test func ciIdentityShowsTheHeadBranchAndPullRequest() throws {
         let data = Data(#"{"version":"0.44.1","agtermVersion":"0.44.1","buildDate":"2026-11-26T14:00:00Z","branch":"fix/menu","pullRequest":123}"#.utf8)
         let info = try JSONDecoder().decode(AppBuildInfo.self, from: data)
-        #expect(info.aboutText.contains("Branch fix/menu\nPR #123"))
+        #expect(info.aboutText(channel: nil).contains("Branch fix/menu\nPR #123"))
     }
 
     @Test func sourceBuildShowsTheUpstreamVersionWithoutInventingCiIdentity() {
         let info = AppBuildInfo(version: "0.44.1", agtermVersion: "0.44.1", buildDate: nil)
-        #expect(info.aboutText == "agterm for Windows\nVersion 0.44.1 (agterm 0.44.1)")
+        #expect(info.aboutText(channel: nil) == "agterm for Windows\nVersion 0.44.1 (agterm 0.44.1)\nDevelopment build")
     }
 
     @Test func sidebarVisibilitySurvivesSaveAndOldSettingsRemainVisible() throws {
@@ -36,8 +36,17 @@ struct AppBuildInfoTests {
         #expect(restored.sidebarWidthPoints == 300)
     }
 
+    @Test func aboutNamesEachInstallChannelInPlainWords() {
+        let info = AppBuildInfo(version: "0.45.0", agtermVersion: nil, buildDate: nil)
+        #expect(WindowsUpdates.Channel.allCases.map { info.aboutDetails(channel: $0) } == [
+            "Version 0.45.0\nInstalled with the GitHub installer", "Version 0.45.0\nInstalled with winget",
+            "Version 0.45.0\nInstalled with Chocolatey", "Version 0.45.0\nPortable zip", "Version 0.45.0\nInstalled from Microsoft Store",
+        ])
+    }
+
     @Test func aboutLinksOpenTheInstalledLicensesOrTheRepositoryLicense() {
-        #expect(AppBuildInfo.aboutLinks(licensesFolder: #"C:\agterm\licenses"#).map(\.label) == ["Website", "GitHub", "Licenses"])
+        #expect(AppBuildInfo.aboutLinks(licensesFolder: #"C:\agterm\licenses"#).map(\.label) == ["Website", "GitHub", "Microsoft Store", "Licenses"])
+        #expect(AppBuildInfo.aboutLinks(licensesFolder: nil)[2].target == "https://apps.microsoft.com/detail/9N0DD68BCXZX")
         #expect(AppBuildInfo.aboutLinks(licensesFolder: #"C:\agterm\licenses"#).last?.target == #"C:\agterm\licenses"#)
         #expect(AppBuildInfo.aboutLinks(licensesFolder: nil).last?.target.hasSuffix("/LICENSE") == true)
     }

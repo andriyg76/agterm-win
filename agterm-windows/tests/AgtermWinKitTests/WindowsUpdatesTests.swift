@@ -84,7 +84,7 @@ struct WindowsUpdatesTests {
         settings.lastCheck = 1000
         #expect(!settings.checkDue(now: 1000 + WindowsUpdates.checkInterval - 1) && settings.checkDue(now: 1000 + WindowsUpdates.checkInterval))
         #expect(settings.checkDue(now: 999))
-        #expect(settings.status == ControlUpdateStatus(automaticChecks: true, lastCheck: 1000))
+        #expect(settings.status(channel: .winget) == ControlUpdateStatus(automaticChecks: true, lastCheck: 1000, channel: "winget"))
         let decoded = try JSONDecoder().decode(NativeSettings.self, from: Data(#"{"updates": {"automaticChecks": true}}"#.utf8))
         #expect(decoded.updates.automaticChecks == true && !decoded.updates.launchedBefore)
         #expect(try JSONDecoder().decode(NativeSettings.self, from: Data("{}".utf8)).updates == UpdateSettings())

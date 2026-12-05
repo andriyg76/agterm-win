@@ -16,12 +16,12 @@ public struct AppBuildInfo: Codable, Equatable, Sendable {
         self.pullRequest = pullRequest
     }
 
-    public var aboutText: String { aboutTitle + "\n" + aboutDetails }
+    public func aboutText(channel: WindowsUpdates.Channel?) -> String { aboutTitle + "\n" + aboutDetails(channel: channel) }
 
     public var aboutTitle: String { "agterm for Windows" }
 
-    public var aboutDetails: String {
-        var lines = ["Version \(version)" + (agtermVersion.map { " (agterm \($0))" } ?? "")]
+    public func aboutDetails(channel: WindowsUpdates.Channel?) -> String {
+        var lines = ["Version \(version)" + (agtermVersion.map { " (agterm \($0))" } ?? ""), channel?.installLine ?? "Development build"]
         if let buildDate { lines.append("Built \(buildDate)") }
         if let branch { lines.append("Branch \(branch)") }
         if let pullRequest { lines.append("PR #\(pullRequest)") }
@@ -32,6 +32,7 @@ public struct AppBuildInfo: Codable, Equatable, Sendable {
     public static func aboutLinks(licensesFolder: String?) -> [(label: String, target: String)] {
         [("Website", "https://agterm-win.gushuley.com"),
          ("GitHub", "https://github.com/andriyg76/agterm-win"),
+         ("Microsoft Store", "https://apps.microsoft.com/detail/9N0DD68BCXZX"),
          ("Licenses", licensesFolder ?? "https://github.com/andriyg76/agterm-win/blob/windows-port/LICENSE")]
     }
 }
