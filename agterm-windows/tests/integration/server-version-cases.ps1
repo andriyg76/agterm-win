@@ -40,7 +40,7 @@ function Prepare-VersionQuestion([string]$State, [scriptblock]$Fake) {
         $versionFake.Fake = $fake
         $versionFake.Shipped = $shipped
     }
-    Set-Content (Join-Path $State "native.json") "{`"serverLaunch`": {`"$dockerRemoteName`": `"manual`"}}"
+    Set-Content (Join-Path $State "native.json") "{`"serverLaunch`": {`"$dockerRemoteName`": `"manual`"}, `"general`": {`"serverUpdates`": `"ask`"}}"
 }
 
 # Read-VersionQuestion waits for the card and returns its handle, text, default button id and the checked radio item
