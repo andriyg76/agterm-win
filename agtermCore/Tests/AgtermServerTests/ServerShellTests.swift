@@ -6,6 +6,18 @@ import agtermCore
 struct ServerShellTests {
     private let integration = "/srv/agterm/resources/shell-integration"
 
+    #if os(Windows)
+    @Test(arguments: [#"C:\Windows\System32\cmd.exe"#, #"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"#,
+                      #"C:\Program Files\PowerShell\7\pwsh.exe"#, "CMD.EXE"])
+    func cmdAndPowerShellAreRun(path: String) {
+        #expect(ServerShell.named(path)?.path == path)
+    }
+
+    @Test(arguments: [#"C:\Program Files\Git\bin\bash.exe"#, "nu.exe"])
+    func anyOtherWindowsShellIsNot(path: String) {
+        #expect(ServerShell.named(path) == nil)
+    }
+    #else
     @Test(arguments: ["/bin/zsh", "/usr/bin/fish", "/bin/bash"])
     func zshFishAndBashAreRun(path: String) {
         #expect(ServerShell.named(path)?.path == path)
@@ -14,6 +26,28 @@ struct ServerShellTests {
     @Test(arguments: ["/bin/tcsh", "/bin/sh", "/usr/bin/nu"])
     func anyOtherShellIsNot(path: String) {
         #expect(ServerShell.named(path) == nil)
+    }
+    #endif
+
+    @Test func cmdReportsItsFolderAndRunsLinesInItsOwnSyntax() {
+        let cmd = ServerShell.cmd("cmd.exe")
+        let argv = { (program: ServerShell.Program) in cmd.launch(integration: integration, environment: [:], program: program).argv }
+        #expect(argv(.loginShell) == ["cmd.exe", "/k", WindowsShellPrompt.cmd])
+        #expect(argv(.command("dir", wait: false)) == ["cmd.exe", "/d", "/c", "dir"])
+        #expect(argv(.command("dir", wait: true)) == ["cmd.exe", "/d", "/c", "dir & pause"])
+        #expect(argv(.returning("cd src")) == ["cmd.exe", "/k", WindowsShellPrompt.cmd + "&cd src"])
+        #expect(argv(.replay(["git", "log -1"])) == ["cmd.exe", "/k", WindowsShellPrompt.cmd + #"&git "log -1""#])
+        #expect(argv(.replay(["echo", "%PATH%"])) == ["cmd.exe", "/k", WindowsShellPrompt.cmd])
+    }
+
+    @Test func powerShellCarriesEveryScriptEncoded() {
+        let shell = ServerShell.powerShell("pwsh.exe")
+        let argv = { (program: ServerShell.Program) in shell.launch(integration: integration, environment: [:], program: program).argv }
+        let encoded = WindowsShellPrompt.encoded
+        #expect(argv(.loginShell) == ["pwsh.exe", "-NoLogo", "-NoExit", "-EncodedCommand", encoded(WindowsShellPrompt.powerShell)])
+        #expect(argv(.command("ls", wait: false)) == ["pwsh.exe", "-NoLogo", "-EncodedCommand", encoded("ls")])
+        #expect(argv(.replay(["git", "it's"])) == ["pwsh.exe", "-NoLogo", "-NoExit", "-EncodedCommand",
+                                                   encoded(WindowsShellPrompt.powerShell + "\n& 'git' 'it''s'")])
     }
 
     @Test func zshLoadsTheIntegrationAndKeepsTheUsersDirectory() {

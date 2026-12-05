@@ -271,10 +271,12 @@ $shellCases = [ordered]@{
 . (Join-Path $PSScriptRoot "recent-cases.ps1")
 . (Join-Path $PSScriptRoot "duplicate-cases.ps1")
 . (Join-Path $PSScriptRoot "attention-cases.ps1")
+. (Join-Path $PSScriptRoot "clear-status-cases.ps1")
 . (Join-Path $PSScriptRoot "edit-remotes-cases.ps1")
 . (Join-Path $PSScriptRoot "pick-ask-cases.ps1")
 . (Join-Path $PSScriptRoot "settings-cases.ps1")
 . (Join-Path $PSScriptRoot "clipboard-cases.ps1")
+. (Join-Path $PSScriptRoot "surface-io-cases.ps1")
 . (Join-Path $PSScriptRoot "panes-cases.ps1")
 . (Join-Path $PSScriptRoot "sidebar-resize-cases.ps1")
 . (Join-Path $PSScriptRoot "agent-status-cases.ps1")
@@ -311,6 +313,9 @@ $shellTeardowns = @{}
 . (Join-Path $PSScriptRoot "ghostty-conf-cases.ps1")
 . (Join-Path $PSScriptRoot "hooks-cases.ps1")
 . (Join-Path $PSScriptRoot "link-open-cases.ps1")
+. (Join-Path $PSScriptRoot "page-session-cases.ps1")
+. (Join-Path $PSScriptRoot "background-cases.ps1")
+. (Join-Path $PSScriptRoot "browser-clear-cases.ps1")
 
 # Note marks a step in the log, so a case that stops shows where.
 function Note([string]$Text) { Write-Host ("  {0:HH:mm:ss} {1}" -f (Get-Date), $Text) }

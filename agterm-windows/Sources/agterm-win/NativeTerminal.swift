@@ -52,6 +52,10 @@ final class NativeTerminal {
     var background: UInt32? {
         didSet { applyTheme() }
     }
+    /// watermark is the session background this pane renders (#126); a color replaces the theme's background under `background`.
+    var watermark: BackgroundWatermark? {
+        didSet { if watermark != oldValue { applyWatermark() } }
+    }
     /// onAttention runs when the program rings the bell.
     var onAttention: (() -> Void)?
     /// onNotification runs with the title and body of an OSC 9 or 777 notification.
@@ -145,9 +149,29 @@ final class NativeTerminal {
         var palette = [UInt32](repeating: unset, count: 256)
         for (index, color) in theme?.palette ?? [:] { palette[index] = color }
         palette.withUnsafeBufferPointer { entries in
-            nt_set_theme(terminal, theme?.foreground ?? unset, background ?? theme?.background ?? unset, theme?.cursor ?? unset,
+            let solid = watermark?.kind == .color ? NativeOverlay.background(watermark?.colorHex) : nil
+            nt_set_theme(terminal, theme?.foreground ?? unset, background ?? solid ?? theme?.background ?? unset, theme?.cursor ?? unset,
                          theme?.cursorText ?? unset, theme?.selectionBackground ?? unset, theme == nil ? nil : entries.baseAddress)
         }
+    }
+
+    private func applyWatermark() {
+        guard let terminal else { return }
+        applyTheme()
+        let mark = watermark
+        let image = mark?.kind == .image ? mark?.imagePath.flatMap { WatermarkConfig.isValidImagePath($0) ? $0 : nil } : nil
+        let text = mark?.kind == .text ? mark?.text.flatMap { WatermarkConfig.isValidText($0) ? $0 : nil } : nil
+        let fit = mark?.fit.flatMap { BackgroundWatermark.Fit.allCases.firstIndex(of: $0) } ?? 0
+        let position = mark?.position.flatMap { BackgroundWatermark.Position.allCases.firstIndex(of: $0) } ?? 4
+        let tint = NativeOverlay.background(mark?.colorHex) ?? UInt32.max
+        let wide = { (value: String?) in (value.map { Array($0.utf16) + [0] } ?? []) }
+        let drawn = wide(image).withUnsafeBufferPointer { imagePath in
+            wide(text).withUnsafeBufferPointer { characters in
+                nt_set_watermark(terminal, image == nil ? nil : imagePath.baseAddress, text == nil ? nil : characters.baseAddress, tint,
+                                 Float(mark?.opacity ?? 1), Int32(fit), Int32(position), mark?.repeats == true ? 1 : 0)
+            }
+        }
+        if drawn == 0 { log("native: session background \(mark?.kind.rawValue ?? "") could not be drawn: \(image ?? text ?? "")") }
     }
 
     /// applyFontFamily switches to `NativeTerminal.fontFamily` and refits the grid.
@@ -307,6 +331,9 @@ final class NativeTerminal {
 
     var hasSelection: Bool { terminal.map { nt_has_selection($0) != 0 } ?? false }
 
+    /// realized is whether the emulator exists, which every read and edit of its buffer needs.
+    var realized: Bool { terminal != nil }
+
     private var applicationCursor: Bool { terminal.map { nt_application_cursor($0) != 0 } ?? false }
 
     private var mouseModes: Int32 { terminal.map { nt_mouse_modes($0) } ?? 0 }
@@ -374,6 +401,49 @@ final class NativeTerminal {
         lastMatch = found
         if let found { nt_select_cells(terminal, Int32(found.line), Int32(found.column), Int32(found.cells)) } else { nt_select_clear(terminal) }
         return found != nil
+    }
+
+    /// searchState counts `needle`'s matches and places the selected one among them, counted from the newest.
+    func searchState(_ needle: String) -> NativeControl.SearchState? {
+        guard let terminal else { return nil }
+        guard !needle.isEmpty else { return NativeControl.SearchState(total: nil, selected: nil) }
+        let count = ScrollbackSearch.count(needle, lineCount: Int(nt_line_count(terminal)), line: { line in
+            let length = nt_line_runes(terminal, Int32(line), nil, 0)
+            var runes = [UInt32](repeating: 0, count: Int(length))
+            nt_line_runes(terminal, Int32(line), &runes, length)
+            return runes
+        }, match: lastMatch)
+        return NativeControl.SearchState(total: count.total, selected: count.selected)
+    }
+
+    /// clearSearch forgets the last match and its selection, as an emptied query does.
+    func clearSearch() {
+        lastMatch = nil
+        if let terminal { nt_select_clear(terminal) }
+    }
+
+    /// cursorColumn is the emulator's zero-based cursor column, nil before the terminal exists.
+    var cursorColumn: Int? { terminal.map { Int(nt_cursor_column($0)) } }
+
+    /// selectAll is Select All; false before the terminal exists.
+    func selectAll() -> Bool {
+        guard let terminal else { return false }
+        nt_select_all(terminal)
+        return true
+    }
+
+    /// pasteClipboard is Ctrl+V; false while no program runs.
+    func pasteClipboard() -> Bool {
+        guard terminal != nil, console != nil else { return false }
+        paste()
+        return true
+    }
+
+    /// pasteText pastes `text` without the clipboard, encoded as `session.paste.text` asks; false while no program runs.
+    func pasteText(_ text: String) -> Bool {
+        guard let terminal, console != nil else { return false }
+        send(TerminalInput.pasteText(text, bracketed: nt_bracketed_paste(terminal) != 0))
+        return true
     }
 
     /// link is the web address under a client pixel; Ctrl+click opens it, over a program that takes the mouse too.
