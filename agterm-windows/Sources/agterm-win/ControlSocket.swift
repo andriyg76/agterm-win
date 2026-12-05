@@ -4,8 +4,9 @@ import WinSDK
 import agtermCore
 
 /// ControlSocket serves agtermctl on `ControlResolve.socketPath`, an AF_UNIX socket as on a Mac: one JSON request line and one
-/// response line per connection. Accepting and reading run on a thread of their own; each request runs on the main
-/// actor, so a slow server operation holds the next connection, never the window.
+/// response line per connection, except `catalog.subscribe`, whose connection stays open as a catalog stream. Accepting and
+/// reading run on a thread of their own; each request runs on the main actor, so a slow server operation holds the next
+/// connection, never the window.
 final class ControlSocket: @unchecked Sendable {
     let path: String
     private let listener: Int32
@@ -52,20 +53,35 @@ final class ControlSocket: @unchecked Sendable {
             var timeout: DWORD = 5000
             setsockopt(SOCKET(UInt32(bitPattern: client)), SOL_SOCKET, SO_RCVTIMEO, withUnsafeBytes(of: &timeout) { $0.baseAddress!.assumingMemoryBound(to: CChar.self) },
                        Int32(MemoryLayout<DWORD>.size))
-            let resetConfirmed = handle(client, box: box)
-            UnixSocket.closeSocket(client)
+            switch handle(client, box: box) {
+            case .answered: UnixSocket.closeSocket(client)
             // zmx.reset quits only once its reply is out
-            if resetConfirmed { Task { @MainActor in NativeApp.terminateIfResetPending() } }
+            case .resetConfirmed:
+                UnixSocket.closeSocket(client)
+                Task { @MainActor in NativeApp.terminateIfResetPending() }
+            case .streaming: break
+            }
         }
     }
 
-    /// handle answers one request; true when it confirmed a Live sessions reset.
-    private func handle(_ client: Int32, box: HandlerBox) -> Bool {
-        guard let line = Self.readLine(client) else { return false }
+    private enum Outcome {
+        case answered, resetConfirmed
+        /// streaming is a `catalog.subscribe` whose connection a catalog stream now owns.
+        case streaming
+    }
+
+    /// handle answers one request.
+    private func handle(_ client: Int32, box: HandlerBox) -> Outcome {
+        guard let line = Self.readLine(client) else { return .answered }
         let reply = ReplyBox()
         var resetConfirmed = false
         do {
             let request = try JSONDecoder().decode(ControlRequest.self, from: line)
+            if request.cmd == .catalogSubscribe {
+                let adopted = NativeOrigin.subscribe(client) { Self.send($0, to: client) }
+                log("control: catalog.subscribe \(adopted ? "streaming" : "refused")")
+                return adopted ? .streaming : .answered
+            }
             let done = DispatchSemaphore(value: 0)
             Task { @MainActor in
                 reply.response = await box.handle(request)
@@ -79,17 +95,23 @@ final class ControlSocket: @unchecked Sendable {
         } catch {
             reply.response = ControlResponse(ok: false, error: "invalid request: \(error)")
         }
-        guard var data = try? JSONEncoder().encode(reply.response) else { return false }
+        _ = Self.send(reply.response, to: client)
+        return resetConfirmed ? .resetConfirmed : .answered
+    }
+
+    /// send writes `response` as one line; false when it could not be written whole.
+    private static func send(_ response: ControlResponse, to client: Int32) -> Bool {
+        guard var data = try? JSONEncoder().encode(response) else { return false }
         data.append(UInt8(ascii: "\n"))
-        data.withUnsafeBytes { raw in
+        return data.withUnsafeBytes { raw in
             var offset = 0
             while offset < raw.count {
                 let sent = UnixSocket.write(client, raw.baseAddress! + offset, raw.count - offset)
-                if sent <= 0 { return }
+                if sent <= 0 { return false }
                 offset += sent
             }
+            return true
         }
-        return resetConfirmed
     }
 
     private static func context(of error: DecodingError) -> String {

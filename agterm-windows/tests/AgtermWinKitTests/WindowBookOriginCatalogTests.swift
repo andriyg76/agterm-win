@@ -1,0 +1,33 @@
+import AgtermWinKit
+import Foundation
+import Testing
+import agtermCore
+
+@MainActor
+struct WindowBookOriginCatalogTests {
+    private let open = UUID()
+    private let shut = UUID()
+    private var book: WindowBook {
+        WindowBook(entries: [WindowEntry(id: open, name: "work", isOpen: true), WindowEntry(id: shut, name: "later", isOpen: false)],
+                   servers: ["ubuntu"])
+    }
+    private let store = AppStore(persistence: PersistenceStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)))
+
+    private func resolve(_ window: String?, live: Bool = true) -> Result<UUID, OriginCatalogRefusal> {
+        book.originCatalogStore(window: window, liveActive: live, servers: ["ubuntu"]) { $0 == open ? store : nil }.map(\.id)
+    }
+
+    @Test func anOpenLocalWindowIsServed() {
+        #expect(resolve(open.uuidString.lowercased()) == .success(open))
+    }
+
+    @Test func everyOtherHelloIsRefusedAsOnAMac() {
+        #expect(resolve(open.uuidString, live: false) == .failure(.notLive))
+        #expect(resolve(nil) == .failure(.noWindow))
+        #expect(resolve("nope") == .failure(.unknown("nope")))
+        let gone = UUID().uuidString
+        #expect(resolve(gone) == .failure(.unknown(gone)))
+        #expect(resolve(shut.uuidString) == .failure(.closed("later")))
+        #expect(resolve(NativeControl.remoteWindowID("ubuntu").uuidString) == .failure(.remote("ubuntu")))
+    }
+}

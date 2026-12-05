@@ -13,7 +13,7 @@ if (-not ((quser 2>$null | Out-String) -match "\b$User\b.*\bActive\b")) {
 }
 $dir = "C:\Users\$User\AppData\Local\agterm-gate\remote"
 New-Item -ItemType Directory -Force $dir | Out-Null
-Remove-Item "$dir\exit.txt", "$dir\gate.log" -ErrorAction SilentlyContinue
+Remove-Item "$dir\exit.txt", "$dir\code.txt", "$dir\gate.log", "$dir\heavy.log" -ErrorAction SilentlyContinue
 $cases = if ($Case) { "-Case " + (($Case -split ',' | ForEach-Object { "'$($_.Trim())'" }) -join ',') } else { "" }
 $checkout = "$dir\checkout"
 @"
@@ -25,6 +25,20 @@ try {
     if (`$LASTEXITCODE) { throw "git fetch $Ref failed" }
     git -C '$checkout' checkout -q --detach FETCH_HEAD
     "checkout `$(git -C '$checkout' rev-parse --short HEAD) ($Ref); build $Build" | Out-File '$dir\gate.log' -Encoding utf8
+    # every gate takes the box's heavy-job lock, so it never runs beside an agent's build; a ref predating it runs bare
+    `$heavy = '$checkout\scripts\azure-vm\heavy.ps1'
+    if (Test-Path `$heavy) {
+        Copy-Item `$heavy C:\ProgramData\agterm-heavy\heavy.ps1 -Force -ErrorAction SilentlyContinue
+        & `$heavy -Owner agterm-gate -Job 'gate $Build' -Script '$dir\body.ps1' *> '$dir\heavy.log'
+    } else {
+        & '$dir\body.ps1'
+    }
+    `$code = if (Test-Path '$dir\code.txt') { [int](Get-Content '$dir\code.txt') } else { 1 }
+} catch { `$_ | Out-String | Out-File '$dir\gate.log' -Append -Encoding utf8 }
+`$code | Out-File '$dir\exit.txt' -Encoding ascii
+"@ | Set-Content "$dir\run.ps1" -Encoding utf8
+@"
+`$ErrorActionPreference = 'Continue'
     # Docker Desktop is a per-user install that does not start with the autologon session; the gate needs its Linux engine
     `$desktop = @("`$env:LOCALAPPDATA\Programs\DockerDesktop", "`$env:ProgramFiles\Docker\Docker") | ? { Test-Path "`$_\Docker Desktop.exe" } | Select-Object -First 1
     if (`$desktop) {
@@ -37,10 +51,8 @@ try {
         }
     }
     & '$checkout\agterm-windows\tests\integration\gate.ps1' -Build '$Build' $cases -Results '$dir\results' *>&1 | Out-File '$dir\gate.log' -Append -Encoding utf8
-    `$code = `$LASTEXITCODE
-} catch { `$_ | Out-String | Out-File '$dir\gate.log' -Append -Encoding utf8 }
-`$code | Out-File '$dir\exit.txt' -Encoding ascii
-"@ | Set-Content "$dir\run.ps1" -Encoding utf8
+    `$LASTEXITCODE | Out-File '$dir\code.txt' -Encoding ascii
+"@ | Set-Content "$dir\body.ps1" -Encoding utf8
 $pwsh = "C:\Program Files\PowerShell\7\pwsh.exe"
 $action = New-ScheduledTaskAction -Execute $pwsh -Argument "-NoLogo -NoProfile -ExecutionPolicy Bypass -File `"$dir\run.ps1`""
 $principal = New-ScheduledTaskPrincipal -UserId "$env:COMPUTERNAME\$User" -LogonType Interactive -RunLevel Limited

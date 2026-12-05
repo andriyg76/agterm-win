@@ -374,6 +374,7 @@ enum NativeApp {
     /// closed runs once a window is destroyed: the library forgets it as open, and the app ends with the last window.
     static func closed(_ shell: NativeShell) {
         shells.removeAll { $0 === shell }
+        if shell.serverName == nil { NativeOrigin.shared.windowClosed(shell.windowID) }
         if active === shell { active = shells.last }
         // the last window stays open in the library, as every window does on File ▸ Quit, so the next launch has it back
         if !quitting, !shells.isEmpty {
@@ -583,6 +584,7 @@ enum NativeApp {
     /// handle runs a control request on the window it names: `--window`, else the window holding its target session or
     /// workspace, else the front one. The library's own commands run here.
     static func handle(_ request: ControlRequest) async -> ControlResponse {
+        if let served = await NativeOrigin.shared.request(request) { return served }
         if windowCommands.contains(request.cmd) {
             return await ControlDispatcher(actions: NativeStructure(store: libraryStore, windows: NativeWindowActions())).dispatch(request)
                 ?? ControlResponse(ok: false, error: "\(request.cmd.rawValue) is not supported on Windows")
@@ -604,7 +606,9 @@ enum NativeApp {
             args.window = target.windowID.uuidString
             routed.args = args
         }
-        return await NativeControl.handle(routed, host: target, version: version)
+        var response = await NativeControl.handle(routed, host: target, version: version)
+        if request.cmd == .version, response.ok { response.result?.macCatalog = NativeOrigin.shared.versions }
+        return response
     }
 
     struct Refusal: Error {

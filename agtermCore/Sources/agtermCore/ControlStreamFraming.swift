@@ -86,7 +86,7 @@ public final class ControlStreamOwner: @unchecked Sendable {
             writerDone.wait()
             state.lock()
             descriptorClosed = true
-            close(fd)
+            UnixSocket.closeSocket(fd)
             state.unlock()
             onClose()
         }

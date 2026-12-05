@@ -51,6 +51,8 @@ Hosted CI skips the WSL and Docker cases. The agent working on a change runs the
 - Run it on the box, then post `gate-summary.md` on the PR and tick its test-plan line. A failure is fixed like red CI.
   A cloud session runs it with `scripts/azure-vm.sh gate` and stops the box after (`docs/windows-gate.md`).
   When the box is not attached to the session, say so on the PR once and ask the user to attach it.
+- On the shared box, run every build, test run and test app instance through `scripts/azure-vm/heavy.ps1`
+  (`docs/windows-gate.md`), one at a time; `azure-vm.sh gate` already does.
 - Run again after a later push changes those paths. The gate does not replace hosted CI: a red `windows.yml` is fixed first.
 
 # Native Windows UI
