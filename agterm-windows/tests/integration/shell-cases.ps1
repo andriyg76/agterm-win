@@ -303,6 +303,7 @@ $shellTeardowns = @{}
 # after $shellPreparations and $shellTeardowns, which it fills
 . (Join-Path $PSScriptRoot "live-reset-cases.ps1")
 . (Join-Path $PSScriptRoot "zmx-origin-cases.ps1")
+. (Join-Path $PSScriptRoot "session-lead-cases.ps1")
 . (Join-Path $PSScriptRoot "updates-cases.ps1")
 . (Join-Path $PSScriptRoot "modal-cases.ps1")
 . (Join-Path $PSScriptRoot "restore-cases.ps1")
