@@ -29,6 +29,7 @@ Every item follows upstream agterm's behavior; see the [upstream parity rule](..
 - `ghostty.conf` next to `keymap.conf`: its theme, font, size and color keys apply wherever Settings ▸ Appearance keeps the default; File ▸ Settings ▸ Edit ghostty.conf… and Reload Config (also `agtermctl config reload`) report any other key, and Settings ▸ General ▸ Use my global Ghostty config folds in `~/.config/ghostty/config`.
 - `hooks.conf` next to `keymap.conf`: each `on <kind> <command line>` runs under `cmd.exe /d /s /c` with the event as JSON on stdin and the `AGT_*` variables, as macOS runs `/bin/sh -c`; File ▸ Settings ▸ Edit Hooks… writes the commented starter, and Reload Hooks, Settings ▸ Key Mapping ▸ Hooks ▸ Reload and `agtermctl hooks reload` apply an edit, with `hooks list` reading it back.
 - Settings ▸ General ▸ Open links in: a Ctrl+clicked web link opens in the browser or as the session's page overlay at full size, 95%, 75% or 50% (`agtermctl browser links`, `tree`'s `linkOpenMode`); Ctrl+Shift+click keeps the browser.
+- A `--persistent` URL page keeps its login in a saved WebView2 profile; every other page runs InPrivate, so nothing it stores outlives it. `agtermctl browser clear` empties the saved profile, and refuses while a persistent page is open, as on macOS.
 - Settings ▸ Key Mapping: hold one installed keyboard layout while agterm is active, move `keymap.conf` and its neighbours to another folder (applied on Save), and read the keymap's problems with Reload.
 - Attention navigation (Ctrl+Alt+Up/Down) through blocked and completed sessions, Mark for Attention on an idle row, and the title-bar attention indicator (Settings ▸ Notifications, off by default).
 - `session hud` progress panels over local and server sessions, session-wide or on one pane, with `--hide-after` and the `hud` read-back in `tree`.
@@ -37,7 +38,7 @@ Every item follows upstream agterm's behavior; see the [upstream parity rule](..
 - `session overlay open --page|--companion` makes sidebar rows that show a page and run no shell, as on macOS; they are saved and reopened with the window. A server's page rows and `session.companion.page.attach` wait for page serving (#331).
 - Duplicate Session and Duplicate as Companion, locally and in a server window, with `session duplicate [--companion]`.
 - Recent closed items: File ▸ Open Recent, Reopen Last Closed Item, and undo of a local close within its grace period, with `recent.*` and `session.undo`.
-- `agtermctl` with the upstream control protocol, agent status for Claude Code, Codex, GitHub Copilot CLI and Antigravity CLI (hooks give up after 5 s; `AGTERM_CLAUDE_IGNORE_SHELLS` and `AGTERM_AGY_IGNORE_BACKGROUND` as upstream), and `msg` between panes.
+- `agtermctl` with the upstream control protocol, agent status for Claude Code, Codex, GitHub Copilot CLI and Antigravity CLI (hooks give up after 5 s; `AGTERM_CLAUDE_IGNORE_SHELLS` and `AGTERM_AGY_IGNORE_BACKGROUND` as upstream), and `msg` between panes. `session copy`, `select-all`, `paste` (also `--stdin`), `search` and `surface cursor` drive a pane's selection, clipboard paste, scrollback search and cursor column as on macOS; the Windows paste carries text only.
 - Distribution: Microsoft Store, GitHub Releases installer and portable ZIP.
 
 ## Next

@@ -76,4 +76,10 @@ struct TerminalInputTests {
         #expect(TerminalInput.droppedPaths([#"D:\it's here\x"#], wsl: true) == #"'/mnt/d/it'\''s here/x' "#)
         #expect(TerminalInput.droppedPaths([#"\\server\share\f"#], wsl: true) == "//server/share/f ")
     }
+
+    @Test func pasteTextBlanksXtermsUnsafeBytesAndTurnsLineFeedsIntoReturnsWithoutBrackets() {
+        #expect(TerminalInput.pasteText("a\u{1b}[201~b\u{03}\u{17}c\td", bracketed: true) == "\u{1b}[200~a [201~b  c\td\u{1b}[201~")
+        #expect(TerminalInput.pasteText("one\r\ntwo\n", bracketed: false) == "one\r\rtwo\r")
+        #expect(TerminalInput.pasteText("one\ntwo", bracketed: true) == "\u{1b}[200~one\ntwo\u{1b}[201~")
+    }
 }
