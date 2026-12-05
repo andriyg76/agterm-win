@@ -336,7 +336,12 @@ void nt_page_frame_paint(void *window, uint32_t dpi, int32_t inset, uint32_t bor
 // NT_PAGE_STATE to the top-level window, which reads it back.
 #define NT_PAGE_STATE 0x8105
 // `data_folder` is the WebView2 user data folder; null keeps WebView2's default beside the executable.
-void *nt_page_create(void *parent, const uint16_t *data_folder);
+// a page not `persistent` runs InPrivate, so nothing it stores outlives it.
+void *nt_page_create(void *parent, const uint16_t *data_folder, int32_t persistent);
+// nt_browser_clear removes all website data the persistent pages' profile under `data_folder` holds, then calls `done`
+// on this thread with 0, or with the failing HRESULT.
+typedef void (*nt_browser_cleared_fn)(void *context, int32_t result);
+void nt_browser_clear(const uint16_t *data_folder, nt_browser_cleared_fn done, void *context);
 void nt_page_destroy(void *page);
 void nt_page_move(void *page, int32_t x, int32_t y, int32_t width, int32_t height);
 /// nt_page_focus gives the keyboard to the page's document.
