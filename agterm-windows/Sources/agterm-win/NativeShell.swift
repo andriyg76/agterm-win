@@ -217,6 +217,8 @@ final class NativeShell {
     /// parked are the soft-closed local sessions, their terminals hidden and running until Reopen Closed Item brings
     /// them back or the store's grace period ends them.
     private var parked: [Foundation.UUID: LocalSession] = [:]
+    /// browserClearing is true while `browser.clear` empties the saved WebView2 profile.
+    private(set) var browserClearing = false
     /// events is the `events.read` history; `syncEvents` reports what the local sessions' runtime changed.
     var events: NativeEvents { NativeApp.events }
     var hooks: NativeHooks { NativeApp.hooks }
@@ -1145,7 +1147,7 @@ final class NativeShell {
     /// syncLocals starts a terminal for each local store session without one and ends the terminals of sessions the
     /// store no longer has, keeping `locals` in the store's order.
     func syncLocals() {
-        let sessions = localStore.workspaces.flatMap(\.sessions).filter { $0.remoteHost == nil && $0.content == .terminal }
+        let sessions = localStore.workspaces.flatMap(\.sessions).filter { $0.remoteHost == nil && ($0.content == .terminal || $0.content == .page) }
         let ids = Set(sessions.map(\.id))
         let pending = Dictionary(localStore.pendingCloseMembers().map { ($0.session.id, $0.session) }) { first, _ in first }
         for gone in locals where !ids.contains(gone.id) {
@@ -1308,6 +1310,11 @@ final class NativeShell {
         locals.append(session)
         layout()
         log("native shell: new \(session.name) session [\(session.id)]")
+        // a page row runs no program: its terminal stays unrealized under the page, as a Mac's page row has no shell
+        if stored.content == .page {
+            showStoredPage(session.id)
+            return
+        }
         launch(session)
         if stored.hasSplit { startSplitPane(session.id) }
     }
@@ -1862,6 +1869,7 @@ final class NativeShell {
         case .nextAttention: stepAttention(forward: true)
         case .reopenRecent: reopenRecent(nil)
         case .undoClose: undoClose()
+        case .clearStatus: clearStatus(selected)
         case .clearRecent: _ = localRecent.clear()
         case _ where command.isStructure:
             runStructure(command, session: selected, destination: activeSidebarDestination)
@@ -2264,6 +2272,27 @@ final class NativeShell {
 
     // MARK: HUDs
 
+    func hasScratch(_ id: Foundation.UUID) -> Bool {
+        local(id).map { $0.scratch != nil } ?? (serverPane(.scratch, of: id) != nil)
+    }
+
+    func backgroundChanged(_ id: Foundation.UUID) {
+        applyBackgrounds()
+    }
+
+    /// applyBackgrounds hands every pane the background its row gives it, a pane override over the session's (#126); a
+    /// terminal redraws only when its own changed, so a swap, a restore or a new pane picks it up here.
+    func applyBackgrounds() {
+        let panes: [(NativePane, StatusPane)] = [(.primary, .left), (.split, .right), (.scratch, .scratch)]
+        for session in locals {
+            for (pane, status) in panes { session.pane(pane)?.watermark = session.stored.effectiveBackground(for: status) }
+        }
+        for id in serverDeck.keys {
+            guard let row = serverRow(id)?.row else { continue }
+            for (pane, status) in panes { serverPane(pane, of: id)?.watermark = row.effectiveBackground(for: status) }
+        }
+    }
+
     func hudStore(_ id: Foundation.UUID) -> AppStore? {
         local(id) != nil ? localStore : server(of: id)?.remote.store
     }
@@ -2485,7 +2514,8 @@ final class NativeShell {
                 return "the origin cannot be reached for this page"
             }
         }
-        let frame = PageOverlayFrame(parent: window, dataFolder: stateDirectory.appendingPathComponent("WebView2"), tooltip: tooltip) { [weak self] in
+        let frame = PageOverlayFrame(parent: window, dataFolder: stateDirectory.appendingPathComponent("WebView2"), page: slot.page,
+                                     tooltip: tooltip) { [weak self] in
             self?.closeOverlay(sessionID)
         }
         frame.onHide = { [weak self] in self?.setOverlayHidden(sessionID, true) }
@@ -2929,6 +2959,7 @@ final class NativeShell {
     @discardableResult
     func rebuild() -> Bool {
         syncEvents()
+        applyBackgrounds()
         guard let tree else { return false }
         // the layout is app-wide; every tree, a server's included, lists and navigates its flagged sessions by it
         let layout = settings.general.flaggedLayout
@@ -3356,6 +3387,7 @@ final class NativeShell {
                                    canRevealSession: revealDirectory(selected) != nil,
                                    canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
                                    recent: localRecent.list, canUndoClose: localStore.pendingCloseSummary != nil,
+                                   canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
                                    localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu, canResetLive: canResetLive,
                                    shortcuts: shortcuts)
         case 1:
@@ -3388,6 +3420,7 @@ final class NativeShell {
                                  canPaste: IsClipboardFormatAvailable(UINT(CF_UNICODETEXT)), view: viewState,
                                  canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
                                  recent: localRecent.list, canUndoClose: localStore.pendingCloseSummary != nil,
+                                 canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
                                  localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu,
                                  canStepWindows: NativeApp.shells.count > 1, openWindows: open.names, currentWindow: open.current,
                                  canCheckForUpdates: NativeUpdates.shared.available,
@@ -3483,7 +3516,8 @@ final class NativeShell {
                                          canRename: session.map { canRename($0) }, canRestart: canRestart(session),
                                          canClose: canClose(session), canReveal: revealDirectory(session) != nil,
                                          canOpenDirectory: canOpenDirectory(destination),
-                                         canMarkForAttention: session.flatMap(agentStatus(of:)) == .idle, shortcuts: menuShortcuts)
+                                         canMarkForAttention: session.flatMap(agentStatus(of:)) == .idle,
+                                         canClearStatus: session.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false, shortcuts: menuShortcuts)
     }
 
     private func runSidebarPick(_ pick: NativeMenu.Pick?, destination: SidebarDestination, names: [String],
@@ -3511,6 +3545,7 @@ final class NativeShell {
             }
         case .command(.restartSession)?: restartFromUI(session)
         case .command(.revealSession)?: if let session { _ = revealSession(session) }
+        case .command(.clearStatus)?: clearStatus(session)
         case .command(.markForAttention)?:
             // a completed status without autoReset, so visiting the session keeps it, as on a Mac
             if let session { _ = setStatus(session, ControlSessionStatusUpdate(status: .completed, blink: nil, autoReset: false, sound: nil, ifIdle: true)) }
@@ -4332,6 +4367,13 @@ extension NativeShell: NativeControlHost {
         }
     }
 
+    /// clearStatus is File ▸ Clear Status and a row's Clear Status: `agtermctl session status idle` by hand, as on a Mac.
+    private func clearStatus(_ id: Foundation.UUID?) {
+        guard let id, let store = hudStore(id) else { return }
+        store.clearStatus(id)
+        setNeedsRebuild()
+    }
+
     func setStatus(_ id: Foundation.UUID, _ update: ControlSessionStatusUpdate) -> Bool {
         guard let store = hudStore(id), let session = store.session(withID: id) else { return false }
         let wasBlocked = session.agentIndicator.status == .blocked
@@ -4520,6 +4562,42 @@ extension NativeShell: NativeControlHost {
 
     func screen(of id: Foundation.UUID, pane: NativePane?) -> (lines: [String], rows: Int)? { terminal(of: id, pane: pane)?.screen }
 
+    func selection(of id: Foundation.UUID) -> String? {
+        guard let main = terminal(of: id, pane: .primary), main.realized else { return nil }
+        return main.selection ?? ""
+    }
+
+    func selectAll(_ id: Foundation.UUID) -> Bool { terminal(of: id, pane: .primary)?.selectAll() ?? false }
+
+    func paste(into id: Foundation.UUID, pane: NativePane?) -> Bool { terminal(of: id, pane: pane ?? .primary)?.pasteClipboard() ?? false }
+
+    func pasteText(_ text: String, into id: Foundation.UUID, pane: NativePane?) -> Bool {
+        terminal(of: id, pane: pane ?? .primary)?.pasteText(text) ?? false
+    }
+
+    /// search sets the find bar's query, whose change notification runs the search, only when it differs: an unchanged
+    /// query keeps its match, as on a Mac.
+    func search(_ id: Foundation.UUID, text: String?, step: NativeControl.SearchStep?) -> NativeControl.SearchState? {
+        let shown = visibleTerminal
+        guard shown.realized else { return nil }
+        showFindBar()
+        if let text, text != findText {
+            SetWindowTextW(findBar, Array(text.utf16) + [0])
+            if text.isEmpty { shown.clearSearch() }
+        }
+        if let step { search(backward: step == .older, restart: false) }
+        return shown.searchState(findText)
+    }
+
+    func closeSearch() { closeFindBar() }
+
+    func cursorColumn(_ target: TerminalZoomTarget) -> Int? {
+        guard case let .session(id, surface) = target else { return nil }
+        return zoomTerminal(id, surface)?.cursorColumn
+    }
+
+    var quickCursorColumn: Int? { quick?.terminal?.cursorColumn }
+
     func setQuick(shown: Bool) {
         if shown { showQuick(pinned: true) } else { quick?.hide() }
     }
@@ -4557,6 +4635,35 @@ extension NativeShell: NativeControlHost {
     func setLinkOpenMode(_ mode: LinkOpenMode) {
         settings.general.linkOpenMode = mode == .browser ? nil : mode.rawValue
         saveSettings()
+    }
+
+    /// clearBrowser empties the saved profile persistent pages share, refusing while one is open, as a Mac's
+    /// clearPersistentStore. A profile no page ever created has nothing to remove.
+    func clearBrowser() async -> String? {
+        if browserClearing { return BrowserClearError.clearing }
+        let open = PageOverlayFrame.savedStorePages
+        if open > 0 { return BrowserClearError.pagesOpen(open) }
+        let folder = stateDirectory.appendingPathComponent("WebView2")
+        guard FileManager.default.fileExists(atPath: folder.path) else { return nil }
+        browserClearing = true
+        defer { browserClearing = false }
+        var wide = Array(folder.path.utf16)
+        wide.append(0)
+        let result: Int32 = await withCheckedContinuation { continuation in
+            let context = Unmanaged.passRetained(BrowserClearWaiter(continuation)).toOpaque()
+            wide.withUnsafeBufferPointer { path in
+                nt_browser_clear(path.baseAddress, { context, result in
+                    Unmanaged<BrowserClearWaiter>.fromOpaque(context!).takeRetainedValue().continuation.resume(returning: result)
+                }, context)
+            }
+        }
+        log("native shell: browser.clear on \(folder.path), result \(String(UInt32(bitPattern: result), radix: 16))")
+        return result == 0 ? nil : "WebView2 could not clear the saved data (0x\(String(UInt32(bitPattern: result), radix: 16)))"
+    }
+
+    private final class BrowserClearWaiter {
+        let continuation: CheckedContinuation<Int32, Never>
+        init(_ continuation: CheckedContinuation<Int32, Never>) { self.continuation = continuation }
     }
 
     var updateStatus: ControlUpdateStatus? { NativeUpdates.shared.status }
@@ -4708,6 +4815,16 @@ extension NativeShell: NativeControlHost {
     /// openServerPageOverlay shows a page this machine's caller opened over a server session from this machine's files,
     /// as a Mac shows one over a remote window's row; the server never sees it. The slot is the replica pages' one, with
     /// no `replicaOf`.
+    /// showStoredPage draws the page the store already holds for page row `id`: one it created, restored or reopened.
+    private func showStoredPage(_ id: Foundation.UUID) {
+        guard let index = locals.firstIndex(where: { $0.id == id }), locals[index].pageFrame == nil,
+              let page = locals[index].stored.htmlOverlay else { return }
+        let frame = viewerPageFrame(id, page: page, store: localStore)
+        locals[index].textPage = loadViewerPage(id, page: page, frame: frame, store: localStore)
+        locals[index].pageFrame = frame
+        placeOverlays()
+    }
+
     private func openServerPageOverlay(_ id: Foundation.UUID, _ overlay: HtmlOverlay, sizePercent: Int?) {
         guard serverConnected(id), serverOverlays[id] == nil, serverPageOverlays[id] == nil, let server = server(of: id) else { return }
         var page = overlay
@@ -4724,7 +4841,8 @@ extension NativeShell: NativeControlHost {
     }
 
     private func viewerPageFrame(_ id: Foundation.UUID, page: HtmlOverlay, store: AppStore) -> PageOverlayFrame {
-        let frame = PageOverlayFrame(parent: window, dataFolder: stateDirectory.appendingPathComponent("WebView2"), tooltip: tooltip) { [weak self] in
+        let frame = PageOverlayFrame(parent: window, dataFolder: stateDirectory.appendingPathComponent("WebView2"), page: page,
+                                     tooltip: tooltip) { [weak self] in
             self?.closeOverlay(id)
         }
         frame.onHide = { [weak self] in self?.setOverlayHidden(id, true) }
@@ -4915,7 +5033,12 @@ extension NativeShell: NativeControlHost {
             return
         }
         if let page = locals.first(where: { $0.id == id })?.pageOverlay {
-            removePageOverlay(id, frame: page.frame)
+            // closing a page row's page is closing the row, through the session close and its undo, as a Mac's strip X does
+            if local(id)?.stored.content == .page {
+                closeLocal(id)
+            } else {
+                removePageOverlay(id, frame: page.frame)
+            }
             return
         }
         guard let frame = locals.first(where: { $0.id == id })?.overlay?.frame else { return }

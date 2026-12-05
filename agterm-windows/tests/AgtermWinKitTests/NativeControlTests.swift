@@ -140,6 +140,36 @@ private final class FakeHost: NativeControlHost {
     }
 
     func screen(of id: UUID, pane: NativePane?) -> (lines: [String], rows: Int)? { screens[id] }
+    var selections: [UUID: String] = [:]
+    var selectedAll: [UUID] = []
+    var pasted: [(id: UUID, pane: NativePane?, text: String?)] = []
+    var searchState: NativeControl.SearchState? = NativeControl.SearchState(total: nil, selected: nil)
+    var searches: [(text: String?, step: NativeControl.SearchStep?)] = []
+    var searchClosed = 0
+    var cursorColumns: [String: Int] = [:]
+    var quickCursorColumn: Int?
+    func selection(of id: UUID) -> String? { screens[id] == nil ? nil : selections[id] ?? "" }
+    func selectAll(_ id: UUID) -> Bool {
+        guard screens[id] != nil else { return false }
+        selectedAll.append(id)
+        return true
+    }
+    func paste(into id: UUID, pane: NativePane?) -> Bool {
+        guard screens[id] != nil, pane == nil || pane == .primary else { return false }
+        pasted.append((id, pane, nil))
+        return true
+    }
+    func pasteText(_ text: String, into id: UUID, pane: NativePane?) -> Bool {
+        guard screens[id] != nil, pane == nil || pane == .primary else { return false }
+        pasted.append((id, pane, text))
+        return true
+    }
+    func search(_ id: UUID, text: String?, step: NativeControl.SearchStep?) -> NativeControl.SearchState? {
+        searches.append((text, step))
+        return screens[id] == nil ? nil : searchState
+    }
+    func closeSearch() { searchClosed += 1 }
+    func cursorColumn(_ target: TerminalZoomTarget) -> Int? { cursorColumns[target.controlID] }
     var bannersOff = false
     func notify(_ id: UUID, title: String, body: String) -> String? {
         notified.append(id)
@@ -182,6 +212,13 @@ private final class FakeHost: NativeControlHost {
         return leadRefusal
     }
     func leadCovered(_ id: UUID, pane: StatusPane?) -> Bool { coveredPanes.contains(id) }
+    var browserClearing = false
+    var clearRefusal: String?
+    var clears = 0
+    func clearBrowser() async -> String? {
+        clears += 1
+        return clearRefusal
+    }
     func setLinkOpenMode(_ mode: LinkOpenMode) { linkOpenMode = mode }
     var sidebarDensity = SidebarDensity.standard
     func setSidebarDensity(_ density: SidebarDensity) { sidebarDensity = density }
@@ -370,6 +407,10 @@ private final class FakeHost: NativeControlHost {
     var hudChanges: [(id: UUID, rearm: Bool)] = []
     func hudStore(_ id: UUID) -> AppStore? { localStore.session(withID: id) != nil ? localStore : nil }
     func hudChanged(_ id: UUID, rearm: Bool) { hudChanges.append((id, rearm)) }
+    var scratches: Set<UUID> = []
+    var backgroundChanges: [UUID] = []
+    func hasScratch(_ id: UUID) -> Bool { scratches.contains(id) }
+    func backgroundChanged(_ id: UUID) { backgroundChanges.append(id) }
 }
 
 @MainActor
@@ -754,6 +795,24 @@ struct NativeControlTests {
         #expect(NativeControl.tree(host).linkOpenMode == "overlay75")
         #expect(await handle(ControlRequest(cmd: .browserLinks, args: ControlArgs(mode: "tab")), host).error == "invalid link mode: tab")
         #expect(host.linkOpenMode == .overlay75)
+    }
+
+    @Test func browserClearEmptiesTheSavedStoreAndAnswersItsRefusal() async {
+        let host = FakeHost()
+        #expect(await handle(ControlRequest(cmd: .browserClear), host).ok && host.clears == 1)
+        #expect(await handle(ControlRequest(cmd: .browserClear, target: "active"), host).error == "browser.clear takes no target or --window")
+        host.clearRefusal = BrowserClearError.pagesOpen(2)
+        #expect(await handle(ControlRequest(cmd: .browserClear), host).error == "browser.clear: 2 persistent pages still open")
+        #expect(host.clears == 2)
+    }
+
+    @Test func aPersistentURLPageWaitsForTheClear() async {
+        let host = FakeHost()
+        let id = host.add("a")
+        host.browserClearing = true
+        let open = { (args: ControlArgs) in await self.handle(ControlRequest(cmd: .sessionOverlayOpen, target: id.uuidString, args: args), host) }
+        #expect(await open(ControlArgs(url: "https://example.com", persistent: true)).error == BrowserClearError.clearing)
+        #expect(await open(ControlArgs(url: "https://example.com")).ok)
     }
 
     @Test func keymapListAndReloadReachTheHost() async {
@@ -1166,6 +1225,25 @@ struct NativeControlTests {
         #expect(await overlay(.sessionOverlayResult, host, ControlArgs(page: UUID().uuidString)).error == OverlayHtmlError.unknownPage)
         #expect(await overlay(.sessionOverlayClose, host, ControlArgs(pane: "right")).error == NativeOverlay.paneRefusal)
         #expect(await overlay(.sessionOverlayResize, host, ControlArgs(sizePercent: 40)).ok && host.localStore.session(withID: host.localSessions[0].id)?.overlaySizePercent == 40)
+    }
+
+    @Test func aPageAnswersItsOutcomeAfterASubmitOrAClose() async {
+        let host = FakeHost()
+        host.selectedSession = host.add("a")
+        #expect(await overlay(.sessionOverlaySubmit, host, ControlArgs(value: "x")).error == OverlayHtmlError.noOverlay)
+        let first = await overlay(.sessionOverlayOpen, host, ControlArgs(html: "C:\\page.html")).result?.pageID
+        let result = { (page: String?) in await self.overlay(.sessionOverlayResult, host, ControlArgs(page: page)) }
+        #expect(await result(first).result?.pageOutcome?.outcome == .pending)
+        #expect(await overlay(.sessionOverlaySubmit, host).error == OverlayHtmlError.submitValue)
+        #expect(await overlay(.sessionOverlaySubmit, host, ControlArgs(value: "blue")).ok)
+        #expect(await result(first).result?.pageOutcome == ControlHtmlPageOutcome(pageID: first ?? "", outcome: .submitted, value: "blue"))
+        #expect(host.localStore.session(withID: host.localSessions[0].id)?.htmlOverlayActive == false)
+        let second = await overlay(.sessionOverlayOpen, host, ControlArgs(html: "C:\\page.html")).result?.pageID
+        _ = await overlay(.sessionOverlayClose, host)
+        #expect(await result(second).result?.pageOutcome?.outcome == .dismissed && second != first)
+        #expect(await result("nope").error == OverlayHtmlError.invalidPageID)
+        _ = await overlay(.sessionOverlayOpen, host, ControlArgs(command: "top"))
+        #expect(await overlay(.sessionOverlaySubmit, host, ControlArgs(value: "x")).error == OverlayHtmlError.notHtml)
     }
 
     @Test func overlayCommandsOnAServerSessionNeedAConnection() async {
@@ -1777,3 +1855,162 @@ struct NativeControlLeadTests {
     }
 }
 
+@MainActor
+struct NativeControlPageSessionTests {
+    private func handle(_ host: FakeHost, _ cmd: agtermCore.Command, target: String? = nil, _ args: ControlArgs? = nil) async -> ControlResponse {
+        await NativeControl.handle(ControlRequest(cmd: cmd, target: target, args: args), host: host, version: "1.2.3")
+    }
+
+    @Test func aPageSessionAndAPageCompanionAreRowsThatShowAPage() async throws {
+        let host = FakeHost()
+        let a = host.add("a"), b = host.add("b")
+        let row = await handle(host, .sessionPage, target: a.uuidString, ControlArgs(html: "C:\\page.html"))
+        let rowID = try #require(row.result?.id)
+        #expect(row.result?.pageID != nil)
+        let companion = await handle(host, .sessionCompanionPage, target: b.uuidString, ControlArgs(html: "C:\\page.html"))
+        #expect(companion.result?.parent == b.uuidString && companion.result?.pageID != nil)
+        let sessions = NativeControl.tree(host).workspaces[0].sessions
+        #expect(sessions.map(\.id) == [a.uuidString, rowID, b.uuidString, try #require(companion.result?.id)])
+        #expect(sessions[1].content == "page" && sessions[1].parent == nil && sessions[3].content == "page")
+        #expect(await handle(host, .sessionOverlayResult, ControlArgs(page: row.result?.pageID)).result?.pageOutcome?.outcome == .pending)
+    }
+
+    @Test func aPageSessionRefusesWhatActsOnATerminal() async throws {
+        let host = FakeHost()
+        let a = host.add("a")
+        #expect(await handle(host, .sessionPage, target: a.uuidString, ControlArgs(command: "dir")).error == OverlayHtmlError.pageSessionNeedsPage)
+        let row = try #require(await handle(host, .sessionPage, target: a.uuidString, ControlArgs(html: "C:\\page.html")).result?.id)
+        #expect(await handle(host, .sessionType, target: row, ControlArgs(text: "dir")).error == "session.type: not available on a page session")
+        #expect(await handle(host, .sessionSplit, target: row, ControlArgs(mode: "on")).error == "session.split: not available on a page session")
+        #expect(await handle(host, .sessionType, target: a.uuidString, ControlArgs(text: "dir")).error != "session.type: not available on a page session")
+    }
+}
+
+@MainActor
+struct NativeControlBackgroundTests {
+    private func background(_ host: FakeHost, _ args: ControlArgs) async -> ControlResponse {
+        await NativeControl.handle(ControlRequest(cmd: .sessionBackground, args: args), host: host, version: "1.2.3")
+    }
+
+    @Test func aBackgroundIsStoredDrawnAndReadBackPerPane() async throws {
+        let host = FakeHost()
+        let id = host.add("a")
+        host.selectedSession = id
+        #expect(await background(host, ControlArgs(text: "PROD", mode: "text", color: "#ff0000", opacity: 0.3, position: "bottom-right")).ok)
+        let node = { NativeControl.tree(host).workspaces[0].sessions[0] }
+        #expect(node().background == BackgroundWatermark(kind: .text, text: "PROD", colorHex: "#ff0000", opacity: 0.3, position: .bottomRight))
+        #expect(host.backgroundChanges == [id])
+        #expect(await background(host, ControlArgs(text: "PROD", mode: "text", color: "#ff0000", opacity: 0.3, position: "bottom-right")).ok)
+        #expect(host.backgroundChanges == [id])
+        #expect(await background(host, ControlArgs(mode: "color", pane: "left", color: "#102030")).ok)
+        #expect(node().paneBackgrounds?[.left] == BackgroundWatermark(kind: .color, colorHex: "#102030"))
+        #expect(await background(host, ControlArgs(mode: "clear")).ok && node().background == nil && node().paneBackgrounds != nil)
+    }
+
+    @Test func aBackgroundRefusesWhatTheMacRefuses() async throws {
+        let host = FakeHost()
+        host.selectedSession = host.add("a")
+        #expect(await background(host, ControlArgs(mode: "image", path: "C:\\wall.gif")).error == "unsupported image (PNG or JPEG only): C:\\wall.gif")
+        #expect(await background(host, ControlArgs(mode: "image", path: "C:\\missing.png")).error == "no such image file: C:\\missing.png")
+        #expect(await background(host, ControlArgs(mode: "color", pane: "right", color: "#fff")).error == "invalid color: #fff (#rrggbb)")
+        #expect(await background(host, ControlArgs(mode: "color", pane: "right", color: "#ffffff")).error == "session has no split pane")
+        #expect(await background(host, ControlArgs(mode: "color", pane: "scratch", color: "#ffffff")).error == "session has no scratch terminal")
+        #expect(await background(host, ControlArgs(mode: "stripes")).error == "invalid background mode: stripes (image|text|color|clear)")
+        #expect(host.backgroundChanges.isEmpty)
+    }
+}
+
+@MainActor
+struct NativeControlSurfaceIOTests {
+    private func handle(_ request: ControlRequest, _ host: FakeHost) async -> ControlResponse {
+        await NativeControl.handle(request, host: host, version: "1.2.3")
+    }
+
+    @Test func copyReadsTheMainSelectionAndNamesAnEmptyOrUnrealizedPane() async {
+        let host = FakeHost()
+        let a = host.add("a")
+        host.selectedSession = a
+        let unrealized = await handle(ControlRequest(cmd: .sessionCopy), host)
+        #expect(!unrealized.ok && unrealized.error == "session not realized")
+        host.screens[a] = (["$"], 1)
+        let empty = await handle(ControlRequest(cmd: .sessionCopy), host)
+        #expect(!empty.ok && empty.error == "no selection")
+        host.selections[a] = "hello"
+        #expect(await handle(ControlRequest(cmd: .sessionCopy), host).result?.text == "hello")
+    }
+
+    @Test func selectAllAndPasteReachTheAddressedPane() async {
+        let host = FakeHost()
+        let a = host.add("a")
+        host.selectedSession = a
+        #expect(await handle(ControlRequest(cmd: .sessionSelectAll), host).error == "session not realized")
+        host.screens[a] = (["$"], 1)
+        #expect(await handle(ControlRequest(cmd: .sessionSelectAll), host).ok && host.selectedAll == [a])
+        #expect(await handle(ControlRequest(cmd: .sessionPaste), host).ok)
+        let right = await handle(ControlRequest(cmd: .sessionPaste, args: ControlArgs(pane: "right")), host)
+        #expect(!right.ok && right.error == "no right pane")
+        let bad = await handle(ControlRequest(cmd: .sessionPaste, args: ControlArgs(pane: "middle")), host)
+        #expect(!bad.ok && bad.error == "invalid pane: middle (left|right|scratch)")
+    }
+
+    @Test func pasteTextRefusesEmptyNulAndAnUnknownPaneID() async {
+        let host = FakeHost()
+        let a = host.add("a")
+        host.selectedSession = a
+        host.screens[a] = (["$"], 1)
+        #expect(await handle(ControlRequest(cmd: .sessionPasteText, args: ControlArgs(text: "")), host).error == "session.paste.text requires text")
+        #expect(await handle(ControlRequest(cmd: .sessionPasteText, args: ControlArgs(text: "a\0b")), host).error == "text must not contain a NUL byte")
+        let unknown = await handle(ControlRequest(cmd: .sessionPasteText, args: ControlArgs(text: "x", paneID: "nope")), host)
+        #expect(!unknown.ok && unknown.error == "unknown pane id: nope")
+        #expect(await handle(ControlRequest(cmd: .sessionPasteText, args: ControlArgs(text: "ls\n")), host).ok)
+        #expect(host.pasted.map(\.text) == ["ls\n"])
+    }
+
+    @Test func searchAnswersTheMacsCounterAndStepsOlderOnNext() async {
+        let host = FakeHost()
+        let a = host.add("a")
+        host.screens[a] = (["$"], 1)
+        let bad = await handle(ControlRequest(cmd: .sessionSearch, target: a.uuidString, args: ControlArgs(to: "up")), host)
+        #expect(!bad.ok && bad.error == "session.search --to must be next|prev|close" && host.searches.isEmpty)
+        host.searchState = NativeControl.SearchState(total: 3, selected: 1)
+        let found = await handle(ControlRequest(cmd: .sessionSearch, target: a.uuidString, args: ControlArgs(text: "err")), host)
+        #expect(found.result?.text == "1 of 3" && found.result?.count == 3 && host.selectedSession == a)
+        host.searchState = NativeControl.SearchState(total: 0, selected: nil)
+        #expect(await handle(ControlRequest(cmd: .sessionSearch, target: a.uuidString, args: ControlArgs(to: "next")), host).result?.text == "no matches")
+        #expect(host.searches.last?.step == .older)
+        #expect(await handle(ControlRequest(cmd: .sessionSearch, target: a.uuidString, args: ControlArgs(to: "close")), host).ok && host.searchClosed == 1)
+        host.searchState = NativeControl.SearchState(total: nil, selected: nil)
+        let open = await handle(ControlRequest(cmd: .sessionSearch, target: a.uuidString), host)
+        #expect(open.ok && open.result?.text == nil && open.result?.count == nil)
+    }
+
+    @Test func searchRefusesAnUnrealizedSessionAndAZoom() async {
+        let host = FakeHost()
+        let a = host.add("a")
+        let unrealized = await handle(ControlRequest(cmd: .sessionSearch, target: a.uuidString, args: ControlArgs(text: "x")), host)
+        #expect(!unrealized.ok && unrealized.error == "session not realized")
+        host.screens[a] = (["$"], 1)
+        host.zoom.set(.on, target: .session(a, .primary))
+        let zoomed = await handle(ControlRequest(cmd: .sessionSearch, target: a.uuidString, args: ControlArgs(text: "x")), host)
+        #expect(!zoomed.ok && zoomed.error == "terminal zoom active")
+    }
+
+    @Test func cursorReadsTheActiveSurfaceAndRefusesWhatIsNotThere() async {
+        let host = FakeHost()
+        let a = host.add("a")
+        host.selectedSession = a
+        host.cursorColumns["surface:\(a.uuidString):left"] = 7
+        let active = await handle(ControlRequest(cmd: .surfaceCursor), host)
+        #expect(active.result?.cursor?.column == 7 && active.result?.id == "surface:\(a.uuidString):left")
+        let right = await handle(ControlRequest(cmd: .surfaceCursor, target: "surface:\(a.uuidString):right"), host)
+        #expect(!right.ok && right.error == "surface not available: surface:\(a.uuidString):right")
+        #expect(await handle(ControlRequest(cmd: .surfaceCursor, target: "quick"), host).error == "surface not available: quick")
+        host.quickShown = true
+        host.quickCursorColumn = 2
+        #expect(await handle(ControlRequest(cmd: .surfaceCursor, target: "quick"), host).result?.cursor?.column == 2)
+        let mixed = await handle(ControlRequest(cmd: .surfaceCursor, target: "quick", args: ControlArgs(paneID: "p")), host)
+        #expect(mixed.error == "surface.cursor: --pane-id takes a session target")
+        let unknown = await handle(ControlRequest(cmd: .surfaceCursor, args: ControlArgs(paneID: "p")), host)
+        #expect(unknown.error == "unknown pane id: p")
+    }
+}

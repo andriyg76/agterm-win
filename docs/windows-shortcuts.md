@@ -29,6 +29,7 @@ These defaults are applied by this change. Existing menu/control actions stay av
 | Command Palette | Ctrl+Shift+P | Ctrl+Shift+P | Search application commands. |
 | Show Attention | Ctrl+Shift+I | Ctrl+Alt+I | Open the Attention palette for non-idle agent sessions, also from the title-bar attention indicator when Settings ▸ Notifications shows it. Ctrl+Shift+I still pastes on Windows. |
 | Previous / next Attention session | Ctrl+Option+Up / Down | Ctrl+Alt+Up / Down | Navigate menu: step through blocked and completed sessions in sidebar order, wrapping, revealing the pane that set the status. Keymap actions `previous_attention_session` / `next_attention_session`; `session go --to prev-attention|next-attention`. |
+| Clear Status | None | None | File menu, the command palette, and the menu of a session row with a status: clears the status by hand, as `agtermctl session status idle` does. |
 | Mark for Attention | None | None | An idle session row's menu: a completed status that visiting the session keeps, so attention navigation stops on it. |
 | Dashboard | Command+Shift+G | Ctrl+Shift+G | Existing local-pane dashboard. |
 | Copy | Command+C | Ctrl+Shift+C; Ctrl+Insert | Ctrl+C also copies while a terminal selection exists; otherwise it reaches the process. |
