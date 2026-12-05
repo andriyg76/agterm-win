@@ -268,7 +268,6 @@ $shellCases = [ordered]@{
 . (Join-Path $PSScriptRoot "title-bar-cases.ps1")
 . (Join-Path $PSScriptRoot "sidebar-menu-cases.ps1")
 . (Join-Path $PSScriptRoot "palette-cases.ps1")
-. (Join-Path $PSScriptRoot "custom-commands-cases.ps1")
 . (Join-Path $PSScriptRoot "recent-cases.ps1")
 . (Join-Path $PSScriptRoot "duplicate-cases.ps1")
 . (Join-Path $PSScriptRoot "attention-cases.ps1")
@@ -304,6 +303,8 @@ $shellTeardowns = @{}
 # after $shellPreparations and $shellTeardowns, which it fills
 . (Join-Path $PSScriptRoot "live-reset-cases.ps1")
 . (Join-Path $PSScriptRoot "zmx-origin-cases.ps1")
+# after palette-cases.ps1, whose helpers it uses, and after $shellPreparations, which it fills
+. (Join-Path $PSScriptRoot "custom-commands-cases.ps1")
 . (Join-Path $PSScriptRoot "updates-cases.ps1")
 . (Join-Path $PSScriptRoot "modal-cases.ps1")
 . (Join-Path $PSScriptRoot "restore-cases.ps1")
