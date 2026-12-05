@@ -271,6 +271,7 @@ $shellCases = [ordered]@{
 . (Join-Path $PSScriptRoot "recent-cases.ps1")
 . (Join-Path $PSScriptRoot "duplicate-cases.ps1")
 . (Join-Path $PSScriptRoot "attention-cases.ps1")
+. (Join-Path $PSScriptRoot "clear-status-cases.ps1")
 . (Join-Path $PSScriptRoot "edit-remotes-cases.ps1")
 . (Join-Path $PSScriptRoot "pick-ask-cases.ps1")
 . (Join-Path $PSScriptRoot "settings-cases.ps1")
