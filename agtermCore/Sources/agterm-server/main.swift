@@ -81,13 +81,19 @@ func executableDirectory() -> String {
     #endif
 }
 
+#if os(Windows)
+let agtermctlExecutable = "agtermctl.exe"
+#else
+let agtermctlExecutable = "agtermctl"
+#endif
+
 // exits 1 when a step was skipped or refused, so an install script can report the hooks as incomplete
 func installHooks(_ command: InstallHooks) -> Never {
     let directory = executableDirectory()
     let install = ServerHookInstall(
         resourcesDirectory: command.resources ?? (directory as NSString).appendingPathComponent("resources"),
         home: FileManager.default.homeDirectoryForCurrentUser,
-        toolPath: (directory as NSString).appendingPathComponent("agtermctl"),
+        toolPath: (directory as NSString).appendingPathComponent(agtermctlExecutable),
         environment: ProcessInfo.processInfo.environment,
         openCode: command.opencode.flatMap(AgentHooksInstall.OpenCode.Version.init(rawValue:)))
     do {
