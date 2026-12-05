@@ -2896,6 +2896,8 @@ final class NativeShell {
     /// setNeedsRebuild redraws the sidebar once the current message is done, so a burst of status, name and attention
     /// changes costs one pass, and none runs inside the tree's own notification.
     func setNeedsRebuild() {
+        // status lives on the store session, so a change there reaches the event ring here, not through locals
+        syncEvents()
         guard !rebuildPosted else { return }
         rebuildPosted = true
         DispatchQueue.main.async { [weak self] in
@@ -2924,6 +2926,7 @@ final class NativeShell {
     /// each changed row in place (SidebarReconcile). True when the tree was built again.
     @discardableResult
     func rebuild() -> Bool {
+        syncEvents()
         guard let tree else { return false }
         // the layout is app-wide; every tree, a server's included, lists and navigates its flagged sessions by it
         let layout = settings.general.flaggedLayout
