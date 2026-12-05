@@ -8,11 +8,11 @@ import agtermCore
 /// the window they belong to. Settings has no content area of its own, so its dialogs and those with no agterm window
 /// stay classic.
 extension NativeShell {
-    /// present shows `dialog` and runs `then` with the answer: at once for the classic card, once answered for the
-    /// terminal style. A minimized window is restored first, so the dialog is never out of sight.
+    /// present shows `dialog` and runs `then` once it is answered. A minimized window is restored first, so the dialog is never out of sight.
     func present(_ dialog: AppDialog, then: @escaping (AppDialog.Answer) -> Void = { _ in }) {
         guard settings.interface.dialog == .terminal, let window else {
-            then(AppDialogs.classic(dialog, owner: window))
+            let owner = window
+            MainQueue.modal { then(AppDialogs.classic(dialog, owner: owner)) }
             return
         }
         if IsIconic(window) { ShowWindow(window, SW_RESTORE) }
@@ -34,7 +34,7 @@ enum AppDialogs {
         if let root, let shell = NativeApp.shells.first(where: { $0.window == root }) {
             shell.present(dialog, then: then)
         } else {
-            then(classic(dialog, owner: owner))
+            MainQueue.modal { then(classic(dialog, owner: owner)) }
         }
     }
 

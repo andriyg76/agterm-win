@@ -61,8 +61,22 @@ The task starts Docker Desktop there first when its Linux engine does not answer
 Its `gate.ps1` comes from its own clone in `%LOCALAPPDATA%\agterm-gate\remote\checkout` at the given ref (`master`
 by default), never from a checkout someone works in.
 It refuses while another gate runs, whose gate distribution it would remove.
+It waits for the box's heavy-job lock before Docker and the cases start; `gate-status` shows who holds it.
 The log and results land in `%LOCALAPPDATA%\agterm-gate\remote`.
 `run <script.ps1>` executes any other PowerShell as SYSTEM.
+
+### Heavy jobs
+
+Several agent sessions share the box, which has 2 vCPU and 8 GB: one Swift build already holds the CPU.
+`scripts/azure-vm/heavy.ps1` runs one heavy job at a time across them: a build, a test run, a gate, a test app instance.
+
+```powershell
+<clone>\scripts\azure-vm\heavy.ps1 -Owner <session> -Job "<what>" -Script <job.ps1> -Arguments @(...)
+<clone>\scripts\azure-vm\heavy.ps1 -Status   # the holder and who waits
+```
+
+The lock is `C:\ProgramData\agterm-heavy\lock`, a file held open with no sharing, so a killed job releases it.
+Every gate copies its `heavy.ps1` to `C:\ProgramData\agterm-heavy\`, which any session can call without a clone.
 
 ## When a run is needed
 

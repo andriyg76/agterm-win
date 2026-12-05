@@ -13,10 +13,11 @@ import agtermCore
 // A remote.properties remote's agterm-server starts only on `--wsl`, `--install-server`, the menu, or the choice to start it at launch.
 // Unless `--install-server` is set, agterm-win probes the remote first and installs or starts agterm-server when needed.
 // `--native` is accepted as a compatibility no-op for commands written while the implementation was introduced.
-// AGTERM_WIN_STATE_DIR isolates a test or second instance; AGTERM_WIN_TEST_SCREEN makes a command window write its
+// A custom AGTERM_STATE_DIR isolates a test or second instance, as upstream; AGTERM_WIN_TEST_SCREEN makes a command window write its
 // terminal text there when the program exits, then close.
 private let environment = ProcessInfo.processInfo.environment
-private let isolatedState = environment["AGTERM_WIN_STATE_DIR"].map { URL(fileURLWithPath: $0) }
+private let isolatedState = ControlResolve.isCustomStateDirectory(environment: environment)
+    ? environment["AGTERM_STATE_DIR"].map { URL(fileURLWithPath: $0) } : nil
 private let stateDirectory = isolatedState ?? URL(fileURLWithPath: ControlResolve.defaultStateDirectory(environment: environment))
 /// legacyStateDirectory is where 0.44.1.11 and earlier kept the state an isolated instance keeps where it is.
 let legacyStateDirectory = isolatedState ?? URL(fileURLWithPath: environment["LOCALAPPDATA"] ?? ".").appendingPathComponent("agterm-win")
@@ -74,8 +75,10 @@ func licensesFolder() -> String? {
     return (folder.withUnsafeFileSystemRepresentation { $0.map { String(cString: $0) } } ?? folder.path).replacingOccurrences(of: "/", with: "\\")
 }
 
-/// localZmx is the zmx.exe stage.ps1 put in zmx\<rev>, the folder zmx\current names, else the source tree's.
+/// localZmx is AGTERM_ZMX_PATH as on agterm-linux, else the zmx.exe stage.ps1 put in zmx\<rev>, the folder zmx\current
+/// names, else the source tree's.
 func localZmx() -> String {
+    if let override = environment["AGTERM_ZMX_PATH"], !override.isEmpty { return override }
     let packaged = executableFolder.appendingPathComponent("zmx")
     if let current = try? String(contentsOf: packaged.appendingPathComponent("current"), encoding: .utf8),
        let rev = current.split(whereSeparator: \.isNewline).first {
@@ -98,7 +101,7 @@ func serverRelease() throws -> (version: String, checksums: String) {
 /// installAgentHooks puts the Claude Code and Codex status adapters in place on the first run and on each new version
 /// or agtermctl path. An isolated instance never writes the user's agent config, as a Mac's Debug build must not.
 private func installAgentHooks(version: String) {
-    guard environment["AGTERM_WIN_STATE_DIR"] == nil else { return }
+    guard isolatedState == nil else { return }
     let home = FileManager.default.homeDirectoryForCurrentUser
     // a packaged install's own folder is not on PATH and not readable by the agents' shells; its alias is
     let alias = URL(fileURLWithPath: environment["LOCALAPPDATA"] ?? "").appendingPathComponent("Microsoft/WindowsApps/agtermctl.exe")
@@ -117,7 +120,7 @@ private func installAgentHooks(version: String) {
 /// installAgentSkill installs the bundled agent skill for Settings > Agent Status. An isolated instance installs under
 /// its state directory and ignores CODEX_HOME, since it never writes the user's agent config.
 func installAgentSkill() -> AgentSkillSetup.Outcome {
-    let isolated = environment["AGTERM_WIN_STATE_DIR"] != nil
+    let isolated = isolatedState != nil
     let home = isolated ? stateDirectory.appendingPathComponent("agent-home") : FileManager.default.homeDirectoryForCurrentUser
     let codexHome = isolated ? nil : environment["CODEX_HOME"].map { URL(fileURLWithPath: $0) }
     let outcome = AgentSkillSetup.install(source: bundled("skill", source: "../plugins/agterm/skills/agterm"), home: home, codexHome: codexHome)
@@ -125,10 +128,7 @@ func installAgentSkill() -> AgentSkillSetup.Outcome {
     return outcome
 }
 
-// Swift's main actor is the main dispatch queue, which nothing drains while a Win32 message loop blocks; these are
-// the hooks CoreFoundation's run loop uses for the same purpose on Windows.
-@_silgen_name("_dispatch_get_main_queue_handle_4CF") private func mainQueueHandle() -> HANDLE?
-@_silgen_name("_dispatch_main_queue_callback_4CF") private func drainMainQueue(_ message: UnsafeMutableRawPointer?)
+MainQueue.start()
 
 MainActor.assumeIsolated {
     Startup.showBanner()
@@ -157,8 +157,6 @@ MainActor.assumeIsolated {
     log("ghostty.conf: \(TerminalAppearance.config.diagnostics.count) diagnostic(s)")
     Keys.useRemoteCommands()
     InputLayoutLock.use(saved.keyMapping.terminalInputSource)
-    // the agtermctl this app runs (server install) resolves the same state directory, and with it remote.properties
-    _ = SetEnvironmentVariableW(Array("AGTERM_STATE_DIR".utf16) + [0], Array(stateDirectory.path.utf16) + [0])
     TerminalAppearance.themes = TerminalThemes(userDirectory: userConfig.appendingPathComponent("themes"),
                                                bundledDirectory: bundled("themes", source: "Resources/themes"))
     // a window without the sidebar draws and takes the mouse as Settings say too
@@ -190,20 +188,13 @@ MainActor.assumeIsolated {
     }
 }
 
-var queueHandle = mainQueueHandle()
 var message = MSG()
-loop: while true {
-    let woke = MsgWaitForMultipleObjectsEx(queueHandle == nil ? 0 : 1, &queueHandle, INFINITE, DWORD(QS_ALLINPUT),
-                                           DWORD(MWMO_INPUTAVAILABLE))
-    if queueHandle != nil, woke == WAIT_OBJECT_0 { drainMainQueue(nil) }
-    while PeekMessageW(&message, nil, 0, 0, UINT(PM_REMOVE)) {
-        if message.message == UINT(WM_QUIT) { break loop }
-        // Tab, Enter and Esc move through Settings' controls as in a dialog
-        if let settings = MainActor.assumeIsolated({ SettingsWindow.current?.handle }), IsDialogMessageW(settings, &message) { continue }
-        if MainActor.assumeIsolated({ NativeShell.handleSidebarShortcut(message) }) { continue }
-        if MainActor.assumeIsolated({ AskPanel.handleKey(message) }) { continue }
-        TranslateMessage(&message)
-        DispatchMessageW(&message)
-    }
+while GetMessageW(&message, nil, 0, 0) {
+    // Tab, Enter and Esc move through Settings' controls as in a dialog
+    if let settings = MainActor.assumeIsolated({ SettingsWindow.current?.handle }), IsDialogMessageW(settings, &message) { continue }
+    if MainActor.assumeIsolated({ NativeShell.handleSidebarShortcut(message) }) { continue }
+    if MainActor.assumeIsolated({ AskPanel.handleKey(message) }) { continue }
+    TranslateMessage(&message)
+    DispatchMessageW(&message)
 }
 log("agterm-win exiting")

@@ -99,12 +99,12 @@ struct NativeHooksTests {
     @Test func theEnvironmentCarriesTheEventAndFindsAgtermctl() {
         let event = ControlEvent(seq: 3, ts: 0, kind: .status,
                                  window: "W", workspace: "K", session: "S", payload: ControlEventPayload(status: "blocked", host: "box"))
-        let environment = NativeHooks.environment(event: event, socket: #"\\.\pipe\agterm"#, stateDirectory: #"C:\state"#,
+        let environment = NativeHooks.environment(event: event, socket: #"\\.\pipe\agterm"#,
                                                   cliDirectory: #"C:\agterm"#, base: ["Path": #"C:\Windows"#, "KEEP": "1"])
         #expect(environment["AGT_EVENT_KIND"] == "status" && environment["AGT_EVENT_STATUS"] == "blocked")
         #expect(environment["AGT_EVENT_HOST"] == "box" && environment["AGT_SESSION_ID"] == "S")
         #expect(environment["AGT_WORKSPACE_ID"] == "K" && environment["AGT_WINDOW_ID"] == "W")
-        #expect(environment["AGT_SOCKET"] == #"\\.\pipe\agterm"# && environment["AGTERM_STATE_DIR"] == #"C:\state"#)
+        #expect(environment["AGT_SOCKET"] == #"\\.\pipe\agterm"#)
         #expect(environment["Path"] == #"C:\agterm;C:\Windows"# && environment["KEEP"] == "1")
     }
 }

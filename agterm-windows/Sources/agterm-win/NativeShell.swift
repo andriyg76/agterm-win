@@ -1208,7 +1208,8 @@ final class NativeShell {
     var socketPath: String { ControlResolve.socketPath(stateDir: stateDirectory.path, appSupport: stateDirectory.path) }
 
     /// sessionEnvironment is what a local session's programs inherit: agtermCore's `SurfaceEnvironment.session` set, the
-    /// state directory, so agtermctl finds this window's socket, and agtermctl's folder on PATH. `pane` is nil for an overlay.
+    /// app's own AGTERM_STATE_DIR, so agtermctl finds this window's socket, and agtermctl's folder on PATH. `pane` is nil for
+    /// an overlay.
     func sessionEnvironment(_ id: Foundation.UUID, pane: StatusPane? = .left) -> [String: String] {
         let stored = localStore.session(withID: id)
         let token: Foundation.UUID? = switch pane {
@@ -1220,7 +1221,6 @@ final class NativeShell {
             SurfaceEnvironment.session(sessionID: id, windowID: windowID, workspaceID: localStore.workspace(forSession: id)?.id,
                                        socketPath: socketPath, programVersion: version, pane: pane, paneToken: token?.uuidString)
         ) { $1 }
-        environment["AGTERM_STATE_DIR"] = stateDirectory.path
         if let folder = Bundle.main.executableURL?.deletingLastPathComponent().path {
             let key = environment.keys.first { $0.uppercased() == "PATH" } ?? "Path"
             environment[key] = folder + ";" + (environment[key] ?? "")
