@@ -34,10 +34,10 @@ function Prepare-VersionQuestion([string]$State, [scriptblock]$Fake) {
     $shipped = Get-ShippedServerVersion
     if (-not $dockerRemote.Failure -and -not $shipped) { $dockerRemote.Failure = "no SERVER_RELEASE beside agtermctl" }
     if (-not $dockerRemote.Failure) {
-        $fake = & $Fake $shipped
-        $set = Set-FakeServerVersion $fake
+        $made = & $Fake $shipped  # PowerShell names ignore case, so $fake would be the [scriptblock] parameter
+        $set = Set-FakeServerVersion $made
         if ($set.Code -ne 0) { $dockerRemote.Failure = "could not fake the server version: $($set.Out)" }
-        $versionFake.Fake = $fake
+        $versionFake.Fake = $made
         $versionFake.Shipped = $shipped
     }
     Set-Content (Join-Path $State "native.json") "{`"serverLaunch`": {`"$dockerRemoteName`": `"manual`"}, `"general`": {`"serverUpdates`": `"ask`"}}"
