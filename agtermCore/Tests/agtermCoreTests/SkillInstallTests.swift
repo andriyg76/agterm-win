@@ -196,6 +196,21 @@ struct SkillInstallTests {
         #expect(repeated.freshSkillsDir == false)
     }
 
+    @Test func grokBuildAndCursorAreTargetedOnlyWhereTheirFoldersExist() throws {
+        #expect(SkillInstall.grokTargets(home: "/h", grokExists: true, cursorExists: true) == [
+            .init(agent: "Grok Build", skillDirectory: "/h/.grok/skills/agterm"),
+            .init(agent: "Cursor", skillDirectory: "/h/.cursor/skills/agterm"),
+        ])
+        #expect(SkillInstall.grokTargets(home: "/h", grokExists: false, cursorExists: false).isEmpty)
+        let home = try makeHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        try FileManager.default.createDirectory(at: home.appendingPathComponent(".grok"), withIntermediateDirectories: true)
+        let report = try SkillInstall.install(source: repository.appendingPathComponent("plugins/agterm/skills/agterm"), home: home)
+        #expect(report.installed.map(\.agent) == ["Claude Code", "Grok Build"])
+        #expect(FileManager.default.fileExists(atPath: home.path + "/.grok/skills/agterm/SKILL.md"))
+        #expect(!FileManager.default.fileExists(atPath: home.path + "/.cursor"))
+    }
+
     @Test func installLeavesAForeignSkillAlone() throws {
         let home = try makeHome()
         defer { try? FileManager.default.removeItem(at: home) }

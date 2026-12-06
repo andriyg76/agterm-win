@@ -15,8 +15,8 @@ extension SettingsWindow {
     func addAgentStatus() {
         let settings = original.agentStatus
         addCaption("Agent skill", 28, 48, 464)
-        add("STATIC", "Teaches Claude Code and Codex to drive agterm with agtermctl. Installs into each agent's skills folder "
-            + "and leaves a same-named skill of your own alone.", 0, 28, 70, 464, 36)
+        add("STATIC", "Teaches Claude Code, Codex, Grok Build and Cursor to drive agterm with agtermctl, in each agent's skills "
+            + "folder; a same-named skill of your own is left alone.", 0, 28, 70, 464, 36)
         add("BUTTON", "Install Agent Skill\u{2026}", Self.push, 28, 112, 180, 28, id: Control.installSkill.rawValue)
         addCaption("Colors and Shapes", 28, 158, 464)
         for (index, (status, color, shape)) in Self.statusControls.enumerated() {
