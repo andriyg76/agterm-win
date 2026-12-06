@@ -39,6 +39,14 @@ struct MiscCommandsTests {
         #expect(throws: ExitCode(1)) { try Keymap.Check.parse([file.path]).run() }
     }
 
+    @Test func keymapCheckAddsAgtermWinsRulesOnWindows() {
+        let text = "map ctrl+shift+c new_session\nmap ctrl+alt+d attach_remote\n"
+        let windows = Keymap.Check.diagnostics(text, windowsRules: true).map(\.message)
+        #expect(windows.contains("ctrl+shift+c for 'new_session' is Copy's on Windows"))
+        #expect(windows.contains("'attach_remote' is not available on Windows"))
+        #expect(Keymap.Check.diagnostics(text, windowsRules: false).allSatisfy { !$0.message.hasSuffix("on Windows") })
+    }
+
     @Test func keymapCheckRefusesAMissingOrNonUTF8File() throws {
         let missing = FileManager.default.temporaryDirectory.appendingPathComponent("no-such-\(UUID().uuidString).conf")
         #expect(throws: SocketClientError.self) { try Keymap.Check.parse([missing.path]).run() }
