@@ -49,6 +49,7 @@ extension NativeShell {
         case .attention: anyNeedsAttention || paletteMode == .attention
         // the runner ignores a command picked with no session, so every row would do nothing
         case .customCommands: !Keys.keymap.keymap.commands.isEmpty && selected != nil
+        case .recent: !recentMenuSessions.isEmpty && pickPalette == nil
         default: true
         }
     }
