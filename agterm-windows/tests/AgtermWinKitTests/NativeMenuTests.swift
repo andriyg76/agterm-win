@@ -58,7 +58,7 @@ struct NativeMenuTests {
     }
 
     @Test func picksRoundTripThroughMenuIDs() {
-        for pick in NativeMenu.Command.allCases.map(NativeMenu.Pick.command) + [.profile(0), .profile(7), .defaultProfile(2), .startServer(0), .startServer(5), .serverSession(0), .serverSession(3), .sidebarSession] {
+        for pick in NativeMenu.Command.allCases.map(NativeMenu.Pick.command) + [.profile(0), .profile(7), .defaultProfile(2), .startServer(0), .startServer(5), .serverSession(0), .serverSession(3), .sidebarSession, .recentSession(0), .recentSession(9)] {
             #expect(NativeMenu.Pick(id: pick.id) == pick)
         }
         #expect(NativeMenu.Pick(id: 0) == nil)

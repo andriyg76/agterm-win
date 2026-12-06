@@ -160,6 +160,8 @@ public enum NativeMenu {
         case recent(Int)
         /// customCommand is a row of the Custom Commands button's menu, by the command's index in keymap.conf.
         case customCommand(Int)
+        /// recentSession is a row of the recent-sessions button's menu, by its index among the sessions the menu was given.
+        case recentSession(Int)
 
         static let sidebarSessionID = 999
         static let profileBase = 1000
@@ -173,6 +175,7 @@ public enum NativeMenu {
         static let openWindowBase = 9000
         static let goToWindowBase = 10000
         static let customCommandBase = 11000
+        static let recentSessionBase = 12000
 
         /// id is the Win32 menu item id; 0 is reserved for a dismissed menu.
         public var id: Int {
@@ -190,12 +193,15 @@ public enum NativeMenu {
             case .goToWindow(let index): Self.goToWindowBase + index
             case .recent(let index): Self.recentBase + index
             case .customCommand(let index): Self.customCommandBase + index
+            case .recentSession(let index): Self.recentSessionBase + index
             }
         }
 
         public init?(id: Int) {
             if id == Self.sidebarSessionID {
                 self = .sidebarSession
+            } else if id >= Self.recentSessionBase {
+                self = .recentSession(id - Self.recentSessionBase)
             } else if id >= Self.customCommandBase {
                 self = .customCommand(id - Self.customCommandBase)
             } else if id >= Self.goToWindowBase {
@@ -526,6 +532,12 @@ public enum NativeMenu {
         let top = commands.indices.filter { leading.contains(commands[$0].id) }.map(entry)
         let rest = commands.indices.filter { !leading.contains(commands[$0].id) }.map(entry)
         return top.isEmpty ? rest : top + [.separator] + rest
+    }
+
+    /// recentSessions are the recent-sessions button's rows, most recent first: the session's name, with its place and
+    /// status in the trailing column.
+    public static func recentSessions(_ rows: [(title: String, detail: String)]) -> [Entry] {
+        rows.enumerated().map { index, row in Entry(title: row.title, shortcut: row.detail, pick: .recentSession(index), enabled: true, children: []) }
     }
 
     /// navigate lists the open windows after Previous/Next Window, as a Mac's Window menu does, once there are two;
