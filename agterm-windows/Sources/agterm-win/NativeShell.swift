@@ -1277,12 +1277,14 @@ final class NativeShell {
     func startPane(_ terminal: NativeTerminal, commandLine: String, directory: String?, environment: [String: String],
                    paneIdentity: Foundation.UUID?, run: PaneRun? = nil) {
         let environment = ShellIntegration.environment(for: commandLine, merging: environment)
-        if let paneIdentity, let wrapped = zmx.start(commandLine, paneIdentity: paneIdentity, environment: environment, run: run) {
-            terminal.backedByZmx = true
-            terminal.start(wrapped.commandLine, directory: directory, environment: wrapped.environment)
+        // without the claim, so a lead another client took and used stays theirs, as a Mac's Live pane
+        if let paneIdentity, startUnderZmx(terminal, commandLine: commandLine, directory: directory, environment: environment,
+                                           paneIdentity: paneIdentity, run: run,
+                                           lead: ZmxLeadAttachment(claim: false, reclaim: ZmxLeadBook.shared.pendingReclaim(pane: paneIdentity))) {
             return
         }
         terminal.backedByZmx = false
+        terminal.reattach = nil
         terminal.start(ShellIntegration.commandLine(commandLine, run: run), directory: directory, environment: environment)
     }
 
