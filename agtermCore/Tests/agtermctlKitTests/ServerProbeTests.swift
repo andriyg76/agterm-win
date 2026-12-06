@@ -9,18 +9,30 @@ struct ServerProbeTests {
     private let windows = RemoteHostProbe.Platform(shell: .cmd, system: "Windows_NT", architecture: "ARM64")
 
     @Test func theReportNamesThePlatformAndWhatTheServerOffers() {
-        #expect(ServerProbe.report(host: "box", platform: linux, json: false)
+        #expect(ServerProbe.report(host: "box", platform: linux, state: nil, json: false)
             == "shell: posix\nsystem: Linux\narchitecture: x86_64\nagterm-server: linux-x86_64")
-        #expect(ServerProbe.report(host: "win", platform: windows, json: false)
+        #expect(ServerProbe.report(host: "win", platform: windows, state: nil, json: false)
             .hasSuffix("agterm-server: windows-aarch64"))
     }
 
     @Test func theJSONReportCarriesTheVerdict() throws {
         let object = try #require(JSONSerialization.jsonObject(
-            with: Data(ServerProbe.report(host: "win", platform: windows, json: true).utf8)) as? [String: Any])
+            with: Data(ServerProbe.report(host: "win", platform: windows, state: nil, json: true).utf8)) as? [String: Any])
         #expect(object["shell"] as? String == "cmd" && object["architecture"] as? String == "ARM64")
         let server = try #require(object["server"] as? [String: Any])
         #expect(server["available"] as? Bool == true && server["asset"] as? String == "windows-aarch64")
+    }
+
+    @Test func theReportCarriesWhatRunsAndTheStep() throws {
+        let facts = RemoteHostState.Facts(running: .nothing, installedServer: "0.45.5-agw", terminalInstalled: true)
+        let human = ServerProbe.report(host: "box", platform: linux, state: (facts, .startServerOrWait), json: false)
+        #expect(human.hasSuffix("running: nothing\ninstalled server: 0.45.5-agw\nterminal installed: yes\n"
+            + "action: ask: start agterm-server, or wait for agterm-linux"))
+        let object = try #require(JSONSerialization.jsonObject(
+            with: Data(ServerProbe.report(host: "box", platform: linux, state: (facts, .startServerOrWait), json: true).utf8)) as? [String: Any])
+        #expect((object["running"] as? [String: Any])?["kind"] as? String == "nothing")
+        #expect(object["installedServer"] as? String == "0.45.5-agw" && object["terminalInstalled"] as? Bool == true)
+        #expect((object["action"] as? [String: Any])?["step"] as? String == "start-server-or-wait")
     }
 
     @Test func aMacIsRefusedWithItsReasonBeforeAnythingElse() {
