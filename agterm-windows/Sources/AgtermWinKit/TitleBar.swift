@@ -3,10 +3,10 @@ import agtermCore
 /// Application menu, sidebar toggle and caption controls sharing one title row in client pixels.
 public struct TitleBar: Equatable, Sendable {
     public enum Button: Int, CaseIterable, Sendable {
-        case minimize, maximize, close, scratch, split, overlays, zoom, dashboard, quick, sidebar, attention, update, customCommands
+        case minimize, maximize, close, scratch, split, overlays, zoom, dashboard, quick, sidebar, attention, update, customCommands, recent
 
-        /// trailing are the action buttons before the caption buttons, left to right; a bar showing the attention
-        /// indicator puts it first, and one announcing an update puts its button last, as macOS's sits at the far right.
+        /// trailing are the action buttons before the caption buttons, left to right; the recent-sessions button and the
+        /// attention indicator lead them, as macOS's first group, and one announcing an update puts its button last, as macOS's sits at the far right.
         public static let trailing: [Button] = [.scratch, .split, .overlays, .zoom, .dashboard, .quick, .customCommands]
 
         /// element is the Settings ▸ Interface toggle that hides the button; caption buttons, zoom and the attention indicator have none.
@@ -20,6 +20,7 @@ public struct TitleBar: Equatable, Sendable {
             case .quick: .quickTerminal
             case .update: .updates
             case .customCommands: .customCommands
+            case .recent: .recentSessions
             default: nil
             }
         }
@@ -48,6 +49,7 @@ public struct TitleBar: Equatable, Sendable {
         /// tip is the tooltip of an action button, with the keymap's chord for its command.
         public func tip(_ shortcuts: NativeMenu.Shortcuts = [:]) -> String? {
             if self == .update { return "Update Available" }
+            if self == .recent { return "Recent sessions (Ctrl+Tab)" }
             if self == .customCommands {
                 let chord = shortcuts[.customCommandPalette] ?? NativeMenu.Command.customCommandPalette.shortcut
                 return chord.isEmpty ? "Custom commands" : "Custom commands (\(chord))"
@@ -107,7 +109,7 @@ public struct TitleBar: Equatable, Sendable {
         contentTop = height
         actionWidth = scaled(40)
         captionWidth = scaled(46)
-        trailing = (attention ? [.attention] : []) + Button.trailing.filter { $0.element.map { !elements.contains($0) } ?? true }
+        trailing = (elements.contains(.recentSessions) ? [] : [.recent]) + (attention ? [.attention] : []) + Button.trailing.filter { $0.element.map { !elements.contains($0) } ?? true }
             + (update && !elements.contains(.updates) ? [.update] : [])
         sidebarToggle = !elements.contains(.sidebarToggle)
     }
@@ -135,7 +137,7 @@ public struct TitleBar: Equatable, Sendable {
             return Span(left: left, right: left + (sidebarToggle ? actionWidth : 0))
         case .minimize: return Span(left: width - 3 * captionWidth, right: width - 2 * captionWidth)
         case .maximize: return Span(left: width - 2 * captionWidth, right: width - captionWidth)
-        case .attention, .update: return Span(left: 0, right: 0)
+        case .attention, .update, .recent: return Span(left: 0, right: 0)
         default: return Span(left: width - captionWidth, right: width)
         }
     }
