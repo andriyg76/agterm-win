@@ -9,6 +9,7 @@ struct ServerWindowsInstallTests {
         #expect(layout.bin == #"C:\Users\Jo Smith\.local\bin"#)
         #expect(layout.state == #"C:\Users\Jo Smith\.local\state\agterm-server"#)
         #expect(ServerWindowsInstall.isUnpacked(#"c:\users\jo smith\.local\lib\agterm-server.new"#, layout: layout))
+        #expect(ServerWindowsInstall.isUnpacked("C:/Users/Jo Smith/.local/lib/agterm-server.new", layout: layout))
         #expect(!ServerWindowsInstall.isUnpacked(layout.lib, layout: layout))
     }
 

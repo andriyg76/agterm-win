@@ -39,7 +39,10 @@ public enum ServerWindowsInstall {
     public static func isRetired(_ name: String) -> Bool { name.range(of: #"\.old-\d+$"#, options: .regularExpression) != nil }
 
     /// isUnpacked is whether the running installer sits in the unpack directory beside `lib`, the only place it moves from.
+    /// Foundation names the executable's directory with `/`.
     public static func isUnpacked(_ directory: String, layout: Layout) -> Bool {
-        directory.lowercased() == (layout.lib + ".new").lowercased()
+        windowsPath(directory).lowercased() == (layout.lib + ".new").lowercased()
     }
+
+    public static func windowsPath(_ path: String) -> String { path.replacingOccurrences(of: "/", with: #""#) }
 }
