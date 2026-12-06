@@ -36,7 +36,7 @@ function ShellCaseSkipReason([string]$Name) {
     }
     if ($Name -in @("docker-remote", "server-panes", "docker-install-fails", "docker-server-older-asks", "docker-server-suffix-asks", "server-detach", "server-pickers")) { return DockerRemoteSkipReason }
     if ($Name -eq "wsl-sim-heal") { return WslSimSkipReason }
-    if ($Name -in @("overlay-server-program", "overlay-server-html", "presentation-surfaces") -and -not $env:AGTERM_WIN_GATE_WSL) {
+    if ($Name -in @("overlay-server-program", "overlay-server-html", "presentation-surfaces", "server-status") -and -not $env:AGTERM_WIN_GATE_WSL) {
         return "CI runs overlay-server-disconnected; set AGTERM_WIN_GATE_WSL for full WSL catalog overlay/presentation gates"
     }
     return $null

@@ -43,6 +43,15 @@ extension SidebarTint {
     var creationWords: [String] { ["--tint=" + color.rawValue, "--tint-on=" + parts.map(\.rawValue).joined(separator: ",")] }
 }
 
+extension ControlSessionStatusUpdate {
+    /// words are `session status`'s flags, each value joined to its flag.
+    var words: [String] {
+        (blink == true ? ["--blink"] : []) + (autoReset == true ? ["--auto-reset"] : []) + (ifIdle ? ["--if-idle"] : [])
+            + [("--sound", sound), ("--color", color), ("--shape", shape?.rawValue), ("--pane", pane?.rawValue), ("--pane-id", paneID)]
+            .compactMap { flag, value in value.map { flag + "=" + $0 } }
+    }
+}
+
 extension ControlTintUpdate {
     /// init is the update that leaves a row with `tint`, its parts spelled out.
     public init(_ tint: SidebarTint?) {
@@ -570,6 +579,12 @@ public final class RemoteCatalogActions {
         case .refused(let response): return response
         case .ready(let prepared): return await send(prepared)
         }
+    }
+
+    /// setStatus sets session `id`'s agent status where the session runs; the catalog brings it back to this window.
+    /// It goes as a plain request: a repeated status is harmless, and every server serves `session status`.
+    public func setStatus(_ id: UUID, _ update: ControlSessionStatusUpdate) async -> ControlResponse {
+        await request(["session", "status", update.status.rawValue] + update.words + ["--target", id.uuidString])
     }
 
     /// request sends a command that changes no catalog row and answers the server's reply. It carries no operation
