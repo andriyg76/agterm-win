@@ -534,3 +534,39 @@ $shellCases["server-detach"] = {
     Save-Snapshot $Shell "server-reattached" $window
     $failures
 }
+
+# server-pickers (#72): File > Open Remote Window... opens the only remote's window without asking, and File > New Remote
+# Session... from a local window starts a session there, in the server workspace named like the local window's current one
+# (needs Docker with Linux containers)
+$shellPreparations["server-pickers"] = { param($state) Start-DockerRemote $state }
+$shellCaseLimits["server-pickers"] = 420
+$shellTeardowns["server-pickers"] = { param($Shell) Stop-DockerRemote $Shell }
+$shellCases["server-pickers"] = {
+    param($Shell)
+    $state = $Shell.State
+    if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
+    $openRemoteWindowCommand = 88; $newRemoteSessionCommand = 87  # NativeMenu.Command
+    $local = [AgtermWin32]::Owned($Shell.Process.Id, "agterm-shell", $false) | Select-Object -First 1
+    if (-not $local) { return @("no local window") }
+    $failures = @()
+
+    Note "Open Remote Window"
+    [AgtermSettings]::PostMessageW($local, $commandMessage, [IntPtr]$openRemoteWindowCommand, [IntPtr]::Zero) | Out-Null
+    $window = Get-ServerShellWindow $Shell
+    if (-not $window) { return @("Open Remote Window... opened no server window") }
+    if (-not (Wait-Until { (Get-DockerRemoteWindow $state).remote.state -eq "connected" } 60)) { return @("$dockerRemoteName did not connect") }
+
+    Note "New Remote Session from a local workspace"
+    $made = Invoke-Ctl $state @("session", "new", "--workspace-name", "pick-72", "--create-workspace", "--command", "cmd.exe /d /k")
+    if (-not $made.ok) { return @("session new in pick-72 replied $($made | ConvertTo-Json -Compress)") }
+    $before = @((Get-ServerZmxTree).sessions | % { $_.id })
+    [AgtermSettings]::PostMessageW($local, $commandMessage, [IntPtr]$newRemoteSessionCommand, [IntPtr]::Zero) | Out-Null
+    $created = Wait-Until { @((Get-ServerZmxTree).sessions | ? { $before -notcontains $_.id }) | Select-Object -First 1 } 60
+    if (-not $created) { return @("New Remote Session... created no session on $dockerRemoteName") }
+    $tree = Invoke-InContainer '$HOME/.local/bin/agtermctl tree --json'
+    $workspace = try { ($tree.Out | ConvertFrom-Json).result.tree.workspaces | ? { @($_.sessions | % { $_.id }) -contains $created.id } | Select-Object -First 1 } catch { $null }
+    if ($workspace.name -ne "pick-72") { $failures += "the session went into '$($workspace.name)', not pick-72" }
+    if (-not (Wait-Until { Get-Node $state $created.id } 30)) { $failures += "the server window does not list the new session" }
+    Save-Snapshot $Shell "new-remote-session" $window
+    $failures
+}
