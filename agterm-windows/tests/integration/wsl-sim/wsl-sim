@@ -76,4 +76,4 @@ fi
 exists "$name" || die "there is no distribution with the supplied name: $name"
 boot "$name"
 tty=(); [[ -t 0 && -t 1 ]] && tty=(-t)
-exec docker exec -i ${tty[@]+"${tty[@]}"} "$(container "$name")" /usr/local/sbin/wsl-enter ${args[@]+"${args[@]}"} "$@"
+exec docker exec -i "${tty[@]}" "$(container "$name")" /usr/local/sbin/wsl-enter "${args[@]}" "$@"
