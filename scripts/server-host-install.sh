@@ -2,13 +2,57 @@
 # agterm-server's host-side install, shipped in its tarball as install.sh and run on the host from the directory the
 # tarball was swapped into: the user unit (written once), linger, start or restart, the running server's answer, the
 # agent hooks. Exit 0 installed, 3 installed with the agent hooks incomplete, 4 installed and enabled but not started
-# because the user manager runs without a reachable bus, anything else failed.
+# because the user manager runs without a reachable bus, anything else failed. Where systemd is not pid 1 (a container)
+# the server runs as a detached process instead, which nothing restarts. --start only starts an installed server.
 set -euo pipefail
 lib="$HOME/.local/lib/agterm-server"
 unit="$HOME/.config/systemd/user/agterm-server.service"
-mkdir -p "$HOME/.local/bin" "$(dirname "$unit")"
+start_only=0
+[[ "${1:-}" == --start ]] && start_only=1
+
+# the server's own resolution, which a detached start's log and check follow
+state="${AGTERM_STATE_DIR:-}"
+if [[ -z "$state" ]]; then
+  if [[ "${XDG_STATE_HOME:-}" == /* ]]; then state="$XDG_STATE_HOME/agterm"; else state="$HOME/.local/state/agterm"; fi
+fi
+
+# a detached server, the old one stopped first: its binary may already be the unpack's deleted `.old` copy
+start_detached() {
+  local pid exe
+  if ((start_only)) && "$lib/agtermctl" version >/dev/null 2>&1; then return 0; fi
+  for exe in /proc/[0-9]*/exe; do
+    pid="${exe#/proc/}"
+    pid="${pid%/exe}"
+    [[ "$(readlink "$exe" 2>/dev/null)" == "$lib"*/agterm-server* ]] && kill "$pid" 2>/dev/null || true
+  done
+  for _ in $(seq 50); do
+    "$lib/agtermctl" version >/dev/null 2>&1 || break
+    sleep 0.2
+  done
+  command -v setsid >/dev/null 2>&1 || { echo "install-server: no systemd and no setsid to start agterm-server with" >&2; exit 1; }
+  # no session manager made a runtime directory; viewers take the zmx directory from the server's endpoint
+  if [[ -z "${XDG_RUNTIME_DIR:-}" ]]; then
+    XDG_RUNTIME_DIR="/tmp/agterm-runtime-$(id -u)"
+    export XDG_RUNTIME_DIR
+    [[ -d "$XDG_RUNTIME_DIR" ]] || mkdir -m 700 "$XDG_RUNTIME_DIR"
+    [[ -O "$XDG_RUNTIME_DIR" ]] || { echo "install-server: $XDG_RUNTIME_DIR belongs to another user" >&2; exit 1; }
+  fi
+  mkdir -p "$state"
+  setsid "$lib/agterm-server" </dev/null >>"$state/agterm-server.log" 2>&1 &
+  for _ in $(seq 50); do "$lib/agtermctl" version >/dev/null 2>&1 && break; sleep 0.2; done
+  "$lib/agtermctl" version || { echo "install-server: agterm-server is not answering; see $state/agterm-server.log" >&2; exit 1; }
+  echo "no systemd user manager: started agterm-server as a detached process; nothing restarts it after the host or container restarts"
+}
+
+mkdir -p "$HOME/.local/bin"
 ln -sfn "$lib/agtermctl" "$HOME/.local/bin/agtermctl"
 ln -sfn "$lib/agterm-server" "$HOME/.local/bin/agterm-server"
+
+if [[ "$(cat /proc/1/comm 2>/dev/null)" != systemd ]]; then
+  start_detached
+  ((start_only)) && exit 0
+else
+mkdir -p "$(dirname "$unit")"
 
 # written once, so a user's edits and drop-ins survive an upgrade
 if [[ ! -e "$unit" ]]; then
@@ -63,7 +107,7 @@ fi
 systemctl --user daemon-reload
 systemctl --user enable agterm-server >/dev/null 2>&1
 if systemctl --user is-active --quiet agterm-server; then
-  systemctl --user restart agterm-server
+  ((start_only)) || systemctl --user restart agterm-server
 else
   systemctl --user start agterm-server
 fi
@@ -92,6 +136,8 @@ cd "/proc/$pid/cwd"
 for _ in $(seq 50); do "${ctl[@]}" >/dev/null 2>&1 && break; sleep 0.2; done
 "${ctl[@]}" || { echo "install-server: agterm-server is not answering" >&2; exit 1; }
 cd "$HOME"
+((start_only)) && exit 0
+fi
 
 status=0
 # a login shell, so the PATH and OpenCode variables are the ones an agent started in a pane sees; csh and tcsh

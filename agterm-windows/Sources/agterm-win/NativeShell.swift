@@ -632,6 +632,32 @@ final class NativeShell {
             finish(Self.installWithRetries(host: host, label: label, preamble: reason))
         case .refuse(let reason):
             finish(NoticeBar.Message(source: host.name, text: "\(label): \(reason)", severity: .error, actions: [.retry, .openLog]))
+        case .askTerminal(let serverInstalled):
+            Self.dispatchNotice(host.name, WSLServerEnsure.summarize(action: action, label: label), .progress)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    let answered: (Bool?) -> Void = { start in
+                        DispatchQueue.global().async {
+                            switch start {
+                            case true?:
+                                carryOut(serverInstalled ? .startServiceThenConnect : .install(reason: "agterm-server is not installed"),
+                                         host: host, label: label, finish: finish)
+                            case false?:
+                                finish(Self.waitForTerminal(host, label: label))
+                            case nil:
+                                finish(NoticeBar.Message(source: host.name, text: WSLServerEnsure.summarize(action: action, label: label),
+                                                         severity: .error, actions: [.retry, .openLog]))
+                            }
+                        }
+                    }
+                    guard let owner = NativeApp.serverShell(host.name) else { return answered(nil) }
+                    owner.present(TerminalQuestion.dialog(label: label)) { answer in
+                        let start = TerminalQuestion.start(answer)
+                        log("native shell: agterm-linux stopped on \(host.name): " + (start.map { $0 ? "start agterm-server" : "wait" } ?? "no answer"))
+                        answered(start)
+                    }
+                }
+            }
         case .askVersion(let question):
             Self.dispatchNotice(host.name, WSLServerEnsure.summarize(action: action, label: label), .progress)
             DispatchQueue.main.async {
@@ -650,6 +676,18 @@ final class NativeShell {
                 }
             }
         }
+    }
+
+    /// waitForTerminal polls the remote until agterm-linux answers, showing the wait, up to `TerminalQuestion.wait`.
+    nonisolated private static func waitForTerminal(_ host: RemoteHost, label: String) -> NoticeBar.Message? {
+        let started = Date()
+        while Date().timeIntervalSince(started) < TerminalQuestion.wait {
+            if host.inspect().health == .terminalRunning { return nil }
+            dispatchNotice(host.name, TerminalQuestion.waitingText(label: label, seconds: Int(Date().timeIntervalSince(started))), .progress)
+            Thread.sleep(forTimeInterval: 1)
+        }
+        return NoticeBar.Message(source: host.name, text: "\(label): agterm-linux did not start within \(Int(TerminalQuestion.wait)) s",
+                                 severity: .error, actions: [.retry, .openLog])
     }
 
     /// awaitUserManager waits for a just-booted distribution's systemd user manager, showing the wait, and gives up quietly
@@ -1641,6 +1679,60 @@ final class NativeShell {
         }
     }
 
+    /// pickRemote asks which `remote.properties` remote in the window picker, as macOS asks which `remotes.conf` host; a
+    /// single one needs no question.
+    private func pickRemote(prompt: String) async -> String? {
+        let names = menuServers
+        guard names.count > 1 else { return names.first }
+        guard !pickController.modalPending else { return nil }
+        let pick = PendingPick(id: UUID().uuidString, items: names.map { ControlPickItem(id: $0, label: $0) }, prompt: prompt)
+        let waiting = Task { @MainActor in await self.pickController.pick(pick) }
+        for _ in 0..<8 where pickController.pending?.id != pick.id { await Task.yield() }
+        interactionsChanged(follow: false)
+        guard let picked = await waiting.value, picked.result == .picked else { return nil }
+        return picked.id
+    }
+
+    /// openRemoteWindowFromUI is File ▸ Open Remote Window…: the picked remote's agterm-server window opens, or the one
+    /// already showing it comes forward, through `window.remote.open`.
+    private func openRemoteWindowFromUI() {
+        Task { @MainActor [weak self] in
+            guard let self, let name = await pickRemote(prompt: "Open a window for which host?") else { return }
+            let reply = await NativeControl.handle(ControlRequest(cmd: .windowRemoteOpen, args: ControlArgs(host: name)), host: self, version: "")
+            log("native shell: open remote window \(name): \(reply.ok ? "ok" : reply.error ?? "failed")")
+            if !reply.ok { present(.notice("Open Remote Window: \(reply.error ?? "\(name) did not open")")) }
+        }
+    }
+
+    /// newRemoteSessionFromUI is File ▸ New Remote Session…: a session on the picked remote, through `session.remote.new` in
+    /// its server window. The destination is captured when the item is chosen, as on macOS: the session goes into the
+    /// server workspace named like this window's current one, else where the server's sidebar is.
+    private func newRemoteSessionFromUI() {
+        let workspace = localStore.workspaces.first { $0.id == localStore.currentWorkspaceID && !$0.isRoot }?.name
+        Task { @MainActor [weak self] in
+            guard let self, let name = await pickRemote(prompt: "New session on which host?") else { return }
+            if let refusal = NativeApp.openServerWindow(name) { return present(.notice("New Remote Session: \(refusal)")) }
+            guard let owner = await Self.connectedServerShell(name) else {
+                return present(.notice("New Remote Session: no connection to \(name)"))
+            }
+            var args = ControlArgs(host: name)
+            args.workspaceName = workspace
+            let reply = await NativeControl.handle(ControlRequest(cmd: .sessionRemoteNew, args: args), host: owner, version: "")
+            log("native shell: new remote session on \(name): \(reply.ok ? "ok" : reply.error ?? "failed")")
+            if !reply.ok { owner.present(.notice("New Remote Session: \(reply.error ?? "no session on \(name)")")) }
+        }
+    }
+
+    /// connectedServerShell waits up to 30 s for `name`'s server window to connect, as a just-started server takes a while.
+    private static func connectedServerShell(_ name: String) async -> NativeShell? {
+        for _ in 0..<120 {
+            if let owner = NativeApp.serverShell(name), owner.server(name)?.remote.connected == true { return owner }
+            if NativeApp.serverShell(name) == nil { return nil }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+        return nil
+    }
+
     /// canRename is whether `id` takes a new name: a local session, or a server session while the server is connected.
     private func canRename(_ id: Foundation.UUID?) -> Bool {
         guard let id else { return false }
@@ -1939,6 +2031,8 @@ final class NativeShell {
         case .nextAttention: stepAttention(forward: true)
         case .reopenRecent: reopenRecent(nil)
         case .detachedSessions: openDetachedSessions()
+        case .newRemoteSession: newRemoteSessionFromUI()
+        case .openRemoteWindow: openRemoteWindowFromUI()
         case .undoClose: undoClose()
         case .clearStatus: clearStatus(selected)
         case .clearRecent: _ = localRecent.clear()
@@ -2512,7 +2606,6 @@ final class NativeShell {
 
     private func openServerReplicaOverlay(_ id: Foundation.UUID, job: String, command: String, wait: Bool, sizePercent: Int?, background: UInt32?) {
         if selected != id { select(id) }
-        let focused = hasFocus(id)
         let frame = OverlayFrame(parent: window, points: terminalPoints, dpi: dpi)
         let terminal = frame.terminal
         terminal.onWindowCommand = { [unowned self] in windowCommand($0) }
@@ -2529,7 +2622,8 @@ final class NativeShell {
         serverOverlays[id] = ServerOverlay(state: NativeOverlay(sizePercent: sizePercent, wait: wait), frame: frame, job: job)
         placeOverlays()
         terminal.start(command)
-        if focused { focus() }
+        // as on a Mac, a new overlay over the selected session takes the keyboard, wherever focus was in the window
+        if GetForegroundWindow() == window { focus() }
     }
 
     private func serverOverlayExited(_ id: Foundation.UUID, frame: OverlayFrame, code: Int) {
@@ -3471,6 +3565,7 @@ final class NativeShell {
                                    recent: localRecent.list, canUndoClose: localStore.pendingCloseSummary != nil,
                                    canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
                                    canOpenDetached: canOpenDetached,
+                                   canNewRemoteSession: serverName == nil && !menuServers.isEmpty, canOpenRemoteWindow: !menuServers.isEmpty,
                                    localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu, canResetLive: canResetLive,
                                    shortcuts: shortcuts)
         case 1:
@@ -4887,7 +4982,6 @@ extension NativeShell: NativeControlHost {
         guard let index = locals.firstIndex(where: { $0.id == id }),
               localStore.openOverlay(id, command: open.command, cwd: open.cwd, wait: open.wait, sizePercent: open.sizePercent) else { return }
         if selected != id { select(id) }
-        let focused = hasFocus(id)
         let frame = OverlayFrame(parent: window, points: terminalPoints, dpi: dpi)
         let terminal = frame.terminal
         terminal.onWindowCommand = { [unowned self] in windowCommand($0) }
@@ -4911,7 +5005,8 @@ extension NativeShell: NativeControlHost {
         log("native shell: overlay over \(session.name) [\(id)]: \(launch.commandLine)")
         terminal.start(launch.commandLine, directory: launch.directory.flatMap { Self.isFolder($0) ? $0 : nil } ?? Self.home,
                        environment: sessionEnvironment(id, pane: nil))
-        if focused { focus() }
+        // as on a Mac, a new overlay over the selected session takes the keyboard, wherever focus was in the window
+        if GetForegroundWindow() == window { focus() }
     }
 
     private func refreshPageOverlayState(at index: Int) {

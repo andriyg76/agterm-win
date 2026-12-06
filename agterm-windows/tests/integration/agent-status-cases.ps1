@@ -143,7 +143,8 @@ $shellCases["agent-hooks"] = {
 
 # upstream 0.45's adapters: AGTERM_CLAUDE_IGNORE_SHELLS lets a background shell end a Claude turn; the Copilot CLI
 # adapter maps its four actions, leaves a subagent's stop and a `copilot -p` run's end alone and prints nothing; the agy
-# adapter prints the decision agy needs and keeps a turn with background work active unless AGTERM_AGY_IGNORE_BACKGROUND
+# adapter prints the decision agy needs and keeps a turn with background work active unless AGTERM_AGY_IGNORE_BACKGROUND;
+# the Grok Build and Cursor adapters (#395) map their actions and stay silent on each other's payloads
 $shellCases["agent-hooks-agents"] = {
     param($Shell)
     $state = $Shell.State
@@ -193,6 +194,35 @@ $shellCases["agent-hooks-agents"] = {
     if ((& $status) -ne "blocked") { $failures += "an agy subagent's background-held stop replaced blocked with '$(& $status)'" }
     & $agy "invocation" '{"lastUserInput":"go on"}' | Out-Null
     if ((& $status) -ne "active") { $failures += "an agy root invocation after a question left '$(& $status)'" }
+
+    # Grok Build's terminal UI also runs Claude Code's and Cursor's hook files: each adapter answers only its own payload
+    $grok = { param($action, $payload) Invoke-Adapter $state $id "agterm-grok-status.ps1" @($action) $payload }
+    $cursor = { param($action, $payload) Invoke-Adapter $state $id "agterm-cursor-status.ps1" @($action) $payload }
+    $out = & $grok "work" '{"hookEventName":"UserPromptSubmit","sessionId":"g1"}'
+    if ($out) { $failures += "the Grok adapter printed '$out'" }
+    if ((& $status) -ne "active") { $failures += "Grok work left '$(& $status)'" }
+    & $grok "notify" '{"hookEventName":"Notification","message":"Grok is idle"}' | Out-Null
+    if ((& $status) -ne "active") { $failures += "a Grok notification that is no permission prompt left '$(& $status)'" }
+    & $grok "notify" '{"hookEventName":"Notification","notificationType":"permission_prompt"}' | Out-Null
+    if ((& $status) -ne "blocked") { $failures += "a Grok permission notification left '$(& $status)'" }
+    & $cursor "stop" '{"hookEventName":"Stop","sessionId":"g1"}' | Out-Null
+    Invoke-Adapter $state $id "agterm-claude-status.ps1" @("completed", "--auto-reset") '{"hookEventName":"Stop","sessionId":"g1"}' | Out-Null
+    if ((& $status) -ne "blocked") { $failures += "the Cursor or Claude adapter answered Grok's payload: '$(& $status)'" }
+    & $grok "stop" '{"hookEventName":"Stop","sessionId":"g1"}' | Out-Null
+    if ((& $status) -ne "completed") { $failures += "Grok stop left '$(& $status)'" }
+    & $grok "end" '{"hook_event_name":"sessionEnd","conversation_id":"c1"}' | Out-Null
+    if ((& $status) -ne "completed") { $failures += "the Grok adapter answered Cursor's payload: '$(& $status)'" }
+    & $grok "end" '{"hookEventName":"SessionEnd","sessionId":"g1"}' | Out-Null
+    if (& $status) { $failures += "Grok end left '$(& $status)'" }
+
+    $out = & $cursor "work" '{"hook_event_name":"beforeSubmitPrompt","conversation_id":"c1"}'
+    if ($out) { $failures += "the Cursor adapter printed '$out'" }
+    if ((& $status) -ne "active") { $failures += "Cursor work left '$(& $status)'" }
+    & $cursor "stop" '{"hook_event_name":"stop","status":"completed"}' | Out-Null
+    if ((& $status) -ne "completed") { $failures += "Cursor stop left '$(& $status)'" }
+    & $cursor "work" '{"hook_event_name":"beforeSubmitPrompt"}' | Out-Null
+    & $cursor "stop" '{"hook_event_name":"stop","status":"aborted"}' | Out-Null
+    if (& $status) { $failures += "an aborted Cursor loop left '$(& $status)'" }
     $failures
 }
 

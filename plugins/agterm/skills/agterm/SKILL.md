@@ -1180,6 +1180,14 @@ named in `remote.properties` (reference.md "remote.properties").
 The same `window remote open` also opens one window of another Mac in Live sessions mode (`--origin-window W`
 picks it when that Mac has several); reference.md "remote server" says what differs from agterm-server.
 
+## Keeping this skill current
+
+`agtermctl agent kit` prints what teaches an agent agterm, read from the files shipped beside that agtermctl (so on
+an agterm-server host, that server's): the skill, the status-hook contract with agterm's adapters, and a rules snippet,
+each with a version. `--part skill|hooks|rules` prints one part with its files' contents; `--json` gives versions,
+texts and files. An agent agterm has no installer for sets itself up from it; any agent refreshes its copy when a
+version differs from the one it installed.
+
 ## Troubleshooting and reporting
 
 When the user hits a problem (a keymap editor that will not open, a custom action that does nothing,

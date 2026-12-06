@@ -1,0 +1,56 @@
+# agterm-server's zip for one Windows architecture, as scripts/server-package.sh packs the Linux tarball: agterm-server-win,
+# agtermctl, zmx, msvcp140.dll and the vcruntime DLLs it imports, the agent hooks, the skill and zmx's license, at the archive root.
+# The exes link the Swift runtime and vcruntime statically (scripts\swift-build-static.ps1); msvcp140.dll and its vcruntime DLLs ship app-local for
+# hosts without the VC++ runtime.
+# usage: scripts\package-server.ps1 -Arch x64|arm64 -Version VERSION -Output DIR
+#   -> DIR\agterm-server-VERSION-windows-x86_64|aarch64.zip and its .sha256
+# needs scripts\fetch-zmx.ps1 -Arch ARCH; builds agtermCore's release products itself.
+param(
+    [ValidateSet("x64", "arm64")][string]$Arch = "x64",
+    [Parameter(Mandatory)][string]$Version,
+    [Parameter(Mandatory)][string]$Output
+)
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent $PSScriptRoot
+$core = Join-Path (Split-Path -Parent $root) "agtermCore"
+$asset = @{ x64 = "x86_64"; arm64 = "aarch64" }[$Arch]
+$zmx = Join-Path $root "vendor\zmx"
+if (-not (Test-Path (Join-Path $zmx "zmx.exe"))) { throw "no vendor\zmx\zmx.exe; run scripts\fetch-zmx.ps1 -Arch $Arch" }
+
+# upstream gave the musl server an 8 MiB stack for its overlay dispatch path (#1058); a Windows exe defaults to 1 MiB
+# the release number is stamped into ServerVersion.swift for the build, as scripts/server-build.sh does, and put back after
+$stamp = Join-Path $core "Sources\AgtermServerKit\ServerVersion.swift"
+$original = [IO.File]::ReadAllText($stamp)
+[IO.File]::WriteAllText($stamp, $original.Replace('current = "0.0.0"', "current = `"$Version`""))
+Push-Location $core
+try {
+    $static = Join-Path $PSScriptRoot "swift-build-static.ps1"
+    & $static --product agterm-server-win -Xlinker /STACK:8388608
+    if ($LASTEXITCODE) { throw "swift build agterm-server-win failed" }
+    & $static --product agtermctl
+    if ($LASTEXITCODE) { throw "swift build agtermctl failed" }
+    $build = (& $static --show-bin-path | Select-Object -Last 1).Trim()
+} finally { Pop-Location; [IO.File]::WriteAllText($stamp, $original) }
+$reported = (& (Join-Path $build "agterm-server-win.exe") --version | Select-Object -First 1).Trim()
+if ($reported -ne $Version) { throw "agterm-server-win reports version $reported, not $Version" }
+
+$stage = Join-Path $env:TEMP "agterm-server-stage-$Arch"
+if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+New-Item -ItemType Directory (Join-Path $stage "resources\skill"), (Join-Path $stage "licenses\zmx") | Out-Null
+Copy-Item (Join-Path $build "agterm-server-win.exe"), (Join-Path $build "agtermctl.exe"), (Join-Path $zmx "zmx.exe") $stage
+Get-ChildItem $build -Directory -Filter "*.resources" | % { Copy-Item -Recurse $_.FullName $stage }
+"msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll" | % { Copy-Item (Join-Path $env:SystemRoot "System32\$_") $stage }
+Copy-Item -Recurse (Join-Path $root "Resources\agent-status") (Join-Path $stage "resources\agent-status")
+Copy-Item -Recurse (Join-Path $root "..\plugins\agterm\skills\agterm") (Join-Path $stage "resources\skill\agterm")
+Copy-Item (Join-Path $zmx "LICENSE") (Join-Path $stage "licenses\zmx")
+
+New-Item -ItemType Directory -Force $Output | Out-Null
+$name = "agterm-server-$Version-windows-$asset.zip"
+$zip = Join-Path $Output $name
+if (Test-Path $zip) { Remove-Item $zip }
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip)
+Remove-Item -Recurse -Force $stage
+$sha = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
+[IO.File]::WriteAllText("$zip.sha256", "$sha  $name`n")
+"packaged $zip"

@@ -125,7 +125,8 @@ struct NativeMenuTests {
                                                                                       .markForAttention, .editRemotes, .resetLiveSessions,
                                                                                       .editGhosttyConfig, .reloadConfig,
                                                                                       .newWindow, .renameWindow, .deleteWindow, .previousWindow, .nextWindow,
-                                                                                      .editHooks, .reloadHooks, .checkForUpdates, .clearStatus, .detachedSessions])
+                                                                                      .editHooks, .reloadHooks, .checkForUpdates, .clearStatus, .detachedSessions,
+                                                                                      .newRemoteSession, .openRemoteWindow])
     }
 
     @Test func theIntegrationCasesPostTheseCommandValues() {
@@ -134,6 +135,7 @@ struct NativeMenuTests {
         #expect(NativeMenu.Command.editGhosttyConfig.rawValue == 73 && NativeMenu.Command.reloadConfig.rawValue == 74)
         #expect(NativeMenu.Command.editHooks.rawValue == 80 && NativeMenu.Command.reloadHooks.rawValue == 81)
         #expect(NativeMenu.Command.checkForUpdates.rawValue == 82 && NativeMenu.Command.about.rawValue == 45)
+        #expect(NativeMenu.Command.newRemoteSession.rawValue == 87 && NativeMenu.Command.openRemoteWindow.rawValue == 88)
     }
 
     @Test func attentionStepsSitInNavigateAndAnIdleRowOffersMarkForAttention() {
@@ -424,6 +426,19 @@ struct NativeMenuTests {
             .first { $0.pick == .command(.detachedSessions) }
         #expect(off?.title == "Detached Sessions…" && off?.enabled == false && on?.enabled == true)
         #expect(WindowsKeymap.actions.contains { $0.command == .detachedSessions && $0.action == .detachedSessions })
+    }
+
+    @Test func remotePickersSitBeforeDetachedSessionsAndRunTheMacActions() {
+        let picks = NativeMenu.sessions(profiles: profiles, canCloseSession: true).compactMap(\.pick)
+        let detached = try! #require(picks.firstIndex(of: .command(.detachedSessions)))
+        #expect(Array(picks[(detached - 2)..<detached]) == [.command(.newRemoteSession), .command(.openRemoteWindow)])
+        let on = NativeMenu.file(profiles: profiles, canCloseSession: true, canNewRemoteSession: true, canOpenRemoteWindow: true)
+        let remote: [NativeMenu.Pick?] = [.command(.newRemoteSession), .command(.openRemoteWindow)]
+        let items = on.filter { remote.contains($0.pick) }
+        #expect(items.map(\.title) == ["New Remote Session…", "Open Remote Window…"] && items.allSatisfy(\.enabled))
+        #expect(NativeMenu.sessions(profiles: profiles, canCloseSession: true).first { $0.pick == .command(.openRemoteWindow) }?.enabled == false)
+        #expect(WindowsKeymap.actions.contains { $0.command == .newRemoteSession && $0.action == .newRemoteSession })
+        #expect(WindowsKeymap.actions.contains { $0.command == .openRemoteWindow && $0.action == .openRemoteWindow })
     }
 
     @Test func renameIsEnabledByTheCaller() {

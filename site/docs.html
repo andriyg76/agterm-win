@@ -1013,10 +1013,10 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <h3 id="remote-server-install">Install</h3>
 <p>Install the server from the Mac with the app's own <code>agtermctl</code>:</p>
 <pre class="bash"><code>agtermctl server install dev.example.com      # -p, -i, -J and -F pass to ssh</code></pre>
-<p>The host needs systemd with a user manager, logind for lingering, bash and tar, and zsh, fish or bash as the login shell. A password or host-key prompt is answered in the terminal you run the command from.</p>
+<p>The host needs bash and tar, zsh, fish or bash as the login shell, and for a server that survives a restart systemd with a user manager and logind for lingering; a container whose pid 1 is not systemd gets the server as a detached process, which nothing restarts, so the next connection starts it again. A password or host-key prompt is answered in the terminal you run the command from.</p>
 <p>What the install does:</p>
 <ul>
-<li>First asks the host which shell, system and architecture it has; only Linux on aarch64 or x86_64 takes a release, and anything else is refused with the reason. <code>agtermctl server probe HOST</code> runs that check alone.</li>
+<li>First asks the host which shell, system and architecture it has; Linux on aarch64 or x86_64 takes a release, Windows on AMD64 or ARM64 its zip, and anything else is refused with the reason. <code>agtermctl server probe HOST</code> runs that check alone, and also says what runs on the host (its own terminal, agterm-server or nothing), which server is installed, and what an attach would do.</li>
 <li>Downloads the agterm-server release matching the app's version for the host's architecture (aarch64 or x86_64), and refuses it unless its sha256 matches the one the app was built with.</li>
 <li>Puts the server in <code>~/.local/lib/agterm-server</code> with links in <code>~/.local/bin</code>.</li>
 <li>Writes <code>~/.config/systemd/user/agterm-server.service</code> only when it is absent, so later runs keep your edits, and starts or restarts the service.</li>
@@ -1025,6 +1025,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <li>Ends with <code>agterm-server install-hooks</code>, which installs the agent status hooks and the agterm skill for the host's user. Run it again on the host after installing an agent there.</li>
 </ul>
 <p>An upgrade is the same command; the service restarts and every shell keeps running.</p>
+<p><code>agtermctl server start HOST</code> starts an installed server that is not running. Where agterm-linux is installed on the host but not running, it asks for <code>--start-server</code> or <code>--wait-terminal SECONDS</code>, and where agterm-win is installed on a Windows host, for <code>--start</code>, which starts it in the logged-on user's session.</p>
 <table>
 <thead>
 <tr>

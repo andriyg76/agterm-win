@@ -288,7 +288,9 @@ A `remote.properties` name runs the same three steps through its command (below)
 On agterm-win (`ServerCommandsWindows.swift`) it installs only on such a name, with curl.exe and certutil, and the
 app's install button runs it.
 Its first step is `RemoteHostProbe` (shell family, then system and architecture), which `server probe` runs alone;
-both stay under this exemption, opening no socket.
+`RemoteHostState` then reads what runs and is installed there and picks the step an attach takes, which `server start`
+carries out without asking (a step that would ask exits 5 naming its flag). All three stay under this exemption, opening
+no socket; agterm-win's attach ensure (`WSLServerHealth(facts:)`) reads the same facts.
 
 `paste receive` is the fourth. It stages a paste bundle on the host whose program a pasted file must reach,
 run by the viewing Mac over ssh (`RemoteSession.pasteReceiveCommand`); [[libghostty]] owns the bundle and
