@@ -24,7 +24,7 @@ public enum ServerWindowsInstall {
     /// binFiles are what `.local\bin` takes: the CLI, and the C++ runtime it loads from its own directory.
     public static let binFiles = ["agtermctl.exe", "msvcp140.dll"]
 
-    /// serveArguments start the server on its own state directory, so an inherited `AGTERM_STATE_DIR` never matters.
+    /// serveArguments name the state directory, so a user-level `AGTERM_STATE_DIR` does not move the logon task's server.
     public static func serveArguments(_ layout: Layout) -> [String] { ["serve", "--state-dir", layout.state] }
 
     /// createTaskArguments register the logon task in the user's session, systemd's `enable`; `/Run` is its `start`.

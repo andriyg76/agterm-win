@@ -28,7 +28,7 @@ let platformSubcommands: [ParsableCommand.Type] = [Serve.self, InstallHooks.self
 struct Serve: ParsableCommand {
     static let configuration = CommandConfiguration(abstract: "Serve the catalog and its sessions (the default).")
 
-    @Option(name: .long, help: "State directory; defaults to AGTERM_STATE_DIR, then $XDG_STATE_HOME/agterm, then ~/.local/state/agterm (on Windows %USERPROFILE%\\.local\\state\\agterm-server, never AGTERM_STATE_DIR).")
+    @Option(name: .long, help: "State directory; defaults to AGTERM_STATE_DIR, then $XDG_STATE_HOME/agterm, then ~/.local/state/agterm (on Windows %USERPROFILE%\\.local\\state\\agterm-server).")
     var stateDir: String?
     @Option(name: .long, help: "The zmx binary; defaults to zmx beside agterm-server.")
     var zmx: String?
