@@ -17,6 +17,13 @@ struct KeyMappingSettingsTests {
         #expect(try JSONDecoder().decode(NativeSettings.self, from: Data("{}".utf8)).keyMapping == KeyMappingSettings())
     }
 
+    @Test func theLayoutModeIsLockUnlessAKnownOtherModeIsSaved() throws {
+        let read = { (json: String) in try JSONDecoder().decode(NativeSettings.self, from: Data(json.utf8)).keyMapping }
+        #expect(try read(#"{"keyMapping": {"terminalInputSource": "04090409"}}"#).effectiveInputSourceMode == .lock)
+        #expect(try read(#"{"keyMapping": {"inputSourceMode": "switchOnFocus"}}"#).effectiveInputSourceMode == .switchOnFocus)
+        #expect(try read(#"{"keyMapping": {"inputSourceMode": "later"}}"#).effectiveInputSourceMode == .lock)
+    }
+
     @Test func aLayoutIsNamedByItsHandleInHex() {
         #expect(KeyMappingSettings.layoutID(0x0409_0409) == "04090409")
         // a variant layout's handle is sign-extended on 64-bit Windows

@@ -156,7 +156,7 @@ MainActor.assumeIsolated {
                                                    home: Keys.home)
     log("ghostty.conf: \(TerminalAppearance.config.diagnostics.count) diagnostic(s)")
     Keys.useRemoteCommands()
-    InputLayoutLock.use(saved.keyMapping.terminalInputSource)
+    InputLayoutLock.use(saved.keyMapping.terminalInputSource, mode: saved.keyMapping.effectiveInputSourceMode)
     TerminalAppearance.themes = TerminalThemes(userDirectory: userConfig.appendingPathComponent("themes"),
                                                bundledDirectory: bundled("themes", source: "Resources/themes"))
     // a window without the sidebar draws and takes the mouse as Settings say too

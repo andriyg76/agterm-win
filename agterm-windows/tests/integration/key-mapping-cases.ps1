@@ -53,8 +53,11 @@ $shellCases["settings-key-mapping"] = {
     Send-Notification $settings "defaultConfig" 0
 
     $layouts = [int][AgtermSettings]::SendMessageW((Get-Control $settings "inputLayout"), 0x0146, [IntPtr]::Zero, [IntPtr]::Zero)  # CB_GETCOUNT
-    if ($layouts -lt 2) { $failures += "Lock in agterm lists $layouts rows, no installed layout" }
+    if ($layouts -lt 2) { $failures += "Layout in agterm lists $layouts rows, no installed layout" }
+    if ([AgtermSettings]::IsWindowEnabled((Get-Control $settings "inputLayoutMode"))) { $failures += "Mode is on while the layout is Off" }
     Set-Row $settings "inputLayout" 1
+    if (-not [AgtermSettings]::IsWindowEnabled((Get-Control $settings "inputLayoutMode"))) { $failures += "Mode stays off with a layout chosen" }
+    Set-Row $settings "inputLayoutMode" 1
     Save-Snapshot $Shell "settings-key-mapping-layout" $settings
     if (-not (Close-Settings $settings $true)) { return $failures + @("Save did not close Settings") }
     if ($null -ne (Get-Saved $state).keyMapping.configDirectory) { $failures += "native.json keeps the folder after Use Default and Save" }
@@ -62,6 +65,8 @@ $shellCases["settings-key-mapping"] = {
     if ($path -like "*custom-config*") { $failures += "keymap list still reads '$path' after Use Default and Save" }
     $held = (Get-Saved $state).keyMapping.terminalInputSource
     if ($held -notmatch "^[0-9A-F]{8}$") { $failures += "native.json holds layout '$held'" }
+    $mode = (Get-Saved $state).keyMapping.inputSourceMode
+    if ($mode -ne "switchOnFocus") { $failures += "native.json holds layout mode '$mode', not switchOnFocus" }
     $failures
 }
 
