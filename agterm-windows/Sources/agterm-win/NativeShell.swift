@@ -4829,6 +4829,8 @@ extension NativeShell: NativeControlHost {
         }
     }
 
+    var remoteNames: [String] { NativeApp.remoteNames }
+
     func startRemoteServer(_ name: String) -> String? {
         NativeApp.openServerWindow(name, asking: false)
     }
