@@ -570,3 +570,72 @@ $shellCases["server-pickers"] = {
     Save-Snapshot $Shell "new-remote-session" $window
     $failures
 }
+
+# docker-attach-remote (#380): `zmx attach --companions` attaches a remote.properties remote's session and its companion as
+# local rows whose panes run zmx attach in the container; closing a row leaves the session running there. File > Attach
+# Remote... shows the remote's sessions in the picker (needs Docker with Linux containers)
+$shellPreparations["docker-attach-remote"] = { param($state) Start-DockerRemote $state }
+$shellCaseLimits["docker-attach-remote"] = 420
+$shellTeardowns["docker-attach-remote"] = { param($Shell) Stop-DockerRemote $Shell }
+$shellCases["docker-attach-remote"] = {
+    param($Shell)
+    $state = $Shell.State
+    if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
+    $attachRemoteCommand = 89  # NativeMenu.Command
+    $local = [AgtermWin32]::Owned($Shell.Process.Id, "agterm-shell", $false) | Select-Object -First 1
+    if (-not $local) { return @("no local window") }
+    $failures = @()
+
+    Note "a session and its companion on the server"
+    $ctlIn = '$HOME/.local/bin/agtermctl'
+    $made = Invoke-InContainer "$ctlIn session new --workspace-name attach-380 --create-workspace --name agent --json"
+    $parent = try { ($made.Out | ConvertFrom-Json).result.id } catch { $null }
+    if (-not $parent) { return @("session new on the server replied: $($made.Out)") }
+    $companion = Invoke-InContainer "$ctlIn session companion new --target $parent --name tests --json"
+    $child = try { ($companion.Out | ConvertFrom-Json).result.id } catch { $null }
+    if (-not $child) { return @("session companion new on the server replied: $($companion.Out)") }
+    if (-not (Wait-Until { $t = Get-ServerZmxTree; @($t.sessions | ? { $_.id -eq $parent -or $_.id -eq $child }).Count -eq 2 } 30)) {
+        return @("the server's zmx tree does not list both sessions: $((Get-ServerZmxTree) | ConvertTo-Json -Compress -Depth 5)")
+    }
+
+    $tree = Invoke-Ctl $state @("zmx", "tree", $dockerRemoteName)
+    if (-not $tree.ok -or -not @($tree.result.remote.sessions | ? { $_.id -eq $parent })) { $failures += "zmx tree $dockerRemoteName replied $($tree | ConvertTo-Json -Compress -Depth 5)" }
+
+    Note "zmx attach --companions"
+    $attached = Invoke-Ctl $state @("zmx", "attach", $dockerRemoteName, $parent, "--companions")
+    if (-not $attached.ok) { return $failures + @("zmx attach --companions replied $($attached | ConvertTo-Json -Compress -Depth 5)") }
+    $row = $attached.result.id
+    $node = Wait-Until { Get-Node $state $row } 30
+    if (-not $node) { return $failures + @("the attached row $row never showed in the tree") }
+    if ($node.remoteHost -ne $dockerRemoteName) { $failures += "the attached row reads remoteHost '$($node.remoteHost)'" }
+    $kid = Wait-Until { Get-Node $state $attached.result.remoteGroup.companions[0].id } 10
+    if (-not $kid -or $kid.parent -ne $row) { $failures += "the companion did not attach under the row: $($attached.result.remoteGroup | ConvertTo-Json -Compress -Depth 4)" }
+
+    $nonce = [guid]::NewGuid().ToString("N").Substring(0, 8)
+    if (-not (Wait-SessionText $state $row $dockerPrompt)) { $failures += "no shell prompt in the attached row: $((Invoke-Ctl $state @("session", "text", "--target", $row)).result.text)" }
+    else {
+        Invoke-Ctl $state @("session", "type", "--target", $row, "echo attached-$nonce-`$((6*7)) on-`$(hostname)`r") | Out-Null
+        $text = Wait-SessionText $state $row "attached-$nonce-42 on-agterm-remote"
+        if (-not $text) { $failures += "the attached row did not run on the server: $((Invoke-Ctl $state @("session", "text", "--target", $row)).result.text)" }
+        else { Note "typed and read back in the attached row" }
+    }
+    Save-Snapshot $Shell "attached-row" $local
+
+    Note "closing the rows leaves the server's sessions running"
+    Invoke-Ctl $state @("session", "close", "--target", $row) | Out-Null
+    if (-not (Wait-Until { -not (Get-Node $state $row) } 15)) { $failures += "the attached row did not close" }
+    Start-Sleep 2
+    $after = Get-ServerZmxTree
+    if (@($after.sessions | ? { $_.id -eq $parent }).Count -ne 1) { $failures += "closing the attached row ended the server's session" }
+
+    Note "File > Attach Remote... lists the remote's sessions"
+    [AgtermSettings]::PostMessageW($local, $commandMessage, [IntPtr]$attachRemoteCommand, [IntPtr]::Zero) | Out-Null
+    $pending = Wait-Until { $p = (Invoke-Ctl $state @("tree")).result.tree.pickPending; if ($p) { $p } } 30
+    if (-not $pending) { $failures += "Attach Remote... showed no picker" }
+    else {
+        Start-Sleep 1
+        Save-Snapshot $Shell "attach-remote-picker" $local
+        Invoke-Ctl $state @("pick", "cancel", $pending) | Out-Null
+    }
+    $failures
+}
