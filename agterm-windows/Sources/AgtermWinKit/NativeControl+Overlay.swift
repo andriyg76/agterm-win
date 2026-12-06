@@ -65,6 +65,11 @@ extension NativeControl {
                 return done
             }
         case .sessionOverlaySubmit:
+            // a page handed to the Mac leading the session is answered here, as macOS answers one it handed
+            if slot.remote {
+                if let refusal = host.localStore.submitHtmlOverlay(id, pane: nil, value: args?.value ?? "") { return failure(refusal.message) }
+                return done
+            }
             guard let page = slot.page else { return failure(slot.program == nil ? OverlayHtmlError.noOverlay : OverlayHtmlError.notHtml) }
             // the outcome is recorded first, so the close's own dismissal finds the page answered
             HtmlPageOutcomes.shared.settle(page.id, like: ControlHtmlPageOutcome(pageID: page.id.uuidString, outcome: .submitted, value: args?.value))
