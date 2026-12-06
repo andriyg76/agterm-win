@@ -120,7 +120,7 @@ public final class RemoteCatalogMirror {
         return refusal == nil
     }
 
-    static func versionRefusal(host: String, versions: CatalogVersions?, mac: CatalogVersions? = nil,
+    nonisolated static func versionRefusal(host: String, versions: CatalogVersions?, mac: CatalogVersions? = nil,
                                app: AppIdentity?) -> String? {
         let build = app.map { "agterm \($0.version)" } ?? "an agterm"
         guard let versions = versions ?? mac else {
