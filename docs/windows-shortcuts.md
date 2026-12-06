@@ -14,7 +14,7 @@ These defaults are applied by this change. Existing menu/control actions stay av
 |---|---|---|---|
 | New Session | Command+N | Ctrl+N | In the selected session's workspace: Local, or that session's server workspace. With no selected session, use the local default profile. |
 | Close Session | Command+W | Ctrl+W; Ctrl+F4 | Dismiss a visible overlay first; otherwise close the session. Ctrl+F4 is available when it is free in the keymap. |
-| Previous / next session | Command+Option+Up / Down | Ctrl+Alt+Left / Right | Sidebar order, wrapping; distinct from the future MRU switcher. |
+| Previous / next session | Command+Option+Up / Down | Ctrl+Alt+Left / Right | Sidebar order, wrapping; distinct from the recent-session switcher. |
 | Find | Command+F | Ctrl+F | Search terminal output. |
 | Increase font size | Command++ | Ctrl++ | The plus key is Ctrl+Shift+= (`ctrl+shift+=` in keymap.conf); Ctrl+= is not an alias. |
 | Decrease / reset font size | Command+- / Command+0 | Ctrl+- / Ctrl+0 | Focused terminal. |
@@ -28,6 +28,7 @@ These defaults are applied by this change. Existing menu/control actions stay av
 | Session Palette | Ctrl+P | Ctrl+P | Intentionally takes Ctrl+P from shell history navigation. |
 | Command Palette | Ctrl+Shift+P | Ctrl+Shift+P | Search application commands. |
 | Custom Commands | Ctrl+Shift+O | Ctrl+Shift+O | Navigate ▸ Custom Commands: run a `keymap.conf` command against the selected session. |
+| Recent-session switcher | Ctrl+Tab / Ctrl+Shift+Tab | Ctrl+Tab / Ctrl+Shift+Tab | Hold Ctrl: the window's ten most recent sessions in the sidebar's current scope, the previous one highlighted; Tab walks the list, releasing Ctrl selects, Esc cancels. Fixed, ahead of the keymap and every window, as on macOS. The title bar's recent-sessions button lists the same sessions less the current one. |
 | Show Attention | Ctrl+Shift+I | Ctrl+Alt+I | Open the Attention palette for non-idle agent sessions, also from the title-bar attention indicator when Settings ▸ Notifications shows it. Ctrl+Shift+I still pastes on Windows. |
 | Previous / next Attention session | Ctrl+Option+Up / Down | Ctrl+Alt+Up / Down | Navigate menu: step through blocked and completed sessions in sidebar order, wrapping, revealing the pane that set the status. Keymap actions `previous_attention_session` / `next_attention_session`; `session go --to prev-attention|next-attention`. |
 | Clear Status | None | None | File menu, the command palette, and the menu of a session row with a status: clears the status by hand, as `agtermctl session status idle` does. |
@@ -63,7 +64,6 @@ or control; a documented reservation is not a system-wide or runtime registratio
 |---|---|---|---|
 | New Workspace | Command+Shift+N | Ctrl+Shift+N | Workspace creation UI/action. |
 | Attach Remote | Command+Shift+R | Ctrl+Shift+R | Attach UI/action; no restart alias on this combination. |
-| MRU session switcher | Ctrl+Tab / Ctrl+Shift+Tab | Ctrl+Tab / Ctrl+Shift+Tab | Snapshot recent sessions, cycle while Ctrl is held, commit on Ctrl release, cancel with Esc, as on macOS. The former immediate sidebar-step bindings are removed now. |
 | Terminal Zoom | Command+Shift+Enter | Ctrl+Shift+Enter | Focused-terminal zoom action. |
 | Toggle Flag | Command+Shift+F | Ctrl+Shift+F | Session flags and action. |
 | Fullscreen | Command+Ctrl+F | F11 | True fullscreen/window restoration, not maximization; a window that quits in full screen reopens in it. Win+Shift+F is unassigned. |
@@ -79,7 +79,7 @@ a user can still explicitly map a supported action to an old combination.
 Retired defaults include Ctrl+Shift+T/N/W/F for New Session / New Session on Server / Close Session / Find,
 Ctrl+= for increasing font size, Alt+Shift+=/- for splits, Alt+Left/Right for pane focus, F2 for Rename,
 Ctrl+Shift+R for Restart, and Ctrl+Shift+K for Clear Scrollback. Ctrl+Shift+J now toggles Overlay instead of Scratch.
-Ctrl+Tab no longer steps through sidebar neighbors; its MRU replacement is pending.
+Ctrl+Tab no longer steps through sidebar neighbors; it is the recent-session switcher.
 
 Ctrl+D (EOF), Ctrl+J (line feed), and Ctrl+Z (suspend) are not application shortcuts. The fixed editing and Settings
 aliases share the same conflict reservations as their primary shortcuts. Text fields, palettes, embedded pages,

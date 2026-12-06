@@ -252,6 +252,8 @@ void nt_palette_set_dpi(void *palette, uint32_t dpi);
 void nt_palette_set_metrics(void *palette, double base, double secondary, double shortcut, double scale);
 // nt_palette_open clears the field, shows the panel at `left`, `top` (parent client pixels) and focuses it.
 void nt_palette_open(void *palette, const uint16_t *cue, int32_t left, int32_t top, int32_t width);
+// nt_palette_show_list shows the rows alone, with no field, leaving focus where it is; clicks do not reach them.
+void nt_palette_show_list(void *palette, int32_t left, int32_t top, int32_t width);
 void nt_palette_place(void *palette, int32_t left, int32_t top, int32_t width);
 // nt_palette_set_query puts `text` in the open palette's field, selected, so the first keystroke replaces it.
 void nt_palette_set_query(void *palette, const uint16_t *text);

@@ -36,7 +36,7 @@ struct InterfaceSettingsTests {
 
     @Test func onlyTheElementsWindowsDrawsGetAToggle() {
         #expect(InterfaceSettings.elements(in: .titleBar)
-            == [.sessionName, .sessionContext, .sidebarToggle, .scratch, .split, .overlayToggle, .dashboard, .quickTerminal, .customCommands, .updates])
+            == [.sessionName, .sessionContext, .sidebarToggle, .recentSessions, .scratch, .split, .overlayToggle, .dashboard, .quickTerminal, .customCommands, .updates])
         #expect(InterfaceSettings.elements(in: .sidebar) == [.newWorkspace, .newSession, .flaggedView, .focusFilter])
     }
 
