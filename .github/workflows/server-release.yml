@@ -1,7 +1,8 @@
 name: server-release
 
 # An intermediate agterm-server release, run by hand on any branch: packages the server with server.yml as
-# <base>-agw.pre<N>, publishes the pre-release server-v<version> with only its tarballs and agterm-server.sha256, and
+# <base>-agw.pre<N>, with the Windows zips package-server.ps1 packs, publishes the pre-release server-v<version> with only
+# those archives and agterm-server.sha256, and
 # commits SERVER_RELEASE to that branch, so a pull request installs and gates its own server before the terminal is
 # released. The base is the patch after the last release reachable from the branch, so an intermediate server always
 # numbers above the released one; N is one past the highest server-v<base>-agw.pre<N> tag. Full releases ship their
@@ -15,6 +16,10 @@ concurrency:
 permissions:
   contents: write
   actions: read
+
+env:
+  SWIFT_VERSION: swift-6.4.3-release
+  SWIFT_BUILD: 6.4.3-RELEASE
 
 jobs:
   version:
@@ -47,8 +52,45 @@ jobs:
       version: ${{ needs.version.outputs.version }}
       ref: ${{ needs.version.outputs.sha }}
 
+  # each architecture builds natively, as windows-release.yml's server-windows does
+  server-windows:
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - { arch: x64, runner: windows-2022, swift-arch: amd64 }
+          - { arch: arm64, runner: windows-11-arm, swift-arch: arm64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: agterm-windows
+    steps:
+      - run: git config --global core.autocrlf false
+        working-directory: .
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+      - uses: compnerd/gha-setup-swift@v0.5.1
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        with:
+          swift-version: ${{ env.SWIFT_VERSION }}
+          swift-build: ${{ env.SWIFT_BUILD }}
+          build_arch: ${{ matrix.swift-arch }}
+          cache: true
+      - run: ./scripts/fetch-zmx.ps1 -Arch ${{ matrix.arch }}
+      - run: ./scripts/package-server.ps1 -Arch ${{ matrix.arch }} -Version ${{ needs.version.outputs.version }} -Output build/server
+      - uses: actions/upload-artifact@v7
+        with:
+          name: server-windows-${{ matrix.arch }}
+          path: agterm-windows/build/server/agterm-server-*-windows-*.zip*
+          if-no-files-found: error
+
   publish:
-    needs: [version, server]
+    needs: [version, server, server-windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -59,6 +101,11 @@ jobs:
         with:
           name: server
           path: publish
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: server-windows-*
+          path: publish
+          merge-multiple: true
       - name: Publish the server pre-release and pin it
         env:
           GH_TOKEN: ${{ github.token }}
@@ -77,6 +124,14 @@ jobs:
             [[ "$(sha256sum "$name" | cut -d' ' -f1)" == "${!expected}" ]] || { echo "$name is not the tarball the server job built" >&2; exit 1; }
             assets+=("$name")
           done
+          for arch in aarch64 x86_64; do
+            name="agterm-server-$VERSION-windows-$arch.zip"
+            line="$(sha256sum "publish/$name" | cut -d' ' -f1)  $name"
+            [[ "$line" == "$(cat "publish/$name.sha256")" ]] || { echo "$name is not the zip package-server.ps1 built" >&2; exit 1; }
+            echo "$line" >> publish/agterm-server.sha256
+            assets+=("publish/$name")
+          done
+          cat publish/agterm-server.sha256
           # a pre-release never takes Latest, so winget, Chocolatey and the app's update check keep the terminal release
           gh release create "server-v$VERSION" --target "$SHA" --prerelease --latest=false "${assets[@]}" \
             --title "agterm-server $VERSION" \
