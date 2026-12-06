@@ -12,8 +12,7 @@ struct Install: ParsableCommand {
         Run from %USERPROFILE%\\.local\\lib\\agterm-server.new, where `agtermctl server install` unpacks the release zip. \
         Stops the running server, moves the files into .local\\lib\\agterm-server and agtermctl.exe into .local\\bin, \
         registers the logon task agterm-server and runs it (a detached process when no task comes up), waits for the \
-        server to answer and installs the agent hooks. Exits 0 when installed, 3 when installed but the agent hooks are \
-        incomplete, 1 on failure.
+        server to answer. Exits 3 when installed (the agent hooks are not installed on Windows yet), 1 on failure.
         """)
 }
 
@@ -50,7 +49,9 @@ enum WindowsInstaller {
 
         guard start(layout) else { return fail("agterm-server did not answer on \(socketPath(layout)) within \(Int(answerWait)) s") }
         say("agterm-server answers on \(socketPath(layout))")
-        return installHooks(layout) ? 0 : 3
+        // the bundled hooks and ServerHookInstall are the POSIX ones; agterm-win's PowerShell hooks are not the server's yet
+        say("agent hooks: not installed; agterm-server for Windows does not install them yet")
+        return 3
     }
 
     // MARK: stop
@@ -178,26 +179,6 @@ enum WindowsInstaller {
             }
         }
         return false
-    }
-
-    // MARK: hooks
-
-    private static func installHooks(_ layout: ServerWindowsInstall.Layout) -> Bool {
-        let install = ServerHookInstall(
-            resourcesDirectory: layout.lib + #"\resources"#,
-            home: FileManager.default.homeDirectoryForCurrentUser,
-            toolPath: layout.agtermctl,
-            environment: ProcessInfo.processInfo.environment,
-            openCode: nil)
-        do {
-            let report = try install.run()
-            say(report.lines.joined(separator: "\n"))
-            if !report.complete { say("the agent hooks are incomplete; run \(layout.server) install-hooks") }
-            return report.complete
-        } catch {
-            say("agent hooks: \(error)")
-            return false
-        }
     }
 
     // MARK: helpers
