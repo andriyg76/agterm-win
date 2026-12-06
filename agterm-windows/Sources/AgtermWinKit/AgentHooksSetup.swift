@@ -37,8 +37,10 @@ public enum AgentHooksSetup {
         text.replacingOccurrences(of: toolLine, with: "$AgtermCtl = '\(tool.replacingOccurrences(of: "'", with: "''"))'")
     }
 
-    /// claudeSettings merges the hooks into `~/.claude/settings.json`'s text, nil for no file.
-    public static func claudeSettings(existing: String?, folder: String) -> Result<(text: String, changed: Bool), Refusal> {
+    /// claudeSettings merges the hooks into `~/.claude/settings.json`'s text, nil for no file. `writesInterrupt` false
+    /// neither adds nor manages `Interrupt`, as `AgentHooksInstall.mergeClaudeSettings` does.
+    public static func claudeSettings(existing: String?, folder: String,
+                                      writesInterrupt: Bool = false) -> Result<(text: String, changed: Bool), Refusal> {
         var root: [String: Any] = [:]
         if let existing, !existing.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             guard let data = existing.data(using: .utf8), let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
@@ -53,7 +55,7 @@ public enum AgentHooksSetup {
             hooks = object
         }
         var changed = false
-        for hook in AgentHooksInstall.claudeHookStates {
+        for hook in AgentHooksInstall.claudeHookStates(writesInterrupt: writesInterrupt) {
             let wanted = command(folder: folder, script: claudeScript, arguments: hook.state)
             var entries: [[String: Any]] = []
             if let value = hooks[hook.event] {
@@ -91,6 +93,36 @@ public enum AgentHooksSetup {
         guard let data = try? JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]),
               let text = String(data: data, encoding: .utf8) else { return .failure(Refusal(message: "settings.json could not be written")) }
         return .success((text + "\n", true))
+    }
+
+    /// claudeSettingsHoldInterrupt is whether `text` has an `Interrupt` entry running the adapter.
+    public static func claudeSettingsHoldInterrupt(_ text: String) -> Bool {
+        guard let root = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any],
+              let entries = (root["hooks"] as? [String: Any])?["Interrupt"] as? [[String: Any]] else { return false }
+        return entries.contains { entry in
+            ((entry["hooks"] as? [[String: Any]]) ?? []).contains { ($0["command"] as? String)?.contains(claudeScript) == true }
+        }
+    }
+
+    /// claudeVersion is `claude --version`'s output through cmd, which finds claude.exe and npm's claude.cmd alike; nil
+    /// when it fails or takes over `seconds`.
+    public static func claudeVersion(seconds: Double = 10) -> String? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: ProcessInfo.processInfo.environment["ComSpec"] ?? #"C:\Windows\System32\cmd.exe"#)
+        process.arguments = ["/d", "/c", "claude --version"]
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        process.standardInput = FileHandle.nullDevice
+        let done = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in done.signal() }
+        do { try process.run() } catch { return nil }
+        guard done.wait(timeout: .now() + seconds) == .success else {
+            process.terminate()
+            return nil
+        }
+        guard process.terminationStatus == 0 else { return nil }
+        return String(data: output.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)
     }
 
     public static let codexBegin = "# >>> agterm-win agent-status >>>"
@@ -160,7 +192,10 @@ extension AgentHooksSetup {
     /// install copies the bundled adapters from `source`, merges the agents' hooks into `home` and records the stamp
     /// once nothing refused, so a refusal is retried at the next launch. Claude's file is written whether or not
     /// Claude is installed yet, as a Mac's is; Codex's, Copilot's and agy's only where their config folder exists.
-    public static func install(home: URL, codexHome: URL?, copilotHome: URL? = nil, source: URL, version: String, tool: String) -> Report {
+    /// `claudeVersion` is `claude --version`'s output, nil when unread: the `Interrupt` hook is written only for 2.1.101
+    /// or later, and an install without it is retried at the next launch, so upgrading Claude Code adds it.
+    public static func install(home: URL, codexHome: URL?, copilotHome: URL? = nil, source: URL, version: String, tool: String,
+                               claudeVersion: String? = nil) -> Report {
         var lines: [String] = []
         var complete = true
         let target = folder(home: home)
@@ -182,12 +217,18 @@ extension AgentHooksSetup {
             lines.append("Claude Code: settings.json is unreadable, left alone.")
             complete = false
         } else {
-            switch claudeSettings(existing: existing, folder: scriptFolder) {
+            let writesInterrupt = AgentHooksInstall.claudeReadsUnknownHookEvents(versionOutput: claudeVersion)
+            switch claudeSettings(existing: existing, folder: scriptFolder, writesInterrupt: writesInterrupt) {
             case .failure(let refusal):
                 lines.append("Claude Code: \(refusal.message), left alone.")
                 complete = false
             case .success(let merged):
                 lines.append(write(merged, existing: existing, to: claude, name: "Claude Code", complete: &complete))
+                if !claudeSettingsHoldInterrupt(merged.changed ? merged.text : existing ?? "") {
+                    lines.append("Claude Code: the interrupt hook was not added, since it needs Claude Code 2.1.101 or later on PATH; "
+                        + "retried at the next launch.")
+                    complete = false
+                }
             }
         }
         let codexRoot = codexHome ?? home.appendingPathComponent(".codex")

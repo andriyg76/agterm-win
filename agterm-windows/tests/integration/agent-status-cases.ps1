@@ -112,6 +112,10 @@ $shellCases["agent-hooks"] = {
     if ((& $status) -ne "completed") { $failures += "Stop left '$(& $status)'" }
     Invoke-Adapter $state $id "agterm-claude-status.ps1" @("active", "--blink") '{"hook_event_name":"PostToolUse","agent_id":"a1"}' | Out-Null
     if ((& $status) -ne "completed") { $failures += "a subagent's PostToolUse replaced completed with '$(& $status)'" }
+    # an interrupted turn runs no Stop; Claude Code 2.1.101's Interrupt event idles the row (#410)
+    Invoke-Adapter $state $id "agterm-claude-status.ps1" @("active", "--blink") '{"hook_event_name":"UserPromptSubmit"}' | Out-Null
+    Invoke-Adapter $state $id "agterm-claude-status.ps1" @("idle") '{"hook_event_name":"Interrupt"}' | Out-Null
+    if (& $status) { $failures += "Interrupt left '$(& $status)'" }
 
     Invoke-Adapter $state $id "agterm-codex-status.ps1" @("user-prompt-submit") '{"transcript_path":null}' | Out-Null
     if ((& $status) -ne "completed") { $failures += "the memory thread's prompt reported '$(& $status)'" }
