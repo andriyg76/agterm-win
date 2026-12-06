@@ -1,6 +1,6 @@
 # agterm-server's zip for one Windows architecture, as scripts/server-package.sh packs the Linux tarball: agterm-server-win,
-# agtermctl, zmx, msvcp140.dll, the agent hooks, the skill and zmx's license, at the archive root.
-# The exes link the Swift runtime and vcruntime statically (scripts\swift-build-static.ps1); msvcp140.dll ships app-local for
+# agtermctl, zmx, msvcp140.dll and the vcruntime DLLs it imports, the agent hooks, the skill and zmx's license, at the archive root.
+# The exes link the Swift runtime and vcruntime statically (scripts\swift-build-static.ps1); msvcp140.dll and its vcruntime DLLs ship app-local for
 # hosts without the VC++ runtime.
 # usage: scripts\package-server.ps1 -Arch x64|arm64 -Version VERSION -Output DIR
 #   -> DIR\agterm-server-VERSION-windows-x86_64|aarch64.zip and its .sha256
@@ -39,7 +39,7 @@ if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 New-Item -ItemType Directory (Join-Path $stage "resources\skill"), (Join-Path $stage "licenses\zmx") | Out-Null
 Copy-Item (Join-Path $build "agterm-server-win.exe"), (Join-Path $build "agtermctl.exe"), (Join-Path $zmx "zmx.exe") $stage
 Get-ChildItem $build -Directory -Filter "*.resources" | % { Copy-Item -Recurse $_.FullName $stage }
-Copy-Item (Join-Path $env:SystemRoot "System32\msvcp140.dll") $stage
+"msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll" | % { Copy-Item (Join-Path $env:SystemRoot "System32\$_") $stage }
 Copy-Item -Recurse (Join-Path $root "Resources\agent-status") (Join-Path $stage "resources\agent-status")
 Copy-Item -Recurse (Join-Path $root "..\plugins\agterm\skills\agterm") (Join-Path $stage "resources\skill\agterm")
 Copy-Item (Join-Path $zmx "LICENSE") (Join-Path $stage "licenses\zmx")

@@ -162,18 +162,23 @@ enum WindowsInstaller {
 
     // MARK: start
 
-    /// start registers and runs the logon task, then falls back to a detached server when the task cannot be registered
-    /// (no Task Scheduler, as in a container) or does not bring one up (no interactive logon to run in).
+    /// start registers and runs the logon task; a user who may not register one gets the Run value. A detached server covers
+    /// both a task that cannot be registered (no Task Scheduler, as in a container) and one that brings up nothing.
     private static func start(_ layout: ServerWindowsInstall.Layout) -> Bool {
         let user = ProcessInfo.processInfo.environment["USERNAME"] ?? ""
         let created = execute(system32 + "schtasks.exe", ServerWindowsInstall.createTaskArguments(layout, user: user))
         if created.status == 0 {
             say("registered the logon task \(ServerWindowsInstall.taskName)")
+            _ = execute(system32 + "reg.exe", ServerWindowsInstall.deleteRunValueArguments)
             _ = execute(system32 + "schtasks.exe", ["/Run", "/TN", ServerWindowsInstall.taskName])
             if answers(layout) { return true }
             say("the task did not start agterm-server; starting it detached")
+        } else if execute(system32 + "reg.exe", ServerWindowsInstall.addRunValueArguments(layout)).status == 0 {
+            say("no logon task (\(created.output.trimmingCharacters(in: .whitespacesAndNewlines))); "
+                + "agterm-server starts at logon from \(ServerWindowsInstall.runKey); starting it detached now")
         } else {
-            say("no logon task (\(created.output.trimmingCharacters(in: .whitespacesAndNewlines))); starting agterm-server detached")
+            say("no logon task (\(created.output.trimmingCharacters(in: .whitespacesAndNewlines))) and no Run value; "
+                + "starting agterm-server detached")
         }
         guard spawnDetached(layout) else { return false }
         return answers(layout)

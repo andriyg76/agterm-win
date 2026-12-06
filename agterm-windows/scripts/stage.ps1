@@ -1,7 +1,7 @@
 # Stages a self-contained agterm-win folder: the built exe and agtermctl, the native terminal core, the agterm version
 # it is locked to, the agterm-server release it installs (SERVER_RELEASE) with its tarballs' sha256, zmx, and the runtime DLLs it loads, so it runs on a machine
 # with no Swift toolchain (Windows Sandbox, a package). A release build links the Swift runtime and vcruntime into the exes
-# (scripts\swift-build-static.ps1) and needs only msvcp140.dll; a debug build loads the whole Swift and MSVC runtime.
+# (scripts\swift-build-static.ps1) and needs only msvcp140.dll and the vcruntime DLLs it imports; a debug build loads the whole Swift and MSVC runtime.
 param(
     [ValidateSet("debug", "release")][string]$Configuration = "debug",
     [Parameter(Mandatory)][string]$Output,
@@ -75,7 +75,7 @@ Copy-Item -Recurse (Join-Path $root "Resources\licenses\nordic-theme") (Join-Pat
 Get-ChildItem $build -Directory -Filter "*.resources" | % { Copy-Item -Recurse $_.FullName $Output }
 if ($Configuration -eq "debug") {
     Get-ChildItem $SwiftRuntime -Filter "*.dll" | % { Copy-Item $_.FullName $Output }
-    Copy-Item (Join-Path $env:SystemRoot "System32\vcruntime140.dll"), (Join-Path $env:SystemRoot "System32\vcruntime140_1.dll") $Output
 }
-Copy-Item (Join-Path $env:SystemRoot "System32\msvcp140.dll") $Output
+# msvcp140.dll imports the vcruntime DLLs, which Server Core and Nano lack, though the exes link vcruntime statically
+"msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll" | % { Copy-Item (Join-Path $env:SystemRoot "System32\$_") $Output }
 "staged $Output from $build"

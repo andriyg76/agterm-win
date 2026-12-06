@@ -21,17 +21,31 @@ public enum ServerWindowsInstall {
     }
 
     public static let taskName = "agterm-server"
-    /// binFiles are what `.local\bin` takes: the CLI, and the C++ runtime it loads from its own directory.
-    public static let binFiles = ["agtermctl.exe", "msvcp140.dll"]
+    /// binFiles are what `.local\bin` takes: the CLI, and the C++ runtime it loads from its own directory with the
+    /// vcruntime DLLs that runtime imports.
+    public static let binFiles = ["agtermctl.exe", "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"]
 
     /// serveArguments name the state directory, so a user-level `AGTERM_STATE_DIR` does not move the logon task's server.
     public static func serveArguments(_ layout: Layout) -> [String] { ["serve", "--state-dir", layout.state] }
 
+    /// startCommand is the line the logon task or the Run value starts the server with.
+    public static func startCommand(_ layout: Layout) -> String {
+        "\"\(layout.server)\" " + serveArguments(layout).map { $0.contains(" ") ? "\"\($0)\"" : $0 }.joined(separator: " ")
+    }
+
     /// createTaskArguments register the logon task in the user's session, systemd's `enable`; `/Run` is its `start`.
     public static func createTaskArguments(_ layout: Layout, user: String) -> [String] {
-        let command = "\"\(layout.server)\" " + serveArguments(layout).map { $0.contains(" ") ? "\"\($0)\"" : $0 }.joined(separator: " ")
-        return ["/Create", "/F", "/TN", taskName, "/SC", "ONLOGON", "/RU", user, "/IT", "/TR", command]
+        ["/Create", "/F", "/TN", taskName, "/SC", "ONLOGON", "/RU", user, "/IT", "/TR", startCommand(layout)]
     }
+
+    /// runKey holds the logon start of a user who may not register an ONLOGON task, which takes an administrator.
+    public static let runKey = #"HKCU\Software\Microsoft\Windows\CurrentVersion\Run"#
+
+    public static func addRunValueArguments(_ layout: Layout) -> [String] {
+        ["add", runKey, "/v", taskName, "/t", "REG_SZ", "/d", startCommand(layout), "/f"]
+    }
+
+    public static let deleteRunValueArguments = ["delete", runKey, "/v", taskName, "/f"]
 
     /// retiredName is where a file still in use goes: Windows renames a running exe but does not delete it.
     public static func retiredName(_ path: String, stamp: String) -> String { "\(path).old-\(stamp)" }
