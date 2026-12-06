@@ -40,12 +40,13 @@ final class MockControlActions: ControlActions {
         case companionConvert(target: String?, window: String?)
         case companionMove(target: String?, parent: String, index: Int?, window: String?)
         case companionPromote(target: String?, placement: ControlCompanionPromotion, window: String?)
-        case companionPageAttach(target: String?, window: String?)
+        case companionPageAttach(target: String?, window: String?, acceptsFiles: Bool)
         case workspaceFlag(target: String?, window: String?, ControlToggleMode)
         case sessionFlag(target: String?, window: String?, String?)
         case flaggedMove(target: String?, window: String?, anchor: String, FlaggedOrderPlacement)
         case sessionContext(target: String?, window: String?, context: String?)
         case sessionInfo(target: String?, window: String?, info: SessionInfo?)
+        case sessionProgress(target: String?, window: String?, ControlProgressWrite)
         case sessionTint(target: String?, window: String?, ControlTintUpdate)
         case workspaceTint(target: String?, window: String?, ControlTintUpdate)
         case markSessionSeen(target: String?, window: String?)
@@ -366,7 +367,11 @@ final class MockControlActions: ControlActions {
     }
 
     func attachCompanionPage(_ target: String?, window: String?) -> ControlResponse {
-        calls.append(.companionPageAttach(target: target, window: window))
+        attachCompanionPage(target, window: window, acceptsFiles: false)
+    }
+
+    func attachCompanionPage(_ target: String?, window: String?, acceptsFiles: Bool) -> ControlResponse {
+        calls.append(.companionPageAttach(target: target, window: window, acceptsFiles: acceptsFiles))
         return ControlResponse(ok: true)
     }
 
@@ -448,6 +453,11 @@ final class MockControlActions: ControlActions {
 
     func setSessionInfo(_ target: String?, window: String?, info: SessionInfo?) -> ControlResponse {
         calls.append(.sessionInfo(target: target, window: window, info: info))
+        return ControlResponse(ok: true)
+    }
+
+    func setSessionProgress(_ target: String?, window: String?, write: ControlProgressWrite) -> ControlResponse {
+        calls.append(.sessionProgress(target: target, window: window, write))
         return ControlResponse(ok: true)
     }
 

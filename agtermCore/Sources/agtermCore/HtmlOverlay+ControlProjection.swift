@@ -3,7 +3,7 @@ import Foundation
 extension HtmlOverlay {
   /// controlNode is how this page reads on `tree`, matching the Mac's `htmlOverlays` entry for a local page.
   public func controlNode(hidden: Bool = false, zoom: Double? = nil, pane: OverlayPane? = nil) -> ControlHtmlOverlayNode {
-    var file: String?, cwd: String?, url: String?, image: String?, markdown: String?, document: String?
+    var file: String?, cwd: String?, url: String?, image: String?, markdown: String?, document: String?, pdf: String?
     var text: ControlTextOverlayNode?
     switch source {
     case .file(let path, let grantRoot): (file, cwd) = (path, grantRoot)
@@ -12,6 +12,7 @@ extension HtmlOverlay {
     case .image(let path), .replica(let path, .image): image = path
     case .markdown(let path), .replica(let path, .markdown): markdown = path
     case .document(let path), .replica(let path, .document): document = path
+    case .pdf(let path), .replica(let path, .pdf): pdf = path
     case .unreadable: break
     case .text(let path, let line), .replica(let path, .text(let line)):
       let log = logState
@@ -27,9 +28,9 @@ extension HtmlOverlay {
                                     wrap: textWrap ? true : nil, expand: textExpand ? true : nil)
     }
     return ControlHtmlOverlayNode(pane: pane?.rawValue, file: file, cwd: cwd, url: url, image: image, markdown: markdown,
-                                document: document, text: text, state: loadState.rawValue, error: loadError,
+                                document: document, pdf: pdf, text: text, state: loadState.rawValue, error: loadError,
                                 page: current?.page, title: current?.title, canGoBack: current?.canGoBack,
-                                canGoForward: current?.canGoForward, navigation: navigation ? true : nil, javascript: javascript,
+                                canGoForward: current?.canGoForward, navigation: navigation ? true : nil, javascript: javascript, acceptFiles: acceptFiles,
                                 chromeless: chromeless, zoom: zoom, id: id.uuidString, persistent: persistent, browse: browse,
                                 hidden: hidden ? true : nil, replica: replicaOf == nil ? nil : true,
                                 clicked: clicked ? true : nil)

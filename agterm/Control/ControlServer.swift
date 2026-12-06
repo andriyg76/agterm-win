@@ -263,6 +263,8 @@ final class ControlServer {
     var remoteCompanionPause: () async -> Void = { try? await Task.sleep(for: .seconds(1)) }
     /// The last launch's reset outcome for the read-back; injectable so a hosted test stages one.
     var liveResetOutcome: () -> LiveReset.Outcome? = { GhosttyApp.shared.liveResetOutcome }
+    /// progressBarsOn is the config's `progress-style`, read per call; injectable so a hosted test turns it off.
+    var progressBarsOn: () -> Bool = { GhosttyApp.shared.progressStyle }
 
     init(library: WindowLibrary, actions: AppActions, settingsModel: SettingsModel, identity: AppIdentity,
          bundleURL: URL = Bundle.main.bundleURL,
@@ -348,6 +350,10 @@ final class ControlServer {
         }
         HtmlOverlayRegistry.shared.windowID = { [weak library] store in library?.windowID(for: store)?.uuidString }
         HtmlOverlayRegistry.shared.closePageSession = { [weak actions] store, id in actions?.closePageSession(id, in: store) ?? false }
+        HtmlOverlayFileDrop.copy = { [weak self] offer, row, viaOrigin in
+            await self?.pageFilePaths(offer, row: row, viaOrigin: viaOrigin) ?? .failure(PasteFailure("control is unavailable"))
+        }
+        HtmlOverlayFileDrop.refuse = { [weak self] reason, row in self?.reportPageFileRefusal(reason, row: row) }
     }
 
     /// The socket path the app and the CLI rendezvous on. `AGTERM_CONTROL_SOCKET` wins (tests need it —
@@ -623,11 +629,13 @@ final class ControlServer {
         // runs from a worker and never reaches the remote route below
         if request.args?.opID != nil {
             handedOff = true
-            let worker = Thread {
+            // type the worker separately because swift 6.2 can import the thread block as @MainActor
+            let runOperation: @Sendable () -> Void = {
                 defer { close(conn) }
                 let response = runBlocking { await server.originOperation(request) }
                 _ = server.responseWriter(conn, response ?? ControlResponse(ok: false, error: "no operation id"))
             }
+            let worker = Thread(block: runOperation)
             worker.name = "com.umputun.agterm.control.catalog"
             worker.start()
             return
@@ -641,19 +649,21 @@ final class ControlServer {
             response = reply
         case .remote(let route):
             handedOff = true
-            let worker = Thread {
+            let runRoute: @Sendable () -> Void = {
                 defer { close(conn) }
                 _ = server.responseWriter(conn, runBlocking { await server.runRemoteRoute(route) })
             }
+            let worker = Thread(block: runRoute)
             worker.name = "com.umputun.agterm.control.remote"
             worker.start()
             return
         case .network:
             handedOff = true
-            let worker = Thread {
+            let runRequest: @Sendable () -> Void = {
                 defer { close(conn) }
                 _ = server.responseWriter(conn, runBlocking { await server.dispatch(request) })
             }
+            let worker = Thread(block: runRequest)
             worker.name = "com.umputun.agterm.control.remote"
             worker.start()
             return
@@ -794,7 +804,8 @@ final class ControlServer {
                 .sessionSplit, .sessionSplitClose, .sessionSwap, .sessionLead, .sessionRestart, .sessionScratch, .sessionFocus,
                 .sessionResize, .surfaceZoom,
                 .surfaceCursor,
-                .sessionStatus, .sessionFlag, .sessionContext, .sessionInfo, .sessionTint, .workspaceTint, .sessionSeen, .sessionRestore, .notify,
+                .sessionStatus, .sessionFlag, .sessionContext, .sessionInfo, .sessionProgress, .sessionTint, .workspaceTint, .sessionSeen,
+                .sessionRestore, .notify,
                 .fontInc, .fontDec, .fontReset, .keymapReload, .keymapList, .keymapRun, .hooksReload, .hooksList, .browserClear,
                 .browserLinks, .serverUpdates,
                 .configReload, .themeSet, .themeList,

@@ -9,11 +9,16 @@ public enum HtmlPageLocation {
     /// data:, a document the host generated and passes as nil), when it is the source itself. A replica's local file is
     /// a copy of the other machine's, so it stands for that source too.
     public static func page(_ overlay: HtmlOverlay, shown: URL?) -> URL? {
+        // a pdf page's shown address names its staged load, never the file
+        switch overlay.source {
+        case .pdf(let path), .replica(let path, .pdf): return URL(fileURLWithPath: path)
+        default: break
+        }
         if let shown, let scheme = shown.scheme?.lowercased(), scheme != "about", scheme != "data" {
             guard shown.isFileURL, case .replica = overlay.source else { return shown }
         }
         switch overlay.source {
-        case .file(let path, _), .replica(let path, _), .image(let path), .markdown(let path), .text(let path, _), .document(let path):
+        case .file(let path, _), .replica(let path, _), .image(let path), .markdown(let path), .text(let path, _), .document(let path), .pdf(let path):
             return URL(fileURLWithPath: path)
         case .url(let url): return url
         case .unreadable: return nil
@@ -34,7 +39,7 @@ public enum HtmlPageLocation {
     public static func browserURL(_ overlay: HtmlOverlay, shown: URL?) -> URL? {
         switch overlay.source {
         case .unreadable: return nil
-        case .file(let path, _), .replica(let path, _), .image(let path), .markdown(let path), .text(let path, _), .document(let path):
+        case .file(let path, _), .replica(let path, _), .image(let path), .markdown(let path), .text(let path, _), .document(let path), .pdf(let path):
             return URL(fileURLWithPath: path)
         case .url(let original):
             guard let shown, shown.scheme == "http" || shown.scheme == "https" else { return original }
@@ -60,6 +65,7 @@ public enum HtmlPageLocation {
             case .markdown: return OverlayHtmlError.markdownInOverlay
             case .text: return OverlayHtmlError.textInOverlay
             case .document: return OverlayHtmlError.documentInOverlay
+            case .pdf: return OverlayHtmlError.pdfInOverlay
             case .unreadable: return OverlayHtmlError.unreadablePage
             case .file, .url, .image: return nil
             }
