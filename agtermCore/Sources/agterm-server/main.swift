@@ -165,6 +165,12 @@ func logToStateDirectory() {
     guard let log, log != INVALID_HANDLE_VALUE else { return }
     SetStdHandle(STD_OUTPUT_HANDLE, log)
     SetStdHandle(STD_ERROR_HANDLE, log)
+    // the C runtime's descriptors keep the handles it started with; a Swift runtime failure writes to descriptor 2
+    let descriptor = _open_osfhandle(intptr_t(bitPattern: log), 0)
+    if descriptor >= 0 {
+        _dup2(descriptor, 1)
+        _dup2(descriptor, 2)
+    }
 }
 // started by the logon task, the server owns a console of its own, whose window would stay open; started from a shell,
 // it shares that shell's console and keeps it. Before the server starts: FileHandle.standardError keeps the first handle
