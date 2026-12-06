@@ -44,5 +44,5 @@ public enum ServerWindowsInstall {
         windowsPath(directory).lowercased() == (layout.lib + ".new").lowercased()
     }
 
-    public static func windowsPath(_ path: String) -> String { path.replacingOccurrences(of: "/", with: #""#) }
+    public static func windowsPath(_ path: String) -> String { path.replacingOccurrences(of: "/", with: "\\") }
 }
