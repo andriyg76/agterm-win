@@ -1,7 +1,7 @@
 # agterm-server's zip for one Windows architecture, as scripts/server-package.sh packs the Linux tarball: agterm-server-win,
 # agtermctl, zmx, msvcp140.dll, the agent hooks, the skill and zmx's license, at the archive root.
-# The exes link the Swift runtime and vcruntime statically; msvcp140 stays a DLL because the static Swift libraries are built
-# /MD and lld refuses libcpmt beside them (RuntimeLibrary mismatch), so it ships app-local for hosts without the VC++ runtime.
+# The exes link the Swift runtime and vcruntime statically (scripts\swift-build-static.ps1); msvcp140.dll ships app-local for
+# hosts without the VC++ runtime.
 # usage: scripts\package-server.ps1 -Arch x64|arm64 -Version VERSION -Output DIR
 #   -> DIR\agterm-server-VERSION-windows-x86_64|aarch64.zip and its .sha256
 # needs scripts\fetch-zmx.ps1 -Arch ARCH; builds agtermCore's release products itself.
@@ -20,15 +20,13 @@ if (-not (Test-Path (Join-Path $zmx "zmx.exe"))) { throw "no vendor\zmx\zmx.exe;
 # upstream gave the musl server an 8 MiB stack for its overlay dispatch path (#1058); a Windows exe defaults to 1 MiB
 Push-Location $core
 try {
-    # Windows PowerShell stops on a compiler warning written to stderr under Stop; the exit codes decide instead
-    $ErrorActionPreference = "Continue"
-    $static = "--static-swift-stdlib", "-Xlinker", "/NODEFAULTLIB:vcruntime.lib", "-Xlinker", "/DEFAULTLIB:libvcruntime.lib"
-    swift build -c release @static --product agterm-server-win -Xlinker /STACK:8388608
+    $static = Join-Path $PSScriptRoot "swift-build-static.ps1"
+    & $static --product agterm-server-win -Xlinker /STACK:8388608
     if ($LASTEXITCODE) { throw "swift build agterm-server-win failed" }
-    swift build -c release @static --product agtermctl
+    & $static --product agtermctl
     if ($LASTEXITCODE) { throw "swift build agtermctl failed" }
-    $build = (swift build -c release @static --show-bin-path).Trim()
-} finally { Pop-Location; $ErrorActionPreference = "Stop" }
+    $build = (& $static --show-bin-path | Select-Object -Last 1).Trim()
+} finally { Pop-Location }
 
 $stage = Join-Path $env:TEMP "agterm-server-stage-$Arch"
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
