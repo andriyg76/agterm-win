@@ -75,8 +75,8 @@ $shellCases["session-switcher"] = {
     $inFront = Bring-Front $window
     if (-not $inFront) { Note "the window is not in front; keys are posted to its thread" }
 
-    # Switch holds Ctrl, taps `$Keys`, checks the list while Ctrl is held, then releases it
-    function Switch([string]$Label, [byte[]]$Keys, [string]$Highlighted, [switch]$Snapshot) {
+    # Invoke-Switch holds Ctrl, taps `$Keys`, checks the list while Ctrl is held, then releases it
+    function Invoke-Switch([string]$Label, [byte[]]$Keys, [string]$Highlighted, [switch]$Snapshot) {
         $out = @()
         [AgtermSwitchKeys]::Hold($window, [AgtermInput]::FocusOf($window), $inFront)
         try {
@@ -103,16 +103,16 @@ $shellCases["session-switcher"] = {
     }
 
     Note "Ctrl+Tab then release selects the previous session"
-    $failures += Switch "Ctrl+Tab" @([byte]0x09) "sw-beta" -Snapshot
+    $failures += Invoke-Switch "Ctrl+Tab" @([byte]0x09) "sw-beta" -Snapshot
     if (-not (Wait-Until { (Get-Active $state).name -eq "sw-beta" } 5)) { $failures += "the release selected '$((Get-Active $state).name)', not sw-beta" }
     if (Wait-Until { Get-Palette $window } 1) { $failures += "the list stayed after the release" }
 
     Note "Tab while Ctrl is held walks the frozen list"
-    $failures += Switch "Ctrl+Tab Tab" @([byte]0x09, [byte]0x09) "sw-alpha"
+    $failures += Invoke-Switch "Ctrl+Tab Tab" @([byte]0x09, [byte]0x09) "sw-alpha"
     if (-not (Wait-Until { (Get-Active $state).name -eq "sw-alpha" } 5)) { $failures += "Tab Tab selected '$((Get-Active $state).name)', not sw-alpha" }
 
     Note "Esc cancels the switch"
-    $failures += Switch "Ctrl+Tab Esc" @([byte]0x09, [byte]0x1B) $null
+    $failures += Invoke-Switch "Ctrl+Tab Esc" @([byte]0x09, [byte]0x1B) $null
     Start-Sleep -Milliseconds 300
     if ((Get-Active $state).name -ne "sw-alpha") { $failures += "Esc then the release selected '$((Get-Active $state).name)'" }
 
