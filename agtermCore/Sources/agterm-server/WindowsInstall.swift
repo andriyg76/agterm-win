@@ -12,8 +12,35 @@ struct Install: ParsableCommand {
         Run from %USERPROFILE%\\.local\\lib\\agterm-server.new, where `agtermctl server install` unpacks the release zip. \
         Stops the running server, moves the files into .local\\lib\\agterm-server and agtermctl.exe into .local\\bin, \
         registers the logon task agterm-server and runs it (a detached process when no task comes up), waits for the \
-        server to answer. Exits 3 when installed (the agent hooks are not installed on Windows yet), 1 on failure.
+        server to answer and installs the agent hooks. Exits 0 when installed, 3 when installed but the agent hooks are \
+        incomplete, 1 on failure.
         """)
+}
+
+/// windowsHookInstall installs agterm-win's PowerShell adapters and the agterm skill with this server's agtermctl baked
+/// in. They are the hooks agterm-win installs, in the same folder: whichever installed last serves both, since a pane's
+/// own environment names the socket its status goes to.
+func windowsHookInstall(resources: String, tool: String) -> (lines: [String], complete: Bool) {
+    let environment = ProcessInfo.processInfo.environment
+    let home = FileManager.default.homeDirectoryForCurrentUser
+    let codexHome = environment["CODEX_HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
+    let copilotHome = environment["COPILOT_HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
+    let source = URL(fileURLWithPath: resources)
+    let hooks = AgentHooksSetup.install(home: home, codexHome: codexHome, copilotHome: copilotHome,
+                                        source: source.appendingPathComponent("agent-status"), version: ServerVersion.current, tool: tool)
+    var lines = hooks.lines
+    var complete = hooks.installed
+    do {
+        let skill = try SkillInstall.install(source: source.appendingPathComponent("skill/\(SkillInstall.skillName)"), home: home,
+                                             codexHome: codexHome)
+        lines += skill.installed.map { "agterm skill installed for \($0.agent) at \($0.skillDirectory)." }
+        lines += skill.skipped.map { "agterm skill not installed for \($0.agent): \($0.reason)." }
+        complete = complete && skill.skipped.isEmpty
+    } catch {
+        lines.append("agterm skill: \(error)")
+        complete = false
+    }
+    return (lines, complete)
 }
 
 /// WindowsInstaller runs `Install`; each step says what it does, since `server install` passes its lines to the user.
@@ -49,9 +76,13 @@ enum WindowsInstaller {
 
         guard start(layout) else { return fail("agterm-server did not answer on \(socketPath(layout)) within \(Int(answerWait)) s") }
         say("agterm-server answers on \(socketPath(layout))")
-        // the bundled hooks and ServerHookInstall are the POSIX ones; agterm-win's PowerShell hooks are not the server's yet
-        say("agent hooks: not installed; agterm-server for Windows does not install them yet")
-        return 3
+        let hooks = windowsHookInstall(resources: layout.lib + #"\resources"#, tool: layout.agtermctl)
+        hooks.lines.forEach(say)
+        guard hooks.complete else {
+            say("the agent hooks are incomplete; run \(layout.server) install-hooks")
+            return 3
+        }
+        return 0
     }
 
     // MARK: stop

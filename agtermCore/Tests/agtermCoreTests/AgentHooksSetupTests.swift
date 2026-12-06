@@ -1,4 +1,4 @@
-import AgtermWinKit
+@testable import agtermCore
 import Foundation
 import Testing
 

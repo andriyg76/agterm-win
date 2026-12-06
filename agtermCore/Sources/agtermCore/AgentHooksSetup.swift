@@ -1,5 +1,4 @@
 import Foundation
-import agtermCore
 
 /// AgentHooksSetup installs agterm-win's PowerShell status adapters, the twins of a Mac's hook scripts, into the same
 /// `~/.config/agterm/agent-status`, and wires Claude Code's and Codex's hooks to them with the events a Mac's

@@ -1,5 +1,4 @@
 import Foundation
-import agtermCore
 
 /// The GitHub Copilot CLI and Antigravity CLI hooks, upstream's `AgentHooksInstall.Copilot` and `.Agy` with the
 /// PowerShell adapters: the same events, actions, timeout and ownership rules, written only where the agent's
