@@ -116,6 +116,7 @@ $shellCases["agent-hooks"] = {
     Invoke-Adapter $state $id "agterm-claude-status.ps1" @("active", "--blink") '{"hook_event_name":"UserPromptSubmit"}' | Out-Null
     Invoke-Adapter $state $id "agterm-claude-status.ps1" @("idle") '{"hook_event_name":"Interrupt"}' | Out-Null
     if (& $status) { $failures += "Interrupt left '$(& $status)'" }
+    Invoke-Adapter $state $id "agterm-claude-status.ps1" @("completed", "--auto-reset") '{"hook_event_name":"Stop"}' | Out-Null
 
     Invoke-Adapter $state $id "agterm-codex-status.ps1" @("user-prompt-submit") '{"transcript_path":null}' | Out-Null
     if ((& $status) -ne "completed") { $failures += "the memory thread's prompt reported '$(& $status)'" }
