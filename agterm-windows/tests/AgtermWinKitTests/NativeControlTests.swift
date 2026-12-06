@@ -254,6 +254,9 @@ private final class FakeHost: NativeControlHost {
     func setAppearance(_ appearance: Appearance) { self.appearance = appearance }
 
     var remoteServers = [NativeControl.RemoteServer(name: "Ubuntu", started: false, state: nil)]
+    /// otherRemotes are remotes a server window's remoteServers leave out.
+    var otherRemotes: [String] = []
+    var remoteNames: [String] { remoteServers.map(\.name) + otherRemotes }
     var startRefusal: String?
     func startRemoteServer(_ name: String) -> String? {
         guard startRefusal == nil else { return startRefusal }
@@ -472,6 +475,13 @@ struct NativeControlTests {
         #expect(await open("buildbox").error == "window.remote.open: buildbox is not defined in remote.properties")
         host.startRefusal = "asking"
         #expect(await open("Ubuntu").error == "asking")
+    }
+
+    @Test func aServerWindowOpensAnotherRemote() async {
+        let host = FakeHost()
+        host.otherRemotes = ["box"]
+        let opened = await handle(ControlRequest(cmd: .windowRemoteOpen, args: ControlArgs(host: "box")), host)
+        #expect(opened.result?.id == NativeControl.remoteWindowID("box").uuidString)
     }
 
     @Test func aRemoteSessionNeedsAConnectedRemote() async {

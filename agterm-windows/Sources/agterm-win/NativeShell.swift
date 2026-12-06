@@ -267,7 +267,7 @@ final class NativeShell {
         }
     }
     // Positive tree tags address sessions. Negative tags address group rows, which take no selection.
-    private var tagged: [Foundation.UUID] = []
+    private(set) var tagged: [Foundation.UUID] = []
     private var sidebarGroups: [(destination: SidebarDestination, item: UnsafeMutableRawPointer)] = []
     private var footerButtons: [NativeMenu.Command: HWND] = [:]
     private var dimmed: [UInt8] = []
@@ -317,6 +317,8 @@ final class NativeShell {
     var captions: [HWND] = []
     /// recentSessions are the sessions most recently selected first, which the dashboard opens with.
     var recentSessions: [Foundation.UUID] = []
+    /// switcher is the Ctrl+Tab recent-session switch in progress, if any.
+    var switcher = SessionSwitcher()
     /// dragging is the session whose divider the mouse is moving, and the area its panes share.
     var dragging: (id: Foundation.UUID, area: NativeOverlay.Rect)?
     /// sidebarDragging moves the sidebar divider in client pixels.
@@ -1645,7 +1647,7 @@ final class NativeShell {
         return locals.contains { $0.id == id } || serverConnected(id)
     }
 
-    private func name(of id: Foundation.UUID) -> String? {
+    func name(of id: Foundation.UUID) -> String? {
         locals.first { $0.id == id }?.name ?? serverSession(id)?.displayName ?? namedWorkspace(id)?.name
     }
 
@@ -3766,7 +3768,7 @@ final class NativeShell {
     }
 
     /// paletteFrame centres the palette over the terminal, under the title bar.
-    private var paletteFrame: (Int32, Int32, Int32) {
+    var paletteFrame: (Int32, Int32, Int32) {
         let area = max(clientRect.right - sidebarWidth, 1)
         let width = max(min(scaled(Int32((640 * paletteScale).rounded())), area - scaled(32)), min(area, scaled(240)))
         return (sidebarWidth + (area - width) / 2, contentSpan.top + scaled(8), width)
@@ -3796,7 +3798,7 @@ final class NativeShell {
     }
 
     /// withPaletteRows lends the shim pointers into `lines`, valid for the call only.
-    private func withPaletteRows(_ lines: [([UInt16], [UInt16], [UInt16], Bool)], _ body: (UnsafePointer<nt_palette_row>?) -> Void) {
+    func withPaletteRows(_ lines: [([UInt16], [UInt16], [UInt16], Bool)], _ body: (UnsafePointer<nt_palette_row>?) -> Void) {
         var rows: [nt_palette_row] = []
         func lend(_ index: Int) {
             guard index < lines.count else { return rows.withUnsafeBufferPointer { body($0.baseAddress) } }
@@ -4129,10 +4131,13 @@ final class NativeShell {
         case .sidebar, .quick, .dashboard, .scratch, .overlays, .zoom, .attention, .update:
             if enabled(button), let command = button.command { windowCommand(command) }
         case .customCommands: if enabled(button) { showCustomCommands(under: button) }
+        case .recent: if enabled(button) { showRecentSessions(under: button) }
         }
     }
 
     fileprivate func activated(_ active: Bool) {
+        // a Ctrl release while another window has the keyboard never arrives, so the switch ends without a pick
+        if !active { cancelSessionSwitch() }
         windowActive = active
         invalidateTitleBar()
     }
@@ -4258,6 +4263,7 @@ private extension TitleBar.Button {
         case .attention: 0xEA8F
         case .update: 0xE896
         case .customCommands: 0xE712
+        case .recent: 0xE81C
         case .minimize: 0xE921
         case .maximize: maximized ? 0xE923 : 0xE922
         case .close: 0xE8BB
@@ -4822,6 +4828,8 @@ extension NativeShell: NativeControlHost {
             return NativeControl.RemoteServer(name: name, started: started != nil, state: started?.remote.mirror.state)
         }
     }
+
+    var remoteNames: [String] { NativeApp.remoteNames }
 
     func startRemoteServer(_ name: String) -> String? {
         NativeApp.openServerWindow(name, asking: false)
