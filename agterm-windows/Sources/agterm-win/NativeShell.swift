@@ -1203,7 +1203,7 @@ final class NativeShell {
     /// syncLocals starts a terminal for each local store session without one and ends the terminals of sessions the
     /// store no longer has, keeping `locals` in the store's order.
     func syncLocals() {
-        let sessions = localStore.workspaces.flatMap(\.sessions).filter { $0.remoteHost == nil && ($0.content == .terminal || $0.content == .page) }
+        let sessions = localStore.workspaces.flatMap(\.sessions).filter { $0.content == .terminal || $0.content == .page }
         let ids = Set(sessions.map(\.id))
         let pending = Dictionary(localStore.pendingCloseMembers().map { ($0.session.id, $0.session) }) { first, _ in first }
         for gone in locals where !ids.contains(gone.id) {
@@ -1265,9 +1265,11 @@ final class NativeShell {
     private func launch(_ session: LocalSession) {
         var isFolder: ObjCBool = false
         let last = session.directory.flatMap { FileManager.default.fileExists(atPath: $0, isDirectory: &isFolder) && isFolder.boolValue ? $0 : nil }
+        // an attached row's pane runs the remote's attach itself, never under a local daemon
+        let attached = session.stored.remoteHost != nil
         startPane(session.terminal, commandLine: session.commandLine, directory: last ?? ProcessInfo.processInfo.environment["USERPROFILE"],
-                  environment: sessionEnvironment(session.id), paneIdentity: session.stored.paneIdentity,
-                  run: paneRun(session.stored, pane: .left))
+                  environment: sessionEnvironment(session.id), paneIdentity: attached ? nil : session.stored.paneIdentity,
+                  run: attached ? nil : paneRun(session.stored, pane: .left))
     }
 
     // MARK: Re-run commands
@@ -1681,16 +1683,21 @@ final class NativeShell {
 
     /// pickRemote asks which `remote.properties` remote in the window picker, as macOS asks which `remotes.conf` host; a
     /// single one needs no question.
-    private func pickRemote(prompt: String) async -> String? {
+    func pickRemote(prompt: String) async -> String? {
         let names = menuServers
         guard names.count > 1 else { return names.first }
+        return await pick(names.map { ControlPickItem(id: $0, label: $0) }, prompt: prompt)?.id
+    }
+
+    /// pick asks in the window's picker and answers the picked row; nil when cancelled or another modal pick is up.
+    func pick(_ items: [ControlPickItem], prompt: String) async -> ControlPickResult? {
         guard !pickController.modalPending else { return nil }
-        let pick = PendingPick(id: UUID().uuidString, items: names.map { ControlPickItem(id: $0, label: $0) }, prompt: prompt)
+        let pick = PendingPick(id: UUID().uuidString, items: items, prompt: prompt)
         let waiting = Task { @MainActor in await self.pickController.pick(pick) }
         for _ in 0..<8 where pickController.pending?.id != pick.id { await Task.yield() }
         interactionsChanged(follow: false)
         guard let picked = await waiting.value, picked.result == .picked else { return nil }
-        return picked.id
+        return picked
     }
 
     /// openRemoteWindowFromUI is File ▸ Open Remote Window…: the picked remote's agterm-server window opens, or the one
@@ -2031,6 +2038,7 @@ final class NativeShell {
         case .nextAttention: stepAttention(forward: true)
         case .reopenRecent: reopenRecent(nil)
         case .detachedSessions: openDetachedSessions()
+        case .attachRemote: attachRemoteFromUI()
         case .newRemoteSession: newRemoteSessionFromUI()
         case .openRemoteWindow: openRemoteWindowFromUI()
         case .undoClose: undoClose()
@@ -3563,6 +3571,7 @@ final class NativeShell {
                                    canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
                                    canOpenDetached: canOpenDetached,
                                    canNewRemoteSession: serverName == nil && !menuServers.isEmpty, canOpenRemoteWindow: !menuServers.isEmpty,
+                                   canAttachRemote: serverName == nil && !menuServers.isEmpty,
                                    localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu, canResetLive: canResetLive,
                                    shortcuts: shortcuts)
         case 1:

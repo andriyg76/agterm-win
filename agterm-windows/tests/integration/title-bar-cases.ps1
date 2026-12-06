@@ -460,7 +460,11 @@ $shellCases["title-bar-menus"] = {
         $menuRect = New-Object AgtermWin32+Rect
         [AgtermWin32]::GetWindowRect($menu, [ref]$menuRect) | Out-Null
         $out = @()
-        if ([Math]::Abs($menuRect.Top - $under.Y) -gt 4 -or [Math]::Abs($menuRect.Left - $under.X) -gt 12) {
+        # a menu taller than the space below the tab is lifted by Windows until it meets the work area's bottom
+        Add-Type -AssemblyName System.Windows.Forms
+        $work = [System.Windows.Forms.Screen]::FromHandle($window).WorkingArea
+        $lifted = $menuRect.Top -lt $under.Y -and $menuRect.Bottom -ge $work.Bottom - 2
+        if (([Math]::Abs($menuRect.Top - $under.Y) -gt 4 -and -not $lifted) -or [Math]::Abs($menuRect.Left - $under.X) -gt 12) {
             $out += "$Label opened at ($($menuRect.Left), $($menuRect.Top)), not under $($under.X), $($under.Y)"
         }
         Save-ScreenSnapshot $Shell "$Label-menu"
