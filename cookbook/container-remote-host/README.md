@@ -74,5 +74,4 @@ agterm for Windows reaches the box without ssh, through a `remote.properties` li
 - The container runs privileged, so a process in it can reach the host's devices. Run only what you would run on the host.
 - `docker compose down` deletes the container, and with it every running session, the installed server and everything outside the `work` folder. A recreated container starts empty: run `box-up` again.
 - `box-up.ps1` adds the box's line to `remote.properties` and never changes a line it did not write. If it creates the file, agterm for Windows does not add its line per WSL distribution, since it writes that only when the file is missing.
-- On agterm for Windows, run `box-up.ps1` while a local window is active. While another remote's window is active, agterm for Windows refuses to open the box (#390).
 - Windows containers do not work as remote hosts yet: they need agterm-server for Windows.
