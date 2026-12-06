@@ -6,7 +6,8 @@ what it is and decides: attach, start, install, or say there is nothing for this
 ## Stages (owner, 2026-12-05)
 
 1. **Probe** — done (8bb93de): `RemoteHostProbe` (sections 1, 2), `server install` runs it first, `server probe`.
-2. **Server distribution** — get the server onto the host in the probed shell's syntax:
+2. **Server distribution** — done for Linux and Windows (PR #384; Windows upgrade verified on winx64 2026-12-06):
+   get the server onto the host in the probed shell's syntax:
    - Linux and Linux containers: the tarball, unpacked as today, through the found form (`/bin/sh -c` or the remote's
      own command); the installed version read back.
    - `agterm-server-win.exe` builds on winx64 (2026-12-05, `swift build --product agterm-server-win`): POSIX code is
@@ -26,7 +27,9 @@ what it is and decides: attach, start, install, or say there is nothing for this
    - One install for every client (owner, 2026-12-06): `agtermctl server install` on a Mac, Linux or agterm-win picks
      the asset from the probe (`RemoteHostProbe.Server`, `ServerInstall.Target`) and runs two lines in the probed shell
      (section "Windows deployment").
-3. **Server start** — Linux with systemd as today; without systemd a detached process (section "Defined remotes");
+   - Agent hooks on Windows: the server installs agterm-win's PowerShell adapters (`AgentHooksSetup`, now in `agtermCore`)
+     with its own agtermctl into the same `~/.config/agterm/agent-status`; whichever installed last serves both.
+3. **Server start** — done in `agterm-server-win install` (PR #384). Linux with systemd as today; without systemd a detached process (section "Defined remotes");
    Windows outside the ssh session's job: a scheduled task at logon in the user's session, run at once, as systemd's
    `enable` and `start` (owner, 2026-12-06); a container without Task Scheduler gets a detached process. Each waits,
    bounded, for the socket.
