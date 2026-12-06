@@ -180,18 +180,29 @@ enum WindowsInstaller {
             say("no logon task (\(created.output.trimmingCharacters(in: .whitespacesAndNewlines))) and no Run value; "
                 + "starting agterm-server detached")
         }
-        guard spawnDetached(layout) else { return false }
-        return answers(layout)
+        guard let detached = spawnDetached(layout) else {
+            say("could not start agterm-server: error \(GetLastError())")
+            return false
+        }
+        defer { CloseHandle(detached.process) }
+        if !detached.brokeAway { say("this session's job refuses breakaway; agterm-server lives as long as the session") }
+        return answers(layout, process: detached.process)
     }
 
     private static func socketPath(_ layout: ServerWindowsInstall.Layout) -> String {
         ControlResolve.socketPath(stateDir: layout.state, appSupport: layout.state)
     }
 
-    private static func answers(_ layout: ServerWindowsInstall.Layout) -> Bool {
+    private static func answers(_ layout: ServerWindowsInstall.Layout, process: HANDLE? = nil) -> Bool {
         let deadline = Date().addingTimeInterval(answerWait)
         while Date() < deadline {
             if execute(layout.agtermctl, ["version", "--socket", socketPath(layout)]).status == 0 { return true }
+            if let process, WaitForSingleObject(process, 0) == WAIT_OBJECT_0 {
+                var code: DWORD = 0
+                GetExitCodeProcess(process, &code)
+                say("agterm-server exited with code 0x\(String(code, radix: 16)); see \(layout.state)\\agterm-server.log")
+                return false
+            }
             Thread.sleep(forTimeInterval: 0.5)
         }
         return false
@@ -199,7 +210,7 @@ enum WindowsInstaller {
 
     /// spawnDetached starts the server out of the caller's job, which an ssh session ends with it, and without a
     /// console; a job that refuses breakaway still gets the server, which then lives as long as that job.
-    private static func spawnDetached(_ layout: ServerWindowsInstall.Layout) -> Bool {
+    private static func spawnDetached(_ layout: ServerWindowsInstall.Layout) -> (process: HANDLE, brokeAway: Bool)? {
         let line = ([layout.server] + ServerWindowsInstall.serveArguments(layout)).map { "\"\($0)\"" }.joined(separator: " ")
         let flags = DWORD(DETACHED_PROCESS) | DWORD(CREATE_NEW_PROCESS_GROUP)
         for extra in [DWORD(CREATE_BREAKAWAY_FROM_JOB), 0] {
@@ -208,13 +219,12 @@ enum WindowsInstaller {
             var info = PROCESS_INFORMATION()
             var command = Array(line.utf16) + [0]
             let started = CreateProcessW(nil, &command, nil, nil, false, flags | extra, nil, nil, &startup, &info)
-            if started {
+            if started, let process = info.hProcess {
                 CloseHandle(info.hThread)
-                CloseHandle(info.hProcess)
-                return true
+                return (process, extra != 0)
             }
         }
-        return false
+        return nil
     }
 
     // MARK: helpers
