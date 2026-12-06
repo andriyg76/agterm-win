@@ -1,6 +1,7 @@
 # Records the sha256 of the agterm-server tarballs, and an agterm-win release's Windows zips, of the release SERVER_RELEASE
-# names (`<owner>/<repo> <version>`) into vendor\server\agterm-server.sha256, which `agtermctl server install` checks its download against. A release build
-# writes both from the server it built itself (windows-release.yml), so this runs for development builds only.
+# names (`<owner>/<repo> <version>`) into vendor\server\agterm-server.sha256, which `agtermctl server install` checks its
+# download against. A release build writes both from the server it built itself (windows-release.yml), so this runs for
+# development builds only.
 # The tarballs are not shipped.
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
