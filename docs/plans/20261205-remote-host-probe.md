@@ -23,6 +23,9 @@ what it is and decides: attach, start, install, or say there is nothing for this
      (`--static-swift-stdlib`, `libvcruntime.lib`); only `msvcp140.dll` ships beside them in both directories, because
      the static Swift libraries are built `/MD` and lld refuses `libcpmt.lib`. Lines go through cmd alone, with
      `--argv-stdin` for unsafe words (section "Windows hosts without the shim").
+   - One install for every client (owner, 2026-12-06): `agtermctl server install` on a Mac, Linux or agterm-win picks
+     the asset from the probe (`RemoteHostProbe.Server`, `ServerInstall.Target`) and runs two lines in the probed shell
+     (section "Windows deployment").
 3. **Server start** — Linux with systemd as today; without systemd a detached process (section "Defined remotes");
    Windows outside the ssh session's job: a scheduled task at logon in the user's session, run at once, as systemd's
    `enable` and `start` (owner, 2026-12-06); a container without Task Scheduler gets a detached process. Each waits,
@@ -31,6 +34,26 @@ what it is and decides: attach, start, install, or say there is nothing for this
    (section "Shells on a Windows host").
 5. **Terminal or server** — `version` decides attach, start or install (section 3); the asks: start agterm-win, and
    on Linux start the server or wait for the terminal (section 4); the handover from server to terminal after that.
+
+## Windows deployment
+
+Two cmd lines, the same for ssh (cmd as the login shell), PowerShell (`cmd /d /c '…'`) and a defined remote
+(`cmd /d /c …` as its words). Neither line holds a quote: Process and Go quote an argument with `\"`, which cmd does
+not read, and `cd /d %USERPROFILE%` takes a profile path with spaces unquoted.
+
+1. Unpack: `cd /d %USERPROFILE% && (if exist .local\lib\agterm-server.new rmdir /s /q …) && mkdir … && tar -xf - -C …`,
+   the zip on stdin.
+2. Install: `cd /d %USERPROFILE% && .local\lib\agterm-server.new\agterm-server-win.exe install`. The new server is
+   `install.sh`'s counterpart: stops the running server (the task, then its own image's processes; zmx daemons keep
+   their sessions), moves each file into `.local\lib\agterm-server` and `agtermctl.exe` and `msvcp140.dll` into
+   `.local\bin` (a busy file is renamed `.old-<time>` first, and the next install removes leftovers), registers the
+   logon task `agterm-server` running `serve --state-dir %USERPROFILE%\.local\state\agterm-server` and runs it, starts
+   a detached process when no task comes up (a container, or no interactive logon), waits for `version` on the
+   server's socket, and installs the hooks. Exits as `install.sh`: 0, 3 hooks incomplete, 1 failed.
+
+The Windows server takes its state directory only from `--state-dir` or its default, never an inherited
+`AGTERM_STATE_DIR`: on Windows that variable is agterm-win's, and a server started with it took agterm-win's state and
+socket (winx64, 2026-12-06). A server started from a task owns its console alone and frees it, so no window stays.
 
 ## 1. Shell family
 

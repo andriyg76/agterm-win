@@ -52,7 +52,7 @@ public struct ServerConfiguration: Sendable, Equatable {
         #endif
     }
 
-    /// resolve fills what the caller left unset: the state dir from `AGTERM_STATE_DIR` or the platform default
+    /// resolve fills what the caller left unset: the state dir from `AGTERM_STATE_DIR` (not on Windows) or the platform default
     /// the CLI also resolves, zmx and the resources beside the executable, the catalog name from the host. A relative
     /// state dir resolves against `workingDirectory`, since panes inherit it wherever they start.
     public static func resolve(stateDirectory: String? = nil, zmxPath: String? = nil, resourcesDirectory: String? = nil,
@@ -71,7 +71,12 @@ public struct ServerConfiguration: Sendable, Equatable {
         }
         let defaultState = ControlResolve.defaultStateDirectory(environment: environment)
         #endif
+        #if os(Windows)
+        // AGTERM_STATE_DIR is agterm-win's on a Windows host; a server that took it served agterm-win's state and socket
+        let named = stateDirectory ?? defaultState
+        #else
         let named = stateDirectory ?? environment["AGTERM_STATE_DIR"].flatMap { $0.isEmpty ? nil : $0 } ?? defaultState
+        #endif
         let base = workingDirectory ?? fileManager.currentDirectoryPath
         // joined before standardizing: Linux Foundation drops a relativeTo base while collapsing `..`
         let state = (named as NSString).isAbsolutePath ? named : URL(fileURLWithPath: base + "/" + named).standardized.path

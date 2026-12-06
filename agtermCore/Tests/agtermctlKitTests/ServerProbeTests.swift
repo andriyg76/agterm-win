@@ -12,7 +12,7 @@ struct ServerProbeTests {
         #expect(ServerProbe.report(host: "box", platform: linux, json: false)
             == "shell: posix\nsystem: Linux\narchitecture: x86_64\nagterm-server: linux-x86_64")
         #expect(ServerProbe.report(host: "win", platform: windows, json: false)
-            .hasSuffix("agterm-server: none: win is Windows (ARM64): agterm-server for Windows is not released yet"))
+            .hasSuffix("agterm-server: windows-aarch64"))
     }
 
     @Test func theJSONReportCarriesTheVerdict() throws {
@@ -20,19 +20,26 @@ struct ServerProbeTests {
             with: Data(ServerProbe.report(host: "win", platform: windows, json: true).utf8)) as? [String: Any])
         #expect(object["shell"] as? String == "cmd" && object["architecture"] as? String == "ARM64")
         let server = try #require(object["server"] as? [String: Any])
-        #expect(server["available"] as? Bool == false && (server["reason"] as? String)?.contains("not released") == true)
+        #expect(server["available"] as? Bool == true && server["asset"] as? String == "windows-aarch64")
     }
 
     @Test func aMacIsRefusedWithItsReasonBeforeAnythingElse() {
         let connection = TerminfoInstall.Connection(destination: "box")
         do {
-            _ = try ServerProbe.linuxArchitecture(connection) { argv in
+            _ = try ServerProbe.target(connection) { argv in
                 (true, Data((argv.last == RemoteHostProbe.shellLine ? "agterm-probe %OS%\n" : "Darwin arm64\n").utf8))
             }
             Issue.record("a Mac took a release")
         } catch {
             #expect("\(error)".contains("Live sessions"))
         }
+    }
+
+    @Test func aWindowsHostTakesTheZipAndKeepsItsShell() throws {
+        let found = try ServerProbe.target(.init(destination: "win")) { argv in
+            (true, Data((argv.last == RemoteHostProbe.shellLine ? "agterm-probe 'Windows_NT'\r\n" : "Windows_NT AMD64 %PROCESSOR_ARCHITEW6432%\r\n").utf8))
+        }
+        #expect(found.target == .windows(architecture: "x86_64") && found.shell == .cmd)
     }
 
     @Test func anUnknownShellNamesWhatItPrinted() {

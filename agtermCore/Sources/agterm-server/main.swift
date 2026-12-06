@@ -20,7 +20,7 @@ struct ServerCommand: ParsableCommand {
 }
 
 #if os(Windows)
-let platformSubcommands: [ParsableCommand.Type] = [Serve.self, InstallHooks.self]
+let platformSubcommands: [ParsableCommand.Type] = [Serve.self, InstallHooks.self, Install.self]
 #else
 let platformSubcommands: [ParsableCommand.Type] = [Serve.self, InstallHooks.self, HealUserManager.self]
 #endif
@@ -28,7 +28,7 @@ let platformSubcommands: [ParsableCommand.Type] = [Serve.self, InstallHooks.self
 struct Serve: ParsableCommand {
     static let configuration = CommandConfiguration(abstract: "Serve the catalog and its sessions (the default).")
 
-    @Option(name: .long, help: "State directory; defaults to AGTERM_STATE_DIR, then $XDG_STATE_HOME/agterm, then ~/.local/state/agterm.")
+    @Option(name: .long, help: "State directory; defaults to AGTERM_STATE_DIR, then $XDG_STATE_HOME/agterm, then ~/.local/state/agterm (on Windows %USERPROFILE%\\.local\\state\\agterm-server, never AGTERM_STATE_DIR).")
     var stateDir: String?
     @Option(name: .long, help: "The zmx binary; defaults to zmx beside agterm-server.")
     var zmx: String?
@@ -113,7 +113,9 @@ do {
     ServerCommand.exit(withError: error)
 }
 if let install = parsed as? InstallHooks { installHooks(install) }
-#if !os(Windows)
+#if os(Windows)
+if parsed is Install { exit(WindowsInstaller.run(executableDirectory: executableDirectory())) }
+#else
 if parsed is HealUserManager {
     switch UserManagerBus(environment: ProcessInfo.processInfo.environment)?.heal() {
     case .reachable: exit(0)
@@ -147,6 +149,13 @@ do {
     exit(1)
 }
 FileHandle.standardError.write(Data("agterm-server: serving \(configuration.socketPath)\n".utf8))
+
+#if os(Windows)
+// started by the logon task, the server owns a console of its own, whose window would stay open; started from a shell,
+// it shares that shell's console and keeps it
+var consoleProcesses = [DWORD](repeating: 0, count: 2)
+if GetConsoleProcessList(&consoleProcesses, 2) == 1 { FreeConsole() }
+#endif
 
 #if os(Windows)
 // a console control event (Ctrl+C, Ctrl+Break, the console closing, logoff) is the Windows stop request
