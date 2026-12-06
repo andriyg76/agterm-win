@@ -6,8 +6,6 @@ enum RemoteRoute: Sendable {
     case send(RemoteCatalogActions, PreparedRemoteOperation, select: Bool)
     /// recent reads or clears a remote window's Recent Closed.
     case recent(RemoteCatalogActions, clear: Bool)
-    /// status sets a server row's agent status on its server.
-    case status(RemoteCatalogActions, UUID, ControlSessionStatusUpdate)
     case pageResult(host: String, page: UUID)
     /// attached sends a request on rows attached from another host to their origin.
     case attached(AttachedPlan)
@@ -26,7 +24,6 @@ extension ControlServer {
         if let route = attachedRoute(request) { return route }
         if let route = historyRoute(request) { return route }
         if let route = attachedRecentRoute(request) { return route }
-        if request.cmd == .sessionStatus, let route = statusRoute(request) { return route }
         if request.cmd == .sessionRestore, routedStore(request)?.remoteActions != nil {
             return .refused(ControlResponse(ok: false, error: "agterm-server keeps every pane running"))
         }
@@ -124,8 +121,6 @@ extension ControlServer {
             return reply
         case .recent(let actions, let clear):
             return clear ? await actions.clearRecent() : await actions.listRecent()
-        case .status(let actions, let id, let update):
-            return await actions.setStatus(id, update)
         case .pageResult(let host, let page):
             return await serverPageResult(page, host: host)
         case .attached(let plan):
@@ -151,14 +146,6 @@ extension ControlServer {
 
     /// routedStore is the store the local dispatch would act on for `request`: the target's owner, or the
     /// placement window for a command that creates a row.
-    /// statusRoute sends `session.status` on a server row to the server, whose catalog carries the row's status: the
-    /// window's own copy would last only until the next snapshot. A malformed request stays here for its refusal.
-    private func statusRoute(_ request: ControlRequest) -> RemoteRoute? {
-        guard case .success(let (store, id)) = resolver.resolveSessionTarget(request.target, window: request.args?.window),
-              let actions = store.remoteActions, case .success(let update) = ControlSessionMetadata.status(request.args) else { return nil }
-        return .status(actions, id, update)
-    }
-
     private func routedStore(_ request: ControlRequest) -> AppStore? {
         let window = request.args?.window
         switch request.cmd {
