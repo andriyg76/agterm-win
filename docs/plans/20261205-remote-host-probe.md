@@ -14,11 +14,19 @@ what it is and decides: attach, start, install, or say there is nothing for this
      helpers through `Process`, daemons start with no systemd scope, a console control event stops the server, and
      `ServerConfiguration` still demands `XDG_RUNTIME_DIR` and a `/`-rooted path, so `serve` refuses to start there.
      Next: a Windows runtime/state layout, zmx-win as the daemon, Toolhelp32 process table, then `AgtermServerTests`.
-   - Windows: build `agterm-server-win.exe` first (#198 scope: `AgtermServerKit` compiling on Windows, process table,
-     server process, shell, 8 MiB stack), release it as a `windows-<arch>` zip, unpack into `%LOCALAPPDATA%` through
-     cmd alone, with `--argv-stdin` for unsafe words (section "Windows hosts without the shim").
+   - Windows (owner, 2026-12-06): `agterm-windows/scripts/package-server.ps1` packs `agterm-server-<v>-windows-<arch>.zip`
+     (`agterm-server-win.exe`, `agtermctl.exe`, `zmx.exe`, the agent hooks, the skill), and the release vouches for it in
+     `agterm-server.sha256` beside the tarballs. The layout is Linux's: unpacked by Windows' own `tar.exe` from stdin into
+     `%USERPROFILE%\.local\lib\agterm-server`, the server's `agtermctl.exe` and `agterm-server-win.exe` in
+     `%USERPROFILE%\.local\bin`. A running exe can be renamed but not deleted, so the upgrade renames it to `.old` and
+     the next start removes it. The executables link the Swift runtime and vcruntime statically
+     (`--static-swift-stdlib`, `libvcruntime.lib`); only `msvcp140.dll` ships beside them in both directories, because
+     the static Swift libraries are built `/MD` and lld refuses `libcpmt.lib`. Lines go through cmd alone, with
+     `--argv-stdin` for unsafe words (section "Windows hosts without the shim").
 3. **Server start** — Linux with systemd as today; without systemd a detached process (section "Defined remotes");
-   Windows outside the ssh session's job (scheduled task or breakaway); each waits, bounded, for the socket.
+   Windows outside the ssh session's job: a scheduled task at logon in the user's session, run at once, as systemd's
+   `enable` and `start` (owner, 2026-12-06); a container without Task Scheduler gets a detached process. Each waits,
+   bounded, for the socket.
 4. **Shells on a Windows host** — agterm-win and the server list their shells and the client starts the default or the chosen one
    (section "Shells on a Windows host").
 5. **Terminal or server** — `version` decides attach, start or install (section 3); the asks: start agterm-win, and
@@ -175,8 +183,8 @@ probe says the host is Windows, and the client builds cmd lines itself (as #260'
   A pane attach keeps stdin for the terminal; its words are hex names and fixed assignments, refused if unsafe.
 - A host whose DefaultShell is PowerShell gets each line as `cmd /d /c "…"` if that holds up on `winx64`, else it is
   refused with a hint to keep sshd's default cmd.
-`agterm-ssh.exe` as DefaultShell stays for an unchanged upstream Mac, which sends only `/bin/sh -c '…'`, and becomes an
-optional step there.
+`agterm-ssh.exe` as DefaultShell stays only until this path works in agterm-win and its cases pass, then it is removed
+(owner, 2026-12-06): an unchanged upstream Mac, which sends only `/bin/sh -c '…'`, then no longer reaches a Windows host.
 
 ## 5. Control API
 
@@ -188,5 +196,8 @@ probe first.
 ## Tests
 
 Host-free: each probe output row, each platform row, each `version` row, the shim's `.probe` plan.
-Manual on `winx64`: DefaultShell cmd, PowerShell and `agterm-ssh.exe`; agterm-win running and stopped (the start ask);
-WSL with bash and fish.
+Manual on `winx64`: DefaultShell cmd and PowerShell; agterm-win running and stopped (the start ask); WSL with bash and fish.
+Integration (`agterm-windows/tests/integration`): a Windows container (`servercore`, `nanoserver`) as a
+`remote.properties` remote through `docker exec`, on CI's Windows runner and `winx64`, and ssh to the box's own
+OpenSSH Server with DefaultShell cmd, each through probe, install, start, `version` with profiles, a session, and an
+install of another version over the running server.

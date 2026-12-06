@@ -77,9 +77,55 @@ jobs:
       ref: ${{ needs.version.outputs.sha }}
       tests: false
 
+  # agterm-server-win per architecture, before the apps: each app vouches for both zips, as for the Linux tarballs
+  server-windows:
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - { arch: x64, asset: x86_64, runner: windows-2022, swift-arch: amd64 }
+          - { arch: arm64, asset: aarch64, runner: windows-11-arm, swift-arch: arm64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: agterm-windows
+    outputs:
+      sha256-x86_64: ${{ steps.package.outputs.sha256-x86_64 }}
+      sha256-aarch64: ${{ steps.package.outputs.sha256-aarch64 }}
+    steps:
+      - run: git config --global core.autocrlf false
+        working-directory: .
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+      - uses: compnerd/gha-setup-swift@v0.5.1
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        with:
+          swift-version: ${{ env.SWIFT_VERSION }}
+          swift-build: ${{ env.SWIFT_BUILD }}
+          build_arch: ${{ matrix.swift-arch }}
+          cache: true
+      - run: ./scripts/fetch-zmx.ps1 -Arch ${{ matrix.arch }}
+      - id: package
+        env:
+          SERVER_VERSION: ${{ needs.version.outputs.version }}-agw
+        run: |
+          ./scripts/package-server.ps1 -Arch ${{ matrix.arch }} -Version $env:SERVER_VERSION -Output build/server
+          $name = "agterm-server-$env:SERVER_VERSION-windows-${{ matrix.asset }}.zip"
+          "sha256-${{ matrix.asset }}=$((Get-FileHash -Algorithm SHA256 "build/server/$name").Hash.ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v7
+        with:
+          name: server-windows-${{ matrix.arch }}
+          path: agterm-windows/build/server/agterm-server-*-windows-*.zip
+          if-no-files-found: error
+
   # each architecture builds natively, since Swift on Windows does not cross-compile the app here
   build:
-    needs: [version, server]
+    needs: [version, server, server-windows]
     strategy:
       matrix:
         include:
@@ -124,6 +170,8 @@ jobs:
           SERVER_VERSION: ${{ needs.server.outputs.version }}
           SHA256_AARCH64: ${{ needs.server.outputs.sha256-aarch64 }}
           SHA256_X86_64: ${{ needs.server.outputs.sha256-x86_64 }}
+          SHA256_WINDOWS_AARCH64: ${{ needs.server-windows.outputs.sha256-aarch64 }}
+          SHA256_WINDOWS_X86_64: ${{ needs.server-windows.outputs.sha256-x86_64 }}
         run: |
           $line = "$env:GITHUB_REPOSITORY $env:SERVER_VERSION"
           [IO.File]::WriteAllText("$PWD/SERVER_RELEASE", "$line`n")
@@ -132,6 +180,9 @@ jobs:
             $sha = (Get-Item "env:SHA256_$($arch.ToUpperInvariant())").Value
             if ((Get-FileHash -Algorithm SHA256 "build/server/$name").Hash.ToLowerInvariant() -ne $sha) { throw "$name is not the tarball the server job built" }
             "$sha  $name"
+          }
+          $sums += foreach ($arch in "aarch64", "x86_64") {
+            "$((Get-Item "env:SHA256_WINDOWS_$($arch.ToUpperInvariant())").Value)  agterm-server-$env:SERVER_VERSION-windows-$arch.zip"
           }
           New-Item -ItemType Directory -Force vendor/server | Out-Null
           [IO.File]::WriteAllText("$PWD/vendor/server/agterm-server.sha256", ($sums -join "`n") + "`n")
@@ -203,7 +254,7 @@ jobs:
     secrets: inherit
 
   publish:
-    needs: [version, server, build]
+    needs: [version, server, server-windows, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -223,6 +274,11 @@ jobs:
         with:
           name: server
           path: publish/server
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: server-windows-*
+          path: publish/server
+          merge-multiple: true
       - name: Publish GitHub release
         shell: pwsh
         env:
@@ -237,6 +293,8 @@ jobs:
           SERVER_VERSION: ${{ needs.server.outputs.version }}
           SHA256_AARCH64: ${{ needs.server.outputs.sha256-aarch64 }}
           SHA256_X86_64: ${{ needs.server.outputs.sha256-x86_64 }}
+          SHA256_WINDOWS_AARCH64: ${{ needs.server-windows.outputs.sha256-aarch64 }}
+          SHA256_WINDOWS_X86_64: ${{ needs.server-windows.outputs.sha256-x86_64 }}
         run: |
           $agterm = Get-Content agterm-windows/AGTERM_VERSION -TotalCount 1
           $signed = @(Get-ChildItem publish -Recurse -Filter signed).Count -eq 2
@@ -258,7 +316,15 @@ jobs:
             $sha = (Get-Item "env:SHA256_$($arch.ToUpperInvariant())").Value
             if ((Get-FileHash -Algorithm SHA256 "publish/server/$name").Hash.ToLowerInvariant() -ne $sha) { throw "$name is not the tarball the server job built" }
           }
+          $windows = foreach ($arch in "aarch64", "x86_64") {
+            $zip = Get-Item "publish/server/agterm-server-$env:SERVER_VERSION-windows-$arch.zip"
+            $sha = (Get-Item "env:SHA256_WINDOWS_$($arch.ToUpperInvariant())").Value
+            if ((Get-FileHash -Algorithm SHA256 $zip.FullName).Hash.ToLowerInvariant() -ne $sha) { throw "$($zip.Name) is not the zip the server-windows job built" }
+            Add-Content publish/server/agterm-server.sha256 "$sha  $($zip.Name)"
+            $zip.FullName
+          }
           $assets += $server.FullName
+          $assets += $windows
           $notesPath = "$env:RUNNER_TEMP/release-notes.md"
           ./agterm-windows/scripts/release-notes.ps1 -Version $env:VERSION -OutFile $notesPath
           Add-Content $notesPath @"

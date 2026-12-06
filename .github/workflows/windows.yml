@@ -85,6 +85,10 @@ jobs:
           AGTERM_WEBVIEW2_ARCH: ${{ matrix.arch }}
       - name: Inno Setup
         run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Package agterm-server for Windows
+        run: |
+          $version = (Get-Content VERSION -TotalCount 1).Trim()
+          ./scripts/package-server.ps1 -Arch ${{ matrix.arch }} -Version "$version-agw" -Output "$env:RUNNER_TEMP\ci-server"
       - name: Package unsigned installer, portable zip and MSIX
         run: |
           $version = (Get-Content VERSION -TotalCount 1).Trim()
@@ -118,6 +122,12 @@ jobs:
         with:
           name: msix-store-layout-${{ matrix.arch }}
           path: ${{ runner.temp }}/ci-packages/msix
+          if-no-files-found: error
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ci-server-windows-${{ matrix.arch }}
+          path: ${{ runner.temp }}/ci-server/agterm-server-*-windows-*.zip*
           if-no-files-found: error
       - if: always() && matrix.tests
         uses: actions/upload-artifact@v7
