@@ -630,6 +630,32 @@ final class NativeShell {
             finish(Self.installWithRetries(host: host, label: label, preamble: reason))
         case .refuse(let reason):
             finish(NoticeBar.Message(source: host.name, text: "\(label): \(reason)", severity: .error, actions: [.retry, .openLog]))
+        case .askTerminal(let serverInstalled):
+            Self.dispatchNotice(host.name, WSLServerEnsure.summarize(action: action, label: label), .progress)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    let answered: (Bool?) -> Void = { start in
+                        DispatchQueue.global().async {
+                            switch start {
+                            case true?:
+                                carryOut(serverInstalled ? .startServiceThenConnect : .install(reason: "agterm-server is not installed"),
+                                         host: host, label: label, finish: finish)
+                            case false?:
+                                finish(Self.waitForTerminal(host, label: label))
+                            case nil:
+                                finish(NoticeBar.Message(source: host.name, text: WSLServerEnsure.summarize(action: action, label: label),
+                                                         severity: .error, actions: [.retry, .openLog]))
+                            }
+                        }
+                    }
+                    guard let owner = NativeApp.serverShell(host.name) else { return answered(nil) }
+                    owner.present(TerminalQuestion.dialog(label: label)) { answer in
+                        let start = TerminalQuestion.start(answer)
+                        log("native shell: agterm-linux stopped on \(host.name): " + (start.map { $0 ? "start agterm-server" : "wait" } ?? "no answer"))
+                        answered(start)
+                    }
+                }
+            }
         case .askVersion(let question):
             Self.dispatchNotice(host.name, WSLServerEnsure.summarize(action: action, label: label), .progress)
             DispatchQueue.main.async {
@@ -648,6 +674,18 @@ final class NativeShell {
                 }
             }
         }
+    }
+
+    /// waitForTerminal polls the remote until agterm-linux answers, showing the wait, up to `TerminalQuestion.wait`.
+    nonisolated private static func waitForTerminal(_ host: RemoteHost, label: String) -> NoticeBar.Message? {
+        let started = Date()
+        while Date().timeIntervalSince(started) < TerminalQuestion.wait {
+            if host.inspect().health == .terminalRunning { return nil }
+            dispatchNotice(host.name, TerminalQuestion.waitingText(label: label, seconds: Int(Date().timeIntervalSince(started))), .progress)
+            Thread.sleep(forTimeInterval: 1)
+        }
+        return NoticeBar.Message(source: host.name, text: "\(label): agterm-linux did not start within \(Int(TerminalQuestion.wait)) s",
+                                 severity: .error, actions: [.retry, .openLog])
     }
 
     /// awaitUserManager waits for a just-booted distribution's systemd user manager, showing the wait, and gives up quietly
