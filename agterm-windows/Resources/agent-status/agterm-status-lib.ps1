@@ -59,7 +59,7 @@ function Test-HookField($Payload, [string] $Name) {
 # ancestry answers no, since a false silence has no symptom.
 function Test-SpawnedByAgent {
     # the agents the macOS adapters count, the same list as the shell integration's AGTERM_AGENT_RE
-    $agents = @('claude', 'codex', 'agy', 'copilot', 'kimi', 'opencode', 'pi', 'gemini', 'cursor-agent', 'aider', 'crush', 'goose')
+    $agents = @('claude', 'codex', 'agy', 'copilot', 'kimi', 'opencode', 'pi', 'gemini', 'cursor-agent', 'aider', 'crush', 'goose', 'grok')
     function Get-AgentName($Process) {
         $name = [IO.Path]::GetFileNameWithoutExtension([string] $Process.Name).ToLowerInvariant()
         if ($agents -contains $name) { return $name }
