@@ -194,3 +194,47 @@ $shellCases["quit-chord"] = {
     Invoke-Ctl $state @("dashboard", "--close") | Out-Null
     @($failures | ? { $_ })
 }
+
+# #342: a window another window covers keeps rendering, so it is current when uncovered and in a window capture.
+$shellCases["window-covered-renders"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $Shell.Process.Refresh()
+    $window = $Shell.Process.MainWindowHandle
+    $rect = New-Object AgtermSnapshot+Rect
+    [AgtermSnapshot]::GetWindowRect($window, [ref]$rect) | Out-Null
+    $cover = New-Object System.Windows.Forms.Form
+    $cover.FormBorderStyle = "None"
+    $cover.StartPosition = "Manual"
+    $cover.TopMost = $true
+    $cover.ShowInTaskbar = $false
+    $cover.BackColor = [System.Drawing.Color]::Magenta
+    $cover.Bounds = New-Object System.Drawing.Rectangle ($rect.Left - 20), ($rect.Top - 20), ($rect.Right - $rect.Left + 40), ($rect.Bottom - $rect.Top + 40)
+    $failures = @()
+    $hash = { param($label) Save-Snapshot $Shell $label $window; (Get-FileHash (Join-Path $Shell.Dir "$label.png")).Hash }
+    try {
+        $cover.Show()
+        [System.Windows.Forms.Application]::DoEvents()
+        Start-Sleep -Milliseconds 700
+        $before = & $hash "covered-before"
+        Start-Sleep -Milliseconds 700
+        $idle = & $hash "covered-idle"
+        if ($before -ne $idle) { Note "the covered window's capture changed with no output (a blinking cursor?)" }
+        Invoke-Ctl $state @("session", "type", "--target", $id, "Write-Host ('#' * 60); Write-Host ('#' * 60)`r") | Out-Null
+        if (-not (Wait-Until { (Invoke-Ctl $state @("session", "text", "--target", $id)).result.text -match "#{60}" } 10)) {
+            return @("the typed command never ran")
+        }
+        Start-Sleep -Milliseconds 700
+        $after = & $hash "covered-after"
+        if ($after -eq $idle) { $failures += "a covered window's capture kept its old frame after new output" }
+    } finally {
+        $cover.Close()
+        $cover.Dispose()
+    }
+    Start-Sleep -Milliseconds 700
+    $uncovered = & $hash "uncovered"
+    if ($uncovered -eq $idle) { $failures += "the uncovered window still shows the frame from before the output" }
+    $failures
+}
