@@ -16,12 +16,14 @@ struct Server: ParsableCommand {
 
     struct Install: ParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Install or upgrade agterm-server on a Linux host over ssh.",
+            abstract: "Install or upgrade agterm-server on a Linux or Windows host over ssh.",
             discussion: """
             Installs the agterm-server release matching this app's version: asks the host which shell, system and \
             architecture it has (Linux on aarch64 or x86_64 gets a release), downloads that release tarball from GitHub, checks it against the sha256 the app \
             was built with, unpacks it into ~/.local/lib/agterm-server and runs its installer, which sets up the \
             systemd user service, enables linger and installs the agent hooks. Running it again upgrades in place. \
+            A Windows host answering in cmd or PowerShell on AMD64 or ARM64 gets the Windows zip, unpacked by its tar.exe \
+            into %USERPROFILE%\\.local\\lib\\agterm-server and started by a scheduled task at logon. \
             --from FILE uses a tarball already on this Mac instead of downloading one; it must match the same \
             sha256 for the host's architecture.
 
@@ -143,11 +145,11 @@ struct ServerInstaller {
         }
         let release = try releaseInfo()
 
-        let architecture = try ServerProbe.linuxArchitecture(connection) { argv in
+        let (target, shell) = try ServerProbe.target(connection) { argv in
             let answer = try spawn { try effects.capture(argv) }
             return (answer.outcome == .exited(0), answer.output)
         }
-        let asset = ServerInstall.assetName(version: release.version, architecture: architecture)
+        let asset = ServerInstall.assetName(version: release.version, target: target)
         let expected: String
         do {
             expected = try ServerInstall.checksum(for: asset, in: release.checksums)
@@ -162,7 +164,7 @@ struct ServerInstaller {
         if let source {
             try snapshot(source, to: file)
         } else {
-            let url = ServerInstall.downloadURL(version: release.version, architecture: architecture)
+            let url = ServerInstall.downloadURL(version: release.version, target: target)
             do {
                 try effects.download(url, file, ServerInstall.downloadLimit)
             } catch {
@@ -174,9 +176,11 @@ struct ServerInstaller {
             throw SocketClientError("\(asset) does not match the sha256 this app was built with; nothing was installed")
         }
 
-        let unpacked = try spawn { try effects.run(ServerInstall.unpackCommand(connection), .file(file.path)) }
+        let unpack = try ServerInstall.unpackCommand(connection, target: target, shell: shell)
+        let unpacked = try spawn { try effects.run(unpack, .file(file.path)) }
         guard unpacked == .exited(0) else { throw SocketClientError("unpacking on \(connection.destination) failed: \(unpacked)") }
-        let installed = try spawn { try effects.run(ServerInstall.installerCommand(connection), .nothing) }
+        let installer = try ServerInstall.installerCommand(connection, target: target, shell: shell)
+        let installed = try spawn { try effects.run(installer, .nothing) }
         let code = ServerInstall.exitCode(installed)
         switch code {
         case 0: effects.print("installed agterm-server \(release.version) on \(connection.destination)")

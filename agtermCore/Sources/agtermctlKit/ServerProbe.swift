@@ -4,14 +4,16 @@ import agtermCore
 /// ServerProbe is `server install`'s first step on every platform: `RemoteHostProbe` through the caller's own spawn,
 /// with each refusal worded as the command's error.
 enum ServerProbe {
-    /// linuxArchitecture is the tarball architecture a host takes, or the reason it takes none.
-    static func linuxArchitecture(_ connection: TerminfoInstall.Connection, capture: RemoteHostProbe.Capture) throws -> String {
-        let host = connection.destination
+    /// target is the release asset a host takes and the shell its install lines run in, or the reason it takes none.
+    static func target(_ connection: TerminfoInstall.Connection, capture: RemoteHostProbe.Capture) throws
+        -> (target: ServerInstall.Target, shell: RemoteHostProbe.Shell) {
         let platform = try self.platform(connection, capture: capture)
-        switch RemoteHostProbe.server(for: platform, host: host) {
-        case .linux(let architecture): return architecture
-        case .unavailable(let reason): throw SocketClientError(reason)
+        let server = RemoteHostProbe.server(for: platform, host: connection.destination)
+        guard let target = server.target else {
+            if case .unavailable(let reason) = server { throw SocketClientError(reason) }
+            throw SocketClientError("no agterm-server release for \(connection.destination)")
         }
+        return (target, platform.shell)
     }
 }
 
@@ -24,6 +26,7 @@ extension ServerProbe {
                                          "architecture": platform.architecture]
             switch server {
             case .linux(let architecture): object["server"] = ["available": true, "asset": "linux-\(architecture)"]
+            case .windows(let architecture): object["server"] = ["available": true, "asset": "windows-\(architecture)"]
             case .unavailable(let reason): object["server"] = ["available": false, "reason": reason]
             }
             let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data()
@@ -31,6 +34,7 @@ extension ServerProbe {
         }
         let verdict = switch server {
         case .linux(let architecture): "agterm-server: linux-\(architecture)"
+        case .windows(let architecture): "agterm-server: windows-\(architecture)"
         case .unavailable(let reason): "agterm-server: none: \(reason)"
         }
         return ["shell: \(platform.shell.rawValue)", "system: \(platform.system)", "architecture: \(platform.architecture)", verdict]

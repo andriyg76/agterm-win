@@ -1,0 +1,27 @@
+import Testing
+@testable import AgtermServerKit
+
+struct ServerWindowsInstallTests {
+    private let layout = ServerWindowsInstall.Layout(profile: #"C:\Users\Jo Smith"#)
+
+    @Test func theLayoutIsLinuxsUnderTheProfile() {
+        #expect(layout.lib == #"C:\Users\Jo Smith\.local\lib\agterm-server"#)
+        #expect(layout.bin == #"C:\Users\Jo Smith\.local\bin"#)
+        #expect(layout.state == #"C:\Users\Jo Smith\.local\state\agterm-server"#)
+        #expect(ServerWindowsInstall.isUnpacked(#"c:\users\jo smith\.local\lib\agterm-server.new"#, layout: layout))
+        #expect(!ServerWindowsInstall.isUnpacked(layout.lib, layout: layout))
+    }
+
+    @Test func theLogonTaskServesTheServersOwnStateWithEveryPathQuoted() {
+        let arguments = ServerWindowsInstall.createTaskArguments(layout, user: "jo")
+        #expect(arguments.prefix(10) == ["/Create", "/F", "/TN", "agterm-server", "/SC", "ONLOGON", "/RU", "jo", "/IT", "/TR"])
+        #expect(arguments.last == #""C:\Users\Jo Smith\.local\lib\agterm-server\agterm-server-win.exe" serve --state-dir "C:\Users\Jo Smith\.local\state\agterm-server""#)
+    }
+
+    @Test func onlyARetiredNameIsCleanedUp() {
+        let retired = ServerWindowsInstall.retiredName(#"C:\bin\agtermctl.exe"#, stamp: "1765000000")
+        #expect(retired == #"C:\bin\agtermctl.exe.old-1765000000"#)
+        #expect(ServerWindowsInstall.isRetired("agtermctl.exe.old-1765000000"))
+        #expect(!ServerWindowsInstall.isRetired("agtermctl.exe") && !ServerWindowsInstall.isRetired("notes.old-draft"))
+    }
+}

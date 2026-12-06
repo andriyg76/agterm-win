@@ -13,15 +13,15 @@ struct Server: ParsableCommand {
             abstract: "Install or upgrade agterm-server on a remote.properties remote.",
             discussion: """
             Installs the agterm-server release this agterm-win is locked to on a remote that remote.properties names, \
-            as agterm-win does when one needs it: asks the remote which shell, system and architecture it has, downloads that release tarball \
-            from GitHub, checks it against the sha256 agterm-win was built with, unpacks it into \
-            ~/.local/lib/agterm-server and runs its installer, each through the remote's command. --from FILE uses a \
-            tarball already on this PC instead. Exits 0 when installed, 3 when installed but the agent hooks are \
+            as agterm-win does when one needs it: asks the remote which shell, system and architecture it has, downloads that release \
+            asset (a Linux tarball, or the Windows zip for a remote answering in cmd) from GitHub, checks it against the sha256 agterm-win \
+            was built with, unpacks it into ~/.local/lib/agterm-server (%USERPROFILE%\\.local\\lib\\agterm-server) and runs its \
+            installer, each through the remote's command. --from FILE uses an asset already on this PC instead. Exits 0 when installed, 3 when installed but the agent hooks are \
             incomplete, 4 when installed but left to start with the next start of the remote's user manager, and 1 on failure, with the reason on stderr.
             """)
         @Argument(help: "The remote's name in remote.properties.") var destination: String
         @Option(name: .customLong("from"),
-                help: ArgumentHelp("Use a tarball already on this PC instead of downloading one; it must still match the sha256.",
+                help: ArgumentHelp("Use an asset already on this PC instead of downloading one; it must still match the sha256.",
                                    valueName: "file"))
         var source: String?
 
@@ -72,11 +72,11 @@ enum RemoteServerInstaller {
         let connection = TerminfoInstall.Connection(destination: destination)
         let release = try self.release()
 
-        let architecture = try ServerProbe.linuxArchitecture(connection) { argv in
+        let (target, shell) = try ServerProbe.target(connection) { argv in
             let answer = try run(argv)
             return (answer.status == 0, answer.output)
         }
-        let asset = ServerInstall.assetName(version: release.version, architecture: architecture)
+        let asset = ServerInstall.assetName(version: release.version, target: target)
         let expected: String
         do {
             expected = try ServerInstall.checksum(for: asset, in: release.checksums)
@@ -91,7 +91,7 @@ enum RemoteServerInstaller {
         if let source {
             try snapshot(source, to: file)
         } else {
-            let url = ServerInstall.downloadURL(version: release.version, architecture: architecture, repository: release.repository)
+            let url = ServerInstall.downloadURL(version: release.version, target: target, repository: release.repository)
             say("downloading \(url.absoluteString)")
             let curl = try run([system32 + "curl.exe", "--fail", "--silent", "--show-error", "--location", "--proto", "=https",
                                 "--proto-redir", "=https", "--max-filesize", String(ServerInstall.downloadLimit), "--output",
@@ -103,9 +103,9 @@ enum RemoteServerInstaller {
         }
 
         say("unpacking \(asset) on \(destination)")
-        let unpacked = try run(ServerInstall.unpackCommand(connection), input: file)
+        let unpacked = try run(ServerInstall.unpackCommand(connection, target: target, shell: shell), input: file)
         guard unpacked.status == 0 else { throw SocketClientError("unpacking on \(destination) failed: exit \(unpacked.status): \(unpacked.errors)") }
-        let installed = try run(ServerInstall.installerCommand(connection), passthrough: true)
+        let installed = try run(ServerInstall.installerCommand(connection, target: target, shell: shell), passthrough: true)
         switch installed.status {
         case 0: say("installed agterm-server \(release.version) on \(destination)")
         case 3: say("installed agterm-server \(release.version) on \(destination); the agent hooks are incomplete")

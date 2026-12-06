@@ -32,12 +32,16 @@ struct RemoteHostProbeTests {
         #expect(platform("Linux\n", .posix) == nil)
     }
 
-    @Test func aReleaseExistsOnlyForLinuxOnItsArchitectures() {
+    @Test func aReleaseExistsForLinuxAndWindowsOnTheirArchitectures() {
         let linux = RemoteHostProbe.Platform(shell: .posix, system: "Linux", architecture: "aarch64")
         #expect(RemoteHostProbe.server(for: linux, host: "box") == .linux(architecture: "aarch64"))
+        let cmd = RemoteHostProbe.Platform(shell: .cmd, system: "Windows_NT", architecture: "AMD64")
+        #expect(RemoteHostProbe.server(for: cmd, host: "box") == .windows(architecture: "x86_64"))
+        let powershell = RemoteHostProbe.Platform(shell: .powershell, system: "Windows_NT", architecture: "ARM64")
+        #expect(RemoteHostProbe.server(for: powershell, host: "box").target == .windows(architecture: "aarch64"))
         for (system, architecture, shell, phrase) in [
             ("Darwin", "arm64", RemoteHostProbe.Shell.posix, "Live sessions"),
-            ("Windows_NT", "AMD64", .cmd, "not released yet"),
+            ("Windows_NT", "x86", .cmd, "AMD64 and ARM64"),
             ("MINGW64_NT-10.0-26200", "x86_64", .posix, "Windows bash"),
             ("Linux", "riscv64", .posix, "built for Linux"),
             ("FreeBSD", "amd64", .posix, "built for Linux"),
