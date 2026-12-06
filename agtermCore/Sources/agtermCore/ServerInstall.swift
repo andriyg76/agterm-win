@@ -164,8 +164,11 @@ public enum ServerInstall {
 
     /// windowsVersionLine asks the installed server's agtermctl for its version: outside a pane nothing names the server's
     /// state, so the line names it, with no space before `&&`, which `set` would keep in the value.
-    static let windowsVersionLine = #"set AGTERM_STATE_DIR=%USERPROFILE%\.local\state\agterm-server&& "#
-        + #"%USERPROFILE%\.local\bin\agtermctl.exe version --json"#
+    static let windowsVersionLine = windowsServerAgtermctl + " version --json"
+
+    /// windowsServerAgtermctl is the installed server's agtermctl, pointed at the server's socket for the rest of the line.
+    static let windowsServerAgtermctl = #"set AGTERM_STATE_DIR=%USERPROFILE%\.local\state\agterm-server&& "#
+        + #"%USERPROFILE%\.local\bin\agtermctl.exe"#
 
     /// versionCommand reads the installed server's version for `target` in the probed `shell`, as `installedVersion` reads it.
     public static func versionCommand(_ connection: TerminfoInstall.Connection, target: Target, shell: RemoteHostProbe.Shell,

@@ -72,8 +72,9 @@ public enum RemoteHostState {
     }
 
     /// facts reads `factsCommand`'s output. A defined remote on Windows is a container, which has no desktop session to
-    /// start agterm-win in.
-    public static func facts(output: Data, target: ServerInstall.Target, definedRemote: Bool) -> Facts {
+    /// start agterm-win in. `serverOnly` reads only the server's answer, for agterm-win's server window, whose host's
+    /// terminal is that agterm-win itself.
+    public static func facts(output: Data, target: ServerInstall.Target, definedRemote: Bool, serverOnly: Bool = false) -> Facts {
         var sections: [String: [String]] = [:]
         var current: String?
         let markers = [terminalMarker, serverMarker, replyMarker, serverReplyMarker, endMarker]
@@ -88,6 +89,7 @@ public enum RemoteHostState {
         let terminal = running(sections[replyMarker] ?? [])
         let server = running(sections[serverReplyMarker] ?? [])
         let running: Running = switch (terminal, server) {
+        case _ where serverOnly: server
         case (.terminal, _): terminal
         case (_, .server): server
         case (.nothing, _): server

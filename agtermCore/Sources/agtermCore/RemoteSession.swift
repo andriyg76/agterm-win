@@ -19,8 +19,12 @@ public enum RemoteSession {
     /// dispatcher with no way to answer it. `ConnectTimeout` bounds the handshake only — the caller still
     /// needs its own deadline for a remote command that never returns.
     public static func treeCommand(host: String, connectTimeout: Int = 5, controlPath: String? = nil,
-                                   remotes: RemoteCommands = .current) throws -> [String] {
+                                   remotes: RemoteCommands = .current, windows: RemoteWindowsHosts = .current) throws -> [String] {
         try validate(host: host)
+        if let reach = windows.reach(for: host) {
+            return windowsInvocation(host: host, reach: reach, line: RemoteWindowsLine.line(reach.target, words: ["zmx", "tree", "--json"]),
+                                     connectTimeout: connectTimeout, interactive: false, controlPath: controlPath, remotes: remotes)
+        }
         // the far side runs the BARE form of the same command, which does the whole join in one
         // main-actor walk of its own windows and answers with one document
         let chain = cliPathPrefix + " && agtermctl zmx tree --json"
@@ -37,9 +41,13 @@ public enum RemoteSession {
     /// the stream is meant to stay up. `exec` so the far-side shell does not linger between ssh and the
     /// bridge, which would keep a dead bridge's stdio open.
     public static func presentCommand(host: String, session: String, connectTimeout: Int = 5, controlPath: String? = nil,
-                                      remotes: RemoteCommands = .current) throws -> [String] {
+                                      remotes: RemoteCommands = .current, windows: RemoteWindowsHosts = .current) throws -> [String] {
         try validate(host: host)
         guard isPlain(session) else { throw InvocationError.invalidSession }
+        if let reach = windows.reach(for: host) {
+            return windowsInvocation(host: host, reach: reach, line: RemoteWindowsLine.line(reach.target, words: ["zmx", "present", session]),
+                                     connectTimeout: connectTimeout, interactive: false, controlPath: controlPath, remotes: remotes)
+        }
         let chain = cliPathPrefix + " && exec agtermctl zmx present " + CommandRestore.shellQuotedLine([session])
         return invocation(host: host, command: ["/bin/sh", "-c", chain], connectTimeout: connectTimeout, interactive: false,
                           controlPath: controlPath, remotes: remotes)
@@ -48,8 +56,12 @@ public enum RemoteSession {
     /// catalogCommand carries agterm-server's catalog stream for a remote window, for as long as it is open; plain
     /// stdio and `exec` for the reasons `presentCommand` gives.
     public static func catalogCommand(host: String, connectTimeout: Int = 5, controlPath: String? = nil,
-                                      remotes: RemoteCommands = .current) throws -> [String] {
+                                      remotes: RemoteCommands = .current, windows: RemoteWindowsHosts = .current) throws -> [String] {
         try validate(host: host)
+        if let reach = windows.reach(for: host) {
+            return windowsInvocation(host: host, reach: reach, line: RemoteWindowsLine.line(reach.target, words: ["catalog", "subscribe"]),
+                                     connectTimeout: connectTimeout, interactive: false, controlPath: controlPath, remotes: remotes)
+        }
         let chain = cliPathPrefix + " && exec agtermctl catalog subscribe"
         return invocation(host: host, command: ["/bin/sh", "-c", chain], connectTimeout: connectTimeout, interactive: false,
                           controlPath: controlPath, remotes: remotes)
@@ -66,9 +78,13 @@ public enum RemoteSession {
     /// as the overlay is up. `-tt` because the program is the user's and reads the pty; `exec` so the helper's
     /// hangup check sees the ssh session's own pty close.
     public static func runJobCommand(host: String, job: String, token: String? = nil, connectTimeout: Int = 5,
-                                     controlPath: String? = nil, remotes: RemoteCommands = .current) throws -> [String] {
+                                     controlPath: String? = nil, remotes: RemoteCommands = .current, windows: RemoteWindowsHosts = .current) throws -> [String] {
         try validate(host: host)
         guard isPlain(job), token.map(isPlain) ?? true else { throw InvocationError.invalidSession }
+        if let reach = windows.reach(for: host) {
+            return windowsInvocation(host: host, reach: reach, line: RemoteWindowsLine.line(reach.target, words: ["session", "overlay", "run-job", job] + (token.map { ["--token", $0] } ?? [])),
+                                     connectTimeout: connectTimeout, interactive: true, controlPath: controlPath, remotes: remotes)
+        }
         let chain = cliPathPrefix + " && exec agtermctl session overlay run-job "
             + CommandRestore.shellQuotedLine([job] + (token.map { ["--token", $0] } ?? []))
         return invocation(host: host, command: ["/bin/sh", "-c", chain], connectTimeout: connectTimeout, interactive: true,
@@ -77,9 +93,13 @@ public enum RemoteSession {
 
     /// pageServeCommand uses plain ssh stdio to claim and carry a remote page's channel.
     public static func pageServeCommand(host: String, token: String, connectTimeout: Int = 5, controlPath: String? = nil,
-                                        remotes: RemoteCommands = .current) throws -> [String] {
+                                        remotes: RemoteCommands = .current, windows: RemoteWindowsHosts = .current) throws -> [String] {
         try validate(host: host)
         guard isPlain(token) else { throw InvocationError.invalidSession }
+        if let reach = windows.reach(for: host) {
+            return windowsInvocation(host: host, reach: reach, line: RemoteWindowsLine.line(reach.target, words: ["session", "overlay", "page-serve", token]),
+                                     connectTimeout: connectTimeout, interactive: false, controlPath: controlPath, remotes: remotes)
+        }
         let chain = cliPathPrefix + " && exec agtermctl session overlay page-serve " + CommandRestore.shellQuotedLine([token])
         return invocation(host: host, command: ["/bin/sh", "-c", chain], connectTimeout: connectTimeout, interactive: false,
                           controlPath: controlPath, remotes: remotes)
@@ -87,8 +107,12 @@ public enum RemoteSession {
 
     /// pasteReceiveCommand runs the far side's `agtermctl paste receive`, which reads a paste bundle on plain ssh stdin.
     public static func pasteReceiveCommand(host: String, connectTimeout: Int = 5, controlPath: String? = nil,
-                                           remotes: RemoteCommands = .current) throws -> [String] {
+                                           remotes: RemoteCommands = .current, windows: RemoteWindowsHosts = .current) throws -> [String] {
         try validate(host: host)
+        if let reach = windows.reach(for: host) {
+            return windowsInvocation(host: host, reach: reach, line: RemoteWindowsLine.line(reach.target, words: ["paste", "receive"]),
+                                     connectTimeout: connectTimeout, interactive: false, controlPath: controlPath, remotes: remotes)
+        }
         let chain = cliPathPrefix + " && exec agtermctl paste receive"
         return invocation(host: host, command: ["/bin/sh", "-c", chain], connectTimeout: connectTimeout, interactive: false,
                           controlPath: controlPath, remotes: remotes)
@@ -132,9 +156,13 @@ public enum RemoteSession {
     /// server's own response line. Arguments carry user text, so the outer layer is quoted for any login shell.
     /// `operands` follow a `--`, so one starting with `-` is never read as an option.
     public static func controlCommand(host: String, arguments: [String], operands: [String] = [], connectTimeout: Int = 5,
-                                      controlPath: String? = nil, remotes: RemoteCommands = .current) throws -> [String] {
+                                      controlPath: String? = nil, remotes: RemoteCommands = .current, windows: RemoteWindowsHosts = .current) throws -> [String] {
         try validate(host: host)
         let tail = operands.isEmpty ? [] : ["--"] + operands
+        if let reach = windows.reach(for: host) {
+            return windowsInvocation(host: host, reach: reach, line: RemoteWindowsLine.line(reach.target, words: arguments + ["--json"] + tail),
+                                     connectTimeout: connectTimeout, interactive: false, controlPath: controlPath, remotes: remotes)
+        }
         let chain = cliPathPrefix + " && agtermctl " + CommandRestore.shellQuotedLine(arguments + ["--json"] + tail)
         return invocation(host: host, command: ["/bin/sh", "-c", chain], connectTimeout: connectTimeout, interactive: false,
                           controlPath: controlPath, remotes: remotes, quote: CommandRestore.accountShellQuoted)
@@ -164,25 +192,30 @@ public enum RemoteSession {
     /// the two variables and the pane behaves as it did before.
     public static func attachCommand(host: String, endpoint: ControlZmxEndpoint, daemon: String,
                                      lead: ZmxLeadAttachment? = nil, connectTimeout: Int = 5, controlPath: String? = nil,
-                                     remotes: RemoteCommands = .current) throws -> [String] {
+                                     remotes: RemoteCommands = .current, windows: RemoteWindowsHosts = .current) throws -> [String] {
         try validate(host: host)
         guard ZmxSupport.isDaemonName(daemon) || ZmxSupport.isScratchDaemonName(daemon) else { throw InvocationError.invalidSession }
         guard isPath(endpoint.executable), isPath(endpoint.socketDirectory) else {
             throw InvocationError.invalidEndpoint
         }
-        let guardScript = "printf '%s\\n' 'agterm: remote session is gone'; exit 1"
-        let command = [
-            // the four the LOCAL pane sets in `ZmxSupport`, empty being unset to zmx: an inherited
-            // `ZMX_SESSION` makes attach SWITCH session instead, never reaching the create-only guard,
-            // and an inherited prefix resolves a name agterm never created.
-            "/usr/bin/env", "ZMX_SESSION=", "ZMX_SESSION_PREFIX=", "ZMX_NO_DETACH_KEY=1",
-            "ZMX_DIR=" + endpoint.socketDirectory,
-        ] + (lead?.assignments ?? []) + [
-            endpoint.executable, "attach", daemon, "/bin/sh", "-c", guardScript,
-        ]
-        if let prefix = remotes.command(for: host) { return prefix + command }
-        var argv = sshArguments(host: host, connectTimeout: connectTimeout, interactive: true, controlPath: controlPath)
-            + [CommandRestore.shellQuotedLine(command)]
+        // the four the LOCAL pane sets in `ZmxSupport`, empty being unset to zmx: an inherited
+        // `ZMX_SESSION` makes attach SWITCH session instead, never reaching the create-only guard,
+        // and an inherited prefix resolves a name agterm never created.
+        let assignments = ["ZMX_SESSION=", "ZMX_SESSION_PREFIX=", "ZMX_NO_DETACH_KEY=1", "ZMX_DIR=" + endpoint.socketDirectory]
+            + (lead?.assignments ?? [])
+        var argv: [String]
+        if let reach = windows.reach(for: host) {
+            let words = RemoteWindowsLine.attachWords(assignments: assignments, zmx: endpoint.executable, daemon: daemon)
+            argv = windowsInvocation(host: host, reach: reach, line: RemoteWindowsLine.line(reach.target, words: words),
+                                     connectTimeout: connectTimeout, interactive: true, controlPath: controlPath, remotes: remotes)
+            if remotes.command(for: host) != nil { return argv }
+        } else {
+            let guardScript = "printf '%s\\n' 'agterm: remote session is gone'; exit 1"
+            let command = ["/usr/bin/env"] + assignments + [endpoint.executable, "attach", daemon, "/bin/sh", "-c", guardScript]
+            if let prefix = remotes.command(for: host) { return prefix + command }
+            argv = sshArguments(host: host, connectTimeout: connectTimeout, interactive: true, controlPath: controlPath)
+                + [CommandRestore.shellQuotedLine(command)]
+        }
         // why ERROR: control-api.md, Remote sessions
         argv.insert(contentsOf: ["-o", "LogLevel=ERROR"], at: argv.count - 2)
         return argv
@@ -206,9 +239,9 @@ public enum RemoteSession {
                                          session: String, pane: ZmxPaneRole,
                                          lead: ZmxLeadAttachment? = nil, linkNonce: String? = nil,
                                          connectTimeout: Int = 5, controlPath: String? = nil,
-                                         remotes: RemoteCommands = .current) throws -> String {
+                                         remotes: RemoteCommands = .current, windows: RemoteWindowsHosts = .current) throws -> String {
         let argv = try attachCommand(host: host, endpoint: endpoint, daemon: daemon, lead: lead,
-                                     connectTimeout: connectTimeout, controlPath: controlPath, remotes: remotes)
+                                     connectTimeout: connectTimeout, controlPath: controlPath, remotes: remotes, windows: windows)
         let defined = remotes.command(for: host) != nil
         // a defined remote has no master to wait for and no ssh keepalive; $ka is unquoted on purpose: four words or none
         let poolPath = defined ? nil : controlPath
@@ -238,8 +271,12 @@ public enum RemoteSession {
         + "\\033[?2031l\\033[?2048l\\033[=0u"
 
     /// One ssh invocation that only proves the host answers again, before a waiting pane is attached anew.
-    public static func probeCommand(host: String, controlPath: String? = nil, remotes: RemoteCommands = .current) throws -> [String] {
+    public static func probeCommand(host: String, controlPath: String? = nil, remotes: RemoteCommands = .current, windows: RemoteWindowsHosts = .current) throws -> [String] {
         try validate(host: host)
+        if let reach = windows.reach(for: host) {
+            return windowsInvocation(host: host, reach: reach, line: "exit 0", connectTimeout: 5, interactive: false,
+                                     controlPath: controlPath, remotes: remotes)
+        }
         if let prefix = remotes.command(for: host) { return prefix + ["/bin/sh", "-c", "true"] }
         return sshArguments(host: host, connectTimeout: 5, interactive: false, controlPath: controlPath) + ["true"]
     }
@@ -271,6 +308,15 @@ public enum RemoteSession {
         if let prefix = remotes.command(for: host) { return prefix + command }
         return sshArguments(host: host, connectTimeout: connectTimeout, interactive: interactive, controlPath: controlPath)
             + [command.map(quote).joined(separator: " ")]
+    }
+
+    /// windowsInvocation is `invocation` for a Windows host: cmd runs `line`, under a PowerShell DefaultShell through
+    /// `cmd /d /c`, which `line`, holding no quote, survives.
+    static func windowsInvocation(host: String, reach: RemoteWindowsHosts.Reach, line: String, connectTimeout: Int,
+                                  interactive: Bool, controlPath: String?, remotes: RemoteCommands) -> [String] {
+        if let prefix = remotes.command(for: host) { return prefix + ["cmd", "/d", "/c", line] }
+        return sshArguments(host: host, connectTimeout: connectTimeout, interactive: interactive, controlPath: controlPath)
+            + [reach.shell == .powershell ? "cmd /d /c '\(line)'" : line]
     }
 
     private static func sshArguments(host: String, connectTimeout: Int, interactive: Bool, controlPath: String? = nil) -> [String] {
