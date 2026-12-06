@@ -22,7 +22,8 @@ enum WindowsInstaller {
     private static let system32 = (ProcessInfo.processInfo.environment["SystemRoot"] ?? #"C:\Windows"#) + #"\System32\"#
     private static let answerWait: TimeInterval = 15
 
-    static func run(executableDirectory source: String) -> Int32 {
+    static func run(executableDirectory: String) -> Int32 {
+        let source = ServerWindowsInstall.windowsPath(executableDirectory)
         let environment = ProcessInfo.processInfo.environment
         guard let profile = environment["USERPROFILE"], !profile.isEmpty else { return fail("USERPROFILE is not set") }
         let layout = ServerWindowsInstall.Layout(profile: profile)
