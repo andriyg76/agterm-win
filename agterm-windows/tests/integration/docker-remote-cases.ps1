@@ -591,9 +591,9 @@ $shellCases["docker-attach-remote"] = {
     $made = Invoke-InContainer "$ctlIn session new --workspace-name attach-380 --create-workspace --name agent --json"
     $parent = try { ($made.Out | ConvertFrom-Json).result.id } catch { $null }
     if (-not $parent) { return @("session new on the server replied: $($made.Out)") }
-    $companion = Invoke-InContainer "$ctlIn session companion new --target $parent --name tests --json"
+    $companion = Invoke-InContainer "$ctlIn session new --parent $parent --name tests --json"
     $child = try { ($companion.Out | ConvertFrom-Json).result.id } catch { $null }
-    if (-not $child) { return @("session companion new on the server replied: $($companion.Out)") }
+    if (-not $child) { return @("session new --parent on the server replied: $($companion.Out)") }
     if (-not (Wait-Until { $t = Get-ServerZmxTree; @($t.sessions | ? { $_.id -eq $parent -or $_.id -eq $child }).Count -eq 2 } 30)) {
         return @("the server's zmx tree does not list both sessions: $((Get-ServerZmxTree) | ConvertTo-Json -Compress -Depth 5)")
     }
