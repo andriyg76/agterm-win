@@ -1,5 +1,5 @@
 # Unsigned Inno installer, portable zip and Store MSIX (and registerable layout) from an existing release build.
-# CI runs swift build -c release first, then:
+# CI runs scripts\swift-build-static.ps1 (and with --product agtermctl) first, then:
 #   scripts\package-ci.ps1 -Version (Get-Content VERSION -TotalCount 1) -Arch x64 -Output $env:RUNNER_TEMP\ci-packages
 param(
     [Parameter(Mandatory)][string]$Version,
@@ -14,7 +14,7 @@ if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "VERSION must be a.b.c, got $V
 $build = Join-Path $root ".build\release"
 foreach ($exe in "agterm-win.exe", "agtermctl.exe", "agterm-ssh.exe") {
     if (-not (Test-Path (Join-Path $build $exe))) {
-        throw "no $build\$exe; run swift build -c release and swift build -c release --product agtermctl"
+        throw "no $build\$exe; run scripts\swift-build-static.ps1 and scripts\swift-build-static.ps1 --product agtermctl"
     }
 }
 

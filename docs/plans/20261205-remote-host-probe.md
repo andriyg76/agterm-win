@@ -6,7 +6,8 @@ what it is and decides: attach, start, install, or say there is nothing for this
 ## Stages (owner, 2026-12-05)
 
 1. **Probe** — done (8bb93de): `RemoteHostProbe` (sections 1, 2), `server install` runs it first, `server probe`.
-2. **Server distribution** — get the server onto the host in the probed shell's syntax:
+2. **Server distribution** — done for Linux and Windows (PR #384; Windows upgrade verified on winx64 2026-12-06):
+   get the server onto the host in the probed shell's syntax:
    - Linux and Linux containers: the tarball, unpacked as today, through the found form (`/bin/sh -c` or the remote's
      own command); the installed version read back.
    - `agterm-server-win.exe` builds on winx64 (2026-12-05, `swift build --product agterm-server-win`): POSIX code is
@@ -14,15 +15,60 @@ what it is and decides: attach, start, install, or say there is nothing for this
      helpers through `Process`, daemons start with no systemd scope, a console control event stops the server, and
      `ServerConfiguration` still demands `XDG_RUNTIME_DIR` and a `/`-rooted path, so `serve` refuses to start there.
      Next: a Windows runtime/state layout, zmx-win as the daemon, Toolhelp32 process table, then `AgtermServerTests`.
-   - Windows: build `agterm-server-win.exe` first (#198 scope: `AgtermServerKit` compiling on Windows, process table,
-     server process, shell, 8 MiB stack), release it as a `windows-<arch>` zip, unpack into `%LOCALAPPDATA%` through
-     cmd alone, with `--argv-stdin` for unsafe words (section "Windows hosts without the shim").
-3. **Server start** — Linux with systemd as today; without systemd a detached process (section "Defined remotes");
-   Windows outside the ssh session's job (scheduled task or breakaway); each waits, bounded, for the socket.
+   - Windows (owner, 2026-12-06): `agterm-windows/scripts/package-server.ps1` packs `agterm-server-<v>-windows-<arch>.zip`
+     (`agterm-server-win.exe`, `agtermctl.exe`, `zmx.exe`, the agent hooks, the skill), and the release vouches for it in
+     `agterm-server.sha256` beside the tarballs. The layout is Linux's: unpacked by Windows' own `tar.exe` from stdin into
+     `%USERPROFILE%\.local\lib\agterm-server`, the server's `agtermctl.exe` and `agterm-server-win.exe` in
+     `%USERPROFILE%\.local\bin`. A running exe can be renamed but not deleted, so the upgrade renames it to `.old` and
+     the next start removes it. The executables link the Swift runtime and vcruntime statically
+     (`--static-swift-stdlib`, `libvcruntime.lib`); only `msvcp140.dll` ships beside them in both directories, because
+     the static Swift libraries are built `/MD` and lld refuses `libcpmt.lib`, with the `vcruntime140.dll` and
+     `vcruntime140_1.dll` it imports, which Server Core lacks (agterm-71, ltsc2025 container). Nano Server runs no Swift
+     exe: Foundation and swiftCore import user32 and advapi32 entry points Nano does not have. Lines go through cmd alone, with
+     `--argv-stdin` for unsafe words (section "Windows hosts without the shim").
+   - One install for every client (owner, 2026-12-06): `agtermctl server install` on a Mac, Linux or agterm-win picks
+     the asset from the probe (`RemoteHostProbe.Server`, `ServerInstall.Target`) and runs two lines in the probed shell
+     (section "Windows deployment").
+   - Agent hooks on Windows: the server installs agterm-win's PowerShell adapters (`AgentHooksSetup`, now in `agtermCore`)
+     with its own agtermctl into the same `~/.config/agterm/agent-status`; whichever installed last serves both.
+3. **Server start** — done in `agterm-server-win install` and `install.sh` (PR #384); a container without systemd gets a
+   detached server from `install.sh` (with a private `XDG_RUNTIME_DIR` when none is set), and `install.sh --start` /
+   `agterm-server-win start` start an installed one. Linux with systemd as today; without systemd a detached process (section "Defined remotes");
+   Windows outside the ssh session's job: a scheduled task at logon in the user's session, run at once, as systemd's
+   `enable` and `start` (owner, 2026-12-06); a container without Task Scheduler gets a detached process. Each waits,
+   bounded, for the socket.
 4. **Shells on a Windows host** — agterm-win and the server list their shells and the client starts the default or the chosen one
    (section "Shells on a Windows host").
-5. **Terminal or server** — `version` decides attach, start or install (section 3); the asks: start agterm-win, and
+5. **Terminal or server, CLI and agterm-win's remote.properties hosts** — done in PR #384: `RemoteHostState` (section 3's
+   table, #333's version rules, section 4's asks), `server probe` reports it, `server start [--start-server |
+   --wait-terminal S] [--start]`, and agterm-win's WSL ensure asks Start agterm-server or Wait for agterm-linux.
+6. **Ensure on attach** — install, start and upgrade a Windows host's server when a window attaches (section "Attach to a
+   Windows host", #394).
+7. **Handover** — `version` decides attach, start or install (section 3); the asks: start agterm-win, and
    on Linux start the server or wait for the terminal (section 4); the handover from server to terminal after that.
+
+## Windows deployment
+
+Two cmd lines, the same for ssh (cmd as the login shell), PowerShell (`cmd /d /c '…'`) and a defined remote
+(`cmd /d /c …` as its words). Neither line holds a quote: Process and Go quote an argument with `\"`, which cmd does
+not read, and `cd /d %USERPROFILE%` takes a profile path with spaces unquoted.
+
+1. Unpack: `cd /d %USERPROFILE% && (if exist .local\lib\agterm-server.new rmdir /s /q …) && mkdir … && tar -xf - -C …`,
+   the zip on stdin.
+2. Install: `cd /d %USERPROFILE% && .local\lib\agterm-server.new\agterm-server-win.exe install`. The new server is
+   `install.sh`'s counterpart: stops the running server (the task, then its own image's processes; zmx daemons keep
+   their sessions), moves each file into `.local\lib\agterm-server` and `agtermctl.exe` with the C++ runtime DLLs into
+   `.local\bin` (a busy file is renamed `.old-<time>` first, and the next install removes leftovers), registers the
+   logon task `agterm-server` running `serve --state-dir %USERPROFILE%\.local\state\agterm-server` and runs it, starts
+   a detached process when no task comes up (a container, or no interactive logon), waits for `version` on the
+   server's socket, and installs the hooks. Exits as `install.sh`: 0, 3 hooks incomplete, 1 failed.
+
+The Windows server resolves its state as upstream's does: `--state-dir`, `AGTERM_STATE_DIR`, then its default
+(owner, 2026-12-06). The logon task names `--state-dir`, so a user-level `AGTERM_STATE_DIR` left on the host does not move
+it. A server started from a task owns its console alone and frees it, so no window stays; with no console, or a detached
+start's missing handles, it logs to `agterm-server.log` in its state directory. An ONLOGON task takes an administrator,
+so for any other user the install writes the same line to `HKCU\...\Run` and starts the server detached (winx64,
+non-admin `agterm-e2e`, 2026-12-06).
 
 ## 1. Shell family
 
@@ -175,8 +221,25 @@ probe says the host is Windows, and the client builds cmd lines itself (as #260'
   A pane attach keeps stdin for the terminal; its words are hex names and fixed assignments, refused if unsafe.
 - A host whose DefaultShell is PowerShell gets each line as `cmd /d /c "…"` if that holds up on `winx64`, else it is
   refused with a hint to keep sshd's default cmd.
-`agterm-ssh.exe` as DefaultShell stays for an unchanged upstream Mac, which sends only `/bin/sh -c '…'`, and becomes an
-optional step there.
+`agterm-ssh.exe` as DefaultShell stays only until this path works in agterm-win and its cases pass, then it is removed
+(owner, 2026-12-06): an unchanged upstream Mac, which sends only `/bin/sh -c '…'`, then no longer reaches a Windows host.
+
+## Attach to a Windows host: ensure first (owner, 2026-12-06)
+
+Install, start and upgrade are part of the attach, not separate steps. Opening a remote window
+(`window.remote.open`, the app's remote picker) to a Windows host runs the same ensure as a WSL distribution today:
+`RemoteHost.inspect` → `WSLServerEnsure.plan` → `carryOut` (`agterm-windows/Sources/agterm-win/NativeShell.swift`), with
+the Windows target from the probe:
+- inspect: `ServerProbe.target`, then `ServerInstall.versionCommand` (cmd line, the server's `AGTERM_STATE_DIR`);
+  no `agtermctl.exe` in `.local\bin` → `missingInstall`; installed but no answer → `serviceStopped`.
+- start: `agterm-server-win install`'s start alone (the logon task's `/Run`, else the `Run` value line, detached), then a
+  bounded wait for `version`; no systemd user manager steps (`awaitUserManager`, `heal-user-manager`) on Windows.
+- install and upgrade: `agtermctl server install` as today, which reads the version in the probed shell; a differing
+  version asks through `ServerVersionQuestion` per `ServerUpdatePolicy` (#333), Update replaces the running server
+  (`.old-<stamp>`), Keep connects to the installed one.
+- then attach over the cmd transport (section "Windows hosts without the shim").
+The Mac and agterm-linux get the same ensure through core once the transport is in core; the upgrade between two
+intermediate releases is tested through this attach (#394).
 
 ## 5. Control API
 
@@ -188,5 +251,8 @@ probe first.
 ## Tests
 
 Host-free: each probe output row, each platform row, each `version` row, the shim's `.probe` plan.
-Manual on `winx64`: DefaultShell cmd, PowerShell and `agterm-ssh.exe`; agterm-win running and stopped (the start ask);
-WSL with bash and fish.
+Manual on `winx64`: DefaultShell cmd and PowerShell; agterm-win running and stopped (the start ask); WSL with bash and fish.
+Integration (`agterm-windows/tests/integration`): a Windows container (`servercore`, `nanoserver`) as a
+`remote.properties` remote through `docker exec`, on CI's Windows runner and `winx64`, and ssh to the box's own
+OpenSSH Server with DefaultShell cmd, each through probe, install, start, `version` with profiles, a session, and an
+install of another version over the running server.

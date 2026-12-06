@@ -9,6 +9,29 @@ struct WSLServerEnsureTests {
             == .install(reason: "agterm-server is not installed in this distribution"))
     }
 
+    @Test func theFactsNameTheHealth() {
+        func health(_ running: RemoteHostState.Running, server: String? = nil, terminal: Bool = false) -> WSLServerHealth {
+            WSLServerHealth(facts: .init(running: running, installedServer: server, terminalInstalled: terminal), label: "Ubuntu")
+        }
+        #expect(health(.terminal(version: "0.45.6"), terminal: true) == .terminalRunning)
+        #expect(health(.server(version: "0.45.6-agw"), server: "0.45.6-agw") == .ready(installedVersion: "0.45.6-agw"))
+        #expect(health(.nothing, server: "0.45.6-agw") == .serviceStopped(installedVersion: "0.45.6-agw"))
+        #expect(health(.nothing) == .missingInstall)
+        #expect(health(.nothing, server: "0.45.6-agw", terminal: true) == .terminalStopped(installedServer: "0.45.6-agw"))
+        guard case .cannotServe(let reason) = health(.cannotServe(version: "0.40.0")) else {
+            Issue.record("an agterm that cannot serve is its own health")
+            return
+        }
+        #expect(reason.hasPrefix("Ubuntu runs agterm 0.40.0"))
+    }
+
+    @Test func aStoppedTerminalAsksAndARunningOneConnects() {
+        #expect(WSLServerEnsure.plan(health: .terminalRunning, expectedVersion: "0.45.6") == .connect)
+        #expect(WSLServerEnsure.plan(health: .terminalStopped(installedServer: nil), expectedVersion: "0.45.6") == .askTerminal(serverInstalled: false))
+        #expect(WSLServerEnsure.plan(health: .terminalStopped(installedServer: "0.45.5"), expectedVersion: "0.45.6") == .askTerminal(serverInstalled: true))
+        #expect(WSLServerEnsure.plan(health: .cannotServe("no"), expectedVersion: "0.45.6") == .refuse("no"))
+    }
+
     @Test func matchingReadyConnects() {
         #expect(WSLServerEnsure.plan(health: .ready(installedVersion: "0.44.1"), expectedVersion: "0.44.1") == .connect)
     }

@@ -13,6 +13,56 @@ struct ServerInstallTests {
             == "https://github.com/andriyg76/agterm-win/releases/download/v0.44.1013/agterm-server-0.44.1013-linux-x86_64.tar.gz")
     }
 
+    @Test func aWindowsHostTakesTheZipFromTheSameRelease() {
+        let target = ServerInstall.Target.windows(architecture: "aarch64")
+        #expect(ServerInstall.assetName(version: "0.45.6-agw", target: target) == "agterm-server-0.45.6-agw-windows-aarch64.zip")
+        #expect(ServerInstall.downloadURL(version: "0.45.6-agw", target: target, repository: "andriyg76/agterm-win").absoluteString
+            == "https://github.com/andriyg76/agterm-win/releases/download/v0.45.6/agterm-server-0.45.6-agw-windows-aarch64.zip")
+    }
+
+    @Test func aWindowsHostGetsQuoteFreeCmdLinesInItsShell() throws {
+        let windows = ServerInstall.Target.windows(architecture: "x86_64")
+        let connection = TerminfoInstall.Connection(destination: "me@winbox")
+        let prefix = try TerminfoInstall.sshCommand(connection, ssh: "ssh")
+        let unpack = ServerInstall.windowsUnpackLine
+        let installer = ServerInstall.windowsInstallerLine
+        #expect(!unpack.contains("\"") && !installer.contains("\"") && !unpack.contains("'") && !installer.contains("'"))
+        #expect(try ServerInstall.unpackCommand(connection, target: windows, shell: .cmd, remotes: .init()) == prefix + [unpack])
+        #expect(try ServerInstall.installerCommand(connection, target: windows, shell: .powershell, remotes: .init())
+            == prefix + ["cmd /d /c '\(installer)'"])
+        let docker = RemoteCommands.parse("winbox = docker exec -i winbox\n").commands
+        #expect(try ServerInstall.unpackCommand(TerminfoInstall.Connection(destination: "winbox"), target: windows, shell: .cmd, remotes: docker)
+            == ["docker", "exec", "-i", "winbox", "cmd", "/d", "/c", unpack])
+        let linux = ServerInstall.Target.linux(architecture: "x86_64")
+        #expect(try ServerInstall.installerCommand(connection, target: linux, shell: .posix, remotes: .init())
+            == ServerInstall.installerCommand(connection, remotes: .init()))
+    }
+
+    @Test func theStartRunsTheInstalledServerInTheProbedShell() throws {
+        let connection = TerminfoInstall.Connection(destination: "me@box")
+        let prefix = try TerminfoInstall.sshCommand(connection, ssh: "ssh")
+        #expect(try ServerInstall.startCommand(connection, target: .linux(architecture: "x86_64"), shell: .posix, remotes: .init())
+            == prefix + [ServerInstall.installerCommand + " --start"])
+        for line in [ServerInstall.windowsStartLine, ServerInstall.windowsTerminalStartLine] {
+            #expect(!line.contains("\"") && !line.contains("'"))
+        }
+        #expect(try ServerInstall.startCommand(connection, target: .windows(architecture: "x86_64"), shell: .cmd, remotes: .init())
+            == prefix + [ServerInstall.windowsStartLine])
+        #expect(try ServerInstall.terminalStartCommand(connection, shell: .powershell, remotes: .init())
+            == prefix + ["cmd /d /c '\(ServerInstall.windowsTerminalStartLine)'"])
+    }
+
+    @Test func aWindowsHostIsAskedForTheVersionOfTheServerInItsOwnStateDirectory() throws {
+        let windows = ServerInstall.Target.windows(architecture: "x86_64")
+        let line = ServerInstall.windowsVersionLine
+        #expect(!line.contains("\"") && !line.contains("'") && line.contains(#"agterm-server&& "#))
+        #expect(try ServerInstall.versionCommand(TerminfoInstall.Connection(destination: "me@winbox"), target: windows, shell: .powershell,
+                                                 remotes: .init()).last == "cmd /d /c '\(line)'")
+        let docker = RemoteCommands.parse("winbox = docker exec -i winbox\n").commands
+        #expect(try ServerInstall.versionCommand(TerminfoInstall.Connection(destination: "winbox"), target: windows, shell: .cmd, remotes: docker)
+            == ["docker", "exec", "-i", "winbox", "cmd", "/d", "/c", line])
+    }
+
     @Test func anAgtermWinServerDownloadsFromTheReleaseThatCarriesIt() {
         #expect(ServerInstall.downloadURL(version: "0.44.1015-agw", architecture: "x86_64", repository: "andriyg76/agterm-win").absoluteString
             == "https://github.com/andriyg76/agterm-win/releases/download/v0.44.1015/agterm-server-0.44.1015-agw-linux-x86_64.tar.gz")

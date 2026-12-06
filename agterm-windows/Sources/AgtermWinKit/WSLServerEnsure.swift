@@ -9,6 +9,29 @@ public enum WSLServerHealth: Equatable, Sendable {
     case versionMismatch(installed: String, expected: String)
     case serviceStopped(installedVersion: String)
     case ready(installedVersion: String)
+    /// terminalRunning: the remote's own terminal (agterm-linux) serves its windows
+    case terminalRunning
+    /// terminalStopped: agterm-linux is installed and not running; the user starts agterm-server or waits for it
+    case terminalStopped(installedServer: String?)
+    case cannotServe(String)
+
+    /// init reads `RemoteHostState`'s facts for a distribution or a Linux container.
+    public init(facts: RemoteHostState.Facts, label: String) {
+        switch facts.running {
+        case .terminal: self = .terminalRunning
+        case .server(let version): self = .ready(installedVersion: version)
+        case .cannotServe(let version):
+            self = .cannotServe("\(label) runs agterm \(version ?? ""), which cannot serve a window; update agterm there or run agterm-server")
+        case .nothing:
+            if facts.terminalInstalled {
+                self = .terminalStopped(installedServer: facts.installedServer)
+            } else if let installed = facts.installedServer {
+                self = .serviceStopped(installedVersion: installed)
+            } else {
+                self = .missingInstall
+            }
+        }
+    }
 }
 
 public enum WSLServerEnsureAction: Equatable, Sendable {
@@ -18,6 +41,32 @@ public enum WSLServerEnsureAction: Equatable, Sendable {
     case refuse(String)
     /// askVersion asks whether to replace a server whose version differs, as `ServerUpdatePolicy.ask` says (#333)
     case askVersion(ServerVersionQuestion)
+    /// askTerminal asks whether to start agterm-server or wait for the installed agterm-linux (plan section 4)
+    case askTerminal(serverInstalled: Bool)
+}
+
+/// TerminalQuestion is section 4's ask for a remote with agterm-linux installed and not running.
+public enum TerminalQuestion {
+    public static let startID = "start"
+    public static let waitID = "wait"
+    /// wait bounds how long Wait polls for agterm-linux to answer.
+    public static let wait: TimeInterval = 120
+
+    public static func dialog(label: String) -> AppDialog {
+        AppDialog(caption: "agterm-server", title: "agterm-linux is not running on \(label)",
+                  message: "agterm-linux is installed on \(label) but not running. Start agterm-server, or wait for the terminal?",
+                  buttons: [ControlAskButton(id: startID, label: "Start agterm-server"), ControlAskButton(id: waitID, label: "Wait")],
+                  defaultID: startID)
+    }
+
+    /// start reads the answer: true to start agterm-server, false to wait, nil when the dialog closed with no answer.
+    public static func start(_ answer: AppDialog.Answer) -> Bool? {
+        answer.buttonID.map { $0 == startID }
+    }
+
+    public static func waitingText(label: String, seconds: Int) -> String {
+        "\(label): waiting for agterm-linux… \(seconds) s"
+    }
 }
 
 /// ServerVersionQuestion is a remote's agterm-server whose version differs from the shipped one, and what each answer does.
@@ -155,6 +204,12 @@ public enum WSLServerEnsure {
             return differing(installed: installed, expected: expectedVersion, running: true, policy: policy) ?? .connect
         case .serviceStopped(let installed):
             return differing(installed: installed, expected: expectedVersion, running: false, policy: policy) ?? .startServiceThenConnect
+        case .terminalRunning:
+            return .connect
+        case .terminalStopped(let installed):
+            return .askTerminal(serverInstalled: installed != nil)
+        case .cannotServe(let reason):
+            return .refuse(reason)
         }
     }
 
@@ -182,6 +237,8 @@ public enum WSLServerEnsure {
             return "\(label): \(reason)"
         case .askVersion(let question):
             return "\(label): agterm-server \(question.installed) is installed; this build ships \(question.expected)"
+        case .askTerminal:
+            return "\(label): agterm-linux is installed but not running"
         }
     }
 

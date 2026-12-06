@@ -26,54 +26,27 @@ struct RemoteHost {
         }
     }
 
-    /// inspect probes whether agterm-server is installed, which version runs, and whether its user service is active;
-    /// the Mac has no such step, since a Mac user installs and starts the server once and agterm-win does it on demand.
+    /// inspect asks the remote what runs and what is installed there (`RemoteHostState`): its terminal or agterm-server
+    /// answering, and which server is installed. The Mac has no such step, since a Mac user installs and starts the server
+    /// once and agterm-win does it on demand.
     func inspect() -> WSLServerInspection {
         let ping = runLine(":")
         guard ping.status == 0 else {
             let detail = ping.stderr.isEmpty ? "exit \(ping.status)" : ping.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
             return WSLServerInspection(health: .distributionUnreachable(detail), detail: detail)
         }
-        let binary = runLine("test -x \"$HOME/.local/bin/agtermctl\" -o -x \"$HOME/.local/lib/agterm-server/agtermctl\"")
-        guard binary.status == 0 else {
-            return WSLServerInspection(health: .missingInstall,
-                                     detail: "no agtermctl in ~/.local/bin or ~/.local/lib/agterm-server")
-        }
-        let version: (status: Int32, stdout: String, stderr: String)
-        do {
-            version = try run(RemoteSession.controlCommand(host: name, arguments: ["version"]))
-        } catch {
-            return WSLServerInspection(health: .versionUnknown("\(error)"), detail: "\(error)")
-        }
-        guard version.status == 0 else {
-            let detail = version.stderr.isEmpty ? "agtermctl version exited \(version.status)" : version.stderr
-            return WSLServerInspection(health: .versionUnknown(detail), detail: detail)
-        }
-        guard let data = version.stdout.data(using: .utf8),
-              let response = try? JSONDecoder().decode(ControlResponse.self, from: data),
-              response.ok else {
-            let message = version.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-            return WSLServerInspection(health: .versionUnknown("not agterm-server"), detail: message)
-        }
-        let installed = response.result?.versions?.server ?? response.result?.app?.version ?? ""
-        guard !installed.isEmpty else {
-            return WSLServerInspection(health: .versionUnknown("version reply had no server number"), detail: version.stdout)
-        }
-        // the version reply came from the running server; systemctl prints nothing when it cannot reach the user manager,
-        // as when WSL mounts its own /run/user/<uid> over the one holding the bus
-        let active = runLine("systemctl --user is-active agterm-server 2>/dev/null").stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-        if active == "active" || active.isEmpty {
-            return WSLServerInspection(health: .ready(installedVersion: installed), detail: installed)
-        }
-        return WSLServerInspection(health: .serviceStopped(installedVersion: installed),
-                                 detail: active.isEmpty ? "service not active" : "systemctl: \(active)")
+        let answer = runLine(RemoteHostState.posixScript)
+        let facts = RemoteHostState.facts(output: Data(answer.stdout.utf8), target: .linux(architecture: ""), definedRemote: true)
+        return WSLServerInspection(health: WSLServerHealth(facts: facts, label: name), detail: "\(facts)")
     }
 
     /// userManager probes the distribution's systemd user manager: answering on its bus, running without one, or not up.
     /// The probe's own codes are 0, 4 and 3; anything else is wsl.exe failing to run the distribution (-1 when it is not
     /// registered, 1 when WSL itself is missing).
     func userManager() -> UserManagerState {
-        let probe = runLine("systemctl --user show-environment >/dev/null 2>&1 && exit 0; pgrep -u \"$(id -u)\" -x systemd >/dev/null && exit 4; exit 3")
+        // where systemd is not pid 1 (a container) there is no manager to wait for: the start runs the server detached
+        let probe = runLine("[ \"$(cat /proc/1/comm 2>/dev/null)\" = systemd ] || exit 0; "
+            + "systemctl --user show-environment >/dev/null 2>&1 && exit 0; pgrep -u \"$(id -u)\" -x systemd >/dev/null && exit 4; exit 3")
         switch probe.status {
         case 0: return .ready
         case 4: return .busHidden
@@ -87,19 +60,15 @@ struct RemoteHost {
         WSLServerEnsure.healedState(exitCode: runLine("\"$HOME/.local/bin/agterm-server\" heal-user-manager >/dev/null 2>&1").status)
     }
 
-    /// startService asks systemd to start the user agterm-server unit and returns whether it became active.
+    /// startService starts the installed server through its installer's `--start`: the systemd user unit, or a detached
+    /// process where systemd is not pid 1. The installer waits until the server answers.
     func startService() -> (ok: Bool, message: String) {
-        let start = runLine("systemctl --user start agterm-server 2>&1")
+        let start = runLine(ServerInstall.posixStartLine + " 2>&1")
         guard start.status == 0 else {
             let text = start.stdout.isEmpty ? start.stderr : start.stdout
             return (false, text.trimmingCharacters(in: .whitespacesAndNewlines))
         }
-        for _ in 0..<25 {
-            let active = runLine("systemctl --user is-active agterm-server 2>/dev/null")
-            if active.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "active" { return (true, "") }
-            Thread.sleep(forTimeInterval: 0.2)
-        }
-        return (false, "agterm-server did not become active after start")
+        return (true, "")
     }
 
     func tree() throws -> ControlRemoteTree {
