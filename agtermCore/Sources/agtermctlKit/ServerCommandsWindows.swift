@@ -6,7 +6,7 @@ import agtermCore
 
 /// Server is `server install` on agterm-win, where a host is a `remote.properties` remote, such as a WSL distribution.
 struct Server: ParsableCommand {
-    static let configuration = CommandConfiguration(abstract: "agterm-server on remote.properties remotes.", subcommands: [Install.self, Probe.self, ServerUpdates.self])
+    static let configuration = CommandConfiguration(abstract: "agterm-server on remote.properties remotes.", subcommands: [Install.self, Probe.self, Start.self, ServerUpdates.self])
 
     struct Install: ParsableCommand {
         static let configuration = CommandConfiguration(
@@ -63,11 +63,54 @@ extension Server {
             guard RemoteCommands.current.command(for: destination) != nil else {
                 throw SocketClientError("'\(destination)' is not defined in \(RemoteCommands.fileName)")
             }
-            let platform = try ServerProbe.platform(TerminfoInstall.Connection(destination: destination)) { argv in
-                let answer = try RemoteServerInstaller.run(argv)
-                return (answer.status == 0, answer.output)
+            let connection = TerminfoInstall.Connection(destination: destination)
+            let platform = try ServerProbe.platform(connection, capture: RemoteServerInstaller.capture)
+            var state: (facts: RemoteHostState.Facts, action: RemoteHostState.Action)?
+            if let target = RemoteHostProbe.server(for: platform, host: destination).target {
+                let facts = try ServerProbe.facts(connection, target: target, shell: platform.shell, capture: RemoteServerInstaller.capture)
+                state = (facts, RemoteHostState.action(facts, host: destination, target: target,
+                                                       shipped: try? RemoteServerInstaller.release().version, policy: .ask))
             }
-            print(ServerProbe.report(host: destination, platform: platform, json: json))
+            print(ServerProbe.report(host: destination, platform: platform, state: state, json: json))
+        }
+    }
+
+    struct Start: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Start what serves a remote.properties remote's sessions: its installed agterm-server, or its own terminal.",
+            discussion: """
+            Runs `server probe`'s steps through the remote's command, then the one an attach would take: nothing when its \
+            terminal or agterm-server already answers, otherwise starts the installed agterm-server. Where agterm-linux is \
+            installed but not running, --start-server starts agterm-server and --wait-terminal SECONDS waits for agterm-linux. \
+            Asks nothing: a step that needs one of these flags, or an installed server of another version, exits 5 naming it. \
+            Exits 0 when the remote serves, and 1 on failure or when nothing is installed (`server install` installs).
+            """)
+        @Argument(help: "The remote's name in remote.properties.") var destination: String
+        @Flag(name: .customLong("start-server"), help: "Start the installed agterm-server where agterm-linux is installed but not running.")
+        var startServer = false
+        @Option(name: .customLong("wait-terminal"),
+                help: ArgumentHelp("Wait up to SECONDS for agterm-linux to answer instead of starting agterm-server.", valueName: "seconds"))
+        var waitTerminal: Int?
+
+        func validate() throws {
+            if let waitTerminal, waitTerminal < 1 { throw ValidationError("--wait-terminal takes a positive number of seconds") }
+            if startServer, waitTerminal != nil { throw ValidationError("--start-server and --wait-terminal exclude each other") }
+        }
+
+        func run() throws {
+            RemoteCommands.useConfigured()
+            guard RemoteCommands.current.command(for: destination) != nil else {
+                throw SocketClientError("'\(destination)' is not defined in \(RemoteCommands.fileName)")
+            }
+            let starter = ServerStarter(
+                capture: RemoteServerInstaller.capture,
+                run: { try RemoteServerInstaller.run($0, passthrough: true).status },
+                say: { print($0); fflush(stdout) },
+                refuse: { FileHandle.standardError.write(Data(($0 + "\n").utf8)) })
+            let code = try starter.start(TerminfoInstall.Connection(destination: destination),
+                                         shipped: try? RemoteServerInstaller.release().version,
+                                         options: .init(startServer: startServer, waitTerminal: waitTerminal))
+            if code != 0 { throw ExitCode(code) }
         }
     }
 }
@@ -143,7 +186,12 @@ enum RemoteServerInstaller {
 
     /// release is the server release and checksums agterm-win was built with: stage.ps1 puts both beside agtermctl.exe,
     /// and a build run from the source tree reads agterm-windows' own.
-    private static func release() throws -> (repository: String, version: String, checksums: String) {
+    static func capture(_ argv: [String]) throws -> (succeeded: Bool, output: Data) {
+        let answer = try run(argv)
+        return (answer.status == 0, answer.output)
+    }
+
+    static func release() throws -> (repository: String, version: String, checksums: String) {
         let beside = URL(fileURLWithPath: Bundle.main.executablePath ?? "").deletingLastPathComponent()
         let tree = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("agterm-windows")

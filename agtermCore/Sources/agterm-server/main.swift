@@ -20,7 +20,7 @@ struct ServerCommand: ParsableCommand {
 }
 
 #if os(Windows)
-let platformSubcommands: [ParsableCommand.Type] = [Serve.self, InstallHooks.self, Install.self]
+let platformSubcommands: [ParsableCommand.Type] = [Serve.self, InstallHooks.self, Install.self, Start.self]
 #else
 let platformSubcommands: [ParsableCommand.Type] = [Serve.self, InstallHooks.self, HealUserManager.self]
 #endif
@@ -122,6 +122,7 @@ do {
 if let install = parsed as? InstallHooks { installHooks(install) }
 #if os(Windows)
 if parsed is Install { exit(WindowsInstaller.run(executableDirectory: executableDirectory())) }
+if parsed is Start { exit(WindowsInstaller.startInstalled()) }
 #else
 if parsed is HealUserManager {
     switch UserManagerBus(environment: ProcessInfo.processInfo.environment)?.heal() {

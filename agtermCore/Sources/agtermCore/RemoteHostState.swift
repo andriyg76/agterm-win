@@ -47,7 +47,7 @@ public enum RemoteHostState {
 
     /// posixScript prints each fact after its marker: agterm-linux on PATH, the installed server's version, `version`
     /// from the bare agtermctl (agterm-linux's `/usr/bin` one comes first, so the terminal wins) and from the server's own.
-    static let posixScript = #"lib="$HOME/.local/lib/agterm-server"; PATH="$PATH:$HOME/.local/bin"; "#
+    public static let posixScript = #"lib="$HOME/.local/lib/agterm-server"; PATH="$PATH:$HOME/.local/bin"; "#
         + #"echo \#(terminalMarker); command -v agterm-linux 2>/dev/null; "#
         + #"echo \#(serverMarker); "$lib/agterm-server" --version 2>/dev/null; "#
         + #"echo \#(replyMarker); agtermctl version --json 2>/dev/null; "#

@@ -38,6 +38,20 @@ struct ServerInstallTests {
             == ServerInstall.installerCommand(connection, remotes: .init()))
     }
 
+    @Test func theStartRunsTheInstalledServerInTheProbedShell() throws {
+        let connection = TerminfoInstall.Connection(destination: "me@box")
+        let prefix = try TerminfoInstall.sshCommand(connection, ssh: "ssh")
+        #expect(try ServerInstall.startCommand(connection, target: .linux(architecture: "x86_64"), shell: .posix, remotes: .init())
+            == prefix + [ServerInstall.installerCommand + " --start"])
+        for line in [ServerInstall.windowsStartLine, ServerInstall.windowsTerminalStartLine] {
+            #expect(!line.contains("\"") && !line.contains("'"))
+        }
+        #expect(try ServerInstall.startCommand(connection, target: .windows(architecture: "x86_64"), shell: .cmd, remotes: .init())
+            == prefix + [ServerInstall.windowsStartLine])
+        #expect(try ServerInstall.terminalStartCommand(connection, shell: .powershell, remotes: .init())
+            == prefix + ["cmd /d /c '\(ServerInstall.windowsTerminalStartLine)'"])
+    }
+
     @Test func aWindowsHostIsAskedForTheVersionOfTheServerInItsOwnStateDirectory() throws {
         let windows = ServerInstall.Target.windows(architecture: "x86_64")
         let line = ServerInstall.windowsVersionLine

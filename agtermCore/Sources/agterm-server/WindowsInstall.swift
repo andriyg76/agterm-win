@@ -17,6 +17,12 @@ struct Install: ParsableCommand {
         """)
 }
 
+struct Start: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract: "Start the installed agterm-server: its logon task, else a detached process (install.sh --start on Linux).",
+        discussion: "Exits 0 when the server answers, already running or started, and 1 when it does not.")
+}
+
 /// windowsHookInstall installs agterm-win's PowerShell adapters and the agterm skill with this server's agtermctl baked
 /// in. They are the hooks agterm-win installs, in the same folder: whichever installed last serves both, since a pane's
 /// own environment names the socket its status goes to.
@@ -161,6 +167,29 @@ enum WindowsInstaller {
     }
 
     // MARK: start
+
+    /// startInstalled starts the server `install` put in place, for `agtermctl server start`.
+    static func startInstalled() -> Int32 {
+        guard let profile = ProcessInfo.processInfo.environment["USERPROFILE"], !profile.isEmpty else { return fail("USERPROFILE is not set") }
+        let layout = ServerWindowsInstall.Layout(profile: profile)
+        guard FileManager.default.fileExists(atPath: layout.server) else { return fail("agterm-server is not installed in \(layout.lib)") }
+        if execute(layout.agtermctl, ["version", "--socket", socketPath(layout)]).status == 0 {
+            say("agterm-server already answers on \(socketPath(layout))")
+            return 0
+        }
+        if execute(system32 + "schtasks.exe", ["/Run", "/TN", ServerWindowsInstall.taskName]).status == 0, answers(layout) {
+            say("agterm-server answers on \(socketPath(layout))")
+            return 0
+        }
+        guard let detached = spawnDetached(layout) else { return fail("could not start agterm-server: error \(GetLastError())") }
+        defer { CloseHandle(detached.process) }
+        if !detached.brokeAway { say("this session's job refuses breakaway; agterm-server lives as long as the session") }
+        guard answers(layout, process: detached.process) else {
+            return fail("agterm-server did not answer on \(socketPath(layout)) within \(Int(answerWait)) s")
+        }
+        say("agterm-server answers on \(socketPath(layout))")
+        return 0
+    }
 
     /// start registers and runs the logon task; a user who may not register one gets the Run value. A detached server covers
     /// both a task that cannot be registered (no Task Scheduler, as in a container) and one that brings up nothing.

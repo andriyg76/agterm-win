@@ -176,6 +176,33 @@ public enum ServerInstall {
         return try windowsCommand(connection, shell: shell, ssh: ssh, remotes: remotes, line: windowsVersionLine)
     }
 
+    /// posixStartLine starts the installed server through its own installer, which knows systemd from a detached start.
+    public static let posixStartLine = installerCommand + " --start"
+
+    /// windowsStartLine starts the installed server: its logon task, else a detached process.
+    static let windowsStartLine = #"cd /d %USERPROFILE% && .local\lib\agterm-server\agterm-server-win.exe start"#
+
+    /// startCommand starts an installed server and waits for it to answer: `install.sh --start` (systemd, or a detached
+    /// process where systemd is not pid 1) or `agterm-server-win start`.
+    public static func startCommand(_ connection: TerminfoInstall.Connection, target: Target, shell: RemoteHostProbe.Shell,
+                                    ssh: String = "ssh", remotes: RemoteCommands = .current) throws -> [String] {
+        guard case .windows = target else {
+            return try command(connection, ssh: ssh, remotes: remotes, line: posixStartLine, script: posixStartLine)
+        }
+        return try windowsCommand(connection, shell: shell, ssh: ssh, remotes: remotes, line: windowsStartLine)
+    }
+
+    /// windowsTerminalStartLine starts agterm-win in the logged-on user's session through a one-off task: a child of the
+    /// ssh session would end with it. The task runs `agterm-win.exe` from the user's PATH, which the installer extends,
+    /// since a path with spaces would need the quotes this line cannot carry.
+    static let windowsTerminalStartLine = #"schtasks /Create /F /TN agterm-win-start /SC ONCE /ST 00:00 /RU %USERNAME% /IT "#
+        + #"/TR agterm-win.exe >nul && schtasks /Run /TN agterm-win-start"#
+
+    public static func terminalStartCommand(_ connection: TerminfoInstall.Connection, shell: RemoteHostProbe.Shell,
+                                            ssh: String = "ssh", remotes: RemoteCommands = .current) throws -> [String] {
+        try windowsCommand(connection, shell: shell, ssh: ssh, remotes: remotes, line: windowsTerminalStartLine)
+    }
+
     /// unpackCommand is the unpack for `target` in the probed `shell`.
     public static func unpackCommand(_ connection: TerminfoInstall.Connection, target: Target, shell: RemoteHostProbe.Shell,
                                      ssh: String = "ssh", remotes: RemoteCommands = .current) throws -> [String] {
