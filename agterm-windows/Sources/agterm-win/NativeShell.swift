@@ -1639,6 +1639,60 @@ final class NativeShell {
         }
     }
 
+    /// pickRemote asks which `remote.properties` remote in the window picker, as macOS asks which `remotes.conf` host; a
+    /// single one needs no question.
+    private func pickRemote(prompt: String) async -> String? {
+        let names = menuServers
+        guard names.count > 1 else { return names.first }
+        guard !pickController.modalPending else { return nil }
+        let pick = PendingPick(id: UUID().uuidString, items: names.map { ControlPickItem(id: $0, label: $0) }, prompt: prompt)
+        let waiting = Task { @MainActor in await self.pickController.pick(pick) }
+        for _ in 0..<8 where pickController.pending?.id != pick.id { await Task.yield() }
+        interactionsChanged(follow: false)
+        guard let picked = await waiting.value, picked.result == .picked else { return nil }
+        return picked.id
+    }
+
+    /// openRemoteWindowFromUI is File ▸ Open Remote Window…: the picked remote's agterm-server window opens, or the one
+    /// already showing it comes forward, through `window.remote.open`.
+    private func openRemoteWindowFromUI() {
+        Task { @MainActor [weak self] in
+            guard let self, let name = await pickRemote(prompt: "Open a window for which host?") else { return }
+            let reply = await NativeControl.handle(ControlRequest(cmd: .windowRemoteOpen, args: ControlArgs(host: name)), host: self, version: "")
+            log("native shell: open remote window \(name): \(reply.ok ? "ok" : reply.error ?? "failed")")
+            if !reply.ok { present(.notice("Open Remote Window: \(reply.error ?? "\(name) did not open")")) }
+        }
+    }
+
+    /// newRemoteSessionFromUI is File ▸ New Remote Session…: a session on the picked remote, through `session.remote.new` in
+    /// its server window. The destination is captured when the item is chosen, as on macOS: the session goes into the
+    /// server workspace named like this window's current one, else where the server's sidebar is.
+    private func newRemoteSessionFromUI() {
+        let workspace = localStore.workspaces.first { $0.id == localStore.currentWorkspaceID && !$0.isRoot }?.name
+        Task { @MainActor [weak self] in
+            guard let self, let name = await pickRemote(prompt: "New session on which host?") else { return }
+            if let refusal = NativeApp.openServerWindow(name) { return present(.notice("New Remote Session: \(refusal)")) }
+            guard let owner = await Self.connectedServerShell(name) else {
+                return present(.notice("New Remote Session: no connection to \(name)"))
+            }
+            var args = ControlArgs(host: name)
+            args.workspaceName = workspace
+            let reply = await NativeControl.handle(ControlRequest(cmd: .sessionRemoteNew, args: args), host: owner, version: "")
+            log("native shell: new remote session on \(name): \(reply.ok ? "ok" : reply.error ?? "failed")")
+            if !reply.ok { owner.present(.notice("New Remote Session: \(reply.error ?? "no session on \(name)")")) }
+        }
+    }
+
+    /// connectedServerShell waits up to 30 s for `name`'s server window to connect, as a just-started server takes a while.
+    private static func connectedServerShell(_ name: String) async -> NativeShell? {
+        for _ in 0..<120 {
+            if let owner = NativeApp.serverShell(name), owner.server(name)?.remote.connected == true { return owner }
+            if NativeApp.serverShell(name) == nil { return nil }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+        return nil
+    }
+
     /// canRename is whether `id` takes a new name: a local session, or a server session while the server is connected.
     private func canRename(_ id: Foundation.UUID?) -> Bool {
         guard let id else { return false }
@@ -1937,6 +1991,8 @@ final class NativeShell {
         case .nextAttention: stepAttention(forward: true)
         case .reopenRecent: reopenRecent(nil)
         case .detachedSessions: openDetachedSessions()
+        case .newRemoteSession: newRemoteSessionFromUI()
+        case .openRemoteWindow: openRemoteWindowFromUI()
         case .undoClose: undoClose()
         case .clearStatus: clearStatus(selected)
         case .clearRecent: _ = localRecent.clear()
@@ -3466,6 +3522,7 @@ final class NativeShell {
                                    recent: localRecent.list, canUndoClose: localStore.pendingCloseSummary != nil,
                                    canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
                                    canOpenDetached: canOpenDetached,
+                                   canNewRemoteSession: serverName == nil && !menuServers.isEmpty, canOpenRemoteWindow: !menuServers.isEmpty,
                                    localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu, canResetLive: canResetLive,
                                    shortcuts: shortcuts)
         case 1:
