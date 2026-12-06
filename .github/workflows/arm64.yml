@@ -16,9 +16,11 @@ on:
       - "agterm-windows/tests/integration/ci-run.ps1"
   workflow_dispatch:
 
+# the app cases outlast the gap between windows-port pushes, so a newer package waits for them instead of cancelling
+# them; GitHub keeps only the newest waiting run
 concurrency:
   group: arm64-${{ github.event.workflow_run.name || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event.workflow_run.name != 'windows' }}
 
 permissions:
   contents: read
