@@ -820,6 +820,23 @@ The action palette over a split session. Attach Remote is greyed out: listed, bu
 <p>Check the connection the way agterm makes it:</p>
 <pre class="bash"><code>ssh -o BatchMode=yes studio.local true</code></pre>
 <p>No output means agterm can reach the host. A password or host-key prompt means agterm fails the same way. agterm runs ssh from the app, which has the launch environment, not your shell's: an agent exported in <code>.zshrc</code> passes this check and still fails in agterm. Put <code>IdentityAgent</code> and key settings in <code>~/.ssh/config</code>, which both read.</p>
+<h3 id="remote-sessions-windows">Set up a Windows PC</h3>
+<p>A Mac attaches to agterm for Windows the same way, listed in <code>remotes.conf</code> like any other host. The Mac sends POSIX <code>/bin/sh -c</code> lines, which Windows OpenSSH's <code>cmd.exe</code> cannot run, so <code>agterm-ssh.exe</code>, shipped next to <code>agtermctl.exe</code>, becomes sshd's shell and runs them.</p>
+<ul>
+<li>agterm for Windows runs in <strong>Live sessions</strong> mode, as on a Mac.</li>
+<li>OpenSSH Server runs there: <strong>Settings ▸ System ▸ Optional features ▸ OpenSSH Server</strong>, then <code>Start-Service sshd</code> and <code>Set-Service sshd -StartupType Automatic</code> in an administrator PowerShell.</li>
+<li>Key-based ssh works without prompts. The Mac's public key goes in <code>%USERPROFILE%\.ssh\authorized_keys</code>, or, for a member of Administrators, in <code>C:\ProgramData\ssh\administrators_authorized_keys</code>, which only Administrators and SYSTEM may read.</li>
+</ul>
+<p>Then, in an administrator PowerShell, make <code>agterm-ssh.exe</code> sshd's shell. The installer puts it in <code>%LOCALAPPDATA%\Programs\agterm</code>; for the portable zip, use the folder it was unpacked to:</p>
+<pre><code>$app = "$env:LOCALAPPDATA\Programs\agterm"
+New-ItemProperty HKLM:\SOFTWARE\OpenSSH DefaultShell -Value "$app\agterm-ssh.exe" -PropertyType String -Force
+New-ItemProperty HKLM:\SOFTWARE\OpenSSH DefaultShellCommandOption -Value "-c" -PropertyType String -Force</code></pre>
+<ul>
+<li>The setting is for the whole PC, so the installer leaves it to you. An interactive ssh login and any command that is not agterm's still run under <code>cmd.exe</code>; an account that had PowerShell as its ssh shell now gets <code>cmd.exe</code>. <code>Remove-ItemProperty HKLM:\SOFTWARE\OpenSSH DefaultShell, DefaultShellCommandOption</code> undoes it.</li>
+<li>A key's forced command is not a substitute: the Mac shares one connection between its commands, and OpenSSH for Windows hands every command on it the first one's line.</li>
+<li>An agterm started with its own state directory is reached through the user variable <code>AGTERM_STATE_DIR</code>, which ssh sessions read.</li>
+</ul>
+<p>From the Mac, <code>ssh -o BatchMode=yes pc agtermctl version</code> prints the PC's version and <code>agtermctl zmx tree pc</code> lists its sessions. Attaching one, <a href="#remote-window-mac">opening a whole window</a>, and what follows to the Mac then work as with another Mac.</p>
 <h3 id="remote-sessions-attach">Attach a session</h3>
 <p><strong>File ▸ Attach Remote…</strong> (the <code>attach_remote</code> action, ⌘⇧R by default) lists the Macs in <code>remotes.conf</code>:</p>
 <pre><code># remotes.conf, in the config directory: destination [label]
