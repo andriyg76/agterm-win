@@ -31,6 +31,8 @@ struct Palette {
     Row *rows = nullptr;
     int32_t count = 0;
     int32_t left = 0, top = 0, width = 0;
+    // listOnly shows the rows without the field and takes no focus or clicks: the session switcher's list
+    bool listOnly = false;
 };
 
 int scaled(const Palette *palette, int value) { return MulDiv(value, static_cast<int>(palette->dpi), 96); }
@@ -89,7 +91,7 @@ int rowHeight(const Palette *palette) { return grown(palette, 30); }
 
 // layout sizes the panel to its rows: the field, then up to ten rows, the list hidden while nothing matches.
 void layout(Palette *palette) {
-    int pad = scaled(palette, 8), field = grown(palette, 28), gap = scaled(palette, 6);
+    int pad = scaled(palette, 8), field = palette->listOnly ? 0 : grown(palette, 28), gap = palette->listOnly ? 0 : scaled(palette, 6);
     int shown = palette->count < visibleRows ? palette->count : visibleRows;
     int inner = palette->width - 2 * pad;
     // the field is drawn by the panel around the borderless edit, as the cards draw theirs
@@ -237,7 +239,7 @@ LRESULT CALLBACK panelProcedure(HWND panel, UINT message, WPARAM wParam, LPARAM 
         {
             draw::Painter painter(dc, rect);
             painter.round(rect, static_cast<float>(scaled(palette, 8)), nt_chrome_pal_bg(), nt_chrome_pal_border(), 1);
-            draw::field(painter, palette->edit, palette->field, draw::colors(nt_chrome_pal_bg()));
+            if (!palette->listOnly) draw::field(painter, palette->edit, palette->field, draw::colors(nt_chrome_pal_bg()));
         }
         EndPaint(panel, &paint);
         return 0;
@@ -317,11 +319,24 @@ extern "C" void nt_palette_set_metrics(void *panel, double base, double secondar
 extern "C" void nt_palette_open(void *panel, const uint16_t *cue, int32_t left, int32_t top, int32_t width) {
     Palette *palette = of(static_cast<HWND>(panel));
     if (!palette) return;
+    palette->listOnly = false;
+    ShowWindow(palette->edit, SW_SHOW);
+    EnableWindow(palette->list, TRUE);
     SendMessageW(palette->edit, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(cue));
     SetWindowTextW(palette->edit, L"");
     nt_palette_place(panel, left, top, width);
     ShowWindow(palette->panel, SW_SHOW);
     SetFocus(palette->edit);
+}
+
+extern "C" void nt_palette_show_list(void *panel, int32_t left, int32_t top, int32_t width) {
+    Palette *palette = of(static_cast<HWND>(panel));
+    if (!palette) return;
+    palette->listOnly = true;
+    ShowWindow(palette->edit, SW_HIDE);
+    EnableWindow(palette->list, FALSE);
+    nt_palette_place(panel, left, top, width);
+    ShowWindow(palette->panel, SW_SHOWNA);
 }
 
 extern "C" void nt_palette_set_query(void *panel, const uint16_t *text) {

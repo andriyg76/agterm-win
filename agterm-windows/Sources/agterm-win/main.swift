@@ -192,6 +192,7 @@ var message = MSG()
 while GetMessageW(&message, nil, 0, 0) {
     // Tab, Enter and Esc move through Settings' controls as in a dialog
     if let settings = MainActor.assumeIsolated({ SettingsWindow.current?.handle }), IsDialogMessageW(settings, &message) { continue }
+    if MainActor.assumeIsolated({ NativeShell.handleSessionSwitch(message) }) { continue }
     if MainActor.assumeIsolated({ NativeShell.handleSidebarShortcut(message) }) { continue }
     if MainActor.assumeIsolated({ AskPanel.handleKey(message) }) { continue }
     TranslateMessage(&message)
