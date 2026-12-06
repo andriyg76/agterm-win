@@ -29,11 +29,24 @@ public enum RemoteHostProbe {
         static let windowsPosixPrefixes = ["MINGW", "MSYS", "CYGWIN"]
     }
 
-    /// Server is what agterm-server offers a platform: a Linux tarball's architecture, or why there is none.
+    /// Server is what agterm-server offers a platform: the release asset it takes, or why there is none.
     public enum Server: Equatable, Sendable {
         case linux(architecture: String)
+        case windows(architecture: String)
         case unavailable(String)
+
+        /// target is the asset to install, nil when there is none.
+        public var target: ServerInstall.Target? {
+            switch self {
+            case .linux(let architecture): .linux(architecture: architecture)
+            case .windows(let architecture): .windows(architecture: architecture)
+            case .unavailable: nil
+            }
+        }
     }
+
+    /// windowsArchitectures maps `PROCESSOR_ARCHITECTURE` to the zip's architecture name, the tarballs' spelling.
+    static let windowsArchitectures = ["AMD64": "x86_64", "ARM64": "aarch64"]
 
     public enum Failure: Error, Equatable {
         /// unknownShell means no attempt printed the marker: the host's shell is not one agterm speaks, or a
@@ -116,7 +129,10 @@ public enum RemoteHostProbe {
             return .unavailable("\(host) answers ssh with a Windows bash (\(system)); agterm reaches Windows through cmd, "
                 + "sshd's default shell")
         }
-        if platform.isWindows { return .unavailable("\(host) is Windows (\(architecture)): agterm-server for Windows is not released yet") }
+        if platform.isWindows {
+            if let asset = windowsArchitectures[architecture.uppercased()] { return .windows(architecture: asset) }
+            return .unavailable("\(host) is Windows \(architecture): agterm-server for Windows is built for AMD64 and ARM64")
+        }
         return .unavailable("\(host) is \(system) \(architecture): agterm-server is built for Linux "
             + ServerInstall.architectures.joined(separator: " and "))
     }

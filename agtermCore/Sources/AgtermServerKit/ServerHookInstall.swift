@@ -43,11 +43,13 @@ public struct ServerHookInstall {
                                              codexHome: codexRoot)
         var lines = ["Scripts installed to \(files.destination.path).", outcome.claudeText, outcome.codex.text(codexHome: codexHome),
                      outcome.pi.text, outcome.agy.text, outcome.copilot.text(copilotHome: copilotHome), openCodeResult.text]
+        var grokComplete = true
+        lines += AgentHooksSetup.grokBuildHooks(home: home, scriptFolder: files.destination.path, posix: true, complete: &grokComplete)
         lines += skill.installed.map { "agterm skill installed for \($0.agent) at \($0.skillDirectory)." }
         lines += skill.skipped.map { "agterm skill not installed for \($0.agent): \($0.reason)." }
         lines.append("The source line was added to ~/.zshrc and ~/.bashrc (and config.fish when fish is set up); "
             + "open a new shell for it to take effect.")
-        return Report(lines: lines, complete: !outcome.isWarning && !openCodeResult.warning && skill.skipped.isEmpty)
+        return Report(lines: lines, complete: !outcome.isWarning && !openCodeResult.warning && skill.skipped.isEmpty && grokComplete)
     }
 
     // installed only where an OpenCode config directory exists, and never for a guessed version

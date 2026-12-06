@@ -3011,15 +3011,19 @@ writes the file from `wsl -l -q` when it is absent and never rewrites it.
 ## server
 
 `agtermctl server install DESTINATION [--from FILE] [-p PORT] [-i FILE ...] [-J HOST] [-F FILE]` — install or
-upgrade agterm-server on a Linux host. On Windows it takes only a `remote.properties` name. Local-only like `terminfo install`, with the same `DESTINATION`, the
+upgrade agterm-server on a Linux or Windows host. On Windows it takes only a `remote.properties` name. Local-only like `terminfo install`, with the same `DESTINATION`, the
 same four ssh options, the same installer-owned execution settings and the same interactive connection.
 
-- It first runs `server probe`'s check (below): only Linux on `aarch64` or `x86_64` takes a release; a Mac, Windows or
-  any other system is refused with the reason before anything is downloaded.
+- It first runs `server probe`'s check (below): Linux on `aarch64` or `x86_64` takes a tarball and Windows on AMD64 or
+  ARM64 (answering in cmd or PowerShell) a zip; a Mac or any other system is refused with the reason before anything
+  is downloaded.
 - It installs the release matching the app bundle this `agtermctl` belongs to: the probed architecture picks the
   tarball, which comes from that version's GitHub release, and no archive bytes are sent to the host until its sha256 matches the line in the bundle's `Contents/Resources/agterm-server.sha256`.
 - The tarball unpacks into `~/.local/lib/agterm-server` by rename, so a running server keeps its binary,
-  then its `install.sh` sets up the systemd user service, lingering and the agent hooks.
+  then its `install.sh` sets up the systemd user service, lingering and the agent hooks. Where systemd is not pid 1
+  (a container) it starts the server as a detached process instead, which nothing restarts.
+- A Windows zip unpacks into `%USERPROFILE%\.local\lib\agterm-server` with the host's `tar.exe`; its server registers
+  a logon task (an administrator), else the `HKCU\…\Run` value, starts detached, and installs the agent hooks.
 - `--from FILE` uses a tarball already on this Mac instead of downloading one: its bytes are read once into a private
   file, and that copy must match the same sha256 line for the host's architecture.
 - A CLI with no checksum file (a development build, or a copy outside the app) is refused;
@@ -3045,7 +3049,21 @@ back as the tree's top-level `serverUpdates`.
 changing nothing there: the shell family it runs commands in (`posix`, `cmd` or `powershell`), its system and
 architecture, and the agterm-server release it takes or why there is none. A `remote.properties` remote, such as a
 container, is tried with `/bin/sh` and then `cmd`. `--json` prints `host`, `shell`, `system`, `architecture` and
-`server` (`{available, asset}` or `{available, reason}`). Exit 0 when the host answered, 1 when it could not be asked.
+`server` (`{available, asset}` or `{available, reason}`). For a host that takes a release it also asks what runs
+there and what is installed: `running` (`terminal`, a Mac in Live sessions, agterm-linux or agterm-win serving its
+windows; `server`; `cannot-serve`, an agterm too old or not in Live sessions; `nothing`), the installed server's version,
+whether the host's own terminal is installed, and the step an attach takes (`attach`, `install`, `start-server`,
+`ask-version`, `start-terminal`, `start-server-or-wait`, `refuse`); in JSON `running {kind, version}`,
+`installedServer`, `terminalInstalled` and `action {step, …}`. Exit 0 when the host answered, 1 when it could not be asked.
+
+`agtermctl server start DESTINATION [--start-server | --wait-terminal SECONDS] [--start] [-p PORT] [-i FILE ...] [-J HOST] [-F FILE]`
+— start what serves a host's sessions, the step `server probe` names: nothing when its terminal or agterm-server already
+answers, otherwise the installed agterm-server (systemd, a detached process without systemd, the logon task on
+Windows). Where agterm-linux is installed but not running, `--start-server` starts agterm-server and `--wait-terminal`
+waits for agterm-linux; where agterm-win is installed on a Windows host, `--start` starts it in the logged-on user's
+session. It asks nothing: a step needing one of these, or an installed server of another version, exits 5 naming it.
+Exit 0 when the host serves, 1 on failure or when nothing is installed (`server install` installs). On Windows it takes
+only a `remote.properties` name and has no `--start`.
 
 ## update
 

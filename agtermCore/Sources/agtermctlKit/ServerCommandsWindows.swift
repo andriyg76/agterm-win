@@ -6,25 +6,25 @@ import agtermCore
 
 /// Server is `server install` on agterm-win, where a host is a `remote.properties` remote, such as a WSL distribution.
 struct Server: ParsableCommand {
-    static let configuration = CommandConfiguration(abstract: "agterm-server on remote.properties remotes.", subcommands: [Install.self, Probe.self, ServerUpdates.self])
+    static let configuration = CommandConfiguration(abstract: "agterm-server on remote.properties remotes.", subcommands: [Install.self, Probe.self, Start.self, ServerUpdates.self])
 
     struct Install: ParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Install or upgrade agterm-server on a remote.properties remote.",
             discussion: """
             Installs the agterm-server release this agterm-win is locked to on a remote that remote.properties names, \
-            as agterm-win does when one needs it: asks the remote which shell, system and architecture it has, downloads that release tarball \
-            from GitHub, checks it against the sha256 agterm-win was built with, unpacks it into \
-            ~/.local/lib/agterm-server and runs its installer, each through the remote's command. --from FILE uses a \
-            tarball already on this PC instead. When the remote's agterm-server answers with another version, \
-            --if-different says what to do: replace it, keep it, or replace only an older one with the same suffix \
-            (older); without it nothing is installed. Exits 0 when installed or kept, 3 when installed but the agent hooks are \
-            incomplete, 4 when installed but left to start with the next start of the remote's user manager, 5 when a \
+            as agterm-win does when one needs it: asks the remote which shell, system and architecture it has, downloads that release \
+            asset (a Linux tarball, or the Windows zip for a remote answering in cmd) from GitHub, checks it against the sha256 agterm-win \
+            was built with, unpacks it into ~/.local/lib/agterm-server (%USERPROFILE%\\.local\\lib\\agterm-server) and runs its \
+            installer, each through the remote's command. --from FILE uses an asset already on this PC instead. When the remote's \
+            agterm-server answers with another version, --if-different says what to do: replace it, keep it, or replace only an older \
+            one with the same suffix (older); without it nothing is installed. Exits 0 when installed or kept, 3 when installed but the \
+            agent hooks are incomplete, 4 when installed but left to start with the next start of the remote's user manager, 5 when a \
             server of another version needs --if-different, and 1 on failure, with the reason on stderr.
             """)
         @Argument(help: "The remote's name in remote.properties.") var destination: String
         @Option(name: .customLong("from"),
-                help: ArgumentHelp("Use a tarball already on this PC instead of downloading one; it must still match the sha256.",
+                help: ArgumentHelp("Use an asset already on this PC instead of downloading one; it must still match the sha256.",
                                    valueName: "file"))
         var source: String?
         @Option(name: .customLong("if-different"),
@@ -63,11 +63,54 @@ extension Server {
             guard RemoteCommands.current.command(for: destination) != nil else {
                 throw SocketClientError("'\(destination)' is not defined in \(RemoteCommands.fileName)")
             }
-            let platform = try ServerProbe.platform(TerminfoInstall.Connection(destination: destination)) { argv in
-                let answer = try RemoteServerInstaller.run(argv)
-                return (answer.status == 0, answer.output)
+            let connection = TerminfoInstall.Connection(destination: destination)
+            let platform = try ServerProbe.platform(connection, capture: RemoteServerInstaller.capture)
+            var state: (facts: RemoteHostState.Facts, action: RemoteHostState.Action)?
+            if let target = RemoteHostProbe.server(for: platform, host: destination).target {
+                let facts = try ServerProbe.facts(connection, target: target, shell: platform.shell, capture: RemoteServerInstaller.capture)
+                state = (facts, RemoteHostState.action(facts, host: destination, target: target,
+                                                       shipped: try? RemoteServerInstaller.release().version, policy: .ask))
             }
-            print(ServerProbe.report(host: destination, platform: platform, json: json))
+            print(ServerProbe.report(host: destination, platform: platform, state: state, json: json))
+        }
+    }
+
+    struct Start: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Start what serves a remote.properties remote's sessions: its installed agterm-server, or its own terminal.",
+            discussion: """
+            Runs `server probe`'s steps through the remote's command, then the one an attach would take: nothing when its \
+            terminal or agterm-server already answers, otherwise starts the installed agterm-server. Where agterm-linux is \
+            installed but not running, --start-server starts agterm-server and --wait-terminal SECONDS waits for agterm-linux. \
+            Asks nothing: a step that needs one of these flags, or an installed server of another version, exits 5 naming it. \
+            Exits 0 when the remote serves, and 1 on failure or when nothing is installed (`server install` installs).
+            """)
+        @Argument(help: "The remote's name in remote.properties.") var destination: String
+        @Flag(name: .customLong("start-server"), help: "Start the installed agterm-server where agterm-linux is installed but not running.")
+        var startServer = false
+        @Option(name: .customLong("wait-terminal"),
+                help: ArgumentHelp("Wait up to SECONDS for agterm-linux to answer instead of starting agterm-server.", valueName: "seconds"))
+        var waitTerminal: Int?
+
+        func validate() throws {
+            if let waitTerminal, waitTerminal < 1 { throw ValidationError("--wait-terminal takes a positive number of seconds") }
+            if startServer, waitTerminal != nil { throw ValidationError("--start-server and --wait-terminal exclude each other") }
+        }
+
+        func run() throws {
+            RemoteCommands.useConfigured()
+            guard RemoteCommands.current.command(for: destination) != nil else {
+                throw SocketClientError("'\(destination)' is not defined in \(RemoteCommands.fileName)")
+            }
+            let starter = ServerStarter(
+                capture: RemoteServerInstaller.capture,
+                run: { try RemoteServerInstaller.run($0, passthrough: true).status },
+                say: { print($0); fflush(stdout) },
+                refuse: { FileHandle.standardError.write(Data(($0 + "\n").utf8)) })
+            let code = try starter.start(TerminfoInstall.Connection(destination: destination),
+                                         shipped: try? RemoteServerInstaller.release().version,
+                                         options: .init(startServer: startServer, waitTerminal: waitTerminal))
+            if code != 0 { throw ExitCode(code) }
         }
     }
 }
@@ -85,7 +128,11 @@ enum RemoteServerInstaller {
         let connection = TerminfoInstall.Connection(destination: destination)
         let release = try self.release()
 
-        let current = installedVersion(destination)
+        let (target, shell) = try ServerProbe.target(connection) { argv in
+            let answer = try run(argv)
+            return (answer.status == 0, answer.output)
+        }
+        let current = installedVersion(connection, target: target, shell: shell)
         switch ServerInstall.decision(installed: current, shipped: release.version, destination: destination, ifDifferent: ifDifferent) {
         case .install: break
         case .keep(let version):
@@ -96,11 +143,7 @@ enum RemoteServerInstaller {
             return ServerInstall.refusedExitCode
         }
 
-        let architecture = try ServerProbe.linuxArchitecture(connection) { argv in
-            let answer = try run(argv)
-            return (answer.status == 0, answer.output)
-        }
-        let asset = ServerInstall.assetName(version: release.version, architecture: architecture)
+        let asset = ServerInstall.assetName(version: release.version, target: target)
         let expected: String
         do {
             expected = try ServerInstall.checksum(for: asset, in: release.checksums)
@@ -115,7 +158,7 @@ enum RemoteServerInstaller {
         if let source {
             try snapshot(source, to: file)
         } else {
-            let url = ServerInstall.downloadURL(version: release.version, architecture: architecture, repository: release.repository)
+            let url = ServerInstall.downloadURL(version: release.version, target: target, repository: release.repository)
             say("downloading \(url.absoluteString)")
             let curl = try run([system32 + "curl.exe", "--fail", "--silent", "--show-error", "--location", "--proto", "=https",
                                 "--proto-redir", "=https", "--max-filesize", String(ServerInstall.downloadLimit), "--output",
@@ -127,9 +170,9 @@ enum RemoteServerInstaller {
         }
 
         say("unpacking \(asset) on \(destination)")
-        let unpacked = try run(ServerInstall.unpackCommand(connection), input: file)
+        let unpacked = try run(ServerInstall.unpackCommand(connection, target: target, shell: shell), input: file)
         guard unpacked.status == 0 else { throw SocketClientError("unpacking on \(destination) failed: exit \(unpacked.status): \(unpacked.errors)") }
-        let installed = try run(ServerInstall.installerCommand(connection), passthrough: true)
+        let installed = try run(ServerInstall.installerCommand(connection, target: target, shell: shell), passthrough: true)
         switch installed.status {
         case 0: say("installed agterm-server \(release.version) on \(destination)")
         case 3: say("installed agterm-server \(release.version) on \(destination); the agent hooks are incomplete")
@@ -143,7 +186,12 @@ enum RemoteServerInstaller {
 
     /// release is the server release and checksums agterm-win was built with: stage.ps1 puts both beside agtermctl.exe,
     /// and a build run from the source tree reads agterm-windows' own.
-    private static func release() throws -> (repository: String, version: String, checksums: String) {
+    static func capture(_ argv: [String]) throws -> (succeeded: Bool, output: Data) {
+        let answer = try run(argv)
+        return (answer.status == 0, answer.output)
+    }
+
+    static func release() throws -> (repository: String, version: String, checksums: String) {
         let beside = URL(fileURLWithPath: Bundle.main.executablePath ?? "").deletingLastPathComponent()
         let tree = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("agterm-windows")
@@ -167,8 +215,9 @@ enum RemoteServerInstaller {
     }
 
     /// installedVersion asks the remote's own agtermctl for its server's version, nil when none answers.
-    private static func installedVersion(_ destination: String) -> String? {
-        guard let argv = try? RemoteSession.controlCommand(host: destination, arguments: ["version"]),
+    private static func installedVersion(_ connection: TerminfoInstall.Connection, target: ServerInstall.Target,
+                                         shell: RemoteHostProbe.Shell) -> String? {
+        guard let argv = try? ServerInstall.versionCommand(connection, target: target, shell: shell),
               let reply = try? run(argv), reply.status == 0 else { return nil }
         return ServerInstall.installedVersion(versionReply: reply.output)
     }

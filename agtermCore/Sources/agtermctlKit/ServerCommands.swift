@@ -11,17 +11,19 @@ import agtermCore
 struct Server: ParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "agterm-server on Linux hosts.",
-        subcommands: [Install.self, Probe.self]
+        subcommands: [Install.self, Probe.self, Start.self]
     )
 
     struct Install: ParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Install or upgrade agterm-server on a Linux host over ssh.",
+            abstract: "Install or upgrade agterm-server on a Linux or Windows host over ssh.",
             discussion: """
             Installs the agterm-server release matching this app's version: asks the host which shell, system and \
             architecture it has (Linux on aarch64 or x86_64 gets a release), downloads that release tarball from GitHub, checks it against the sha256 the app \
             was built with, unpacks it into ~/.local/lib/agterm-server and runs its installer, which sets up the \
             systemd user service, enables linger and installs the agent hooks. Running it again upgrades in place. \
+            A Windows host answering in cmd or PowerShell on AMD64 or ARM64 gets the Windows zip, unpacked by its tar.exe \
+            into %USERPROFILE%\\.local\\lib\\agterm-server and started by a scheduled task at logon. \
             --from FILE uses a tarball already on this Mac instead of downloading one; it must match the same \
             sha256 for the host's architecture.
 
@@ -89,16 +91,82 @@ extension Server {
             RemoteCommands.useConfigured()
             let connection = TerminfoInstall.Connection(destination: destination, port: port, identities: identity, jump: jump,
                                                         config: config)
-            let platform = try ServerProbe.platform(connection) { argv in
-                let answer: (outcome: ForegroundSpawn.Outcome, output: Data)
-                do {
-                    answer = try ForegroundSpawn.capture(argv, environment: ProcessInfo.processInfo.environment)
-                } catch let failure as ForegroundSpawn.Failure {
-                    throw SocketClientError("could not start \(argv[0]): \(failure.operation) failed with \(String(cString: strerror(failure.errno)))")
-                }
-                return (answer.outcome == .exited(0), answer.output)
+            let platform = try ServerProbe.platform(connection, capture: Server.capture)
+            var state: (facts: RemoteHostState.Facts, action: RemoteHostState.Action)?
+            if let target = RemoteHostProbe.server(for: platform, host: destination).target {
+                let facts = try ServerProbe.facts(connection, target: target, shell: platform.shell, capture: Server.capture)
+                let shipped = try? ServerInstaller(effects: .live).releaseInfo().version
+                state = (facts, RemoteHostState.action(facts, host: destination, target: target, shipped: shipped, policy: .ask))
             }
-            print(ServerProbe.report(host: destination, platform: platform, json: json))
+            print(ServerProbe.report(host: destination, platform: platform, state: state, json: json))
+        }
+    }
+
+    static func capture(_ argv: [String]) throws -> (succeeded: Bool, output: Data) {
+        let answer: (outcome: ForegroundSpawn.Outcome, output: Data)
+        do {
+            answer = try ForegroundSpawn.capture(argv, environment: ProcessInfo.processInfo.environment)
+        } catch let failure as ForegroundSpawn.Failure {
+            throw SocketClientError("could not start \(argv[0]): \(failure.operation) failed with \(String(cString: strerror(failure.errno)))")
+        }
+        return (answer.outcome == .exited(0), answer.output)
+    }
+}
+
+extension Server {
+    struct Start: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Start what serves a host's sessions: its installed agterm-server, or its own terminal.",
+            discussion: """
+            Runs `server probe`'s steps, then the one an attach would take: nothing when the host's terminal or agterm-server \
+            already answers, otherwise starts the installed agterm-server (its systemd user service, or a detached process \
+            where systemd is not pid 1; on Windows its logon task, else a detached process). Where agterm-linux is installed \
+            but not running, --start-server starts agterm-server and --wait-terminal SECONDS waits for agterm-linux instead. \
+            Where agterm-win is installed on a Windows host but not running, --start starts it in the logged-on user's session. \
+            Asks nothing: a step that needs one of these flags, or an installed server of another version, exits 5 naming \
+            it. Exits 0 when the host serves, and 1 on failure or when nothing is installed (`server install` installs).
+            """)
+        @Argument(help: "The host, as ssh would take it: host, user@host, or an alias from ~/.ssh/config; or a remote.properties name.")
+        var destination: String
+        @Option(name: .short, help: ArgumentHelp("Port to connect to on the remote host.", valueName: "port"))
+        var port: Int?
+        @Option(name: .short, help: ArgumentHelp("Identity file for public key authentication. Repeat to offer several.",
+                                                 valueName: "file"))
+        var identity: [String] = []
+        @Option(name: .customShort("J"), help: ArgumentHelp("Jump host, as ssh -J takes it.", valueName: "host"))
+        var jump: String?
+        @Option(name: .customShort("F"), help: ArgumentHelp("Per-user ssh configuration file.", valueName: "file"))
+        var config: String?
+        @Flag(name: .customLong("start-server"), help: "Start the installed agterm-server where agterm-linux is installed but not running.")
+        var startServer = false
+        @Option(name: .customLong("wait-terminal"),
+                help: ArgumentHelp("Wait up to SECONDS for agterm-linux to answer instead of starting agterm-server.", valueName: "seconds"))
+        var waitTerminal: Int?
+        @Flag(name: .customLong("start"), help: "Start agterm-win where it is installed on a Windows host but not running.")
+        var startTerminal = false
+
+        func validate() throws {
+            if let waitTerminal, waitTerminal < 1 { throw ValidationError("--wait-terminal takes a positive number of seconds") }
+            if startServer, waitTerminal != nil { throw ValidationError("--start-server and --wait-terminal exclude each other") }
+        }
+
+        func run() throws {
+            RemoteCommands.useConfigured()
+            let connection = TerminfoInstall.Connection(destination: destination, port: port, identities: identity, jump: jump,
+                                                        config: config)
+            let starter = ServerStarter(
+                capture: Server.capture,
+                run: { argv in
+                    switch try ForegroundSpawn.run(argv, input: .nothing, environment: ProcessInfo.processInfo.environment) {
+                    case .exited(let code): code
+                    case .signaled: 1
+                    }
+                },
+                say: { print($0) },
+                refuse: { FileHandle.standardError.write(Data(($0 + "\n").utf8)) })
+            let code = try starter.start(connection, shipped: try? ServerInstaller(effects: .live).releaseInfo().version,
+                                         options: .init(startServer: startServer, waitTerminal: waitTerminal, startTerminal: startTerminal))
+            if code != 0 { throw ExitCode(code) }
         }
     }
 }
@@ -143,11 +211,11 @@ struct ServerInstaller {
         }
         let release = try releaseInfo()
 
-        let architecture = try ServerProbe.linuxArchitecture(connection) { argv in
+        let (target, shell) = try ServerProbe.target(connection) { argv in
             let answer = try spawn { try effects.capture(argv) }
             return (answer.outcome == .exited(0), answer.output)
         }
-        let asset = ServerInstall.assetName(version: release.version, architecture: architecture)
+        let asset = ServerInstall.assetName(version: release.version, target: target)
         let expected: String
         do {
             expected = try ServerInstall.checksum(for: asset, in: release.checksums)
@@ -162,7 +230,7 @@ struct ServerInstaller {
         if let source {
             try snapshot(source, to: file)
         } else {
-            let url = ServerInstall.downloadURL(version: release.version, architecture: architecture)
+            let url = ServerInstall.downloadURL(version: release.version, target: target)
             do {
                 try effects.download(url, file, ServerInstall.downloadLimit)
             } catch {
@@ -174,9 +242,11 @@ struct ServerInstaller {
             throw SocketClientError("\(asset) does not match the sha256 this app was built with; nothing was installed")
         }
 
-        let unpacked = try spawn { try effects.run(ServerInstall.unpackCommand(connection), .file(file.path)) }
+        let unpack = try ServerInstall.unpackCommand(connection, target: target, shell: shell)
+        let unpacked = try spawn { try effects.run(unpack, .file(file.path)) }
         guard unpacked == .exited(0) else { throw SocketClientError("unpacking on \(connection.destination) failed: \(unpacked)") }
-        let installed = try spawn { try effects.run(ServerInstall.installerCommand(connection), .nothing) }
+        let installer = try ServerInstall.installerCommand(connection, target: target, shell: shell)
+        let installed = try spawn { try effects.run(installer, .nothing) }
         let code = ServerInstall.exitCode(installed)
         switch code {
         case 0: effects.print("installed agterm-server \(release.version) on \(connection.destination)")
@@ -201,7 +271,7 @@ struct ServerInstaller {
         }
     }
 
-    private func releaseInfo() throws -> (version: String, checksums: String) {
+    func releaseInfo() throws -> (version: String, checksums: String) {
         let refusal = "this agtermctl is not inside a release agterm.app; scripts/install-server.sh installs from a source tree"
         guard let bundle = effects.bundle(), let identity = AppIdentity.installed(bundleURL: bundle) else {
             throw SocketClientError(refusal)

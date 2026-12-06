@@ -106,6 +106,45 @@ struct ServerHookInstallTests {
         #expect(try !fixture.read(".claude/settings.json").contains("\"Interrupt\""))
     }
 
+    @Test func grokBuildAndCursorGetShellHooksThatAnswerOnlyTheirOwnPayload() throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        try fixture.directory(".grok")
+        try fixture.directory(".cursor")
+        try fixture.tool("jq", printing: "")
+        let report = try install(fixture)
+        #expect(report.complete)
+        let scripts = fixture.home.appendingPathComponent(".config/agterm/agent-status").path
+        #expect(try fixture.read(".grok/hooks/agterm-status.json").contains("'\(scripts)/agterm-grok-status.sh' stop"))
+        #expect(try fixture.read(".cursor/hooks.json").contains("'\(scripts)/agterm-cursor-status.sh' work"))
+        #expect(FileManager.default.fileExists(atPath: fixture.home.path + "/.grok/skills/agterm/SKILL.md"))
+        #expect(try install(fixture).lines.filter { $0.hasPrefix("Grok Build:") || $0.hasPrefix("Cursor:") }
+            .allSatisfy { $0.hasSuffix("hooks already installed.") })
+
+        let calls = fixture.root.appendingPathComponent("calls")
+        let recorder = fixture.root.appendingPathComponent("record.sh")
+        try writeExecutable(recorder.path, "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '\(calls.path)'\n")
+        func run(_ script: String, _ action: String, _ payload: String) throws {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "\(scripts)/\(script)")
+            process.arguments = [action]
+            process.environment = ["AGTERM_SESSION_ID": "s1", "AGTERM_STATUS_WRAPPER": recorder.path, "PATH": "/usr/bin:/bin"]
+            let input = Pipe()
+            process.standardInput = input
+            try process.run()
+            input.fileHandleForWriting.write(Data(payload.utf8))
+            try input.fileHandleForWriting.close()
+            process.waitUntilExit()
+        }
+        try run("agterm-grok-status.sh", "work", #"{"hookEventName":"UserPromptSubmit"}"#)
+        try run("agterm-grok-status.sh", "stop", #"{"hook_event_name":"stop","status":"completed"}"#)
+        try run("agterm-cursor-status.sh", "stop", #"{"hookEventName":"Stop"}"#)
+        try run("agterm-claude-status.sh", "completed", #"{"hookEventName":"Stop"}"#)
+        try run("agterm-cursor-status.sh", "stop", #"{"hook_event_name":"stop","status":"aborted"}"#)
+        try run("agterm-grok-status.sh", "end", #"{"hookEventName":"SessionEnd"}"#)
+        #expect(try String(contentsOf: calls, encoding: .utf8) == "active --blink\nidle\nidle\n")
+    }
+
     @Test func installedWrapperCallsTheBakedServerTool() throws {
         let fixture = try makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.root) }
