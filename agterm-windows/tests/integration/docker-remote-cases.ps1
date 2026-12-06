@@ -634,7 +634,7 @@ $shellCases["docker-attach-remote"] = {
     if (-not $pending) { $failures += "Attach Remote... showed no picker" }
     else {
         Start-Sleep 1
-        Save-Snapshot $Shell "attach-remote-picker" $local
+        Save-ScreenSnapshot $Shell "attach-remote-picker"
         Invoke-Ctl $state @("pick", "cancel", $pending) | Out-Null
     }
     $failures
