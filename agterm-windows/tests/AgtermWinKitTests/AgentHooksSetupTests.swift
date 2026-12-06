@@ -81,7 +81,10 @@ struct AgentHooksSetupTests {
         let home = root.appendingPathComponent("home")
         let tool = #"C:\agterm\agtermctl.exe"#
         #expect(AgentHooksSetup.needsInstall(home: home, version: "1.0", tool: tool))
-        let report = AgentHooksSetup.install(home: home, codexHome: nil, source: source, version: "1.0", tool: tool)
+        let old = AgentHooksSetup.install(home: home, codexHome: nil, source: source, version: "1.0", tool: tool, claudeVersion: "2.1.100 (Claude Code)")
+        #expect(!old.installed && old.lines.contains { $0.contains("interrupt hook was not added") })
+        #expect(AgentHooksSetup.needsInstall(home: home, version: "1.0", tool: tool))
+        let report = AgentHooksSetup.install(home: home, codexHome: nil, source: source, version: "1.0", tool: tool, claudeVersion: "2.1.101 (Claude Code)")
         #expect(report.installed && report.lines.contains { $0.hasPrefix("Codex: not installed") })
         #expect(report.lines.contains { $0.hasPrefix("Copilot CLI: not installed") } && report.lines.last?.hasPrefix("Antigravity CLI: not installed") == true)
         let library = try String(contentsOf: AgentHooksSetup.folder(home: home).appendingPathComponent(AgentHooksSetup.libraryScript), encoding: .utf8)
@@ -89,6 +92,14 @@ struct AgentHooksSetupTests {
         #expect(FileManager.default.fileExists(atPath: home.appendingPathComponent(".claude/settings.json").path))
         #expect(!AgentHooksSetup.needsInstall(home: home, version: "1.0", tool: tool))
         #expect(AgentHooksSetup.needsInstall(home: home, version: "1.1", tool: tool))
+    }
+
+    @Test func interruptIsWrittenOnlyWhenAskedAndLeftAloneOtherwise() throws {
+        let without = try AgentHooksSetup.claudeSettings(existing: nil, folder: folder).get().text
+        #expect(!without.contains("Interrupt") && !AgentHooksSetup.claudeSettingsHoldInterrupt(without))
+        let with = try AgentHooksSetup.claudeSettings(existing: without, folder: folder, writesInterrupt: true).get()
+        #expect(with.changed && with.text.contains(#"agterm-claude-status.ps1\" idle"#) && AgentHooksSetup.claudeSettingsHoldInterrupt(with.text))
+        #expect(try AgentHooksSetup.claudeSettings(existing: with.text, folder: folder).get().changed == false)
     }
 
     @Test func claudeAndCodexHooksGiveUpAfterFiveSeconds() throws {

@@ -112,7 +112,7 @@ private func installAgentHooks(version: String) {
     let copilotHome = environment["COPILOT_HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
     DispatchQueue.global(qos: .utility).async {
         let report = AgentHooksSetup.install(home: home, codexHome: codexHome, copilotHome: copilotHome, source: source,
-                                             version: version, tool: tool)
+                                             version: version, tool: tool, claudeVersion: AgentHooksSetup.claudeVersion())
         log("agent hooks: \(report.installed ? "installed" : "incomplete") for \(version) with \(tool): \(report.lines.joined(separator: " "))")
     }
 }
