@@ -629,11 +629,14 @@ $shellCases["docker-attach-remote"] = {
     if (@($after.sessions | ? { $_.id -eq $parent }).Count -ne 1) { $failures += "closing the attached row ended the server's session" }
 
     Note "File > Attach Remote... lists the remote's sessions"
+    Bring-Front $local | Out-Null
     [AgtermSettings]::PostMessageW($local, $commandMessage, [IntPtr]$attachRemoteCommand, [IntPtr]::Zero) | Out-Null
     $pending = Wait-Until { $p = (Invoke-Ctl $state @("tree")).result.tree.pickPending; if ($p) { $p } } 30
     if (-not $pending) { $failures += "Attach Remote... showed no picker" }
     else {
-        Start-Sleep 1
+        $palette = Wait-Until { $p = Get-Palette $local; if ($p -and @(Get-Rows $p).Count -ge 2) { $p } } 10
+        if (-not $palette) { $failures += "pickPending is set but the palette is not shown with the remote's sessions" }
+        elseif (@(Get-Rows $palette | ? { $_ -like "agent*" }).Count -eq 0) { $failures += "the picker lists '$((Get-Rows $palette) -join "|")', not agent" }
         Save-ScreenSnapshot $Shell "attach-remote-picker"
         Invoke-Ctl $state @("pick", "cancel", $pending) | Out-Null
     }
