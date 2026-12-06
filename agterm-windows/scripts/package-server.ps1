@@ -18,6 +18,10 @@ $zmx = Join-Path $root "vendor\zmx"
 if (-not (Test-Path (Join-Path $zmx "zmx.exe"))) { throw "no vendor\zmx\zmx.exe; run scripts\fetch-zmx.ps1 -Arch $Arch" }
 
 # upstream gave the musl server an 8 MiB stack for its overlay dispatch path (#1058); a Windows exe defaults to 1 MiB
+# the release number is stamped into ServerVersion.swift for the build, as scripts/server-build.sh does, and put back after
+$stamp = Join-Path $core "Sources\AgtermServerKit\ServerVersion.swift"
+$original = [IO.File]::ReadAllText($stamp)
+[IO.File]::WriteAllText($stamp, $original.Replace('current = "0.0.0"', "current = `"$Version`""))
 Push-Location $core
 try {
     $static = Join-Path $PSScriptRoot "swift-build-static.ps1"
@@ -26,7 +30,9 @@ try {
     & $static --product agtermctl
     if ($LASTEXITCODE) { throw "swift build agtermctl failed" }
     $build = (& $static --show-bin-path | Select-Object -Last 1).Trim()
-} finally { Pop-Location }
+} finally { Pop-Location; [IO.File]::WriteAllText($stamp, $original) }
+$reported = (& (Join-Path $build "agterm-server-win.exe") --version | Select-Object -First 1).Trim()
+if ($reported -ne $Version) { throw "agterm-server-win reports version $reported, not $Version" }
 
 $stage = Join-Path $env:TEMP "agterm-server-stage-$Arch"
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
