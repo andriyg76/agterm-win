@@ -565,8 +565,12 @@ $shellCases["server-status"] = {
     if (-not $node) { $failures += "the server's tree still shows '$((& $serverNode).status)'" }
     elseif (-not $node.statusBlink) { $failures += "the server's status lost --blink" }
     if (-not (Wait-Until { (Get-Node $state $id).status -eq "blocked" } 10)) { $failures += "the sidebar does not show the server's status" }
-    Invoke-Ctl $state @("session", "status", "idle", "--target", $id) | Out-Null
-    if (-not (Wait-Until { (& $serverNode).status -eq "idle" } 10)) { $failures += "idle did not reach the server" }
+    $reply = Invoke-Ctl $state @("session", "status", "idle", "--target", $id)
+    if (-not $reply.ok) { $failures += "session status idle replied $($reply | ConvertTo-Json -Compress)" }
+    # the tree leaves out an idle session's status
+    if (-not (Wait-Until { $n = & $serverNode; if ($n -and $n.status -in @($null, "idle")) { $n } } 10)) {
+        $failures += "idle did not reach the server: it shows '$((& $serverNode).status)'"
+    }
     Invoke-Ctl $state @("session", "close", "--target", $id) | Out-Null
     $failures
 }
