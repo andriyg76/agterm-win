@@ -43,6 +43,7 @@ $shellPreparations["overlay-server-disconnected"] = { param($state) Initialize-O
 $shellPreparations["overlay-server-program"] = { param($state) Initialize-OverlayServerLaunch $state }
 $shellPreparations["overlay-server-html"] = { param($state) Initialize-OverlayServerLaunch $state }
 $shellPreparations["presentation-surfaces"] = { param($state) Initialize-OverlayServerLaunch $state }
+$shellPreparations["server-status"] = { param($state) Initialize-OverlayServerLaunch $state }
 
 # Local ctl refusals without opening a program overlay.
 $shellCases["overlay-local-refusals"] = {
@@ -577,3 +578,32 @@ $shellCases["presentation-surfaces"] = {
 # Back-compat: old case names (deprecated; use overlay-local-program / overlay-local-html).
 $shellCases["overlay"] = $shellCases["overlay-local-program"]
 $shellCases["overlay-html"] = $shellCases["overlay-local-html"]
+
+# #339: agtermctl.exe setting a server session's status sets it on the server, as the server's own agtermctl does.
+$shellCases["server-status"] = {
+    param($Shell)
+    $state = $Shell.State
+    $dist = $env:AGTERM_WIN_GATE_WSL
+    $session = Connect-OverlayServerCatalogSession $Shell
+    if ($session -is [System.Array]) { return @($session) }
+    $id = $session
+    $serverNode = {
+        $json = (& wsl.exe -d $dist -e /bin/sh -c '"$HOME/.local/bin/agtermctl" tree --json' 2>$null | Out-String)
+        ($json | ConvertFrom-Json).result.tree.workspaces | % { $_.sessions } | ? { $_.id -eq $id } | Select-Object -First 1
+    }
+    $failures = @()
+    $reply = Invoke-Ctl $state @("session", "status", "blocked", "--blink", "--target", $id)
+    if (-not $reply.ok) { $failures += "session status on the server session replied $($reply | ConvertTo-Json -Compress)" }
+    $node = Wait-Until { $n = & $serverNode; if ($n.status -eq "blocked") { $n } } 10
+    if (-not $node) { $failures += "the server's tree still shows '$((& $serverNode).status)'" }
+    elseif (-not $node.statusBlink) { $failures += "the server's status lost --blink" }
+    if (-not (Wait-Until { (Get-Node $state $id).status -eq "blocked" } 10)) { $failures += "the sidebar does not show the server's status" }
+    $reply = Invoke-Ctl $state @("session", "status", "idle", "--target", $id)
+    if (-not $reply.ok) { $failures += "session status idle replied $($reply | ConvertTo-Json -Compress)" }
+    # the tree leaves out an idle session's status
+    if (-not (Wait-Until { $n = & $serverNode; if ($n -and $n.status -in @($null, "idle")) { $n } } 10)) {
+        $failures += "idle did not reach the server: it shows '$((& $serverNode).status)'"
+    }
+    Invoke-Ctl $state @("session", "close", "--target", $id) | Out-Null
+    $failures
+}
