@@ -216,12 +216,7 @@ extension AgentHooksSetup {
         let agy = agyFolder(home: home)
         lines.append(merge(into: agy.appendingPathComponent("hooks.json"), when: agy, name: "Antigravity CLI",
                            complete: &complete) { agyHooks(existing: $0, folder: scriptFolder) })
-        let grok = grokFolder(home: home)
-        lines.append(merge(into: grok.appendingPathComponent("hooks/agterm-status.json"), when: grok, name: "Grok Build",
-                           complete: &complete) { grokHooks(existing: $0, folder: scriptFolder) })
-        let cursor = cursorFolder(home: home)
-        lines.append(merge(into: cursor.appendingPathComponent("hooks.json"), when: cursor, name: "Cursor",
-                           complete: &complete) { cursorHooks(existing: $0, folder: scriptFolder) })
+        lines += grokBuildHooks(home: home, scriptFolder: scriptFolder, posix: false, complete: &complete)
         if complete {
             complete = (try? stamp(version: version, tool: tool).write(to: stampPath(home: home), atomically: true, encoding: .utf8)) != nil
         }
@@ -229,7 +224,7 @@ extension AgentHooksSetup {
     }
 
     // merge writes one agent's JSON hooks file while its config folder `when` exists
-    private static func merge(into file: URL, when folder: URL, name: String, complete: inout Bool,
+    static func merge(into file: URL, when folder: URL, name: String, complete: inout Bool,
                               _ build: (String?) -> Result<(text: String, changed: Bool), Refusal>) -> String {
         guard FileManager.default.fileExists(atPath: folder.path) else { return "\(name): not installed (\(folder.path))." }
         let existing = try? String(contentsOf: file, encoding: .utf8)
@@ -247,7 +242,7 @@ extension AgentHooksSetup {
     }
 
     // the .bak keeps the file as it was before this write, as a Mac's installer does
-    private static func write(_ merged: (text: String, changed: Bool), existing: String?, to url: URL, name: String,
+    static func write(_ merged: (text: String, changed: Bool), existing: String?, to url: URL, name: String,
                               complete: inout Bool) -> String {
         guard merged.changed else { return "\(name): hooks already installed." }
         do {

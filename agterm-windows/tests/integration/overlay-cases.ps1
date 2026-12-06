@@ -140,6 +140,37 @@ $shellCases["overlay-keys"] = {
     $failures
 }
 
+# #340: an overlay agtermctl opens over the selected session takes the keyboard, wherever focus was in the window.
+$shellCases["overlay-takes-keyboard"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $Shell.Process.Refresh()
+    $window = $Shell.Process.MainWindowHandle
+    if (-not (Bring-Front $window)) {
+        $front = [AgtermInput]::GetForegroundWindow()
+        Note "not run: Windows keeps '$([AgtermWin32]::ClassOf($front))' in front, and only a window in front takes the keyboard"
+        return @()
+    }
+    $tree = [AgtermWin32]::VisibleChildren($window, "SysTreeView32") | Select-Object -First 1
+    if (-not $tree) { return @("no sidebar tree") }
+    [AgtermInput]::FocusOn($tree)
+    if ([AgtermInput]::FocusOf($window) -ne $tree) { return @("the sidebar did not take the keyboard") }
+    Invoke-Ctl $state @("session", "overlay", "open", "ping -n 60 127.0.0.1", "--target", $id) | Out-Null
+    $frame = Wait-Until { [AgtermWin32]::VisibleChildren($window, "agterm-overlay") | Select-Object -First 1 } 5
+    if (-not $frame) { return @("no overlay frame came up") }
+    $terminal = [AgtermWin32]::VisibleChildren($frame, "agterm-native") | Select-Object -First 1
+    $failures = @()
+    if (-not (Wait-Until { [AgtermInput]::FocusOf($window) -eq $terminal } 5)) {
+        $focus = [AgtermInput]::FocusOf($window)
+        $failures += "the keyboard stayed on '$([AgtermWin32]::ClassOf($focus))', not the new overlay"
+    }
+    Save-Snapshot $Shell "overlay-takes-keyboard"
+    Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+    $failures
+}
+
 $shellCases["overlay-local-program"] = {
     param($Shell)
     $state = $Shell.State
