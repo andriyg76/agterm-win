@@ -2606,7 +2606,6 @@ final class NativeShell {
 
     private func openServerReplicaOverlay(_ id: Foundation.UUID, job: String, command: String, wait: Bool, sizePercent: Int?, background: UInt32?) {
         if selected != id { select(id) }
-        let focused = hasFocus(id)
         let frame = OverlayFrame(parent: window, points: terminalPoints, dpi: dpi)
         let terminal = frame.terminal
         terminal.onWindowCommand = { [unowned self] in windowCommand($0) }
@@ -2623,7 +2622,8 @@ final class NativeShell {
         serverOverlays[id] = ServerOverlay(state: NativeOverlay(sizePercent: sizePercent, wait: wait), frame: frame, job: job)
         placeOverlays()
         terminal.start(command)
-        if focused { focus() }
+        // as on a Mac, a new overlay over the selected session takes the keyboard, wherever focus was in the window
+        if GetForegroundWindow() == window { focus() }
     }
 
     private func serverOverlayExited(_ id: Foundation.UUID, frame: OverlayFrame, code: Int) {
@@ -4979,7 +4979,6 @@ extension NativeShell: NativeControlHost {
         guard let index = locals.firstIndex(where: { $0.id == id }),
               localStore.openOverlay(id, command: open.command, cwd: open.cwd, wait: open.wait, sizePercent: open.sizePercent) else { return }
         if selected != id { select(id) }
-        let focused = hasFocus(id)
         let frame = OverlayFrame(parent: window, points: terminalPoints, dpi: dpi)
         let terminal = frame.terminal
         terminal.onWindowCommand = { [unowned self] in windowCommand($0) }
@@ -5003,7 +5002,8 @@ extension NativeShell: NativeControlHost {
         log("native shell: overlay over \(session.name) [\(id)]: \(launch.commandLine)")
         terminal.start(launch.commandLine, directory: launch.directory.flatMap { Self.isFolder($0) ? $0 : nil } ?? Self.home,
                        environment: sessionEnvironment(id, pane: nil))
-        if focused { focus() }
+        // as on a Mac, a new overlay over the selected session takes the keyboard, wherever focus was in the window
+        if GetForegroundWindow() == window { focus() }
     }
 
     private func refreshPageOverlayState(at index: Int) {
