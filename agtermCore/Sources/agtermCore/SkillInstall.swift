@@ -1,7 +1,7 @@
 import Foundation
 
-/// SkillInstall installs the agent skill (`agterm`) into Claude Code's and Codex's skills directories, which share
-/// the SKILL.md format; the Mac app and agterm-server share it.
+/// SkillInstall installs the agent skill (`agterm`) into Claude Code's, Codex's and Grok Build's skills directories, which
+/// share the SKILL.md format; the Mac app and agterm-server share it.
 public enum SkillInstall {
     /// The skill's directory name under each agent's `skills/`, also its command name.
     public static let skillName = "agterm"
@@ -49,6 +49,14 @@ public enum SkillInstall {
         return targets
     }
 
+    /// The Grok Build targets, each only where its folder exists: the terminal UI's `~/.grok`, and `~/.cursor` for its
+    /// Agents Window, formerly Cursor, which goes around 2027-06 (#395). Both also read Claude's skills, so an agent
+    /// sees one `agterm` skill whichever folder it finds first.
+    public static func grokTargets(home: String, grokExists: Bool, cursorExists: Bool) -> [Target] {
+        (grokExists ? [Target(agent: "Grok Build", skillDirectory: skillDirectory(home: home, base: ".grok"))] : [])
+            + (cursorExists ? [Target(agent: "Cursor", skillDirectory: skillDirectory(home: home, base: ".cursor"))] : [])
+    }
+
     /// Whether the installer may overwrite a destination. An absent directory is always safe (nothing to
     /// clobber). An existing one is overwritable only when its `SKILL.md` carries `marker` (agterm put it
     /// there); an absent, unreadable, or unmarked `SKILL.md` counts as user-authored and is refused, so a
@@ -89,6 +97,8 @@ public enum SkillInstall {
         let targets = installTargets(home: home.path,
                                      claudeExists: fm.fileExists(atPath: home.path + "/.claude"),
                                      codexExists: codexExists, codexHome: codexDirectory.path)
+            + grokTargets(home: home.path, grokExists: fm.fileExists(atPath: home.path + "/.grok"),
+                          cursorExists: fm.fileExists(atPath: home.path + "/.cursor"))
         var report = Report()
         if codexHome != nil, !codexExists {
             report.skipped.append(Report.Skip(agent: "Codex", reason: "no \(codexDirectory.path) found"))
