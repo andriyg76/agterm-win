@@ -84,9 +84,6 @@ if [[ "$(loginctl show-user "$user" -p Linger --value 2>/dev/null || true)" != y
   echo "enabled lingering for $user"
 fi
 
-# lingering just enabled starts the user manager in the background, and a command with no login session (docker exec,
-# wsl.exe) can get here before its bus answers
-for _ in $(seq 50); do systemctl --user show-environment >/dev/null 2>&1 && break; sleep 0.2; done
 if ! systemctl --user show-environment >/dev/null 2>&1; then
   heal=0
   "$lib/agterm-server" heal-user-manager || heal=$?
