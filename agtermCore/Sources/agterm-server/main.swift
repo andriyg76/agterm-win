@@ -149,9 +149,13 @@ do {
 }
 
 #if os(Windows)
-// Foundation traps on a write to a missing handle: a detached start has none, and freeing the task's console leaves
-// dead ones, so both log to the state directory
+// Foundation traps on a missing standard handle, on a write and when Process passes stdin to a helper: a detached start
+// has none, and freeing the task's console leaves dead ones, so both read NUL and log to the state directory
 func logToStateDirectory() {
+    let nul = "NUL".withCString(encodedAs: UTF16.self) {
+        CreateFileW($0, DWORD(GENERIC_READ), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), nil, DWORD(OPEN_EXISTING), 0, nil)
+    }
+    if let nul, nul != INVALID_HANDLE_VALUE { SetStdHandle(STD_INPUT_HANDLE, nul) }
     try? FileManager.default.createDirectory(atPath: configuration.stateDirectory, withIntermediateDirectories: true)
     let path = (configuration.stateDirectory as NSString).appendingPathComponent("agterm-server.log")
     let log = path.withCString(encodedAs: UTF16.self) {
