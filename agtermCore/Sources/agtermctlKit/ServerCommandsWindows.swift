@@ -85,7 +85,11 @@ enum RemoteServerInstaller {
         let connection = TerminfoInstall.Connection(destination: destination)
         let release = try self.release()
 
-        let current = installedVersion(destination)
+        let (target, shell) = try ServerProbe.target(connection) { argv in
+            let answer = try run(argv)
+            return (answer.status == 0, answer.output)
+        }
+        let current = installedVersion(connection, target: target, shell: shell)
         switch ServerInstall.decision(installed: current, shipped: release.version, destination: destination, ifDifferent: ifDifferent) {
         case .install: break
         case .keep(let version):
@@ -96,10 +100,6 @@ enum RemoteServerInstaller {
             return ServerInstall.refusedExitCode
         }
 
-        let (target, shell) = try ServerProbe.target(connection) { argv in
-            let answer = try run(argv)
-            return (answer.status == 0, answer.output)
-        }
         let asset = ServerInstall.assetName(version: release.version, target: target)
         let expected: String
         do {
@@ -167,8 +167,9 @@ enum RemoteServerInstaller {
     }
 
     /// installedVersion asks the remote's own agtermctl for its server's version, nil when none answers.
-    private static func installedVersion(_ destination: String) -> String? {
-        guard let argv = try? RemoteSession.controlCommand(host: destination, arguments: ["version"]),
+    private static func installedVersion(_ connection: TerminfoInstall.Connection, target: ServerInstall.Target,
+                                         shell: RemoteHostProbe.Shell) -> String? {
+        guard let argv = try? ServerInstall.versionCommand(connection, target: target, shell: shell),
               let reply = try? run(argv), reply.status == 0 else { return nil }
         return ServerInstall.installedVersion(versionReply: reply.output)
     }
