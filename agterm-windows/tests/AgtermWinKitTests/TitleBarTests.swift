@@ -15,7 +15,7 @@ struct TitleBarTests {
 
     @Test func theAttentionIndicatorLeadsTheFirstActionGroup() {
         let shown = TitleBar(width: 1300, sidebarWidth: 240, dpi: 96, attention: true)
-        #expect(shown.trailing.first == .attention && shown.span(of: .attention).right == shown.span(of: .scratch).left)
+        #expect(shown.trailing.prefix(2) == [.recent, .attention] && shown.span(of: .attention).right == shown.span(of: .scratch).left)
         #expect(shown.span(of: .zoom).right + 10 == shown.span(of: .dashboard).left && shown.title.right < bar.title.right)
         #expect(shown.hit(x: shown.span(of: .attention).left + 1, y: 10, topBorder: 0) == .button(.attention))
         #expect(bar.span(of: .attention).isEmpty && !bar.trailing.contains(.attention))
@@ -83,5 +83,12 @@ struct TitleBarTests {
         #expect(shown.span(of: .quick).right == shown.span(of: .customCommands).left)
         #expect(TitleBar.Button.customCommands.tip() == "Custom commands (Ctrl+Shift+O)")
         #expect(TitleBar.Button.customCommands.tip([.customCommandPalette: ""]) == "Custom commands")
+    }
+
+    @Test func theRecentSessionsButtonLeadsTheBarUntilInterfaceHidesIt() {
+        #expect(bar.trailing.first == .recent && bar.span(of: .recent).right == bar.span(of: .scratch).left)
+        #expect(TitleBar.Button.recent.element == .recentSessions && TitleBar.Button.recent.tip() == "Recent sessions (Ctrl+Tab)")
+        let hidden = TitleBar(width: 1300, sidebarWidth: 240, dpi: 96, elements: [.customCommands, .recentSessions])
+        #expect(!hidden.shows(.recent) && hidden.trailing.first == .scratch)
     }
 }
