@@ -433,9 +433,9 @@ struct NativeMenuTests {
         let detached = try! #require(picks.firstIndex(of: .command(.detachedSessions)))
         #expect(Array(picks[(detached - 2)..<detached]) == [.command(.newRemoteSession), .command(.openRemoteWindow)])
         let on = NativeMenu.file(profiles: profiles, canCloseSession: true, canNewRemoteSession: true, canOpenRemoteWindow: true)
-        #expect(on.filter { [.command(.newRemoteSession), .command(.openRemoteWindow)].contains($0.pick) }.map(\.title)
-            == ["New Remote Session…", "Open Remote Window…"])
-        #expect(on.filter { [.command(.newRemoteSession), .command(.openRemoteWindow)].contains($0.pick) }.allSatisfy(\.enabled))
+        let remote: [NativeMenu.Pick?] = [.command(.newRemoteSession), .command(.openRemoteWindow)]
+        let items = on.filter { remote.contains($0.pick) }
+        #expect(items.map(\.title) == ["New Remote Session…", "Open Remote Window…"] && items.allSatisfy(\.enabled))
         #expect(NativeMenu.sessions(profiles: profiles, canCloseSession: true).first { $0.pick == .command(.openRemoteWindow) }?.enabled == false)
         #expect(WindowsKeymap.actions.contains { $0.command == .newRemoteSession && $0.action == .newRemoteSession })
         #expect(WindowsKeymap.actions.contains { $0.command == .openRemoteWindow && $0.action == .openRemoteWindow })
