@@ -534,6 +534,10 @@ extension NativeShell {
             return true
         default:
             guard let chord = Keys.chord(virtualKey: key) else { return false }
+            if let command = WindowsKeymap.fixedWindowCommand(for: chord) {
+                windowCommand(command)
+                return true
+            }
             switch Keys.keymap.press(chord) {
             case .command(let command):
                 windowCommand(command)
