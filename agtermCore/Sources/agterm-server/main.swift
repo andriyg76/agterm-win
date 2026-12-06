@@ -90,6 +90,12 @@ let agtermctlExecutable = "agtermctl"
 // exits 1 when a step was skipped or refused, so an install script can report the hooks as incomplete
 func installHooks(_ command: InstallHooks) -> Never {
     let directory = executableDirectory()
+    #if os(Windows)
+    let report = windowsHookInstall(resources: command.resources ?? (directory as NSString).appendingPathComponent("resources"),
+                                    tool: (directory as NSString).appendingPathComponent(agtermctlExecutable))
+    print(report.lines.joined(separator: "\n"))
+    exit(report.complete ? 0 : 1)
+    #else
     let install = ServerHookInstall(
         resourcesDirectory: command.resources ?? (directory as NSString).appendingPathComponent("resources"),
         home: FileManager.default.homeDirectoryForCurrentUser,
@@ -104,6 +110,7 @@ func installHooks(_ command: InstallHooks) -> Never {
         FileHandle.standardError.write(Data("agterm-server: \(error)\n".utf8))
         exit(1)
     }
+    #endif
 }
 
 let parsed: ParsableCommand
