@@ -217,6 +217,14 @@ private final class FakeHost: NativeControlHost {
 
     var configReloads = 0
     var linkOpenMode = LinkOpenMode.browser
+    var leadRefusal: String?
+    var leads: [(UUID, StatusPane)] = []
+    var coveredPanes: Set<UUID> = []
+    func takeLead(_ id: UUID, pane: StatusPane) -> String? {
+        if leadRefusal == nil { leads.append((id, pane)) }
+        return leadRefusal
+    }
+    func leadCovered(_ id: UUID, pane: StatusPane?) -> Bool { coveredPanes.contains(id) }
     var browserClearing = false
     var clearRefusal: String?
     var clears = 0
@@ -279,6 +287,24 @@ private final class FakeHost: NativeControlHost {
     func openPageOverlay(_ id: UUID, _ overlay: HtmlOverlay, sizePercent: Int?) {
         openedPages.append((id, overlay))
         _ = localStore.openHtmlOverlay(id, pane: nil, overlay: overlay, sizePercent: sizePercent)
+    }
+
+    /// handedOverlay is what `openRemoteOverlay` answers, as a Mac leading the session's pane would take it.
+    var handedOverlay: ControlResponse?
+    var handed: [NativeOverlay.Open] = []
+
+    var handedPages: [HtmlOverlay] = []
+
+    func openRemotePage(_ id: UUID, _ overlay: HtmlOverlay, sizePercent: Int?, color: String?, follow: Bool) -> ControlResponse? {
+        guard let handedOverlay else { return nil }
+        handedPages.append(overlay)
+        return handedOverlay
+    }
+
+    func openRemoteOverlay(_ id: UUID, _ open: NativeOverlay.Open) -> ControlResponse? {
+        guard let handedOverlay else { return nil }
+        handed.append(open)
+        return handedOverlay
     }
 
     func openOverlay(_ id: UUID, _ open: NativeOverlay.Open) {
@@ -938,7 +964,7 @@ struct NativeControlTests {
     @Test func versionAndUnsupportedCommands() async {
         let host = FakeHost()
         #expect(await handle(ControlRequest(cmd: .version), host).result?.app?.version == "1.2.3")
-        #expect(await handle(ControlRequest(cmd: .sessionLead), host).error == "session.lead is not supported on Windows")
+        #expect(await handle(ControlRequest(cmd: .debugAppearance), host).error == "debug.appearance is not supported on Windows")
     }
 
     private func hudNode(_ host: FakeHost) async -> ControlHudNode? {
@@ -1018,7 +1044,8 @@ struct NativeControlTests {
         let open = await overlay(.sessionOverlayOpen, host, target: a.uuidString,
                                  ControlArgs(cwd: "C:\\src", command: "git log", wait: true, sizePercent: 60, color: "#102030"))
         #expect(open.ok && open.result?.id == a.uuidString)
-        #expect(host.opened == [NativeOverlay.Open(command: "git log", cwd: "C:\\src", wait: true, sizePercent: 60, background: 0x102030)])
+        #expect(host.opened == [NativeOverlay.Open(command: "git log", cwd: "C:\\src", wait: true, sizePercent: 60, background: 0x102030,
+                                                           color: "#102030")])
         #expect(host.selectedSession != a)
         let node = await handle(ControlRequest(cmd: .tree), host).result?.tree?.workspaces[0].sessions[0]
         #expect(node?.overlay == true && node?.overlaySizePercent == 60 && node?.hiddenOverlays == nil)
@@ -1092,6 +1119,38 @@ struct NativeControlTests {
         host.serverWorkspaces = [ControlWorkspaceNode(id: UUID().uuidString, name: "dev", active: false, sessions: [server])]
         #expect(await overlay(.sessionOverlayOpen, host, target: server.id, ControlArgs(command: "top")).error
             == NativeOverlay.serverDisconnectedRefusal)
+    }
+
+    @Test func aProgramOverlayGoesToTheMacLeadingTheSessionInsteadOfOpeningHere() async {
+        let host = FakeHost()
+        let a = host.add("a")
+        host.handedOverlay = ControlResponse(ok: true, result: ControlResult(id: a.uuidString))
+        let open = await overlay(.sessionOverlayOpen, host, target: a.uuidString,
+                                 ControlArgs(command: "top", sizePercent: 40, follow: true, color: "#112233"))
+        #expect(open.ok && open.result?.id == a.uuidString)
+        #expect(host.handed == [NativeOverlay.Open(command: "top", cwd: nil, wait: false, sizePercent: 40, background: 0x112233,
+                                                   color: "#112233", follow: true)])
+        #expect(host.opened.isEmpty)
+        #expect(host.selectedSession != a)
+    }
+
+    @Test func aPageGoesToTheMacLeadingTheSessionInsteadOfOpeningHere() async {
+        let host = FakeHost()
+        let a = host.add("a")
+        host.handedOverlay = ControlResponse(ok: true, result: ControlResult(id: a.uuidString))
+        let open = await overlay(.sessionOverlayOpen, host, target: a.uuidString, ControlArgs(url: "https://example.com/"))
+        #expect(open.ok)
+        #expect(host.handedPages.map(\.source) == [.url(URL(string: "https://example.com/")!)])
+        #expect(host.openedPages.isEmpty)
+    }
+
+    @Test func aRefusedHandOffIsTheReply() async {
+        let host = FakeHost()
+        let a = host.add("a")
+        host.handedOverlay = ControlResponse(ok: false, error: OverlayResultError.tooLarge)
+        let open = await overlay(.sessionOverlayOpen, host, target: a.uuidString, ControlArgs(command: "top"))
+        #expect(open.error == OverlayResultError.tooLarge)
+        #expect(host.opened.isEmpty)
     }
 
     @Test func aConnectedServerSessionAcceptsAProgramOverlay() async {
@@ -1814,6 +1873,34 @@ struct NativeControlDialogStyleTests {
         #expect(tree?.dialogStyle == "terminal")
         #expect(await style(host, nil).result?.text == "classic")
         #expect(await style(host, "gui").error == "invalid dialog style: gui" && host.dialogStyle == .classic)
+    }
+}
+
+@MainActor
+struct NativeControlLeadTests {
+    private func handle(_ host: FakeHost, _ cmd: agtermCore.Command, target: String? = nil, _ args: ControlArgs? = nil) async -> ControlResponse {
+        await NativeControl.handle(ControlRequest(cmd: cmd, target: target, args: args), host: host, version: "1.2.3")
+    }
+
+    @Test func sessionLeadTakesTheNamedPaneAndPassesItsRefusalOn() async {
+        let host = FakeHost()
+        let a = host.add("a")
+        #expect(await handle(host, .sessionLead, target: a.uuidString).result?.id == a.uuidString)
+        #expect(await handle(host, .sessionLead, target: a.uuidString, ControlArgs(pane: "right")).ok)
+        #expect(host.leads.map(\.1) == [.left, .right])
+        #expect(await handle(host, .sessionLead, target: a.uuidString, ControlArgs(pane: "middle")).error == "invalid pane: middle")
+        host.leadRefusal = "pane has no lead to take"
+        #expect(await handle(host, .sessionLead, target: a.uuidString).error == "pane has no lead to take")
+    }
+
+    @Test func aCoveredPaneRefusesWhatActsOnItsTerminal() async {
+        let host = FakeHost()
+        let a = host.add("a")
+        host.coveredPanes = [a]
+        #expect(await handle(host, .sessionType, target: a.uuidString, ControlArgs(text: "dir")).error == NativeControl.coveredRefusal)
+        #expect(await handle(host, .sessionSelectAll, target: a.uuidString).error == NativeControl.coveredRefusal)
+        host.coveredPanes = []
+        #expect(await handle(host, .sessionType, target: a.uuidString, ControlArgs(text: "dir")).error != NativeControl.coveredRefusal)
     }
 }
 

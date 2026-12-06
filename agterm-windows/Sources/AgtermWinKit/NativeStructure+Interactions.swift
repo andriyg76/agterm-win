@@ -42,7 +42,16 @@ extension NativeStructure {
         switch NativeControl.resolve(target, host: host) {
         case .failure(let failed): return refusal(failed.message)
         case .success(let id):
-            guard host.interactionSession(id) != nil else { return refusal("no such session") }
+            guard let session = host.interactionSession(id) else { return refusal("no such session") }
+            switch host.localStore.session(withID: id) === session
+                ? host.localStore.presentPickRemotely(pick, in: session, window: host.windowID, follow: follow) : nil {
+            case true?:
+                return timed(ControlResponse(ok: true, result: ControlResult(id: pick.id)), deadline: pick.deadline) {
+                    _ = cancelPick(pick.id, window: nil)
+                }
+            case false?: return refusal("pick already pending")
+            case nil: break
+            }
             if let error = SessionPickBook.shared.openLocal(pick, session: id, window: host.windowID, controller: host.pickController) {
                 return refusal(error)
             }
@@ -108,6 +117,7 @@ extension NativeStructure {
         case .failure(let failed): return refusal(failed.message)
         case .success(let id):
             guard let session = host.interactionSession(id) else { return refusal("no such session") }
+            if let remote = presentAskRemotely(ask, in: session, placement: placement, host: host) { return remote }
             switch session.panePlacement(placement.pane, paneID: placement.paneID, requireVisible: true,
                                          invalidPaneError: "ask pane must be left or right") {
             case .rejected(let response): return response
@@ -126,6 +136,7 @@ extension NativeStructure {
         case .failure(let failed): return refusal(failed.message)
         case .success(let id):
             guard let session = host.interactionSession(id) else { return refusal("no such session") }
+            if let remote = presentAskRemotely(ask, in: session, placement: placement, host: host) { return remote }
             guard host.guiTargetShown(id) else { return refusal("session not visible") }
             switch session.panePlacement(placement.pane, paneID: placement.paneID, requireVisible: true,
                                          invalidPaneError: "ask pane must be left or right") {
@@ -133,6 +144,24 @@ extension NativeStructure {
             case let .resolved(identity, pane):
                 return openWindowAsk(ask, anchor: AskAnchor(sessionID: id, pane: pane, paneIdentity: identity), host: host)
             }
+        }
+    }
+
+    /// presentAskRemotely hands an ask about a local session to the Mac leading its pane, as agterm-linux b1445afb's
+    /// `ControlAsk+AppController` does; nil leaves it here.
+    private func presentAskRemotely(_ ask: PendingAsk, in session: Session, placement: ControlAskPlacement,
+                                    host: NativeControlHost) -> ControlResponse? {
+        let store = host.localStore
+        guard store.session(withID: session.id) === session, store.presentationHub?.hasPresenter(session: session.id) == true else {
+            return nil
+        }
+        switch session.panePlacement(placement.pane, paneID: placement.paneID, requireVisible: false,
+                                     invalidPaneError: "ask pane must be left or right") {
+        case .rejected(let response): return response
+        case let .resolved(identity, pane):
+            guard let opened = store.presentAskRemotely(ask, in: session, paneIdentity: identity, window: host.windowID) else { return nil }
+            guard opened else { return refusal("ask already pending") }
+            return ControlResponse(ok: true, result: ControlResult(id: ask.id, pane: pane?.rawValue))
         }
     }
 
