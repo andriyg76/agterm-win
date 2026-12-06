@@ -37,7 +37,9 @@ what it is and decides: attach, start, install, or say there is nothing for this
    bounded, for the socket.
 4. **Shells on a Windows host** — agterm-win and the server list their shells and the client starts the default or the chosen one
    (section "Shells on a Windows host").
-5. **Terminal or server** — `version` decides attach, start or install (section 3); the asks: start agterm-win, and
+5. **Ensure on attach** — install, start and upgrade a Windows host's server when a window attaches (section "Attach to a
+   Windows host", #394).
+6. **Terminal or server** — `version` decides attach, start or install (section 3); the asks: start agterm-win, and
    on Linux start the server or wait for the terminal (section 4); the handover from server to terminal after that.
 
 ## Windows deployment
@@ -216,6 +218,23 @@ probe says the host is Windows, and the client builds cmd lines itself (as #260'
   refused with a hint to keep sshd's default cmd.
 `agterm-ssh.exe` as DefaultShell stays only until this path works in agterm-win and its cases pass, then it is removed
 (owner, 2026-12-06): an unchanged upstream Mac, which sends only `/bin/sh -c '…'`, then no longer reaches a Windows host.
+
+## Attach to a Windows host: ensure first (owner, 2026-12-06)
+
+Install, start and upgrade are part of the attach, not separate steps. Opening a remote window
+(`window.remote.open`, the app's remote picker) to a Windows host runs the same ensure as a WSL distribution today:
+`RemoteHost.inspect` → `WSLServerEnsure.plan` → `carryOut` (`agterm-windows/Sources/agterm-win/NativeShell.swift`), with
+the Windows target from the probe:
+- inspect: `ServerProbe.target`, then `ServerInstall.versionCommand` (cmd line, the server's `AGTERM_STATE_DIR`);
+  no `agtermctl.exe` in `.local\bin` → `missingInstall`; installed but no answer → `serviceStopped`.
+- start: `agterm-server-win install`'s start alone (the logon task's `/Run`, else the `Run` value line, detached), then a
+  bounded wait for `version`; no systemd user manager steps (`awaitUserManager`, `heal-user-manager`) on Windows.
+- install and upgrade: `agtermctl server install` as today, which reads the version in the probed shell; a differing
+  version asks through `ServerVersionQuestion` per `ServerUpdatePolicy` (#333), Update replaces the running server
+  (`.old-<stamp>`), Keep connects to the installed one.
+- then attach over the cmd transport (section "Windows hosts without the shim").
+The Mac and agterm-linux get the same ensure through core once the transport is in core; the upgrade between two
+intermediate releases is tested through this attach (#394).
 
 ## 5. Control API
 
