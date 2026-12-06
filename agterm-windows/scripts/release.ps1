@@ -79,10 +79,10 @@ if (-not $SkipDmgCheck -and $serverRepository -eq "umputun/agterm") {
 $env:AGTERM_WEBVIEW2_ARCH = $Arch
 Push-Location $root
 try {
-    swift build -c release
+    & (Join-Path $PSScriptRoot "swift-build-static.ps1")
     if ($LASTEXITCODE) { throw "swift build failed" }
     # agtermctl is agtermCore's product, which a root build does not build
-    swift build -c release --product agtermctl
+    & (Join-Path $PSScriptRoot "swift-build-static.ps1") --product agtermctl
     if ($LASTEXITCODE) { throw "swift build --product agtermctl failed" }
 } finally {
     Pop-Location

@@ -1,5 +1,4 @@
 import Foundation
-import agtermCore
 
 /// AgentHooksSetup installs agterm-win's PowerShell status adapters, the twins of a Mac's hook scripts, into the same
 /// `~/.config/agterm/agent-status`, and wires Claude Code's and Codex's hooks to them with the events a Mac's
@@ -15,7 +14,8 @@ public enum AgentHooksSetup {
     public static let libraryScript = "agterm-status-lib.ps1"
     public static let copilotScript = "agterm-copilot-status.ps1"
     public static let agyScript = "agterm-agy-status.ps1"
-    static let scripts = ["agterm-agent-status.ps1", claudeScript, codexScript, copilotScript, agyScript, libraryScript]
+    static let scripts = ["agterm-agent-status.ps1", claudeScript, codexScript, copilotScript, agyScript, grokScript, cursorScript,
+                          libraryScript]
     /// timeout is the seconds an agent gives one status hook, upstream's, in place of Claude Code's and Codex's 600.
     static let timeout = AgentHooksInstall.statusHookTimeout
     // the line in the library whose path the install replaces with this build's agtermctl
@@ -191,9 +191,9 @@ extension AgentHooksSetup {
 
     /// install copies the bundled adapters from `source`, merges the agents' hooks into `home` and records the stamp
     /// once nothing refused, so a refusal is retried at the next launch. Claude's file is written whether or not
-    /// Claude is installed yet, as a Mac's is; Codex's, Copilot's and agy's only where their config folder exists.
-    /// `claudeVersion` is `claude --version`'s output, nil when unread: the `Interrupt` hook is written only for 2.1.101
-    /// or later, and an install without it is retried at the next launch, so upgrading Claude Code adds it.
+    /// Claude is installed yet, as a Mac's is; Codex's, Copilot's, agy's, Grok's and Cursor's only where their config
+    /// folder exists. `claudeVersion` is `claude --version`'s output, nil when unread: the `Interrupt` hook is written
+    /// only for 2.1.101 or later, and an install without it is retried at the next launch, so upgrading Claude Code adds it.
     public static func install(home: URL, codexHome: URL?, copilotHome: URL? = nil, source: URL, version: String, tool: String,
                                claudeVersion: String? = nil) -> Report {
         var lines: [String] = []
@@ -256,6 +256,7 @@ extension AgentHooksSetup {
         let agy = agyFolder(home: home)
         lines.append(merge(into: agy.appendingPathComponent("hooks.json"), when: agy, name: "Antigravity CLI",
                            complete: &complete) { agyHooks(existing: $0, folder: scriptFolder) })
+        lines += grokBuildHooks(home: home, scriptFolder: scriptFolder, posix: false, complete: &complete)
         if complete {
             complete = (try? stamp(version: version, tool: tool).write(to: stampPath(home: home), atomically: true, encoding: .utf8)) != nil
         }
@@ -263,7 +264,7 @@ extension AgentHooksSetup {
     }
 
     // merge writes one agent's JSON hooks file while its config folder `when` exists
-    private static func merge(into file: URL, when folder: URL, name: String, complete: inout Bool,
+    static func merge(into file: URL, when folder: URL, name: String, complete: inout Bool,
                               _ build: (String?) -> Result<(text: String, changed: Bool), Refusal>) -> String {
         guard FileManager.default.fileExists(atPath: folder.path) else { return "\(name): not installed (\(folder.path))." }
         let existing = try? String(contentsOf: file, encoding: .utf8)
@@ -281,7 +282,7 @@ extension AgentHooksSetup {
     }
 
     // the .bak keeps the file as it was before this write, as a Mac's installer does
-    private static func write(_ merged: (text: String, changed: Bool), existing: String?, to url: URL, name: String,
+    static func write(_ merged: (text: String, changed: Bool), existing: String?, to url: URL, name: String,
                               complete: inout Bool) -> String {
         guard merged.changed else { return "\(name): hooks already installed." }
         do {

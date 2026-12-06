@@ -1,0 +1,325 @@
+#if os(Windows)
+import AgtermServerKit
+import ArgumentParser
+import Foundation
+import WinSDK
+import agtermCore
+
+struct Install: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract: "Move this unpacked agterm-server into %USERPROFILE%\\.local and start it at logon (what install.sh does on Linux).",
+        discussion: """
+        Run from %USERPROFILE%\\.local\\lib\\agterm-server.new, where `agtermctl server install` unpacks the release zip. \
+        Stops the running server, moves the files into .local\\lib\\agterm-server and agtermctl.exe into .local\\bin, \
+        registers the logon task agterm-server and runs it (a detached process when no task comes up), waits for the \
+        server to answer and installs the agent hooks. Exits 0 when installed, 3 when installed but the agent hooks are \
+        incomplete, 1 on failure.
+        """)
+}
+
+struct Start: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract: "Start the installed agterm-server: its logon task, else a detached process (install.sh --start on Linux).",
+        discussion: "Exits 0 when the server answers, already running or started, and 1 when it does not.")
+}
+
+/// windowsHookInstall installs agterm-win's PowerShell adapters and the agterm skill with this server's agtermctl baked
+/// in. They are the hooks agterm-win installs, in the same folder: whichever installed last serves both, since a pane's
+/// own environment names the socket its status goes to.
+func windowsHookInstall(resources: String, tool: String) -> (lines: [String], complete: Bool) {
+    let environment = ProcessInfo.processInfo.environment
+    let home = FileManager.default.homeDirectoryForCurrentUser
+    let codexHome = environment["CODEX_HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
+    let copilotHome = environment["COPILOT_HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
+    let source = URL(fileURLWithPath: resources)
+    let hooks = AgentHooksSetup.install(home: home, codexHome: codexHome, copilotHome: copilotHome,
+                                        source: source.appendingPathComponent("agent-status"), version: ServerVersion.current, tool: tool)
+    var lines = hooks.lines
+    var complete = hooks.installed
+    do {
+        let skill = try SkillInstall.install(source: source.appendingPathComponent("skill/\(SkillInstall.skillName)"), home: home,
+                                             codexHome: codexHome)
+        lines += skill.installed.map { "agterm skill installed for \($0.agent) at \($0.skillDirectory)." }
+        lines += skill.skipped.map { "agterm skill not installed for \($0.agent): \($0.reason)." }
+        complete = complete && skill.skipped.isEmpty
+    } catch {
+        lines.append("agterm skill: \(error)")
+        complete = false
+    }
+    return (lines, complete)
+}
+
+/// WindowsInstaller runs `Install`; each step says what it does, since `server install` passes its lines to the user.
+enum WindowsInstaller {
+    private static let system32 = (ProcessInfo.processInfo.environment["SystemRoot"] ?? #"C:\Windows"#) + #"\System32\"#
+    private static let answerWait: TimeInterval = 15
+
+    static func run(executableDirectory: String) -> Int32 {
+        let source = ServerWindowsInstall.windowsPath(executableDirectory)
+        let environment = ProcessInfo.processInfo.environment
+        guard let profile = environment["USERPROFILE"], !profile.isEmpty else { return fail("USERPROFILE is not set") }
+        let layout = ServerWindowsInstall.Layout(profile: profile)
+        guard ServerWindowsInstall.isUnpacked(source, layout: layout) else {
+            return fail("run install from \(layout.lib).new, where `agtermctl server install` unpacks the zip; this is \(source)")
+        }
+        let stamp = String(Int(Date().timeIntervalSince1970))
+        say("stopping the running agterm-server")
+        stopServer(layout)
+        do {
+            try FileManager.default.createDirectory(atPath: layout.lib, withIntermediateDirectories: true)
+            try place(source, at: layout.lib, stamp: stamp)
+            try? FileManager.default.removeItem(atPath: source)
+            try FileManager.default.createDirectory(atPath: layout.bin, withIntermediateDirectories: true)
+            for name in ServerWindowsInstall.binFiles {
+                try put(layout.bin + "\\" + name, stamp: stamp) { try FileManager.default.copyItem(atPath: layout.lib + "\\" + name, toPath: $0) }
+            }
+        } catch {
+            return fail("could not move agterm-server into \(layout.lib): \(error)")
+        }
+        removeRetired(in: layout.lib)
+        removeRetired(in: layout.bin)
+        say("installed agterm-server into \(layout.lib) and agtermctl.exe into \(layout.bin)")
+
+        guard start(layout) else { return fail("agterm-server did not answer on \(socketPath(layout)) within \(Int(answerWait)) s") }
+        say("agterm-server answers on \(socketPath(layout))")
+        let hooks = windowsHookInstall(resources: layout.lib + #"\resources"#, tool: layout.agtermctl)
+        hooks.lines.forEach(say)
+        guard hooks.complete else {
+            say("the agent hooks are incomplete; run \(layout.server) install-hooks")
+            return 3
+        }
+        return 0
+    }
+
+    // MARK: stop
+
+    /// stopServer ends the task's run, then every process running the installed server's image; the zmx daemons it
+    /// started are separate processes and keep their sessions, as they do across `systemctl restart` on Linux.
+    private static func stopServer(_ layout: ServerWindowsInstall.Layout) {
+        _ = execute(system32 + "schtasks.exe", ["/End", "/TN", ServerWindowsInstall.taskName])
+        for pid in processes(image: layout.server) {
+            guard let process = OpenProcess(DWORD(PROCESS_TERMINATE) | DWORD(SYNCHRONIZE), false, pid) else { continue }
+            TerminateProcess(process, 1)
+            WaitForSingleObject(process, 5000)
+            CloseHandle(process)
+        }
+    }
+
+    private static func processes(image: String) -> [DWORD] {
+        let snapshot = CreateToolhelp32Snapshot(DWORD(TH32CS_SNAPPROCESS), 0)
+        guard snapshot != INVALID_HANDLE_VALUE else { return [] }
+        defer { CloseHandle(snapshot) }
+        var entry = PROCESSENTRY32W()
+        entry.dwSize = DWORD(MemoryLayout<PROCESSENTRY32W>.size)
+        var found: [DWORD] = []
+        var more = Process32FirstW(snapshot, &entry)
+        while more {
+            let pid = entry.th32ProcessID
+            if pid != GetCurrentProcessId(), imagePath(pid)?.lowercased() == image.lowercased() { found.append(pid) }
+            more = Process32NextW(snapshot, &entry)
+        }
+        return found
+    }
+
+    private static func imagePath(_ pid: DWORD) -> String? {
+        guard let process = OpenProcess(DWORD(PROCESS_QUERY_LIMITED_INFORMATION), false, pid) else { return nil }
+        defer { CloseHandle(process) }
+        var buffer = [WCHAR](repeating: 0, count: 32768)
+        var size = DWORD(buffer.count)
+        guard QueryFullProcessImageNameW(process, 0, &buffer, &size) else { return nil }
+        return String(decoding: buffer[..<Int(size)], as: UTF16.self)
+    }
+
+    // MARK: files
+
+    /// place moves `source`'s contents into `target`, file by file, so a busy file is set aside instead of failing.
+    private static func place(_ source: String, at target: String, stamp: String) throws {
+        let manager = FileManager.default
+        for name in try manager.contentsOfDirectory(atPath: source) {
+            let from = source + "\\" + name, to = target + "\\" + name
+            var isDirectory: ObjCBool = false
+            if manager.fileExists(atPath: from, isDirectory: &isDirectory), isDirectory.boolValue {
+                try manager.createDirectory(atPath: to, withIntermediateDirectories: true)
+                try place(from, at: to, stamp: stamp)
+            } else {
+                try put(to, stamp: stamp) { try manager.moveItem(atPath: from, toPath: $0) }
+            }
+        }
+    }
+
+    /// put clears `path` (removing it, or renaming it when it is in use, as a running exe is) and writes it with `write`.
+    private static func put(_ path: String, stamp: String, write: (String) throws -> Void) throws {
+        let manager = FileManager.default
+        if manager.fileExists(atPath: path) {
+            do {
+                try manager.removeItem(atPath: path)
+            } catch {
+                try manager.moveItem(atPath: path, toPath: ServerWindowsInstall.retiredName(path, stamp: stamp))
+            }
+        }
+        try write(path)
+    }
+
+    private static func removeRetired(in directory: String) {
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? [] where ServerWindowsInstall.isRetired(name) {
+            try? FileManager.default.removeItem(atPath: directory + "\\" + name)
+        }
+    }
+
+    // MARK: start
+
+    /// startInstalled starts the server `install` put in place, for `agtermctl server start`.
+    static func startInstalled() -> Int32 {
+        guard let profile = ProcessInfo.processInfo.environment["USERPROFILE"], !profile.isEmpty else { return fail("USERPROFILE is not set") }
+        let layout = ServerWindowsInstall.Layout(profile: profile)
+        guard FileManager.default.fileExists(atPath: layout.server) else { return fail("agterm-server is not installed in \(layout.lib)") }
+        if execute(layout.agtermctl, ["version", "--socket", socketPath(layout)]).status == 0 {
+            say("agterm-server already answers on \(socketPath(layout))")
+            return 0
+        }
+        if execute(system32 + "schtasks.exe", ["/Run", "/TN", ServerWindowsInstall.taskName]).status == 0, answers(layout) {
+            say("agterm-server answers on \(socketPath(layout))")
+            return 0
+        }
+        guard let detached = spawnDetached(layout) else { return fail("could not start agterm-server: error \(GetLastError())") }
+        defer { CloseHandle(detached.process) }
+        if !detached.brokeAway { say("this session's job refuses breakaway; agterm-server lives as long as the session") }
+        guard answers(layout, process: detached.process) else {
+            return fail("agterm-server did not answer on \(socketPath(layout)) within \(Int(answerWait)) s")
+        }
+        say("agterm-server answers on \(socketPath(layout))")
+        return 0
+    }
+
+    /// start registers and runs the logon task; a user who may not register one gets the Run value. A detached server covers
+    /// both a task that cannot be registered (no Task Scheduler, as in a container) and one that brings up nothing.
+    private static func start(_ layout: ServerWindowsInstall.Layout) -> Bool {
+        let user = ProcessInfo.processInfo.environment["USERNAME"] ?? ""
+        let created = execute(system32 + "schtasks.exe", ServerWindowsInstall.createTaskArguments(layout, user: user))
+        if created.status == 0 {
+            say("registered the logon task \(ServerWindowsInstall.taskName)")
+            _ = execute(system32 + "reg.exe", ServerWindowsInstall.deleteRunValueArguments)
+            _ = execute(system32 + "schtasks.exe", ["/Run", "/TN", ServerWindowsInstall.taskName])
+            if answers(layout) { return true }
+            say("the task did not start agterm-server; starting it detached")
+        } else if execute(system32 + "reg.exe", ServerWindowsInstall.addRunValueArguments(layout)).status == 0 {
+            say("no logon task (\(created.output.trimmingCharacters(in: .whitespacesAndNewlines))); "
+                + "agterm-server starts at logon from \(ServerWindowsInstall.runKey); starting it detached now")
+        } else {
+            say("no logon task (\(created.output.trimmingCharacters(in: .whitespacesAndNewlines))) and no Run value; "
+                + "starting agterm-server detached")
+        }
+        guard let detached = spawnDetached(layout) else {
+            say("could not start agterm-server: error \(GetLastError())")
+            return false
+        }
+        defer { CloseHandle(detached.process) }
+        if !detached.brokeAway { say("this session's job refuses breakaway; agterm-server lives as long as the session") }
+        return answers(layout, process: detached.process)
+    }
+
+    private static func socketPath(_ layout: ServerWindowsInstall.Layout) -> String {
+        ControlResolve.socketPath(stateDir: layout.state, appSupport: layout.state)
+    }
+
+    private static func answers(_ layout: ServerWindowsInstall.Layout, process: HANDLE? = nil) -> Bool {
+        let deadline = Date().addingTimeInterval(answerWait)
+        while Date() < deadline {
+            if execute(layout.agtermctl, ["version", "--socket", socketPath(layout)]).status == 0 { return true }
+            if let process, WaitForSingleObject(process, 0) == WAIT_OBJECT_0 {
+                var code: DWORD = 0
+                GetExitCodeProcess(process, &code)
+                say("agterm-server exited with code 0x\(String(code, radix: 16)); see \(layout.state)\\agterm-server.log")
+                return false
+            }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        return false
+    }
+
+    /// spawnDetached starts the server out of the caller's job, which an ssh session ends with it, and without a
+    /// console; a job that refuses breakaway still gets the server, which then lives as long as that job. The server
+    /// gets NUL and its log as standard handles, and inherits nothing else: Foundation traps without them, and an
+    /// inherited ssh pipe would hold the session open.
+    private static func spawnDetached(_ layout: ServerWindowsInstall.Layout) -> (process: HANDLE, brokeAway: Bool)? {
+        try? FileManager.default.createDirectory(atPath: layout.state, withIntermediateDirectories: true)
+        guard let input = openInheritable("NUL", access: DWORD(GENERIC_READ), disposition: DWORD(OPEN_EXISTING)) else { return nil }
+        defer { CloseHandle(input) }
+        guard let output = openInheritable(layout.state + #"\agterm-server.log"#, access: DWORD(GENERIC_WRITE),
+                                           disposition: DWORD(CREATE_ALWAYS)) else { return nil }
+        defer { CloseHandle(output) }
+        var size: SIZE_T = 0
+        _ = InitializeProcThreadAttributeList(nil, 1, 0, &size)
+        let storage = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: 16)
+        defer { storage.deallocate() }
+        let attributes = LPPROC_THREAD_ATTRIBUTE_LIST(storage)
+        guard InitializeProcThreadAttributeList(attributes, 1, 0, &size) else { return nil }
+        defer { DeleteProcThreadAttributeList(attributes) }
+        var handles: [HANDLE?] = [input, output]
+        let line = ([layout.server] + ServerWindowsInstall.serveArguments(layout)).map { "\"\($0)\"" }.joined(separator: " ")
+        let flags = DWORD(DETACHED_PROCESS) | DWORD(CREATE_NEW_PROCESS_GROUP) | DWORD(EXTENDED_STARTUPINFO_PRESENT)
+        return handles.withUnsafeMutableBufferPointer { list -> (process: HANDLE, brokeAway: Bool)? in
+            // PROC_THREAD_ATTRIBUTE_HANDLE_LIST, a macro the importer does not bring over
+            guard UpdateProcThreadAttribute(attributes, 0, DWORD_PTR(0x20002), list.baseAddress,
+                                            SIZE_T(list.count * MemoryLayout<HANDLE?>.size), nil, nil) else { return nil }
+            for extra in [DWORD(CREATE_BREAKAWAY_FROM_JOB), 0] {
+                var startup = STARTUPINFOEXW()
+                startup.StartupInfo.cb = DWORD(MemoryLayout<STARTUPINFOEXW>.size)
+                startup.StartupInfo.dwFlags = DWORD(STARTF_USESTDHANDLES)
+                startup.StartupInfo.hStdInput = input
+                startup.StartupInfo.hStdOutput = output
+                startup.StartupInfo.hStdError = output
+                startup.lpAttributeList = attributes
+                var info = PROCESS_INFORMATION()
+                var command = Array(line.utf16) + [0]
+                let started = withUnsafeMutablePointer(to: &startup) {
+                    $0.withMemoryRebound(to: STARTUPINFOW.self, capacity: 1) {
+                        CreateProcessW(nil, &command, nil, nil, true, flags | extra, nil, nil, $0, &info)
+                    }
+                }
+                if started, let process = info.hProcess {
+                    CloseHandle(info.hThread)
+                    return (process, extra != 0)
+                }
+            }
+            return nil
+        }
+    }
+
+    private static func openInheritable(_ path: String, access: DWORD, disposition: DWORD) -> HANDLE? {
+        var security = SECURITY_ATTRIBUTES(nLength: DWORD(MemoryLayout<SECURITY_ATTRIBUTES>.size), lpSecurityDescriptor: nil,
+                                           bInheritHandle: true)
+        let handle = path.withCString(encodedAs: UTF16.self) {
+            CreateFileW($0, access, DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), &security, disposition, DWORD(FILE_ATTRIBUTE_NORMAL), nil)
+        }
+        guard let handle, handle != INVALID_HANDLE_VALUE else { return nil }
+        return handle
+    }
+
+    // MARK: helpers
+
+    private static func execute(_ path: String, _ arguments: [String]) -> (status: Int32, output: String) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = arguments
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        process.standardInput = FileHandle.nullDevice
+        do { try process.run() } catch { return (-1, "\(error)") }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return (process.terminationStatus, RemoteCommands.outputText(data))
+    }
+
+    private static func say(_ line: String) {
+        print(line)
+        fflush(stdout)
+    }
+
+    private static func fail(_ reason: String) -> Int32 {
+        say("install-server: \(reason)")
+        return 1
+    }
+}
+#endif

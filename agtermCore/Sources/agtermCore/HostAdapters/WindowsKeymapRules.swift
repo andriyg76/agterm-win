@@ -6,20 +6,16 @@ import Foundation
 public enum WindowsKeymapRules {
     /// actions are the built-ins agterm-win has, in its menu table's order.
     public static let actions: [BuiltinAction] = [
-        .newSession, .newRootSession, .openDirectory, .detachedSessions, .newRemoteSession, .renameSession,
-        .closeSession, .nextSession, .previousSession,
-        .toggleSearch, .increaseFontSize, .decreaseFontSize, .resetFontSize,
-        .sessionPalette, .commandPalette, .customCommandPalette, .showAttention, .toggleSplit,
-        .toggleHorizontalSplit, .focusLeftPane, .focusRightPane,
-        .toggleScratch, .toggleOverlay, .quickTerminal, .dashboard,
-        .toggleSidebar, .newWorkspace, .renameWorkspace, .deleteWorkspace, .toggleFlag,
+        .newSession, .newRootSession, .openDirectory, .detachedSessions, .newRemoteSession, .openRemoteWindow,
+        .renameSession, .closeSession, .nextSession, .previousSession, .toggleSearch, .increaseFontSize,
+        .decreaseFontSize, .resetFontSize, .sessionPalette, .commandPalette, .customCommandPalette, .showAttention,
+        .toggleSplit, .toggleHorizontalSplit, .focusLeftPane, .focusRightPane, .toggleScratch, .toggleOverlay,
+        .quickTerminal, .dashboard, .toggleSidebar, .newWorkspace, .renameWorkspace, .deleteWorkspace, .toggleFlag,
         .toggleFlaggedView, .editFlaggedSessions, .editFocusedWorkspaces, .focusWorkspace, .toggleWorkspaceFilter,
-        .previousWorkspace, .nextWorkspace, .newCompanion,
-        .convertCompanion, .toggleWorkspaceCollapse,
-        .toggleFullscreen, .toggleTerminalZoom, .reopenRecent,
-        .undoClose, .clearStatus, .duplicateSession, .duplicateCompanion,
-        .previousAttentionSession, .nextAttentionSession, .newWindow,
-        .renameWindow, .deleteWindow, .previousWindow, .nextWindow,
+        .previousWorkspace, .nextWorkspace, .newCompanion, .convertCompanion, .toggleWorkspaceCollapse,
+        .toggleFullscreen, .toggleTerminalZoom, .reopenRecent, .undoClose, .clearStatus, .duplicateSession,
+        .duplicateCompanion, .previousAttentionSession, .nextAttentionSession, .newWindow, .renameWindow,
+        .deleteWindow, .previousWindow, .nextWindow,
     ]
 
     /// reserved are the fixed chords of commands with no built-in action, by the command's menu title.
