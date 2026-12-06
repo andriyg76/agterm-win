@@ -30,6 +30,7 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case sessionFlag = "session.flag"
     case sessionContext = "session.context"
     case sessionInfo = "session.info"
+    case sessionProgress = "session.progress"
     case sessionTint = "session.tint"
     case sessionSeen = "session.seen"
     case sessionRestore = "session.restore"
@@ -376,6 +377,9 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// app-measured WIDTH for `session.hud.open`/`.update` — a HUD is always floating, so omitting it sizes the
     /// panel from the message rather than covering its session or pane bounds, and its height is measured either way.
     public var sizePercent: Int?
+    /// percent is the `session.progress` bar value, 0...100: required by `set`, optional for `pause` and `error`,
+    /// refused by `indeterminate` and `clear`.
+    public var percent: Int?
     /// For `session.overlay.resize`, requests the full-pane (translucent, session-hidden) overlay — the way
     /// to switch a floating overlay back to full. Mutually exclusive with `sizePercent`.
     public var full: Bool?
@@ -510,6 +514,9 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     public var url: String?
     /// javascript lets an `--html` or `--url` page run its own scripts (`--js`); off by default.
     public var javascript: Bool?
+    /// acceptFiles hands a `--html --js` page the paths of files dropped or pasted on it (`--accept-files`); on
+    /// `session.companion.page.attach` it says the asking Mac shows such a page.
+    public var acceptFiles: Bool?
     /// chromeless opens an `--html` page, or a `--url` page on a loopback host, with no identity strip (`--chromeless`).
     public var chromeless: Bool?
     /// persistent opens a `--url` page on the saved browser store (`--persistent`) instead of an in-memory one.
@@ -523,6 +530,8 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     public var markdownFile: String?
     /// textFile is the absolute path of the file `session.overlay.open --text` shows read-only, taken literally.
     public var textFile: String?
+    /// pdf is the absolute path of the PDF file `session.overlay.open --pdf` shows in WebKit's PDF view.
+    public var pdf: String?
     /// line is the line, from 1, a `textFile` page opens scrolled to and marks.
     public var line: Int?
     /// tail makes a `textFile` page a log page showing its last N lines; followFile makes it follow the file's
@@ -573,8 +582,9 @@ public struct ControlArgs: Codable, Sendable, Equatable {
                 light: String? = nil, dark: String? = nil, alwaysDark: Bool? = nil,
                 close: Bool? = nil, fontSize: Double? = nil, autoSize: Bool? = nil, mru: Bool? = nil,
                 html: String? = nil, current: Bool? = nil, navigation: Bool? = nil, url: String? = nil,
-                javascript: Bool? = nil, value: String? = nil, page: String? = nil, chromeless: Bool? = nil,
-                persistent: Bool? = nil, browse: Bool? = nil, image: String? = nil, markdownFile: String? = nil, textFile: String? = nil, line: Int? = nil,
+                javascript: Bool? = nil, acceptFiles: Bool? = nil, value: String? = nil, page: String? = nil, chromeless: Bool? = nil,
+                persistent: Bool? = nil, browse: Bool? = nil, image: String? = nil, markdownFile: String? = nil, textFile: String? = nil, pdf: String? = nil,
+                line: Int? = nil,
                 tail: Int? = nil, followFile: Bool? = nil,
                 cancelButton: String? = nil, input: String? = nil,
                 placeholder: String? = nil, choices: [ControlAskChoice]? = nil, multiple: Bool? = nil,
@@ -666,6 +676,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
         self.navigation = navigation
         self.url = url
         self.javascript = javascript
+        self.acceptFiles = acceptFiles
         self.value = value
         self.page = page
         self.chromeless = chromeless
@@ -674,6 +685,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
         self.image = image
         self.markdownFile = markdownFile
         self.textFile = textFile
+        self.pdf = pdf
         self.line = line
         self.tail = tail
         self.followFile = followFile

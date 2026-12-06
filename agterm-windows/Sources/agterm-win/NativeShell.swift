@@ -2676,6 +2676,9 @@ final class NativeShell {
                     let content = try FilePageContent.document(fetched.data, path: path).get()
                     frame.configure(scripts: nil, pageScripts: content.pageScripts, blockNetwork: true)
                     frame.load(document: content.html)
+                case .pdf:
+                    // never sent: WindowsPresentation.kinds leaves out page.pdf
+                    throw PageLoadFailure.unreadable
                 case .forwarded:
                     return
                 }
@@ -5036,7 +5039,7 @@ extension NativeShell: NativeControlHost {
             loadFilePage(frame, store: store, pageID: page.id) {
                 FilePageContent.readDocument(path: path).flatMap { FilePageContent.document($0, path: path) }
             }
-        case .text, .replica, .unreadable: break
+        case .text, .replica, .pdf, .unreadable: break
         }
     }
 

@@ -167,6 +167,9 @@ paths:
   checks an entry only when every target shares it and disables Show On unless every target is tinted.
   An untinted row counts as the last Show On pick (`Coordinator.tintPlacement`, app-wide, never persisted), which a
   menu color pick starts it on; the palette and `session.tint` keep starting on the icon.
+- A session row's `SidebarProgressBar` (2 pt, under the name) is redrawn in place by `applyRowProgress`, which
+  `reconcile` runs on every path, a rename in flight included: it touches no row, so it cannot detach the editor.
+  It never joins `RowContent`, so a report never reloads a row. [[control-api]] Progress owns what it shows.
 - A session with an info line (`session.info`, [[control-api]]) uses the `session-info-cell` identifier and a
   taller row from `SidebarInfoMetrics`: the plain row, plus one line set 1.5 points smaller with a 9-point
   minimum, lifted 6 points into the plain row's bottom padding. The title row centers in a band of plain
@@ -262,6 +265,9 @@ paths:
 - `rebuildAndReload` records what it rendered (`lastMode`, `lastFlaggedLayout`, `lastShape`, the row-content
   snapshot) itself, not `reconcile`: the mount builds directly, and an unrecorded first build makes the next
   reconcile rebuild for a change that never happened.
+- A rebuild that only adds or removes session rows under unchanged containers, each visible and expanded or the outline
+  root, edits them in place in every layout instead of `reloadData` (`WorkspaceSidebar+RowInsertion.swift` owns why);
+  the mount, a metrics change and anything else reload fully.
 - A mode or layout switch moves the selected row, possibly under a collapsed workspace, while the selected id
   stays the same. `rebuildAndReload` compares against the previously rendered mode and layout before
   overwriting them and clears `lastRevealedSelection` only for that switch, so the next `syncSelection`
