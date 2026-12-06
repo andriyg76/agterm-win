@@ -54,9 +54,9 @@ not read, and `cd /d %USERPROFILE%` takes a profile path with spaces unquoted.
    a detached process when no task comes up (a container, or no interactive logon), waits for `version` on the
    server's socket, and installs the hooks. Exits as `install.sh`: 0, 3 hooks incomplete, 1 failed.
 
-The Windows server takes its state directory only from `--state-dir` or its default, never an inherited
-`AGTERM_STATE_DIR`: on Windows that variable is agterm-win's, and a server started with it took agterm-win's state and
-socket (winx64, 2026-12-06). A server started from a task owns its console alone and frees it, so no window stays.
+The Windows server resolves its state as upstream's does: `--state-dir`, `AGTERM_STATE_DIR`, then its default
+(owner, 2026-12-06). The logon task names `--state-dir`, so a user-level `AGTERM_STATE_DIR` left on the host does not move
+it. A server started from a task owns its console alone and frees it, so no window stays.
 
 ## 1. Shell family
 
