@@ -43,7 +43,10 @@ what it is and decides: attach, start, install, or say there is nothing for this
    table, #333's version rules, section 4's asks), `server probe` reports it, `server start [--start-server |
    --wait-terminal S] [--start]`, and agterm-win's WSL ensure asks Start agterm-server or Wait for agterm-linux.
 6. **Ensure on attach** — install, start and upgrade a Windows host's server when a window attaches (section "Attach to a
-   Windows host", #394).
+   Windows host", #394). agterm-win's server window to a Windows `remote.properties` name: `RemoteHost.inspect` registers
+   the cmd transport (`RemoteWindowsHosts`, `RemoteWindowsLine`: base64 words instead of section "Windows hosts without
+   the shim"'s `--argv-stdin`, so no builder changes its signature and the streams keep stdin), reads the server's facts,
+   and starts through `agterm-server-win start`. A Mac's ensure and its use of the cmd transport follow.
 7. **Handover** — `version` decides attach, start or install (section 3); the asks: start agterm-win, and
    on Linux start the server or wait for the terminal (section 4); the handover from server to terminal after that.
 
