@@ -115,6 +115,12 @@ $shellCases["session-switcher"] = {
     $failures += Invoke-Switch "Ctrl+Tab Esc" @([byte]0x09, [byte]0x1B) $null
     Start-Sleep -Milliseconds 300
     if ((Get-Active $state).name -ne "sw-alpha") { $failures += "Esc then the release selected '$((Get-Active $state).name)'" }
+    # Ctrl+Esc is also the shell's Start shortcut: real input opens Start, which a plain Esc closes again
+    if ($inFront) {
+        [AgtermSwitchKeys]::Tap(0x1B)
+        Start-Sleep -Milliseconds 500
+        if (-not (Bring-Front $window)) { $failures += "the window did not come back in front after Start closed" }
+    }
 
     Note "the recent-sessions button lists the other sessions, most recent first"
     $bar = Get-Bar $window
