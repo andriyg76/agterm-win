@@ -115,8 +115,8 @@ struct RemoteHost {
 
     /// attachCommandLine is the Windows command line that attaches a ConPTY to `daemon` for the pane's lifetime; the
     /// remote's command runs in that ConPTY, which is the pty the attach needs.
-    func attachCommandLine(endpoint: ControlZmxEndpoint, daemon: String) throws -> String {
-        Self.commandLine(try RemoteSession.attachCommand(host: name, endpoint: endpoint, daemon: daemon))
+    func attachCommandLine(endpoint: ControlZmxEndpoint, daemon: String, lead: ZmxLeadAttachment? = nil) throws -> String {
+        Self.commandLine(try RemoteSession.attachCommand(host: name, endpoint: endpoint, daemon: daemon, lead: lead))
     }
 
     static func commandLine(_ argv: [String]) -> String { argv.map(WindowsCommandLine.quoted).joined(separator: " ") }

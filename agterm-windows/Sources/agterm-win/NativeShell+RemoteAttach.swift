@@ -1,0 +1,130 @@
+import AgtermWinKit
+import Foundation
+import agtermCore
+
+/// File ▸ Attach Remote… and `zmx tree|attach HOST`, as macOS `AppActions+RemoteAttach` and agterm-linux
+/// `attachRemoteSession` do them. The host is a `remote.properties` remote; an attached row is a local row whose panes
+/// run the remote's `zmx attach` through that remote's command, the same command line a server window's panes run.
+/// agterm-win has no POSIX shell for upstream's `attachPaneCommand` wrapper, so the pane runs the attach itself.
+extension NativeShell {
+    func remoteTree(_ name: String) async -> ControlResponse {
+        guard RemoteCommands.current.names.contains(name) else {
+            return ControlResponse(ok: false, error: "\(name) is not defined in \(RemoteCommands.fileName)")
+        }
+        let host = RemoteHost(name: name)
+        return await Task.detached { () -> ControlResponse in
+            do {
+                return ControlResponse(ok: true, result: ControlResult(remote: try host.tree()))
+            } catch {
+                return ControlResponse(ok: false, error: "\(name): \(error)")
+            }
+        }.value
+    }
+
+    func attachRemote(_ name: String, session: String, group: Bool, workspace: ControlAttachWorkspace?) async -> ControlResponse {
+        let listing = await remoteTree(name)
+        guard listing.ok, let tree = listing.result?.remote else { return listing }
+        guard let remote = tree.sessions.first(where: { $0.id == session }) else {
+            return ControlResponse(ok: false, error: "no attachable session \(session) on \(name)")
+        }
+        if remote.content == "page" { return ControlResponse(ok: false, error: NativeRemoteAttach.pageRefusal(name)) }
+        if group, remote.parent != nil || remote.content != nil {
+            return ControlResponse(ok: false, error: "\(session) is a companion, not a group's parent")
+        }
+        let attached = attachRow(name, remote, tree: tree, parent: nil, select: true, workspace: workspace)
+        guard group, attached.ok, let parent = attached.result?.id.flatMap(Foundation.UUID.init(uuidString:)) else { return attached }
+        let members = NativeRemoteAttach.members(of: remote, in: tree)
+        let outcomes = members.map { member -> ControlRemoteGroupMember in
+            guard let companion = tree.sessions.first(where: { $0.id == member.id }) else {
+                return ControlRemoteGroupMember(origin: member.id, error: "unavailable on \(name)")
+            }
+            if companion.content == "page" { return ControlRemoteGroupMember(origin: member.id, error: NativeRemoteAttach.pageRefusal(name)) }
+            guard localStore.session(withID: parent) != nil else { return ControlRemoteGroupMember(origin: member.id, error: "parent row was closed") }
+            let reply = attachRow(name, companion, tree: tree, parent: parent, select: false, workspace: nil)
+            guard reply.ok, let id = reply.result?.id else { return ControlRemoteGroupMember(origin: member.id, error: reply.error ?? "attach failed") }
+            return ControlRemoteGroupMember(origin: member.id, id: id)
+        }
+        return NativeRemoteAttach.groupResponse(parent: parent, remote: remote, members: members, outcomes: outcomes,
+                                                parentRemains: localStore.session(withID: parent) != nil)
+    }
+
+    /// attachedCwd is an attached row's local folder, home as on agterm-linux: the remote's folder means nothing here.
+    private static var attachedCwd: String { ProcessInfo.processInfo.environment["USERPROFILE"] ?? "" }
+
+    /// attachRow adds one attached row, as agterm-linux `attachRemoteSession`: its panes lead the remote daemons, and the
+    /// binding records where it runs.
+    private func attachRow(_ name: String, _ remote: ControlRemoteSession, tree: ControlRemoteTree, parent: Foundation.UUID?,
+                           select: Bool, workspace target: ControlAttachWorkspace?) -> ControlResponse {
+        guard let panes = NativeRemoteAttach.panes(remote) else {
+            return ControlResponse(ok: false, error: "\(name) reported panes agterm cannot address")
+        }
+        let host = RemoteHost(name: name)
+        let leads = (left: ZmxLeadAttachment(claim: true), right: ZmxLeadAttachment(claim: true))
+        let primary: String, split: String?
+        do {
+            primary = try host.attachCommandLine(endpoint: tree.endpoint, daemon: panes.left, lead: leads.left)
+            split = try panes.right.map { try host.attachCommandLine(endpoint: tree.endpoint, daemon: $0, lead: leads.right) }
+        } catch {
+            return ControlResponse(ok: false, error: "\(name) reported a session agterm cannot address")
+        }
+        let workspace: Foundation.UUID
+        if let existing = parent.flatMap({ localStore.workspace(forSession: $0)?.id }) {
+            workspace = existing
+        } else {
+            switch NativeRemoteAttach.workspace(target, in: localStore) {
+            case .failure(let failure): return ControlResponse(ok: false, error: failure.message)
+            case .success(let id): workspace = id
+            }
+        }
+        guard let created = localStore.addSession(toWorkspace: workspace, cwd: Self.attachedCwd, command: primary, name: remote.name, wait: true,
+                                                  select: select, remoteHost: name, remoteSessionID: remote.id, parentID: parent) else {
+            return ControlResponse(ok: false, error: "could not create the session")
+        }
+        if let split {
+            created.splitInitialCommand = split
+            created.splitCommandWait = true
+            localStore.setSplitVisibility(created.id, shown: true, axis: remote.splitAxis.flatMap(SplitAxis.init(rawValue:)) ?? .leftRight,
+                                          focusesNewSplit: false)
+        }
+        var daemons = [created.paneIdentity: panes.left]
+        ZmxLeadBook.shared.begin(leads.left, pane: created.paneIdentity)
+        if let right = panes.right, let local = created.splitPaneIdentity {
+            daemons[local] = right
+            ZmxLeadBook.shared.begin(leads.right, pane: local)
+        }
+        let origin = RemoteBinding.Origin(host: name, endpoint: tree.endpoint, sessionName: remote.name)
+        localStore.bindRemote(RemoteBinding(remoteSessionID: remote.id, daemonsByLocalPane: daemons, presentationVersion: tree.presentation,
+                                            origin: origin, originHeadless: tree.headless == true),
+                              forSession: created.id)
+        log("native shell: attached \(remote.name) [\(remote.id)] from \(name) as [\(created.id)]")
+        structureChanged(localStore, selectionMoved: select)
+        return ControlResponse(ok: true, result: ControlResult(id: created.id.uuidString, parent: parent?.uuidString))
+    }
+
+    /// attachRemoteFromUI asks which remote to attach from, lists its sessions in the window's picker and attaches the
+    /// picked one, its companions with it when it is top-level, as macOS `attachRemote` does.
+    func attachRemoteFromUI() {
+        Task { @MainActor [weak self] in
+            guard let self, let name = await pickRemote(prompt: "Attach from which host?") else { return }
+            let hud = NativeRemoteAttachHud(host: self, session: localStore.selectedSessionID) { [weak self] in self?.present(.notice($0)) }
+            hud.progress("listing sessions on \(name)…")
+            let listing = await remoteTree(name)
+            guard listing.ok, let tree = listing.result?.remote else { return hud.fail(listing.error ?? "\(name): no answer") }
+            let sessions = NativeRemoteAttach.offered(tree)
+            guard !sessions.isEmpty, sessions.count <= ControlPickItem.maxItems else {
+                return hud.fail(sessions.isEmpty ? "nothing to attach on \(name)" : "\(name) offers too many sessions")
+            }
+            hud.close()
+            guard let picked = await pick(NativeRemoteAttach.pickItems(sessions), prompt: "Attach from \(name)") else { return }
+            hud.progress("attaching \(picked.label ?? picked.id ?? "")…")
+            guard let session = picked.id else { return hud.close() }
+            let topLevel = sessions.first { $0.id == session }?.parent == nil
+            let attached = await attachRemote(name, session: session, group: topLevel, workspace: nil)
+            log("native shell: attach remote \(session) from \(name): \(attached.ok ? "ok" : attached.error ?? "failed")")
+            if attached.ok { return hud.close() }
+            // a partial group attach selected its new parent row, so the report goes there
+            if let parent = attached.result?.id.flatMap(Foundation.UUID.init(uuidString:)) { hud.move(to: parent) }
+            hud.fail(attached.error ?? "attach failed")
+        }
+    }
+}

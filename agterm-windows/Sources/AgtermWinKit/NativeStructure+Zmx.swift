@@ -150,12 +150,15 @@ extension NativeStructure {
     public func resetLiveSessions() -> ControlResponse { zmx.resetLive() }
 
     /// remoteTree answers `zmx tree` with no host, as agterm-linux `localAttachableSessions` does: what a Mac's
-    /// `zmx tree HOST` runs here over ssh. Reaching another host from Windows is #73.
+    /// `zmx tree HOST` runs here over ssh. With a host, the `attach` host reads that remote's tree (#380).
     ///
     /// Each daemon is listed by its portable `daemonName(for:)`, since a Mac's `attachCommand` refuses agterm-win's
     /// opaque local names; `agterm-ssh.exe` maps it back when the attach arrives.
     public func remoteTree(host: String?) async -> ControlResponse {
-        guard host == nil else { return ControlResponse(ok: false, error: "zmx.tree with a host is not supported on Windows") }
+        if let host {
+            guard let attach else { return ControlResponse(ok: false, error: "zmx.tree with a host is not supported here") }
+            return await attach.remoteTree(host)
+        }
         guard let client = zmx.client else { return ControlResponse(ok: false, error: NativeZmx.unavailable) }
         guard let observed = client.listSessions() else { return ControlResponse(ok: false, error: "could not read the zmx session list") }
         let walk = zmx.walk?() ?? NativeZmx.claims(zmx.store)
@@ -265,5 +268,17 @@ extension NativeStructure {
         case .unknown, .conflicted: return NativeZmx.incompleteInventory
         case .orphan, .foreign: return "\(row.daemon) is not claimed by that pane"
         }
+    }
+}
+
+extension NativeStructure {
+    public func attachRemoteSession(host: String, session: String, window _: String?, workspace: ControlAttachWorkspace?) async -> ControlResponse {
+        guard let attach else { return ControlResponse(ok: false, error: ControlActionsUnsupported.message("zmx.attach")) }
+        return await attach.attachRemote(host, session: session, group: false, workspace: workspace)
+    }
+
+    public func attachRemoteGroup(host: String, session: String, window _: String?, workspace: ControlAttachWorkspace?) async -> ControlResponse {
+        guard let attach else { return ControlResponse(ok: false, error: ControlActionsUnsupported.message("zmx.attach.group")) }
+        return await attach.attachRemote(host, session: session, group: true, workspace: workspace)
     }
 }
