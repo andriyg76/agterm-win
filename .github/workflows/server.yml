@@ -7,7 +7,7 @@ name: server
 # Packaging needs no Mac: terminfo compiles from scripts/terminfo with tic. A push to those branches runs both jobs too.
 on:
   pull_request:
-    branches: [windows-port, "version/v*", "release/v*"]
+    branches: [windows-port, upstream-master, "version/v*", "release/v*"]
     paths:
       - "agtermCore/**"
       - "agterm/Resources/agent-status/**"
