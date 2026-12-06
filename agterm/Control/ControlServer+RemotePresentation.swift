@@ -29,7 +29,7 @@ extension ControlServer {
         let client = RemotePresentationClient(argv: argv, presentationVersion: observer ? PresentationCodec.version : binding.presentationVersion,
                                               transport: transport ?? remoteTransport,
                                               effects: observer ? observerEffects(for: id) : remoteEffects(for: id),
-                                              now: hudClock, observer: observer)
+                                              now: hudClock, observer: observer, acceptsFiles: true)
         remoteClients[id] = client
         renewOpenerConnection(id)
         // a row back from Undo keeps the flag its old stream set; a new stream follows nothing before its snapshot
@@ -185,6 +185,8 @@ extension ControlServer {
             message: { [weak self] message in self?.library.store(forSession: id)?.emitRemoteMessage(message, forSession: id) },
             mail: { [weak self] mail in self?.library.store(forSession: id)?.applyRemoteMail(mail, forSession: id) },
             companions: { [weak self] companions in self?.applyOriginCompanions(companions, forSession: id) },
+            progress: { [weak self] progress in self?.applyRemoteProgress(progress, forSession: id) },
+            jobProgress: { [weak self] progress in self?.applyRemoteJobProgress(progress, forSession: id) },
             leads: { [weak self] in
                 guard let store = self?.library.store(forSession: id), let session = store.session(withID: id) else { return [] }
                 return store.originLeads(of: session)
