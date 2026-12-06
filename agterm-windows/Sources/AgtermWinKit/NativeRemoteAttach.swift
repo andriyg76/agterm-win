@@ -14,6 +14,11 @@ public enum NativeRemoteAttach {
     public struct Panes: Equatable, Sendable {
         public let left: String
         public let right: String?
+
+        public init(left: String, right: String?) {
+            self.left = left
+            self.right = right
+        }
     }
 
     /// panes maps a remote session's panes to the local primary and split; nil when the host reported a pane agterm
