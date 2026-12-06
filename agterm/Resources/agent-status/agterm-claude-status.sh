@@ -18,6 +18,8 @@ spawned_by_agent && exit 0
 # the payload is tested, not the status.
 payload=
 [ -t 0 ] || IFS= read -r -d '' -t 2 payload || true
+# Grok Build's terminal UI runs Claude Code's hooks too, with its own camelCase payload; its adapter reports that
+case "$payload" in *'"hookEventName"'*) exit 0 ;; esac
 
 # the platform picks the parser: a Linux /usr/bin/plutil may be GNUstep's, which has no `-extract raw`
 field() { # key path value, array length for an array, empty when absent or unparseable
