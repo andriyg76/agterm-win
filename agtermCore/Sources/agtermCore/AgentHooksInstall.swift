@@ -370,7 +370,7 @@ public enum AgentHooksInstall {
 
     /// claudeHookStates and codexHookActions are the tables above for agterm-win's installer, which wires the same
     /// events to its PowerShell adapters.
-    public static var claudeHookStates: [(event: String, matcher: String?, state: String)] { claudeHooks }
+    public static func claudeHookStates(writesInterrupt: Bool) -> [(event: String, matcher: String?, state: String)] { claudeHooks(writesInterrupt: writesInterrupt) }
     public static var codexHookActions: [(event: String, action: String)] { codexHooks }
 
     /// statusHookTimeout is the seconds an agent gives one generated status hook before cancelling it; the
