@@ -192,7 +192,7 @@ public enum ServerInstall {
 
     /// windowsCommand is `line` for cmd: as it is for an ssh host whose login shell is cmd, inside `cmd /d /c '…'` for
     /// PowerShell, whose single quotes keep it one word, and after `cmd /d /c` as words for a defined remote.
-    private static func windowsCommand(_ connection: TerminfoInstall.Connection, shell: RemoteHostProbe.Shell, ssh: String,
+    static func windowsCommand(_ connection: TerminfoInstall.Connection, shell: RemoteHostProbe.Shell, ssh: String,
                                        remotes: RemoteCommands, line: String) throws -> [String] {
         if let prefix = remotes.command(for: connection.destination) {
             guard connection == TerminfoInstall.Connection(destination: connection.destination) else {
@@ -216,6 +216,12 @@ public enum ServerInstall {
     public static func installerCommand(_ connection: TerminfoInstall.Connection, ssh: String = "ssh",
                                         remotes: RemoteCommands = .current) throws -> [String] {
         try command(connection, ssh: ssh, remotes: remotes, line: installerCommand, script: installerCommand)
+    }
+
+    /// posixCommand runs `script` under `/bin/sh -c`, for an ssh host's login shell or a defined remote's command.
+    static func posixCommand(_ connection: TerminfoInstall.Connection, ssh: String, remotes: RemoteCommands,
+                             script: String) throws -> [String] {
+        try command(connection, ssh: ssh, remotes: remotes, line: "sh -c '\(script)'", script: script)
     }
 
     /// command is ssh with `line` for the account's login shell, or a `remote.properties` remote's own command running
