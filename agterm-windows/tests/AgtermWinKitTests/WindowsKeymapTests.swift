@@ -63,6 +63,11 @@ struct WindowsKeymapTests {
         #expect(press(&keymap, "n") == .pass)
     }
 
+    @Test func theActionTableAndReservedChordsAreTheCoreRules() {
+        #expect(WindowsKeymap.actions.map(\.action) == WindowsKeymapRules.actions)
+        #expect(WindowsKeymap.reserved.mapValues(\.title) == WindowsKeymapRules.reserved)
+    }
+
     @Test func aReservedChordNeverFiresAndSaysWhose() {
         var keymap = WindowsKeymap(text: "map ctrl+shift+c new_session")
         #expect(press(&keymap, "c", control: true, shift: true) == .pass)
