@@ -1,6 +1,7 @@
 # Stages a self-contained agterm-win folder: the built exe and agtermctl, the native terminal core, the agterm version
-# it is locked to, the agterm-server release it installs (SERVER_RELEASE) with its tarballs' sha256, zmx, and the Swift and MSVC runtime DLLs it loads, so it runs on a machine
-# with no Swift toolchain (Windows Sandbox, a package).
+# it is locked to, the agterm-server release it installs (SERVER_RELEASE) with its tarballs' sha256, zmx, and the runtime DLLs it loads, so it runs on a machine
+# with no Swift toolchain (Windows Sandbox, a package). A release build links the Swift runtime and vcruntime into the exes
+# (scripts\swift-build-static.ps1) and needs only msvcp140.dll and the vcruntime DLLs it imports; a debug build loads the whole Swift and MSVC runtime.
 param(
     [ValidateSet("debug", "release")][string]$Configuration = "debug",
     [Parameter(Mandatory)][string]$Output,
@@ -16,7 +17,7 @@ if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version must be a.b.c, got $V
 foreach ($exe in "agterm-win.exe", "agtermctl.exe", "agterm-ssh.exe") {
     if (-not (Test-Path (Join-Path $build $exe))) { throw "build $Configuration first: no $build\$exe (swift build --product agtermctl builds the CLI)" }
 }
-if (-not $SwiftRuntime) {
+if ($Configuration -eq "debug" -and -not $SwiftRuntime) {
     $runtimes = @((Join-Path $env:LOCALAPPDATA "Programs\Swift\Runtimes"), (Join-Path $env:ProgramFiles "Swift\Runtimes"))
     $latest = Get-ChildItem $runtimes -Directory -ErrorAction SilentlyContinue | Sort-Object { [version]$_.Name } | Select-Object -Last 1
     if (-not $latest) { throw "no Swift runtime under $($runtimes -join ', '); pass -SwiftRuntime" }
@@ -72,9 +73,9 @@ New-Item -ItemType Directory (Join-Path $Output "licenses") | Out-Null
 Copy-Item -Recurse (Join-Path $ghosttyVT "licenses") (Join-Path $Output "licenses\libghostty-vt")
 Copy-Item -Recurse (Join-Path $root "Resources\licenses\nordic-theme") (Join-Path $Output "licenses\nordic-theme")
 Get-ChildItem $build -Directory -Filter "*.resources" | % { Copy-Item -Recurse $_.FullName $Output }
-Get-ChildItem $SwiftRuntime -Filter "*.dll" | % { Copy-Item $_.FullName $Output }
-foreach ($dll in "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll") {
-    $system = Join-Path $env:SystemRoot "System32\$dll"
-    if (Test-Path $system) { Copy-Item $system $Output }
+if ($Configuration -eq "debug") {
+    Get-ChildItem $SwiftRuntime -Filter "*.dll" | % { Copy-Item $_.FullName $Output }
 }
-"staged $Output from $build with Swift runtime $SwiftRuntime"
+# msvcp140.dll imports the vcruntime DLLs, which Server Core and Nano lack, though the exes link vcruntime statically
+"msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll" | % { Copy-Item (Join-Path $env:SystemRoot "System32\$_") $Output }
+"staged $Output from $build"

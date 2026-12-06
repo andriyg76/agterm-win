@@ -1,4 +1,4 @@
-import AgtermWinKit
+@testable import agtermCore
 import Foundation
 import Testing
 
@@ -73,7 +73,7 @@ struct AgentHooksSetupTests {
         let source = root.appendingPathComponent("bundle")
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
         for name in ["agterm-agent-status.ps1", AgentHooksSetup.claudeScript, AgentHooksSetup.codexScript, AgentHooksSetup.copilotScript,
-                     AgentHooksSetup.agyScript] {
+                     AgentHooksSetup.agyScript, AgentHooksSetup.grokScript, AgentHooksSetup.cursorScript] {
             try "# \(name)\n".write(to: source.appendingPathComponent(name), atomically: true, encoding: .utf8)
         }
         try "$AgtermCtl = 'agtermctl' # agterm-win installs its agtermctl path here\n"
@@ -86,7 +86,9 @@ struct AgentHooksSetupTests {
         #expect(AgentHooksSetup.needsInstall(home: home, version: "1.0", tool: tool))
         let report = AgentHooksSetup.install(home: home, codexHome: nil, source: source, version: "1.0", tool: tool, claudeVersion: "2.1.101 (Claude Code)")
         #expect(report.installed && report.lines.contains { $0.hasPrefix("Codex: not installed") })
-        #expect(report.lines.contains { $0.hasPrefix("Copilot CLI: not installed") } && report.lines.last?.hasPrefix("Antigravity CLI: not installed") == true)
+        #expect(report.lines.contains { $0.hasPrefix("Copilot CLI: not installed") } && report.lines.contains { $0.hasPrefix("Antigravity CLI: not installed") })
+        #expect(report.lines.suffix(2).map { $0.components(separatedBy: ":").first } == ["Grok Build", "Cursor"]
+            && report.lines.suffix(2).allSatisfy { $0.contains("not installed") })
         let library = try String(contentsOf: AgentHooksSetup.folder(home: home).appendingPathComponent(AgentHooksSetup.libraryScript), encoding: .utf8)
         #expect(library == "$AgtermCtl = 'C:\\agterm\\agtermctl.exe'\n")
         #expect(FileManager.default.fileExists(atPath: home.appendingPathComponent(".claude/settings.json").path))
@@ -129,6 +131,36 @@ struct AgentHooksSetupTests {
         #expect(throws: AgentHooksSetup.Refusal.self) { try AgentHooksSetup.copilotHooks(existing: foreign, folder: folder).get() }
         let chained = first.text.replacingOccurrences(of: #"ps1\" stop""#, with: #"ps1\" stop; rm x""#)
         #expect(throws: AgentHooksSetup.Refusal.self) { try AgentHooksSetup.copilotHooks(existing: chained, folder: folder).get() }
+    }
+
+    @Test func grokFileIsWrittenRefreshedAndLeftAloneWhenForeign() throws {
+        let first = try AgentHooksSetup.grokHooks(existing: nil, folder: folder).get()
+        let root = try #require(try JSONSerialization.jsonObject(with: Data(first.text.utf8)) as? [String: [String: [[String: Any]]]])
+        let hooks = try #require(root["hooks"])
+        #expect(Set(hooks.keys) == ["UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Notification", "Stop", "SessionEnd"])
+        let stop = try #require(hooks["Stop"]?.first?["hooks"] as? [[String: Any]])
+        #expect(stop.first?["command"] as? String == prefix + #"C:/Users/me/.config/agterm/agent-status/agterm-grok-status.ps1" stop"#)
+        #expect(stop.first?["timeout"] as? Int == 5)
+        #expect(try AgentHooksSetup.grokHooks(existing: first.text, folder: folder).get().changed == false)
+        #expect(try AgentHooksSetup.grokHooks(existing: first.text, folder: #"D:\status"#).get().changed)
+        let foreign = #"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"say done"}]}]}}"#
+        #expect(throws: AgentHooksSetup.Refusal.self) { try AgentHooksSetup.grokHooks(existing: foreign, folder: folder).get() }
+    }
+
+    @Test func cursorEntriesJoinTheSharedHooksFileAndKeepTheUsers() throws {
+        let existing = #"{"version":1,"hooks":{"stop":[{"command":"./hooks/audit.sh"}],"afterFileEdit":[{"command":"./hooks/fmt.sh"}]}}"#
+        let merged = try AgentHooksSetup.cursorHooks(existing: existing, folder: folder).get()
+        let root = try #require(try JSONSerialization.jsonObject(with: Data(merged.text.utf8)) as? [String: Any])
+        let hooks = try #require(root["hooks"] as? [String: [[String: Any]]])
+        #expect(merged.changed && root["version"] as? Int == 1)
+        #expect(hooks["stop"]?.map { $0["command"] as? String } == ["./hooks/audit.sh",
+            prefix + #"C:/Users/me/.config/agterm/agent-status/agterm-cursor-status.ps1" stop"#])
+        #expect(hooks["afterFileEdit"]?.count == 1 && hooks["beforeSubmitPrompt"]?.count == 1 && hooks["sessionEnd"]?.count == 1)
+        #expect(try AgentHooksSetup.cursorHooks(existing: merged.text, folder: folder).get().changed == false)
+        let moved = try AgentHooksSetup.cursorHooks(existing: merged.text, folder: #"D:\status"#).get()
+        #expect(moved.changed && !moved.text.contains("C:/Users") && moved.text.components(separatedBy: "agterm-cursor-status.ps1").count == 5)
+        #expect(throws: AgentHooksSetup.Refusal.self) { try AgentHooksSetup.cursorHooks(existing: #"{"hooks":[]}"#, folder: folder).get() }
+        #expect(throws: AgentHooksSetup.Refusal.self) { try AgentHooksSetup.cursorHooks(existing: "not json", folder: folder).get() }
     }
 
     @Test func agyHookIsMergedBesideOtherNamedHooks() throws {
