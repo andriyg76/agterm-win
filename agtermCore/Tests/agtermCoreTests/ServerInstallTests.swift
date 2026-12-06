@@ -38,6 +38,17 @@ struct ServerInstallTests {
             == ServerInstall.installerCommand(connection, remotes: .init()))
     }
 
+    @Test func aWindowsHostIsAskedForTheVersionOfTheServerInItsOwnStateDirectory() throws {
+        let windows = ServerInstall.Target.windows(architecture: "x86_64")
+        let line = ServerInstall.windowsVersionLine
+        #expect(!line.contains("\"") && !line.contains("'") && line.contains(#"agterm-server&& "#))
+        #expect(try ServerInstall.versionCommand(TerminfoInstall.Connection(destination: "me@winbox"), target: windows, shell: .powershell,
+                                                 remotes: .init()).last == "cmd /d /c '\(line)'")
+        let docker = RemoteCommands.parse("winbox = docker exec -i winbox\n").commands
+        #expect(try ServerInstall.versionCommand(TerminfoInstall.Connection(destination: "winbox"), target: windows, shell: .cmd, remotes: docker)
+            == ["docker", "exec", "-i", "winbox", "cmd", "/d", "/c", line])
+    }
+
     @Test func anAgtermWinServerDownloadsFromTheReleaseThatCarriesIt() {
         #expect(ServerInstall.downloadURL(version: "0.44.1015-agw", architecture: "x86_64", repository: "andriyg76/agterm-win").absoluteString
             == "https://github.com/andriyg76/agterm-win/releases/download/v0.44.1015/agterm-server-0.44.1015-agw-linux-x86_64.tar.gz")

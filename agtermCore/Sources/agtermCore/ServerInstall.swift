@@ -162,6 +162,20 @@ public enum ServerInstall {
     /// windowsInstallerLine runs the unpacked server's `install`, `install.sh`'s Windows counterpart.
     static let windowsInstallerLine = #"cd /d %USERPROFILE% && .local\lib\agterm-server.new\agterm-server-win.exe install"#
 
+    /// windowsVersionLine asks the installed server's agtermctl for its version: outside a pane nothing names the server's
+    /// state, so the line names it, with no space before `&&`, which `set` would keep in the value.
+    static let windowsVersionLine = #"set AGTERM_STATE_DIR=%USERPROFILE%\.local\state\agterm-server&& "#
+        + #"%USERPROFILE%\.local\bin\agtermctl.exe version --json"#
+
+    /// versionCommand reads the installed server's version for `target` in the probed `shell`, as `installedVersion` reads it.
+    public static func versionCommand(_ connection: TerminfoInstall.Connection, target: Target, shell: RemoteHostProbe.Shell,
+                                      ssh: String = "ssh", remotes: RemoteCommands = .current) throws -> [String] {
+        guard case .windows = target else {
+            return try RemoteSession.controlCommand(host: connection.destination, arguments: ["version"], remotes: remotes)
+        }
+        return try windowsCommand(connection, shell: shell, ssh: ssh, remotes: remotes, line: windowsVersionLine)
+    }
+
     /// unpackCommand is the unpack for `target` in the probed `shell`.
     public static func unpackCommand(_ connection: TerminfoInstall.Connection, target: Target, shell: RemoteHostProbe.Shell,
                                      ssh: String = "ssh", remotes: RemoteCommands = .current) throws -> [String] {
