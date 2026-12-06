@@ -180,6 +180,14 @@ $shellCases["agent-hooks-agents"] = {
     $env:AGTERM_AGY_IGNORE_BACKGROUND = "1"
     try { & $agy "stop" '{"fullyIdle":false}' | Out-Null } finally { Remove-Item Env:AGTERM_AGY_IGNORE_BACKGROUND }
     if ((& $status) -ne "completed") { $failures += "AGTERM_AGY_IGNORE_BACKGROUND=1 left '$(& $status)'" }
+    # a subagent (empty lastUserInput) reports active only on an idle session (#411)
+    & $agy "invocation" '{"lastUserInput":""}' | Out-Null
+    if ((& $status) -ne "completed") { $failures += "an agy subagent's invocation replaced completed with '$(& $status)'" }
+    & $agy "ask" '{"toolName":"ask_question"}' | Out-Null
+    & $agy "stop" '{"fullyIdle":false,"lastUserInput":""}' | Out-Null
+    if ((& $status) -ne "blocked") { $failures += "an agy subagent's background-held stop replaced blocked with '$(& $status)'" }
+    & $agy "invocation" '{"lastUserInput":"go on"}' | Out-Null
+    if ((& $status) -ne "active") { $failures += "an agy root invocation after a question left '$(& $status)'" }
     $failures
 }
 
