@@ -155,14 +155,30 @@ do {
     FileHandle.standardError.write(Data("agterm-server: \(error)\n".utf8))
     exit(1)
 }
-FileHandle.standardError.write(Data("agterm-server: serving \(configuration.socketPath)\n".utf8))
-
 #if os(Windows)
+// Foundation traps on a write to a missing handle: a detached start has none, and freeing the task's console leaves
+// dead ones, so both log to the state directory
+func logToStateDirectory() {
+    let path = (configuration.stateDirectory as NSString).appendingPathComponent("agterm-server.log")
+    let log = path.withCString(encodedAs: UTF16.self) {
+        CreateFileW($0, DWORD(GENERIC_WRITE), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), nil, DWORD(CREATE_ALWAYS),
+                    DWORD(FILE_ATTRIBUTE_NORMAL), nil)
+    }
+    guard let log, log != INVALID_HANDLE_VALUE else { return }
+    SetStdHandle(STD_OUTPUT_HANDLE, log)
+    SetStdHandle(STD_ERROR_HANDLE, log)
+}
 // started by the logon task, the server owns a console of its own, whose window would stay open; started from a shell,
-// it shares that shell's console and keeps it
+// it shares that shell's console and keeps it. Before the first write: FileHandle.standardError keeps the first handle.
 var consoleProcesses = [DWORD](repeating: 0, count: 2)
-if GetConsoleProcessList(&consoleProcesses, 2) == 1 { FreeConsole() }
+let standardError = GetStdHandle(STD_ERROR_HANDLE)
+if standardError == nil || standardError == INVALID_HANDLE_VALUE {
+    logToStateDirectory()
+} else if GetConsoleProcessList(&consoleProcesses, 2) == 1, FreeConsole() {
+    logToStateDirectory()
+}
 #endif
+FileHandle.standardError.write(Data("agterm-server: serving \(configuration.socketPath)\n".utf8))
 
 #if os(Windows)
 // a console control event (Ctrl+C, Ctrl+Break, the console closing, logoff) is the Windows stop request

@@ -22,7 +22,9 @@ what it is and decides: attach, start, install, or say there is nothing for this
      `%USERPROFILE%\.local\bin`. A running exe can be renamed but not deleted, so the upgrade renames it to `.old` and
      the next start removes it. The executables link the Swift runtime and vcruntime statically
      (`--static-swift-stdlib`, `libvcruntime.lib`); only `msvcp140.dll` ships beside them in both directories, because
-     the static Swift libraries are built `/MD` and lld refuses `libcpmt.lib`. Lines go through cmd alone, with
+     the static Swift libraries are built `/MD` and lld refuses `libcpmt.lib`, with the `vcruntime140.dll` and
+     `vcruntime140_1.dll` it imports, which Server Core lacks (agterm-71, ltsc2025 container). Nano Server runs no Swift
+     exe: Foundation and swiftCore import user32 and advapi32 entry points Nano does not have. Lines go through cmd alone, with
      `--argv-stdin` for unsafe words (section "Windows hosts without the shim").
    - One install for every client (owner, 2026-12-06): `agtermctl server install` on a Mac, Linux or agterm-win picks
      the asset from the probe (`RemoteHostProbe.Server`, `ServerInstall.Target`) and runs two lines in the probed shell
@@ -48,7 +50,7 @@ not read, and `cd /d %USERPROFILE%` takes a profile path with spaces unquoted.
    the zip on stdin.
 2. Install: `cd /d %USERPROFILE% && .local\lib\agterm-server.new\agterm-server-win.exe install`. The new server is
    `install.sh`'s counterpart: stops the running server (the task, then its own image's processes; zmx daemons keep
-   their sessions), moves each file into `.local\lib\agterm-server` and `agtermctl.exe` and `msvcp140.dll` into
+   their sessions), moves each file into `.local\lib\agterm-server` and `agtermctl.exe` with the C++ runtime DLLs into
    `.local\bin` (a busy file is renamed `.old-<time>` first, and the next install removes leftovers), registers the
    logon task `agterm-server` running `serve --state-dir %USERPROFILE%\.local\state\agterm-server` and runs it, starts
    a detached process when no task comes up (a container, or no interactive logon), waits for `version` on the
@@ -56,7 +58,10 @@ not read, and `cd /d %USERPROFILE%` takes a profile path with spaces unquoted.
 
 The Windows server resolves its state as upstream's does: `--state-dir`, `AGTERM_STATE_DIR`, then its default
 (owner, 2026-12-06). The logon task names `--state-dir`, so a user-level `AGTERM_STATE_DIR` left on the host does not move
-it. A server started from a task owns its console alone and frees it, so no window stays.
+it. A server started from a task owns its console alone and frees it, so no window stays; with no console, or a detached
+start's missing handles, it logs to `agterm-server.log` in its state directory. An ONLOGON task takes an administrator,
+so for any other user the install writes the same line to `HKCU\...\Run` and starts the server detached (winx64,
+non-admin `agterm-e2e`, 2026-12-06).
 
 ## 1. Shell family
 

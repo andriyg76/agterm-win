@@ -19,6 +19,12 @@ struct ServerWindowsInstallTests {
         #expect(arguments.last == #""C:\Users\Jo Smith\.local\lib\agterm-server\agterm-server-win.exe" serve --state-dir "C:\Users\Jo Smith\.local\state\agterm-server""#)
     }
 
+    @Test func aUserWithoutTheTaskRightStartsFromTheRunKeyWithTheSameLine() {
+        let arguments = ServerWindowsInstall.addRunValueArguments(layout)
+        #expect(arguments.prefix(6) == ["add", #"HKCU\Software\Microsoft\Windows\CurrentVersion\Run"#, "/v", "agterm-server", "/t", "REG_SZ"])
+        #expect(arguments[7] == ServerWindowsInstall.createTaskArguments(layout, user: "jo").last)
+    }
+
     @Test func onlyARetiredNameIsCleanedUp() {
         let retired = ServerWindowsInstall.retiredName(#"C:\bin\agtermctl.exe"#, stamp: "1765000000")
         #expect(retired == #"C:\bin\agtermctl.exe.old-1765000000"#)
