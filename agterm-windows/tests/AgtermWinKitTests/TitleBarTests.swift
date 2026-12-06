@@ -23,7 +23,7 @@ struct TitleBarTests {
     }
 
     @Test func titleClearsTheMenuInTheCombinedCaption() {
-        #expect(bar.title == .init(left: 548, right: 902))
+        #expect(bar.title == .init(left: 548, right: 862))
         #expect(TitleBar(width: 1300, sidebarWidth: 0, dpi: 96).title.left == 388)
         #expect(TitleBar(width: 200, sidebarWidth: 240, dpi: 96).title.isEmpty)
         #expect(bar.menuSpans.map { MenuBarLayout.titles[$0.index] } == ["File", "Edit", "View", "Navigate", "Help"])
