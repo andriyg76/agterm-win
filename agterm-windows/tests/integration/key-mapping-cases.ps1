@@ -64,3 +64,22 @@ $shellCases["settings-key-mapping"] = {
     if ($held -notmatch "^[0-9A-F]{8}$") { $failures += "native.json holds layout '$held'" }
     $failures
 }
+
+# agtermctl keymap check (#406): Windows' own keymap rules beside the parser's, with no app involved.
+$shellCases["keymap-check"] = {
+    param($Shell)
+    $ErrorActionPreference = "Continue"
+    $failures = @()
+    $bad = Join-Path $Shell.State "check-bad.conf"
+    Set-Content $bad "map ctrl+shift+c new_session`nmap ctrl+alt+d attach_remote`nmapp x"
+    $out = @(& $ctl keymap check $bad 2>&1 | % { "$_" })
+    if ($LASTEXITCODE -ne 1) { $failures += "keymap check of a bad file exited $LASTEXITCODE, not 1" }
+    foreach ($line in @("line 3: unknown verb 'mapp'", "ctrl+shift+c for 'new_session' is Copy's on Windows", "'attach_remote' is not available on Windows")) {
+        if (-not ($out | ? { $_ -like "*$line*" })) { $failures += "keymap check printed no '$line': $($out -join ' | ')" }
+    }
+    $clean = Join-Path $Shell.State "check-clean.conf"
+    Set-Content $clean "map ctrl+alt+t new_session"
+    $out = @(& $ctl keymap check $clean 2>&1 | % { "$_" })
+    if ($LASTEXITCODE -ne 0 -or ($out -join "") -ne "ok") { $failures += "keymap check of a clean file gave '$($out -join ' | ')' (exit $LASTEXITCODE), not ok" }
+    $failures
+}

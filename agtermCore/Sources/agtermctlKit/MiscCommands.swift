@@ -29,10 +29,22 @@ struct Keymap: ParsableCommand {
             } catch {
                 throw SocketClientError("could not read \(file): \(error.localizedDescription)")
             }
-            let report = Self.report(parseKeymap(text).diagnostics)
+            let report = Self.report(Self.diagnostics(text))
             print(report.text)
             if !report.clean { throw ExitCode(1) }
         }
+
+        /// diagnostics are what `keymap list` shows for `text`; agterm-win adds its own rules to the parser's.
+        static func diagnostics(_ text: String, windowsRules: Bool = isWindowsBuild) -> [KeymapDiagnostic] {
+            let (keymap, diagnostics) = parseKeymap(text)
+            return windowsRules ? diagnostics + WindowsKeymapRules.diagnostics(for: keymap) : diagnostics
+        }
+
+        #if os(Windows)
+        static let isWindowsBuild = true
+        #else
+        static let isWindowsBuild = false
+        #endif
 
         static func report(_ diagnostics: [KeymapDiagnostic]) -> (text: String, clean: Bool) {
             guard !diagnostics.isEmpty else { return ("ok", true) }

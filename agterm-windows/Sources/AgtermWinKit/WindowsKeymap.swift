@@ -57,26 +57,17 @@ public struct WindowsKeymap: Sendable {
     }
 
     public init(keymap: Keymap, diagnostics: [KeymapDiagnostic], path: String) {
-        var notes = diagnostics
         var binds: [(keybind: Keybind, action: BuiltinAction)] = []
         for (_, action) in Self.actions {
-            let all = (keymap.equivalent(for: action).map { [[$0]] } ?? []) + keymap.sequences(for: action)
-            for keybind in all {
-                if let first = keybind.first, let owner = Self.reserved[first] {
-                    notes.append(KeymapDiagnostic(line: 0, message: "\(keybind.displayString) for '\(action.rawValue)' is \(owner.title)'s on Windows"))
-                } else {
-                    binds.append((keybind, action))
-                }
+            for keybind in WindowsKeymapRules.keybinds(of: action, in: keymap) where keybind.first.map({ Self.reserved[$0] == nil }) ?? true {
+                binds.append((keybind, action))
             }
         }
         if !keymap.builtinUnbound.contains(.closeSession), !binds.contains(where: { $0.keybind.first == Self.closeSessionAlias }) {
             binds.append(([Self.closeSessionAlias], .closeSession))
         }
+        let notes = diagnostics + WindowsKeymapRules.diagnostics(for: keymap)
         let available = Set(Self.actions.map(\.action))
-        let mapped = Set(keymap.builtinOverrides.keys).union(keymap.builtinSequences.keys)
-        for action in BuiltinAction.allCases where mapped.contains(action) && !available.contains(action) {
-            notes.append(KeymapDiagnostic(line: 0, message: "'\(action.rawValue)' is not available on Windows"))
-        }
         self.keymap = keymap
         self.diagnostics = notes
         self.path = path
