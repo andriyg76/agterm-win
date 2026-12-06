@@ -83,7 +83,8 @@ Ctrl+Tab no longer steps through sidebar neighbors; its MRU replacement is pendi
 
 Ctrl+D (EOF), Ctrl+J (line feed), and Ctrl+Z (suspend) are not application shortcuts. The fixed editing and Settings
 aliases share the same conflict reservations as their primary shortcuts. Text fields, palettes, embedded pages,
-and the sidebar have their own focus handling; terminal editing shortcuts are not global accelerators.
+and the sidebar have their own focus handling; terminal editing shortcuts are not global accelerators. Quit and the
+Settings chords also work with the sidebar or the dashboard focused.
 
 ## Verification
 

@@ -371,6 +371,13 @@ struct NativeMenuTests {
         #expect(NativeMenu.Command.closeWindow.shortcut == "Alt+F4" && NativeMenu.Command.quit.shortcut == "Ctrl+Shift+Q")
     }
 
+    @Test func quitAndSettingsChordsWorkOutsideATerminalButEditingAndAltF4DoNot() {
+        #expect(WindowsKeymap.fixedWindowCommand(for: Chord(mods: [.control, .shift], key: "q")) == .quit)
+        #expect(WindowsKeymap.fixedWindowCommand(for: Chord(mods: [.control], key: ",")) == .settings)
+        #expect(WindowsKeymap.fixedWindowCommand(for: Chord(mods: [.option], key: "f4")) == nil)
+        #expect(WindowsKeymap.fixedWindowCommand(for: Chord(mods: [.control, .shift], key: "v")) == nil)
+    }
+
     @Test func windowCloseAsksAboutTheWindowNotTheApp() throws {
         #expect(NativeMenu.windowCloseQuestion(window: "Work", runningLocalSessions: 0) == nil)
         let one = try #require(NativeMenu.windowCloseQuestion(window: "Work", runningLocalSessions: 1))
