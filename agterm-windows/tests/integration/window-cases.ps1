@@ -154,3 +154,43 @@ $shellCases["window-geometry"] = {
     Invoke-Ctl $state @("window", "fullscreen", $id) | Out-Null
     $failures
 }
+
+# Ctrl+Shift+Q quits from the sidebar and the dashboard, not only from a terminal (#309); the quit question is an ask
+# panel under the terminal dialog style, so Esc answers Cancel and the case keeps its window
+$shellCases["quit-chord"] = {
+    param($Shell)
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no visible agterm-shell window") }
+    $failures = @()
+    $a = New-PowerShellSession $state
+    $b = New-PowerShellSession $state @("--no-select")
+    if (-not $a -or -not $b) { return @("session new failed") }
+    if (-not (Wait-Prompt $state $a)) { return @("the session showed no prompt") }
+    Invoke-Ctl $state @("dialog", "style", "terminal") | Out-Null
+    $script:InFront = Bring-Front $window
+    $ask = {
+        param($where)
+        Send-Chord $window ([byte]0x51) $true
+        $panel = Wait-Until { Get-AskPanel $window } 5
+        if (-not $panel) { return "Ctrl+Shift+Q from the $where asked nothing" }
+        Save-Snapshot $Shell "quit-from-$where"
+        Send-Key $panel 0x1B
+        if (-not (Wait-Until { -not (Get-AskPanel $window) } 5)) { return "Esc left the quit question up over the $where" }
+        if ($Shell.Process.HasExited) { return "Cancel on the quit question from the $where quit" }
+    }
+
+    Note "sidebar"
+    $tree = [AgtermWin32]::VisibleChildren($window, "SysTreeView32") | Select-Object -First 1
+    [AgtermInput]::FocusOn($tree)
+    if (-not (Wait-Until { [AgtermInput]::FocusOf($window) -eq $tree } 5)) { return $failures + @("the sidebar tree never took focus") }
+    $failures += @(& $ask "sidebar")
+
+    Note "dashboard"
+    Invoke-Ctl $state @("dashboard", $a, $b) | Out-Null
+    if (-not (Wait-Until { @((Invoke-Ctl $state @("tree")).result.tree.dashboardMembers).Count -eq 2 } 5)) { return $failures + @("the dashboard did not open") }
+    if (-not (Wait-Until { [AgtermInput]::FocusOf($window) -eq $window } 5)) { return $failures + @("the dashboard did not take the keyboard") }
+    $failures += @(& $ask "dashboard")
+    Invoke-Ctl $state @("dashboard", "--close") | Out-Null
+    @($failures | ? { $_ })
+}

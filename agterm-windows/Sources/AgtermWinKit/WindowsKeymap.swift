@@ -33,6 +33,12 @@ public struct WindowsKeymap: Sendable {
         Chord(mods: [.control, .option], key: "s"): .settings,
     ]
 
+    /// fixedWindowCommand is a fixed chord's command wherever the window has the keyboard (sidebar, dashboard), not only in
+    /// a terminal: Quit and Settings. Alt+F4 stays Windows' own close.
+    public static func fixedWindowCommand(for chord: Chord) -> NativeMenu.Command? {
+        reserved[chord].flatMap { [.quit, .settings].contains($0) ? $0 : nil }
+    }
+
     public static func fixedCommand(for chord: Chord, hasSelection: Bool) -> NativeMenu.Command? {
         if chord == Chord(mods: [.control], key: "c"), hasSelection { return .copy }
         return reserved[chord]

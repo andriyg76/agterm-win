@@ -3361,6 +3361,10 @@ final class NativeShell {
         guard message.message == UINT(WM_KEYDOWN) || message.message == UINT(WM_SYSKEYDOWN),
               let shell = NativeApp.shells.first(where: { $0.tree.map { message.hwnd == $0.assumingMemoryBound(to: HWND__.self) } ?? false }),
               let chord = Keys.chord(virtualKey: Int32(truncatingIfNeeded: message.wParam)) else { return false }
+        if let command = WindowsKeymap.fixedWindowCommand(for: chord) {
+            shell.windowCommand(command)
+            return true
+        }
         switch Keys.keymap.press(chord) {
         case .command(let command): shell.windowCommand(command); return true
         case .custom(let command): shell.runCustomCommand(command, sessionless: true); return true
