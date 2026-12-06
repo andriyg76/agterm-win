@@ -44,8 +44,9 @@ private final class FakeHost: NativeControlHost {
         localStore = scratchStore(recent: recentItems)
     }
 
-    func add(_ name: String, command: String = "cmd.exe", in workspace: UUID? = nil) -> UUID {
-        let session = localStore.addSession(toWorkspace: workspace ?? localStore.rootWorkspace!.id, cwd: "", command: command, select: false)!
+    func add(_ name: String, command: String = "cmd.exe", in workspace: UUID? = nil, remoteHost: String? = nil) -> UUID {
+        let session = localStore.addSession(toWorkspace: workspace ?? localStore.rootWorkspace!.id, cwd: "", command: command, select: false,
+                                            remoteHost: remoteHost)!
         localSessions.append(NativeControl.Local(id: session.id, name: name, commandLine: command, exited: false, attention: false))
         return session.id
     }
@@ -499,6 +500,13 @@ struct NativeControlTests {
         named.createWorkspace = true
         _ = await handle(ControlRequest(cmd: .zmxAttach, target: "R2", args: named), host)
         #expect(host.attaches.last?.workspace == .name("ops", create: true) && host.attaches.last?.group == false)
+    }
+
+    @Test func anAttachedRowReportsItsHostInTheTree() async throws {
+        let host = FakeHost()
+        let id = host.add("attached", remoteHost: "box")
+        let tree = try #require(await handle(ControlRequest(cmd: .tree), host).result?.tree)
+        #expect(tree.workspaces.flatMap(\.sessions).first { $0.id == id.uuidString }?.remoteHost == "box")
     }
 
     @Test func zmxAttachRefusesARemoteWindow() async {

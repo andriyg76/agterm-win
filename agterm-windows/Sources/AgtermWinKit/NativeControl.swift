@@ -752,7 +752,7 @@ public enum NativeControl {
                            statusChangedAt: local.statusChangedAt?.timeIntervalSince1970, activePanes: local.activePanes,
                            background: shape.background, paneBackgrounds: shape.paneBackgrounds,
                            unseen: local.unseen > 0 ? local.unseen : local.attention ? 1 : nil, fontSize: Double(host.fontPoints),
-                           surfaces: shape.surfaces, realized: shape.realized, context: local.context,
+                           surfaces: shape.surfaces, realized: shape.realized, context: local.context, remoteHost: shape.remoteHost,
                            splitCwd: shape.splitCwd, scratchCwd: shape.scratchCwd,
                            htmlOverlays: shape.htmlOverlays, hiddenOverlays: shape.hiddenOverlays,
                            tint: shape.tint, tintOn: shape.tintOn, parent: shape.parent, collapsed: shape.collapsed, content: shape.content, info: local.info)
