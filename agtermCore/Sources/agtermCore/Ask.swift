@@ -373,12 +373,14 @@ public final class AskRegistry {
 
 /// AskNavigation tracks keyboard selection in caller button order.
 public struct AskNavigation: Sendable {
-    /// highlighted is absent only when the button list is empty.
+    /// highlighted is absent when the button list is empty, or until a move for a dialog without a default.
     public private(set) var highlighted: Int?
     private let buttons: [ControlAskButton]
 
-    public init(buttons: [ControlAskButton], defaultID: String? = nil, destructiveID: String? = nil) {
+    /// `highlightsDefault` false starts with nothing highlighted, so Enter answers nothing until a button is chosen.
+    public init(buttons: [ControlAskButton], defaultID: String? = nil, destructiveID: String? = nil, highlightsDefault: Bool = true) {
         self.buttons = buttons
+        guard highlightsDefault else { return }
         highlighted = defaultID.flatMap { id in buttons.firstIndex { $0.id == id } }
             ?? buttons.firstIndex { $0.id != destructiveID }
             ?? buttons.indices.first

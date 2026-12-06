@@ -76,6 +76,23 @@ final class NativeTerminal {
     var onFocus: (() -> Void)?
     /// onKeystroke runs for each key typed and each `session.type`, which clear an agent's status as a Mac's do.
     var onKeystroke: ((StatusKeystroke) -> Void)?
+    /// onLeadReport takes this pane's zmx client's role report, the raw `zmx-role;` title (agtermCore ZmxLeadNotice).
+    var onLeadReport: ((String) -> Void)?
+    /// onTakeLead runs for a key or a click on the lead cover.
+    var onTakeLead: (() -> Void)?
+    /// reattach starts a fresh attach of this pane's daemon with `lead`; nil for a pane not under zmx.
+    var reattach: ((ZmxLeadAttachment) -> Void)?
+    /// leadCover covers the pane while another client leads its daemon, as a Mac's PaneLeadCover; keys and clicks then
+    /// take the lead instead of reaching the program.
+    var leadCover: (title: String, hint: String?)? {
+        didSet {
+            guard let terminal, leadCover?.title != oldValue?.title || leadCover?.hint != oldValue?.hint else { return }
+            let title = leadCover.map { Array($0.title.utf16) + [0] }, hint = leadCover?.hint.map { Array($0.utf16) + [0] }
+            title.withUnsafeOptionalBuffer { titlePointer in
+                hint.withUnsafeOptionalBuffer { hintPointer in nt_set_cover(terminal, titlePointer, hintPointer) }
+            }
+        }
+    }
 
     /// open runs `commandLine` in a top-level terminal window.
     static func open(commandLine: String) {
@@ -234,6 +251,16 @@ final class NativeTerminal {
         if let notification = takeNotification() { onNotification?(notification.title, notification.body) }
         if let text = takeClipboard() { ClipboardWrites.shared.request(text, from: self) }
         if nt_take_naming(terminal) != 0 { onNaming?() }
+        if let report = takeLeadReport() { onLeadReport?(report) }
+    }
+
+    private func takeLeadReport() -> String? {
+        guard let terminal else { return nil }
+        let length = nt_take_lead_report(terminal, nil, 0)
+        guard length >= 0 else { return nil }
+        var text = [UInt16](repeating: 0, count: Int(length))
+        _ = text.withUnsafeMutableBufferPointer { nt_take_lead_report(terminal, $0.baseAddress, length) }
+        return String(decoding: text, as: UTF16.self)
     }
 
     fileprivate func exited(_ code: DWORD, generation: Int) {
@@ -336,6 +363,10 @@ final class NativeTerminal {
     fileprivate func mouseDown(_ button: Int32, x: Int32, y: Int32) {
         guard let terminal else { return }
         SetFocus(window)
+        if leadCover != nil {
+            onTakeLead?()
+            return
+        }
         if button == 0, modifiers == .control || modifiers == [.control, .shift], let url = link(x: x, y: y) {
             log("native: opening \(url)")
             if let onLink { onLink(url, modifiers.contains(.shift)) } else { Self.openInBrowser(url) }
@@ -581,6 +612,10 @@ final class NativeTerminal {
 
     /// key sends what a non-character key types; false leaves the key to Windows (Alt+F4, Alt+Space).
     fileprivate func key(_ key: Int32) -> Bool {
+        if leadCover != nil {
+            if ![VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN].contains(key) { onTakeLead?() }
+            return true
+        }
         if console == nil, let onCloseKey, ![VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN].contains(key) {
             onCloseKey()
             return true
@@ -637,6 +672,8 @@ final class NativeTerminal {
     }
 
     fileprivate func character(_ unit: UInt16, alt: Bool) {
+        // the key that takes the lead types nothing
+        if leadCover != nil { return }
         // the key that closed an exited `--wait` terminal already ran onCloseKey
         if console == nil, onCloseKey != nil { return }
         if (0xD800..<0xDC00).contains(unit) {
@@ -929,5 +966,12 @@ private let nativeWindowProcedure: WNDPROC = { window, message, wParam, lParam i
         default:
             return DefWindowProcW(window, message, wParam, lParam)
         }
+    }
+}
+
+private extension Optional where Wrapped == [UInt16] {
+    func withUnsafeOptionalBuffer<Result>(_ body: (UnsafePointer<UInt16>?) -> Result) -> Result {
+        guard let self else { return body(nil) }
+        return self.withUnsafeBufferPointer { body($0.baseAddress) }
     }
 }

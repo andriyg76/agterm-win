@@ -20,9 +20,11 @@ constexpr int instructionId = 0xFFFE;
 constexpr int verificationId = 0xFFFD;
 // out of the buttons' range: nt_ask_dialog numbers them from 100
 constexpr int fieldId = 0xFFFC;
+constexpr int firstChoiceId = 0xFF00;
 constexpr UINT clickButton = WM_USER + 102;
 constexpr UINT_PTR cardSubclass = 4;  // above the skin's (3)
 constexpr int maxButtons = 8;
+constexpr int maxChoices = 8;
 
 struct Spec {
     const wchar_t *caption = L"";
@@ -31,12 +33,15 @@ struct Spec {
     const wchar_t *labels[maxButtons]{};
     int ids[maxButtons]{};
     int count = 0;
-    int initial = 0;  // the default button
+    int initial = 0;  // the default button; -1 has none, so Enter answers nothing until a button has focus
     int cancel = -1;  // what Esc and the close box pick; -1 has neither
     int destructive = -1;  // the button drawn red
     const wchar_t *verification = nullptr;
     bool verified = false;
     const wchar_t *field = nullptr;  // non-null: a one-line field below the content, starting with this text
+    const wchar_t *choices[maxChoices]{};  // a radio list below the content
+    int choiceCount = 0;
+    int choice = -1;  // the checked radio item, in and out
     const wchar_t *targets[maxButtons]{};  // non-null: a link opening this URL or path, in a row under the text; it keeps the card open
     bool icon = false;  // the app icon beside the text
     wchar_t *answer = nullptr;
@@ -50,6 +55,7 @@ struct Control {
     Card *card = nullptr;
     bool hot = false;
     bool isDefault = false;
+    bool round = false;  // a radio item, else the check box
 };
 
 struct Card {
@@ -63,6 +69,8 @@ struct Card {
     HWND buttons[maxButtons]{};
     Control states[maxButtons]{};
     Control checkState;
+    HWND radios[maxChoices]{};
+    Control radioStates[maxChoices]{};
     RECT fieldFrame{};
     RECT iconFrame{};
     int footerTop = 0;
@@ -110,11 +118,16 @@ void paintButton(Card &card, const DRAWITEMSTRUCT &item) {
                      index == card.spec->destructive);
 }
 
-void paintCheck(Card &card, HWND box, HDC dc) {
+void paintCheck(const Control &state, HWND box, HDC dc) {
+    Card &card = *state.card;
     RECT client;
     GetClientRect(box, &client);
     mica::Keyed keyed(box, dc, client, card.contentBg);
-    draw::checkBox(box, keyed.dc(), card.contentBg, card.checkState.hot, card.body);
+    if (state.round) {
+        draw::radio(box, keyed.dc(), card.contentBg, state.hot, card.body);
+    } else {
+        draw::checkBox(box, keyed.dc(), card.contentBg, state.hot, card.body);
+    }
 }
 
 // The card's text: a static, painted through Keyed while the card has Mica behind it.
@@ -181,11 +194,11 @@ LRESULT CALLBACK checkProcedure(HWND box, UINT message, WPARAM wParam, LPARAM lP
     case WM_PAINT: {
         PAINTSTRUCT ps;
         HDC dc = BeginPaint(box, &ps);
-        paintCheck(*state->card, box, dc);
+        paintCheck(*state, box, dc);
         EndPaint(box, &ps);
         return 0;
     }
-    case WM_PRINTCLIENT: paintCheck(*state->card, box, reinterpret_cast<HDC>(wParam)); return 0;
+    case WM_PRINTCLIENT: paintCheck(*state, box, reinterpret_cast<HDC>(wParam)); return 0;
     case WM_MOUSEMOVE:
     case WM_MOUSELEAVE: hover(box, *state, message); break;
     case BM_SETCHECK:
@@ -247,6 +260,7 @@ void place(Card &card, const RECT *suggested) {
     for (HWND child : bodies) {
         if (child) SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(card.body), FALSE);
     }
+    for (int index = 0; index < card.spec->choiceCount; ++index) SendMessageW(card.radios[index], WM_SETFONT, reinterpret_cast<WPARAM>(card.body), FALSE);
     for (int index = 0; index < card.spec->count; ++index) SendMessageW(card.buttons[index], WM_SETFONT, reinterpret_cast<WPARAM>(card.body), FALSE);
 
     int margin = card.scaled(24), width = card.scaled(456), inner = width - 2 * margin;
@@ -298,6 +312,11 @@ void place(Card &card, const RECT *suggested) {
         int pad = card.scaled(10), line = metrics.tmHeight;
         MoveWindow(card.field, margin + pad, y + (card.scaled(32) - line) / 2, inner - 2 * pad, line, FALSE);
         y += card.scaled(32);
+    }
+    for (int index = 0; index < card.spec->choiceCount; ++index) {
+        y += index == 0 ? (y > margin ? card.scaled(16) : 0) : card.scaled(4);
+        MoveWindow(card.radios[index], margin, y, inner, card.scaled(24), FALSE);
+        y += card.scaled(24);
     }
     if (card.verification) {
         if (y > margin) y += card.scaled(16);
@@ -398,8 +417,16 @@ void build(Card &card) {
         SendMessageW(card.field, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, 0);
         SendMessageW(card.field, EM_SETSEL, 0, -1);
     }
+    for (int index = 0; index < spec.choiceCount; ++index) {
+        card.radios[index] = add(card, L"Button", spec.choices[index], BS_AUTORADIOBUTTON | (index == 0 ? WS_GROUP | WS_TABSTOP : 0),
+                                 firstChoiceId + index);
+        card.radioStates[index].card = &card;
+        card.radioStates[index].round = true;
+        SetWindowSubclass(card.radios[index], checkProcedure, cardSubclass, reinterpret_cast<DWORD_PTR>(&card.radioStates[index]));
+        if (index == spec.choice) SendMessageW(card.radios[index], BM_SETCHECK, BST_CHECKED, 0);
+    }
     if (spec.verification) {
-        card.verification = add(card, L"Button", spec.verification, WS_TABSTOP | BS_AUTOCHECKBOX, verificationId);
+        card.verification = add(card, L"Button", spec.verification, WS_TABSTOP | BS_AUTOCHECKBOX | WS_GROUP, verificationId);
         card.checkState.card = &card;
         SetWindowSubclass(card.verification, checkProcedure, cardSubclass, reinterpret_cast<DWORD_PTR>(&card.checkState));
     }
@@ -409,8 +436,15 @@ void build(Card &card) {
         SetWindowSubclass(card.buttons[index], buttonProcedure, cardSubclass, reinterpret_cast<DWORD_PTR>(&card.states[index]));
     }
     place(card, nullptr);
-    SendMessageW(card.dialog, DM_SETDEFID, static_cast<WPARAM>(spec.ids[spec.initial]), 0);
-    SendMessageW(card.dialog, WM_NEXTDLGCTL, reinterpret_cast<WPARAM>(card.field ? card.field : card.buttons[spec.initial]), TRUE);
+    HWND first = card.field;
+    if (spec.initial >= 0) {
+        SendMessageW(card.dialog, DM_SETDEFID, static_cast<WPARAM>(spec.ids[spec.initial]), 0);
+        if (!first) first = card.buttons[spec.initial];
+    } else if (!first) {
+        // no default: focus starts in the radio list, or on no button at all, so Enter picks nothing
+        first = spec.choice >= 0 ? card.radios[spec.choice] : nullptr;
+    }
+    if (first) SendMessageW(card.dialog, WM_NEXTDLGCTL, reinterpret_cast<WPARAM>(first), TRUE);
 }
 
 void finish(Card &card, int index) {
@@ -421,6 +455,9 @@ void finish(Card &card, int index) {
     }
     if (card.field && index != spec.cancel) GetWindowTextW(card.field, spec.answer, spec.capacity);
     if (card.verification) spec.verified = SendMessageW(card.verification, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    for (int choice = 0; choice < spec.choiceCount; ++choice) {
+        if (SendMessageW(card.radios[choice], BM_GETCHECK, 0, 0) == BST_CHECKED) spec.choice = choice;
+    }
     spec.picked = index;
     EndDialog(card.dialog, 1);
 }
@@ -468,7 +505,7 @@ INT_PTR CALLBACK cardProcedure(HWND dialog, UINT message, WPARAM wParam, LPARAM 
             if (code == EN_SETFOCUS || code == EN_KILLFOCUS) InvalidateRect(dialog, &card->fieldFrame, TRUE);
             return TRUE;
         }
-        if (code != BN_CLICKED) return FALSE;
+        if (code != BN_CLICKED || (id >= firstChoiceId && id < firstChoiceId + maxChoices)) return FALSE;
         int index = indexOf(*card->spec, id);
         if (index < 0 && id == IDCANCEL) index = card->spec->cancel;
         if (index >= 0) finish(*card, index);
@@ -495,7 +532,7 @@ INT_PTR CALLBACK cardProcedure(HWND dialog, UINT message, WPARAM wParam, LPARAM 
 // show runs the card modally and returns the picked button's index, or -1 when no dialog could be made.
 int show(void *owner, Spec &spec) {
     if (spec.count < 1) return -1;
-    if (spec.initial < 0 || spec.initial >= spec.count) spec.initial = 0;
+    if (spec.initial >= spec.count) spec.initial = 0;
     // a DLGTEMPLATE with no controls, menu, class or title: build() makes and sizes everything
     alignas(4) WORD layout[12] = {};
     DWORD style = WS_POPUP | WS_CAPTION | WS_CLIPCHILDREN | DS_MODALFRAME | (spec.cancel >= 0 ? WS_SYSMENU : 0);
@@ -547,7 +584,8 @@ extern "C" int32_t nt_message_box(void *owner, const uint16_t *text, const uint1
 
 extern "C" int32_t nt_ask_dialog(void *owner, const uint16_t *caption, const uint16_t *instruction, const uint16_t *content,
                                  const uint16_t *const *buttons, const int32_t *ids, int32_t count, int32_t initial, int32_t cancel,
-                                 int32_t destructive, const uint16_t *verification, int32_t *verified, const uint16_t *field, uint16_t *text, int32_t capacity) {
+                                 int32_t destructive, const uint16_t *verification, int32_t *verified, const uint16_t *field, uint16_t *text, int32_t capacity,
+                                 const uint16_t *const *choices, int32_t choiceCount, int32_t *choice) {
     if (verified) *verified = 0;
     if (text && capacity > 0) text[0] = 0;
     Spec spec;
@@ -563,6 +601,9 @@ extern "C" int32_t nt_ask_dialog(void *owner, const uint16_t *caption, const uin
     spec.cancel = cancel < spec.count ? cancel : -1;
     spec.destructive = destructive;
     spec.verification = wide(verification);
+    spec.choiceCount = choices && choiceCount > 0 ? (choiceCount < maxChoices ? choiceCount : maxChoices) : 0;
+    for (int index = 0; index < spec.choiceCount; ++index) spec.choices[index] = wide(choices[index]);
+    spec.choice = choice && *choice < spec.choiceCount ? *choice : -1;
     if (field && text && capacity > 0) {
         spec.field = wide(field);
         spec.answer = reinterpret_cast<wchar_t *>(text);
@@ -571,6 +612,7 @@ extern "C" int32_t nt_ask_dialog(void *owner, const uint16_t *caption, const uin
     int picked = show(owner, spec);
     if (picked >= 0) {
         if (verified) *verified = spec.verified ? 1 : 0;
+        if (choice) *choice = spec.choice;
         return picked;
     }
     // no card: a plain message box, its OK standing for the default button and Cancel for the cancel button

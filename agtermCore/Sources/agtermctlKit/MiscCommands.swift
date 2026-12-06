@@ -130,6 +130,30 @@ struct Browser: ParsableCommand {
     }
 }
 
+// MARK: - server updates
+
+/// `agtermctl server updates [MODE]` on agterm-win: no mode reads the setting. App-wide, so no `--window`.
+struct ServerUpdates: RequestCommand {
+    static let configuration = CommandConfiguration(
+        commandName: "updates",
+        abstract: "Set or read what agterm-win does with a remote's agterm-server of another version (ask|replace|older).",
+        discussion: "ask asks before replacing it; replace installs this agterm-win's server whenever the versions differ; "
+            + "older replaces only a server with the same suffix and a lower x.y.z and keeps any other. With no MODE the "
+            + "current one is printed."
+    )
+    @Argument(help: "Mode: ask, replace or older. Omit to read the current mode.") var mode: String?
+    @OptionGroup var options: BasicOptions
+
+    func validate() throws {
+        guard let mode else { return }
+        guard ServerUpdatePolicy(rawValue: mode) != nil else { throw ValidationError("mode must be ask, replace or older") }
+    }
+
+    func makeRequest() throws -> ControlRequest {
+        ControlRequest(cmd: .serverUpdates, args: mode.map { ControlArgs(mode: $0) })
+    }
+}
+
 // MARK: - config
 
 struct Config: ParsableCommand {

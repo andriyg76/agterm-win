@@ -168,6 +168,10 @@ public extension ControlActions {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("browser.links"))
     }
 
+    func serverUpdates(_: ServerUpdatePolicy?) -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message("server.updates"))
+    }
+
     func runCustomCommand(name _: String, target _: String?, window _: String?) -> ControlResponse {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("keymap.run"))
     }

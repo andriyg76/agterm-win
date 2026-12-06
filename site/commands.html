@@ -650,6 +650,8 @@
                 <span style="font-family: &quot;JetBrains Mono&quot;, monospace; white-space: nowrap">sidebar density</span>; app-wide),
                 <span style="font-family: &quot;JetBrains Mono&quot;, monospace">dialogStyle</span> (<span style="font-family: &quot;JetBrains Mono&quot;, monospace">classic</span> or <span style="font-family: &quot;JetBrains Mono&quot;, monospace">terminal</span>, the read side of
                 <span style="font-family: &quot;JetBrains Mono&quot;, monospace; white-space: nowrap">dialog style</span>; agterm for Windows only),
+                <span style="font-family: &quot;JetBrains Mono&quot;, monospace">serverUpdates</span> (<span style="font-family: &quot;JetBrains Mono&quot;, monospace">ask</span>, <span style="font-family: &quot;JetBrains Mono&quot;, monospace">replace</span> or <span style="font-family: &quot;JetBrains Mono&quot;, monospace">older</span>, the read side of
+                <span style="font-family: &quot;JetBrains Mono&quot;, monospace; white-space: nowrap">server updates</span>; agterm for Windows only),
                 <span style="font-family: &quot;JetBrains Mono&quot;, monospace">flaggedOrder</span> (the window's flagged session ids in
                 the flat list's saved order, the read side of
                 <span style="font-family: &quot;JetBrains Mono&quot;, monospace; white-space: nowrap">session flag move</span>; omitted when
@@ -5015,6 +5017,19 @@
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #949ba4; margin: 8px 0 0">
                 Exits 0 when installed, 3 when installed but the agent hooks are incomplete, 4 when installed but left to start with the next start of the host's user manager, and 1 on installation failure, with the reason on stderr.
+              </p>
+              <p style="font-size: 13.5px; line-height: 1.6; color: #949ba4; margin: 8px 0 0">
+                On Windows, <span style="font-family: &quot;JetBrains Mono&quot;, monospace">--if-different replace|keep|older</span> says what to do when the remote's agterm-server answers with another version: install, keep it (exit 0), or replace only a server with the same suffix and a lower <span style="font-family: &quot;JetBrains Mono&quot;, monospace">x.y.z</span>. Without it such a server is left alone and the command exits 5 naming both versions.
+              </p>
+            </div>
+
+            <div style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 11px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 13.5px; color: #6d82f3; line-height: 1.6; word-break: break-word">
+                agtermctl server updates [ask|replace|older]
+              </div>
+              <div style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 11.5px; color: #6b727a; margin-top: 6px">server.updates</div>
+              <p style="font-size: 15px; line-height: 1.65; color: #cbc6bc; margin: 10px 0 0">
+                agterm for Windows only. Set or read what agterm-win does when it starts a remote's agterm-server of another version: <span style="font-family: &quot;JetBrains Mono&quot;, monospace">ask</span> (the default) asks, with Update as the default answer only for an older server with the same suffix; <span style="font-family: &quot;JetBrains Mono&quot;, monospace">replace</span> always installs this build's server; <span style="font-family: &quot;JetBrains Mono&quot;, monospace">older</span> replaces only an older one with the same suffix and keeps any other. App-wide, the same setting as Settings ▸ General: it takes no <span style="font-family: &quot;JetBrains Mono&quot;, monospace">--window</span>. <strong style="color: #bfbab0">Returns</strong> the resulting mode in <span style="font-family: &quot;JetBrains Mono&quot;, monospace">result.text</span>. Read back via the tree's <span style="font-family: &quot;JetBrains Mono&quot;, monospace">serverUpdates</span>.
               </p>
             </div>
             <div id="server-probe" style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 11px; padding: 18px 20px; margin-bottom: 12px">

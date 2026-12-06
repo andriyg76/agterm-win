@@ -73,6 +73,48 @@ public enum ServerInstall {
         }
     }
 
+    /// IfDifferent is `server install --if-different`: what to do with an installed server of another version (#333).
+    public enum IfDifferent: String, CaseIterable, Sendable {
+        case replace, keep, older
+    }
+
+    public enum Decision: Equatable, Sendable {
+        case install
+        case keep(installed: String)
+        /// refuse is a server of another version with no `--if-different` to say what to do
+        case refuse(String)
+    }
+
+    /// refusedExitCode is the command's exit for `Decision.refuse`; 1, 3 and 4 are the installer's.
+    public static let refusedExitCode: Int32 = 5
+
+    /// decision says whether to install over `installed`, the version the host's server reports, nil when it has none or
+    /// does not answer.
+    public static func decision(installed: String?, shipped: String, destination: String, ifDifferent: IfDifferent?) -> Decision {
+        guard let installed else { return .install }
+        let policy: ServerUpdatePolicy
+        switch ifDifferent {
+        case .replace: policy = .replace
+        case .older: policy = .older
+        case .keep, nil: policy = .ask
+        }
+        switch ServerVersionDifference.resolve(installed: installed, shipped: shipped, policy: policy) {
+        case .same, .replace: return .install
+        case .keep: return .keep(installed: installed)
+        case .ask:
+            guard ifDifferent == nil else { return .keep(installed: installed) }
+            return .refuse("agterm-server \(installed) is installed on \(destination); this agterm-win ships \(shipped). "
+                + "Pass --if-different replace, keep or older")
+        }
+    }
+
+    /// installedVersion reads the server version from the host's `agtermctl version --json` reply, nil for anything else.
+    public static func installedVersion(versionReply: Data) -> String? {
+        guard let response = try? JSONDecoder().decode(ControlResponse.self, from: versionReply), response.ok else { return nil }
+        let version = response.result?.versions?.server ?? response.result?.app?.version ?? ""
+        return version.isEmpty ? nil : version
+    }
+
     /// architecture reads the probe's `uname -m` output.
     public static func architecture(probeOutput: Data) throws -> String {
         let name = String(decoding: probeOutput, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)

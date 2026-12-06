@@ -1,10 +1,12 @@
 import AgtermWinKit
 import Foundation
+import Observation
 import agtermCore
 
 /// NativeOrigin serves agterm-win's local windows to a Mac, as agterm-linux b1445afb's `LinuxOriginCatalog` and
 /// `ControlServer+Presentation` do: `version`'s `macCatalog`, `catalog.subscribe` streams, catalog operations and
-/// `zmx.present` streams. Every pane of an open window starts
+/// `zmx.present` streams, and the overlays, asks and picks a session hands to the Mac leading its pane
+/// (`ControlServer+OverlayJobs`, `LinuxOpenWork`). Every pane of an open window starts
 /// with it, so the Linux host's `prepareOriginPanes`, which starts panes GTK never realized, has no counterpart.
 @MainActor
 final class NativeOrigin: CatalogStreamHost {
@@ -24,6 +26,13 @@ final class NativeOrigin: CatalogStreamHost {
         for catalog in catalogs.values { catalog.publisher.markDirty() }
     }
     private var presentationWired = false
+    private var openWorkTracking = 0
+
+    let overlayJobs = OverlayJobs()
+    var overlayJobStreams: [String: OverlayJobStream] = [:]
+    var pendingJobCancels: Set<String> = []
+    var pageServeStreams: [Foundation.UUID: PageServeStream] = [:]
+    var pendingPageClaims: [String: PendingPageClaim] = [:]
 
     private var catalogs: [Foundation.UUID: OriginCatalog] = [:]
     private var evidence = CatalogPaneEvidence()
@@ -158,8 +167,142 @@ final class NativeOrigin: CatalogStreamHost {
     }
 }
 
+extension NativeOrigin: OverlayJobStreamHost {
+    /// runJob answers `session.overlay.job.run` on `client`, then hands the connection to the claimed job; false when it
+    /// refused, and the caller closes the connection.
+    nonisolated static func runJob(_ client: Int32, target: String?, token: String?, reply: (ControlResponse) -> Bool) -> Bool {
+        let answer = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var response = ControlResponse(ok: false, error: "internal")
+        Task { @MainActor in
+            if let target, Foundation.UUID(uuidString: target) != nil {
+                response = shared.claimJobStream(target, token: token)
+            } else {
+                response = ControlResponse(ok: false, error: target == nil ? "session.overlay.job.run requires a job id" : "invalid job id")
+            }
+            answer.signal()
+        }
+        answer.wait()
+        guard let job = target, response.ok else {
+            _ = reply(response)
+            return false
+        }
+        guard reply(response) else {
+            Task { @MainActor in shared.overlayJobs.helperGone(job) }
+            return false
+        }
+        Task { @MainActor in shared.adoptOverlayJobStream(descriptor: client, job: job) }
+        return true
+    }
+}
+
+/// The pages a session hands to the Mac leading its pane, served back to that Mac over `session.overlay.page.serve`,
+/// as agterm-linux b1445afb's `LinuxPageServeHost` and `ControlServer+PageServe` do.
+extension NativeOrigin: PageServeHost {
+    private var openPageStores: [AppStore] { NativeApp.shells.filter { $0.serverName == nil }.map(\.localStore) }
+
+    func claimRemotePage(token: String) -> (page: Foundation.UUID, served: PageServeClaim)? {
+        for store in openPageStores {
+            guard let claim = store.claimRemotePage(token: token) else { continue }
+            return (claim.overlay.id, PageServeClaim(source: claim.overlay.source, links: claim.overlay.markdownLinks, log: claim.overlay.textLog))
+        }
+        return nil
+    }
+
+    /// remotePagePlace is where page `page` is reserved now, nil once it ended or the stream it was handed to is gone.
+    func remotePagePlace(_ page: Foundation.UUID) -> (session: Foundation.UUID, pane: OverlayPane?, window: Foundation.UUID?)? {
+        for shell in NativeApp.shells where shell.serverName == nil {
+            for session in shell.localStore.workspaces.flatMap(\.sessions) {
+                guard let slot = session.remoteOverlays.slot(job: page.uuidString), slot.page != nil,
+                      let owner = slot.owner, presentationHub.isConnected(owner: owner) else { continue }
+                return (session.id, slot.pane, shell.windowID)
+            }
+        }
+        return nil
+    }
+
+    func endRemotePage(_ page: Foundation.UUID) {
+        for shell in NativeApp.shells where shell.serverName == nil {
+            for session in shell.localStore.workspaces.flatMap(\.sessions) {
+                guard let slot = session.remoteOverlays.slot(job: page.uuidString) else { continue }
+                shell.localStore.closeRemoteOverlay(session.id, pane: slot.pane)
+                shell.setNeedsRebuild()
+                return
+            }
+        }
+    }
+
+    func reofferLostPage(_ page: Foundation.UUID) -> Bool { openPageStores.contains { $0.remotePageLost(page) } }
+    func isCurrentPageClaim(_ page: Foundation.UUID, token: String) -> Bool {
+        openPageStores.lazy.compactMap { $0.remotePageClaimToken(page) }.first == token
+    }
+    func isPageCandidateClaim(_ page: Foundation.UUID, token: String) -> Bool {
+        openPageStores.contains { $0.pageCandidateClaimed(page, token: token) }
+    }
+    func commitPageCandidate(_ page: Foundation.UUID, token: String) -> PageMove? {
+        for store in openPageStores {
+            if let move = store.commitPageCandidate(page, token: token) { return move }
+        }
+        return nil
+    }
+    func finishPageMove(_ move: PageMove) { openPageStores.forEach { $0.finishPageMove(move) } }
+    func pageCandidateFailed(_ page: Foundation.UUID, token: String) -> Bool {
+        openPageStores.contains { $0.failPageCandidate(page, token: token) }
+    }
+
+    func dispatchPageBridge(_ request: ControlRequest) async -> ControlResponse? { await NativeApp.handle(request) }
+
+    nonisolated static func pageMimeType(_ path: String) -> String {
+        mimeTypes[(path as NSString).pathExtension.lowercased()] ?? "application/octet-stream"
+    }
+
+    // agterm-server's table: Windows keeps no MIME database a plain process can read without the registry
+    private nonisolated static let mimeTypes = [
+        "html": "text/html", "htm": "text/html", "css": "text/css", "js": "text/javascript", "mjs": "text/javascript",
+        "json": "application/json", "svg": "image/svg+xml", "png": "image/png", "jpg": "image/jpeg",
+        "jpeg": "image/jpeg", "gif": "image/gif", "webp": "image/webp", "ico": "image/x-icon", "txt": "text/plain",
+        "md": "text/markdown", "woff": "font/woff", "woff2": "font/woff2", "ttf": "font/ttf", "otf": "font/otf",
+        "wasm": "application/wasm", "xml": "application/xml", "pdf": "application/pdf", "mp4": "video/mp4",
+        "webm": "video/webm", "mp3": "audio/mpeg", "wav": "audio/wav",
+    ]
+
+    /// schedulePageClaimExpiry ends every file page whose channel was not claimed in time, once `seconds` passed.
+    func schedulePageClaimExpiry(after seconds: TimeInterval) {
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64((seconds + 0.1) * 1_000_000_000))
+            guard let self else { return }
+            for store in openPageStores { store.expireRemotePageClaims() }
+        }
+    }
+
+    /// servePage answers `session.overlay.page.serve` on `client`, then keeps the connection as the page's channel; false
+    /// when it refused, and the caller closes the connection.
+    nonisolated static func servePage(_ client: Int32, token: String?, reply: (ControlResponse) -> Bool) -> Bool {
+        guard let token, !token.isEmpty else {
+            _ = reply(ControlResponse(ok: false, error: "page-serve requires a token"))
+            return false
+        }
+        let answer = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var response = ControlResponse(ok: false, error: "page not claimable")
+        Task { @MainActor in
+            response = shared.claimPageStream(token)
+            answer.signal()
+        }
+        answer.wait()
+        let written = reply(response)
+        guard response.ok, let page = response.result?.id.flatMap(Foundation.UUID.init(uuidString:)) else { return false }
+        Task { @MainActor in
+            if written { shared.adoptPageServeStream(descriptor: client, page: page, token: token) } else { shared.pageClaimUnanswered(page, token: token) }
+        }
+        return written
+    }
+}
+
 extension NativeOrigin: PresentationStreamHost {
     private var localStores: [AppStore] { NativeApp.shells.filter { $0.serverName == nil }.map(\.localStore) }
+
+    private func localShell(forSession id: Foundation.UUID) -> NativeShell? {
+        NativeApp.shells.first { $0.serverName == nil && $0.localStore.session(withID: id) != nil }
+    }
 
     private func localStore(forSession id: Foundation.UUID) -> AppStore? {
         localStores.first { $0.session(withID: id) != nil || $0.pendingCloseSession(withID: id) != nil }
@@ -178,31 +321,101 @@ extension NativeOrigin: PresentationStreamHost {
     /// prepareForPresentationStream puts the hub on every local window's store, as the Linux host's
     /// `attachPresentationHub` does on each adoption, so a window opened since publishes too.
     func prepareForPresentationStream() {
-        for store in localStores where store.presentationHub !== presentationHub { store.presentationHub = presentationHub }
+        for store in localStores {
+            if store.presentationHub !== presentationHub { store.presentationHub = presentationHub }
+            if store.overlayJobs !== overlayJobs { store.overlayJobs = overlayJobs }
+        }
         if !presentationWired {
             presentationWired = true
-            presentationHub.onOwnerLost = { [weak self] id, owner in
-                self?.localStore(forSession: id)?.remoteOverlayOwnerLost(forSession: id, owner: owner)
+            presentationHub.onOwnerLost = { [weak self] id, owner in self?.presenterLost(forSession: id, owner: owner) }
+            presentationHub.onPresenterFrame = { [weak self] id, sender, body in self?.receivePresenterFrame(body, forSession: id, from: sender) }
+            presentationHub.onOpenWork = { [weak self] id in self?.reconcileOpenWork(forSession: id) }
+            RemotePageEnds.shared.onEnd = { [weak self] page in self?.pageChannelEnded(page) }
+            RemotePageEnds.shared.onWithdrawn = { [weak self] page in self?.pageChannelEnded(page) }
+            overlayJobs.onFinished = { [weak self] job in
+                self?.pendingJobCancels.remove(job.id)
+                guard let shell = self?.localShell(forSession: job.session) else { return }
+                shell.localStore.finishRemoteOverlay(job)
+                shell.setNeedsRebuild()
             }
-            presentationHub.onPresenterFrame = { [weak self] id, _, body in self?.receivePresenterFrame(body, forSession: id) }
             mailRelay.start()
         }
         dropOrphanedPresentationStreams()
+        trackOpenWorkPlaces()
     }
 
-    /// receivePresenterFrame applies what a viewer's presenter sent that the store settles alone: answers and status.
-    /// Work handed to a viewer (asks, picks, overlays, pages) arrives with the hand-off.
-    private func receivePresenterFrame(_ body: PresentationFrame.Body, forSession id: Foundation.UUID) {
-        guard let store = localStore(forSession: id) else { return }
+    private func pageChannelEnded(_ page: Foundation.UUID) {
+        pendingPageClaims = pendingPageClaims.filter { $0.value.page != page }
+        pageServeStreams.removeValue(forKey: page)?.shutdown()
+    }
+
+    private func presenterLost(forSession id: Foundation.UUID, owner: Int) {
+        guard let shell = localShell(forSession: id) else { return }
+        shell.localStore.remoteOverlayOwnerLost(forSession: id, owner: owner)
+        shell.setNeedsRebuild()
+    }
+
+    /// receivePresenterFrame applies what a viewer's presenter sent, as agterm-linux b1445afb's
+    /// `LinuxPresenterFrameRouter` does.
+    private func receivePresenterFrame(_ body: PresentationFrame.Body, forSession id: Foundation.UUID, from sender: Int) {
+        guard let shell = localShell(forSession: id) else { return }
+        let store = shell.localStore
         switch body {
         case .askResolve(let answer): store.resolveRemoteAsk(answer, forSession: id)
         case .pickResolve(let answer): SessionPickBook.shared.resolveRemote(answer, session: id)
+        case .pickRejected(let ref):
+            SessionPickBook.shared.handBack(session: id, owner: ref.owner, refused: ref, to: shell.pickController, window: shell.windowID)
+            shell.syncInteractions()
         case .statusClear(let clear): store.applyPresenterClear(clear, forSession: id, reset: NativeApp.settings.agentStatus.reset)
         case .statusSeen(let seen): store.applyPresenterSeen(seen, forSession: id, badgeReset: AppSettings().effectiveBadgeReset)
+        // a refused ask is not a lost presenter: its overlay jobs stay with it
+        case .askRejected(let ref) where store.isPresentingRemotely(ref, forSession: id):
+            shell.takeBackRemoteAsk(forSession: id, owner: ref.owner)
+        case .overlayRejected(let change): store.rejectRemoteOverlay(change.job, forSession: id, from: sender)
+        case .overlayClosed(let change): store.remoteOverlaySurfaceClosed(change.job, forSession: id, from: sender)
+        case .pageState, .pageResult, .pageRejected, .pageClosed:
+            if case .pageRejected(let change) = body { log("origin: presenter refused page \(change.page): \(change.reason ?? "no reason")") }
+            store.receiveRemotePageFrame(body, forSession: id, from: sender)
         default: return
         }
-        // the window draws status and badges from the store session, which only it knows changed
-        NativeApp.shells.first { $0.localStore === store }?.setNeedsRebuild()
+        // the window draws status, badges and slots from the store session, which only it knows changed
+        shell.setNeedsRebuild()
+    }
+
+    /// reconcileOpenWork moves a session's open ask, pick and overlays to where its pane lead now is, as agterm-linux's
+    /// `LinuxOpenWork` does.
+    private func reconcileOpenWork(forSession id: Foundation.UUID) {
+        guard let shell = localShell(forSession: id) else { return }
+        if shell.localStore.reconcileOpenWork(forSession: id, local: shell.openWorkLocal).offered {
+            scheduleOverlayJobExpiry(after: OverlayJobs.launchWindow)
+            schedulePageClaimExpiry(after: AppStore.pageClaimWindow)
+        }
+        shell.syncInteractions()
+        shell.setNeedsRebuild()
+        trackOpenWorkPlaces()
+    }
+
+    /// trackOpenWorkPlaces schedules a placement pass for every presented session once what decides a place changes:
+    /// a pane's lead, the window's modal slot or selection, or the session's ask and overlay slots.
+    private func trackOpenWorkPlaces() {
+        openWorkTracking &+= 1
+        let generation = openWorkTracking
+        withObservationTracking {
+            for id in presentationHub.subscribedSessions {
+                guard let shell = localShell(forSession: id), let session = shell.localStore.session(withID: id) else { continue }
+                for pane in [session.paneIdentity, session.splitPaneIdentity].compactMap({ $0 }) { _ = ZmxLeadBook.shared.role(pane: pane) }
+                _ = shell.pickController.modalPending
+                _ = shell.localStore.selectedSessionID
+                _ = session.askPending
+                _ = (session.overlayActive, session.hudActive)
+            }
+        } onChange: {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                for id in presentationHub.subscribedSessions { presentationHub.scheduleOpenWork(id) }
+                if openWorkTracking == generation { trackOpenWorkPlaces() }
+            }
+        }
     }
 
     /// present answers `zmx.present` on `client`, then keeps the connection as a presentation stream; false when it
