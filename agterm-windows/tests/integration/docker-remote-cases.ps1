@@ -238,16 +238,17 @@ $shellCases["docker-remote"] = {
     $failures
 }
 
-# Get-SessionArea is the rectangle the session's visible terminals cover, the area a HUD is placed in.
+# Get-SessionArea is the rectangle the session's visible terminals cover, the area a HUD is placed in; null while no
+# pane is enabled, as right after a cover closes, before the next layout enables them again (#216).
 function Get-SessionArea([IntPtr]$Window) {
-    $area = [pscustomobject]@{ Left = [int]::MaxValue; Top = [int]::MaxValue; Right = [int]::MinValue; Bottom = [int]::MinValue }
-    foreach ($pane in @(Get-Panes $Window)) {
-        if (-not [AgtermSettings]::IsWindowEnabled($pane)) { continue }
-        $r = Get-Rect $pane
-        $area.Left = [Math]::Min($area.Left, [int]$r.Left); $area.Top = [Math]::Min($area.Top, [int]$r.Top)
-        $area.Right = [Math]::Max($area.Right, [int]$r.Right); $area.Bottom = [Math]::Max($area.Bottom, [int]$r.Bottom)
+    $panes = @(Get-Panes $Window | ? { [AgtermSettings]::IsWindowEnabled($_) } | % { Get-Rect $_ })
+    if (-not $panes) { return $null }
+    [pscustomobject]@{
+        Left = ($panes | % { [int]$_.Left } | Measure-Object -Minimum).Minimum
+        Top = ($panes | % { [int]$_.Top } | Measure-Object -Minimum).Minimum
+        Right = ($panes | % { [int]$_.Right } | Measure-Object -Maximum).Maximum
+        Bottom = ($panes | % { [int]$_.Bottom } | Measure-Object -Maximum).Maximum
     }
-    $area
 }
 
 # Get-HudPanel is the shown HUD: the one overlay frame that takes no input.
@@ -400,7 +401,8 @@ echo "$r"; exit 1
     # the server's HUD is drawn from its whole spec: anchored with the edge margin, its own colours, a border only while
     # framed, and it clears itself at --hide-after (#118, #109)
     Note "server hud"
-    $area = Get-SessionArea $window
+    $area = Wait-Until { Get-SessionArea $window } 15
+    if (-not $area) { return $failures + @("no enabled pane in the server window to anchor the HUD against") }
     $hud = Invoke-InContainer ('$HOME/.local/bin/agtermctl session hud --markdown **tests:**\ 412\ passed --detail done --position top-right ' +
         '--spinner-style braille --background-color=#5a1e1e --text-color=#ffffff --target ' + $id)
     if ($hud.Code -ne 0) { $failures += "the server refused the HUD: $($hud.Out)" }
