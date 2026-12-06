@@ -527,6 +527,8 @@ extension ControlServer: ControlActions {
         guard library.windowID(for: store) != nil, let session = store.session(withID: id) else {
             return ControlResponse(ok: false, error: "no such session: \(target ?? "active")")
         }
+        // a server row's status lives in the server's catalog: a write to this window's copy lasts only until the next snapshot
+        if let actions = store.remoteActions { return await actions.setStatus(id, update) }
         let wasBlocked = session.agentIndicator.status == .blocked
         // pane tokens and blocked ownership use the live state after resolution, with no further await.
         // #199: promotion followed by another split can put a pane token in a different role.

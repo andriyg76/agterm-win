@@ -404,6 +404,11 @@ public enum NativeControl {
             case .success(let parsed): update = parsed
             }
             if let sound = update.sound, !sound.isEmpty, StatusSound.alias(for: sound) == nil { return failure(StatusSound.refusal(sound)) }
+            // a server session's status is the server's, as its own agtermctl sets it; the catalog brings it back here
+            if case .success(let id) = resolve(request.target, host: host), case .remote(_, let store) = owner(ofSession: id, host: host) {
+                guard let actions = store.remoteActions else { return failure("remote window is not connected") }
+                return await actions.setStatus(id, update)
+            }
             return await withSession(request.target, host: host) { id in
                 _ = host.setStatus(id, update)
                 return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))

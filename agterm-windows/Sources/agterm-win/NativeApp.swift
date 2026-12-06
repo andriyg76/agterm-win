@@ -581,6 +581,9 @@ enum NativeApp {
     private static let windowCommands: Set<agtermCore.Command> = [.windowNew, .windowList, .windowSelect, .windowGo, .windowClose,
                                                                   .windowRename, .windowDelete, .windowResize, .windowMove,
                                                                   .windowZoom, .windowMinimize]
+    /// appCommands take no window, so a server window in front must not name itself on them
+    private static let appCommands: Set<agtermCore.Command> = [.updateCheck, .browserClear, .browserLinks, .serverUpdates,
+                                                               .hooksReload, .hooksList]
 
     /// handle runs a control request on the window it names: `--window`, else the window holding its target session or
     /// workspace, else the front one. The library's own commands run here.
@@ -609,7 +612,7 @@ enum NativeApp {
         // the window a request runs in is named by its id, which is all a window's own resolution knows; a server
         // window's tree is its server's, so its requests name that window even when they name none
         let named = routed.args?.window.map { $0.lowercased() != "active" } ?? false
-        if named || target.serverName != nil {
+        if named || (target.serverName != nil && !appCommands.contains(request.cmd)) {
             var args = routed.args ?? ControlArgs()
             args.window = target.windowID.uuidString
             routed.args = args
