@@ -1,0 +1,19 @@
+# The remote host container. box-up.sh and box-up.ps1 set AGT_BOX, AGT_BOX_SSH_PORT and AGT_BOX_WORK from their own
+# variables, so the same file brings up a second box under another name.
+services:
+  box:
+    build: .
+    image: agterm-box
+    container_name: ${AGT_BOX:-agterm-box}
+    hostname: ${AGT_BOX:-agterm-box}
+    # systemd as pid 1 needs its own writable cgroup tree and a tmpfs /run
+    privileged: true
+    cgroup: private
+    tmpfs:
+      - /run
+      - /run/lock
+    ports:
+      - "127.0.0.1:${AGT_BOX_SSH_PORT:-2222}:22"
+    volumes:
+      - ${AGT_BOX_WORK:-./work}:/home/agterm/work
+    restart: unless-stopped
