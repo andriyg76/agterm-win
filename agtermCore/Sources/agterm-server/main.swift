@@ -177,21 +177,11 @@ func logToStateDirectory() {
 // it reads, and starting reads it.
 var consoleProcesses = [DWORD](repeating: 0, count: 2)
 let standardError = GetStdHandle(STD_ERROR_HANDLE)
-let consoleCount = GetConsoleProcessList(&consoleProcesses, 2)
-let startHandles = "in=\(String(describing: GetStdHandle(STD_INPUT_HANDLE))) out=\(String(describing: GetStdHandle(STD_OUTPUT_HANDLE))) "
-    + "err=\(String(describing: standardError)) type=\(GetFileType(standardError)) consoles=\(consoleCount)"
 if standardError == nil || standardError == INVALID_HANDLE_VALUE {
     logToStateDirectory()
-} else if consoleCount == 1, FreeConsole() {
+} else if GetConsoleProcessList(&consoleProcesses, 2) == 1, FreeConsole() {
     logToStateDirectory()
 }
-fputs("agterm-server-diag: \(startHandles)\n", stderr)
-do {
-    try FileHandle.standardError.write(contentsOf: Data("agterm-server-diag: FileHandle ok\n".utf8))
-} catch {
-    fputs("agterm-server-diag: FileHandle failed \(error) last=\(GetLastError()) now err=\(String(describing: GetStdHandle(STD_ERROR_HANDLE)))\n", stderr)
-}
-fflush(stderr)
 #endif
 
 let server: AgtermServer

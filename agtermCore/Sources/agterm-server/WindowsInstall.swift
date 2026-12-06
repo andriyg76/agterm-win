@@ -209,22 +209,62 @@ enum WindowsInstaller {
     }
 
     /// spawnDetached starts the server out of the caller's job, which an ssh session ends with it, and without a
-    /// console; a job that refuses breakaway still gets the server, which then lives as long as that job.
+    /// console; a job that refuses breakaway still gets the server, which then lives as long as that job. The server
+    /// gets NUL and its log as standard handles, and inherits nothing else: Foundation traps without them, and an
+    /// inherited ssh pipe would hold the session open.
     private static func spawnDetached(_ layout: ServerWindowsInstall.Layout) -> (process: HANDLE, brokeAway: Bool)? {
+        try? FileManager.default.createDirectory(atPath: layout.state, withIntermediateDirectories: true)
+        guard let input = openInheritable("NUL", access: DWORD(GENERIC_READ), disposition: DWORD(OPEN_EXISTING)) else { return nil }
+        defer { CloseHandle(input) }
+        guard let output = openInheritable(layout.state + #"\agterm-server.log"#, access: DWORD(GENERIC_WRITE),
+                                           disposition: DWORD(CREATE_ALWAYS)) else { return nil }
+        defer { CloseHandle(output) }
+        var size: SIZE_T = 0
+        _ = InitializeProcThreadAttributeList(nil, 1, 0, &size)
+        let storage = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: 16)
+        defer { storage.deallocate() }
+        let attributes = LPPROC_THREAD_ATTRIBUTE_LIST(storage)
+        guard InitializeProcThreadAttributeList(attributes, 1, 0, &size) else { return nil }
+        defer { DeleteProcThreadAttributeList(attributes) }
+        var handles: [HANDLE?] = [input, output]
         let line = ([layout.server] + ServerWindowsInstall.serveArguments(layout)).map { "\"\($0)\"" }.joined(separator: " ")
-        let flags = DWORD(DETACHED_PROCESS) | DWORD(CREATE_NEW_PROCESS_GROUP)
-        for extra in [DWORD(CREATE_BREAKAWAY_FROM_JOB), 0] {
-            var startup = STARTUPINFOW()
-            startup.cb = DWORD(MemoryLayout<STARTUPINFOW>.size)
-            var info = PROCESS_INFORMATION()
-            var command = Array(line.utf16) + [0]
-            let started = CreateProcessW(nil, &command, nil, nil, false, flags | extra, nil, nil, &startup, &info)
-            if started, let process = info.hProcess {
-                CloseHandle(info.hThread)
-                return (process, extra != 0)
+        let flags = DWORD(DETACHED_PROCESS) | DWORD(CREATE_NEW_PROCESS_GROUP) | DWORD(EXTENDED_STARTUPINFO_PRESENT)
+        return handles.withUnsafeMutableBufferPointer { list -> (process: HANDLE, brokeAway: Bool)? in
+            // PROC_THREAD_ATTRIBUTE_HANDLE_LIST, a macro the importer does not bring over
+            guard UpdateProcThreadAttribute(attributes, 0, DWORD_PTR(0x20002), list.baseAddress,
+                                            SIZE_T(list.count * MemoryLayout<HANDLE?>.size), nil, nil) else { return nil }
+            for extra in [DWORD(CREATE_BREAKAWAY_FROM_JOB), 0] {
+                var startup = STARTUPINFOEXW()
+                startup.StartupInfo.cb = DWORD(MemoryLayout<STARTUPINFOEXW>.size)
+                startup.StartupInfo.dwFlags = DWORD(STARTF_USESTDHANDLES)
+                startup.StartupInfo.hStdInput = input
+                startup.StartupInfo.hStdOutput = output
+                startup.StartupInfo.hStdError = output
+                startup.lpAttributeList = attributes
+                var info = PROCESS_INFORMATION()
+                var command = Array(line.utf16) + [0]
+                let started = withUnsafeMutablePointer(to: &startup) {
+                    $0.withMemoryRebound(to: STARTUPINFOW.self, capacity: 1) {
+                        CreateProcessW(nil, &command, nil, nil, true, flags | extra, nil, nil, $0, &info)
+                    }
+                }
+                if started, let process = info.hProcess {
+                    CloseHandle(info.hThread)
+                    return (process, extra != 0)
+                }
             }
+            return nil
         }
-        return nil
+    }
+
+    private static func openInheritable(_ path: String, access: DWORD, disposition: DWORD) -> HANDLE? {
+        var security = SECURITY_ATTRIBUTES(nLength: DWORD(MemoryLayout<SECURITY_ATTRIBUTES>.size), lpSecurityDescriptor: nil,
+                                           bInheritHandle: true)
+        let handle = path.withCString(encodedAs: UTF16.self) {
+            CreateFileW($0, access, DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), &security, disposition, DWORD(FILE_ATTRIBUTE_NORMAL), nil)
+        }
+        guard let handle, handle != INVALID_HANDLE_VALUE else { return nil }
+        return handle
     }
 
     // MARK: helpers
