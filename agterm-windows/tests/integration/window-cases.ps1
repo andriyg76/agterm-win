@@ -238,3 +238,71 @@ $shellCases["window-covered-renders"] = {
     if ($uncovered -eq $idle) { $failures += "the uncovered window still shows the frame from before the output" }
     $failures
 }
+
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class AgtermRepaint {
+    [DllImport("user32.dll")] public static extern bool RedrawWindow(IntPtr window, IntPtr rect, IntPtr region, uint flags);
+}
+'@
+
+# Get-SidebarPixels is the sidebar's pixels as the window's DWM surface holds them (PrintWindow's full content), so a row
+# left stale on screen reads stale here too; a fresh WM_PRINT of the tree would draw it anew.
+function Get-SidebarPixels([IntPtr]$Window, [IntPtr]$Tree, [string]$Path) {
+    $outer = New-Object AgtermSnapshot+Rect; $inner = New-Object AgtermSnapshot+Rect
+    [AgtermSnapshot]::GetWindowRect($Window, [ref]$outer) | Out-Null
+    [AgtermSnapshot]::GetWindowRect($Tree, [ref]$inner) | Out-Null
+    $whole = New-Object System.Drawing.Bitmap ($outer.Right - $outer.Left), ($outer.Bottom - $outer.Top)
+    $graphics = [System.Drawing.Graphics]::FromImage($whole)
+    $dc = $graphics.GetHdc()
+    [AgtermSnapshot]::PrintWindow($Window, $dc, 2) | Out-Null
+    $graphics.ReleaseHdc($dc); $graphics.Dispose()
+    $area = New-Object System.Drawing.Rectangle ($inner.Left - $outer.Left), ($inner.Top - $outer.Top), ($inner.Right - $inner.Left), ($inner.Bottom - $inner.Top)
+    $crop = $whole.Clone($area, $whole.PixelFormat)
+    $whole.Dispose()
+    $stream = New-Object IO.MemoryStream
+    $crop.Save($stream, [System.Drawing.Imaging.ImageFormat]::Bmp)
+    $crop.Save($Path, [System.Drawing.Imaging.ImageFormat]::Png)
+    $crop.Dispose()
+    [Convert]::ToBase64String([Security.Cryptography.SHA256]::Create().ComputeHash($stream.ToArray()))
+}
+
+# Workspaces and sessions created and deleted in quick succession, rows growing and losing their info line, leave the
+# sidebar drawn as a full repaint draws it: no row painted over another (#341).
+$shellCases["sidebar-churn"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $Shell.Process.Refresh()
+    $window = $Shell.Process.MainWindowHandle
+    $tree = Get-Sidebar $window
+    if (-not $tree) { return @("no sidebar tree") }
+    # straight to agtermctl: Invoke-Ctl pauses and snapshots after every change, which is not quick succession
+    $quick = {
+        param([string[]]$Arguments)
+        $ErrorActionPreference = "Continue"
+        $env:AGTERM_STATE_DIR = $state
+        try { ((& $ctl @Arguments --json 2>&1 | Out-String).Trim() | ConvertFrom-Json).result.id } catch { $null } finally { Remove-Item Env:AGTERM_STATE_DIR }
+    }
+    $failures = @()
+    for ($round = 0; $round -lt 3; $round++) {
+        $made = @()
+        for ($i = 0; $i -lt 10; $i++) {
+            $made += & $quick @("workspace", "new", "churn $round-$i")
+            $session = & $quick @("session", "new", "--command", "cmd.exe")
+            if ($session -and $i % 2 -eq 0) { & $quick @("session", "info", "line $i", "--target", $session) | Out-Null }
+            if ($session -and $i % 3 -eq 0) { & $quick @("session", "status", "completed", "--target", $session) | Out-Null }
+        }
+        foreach ($workspace in $made | Select-Object -Skip 1) { if ($workspace) { & $quick @("workspace", "delete", "--target", $workspace) | Out-Null } }
+        Start-Sleep -Milliseconds 600
+        $before = Get-SidebarPixels $window $tree (Join-Path $Shell.Dir "churn-$round-before.png")
+        # RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW
+        [AgtermRepaint]::RedrawWindow($tree, [IntPtr]::Zero, [IntPtr]::Zero, 0x0001 -bor 0x0004 -bor 0x0100) | Out-Null
+        Start-Sleep -Milliseconds 300
+        $after = Get-SidebarPixels $window $tree (Join-Path $Shell.Dir "churn-$round-after.png")
+        if ($before -ne $after) { $failures += "round $($round): the sidebar changed on a full repaint (churn-$round-before.png vs churn-$round-after.png)" }
+    }
+    $failures
+}
