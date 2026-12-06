@@ -9,6 +9,8 @@ try {
 
     $status = @($args)
     $payload = Read-HookPayload
+    # Grok Build's terminal UI runs Claude Code's hooks too, with its own camelCase payload; its adapter reports that
+    if (Test-HookField $payload 'hookEventName') { exit 0 }
     if ($payload) {
         if ($payload.agent_id) {
             if ($status[0] -eq 'active') { $status += '--if-idle' }
