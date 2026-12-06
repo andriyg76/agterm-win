@@ -926,9 +926,11 @@ final class NativeShell {
                                 settings.interface = kept.interface
                                 settings.agentStatus = kept.agentStatus
                                 applySidebarDensity()
-                                if kept.keyMapping.terminalInputSource != settings.keyMapping.terminalInputSource {
+                                if kept.keyMapping.terminalInputSource != settings.keyMapping.terminalInputSource
+                                    || kept.keyMapping.inputSourceMode != settings.keyMapping.inputSourceMode {
                                     settings.keyMapping.terminalInputSource = kept.keyMapping.terminalInputSource
-                                    InputLayoutLock.use(kept.keyMapping.terminalInputSource)
+                                    settings.keyMapping.inputSourceMode = kept.keyMapping.inputSourceMode
+                                    InputLayoutLock.use(kept.keyMapping.terminalInputSource, mode: kept.keyMapping.effectiveInputSourceMode)
                                 }
                                 let moved = kept.keyMapping.configDirectory != settings.keyMapping.configDirectory
                                 settings.keyMapping.configDirectory = kept.keyMapping.configDirectory

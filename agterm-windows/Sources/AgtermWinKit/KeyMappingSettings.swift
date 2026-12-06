@@ -7,8 +7,12 @@ public struct KeyMappingSettings: Codable, Equatable, Sendable {
     public var configDirectory: String?
     /// terminalInputSource is the held layout's HKL as eight hex digits; nil is Off.
     public var terminalInputSource: String?
+    /// inputSourceMode is the raw `InputSourceMode`; nil is Lock.
+    public var inputSourceMode: String?
 
     public init() {}
+
+    public var effectiveInputSourceMode: InputSourceMode { inputSourceMode.flatMap(InputSourceMode.init(rawValue:)) ?? .lock }
 
     /// directory resolves the folder as macOS does: the chosen one, else `<stateDir>/config` for an isolated state
     /// directory, else `~/.config/agterm`.
