@@ -133,6 +133,9 @@ a visible bus, stops it, boots with the bus hidden, and checks that the window's
 server starts, the bus answers again, no notice offers Restart WSL, and the remote window connects. It needs Docker running
 Linux containers and a stage whose `SERVER_RELEASE` names an agterm-win release (upstream's server has no
 `heal-user-manager`), and skips without either; run it alone with `-Case wsl-sim-heal`.
+`wsl-sim-slow-bus`, on the same distribution with WSLg off, stops it five times and runs this commit's
+`scripts/server-host-install.sh` in each booting launch once logind reports linger, before the user bus answers (#143).
+Every round must install without healing a bus, and the server must answer at the end; it skips as `wsl-sim-heal` does.
 
 On a machine with a working agterm-server in WSL, run the optional gate; `gate.ps1` runs it with every WSL and Docker
 case, on a distribution of its own, with `AGTERM_WIN_GATE_WSL` naming it (`docs/windows-gate.md`).
