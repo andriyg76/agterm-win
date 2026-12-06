@@ -5,6 +5,7 @@ import Foundation
 /// stays in this file, its adapter and its skill target.
 extension AgentHooksSetup {
     public static let cursorScript = "agterm-cursor-status.ps1"
+    public static let cursorPosixScript = "agterm-cursor-status.sh"
     static let cursorActions: Set<String> = ["work", "stop", "end"]
     static let cursorEvents: [(event: String, action: String)] = [
         ("beforeSubmitPrompt", "work"), ("postToolUse", "work"), ("stop", "stop"), ("sessionEnd", "end"),
@@ -14,7 +15,8 @@ extension AgentHooksSetup {
 
     /// cursorHooks replaces agterm's entries in each event's list and keeps the user's around them. A file that is not
     /// Cursor's `{"version": 1, "hooks": {…}}` shape is refused.
-    public static func cursorHooks(existing: String?, folder: String) -> Result<(text: String, changed: Bool), Refusal> {
+    public static func cursorHooks(existing: String?, folder: String, posix: Bool = false) -> Result<(text: String, changed: Bool), Refusal> {
+        let script = posix ? cursorPosixScript : cursorScript
         var root: [String: Any] = ["version": 1]
         if let existing, !existing.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             guard let parsed = object(existing) else { return .failure(Refusal(message: "hooks.json is not a JSON object")) }
@@ -28,8 +30,8 @@ extension AgentHooksSetup {
         }
         for (event, action) in cursorEvents {
             guard let entries = (hooks[event] ?? [[String: Any]]()) as? [[String: Any]] else { return .failure(refusal) }
-            let kept = entries.filter { !(($0["command"] as? String).map { isAdapter($0, script: cursorScript, actions: cursorActions) } ?? false) }
-            hooks[event] = kept + [["command": command(folder: folder, script: cursorScript, arguments: action), "timeout": timeout]]
+            let kept = entries.filter { !(($0["command"] as? String).map { isAdapter($0, script: script, actions: cursorActions, posix: posix) } ?? false) }
+            hooks[event] = kept + [["command": adapterCommand(folder: folder, script: script, action: action, posix: posix), "timeout": timeout]]
         }
         root["hooks"] = hooks
         if root["version"] == nil { root["version"] = 1 }
