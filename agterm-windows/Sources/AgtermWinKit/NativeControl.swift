@@ -125,6 +125,9 @@ public protocol NativeControlHost: AnyObject {
     func setAppearance(_ appearance: Appearance)
     /// remoteServers are the `remote.properties` remotes, each with whether its server is started and its stream's state.
     var remoteServers: [NativeControl.RemoteServer] { get }
+    /// remoteNames are every remote's name, whichever window answers: a server window's remoteServers hold only its own
+    /// server, while `window.remote.open` is app-wide, as on macOS (#390).
+    var remoteNames: [String] { get }
     /// startRemoteServer starts `name`'s server without asking about launch, or probes a started one that is not
     /// connected again; nil once started, else why not.
     func startRemoteServer(_ name: String) -> String?
@@ -673,7 +676,7 @@ public enum NativeControl {
     /// no ssh host.
     private static func remoteServer(_ destination: String?, command: String, host: NativeControlHost) -> Result<String, Refusal> {
         guard let destination, !destination.isEmpty else { return .failure(Refusal(message: "\(command) requires a host")) }
-        guard host.remoteServers.contains(where: { $0.name == destination }) else {
+        guard host.remoteNames.contains(destination) else {
             return .failure(Refusal(message: "\(command): \(destination) is not defined in \(RemoteCommands.fileName)"))
         }
         return .success(destination)
