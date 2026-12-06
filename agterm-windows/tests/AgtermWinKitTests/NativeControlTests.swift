@@ -1673,7 +1673,8 @@ struct NativeControlTests {
         #expect(tree.sessions.first?.panes.map(\.daemon) == [ZmxSupport.daemonName(for: pane)])
         #expect(!tree.sessions.contains { $0.id == gone.uuidString })
         let withHost = await handle(ControlRequest(cmd: .zmxTree, args: ControlArgs(host: "mac")), host)
-        #expect(withHost.error == "zmx.tree with a host is not supported on Windows")
+        // with a host the remote's tree is read instead (#380)
+        #expect(withHost.error == "no tree for mac" && host.treesRead == ["mac"])
     }
 
     @Test func zmxCommandsWithoutZmxSayItIsUnavailable() async {
