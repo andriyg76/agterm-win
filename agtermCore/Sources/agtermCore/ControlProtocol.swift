@@ -133,6 +133,7 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case hooksList = "hooks.list"
     case browserClear = "browser.clear"
     case browserLinks = "browser.links"
+    case serverUpdates = "server.updates"
     case configReload = "config.reload"
     case themeSet = "theme.set"
     case themeList = "theme.list"

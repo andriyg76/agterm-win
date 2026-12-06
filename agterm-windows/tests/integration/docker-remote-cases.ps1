@@ -83,7 +83,7 @@ function Start-DockerRemote([string]$state) {
 
         $ErrorActionPreference = "Continue"
         $env:AGTERM_STATE_DIR = $state
-        try { $install = (& $ctl server install $dockerRemoteName 2>&1 | Out-String).Trim(); $code = $LASTEXITCODE } finally { Remove-Item Env:AGTERM_STATE_DIR }
+        try { $install = (& $ctl server install $dockerRemoteName --if-different replace 2>&1 | Out-String).Trim(); $code = $LASTEXITCODE } finally { Remove-Item Env:AGTERM_STATE_DIR }
         Set-Content (Join-Path $dir "server-install.txt") $install
         Note "server install exited $code"
         if ($code -ne 0 -and $code -ne 3) { throw "agtermctl server install $dockerRemoteName exited $code`: $install" }

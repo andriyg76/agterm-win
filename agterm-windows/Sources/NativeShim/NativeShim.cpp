@@ -290,6 +290,11 @@ struct nt_terminal {
     int32_t markFit = 0, markPosition = 4, markRepeat = 0;
     Buffer<Cell> grid, history;
     Text title, pwd;
+    // a zmx client's role report arrives as a title (agtermCore ZmxLeadNotice) and never becomes the pane's title
+    Text leadTitle, leadReport;
+    bool leadReported = false;
+    // coverTitle is non-empty while the pane is covered because another client leads its zmx daemon
+    Text coverTitle, coverHint;
     Buffer<UINT16> glyphs;
     Buffer<FLOAT> advances;
 
@@ -699,12 +704,45 @@ struct nt_terminal {
                          D2D1_DRAW_TEXT_OPTIONS_CLIP | D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
     }
 
+    // paintCover draws the lead cover's title and hint centered on the cleared background, as a Mac's PaneLeadCover
+    void paintCover() {
+        D2D1_SIZE_F size = target->GetSize();
+        Com<IDWriteTextFormat> heading, note;
+        dwrite->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
+                                 14.f, L"", heading.put());
+        dwrite->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
+                                 12.f, L"", note.put());
+        if (!heading || !note) return;
+        heading->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+        note->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+        float middle = size.height / 2;
+        brush->SetColor(color(foreground));
+        target->DrawText(coverTitle.data(), static_cast<UINT32>(coverTitle.size()), heading.Get(),
+                         D2D1::RectF(0, middle - 22, size.width, middle), brush.Get());
+        if (coverHint.empty()) return;
+        D2D1_COLOR_F dim = color(foreground);
+        dim.a = 0.7f;
+        brush->SetColor(dim);
+        target->DrawText(coverHint.data(), static_cast<UINT32>(coverHint.size()), note.Get(),
+                         D2D1::RectF(0, middle + 4, size.width, middle + 24), brush.Get());
+    }
+
     void updateTitle() {
         GhosttyString value{};
         ghostty_terminal_get(emulator, GHOSTTY_TERMINAL_DATA_TITLE, &value);
         Text next;
         widen(next, value.ptr, static_cast<uint32_t>(value.len));
-        if (!same(next, title)) {
+        static const wchar_t leadPrefix[] = L"zmx-role;";
+        const size_t leadPrefixLength = sizeof(leadPrefix) / sizeof(wchar_t) - 1;
+        if (next.size() >= leadPrefixLength && memcmp(next.data(), leadPrefix, leadPrefixLength * sizeof(wchar_t)) == 0) {
+            if (!same(next, leadTitle)) {
+                Text copy;
+                copy.append(next.data(), next.size());
+                leadTitle.swap(copy);
+                leadReport.swap(next);
+                leadReported = true;
+            }
+        } else if (!same(next, title)) {
             title.swap(next);
             naming = true;
             if (IsWindowVisible(window)) showTitle();
@@ -943,6 +981,15 @@ extern "C" void nt_paint(nt_terminal *terminal) {
     ID2D1HwndRenderTarget *target = terminal->target.Get();
     target->BeginDraw();
     target->Clear(color(terminal->background));
+    if (!terminal->coverTitle.empty()) {
+        terminal->paintCover();
+        if (target->EndDraw() == D2DERR_RECREATE_TARGET) {
+            terminal->brush.Reset();
+            terminal->target.Reset();
+            InvalidateRect(terminal->window, nullptr, FALSE);
+        }
+        return;
+    }
     terminal->paintMark();
     float origin = terminal->paddingPixels / terminal->scale();
     if (terminal->hasSelection) terminal->paintSpan = terminal->range();
@@ -1278,6 +1325,21 @@ extern "C" int32_t nt_take_naming(nt_terminal *terminal) {
 }
 
 extern "C" int32_t nt_title(nt_terminal *terminal, uint16_t *out, int32_t capacity) { return give(terminal->title, out, capacity); }
+
+extern "C" int32_t nt_take_lead_report(nt_terminal *terminal, uint16_t *out, int32_t capacity) {
+    if (!terminal->leadReported) return -1;
+    int32_t length = give(terminal->leadReport, out, capacity);
+    if (out && capacity >= length) terminal->leadReported = false;
+    return length;
+}
+
+extern "C" void nt_set_cover(nt_terminal *terminal, const uint16_t *title, const uint16_t *hint) {
+    terminal->coverTitle.clear();
+    terminal->coverHint.clear();
+    if (title) terminal->coverTitle.append(reinterpret_cast<const wchar_t *>(title), wcslen(reinterpret_cast<const wchar_t *>(title)));
+    if (hint) terminal->coverHint.append(reinterpret_cast<const wchar_t *>(hint), wcslen(reinterpret_cast<const wchar_t *>(hint)));
+    InvalidateRect(terminal->window, nullptr, FALSE);
+}
 
 extern "C" int32_t nt_pwd(nt_terminal *terminal, uint16_t *out, int32_t capacity) { return give(terminal->pwd, out, capacity); }
 
