@@ -103,16 +103,4 @@ function Get-StreamSnapshot([string]$State, [string]$Command, [hashtable]$Hello)
     }
 }
 
-# the daemons outlive the window in Live mode, so the case ends the ones it started
-$shellTeardowns["zmx-tree-origin"] = {
-    param($Shell)
-    $endpoint = $Shell.ZmxEndpoint
-    if (-not $endpoint) { return }
-    $ErrorActionPreference = "Continue"
-    $env:ZMX_DIR = $endpoint.socketDirectory
-    try {
-        foreach ($line in @(& $endpoint.executable list 2>$null)) {
-            if ($line -match 'name=([^\t]+)') { & $endpoint.executable kill $Matches[1] --force 2>&1 | Out-Null }
-        }
-    } finally { Remove-Item Env:ZMX_DIR }
-}
+$shellTeardowns["zmx-tree-origin"] = { param($Shell) Stop-LiveDaemons $Shell }
