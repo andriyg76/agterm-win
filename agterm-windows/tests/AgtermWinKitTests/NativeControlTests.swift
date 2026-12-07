@@ -638,6 +638,35 @@ struct NativeControlTests {
         #expect(host.localStore.session(withID: session)?.tint == nil)
     }
 
+    @Test func defaultDirRefusesARelativeOrMissingFolderAndChangesNothing() async {
+        let host = FakeHost()
+        let workspace = try! #require(await handle(ControlRequest(cmd: .workspaceNew, args: ControlArgs(name: "api")), host).result?.id)
+        let relative = ControlRequest(cmd: .workspaceDefaultDir, target: workspace, args: ControlArgs(cwd: "src", mode: "set"))
+        #expect(await handle(relative, host).error == WorkspaceDefaultDirectory.notAbsolute)
+        let missing = ControlRequest(cmd: .workspaceDefaultDir, target: workspace, args: ControlArgs(cwd: #"C:\no\such\agterm-folder"#, mode: "set"))
+        #expect(await handle(missing, host).error == WorkspaceDefaultDirectory.notFolder)
+        #expect(host.localStore.workspaces.allSatisfy { $0.defaultDirectory == nil })
+    }
+
+    #if os(Windows)
+    @Test func defaultDirStartsNewSessionsInTheWorkspaceAndTheWindow() async {
+        let host = FakeHost()
+        let folder = String(NSTemporaryDirectory().dropLast())
+        let workspace = try! #require(await handle(ControlRequest(cmd: .workspaceNew, args: ControlArgs(name: "api")), host).result?.id)
+        #expect(await handle(ControlRequest(cmd: .workspaceDefaultDir, target: workspace, args: ControlArgs(cwd: folder, mode: "set")), host).ok)
+        #expect(await handle(ControlRequest(cmd: .workspaceDefaultDir, target: "root", args: ControlArgs(cwd: folder, mode: "set")), host).ok)
+        let created = try! #require(await handle(ControlRequest(cmd: .sessionNew, args: ControlArgs(workspace: workspace)), host).result?.id)
+        let tree = try! #require(await handle(ControlRequest(cmd: .tree), host).result?.tree)
+        #expect(tree.workspaces.first { $0.id == workspace }?.defaultDir == folder)
+        #expect(tree.workspaces.first { $0.root == true }?.defaultDir == folder)
+        #expect(host.localStore.session(withID: UUID(uuidString: created)!)?.initialCwd == folder)
+        let explicit = try! #require(await handle(ControlRequest(cmd: .sessionNew, args: ControlArgs(cwd: #"C:\"#, workspace: workspace)), host).result?.id)
+        #expect(host.localStore.session(withID: UUID(uuidString: explicit)!)?.initialCwd == #"C:\"#)
+        #expect(await handle(ControlRequest(cmd: .workspaceDefaultDir, target: workspace, args: ControlArgs(mode: "clear")), host).ok)
+        #expect(host.localStore.workspaces.first { $0.id.uuidString == workspace }?.defaultDirectory == nil)
+    }
+    #endif
+
     @Test func flaggedLayoutIsSetToggledAndReadBack() async {
         let host = FakeHost()
         var args = ControlArgs()
