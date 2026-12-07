@@ -312,10 +312,16 @@ $shellCases["window-tag"] = {
     param($Shell)
     $state = $Shell.State
     $failures = @()
-    foreach ($step in @(@("teal"), @("teal", "--text", "prod"), @("#d55e00", "--text", "staging"), @("clear"))) {
-        Note "window tag $($step -join ' ')"
-        $reply = Invoke-Ctl $state (@("window", "tag") + $step)
-        if (-not $reply.ok) { $failures += "window tag $($step -join ' ') replied $($reply | ConvertTo-Json -Compress)" }
+    $steps = @(@("teal"), @("teal", "--text", "prod"), @("yellow", "--text", "staging"), @("indigo", "--text", "work"),
+        @("#202040", "--text", "custom"), @("#d55e00", "--text", "a much longer window label"), @("clear"))
+    foreach ($theme in @("Dracula", "Atom One Light")) {
+        $set = Invoke-Ctl $state @("theme", "set", $theme, "--always-dark", "off")
+        if (-not $set.ok) { $failures += "theme set $theme replied $($set | ConvertTo-Json -Compress)"; continue }
+        foreach ($step in $steps) {
+            Note "$theme`: window tag $($step -join ' ')"
+            $reply = Invoke-Ctl $state (@("window", "tag") + $step)
+            if (-not $reply.ok) { $failures += "window tag $($step -join ' ') replied $($reply | ConvertTo-Json -Compress)" }
+        }
     }
     $rejected = Invoke-Ctl $state @("window", "tag", "clear", "--text", "x")
     if ($rejected.ok) { $failures += "clear with --text should be refused" }
