@@ -1831,27 +1831,41 @@ struct ControlDispatcherTests {
         ])
     }
 
-    @Test func windowTagRoutesSetClearAndValidates() async {
+    @Test func windowTintRoutesSetClearAndValidates() async {
         let actions = MockControlActions()
         let dispatcher = ControlDispatcher(actions: actions)
-        actions.nextWindowTagResponse = ControlResponse(ok: true, result: ControlResult(id: "win"))
+        actions.nextWindowTintResponse = ControlResponse(ok: true, result: ControlResult(id: "win"))
 
         let set = await dispatcher.dispatch(ControlRequest(
-            cmd: .windowTag, target: "9f3c", args: ControlArgs(text: "prod", mode: "set", tint: "teal")))
-        let cleared = await dispatcher.dispatch(ControlRequest(
-            cmd: .windowTag, target: "active", args: ControlArgs(mode: "clear")))
+            cmd: .windowTint, target: "9f3c", args: ControlArgs(mode: "set", tint: "teal", tintOn: ["name"])))
+        let cleared = await dispatcher.dispatch(ControlRequest(cmd: .windowTint, target: "active", args: ControlArgs(mode: "clear")))
         let badClear = await dispatcher.dispatch(ControlRequest(
-            cmd: .windowTag, target: "active", args: ControlArgs(mode: "clear", tint: "red")))
-        let badText = await dispatcher.dispatch(ControlRequest(
-            cmd: .windowTag, target: "active", args: ControlArgs(text: "a\nb", mode: "set", tint: "teal")))
+            cmd: .windowTint, target: "active", args: ControlArgs(mode: "clear", tint: "red")))
+        let badColor = await dispatcher.dispatch(ControlRequest(
+            cmd: .windowTint, target: "active", args: ControlArgs(mode: "set", tint: "chartreuse")))
 
         #expect(set == ControlResponse(ok: true, result: ControlResult(id: "win")))
         #expect(cleared == ControlResponse(ok: true, result: ControlResult(id: "win")))
-        #expect(badClear == ControlResponse(ok: false, error: "window.tag clear takes no color or text"))
-        #expect(badText == ControlResponse(ok: false, error: "window.tag text must be a single line"))
+        #expect(badClear?.ok == false)
+        #expect(badColor?.ok == false)
         #expect(actions.calls == [
-            .windowTag(target: "9f3c", color: .named(.teal), label: "prod"),
-            .windowTag(target: "active", color: nil, label: nil),
+            .setWindowTint(target: "9f3c", update: .set(.teal, parts: [.name])),
+            .setWindowTint(target: "active", update: .clear),
+        ])
+    }
+
+    @Test func windowNewPassesACreationTintAndRefusesAPlacementWithoutOne() async {
+        let actions = MockControlActions()
+        let dispatcher = ControlDispatcher(actions: actions)
+
+        _ = await dispatcher.dispatch(ControlRequest(cmd: .windowNew, args: ControlArgs(name: "prod", tint: "red", tintOn: ["name"])))
+        _ = await dispatcher.dispatch(ControlRequest(cmd: .windowNew, args: ControlArgs(name: "dev")))
+        let orphan = await dispatcher.dispatch(ControlRequest(cmd: .windowNew, args: ControlArgs(tintOn: ["name"])))
+
+        #expect(orphan?.ok == false)
+        #expect(actions.calls == [
+            .windowNewTinted("prod", minimized: false, tint: SidebarTint(color: .red, parts: [.name])),
+            .windowNew("dev", minimized: false),
         ])
     }
 

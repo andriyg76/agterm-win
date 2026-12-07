@@ -3628,7 +3628,8 @@ final class NativeShell {
             NativeMenu.Window(name: entry.name, open: NativeApp.shells.contains { $0.windowID == entry.id })
         }
         let local = serverName == nil
-        return NativeMenu.windows(windows, canRename: local, canDelete: local && NativeApp.book.canRemove, shortcuts: menuShortcuts)
+        return NativeMenu.windows(windows, canRename: local, canDelete: local && NativeApp.book.canRemove, tint: NativeApp.book.tint(windowID),
+                                  shortcuts: menuShortcuts)
     }
 
     private func renameWindowFromUI() {
@@ -3788,6 +3789,8 @@ final class NativeShell {
             let order = NativeApp.windowOrder
             if order.indices.contains(index) { NativeApp.raise(order[index]) }
         case .tint(let choice)?: tint(choice, session: selected, workspace: nil, in: activeStore, startingOn: [.icon])
+        // through the same setter as `window.tint`, so the menu, the palette and the socket cannot disagree
+        case .windowTint(let choice)?: NativeApp.setWindowTint(windowID, choice.applied(to: NativeApp.book.tint(windowID), startingOn: [.icon]))
         case .recent(let index)?: reopenRecent(index)
         default: break
         }
@@ -3847,7 +3850,8 @@ final class NativeShell {
         case .focusEditor:
             return Palette.focusRows([(nil, localStore, true)] + servers.map { ($0.label, $0.remote.store, $0.remote.connected) })
         case .commands:
-            return Palette.commandRows(windowEntries + NativeMenu.sessionTints(enabled: selected != nil && !activeStore.marksBlocked))
+            return Palette.commandRows(windowEntries + NativeMenu.windowTints()
+                                       + NativeMenu.sessionTints(enabled: selected != nil && !activeStore.marksBlocked))
                 + Palette.customCommandRows(Keys.keymap.keymap.commands, badge: "custom", enabled: selected != nil)
         case .customCommands:
             return Palette.customCommandRows(Keys.keymap.keymap.commands, enabled: selected != nil)
@@ -4011,24 +4015,30 @@ final class NativeShell {
 
     var titleBar: TitleBar { titleBar(of: window) }
 
-    /// titleBar(of:) reads the window it is given: the frame messages arrive while CreateWindowExW has not returned.
-    private var windowTag: WindowTag? {
-        WindowTag(color: localStore.windowTagColor, label: localStore.windowTagLabel)
+    /// customWindowName is the name the user gave this local window, as a Mac's title bar shows it; a server window is
+    /// named after its server, which its sessions already show.
+    private var customWindowName: String? {
+        guard serverName == nil, let name = NativeApp.book.entry(windowID)?.name, !WindowInfo.isAutoName(name) else { return nil }
+        return name
     }
 
+    private var windowMark: WindowMark? {
+        WindowMark(tint: NativeApp.book.tint(windowID), name: settings.interface.hidden.contains(.windowName) ? nil : customWindowName)
+    }
+
+    /// titleBar(of:) reads the window it is given: the frame messages arrive while CreateWindowExW has not returned.
     private func titleBar(of window: HWND?) -> TitleBar {
         var client = RECT()
         GetClientRect(window, &client)
         return TitleBar(width: client.right, sidebarWidth: sidebarWidth, dpi: dpi, hidden: fullscreen,
                         attention: settings.notifications.attentionIndicator, elements: settings.interface.hidden,
-                        update: NativeUpdates.shared.showsButton, windowTag: windowTag)
+                        update: NativeUpdates.shared.showsButton, windowMark: windowMark)
     }
 
-    func setWindowTag(color: TintValue?, label: String?) {
-        localStore.windowTagColor = color
-        localStore.windowTagLabel = color == nil ? nil : label
-        localStore.save()
-        invalidateTitleBar()
+    /// windowMarkChanged lays the bar out again after a rename or a tint, which move the sidebar toggle with the mark.
+    func windowMarkChanged() {
+        titleChanged()
+        layout()
     }
 
     func invalidateTitleBar() {
@@ -4041,7 +4051,8 @@ final class NativeShell {
     func titleChanged() {
         let context = selected.flatMap { id in locals.first { $0.id == id }.map(\.context) ?? serverSession(id)?.effectiveContext }
         let name = selected.flatMap(name(of:))
-        let title = TitleBar.caption(name: name, context: context)
+        // the taskbar and Alt+Tab show no mark, so they lead with the window's own name
+        let title = [customWindowName, TitleBar.caption(name: name, context: context)].compactMap { $0 }.joined(separator: " \u{2014} ")
         let painted = TitleBar.caption(name: name, context: context, hidden: settings.interface.hidden)
         guard let window, title != shownTitle || painted != paintedTitle else { return }
         if title != shownTitle { SetWindowTextW(window, Array(title.utf16) + [0]) }
@@ -4316,20 +4327,20 @@ final class NativeShell {
                 let title = Array(paintedTitle.utf16) + [0]
                 title.withUnsafeBufferPointer { title in
                     let iconLit = appIconHighlight || pressedAppIcon
-                    let tag = windowTag
-                    let tagSpan = bar.tagSpan(tag: tag)
+                    let mark = windowMark
+                    let markSpan = bar.markSpan(mark)
                     let hwnd = UnsafeMutableRawPointer(window), paintDpi = dpi, active: Int32 = windowActive ? 1 : 0
-                    func paintTag(label: UnsafePointer<UInt16>?) {
-                        let (light, dark) = tag.map { ($0.color.rgb(dark: false), $0.color.rgb(dark: true)) } ?? (0, 0)
+                    func paint(label: UnsafePointer<UInt16>?) {
+                        let (light, dark) = mark?.tint.map { ($0.color.rgb(dark: false), $0.color.rgb(dark: true)) } ?? (0, 0)
                         nt_title_bar_paint(hwnd, paintDpi, bar.height, bar.contentTop, bar.appIcon.right,
                                            iconLit ? 1 : 0, title.baseAddress, bar.title.left, bar.title.right, buttons.baseAddress,
-                                           Int32(buttons.count), active, tabPtr, tabCount, tagSpan.left, tagSpan.right,
-                                           light, dark, label)
+                                           Int32(buttons.count), active, tabPtr, tabCount, markSpan.left, markSpan.right,
+                                           light, dark, mark?.paintParts ?? 0, label)
                     }
-                    if let label = tag?.label {
-                        Array(label.utf16 + [0]).withUnsafeBufferPointer { paintTag(label: $0.baseAddress) }
+                    if let name = mark?.name {
+                        Array(name.utf16 + [0]).withUnsafeBufferPointer { paint(label: $0.baseAddress) }
                     } else {
-                        paintTag(label: nil)
+                        paint(label: nil)
                     }
                 }
             }

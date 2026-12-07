@@ -90,7 +90,7 @@ public struct ControlDispatcher {
             return await dispatchQuickCommand(request)
         case .windowNew, .windowList, .windowSelect, .windowGo, .windowClose, .windowRename,
                 .windowDelete, .windowResize, .windowMove, .windowZoom, .windowFullscreen, .windowMinimize,
-                .windowTag, .windowRemoteOpen:
+                .windowTint, .windowRemoteOpen:
             return await dispatchWindowCommand(request)
         case .dashboard:
             return dispatchDashboard(request)
@@ -722,7 +722,11 @@ public struct ControlDispatcher {
     private func dispatchWindowCommand(_ request: ControlRequest) async -> ControlResponse {
         switch request.cmd {
         case .windowNew:
-            return await actions.windowNew(name: request.args?.name, minimized: request.args?.minimized ?? false)
+            switch Self.creationTint(request.args) {
+            case .failure(let rejection): return ControlResponse(ok: false, error: rejection.message)
+            case .success(nil): return await actions.windowNew(name: request.args?.name, minimized: request.args?.minimized ?? false)
+            case .success(let tint?): return await actions.windowNew(name: request.args?.name, minimized: request.args?.minimized ?? false, tint: tint)
+            }
         case .windowList:
             return actions.windowList()
         case .windowSelect:
@@ -761,23 +765,11 @@ public struct ControlDispatcher {
                 return ControlResponse(ok: false, error: "invalid window minimize mode: \(request.args?.mode ?? "toggle")")
             }
             return await actions.windowMinimize(request.target, mode: mode)
-        case .windowTag:
-            if request.args?.mode == "clear" {
-                if request.args?.tint != nil || request.args?.text != nil {
-                    return ControlResponse(ok: false, error: "window.tag clear takes no color or text")
-                }
-                return actions.windowTag(request.target, color: nil, label: nil)
+        case .windowTint:
+            switch Self.tintUpdate(request.args, command: request.cmd.rawValue) {
+            case .failure(let rejection): return ControlResponse(ok: false, error: rejection.message)
+            case .success(let update): return actions.setWindowTint(request.target, update: update)
             }
-            guard let tintRaw = request.args?.tint?.trimmedOrNil else {
-                return ControlResponse(ok: false, error: "window.tag requires a tint color or mode clear")
-            }
-            guard let color = TintValue(rawValue: tintRaw.lowercased()) else {
-                return ControlResponse(ok: false, error: "window.tag tint must be a named color or #rrggbb")
-            }
-            if let text = request.args?.text, text.contains(where: \.isNewline) {
-                return ControlResponse(ok: false, error: "window.tag text must be a single line")
-            }
-            return actions.windowTag(request.target, color: color, label: request.args?.text)
         case .windowRemoteOpen:
             guard let host = request.args?.host?.trimmedOrNil else {
                 return ControlResponse(ok: false, error: "window.remote.open requires a host")

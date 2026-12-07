@@ -529,8 +529,9 @@ struct SocketClient {
     /// newline). Closed/inactive windows still list, with the bracket tag absent.
     static func formatWindows(_ windows: [ControlWindowNode]) -> String {
         windows.map { window in
+            let tint = window.tint.map { " (tint \($0)\(window.tintOn.map { " on " + $0.joined(separator: ",") } ?? ""))" } ?? ""
             let tags = (window.open ? " [open]" : "") + (window.active ? " [active]" : "")
-            return "\(window.id)  \(window.name)\(tags)"
+            return "\(window.id)  \(window.name)\(tint)\(tags)"
         }.joined(separator: "\n")
     }
 

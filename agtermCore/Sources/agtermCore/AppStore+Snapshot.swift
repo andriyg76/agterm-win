@@ -28,9 +28,7 @@ extension AppStore {
                                 focusedWorkspaceIDs: focusIDs.isEmpty ? nil : focusIDs,
                                 focusEnabled: focusEnabled ? true : nil,
                                 sessionRecency: recency,
-                                flaggedOrder: flaggedIDs.isEmpty ? nil : flaggedIDs,
-                                windowTagColor: windowTagColor?.rawValue,
-                                windowTagLabel: windowTagLabel)
+                                flaggedOrder: flaggedIDs.isEmpty ? nil : flaggedIDs)
         snapshot.catalogOperations = catalogOperations
         return snapshot
     }
@@ -228,13 +226,6 @@ extension AppStore {
         sidebarWidth = AppStore.clampSidebarWidth(snapshot.sidebarWidth ?? AppStore.sidebarWidthDefault)
         sidebarVisible = snapshot.sidebarVisible ?? true
         sidebarMode = snapshot.sidebarMode ?? .tree
-        if let raw = snapshot.windowTagColor, let color = TintValue(rawValue: raw) {
-            windowTagColor = color
-            windowTagLabel = snapshot.windowTagLabel
-        } else {
-            windowTagColor = nil
-            windowTagLabel = nil
-        }
         restoreFlaggedOrder(snapshot.flaggedOrder)
         restoreFocus(from: snapshot)
         if let id = snapshot.selectedSessionID, session(withID: id) == nil {

@@ -145,7 +145,8 @@ final class MockControlActions: ControlActions {
         case windowZoom(target: String?)
         case windowFullscreen(target: String?)
         case windowMinimize(target: String?, mode: ControlToggleMode)
-        case windowTag(target: String?, color: TintValue?, label: String?)
+        case setWindowTint(target: String?, update: ControlTintUpdate)
+        case windowNewTinted(String?, minimized: Bool, tint: SidebarTint)
         case windowRemoteOpen(host: String, originWindow: String?)
         case pickOpen(PendingPick, window: String?, follow: Bool)
         case pickResult(target: String, window: String?)
@@ -235,7 +236,7 @@ final class MockControlActions: ControlActions {
     var nextWindowZoomResponse = ControlResponse(ok: true)
     var nextWindowFullscreenResponse = ControlResponse(ok: true)
     var nextWindowMinimizeResponse = ControlResponse(ok: true)
-    var nextWindowTagResponse = ControlResponse(ok: true)
+    var nextWindowTintResponse = ControlResponse(ok: true)
     var nextWindowRemoteOpenResponse = ControlResponse(ok: true)
     var nextPickOpenResponse = ControlResponse(ok: true)
     var nextPickResultResponse = ControlResponse(ok: true)
@@ -985,9 +986,14 @@ final class MockControlActions: ControlActions {
         return nextWindowMinimizeResponse
     }
 
-    func windowTag(_ target: String?, color: TintValue?, label: String?) -> ControlResponse {
-        calls.append(.windowTag(target: target, color: color, label: label))
-        return nextWindowTagResponse
+    func setWindowTint(_ target: String?, update: ControlTintUpdate) -> ControlResponse {
+        calls.append(.setWindowTint(target: target, update: update))
+        return nextWindowTintResponse
+    }
+
+    func windowNew(name: String?, minimized: Bool, tint: SidebarTint) async -> ControlResponse {
+        calls.append(.windowNewTinted(name, minimized: minimized, tint: tint))
+        return nextWindowNewResponse
     }
 
     func windowRemoteOpen(host: String) async -> ControlResponse {

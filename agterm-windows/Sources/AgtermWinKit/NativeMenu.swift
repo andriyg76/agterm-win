@@ -153,6 +153,8 @@ public enum NativeMenu {
         /// moveUnder is a companion's Move Under item, by its index among the offered parents.
         case moveUnder(Int)
         case tint(TintChoice)
+        /// windowTint is the window section's Tint submenu, for the window the menu belongs to.
+        case windowTint(TintChoice)
         /// openWindow is an Open Window entry, by its index in the window library.
         case openWindow(Int)
         /// goToWindow is a Navigate window item, by its index among the open windows the menu was given.
@@ -177,6 +179,7 @@ public enum NativeMenu {
         static let goToWindowBase = 10000
         static let customCommandBase = 11000
         static let recentSessionBase = 12000
+        static let windowTintBase = 13000
 
         /// id is the Win32 menu item id; 0 is reserved for a dismissed menu.
         public var id: Int {
@@ -189,6 +192,7 @@ public enum NativeMenu {
             case .sidebarSession: Self.sidebarSessionID
             case .moveToWorkspace(let index): Self.moveToWorkspaceBase + index
             case .tint(let choice): Self.tintBase + choice.offset
+            case .windowTint(let choice): Self.windowTintBase + choice.offset
             case .moveUnder(let index): Self.moveUnderBase + index
             case .openWindow(let index): Self.openWindowBase + index
             case .goToWindow(let index): Self.goToWindowBase + index
@@ -201,6 +205,9 @@ public enum NativeMenu {
         public init?(id: Int) {
             if id == Self.sidebarSessionID {
                 self = .sidebarSession
+            } else if id >= Self.windowTintBase {
+                guard let choice = TintChoice(offset: id - Self.windowTintBase) else { return nil }
+                self = .windowTint(choice)
             } else if id >= Self.recentSessionBase {
                 self = .recentSession(id - Self.recentSessionBase)
             } else if id >= Self.customCommandBase {
@@ -315,7 +322,9 @@ public enum NativeMenu {
 
     /// windows is the File menu's window section, as a Mac's: Open Window picks a closed window to open or an open one
     /// to raise, and Delete is disabled with one window left. The palette offers an open one as Navigate's `Window:` row.
-    public static func windows(_ windows: [Window], canRename: Bool = true, canDelete: Bool, shortcuts: Shortcuts = [:]) -> [Entry] {
+    /// `tint` is this window's tint, offered as the Tint submenu sessions have.
+    public static func windows(_ windows: [Window], canRename: Bool = true, canDelete: Bool, tint: SidebarTint? = nil,
+                               shortcuts: Shortcuts = [:]) -> [Entry] {
         let library = windows.enumerated().map { index, window in
             var entry = Entry(title: window.name, shortcut: "", pick: .openWindow(index), enabled: true, children: [])
             entry.checked = window.open
@@ -323,8 +332,22 @@ public enum NativeMenu {
             return entry
         }
         return [.command(.newWindow, shortcuts), Entry(title: "Open Window", shortcut: "", pick: nil, enabled: !library.isEmpty, children: library),
-                .command(.renameWindow, enabled: canRename, shortcuts), .command(.deleteWindow, enabled: canDelete, shortcuts),
-                .command(.closeWindow, shortcuts), .separator]
+                .command(.renameWindow, enabled: canRename, shortcuts)]
+            + paletteHidden(tintMenu(current: [tint], placement: [.icon], enabled: true, pick: Pick.windowTint))
+            + [.command(.deleteWindow, enabled: canDelete, shortcuts), .command(.closeWindow, shortcuts), .separator]
+    }
+
+    // the palette lists `windowTints()` instead, named as a Mac's palette names them
+    private static func paletteHidden(_ entries: [Entry]) -> [Entry] {
+        entries.map { entry in
+            var hidden = Entry(title: entry.title, shortcut: entry.shortcut, pick: entry.pick, enabled: entry.enabled,
+                               children: paletteHidden(entry.children))
+            hidden.checked = entry.checked
+            hidden.swatch = entry.swatch
+            hidden.paletteTitle = entry.paletteTitle
+            hidden.inPalette = false
+            return hidden
+        }
     }
 
     public static func sidebar(profiles: [LaunchProfile], defaultProfile: Int, servers: [Server], destination: String?,

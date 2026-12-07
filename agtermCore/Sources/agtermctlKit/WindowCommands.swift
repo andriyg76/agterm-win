@@ -7,7 +7,7 @@ struct Window: ParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Window commands.",
         subcommands: [New.self, List.self, Select.self, Go.self, Close.self, Rename.self, Delete.self, Resize.self,
-                      Move.self, Zoom.self, Fullscreen.self, Minimize.self, Tag.self, Remote.self]
+                      Move.self, Zoom.self, Fullscreen.self, Minimize.self, Tint.self, Remote.self]
     )
 
     struct New: RequestCommand {
@@ -15,11 +15,12 @@ struct Window: ParsableCommand {
         @Argument(help: "Window name (defaults to the auto-generated name).") var name: String?
         @Flag(name: .long, help: "Park it in the Dock once created, leaving frontmost on a visible window.")
         var minimized = false
+        @OptionGroup var tint: TintCreateOptions
         @OptionGroup var options: BasicOptions
         var echoesResultID: Bool { true }
 
         func makeRequest() throws -> ControlRequest {
-            ControlRequest(cmd: .windowNew, args: ControlArgs(name: name, minimized: minimized ? true : nil))
+            ControlRequest(cmd: .windowNew, args: tint.apply(to: ControlArgs(name: name, minimized: minimized ? true : nil)))
         }
     }
 
@@ -119,33 +120,30 @@ struct Window: ParsableCommand {
         func makeRequest() throws -> ControlRequest { ControlRequest(cmd: .windowFullscreen, target: id) }
     }
 
-    struct Tag: RequestCommand {
+    struct Tint: RequestCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Set a window's title-bar tag (tint swatch and optional label), or clear it.",
+            abstract: "Tint a window's name in the title bar (a color, or clear); agterm-win only.",
             discussion: """
-            window tag teal              color-only swatch beside the app icon
-            window tag teal --text prod  swatch plus a short label
-            window tag clear             remove the tag
+            window tint red                  a dot of the color beside the window's name
+            window tint red --on name        the name in a capsule of the color
+            window tint 9f3c teal --on icon,name
+            window tint clear                remove the tint
 
-            Persists in the window bundle; agterm-win only.
+            The title bar shows a name you gave the window (window rename); an auto-named window shows the dot alone.
+            Persists across a relaunch; read back as window list's tint and tintOn.
             """)
         @Argument(help: "Window id, unique prefix, or 'active'.") var id: String = "active"
-        @Argument(help: "A color (\(TintColor.validNamesList)), a #rrggbb hex, or 'clear'.") var value: String?
-        @Option(name: .long, help: "Short label beside the swatch (set only).") var text: String?
+        @Argument(help: ArgumentHelp(TintRequest.colorHelp)) var value: String?
+        @Option(name: .long, help: ArgumentHelp(TintRequest.onHelp)) var on: String?
         @OptionGroup var options: BasicOptions
 
+        // a lone positional binds to `id`, so `window tint teal` arrives as id "teal" with no value
+        private var resolved: (id: String, value: String) { value.map { (id, $0) } ?? ("active", id) }
+
+        func validate() throws { try TintRequest.validate(resolved.value, on: on) }
+
         func makeRequest() throws -> ControlRequest {
-            // a lone positional binds to `id`, so `window tag teal` arrives as id "teal" with no value
-            let (id, value) = value.map { (self.id, $0) } ?? ("active", self.id)
-            if value == "clear" {
-                guard text == nil else { throw ValidationError("--text does not apply to clear") }
-                return ControlRequest(cmd: .windowTag, target: id, args: ControlArgs(mode: "clear"))
-            }
-            guard TintValue(rawValue: value.lowercased()) != nil else {
-                throw ValidationError("tint must be one of: \(TintColor.validNamesList), a #rrggbb color, or clear")
-            }
-            return ControlRequest(cmd: .windowTag, target: id,
-                                  args: ControlArgs(text: text, mode: "set", tint: value.lowercased()))
+            ControlRequest(cmd: .windowTint, target: resolved.id, args: TintRequest.args(resolved.value, on: on))
         }
     }
 
