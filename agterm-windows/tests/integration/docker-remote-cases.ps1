@@ -450,12 +450,15 @@ echo "$r"; exit 1
 }
 
 # a failing installer's own reason reaches the sidebar notice and agtermctl's error, not only its exit code: a file where
-# ~/.local/bin belongs makes install.sh's mkdir fail
+# ~/.local/bin belongs makes install.sh's mkdir fail. The server is stopped first, since a failed install that leaves the
+# installed version answering counts as installed (#431).
 $dockerInstallFailsReason = "File exists"
 $shellPreparations["docker-install-fails"] = {
     param($state)
     Start-DockerRemote $state
-    if (-not $dockerRemote.Failure) { Invoke-InContainer 'rm -rf $HOME/.local/bin && touch $HOME/.local/bin' | Out-Null }
+    if (-not $dockerRemote.Failure) {
+        Invoke-InContainer 'systemctl --user disable --now agterm-server && rm -rf $HOME/.local/bin && touch $HOME/.local/bin' | Out-Null
+    }
     # a chosen launch keeps the first-start question, which holds the main thread, out of this case
     Set-Content (Join-Path $state "native.json") "{`"serverLaunch`": {`"$dockerRemoteName`": `"manual`"}}"
 }
