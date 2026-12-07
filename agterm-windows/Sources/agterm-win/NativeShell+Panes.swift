@@ -222,9 +222,12 @@ extension NativeShell {
             stored.splitPaneIdentity = UUID()
             localStore.save()
         }
-        startPane(terminal, commandLine: session.commandLine, directory: existingFolder(stored.splitCwd ?? stored.initialSplitCwd ?? session.directory),
-                  environment: sessionEnvironment(id, pane: .right), paneIdentity: stored.splitPaneIdentity,
-                  run: paneRun(stored, pane: .right))
+        // an attached row's split attaches the remote's split daemon, never under a local daemon
+        let attached = stored.remoteHost != nil
+        startPane(terminal, commandLine: attached ? stored.splitInitialCommand ?? session.commandLine : session.commandLine,
+                  directory: existingFolder(stored.splitCwd ?? stored.initialSplitCwd ?? session.directory),
+                  environment: sessionEnvironment(id, pane: .right), paneIdentity: attached ? nil : stored.splitPaneIdentity,
+                  run: attached ? nil : paneRun(stored, pane: .right))
         log("native shell: split \(stored.splitAxis.rawValue) in [\(id)]")
         if dashboard != nil { dashboardSessionsChanged() }
     }

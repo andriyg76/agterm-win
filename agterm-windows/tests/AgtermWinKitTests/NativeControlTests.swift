@@ -44,8 +44,9 @@ private final class FakeHost: NativeControlHost {
         localStore = scratchStore(recent: recentItems)
     }
 
-    func add(_ name: String, command: String = "cmd.exe", in workspace: UUID? = nil) -> UUID {
-        let session = localStore.addSession(toWorkspace: workspace ?? localStore.rootWorkspace!.id, cwd: "", command: command, select: false)!
+    func add(_ name: String, command: String = "cmd.exe", in workspace: UUID? = nil, remoteHost: String? = nil) -> UUID {
+        let session = localStore.addSession(toWorkspace: workspace ?? localStore.rootWorkspace!.id, cwd: "", command: command, select: false,
+                                            remoteHost: remoteHost)!
         localSessions.append(NativeControl.Local(id: session.id, name: name, commandLine: command, exited: false, attention: false))
         return session.id
     }
@@ -268,6 +269,16 @@ private final class FakeHost: NativeControlHost {
         created.append((name, create))
         return ControlResponse(ok: true, result: ControlResult(id: "S1"))
     }
+    var treesRead: [String] = []
+    func remoteTree(_ name: String) async -> ControlResponse {
+        treesRead.append(name)
+        return ControlResponse(ok: false, error: "no tree for \(name)")
+    }
+    var attaches: [(name: String, session: String, group: Bool, workspace: ControlAttachWorkspace?)] = []
+    func attachRemote(_ name: String, session: String, group: Bool, workspace: ControlAttachWorkspace?) async -> ControlResponse {
+        attaches.append((name, session, group, workspace))
+        return ControlResponse(ok: true, result: ControlResult(id: "A1"))
+    }
 
     var opened: [NativeOverlay.Open] = []
     var overlayScreens: [UUID: (lines: [String], rows: Int)] = [:]
@@ -475,6 +486,41 @@ struct NativeControlTests {
         #expect(await open("buildbox").error == "window.remote.open: buildbox is not defined in remote.properties")
         host.startRefusal = "asking"
         #expect(await open("Ubuntu").error == "asking")
+    }
+
+    @Test func zmxAttachReachesTheHostWithTheCoreValidation() async {
+        let host = FakeHost()
+        let group = await handle(ControlRequest(cmd: .zmxAttachGroup, target: " R1 ", args: ControlArgs(host: "box")), host)
+        #expect(group.result?.id == "A1")
+        #expect(host.attaches.count == 1 && host.attaches[0].name == "box" && host.attaches[0].session == "R1" && host.attaches[0].group)
+        let missing = await handle(ControlRequest(cmd: .zmxAttach, args: ControlArgs(host: "box")), host)
+        #expect(missing.error == "zmx.attach requires a remote session" && host.attaches.count == 1)
+        var named = ControlArgs(host: "box")
+        named.workspaceName = "ops"
+        named.createWorkspace = true
+        _ = await handle(ControlRequest(cmd: .zmxAttach, target: "R2", args: named), host)
+        #expect(host.attaches.last?.workspace == .name("ops", create: true) && host.attaches.last?.group == false)
+    }
+
+    @Test func anAttachedRowReportsItsHostInTheTree() async throws {
+        let host = FakeHost()
+        let id = host.add("attached", remoteHost: "box")
+        let tree = try #require(await handle(ControlRequest(cmd: .tree), host).result?.tree)
+        #expect(tree.workspaces.flatMap(\.sessions).first { $0.id == id.uuidString }?.remoteHost == "box")
+    }
+
+    @Test func zmxAttachRefusesARemoteWindow() async {
+        let host = FakeHost()
+        var args = ControlArgs(host: "box")
+        args.window = NativeControl.remoteWindowID("Ubuntu").uuidString
+        let refused = await handle(ControlRequest(cmd: .zmxAttach, target: "R1", args: args), host)
+        #expect(refused.error?.contains("attaches into a local window") == true && host.attaches.isEmpty)
+    }
+
+    @Test func zmxTreeWithAHostReadsThatRemote() async {
+        let host = FakeHost()
+        let tree = await handle(ControlRequest(cmd: .zmxTree, args: ControlArgs(host: "box")), host)
+        #expect(tree.error == "no tree for box" && host.treesRead == ["box"])
     }
 
     @Test func aServerWindowOpensAnotherRemote() async {
@@ -1635,7 +1681,8 @@ struct NativeControlTests {
         #expect(tree.sessions.first?.panes.map(\.daemon) == [ZmxSupport.daemonName(for: pane)])
         #expect(!tree.sessions.contains { $0.id == gone.uuidString })
         let withHost = await handle(ControlRequest(cmd: .zmxTree, args: ControlArgs(host: "mac")), host)
-        #expect(withHost.error == "zmx.tree with a host is not supported on Windows")
+        // with a host the remote's tree is read instead (#380)
+        #expect(withHost.error == "no tree for mac" && host.treesRead == ["mac"])
     }
 
     @Test func zmxCommandsWithoutZmxSayItIsUnavailable() async {

@@ -144,6 +144,8 @@ final class NativeShell {
         let group = Foundation.UUID()
         /// bootstrapNotice is shown in the notice bar until the catalog connects or install refuses.
         var bootstrapNotice: NoticeBar.Message?
+        /// preparing holds a reconnect off while a probe runs: two installs would race on one `.new` folder
+        var preparing = false
 
         init(_ remote: RemoteWindow) { self.remote = remote }
 
@@ -527,7 +529,7 @@ final class NativeShell {
 
     /// reconnect probes a server window's server again while it is not connected.
     func reconnect() {
-        guard let server = servers.first, !server.remote.connected else { return }
+        guard let server = servers.first, !server.remote.connected, !server.preparing else { return }
         prepareAndConnect(server, forceInstall: false)
     }
 
@@ -574,6 +576,7 @@ final class NativeShell {
     /// stream.
     private func prepareAndConnect(_ server: Server, forceInstall: Bool) {
         server.bootstrapNotice = NoticeBar.Message(source: server.name, text: "Checking \(server.label)…", severity: .progress)
+        server.preparing = true
         layout()
         let host = server.remote.host
         let label = server.label
@@ -582,6 +585,7 @@ final class NativeShell {
             let finish: (NoticeBar.Message?) -> Void = { notice in
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
+                        server.preparing = false
                         server.bootstrapNotice = notice
                         let owner = NativeApp.serverShell(host.name)
                         owner?.layout()
@@ -1205,7 +1209,7 @@ final class NativeShell {
     /// syncLocals starts a terminal for each local store session without one and ends the terminals of sessions the
     /// store no longer has, keeping `locals` in the store's order.
     func syncLocals() {
-        let sessions = localStore.workspaces.flatMap(\.sessions).filter { $0.remoteHost == nil && ($0.content == .terminal || $0.content == .page) }
+        let sessions = localStore.workspaces.flatMap(\.sessions).filter { $0.content == .terminal || $0.content == .page }
         let ids = Set(sessions.map(\.id))
         let pending = Dictionary(localStore.pendingCloseMembers().map { ($0.session.id, $0.session) }) { first, _ in first }
         for gone in locals where !ids.contains(gone.id) {
@@ -1267,9 +1271,11 @@ final class NativeShell {
     private func launch(_ session: LocalSession) {
         var isFolder: ObjCBool = false
         let last = session.directory.flatMap { FileManager.default.fileExists(atPath: $0, isDirectory: &isFolder) && isFolder.boolValue ? $0 : nil }
+        // an attached row's pane runs the remote's attach itself, never under a local daemon
+        let attached = session.stored.remoteHost != nil
         startPane(session.terminal, commandLine: session.commandLine, directory: last ?? ProcessInfo.processInfo.environment["USERPROFILE"],
-                  environment: sessionEnvironment(session.id), paneIdentity: session.stored.paneIdentity,
-                  run: paneRun(session.stored, pane: .left))
+                  environment: sessionEnvironment(session.id), paneIdentity: attached ? nil : session.stored.paneIdentity,
+                  run: attached ? nil : paneRun(session.stored, pane: .left))
     }
 
     // MARK: Re-run commands
@@ -1683,16 +1689,21 @@ final class NativeShell {
 
     /// pickRemote asks which `remote.properties` remote in the window picker, as macOS asks which `remotes.conf` host; a
     /// single one needs no question.
-    private func pickRemote(prompt: String) async -> String? {
+    func pickRemote(prompt: String) async -> String? {
         let names = menuServers
         guard names.count > 1 else { return names.first }
+        return await pick(names.map { ControlPickItem(id: $0, label: $0) }, prompt: prompt)?.id
+    }
+
+    /// pick asks in the window's picker and answers the picked row; nil when cancelled or another modal pick is up.
+    func pick(_ items: [ControlPickItem], prompt: String) async -> ControlPickResult? {
         guard !pickController.modalPending else { return nil }
-        let pick = PendingPick(id: UUID().uuidString, items: names.map { ControlPickItem(id: $0, label: $0) }, prompt: prompt)
+        let pick = PendingPick(id: UUID().uuidString, items: items, prompt: prompt)
         let waiting = Task { @MainActor in await self.pickController.pick(pick) }
         for _ in 0..<8 where pickController.pending?.id != pick.id { await Task.yield() }
         interactionsChanged(follow: false)
         guard let picked = await waiting.value, picked.result == .picked else { return nil }
-        return picked.id
+        return picked
     }
 
     /// openRemoteWindowFromUI is File ▸ Open Remote Window…: the picked remote's agterm-server window opens, or the one
@@ -2033,6 +2044,7 @@ final class NativeShell {
         case .nextAttention: stepAttention(forward: true)
         case .reopenRecent: reopenRecent(nil)
         case .detachedSessions: openDetachedSessions()
+        case .attachRemote: attachRemoteFromUI()
         case .newRemoteSession: newRemoteSessionFromUI()
         case .openRemoteWindow: openRemoteWindowFromUI()
         case .undoClose: undoClose()
@@ -2737,13 +2749,13 @@ final class NativeShell {
                     frame.load(url: url)
                 case .file(let path, _):
                     guard let channel else { throw PageLoadFailure.noChannel }
-                    let fetched = try await channel.fetch(path: path)
-                    guard let html = String(data: fetched.data, encoding: .utf8) else {
-                        throw PageLoadFailure.unreadable
-                    }
                     frame.setStartScript(WindowsHtmlBridgeScripts.pageScript(javascript: presentation.javascript))
                     frame.onMessage = { [weak self] json in self?.serverPageBridgeRequest(sessionID, pageID: pageID, json: json) }
-                    frame.load(html: html)
+                    // the server serves what the page's grant admits, as it does a Mac's
+                    frame.load(page: pageID, path: path) { address in
+                        guard let file = HtmlPageAddress.path(of: address, page: pageID) else { return nil }
+                        return try? await channel.fetch(path: file)
+                    }
                 case .image(let path, _, _):
                     guard let channel else { throw PageLoadFailure.noChannel }
                     let fetched = try await channel.fetch(path: path)
@@ -2785,13 +2797,12 @@ final class NativeShell {
     }
 
     /// serverPageBridgeRequest sends a file page's request to its origin, which places and runs it as a Mac's replica
-    /// page does, and settles the page's promise with the reply. The page's text is loaded as about:blank, so a document
-    /// it navigated to is refused.
+    /// page does, and settles the page's promise with the reply. A document it navigated to past its origin is refused.
     private func serverPageBridgeRequest(_ sessionID: Foundation.UUID, pageID: Foundation.UUID, json: String) {
         guard let message = WindowsHtmlBridgeScripts.request(fromMessage: json),
               let slot = serverPageOverlays[sessionID], slot.page.id == pageID else { return }
         let frame = slot.frame
-        guard frame.documentSource() == "about:blank" else {
+        guard frame.servedPath() != nil else {
             Task { @MainActor in
                 _ = await frame.execute(WindowsHtmlBridgeScripts.failureScript(id: message.id, error: "navigation left the page"))
             }
@@ -3568,6 +3579,7 @@ final class NativeShell {
                                    canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
                                    canOpenDetached: canOpenDetached,
                                    canNewRemoteSession: serverName == nil && !menuServers.isEmpty, canOpenRemoteWindow: !menuServers.isEmpty,
+                                   canAttachRemote: serverName == nil && !menuServers.isEmpty,
                                    localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu, canResetLive: canResetLive,
                                    shortcuts: shortcuts)
         case 1:
@@ -5103,7 +5115,7 @@ extension NativeShell: NativeControlHost {
                 guard let frame else { return }
                 self?.localPageBridgeRequest(id, frame: frame, file: path, grant: grant, json: json)
             }
-            frame.load(file: path)
+            loadPageSource(frame, page, store: store)
         case .text(let path, let line):
             let text = TextPageController(frame: frame, store: store, sessionID: id, pageID: page.id, path: path, line: line,
                                           assets: pageAssets, channel: nil)
@@ -5117,11 +5129,21 @@ extension NativeShell: NativeControlHost {
         return nil
     }
 
+    /// localPageFile reads what a local HTML file page asks for, when its grant admits it.
+    nonisolated static func localPageFile(_ address: String, page: Foundation.UUID, source: HtmlSource) async -> (mime: String, data: Data)? {
+        guard let requested = HtmlPageAddress.path(of: address, page: page),
+              let file = HtmlPageAddress.localFile(requested, source: source),
+              let data = FileManager.default.contents(atPath: file) else { return nil }
+        return (NativeOrigin.pageMimeType(file), data)
+    }
+
     /// loadPageSource loads a page's source from this machine's files into `frame`, again on a Reload of the source; a
     /// text page has its controller instead.
     func loadPageSource(_ frame: PageOverlayFrame, _ page: HtmlOverlay, store: AppStore) {
         switch page.source {
-        case .file(let path, _): frame.load(file: path)
+        case .file(let path, _):
+            let source = page.source, pageID = page.id
+            frame.load(page: pageID, path: path) { address in await Self.localPageFile(address, page: pageID, source: source) }
         case .url(let address): frame.load(url: address)
         case .image(let path):
             frame.configure(scripts: PageEscape.script, pageScripts: true, blockNetwork: false)
@@ -5148,7 +5170,7 @@ extension NativeShell: NativeControlHost {
         let page = HtmlBridgePage(window: windowID.uuidString, session: sessionID, pane: nil)
         Task { @MainActor in
             let script: String
-            if !WindowsHtmlBridgeScripts.servesLocalFile(source: frame.documentSource() ?? "", file: file, grant: grant) {
+            if !WindowsHtmlBridgeScripts.servesLocalFile(source: frame.address()?.absoluteString ?? "", file: file, grant: grant) {
                 script = WindowsHtmlBridgeScripts.failureScript(id: message.id, error: "navigation left the page's files")
             } else {
                 switch HtmlBridge.request(from: message.request, page: page) {

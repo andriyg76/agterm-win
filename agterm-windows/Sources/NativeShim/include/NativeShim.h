@@ -388,9 +388,15 @@ void nt_page_start_script(void *page, const uint16_t *script);
 /// nt_page_execute runs `script` in the top document; its JSON result arrives as a message carrying `token`.
 void nt_page_execute(void *page, const uint16_t *script, int64_t token);
 /// nt_page_take_message reads the oldest message: token 0 is the top document's `chrome.webview.postMessage` JSON,
-/// any other token an nt_page_execute result. It returns -1 with none waiting, else the UTF-16 length, removing the
-/// message only when `capacity` holds it all; each new message posts NT_PAGE_STATE.
+/// a negative one the address of a request for the page's served origin, any other an nt_page_execute result.
+/// It returns -1 with none waiting, else the UTF-16 length, removing the message only when `capacity` holds it all;
+/// each new message posts NT_PAGE_STATE.
 int32_t nt_page_take_message(void *page, int64_t *token, uint16_t *out, int32_t capacity);
+/// nt_page_serve_host makes requests for https://HOST/ (or none, for null) the app's to answer: each arrives as a message
+/// with a negative token, answered by nt_page_respond with that token's absolute value.
+void nt_page_serve_host(void *page, const uint16_t *host);
+/// nt_page_respond answers held request `resource`: `data` as `mime` for status 200, else an empty refusal with `status`.
+void nt_page_respond(void *page, int64_t resource, int32_t status, const uint16_t *mime, const uint8_t *data, int32_t length);
 
 // nt_pick_folder shows the system folder picker over `owner`, opening in `start` when it names a folder; it returns 1
 // with the chosen file-system path in `path`, and 0 on Cancel or a path longer than `capacity`.

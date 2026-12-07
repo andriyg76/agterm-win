@@ -1446,12 +1446,14 @@ struct KeymapTests {
     }
     #endif
 
+    #if !os(Windows) // pins macOS's shipped chords; agterm-win ships BuiltinAction.windowsDefaultChord
     @Test func existingCmdShiftRCustomCommandIsNotBrokenByAttachRemoteDefault() {
         let (keymap, diagnostics) = parseKeymap("command \"Old binding\" cmd+shift+r echo ok")
         #expect(diagnostics.isEmpty)
         #expect(keymap.commands.first?.shortcut == "cmd+shift+r")
         #expect(keymap.equivalent(for: .attachRemote) == nil)
     }
+    #endif
 
     @Test func anExplicitAttachRemoteMapKeepsTheChordOverAnOldCommandOnIt() {
         let (keymap, _) = parseKeymap("""

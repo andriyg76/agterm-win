@@ -81,11 +81,11 @@ struct WindowsKeymapTests {
     }
 
     @Test func whatWindowsLacksIsReported() {
-        let keymap = WindowsKeymap(text: "map ctrl+alt+d attach_remote\ncommand \"git\" ctrl+alt+g lazygit")
+        let keymap = WindowsKeymap(text: "map ctrl+alt+d first_session\ncommand \"git\" ctrl+alt+g lazygit")
         let messages = keymap.diagnostics.map(\.message)
-        #expect(messages.contains("'attach_remote' is not available on Windows"))
+        #expect(messages.contains("'first_session' is not available on Windows"))
         #expect(!messages.contains { $0.contains("custom commands") })
-        #expect(keymap.control.actions.allSatisfy { $0.action != "attach_remote" } && keymap.control.commands.map(\.name) == ["git"])
+        #expect(keymap.control.actions.allSatisfy { $0.action != "first_session" } && keymap.control.commands.map(\.name) == ["git"])
     }
 
     @Test func customCommandsFireFromAChordALeaderAndARepeatingTail() {

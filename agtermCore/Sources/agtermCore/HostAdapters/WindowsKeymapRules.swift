@@ -6,7 +6,7 @@ import Foundation
 public enum WindowsKeymapRules {
     /// actions are the built-ins agterm-win has, in its menu table's order.
     public static let actions: [BuiltinAction] = [
-        .newSession, .newRootSession, .openDirectory, .detachedSessions, .newRemoteSession, .openRemoteWindow,
+        .newSession, .newRootSession, .openDirectory, .detachedSessions, .attachRemote, .newRemoteSession, .openRemoteWindow,
         .renameSession, .closeSession, .nextSession, .previousSession, .toggleSearch, .increaseFontSize,
         .decreaseFontSize, .resetFontSize, .sessionPalette, .commandPalette, .customCommandPalette, .showAttention,
         .toggleSplit, .toggleHorizontalSplit, .focusLeftPane, .focusRightPane, .toggleScratch, .toggleOverlay,

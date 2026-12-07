@@ -238,16 +238,17 @@ $shellCases["docker-remote"] = {
     $failures
 }
 
-# Get-SessionArea is the rectangle the session's visible terminals cover, the area a HUD is placed in.
+# Get-SessionArea is the rectangle the session's visible terminals cover, the area a HUD is placed in; null while no
+# pane is enabled, as right after a cover closes, before the next layout enables them again (#216).
 function Get-SessionArea([IntPtr]$Window) {
-    $area = [pscustomobject]@{ Left = [int]::MaxValue; Top = [int]::MaxValue; Right = [int]::MinValue; Bottom = [int]::MinValue }
-    foreach ($pane in @(Get-Panes $Window)) {
-        if (-not [AgtermSettings]::IsWindowEnabled($pane)) { continue }
-        $r = Get-Rect $pane
-        $area.Left = [Math]::Min($area.Left, [int]$r.Left); $area.Top = [Math]::Min($area.Top, [int]$r.Top)
-        $area.Right = [Math]::Max($area.Right, [int]$r.Right); $area.Bottom = [Math]::Max($area.Bottom, [int]$r.Bottom)
+    $panes = @(Get-Panes $Window | ? { [AgtermSettings]::IsWindowEnabled($_) } | % { Get-Rect $_ })
+    if (-not $panes) { return $null }
+    [pscustomobject]@{
+        Left = ($panes | % { [int]$_.Left } | Measure-Object -Minimum).Minimum
+        Top = ($panes | % { [int]$_.Top } | Measure-Object -Minimum).Minimum
+        Right = ($panes | % { [int]$_.Right } | Measure-Object -Maximum).Maximum
+        Bottom = ($panes | % { [int]$_.Bottom } | Measure-Object -Maximum).Maximum
     }
-    $area
 }
 
 # Get-HudPanel is the shown HUD: the one overlay frame that takes no input.
@@ -400,7 +401,8 @@ echo "$r"; exit 1
     # the server's HUD is drawn from its whole spec: anchored with the edge margin, its own colours, a border only while
     # framed, and it clears itself at --hide-after (#118, #109)
     Note "server hud"
-    $area = Get-SessionArea $window
+    $area = Wait-Until { Get-SessionArea $window } 15
+    if (-not $area) { return $failures + @("no enabled pane in the server window to anchor the HUD against") }
     $hud = Invoke-InContainer ('$HOME/.local/bin/agtermctl session hud --markdown **tests:**\ 412\ passed --detail done --position top-right ' +
         '--spinner-style braille --background-color=#5a1e1e --text-color=#ffffff --target ' + $id)
     if ($hud.Code -ne 0) { $failures += "the server refused the HUD: $($hud.Out)" }
@@ -568,5 +570,77 @@ $shellCases["server-pickers"] = {
     if ($workspace.name -ne "pick-72") { $failures += "the session went into '$($workspace.name)', not pick-72" }
     if (-not (Wait-Until { Get-Node $state $created.id } 30)) { $failures += "the server window does not list the new session" }
     Save-Snapshot $Shell "new-remote-session" $window
+    $failures
+}
+
+# docker-attach-remote (#380): `zmx attach --companions` attaches a remote.properties remote's session and its companion as
+# local rows whose panes run zmx attach in the container; closing a row leaves the session running there. File > Attach
+# Remote... shows the remote's sessions in the picker (needs Docker with Linux containers)
+$shellPreparations["docker-attach-remote"] = { param($state) Start-DockerRemote $state }
+$shellCaseLimits["docker-attach-remote"] = 420
+$shellTeardowns["docker-attach-remote"] = { param($Shell) Stop-DockerRemote $Shell }
+$shellCases["docker-attach-remote"] = {
+    param($Shell)
+    $state = $Shell.State
+    if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
+    $attachRemoteCommand = 89  # NativeMenu.Command
+    $local = [AgtermWin32]::Owned($Shell.Process.Id, "agterm-shell", $false) | Select-Object -First 1
+    if (-not $local) { return @("no local window") }
+    $failures = @()
+
+    Note "a session and its companion on the server"
+    $ctlIn = '$HOME/.local/bin/agtermctl'
+    $made = Invoke-InContainer "$ctlIn session new --workspace-name attach-380 --create-workspace --name agent --json"
+    $parent = try { ($made.Out | ConvertFrom-Json).result.id } catch { $null }
+    if (-not $parent) { return @("session new on the server replied: $($made.Out)") }
+    $companion = Invoke-InContainer "$ctlIn session new --parent $parent --name tests --json"
+    $child = try { ($companion.Out | ConvertFrom-Json).result.id } catch { $null }
+    if (-not $child) { return @("session new --parent on the server replied: $($companion.Out)") }
+    if (-not (Wait-Until { $t = Get-ServerZmxTree; @($t.sessions | ? { $_.id -eq $parent -or $_.id -eq $child }).Count -eq 2 } 30)) {
+        return @("the server's zmx tree does not list both sessions: $((Get-ServerZmxTree) | ConvertTo-Json -Compress -Depth 5)")
+    }
+
+    $tree = Invoke-Ctl $state @("zmx", "tree", $dockerRemoteName)
+    if (-not $tree.ok -or -not @($tree.result.remote.sessions | ? { $_.id -eq $parent })) { $failures += "zmx tree $dockerRemoteName replied $($tree | ConvertTo-Json -Compress -Depth 5)" }
+
+    Note "zmx attach --companions"
+    $attached = Invoke-Ctl $state @("zmx", "attach", $dockerRemoteName, $parent, "--companions")
+    if (-not $attached.ok) { return $failures + @("zmx attach --companions replied $($attached | ConvertTo-Json -Compress -Depth 5)") }
+    $row = $attached.result.id
+    $node = Wait-Until { Get-Node $state $row } 30
+    if (-not $node) { return $failures + @("the attached row $row never showed in the tree") }
+    if ($node.remoteHost -ne $dockerRemoteName) { $failures += "the attached row reads remoteHost '$($node.remoteHost)'" }
+    $kid = Wait-Until { Get-Node $state $attached.result.remoteGroup.companions[0].id } 10
+    if (-not $kid -or $kid.parent -ne $row) { $failures += "the companion did not attach under the row: $($attached.result.remoteGroup | ConvertTo-Json -Compress -Depth 4)" }
+
+    $nonce = [guid]::NewGuid().ToString("N").Substring(0, 8)
+    if (-not (Wait-SessionText $state $row $dockerPrompt)) { $failures += "no shell prompt in the attached row: $((Invoke-Ctl $state @("session", "text", "--target", $row)).result.text)" }
+    else {
+        Invoke-Ctl $state @("session", "type", "--target", $row, "echo attached-$nonce-`$((6*7)) on-`$(hostname)`r") | Out-Null
+        $text = Wait-SessionText $state $row "attached-$nonce-42 on-agterm-remote"
+        if (-not $text) { $failures += "the attached row did not run on the server: $((Invoke-Ctl $state @("session", "text", "--target", $row)).result.text)" }
+        else { Note "typed and read back in the attached row" }
+    }
+    Save-Snapshot $Shell "attached-row" $local
+
+    Note "closing the rows leaves the server's sessions running"
+    Invoke-Ctl $state @("session", "close", "--target", $row) | Out-Null
+    if (-not (Wait-Until { -not (Get-Node $state $row) } 15)) { $failures += "the attached row did not close" }
+    Start-Sleep 2
+    $after = Get-ServerZmxTree
+    if (@($after.sessions | ? { $_.id -eq $parent }).Count -ne 1) { $failures += "closing the attached row ended the server's session" }
+
+    Note "File > Attach Remote... lists the remote's sessions"
+    Bring-Front $local | Out-Null
+    [AgtermSettings]::PostMessageW($local, $commandMessage, [IntPtr]$attachRemoteCommand, [IntPtr]::Zero) | Out-Null
+    $pending = Wait-Until { $p = (Invoke-Ctl $state @("tree")).result.tree.pickPending; if ($p) { $p } } 30
+    if (-not $pending) { $failures += "Attach Remote... showed no picker" }
+    else {
+        $palette = Wait-Until { $p = Get-Palette $local; if ($p -and @(Get-Rows $p).Count -ge 2) { $p } } 10
+        if (-not $palette) { $failures += "pickPending is set but the palette is not shown with the remote's sessions" }
+        elseif (@(Get-Rows $palette | ? { $_ -like "agent*" }).Count -eq 0) { $failures += "the picker lists '$((Get-Rows $palette) -join "|")', not agent" }
+        Save-ScreenSnapshot $Shell "attach-remote-picker"
+        Invoke-Ctl $state @("pick", "cancel", $pending) | Out-Null
+    }
     $failures
 }
