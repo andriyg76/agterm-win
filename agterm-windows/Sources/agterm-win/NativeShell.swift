@@ -324,8 +324,9 @@ final class NativeShell {
     private var rowNodes: [UnsafeMutableRawPointer] = []
     private var rowTags: [Int64] = []
     private var rebuildPosted = false
-    /// progressObserved is whether a sidebar pass is armed to run on the next change to a shown progress report.
-    private var progressObserved = false
+    /// progressObserved lists the stores a sidebar pass is armed to watch for the next change to a shown progress report,
+    /// nil when none is armed.
+    private var progressObserved: Set<ObjectIdentifier>?
     private var catalogPosted = false
     private var sidebarSyncDeferred = false
     private var laidOutNotices: [NoticeBar.Message] = []
@@ -3300,14 +3301,16 @@ final class NativeShell {
             }
             return shown
         }
-        guard !progressObserved else { return read() }
-        progressObserved = true
+        // a server window connected after arming has a store the armed pass does not watch
+        let watched = Set(stores.map(ObjectIdentifier.init))
+        guard progressObserved != watched else { return read() }
+        progressObserved = watched
         return withObservationTracking {
             read()
         } onChange: {
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                progressObserved = false
+                progressObserved = nil
                 setNeedsRebuild()
             }
         }
