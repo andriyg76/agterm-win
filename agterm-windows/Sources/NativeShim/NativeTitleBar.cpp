@@ -129,7 +129,7 @@ void paintMark(HDC memory, int32_t dpi, int32_t height, int32_t left, int32_t ri
     const bool named = label && label[0];
     const UINT format = DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS;
     if (parts == 2 && named) {
-        const int pad = px(8), pillHeight = px(20), top = (height - pillHeight) / 2;
+        const int pad = px(12), pillHeight = px(26), top = (height - pillHeight) / 2;
         SIZE extent{};
         GetTextExtentPoint32W(memory, label, static_cast<int>(wcslen(label)), &extent);
         const int available = right - px(6) - start;
