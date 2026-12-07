@@ -4,8 +4,8 @@ import NativeShim
 import WinSDK
 import agtermCore
 
-/// Settings ▸ Interface: which title-bar and sidebar elements show, the session info, the quick terminal's size, and the
-/// dialog style.
+/// Settings ▸ Interface: which title-bar and sidebar elements show, the session info, the quick terminal's size, the
+/// dialog style and the app icon.
 extension SettingsWindow {
     // the check box for an Interface element has this id plus the element's index in `InterfaceElement.allCases`
     static let elementBase: Int32 = 400
@@ -40,6 +40,11 @@ extension SettingsWindow {
         add("STATIC", "Style", 0, 28, infoTop + 152, 120, 18)
         let dialogStyle = add("COMBOBOX", "", Self.dropList, 152, infoTop + 148, 220, 200, id: Control.dialogStyle.rawValue)
         fill(dialogStyle, DialogStyle.allCases.map(Self.dialogStyleName), selected: DialogStyle.allCases.firstIndex(of: original.interface.dialog))
+        addCaption("App Icon", 28, infoTop + 198, 464)
+        add("STATIC", "Color", 0, 28, infoTop + 226, 120, 18)
+        let appIcon = add("COMBOBOX", "", Self.dropList, 152, infoTop + 222, 220, 260, id: Control.appIcon.rawValue)
+        fill(appIcon, AppIconColor.allCases.map(\.displayName),
+             selected: AppIconColor.allCases.firstIndex(of: original.interface.icon(installed: NativeApp.installedIcon)))
     }
 
     /// dialogStyleName is how Settings names a dialog style: the classic card, or drawn over the window like a terminal ask.
@@ -50,7 +55,8 @@ extension SettingsWindow {
         }
     }
 
-    /// interface reads Interface's elements, session info and quick terminal size, and Appearance's sidebar density.
+    /// interface reads Interface's elements, session info, quick terminal size, dialog style and app icon, and Appearance's
+    /// sidebar density.
     var interface: InterfaceSettings {
         var interface = original.interface
         for element in InterfaceSettings.elements(in: .titleBar) + InterfaceSettings.elements(in: .sidebar) {
@@ -66,6 +72,8 @@ extension SettingsWindow {
         interface.density = SidebarDensity.allCases.indices.contains(densityRow) ? SidebarDensity.allCases[densityRow] : .standard
         let dialogRow = row(.dialogStyle)
         interface.dialog = DialogStyle.allCases.indices.contains(dialogRow) ? DialogStyle.allCases[dialogRow] : .classic
+        let iconRow = row(.appIcon)
+        if AppIconColor.allCases.indices.contains(iconRow) { interface.setIcon(AppIconColor.allCases[iconRow], installed: NativeApp.installedIcon) }
         return interface
     }
 }

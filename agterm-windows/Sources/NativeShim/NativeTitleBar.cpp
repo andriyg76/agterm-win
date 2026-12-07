@@ -28,29 +28,47 @@ void loadFonts(uint32_t dpi) {
     fonts ={dpi, font(16, dpi, L"Segoe MDL2 Assets"), font(10, dpi, L"Segoe MDL2 Assets"), font(13, dpi, L"Segoe UI")};
 }
 
+// iconGroup is the RT_GROUP_ICON the app shows, one per AppIconColor (make-icon.py); 1 is the exe's own.
+volatile LONG iconGroup = 1;
+
+struct CachedIcon {
+    int group;
+    int size;
+    HICON icon;
+};
+CachedIcon iconCache[6]{};
+
 // appIcon is the app icon at `size` pixels, where LoadIcon gives the 32 of the system DPI whatever the window's; kept
 // per size for the process.
 HICON appIcon(int size) {
-    static struct {
-        int size;
-        HICON icon;
-    } cache[6]{};
-    for (auto &entry : cache) {
-        if (entry.icon && entry.size == size) return entry.icon;
+    int group = iconGroup;
+    for (auto &entry : iconCache) {
+        if (entry.icon && entry.group == group && entry.size == size) return entry.icon;
     }
     // LoadImage picks the icon's nearest frame; LoadIconWithScaleDown would be finer, but it is only in the comctl32 6 this
     // manifest-less executable does not load by default
-    auto icon = static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(1), IMAGE_ICON, size, size, LR_DEFAULTCOLOR));
+    auto icon = static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(group), IMAGE_ICON, size, size, LR_DEFAULTCOLOR));
     if (!icon) return nullptr;
-    for (auto &entry : cache) {
+    for (auto &entry : iconCache) {
         if (!entry.icon) {
-            entry = {size, icon};
+            entry = {group, size, icon};
             return icon;
         }
     }
-    DestroyIcon(cache[0].icon);
-    cache[0] = {size, icon};
+    DestroyIcon(iconCache[0].icon);
+    iconCache[0] = {group, size, icon};
     return icon;
+}
+
+BOOL CALLBACK refreshIcon(HWND window, LPARAM) {
+    DWORD process = 0;
+    GetWindowThreadProcessId(window, &process);
+    if (process == GetCurrentProcessId() && SendMessageW(window, WM_GETICON, ICON_BIG, 0)) {
+        nt_window_icons(window);
+        // the drawn title bar paints the icon too
+        RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_FRAME | RDW_ALLCHILDREN);
+    }
+    return TRUE;
 }
 
 COLORREF fill(const nt_title_button &button) {
@@ -249,6 +267,21 @@ extern "C" void nt_tooltip_set(void *tip, void *parent, uintptr_t id, int32_t le
 }
 
 HICON nt_app_icon(int size) { return appIcon(size); }
+
+int32_t nt_app_icon_group(void) { return iconGroup; }
+
+extern "C" void nt_set_app_icon(int32_t group) {
+    if (group == iconGroup) return;
+    InterlockedExchange(&iconGroup, group);
+    // every window showing an icon takes the new one before the old group's handles are freed under it
+    EnumWindows(refreshIcon, 0);
+    for (auto &entry : iconCache) {
+        if (entry.icon && entry.group != group) {
+            DestroyIcon(entry.icon);
+            entry = {};
+        }
+    }
+}
 
 extern "C" void nt_window_icons(void *window) {
     auto hwnd = static_cast<HWND>(window);
