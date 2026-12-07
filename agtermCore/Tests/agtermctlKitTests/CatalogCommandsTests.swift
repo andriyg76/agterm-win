@@ -212,4 +212,13 @@ extension CatalogCommandsTests {
         #expect(request.args?.window == window)
         #expect(request.args?.opID == "op-1")
     }
+
+    // a window command names its window by id, so it is sent only to agterm-server, whose one window needs no --window
+    @Test func theWindowTintOperationCarriesItsOperationID() throws {
+        let words = RemoteOperation.setWindowTint(.set(.named(.red), parts: nil)).words
+        let request = try #require(try Agtermctl.parseAsRoot(words + ["--op-id", "op-1", "--epoch", "e1"]) as? any RequestCommand).makeRequest()
+
+        #expect(request.cmd == .windowTint && request.target == "active" && request.args?.tint == "red")
+        #expect(request.args?.opID == "op-1")
+    }
 }

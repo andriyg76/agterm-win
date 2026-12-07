@@ -303,8 +303,9 @@ enum NativeApp {
 
     /// newWindow adds an empty local window to the library and opens it; nil when the name is blank.
     @discardableResult
-    static func newWindow(name: String? = nil, minimized: Bool = false) -> NativeShell {
+    static func newWindow(name: String? = nil, minimized: Bool = false, tint: SidebarTint? = nil) -> NativeShell {
         let entry = book.add(name: name)
+        if let tint { book.setTint(entry.id, tint) }
         events.localWindows.insert(entry.id)
         saveBook()
         log("native shell: new window \(entry.name)")
@@ -357,11 +358,32 @@ enum NativeApp {
         return target
     }
 
+    /// tint is a local window's tint from the library, or an open server window's from its server's catalog.
+    static func tint(_ id: Foundation.UUID) -> SidebarTint? {
+        book.entry(id)?.tint ?? shells.first { $0.windowID == id && $0.serverName != nil }?.serverStore?.windowTint
+    }
+
+    /// setWindowTint tints a local window, open or closed, or asks an open server window's server, which every viewer
+    /// shares; the title bar repaints when the tint arrives.
+    static func setWindowTint(_ id: Foundation.UUID, _ tint: SidebarTint?) async -> ControlResponse {
+        if book.entry(id) != nil {
+            book.setTint(id, tint)
+            saveBook()
+            shells.first { $0.windowID == id }?.windowMarkChanged()
+            return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+        }
+        guard let shell = shells.first(where: { $0.windowID == id && $0.serverName != nil }), shell.serverStore != nil else {
+            return ControlResponse(ok: false, error: "a server window's tint is its server's: open the window first")
+        }
+        if shell.serverOriginIsMac { return ControlResponse(ok: false, error: "a Mac's window keeps no tint") }
+        return await shell.performRemote(.setWindowTint(ControlTintUpdate(tint)), window: id, select: false)
+    }
+
     /// renameWindow renames a local window or asks a server window's server nothing: a server's window is named after it.
     static func renameWindow(_ id: Foundation.UUID, to name: String) -> Bool {
         guard book.rename(id, to: name) else { return false }
         saveBook()
-        shells.first { $0.windowID == id }?.titleChanged()
+        shells.first { $0.windowID == id }?.windowMarkChanged()
         return true
     }
 
@@ -587,7 +609,7 @@ enum NativeApp {
 
     private static let windowCommands: Set<agtermCore.Command> = [.windowNew, .windowList, .windowSelect, .windowGo, .windowClose,
                                                                   .windowRename, .windowDelete, .windowResize, .windowMove,
-                                                                  .windowZoom, .windowMinimize]
+                                                                  .windowZoom, .windowMinimize, .windowTint]
     /// appCommands take no window, so a server window in front must not name itself on them
     private static let appCommands: Set<agtermCore.Command> = [.updateCheck, .browserClear, .browserLinks, .serverUpdates,
                                                                .hooksReload, .hooksList]
@@ -668,9 +690,12 @@ enum NativeApp {
         let front = front
         let locals = book.entries.map { entry in
             let open = shells.first { $0.windowID == entry.id }
-            return ControlWindowNode(id: entry.id.uuidString, name: entry.name, open: open != nil, active: open != nil && open === front,
-                                     geometry: open?.geometry, fullscreen: open?.fullscreen, zoomed: open?.windowMaximized,
-                                     minimized: open?.windowMinimized)
+            var node = ControlWindowNode(id: entry.id.uuidString, name: entry.name, open: open != nil, active: open != nil && open === front,
+                                         geometry: open?.geometry, fullscreen: open?.fullscreen, zoomed: open?.windowMaximized,
+                                         minimized: open?.windowMinimized)
+            node.tint = entry.tint?.color.rawValue
+            node.tintOn = entry.tint?.parts.map(\.rawValue)
+            return node
         }
         let servers = remoteNames.map { name in
             let open = serverShell(name)
@@ -678,6 +703,8 @@ enum NativeApp {
                                          active: open != nil && open === front, geometry: open?.geometry, fullscreen: open?.fullscreen,
                                          zoomed: open?.windowMaximized, minimized: open?.windowMinimized)
             let store = open?.serverStore
+            node.tint = store?.windowTint?.color.rawValue
+            node.tintOn = store?.windowTint?.parts.map(\.rawValue)
             node.remote = ControlRemoteWindow(host: name, catalogID: nil, state: open?.serverState,
                                               detachedSessions: store?.catalogDetachedSessions ?? [],
                                               detachedWorkspaces: store?.catalogDetachedWorkspaces ?? [])
@@ -801,6 +828,18 @@ private struct NativeWindowActions: NativeWindowLibrary {
             shell.setMinimized(mode.desiredValue(current: shell.windowMinimized))
             return ControlResponse(ok: true, result: ControlResult(id: shell.windowID.uuidString))
         }
+    }
+
+    func setWindowTint(_ target: String?, update: ControlTintUpdate) async -> ControlResponse {
+        switch NativeApp.resolveWindow(target) {
+        case .failure(let refusal): return ControlResponse(ok: false, error: refusal.message)
+        case .success(let id): return await NativeApp.setWindowTint(id, update.resolved(over: NativeApp.tint(id)))
+        }
+    }
+
+    func windowNew(name: String?, minimized: Bool, tint: SidebarTint) -> ControlResponse {
+        let shell = NativeApp.newWindow(name: name, minimized: minimized, tint: tint)
+        return ControlResponse(ok: true, result: ControlResult(id: shell.windowID.uuidString))
     }
 
     private static let fullScreenRefusal = "window is full screen — window.fullscreen it first"
