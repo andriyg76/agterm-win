@@ -17,6 +17,10 @@ enum NativeApp {
     static var book = WindowBook(entries: [])
     static private(set) var settingsURL = URL(fileURLWithPath: "native.json")
     static var settings = NativeSettings()
+    /// installedIcon is the app icon the installer chose, the icon file beside agterm-win.exe; nil for a portable copy.
+    static let installedIcon = AppIconColor.installed(try? String(
+        contentsOf: (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).deletingLastPathComponent()
+            .appendingPathComponent("icon"), encoding: .utf8))
     static private(set) var version = "dev"
     /// zmx is this launch's restore decision, frozen for the process as on macOS, and zmxClient reaches its daemons.
     static private(set) var zmx: ZmxLaunch!

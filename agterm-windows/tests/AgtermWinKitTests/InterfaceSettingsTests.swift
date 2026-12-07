@@ -34,6 +34,24 @@ struct InterfaceSettingsTests {
         #expect(decoded.interface.hidden.contains(.newSession))
     }
 
+    @Test func theIconFallsBackToTheInstallersChoiceAndStoresOnlyADifferentOne() throws {
+        var settings = InterfaceSettings()
+        #expect(settings.icon(installed: nil) == .indigo && settings.icon(installed: .emerald) == .emerald)
+        settings.setIcon(.blue, installed: .emerald)
+        let decoded = try JSONDecoder().decode(InterfaceSettings.self, from: JSONEncoder().encode(settings))
+        #expect(decoded.appIcon == "blue" && decoded.icon(installed: .emerald) == .blue)
+        settings.setIcon(.emerald, installed: .emerald)
+        #expect(settings.appIcon == nil)
+        settings.appIcon = "violet"
+        #expect(settings.icon(installed: nil) == .indigo)
+    }
+
+    @Test func theInstallersIconFileNamesAColorAndTheGroupsFollowCaseOrder() {
+        #expect(AppIconColor.installed("Emerald\r\n") == .emerald)
+        #expect(AppIconColor.installed(nil) == nil && AppIconColor.installed("") == nil && AppIconColor.installed("violet") == nil)
+        #expect(AppIconColor.allCases.map(\.group) == [1, 2, 3] && AppIconColor.indigo.group == 1)
+    }
+
     @Test func onlyTheElementsWindowsDrawsGetAToggle() {
         #expect(InterfaceSettings.elements(in: .titleBar)
             == [.sessionName, .sessionContext, .sidebarToggle, .recentSessions, .scratch, .split, .overlayToggle, .dashboard, .quickTerminal, .customCommands, .updates])

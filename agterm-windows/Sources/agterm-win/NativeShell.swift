@@ -930,6 +930,7 @@ final class NativeShell {
                                 settings.blockedStatusSound = kept.blockedStatusSound
                                 settings.general = kept.general
                                 settings.interface = kept.interface
+                                nt_set_app_icon(appIcon.group)
                                 settings.agentStatus = kept.agentStatus
                                 applySidebarDensity()
                                 if kept.keyMapping.terminalInputSource != settings.keyMapping.terminalInputSource {
@@ -4910,6 +4911,15 @@ extension NativeShell: NativeControlHost {
     func setDialogStyle(_ style: DialogStyle) {
         settings.interface.dialog = style
         saveSettings()
+    }
+
+    var appIcon: AppIconColor { settings.interface.icon(installed: NativeApp.installedIcon) }
+
+    /// setAppIcon is Settings ▸ Interface ▸ App icon; every window shows it at once, while shortcuts keep the installer's.
+    func setAppIcon(_ color: AppIconColor) {
+        settings.interface.setIcon(color, installed: NativeApp.installedIcon)
+        saveSettings()
+        nt_set_app_icon(color.group)
     }
 
     /// setSidebarDensity is the Settings picker's choice for every window, as macOS's `sidebar.density` is app-wide.

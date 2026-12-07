@@ -99,6 +99,8 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case sidebarWidth = "sidebar.width"
     /// dialogStyle sets how the host draws its own dialogs; fork delta, served only by agterm-win.
     case dialogStyle = "dialog.style"
+    /// appIcon sets the app icon's color; fork delta, served only by agterm-win.
+    case appIcon = "app.icon"
     case notify
     case fontInc = "font.inc"
     case fontDec = "font.dec"
