@@ -56,6 +56,16 @@ struct ControlDispatcherSidebarTests {
         #expect(actions.calls.isEmpty)
     }
 
+    @Test func appIconRoutesTheColorAndRejectsAnUnknownOneWithoutCallingActions() async {
+        let actions = MockControlActions()
+        let dispatcher = ControlDispatcher(actions: actions)
+        #expect(await dispatcher.dispatch(ControlRequest(cmd: .appIcon, args: ControlArgs(mode: "emerald")))?.ok == true)
+        #expect(await dispatcher.dispatch(ControlRequest(cmd: .appIcon, args: ControlArgs(mode: "Emerald")))
+            == ControlResponse(ok: false, error: "invalid app icon: Emerald"))
+        #expect(await dispatcher.dispatch(ControlRequest(cmd: .appIcon)) == ControlResponse(ok: false, error: "invalid app icon: "))
+        #expect(actions.calls == [.appIcon(.emerald)])
+    }
+
     @Test func sidebarDensityRejectsAnUnknownModeWithoutCallingActions() async {
         let actions = MockControlActions()
         let dispatcher = ControlDispatcher(actions: actions)

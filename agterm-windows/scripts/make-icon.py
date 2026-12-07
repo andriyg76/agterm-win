@@ -1,4 +1,9 @@
-"""Writes agterm.ico, agterm.res and agterm.png from a 1024 px render of the macOS icon (make-icon.sh)."""
+"""Writes agterm.ico, agterm.res and agterm.png from a 1024 px render of the macOS icon (make-icon.sh), or from agterm.png.
+
+The tile is recoloured per AppIconColor; the .res holds one icon group per color, in its case order from group 1, which
+Explorer shows for the exe and agterm-win loads for Settings ▸ Interface ▸ App icon. The .ico and .png are the first.
+"""
+import colorsys
 import io
 import struct
 import sys
@@ -7,6 +12,8 @@ from PIL import Image
 
 SIZES = (16, 20, 24, 32, 40, 48, 64, 256)
 RT_ICON, RT_GROUP_ICON = 3, 14
+# (hue in degrees, saturation factor, lightness factor) for the tile, None for the macOS blue as rendered
+COLORS = (("indigo", (248, 0.70, 0.82)), ("emerald", (162, 0.85, 0.70)), ("blue", None))
 
 
 def master(source):
@@ -15,6 +22,19 @@ def master(source):
     left, top, right, bottom = im.getchannel("A").point(lambda a: 255 if a > 128 else 0).getbbox()
     pad = (right - left) // 50
     return im.crop((left - pad, top - pad, right + pad, bottom + pad)).resize((1024, 1024), Image.LANCZOS)
+
+
+def recolor(icon, tone):
+    """The tile in `tone`'s hue; the white glyph and the edge's grey stay, being nearly unsaturated."""
+    if tone is None:
+        return icon
+    hue, saturation, lightness = tone[0] / 360, tone[1], tone[2]
+    data = bytearray(icon.tobytes())
+    for i in range(0, len(data), 4):
+        h, l, s = colorsys.rgb_to_hls(data[i] / 255, data[i + 1] / 255, data[i + 2] / 255)
+        if s >= 0.25:
+            data[i:i + 3] = bytes(round(c * 255) for c in colorsys.hls_to_rgb(hue, min(1, l * lightness), min(1, s * saturation)))
+    return Image.frombytes("RGBA", icon.size, bytes(data))
 
 
 def dib(image):
@@ -53,24 +73,29 @@ def resource(kind, name, data, flags):
     return header + data + b"\0" * (-len(data) % 4)
 
 
-def res(images):
+def res(groups):
     out = resource(0, 0, b"", 0)
-    group = struct.pack("<HHH", 0, 1, len(images))
-    for index, (size, data) in enumerate(images, 1):
-        out += resource(RT_ICON, index, data, 0x1010)
-        group += entry(size, data) + struct.pack("<H", index)
-    # group 1 is what Explorer, the taskbar and shortcuts show, and what LoadIcon(instance, 1) loads
-    return out + resource(RT_GROUP_ICON, 1, group, 0x1030)
+    index = 0
+    for name, images in enumerate(groups, 1):
+        group = struct.pack("<HHH", 0, 1, len(images))
+        for size, data in images:
+            index += 1
+            out += resource(RT_ICON, index, data, 0x1010)
+            group += entry(size, data) + struct.pack("<H", index)
+        # group 1 is what Explorer, the taskbar and shortcuts show, and what LoadIcon(instance, 1) loads
+        out += resource(RT_GROUP_ICON, name, group, 0x1030)
+    return out
 
 
 def main(source, out):
-    icon = master(source)
-    icon.resize((512, 512), Image.LANCZOS).save(f"{out}/agterm.png")
-    images = [(size, image_data(icon, size)) for size in SIZES]
+    base = master(source)
+    icons = [recolor(base, tone) for _, tone in COLORS]
+    icons[0].resize((512, 512), Image.LANCZOS).save(f"{out}/agterm.png")
+    groups = [[(size, image_data(icon, size)) for size in SIZES] for icon in icons]
     with open(f"{out}/agterm.ico", "wb") as f:
-        f.write(ico(images))
+        f.write(ico(groups[0]))
     with open(f"{out}/agterm.res", "wb") as f:
-        f.write(res(images))
+        f.write(res(groups))
 
 
 main(*sys.argv[1:])

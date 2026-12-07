@@ -51,6 +51,13 @@ struct SidebarCommandsTests {
         #expect(throws: (any Error).self) { try Agtermctl.parseAsRoot(["dialog", "style", "classic", "--window", "w"]) }
     }
 
+    @Test func appIconNamesAColor() throws {
+        #expect(try request(["app", "icon", "blue"]) == ControlRequest(cmd: .appIcon, args: ControlArgs(mode: "blue")))
+        #expect(try request(["app", "emerald"]) == ControlRequest(cmd: .appIcon, args: ControlArgs(mode: "emerald")))
+        #expect(throws: (any Error).self) { try Agtermctl.parseAsRoot(["app", "icon"]) }
+        #expect(throws: (any Error).self) { try Agtermctl.parseAsRoot(["app", "icon", "violet"]) }
+    }
+
     @Test func sidebarDensityDefaultsToggle() throws {
         #expect(try request(["sidebar", "density"]) == ControlRequest(cmd: .sidebarDensity, args: ControlArgs(mode: "toggle")))
     }
