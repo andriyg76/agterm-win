@@ -13,13 +13,13 @@ function Get-ShippedServerVersion {
     if ($line) { ($line.Trim() -split '\s+')[1] }
 }
 
-# Set-FakeServerVersion puts a wrapper where install.sh links agtermctl: `version` answers $Version, anything else runs
-# the installed agtermctl. The next install links the real one back.
+# Set-FakeServerVersion wraps the server's own agtermctl, which the probe asks for the running server's version (#431):
+# `version` answers $Version, anything else runs the real one, moved beside it. The next install unpacks the real one back.
 function Set-FakeServerVersion([string]$Version) {
     $reply = '{"ok":true,"result":{"versions":{"server":"' + $Version + '","protocol":1,"catalog":1}}}'
-    $script = "#!/bin/sh`nif [ `"`$1`" = version ]; then printf '%s\n' '$reply'; exit 0; fi`nexec `"`$HOME/.local/lib/agterm-server/agtermctl`" `"`$@`"`n"
+    $script = "#!/bin/sh`nif [ `"`$1`" = version ]; then printf '%s\n' '$reply'; exit 0; fi`nexec `"`$HOME/.local/lib/agterm-server/agtermctl.real`" `"`$@`"`n"
     $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($script))
-    Invoke-InContainer ('rm -f $HOME/.local/bin/agtermctl && echo ' + $encoded + ' | base64 -d > $HOME/.local/bin/agtermctl && chmod +x $HOME/.local/bin/agtermctl')
+    Invoke-InContainer ('lib=$HOME/.local/lib/agterm-server && mv $lib/agtermctl $lib/agtermctl.real && echo ' + $encoded + ' | base64 -d > $lib/agtermctl && chmod +x $lib/agtermctl')
 }
 
 function Get-RemoteServerVersion {
