@@ -240,6 +240,8 @@ private final class FakeHost: NativeControlHost {
     func setSidebarDensity(_ density: SidebarDensity) { sidebarDensity = density }
     var dialogStyle = DialogStyle.classic
     func setDialogStyle(_ style: DialogStyle) { dialogStyle = style }
+    var appIcon = AppIconColor.indigo
+    func setAppIcon(_ color: AppIconColor) { appIcon = color }
     var updateStatus: ControlUpdateStatus?
     var updateReply = ControlResponse(ok: false, error: UpdateCheck.noFeed)
     func checkForUpdates() async -> ControlResponse { updateReply }
@@ -505,8 +507,11 @@ struct NativeControlTests {
     @Test func anAttachedRowReportsItsHostInTheTree() async throws {
         let host = FakeHost()
         let id = host.add("attached", remoteHost: "box")
+        host.localStore.bindRemote(RemoteBinding(remoteSessionID: "R1", daemonsByLocalPane: [:], presentationVersion: nil), forSession: id)
+        host.localStore.setRemoteConnection(.connected, forSession: id)
         let tree = try #require(await handle(ControlRequest(cmd: .tree), host).result?.tree)
-        #expect(tree.workspaces.flatMap(\.sessions).first { $0.id == id.uuidString }?.remoteHost == "box")
+        let node = tree.workspaces.flatMap(\.sessions).first { $0.id == id.uuidString }
+        #expect(node?.remoteHost == "box" && node?.presentation?.state == "connected")
     }
 
     @Test func zmxAttachRefusesARemoteWindow() async {
@@ -1930,6 +1935,18 @@ struct NativeControlDialogStyleTests {
         #expect(tree?.dialogStyle == "terminal")
         #expect(await style(host, nil).result?.text == "classic")
         #expect(await style(host, "gui").error == "invalid dialog style: gui" && host.dialogStyle == .classic)
+    }
+}
+
+@MainActor
+struct NativeControlAppIconTests {
+    @Test func theColorIsSetReadBackAndAnUnknownOneRefused() async {
+        let host = FakeHost()
+        let set = await NativeControl.handle(ControlRequest(cmd: .appIcon, args: ControlArgs(mode: "emerald")), host: host, version: "1")
+        #expect(set.result?.text == "emerald" && host.appIcon == .emerald)
+        #expect(await NativeControl.handle(ControlRequest(cmd: .tree), host: host, version: "1").result?.tree?.appIcon == "emerald")
+        let refused = await NativeControl.handle(ControlRequest(cmd: .appIcon, args: ControlArgs(mode: "violet")), host: host, version: "1")
+        #expect(refused.error == "invalid app icon: violet" && host.appIcon == .emerald)
     }
 }
 
