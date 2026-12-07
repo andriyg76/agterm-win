@@ -195,6 +195,7 @@ do {
 FileHandle.standardError.write(Data("agterm-server: serving \(configuration.socketPath)\n".utf8))
 
 #if os(Windows)
+let retiredSweep = WindowsInstaller.sweepRetired(every: 600)
 // a console control event (Ctrl+C, Ctrl+Break, the console closing, logoff) is the Windows stop request
 SetConsoleCtrlHandler({ _ in
     Task { @MainActor in

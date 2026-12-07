@@ -144,8 +144,6 @@ final class NativeShell {
         let group = Foundation.UUID()
         /// bootstrapNotice is shown in the notice bar until the catalog connects or install refuses.
         var bootstrapNotice: NoticeBar.Message?
-        /// preparing holds a reconnect off while a probe runs: two installs would race on one `.new` folder
-        var preparing = false
 
         init(_ remote: RemoteWindow) { self.remote = remote }
 
@@ -532,7 +530,7 @@ final class NativeShell {
 
     /// reconnect probes a server window's server again while it is not connected.
     func reconnect() {
-        guard let server = servers.first, !server.remote.connected, !server.preparing else { return }
+        guard let server = servers.first, !server.remote.connected else { return }
         prepareAndConnect(server, forceInstall: false)
     }
 
@@ -576,10 +574,12 @@ final class NativeShell {
     }
 
     /// prepareAndConnect probes agterm-server on the remote, installs or starts it when needed, then opens the catalog
-    /// stream.
-    private func prepareAndConnect(_ server: Server, forceInstall: Bool) {
+    /// stream. A call while one runs for the same remote is dropped; its source line is logged.
+    private func prepareAndConnect(_ server: Server, forceInstall: Bool, line: Int = #line) {
+        guard NativeApp.ensuring.insert(server.name).inserted else {
+            return log("remote ensure \(server.name): one is running, skipped the one from NativeShell.swift:\(line)")
+        }
         server.bootstrapNotice = NoticeBar.Message(source: server.name, text: "Checking \(server.label)…", severity: .progress)
-        server.preparing = true
         layout()
         let host = server.remote.host
         let label = server.label
@@ -588,7 +588,7 @@ final class NativeShell {
             let finish: (NoticeBar.Message?) -> Void = { notice in
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
-                        server.preparing = false
+                        NativeApp.ensuring.remove(host.name)
                         server.bootstrapNotice = notice
                         let owner = NativeApp.serverShell(host.name)
                         owner?.layout()
