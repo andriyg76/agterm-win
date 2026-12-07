@@ -39,6 +39,9 @@ $shellCases["split"] = {
     if (-not (Wait-Until { (Get-PaneText $state $id "right") -match "split-pane-ok" })) { $failures += "the split pane did not run what was typed into it" }
     if ((Get-PaneText $state $id "left") -match "split-pane-ok") { $failures += "typing into the split reached the primary pane" }
     if ((Invoke-Ctl $state @("session", "text", "--target", $id)).result.text -notmatch "split-pane-ok") { $failures += "session text did not read the focused split" }
+    Invoke-Ctl $state @("session", "type", "--target", $id, "echo bare-type-ok`r") | Out-Null
+    if (-not (Wait-Until { (Get-PaneText $state $id "left") -match "bare-type-ok" })) { $failures += "a bare session type did not reach the primary pane while the split had focus (#467)" }
+    if ((Get-PaneText $state $id "right") -match "bare-type-ok") { $failures += "a bare session type reached the focused split (#467)" }
     Save-Snapshot $Shell "split"
 
     Note "resize"
