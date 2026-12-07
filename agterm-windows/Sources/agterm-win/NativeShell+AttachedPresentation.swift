@@ -1,0 +1,140 @@
+import AgtermWinKit
+import Foundation
+import agtermCore
+
+/// AttachedPresentations keeps one `zmx present` stream per attached row of a window's local store.
+@MainActor
+final class AttachedPresentations {
+    var clients: [Foundation.UUID: RemotePresentationClient] = [:]
+    var ticking: Task<Void, Never>?
+}
+
+/// The presentation streams of attached rows, as agterm-linux `syncRemotePresentations` keeps them: each row bound to a
+/// `remote.properties` host reads its origin session's stream through that host's command, the same client a server
+/// window's rows use. Program overlays and pages stay on the origin (`WindowsPresentation.attachedKinds`).
+extension NativeShell {
+    /// syncAttachedPresentations opens a stream for every attached row that has none and ends the streams of rows gone.
+    func syncAttachedPresentations() {
+        let book = attachedPresentations
+        let rows = localStore.workspaces.flatMap(\.sessions).filter {
+            $0.remoteHost != nil && $0.remotePresentation?.binding != nil && $0.remotePresentation?.originEnded != true
+        }
+        let ids = Set(rows.map(\.id))
+        for id in Array(book.clients.keys) where !ids.contains(id) { stopAttachedPresentation(id) }
+        for row in rows where book.clients[row.id] == nil { startAttachedPresentation(row) }
+    }
+
+    func stopAttachedPresentations() {
+        for id in Array(attachedPresentations.clients.keys) { stopAttachedPresentation(id) }
+    }
+
+    private func startAttachedPresentation(_ session: Session) {
+        let id = session.id
+        guard let name = session.remoteHost, let binding = session.remotePresentation?.binding else { return }
+        let argv: [String]
+        do {
+            argv = try RemoteSession.presentCommand(host: name, session: binding.remoteSessionID)
+        } catch {
+            log("native shell: no presentation stream for attached [\(id)]: \(error)")
+            return
+        }
+        let client = RemotePresentationClient(argv: argv, presentationVersion: binding.presentationVersion,
+                                              transport: RemoteTransport(host: RemoteHost(name: name)),
+                                              effects: attachedEffects(for: id), presents: true, kinds: WindowsPresentation.attachedKinds)
+        attachedPresentations.clients[id] = client
+        client.start()
+        startAttachedTicking()
+    }
+
+    private func stopAttachedPresentation(_ id: Foundation.UUID) {
+        guard let client = attachedPresentations.clients.removeValue(forKey: id) else { return }
+        client.stop()
+        dismissReplicaAsk(ifShownFor: id)
+        clearBridgedHud(id)
+        SessionPickBook.shared.dropReplicas(forSession: id)
+    }
+
+    /// startAttachedTicking drives the streams' retries and liveness once a second while any is open.
+    private func startAttachedTicking() {
+        let book = attachedPresentations
+        guard book.ticking == nil else { return }
+        book.ticking = Task { @MainActor [weak book] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard let book, !book.clients.isEmpty else {
+                    book?.ticking = nil
+                    return
+                }
+                for client in book.clients.values { client.tick() }
+            }
+        }
+    }
+
+    private func answerAttached(_ id: Foundation.UUID, _ body: PresentationFrame.Body) {
+        attachedPresentations.clients[id]?.answer(body)
+    }
+
+    private func attachedEffects(for id: Foundation.UUID) -> RemotePresentationEffects {
+        let store = localStore
+        return RemotePresentationEffects(
+            status: { [weak self] status in
+                store.applyRemoteStatus(status, forSession: id)
+                self?.rebuild()
+            },
+            snapshotStatus: { [weak self] status in
+                store.applyRemoteSnapshotStatus(status, forSession: id)
+                self?.rebuild()
+            },
+            hud: { [weak self] hud in self?.showReplicaHud(in: store, sessionID: id, hud: hud) },
+            notify: { [weak self] notification in
+                _ = self?.deliver(id, title: notification.title, body: notification.body,
+                                  source: notification.source == "control" ? .control : .terminal)
+            },
+            connection: { [weak self] connection in
+                log("native shell: presentation for attached [\(id)]: \(connection)")
+                store.setRemoteConnection(connection, forSession: id)
+                if connection != .connected {
+                    self?.dismissReplicaAsk(ifShownFor: id)
+                    SessionPickBook.shared.dropReplicas(forSession: id)
+                }
+                self?.rebuild()
+            },
+            context: { [weak self] context in
+                store.applyRemoteContext(context, forSession: id)
+                self?.rebuild()
+            },
+            info: { [weak self] info in
+                store.applyRemoteInfo(info, forSession: id)
+                self?.rebuild()
+            },
+            mode: { [weak self] mode in
+                store.setRemoteMode(mode, forSession: id)
+                self?.rebuild()
+            },
+            askRequest: { [weak self] ask in
+                self?.showReplicaAsk(in: store, sessionID: id, ask: ask) { [weak self] in self?.answerAttached(id, $0) } ?? false
+            },
+            askDismiss: { [weak self] ref in self?.dismissReplicaAsk(in: store, sessionID: id, ref: ref) },
+            pickRequest: { [weak self] pick in
+                self?.showReplicaPick(sessionID: id, pick: pick) { [weak self] in self?.answerAttached(id, $0) } ?? false
+            },
+            pickDismiss: { [weak self] ref in self?.dismissReplicaPick(sessionID: id, ref: ref) },
+            sound: { [weak self] sound in
+                guard let self, store.session(withID: id) != nil,
+                      let name = sound.name ?? self.settings.blockedStatusSound, !name.isEmpty else { return }
+                StatusSoundPlayer.shared.play(name, source: "attached")
+            },
+            message: { store.emitRemoteMessage($0, forSession: id) },
+            mail: { [weak self] mail in
+                store.applyRemoteMail(mail, forSession: id)
+                self?.rebuild()
+            },
+            ended: { [weak self] in
+                log("native shell: the origin of attached [\(id)] ended")
+                _ = store.remoteSessionEnded(forSession: id)
+                self?.stopAttachedPresentation(id)
+                self?.rebuild()
+            },
+            warn: { log("native shell: presentation for attached [\(id)]: \($0)") })
+    }
+}

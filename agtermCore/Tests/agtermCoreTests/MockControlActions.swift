@@ -98,6 +98,7 @@ final class MockControlActions: ControlActions {
         case flaggedViewLayout(ControlFlaggedLayoutMode)
         case sidebarDensity(ControlSidebarDensityMode)
         case dialogStyle(ControlDialogStyleMode)
+        case appIcon(AppIconColor)
         case expand(window: String?)
         case collapse(window: String?)
         case sidebarWidth(points: Double, window: String?)
@@ -725,6 +726,11 @@ final class MockControlActions: ControlActions {
 
     func setDialogStyle(_ mode: ControlDialogStyleMode) -> ControlResponse {
         calls.append(.dialogStyle(mode))
+        return ControlResponse(ok: true)
+    }
+
+    func setAppIcon(_ color: AppIconColor) -> ControlResponse {
+        calls.append(.appIcon(color))
         return ControlResponse(ok: true)
     }
 

@@ -71,6 +71,10 @@ void nt_dark_title_bar(void *window, int32_t dark);
 void nt_set_app_dark(int32_t dark);
 // nt_window_icons gives `window` the app icon at its DPI's sizes; call again after WM_DPICHANGED.
 void nt_window_icons(void *window);
+// nt_set_app_icon shows icon group `group` (1-based, AppIconColor's order) in every window and from then on.
+void nt_set_app_icon(int32_t group);
+// nt_app_icon_group is the group nt_set_app_icon chose, for a window that loads the icon itself.
+int32_t nt_app_icon_group(void);
 // nt_show_title puts the program's title on the terminal's top-level window.
 void nt_show_title(nt_terminal *terminal);
 // nt_take_attention is 1 once after the program rang the bell.
@@ -386,6 +390,9 @@ void nt_page_configure(void *page, const uint16_t *scripts, int32_t page_scripts
 /// nt_page_start_script sets the script (or null) every later document runs at creation, before its own scripts;
 /// like them it needs `page_scripts`.
 void nt_page_start_script(void *page, const uint16_t *script);
+/// nt_page_theme sets the theme script (or null) every later document runs at creation and again once its DOM is parsed,
+/// whatever `page_scripts`, and the canvas color 0xRRGGBB under the page, 0xFFFFFFFF for WebView2's white.
+void nt_page_theme(void *page, const uint16_t *script, uint32_t background);
 /// nt_page_execute runs `script` in the top document; its JSON result arrives as a message carrying `token`.
 void nt_page_execute(void *page, const uint16_t *script, int64_t token);
 /// nt_page_take_message reads the oldest message: token 0 is the top document's `chrome.webview.postMessage` JSON,

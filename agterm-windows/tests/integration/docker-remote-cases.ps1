@@ -647,6 +647,30 @@ $shellCases["docker-attach-remote"] = {
     }
     Save-Snapshot $Shell "attached-row" $local
 
+    Note "the server session's status, HUD and notifications reach the attached rows"
+    $linked = Wait-Until { $n = Get-Node $state $row; if ($n.presentation.state -eq "connected") { $n } } 30
+    if (-not $linked) { $failures += "the attached row's presentation reads $((Get-Node $state $row).presentation | ConvertTo-Json -Compress)" }
+    else {
+        Invoke-InContainer "$ctlIn session status blocked --target $parent" | Out-Null
+        if (-not (Wait-Until { (Get-Node $state $row).status -eq "blocked" } 15)) {
+            $failures += "the server's blocked status reads '$((Get-Node $state $row).status)' on the attached row"
+        }
+        $hud = Invoke-InContainer ('$HOME/.local/bin/agtermctl session hud --markdown **attached:**\ 380 --position top-right --target ' + $parent)
+        if ($hud.Code -ne 0) { $failures += "the server refused the HUD: $($hud.Out)" }
+        elseif (-not (Wait-Until { (Get-Node $state $row).hud -and (Get-HudPanel $local) } 15)) {
+            $failures += "the server's HUD did not show on the attached row: hud $((Get-Node $state $row).hud | ConvertTo-Json -Compress)"
+        }
+        else { Save-Snapshot $Shell "attached-presentation" $local }
+        Invoke-InContainer "$ctlIn notify --target $child built-$nonce" | Out-Null
+        if (-not (Wait-Until { (Get-Node $state $kid.id).unseen -eq 1 } 15)) {
+            $failures += "the server's notify left the companion's unseen at '$((Get-Node $state $kid.id).unseen)'"
+        }
+        Invoke-InContainer "$ctlIn session hud close --target $parent" | Out-Null
+        if (-not (Wait-Until { -not (Get-Node $state $row).hud -and -not (Get-HudPanel $local) } 15)) { $failures += "the server's hud close left the HUD on the attached row" }
+        Invoke-InContainer "$ctlIn session status idle --target $parent" | Out-Null
+        if (-not (Wait-Until { -not (Get-Node $state $row).status } 15)) { $failures += "the server's idle status left '$((Get-Node $state $row).status)'" }
+    }
+
     Note "closing the rows leaves the server's sessions running"
     Invoke-Ctl $state @("session", "close", "--target", $row) | Out-Null
     if (-not (Wait-Until { -not (Get-Node $state $row) } 15)) { $failures += "the attached row did not close" }
