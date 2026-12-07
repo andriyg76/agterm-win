@@ -22,6 +22,14 @@ struct PageMessage {
   wchar_t *json = nullptr;
 };
 
+// a request for the page's own origin, held until the app answers it with nt_page_respond
+struct PageResource {
+  PageResource *next = nullptr;
+  int64_t id = 0;
+  ComPtr<ICoreWebView2WebResourceRequestedEventArgs> args;
+  ComPtr<ICoreWebView2Deferral> deferral;
+};
+
 struct PageView {
   HWND parent = nullptr;
   HWND host = nullptr;
@@ -43,6 +51,9 @@ struct PageView {
   bool pageScripts = true;
   bool blockNetwork = false;
   PageMessage *messages = nullptr;
+  wchar_t servedHost[128]{};
+  PageResource *resources = nullptr;
+  int64_t nextResource = 0;
   bool closed = false;
   bool wantsFocus = false;
 };
@@ -85,6 +96,29 @@ void enqueue(PageView *view, int64_t token, const wchar_t *json) {
   while (*tail) tail = &(*tail)->next;
   *tail = message;
   changed(view);
+}
+
+// holdServed defers a request for the page's own origin and hands its address to the app as a message with a negative
+// token; false for any other request
+bool holdServed(PageView *view, ICoreWebView2WebResourceRequestedEventArgs *args) {
+  ComPtr<ICoreWebView2WebResourceRequest> request;
+  LPWSTR uri = nullptr;
+  if (FAILED(args->get_Request(&request)) || FAILED(request->get_Uri(&uri)) || !uri) return false;
+  wchar_t prefix[160];
+  swprintf_s(prefix, L"https://%s/", view->servedHost);
+  bool ours = _wcsnicmp(uri, prefix, wcslen(prefix)) == 0;
+  ComPtr<ICoreWebView2Deferral> deferral;
+  if (ours && SUCCEEDED(args->GetDeferral(&deferral))) {
+    auto *resource = new PageResource();
+    resource->id = ++view->nextResource;
+    resource->args = args;
+    resource->deferral = deferral;
+    resource->next = view->resources;
+    view->resources = resource;
+    enqueue(view, -resource->id, uri);
+  }
+  CoTaskMemFree(uri);
+  return ours;
 }
 
 void applySettings(PageView *view) {
@@ -230,6 +264,7 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                     web->add_WebResourceRequested(
                         Callback<ICoreWebView2WebResourceRequestedEventHandler>(
                             [view, requestEnv](ICoreWebView2 *, ICoreWebView2WebResourceRequestedEventArgs *args) -> HRESULT {
+                              if (view->servedHost[0] && holdServed(view, args)) return S_OK;
                               if (!view->blockNetwork) return S_OK;
                               COREWEBVIEW2_WEB_RESOURCE_CONTEXT context = COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL;
                               args->get_ResourceContext(&context);
@@ -362,6 +397,12 @@ extern "C" void nt_page_destroy(void *page) {
       view->messages = message->next;
       free(message->json);
       delete message;
+    }
+    while (view->resources) {
+      PageResource *resource = view->resources;
+      view->resources = resource->next;
+      resource->deferral->Complete();
+      delete resource;
     }
     delete view;
     releasePage(host);
@@ -600,4 +641,39 @@ extern "C" void nt_browser_clear(const uint16_t *dataFolder, nt_browser_cleared_
       });
   HRESULT started = CreateCoreWebView2EnvironmentWithOptions(nullptr, reinterpret_cast<const wchar_t *>(dataFolder), nullptr, envHandler.Get());
   if (FAILED(started)) finishClear(job, started);
+}
+
+extern "C" void nt_page_serve_host(void *page, const uint16_t *host) {
+  PageView *view = pageOf(static_cast<HWND>(page));
+  if (!view) return;
+  if (host) {
+    wcsncpy_s(view->servedHost, reinterpret_cast<const wchar_t *>(host), _TRUNCATE);
+  } else {
+    view->servedHost[0] = 0;
+  }
+}
+
+extern "C" void nt_page_respond(void *page, int64_t resource, int32_t status, const uint16_t *mime, const uint8_t *data,
+                                int32_t length) {
+  PageView *view = pageOf(static_cast<HWND>(page));
+  if (!view) return;
+  PageResource **link = &view->resources;
+  while (*link && (*link)->id != resource) link = &(*link)->next;
+  PageResource *held = *link;
+  if (!held) return;
+  *link = held->next;
+  ComPtr<ICoreWebView2Environment> env;
+  ComPtr<ICoreWebView2_2> web2;
+  if (view->web && SUCCEEDED(view->web.As(&web2)) && SUCCEEDED(web2->get_Environment(&env))) {
+    ComPtr<IStream> body;
+    if (status == 200) body.Attach(SHCreateMemStream(data, static_cast<UINT>(length > 0 ? length : 0)));
+    wchar_t headers[256] = L"";
+    if (status == 200 && mime) swprintf_s(headers, L"Content-Type: %s", reinterpret_cast<const wchar_t *>(mime));
+    ComPtr<ICoreWebView2WebResourceResponse> response;
+    if (SUCCEEDED(env->CreateWebResourceResponse(body.Get(), status, status == 200 ? L"OK" : L"Not Found", headers, &response))) {
+      held->args->put_Response(response.Get());
+    }
+  }
+  held->deferral->Complete();
+  delete held;
 }

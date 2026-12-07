@@ -52,11 +52,15 @@ public struct NativeStructure: ControlActions {
     let hooks: NativeHooks?
     /// detach is the host whose server windows `detachCommands` hide sessions and workspaces in.
     let detach: NativeControlHost?
+    /// attach is the host that reads remote trees and attaches remote sessions as local rows.
+    let attach: NativeControlHost?
 
     public init(store: AppStore, newSession: NewSession? = nil, zmx: NativeZmx.Context? = nil, events: NativeEvents? = nil,
                 interactions: NativeControlHost? = nil, messages: NativeControlHost? = nil, windows: NativeWindowLibrary? = nil,
-                recent: LocalRecent? = nil, huds: NativeControlHost? = nil, hooks: NativeHooks? = nil, detach: NativeControlHost? = nil) {
+                recent: LocalRecent? = nil, huds: NativeControlHost? = nil, hooks: NativeHooks? = nil, detach: NativeControlHost? = nil,
+                attach: NativeControlHost? = nil) {
         self.store = store
+        self.attach = attach
         self.detach = detach
         self.hooks = hooks
         self.windows = windows

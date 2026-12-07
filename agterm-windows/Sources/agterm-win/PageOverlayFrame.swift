@@ -25,6 +25,9 @@ final class PageOverlayFrame {
     var onMessage: ((String) -> Void)?
     /// onEscape takes an Esc or Ctrl+. a viewer page left unhandled (PageEscape).
     var onEscape: (() -> Void)?
+    /// serve answers the requests of a page loaded with load(page:path:serve:): the file's MIME type and bytes, nil to refuse.
+    private var serve: ((String) async -> (mime: String, data: Data)?)?
+    private var servedPage: Foundation.UUID?
     private var pending: [Int64: CheckedContinuation<String?, Never>] = [:]
     private var nextToken: Int64 = 1
     /// generated is the file a generated document was written to, removed with the next one and with the frame.
@@ -201,6 +204,7 @@ final class PageOverlayFrame {
 
     func load(file path: String) {
         guard let page else { return }
+        serveOrigin(nil)
         let normalized = URL(fileURLWithPath: path).standardizedFileURL.path
         Self.nullTerminatedUTF16(normalized).withUnsafeBufferPointer {
             nt_page_navigate_file(page, $0.baseAddress)
@@ -209,6 +213,7 @@ final class PageOverlayFrame {
 
     func load(url: URL) {
         guard let page else { return }
+        serveOrigin(nil)
         Self.nullTerminatedUTF16(url.absoluteString).withUnsafeBufferPointer {
             nt_page_navigate_url(page, $0.baseAddress)
         }
@@ -216,7 +221,48 @@ final class PageOverlayFrame {
 
     func load(html: String) {
         guard let page else { return }
+        serveOrigin(nil)
         Self.nullTerminatedUTF16(html).withUnsafeBufferPointer { nt_page_navigate_html(page, $0.baseAddress) }
+    }
+
+    /// load(page:path:serve:) loads HTML file page `id` from its own origin (HtmlPageAddress), where `serve` answers each
+    /// file it asks for, the page's own included.
+    func load(page id: Foundation.UUID, path: String, serve: @escaping (String) async -> (mime: String, data: Data)?) {
+        guard let page, let url = HtmlPageAddress.url(page: id, path: path) else { return }
+        serveOrigin(url.host)
+        self.serve = serve
+        servedPage = id
+        Self.nullTerminatedUTF16(url.absoluteString).withUnsafeBufferPointer { nt_page_navigate_url(page, $0.baseAddress) }
+    }
+
+    private func serveOrigin(_ host: String?) {
+        guard let page else { return }
+        serve = nil
+        servedPage = nil
+        if let host {
+            Self.nullTerminatedUTF16(host).withUnsafeBufferPointer { nt_page_serve_host(page, $0.baseAddress) }
+        } else {
+            nt_page_serve_host(page, nil)
+        }
+    }
+
+    private func respond(_ resource: Int64, to address: String) {
+        guard let serve else { return reply(resource, nil) }
+        Task { @MainActor [weak self] in
+            let body = await serve(address)
+            self?.reply(resource, body)
+        }
+    }
+
+    private func reply(_ resource: Int64, _ body: (mime: String, data: Data)?) {
+        guard let page else { return }
+        let data = body?.data ?? Data()
+        Self.nullTerminatedUTF16(body?.mime ?? "").withUnsafeBufferPointer { mime in
+            data.withUnsafeBytes { bytes in
+                nt_page_respond(page, resource, body == nil ? 404 : 200, mime.baseAddress,
+                                bytes.bindMemory(to: UInt8.self).baseAddress, Int32(data.count))
+            }
+        }
     }
 
     /// load(document:) shows HTML the app generated. It goes through a file because NavigateToString stops at 2 MB,
@@ -287,6 +333,8 @@ final class PageOverlayFrame {
                 onEscape?()
             } else if token == 0 {
                 onMessage?(json)
+            } else if token < 0 {
+                respond(-token, to: json)
             } else if let continuation = pending.removeValue(forKey: token) {
                 continuation.resume(returning: json == "null" ? nil : json)
             }
@@ -303,8 +351,12 @@ final class PageOverlayFrame {
     }
 
     /// address is what the page shows now, nil before it shows anything or while it shows a document the app
-    /// generated, which stands for its source (HtmlPageLocation).
+    /// generated, which stands for its source (HtmlPageLocation). A local file page's origin reads as its file; a server's
+    /// file has no address on this machine.
     func address() -> URL? {
+        if servedPage != nil, let path = servedPath() {
+            return HtmlPageAddress.isWindowsPath(path) ? URL(fileURLWithPath: path) : nil
+        }
         guard let text = documentSource(), let url = URL(string: text) else { return nil }
         if let generated, url.isFileURL, url.lastPathComponent == generated.lastPathComponent { return nil }
         return url
@@ -342,6 +394,12 @@ final class PageOverlayFrame {
     }
 
     /// documentSource is the address of the document shown now, which a navigation the page started changes.
+    /// servedPath is the file the page shows from its own origin, nil while it shows anything else.
+    func servedPath() -> String? {
+        guard let servedPage, let text = documentSource() else { return nil }
+        return HtmlPageAddress.path(of: text, page: servedPage)
+    }
+
     func documentSource() -> String? {
         guard let page else { return nil }
         return Self.text(page, nt_page_source)
