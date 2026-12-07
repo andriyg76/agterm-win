@@ -1,6 +1,6 @@
 # A headless agterm-linux host (linux-desktop\Dockerfile) as a remote.properties remote reached by docker exec (#396).
 # Linux's agtermctl has no `server` commands, so agterm-win's own agtermctl drives server probe/start here.
-#   docker-linux-probe     server probe/start: installed and stopped, running with Live sessions, running without
+#   docker-linux-probe     server probe/start: installed and stopped, then running with and without Live sessions
 #   docker-linux-terminal  with Live sessions the server window connects with no dialog and installs no agterm-server
 # Dot-sourced by shell-cases.ps1 after docker-remote-cases.ps1, whose helpers it uses.
 
@@ -108,12 +108,13 @@ $shellCases["docker-linux-probe"] = {
 
     $off = Invoke-InLinuxBox "/usr/local/bin/linux-desktop.sh live off"
     if ($off.Code -ne 0) { $failures += "linux-desktop.sh live off exited $($off.Code): $($off.Out)" }
-    $probe = Get-LinuxProbe $state
-    if ($probe.running.kind -ne "cannot-serve" -or $probe.action.step -ne "refuse") { $failures += "no Live sessions: probe reads $($probe | ConvertTo-Json -Compress -Depth 4)" }
-    else { Note "no Live sessions: cannot-serve, refuse" }
+    # agterm-linux advertises macCatalog with or without Live sessions (live: false), so the probe still reads a
+    # running terminal; Live is checked later, when a remote session is created.
+    $probe = Wait-Until { $p = Get-LinuxProbe $state; if ($p.running.kind -eq "terminal") { $p } } 60
+    if (-not $probe -or $probe.action.step -ne "attach") { $failures += "no Live sessions: probe reads $(Get-LinuxProbe $state | ConvertTo-Json -Compress -Depth 4)" }
+    else { Note "no Live sessions: running terminal, attach" }
     $start = Invoke-Server $state @("start", $linuxRemoteName)
-    if ($start.Code -ne 1 -or -not $start.Out) { $failures += "no Live sessions: start exited $($start.Code): $($start.Out)" }
-    else { Note "no Live sessions: start refused: $(@($start.Out -split "`n")[0])" }
+    if ($start.Code -ne 0) { $failures += "no Live sessions: start exited $($start.Code): $($start.Out)" }
 
     if ((Invoke-InLinuxBox "test -e `$HOME/.local/lib/agterm-server/agterm-server").Code -eq 0) { $failures += "an agterm-server got installed" }
     $failures
