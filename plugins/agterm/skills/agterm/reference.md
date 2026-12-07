@@ -333,7 +333,8 @@ says, `tree` mode with the filter OFF renders the whole tree regardless of membe
 mode with the filter ON narrows visibility to the members), and `collapsed` (whether this workspace is COLLAPSED in the sidebar tree — the read side of
 `workspace collapse`/`workspace expand` and `workspace new --collapsed`; `true` when collapsed, omitted
 when expanded, so an all-expanded tree carries no `collapsed` keys), `tint`/`tintOn` (the workspace row's own
-tint, the read side of `workspace tint`; both omitted when untinted), and `root` (`true` on the one node holding the
+tint, the read side of `workspace tint`; both omitted when untinted), `defaultDir` (where the workspace's new sessions
+start, the read side of `workspace default-dir`; on the root node it is the window's; omitted when unset), and `root` (`true` on the one node holding the
 window's top-level sessions, the sessions outside any workspace: its `name` is empty, it comes last in `workspaces` and
 shows first in the sidebar; omitted on every named workspace).
 
@@ -483,6 +484,12 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
   row, with the same colors, `--on` and refusals as `session tint`. It never colors the sessions inside,
   which keep their own tints. Returns the workspace id. Read back from the workspace node's `tint`/`tintOn`.
   The GUI twin is the workspace row menu's Tint submenu; the palette has no workspace entry.
+- `workspace default-dir <FOLDER|--clear> [--target W] [--window W]` - agterm for Windows only; set or clear the folder new sessions in the
+  workspace start in; `--target root` is the window's own folder for its top-level sessions. Absolute paths only; a
+  local window refuses a missing folder, a server window takes a path on that server, kept by this computer. While the
+  folder exists it replaces Settings ▸ General's for a new session from the menu, a key, the sidebar or `session new`;
+  `--cwd` still wins. Returns the workspace id. Read back from the workspace node's `defaultDir`. The GUI twins are the
+  Default Folder submenu on a workspace or session row (Window Default Folder on a top-level session), which asks before replacing.
 - `workspace collapse [--target] [--window W]` — collapse ONE workspace's subtree in the sidebar tree
   (hide its sessions); returns the workspace id. The per-workspace counterpart of `sidebar collapse`
   (which collapses ALL but the active workspace) — this targets exactly the addressed workspace and does

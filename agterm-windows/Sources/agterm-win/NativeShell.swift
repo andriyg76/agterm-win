@@ -1171,7 +1171,7 @@ final class NativeShell {
         }
         guard let target = workspace ?? localStore.currentWorkspaceID,
               let destination = localStore.workspaces.first(where: { $0.id == target }),
-              let session = localStore.addSession(toWorkspace: target, cwd: cwd ?? newSessionDirectory, command: command,
+              let session = localStore.addSession(toWorkspace: target, cwd: cwd ?? newSessionDirectory(in: destination), command: command,
                                                   at: newSessionIndex(destination, localStore.selectedSessionID)) else { return nil }
         session.launchProfile = profile
         syncLocals()
@@ -1188,6 +1188,11 @@ final class NativeShell {
     /// newSessionDirectory is where Settings ▸ General starts a session from the menu or a key.
     var newSessionDirectory: String {
         settings.general.startDirectory(current: locals.first { $0.id == selected }?.directory, home: Self.home, exists: Self.isFolder)
+    }
+
+    /// newSessionDirectory(in:) is `workspace`'s default folder while it exists, else Settings ▸ General's.
+    func newSessionDirectory(in workspace: Workspace) -> String {
+        WorkspaceDefaultDirectory.resolve(workspace: workspace.defaultDirectory, fallback: newSessionDirectory, exists: Self.isFolder)
     }
 
     private static var home: String { ProcessInfo.processInfo.environment["USERPROFILE"] ?? "C:\\" }
@@ -2143,7 +2148,77 @@ final class NativeShell {
         case .convertCompanion:
             guard let session else { return }
             structure(.sessionCompanionConvert, target: session)
+        case .chooseDefaultFolder:
+            guard let container = defaultFolderContainer(workspace: workspace, session: session, destination: destination) else { return }
+            chooseDefaultFolder(for: container, destination: destination)
+        case .clearDefaultFolder:
+            guard let container = defaultFolderContainer(workspace: workspace, session: session, destination: destination) else { return }
+            setDefaultFolder(nil, workspace: container.id, destination: destination)
+        case .setDefaultFolder:
+            guard let session, let container = defaultFolderContainer(workspace: nil, session: session, destination: destination),
+                  let folder = sessionFolder(session, in: storeOf(destination)) else { return }
+            confirmDefaultFolder(folder, for: container, destination: destination)
         default: break
+        }
+    }
+
+    /// defaultFolderContainer is what a row's Default Folder submenu sets: the workspace row, or the session's workspace,
+    /// which for a top-level session is the root, the window's.
+    private func defaultFolderContainer(workspace: Foundation.UUID?, session: Foundation.UUID?, destination: SidebarDestination) -> Workspace? {
+        let store = storeOf(destination)
+        if let workspace { return store.workspaces.first { $0.id == workspace } }
+        return session.flatMap(store.workspace(forSession:))
+    }
+
+    /// sessionFolder is the folder Use This Session's Folder takes: a local session's while it exists, a server session's as
+    /// that server reports it.
+    private func sessionFolder(_ session: Foundation.UUID, in store: AppStore) -> String? {
+        guard store !== localStore else { return revealDirectory(session) }
+        guard let cwd = store.session(withID: session)?.focusedCwd, !cwd.isEmpty else { return nil }
+        return cwd
+    }
+
+    /// chooseDefaultFolder asks for a workspace's folder: the folder picker for a local one, a path on the server for a
+    /// server one, which this PC cannot browse.
+    private func chooseDefaultFolder(for workspace: Workspace, destination: SidebarDestination) {
+        let name = workspace.isRoot ? ControlWorkspaceNode.rootLabel.lowercased() : workspace.name
+        let sessions = workspace.isRoot ? "new top-level sessions" : "new sessions in \(name)"
+        guard destination.isLocal else {
+            let initial = workspace.defaultDirectory ?? selected.flatMap { sessionFolder($0, in: storeOf(destination)) } ?? ""
+            present(.prompt(caption: "Default Folder", label: "Folder on the server for \(sessions):", initial: initial)) {
+                [self] answer in
+                guard answer.buttonID == "ok", let text = answer.text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return }
+                confirmDefaultFolder(text, for: workspace, destination: destination)
+            }
+            return
+        }
+        let start = workspace.defaultDirectory ?? revealDirectory(selected) ?? ""
+        var path = [UInt16](repeating: 0, count: 32768)
+        let title = Array("Choose the default folder for \(name)".utf16) + [0]
+        guard nt_pick_folder(UnsafeMutableRawPointer(window), title, Array(start.utf16) + [0], &path, Int32(path.count)) == 1 else { return }
+        confirmDefaultFolder(String(decoding: path.prefix { $0 != 0 }, as: UTF16.self), for: workspace, destination: destination)
+    }
+
+    /// confirmDefaultFolder sets `folder` on `workspace` (the root is the window's), asking first when it replaces one.
+    private func confirmDefaultFolder(_ folder: String, for workspace: Workspace, destination: SidebarDestination) {
+        guard let current = workspace.defaultDirectory, current != folder else {
+            return setDefaultFolder(folder, workspace: workspace.id, destination: destination)
+        }
+        let question = WorkspaceDefaultDirectory.replacePrompt(workspace: workspace.isRoot ? nil : workspace.name, current: current, new: folder)
+        present(.confirm(question, action: "Change")) { [self] in
+            if $0.buttonID == "ok" { setDefaultFolder(folder, workspace: workspace.id, destination: destination) }
+        }
+    }
+
+    /// setDefaultFolder runs `workspace.default-dir` for the menus, so they do what `agtermctl` does, and says why it failed.
+    private func setDefaultFolder(_ folder: String?, workspace: Foundation.UUID, destination: SidebarDestination) {
+        var args = ControlArgs(cwd: folder, mode: folder == nil ? "clear" : "set")
+        args.window = structureWindow(destination)
+        let request = ControlRequest(cmd: .workspaceDefaultDir, target: workspace.uuidString, args: args)
+        Task { @MainActor in
+            let response = await NativeControl.structure(request, host: self)
+            log("native shell: workspace.default-dir \(workspace): \(response.ok ? "ok" : response.error ?? "failed")")
+            if !response.ok { present(.notice(response.error ?? "The default folder could not be set.")) }
         }
     }
 
@@ -2165,6 +2240,10 @@ final class NativeShell {
         state.canClearFlagged = store.clearableFlagCount > 0 && !store.marksBlocked
         state.canTint = !store.marksBlocked
         state.canOpenDirectory = canOpenDirectory(destination)
+        let container = workspace.flatMap { id in store.workspaces.first { $0.id == id } } ?? session.flatMap(store.workspace(forSession:))
+        state.defaultFolder = container?.defaultDirectory
+        state.topLevel = workspace == nil && container?.isRoot == true
+        state.sessionFolder = session.flatMap { sessionFolder($0, in: store) } != nil
         if let workspace {
             state.workspaceSessions = store.workspaceHasSessions(workspace)
             state.allFlagged = state.workspaceSessions && store.workspaceAllFlagged(workspace)

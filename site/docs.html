@@ -495,6 +495,8 @@ command &quot;Session here&quot; ctrl+a&gt;n agtermctl session new --cwd &quot;$
 <li>A click on a workspace's icon folds it at once.</li>
 <li><strong>Copy Name</strong> on a session or workspace row copies its name.</li>
 <li><strong>Duplicate Session</strong> in a session's context menu opens a fresh shell right after it, in the same workspace and its current directory. Only the directory carries over.</li>
+<li>In agterm for Windows, the <strong>Default Folder</strong> submenu in a workspace's or a session's context menu sets where the workspace's new sessions start. It shows the folder set, or Not Set; <strong>Choose…</strong> picks a folder and <strong>Clear</strong> removes it. On a session it also offers <strong>Use This Session's Folder</strong>, the session's current folder. On a top-level session the submenu is <strong>Window Default Folder</strong>, the folder for the window's new top-level sessions. Replacing a folder already set asks first.</li>
+<li>A default folder overrides Settings ▸ General ▸ New session opens in, as long as the folder exists; otherwise that setting applies. An explicit folder still wins: <code>session new --cwd</code>, Open Directory… and Duplicate Session. In a server window the folder is a path on the server, typed rather than picked, and this computer keeps it.</li>
 <li><strong>Reveal in Finder</strong> opens the focused pane's directory, and is greyed out when that directory no longer exists.</li>
 </ul>
 <figure>

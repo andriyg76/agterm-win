@@ -14,7 +14,7 @@ public enum NativeMenu {
              reopenRecent, undoClose, clearRecent, duplicateSession, duplicateCompanion, previousAttention, nextAttention,
              markForAttention, editRemotes, resetLiveSessions, editGhosttyConfig, reloadConfig, newWindow, renameWindow, deleteWindow,
              previousWindow, nextWindow, editHooks, reloadHooks, checkForUpdates, closeWindow, clearStatus, detachedSessions, customCommandPalette,
-             newRemoteSession, openRemoteWindow, attachRemote
+             newRemoteSession, openRemoteWindow, attachRemote, chooseDefaultFolder, clearDefaultFolder, setDefaultFolder
 
         public var title: String {
             switch self {
@@ -87,6 +87,9 @@ public enum NativeMenu {
             case .newRemoteSession: "New Remote Session…"
             case .openRemoteWindow: "Open Remote Window…"
             case .attachRemote: "Attach Remote…"
+            case .chooseDefaultFolder: "Choose…"
+            case .clearDefaultFolder: "Clear Default Folder"
+            case .setDefaultFolder: "Use This Session's Folder"
             case .previousWindow: "Previous Window"
             case .nextWindow: "Next Window"
             case .newRootSession: "New Top-Level Session"
@@ -116,7 +119,8 @@ public enum NativeMenu {
             case .newWorkspace, .renameWorkspace, .deleteWorkspace, .focusWorkspace, .toggleWorkspaceFilter, .toggleFlaggedView,
                  .previousWorkspace, .nextWorkspace, .toggleFlag, .newCompanion, .duplicateSession, .duplicateCompanion, .convertCompanion,
                  .expandWorkspaces,
-                 .collapseWorkspaces, .toggleWorkspaceCollapse, .clearFlagged, .flagAllSessions, .addToFocus, .clearFocus, .openDirectory: true
+                 .collapseWorkspaces, .toggleWorkspaceCollapse, .clearFlagged, .flagAllSessions, .addToFocus, .clearFocus, .openDirectory,
+                 .chooseDefaultFolder, .clearDefaultFolder, .setDefaultFolder: true
             default: false
             }
         }
@@ -630,6 +634,11 @@ public enum NativeMenu {
         public var canTint = true
         /// canOpenDirectory is a local workspace for Open Directory… to start a session in.
         public var canOpenDirectory = false
+        /// defaultFolder is the folder new sessions start in: the workspace row's, or a top-level session's window's.
+        public var defaultFolder: String?
+        /// sessionFolder is whether the session row knows its folder, for Use This Session's Folder; topLevel names the window.
+        public var sessionFolder = false
+        public var topLevel = false
 
         public init(workspace: Bool? = nil, focused: Bool = false, flagged: Bool? = nil, canConvert: Bool = false, moveTargets: [String] = [],
                     flaggedView: Bool = false, filtered: Bool = false) {
@@ -648,8 +657,6 @@ public enum NativeMenu {
     public static func structure(_ structure: Structure, shortcuts: Shortcuts = [:]) -> [Entry] {
         var menu = [Entry.command(.newWorkspace, shortcuts)]
         if let named = structure.workspace {
-            // the workspace row's own item, as on a Mac; a session row in that workspace has none
-            if structure.flagged == nil { menu.append(.command(.openDirectory, enabled: structure.canOpenDirectory, shortcuts)) }
             var focus = Entry.command(.focusWorkspace, enabled: named, shortcuts)
             focus.checked = structure.focused
             let member = Command.addToFocus
@@ -663,6 +670,7 @@ public enum NativeMenu {
                                   shortcut: shortcuts[flagAll] ?? flagAll.shortcut, pick: .command(flagAll),
                                   enabled: structure.workspaceSessions && structure.canTint, children: []))
                 menu += tint(structure)
+                menu.append(defaultFolder(structure, shortcuts))
             }
         }
         if let flagged = structure.flagged {
@@ -676,7 +684,7 @@ public enum NativeMenu {
                 let (focus, membership) = rootFocus(member: member, shortcuts)
                 menu += [focus, membership]
             }
-            menu += [flag] + tint(structure) + [.command(.newCompanion, shortcuts), .command(.duplicateSession, shortcuts),
+            menu += [flag] + tint(structure) + [defaultFolder(structure, shortcuts)] + [.command(.newCompanion, shortcuts), .command(.duplicateSession, shortcuts),
                                                 .command(.duplicateCompanion, shortcuts), .command(.convertCompanion, enabled: structure.canConvert, shortcuts),
                      Entry(title: "Move to", shortcut: "", pick: nil, enabled: !targets.isEmpty, children: targets)]
             if let parents = structure.parents {
@@ -691,6 +699,16 @@ public enum NativeMenu {
             }
         }
         return menu + [.separator, flaggedView(structure, shortcuts), workspaceFilter(structure, shortcuts)]
+    }
+
+    /// defaultFolder is the row's Default Folder submenu, for its workspace or, on a top-level session, its window: the
+    /// folder set or Not Set, a session row's own folder, Choose… and Clear.
+    private static func defaultFolder(_ structure: Structure, _ shortcuts: Shortcuts) -> Entry {
+        let shown = Entry(title: structure.defaultFolder ?? "Not Set", shortcut: "", pick: nil, enabled: false, children: [])
+        let own = structure.flagged == nil ? [] : [Entry.command(.setDefaultFolder, enabled: structure.sessionFolder, shortcuts)]
+        let clear = Entry.command(.clearDefaultFolder, shortcuts).titled("Clear", enabled: structure.defaultFolder != nil)
+        return Entry(title: structure.topLevel ? "Window Default Folder" : "Default Folder", shortcut: "", pick: nil, enabled: true,
+                     children: [shown, .separator] + own + [.command(.chooseDefaultFolder, shortcuts), clear])
     }
 
     /// rootFocus is Focus and Add or Remove from Focus for the top-level sessions.
