@@ -383,6 +383,16 @@ $shellCases["server-panes"] = {
     Invoke-InContainer ('$HOME/.local/bin/agtermctl session overlay close --target ' + $id) | Out-Null
     # the panes under a shown page are disabled, and the HUD's anchors are measured from the enabled ones
     if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15)) { $failures += "closing the server's text page left it on Windows" }
+    # a server image page is fetched over the page channel and shown (#50)
+    Note "server image page"
+    $png = "iVBORw0KGgoAAAANSUhEUgAAADAAAAAgCAIAAADbtmxLAAAAMUlEQVR42u3OQQkAAAgEsItjCPtjLFuIj8ECLNP1SoSEhISEhISEhISEhISEhISELi0OYAhqyqxAPAAAAABJRU5ErkJggg=="
+    $page = Invoke-InContainer ("echo $png | base64 -d > dot.png; `$HOME/.local/bin/agtermctl session overlay open --image `$HOME/dot.png --target " + $id)
+    if ($page.Code -ne 0) { $failures += "the origin did not take the image page: $($page.Out)" }
+    if (-not (Wait-Until { $n = Get-Node $state $id; $n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded" } 30)) {
+        $failures += "Windows never showed the server's image page: $((Get-Node $state $id).htmlOverlays | ConvertTo-Json -Compress)"
+    } else { Start-Sleep -Milliseconds 800; Save-Snapshot $Shell "server-image" $window }
+    Invoke-InContainer ('$HOME/.local/bin/agtermctl session overlay close --target ' + $id) | Out-Null
+    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15)) { $failures += "closing the server's image page left it on Windows" }
 
     # a file page the server opened reaches it through the page bridge: its own submit arrives as the page's outcome (#313)
     Note "server page bridge"
