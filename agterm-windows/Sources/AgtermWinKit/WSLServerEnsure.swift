@@ -190,6 +190,13 @@ public enum WSLServerEnsure {
     public static func retriesInstall(_ notice: NoticeBar.Message?, manager: UserManagerState) -> Bool {
         manager != .unreachable && notice?.actions.contains(.install) == true
     }
+
+    /// installedDespiteFailure is whether a failed install still left `health` serving the version it installed, as
+    /// v0.44.1's install.sh does: it checks the started server on the wrong socket and exits 1. An older server that still
+    /// answers means the install did fail.
+    public static func installedDespiteFailure(_ health: WSLServerHealth, installing version: String) -> Bool {
+        health == .ready(installedVersion: version)
+    }
     /// plan chooses the next step from a probe, the agterm release this agterm-win build ships for, and what the user chose
     /// for a server whose version differs.
     public static func plan(health: WSLServerHealth, expectedVersion: String, policy: ServerUpdatePolicy = .ask) -> WSLServerEnsureAction {
