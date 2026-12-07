@@ -2511,6 +2511,10 @@ Reattach keeps usable text, TUI state, and normal colors. It does not retain inl
 prompt markers, program-changed palette entries, or existing cell hyperlink metadata. New terminal output
 after reattach behaves normally.
 
+On Windows (agterm-win), Live sessions wraps primary and split panes of every profile (PowerShell, cmd,
+Git Bash, WSL) with no login-shell requirement. The scratch stays temporary there. Daemon sockets live under
+`%USERPROFILE%\.local\state\agterm-win\z\<id>`, and the zmx is the staged `zmx\<rev>\zmx.exe` beside agterm-win.
+
 ## restore
 
 `agtermctl restore capture` — capture every open pane's live foreground command NOW, into the same slot the
