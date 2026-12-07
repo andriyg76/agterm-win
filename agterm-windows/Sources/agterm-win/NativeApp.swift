@@ -303,8 +303,9 @@ enum NativeApp {
 
     /// newWindow adds an empty local window to the library and opens it; nil when the name is blank.
     @discardableResult
-    static func newWindow(name: String? = nil, minimized: Bool = false) -> NativeShell {
+    static func newWindow(name: String? = nil, minimized: Bool = false, tint: SidebarTint? = nil) -> NativeShell {
         let entry = book.add(name: name)
+        if let tint { book.setTint(entry.id, tint) }
         events.localWindows.insert(entry.id)
         saveBook()
         log("native shell: new window \(entry.name)")
@@ -358,10 +359,21 @@ enum NativeApp {
     }
 
     /// renameWindow renames a local window or asks a server window's server nothing: a server's window is named after it.
+    /// setWindowTint tints a local or server window, open or closed, and repaints its title bar when it is open.
+    static func setWindowTint(_ id: Foundation.UUID, _ tint: SidebarTint?) {
+        if book.entry(id) != nil {
+            book.setTint(id, tint)
+        } else if let name = remoteNames.first(where: { NativeControl.remoteWindowID($0) == id }) {
+            book.setServerTint(name, tint)
+        }
+        saveBook()
+        shells.first { $0.windowID == id }?.windowMarkChanged()
+    }
+
     static func renameWindow(_ id: Foundation.UUID, to name: String) -> Bool {
         guard book.rename(id, to: name) else { return false }
         saveBook()
-        shells.first { $0.windowID == id }?.titleChanged()
+        shells.first { $0.windowID == id }?.windowMarkChanged()
         return true
     }
 
@@ -587,7 +599,7 @@ enum NativeApp {
 
     private static let windowCommands: Set<agtermCore.Command> = [.windowNew, .windowList, .windowSelect, .windowGo, .windowClose,
                                                                   .windowRename, .windowDelete, .windowResize, .windowMove,
-                                                                  .windowZoom, .windowMinimize, .windowTag]
+                                                                  .windowZoom, .windowMinimize, .windowTint]
     /// appCommands take no window, so a server window in front must not name itself on them
     private static let appCommands: Set<agtermCore.Command> = [.updateCheck, .browserClear, .browserLinks, .serverUpdates,
                                                                .hooksReload, .hooksList]
@@ -668,15 +680,20 @@ enum NativeApp {
         let front = front
         let locals = book.entries.map { entry in
             let open = shells.first { $0.windowID == entry.id }
-            return ControlWindowNode(id: entry.id.uuidString, name: entry.name, open: open != nil, active: open != nil && open === front,
-                                     geometry: open?.geometry, fullscreen: open?.fullscreen, zoomed: open?.windowMaximized,
-                                     minimized: open?.windowMinimized)
+            var node = ControlWindowNode(id: entry.id.uuidString, name: entry.name, open: open != nil, active: open != nil && open === front,
+                                         geometry: open?.geometry, fullscreen: open?.fullscreen, zoomed: open?.windowMaximized,
+                                         minimized: open?.windowMinimized)
+            node.tint = entry.tint?.color.rawValue
+            node.tintOn = entry.tint?.parts.map(\.rawValue)
+            return node
         }
         let servers = remoteNames.map { name in
             let open = serverShell(name)
             var node = ControlWindowNode(id: NativeControl.remoteWindowID(name).uuidString, name: name, open: open != nil,
                                          active: open != nil && open === front, geometry: open?.geometry, fullscreen: open?.fullscreen,
                                          zoomed: open?.windowMaximized, minimized: open?.windowMinimized)
+            node.tint = book.serverTints[name]?.color.rawValue
+            node.tintOn = book.serverTints[name]?.parts.map(\.rawValue)
             let store = open?.serverStore
             node.remote = ControlRemoteWindow(host: name, catalogID: nil, state: open?.serverState,
                                               detachedSessions: store?.catalogDetachedSessions ?? [],
@@ -803,11 +820,22 @@ private struct NativeWindowActions: NativeWindowLibrary {
         }
     }
 
-    func windowTag(_ target: String?, color: TintValue?, label: String?) -> ControlResponse {
-        openShell(target) { shell in
-            shell.setWindowTag(color: color, label: label)
-            return ControlResponse(ok: true, result: ControlResult(id: shell.windowID.uuidString))
+    func setWindowTint(_ target: String?, update: ControlTintUpdate) -> ControlResponse {
+        switch NativeApp.resolveWindow(target) {
+        case .failure(let refusal): return ControlResponse(ok: false, error: refusal.message)
+        case .success(let id):
+            let tint: SidebarTint? = switch update {
+            case .clear: nil
+            case .set(let color, let parts): parts.map { SidebarTint(color: color, parts: $0) } ?? SidebarTint.recolor(NativeApp.book.tint(id), to: color)
+            }
+            NativeApp.setWindowTint(id, tint)
+            return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }
+    }
+
+    func windowNew(name: String?, minimized: Bool, tint: SidebarTint) -> ControlResponse {
+        let shell = NativeApp.newWindow(name: name, minimized: minimized, tint: tint)
+        return ControlResponse(ok: true, result: ControlResult(id: shell.windowID.uuidString))
     }
 
     private static let fullScreenRefusal = "window is full screen — window.fullscreen it first"

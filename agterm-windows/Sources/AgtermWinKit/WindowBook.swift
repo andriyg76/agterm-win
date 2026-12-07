@@ -10,11 +10,14 @@ public struct WindowBook: Equatable, Sendable {
     public private(set) var entries: [WindowEntry]
     public var frontmost: UUID?
     public private(set) var servers: [String]
+    /// serverTints are the server windows' tints by remote name, kept for closed ones too.
+    public private(set) var serverTints: [String: SidebarTint]
 
-    public init(entries: [WindowEntry], frontmost: UUID? = nil, servers: [String] = []) {
+    public init(entries: [WindowEntry], frontmost: UUID? = nil, servers: [String] = [], serverTints: [String: SidebarTint] = [:]) {
         self.entries = entries
         self.frontmost = frontmost
         self.servers = servers
+        self.serverTints = serverTints
     }
 
     public static func indexURL(stateDirectory: URL) -> URL { stateDirectory.appendingPathComponent("windows.json") }
@@ -28,8 +31,11 @@ public struct WindowBook: Equatable, Sendable {
            let index = try? JSONDecoder().decode(WindowsIndex.self, from: data), index.version == WindowsIndex.currentVersion {
             let locals = index.windows.filter { $0.source == nil }
             let servers = index.windows.compactMap { $0.isOpen ? $0.source?.host : nil }
-            if !locals.isEmpty { return WindowBook(entries: locals, frontmost: index.frontmost, servers: servers) }
-            return WindowBook(entries: [WindowEntry(id: LocalWindow.id, name: "window 1", isOpen: held)], frontmost: LocalWindow.id, servers: servers)
+            let tints = Dictionary(index.windows.compactMap { entry in entry.source.flatMap { source in entry.tint.map { (source.host, $0) } } },
+                                   uniquingKeysWith: { first, _ in first })
+            if !locals.isEmpty { return WindowBook(entries: locals, frontmost: index.frontmost, servers: servers, serverTints: tints) }
+            return WindowBook(entries: [WindowEntry(id: LocalWindow.id, name: "window 1", isOpen: held)], frontmost: LocalWindow.id,
+                              servers: servers, serverTints: tints)
         }
         return WindowBook(entries: [WindowEntry(id: LocalWindow.id, name: "window 1", isOpen: held)], frontmost: LocalWindow.id)
     }
@@ -38,7 +44,11 @@ public struct WindowBook: Equatable, Sendable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try FileManager.default.createDirectory(at: stateDirectory, withIntermediateDirectories: true)
-        let remotes = servers.map { WindowEntry(id: NativeControl.remoteWindowID($0), name: $0, isOpen: true, source: WindowSource(host: $0)) }
+        // a closed server window is written only to keep its tint
+        let remotes = (servers + serverTints.keys.filter { !servers.contains($0) }.sorted()).map {
+            WindowEntry(id: NativeControl.remoteWindowID($0), name: $0, isOpen: servers.contains($0), source: WindowSource(host: $0),
+                        tint: serverTints[$0])
+        }
         try encoder.encode(WindowsIndex(frontmost: frontmost, windows: entries + remotes))
             .write(to: Self.indexURL(stateDirectory: stateDirectory), options: .atomic)
     }
@@ -94,6 +104,21 @@ public struct WindowBook: Equatable, Sendable {
         return true
     }
 
+    /// setTint tints a local window, or the server window named `server`.
+    public mutating func setTint(_ id: UUID, _ tint: SidebarTint?) {
+        guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
+        entries[index].tint = tint
+    }
+
+    public mutating func setServerTint(_ server: String, _ tint: SidebarTint?) {
+        serverTints[server] = tint
+    }
+
+    /// tint is the local or server window's tint.
+    public func tint(_ id: UUID) -> SidebarTint? {
+        entry(id)?.tint ?? serverTints.first { NativeControl.remoteWindowID($0.key) == id }?.value
+    }
+
     public var canRemove: Bool { entries.count > 1 }
 
     /// remove deletes a window's entry, never the last one.
@@ -127,5 +152,6 @@ public protocol NativeWindowLibrary {
     func windowMove(_ target: String?, x: Int, y: Int, display: Int?) -> ControlResponse
     func windowZoom(_ target: String?) -> ControlResponse
     func windowMinimize(_ target: String?, mode: ControlToggleMode) -> ControlResponse
-    func windowTag(_ target: String?, color: TintValue?, label: String?) -> ControlResponse
+    func setWindowTint(_ target: String?, update: ControlTintUpdate) -> ControlResponse
+    func windowNew(name: String?, minimized: Bool, tint: SidebarTint) -> ControlResponse
 }

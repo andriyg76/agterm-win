@@ -143,8 +143,12 @@ public extension ControlActions {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("app.icon"))
     }
 
-    func windowTag(_: String?, color _: TintValue?, label _: String?) -> ControlResponse {
-        ControlResponse(ok: false, error: ControlActionsUnsupported.message("window.tag"))
+    func setWindowTint(_: String?, update _: ControlTintUpdate) -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message("window.tint"))
+    }
+
+    func windowNew(name _: String?, minimized _: Bool, tint _: SidebarTint) async -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message("window.new --tint"))
     }
 
     func moveFlaggedSession(_: String?, window _: String?, anchor _: String,

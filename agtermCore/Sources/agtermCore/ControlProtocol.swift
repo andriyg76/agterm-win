@@ -117,8 +117,8 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case windowZoom = "window.zoom"
     case windowFullscreen = "window.fullscreen"
     case windowMinimize = "window.minimize"
-    /// windowTag sets agterm-win's optional title-bar tag (tint swatch and optional label); fork delta.
-    case windowTag = "window.tag"
+    /// windowTint colors a window's name in agterm-win's title bar, as `session.tint` colors a row; fork delta.
+    case windowTint = "window.tint"
     /// windowRemoteOpen opens a window mirroring the agterm-server on `host`, or raises the one already showing it.
     case windowRemoteOpen = "window.remote.open"
     /// windowRemoteDismiss drops a remote window's marks for actions whose outcome it could not learn.
@@ -267,7 +267,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// omitted/`false` keeps select-and-focus. Read back via the `tree` `active` flag — the new node is not it.
     public var noSelect: Bool?
     /// Text to inject for `session.type` / `quick.type`; the search needle for `session.search`; the value
-    /// for `session.context` mode `set`; the optional label for `window.tag` mode `set`.
+    /// for `session.context` mode `set`.
     public var text: String?
     /// Whether `session.type` may select the session first when its surface is not ready (main pane only).
     /// Realization itself no longer depends on it: the main pane polls with or without `select`.
