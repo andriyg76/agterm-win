@@ -505,8 +505,11 @@ struct NativeControlTests {
     @Test func anAttachedRowReportsItsHostInTheTree() async throws {
         let host = FakeHost()
         let id = host.add("attached", remoteHost: "box")
+        host.localStore.bindRemote(RemoteBinding(remoteSessionID: "R1", daemonsByLocalPane: [:], presentationVersion: nil), forSession: id)
+        host.localStore.setRemoteConnection(.connected, forSession: id)
         let tree = try #require(await handle(ControlRequest(cmd: .tree), host).result?.tree)
-        #expect(tree.workspaces.flatMap(\.sessions).first { $0.id == id.uuidString }?.remoteHost == "box")
+        let node = tree.workspaces.flatMap(\.sessions).first { $0.id == id.uuidString }
+        #expect(node?.remoteHost == "box" && node?.presentation?.state == "connected")
     }
 
     @Test func zmxAttachRefusesARemoteWindow() async {
