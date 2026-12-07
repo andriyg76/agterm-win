@@ -22,10 +22,10 @@ $Results = (Resolve-Path $Results).Path
 $fixtures = Join-Path $PSScriptRoot "fixtures"
 . (Join-Path $PSScriptRoot "shell-cases.ps1")
 
-function Write-Verdict([string]$Name, [string[]]$Failures) {
+function Write-Verdict([string]$Name, [string[]]$Failures, [int]$Seconds) {
     $verdict = if ($Failures) { "FAIL" } else { "PASS" }
-    Write-Host ("{0} {1}{2}" -f $verdict, $Name, $(if ($Failures) { ": " + ($Failures -join "; ") } else { "" }))
-    [pscustomobject]@{ name = $Name; passed = -not $Failures; failures = $Failures }
+    Write-Host ("{0} {1} ({2} s){3}" -f $verdict, $Name, $Seconds, $(if ($Failures) { ": " + ($Failures -join "; ") } else { "" }))
+    [pscustomobject]@{ name = $Name; passed = -not $Failures; failures = $Failures; seconds = $Seconds }
 }
 
 # ShellCaseSkipReason skips a case on runners where it is known to fail for environmental reasons; see README.md.
@@ -34,7 +34,7 @@ function ShellCaseSkipReason([string]$Name) {
     if ($Name -eq "overlay-keys" -and $native -eq "ARM64") {
         return "arm64: Ctrl+W closes the session under a program overlay instead of dismissing the overlay (x64 passes; SendChord/GetFocus on windows-11-arm). Re-enable when fixed."
     }
-    if ($Name -in @("docker-remote", "docker-install-fails", "docker-server-older-asks", "docker-server-suffix-asks", "server-detach", "server-pickers", "docker-attach-remote", "server-sidebar-churn")) { return DockerRemoteSkipReason }
+    if ($Name -in @("docker-remote", "docker-server-panes", "docker-install-fails", "docker-server-older-asks", "docker-server-suffix-asks", "server-detach", "server-pickers", "docker-attach-remote", "server-sidebar-churn")) { return DockerRemoteSkipReason }
     if ($Name -eq "server-panes") { return LocalServerSkipReason }
     if ($Name -eq "wsl-sim-heal") { return WslSimSkipReason }
     if ($Name -in @("overlay-server-program", "overlay-server-html", "presentation-surfaces", "server-status") -and -not $env:AGTERM_WIN_GATE_WSL) {
@@ -81,6 +81,7 @@ $cases = @(
 function Test-Selected([string]$Name) { [bool]($casePatterns | ? { $Name -like $_ }) }
 
 $outcomes = foreach ($item in $cases | ? { Test-Selected $_.Name }) {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
     $run = Invoke-Case $item.Name $item.Arguments
     $failures = @()
     if ($run.TimedOut) { $failures += "window did not close within $CaseTimeoutSeconds s" }
@@ -89,11 +90,15 @@ $outcomes = foreach ($item in $cases | ? { Test-Selected $_.Name }) {
     else { foreach ($text in $item.Expect) { if (-not $run.Screen.Contains($text)) { $failures += "screen lacks '$text'" } } }
     $crash = Join-Path $run.Dir "state\crash.log"
     if (Test-Path $crash) { $failures += "crash: " + (Get-Content $crash -Raw).Trim() }
-    Write-Verdict $item.Name $failures
+    Write-Verdict $item.Name $failures $clock.Elapsed.TotalSeconds
 }
 $outcomes = @($outcomes) + @(foreach ($name in @($shellCases.Keys) | ? { Test-Selected $_ }) {
     if ($skip = ShellCaseSkipReason $name) { Write-Skip $name $skip }
-    else { Write-Verdict $name (Invoke-ShellCase $name) }
+    else {
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        $failures = @(Invoke-ShellCase $name)
+        Write-Verdict $name $failures $clock.Elapsed.TotalSeconds
+    }
 })
 $failed = @($outcomes | ? { -not $_.passed }).Count
 Write-Host "$($outcomes.Count - $failed) passed, $failed failed"
