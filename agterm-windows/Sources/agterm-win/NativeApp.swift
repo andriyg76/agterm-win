@@ -36,6 +36,9 @@ enum NativeApp {
     static private(set) var profiles = detectedProfiles
     /// asking are the remotes whose first start is asking whether it starts at launch.
     static var asking: Set<String> = []
+    /// ensuring are the remotes whose server a probe, question or install is preparing: one at a time per remote, since two
+    /// installs would race on one `.new` folder.
+    static var ensuring: Set<String> = []
     // set while File ▸ Quit closes every window, which then all stay open in the library for the next launch
     private static var quitting = false
     // the hidden window banners and the global hotkey answer to, which outlives any one agterm window
