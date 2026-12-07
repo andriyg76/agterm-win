@@ -131,6 +131,9 @@ func installAgentSkill() -> AgentSkillSetup.Outcome {
 MainQueue.start()
 
 MainActor.assumeIsolated {
+    // read ahead of the banner, which shows the icon
+    let icon = NativeSettings.load(from: stateDirectory.appendingPathComponent("native.json")).interface
+    nt_set_app_icon(icon.icon(installed: NativeApp.installedIcon).group)
     Startup.showBanner()
     // a Live sessions reset's relaunch starts before the quitting window exits, and must not share its state
     if let flag = CommandLine.arguments.firstIndex(of: "--after-reset"), flag + 1 < CommandLine.arguments.count,

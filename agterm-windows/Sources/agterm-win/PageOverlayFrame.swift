@@ -36,6 +36,9 @@ final class PageOverlayFrame {
     private var colors = PageStrip.colors(ChromePalette.recompute(theme: nil), terminal: ChromePalette.defaultBackground)
     private var inset: Int32 = 0
     private var hovered: Int?
+    /// styled is whether the page wears the theme as its look (`HtmlSource.themed`); theme is what it wears now.
+    private let styled: Bool
+    private var theme: HtmlOverlayTheme?
     private var pressed: Int?
 
     private static let borderColor: UInt32 = 0x808080
@@ -51,6 +54,7 @@ final class PageOverlayFrame {
         if overlay.persistent, case .url = overlay.source { usesSavedStore = true } else { usesSavedStore = false }
         self.tooltip = tooltip
         self.onClose = onClose
+        styled = overlay.source.themed(linked: overlay.replicaOf != nil)
         let instance = GetModuleHandleW(nil)
         let className = Self.nullTerminatedUTF16("agterm-page-overlay")
         className.withUnsafeBufferPointer { name in
@@ -71,6 +75,20 @@ final class PageOverlayFrame {
                 nt_page_create(UnsafeMutableRawPointer(host), $0.baseAddress, usesSavedStore ? 1 : 0)
             }
         }
+    }
+
+    /// applyTheme gives later documents `theme`, as a Mac's HtmlOverlayPage.applyTheme does; true when the page wears
+    /// it as its look and so should show its document again. Nothing runs in the live document.
+    @discardableResult
+    func applyTheme(_ theme: HtmlOverlayTheme) -> Bool {
+        guard let page, theme != self.theme else { return false }
+        let first = self.theme == nil
+        self.theme = theme
+        let canvas = styled ? UInt32(theme.background.dropFirst(), radix: 16) ?? UInt32.max : UInt32.max
+        Self.nullTerminatedUTF16(PageTheme.script(theme, styled: styled)).withUnsafeBufferPointer {
+            nt_page_theme(page, $0.baseAddress, canvas)
+        }
+        return styled && !first
     }
 
     /// place puts the frame at `rect`, `border` pixels around the strip and the page; a nil `strip` gives the page it all.

@@ -13,7 +13,8 @@ struct Install: ParsableCommand {
         Stops the running server, moves the files into .local\\lib\\agterm-server and agtermctl.exe into .local\\bin, \
         registers the logon task agterm-server and runs it (a detached process when no task comes up), waits for the \
         server to answer and installs the agent hooks. Exits 0 when installed, 3 when installed but the agent hooks are \
-        incomplete, 1 on failure.
+        incomplete, 1 on failure. With AGTERM_SERVER_HOME set, that folder takes %USERPROFILE%'s place for a test's server, \
+        which gets no logon task, Run value or agent hooks.
         """)
 }
 
@@ -57,14 +58,15 @@ enum WindowsInstaller {
     static func run(executableDirectory: String) -> Int32 {
         let source = ServerWindowsInstall.windowsPath(executableDirectory)
         let environment = ProcessInfo.processInfo.environment
-        guard let profile = environment["USERPROFILE"], !profile.isEmpty else { return fail("USERPROFILE is not set") }
+        guard let profile = ServerWindowsInstall.home(environment) else { return fail("USERPROFILE is not set") }
         let layout = ServerWindowsInstall.Layout(profile: profile)
+        let test = ServerWindowsInstall.testHome(environment) != nil
         guard ServerWindowsInstall.isUnpacked(source, layout: layout) else {
             return fail("run install from \(layout.lib).new, where `agtermctl server install` unpacks the zip; this is \(source)")
         }
         let stamp = String(Int(Date().timeIntervalSince1970))
         say("stopping the running agterm-server")
-        stopServer(layout)
+        stopServer(layout, task: !test)
         do {
             try FileManager.default.createDirectory(atPath: layout.lib, withIntermediateDirectories: true)
             try place(source, at: layout.lib, stamp: stamp)
@@ -80,8 +82,14 @@ enum WindowsInstaller {
         removeRetired(in: layout.bin)
         say("installed agterm-server into \(layout.lib) and agtermctl.exe into \(layout.bin)")
 
-        guard start(layout) else { return fail("agterm-server did not answer on \(socketPath(layout)) within \(Int(answerWait)) s") }
+        guard start(layout, autostart: !test) else {
+            return fail("agterm-server did not answer on \(socketPath(layout)) within \(Int(answerWait)) s")
+        }
         say("agterm-server answers on \(socketPath(layout))")
+        if test {
+            say("AGTERM_SERVER_HOME is a test home: the agent hooks and skill stay the user's server's")
+            return 0
+        }
         let hooks = windowsHookInstall(resources: layout.lib + #"\resources"#, tool: layout.agtermctl)
         hooks.lines.forEach(say)
         guard hooks.complete else {
@@ -95,8 +103,8 @@ enum WindowsInstaller {
 
     /// stopServer ends the task's run, then every process running the installed server's image; the zmx daemons it
     /// started are separate processes and keep their sessions, as they do across `systemctl restart` on Linux.
-    private static func stopServer(_ layout: ServerWindowsInstall.Layout) {
-        _ = execute(system32 + "schtasks.exe", ["/End", "/TN", ServerWindowsInstall.taskName])
+    private static func stopServer(_ layout: ServerWindowsInstall.Layout, task: Bool) {
+        if task { _ = execute(system32 + "schtasks.exe", ["/End", "/TN", ServerWindowsInstall.taskName]) }
         for pid in processes(image: layout.server) {
             guard let process = OpenProcess(DWORD(PROCESS_TERMINATE) | DWORD(SYNCHRONIZE), false, pid) else { continue }
             TerminateProcess(process, 1)
@@ -166,18 +174,35 @@ enum WindowsInstaller {
         }
     }
 
+    /// sweepRetired removes what an install set aside, now and every `interval`: a zmx daemon an upgrade left running
+    /// holds its old exe until its session ends, long after that install finished.
+    static func sweepRetired(every interval: TimeInterval) -> DispatchSourceTimer? {
+        guard let profile = ServerWindowsInstall.home(ProcessInfo.processInfo.environment) else { return nil }
+        let layout = ServerWindowsInstall.Layout(profile: profile)
+        let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+        timer.schedule(deadline: .now(), repeating: interval)
+        timer.setEventHandler {
+            removeRetired(in: layout.lib)
+            removeRetired(in: layout.bin)
+        }
+        timer.resume()
+        return timer
+    }
+
     // MARK: start
 
     /// startInstalled starts the server `install` put in place, for `agtermctl server start`.
     static func startInstalled() -> Int32 {
-        guard let profile = ProcessInfo.processInfo.environment["USERPROFILE"], !profile.isEmpty else { return fail("USERPROFILE is not set") }
+        let environment = ProcessInfo.processInfo.environment
+        guard let profile = ServerWindowsInstall.home(environment) else { return fail("USERPROFILE is not set") }
         let layout = ServerWindowsInstall.Layout(profile: profile)
         guard FileManager.default.fileExists(atPath: layout.server) else { return fail("agterm-server is not installed in \(layout.lib)") }
         if execute(layout.agtermctl, ["version", "--socket", socketPath(layout)]).status == 0 {
             say("agterm-server already answers on \(socketPath(layout))")
             return 0
         }
-        if execute(system32 + "schtasks.exe", ["/Run", "/TN", ServerWindowsInstall.taskName]).status == 0, answers(layout) {
+        if ServerWindowsInstall.testHome(environment) == nil,
+           execute(system32 + "schtasks.exe", ["/Run", "/TN", ServerWindowsInstall.taskName]).status == 0, answers(layout) {
             say("agterm-server answers on \(socketPath(layout))")
             return 0
         }
@@ -193,10 +218,13 @@ enum WindowsInstaller {
 
     /// start registers and runs the logon task; a user who may not register one gets the Run value. A detached server covers
     /// both a task that cannot be registered (no Task Scheduler, as in a container) and one that brings up nothing.
-    private static func start(_ layout: ServerWindowsInstall.Layout) -> Bool {
+    private static func start(_ layout: ServerWindowsInstall.Layout, autostart: Bool) -> Bool {
         let user = ProcessInfo.processInfo.environment["USERNAME"] ?? ""
-        let created = execute(system32 + "schtasks.exe", ServerWindowsInstall.createTaskArguments(layout, user: user))
-        if created.status == 0 {
+        let created = autostart ? execute(system32 + "schtasks.exe", ServerWindowsInstall.createTaskArguments(layout, user: user))
+            : (status: Int32(-1), output: "")
+        if !autostart {
+            say("AGTERM_SERVER_HOME is a test home: no logon task or Run value; starting agterm-server detached")
+        } else if created.status == 0 {
             say("registered the logon task \(ServerWindowsInstall.taskName)")
             _ = execute(system32 + "reg.exe", ServerWindowsInstall.deleteRunValueArguments)
             _ = execute(system32 + "schtasks.exe", ["/Run", "/TN", ServerWindowsInstall.taskName])

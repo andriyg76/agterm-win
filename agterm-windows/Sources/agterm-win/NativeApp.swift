@@ -17,6 +17,10 @@ enum NativeApp {
     static var book = WindowBook(entries: [])
     static private(set) var settingsURL = URL(fileURLWithPath: "native.json")
     static var settings = NativeSettings()
+    /// installedIcon is the app icon the installer chose, the icon file beside agterm-win.exe; nil for a portable copy.
+    static let installedIcon = AppIconColor.installed(try? String(
+        contentsOf: (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).deletingLastPathComponent()
+            .appendingPathComponent("icon"), encoding: .utf8))
     static private(set) var version = "dev"
     /// zmx is this launch's restore decision, frozen for the process as on macOS, and zmxClient reaches its daemons.
     static private(set) var zmx: ZmxLaunch!
@@ -36,6 +40,9 @@ enum NativeApp {
     static private(set) var profiles = detectedProfiles
     /// asking are the remotes whose first start is asking whether it starts at launch.
     static var asking: Set<String> = []
+    /// ensuring are the remotes whose server a probe, question or install is preparing: one at a time per remote, since two
+    /// installs would race on one `.new` folder.
+    static var ensuring: Set<String> = []
     // set while File ▸ Quit closes every window, which then all stay open in the library for the next launch
     private static var quitting = false
     // the hidden window banners and the global hotkey answer to, which outlives any one agterm window

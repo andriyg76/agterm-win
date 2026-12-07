@@ -351,7 +351,7 @@ visible before), `sidebarMode` (`tree` or `flagged` — the sidebar view mode, t
 `sidebarFlaggedLayout` (`flat`, `plain` or `tree` — how the flagged view is arranged, the read side
 of `sidebar flagged-layout`; app-wide, so every window reports the same value, under the ordinary tree
 too), `sidebarDensity` (`default` or `compact` — the sidebar row spacing, the read side of `sidebar density`;
-app-wide), `dialogStyle` (`classic` or `terminal`, agterm for Windows only, the read side of `dialog style`), `serverUpdates` (`ask`, `replace` or `older`, agterm for Windows only, the read side of `server updates`), `flaggedOrder` (the window's flagged session ids in the flat list's saved order, the read side of
+app-wide), `dialogStyle` (`classic` or `terminal`, agterm for Windows only, the read side of `dialog style`), `appIcon` (`indigo`, `emerald`, `blue`, `terracotta`, `red`, `crimson`, `navy`, `ocean` or `lime`, agterm for Windows only, the read side of `app icon`), `serverUpdates` (`ask`, `replace` or `older`, agterm for Windows only, the read side of `server updates`), `flaggedOrder` (the window's flagged session ids in the flat list's saved order, the read side of
 `session flag move`; omitted when nothing is flagged), `sidebarWidth` (the sidebar divider position in points, the read side of
 `sidebar width`, reported here and nowhere else), `workspaceFilter` (whether the window's workspace focus filter is currently APPLIED —
 the flag half of the focus set, whose member half is each workspace node's `focused`; the read side of
@@ -2063,6 +2063,11 @@ no `--window`; a dialog already shown keeps its style. Returns the resulting sty
 the tree's top-level `dialogStyle`. A Terminal-style app dialog holds the window's ask slot: `askPending` shows its
 id, prefixed `app-`, and `ask result` / `ask cancel` refuse it, so a script cannot confirm Quit or a delete.
 
+`agtermctl app icon <indigo|emerald|blue|terracotta|red|crimson|navy|ocean|lime>` — agterm for Windows only: the app icon's color, shown at once by every
+window's title bar, taskbar button and Alt+Tab entry. The color is required; an unknown one is an error. APP-WIDE, the
+same setting as Settings ▸ Interface ▸ App Icon, no `--window`. The Start menu shortcut, and a taskbar button pinned
+from it, keep the installer's color; the exe's own file icon is always indigo. Returns the color in `result.text`; read back as the tree's top-level `appIcon`.
+
 `agtermctl sidebar expand [--window W]` — expand every workspace row in a window's sidebar tree.
 Defaults to the frontmost window; `--window` (id / prefix / `active`) targets any OPEN window, so a
 script can expand a background window's tree. Idempotent (a clean no-op when all are already expanded);
@@ -2505,6 +2510,10 @@ The tree exposes actual backing without adding sidebar UI. Primary and split sur
 Reattach keeps usable text, TUI state, and normal colors. It does not retain inline images, earlier OSC 133
 prompt markers, program-changed palette entries, or existing cell hyperlink metadata. New terminal output
 after reattach behaves normally.
+
+On Windows (agterm-win), Live sessions wraps primary and split panes of every profile (PowerShell, cmd,
+Git Bash, WSL) with no login-shell requirement. The scratch stays temporary there. Daemon sockets live under
+`%USERPROFILE%\.local\state\agterm-win\z\<id>`, and the zmx is the staged `zmx\<rev>\zmx.exe` beside agterm-win.
 
 ## restore
 
