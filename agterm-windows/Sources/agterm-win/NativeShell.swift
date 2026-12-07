@@ -1688,28 +1688,32 @@ final class NativeShell {
 
     /// pickRemote asks which `remote.properties` remote in the window picker, as macOS asks which `remotes.conf` host; a
     /// single one needs no question.
-    func pickRemote(prompt: String) async -> String? {
+    func pickRemote(prompt: String, action: String) async -> String? {
         let names = menuServers
         guard names.count > 1 else { return names.first }
-        return await pick(names.map { ControlPickItem(id: $0, label: $0) }, prompt: prompt)?.id
+        return await pick(names.map { ControlPickItem(id: $0, label: $0) }, prompt: prompt, action: action)?.id
     }
 
     /// pick asks in the window's picker and answers the picked row; nil when cancelled or another modal pick is up.
-    func pick(_ items: [ControlPickItem], prompt: String) async -> ControlPickResult? {
-        guard !pickController.modalPending else { return nil }
+    /// With `action`, a pick refused for that other one is reported under the action's name, as macOS `remotePick` does.
+    func pick(_ items: [ControlPickItem], prompt: String, action: String? = nil) async -> ControlPickResult? {
+        let busy = { [weak self] in
+            if let action { self?.present(.notice(CommandFailure.message(name: action, reason: "another picker or dialog is open in this window"))) }
+        }
+        guard !pickController.modalPending else { busy(); return nil }
         let pick = PendingPick(id: UUID().uuidString, items: items, prompt: prompt)
         let waiting = Task { @MainActor in await self.pickController.pick(pick) }
         for _ in 0..<8 where pickController.pending?.id != pick.id { await Task.yield() }
         interactionsChanged(follow: false)
-        guard let picked = await waiting.value, picked.result == .picked else { return nil }
-        return picked
+        guard let picked = await waiting.value else { busy(); return nil }
+        return picked.result == .picked ? picked : nil
     }
 
     /// openRemoteWindowFromUI is File ▸ Open Remote Window…: the picked remote's agterm-server window opens, or the one
     /// already showing it comes forward, through `window.remote.open`.
     private func openRemoteWindowFromUI() {
         Task { @MainActor [weak self] in
-            guard let self, let name = await pickRemote(prompt: "Open a window for which host?") else { return }
+            guard let self, let name = await pickRemote(prompt: "Open a window for which host?", action: "Open Remote Window") else { return }
             let reply = await NativeControl.handle(ControlRequest(cmd: .windowRemoteOpen, args: ControlArgs(host: name)), host: self, version: "")
             log("native shell: open remote window \(name): \(reply.ok ? "ok" : reply.error ?? "failed")")
             if !reply.ok { present(.notice("Open Remote Window: \(reply.error ?? "\(name) did not open")")) }
@@ -1722,7 +1726,7 @@ final class NativeShell {
     private func newRemoteSessionFromUI() {
         let workspace = localStore.workspaces.first { $0.id == localStore.currentWorkspaceID && !$0.isRoot }?.name
         Task { @MainActor [weak self] in
-            guard let self, let name = await pickRemote(prompt: "New session on which host?") else { return }
+            guard let self, let name = await pickRemote(prompt: "New session on which host?", action: "New Remote Session") else { return }
             if let refusal = NativeApp.openServerWindow(name) { return present(.notice("New Remote Session: \(refusal)")) }
             guard let owner = await Self.connectedServerShell(name) else {
                 return present(.notice("New Remote Session: no connection to \(name)"))
@@ -2044,6 +2048,7 @@ final class NativeShell {
         case .reopenRecent: reopenRecent(nil)
         case .detachedSessions: openDetachedSessions()
         case .attachRemote: attachRemoteFromUI()
+        case .attachRemoteAttention: attachRemoteFromUI(scope: .attention)
         case .newRemoteSession: newRemoteSessionFromUI()
         case .openRemoteWindow: openRemoteWindowFromUI()
         case .undoClose: undoClose()

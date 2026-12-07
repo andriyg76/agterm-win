@@ -607,7 +607,7 @@ $shellCases["docker-attach-remote"] = {
     param($Shell)
     $state = $Shell.State
     if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
-    $attachRemoteCommand = 89  # NativeMenu.Command
+    $attachRemoteCommand = 89; $attachAttentionCommand = 90  # NativeMenu.Command
     $local = [AgtermWin32]::Owned($Shell.Process.Id, "agterm-shell", $false) | Select-Object -First 1
     if (-not $local) { return @("no local window") }
     $failures = @()
@@ -664,6 +664,26 @@ $shellCases["docker-attach-remote"] = {
         if (-not $palette) { $failures += "pickPending is set but the palette is not shown with the remote's sessions" }
         elseif (@(Get-Rows $palette | ? { $_ -like "agent*" }).Count -eq 0) { $failures += "the picker lists '$((Get-Rows $palette) -join "|")', not agent" }
         Save-ScreenSnapshot $Shell "attach-remote-picker"
+        Invoke-Ctl $state @("pick", "cancel", $pending) | Out-Null
+    }
+
+    # upstream #1143 (#404): only the sessions reporting a status, a companion still named under its idle parent
+    Note "File > Attach Remote Attention... lists only the blocked companion"
+    Invoke-InContainer "$ctlIn session status blocked --target $child" | Out-Null
+    if (-not (Wait-Until { $t = Invoke-Ctl $state @("zmx", "tree", $dockerRemoteName); @($t.result.remote.sessions | ? { $_.id -eq $child -and $_.status -eq "blocked" }).Count -eq 1 } 30)) {
+        $failures += "the server's tree never reported the companion blocked"
+    }
+    Wait-Until { -not (Invoke-Ctl $state @("tree")).result.tree.pickPending } 10 | Out-Null
+    Bring-Front $local | Out-Null
+    [AgtermSettings]::PostMessageW($local, $commandMessage, [IntPtr]$attachAttentionCommand, [IntPtr]::Zero) | Out-Null
+    $pending = Wait-Until { $p = (Invoke-Ctl $state @("tree")).result.tree.pickPending; if ($p) { $p } } 30
+    if (-not $pending) { $failures += "Attach Remote Attention... showed no picker" }
+    else {
+        $palette = Wait-Until { $p = Get-Palette $local; if ($p -and @(Get-Rows $p).Count -ge 1) { $p } } 10
+        # wrapped whole: an if-expression unrolls a one-row array into its string, and [0] would read its first letter
+        $rows = @(if ($palette) { Get-Rows $palette })
+        if ($rows.Count -ne 1 -or $rows[0] -notlike "agent * tests*") { $failures += "the attention picker lists '$($rows -join "|")', not agent > tests alone" }
+        Save-ScreenSnapshot $Shell "attach-remote-attention-picker"
         Invoke-Ctl $state @("pick", "cancel", $pending) | Out-Null
     }
     $failures

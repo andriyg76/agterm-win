@@ -101,21 +101,25 @@ extension NativeShell {
         return ControlResponse(ok: true, result: ControlResult(id: created.id.uuidString, parent: parent?.uuidString))
     }
 
-    /// attachRemoteFromUI asks which remote to attach from, lists its sessions in the window's picker and attaches the
-    /// picked one, its companions with it when it is top-level, as macOS `attachRemote` does.
-    func attachRemoteFromUI() {
+    /// attachRemoteFromUI asks which remote to attach from, lists its sessions in `scope` in the window's picker and
+    /// attaches the picked one, its companions with it when it is top-level, as macOS `attachRemote` does.
+    func attachRemoteFromUI(scope: RemoteAttachScope = .all) {
         Task { @MainActor [weak self] in
-            guard let self, let name = await pickRemote(prompt: "Attach from which host?") else { return }
-            let hud = NativeRemoteAttachHud(host: self, session: localStore.selectedSessionID) { [weak self] in self?.present(.notice($0)) }
+            guard let self, let name = await pickRemote(prompt: "Attach from which host?", action: scope.action) else { return }
+            let hud = NativeRemoteAttachHud(host: self, session: localStore.selectedSessionID, action: scope.action) { [weak self] in
+                self?.present(.notice($0))
+            }
             hud.progress("listing sessions on \(name)…")
             let listing = await remoteTree(name)
             guard listing.ok, let tree = listing.result?.remote else { return hud.fail(listing.error ?? "\(name): no answer") }
-            let sessions = NativeRemoteAttach.offered(tree)
+            let attachable = NativeRemoteAttach.offered(tree)
+            let sessions = scope.candidates(from: attachable)
             guard !sessions.isEmpty, sessions.count <= ControlPickItem.maxItems else {
-                return hud.fail(sessions.isEmpty ? "nothing to attach on \(name)" : "\(name) offers too many sessions")
+                return hud.fail(sessions.isEmpty ? scope.emptyMessage(host: name) : "\(name) offers too many sessions")
             }
             hud.close()
-            guard let picked = await pick(NativeRemoteAttach.pickItems(sessions), prompt: "Attach from \(name)") else { return }
+            let items = NativeRemoteAttach.pickItems(sessions, names: attachable)
+            guard let picked = await pick(items, prompt: scope.sessionPrompt(host: name), action: scope.action) else { return }
             hud.progress("attaching \(picked.label ?? picked.id ?? "")…")
             guard let session = picked.id else { return hud.close() }
             let topLevel = sessions.first { $0.id == session }?.parent == nil
