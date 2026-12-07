@@ -49,7 +49,8 @@ struct InterfaceSettingsTests {
     @Test func theInstallersIconFileNamesAColorAndTheGroupsFollowCaseOrder() {
         #expect(AppIconColor.installed("Emerald\r\n") == .emerald)
         #expect(AppIconColor.installed(nil) == nil && AppIconColor.installed("") == nil && AppIconColor.installed("violet") == nil)
-        #expect(AppIconColor.allCases.map(\.group) == [1, 2, 3] && AppIconColor.indigo.group == 1)
+        #expect(AppIconColor.installed("terracotta") == .terracotta && AppIconColor.installed("Ocean") == .ocean)
+        #expect(AppIconColor.allCases.map(\.group) == Array(1...9) && AppIconColor.indigo.group == 1 && AppIconColor.lime.group == 9)
     }
 
     @Test func onlyTheElementsWindowsDrawsGetAToggle() {

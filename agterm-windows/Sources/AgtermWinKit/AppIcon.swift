@@ -16,6 +16,12 @@ extension AppIconColor {
         case .indigo: "Indigo"
         case .emerald: "Emerald"
         case .blue: "Blue (original)"
+        case .terracotta: "Terracotta"
+        case .red: "Red"
+        case .crimson: "Crimson"
+        case .navy: "Navy"
+        case .ocean: "Ocean"
+        case .lime: "Lime"
         }
     }
 }

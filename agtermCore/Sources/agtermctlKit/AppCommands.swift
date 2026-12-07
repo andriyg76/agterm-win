@@ -12,13 +12,13 @@ struct App: ParsableCommand {
     /// Sets Settings ▸ Interface ▸ App icon; app-wide, so no `--window`. `tree` reads it back as `appIcon`.
     struct Icon: RequestCommand {
         static let configuration = CommandConfiguration(
-            commandName: "icon", abstract: "App icon color (indigo|emerald|blue).")
-        @Argument(help: "Color: indigo, emerald, or blue.") var color: String
+            commandName: "icon", abstract: "App icon color (indigo|emerald|blue|terracotta|red|crimson|navy|ocean|lime).")
+        @Argument(help: "Color: indigo, emerald, blue, terracotta, red, crimson, navy, ocean, or lime.") var color: String
         @OptionGroup var options: BasicOptions
 
         func validate() throws {
             guard AppIconColor(rawValue: color) != nil else {
-                throw ValidationError("color must be indigo, emerald, or blue")
+                throw ValidationError("color must be one of \(AppIconColor.allCases.map(\.rawValue).joined(separator: ", "))")
             }
         }
 

@@ -13,7 +13,10 @@ from PIL import Image
 SIZES = (16, 20, 24, 32, 40, 48, 64, 256)
 RT_ICON, RT_GROUP_ICON = 3, 14
 # (hue in degrees, saturation factor, lightness factor) for the tile, None for the macOS blue as rendered
-COLORS = (("indigo", (248, 0.70, 0.82)), ("emerald", (162, 0.85, 0.70)), ("blue", None))
+COLORS = (("indigo", (248, 0.70, 0.82)), ("emerald", (162, 0.85, 0.70)), ("blue", None),
+          # Linux distributions' brand tiles (#458): Ubuntu, Red Hat, Debian, Fedora, Alpine, Linux Mint
+          ("terracotta", (16, 0.83, 1.07)), ("red", (0, 1.0, 0.96)), ("crimson", (339, 0.92, 0.91)),
+          ("navy", (220, 0.47, 0.63)), ("ocean", (200, 0.82, 0.56)), ("lime", (90, 0.61, 1.09)))
 
 
 def master(source):
