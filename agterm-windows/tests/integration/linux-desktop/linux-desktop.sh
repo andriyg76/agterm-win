@@ -51,8 +51,8 @@ case "${1:-}" in
     terminal-start) terminal_start ;;
     terminal-stop) terminal_stop ;;
     live)
-        mode=fresh
-        case "${2:-}" in on) mode=live ;; off) mode=fresh ;; *) die "usage: live on|off" ;; esac
+        mode=none
+        case "${2:-}" in on) mode=live ;; off) mode=none ;; *) die "usage: live on|off" ;; esac
         terminal_start && agtermctl restore mode "$mode" && terminal_stop && terminal_start ;;
     status)
         if running && answers; then echo "running"; elif running; then echo "starting"; else echo "stopped"; fi ;;
