@@ -2,7 +2,7 @@ name: windows
 
 on:
   push:
-    branches: [windows-port, feature/agwinterm-chrome]
+    branches: [windows-port, feature/agwinterm-chrome, claude/compassionate-brahmagupta-w0amp8]
   pull_request:
     branches: [windows-port, feature/presentation-ui, feature/agwinterm-chrome, feature/msix-virtualized-test]
     paths: ["agterm-windows/**", "agtermCore/**", ".github/workflows/windows.yml"]
