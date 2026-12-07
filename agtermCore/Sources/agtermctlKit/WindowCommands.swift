@@ -122,7 +122,7 @@ struct Window: ParsableCommand {
 
     struct Tint: RequestCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Tint a window's name in the title bar (a color, or clear); agterm-win only.",
+            abstract: "Tint a window's name in the title bar (a color, or clear); agterm-win draws it.",
             discussion: """
             window tint red                  a dot of the color beside the window's name
             window tint red --on name        the name in a capsule of the color
@@ -130,12 +130,14 @@ struct Window: ParsableCommand {
             window tint clear                remove the tint
 
             The title bar shows a name you gave the window (window rename); an auto-named window shows the dot alone.
+            A remote window's tint is its server's, shared by every viewer.
             Persists across a relaunch; read back as window list's tint and tintOn.
             """)
         @Argument(help: "Window id, unique prefix, or 'active'.") var id: String = "active"
         @Argument(help: ArgumentHelp(TintRequest.colorHelp)) var value: String?
         @Option(name: .long, help: ArgumentHelp(TintRequest.onHelp)) var on: String?
         @OptionGroup var options: BasicOptions
+        @OptionGroup var operation: OperationOptions
 
         // a lone positional binds to `id`, so `window tint teal` arrives as id "teal" with no value
         private var resolved: (id: String, value: String) { value.map { (id, $0) } ?? ("active", id) }
@@ -143,7 +145,7 @@ struct Window: ParsableCommand {
         func validate() throws { try TintRequest.validate(resolved.value, on: on) }
 
         func makeRequest() throws -> ControlRequest {
-            ControlRequest(cmd: .windowTint, target: resolved.id, args: TintRequest.args(resolved.value, on: on))
+            operation.stamp(ControlRequest(cmd: .windowTint, target: resolved.id, args: TintRequest.args(resolved.value, on: on)))
         }
     }
 

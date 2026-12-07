@@ -30,6 +30,7 @@ extension AppStore {
                                 sessionRecency: recency,
                                 flaggedOrder: flaggedIDs.isEmpty ? nil : flaggedIDs)
         snapshot.catalogOperations = catalogOperations
+        snapshot.windowTint = windowTint
         return snapshot
     }
 
@@ -198,6 +199,7 @@ extension AppStore {
         defer { restoringSelection = false }
         freshWorkspaceID = nil // live create-time state, never restored from disk
         catalogOperations = snapshot.catalogOperations
+        windowTint = snapshot.windowTint
         // fold duplicate workspace ids, and a second root, into the first occurrence and keep only the first
         // snapshot of a repeated session id, else the rest stay unreachable past the first match and get re-saved.
         var seenSessionIDs: Set<UUID> = []

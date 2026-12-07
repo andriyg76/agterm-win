@@ -194,15 +194,20 @@ public struct CatalogSnapshot: Codable, Equatable, Sendable {
     public var workspaces: [CatalogWorkspace]
     /// recent is the server's Recent Closed list, newest first; a server predating it sends none.
     public var recent: [ControlRecentItem]?
+    /// tint is the window's own, as on a workspace: `""` for none, nil from an origin that keeps none (a Mac) or predates it.
+    public var tint: String?
+    public var tintOn: [String]?
 
     public init(epoch: String, rev: Int, catalogID: UUID, versions: CatalogVersions, workspaces: [CatalogWorkspace],
-                recent: [ControlRecentItem]? = nil) {
+                recent: [ControlRecentItem]? = nil, tint: String? = nil, tintOn: [String]? = nil) {
         self.epoch = epoch
         self.rev = rev
         self.catalogID = catalogID
         self.versions = versions
         self.workspaces = workspaces
         self.recent = recent
+        self.tint = tint
+        self.tintOn = tintOn
     }
 }
 
@@ -224,6 +229,8 @@ public enum CatalogChange: Equatable, Sendable {
     case paneRemoved(UUID, session: UUID)
     /// recentChanged replaces the Recent Closed list; an older viewer reads it as an unknown kind and steps past it.
     case recentChanged([ControlRecentItem])
+    /// windowChanged is the window's own tint; a viewer predating it skips the kind and reads it from the next snapshot.
+    case windowChanged(tint: String, tintOn: [String]?)
 
     public var kind: String {
         switch self {
@@ -240,6 +247,7 @@ public enum CatalogChange: Equatable, Sendable {
         case .paneChanged: "pane.changed"
         case .paneRemoved: "pane.removed"
         case .recentChanged: "recent.changed"
+        case .windowChanged: "window.changed"
         }
     }
 }
@@ -321,6 +329,9 @@ extension CatalogFrame: Codable {
         switch kind {
         case "recent.changed":
             return .recentChanged(try container.decode([ControlRecentItem].self, forKey: .recent))
+        case "window.changed":
+            return .windowChanged(tint: try container.decode(String.self, forKey: .tint),
+                                  tintOn: try container.decodeIfPresent([String].self, forKey: .tintOn))
         case "workspace.added":
             return .workspaceAdded(try container.decode(CatalogWorkspace.self, forKey: .workspace),
                                    index: try container.decode(Int.self, forKey: .index))
@@ -418,6 +429,9 @@ extension CatalogFrame: Codable {
             try container.encode(identity, forKey: .identity)
             try container.encode(session, forKey: .session)
         case .recentChanged(let items): try container.encode(items, forKey: .recent)
+        case .windowChanged(let tint, let tintOn):
+            try container.encode(tint, forKey: .tint)
+            try container.encodeIfPresent(tintOn, forKey: .tintOn)
         }
     }
 }

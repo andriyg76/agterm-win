@@ -137,6 +137,8 @@ public enum RemoteOperation: Equatable, Sendable {
     case setTint(UUID, ControlTintUpdate)
     case setWorkspaceFlag(UUID, on: Bool)
     case setWorkspaceTint(UUID, ControlTintUpdate)
+    /// setWindowTint tints the server's window, which every viewer draws.
+    case setWindowTint(ControlTintUpdate)
     /// newWorkspace starts collapsed on this Mac when `collapsed` is set; folds are each Mac's own.
     case newWorkspace(name: String?, collapsed: Bool = false, tint: SidebarTint? = nil)
     case renameWorkspace(UUID, name: String)
@@ -178,6 +180,7 @@ public enum RemoteOperation: Equatable, Sendable {
         case .setTint: "Tint Session"
         case .setWorkspaceFlag(_, let on): on ? "Flag All Sessions" : "Unflag All Sessions"
         case .setWorkspaceTint: "Tint Workspace"
+        case .setWindowTint: "Tint Window"
         case .newWorkspace: "New Workspace"
         case .renameWorkspace: "Rename Workspace"
         case .deleteWorkspace: "Delete Workspace"
@@ -203,7 +206,7 @@ public enum RemoteOperation: Equatable, Sendable {
              .killDaemon(let id, _, _): .session(id)
         // a batch is marked on its first row
         case .closeSessions(let ids, _), .moveSessions(let ids, _): ids.first.map { .session($0) }
-        case .newWorkspace, .newSessionInNamedWorkspace, .clearFlags, .undoClose, .reopenRecent, .clearRecent: nil
+        case .newWorkspace, .newSessionInNamedWorkspace, .clearFlags, .undoClose, .reopenRecent, .clearRecent, .setWindowTint: nil
         case .renameWorkspace(let id, _), .deleteWorkspace(let id), .moveWorkspace(let id, _), .setWorkspaceFlag(let id, _),
              .setWorkspaceTint(let id, _): .workspace(id)
         }
@@ -280,6 +283,7 @@ public enum RemoteOperation: Equatable, Sendable {
         case .setTint(let id, let update): ["session", "tint"] + update.words + ["--target", id.uuidString]
         case .setWorkspaceFlag(let id, let on): ["workspace", "flag", on ? "on" : "off", "--target", id.uuidString]
         case .setWorkspaceTint(let id, let update): ["workspace", "tint"] + update.words + ["--target", id.uuidString]
+        case .setWindowTint(let update): ["window", "tint", "active"] + update.words
         case .newWorkspace(_, let collapsed, let tint): ["workspace", "new"] + (collapsed ? ["--collapsed"] : []) + (tint?.creationWords ?? [])
         case .renameWorkspace(let id, _): ["workspace", "rename", "--target", id.uuidString]
         case .deleteWorkspace(let id): ["workspace", "delete", "--target", id.uuidString]
@@ -742,6 +746,7 @@ extension RemoteOperation {
         switch self {
         case .moveCompanion: (.sessionCompanionMove, "companion moves")
         case .promoteCompanion: (.sessionCompanionPromote, "companion promotion")
+        case .setWindowTint: (.windowTint, "window tints")
         default: nil
         }
     }

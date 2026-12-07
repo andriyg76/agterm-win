@@ -75,8 +75,8 @@ extension NativeStructure {
     public func windowMinimize(_ target: String?, mode: ControlToggleMode) async -> ControlResponse {
         windows?.windowMinimize(target, mode: mode) ?? unserved("windowMinimize")
     }
-    public func setWindowTint(_ target: String?, update: ControlTintUpdate) -> ControlResponse {
-        windows?.setWindowTint(target, update: update) ?? unserved("setWindowTint")
+    public func setWindowTint(_ target: String?, update: ControlTintUpdate) async -> ControlResponse {
+        await windows?.setWindowTint(target, update: update) ?? unserved("setWindowTint")
     }
 
     private func unserved(_ name: String) -> ControlResponse { ControlResponse(ok: false, error: "\(name) is not served here") }

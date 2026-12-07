@@ -1,7 +1,7 @@
 # Window tint in the title bar (agterm-win)
 
 The title bar shows the window's custom name beside the app icon, under Settings ▸ Interface ▸ Window name (macOS's
-`InterfaceElement.windowName`, default on). An automatic name is not shown, as on a Mac.
+`InterfaceElement.windowName`, default on). An automatic name is not shown, as on a Mac; a server window shows its server's name.
 `window tint` colors it with `session tint`'s colors and `--on`:
 
 - no tint: the name in the title text color;
@@ -13,9 +13,10 @@ The taskbar caption leads with the name.
 
 ## Wiring
 
-- Stored per window in `windows.json` (`WindowEntry.tint`); a remote window's tint is kept locally in `WindowBook`.
+- A local window's tint is in `windows.json` (`WindowEntry.tint`). A server window's is agterm-server's `AppStore.windowTint`,
+  saved with its store and sent as the catalog's `tint`/`tintOn` and the `window.changed` delta; a viewer predating it skips the delta.
 - Control: `window.tint`, `window new --tint/--tint-on`, read back as `tint`/`tintOn` on `window list`.
-  A Mac refuses both (`ControlActionsDefaults`).
+  agterm-server serves `window.tint` (a viewer sends it as `RemoteOperation.setWindowTint`); a Mac refuses both.
 - GUI: Tint submenu in the window menu; palette rows `Tint Window: X`.
 - Integration case `window-tint` snapshots every step under a dark and a light theme.
 

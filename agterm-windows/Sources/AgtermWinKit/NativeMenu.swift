@@ -323,7 +323,7 @@ public enum NativeMenu {
     /// windows is the File menu's window section, as a Mac's: Open Window picks a closed window to open or an open one
     /// to raise, and Delete is disabled with one window left. The palette offers an open one as Navigate's `Window:` row.
     /// `tint` is this window's tint, offered as the Tint submenu sessions have.
-    public static func windows(_ windows: [Window], canRename: Bool = true, canDelete: Bool, tint: SidebarTint? = nil,
+    public static func windows(_ windows: [Window], canRename: Bool = true, canDelete: Bool, tint: SidebarTint? = nil, canTint: Bool = true,
                                shortcuts: Shortcuts = [:]) -> [Entry] {
         let library = windows.enumerated().map { index, window in
             var entry = Entry(title: window.name, shortcut: "", pick: .openWindow(index), enabled: true, children: [])
@@ -333,7 +333,7 @@ public enum NativeMenu {
         }
         return [.command(.newWindow, shortcuts), Entry(title: "Open Window", shortcut: "", pick: nil, enabled: !library.isEmpty, children: library),
                 .command(.renameWindow, enabled: canRename, shortcuts)]
-            + paletteHidden(tintMenu(current: [tint], placement: [.icon], enabled: true, pick: Pick.windowTint))
+            + paletteHidden(tintMenu(current: [tint], placement: [.icon], enabled: canTint, pick: Pick.windowTint))
             + [.command(.deleteWindow, enabled: canDelete, shortcuts), .command(.closeWindow, shortcuts), .separator]
     }
 

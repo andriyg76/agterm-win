@@ -69,9 +69,9 @@ extension NativeMenu {
     }
 
     /// windowTints are "Tint Window: <color>" and None, the palette's twin of the window section's Tint submenu.
-    public static func windowTints() -> [Entry] {
+    public static func windowTints(enabled: Bool = true) -> [Entry] {
         ([TintColor?](TintColor.allCases) + [nil]).map { color in
-            Entry(title: "Tint Window: \(color?.rawValue.capitalized ?? "None")", shortcut: "", pick: .windowTint(.color(color)), enabled: true,
+            Entry(title: "Tint Window: \(color?.rawValue.capitalized ?? "None")", shortcut: "", pick: .windowTint(.color(color)), enabled: enabled,
                   children: [])
         }
     }

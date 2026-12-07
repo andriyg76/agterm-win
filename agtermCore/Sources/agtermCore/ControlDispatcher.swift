@@ -768,7 +768,7 @@ public struct ControlDispatcher {
         case .windowTint:
             switch Self.tintUpdate(request.args, command: request.cmd.rawValue) {
             case .failure(let rejection): return ControlResponse(ok: false, error: rejection.message)
-            case .success(let update): return actions.setWindowTint(request.target, update: update)
+            case .success(let update): return await actions.setWindowTint(request.target, update: update)
             }
         case .windowRemoteOpen:
             guard let host = request.args?.host?.trimmedOrNil else {
