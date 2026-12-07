@@ -117,8 +117,7 @@ fi
 pid=0
 for _ in $(seq 50); do
   pid="$(systemctl --user show -p MainPID --value agterm-server)"
-  # before the exec, MainPID can be systemd's executor, whose environment is not the server's
-  [[ "$pid" != 0 && "$(readlink "/proc/$pid/exe" 2>/dev/null)" == "$lib/agterm-server" ]] && break
+  [[ "$pid" != 0 && -r "/proc/$pid/environ" ]] && break
   sleep 0.2
 done
 [[ "$pid" != 0 ]] || { echo "install-server: agterm-server did not start" >&2; exit 1; }
