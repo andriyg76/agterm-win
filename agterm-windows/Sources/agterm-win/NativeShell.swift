@@ -2829,10 +2829,12 @@ final class NativeShell {
         case invalidURL, noChannel, unreadable
     }
 
+    /// writeTempPageData keeps the file's own name inside a folder of its own, since a viewer titles the page by it.
     private static func writeTempPageData(_ data: Data, path: String) throws -> String {
-        let ext = (path as NSString).pathExtension
-        let suffix = ext.isEmpty ? ".bin" : ".\(ext)"
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + suffix)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let name = path.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last.map(String.init) ?? ""
+        let url = folder.appendingPathComponent(name.isEmpty ? "page.bin" : name)
         try data.write(to: url, options: .atomic)
         return url.path
     }
