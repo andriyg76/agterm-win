@@ -25,4 +25,9 @@ public enum WindowsPresentation {
 
     /// kinds is the hello's list, in core's order.
     public static let kinds = PresentationHub.supportedKinds.filter(handled.contains)
+
+    /// attachedKinds is an attached row's hello: no page or program overlay comes to one yet, so the origin keeps them.
+    public static let attachedKinds = kinds.filter {
+        !PresentationHub.pageKinds.contains($0) && !$0.hasPrefix("page.") && $0 != PresentationHub.jobTokenKind
+    }
 }
