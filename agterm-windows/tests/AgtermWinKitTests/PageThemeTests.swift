@@ -42,7 +42,8 @@ struct PageThemeTests {
 
     @Test func theScriptSkipsADocumentThatAlreadyHasTheStyle() {
         let script = PageTheme.script(PageTheme.theme(nil), styled: true)
-        #expect(script.hasPrefix("if (!document.getElementById('agterm-theme'))"))
+        #expect(script.contains("if (document.getElementById('agterm-theme')) return;"))
+        #expect(script.contains("observe(document, {childList: true})"))
         #expect(script.contains("color-scheme: dark"))
     }
 }

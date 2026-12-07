@@ -28,10 +28,24 @@ public enum PageTheme {
         }
     }
 
-    /// script is `theme`'s document-start script, which leaves a document that already has the style alone, so the
-    /// copy run once the DOM is parsed, for a page with scripts off, adds nothing to one that ran it at creation.
+    /// script is `theme`'s document-start script for WebView2, which runs it before the parser creates `<html>`: it waits
+    /// for that element, and the parser checks microtasks before the page's first script. It leaves a document that already
+    /// has the style alone, so the copy run once the DOM is parsed, for a page with scripts off, adds nothing.
     public static func script(_ theme: HtmlOverlayTheme, styled: Bool) -> String {
-        "if (!document.getElementById('agterm-theme')) {\n\(theme.script(themed: styled))\n}"
+        """
+        (() => {
+          const apply = () => {
+            if (document.getElementById('agterm-theme')) return;
+        \(theme.script(themed: styled))
+          };
+          if (document.documentElement) return apply();
+          new MutationObserver((_, observer) => {
+            if (!document.documentElement) return;
+            observer.disconnect();
+            apply();
+          }).observe(document, {childList: true});
+        })();
+        """
     }
 
     static func hex(_ color: UInt32) -> String { String(format: "#%06x", color & 0xFFFFFF) }
