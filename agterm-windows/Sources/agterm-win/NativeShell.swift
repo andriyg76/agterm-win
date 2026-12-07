@@ -4784,7 +4784,8 @@ extension NativeShell: NativeControlHost {
         return serverOnScreen(of: id)
     }
 
-    func type(_ text: String, into id: Foundation.UUID, pane: NativePane?) -> Bool { terminal(of: id, pane: pane)?.type(text) ?? false }
+    /// type defaults to the primary pane, as the control contract and agterm-linux do; only `session text` reads the pane in view.
+    func type(_ text: String, into id: Foundation.UUID, pane: NativePane?) -> Bool { terminal(of: id, pane: pane ?? .primary)?.type(text) ?? false }
 
     func screen(of id: Foundation.UUID, pane: NativePane?) -> (lines: [String], rows: Int)? { terminal(of: id, pane: pane)?.screen }
 
