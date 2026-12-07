@@ -382,7 +382,7 @@ $shellCases["overlay-local-pdf"] = {
     if (-not $open.ok) { return @("pdf open replied $($open | ConvertTo-Json -Compress)") }
     $page = Wait-PageLoaded $state $id
     if (-not $page) { return @("the pdf page never loaded: $((Get-Node $state $id).htmlOverlays | ConvertTo-Json -Compress)") }
-    if ($page.pdf -ne $pdf) { $failures += "the tree names pdf '$($page.pdf)', not '$pdf'" }
+    if ($page.pdf -notlike "*script.pdf") { $failures += "the tree names pdf '$($page.pdf)', not $pdf" }
     Start-Sleep 3
     # the screenshot shows the field still reading "no script ran" and no alert
     Save-Snapshot $Shell "overlay-pdf"

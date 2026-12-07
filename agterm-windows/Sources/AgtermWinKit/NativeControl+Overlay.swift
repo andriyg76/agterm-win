@@ -183,7 +183,7 @@ extension NativeControl {
         switch request.cmd {
         case .sessionOverlayOpen:
             if args?.command?.isEmpty != false, args?.html == nil, args?.url == nil,
-               args?.image == nil, args?.markdownFile == nil, args?.textFile == nil {
+               args?.image == nil, args?.markdownFile == nil, args?.textFile == nil, args?.pdf == nil {
                 return "session.overlay.open requires a command"
             }
             if let color = args?.color, !WatermarkConfig.isValidColorHex(color) { return "invalid color: \(color) (#rrggbb)" }

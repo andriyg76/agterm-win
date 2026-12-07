@@ -261,7 +261,7 @@ extension ControlDispatcher {
         let reject = { (error: String) in OverlayContent.rejected(ControlResponse(ok: false, error: error)) }
         let flags = [args?.wait, args?.navigation, args?.javascript, args?.acceptFiles, args?.chromeless, args?.persistent, args?.browse]
         if args?.cwd != nil || flags.contains(true) { return reject(OverlayHtmlError.pdfOptions) }
-        guard path.hasPrefix("/") else { return reject(OverlayHtmlError.pdfNotAbsolute) }
+        guard HtmlOverlay.isAbsolutePath(path) else { return reject(OverlayHtmlError.pdfNotAbsolute) }
         let url = URL(fileURLWithPath: path).standardizedFileURL
         guard PdfPage.extensions.contains(url.pathExtension.lowercased()) else { return reject(OverlayHtmlError.pdfType) }
         return .page(.pdf(path: url.path))
