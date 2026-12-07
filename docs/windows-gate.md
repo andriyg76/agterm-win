@@ -78,6 +78,13 @@ Several agent sessions share the box, which has 2 vCPU and 8 GB: one Swift build
 The lock is `C:\ProgramData\agterm-heavy\lock`, a file held open with no sharing, so a killed job releases it.
 Every gate copies its `heavy.ps1` to `C:\ProgramData\agterm-heavy\`, which any session can call without a clone.
 
+### Clones on the box
+
+Each session that builds or tests on the box works in its own clone at `%USERPROFILE%\src\<session>` (for example
+`C:\Users\andrij_hu\src\agterm-ci`), never in a drive root such as `C:\<name>`. `%USERPROFILE%\src` is excluded from
+Defender scans, so a build there does not share the 2 vCPU with `MsMpEng`; a root folder is scanned and clutters `C:\`.
+Remove the clone when the session's work is merged.
+
 ## When a run is needed
 
 A PR or issue whose change reaches WSL, the agterm-server install or start, `remote.properties` remotes, Docker remotes,
