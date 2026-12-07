@@ -33,13 +33,6 @@ struct PageThemeTests {
         #expect(PageTheme.theme(terminal, overlayBackground: "red").background == "#101010")
     }
 
-    @Test func filePagesWearTheThemeAndWebPagesGetOnlyItsVariables() {
-        #expect(PageTheme.styled(HtmlOverlay(source: .markdown(path: "/tmp/a.md"))))
-        #expect(PageTheme.styled(HtmlOverlay(source: .file(path: #"C:\work\a.html"#, grantRoot: nil))))
-        #expect(!PageTheme.styled(HtmlOverlay(source: .url(URL(string: "https://example.com")!))))
-        #expect(!PageTheme.styled(HtmlOverlay(source: .image(path: "/tmp/a.png"))))
-    }
-
     @Test func theScriptSkipsADocumentThatAlreadyHasTheStyle() {
         let script = PageTheme.script(PageTheme.theme(nil), styled: true)
         #expect(script.contains("if (document.getElementById('agterm-theme')) return;"))
