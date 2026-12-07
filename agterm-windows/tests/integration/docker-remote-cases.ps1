@@ -669,7 +669,8 @@ $shellCases["docker-attach-remote"] = {
     if (-not $pending) { $failures += "Attach Remote Attention... showed no picker" }
     else {
         $palette = Wait-Until { $p = Get-Palette $local; if ($p -and @(Get-Rows $p).Count -ge 1) { $p } } 10
-        $rows = if ($palette) { @(Get-Rows $palette) } else { @() }
+        # wrapped whole: an if-expression unrolls a one-row array into its string, and [0] would read its first letter
+        $rows = @(if ($palette) { Get-Rows $palette })
         if ($rows.Count -ne 1 -or $rows[0] -notlike "agent * tests*") { $failures += "the attention picker lists '$($rows -join "|")', not agent > tests alone" }
         Save-ScreenSnapshot $Shell "attach-remote-attention-picker"
         Invoke-Ctl $state @("pick", "cancel", $pending) | Out-Null
