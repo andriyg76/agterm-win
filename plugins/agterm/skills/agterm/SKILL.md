@@ -1,7 +1,7 @@
 ---
 name: agterm
 description: >
-  Drive the agterm macOS terminal via agtermctl:
+  Drive agterm (macOS, Linux, and agterm-win on Windows) via agtermctl:
   manage and move sessions, companions, workspaces, top-level sessions; split panes; toggle scratch; run/hide/show overlays;
   read exit status; show HTML pages, URLs or dev servers in an overlay or as a
   page row;
@@ -19,7 +19,8 @@ when_to_use: >
   ask the user to type a value or a message, let the user pick one or several items from a list,
   show an image inline, show this markdown file rendered, show this source file or log at a line, show me the diff of a file or the changes as links, tail or follow this log file, search the log or text page in the overlay, wrap long lines in the text or log page, show a JSONL file or expand its records, show this HTML page or artifact, make an HTML page or explainer for this and show
   it, make a page that switches sessions or returns a choice, preview the report you generated, show this URL or the running dev server, keep me logged in to a page shown in an overlay, put a session outside any workspace, make a top-level session, set the folder new sessions in a workspace or window start in, search the scrollback, flag every session in a workspace, tint a session or workspace row a color, show status or activity under a session in the sidebar, make a companion session, keep a related program next to a session, duplicate this session with its programs as a companion, make this session a companion, move a companion or a session with its companions under another session, open a sub-session under this one, fold a session's companions, show a page as a companion of this session, open a page as its own session row in the sidebar, run my custom command, send a message to the other pane or another agent, read my messages, wait for a message, tell me when the selected session changes, wait until that worker session finishes, bring back the session I just closed, attach a session from another Mac, attach a remote session with all its companions, start a new session on another Mac or server, open a remote window for my Linux server, run sessions on a Linux host with agterm-server, watch events or wait for a session on the agterm-server host, install agterm-server on a Linux host, detach or reattach a remote session, copy this to the clipboard, paste a screenshot into Claude Code in a remote session, was agterm upgraded under the running app, check for an agterm update, upgrade agterm without losing sessions, what recipes are there,
-  the keymap editor will not open.
+  the keymap editor will not open, add a launch profile or custom shell on Windows (Far Manager, another exe),
+  start a new agterm session with a named profile, edit profiles.properties — not Cursor integrated terminal and not agwinterm.
 allowed-tools: Bash(agtermctl *)
 ---
 
@@ -27,8 +28,7 @@ allowed-tools: Bash(agtermctl *)
 
 # Driving agterm
 
-agterm is a native macOS terminal. It exposes a programmatic control channel over a local unix
-socket, driven by the companion CLI `agtermctl`. Use it to build and steer terminal layouts, run
+agterm is a native terminal (macOS and Linux upstream; **agterm-win** on Windows). It exposes a programmatic control channel over a local control socket, driven by the companion CLI `agtermctl`. Use it to build and steer terminal layouts, run
 programs in overlays, type into sessions, notify the user in the exact session you are working in,
 and subscribe to control events. Events cover status, notifications, session lifecycle, split and
 scratch pane visibility, structural tree changes (an overlay, page or HUD opening or closing included)
@@ -366,10 +366,12 @@ read the open/closed state back from the tree workspace node's `collapsed` flag,
 omitted when expanded).
 
 **session**
-- `session new [--cwd DIR] [--workspace W] [--workspace-name NAME] [--create-workspace] [--command CMD] [--wait] [--name NAME] [--after SID | --before SID] [--no-select]` —
+- `session new [--cwd DIR] [--workspace W] [--workspace-name NAME] [--create-workspace] [--command CMD] [--profile NAME] [--wait] [--name NAME] [--after SID | --before SID] [--no-select]` —
   create (and focus) a session. Target the workspace by id/prefix (`--workspace`) OR by name
   (`--workspace-name`, mutually exclusive); add `--create-workspace` to reuse-or-create the named
-  workspace when absent. `--command` runs that program as the session process instead of a login shell
+  workspace when absent. On a **Windows host only**, `--profile NAME` starts a saved **launch profile**
+  (`agtermctl version` lists names and marks the default); it is mutually exclusive with `--command`. See
+  [agterm-win: launch profiles](#agterm-win-launch-profiles) below. `--command` runs that program as the session process instead of a login shell
   (outside Live sessions bash runs it as `exec <line>`, so wrap a `;` or `&&` list in `sh -c`, and it gets the
   app's GUI `PATH` — a Homebrew/non-default binary needs an absolute path or a
   `zsh -lc '…'` wrapper, else exit 127; same caveat for `session scratch --command` and `session overlay
@@ -747,7 +749,7 @@ the batch in one step. Mail is in memory only and is dropped when the pane close
 
 **font** — `font inc|dec|reset [--pane left|right|scratch]` — change a session pane's font size (omitted/`left` = main pane, `right` = the split pane, `scratch` = the scratch terminal). Read the resulting size back from `tree` (`fontSize`/`splitFontSize`/`scratchFontSize` per pane). A pane under an HTML overlay zooms the page instead, read back as `htmlOverlays[].zoom`.
 
-**keymap** — `keymap reload` — re-read `keymap.conf` (prints the parse-diagnostic count). `keymap run NAME [--target T] [--window W]` — start one of the user's custom commands by the name `keymap list` prints, against that session; the reply means it started, not that it succeeded. `keymap list` — show the resolved keymap AND the live menu key equivalents: every built-in with its current binds (the menu chord first, then any `|`-separated alternatives a key monitor delivers), the custom commands, the parse diagnostics, and what the menu bar is actually dispatching. Use it to check a rebind took effect, to find a free chord, or to spot a chord the keymap resolved but the menu is not carrying.
+**keymap** — `keymap reload` — re-read `keymap.conf` (prints the parse-diagnostic count). On **agterm-win** it also re-reads `profiles.properties` and refreshes launch-profile menus (`agtermctl version` then lists new names). `keymap run NAME [--target T] [--window W]` — start one of the user's custom commands by the name `keymap list` prints, against that session; the reply means it started, not that it succeeded. `keymap list` — show the resolved keymap AND the live menu key equivalents: every built-in with its current binds (the menu chord first, then any `|`-separated alternatives a key monitor delivers), the custom commands, the parse diagnostics, and what the menu bar is actually dispatching. Use it to check a rebind took effect, to find a free chord, or to spot a chord the keymap resolved but the menu is not carrying.
 
 Custom commands opt into a failure panel with `command "Build" [chord] --error-hud ./build.sh`, placed
 with `--error-position POS` and `--error-pane left|right`; see
@@ -1184,6 +1186,36 @@ selection/clipboard text), and only post after an explicit go-ahead. If `gh` is 
 authenticated, hand the user the prefilled text plus the new-issue / new-discussion URL instead.
 
 Full detail, templates, and the exact `gh` commands are in **troubleshooting.md**.
+
+## agterm-win: launch profiles
+
+**When the user asks for a shell or “terminal profile” in agterm on Windows**, use agterm-win launch profiles — not `terminal.integrated.profiles` in Cursor/VS Code, and not `agwintermctl`.
+
+Windows detects shells at launch (Windows PowerShell, PowerShell 7, Command Prompt, Git Bash, each WSL distro). Users add or override profiles in:
+
+- `%USERPROFILE%\.config\agterm\profiles.properties` — one `Profile name = command line` per line (`#` comments). Quote paths with spaces. An empty command hides a detected profile (`Command Prompt =`). **File ▸ Settings ▸ Edit Launch Profiles…** opens the same file.
+
+After editing the file, apply without restarting the app:
+
+```bash
+agtermctl keymap reload
+agtermctl version   # profiles: … lists names; (default) marks the default profile
+```
+
+Do **not** rely on `config reload` for profiles (that is ghostty.conf, macOS/Linux). Restarting agterm also reloads profiles but is unnecessary when `keymap reload` works.
+
+**Start a new session** from a profile (name is case-insensitive):
+
+```bash
+agtermctl session new --profile Far --cwd 'C:\ims\buildtools2' --name Far
+agtermctl session select --target <session-id>   # optional, if --no-select was used
+```
+
+**One-off without editing the file** (no `profile` field on the tree node): `session new --command 'C:\path\to\Far.exe' --cwd …` — same pane behavior, but New Session menus will not offer the name until it is in `profiles.properties`.
+
+Non-shell programs (Far Manager, another TUI) are valid: the session runs that executable as its process; `tree --json` shows the program title and `profile` only when started with `--profile`.
+
+Worked steps for Far and similar tools: **examples.md** § “agterm-win: add a launch profile”.
 
 ## Reference files
 
