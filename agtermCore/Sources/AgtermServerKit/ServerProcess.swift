@@ -291,7 +291,7 @@ public enum CleanExec {
     }
 
     private static func fail(_ reason: String) -> Never {
-        FileHandle.standardError.write(Data("agterm-server: \(reason)\n".utf8))
+        ServerLog.report(reason)
         _exit(127)
     }
 }

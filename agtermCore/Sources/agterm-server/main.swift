@@ -107,7 +107,7 @@ func installHooks(_ command: InstallHooks) -> Never {
         print(report.lines.joined(separator: "\n"))
         exit(report.complete ? 0 : 1)
     } catch {
-        FileHandle.standardError.write(Data("agterm-server: \(error)\n".utf8))
+        ServerLog.report("\(error)")
         exit(1)
     }
     #endif
@@ -145,7 +145,7 @@ do {
         catalogName: command.name, environment: ProcessInfo.processInfo.environment,
         executableDirectory: executableDirectory())
 } catch {
-    FileHandle.standardError.write(Data("agterm-server: \(error)\n".utf8))
+    ServerLog.report("\(error)")
     exit(1)
 }
 
@@ -163,7 +163,10 @@ func logToStateDirectory() {
         CreateFileW($0, DWORD(GENERIC_WRITE), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), nil, DWORD(CREATE_ALWAYS),
                     DWORD(FILE_ATTRIBUTE_NORMAL), nil)
     }
-    guard let log, log != INVALID_HANDLE_VALUE else { return }
+    let nulOut = "NUL".withCString(encodedAs: UTF16.self) {
+        CreateFileW($0, DWORD(GENERIC_WRITE), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), nil, DWORD(OPEN_EXISTING), 0, nil)
+    }
+    guard let log = [log, nulOut].compactMap({ $0 }).first(where: { $0 != INVALID_HANDLE_VALUE }) else { return }
     SetStdHandle(STD_OUTPUT_HANDLE, log)
     SetStdHandle(STD_ERROR_HANDLE, log)
     // the C runtime's descriptors keep the handles it started with; a Swift runtime failure writes to descriptor 2
@@ -178,7 +181,8 @@ func logToStateDirectory() {
 // it reads, and starting reads it.
 var consoleProcesses = [DWORD](repeating: 0, count: 2)
 let standardError = GetStdHandle(STD_ERROR_HANDLE)
-if standardError == nil || standardError == INVALID_HANDLE_VALUE {
+// a task's start can hand over a stale handle value: GetFileType answers unknown for one that names nothing
+if standardError == nil || standardError == INVALID_HANDLE_VALUE || GetFileType(standardError) == DWORD(FILE_TYPE_UNKNOWN) {
     logToStateDirectory()
 } else if GetConsoleProcessList(&consoleProcesses, 2) == 1, FreeConsole() {
     logToStateDirectory()
@@ -189,10 +193,10 @@ let server: AgtermServer
 do {
     server = try AgtermServer.start(configuration: configuration, identity: AppIdentity(version: ServerVersion.current))
 } catch {
-    FileHandle.standardError.write(Data("agterm-server: \(error)\n".utf8))
+    ServerLog.report("\(error)")
     exit(1)
 }
-FileHandle.standardError.write(Data("agterm-server: serving \(configuration.socketPath)\n".utf8))
+ServerLog.report("serving \(configuration.socketPath)")
 
 #if os(Windows)
 let retiredSweep = WindowsInstaller.sweepRetired(every: 600)
