@@ -477,7 +477,7 @@ struct NativeMenuTests {
     }
 
     @Test func windowTintIsInTheMenuAndOnlyItsNamedRowsInThePalette() {
-        let windows = NativeMenu.windows([.init(name: "prod", open: true)], tint: SidebarTint(color: .named(.red), parts: [.name]), canDelete: false)
+        let windows = NativeMenu.windows([.init(name: "prod", open: true)], canDelete: false, tint: SidebarTint(color: .named(.red), parts: [.name]))
         let tint = windows.first { $0.title == "Tint" }
         #expect(tint?.children.first { $0.pick == .windowTint(.color(.red)) }?.checked == true)
         #expect(tint?.children.first { $0.pick == .windowTint(.parts([.name])) }?.checked == true)
