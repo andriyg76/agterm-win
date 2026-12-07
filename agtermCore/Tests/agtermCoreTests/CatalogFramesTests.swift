@@ -82,6 +82,7 @@ struct CatalogFramesTests {
         .hello(CatalogHello(version: 1, pageRows: true)),
         .delta(epoch: "e1", rev: 12, change: .sessionAdded(CatalogFixture.pageRow(), workspace: UUID(), index: 0)),
         .unknown(kind: CatalogFrame.skipKind, epoch: "e1", rev: 13),
+        .delta(epoch: "e1", rev: 15, change: .windowChanged(tint: "#202040", tintOn: ["icon", "name"])),
         .delta(epoch: "e1", rev: 14, change: .recentChanged([ControlRecentItem(id: "r1", kind: "session", title: "a", subtitle: nil,
                                                                               closedAt: 1, workspaceID: "w", sessionIDs: ["s"])])),
     ])

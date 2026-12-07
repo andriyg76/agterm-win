@@ -151,6 +151,8 @@ public final class AppStore {
     @ObservationIgnored let persistence: PersistenceStore
     /// catalogOperations is the operation table of the catalog this store serves, written in every save; nil before its first operation.
     @ObservationIgnored public var catalogOperations: CatalogOperationTable?
+    /// windowTint is the window's own tint (`window.tint`): agterm-server's catalog keeps it so every viewer shows one.
+    public internal(set) var windowTint: SidebarTint?
     /// catalogMirrored is set once a remote window's store holds its first catalog; until then its saved view state is kept.
     @ObservationIgnored public internal(set) var catalogMirrored = false
     /// catalogState is a remote window's connection to its server, nil for a local window. Observed: the window

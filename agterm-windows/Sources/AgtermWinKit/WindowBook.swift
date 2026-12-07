@@ -94,6 +94,12 @@ public struct WindowBook: Equatable, Sendable {
         return true
     }
 
+    /// setTint tints a local window; a server window's tint is its server's.
+    public mutating func setTint(_ id: UUID, _ tint: SidebarTint?) {
+        guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
+        entries[index].tint = tint
+    }
+
     public var canRemove: Bool { entries.count > 1 }
 
     /// remove deletes a window's entry, never the last one.
@@ -127,4 +133,6 @@ public protocol NativeWindowLibrary {
     func windowMove(_ target: String?, x: Int, y: Int, display: Int?) -> ControlResponse
     func windowZoom(_ target: String?) -> ControlResponse
     func windowMinimize(_ target: String?, mode: ControlToggleMode) -> ControlResponse
+    func setWindowTint(_ target: String?, update: ControlTintUpdate) async -> ControlResponse
+    func windowNew(name: String?, minimized: Bool, tint: SidebarTint) -> ControlResponse
 }
