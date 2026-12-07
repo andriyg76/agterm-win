@@ -71,6 +71,10 @@ void nt_dark_title_bar(void *window, int32_t dark);
 void nt_set_app_dark(int32_t dark);
 // nt_window_icons gives `window` the app icon at its DPI's sizes; call again after WM_DPICHANGED.
 void nt_window_icons(void *window);
+// nt_set_app_icon shows icon group `group` (1-based, AppIconColor's order) in every window and from then on.
+void nt_set_app_icon(int32_t group);
+// nt_app_icon_group is the group nt_set_app_icon chose, for a window that loads the icon itself.
+int32_t nt_app_icon_group(void);
 // nt_show_title puts the program's title on the terminal's top-level window.
 void nt_show_title(nt_terminal *terminal);
 // nt_take_attention is 1 once after the program rang the bell.

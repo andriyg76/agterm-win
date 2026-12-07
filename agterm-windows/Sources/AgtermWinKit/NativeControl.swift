@@ -115,6 +115,9 @@ public protocol NativeControlHost: AnyObject {
     /// dialogStyle is Settings ▸ Interface ▸ Dialog style, every window's.
     var dialogStyle: DialogStyle { get }
     func setDialogStyle(_ style: DialogStyle)
+    /// appIcon is Settings ▸ Interface ▸ App icon, every window's.
+    var appIcon: AppIconColor { get }
+    func setAppIcon(_ color: AppIconColor)
     /// updateStatus is the update schedule `version` reports, nil for a build with no install channel.
     var updateStatus: ControlUpdateStatus? { get }
     func checkForUpdates() async -> ControlResponse
@@ -307,11 +310,12 @@ public enum NativeControl {
             case .success(nil): return ControlResponse(ok: true, result: ControlResult(tree: tree(host)))
             case .success(let remote?):
                 guard let store = host.remoteStore(remote) else { return failure("remote window is not connected") }
-                // the density, dialog style and server updates are the app's, so a server window's tree reports them as the local one does
+                // the density, dialog style, app icon and server updates are the app's, so a server window's tree reports them as the local one does
                 return ControlResponse(ok: true, result: ControlResult(tree: store.controlTree(paneForeground: { _ in nil },
                                                                                            flaggedLayout: host.flaggedLayout,
                                                                                            sidebarDensity: host.sidebarDensity,
                                                                                            dialogStyle: host.dialogStyle,
+                                                                                           appIcon: host.appIcon,
                                                                                            serverUpdates: host.serverUpdates)))
             }
         case .version:
@@ -544,6 +548,12 @@ public enum NativeControl {
             let style = mode.desired(current: host.dialogStyle)
             host.setDialogStyle(style)
             return ControlResponse(ok: true, result: ControlResult(text: style.rawValue))
+        case .appIcon:
+            guard let color = AppIconColor(rawValue: request.args?.mode ?? "") else {
+                return failure("invalid app icon: \(request.args?.mode ?? "")")
+            }
+            host.setAppIcon(color)
+            return ControlResponse(ok: true, result: ControlResult(text: color.rawValue))
         case .sidebarFlaggedLayout:
             let layout: FlaggedViewLayout
             switch ControlFlaggedLayoutMode.parse(request.args?.mode) {
@@ -738,7 +748,7 @@ public enum NativeControl {
                            pickPending: host.pickController.pending?.id, askPending: host.pickController.pendingAsk?.id,
                            liveReset: host.zmxContext.liveReset, linkOpenMode: host.linkOpenMode.rawValue,
                            sidebarDensity: host.sidebarDensity.rawValue, dialogStyle: host.dialogStyle.rawValue,
-                           serverUpdates: host.serverUpdates.rawValue)
+                           appIcon: host.appIcon.rawValue, serverUpdates: host.serverUpdates.rawValue)
     }
 
     /// sessionNode is a local session as it runs here, with the store's flag, tint and companion fields.

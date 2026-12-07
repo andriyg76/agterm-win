@@ -790,6 +790,8 @@ public struct ControlTree: Codable, Sendable, Equatable {
     public let sidebarDensity: String?
     /// dialogStyle is the host's `DialogStyle.rawValue`, the read side of `dialog.style`; omitted by a host without one.
     public let dialogStyle: String?
+    /// appIcon is the host's `AppIconColor.rawValue`, the read side of `app.icon`; omitted by a host without one.
+    public let appIcon: String?
     /// serverUpdates is agterm-win's `ServerUpdatePolicy.rawValue`, the read side of `server.updates`; omitted by a host
     /// that installs no agterm-server.
     public let serverUpdates: String?
@@ -869,9 +871,10 @@ public struct ControlTree: Codable, Sendable, Equatable {
                 dashboardFontMode: String? = nil, pickPending: String? = nil, askPending: String? = nil,
                 app: AppIdentity? = nil, liveReset: ControlLiveResetReadback? = nil,
                 indexUnsaved: Bool? = nil, snapshotUnsaved: Bool? = nil, linkOpenMode: String? = nil,
-                sidebarDensity: String? = nil, dialogStyle: String? = nil, serverUpdates: String? = nil) {
+                sidebarDensity: String? = nil, dialogStyle: String? = nil, appIcon: String? = nil, serverUpdates: String? = nil) {
         self.workspaces = workspaces
         self.dialogStyle = dialogStyle
+        self.appIcon = appIcon
         self.serverUpdates = serverUpdates
         self.snapshotUnsaved = snapshotUnsaved
         self.sidebarDensity = sidebarDensity

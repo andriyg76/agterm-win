@@ -163,6 +163,8 @@ public protocol ControlActions {
     func setSidebarDensity(_ mode: ControlSidebarDensityMode) -> ControlResponse
     /// `dialog.style` sets the host's dialog style, answering the style it set; only agterm-win serves it.
     func setDialogStyle(_ mode: ControlDialogStyleMode) -> ControlResponse
+    /// `app.icon` sets the app icon's color, answering the color it set; only agterm-win serves it.
+    func setAppIcon(_ color: AppIconColor) -> ControlResponse
     func expandSidebar(window: String?) -> ControlResponse
     func collapseSidebar(window: String?) -> ControlResponse
     func setSidebarWidth(_ points: Double, window: String?) -> ControlResponse

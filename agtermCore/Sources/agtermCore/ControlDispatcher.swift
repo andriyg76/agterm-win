@@ -57,7 +57,7 @@ public struct ControlDispatcher {
         case .quick, .fontInc, .fontDec, .fontReset, .keymapReload, .keymapList, .keymapRun,
                 .configReload, .notify, .themeSet, .themeList, .sidebar, .sidebarMode, .sidebarFlaggedLayout,
                 .sidebarDensity, .sidebarExpand, .sidebarCollapse, .sidebarWidth, .restoreClear, .restoreCapture, .version,
-                .dialogStyle:
+                .dialogStyle, .appIcon:
             return dispatchAppCommand(request)
         case .restoreMode, .zmxList, .zmxPrune, .zmxKill, .zmxKillPane, .zmxReset, .zmxTree, .zmxAttach, .zmxAttachGroup, .zmxPresent, .zmxScreen:
             return await dispatchZmxCommand(request)
@@ -560,6 +560,11 @@ public struct ControlDispatcher {
                 return ControlResponse(ok: false, error: "invalid dialog style: \(request.args?.mode ?? "toggle")")
             }
             return actions.setDialogStyle(mode)
+        case .appIcon:
+            guard let color = AppIconColor(rawValue: request.args?.mode ?? "") else {
+                return ControlResponse(ok: false, error: "invalid app icon: \(request.args?.mode ?? "")")
+            }
+            return actions.setAppIcon(color)
         case .sidebarExpand:
             return actions.expandSidebar(window: request.args?.window)
         case .sidebarCollapse:
