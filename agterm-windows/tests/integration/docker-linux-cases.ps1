@@ -1,6 +1,8 @@
-# docker-linux-terminal (#396): a headless agterm-linux host (linux-desktop\Dockerfile) as a remote.properties remote
-# reached by docker exec. agterm-linux runs with Live sessions, so the server window connects to it with no dialog and
-# no agterm-server is installed. Dot-sourced by shell-cases.ps1 after docker-remote-cases.ps1, whose helpers it uses.
+# A headless agterm-linux host (linux-desktop\Dockerfile) as a remote.properties remote reached by docker exec (#396).
+# Linux's agtermctl has no `server` commands, so agterm-win's own agtermctl drives server probe/start here.
+#   docker-linux-probe     server probe/start: installed and stopped, running with Live sessions, running without
+#   docker-linux-terminal  with Live sessions the server window connects with no dialog and installs no agterm-server
+# Dot-sourced by shell-cases.ps1 after docker-remote-cases.ps1, whose helpers it uses.
 
 $linuxRemoteName = "agterm-linux"
 $linuxRemoteImage = "agterm-linux-desktop:gate"
@@ -11,7 +13,7 @@ function Invoke-InLinuxBox([string]$Line) {
         $linuxRemote.Container, "/bin/sh", "-c", $Line)
 }
 
-function Start-LinuxRemote([string]$state) {
+function Start-LinuxRemote([string]$state, [bool]$Terminal) {
     try {
         $dir = Split-Path $state
         $tty = Join-Path $dir "docker-tty.exe"
@@ -35,9 +37,11 @@ function Start-LinuxRemote([string]$state) {
         } 60
         if (-not $booted) { throw "the container's systemd and user manager did not come up within 60 s" }
 
-        $live = Invoke-InLinuxBox "/usr/local/bin/linux-desktop.sh live on"
-        if ($live.Code -ne 0) { throw "linux-desktop.sh live on exited $($live.Code): $($live.Out)" }
-        Note "agterm-linux up with Live sessions"
+        if ($Terminal) {
+            $live = Invoke-InLinuxBox "/usr/local/bin/linux-desktop.sh live on"
+            if ($live.Code -ne 0) { throw "linux-desktop.sh live on exited $($live.Code): $($live.Out)" }
+            Note "agterm-linux up with Live sessions"
+        }
 
         $stateConfig = Join-Path $state "config"
         New-Item -ItemType Directory -Force $stateConfig | Out-Null
@@ -57,9 +61,63 @@ function Stop-LinuxRemote($Shell) {
     Invoke-Docker @("rmi", $linuxRemoteImage) | Out-Null
 }
 
-$shellPreparations["docker-linux-terminal"] = { param($state) Start-LinuxRemote $state }
+$shellPreparations["docker-linux-terminal"] = { param($state) Start-LinuxRemote $state $true }
 $shellCaseLimits["docker-linux-terminal"] = 480
 $shellTeardowns["docker-linux-terminal"] = { param($Shell) Stop-LinuxRemote $Shell }
+$shellPreparations["docker-linux-probe"] = { param($state) Start-LinuxRemote $state $false }
+$shellCaseLimits["docker-linux-probe"] = 480
+$shellTeardowns["docker-linux-probe"] = { param($Shell) Stop-LinuxRemote $Shell }
+
+# Invoke-Server runs agtermctl server ARGS against the case's remote.properties, returning its exit code and output.
+function Invoke-Server([string]$State, [string[]]$Arguments) {
+    $ErrorActionPreference = "Continue"
+    $env:AGTERM_STATE_DIR = $State
+    try { $out = (& $ctl server @Arguments 2>&1 | Out-String).Trim(); $code = $LASTEXITCODE } finally { Remove-Item Env:AGTERM_STATE_DIR }
+    [pscustomobject]@{ Code = $code; Out = $out }
+}
+
+function Get-LinuxProbe([string]$State) {
+    $probe = Invoke-Server $State @("probe", $linuxRemoteName, "--json")
+    try { $probe.Out | ConvertFrom-Json } catch { [pscustomobject]@{ Raw = $probe.Out } }
+}
+
+$shellCases["docker-linux-probe"] = {
+    param($Shell)
+    $state = $Shell.State
+    if ($linuxRemote.Failure) { return @($linuxRemote.Failure) }
+    $failures = @()
+
+    $probe = Get-LinuxProbe $state
+    if ($probe.action.step -ne "start-server-or-wait" -or -not $probe.terminalInstalled) { $failures += "stopped: probe reads $($probe | ConvertTo-Json -Compress -Depth 4)" }
+    else { Note "stopped: start-server-or-wait" }
+    $start = Invoke-Server $state @("start", $linuxRemoteName)
+    if ($start.Code -ne 5 -or $start.Out -notmatch "--start-server" -or $start.Out -notmatch "--wait-terminal") { $failures += "stopped: start exited $($start.Code): $($start.Out)" }
+    $start = Invoke-Server $state @("start", $linuxRemoteName, "--start-server")
+    if ($start.Code -ne 1 -or $start.Out -notmatch "server install") { $failures += "stopped: start --start-server exited $($start.Code): $($start.Out)" }
+    Invoke-Docker @("exec", "-d", "-u", "agterm", "-e", "XDG_RUNTIME_DIR=/run/user/$dockerRemoteUid", $linuxRemote.Container,
+        "/bin/sh", "-c", "sleep 10; /usr/local/bin/linux-desktop.sh live on") | Out-Null
+    $start = Invoke-Server $state @("start", $linuxRemoteName, "--wait-terminal", "120")
+    if ($start.Code -ne 0) { $failures += "stopped: start --wait-terminal 120 exited $($start.Code): $($start.Out)" }
+    else { Note "waited for agterm-linux: $($start.Out)" }
+
+    $live = Wait-Until { $p = Get-LinuxProbe $state; if ($p.running.kind -eq "terminal") { $p } } 60
+    if (-not $live -or $live.action.step -ne "attach") { $failures += "Live sessions: probe reads $(Get-LinuxProbe $state | ConvertTo-Json -Compress -Depth 4)" }
+    else { Note "Live sessions: running terminal, attach" }
+    $start = Invoke-Server $state @("start", $linuxRemoteName)
+    if ($start.Code -ne 0) { $failures += "Live sessions: start exited $($start.Code): $($start.Out)" }
+
+    $off = Invoke-InLinuxBox "/usr/local/bin/linux-desktop.sh live off"
+    if ($off.Code -ne 0) { $failures += "linux-desktop.sh live off exited $($off.Code): $($off.Out)" }
+    $probe = Get-LinuxProbe $state
+    if ($probe.running.kind -ne "cannot-serve" -or $probe.action.step -ne "refuse") { $failures += "no Live sessions: probe reads $($probe | ConvertTo-Json -Compress -Depth 4)" }
+    else { Note "no Live sessions: cannot-serve, refuse" }
+    $start = Invoke-Server $state @("start", $linuxRemoteName)
+    if ($start.Code -ne 1 -or -not $start.Out) { $failures += "no Live sessions: start exited $($start.Code): $($start.Out)" }
+    else { Note "no Live sessions: start refused: $(@($start.Out -split "`n")[0])" }
+
+    if ((Invoke-InLinuxBox "test -e `$HOME/.local/lib/agterm-server/agterm-server").Code -eq 0) { $failures += "an agterm-server got installed" }
+    $failures
+}
 
 $shellCases["docker-linux-terminal"] = {
     param($Shell)
