@@ -469,6 +469,25 @@ $shellCases["docker-attach-remote"] = {
         if (-not (Wait-Until { -not (Get-Node $state $row).status } 15)) { $failures += "the server's idle status left '$((Get-Node $state $row).status)'" }
     }
 
+    Note "a split and a terminate on the attached rows run on the server"
+    $split = Invoke-Ctl $state @("session", "split", "on", "--target", $row)
+    if (-not $split.ok) { $failures += "session split on the attached row replied $($split | ConvertTo-Json -Compress -Depth 4)" }
+    elseif (-not (Wait-Until { @((Get-ServerZmxTree).sessions | ? { $_.id -eq $parent })[0].panes.Count -eq 2 } 20)) {
+        $failures += "the server session has no split after session split: $((Get-ServerZmxTree).sessions | ? { $_.id -eq $parent } | ConvertTo-Json -Compress -Depth 4)"
+    }
+    elseif (-not (Wait-Until { $n = Get-Node $state $row; $n.split -and $n.hasSplit } 30)) { $failures += "the server's split never showed on the attached row" }
+    elseif (-not (Wait-Until { "$((Invoke-Ctl $state @("session", "text", "--target", $row, "--pane", "right")).result.text)" -match $dockerPrompt } 30)) { $failures += "no shell prompt in the attached row's new split" }
+    else {
+        Note "the attached row's split runs on the server and shows here"
+        Save-Snapshot $Shell "attached-split" $local
+    }
+    $ended = Invoke-Ctl $state @("session", "close", "--terminate", "--target", $kid.id)
+    if (-not $ended.ok) { $failures += "session close --terminate on the attached companion replied $($ended | ConvertTo-Json -Compress -Depth 4)" }
+    else {
+        if (-not (Wait-Until { -not @((Get-ServerZmxTree).sessions | ? { $_.id -eq $child }) } 20)) { $failures += "the server's companion survived session close --terminate" }
+        if (-not (Wait-Until { -not (Get-Node $state $kid.id) } 15)) { $failures += "the terminated companion's row stayed here" }
+    }
+
     Note "closing the rows leaves the server's sessions running"
     Invoke-Ctl $state @("session", "close", "--target", $row) | Out-Null
     if (-not (Wait-Until { -not (Get-Node $state $row) } 15)) { $failures += "the attached row did not close" }

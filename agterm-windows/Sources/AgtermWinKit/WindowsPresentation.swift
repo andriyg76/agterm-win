@@ -14,7 +14,7 @@ public enum WindowsPresentation {
     ])
 
     /// unhandled lists what an agterm-win viewer cannot show yet: companion following,
-    /// attached-pane layout, respawns and leads, link clicks and snapshots, point-sized overlays, a markdown page's links,
+    /// a server window's pane layout (an attached row takes it), respawns and leads, link clicks and snapshots, point-sized overlays, a markdown page's links,
     /// and a page on the origin's own loopback.
     public static let unhandled: Set<String> = [
         "layout",
@@ -26,8 +26,10 @@ public enum WindowsPresentation {
     /// kinds is the hello's list, in core's order.
     public static let kinds = PresentationHub.supportedKinds.filter(handled.contains)
 
-    /// attachedKinds is an attached row's hello: no page or program overlay comes to one yet, so the origin keeps them.
-    public static let attachedKinds = kinds.filter {
-        !PresentationHub.pageKinds.contains($0) && !$0.hasPrefix("page.") && $0 != PresentationHub.jobTokenKind
+    /// attachedKinds is an attached row's hello: no page or program overlay comes to one yet, so the origin keeps them;
+    /// the origin's pane layout comes, so a split made there shows on the row (#380).
+    public static let attachedKinds = PresentationHub.supportedKinds.filter {
+        (handled.contains($0) || $0 == "layout")
+            && !PresentationHub.pageKinds.contains($0) && !$0.hasPrefix("page.") && $0 != PresentationHub.jobTokenKind
     }
 }
