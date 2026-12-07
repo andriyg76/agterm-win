@@ -40,7 +40,7 @@ extension TitleBar {
         let scaled = { (value: Int32) in Int32((Int64(value) * Int64(dpi) + 48) / 96) }
         let text = mark.name.map { scaled(Int32(7 * min($0.count, 20))) } ?? 0
         let dot = mark.dot ? actionWidth * 14 / 40 : 0
-        let padding = mark.capsule ? scaled(16) : 0
+        let padding = mark.capsule ? scaled(24) : 0
         return gap + dot + (mark.name != nil && mark.dot ? gap / 2 : 0) + padding + text + gap
     }
 }
