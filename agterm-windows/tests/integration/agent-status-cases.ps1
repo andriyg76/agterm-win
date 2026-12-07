@@ -139,7 +139,8 @@ $shellCases["agent-hooks"] = {
 # upstream 0.45's adapters: AGTERM_CLAUDE_IGNORE_SHELLS lets a background shell end a Claude turn; the Copilot CLI
 # adapter maps its four actions, leaves a subagent's stop and a `copilot -p` run's end alone and prints nothing; the agy
 # adapter prints the decision agy needs and keeps a turn with background work active unless AGTERM_AGY_IGNORE_BACKGROUND;
-# the Grok Build and Cursor adapters (#395) map their actions and stay silent on each other's payloads
+# the Grok Build and Cursor adapters (#395) map their actions and stay silent on each other's payloads; Cursor's also names the
+# session from a prompt and shows a thought on the info line (#448)
 $shellCases["agent-hooks-agents"] = {
     param($Shell)
     $state = $Shell.State
@@ -210,6 +211,21 @@ $shellCases["agent-hooks-agents"] = {
     & $cursor "work" '{"hook_event_name":"beforeSubmitPrompt"}' | Out-Null
     & $cursor "stop" '{"hook_event_name":"stop","status":"aborted"}' | Out-Null
     if (& $status) { $failures += "an aborted Cursor loop left '$(& $status)'" }
+
+    # a prompt names an automatically named session, and a thought fills the info line until the turn ends (#448)
+    $hello = -join [char[]] @(0x41F, 0x440, 0x438, 0x432, 0x456, 0x442)
+    & $cursor "prompt" ('{"hook_event_name":"beforeSubmitPrompt","prompt":"' + $hello + ', fix the flaky\ntest"}') | Out-Null
+    $name = (Get-Node $state $id).name
+    if ($name -ne "Cursor: $hello, fix the flaky test") { $failures += "a Cursor prompt named the session '$name'" }
+    & $cursor "thought" '{"hook_event_name":"afterAgentThought","text":"Reading\tthe log","duration_ms":12}' | Out-Null
+    $info = (Get-Node $state $id).info
+    if ($info -ne "Reading the log") { $failures += "a Cursor thought left the info line '$info'" }
+    & $cursor "stop" '{"hook_event_name":"stop","status":"completed"}' | Out-Null
+    if ((Get-Node $state $id).info) { $failures += "a finished Cursor turn left the info line '$((Get-Node $state $id).info)'" }
+    Invoke-Ctl $state @("session", "rename", "Mine", "--target", $id) | Out-Null
+    & $cursor "prompt" '{"hook_event_name":"beforeSubmitPrompt","prompt":"other"}' | Out-Null
+    $name = (Get-Node $state $id).name
+    if ($name -ne "Mine") { $failures += "a Cursor prompt replaced the session's own name with '$name'" }
     $failures
 }
 
