@@ -1,3 +1,4 @@
+import Foundation
 import AgtermWinKit
 import NativeShim
 import WinSDK
@@ -32,6 +33,37 @@ extension NativeShell {
         PageStrip.content(page, hideShown: !settings.interface.hidden.contains(.overlayToggle))
     }
 
+    /// pageTheme is what session `id`'s page wears: the terminal's theme under the overlay's own background, as a Mac's.
+    func pageTheme(_ id: Foundation.UUID, store: AppStore) -> HtmlOverlayTheme {
+        PageTheme.theme(NativeTerminal.theme, overlayBackground: store.session(withID: id)?.overlayBackgroundColor)
+    }
+
+    /// rethemePages gives every open page the current theme and shows a themed page's document again, as a Mac's
+    /// HtmlOverlayRegistry.refreshThemes does.
+    private func rethemePages() {
+        for session in locals {
+            guard let frame = session.pageFrame, frame.applyTheme(pageTheme(session.id, store: localStore)) else { continue }
+            if let text = session.textPage { text.load(fresh: false) } else if let page = session.pageOverlay?.page {
+                reshowPage(frame, page, store: localStore)
+            }
+        }
+        for (id, slot) in serverPageOverlays {
+            guard let store = server(of: id)?.remote.store, slot.frame.applyTheme(pageTheme(id, store: store)) else { continue }
+            if let text = slot.textPage {
+                text.load(fresh: false)
+            } else if slot.page.replicaOf != nil {
+                _ = reloadServerPage(id)
+            } else {
+                reshowPage(slot.frame, slot.page, store: store)
+            }
+        }
+    }
+
+    // a served file page reloads in place; a generated document has no address and is built again
+    private func reshowPage(_ frame: PageOverlayFrame, _ page: HtmlOverlay, store: AppStore) {
+        if frame.address() != nil, case .file = page.source { frame.reload() } else { loadPageSource(frame, page, store: store) }
+    }
+
     func applyChrome() {
         let colors = chromePalette, frame = framePalette
         colors.applyToShim()
@@ -42,6 +74,7 @@ extension NativeShell {
         if let palette { nt_palette_apply_chrome(palette) }
         SettingsWindow.current?.applyChrome()
         noticeWindow?.invalidate()
+        rethemePages()
         placeOverlays()   // the page strips take the new theme
         refreshClientBrushes(colors)
         invalidateTitleBar()
