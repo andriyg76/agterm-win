@@ -365,6 +365,44 @@ $shellCases["overlay-local-markdown"] = {
     $failures
 }
 
+# a pdf page (#405): `--pdf` shows a checked file with page scripts off, since WebView2's PDF viewer otherwise runs the
+# file's JavaScript; this one's open action would raise an alert and fill its field with "JS RAN". Esc closes it as a
+# viewer, Open in Browser is refused, and a file that is not a PDF is refused before anything opens.
+$pdfWithScript = "JVBERi0xLjcKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgL09wZW5BY3Rpb24gNSAwIFIgL0Fjcm9Gb3JtIDw8IC9GaWVsZHMgWzYgMCBSXSAvTmVlZEFwcGVhcmFuY2VzIHRydWUgPj4gPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA2MTIgNzkyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNyAwIFIgPj4gPj4gL0Fubm90cyBbNiAwIFJdIC9BQSA8PCAvTyA1IDAgUiA+PiA+PgplbmRvYmoKNCAwIG9iago8PCAvTGVuZ3RoIDUzID4+CnN0cmVhbQpCVCAvRjEgMjQgVGYgNzIgNzAwIFRkIChhZ3Rlcm0gUERGIHNjcmlwdCB0ZXN0KSBUaiBFVAplbmRzdHJlYW0KZW5kb2JqCjUgMCBvYmoKPDwgL1MgL0phdmFTY3JpcHQgL0pTIChhcHAuYWxlcnRcKCdhZ3Rlcm0tcGRmLWpzLWFsZXJ0J1wpOyB0cnkgeyB0aGlzLmdldEZpZWxkXCgnZidcKS52YWx1ZSA9ICdKUyBSQU4nOyB9IGNhdGNoIFwoZVwpIHt9IHRyeSB7IGFwcC5sYXVuY2hVUkxcKCdodHRwOi8vMTI3LjAuMC4xOjg3NjUvbGF1bmNoJywgdHJ1ZVwpOyB9IGNhdGNoIFwoZVwpIHt9IHRyeSB7IHRoaXMuc3VibWl0Rm9ybVwoe2NVUkw6ICdodHRwOi8vMTI3LjAuMC4xOjg3NjUvc3VibWl0JywgY1N1Ym1pdEFzOiAnSFRNTCd9XCk7IH0gY2F0Y2ggXChlXCkge30pID4+CmVuZG9iago2IDAgb2JqCjw8IC9UeXBlIC9Bbm5vdCAvU3VidHlwZSAvV2lkZ2V0IC9GVCAvVHggL1QgKGYpIC9WIChubyBzY3JpcHQgcmFuKSAvUmVjdCBbNzIgNjAwIDQwMCA2NDBdIC9QIDMgMCBSIC9EQSAoL0YxIDE4IFRmIDAgZykgL0YgNCA+PgplbmRvYmoKNyAwIG9iago8PCAvVHlwZSAvRm9udCAvU3VidHlwZSAvVHlwZTEgL0Jhc2VGb250IC9IZWx2ZXRpY2EgPj4KZW5kb2JqCnhyZWYKMCA4CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMTMwIDAwMDAwIG4gCjAwMDAwMDAxODcgMDAwMDAgbiAKMDAwMDAwMDM0OCAwMDAwMCBuIAowMDAwMDAwNDUxIDAwMDAwIG4gCjAwMDAwMDA3NzAgMDAwMDAgbiAKMDAwMDAwMDkxMiAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDggL1Jvb3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjk4MgolJUVPRgo="
+$shellCases["overlay-local-pdf"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $window = Get-ShellWindow $Shell
+    $pdf = Join-Path $Shell.Dir "script.pdf"
+    [IO.File]::WriteAllBytes($pdf, [Convert]::FromBase64String($pdfWithScript))
+    $failures = @()
+    $open = Invoke-Ctl $state @("session", "overlay", "open", "--pdf", $pdf, "--target", $id)
+    if (-not $open.ok) { return @("pdf open replied $($open | ConvertTo-Json -Compress)") }
+    $page = Wait-PageLoaded $state $id
+    if (-not $page) { return @("the pdf page never loaded: $((Get-Node $state $id).htmlOverlays | ConvertTo-Json -Compress)") }
+    if ($page.pdf -notlike "*script.pdf") { $failures += "the tree names pdf '$($page.pdf)', not $pdf" }
+    Start-Sleep 3
+    # the screenshot shows the field still reading "no script ran" and no alert
+    Save-Snapshot $Shell "overlay-pdf"
+    $browser = Invoke-Ctl $state @("session", "overlay", "navigate", "browser", "--target", $id)
+    if ($browser.ok -or $browser.error -notmatch "a pdf page opens only in its overlay") { $failures += "Open in Browser replied $($browser | ConvertTo-Json -Compress)" }
+    if (-not (Bring-Front $window)) { return $failures + @("could not bring the window forward for real key input") }
+    Start-Sleep -Milliseconds 500
+    [AgtermInput]::Stroke(0x1B, $false)
+    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10)) {
+        $failures += "Esc left the pdf page open (focus on '$([AgtermWin32]::ClassOf([AgtermInput]::FocusOf($window)))')"
+        Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+    }
+    $fake = Join-Path $Shell.Dir "fake.pdf"
+    Set-Content -Path $fake -Value "not a pdf"
+    $refused = Invoke-Ctl $state @("session", "overlay", "open", "--pdf", $fake, "--target", $id)
+    if ($refused.ok -or $refused.error -notmatch "not a pdf file") { $failures += "a file that is not a pdf replied $($refused | ConvertTo-Json -Compress)" }
+    if ((Get-Node $state $id).htmlOverlays) { $failures += "the refused file still opened a page" }
+    $failures
+}
+
 # a text page searches, steps a diff's changes and wraps through its own script; a log page follows an append (#156)
 $shellCases["overlay-local-text"] = {
     param($Shell)

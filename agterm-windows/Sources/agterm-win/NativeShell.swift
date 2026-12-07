@@ -2783,9 +2783,13 @@ final class NativeShell {
                     let content = try FilePageContent.document(fetched.data, path: path).get()
                     frame.configure(scripts: nil, pageScripts: content.pageScripts, blockNetwork: true)
                     frame.load(document: content.html)
-                case .pdf:
-                    // never sent: WindowsPresentation.kinds leaves out page.pdf
-                    throw PageLoadFailure.unreadable
+                case .pdf(let path):
+                    guard let channel else { throw PageLoadFailure.noChannel }
+                    let fetched = try await channel.fetch(path: path)
+                    guard PdfPage.isPdf(fetched.data) else { throw PageLoadFailure.unreadable }
+                    let file = try Self.writeTempPageData(fetched.data, path: path)
+                    frame.configure(scripts: nil, pageScripts: false, blockNetwork: true)
+                    frame.load(file: file)
                 case .forwarded:
                     return
                 }
@@ -2824,10 +2828,12 @@ final class NativeShell {
         case invalidURL, noChannel, unreadable
     }
 
+    /// writeTempPageData keeps the file's own name inside a folder of its own, since a viewer titles the page by it.
     private static func writeTempPageData(_ data: Data, path: String) throws -> String {
-        let ext = (path as NSString).pathExtension
-        let suffix = ext.isEmpty ? ".bin" : ".\(ext)"
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + suffix)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let name = path.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last.map(String.init) ?? ""
+        let url = folder.appendingPathComponent(name.isEmpty ? "page.bin" : name)
         try data.write(to: url, options: .atomic)
         return url.path
     }
@@ -5157,7 +5163,32 @@ extension NativeShell: NativeControlHost {
             loadFilePage(frame, store: store, pageID: page.id) {
                 FilePageContent.readDocument(path: path).flatMap { FilePageContent.document($0, path: path) }
             }
-        case .text, .replica, .pdf, .unreadable: break
+        case .pdf(let path):
+            loadPdfPage(frame, store: store, pageID: page.id, path: path)
+        case .text, .replica, .unreadable: break
+        }
+    }
+
+    /// loadPdfPage shows the file's checked bytes with page scripts off: WebView2's PDF viewer runs a PDF's own
+    /// JavaScript unless they are (#405), where macOS's WebKit PDF view runs none.
+    private func loadPdfPage(_ frame: PageOverlayFrame, store: AppStore, pageID: Foundation.UUID, path: String) {
+        Task { @MainActor [weak self] in
+            let read = await Task.detached(priority: .userInitiated) { PdfPage.read(path: path) }.value
+            guard self != nil else { return }
+            switch read {
+            case .failure(let failure):
+                store.failHtmlOverlay(pageID, error: failure.description)
+                self?.placeOverlays()
+            case .success(let data):
+                do {
+                    let file = try Self.writeTempPageData(data, path: path)
+                    frame.configure(scripts: nil, pageScripts: false, blockNetwork: true)
+                    frame.load(file: file)
+                } catch {
+                    store.failHtmlOverlay(pageID, error: PdfPage.Failure.unreadable(path).description)
+                    self?.placeOverlays()
+                }
+            }
         }
     }
 

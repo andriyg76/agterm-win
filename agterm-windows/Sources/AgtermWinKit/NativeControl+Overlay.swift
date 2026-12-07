@@ -43,6 +43,9 @@ extension NativeControl {
             case .success(let source):
                 if let source {
                     guard pageSupported(source) else { return failure(NativeOverlay.pageRefusal) }
+                    if let path = source.pdfPath, case .failure(let refusal) = PdfPage.check(path: path) {
+                        return failure("session.overlay.open: \(refusal)")
+                    }
                     // a Mac's persistent page gets no store while it is cleared
                     if args?.persistent == true, case .url = source, host.browserClearing { return failure(BrowserClearError.clearing) }
                     let page = HtmlOverlay(source: source, navigation: args?.navigation ?? false, javascript: args?.javascript ?? false,
@@ -165,7 +168,7 @@ extension NativeControl {
 
     static func pageSupported(_ source: HtmlSource) -> Bool {
         switch source {
-        case .file, .url, .image, .markdown, .text: return true
+        case .file, .url, .image, .markdown, .text, .pdf: return true
         default: return false
         }
     }
@@ -180,7 +183,7 @@ extension NativeControl {
         switch request.cmd {
         case .sessionOverlayOpen:
             if args?.command?.isEmpty != false, args?.html == nil, args?.url == nil,
-               args?.image == nil, args?.markdownFile == nil, args?.textFile == nil {
+               args?.image == nil, args?.markdownFile == nil, args?.textFile == nil, args?.pdf == nil {
                 return "session.overlay.open requires a command"
             }
             if let color = args?.color, !WatermarkConfig.isValidColorHex(color) { return "invalid color: \(color) (#rrggbb)" }

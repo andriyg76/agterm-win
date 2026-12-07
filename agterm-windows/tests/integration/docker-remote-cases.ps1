@@ -394,6 +394,17 @@ $shellCases["server-panes"] = {
     Invoke-InContainer ('$HOME/.local/bin/agtermctl session overlay close --target ' + $id) | Out-Null
     if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15)) { $failures += "closing the server's image page left it on Windows" }
 
+    # Windows lists page.pdf (#405): the origin's pdf page shows here with page scripts off; $pdfWithScript is
+    # overlay-cases.ps1's file, whose open action would raise an alert
+    Note "server pdf page"
+    $page = Invoke-InContainer ("echo $pdfWithScript | base64 -d > script.pdf; " + '$HOME/.local/bin/agtermctl session overlay open --pdf $HOME/script.pdf --target ' + $id)
+    if ($page.Code -ne 0) { $failures += "the origin did not take the pdf page: $($page.Out)" }
+    $shown = Wait-Until { $n = Get-Node $state $id; if ($n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded") { $n.htmlOverlays[0] } } 30
+    if (-not $shown) { $failures += "Windows never showed the server's pdf page: $((Get-Node $state $id).htmlOverlays | ConvertTo-Json -Compress)" }
+    else { Start-Sleep 3; Save-Snapshot $Shell "server-pdf" $window }
+    Invoke-InContainer ('$HOME/.local/bin/agtermctl session overlay close --target ' + $id) | Out-Null
+    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15)) { $failures += "closing the server's pdf page left it on Windows" }
+
     # a file page the server opened reaches it through the page bridge: its own submit arrives as the page's outcome (#313)
     Note "server page bridge"
     $script = @'
