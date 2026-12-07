@@ -40,10 +40,10 @@ struct MiscCommandsTests {
     }
 
     @Test func keymapCheckAddsAgtermWinsRulesOnWindows() {
-        let text = "map ctrl+shift+c new_session\nmap ctrl+alt+d attach_remote\n"
+        let text = "map ctrl+shift+c new_session\nmap ctrl+alt+d first_session\n"
         let windows = Keymap.Check.diagnostics(text, windowsRules: true).map(\.message)
         #expect(windows.contains("ctrl+shift+c for 'new_session' is Copy's on Windows"))
-        #expect(windows.contains("'attach_remote' is not available on Windows"))
+        #expect(windows.contains("'first_session' is not available on Windows"))
         #expect(Keymap.Check.diagnostics(text, windowsRules: false).allSatisfy { !$0.message.hasSuffix("on Windows") })
     }
 
