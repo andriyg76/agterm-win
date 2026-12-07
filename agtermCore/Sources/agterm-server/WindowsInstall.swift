@@ -166,6 +166,21 @@ enum WindowsInstaller {
         }
     }
 
+    /// sweepRetired removes what an install set aside, now and every `interval`: a zmx daemon an upgrade left running
+    /// holds its old exe until its session ends, long after that install finished.
+    static func sweepRetired(every interval: TimeInterval) -> DispatchSourceTimer? {
+        guard let profile = ProcessInfo.processInfo.environment["USERPROFILE"], !profile.isEmpty else { return nil }
+        let layout = ServerWindowsInstall.Layout(profile: profile)
+        let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+        timer.schedule(deadline: .now(), repeating: interval)
+        timer.setEventHandler {
+            removeRetired(in: layout.lib)
+            removeRetired(in: layout.bin)
+        }
+        timer.resume()
+        return timer
+    }
+
     // MARK: start
 
     /// startInstalled starts the server `install` put in place, for `agtermctl server start`.
