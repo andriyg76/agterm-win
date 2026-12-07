@@ -380,7 +380,8 @@ int32_t nt_page_go(void *page, int32_t delta);
 void nt_page_reload(void *page);
 /// nt_page_configure applies to every later navigation: `scripts` (or null) runs at DOMContentLoaded through
 /// ExecuteScript, which the document's CSP does not stop; `page_scripts` 0 turns JavaScript off, which also silences
-/// the listeners `scripts` adds; `block_network` 1 refuses every request but the document itself.
+/// the listeners `scripts` adds, so the page then posts PageEscape's message itself for a bare Esc or Ctrl+.;
+/// `block_network` 1 refuses every request but the document itself.
 void nt_page_configure(void *page, const uint16_t *scripts, int32_t page_scripts, int32_t block_network);
 /// nt_page_start_script sets the script (or null) every later document runs at creation, before its own scripts;
 /// like them it needs `page_scripts`.
