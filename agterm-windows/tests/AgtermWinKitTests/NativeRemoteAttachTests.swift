@@ -39,6 +39,16 @@ struct NativeRemoteAttachTests {
         #expect(items[0].subtitle == "server/ops  ·  /home/agterm/work  ·  claude")
     }
 
+    @Test func theAttentionPickerNamesACompanionByItsIdleParent() {
+        let listed = NativeRemoteAttach.offered(tree([
+            session("P", name: "agent"),
+            session("C", name: "tests", parent: "P", status: "blocked"),
+            session("D", name: "build", status: "completed"),
+        ]))
+        let items = NativeRemoteAttach.pickItems(RemoteAttachScope.attention.candidates(from: listed), names: listed)
+        #expect(items.map(\.label) == ["agent › tests", "build"])
+    }
+
     @Test func membersComeFromTheHostsListElseFromTheParentLinks() {
         let listed = session("P", name: "agent", companions: [ControlRemoteMember(id: "X", name: "x")])
         let linked = session("Q", name: "other")

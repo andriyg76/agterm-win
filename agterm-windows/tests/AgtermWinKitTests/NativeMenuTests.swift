@@ -136,7 +136,7 @@ struct NativeMenuTests {
         #expect(NativeMenu.Command.editHooks.rawValue == 80 && NativeMenu.Command.reloadHooks.rawValue == 81)
         #expect(NativeMenu.Command.checkForUpdates.rawValue == 82 && NativeMenu.Command.about.rawValue == 45)
         #expect(NativeMenu.Command.newRemoteSession.rawValue == 87 && NativeMenu.Command.openRemoteWindow.rawValue == 88)
-        #expect(NativeMenu.Command.attachRemote.rawValue == 89)
+        #expect(NativeMenu.Command.attachRemote.rawValue == 89 && NativeMenu.Command.attachRemoteAttention.rawValue == 90)
     }
 
     @Test func attentionStepsSitInNavigateAndAnIdleRowOffersMarkForAttention() {
@@ -432,13 +432,18 @@ struct NativeMenuTests {
     @Test func remotePickersSitBeforeDetachedSessionsAndRunTheMacActions() {
         let picks = NativeMenu.sessions(profiles: profiles, canCloseSession: true).compactMap(\.pick)
         let detached = try! #require(picks.firstIndex(of: .command(.detachedSessions)))
-        #expect(Array(picks[(detached - 3)..<detached]) == [.command(.attachRemote), .command(.newRemoteSession), .command(.openRemoteWindow)])
+        let remote: [NativeMenu.Pick?] = [.command(.attachRemote), .command(.attachRemoteAttention), .command(.newRemoteSession),
+                                          .command(.openRemoteWindow)]
+        #expect(Array(picks[(detached - 4)..<detached]) == remote)
         let on = NativeMenu.file(profiles: profiles, canCloseSession: true, canNewRemoteSession: true, canOpenRemoteWindow: true,
                                  canAttachRemote: true)
-        let remote: [NativeMenu.Pick?] = [.command(.attachRemote), .command(.newRemoteSession), .command(.openRemoteWindow)]
+        let first = try! #require(on.firstIndex { $0.pick == .command(.attachRemote) })
+        #expect(on[first - 1].pick == nil && on[first - 1].children.isEmpty && on[first + 4].pick == nil && on[first + 4].children.isEmpty)
         let items = on.filter { remote.contains($0.pick) }
-        #expect(items.map(\.title) == ["Attach Remote…", "New Remote Session…", "Open Remote Window…"] && items.allSatisfy(\.enabled))
-        #expect(items.first?.shortcut == "Ctrl+Shift+R")
+        #expect(items.map(\.title) == ["Attach Remote…", "Attach Remote Attention…", "New Remote Session…", "Open Remote Window…"]
+            && items.allSatisfy(\.enabled))
+        #expect(items.prefix(2).map(\.shortcut) == ["Ctrl+Shift+R", "Ctrl+Alt+Shift+R"])
+        #expect(WindowsKeymap.actions.contains { $0.command == .attachRemoteAttention && $0.action == .attachRemoteAttention })
         #expect(NativeMenu.sessions(profiles: profiles, canCloseSession: true).first { $0.pick == .command(.openRemoteWindow) }?.enabled == false)
         #expect(WindowsKeymap.actions.contains { $0.command == .newRemoteSession && $0.action == .newRemoteSession })
         #expect(WindowsKeymap.actions.contains { $0.command == .openRemoteWindow && $0.action == .openRemoteWindow })
