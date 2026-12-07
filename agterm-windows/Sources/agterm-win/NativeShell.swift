@@ -1,5 +1,6 @@
 import AgtermWinKit
 import Foundation
+import Observation
 import NativeShim
 import WinSDK
 import agtermCore
@@ -292,6 +293,25 @@ final class NativeShell {
         var tintLight: UInt32
         var tintDark: UInt32
         var tintParts: Int32
+        var progress: ShownProgress?
+
+        /// state is the row's bar as nt_tree_progress takes it, 0 for none.
+        var progressState: Int32 {
+            switch progress?.progress.state {
+            case nil: 0
+            case .set: 1
+            case .error: 2
+            case .indeterminate: 3
+            case .pause: 4
+            }
+        }
+
+        /// sameButProgress is whether the rows differ in their bar alone, which redraws in place even mid-rename.
+        func sameButProgress(_ other: SidebarDrawn) -> Bool {
+            var other = other
+            other.progress = progress
+            return self == other
+        }
     }
     private typealias SidebarRow = SidebarReconcile.Row<SidebarShape, SidebarDrawn>
     /// SidebarRoot is a top-level row with the server whose tree it is, nil for the window's own.
@@ -304,6 +324,9 @@ final class NativeShell {
     private var rowNodes: [UnsafeMutableRawPointer] = []
     private var rowTags: [Int64] = []
     private var rebuildPosted = false
+    /// progressObserved lists the stores a sidebar pass is armed to watch for the next change to a shown progress report,
+    /// nil when none is armed.
+    private var progressObserved: Set<ObjectIdentifier>?
     private var catalogPosted = false
     private var sidebarSyncDeferred = false
     private var laidOutNotices: [NoticeBar.Message] = []
@@ -833,6 +856,10 @@ final class NativeShell {
             terminal.setFontSize(values.points)
         }
         shown = values
+        // only new reports are dropped while it is off; the shown ones would stay until they expire
+        if !TerminalAppearance.config.progressStyle {
+            ([localStore] + servers.map(\.remote.store)).forEach { $0.clearAllProgress(reason: .disabled) }
+        }
         if !quiet, !diagnostics.isEmpty {
             let lines = diagnostics.prefix(12).map(KeyMappingSettings.diagnosticLine)
             let path = GhosttyConfig.path(configDirectory: Keys.configDirectory).path
@@ -1275,6 +1302,7 @@ final class NativeShell {
 
     /// launch starts the session's program in the folder it was last in while that still exists, else the profile.
     private func launch(_ session: LocalSession) {
+        localStore.clearProgress(token: session.terminal.progressToken, reason: .replaced)
         var isFolder: ObjCBool = false
         let last = session.directory.flatMap { FileManager.default.fileExists(atPath: $0, isDirectory: &isFolder) && isFolder.boolValue ? $0 : nil }
         // an attached row's pane runs the remote's attach itself, never under a local daemon
@@ -3175,9 +3203,15 @@ final class NativeShell {
             item.children.forEach { flatten($0, server: server, depth: depth + 1) }
         }
         roots.forEach { flatten($0.item, server: $0.server, depth: 0) }
+        let progress = sessionProgress()
+        for index in rows.indices where !rows[index].shape.workspace { rows[index].content.progress = progress[rows[index].shape.id] }
         let plan = SidebarReconcile.plan(from: renderedRows, to: rows)
         let busy = nt_tree_busy(tree)
-        if busy & 2 != 0 || (plan == .rebuild && busy != 0) {
+        // a rename holds the tree, but a bar redraws in place without touching the row being edited, as on a Mac
+        let barsOnly = if case .update(let changed) = plan, let rendered = renderedRows {
+            changed.allSatisfy { rendered[$0].content.sameButProgress(rows[$0].content) }
+        } else { false }
+        if (busy & 2 != 0 && !barsOnly) || (plan == .rebuild && busy != 0) {
             deferSidebarSync()
             return false
         }
@@ -3190,7 +3224,7 @@ final class NativeShell {
             build(roots, rows: rows)
         }
         syncSidebarSelection()
-        updateBlink(rows.contains { $0.content.blink })
+        updateBlink(rows.contains { $0.content.blink || $0.content.progressState == 3 })
         refreshSidebarFooter()
         titleChanged()
         // the attention indicator's tone follows every status change, which reaches here
@@ -3228,6 +3262,7 @@ final class NativeShell {
             }
             if let destination { sidebarGroups.append((destination, node)) } else { items[item.id] = node }
             decorate(node, rows[rowNodes.count].content)
+            if rows[rowNodes.count].content.progress != nil { showProgress(node, rows[rowNodes.count].content) }
             rowNodes.append(node)
             rowTags.append(tag)
             item.children.forEach { add($0, under: node, server: server) }
@@ -3241,9 +3276,44 @@ final class NativeShell {
     private func update(_ node: UnsafeMutableRawPointer, tag: Int64, from before: SidebarDrawn, to after: SidebarDrawn) {
         guard let tree else { return }
         if tag > 0, Int(tag) <= dimmed.count { dimmed[Int(tag) - 1] = after.ended ? 1 : 0 }
+        if after.progress != before.progress { showProgress(node, after) }
+        guard !after.sameButProgress(before) else { return }
         let title = after.title != before.title ? Array(after.title.utf16) + [0] : nil
         nt_tree_update(tree, node, title, after.glyph.map { Array($0.utf16) + [0] }, after.rgb, after.blink ? 1 : 0,
                        after.info.map { Array($0.utf16) + [0] }, after.tintLight, after.tintDark, after.tintParts)
+    }
+
+    private func showProgress(_ node: UnsafeMutableRawPointer, _ drawn: SidebarDrawn) {
+        guard let tree else { return }
+        nt_tree_progress(tree, node, drawn.progressState, Int32(drawn.progress?.progress.percent ?? -1),
+                         drawn.progress.map { Array($0.label.utf16) + [0] })
+    }
+
+    /// sessionProgress is the report each session's row shows, none while Settings ▸ Interface hides the bar. The first
+    /// pass after a change arms the next, so the store's own publishing and expiry reach the sidebar.
+    private func sessionProgress() -> [Foundation.UUID: ShownProgress] {
+        guard !settings.interface.hidden.contains(.sessionProgress) else { return [:] }
+        let stores = [localStore] + servers.map(\.remote.store)
+        let read = {
+            var shown: [Foundation.UUID: ShownProgress] = [:]
+            for store in stores {
+                for session in store.workspaces.flatMap(\.sessions) { shown[session.id] = store.shownProgress(of: session) }
+            }
+            return shown
+        }
+        // a server window connected after arming has a store the armed pass does not watch
+        let watched = Set(stores.map(ObjectIdentifier.init))
+        guard progressObserved != watched else { return read() }
+        progressObserved = watched
+        return withObservationTracking {
+            read()
+        } onChange: {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                progressObserved = nil
+                setNeedsRebuild()
+            }
+        }
     }
 
     /// folded keeps a row the user folded or unfolded that way in its window's tree, as `workspace.collapse` and
@@ -3359,6 +3429,10 @@ final class NativeShell {
     /// With Windows' animation effects off a pulsing glyph holds still, as a Mac's does under Reduce Motion; read per tick,
     /// so turning them back on resumes the pulse.
     fileprivate func blinkTick() {
+        if let tree {
+            let animated = nt_animations_enabled() != 0
+            _ = nt_tree_progress_frame(tree, animated ? Int32(GetTickCount64() % 1400 * 1000 / 1400) : -1)
+        }
         let level = nt_animations_enabled() != 0 ? StatusGlyph.pulseLevel(milliseconds: GetTickCount64()) : 0
         guard level != blinkLevel else { return }
         blinkLevel = level
@@ -4414,6 +4488,7 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             return 0
         case UINT(WM_NOTIFY):
             if let result = shell.customDraw(lParam) { return result }
+            if nt_tree_infotip(Int(lParam)) != 0 { return 0 }
             if let result = shell.labelEdit(lParam) { return result }
             var row: Int64 = 0
             var expanded: Int32 = 0
