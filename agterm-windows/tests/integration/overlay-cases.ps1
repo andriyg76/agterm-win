@@ -403,6 +403,53 @@ $shellCases["overlay-local-pdf"] = {
     $failures
 }
 
+# pages wear the terminal theme (HtmlOverlayTheme): an HTML file page reads the scheme and variables at zero specificity, a
+# markdown page shows the theme background where it paints nothing, and a theme change re-themes the open page (#244)
+$shellCases["overlay-page-theme"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $probe = Join-Path $Shell.Dir "theme.html"
+    Set-Content -Path $probe -Encoding utf8 -Value ('<!doctype html><title>theme</title><script>const s = getComputedStyle(document.documentElement);' +
+        'agterm.request("session.overlay.submit", {args: {value: s.colorScheme + " " + s.getPropertyValue("--agterm-background").trim()}})</script>')
+    $notes = Join-Path $Shell.Dir "theme.md"
+    Set-Content -Path $notes -Encoding utf8 -Value @("# Theme", "", "a short page")
+    $failures = @()
+    foreach ($theme in @(@{ Name = "Dracula"; Scheme = "dark" }, @{ Name = "Atom One Light"; Scheme = "light" })) {
+        $set = Invoke-Ctl $state @("theme", "set", $theme.Name, "--always-dark", "off")
+        if (-not $set.ok) { $failures += "theme set $($theme.Name) replied $($set | ConvertTo-Json -Compress)"; continue }
+        $pageID = (Invoke-Ctl $state @("session", "overlay", "open", "--html", $probe, "--js", "--target", $id)).result.pageID
+        $answer = Wait-Until { $o = (Invoke-Ctl $state @("session", "overlay", "result", "--page", $pageID)).result.pageOutcome; if ($o.outcome -eq "submitted") { $o } } 30
+        $scheme, $background = "$($answer.value)".Split(" ")
+        if ($scheme -ne $theme.Scheme -or $background -notmatch "^#[0-9a-f]{6}$") {
+            $failures += "under $($theme.Name) the HTML page read '$($answer.value)', not $($theme.Scheme) and a theme background"
+            continue
+        }
+        Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10 | Out-Null
+        $open = Invoke-Ctl $state @("session", "overlay", "open", "--markdown", $notes, "--target", $id)
+        if (-not $open.ok -or -not (Wait-PageLoaded $state $id)) { $failures += "the markdown page never loaded under $($theme.Name)"; continue }
+        Start-Sleep -Milliseconds 800
+        $window = $Shell.Process.MainWindowHandle
+        $frame = [AgtermWin32]::VisibleChildren($window, "agterm-page-overlay") | Select-Object -First 1
+        if (-not $frame) { $failures += "no visible page frame under $($theme.Name)"; continue }
+        $rect = New-Object AgtermWin32+Rect
+        [AgtermWin32]::GetClientRect($frame, [ref]$rect) | Out-Null
+        $canvas = Get-ControlColour $window $frame ($rect.Right - 12) ($rect.Bottom - 12)
+        if (-not (Test-Colour $canvas $background.Substring(1))) { $failures += "under $($theme.Name) the markdown page shows $canvas, not $background" }
+        Save-Snapshot $Shell "page-theme-$($theme.Scheme)"
+        if ($theme.Scheme -eq "dark") {
+            # the open page takes the next theme without a reopen
+            Invoke-Ctl $state @("theme", "set", "Atom One Light", "--always-dark", "off") | Out-Null
+            $light = Wait-Until { $c = Get-ControlColour $window $frame ($rect.Right - 12) ($rect.Bottom - 12); if ($c -ne $canvas) { $c } } 15
+            if (-not $light) { $failures += "the open markdown page kept $canvas after the theme went light" }
+        }
+        Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+        Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10 | Out-Null
+    }
+    $failures
+}
+
 # a text page searches, steps a diff's changes and wraps through its own script; a log page follows an append (#156)
 $shellCases["overlay-local-text"] = {
     param($Shell)

@@ -23,7 +23,8 @@ extension AppStore {
                             liveReset: ControlLiveResetReadback? = nil, indexUnsaved: Bool = false,
                             flaggedLayout: FlaggedViewLayout? = nil, htmlZoom: Double? = nil,
                             linkOpenMode: LinkOpenMode? = nil, sidebarDensity: SidebarDensity? = nil,
-                            dialogStyle: DialogStyle? = nil, serverUpdates: ServerUpdatePolicy? = nil) -> ControlTree {
+                            dialogStyle: DialogStyle? = nil, appIcon: AppIconColor? = nil,
+                            serverUpdates: ServerUpdatePolicy? = nil) -> ControlTree {
         let activeID = selectedSessionID
         // `currentWorkspaceID`, not the selected session's owner: an EMPTY destination selects nothing, so
         // deriving this from the selection alone made `tree` name the workspace `workspace.go` just left.
@@ -155,7 +156,7 @@ extension AppStore {
                            indexUnsaved: indexUnsaved ? true : nil, snapshotUnsaved: snapshotUnsaved ? true : nil,
                            linkOpenMode: linkOpenMode?.rawValue,
                            sidebarDensity: sidebarDensity?.rawValue, dialogStyle: dialogStyle?.rawValue,
-                           serverUpdates: serverUpdates?.rawValue)
+                           appIcon: appIcon?.rawValue, serverUpdates: serverUpdates?.rawValue)
     }
 
     /// The tree's `paneOverlays`: the panes covered by their own overlay, omitted when neither is.
