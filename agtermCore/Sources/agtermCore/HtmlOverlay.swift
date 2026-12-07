@@ -49,6 +49,22 @@ public enum HtmlSource: Equatable, Sendable {
         }
     }
 
+    /// themed is whether the page wears the terminal theme as its look, not only as its variables. `linked` is a
+    /// replica whose page channel carries the bridge.
+    public func themed(linked: Bool) -> Bool {
+        [.markdown, .text, .document].contains(kind) || bridged(linked: linked)
+    }
+
+    /// bridged is whether the page drives the control API: only one its author wrote, never a markdown, text or
+    /// clicked HTML file named by untrusted output.
+    public func bridged(linked: Bool) -> Bool {
+        switch self {
+        case .file: return true
+        case .replica(_, .html): return linked
+        case .replica, .url, .image, .markdown, .text, .document, .unreadable: return false
+        }
+    }
+
     /// imagePath is the picture an `.image` page shows, nil for every other source.
     public var imagePath: String? {
         if case .image(let path) = self { return path }

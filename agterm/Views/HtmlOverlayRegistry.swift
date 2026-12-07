@@ -277,7 +277,7 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         // WKWebView has no public switch for a transparent canvas; this key lets an unstyled page show the
         // themed panel behind it while authored backgrounds still paint. A URL page keeps the browser's
         // opaque canvas, since a web app styled against it would lose its background here.
-        if Self.styled(overlay.source, linked: replica != nil) || overlay.source.kind == .image {
+        if overlay.source.themed(linked: replica != nil) || overlay.source.kind == .image {
             webView.setValue(false, forKey: "drawsBackground")
         }
         super.init()
@@ -412,22 +412,8 @@ final class HtmlOverlayPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         return !named
     }
 
-    private var styled: Bool { Self.styled(overlay.source, linked: replica != nil) }
-    private var bridged: Bool { Self.bridged(overlay.source, linked: replica != nil) }
-
-    private static func styled(_ source: HtmlSource, linked: Bool) -> Bool {
-        [.markdown, .text, .document].contains(source.kind) || bridged(source, linked: linked)
-    }
-
-    // only a page its author wrote drives the control API; a markdown, text or clicked HTML file comes from untrusted output
-    private static func bridged(_ source: HtmlSource, linked: Bool) -> Bool {
-        switch source {
-        case .file: return true
-        case .replica(_, .html): return linked
-        case .replica: return false
-        case .url, .image, .markdown, .text, .document, .unreadable: return false
-        }
-    }
+    private var styled: Bool { overlay.source.themed(linked: replica != nil) }
+    private var bridged: Bool { overlay.source.bridged(linked: replica != nil) }
 
     /// apply takes the model's latest value and reloads when its revision moved. It also finishes a close
     /// the page asked for while its session was hidden.
