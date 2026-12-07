@@ -465,6 +465,8 @@ echo "$r"; exit 1
 
     # a server pane's OSC 9;4 report, parsed by the Windows terminal attached to it, reads back and draws the bar (#400)
     Note "server progress"
+    # the row shows the focused terminal's report, and the mail step left the split focused
+    Invoke-Ctl $state @("session", "focus", "left", "--target", $id) | Out-Null
     Invoke-Ctl $state @("session", "type", "--target", $id, "--pane", "left", "printf '\033]9;4;1;37\007'`r") | Out-Null
     $read = Wait-Until { $p = @((Get-Node $state $id).progress | ? { $_ }); if ($p) { $p[0] } } 15
     if (-not $read -or "$($read.pane):$($read.state):$($read.percent)" -ne "left:set:37") {
