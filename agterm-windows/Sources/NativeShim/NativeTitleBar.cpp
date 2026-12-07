@@ -1,10 +1,13 @@
 #include "NativeShim.h"
 #include "NativeChrome.h"
+#include "NativeDraw.h"
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <commctrl.h>
 #include <uxtheme.h>
+#include <math.h>
+#include <wchar.h>
 
 namespace {
 
@@ -97,11 +100,51 @@ LRESULT CALLBACK sidebarButtonProc(HWND window, UINT message, WPARAM wParam, LPA
 }  // namespace
 
 namespace {
-constexpr wchar_t kTagDot[] = L"\u2B24";
-
 COLORREF tagColor(uint32_t light, uint32_t dark) {
     const uint32_t rgb = nt_chrome_is_dark() ? dark : light;
     return RGB((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
+}
+
+double relativeLuminance(COLORREF color) {
+    auto linear = [](int channel) {
+        double value = channel / 255.0;
+        return value <= 0.03928 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * linear(GetRValue(color)) + 0.7152 * linear(GetGValue(color)) + 0.0722 * linear(GetBValue(color));
+}
+
+// Dark text on every named tint; white only where dark falls under 3:1, as on a dark custom hex.
+COLORREF pillText(COLORREF fill) {
+    const COLORREF dark = RGB(0x1C, 0x1C, 0x1E);
+    return (relativeLuminance(fill) + 0.05) / (relativeLuminance(dark) + 0.05) >= 3 ? dark : RGB(0xFF, 0xFF, 0xFF);
+}
+
+// paintTag draws the swatch as a circle, or the label in a capsule of the tint, with Direct2D so the round ends are smooth.
+void paintTag(HDC memory, int32_t dpi, int32_t height, int32_t left, int32_t right, COLORREF fill, COLORREF background,
+              const wchar_t *label) {
+    auto px = [dpi](int value) { return MulDiv(value, dpi, 96); };
+    const int start = left + px(6);
+    if (right - start <= 0) return;
+    if (!label || !label[0]) {
+        const int diameter = px(10), top = (height - diameter) / 2;
+        draw::Painter painter(memory, RECT{left, 0, right, height});
+        painter.fill(RECT{left, 0, right, height}, background);
+        painter.round(RECT{start, top, start + diameter, top + diameter}, diameter / 2.0f, fill, fill, 0);
+        return;
+    }
+    const int pad = px(8), pillHeight = px(20), top = (height - pillHeight) / 2;
+    SIZE extent{};
+    GetTextExtentPoint32W(memory, label, static_cast<int>(wcslen(label)), &extent);
+    const int pillRight = start + (extent.cx + 2 * pad < right - start ? extent.cx + 2 * pad : right - start);
+    const RECT pill{start, top, pillRight, top + pillHeight};
+    {
+        draw::Painter painter(memory, RECT{left, 0, right, height});
+        painter.fill(RECT{left, 0, right, height}, background);
+        painter.round(pill, pillHeight / 2.0f, fill, fill, 0);
+    }
+    SetTextColor(memory, pillText(fill));
+    RECT text{pill.left + pad, pill.top, pill.right - pad, pill.bottom};
+    DrawTextW(memory, label, -1, &text, DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
 }
 }  // namespace
 
@@ -148,21 +191,10 @@ extern "C" void nt_title_bar_paint(void *window, uint32_t dpi, int32_t height, i
             }
         }
         if (tag_right > tag_left && (tag_light | tag_dark) != 0) {
-            const int gap = MulDiv(4, static_cast<int>(dpi), 96);
-            const COLORREF swatch = tagColor(tag_light, tag_dark);
-            HGDIOBJ previousFont = SelectObject(memory, fonts.text);
-            SetTextColor(memory, active ? swatch : nt_chrome_title_glyph(active, 0));
-            SIZE dotSize{};
-            GetTextExtentPoint32W(memory, kTagDot, 1, &dotSize);
-            const int dotLeft = tag_left + gap;
-            RECT dot{dotLeft, 0, dotLeft + dotSize.cx, height};
-            DrawTextW(memory, kTagDot, 1, &dot, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
-            if (tag_label && tag_label[0]) {
-                RECT label{dotLeft + dotSize.cx + gap, 0, tag_right - gap, height};
-                DrawTextW(memory, reinterpret_cast<const wchar_t *>(tag_label), -1, &label,
-                          DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
-            }
-            SelectObject(memory, previousFont);
+            const COLORREF tint = tagColor(tag_light, tag_dark);
+            SelectObject(memory, fonts.text);
+            paintTag(memory, static_cast<int32_t>(dpi), height, tag_left, tag_right, active ? tint : draw::mix(tint, barBg, 0.35), barBg,
+                     reinterpret_cast<const wchar_t *>(tag_label));
         }
         for (int32_t i = 0; i < count; ++i) {
             const nt_title_button &button = buttons[i];
