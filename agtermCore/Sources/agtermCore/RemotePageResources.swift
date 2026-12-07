@@ -8,7 +8,7 @@ public enum RemotePageResources {
     /// the check, so a `..` or a link that escapes the folder is refused. The path arrives already decoded
     /// from the scheme URL. A content page (image, markdown, text, document) is never served through here: see `content`.
     public static func resolve(_ requested: String, source: HtmlSource) -> String? {
-        guard case .file(let path, let grantRoot) = source, requested.hasPrefix("/") else { return nil }
+        guard case .file(let path, let grantRoot) = source, HtmlOverlay.isAbsolutePath(requested) else { return nil }
         let file = real(requested)
         guard let grantRoot else { return file == real(path) ? file : nil }
         return HtmlOverlay.contains(real(grantRoot), file) && file != real(grantRoot) ? file : nil
@@ -27,7 +27,7 @@ public enum RemotePageResources {
     /// resolved on this Mac. A markdown page's other file is served only as a picture, whatever its name. With `links`,
     /// a markdown-spelled request is served only through `linkedDocument`, and pictures come from anywhere in its root.
     public static func content(_ requested: String, source: HtmlSource, links: MarkdownLinkGrant? = nil) -> ContentResource? {
-        guard requested.hasPrefix("/") else { return nil }
+        guard HtmlOverlay.isAbsolutePath(requested) else { return nil }
         switch source {
         case .image(let path):
             return real(requested) == real(path) ? ContentResource(path: real(path), maxBytes: ImagePage.maxBytes, picture: true) : nil

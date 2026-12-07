@@ -98,7 +98,7 @@ passed and are recorded in `cases.json` under `skipped`.
 | `overlay-server-disconnected` | WSL smoke, overlay on unknown id | always |
 | `overlay-server-program` | WSL catalog program overlay | skip unless `AGTERM_WIN_GATE_WSL` |
 | `overlay-server-html` | WSL catalog `--html` | skip unless `AGTERM_WIN_GATE_WSL` |
-| `server-panes` | agterm-server split, scratch, ratio and focus, on the `docker-remote` container | skip without Docker running Linux containers |
+| `server-panes` | agterm-server split, scratch, ratio and focus, mail, pages, HUD and sounds, on a local agterm-server-win (`local-server-cases.ps1`, #428) | skip without `AGTERM_WIN_SERVER_ZIP` |
 | `server-sidebar-churn` | the server's agtermctl churning workspaces and sessions leaves the server window's sidebar as a full repaint draws it (#341) | skip without Docker running Linux containers |
 
 Sandbox needs the `Containers-DisposableClientVM` feature, a restart, and one manual start from Start to finish
