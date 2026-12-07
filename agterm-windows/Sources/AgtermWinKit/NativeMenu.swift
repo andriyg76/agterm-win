@@ -14,7 +14,7 @@ public enum NativeMenu {
              reopenRecent, undoClose, clearRecent, duplicateSession, duplicateCompanion, previousAttention, nextAttention,
              markForAttention, editRemotes, resetLiveSessions, editGhosttyConfig, reloadConfig, newWindow, renameWindow, deleteWindow,
              previousWindow, nextWindow, editHooks, reloadHooks, checkForUpdates, closeWindow, clearStatus, detachedSessions, customCommandPalette,
-             newRemoteSession, openRemoteWindow, attachRemote
+             newRemoteSession, openRemoteWindow, attachRemote, attachRemoteAttention
 
         public var title: String {
             switch self {
@@ -87,6 +87,7 @@ public enum NativeMenu {
             case .newRemoteSession: "New Remote Session…"
             case .openRemoteWindow: "Open Remote Window…"
             case .attachRemote: "Attach Remote…"
+            case .attachRemoteAttention: "Attach Remote Attention…"
             case .previousWindow: "Previous Window"
             case .nextWindow: "Next Window"
             case .newRootSession: "New Top-Level Session"
@@ -408,9 +409,12 @@ public enum NativeMenu {
         }
         return [Entry(title: Command.newSession.title, shortcut: "", pick: nil, enabled: !launches.isEmpty, children: launches),
                 .command(.newRootSession, enabled: canNewRootSession, shortcuts), .command(.openDirectory, enabled: structure.canOpenDirectory, shortcuts),
+                .separator,
                 .command(.attachRemote, enabled: canAttachRemote, shortcuts),
+                .command(.attachRemoteAttention, enabled: canAttachRemote, shortcuts),
                 .command(.newRemoteSession, enabled: canNewRemoteSession, shortcuts),
                 .command(.openRemoteWindow, enabled: canOpenRemoteWindow, shortcuts),
+                .separator,
                 .command(.detachedSessions, enabled: canOpenDetached, shortcuts),
                 Entry(title: "Default Profile", shortcut: "", pick: nil, enabled: !defaults.isEmpty, children: defaults),
                 .command(.renameSession, enabled: canRenameSession, shortcuts), .command(.restartSession, enabled: canRestartSession),
