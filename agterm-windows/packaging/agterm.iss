@@ -2,7 +2,7 @@
 ;   ISCC /DAppVersion=0.44.2 /DAgtermVersion=0.44.1 /DArch=x64|arm64 /DStage=... /DOutput=... /DZmxRev=... [/DSign /Sagterm=...] agterm.iss
 ; Silent install for winget and the Store: /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
 ; /CHANNEL=winget|choco names the install channel Check for Updates follows; without it the channel is github
-; /TASKS=icon\emerald or icon\blue picks the app icon; without it the icon is indigo
+; /TASKS=iconemerald or iconblue picks the app icon; without it the icon is indigo
 
 #ifndef AppVersion
   #error pass /DAppVersion
@@ -65,15 +65,15 @@ Source: "{#Stage}\zmx\current"; DestDir: "{app}\zmx"; Flags: ignoreversion
 
 [Tasks]
 ; IconIndex and the icon file follow AppIconColor's order, the exe's icon groups from 1 (make-icon.py)
-Name: "icon\indigo"; Description: "Indigo"; GroupDescription: "App icon:"; Flags: exclusive
-Name: "icon\emerald"; Description: "Emerald"; GroupDescription: "App icon:"; Flags: exclusive unchecked
-Name: "icon\blue"; Description: "Blue (original)"; GroupDescription: "App icon:"; Flags: exclusive unchecked
+Name: "iconindigo"; Description: "Indigo"; GroupDescription: "App icon:"; Flags: exclusive
+Name: "iconemerald"; Description: "Emerald"; GroupDescription: "App icon:"; Flags: exclusive unchecked
+Name: "iconblue"; Description: "Blue (original)"; GroupDescription: "App icon:"; Flags: exclusive unchecked
 
 [Icons]
 ; the AppUserModelID agterm-win sets on itself, so a pinned shortcut and the running window are one taskbar button
-Name: "{autoprograms}\agterm"; Filename: "{app}\agterm-win.exe"; AppUserModelID: "andriyg76.agterm-win"; IconIndex: 0; Tasks: icon\indigo
-Name: "{autoprograms}\agterm"; Filename: "{app}\agterm-win.exe"; AppUserModelID: "andriyg76.agterm-win"; IconIndex: 1; Tasks: icon\emerald
-Name: "{autoprograms}\agterm"; Filename: "{app}\agterm-win.exe"; AppUserModelID: "andriyg76.agterm-win"; IconIndex: 2; Tasks: icon\blue
+Name: "{autoprograms}\agterm"; Filename: "{app}\agterm-win.exe"; AppUserModelID: "andriyg76.agterm-win"; IconIndex: 0; Tasks: iconindigo
+Name: "{autoprograms}\agterm"; Filename: "{app}\agterm-win.exe"; AppUserModelID: "andriyg76.agterm-win"; IconIndex: 1; Tasks: iconemerald
+Name: "{autoprograms}\agterm"; Filename: "{app}\agterm-win.exe"; AppUserModelID: "andriyg76.agterm-win"; IconIndex: 2; Tasks: iconblue
 
 [Run]
 Filename: "{app}\agterm-win.exe"; Description: "Launch agterm"; Flags: nowait postinstall skipifsilent
@@ -126,8 +126,8 @@ begin
   // where Check for Updates looks and what it offers: winget and choco pass /CHANNEL, a plain run is GitHub's installer
   SaveStringToFile(ExpandConstant('{app}\channel'), Lowercase(ExpandConstant('{param:CHANNEL|github}')), False);
   // the icon a window shows while Settings names none, matching the Start menu shortcut's
-  if WizardIsTaskSelected('icon\emerald') then Icon := 'emerald'
-  else if WizardIsTaskSelected('icon\blue') then Icon := 'blue'
+  if WizardIsTaskSelected('iconemerald') then Icon := 'emerald'
+  else if WizardIsTaskSelected('iconblue') then Icon := 'blue'
   else Icon := 'indigo';
   SaveStringToFile(ExpandConstant('{app}\icon'), Icon, False);
   Root := ExpandConstant('{app}\zmx\');
