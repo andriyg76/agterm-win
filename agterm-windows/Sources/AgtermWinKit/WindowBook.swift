@@ -127,4 +127,5 @@ public protocol NativeWindowLibrary {
     func windowMove(_ target: String?, x: Int, y: Int, display: Int?) -> ControlResponse
     func windowZoom(_ target: String?) -> ControlResponse
     func windowMinimize(_ target: String?, mode: ControlToggleMode) -> ControlResponse
+    func windowTag(_ target: String?, color: TintValue?, label: String?) -> ControlResponse
 }

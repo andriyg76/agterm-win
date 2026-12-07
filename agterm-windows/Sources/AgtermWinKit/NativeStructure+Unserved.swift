@@ -72,6 +72,9 @@ extension NativeStructure {
     public func windowMinimize(_ target: String?, mode: ControlToggleMode) async -> ControlResponse {
         windows?.windowMinimize(target, mode: mode) ?? unserved("windowMinimize")
     }
+    public func windowTag(_ target: String?, color: TintValue?, label: String?) -> ControlResponse {
+        windows?.windowTag(target, color: color, label: label) ?? unserved("windowTag")
+    }
 
     private func unserved(_ name: String) -> ControlResponse { ControlResponse(ok: false, error: "\(name) is not served here") }
 }

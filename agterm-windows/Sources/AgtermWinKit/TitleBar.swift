@@ -95,16 +95,18 @@ public struct TitleBar: Equatable, Sendable {
     /// trailing are the bar's action buttons: `Button.trailing` less the hidden ones, after the attention indicator when it is shown.
     public let trailing: [Button]
     private let sidebarToggle: Bool
+    private let windowTag: WindowTag?
 
     /// A `hidden` bar, the full-screen window's, has no height, so nothing in it is drawn or hit. `elements` are the
     /// Settings ▸ Interface elements hidden; the buttons left close up. `update` is an update waiting on the user, the
     /// one button shown by state. The default leaves out the Custom Commands button, off until Settings shows it, as on macOS.
     public init(width: Int32, sidebarWidth: Int32, dpi: UInt32, hidden: Bool = false, attention: Bool = false,
-                elements: Set<InterfaceElement> = [.customCommands], update: Bool = false) {
+                elements: Set<InterfaceElement> = [.customCommands], update: Bool = false, windowTag: WindowTag? = nil) {
         func scaled(_ value: Int32) -> Int32 { Int32((Int64(value) * Int64(dpi) + 48) / 96) }
         self.width = width
         self.sidebarWidth = sidebarWidth
         self.dpi = dpi
+        self.windowTag = windowTag
         height = hidden ? 0 : scaled(40)
         contentTop = height
         actionWidth = scaled(40)
@@ -132,8 +134,9 @@ public struct TitleBar: Equatable, Sendable {
         }
         switch button {
         case .sidebar:
-            // agwinterm's layout: the toggle ends the sidebar column, and closes up to the icon while it is hidden
-            let left = max(appIcon.right, sidebarWidth - actionWidth)
+            // agwinterm's layout: the toggle ends the sidebar column; with the sidebar hidden it sits after the optional tag.
+            let anchor = chromeAnchor(tag: windowTag)
+            let left = sidebarWidth > 0 ? max(anchor, sidebarWidth - actionWidth) : anchor
             return Span(left: left, right: left + (sidebarToggle ? actionWidth : 0))
         case .minimize: return Span(left: width - 3 * captionWidth, right: width - 2 * captionWidth)
         case .maximize: return Span(left: width - 2 * captionWidth, right: width - captionWidth)

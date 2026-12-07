@@ -143,6 +143,10 @@ public extension ControlActions {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("app.icon"))
     }
 
+    func windowTag(_: String?, color _: TintValue?, label _: String?) -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message("window.tag"))
+    }
+
     func moveFlaggedSession(_: String?, window _: String?, anchor _: String,
                             placement _: FlaggedOrderPlacement) -> ControlResponse {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("session.flag move"))

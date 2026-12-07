@@ -32,11 +32,16 @@ public struct Snapshot: Codable, Equatable, Sendable {
     public var flaggedOrder: [UUID]?
     /// catalogOperations is the operation table of the catalog this store serves, saved with it; nil before its first operation.
     public var catalogOperations: CatalogOperationTable?
+    /// windowTagColor is agterm-win's optional title-bar tag (`TintValue.rawValue`); nil = no tag.
+    public var windowTagColor: String?
+    /// windowTagLabel is the short text beside the tag swatch; present only with `windowTagColor`.
+    public var windowTagLabel: String?
 
     public init(version: Int = Snapshot.currentVersion, selectedSessionID: UUID? = nil,
                 workspaces: [WorkspaceSnapshot] = [], sidebarWidth: Double? = nil, sidebarVisible: Bool? = nil,
                 sidebarMode: SidebarMode? = nil, focusedWorkspaceIDs: [UUID]? = nil, focusEnabled: Bool? = nil,
-                sessionRecency: [UUID]? = nil, flaggedOrder: [UUID]? = nil) {
+                sessionRecency: [UUID]? = nil, flaggedOrder: [UUID]? = nil,
+                windowTagColor: String? = nil, windowTagLabel: String? = nil) {
         self.version = version
         self.selectedSessionID = selectedSessionID
         self.workspaces = workspaces
@@ -47,11 +52,14 @@ public struct Snapshot: Codable, Equatable, Sendable {
         self.focusEnabled = focusEnabled
         self.sessionRecency = sessionRecency
         self.flaggedOrder = flaggedOrder
+        self.windowTagColor = windowTagColor
+        self.windowTagLabel = windowTagLabel
     }
 
     enum CodingKeys: String, CodingKey {
         case version, selectedSessionID, workspaces, sidebarWidth, sidebarVisible, sidebarMode
         case focusedWorkspaceIDs, focusEnabled, sessionRecency, flaggedOrder, catalogOperations
+        case windowTagColor, windowTagLabel
     }
 
     /// The legacy single-workspace focus key from before the focus SET existed. Its own key type with no
@@ -106,6 +114,8 @@ public struct Snapshot: Codable, Equatable, Sendable {
         sessionRecency = (try? c.decodeIfPresent([UUID].self, forKey: .sessionRecency)) ?? nil
         flaggedOrder = (try? c.decodeIfPresent([UUID].self, forKey: .flaggedOrder)) ?? nil
         catalogOperations = (try? c.decodeIfPresent(CatalogOperationTable.self, forKey: .catalogOperations)) ?? nil
+        windowTagColor = (try? c.decodeIfPresent(String.self, forKey: .windowTagColor)) ?? nil
+        windowTagLabel = (try? c.decodeIfPresent(String.self, forKey: .windowTagLabel)) ?? nil
     }
 }
 

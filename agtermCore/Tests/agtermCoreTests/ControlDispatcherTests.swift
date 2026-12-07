@@ -1831,6 +1831,30 @@ struct ControlDispatcherTests {
         ])
     }
 
+    @Test func windowTagRoutesSetClearAndValidates() async {
+        let actions = MockControlActions()
+        let dispatcher = ControlDispatcher(actions: actions)
+        actions.nextWindowTagResponse = ControlResponse(ok: true, result: ControlResult(id: "win"))
+
+        let set = await dispatcher.dispatch(ControlRequest(
+            cmd: .windowTag, target: "9f3c", args: ControlArgs(mode: "set", tint: "teal", text: "prod")))
+        let cleared = await dispatcher.dispatch(ControlRequest(
+            cmd: .windowTag, target: "active", args: ControlArgs(mode: "clear")))
+        let badClear = await dispatcher.dispatch(ControlRequest(
+            cmd: .windowTag, target: "active", args: ControlArgs(mode: "clear", tint: "red")))
+        let badText = await dispatcher.dispatch(ControlRequest(
+            cmd: .windowTag, target: "active", args: ControlArgs(mode: "set", tint: "teal", text: "a\nb")))
+
+        #expect(set == ControlResponse(ok: true, result: ControlResult(id: "win")))
+        #expect(cleared == ControlResponse(ok: true, result: ControlResult(id: "win")))
+        #expect(badClear == ControlResponse(ok: false, error: "window.tag clear takes no color or text"))
+        #expect(badText == ControlResponse(ok: false, error: "window.tag text must be a single line"))
+        #expect(actions.calls == [
+            .windowTag(target: "9f3c", color: .named(.teal), label: "prod"),
+            .windowTag(target: "active", color: nil, label: nil),
+        ])
+    }
+
     @Test func windowRemoteOpenPassesATrimmedHostAndRefusesOneSshCannotTake() async {
         let actions = MockControlActions()
         let dispatcher = ControlDispatcher(actions: actions)

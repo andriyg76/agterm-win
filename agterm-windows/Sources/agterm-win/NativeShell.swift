@@ -4012,12 +4012,23 @@ final class NativeShell {
     var titleBar: TitleBar { titleBar(of: window) }
 
     /// titleBar(of:) reads the window it is given: the frame messages arrive while CreateWindowExW has not returned.
+    private var windowTag: WindowTag? {
+        WindowTag(color: localStore.windowTagColor, label: localStore.windowTagLabel)
+    }
+
     private func titleBar(of window: HWND?) -> TitleBar {
         var client = RECT()
         GetClientRect(window, &client)
         return TitleBar(width: client.right, sidebarWidth: sidebarWidth, dpi: dpi, hidden: fullscreen,
                         attention: settings.notifications.attentionIndicator, elements: settings.interface.hidden,
-                        update: NativeUpdates.shared.showsButton)
+                        update: NativeUpdates.shared.showsButton, windowTag: windowTag)
+    }
+
+    func setWindowTag(color: TintValue?, label: String?) {
+        localStore.windowTagColor = color
+        localStore.windowTagLabel = color == nil ? nil : label
+        localStore.save()
+        invalidateTitleBar()
     }
 
     func invalidateTitleBar() {
@@ -4305,9 +4316,20 @@ final class NativeShell {
                 let title = Array(paintedTitle.utf16) + [0]
                 title.withUnsafeBufferPointer { title in
                     let iconLit = appIconHighlight || pressedAppIcon
-                    nt_title_bar_paint(UnsafeMutableRawPointer(window), dpi, bar.height, bar.contentTop, bar.appIcon.right, iconLit ? 1 : 0,
-                                       title.baseAddress, bar.title.left, bar.title.right, buttons.baseAddress,
-                                       Int32(buttons.count), windowActive ? 1 : 0, tabPtr, tabCount)
+                    let tag = windowTag
+                    let tagSpan = bar.tagSpan(tag: tag)
+                    func paintTag(label: UnsafePointer<UInt16>?) {
+                        let (light, dark) = tag.map { ($0.color.rgb(dark: false), $0.color.rgb(dark: true)) } ?? (0, 0)
+                        nt_title_bar_paint(UnsafeMutableRawPointer(window), dpi, bar.height, bar.contentTop, bar.appIcon.right,
+                                           iconLit ? 1 : 0, title.baseAddress, bar.title.left, bar.title.right, buttons.baseAddress,
+                                           Int32(buttons.count), windowActive ? 1 : 0, tabPtr, tabCount, tagSpan.left, tagSpan.right,
+                                           light, dark, label)
+                    }
+                    if let label = tag?.label {
+                        Array(label.utf16 + [0]).withUnsafeBufferPointer { paintTag(label: $0.baseAddress) }
+                    } else {
+                        paintTag(label: nil)
+                    }
                 }
             }
         }

@@ -257,6 +257,8 @@ public protocol ControlActions {
     func windowZoom(_ target: String?) -> ControlResponse
     func windowFullscreen(_ target: String?) -> ControlResponse
     func windowMinimize(_ target: String?, mode: ControlToggleMode) async -> ControlResponse
+    /// windowTag sets or clears agterm-win's per-window title-bar tag; only agterm-win serves it.
+    func windowTag(_ target: String?, color: TintValue?, label: String?) -> ControlResponse
     /// windowRemoteOpen answers `window.remote.open` with the id of the window showing `host`'s catalog.
     func windowRemoteOpen(host: String) async -> ControlResponse
     /// windowRemoteOpen opens the window showing `originWindow` of a Mac `host`, or, with none named, the one window

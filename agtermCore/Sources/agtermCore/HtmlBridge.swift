@@ -60,7 +60,7 @@ public enum HtmlBridge {
     // these take their window as `target`, not as `args.window`
     private static let windowTargeted: Set<Command> = [.windowClose, .windowSelect, .windowRename, .windowDelete,
                                                        .windowResize, .windowMove, .windowZoom, .windowFullscreen,
-                                                       .windowMinimize]
+                                                       .windowMinimize, .windowTag]
     // app-global commands that refuse any window
     private static let windowless: Set<Command> = [.hooksReload, .hooksList, .browserClear, .browserLinks, .serverUpdates,
                                                    .recentList, .recentClear, .updateCheck]
