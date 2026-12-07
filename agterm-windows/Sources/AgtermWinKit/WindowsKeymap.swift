@@ -7,7 +7,7 @@ import agtermCore
 public struct WindowsKeymap: Sendable {
     /// actions are the built-ins agterm-win has, each behind the command it runs.
     public static let actions: [(command: NativeMenu.Command, action: BuiltinAction)] = [
-        (.newSession, .newSession), (.newRootSession, .newRootSession), (.openDirectory, .openDirectory), (.detachedSessions, .detachedSessions), (.attachRemote, .attachRemote), (.newRemoteSession, .newRemoteSession), (.openRemoteWindow, .openRemoteWindow), (.renameSession, .renameSession),
+        (.newSession, .newSession), (.newRootSession, .newRootSession), (.openDirectory, .openDirectory), (.detachedSessions, .detachedSessions), (.attachRemote, .attachRemote), (.attachRemoteAttention, .attachRemoteAttention), (.newRemoteSession, .newRemoteSession), (.openRemoteWindow, .openRemoteWindow), (.renameSession, .renameSession),
         (.closeSession, .closeSession), (.nextSession, .nextSession), (.previousSession, .previousSession),
         (.find, .toggleSearch), (.fontBigger, .increaseFontSize), (.fontSmaller, .decreaseFontSize), (.fontReset, .resetFontSize),
         (.sessionPalette, .sessionPalette), (.commandPalette, .commandPalette), (.customCommandPalette, .customCommandPalette), (.attentionPalette, .showAttention), (.toggleSplit, .toggleSplit),
