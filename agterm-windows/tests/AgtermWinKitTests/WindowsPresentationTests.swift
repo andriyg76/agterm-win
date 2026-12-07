@@ -17,4 +17,13 @@ struct WindowsPresentationTests {
                                       PresentationHub.pageFilesKind, PresentationHub.pageExpandKind]))
         #expect(!kinds.contains(PresentationHub.pageLinksKind) && !kinds.contains(PresentationHub.overlayPointsKind))
     }
+
+    @Test func anAttachedRowsHelloLeavesPagesAndProgramOverlaysToTheOrigin() {
+        let kinds = Set(WindowsPresentation.attachedKinds)
+        #expect(kinds.isSubset(of: WindowsPresentation.handled))
+        #expect(kinds.isSuperset(of: ["status", "hud", "notify", "sound", "mail", PresentationHub.askFormKind, PresentationHub.endedKind]
+            + PresentationHub.pickKinds))
+        #expect(kinds.isDisjoint(with: PresentationHub.pageKinds + [PresentationHub.pageContentKind, PresentationHub.pageTextKind,
+                                                                   PresentationHub.jobTokenKind]))
+    }
 }

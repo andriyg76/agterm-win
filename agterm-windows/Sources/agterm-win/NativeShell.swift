@@ -239,6 +239,7 @@ final class NativeShell {
         var spinTask: Task<Void, Never>?
     }
     private var huds: [Foundation.UUID: HudPanel] = [:]
+    let attachedPresentations = AttachedPresentations()
     let pickController = PickController()
     /// appDialogs are the Terminal-style app dialogs waiting for or shown in the window modal slot.
     let appDialogs = AppDialogQueue()
@@ -474,28 +475,30 @@ final class NativeShell {
             self?.clearServerReplicaOverlay(id, notifyOrigin: false)
             self?.clearServerPageOverlay(id, notifyOrigin: false)
             self?.dismissReplicaAsk(ifShownFor: id)
-            self?.clearServerHud(id)
+            self?.clearBridgedHud(id)
             SessionPickBook.shared.dropReplicas(forSession: id)
         }
         started.remote.onReplicaPick = { [weak self, weak started] id, pick in
             guard let self, let started else { return false }
-            return self.showReplicaPick(on: started, sessionID: id, pick: pick)
+            return self.showReplicaPick(sessionID: id, pick: pick) { [weak started] in started?.remote.answerPresentation(id, $0) }
         }
         started.remote.onReplicaPickDismiss = { [weak self, weak started] id, ref in
             guard let self, let started else { return }
-            self.dismissReplicaPick(on: started, sessionID: id, ref: ref)
+            self.dismissReplicaPick(sessionID: id, ref: ref)
         }
         started.remote.onReplicaHud = { [weak self, weak started] id, hud in
             guard let self, let started else { return }
-            self.showReplicaHud(on: started, sessionID: id, hud: hud)
+            self.showReplicaHud(in: started.remote.store, sessionID: id, hud: hud)
         }
         started.remote.onReplicaAsk = { [weak self, weak started] id, ask in
             guard let self, let started else { return false }
-            return self.showReplicaAsk(on: started, sessionID: id, ask: ask)
+            return self.showReplicaAsk(in: started.remote.store, sessionID: id, ask: ask) { [weak started] in
+                started?.remote.answerPresentation(id, $0)
+            }
         }
         started.remote.onReplicaAskDismiss = { [weak self, weak started] id, ref in
             guard let self, let started else { return }
-            self.dismissReplicaAsk(on: started, sessionID: id, ref: ref)
+            self.dismissReplicaAsk(in: started.remote.store, sessionID: id, ref: ref)
         }
         started.remote.onReplicaPage = { [weak self, weak started] id, page in
             guard let self, let started else { return RemotePresentationClient.pagesUnsupported }
@@ -1055,6 +1058,9 @@ final class NativeShell {
             dropHudPanel(id)
         }
         servers.forEach { $0.remote.stop() }
+        attachedPresentations.clients.values.forEach { $0.stop() }
+        attachedPresentations.clients.removeAll()
+        attachedPresentations.ticking?.cancel()
         var placement = WINDOWPLACEMENT()
         placement.length = UINT(MemoryLayout<WINDOWPLACEMENT>.size)
         if let saved = beforeFullscreen?.placement { placement = saved } else if !GetWindowPlacement(window, &placement) { placement.length = 0 }
@@ -1915,6 +1921,7 @@ final class NativeShell {
     /// session in view is gone, or `selectionMoved`, the store's selection is shown.
     func localsChanged(selectionMoved: Bool) {
         syncLocals()
+        syncAttachedPresentations()
         let lost = selected.map { id in localStore.session(withID: id) == nil && serverSession(id) == nil } ?? false
         if lost { selected = nil }
         rebuild()
@@ -2328,50 +2335,47 @@ final class NativeShell {
         if !overlay.state.wait { removeOverlay(id, frame: frame) }
     }
 
-    // MARK: replica asks (catalog sessions)
+    // MARK: replica asks (catalog sessions and attached sessions)
 
-    private func showReplicaAsk(on server: Server, sessionID: Foundation.UUID, ask: PresentationAsk) -> Bool {
-        let answer: @MainActor (PresentationFrame.Body) -> Void = { [weak server] body in
-            server?.remote.answerPresentation(sessionID, body)
-        }
-        guard server.remote.store.presentReplicaAsk(ask, forSession: sessionID, answer: answer) else { return false }
+    /// showReplicaAsk shows an ask the origin handed over on a row of `store`; `answer` sends its outcome back on the row's stream.
+    func showReplicaAsk(in store: AppStore, sessionID: Foundation.UUID, ask: PresentationAsk,
+                        answer: @escaping @MainActor (PresentationFrame.Body) -> Void) -> Bool {
+        guard store.presentReplicaAsk(ask, forSession: sessionID, answer: answer) else { return false }
         if running != sessionID { select(sessionID) }
         syncInteractions()
         rebuild()
-        log("native shell: replica ask on server session [\(sessionID)]: \(ask.id)")
+        log("native shell: replica ask on [\(sessionID)]: \(ask.id)")
         return true
     }
 
-    private func dismissReplicaAsk(on server: Server, sessionID: Foundation.UUID, ref: PresentationAskRef) {
-        server.remote.store.dismissReplicaAsk(ref, forSession: sessionID)
+    func dismissReplicaAsk(in store: AppStore, sessionID: Foundation.UUID, ref: PresentationAskRef) {
+        store.dismissReplicaAsk(ref, forSession: sessionID)
         syncInteractions()
         rebuild()
     }
 
-    private func dismissReplicaAsk(ifShownFor sessionID: Foundation.UUID) {
-        guard let server = server(of: sessionID), let session = server.remote.session(sessionID), session.askReplica else { return }
+    func dismissReplicaAsk(ifShownFor sessionID: Foundation.UUID) {
+        guard let session = hudStore(sessionID)?.session(withID: sessionID), session.askReplica else { return }
         session.releaseAsk()
         syncInteractions()
         rebuild()
     }
 
-    // MARK: replica picks (catalog sessions)
+    // MARK: replica picks (catalog sessions and attached sessions)
 
-    private func showReplicaPick(on server: Server, sessionID: Foundation.UUID, pick: PresentationPick) -> Bool {
+    func showReplicaPick(sessionID: Foundation.UUID, pick: PresentationPick,
+                         answer: @escaping @MainActor (PresentationFrame.Body) -> Void) -> Bool {
         guard pick.fitsFrame, !pick.items.isEmpty else { return false }
-        let answer: @MainActor (PresentationFrame.Body) -> Void = { [weak server] body in
-            server?.remote.answerPresentation(sessionID, body)
-        }
         guard SessionPickBook.shared.openReplica(pick, session: sessionID, window: windowID, controller: pickController,
                                                answer: answer) else { return false }
         if pick.follow == true { select(sessionID) }
         syncInteractions()
         rebuild()
-        log("native shell: replica pick on server session [\(sessionID)]: \(pick.id)")
+        log("native shell: replica pick on [\(sessionID)]: \(pick.id)")
         return true
     }
 
-    private func dismissReplicaPick(on server: Server, sessionID: Foundation.UUID, ref: PresentationPickRef) {
+    func dismissReplicaPick(sessionID: Foundation.UUID, ref: PresentationPickRef) {
         SessionPickBook.shared.dismissReplica(ref, session: sessionID)
         syncInteractions()
         rebuild()
@@ -2413,17 +2417,14 @@ final class NativeShell {
         rebuild()
     }
 
-    // MARK: replica HUDs (catalog sessions)
+    // MARK: replica HUDs (catalog sessions and attached sessions)
 
-    private func showReplicaHud(on server: Server, sessionID: Foundation.UUID, hud: PresentationHud?) {
-        guard let session = server.remote.session(sessionID) else { return }
+    /// showReplicaHud shows, updates or clears the HUD the origin mirrors on a row of `store`.
+    func showReplicaHud(in store: AppStore, sessionID: Foundation.UUID, hud: PresentationHud?) {
+        guard let session = store.session(withID: sessionID) else { return }
         if let hud, hud.pane != nil { return }
-        guard let hud else {
-            clearServerHud(sessionID)
-            return
-        }
-        if hud.remaining == 0 {
-            clearServerHud(sessionID)
+        guard let hud, hud.remaining != 0 else {
+            clearBridgedHud(sessionID)
             return
         }
         if serverOverlays[sessionID] != nil,
@@ -2434,20 +2435,15 @@ final class NativeShell {
                              hideAfter: hud.remaining ?? hud.spec.hideAfter, markdown: hud.spec.markdown, fontSize: hud.spec.fontSize,
                              sticky: hud.spec.sticky, frame: hud.spec.frame)
         let bridged = session.hudActive && session.remotePresentation?.hudBridged == true
-        if bridged {
-            server.remote.store.markViewerHud(forSession: sessionID, spec: spec)
-        } else if session.overlayActive && !session.hudActive {
-            return
-        } else {
-            server.remote.store.markViewerHud(forSession: sessionID, spec: spec)
-        }
+        if !bridged && session.overlayActive && !session.hudActive { return }
+        store.markViewerHud(forSession: sessionID, spec: spec)
         upsertHudPanel(sessionID, spec: spec)
-        server.remote.store.markHudBridged(forSession: sessionID)
+        store.markHudBridged(forSession: sessionID)
         armHudHide(sessionID, seconds: hud.remaining ?? hud.spec.hideAfter)
         if selected != sessionID { select(sessionID) }
         placeOverlays()
         rebuild()
-        log("native shell: replica HUD on server session [\(sessionID)]")
+        log("native shell: replica HUD on [\(sessionID)]")
     }
 
     // MARK: HUDs
@@ -2575,11 +2571,9 @@ final class NativeShell {
         }
     }
 
-    /// clearServerHud takes down the HUD the presentation stream showed; one this window's agtermctl opened stays.
-    private func clearServerHud(_ sessionID: Foundation.UUID) {
-        if let server = server(of: sessionID) {
-            _ = server.remote.store.closeBridgedHud(forSession: sessionID)
-        }
+    /// clearBridgedHud takes down the HUD the presentation stream showed; one this window's agtermctl opened stays.
+    func clearBridgedHud(_ sessionID: Foundation.UUID) {
+        hudStore(sessionID)?.closeBridgedHud(forSession: sessionID)
         hudChanged(sessionID, rearm: false)
     }
 
