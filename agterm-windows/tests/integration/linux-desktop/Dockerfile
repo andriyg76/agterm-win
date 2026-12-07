@@ -20,6 +20,7 @@ RUN useradd -m -u 2000 -s /usr/bin/zsh agterm && touch /home/agterm/.zshrc && ch
 # included, for every distribution
 RUN ln -sf /dev/null /etc/systemd/system/systemd-binfmt.service && systemctl enable ssh >/dev/null 2>&1 || true
 COPY linux-desktop.sh /usr/local/bin/linux-desktop.sh
-RUN chmod 755 /usr/local/bin/linux-desktop.sh
+# a Windows checkout may hand the script over with CRLF endings, which break its shebang
+RUN sed -i "s/\r$//" /usr/local/bin/linux-desktop.sh && chmod 755 /usr/local/bin/linux-desktop.sh
 STOPSIGNAL SIGRTMIN+3
 CMD ["/sbin/init"]
