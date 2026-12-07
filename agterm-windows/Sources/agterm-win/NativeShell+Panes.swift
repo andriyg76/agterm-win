@@ -181,6 +181,11 @@ extension NativeShell {
             setScratch(selected, shown: false, command: nil)
             return
         }
+        if let row = localStore.session(withID: selected) {
+            let shown = !(row.isSplit && (axis == nil || axis == row.splitAxis))
+            let split = ControlRequest(cmd: .sessionSplit, target: selected.uuidString, args: ControlArgs(mode: shown ? "on" : "off", axis: axis?.rawValue))
+            if forwardAttached(split, row: selected, action: "Split") { return }
+        }
         localStore.toggleSplit(selected, axis: axis)
         panesChanged(selected)
     }
