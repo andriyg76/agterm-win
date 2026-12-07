@@ -147,7 +147,15 @@ struct AgentHooksSetupTests {
         #expect(hooks["afterFileEdit"]?.count == 1 && hooks["beforeSubmitPrompt"]?.count == 1 && hooks["sessionEnd"]?.count == 1)
         #expect(try AgentHooksSetup.cursorHooks(existing: merged.text, folder: folder).get().changed == false)
         let moved = try AgentHooksSetup.cursorHooks(existing: merged.text, folder: #"D:\status"#).get()
-        #expect(moved.changed && !moved.text.contains("C:/Users") && moved.text.components(separatedBy: "agterm-cursor-status.ps1").count == 5)
+        #expect(moved.changed && !moved.text.contains("C:/Users") && moved.text.components(separatedBy: "agterm-cursor-status.ps1").count == 6)
+        let earlierHooks = ["beforeSubmitPrompt": [["command": prefix + #"C:/old/agterm-cursor-status.ps1" work"#]]]
+        let earlier = try #require(String(data: JSONSerialization.data(withJSONObject: ["version": 1, "hooks": earlierHooks]), encoding: .utf8))
+        let upgraded = try #require(try JSONSerialization.jsonObject(with: Data(AgentHooksSetup.cursorHooks(existing: earlier, folder: folder).get().text.utf8))
+            as? [String: Any])["hooks"] as? [String: [[String: Any]]]
+        #expect(upgraded?["beforeSubmitPrompt"]?.compactMap { $0["command"] as? String }
+            == [prefix + #"C:/Users/me/.config/agterm/agent-status/agterm-cursor-status.ps1" prompt"#])
+        #expect(upgraded?["afterAgentThought"]?.compactMap { $0["command"] as? String }
+            == [prefix + #"C:/Users/me/.config/agterm/agent-status/agterm-cursor-status.ps1" thought"#])
         #expect(throws: AgentHooksSetup.Refusal.self) { try AgentHooksSetup.cursorHooks(existing: #"{"hooks":[]}"#, folder: folder).get() }
         #expect(throws: AgentHooksSetup.Refusal.self) { try AgentHooksSetup.cursorHooks(existing: "not json", folder: folder).get() }
     }
