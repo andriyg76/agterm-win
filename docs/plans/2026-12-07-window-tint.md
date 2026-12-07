@@ -20,7 +20,11 @@ The taskbar caption leads with the name.
 - GUI: Tint submenu in the window menu; palette rows `Tint Window: X`.
 - Integration case `window-tint` snapshots every step under a dark and a light theme.
 
+## Decided
+
+- Placement: beside the app icon, not the Mac's end-of-caption composition.
+- A server window always shows its server's name, tinted or not.
+
 ## Open
 
-- Placement: beside the icon (built) versus the Mac's end-of-caption composition.
 - HiDPI checked by code review only (CI runs at 100%).
