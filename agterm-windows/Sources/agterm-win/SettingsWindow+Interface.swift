@@ -42,7 +42,7 @@ extension SettingsWindow {
         fill(dialogStyle, DialogStyle.allCases.map(Self.dialogStyleName), selected: DialogStyle.allCases.firstIndex(of: original.interface.dialog))
         addCaption("App Icon", 28, infoTop + 198, 464)
         add("STATIC", "Color", 0, 28, infoTop + 226, 120, 18)
-        let appIcon = add("COMBOBOX", "", Self.dropList, 152, infoTop + 222, 220, 200, id: Control.appIcon.rawValue)
+        let appIcon = add("COMBOBOX", "", Self.dropList, 152, infoTop + 222, 220, 260, id: Control.appIcon.rawValue)
         fill(appIcon, AppIconColor.allCases.map(\.displayName),
              selected: AppIconColor.allCases.firstIndex(of: original.interface.icon(installed: NativeApp.installedIcon)))
     }
