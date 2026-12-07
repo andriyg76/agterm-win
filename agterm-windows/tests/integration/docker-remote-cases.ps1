@@ -657,3 +657,56 @@ $shellCases["docker-attach-remote"] = {
     }
     $failures
 }
+
+# the server's own agtermctl creating and deleting workspaces and sessions in quick succession leaves the server window's
+# sidebar drawn as a full repaint draws it, as sidebar-churn checks a local window (#341)
+$shellPreparations["server-sidebar-churn"] = { param($state) Start-DockerRemote $state }
+$shellCaseLimits["server-sidebar-churn"] = 300
+$shellTeardowns["server-sidebar-churn"] = { param($Shell) Stop-DockerRemote $Shell }
+$shellCases["server-sidebar-churn"] = {
+    param($Shell)
+    $state = $Shell.State
+    if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
+    $opened = Invoke-Ctl $state @("window", "remote", "open", $dockerRemoteName)
+    if (-not $opened.ok) { return @("window remote open replied $($opened | ConvertTo-Json -Compress)") }
+    $window = Get-ServerShellWindow $Shell
+    if (-not $window) { return @("window remote open opened no server window") }
+    if (-not (Wait-Until { (Get-DockerRemoteWindow $state).remote.state -eq "connected" } 60)) { return @("$dockerRemoteName did not connect") }
+    $session = New-DockerSession $state
+    if ($session.Failure) { return @($session.Failure) }
+    $tree = Get-Sidebar $window
+    if (-not $tree) { return @("no sidebar tree in the server window") }
+    $serverWindow = (Get-DockerRemoteWindow $state).id
+    $script = @'
+c=$HOME/.local/bin/agtermctl
+id() { grep -o '"id":"[^"]*"' | head -n 1 | cut -d '"' -f 4; }
+made=
+for i in 0 1 2 3 4 5 6 7 8 9; do
+  w=$($c workspace new "churn ROUND-$i" --json | id)
+  s=$($c session new --workspace "$w" --json | id)
+  [ $((i % 2)) -eq 0 ] && $c session info "line $i" --target "$s" >/dev/null
+  [ $((i % 3)) -eq 0 ] && $c session status completed --target "$s" >/dev/null
+  made="$made $w"
+done
+for w in $made; do $c workspace delete --target "$w" >/dev/null; done
+echo churned
+'@
+    $failures = @()
+    for ($round = 0; $round -lt 3; $round++) {
+        # through base64, so no quote of the script meets Windows argument quoting on its way to the container's sh
+        $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($script.Replace("ROUND", "$round").Replace("`r", "")))
+        $churn = Invoke-InContainer "echo $encoded | base64 -d | sh"
+        if ($churn.Out -notmatch "churned") { return $failures + @("round $($round): the server's churn did not finish: $($churn.Out)") }
+        if (-not (Wait-Until { -not ((Invoke-Ctl $state @("tree", "--window", $serverWindow)).result.tree | ConvertTo-Json -Depth 12 -Compress | Select-String "churn $round-") } 20)) {
+            $failures += "round $($round): the churned workspaces stayed in the tree"
+        }
+        Start-Sleep -Milliseconds 600
+        $before = Get-SidebarPixels $window $tree (Join-Path $Shell.Dir "server-churn-$round-before.png")
+        # RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW
+        [AgtermRepaint]::RedrawWindow($tree, [IntPtr]::Zero, [IntPtr]::Zero, 0x0001 -bor 0x0004 -bor 0x0100) | Out-Null
+        Start-Sleep -Milliseconds 300
+        $after = Get-SidebarPixels $window $tree (Join-Path $Shell.Dir "server-churn-$round-after.png")
+        if ($before -ne $after) { $failures += "round $($round): the server sidebar changed on a full repaint (server-churn-$round-before.png vs -after.png)" }
+    }
+    $failures
+}
