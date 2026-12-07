@@ -7,10 +7,10 @@
 - **Recent-session switcher** (#388). Hold Ctrl and press Tab or Shift+Tab to cycle through the window's recent
   sessions; release Ctrl to switch, Esc to cancel. A title-bar button lists the other recent sessions; Settings ▸
   Interface can hide it.
-- **Remote sessions from the File menu** (#389, #417, #381). File ▸ New Remote Session…, Open Remote Window… and
-  Attach Remote… (Ctrl+Shift+R) pick a remote from remote.properties; an attached remote session sits in the sidebar
-  like a local one. Closing a server session or deleting a server workspace asks Detach, Terminate or Cancel, and
-  File ▸ Detached Sessions… brings it back.
+- **Remote sessions from the File menu** (#389, #417, #381, #437). File ▸ New Remote Session…, Open Remote Window…
+  and Attach Remote… (Ctrl+Shift+R) pick a remote from remote.properties; an attached remote session sits in the
+  sidebar like a local one and shows the remote's status, HUD and asks. Closing a server session or deleting a
+  server workspace asks Detach, Terminate or Cancel, and File ▸ Detached Sessions… brings it back.
 - **A Mac can attach to this PC** (#349, #356, #364, #368, #379, #383). agterm on a Mac attaches to agterm-win's
   Live sessions over ssh, mirrors their status, notifications and HUD, and shows their asks, picks and pages; a key
   or a click on the PC takes the session back. The site's Remote sessions guide describes setting up a Windows PC
@@ -25,11 +25,17 @@
 - **About shows the install channel** (#351, #353). About names how agterm-win was installed and links that
   channel's page (Microsoft Store, winget, Chocolatey or the GitHub release); while an update is waiting it offers
   Update to <version>….
+- **App icon color** (#455, #459). Settings ▸ Interface ▸ App Icon picks the icon's color: indigo (the new default),
+  emerald, the original blue, or one of six Linux distribution colors; the installer and `agtermctl app icon` set it
+  too.
+- **Pages follow the terminal theme** (#450). Markdown, text and HTML pages take the terminal theme's colors and
+  light or dark scheme, and change with it.
 - **Clear Status** (#376). File ▸ Clear Status, the command palette, a session's menu and the `clear_status` keymap
   action clear the selected session's agent status, server sessions included.
-- **Grok Build and Cursor** (#415, #420). Installs the agent skill and status hooks for Grok Build and Cursor where
-  they are present, also on agterm-server hosts; `agtermctl agent kit` prints the skill, hook contract and rules for
-  an agent to read.
+- **Grok Build and Cursor** (#415, #420, #462). Installs the agent skill and status hooks for Grok Build and Cursor
+  where they are present, also on agterm-server hosts; Cursor sessions are named from their prompt and show the
+  agent's thoughts on the info line; `agtermctl agent kit` prints the skill, hook contract and rules for an agent to
+  read.
 - **More of the control API on Windows** (#365, #367, #370, #372, #373, #374). `agtermctl` now drives copy,
   select-all, paste and search in a session, window resize, move, zoom and minimize, session background watermarks,
   page sessions and page companions, a page's submitted result (`overlay open --block`), and `browser clear`. Pages
@@ -50,11 +56,15 @@
   agterm-server session.
 - **agtermctl in a server session** (#329). Every agtermctl command run inside an agterm-server session acts on that
   session instead of failing with `no such session: active`.
+- **One server check at a time** (#449). Reopening, Retry or Restart WSL no longer start a second agterm-server
+  check or install for the same remote, and a Windows server removes the files an upgrade set aside.
 - **Remote windows from a server window** (#392). `agtermctl window remote open` no longer refuses another remote
   while a server window is in front.
 
 ## Changes
 
+- **`session type` goes to the primary pane** (#468). Without `--pane`, `agtermctl session type` types into a split
+  session's primary pane, as the control API says, instead of the focused one.
 - **AGTERM_STATE_DIR** (#358). agterm-win reads its state directory from `AGTERM_STATE_DIR`, as agterm on macOS
   does; `AGTERM_WIN_STATE_DIR` is gone.
 
@@ -64,6 +74,9 @@
 - New integration cases cover a covered window's rendering, quick sidebar churn, server pages and the server-panes
   HUD (#425, #434, #436, #432); intermediate agterm-server builds are numbered after the last release (#346); the
   server installer waits as upstream does (#430).
+- Integration cases cover Live sessions (reattach, reap, undo close, clipboard), the server window's sidebar after
+  server-side churn, and server panes against a local Windows server and the Linux one (#463, #445, #466, #473); one
+  shared rule decides which pages take the theme (#469).
 - The Azure test machine runs heavy jobs one at a time and starts Docker before the gate (#361, #348); a known CI
   flake is recorded (#307); the 0.45.5 Store entry covers everything since 0.45.1 (#330).
 
@@ -79,6 +92,8 @@ New
 - agterm-server can run on a Windows PC as well as in WSL and Linux.
 - Choose how a remote's agterm-server is updated.
 - About shows how agterm-win was installed.
+- Choose the app icon's color.
+- Pages follow the terminal theme.
 - Clear Status for a session.
 - Agent status for Grok Build and Cursor.
 - More scripting with agtermctl: clipboard, search, window size and position, backgrounds and pages.
