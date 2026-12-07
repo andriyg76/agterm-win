@@ -4,4 +4,6 @@ public enum AppIconColor: String, Codable, Sendable, CaseIterable {
     case emerald
     /// blue is the icon as macOS draws it.
     case blue
+    /// Linux distributions' brand colors (#458): Ubuntu, Red Hat, Debian, Fedora, Alpine, Linux Mint.
+    case terracotta, red, crimson, navy, ocean, lime
 }
