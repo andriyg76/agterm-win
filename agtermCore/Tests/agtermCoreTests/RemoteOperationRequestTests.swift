@@ -412,6 +412,7 @@ struct RemoteOperationRequestTests {
             == ["session", "tint", "red", "--on", "icon,name", "--target", id.uuidString])
         #expect(RemoteOperation.setTint(id, .set(.named(.red), parts: nil)).words == ["session", "tint", "red", "--target", id.uuidString])
         #expect(RemoteOperation.setWorkspaceTint(id, .clear).words == ["workspace", "tint", "clear", "--target", id.uuidString])
+        #expect(RemoteOperation.setWindowTint(.set(.named(.red), parts: [.name])).words == ["window", "tint", "active", "red", "--on", "name"])
         #expect(RemoteOperation.setWorkspaceFlag(id, on: true).words == ["workspace", "flag", "on", "--target", id.uuidString])
         #expect(RemoteOperation.newCompanion(parent: id, shell: RemoteShellOptions(command: "make", wait: true)).words
             == ["session", "new", "--parent", id.uuidString, "--command=make", "--wait"])

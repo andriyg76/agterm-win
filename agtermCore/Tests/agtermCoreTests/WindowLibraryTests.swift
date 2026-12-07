@@ -92,6 +92,13 @@ final class WindowLibraryTests {
 
     // MARK: - Seeding
 
+    @Test func windowEntryTintRoundTripsAndAnOldIndexReadsUntinted() throws {
+        let tinted = WindowEntry(id: UUID(), name: "prod", isOpen: true, tint: SidebarTint(color: .red, parts: [.name]))
+        #expect(try JSONDecoder().decode(WindowEntry.self, from: JSONEncoder().encode(tinted)) == tinted)
+        let old = Data(#"{"id":"\#(UUID().uuidString)","name":"work","isOpen":false}"#.utf8)
+        #expect(try JSONDecoder().decode(WindowEntry.self, from: old).tint == nil)
+    }
+
     @Test func freshLibrarySeedsOneWindowWithDefaultTree() {
         let library = WindowLibrary(directory: directory)
         #expect(library.windows.count == 1)
