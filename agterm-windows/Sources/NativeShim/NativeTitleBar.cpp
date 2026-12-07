@@ -96,9 +96,19 @@ LRESULT CALLBACK sidebarButtonProc(HWND window, UINT message, WPARAM wParam, LPA
 
 }  // namespace
 
+namespace {
+constexpr wchar_t kTagDot[] = L"\u2B24";
+
+COLORREF tagColor(uint32_t light, uint32_t dark) {
+    const uint32_t rgb = nt_chrome_is_dark() ? dark : light;
+    return RGB((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
+}
+}  // namespace
+
 extern "C" void nt_title_bar_paint(void *window, uint32_t dpi, int32_t height, int32_t menu_bottom, int32_t icon_width, int32_t icon_lit,
                                    const uint16_t *text, int32_t title_left, int32_t title_right, const nt_title_button *buttons,
-                                   int32_t count, int32_t active, const nt_menu_tab *tabs, int32_t tab_count) {
+                                   int32_t count, int32_t active, const nt_menu_tab *tabs, int32_t tab_count, int32_t tag_left,
+                                   int32_t tag_right, uint32_t tag_light, uint32_t tag_dark, const uint16_t *tag_label) {
     auto hwnd = static_cast<HWND>(window);
     PAINTSTRUCT paint;
     HDC dc = BeginPaint(hwnd, &paint);
@@ -136,6 +146,23 @@ extern "C" void nt_title_bar_paint(void *window, uint32_t dpi, int32_t height, i
                 int y = height > iconSize ? (height - iconSize) / 2 : 0;
                 DrawIconEx(memory, x, y, icon, iconSize, iconSize, 0, nullptr, DI_NORMAL);
             }
+        }
+        if (tag_right > tag_left && (tag_light | tag_dark) != 0) {
+            const int gap = MulDiv(4, static_cast<int>(dpi), 96);
+            const COLORREF swatch = tagColor(tag_light, tag_dark);
+            HGDIOBJ previousFont = SelectObject(memory, fonts.text);
+            SetTextColor(memory, active ? swatch : nt_chrome_title_glyph(active, 0));
+            SIZE dotSize{};
+            GetTextExtentPoint32W(memory, kTagDot, 1, &dotSize);
+            const int dotLeft = tag_left + gap;
+            RECT dot{dotLeft, 0, dotLeft + dotSize.cx, height};
+            DrawTextW(memory, kTagDot, 1, &dot, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+            if (tag_label && tag_label[0]) {
+                RECT label{dotLeft + dotSize.cx + gap, 0, tag_right - gap, height};
+                DrawTextW(memory, reinterpret_cast<const wchar_t *>(tag_label), -1, &label,
+                          DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
+            }
+            SelectObject(memory, previousFont);
         }
         for (int32_t i = 0; i < count; ++i) {
             const nt_title_button &button = buttons[i];

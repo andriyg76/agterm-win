@@ -53,6 +53,14 @@ struct WindowCommandsTests {
         #expect(try request(["window", "rename", "9f3c", "Renamed"]) == expected)
     }
 
+    @Test func windowTagSetAndClear() throws {
+        let labeled = ControlRequest(cmd: .windowTag, target: "9f3c",
+                                     args: ControlArgs(mode: "set", tint: "teal", text: "prod"))
+        #expect(try request(["window", "tag", "9f3c", "teal", "--text", "prod"]) == labeled)
+        let clear = ControlRequest(cmd: .windowTag, target: "active", args: ControlArgs(mode: "clear"))
+        #expect(try request(["window", "tag", "clear"]) == clear)
+    }
+
     @Test func windowDelete() throws {
         #expect(try request(["window", "delete", "9f3c"]) == ControlRequest(cmd: .windowDelete, target: "9f3c"))
     }

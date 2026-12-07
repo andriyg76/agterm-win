@@ -7,7 +7,7 @@ struct Window: ParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Window commands.",
         subcommands: [New.self, List.self, Select.self, Go.self, Close.self, Rename.self, Delete.self, Resize.self,
-                      Move.self, Zoom.self, Fullscreen.self, Minimize.self, Remote.self]
+                      Move.self, Zoom.self, Fullscreen.self, Minimize.self, Tag.self, Remote.self]
     )
 
     struct New: RequestCommand {
@@ -117,6 +117,34 @@ struct Window: ParsableCommand {
         @OptionGroup var options: BasicOptions
 
         func makeRequest() throws -> ControlRequest { ControlRequest(cmd: .windowFullscreen, target: id) }
+    }
+
+    struct Tag: RequestCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Set a window's title-bar tag (tint swatch and optional label), or clear it.",
+            discussion: """
+            window tag teal              color-only swatch beside the app icon
+            window tag teal --text prod  swatch plus a short label
+            window tag clear             remove the tag
+
+            Persists in the window bundle; agterm-win only.
+            """)
+        @Argument(help: "Window id, unique prefix, or 'active'.") var id: String = "active"
+        @Argument(help: "A color (\(TintColor.validNamesList)), a #rrggbb hex, or 'clear'.") var value: String
+        @Option(name: .long, help: "Short label beside the swatch (set only).") var text: String?
+        @OptionGroup var options: BasicOptions
+
+        func makeRequest() throws -> ControlRequest {
+            if value == "clear" {
+                guard text == nil else { throw ValidationError("--text does not apply to clear") }
+                return ControlRequest(cmd: .windowTag, target: id, args: ControlArgs(mode: "clear"))
+            }
+            guard TintValue(rawValue: value.lowercased()) != nil else {
+                throw ValidationError("tint must be one of: \(TintColor.validNamesList), a #rrggbb color, or clear")
+            }
+            return ControlRequest(cmd: .windowTag, target: id,
+                                  args: ControlArgs(mode: "set", tint: value.lowercased(), text: text))
+        }
     }
 
     struct Minimize: RequestCommand {

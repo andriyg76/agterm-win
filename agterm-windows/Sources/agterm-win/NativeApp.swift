@@ -587,7 +587,7 @@ enum NativeApp {
 
     private static let windowCommands: Set<agtermCore.Command> = [.windowNew, .windowList, .windowSelect, .windowGo, .windowClose,
                                                                   .windowRename, .windowDelete, .windowResize, .windowMove,
-                                                                  .windowZoom, .windowMinimize]
+                                                                  .windowZoom, .windowMinimize, .windowTag]
     /// appCommands take no window, so a server window in front must not name itself on them
     private static let appCommands: Set<agtermCore.Command> = [.updateCheck, .browserClear, .browserLinks, .serverUpdates,
                                                                .hooksReload, .hooksList]
@@ -799,6 +799,13 @@ private struct NativeWindowActions: NativeWindowLibrary {
                 return ControlResponse(ok: false, error: "cannot minimize a full-screen window — window.fullscreen it first")
             }
             shell.setMinimized(mode.desiredValue(current: shell.windowMinimized))
+            return ControlResponse(ok: true, result: ControlResult(id: shell.windowID.uuidString))
+        }
+    }
+
+    func windowTag(_ target: String?, color: TintValue?, label: String?) -> ControlResponse {
+        openShell(target) { shell in
+            shell.setWindowTag(color: color, label: label)
             return ControlResponse(ok: true, result: ControlResult(id: shell.windowID.uuidString))
         }
     }

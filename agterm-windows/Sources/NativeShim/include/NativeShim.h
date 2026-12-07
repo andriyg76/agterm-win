@@ -301,7 +301,8 @@ typedef struct {
 /// `icon_width` is the client strip on the left that shows the app icon; `icon_lit` highlights it like a hovered tab.
 void nt_title_bar_paint(void *window, uint32_t dpi, int32_t height, int32_t menu_bottom, int32_t icon_width, int32_t icon_lit,
                         const uint16_t *title, int32_t title_left, int32_t title_right, const nt_title_button *buttons,
-                        int32_t count, int32_t active, const nt_menu_tab *tabs, int32_t tab_count);
+                        int32_t count, int32_t active, const nt_menu_tab *tabs, int32_t tab_count, int32_t tag_left,
+                        int32_t tag_right, uint32_t tag_light, uint32_t tag_dark, const uint16_t *tag_label);
 // A tooltip over rectangles of `parent`'s client; nt_tooltip_set with an empty text removes the tool `id`.
 void *nt_tooltip_create(void *parent);
 void nt_tooltip_for_control(void *tip, void *parent, void *control, const uint16_t *text);

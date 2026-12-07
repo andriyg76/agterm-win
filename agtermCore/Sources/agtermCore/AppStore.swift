@@ -89,6 +89,10 @@ public final class AppStore {
     /// owns visibility, so toolbar, View menu, palette and the `sidebar` command all flip this one flag.
     public var sidebarVisible = true
 
+    /// Optional title-bar tag (agterm-win): tint beside the app icon and a short label. Persisted in `Snapshot`.
+    public var windowTagColor: TintValue?
+    public var windowTagLabel: String?
+
     /// Which view this window's sidebar renders: the tree or the flagged working set. Per-window state
     /// in `Snapshot`, flipped via `setSidebarMode(_:)` (bottom bar, View menu, palette, `sidebar.mode`).
     public var sidebarMode: SidebarMode = .tree
