@@ -4477,6 +4477,10 @@
               <p style="font-size: 13.5px; line-height: 1.6; color: #949ba4; margin: 8px 0 0">
                 Setting it changes nothing in the running app, and no flag makes it: a pane is wrapped in a zmx daemon or not at the moment it is created, so a running shell cannot be retrofitted. A failed write is reported as a failure rather than acknowledged.
               </p>
+              <p style="font-size: 13.5px; line-height: 1.6; color: #949ba4; margin: 8px 0 0">
+                On Windows (agterm-win), <em>Live sessions</em> wraps primary and split panes of every profile (PowerShell, cmd, Git Bash, WSL) with no login-shell requirement, and the scratch stays temporary. Daemon sockets live under
+                <span style="font-family: &quot;JetBrains Mono&quot;, monospace">%USERPROFILE%\.local\state\agterm-win\z\&lt;id&gt;</span>.
+              </p>
             </div>
           </section>
 
