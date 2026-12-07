@@ -7,7 +7,7 @@
 # Get-Daemons names the daemons zmx lists in the app's socket directory, read without the app.
 function Get-Daemons($Endpoint) {
     $env:ZMX_DIR = $Endpoint.socketDirectory
-    try { @(& $Endpoint.executable list 2>$null | % { if ($_ -match '^name=([^\t]+)') { $Matches[1] } }) } finally { Remove-Item Env:ZMX_DIR }
+    try { @(& $Endpoint.executable list 2>$null | % { if ($_ -match 'name=([^\t]+)') { $Matches[1] } }) } finally { Remove-Item Env:ZMX_DIR }
 }
 
 function Get-ZmxEntries([string]$State, [string]$Id) {
@@ -75,7 +75,7 @@ $shellCases["live-reattach"] = {
     if (-not $id) { return @("the session never reached its prompt") }
     Invoke-Ctl $state @("session", "split", "on", "--target", $id) | Out-Null
     if (-not (Wait-Until { (Get-PaneText $state $id "right") -match "PS " } 30)) { return @("the split never reached its prompt") }
-    Invoke-Ctl $state @("session", "type", "ping.exe -n 600 127.0.0.1`r", "--target", $id) | Out-Null
+    Invoke-Ctl $state @("session", "type", "ping.exe -n 600 127.0.0.1`r", "--target", $id, "--pane", "left") | Out-Null
     Invoke-Ctl $state @("session", "type", "ping.exe -n 600 127.0.0.2`r", "--target", $id, "--pane", "right") | Out-Null
     if (-not (Wait-Until { (Get-PaneText $state $id "right") -match "Reply from 127.0.0.2" } 15)) { return @("the split's ping never answered") }
     $before = Wait-Until { $l = Get-PaneLeaders $state $id; if ($l.Count -eq 2) { $l } } 15
@@ -127,6 +127,8 @@ $shellCases["live-reap"] = {
     if (-not $keptDaemon -or -not $droppedDaemon) { return @("zmx list does not name both sessions' daemons") }
     if (-not (Stop-Cleanly $Shell)) { return @("the app did not quit on WM_CLOSE") }
     $failures = @()
+    $left = Get-Daemons $Shell.ZmxEndpoint
+    if (-not ($left -contains $keptDaemon -and $left -contains $droppedDaemon)) { return @("after the quit zmx list reads '$($left -join ', ')'") }
 
     Note "a Live launch ends the daemon no saved pane claims and keeps the claimed one"
     Edit-WindowFile $state { param($saved) foreach ($workspace in $saved.workspaces) { $workspace.sessions = @($workspace.sessions | ? { $_.id -ne $dropped }) } }
