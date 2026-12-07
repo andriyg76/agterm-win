@@ -48,6 +48,9 @@ struct PageView {
   wchar_t *scripts = nullptr;
   wchar_t *startScript = nullptr;
   wchar_t *startScriptId = nullptr;
+  wchar_t *themeScript = nullptr;
+  wchar_t *themeScriptId = nullptr;
+  uint32_t themeBackground = 0xFFFFFFFF;
   bool pageScripts = true;
   bool blockNetwork = false;
   PageMessage *messages = nullptr;
@@ -143,26 +146,39 @@ PageView *pageOf(HWND host) {
   return nullptr;
 }
 
-// replaces the document-start script; a later navigation runs the new one before the page's own scripts
-void applyStartScript(PageView *view) {
+// replaces one document-start script slot; a later navigation runs the new script before the page's own scripts
+void replaceStartScript(PageView *view, const wchar_t *script, wchar_t *PageView::*slot) {
   if (!view->web) return;
-  if (view->startScriptId) {
-    view->web->RemoveScriptToExecuteOnDocumentCreated(view->startScriptId);
-    free(view->startScriptId);
-    view->startScriptId = nullptr;
+  if (view->*slot) {
+    view->web->RemoveScriptToExecuteOnDocumentCreated(view->*slot);
+    free(view->*slot);
+    view->*slot = nullptr;
   }
-  if (!view->startScript) return;
+  if (!script) return;
   HWND host = view->host;
   view->web->AddScriptToExecuteOnDocumentCreated(
-      view->startScript,
-      Callback<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>([host](HRESULT result, LPCWSTR id) -> HRESULT {
-        PageView *live = pageOf(host);
-        if (live && SUCCEEDED(result) && id) {
-          free(live->startScriptId);
-          live->startScriptId = _wcsdup(id);
-        }
-        return S_OK;
-      }).Get());
+      script, Callback<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>([host, slot](HRESULT result, LPCWSTR id) -> HRESULT {
+                PageView *live = pageOf(host);
+                if (live && SUCCEEDED(result) && id) {
+                  free(live->*slot);
+                  live->*slot = _wcsdup(id);
+                }
+                return S_OK;
+              }).Get());
+}
+
+void applyStartScript(PageView *view) { replaceStartScript(view, view->startScript, &PageView::startScriptId); }
+
+// the theme style at document start, and for a themed page a transparent web view over the host painting the theme
+// background, as a Mac's drawsBackground off and underPageBackgroundColor: an opaque canvas would have Chromium paint
+// its own dark canvas under `color-scheme: dark`. 0xFFFFFFFF keeps WebView2's white canvas.
+void applyTheme(PageView *view) {
+  replaceStartScript(view, view->themeScript, &PageView::themeScriptId);
+  InvalidateRect(view->host, nullptr, TRUE);
+  ComPtr<ICoreWebView2Controller2> controller2;
+  if (!view->controller || FAILED(view->controller.As(&controller2))) return;
+  COREWEBVIEW2_COLOR canvas = view->themeBackground == 0xFFFFFFFF ? COREWEBVIEW2_COLOR{255, 255, 255, 255} : COREWEBVIEW2_COLOR{0, 0, 0, 0};
+  controller2->put_DefaultBackgroundColor(canvas);
 }
 
 bool reservePage(HWND host, PageView *view) {
@@ -233,6 +249,7 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                     controller->put_Bounds(bounds);
                     applySettings(view);
                     applyStartScript(view);
+                    applyTheme(view);
                     EventRegistrationToken messageToken{};
                     web->add_WebMessageReceived(
                         Callback<ICoreWebView2WebMessageReceivedEventHandler>(
@@ -252,6 +269,8 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                       web2->add_DOMContentLoaded(
                           Callback<ICoreWebView2DOMContentLoadedEventHandler>(
                               [view](ICoreWebView2 *, ICoreWebView2DOMContentLoadedEventArgs *) -> HRESULT {
+                                // a page with scripts off may skip the document-start copy; the theme script is idempotent
+                                if (view->themeScript && view->web) view->web->ExecuteScript(view->themeScript, nullptr);
                                 if (view->scripts && view->web) view->web->ExecuteScript(view->scripts, nullptr);
                                 return S_OK;
                               })
@@ -337,6 +356,17 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
     if (FAILED(started)) fail(view, L"WebView2 environment failed", started);
     return 0;
   }
+  if (msg == WM_ERASEBKGND) {
+    PageView *view = pageOf(hwnd);
+    if (!view || view->themeBackground == 0xFFFFFFFF) return DefWindowProcW(hwnd, msg, wParam, lParam);
+    uint32_t color = view->themeBackground;
+    HBRUSH brush = CreateSolidBrush(RGB(color >> 16 & 0xFF, color >> 8 & 0xFF, color & 0xFF));
+    RECT client{};
+    GetClientRect(hwnd, &client);
+    FillRect(reinterpret_cast<HDC>(wParam), &client, brush);
+    DeleteObject(brush);
+    return 1;
+  }
   if (msg == WM_SETFOCUS) {
     // the document takes keys only through MoveFocus; a focus that comes before the controller waits for it
     PageView *view = pageOf(hwnd);
@@ -392,6 +422,8 @@ extern "C" void nt_page_destroy(void *page) {
     free(view->scripts);
     free(view->startScript);
     free(view->startScriptId);
+    free(view->themeScript);
+    free(view->themeScriptId);
     while (view->messages) {
       PageMessage *message = view->messages;
       view->messages = message->next;
@@ -509,6 +541,15 @@ extern "C" void nt_page_start_script(void *page, const uint16_t *script) {
   free(view->startScript);
   view->startScript = script ? _wcsdup(reinterpret_cast<const wchar_t *>(script)) : nullptr;
   applyStartScript(view);
+}
+
+extern "C" void nt_page_theme(void *page, const uint16_t *script, uint32_t background) {
+  PageView *view = pageOf(static_cast<HWND>(page));
+  if (!view) return;
+  free(view->themeScript);
+  view->themeScript = script ? _wcsdup(reinterpret_cast<const wchar_t *>(script)) : nullptr;
+  view->themeBackground = background;
+  applyTheme(view);
 }
 
 extern "C" void nt_page_execute(void *page, const uint16_t *script, int64_t token) {
