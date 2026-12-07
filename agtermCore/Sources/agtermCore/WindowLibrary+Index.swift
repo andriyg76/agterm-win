@@ -6,12 +6,15 @@ public struct WindowEntry: Codable, Sendable, Equatable {
     public var name: String
     public var isOpen: Bool
     public var source: WindowSource?
+    /// tint colors the window's name in agterm-win's title bar; the Mac neither writes nor shows it.
+    public var tint: SidebarTint?
 
-    public init(id: UUID, name: String, isOpen: Bool, source: WindowSource? = nil) {
+    public init(id: UUID, name: String, isOpen: Bool, source: WindowSource? = nil, tint: SidebarTint? = nil) {
         self.id = id
         self.name = name
         self.isOpen = isOpen
         self.source = source
+        self.tint = tint
     }
 }
 

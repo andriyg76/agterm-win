@@ -42,8 +42,14 @@ extension NativeMenu {
     /// then Show On, which acts only on tinted rows; an entry is checked only when every target shares it.
     static func tint(_ structure: Structure) -> [Entry] {
         guard let current = structure.tints else { return [] }
-        func choice(_ title: String, _ pick: TintChoice, checked: Bool, swatch: TintValue? = nil, enabled: Bool = true) -> Entry {
-            var entry = Entry(title: title, shortcut: "", pick: .tint(pick), enabled: enabled, children: [])
+        return tintMenu(current: current, placement: structure.tintPlacement, enabled: structure.canTint, pick: Pick.tint)
+    }
+
+    /// tintMenu is the Tint submenu for targets currently tinted `current`, whose picks `pick` wraps; an untinted target
+    /// starts on `placement`.
+    static func tintMenu(current: [SidebarTint?], placement: Set<TintPart>, enabled: Bool, pick: (TintChoice) -> Pick) -> [Entry] {
+        func choice(_ title: String, _ choice: TintChoice, checked: Bool, swatch: TintValue? = nil, enabled: Bool = true) -> Entry {
+            var entry = Entry(title: title, shortcut: "", pick: pick(choice), enabled: enabled, children: [])
             entry.checked = checked
             entry.swatch = swatch
             return entry
@@ -55,11 +61,19 @@ extension NativeMenu {
             entries.append(choice("Custom \(hex)", .custom, checked: true, swatch: .hex(hex)))
         }
         let tinted = current.allSatisfy { $0 != nil }
-        let placements = Set(current.map { $0.map { Set($0.parts) } ?? structure.tintPlacement })
+        let placements = Set(current.map { $0.map { Set($0.parts) } ?? placement })
         let options: [(String, Set<TintPart>)] = [("Icon", [.icon]), ("Name", [.name]), ("Icon and Name", [.icon, .name])]
         entries += [.separator, Entry(title: "Show On", shortcut: "", pick: nil, enabled: false, children: [])]
             + options.map { choice($0.0, .parts($0.1), checked: placements == [$0.1], enabled: tinted) }
-        return [Entry(title: "Tint", shortcut: "", pick: nil, enabled: structure.canTint, children: entries)]
+        return [Entry(title: "Tint", shortcut: "", pick: nil, enabled: enabled, children: entries)]
+    }
+
+    /// windowTints are "Tint Window: <color>" and None, the palette's twin of the window section's Tint submenu.
+    public static func windowTints(enabled: Bool = true) -> [Entry] {
+        ([TintColor?](TintColor.allCases) + [nil]).map { color in
+            Entry(title: "Tint Window: \(color?.rawValue.capitalized ?? "None")", shortcut: "", pick: .windowTint(.color(color)), enabled: enabled,
+                  children: [])
+        }
     }
 
     /// sessionTints are the Mac palette's "Tint Session: <color>" entries and None, for the selected session.

@@ -149,6 +149,23 @@ $shellCases["docker-remote"] = {
     }
     Note "connected"
 
+    # the server keeps the window's tint: set through the viewer, it comes back in the catalog and on the server
+    $remoteWindow = (Get-DockerRemoteWindow $state).id
+    $tinted = Invoke-Ctl $state @("window", "tint", $remoteWindow, "red", "--on", "name")
+    if (-not $tinted.ok -and "$($tinted.error)" -match "too old for window tints") { Note "window tint skipped: $($tinted.error)" }
+    elseif (-not $tinted.ok) { $failures += "window tint on the server window replied $($tinted | ConvertTo-Json -Compress)" }
+    else {
+        if (-not (Wait-Until { $w = Get-DockerRemoteWindow $state; $w.tint -eq "red" -and "$($w.tintOn)" -eq "name" } 15)) {
+            $failures += "the server window's tint never came back: $(Get-DockerRemoteWindow $state | ConvertTo-Json -Compress -Depth 4)"
+        }
+        $served = Invoke-InContainer '$HOME/.local/bin/agtermctl window list --json'
+        if ($served.Code -ne 0 -or (($served.Out | ConvertFrom-Json).result.windows[0].tint -ne "red")) {
+            $failures += "agterm-server does not report the tint: $($served.Out)"
+        }
+        Invoke-Ctl $state @("window", "tint", $remoteWindow, "clear") | Out-Null
+        Note "server window tint set and cleared"
+    }
+
     $session = New-DockerSession $state
     if ($session.Failure) { return @($session.Failure) }
     $id = $session.Id
