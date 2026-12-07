@@ -463,6 +463,16 @@ echo "$r"; exit 1
         $failures += "the server's sounds played as: $($played -join ' | ')"
     }
 
+    # a server pane's OSC 9;4 report, parsed by the Windows terminal attached to it, reads back and draws the bar (#400)
+    Note "server progress"
+    Invoke-Ctl $state @("session", "type", "--target", $id, "--pane", "left", "printf '\033]9;4;1;37\007'`r") | Out-Null
+    $read = Wait-Until { $p = @((Get-Node $state $id).progress | ? { $_ }); if ($p) { $p[0] } } 15
+    if (-not $read -or "$($read.pane):$($read.state):$($read.percent)" -ne "left:set:37") {
+        $failures += "the server pane's progress reads $((Get-Node $state $id).progress | ConvertTo-Json -Compress)"
+    } else { Start-Sleep -Milliseconds 300; Save-Snapshot $Shell "server-progress" $window }
+    Invoke-Ctl $state @("session", "type", "--target", $id, "--pane", "left", "printf '\033]9;4;0\007'`r") | Out-Null
+    if (-not (Wait-Until { -not (Get-Node $state $id).progress } 15)) { $failures += "9;4;0 left the server pane's progress" }
+
     Note "close"
     Invoke-Ctl $state @("session", "split", "close", "--target", $id) | Out-Null
     if (-not (Wait-Until { -not (Get-Node $state $id).hasSplit -and @(Get-Panes $window).Count -eq 1 } 30)) { $failures += "split close left the split" }

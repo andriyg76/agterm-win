@@ -42,6 +42,7 @@ final class NativeTerminal {
     /// started is whether a program was ever started here, `TerminalSurface.isRealized`.
     private(set) var started = false
     private(set) var paneToken = ""
+    fileprivate let ownProgressToken = Foundation.UUID().uuidString
     /// backedByZmx is whether this pane's program runs under a Live sessions daemon.
     var backedByZmx = false
     /// shellProcessID is the pane's own program, nil under a Live sessions daemon, whose shell is not this process's child.
@@ -60,6 +61,8 @@ final class NativeTerminal {
     var onAttention: (() -> Void)?
     /// onNotification runs with the title and body of an OSC 9 or 777 notification.
     var onNotification: ((String, String) -> Void)?
+    /// onProgress runs with each OSC 9;4 progress report the program sends; a feed hands on only its last one.
+    var onProgress: ((ProgressReport) -> Void)?
     /// onNaming runs when the program's title or reported working directory changes.
     var onNaming: (() -> Void)?
     fileprivate let autoscrollTimer: UINT_PTR = 1
@@ -249,6 +252,9 @@ final class NativeTerminal {
         }
         if nt_take_attention(terminal) != 0 { onAttention?() }
         if let notification = takeNotification() { onNotification?(notification.title, notification.body) }
+        var progressState: Int32 = 0, percent: Int32 = 0
+        if nt_take_progress(terminal, &progressState, &percent) != 0,
+           let report = ProgressReport(state: Int(progressState), progress: Int(percent)) { onProgress?(report) }
         if let text = takeClipboard() { ClipboardWrites.shared.request(text, from: self) }
         if nt_take_naming(terminal) != 0 { onNaming?() }
         if let report = takeLeadReport() { onLeadReport?(report) }
@@ -809,6 +815,10 @@ final class NativeTerminal {
 
 extension NativeTerminal: PaneRoleMutableSurface {
     var isRealized: Bool { started }
+
+    /// progressToken is `paneToken`, or for a terminal started without a pane identity (a scratch, an overlay) its own,
+    /// so two of them never share one report.
+    var progressToken: String { paneToken.isEmpty ? ownProgressToken : paneToken }
 
     /// teardown hides the terminal and destroys it once the message that ended it has returned; a second call, or one
     /// after its window went with a parent, does nothing.
