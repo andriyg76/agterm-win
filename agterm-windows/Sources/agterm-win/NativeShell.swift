@@ -2692,6 +2692,7 @@ final class NativeShell {
                                      tooltip: tooltip) { [weak self] in
             self?.closeOverlay(sessionID)
         }
+        frame.applyTheme(pageTheme(sessionID, store: server.remote.store))
         frame.onHide = { [weak self] in self?.setOverlayHidden(sessionID, true) }
         frame.onNavigate = { [weak self] in self?.pageButton(sessionID, $0) }
         let pageID = slot.page.id
@@ -5093,6 +5094,7 @@ extension NativeShell: NativeControlHost {
                                      tooltip: tooltip) { [weak self] in
             self?.closeOverlay(id)
         }
+        frame.applyTheme(pageTheme(id, store: store))
         frame.onHide = { [weak self] in self?.setOverlayHidden(id, true) }
         frame.onNavigate = { [weak self] in self?.pageButton(id, $0) }
         let pageID = page.id
