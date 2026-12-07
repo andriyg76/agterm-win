@@ -257,8 +257,8 @@ public protocol ControlActions {
     func windowZoom(_ target: String?) -> ControlResponse
     func windowFullscreen(_ target: String?) -> ControlResponse
     func windowMinimize(_ target: String?, mode: ControlToggleMode) async -> ControlResponse
-    /// setWindowTint sets or clears a window's tint, read back on `window.list`; only agterm-win serves it.
-    func setWindowTint(_ target: String?, update: ControlTintUpdate) -> ControlResponse
+    /// setWindowTint sets or clears a window's tint, read back on `window.list`; agterm-win and agterm-server serve it.
+    func setWindowTint(_ target: String?, update: ControlTintUpdate) async -> ControlResponse
     /// windowNew with a creation tint; a host without window tints refuses rather than dropping it.
     func windowNew(name: String?, minimized: Bool, tint: SidebarTint) async -> ControlResponse
     /// windowRemoteOpen answers `window.remote.open` with the id of the window showing `host`'s catalog.

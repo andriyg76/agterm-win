@@ -143,7 +143,7 @@ public extension ControlActions {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("app.icon"))
     }
 
-    func setWindowTint(_: String?, update _: ControlTintUpdate) -> ControlResponse {
+    func setWindowTint(_: String?, update _: ControlTintUpdate) async -> ControlResponse {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("window.tint"))
     }
 

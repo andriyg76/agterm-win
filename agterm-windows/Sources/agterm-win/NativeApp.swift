@@ -358,18 +358,28 @@ enum NativeApp {
         return target
     }
 
-    /// renameWindow renames a local window or asks a server window's server nothing: a server's window is named after it.
-    /// setWindowTint tints a local or server window, open or closed, and repaints its title bar when it is open.
-    static func setWindowTint(_ id: Foundation.UUID, _ tint: SidebarTint?) {
-        if book.entry(id) != nil {
-            book.setTint(id, tint)
-        } else if let name = remoteNames.first(where: { NativeControl.remoteWindowID($0) == id }) {
-            book.setServerTint(name, tint)
-        }
-        saveBook()
-        shells.first { $0.windowID == id }?.windowMarkChanged()
+    /// tint is a local window's tint from the library, or an open server window's from its server's catalog.
+    static func tint(_ id: Foundation.UUID) -> SidebarTint? {
+        book.entry(id)?.tint ?? shells.first { $0.windowID == id && $0.serverName != nil }?.serverStore?.windowTint
     }
 
+    /// setWindowTint tints a local window, open or closed, or asks an open server window's server, which every viewer
+    /// shares; the title bar repaints when the tint arrives.
+    static func setWindowTint(_ id: Foundation.UUID, _ tint: SidebarTint?) async -> ControlResponse {
+        if book.entry(id) != nil {
+            book.setTint(id, tint)
+            saveBook()
+            shells.first { $0.windowID == id }?.windowMarkChanged()
+            return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+        }
+        guard let shell = shells.first(where: { $0.windowID == id && $0.serverName != nil }), shell.serverStore != nil else {
+            return ControlResponse(ok: false, error: "a server window's tint is its server's: open the window first")
+        }
+        if shell.serverOriginIsMac { return ControlResponse(ok: false, error: "a Mac's window keeps no tint") }
+        return await shell.performRemote(.setWindowTint(ControlTintUpdate(tint)), window: id, select: false)
+    }
+
+    /// renameWindow renames a local window or asks a server window's server nothing: a server's window is named after it.
     static func renameWindow(_ id: Foundation.UUID, to name: String) -> Bool {
         guard book.rename(id, to: name) else { return false }
         saveBook()
@@ -692,9 +702,9 @@ enum NativeApp {
             var node = ControlWindowNode(id: NativeControl.remoteWindowID(name).uuidString, name: name, open: open != nil,
                                          active: open != nil && open === front, geometry: open?.geometry, fullscreen: open?.fullscreen,
                                          zoomed: open?.windowMaximized, minimized: open?.windowMinimized)
-            node.tint = book.serverTints[name]?.color.rawValue
-            node.tintOn = book.serverTints[name]?.parts.map(\.rawValue)
             let store = open?.serverStore
+            node.tint = store?.windowTint?.color.rawValue
+            node.tintOn = store?.windowTint?.parts.map(\.rawValue)
             node.remote = ControlRemoteWindow(host: name, catalogID: nil, state: open?.serverState,
                                               detachedSessions: store?.catalogDetachedSessions ?? [],
                                               detachedWorkspaces: store?.catalogDetachedWorkspaces ?? [])
@@ -820,16 +830,10 @@ private struct NativeWindowActions: NativeWindowLibrary {
         }
     }
 
-    func setWindowTint(_ target: String?, update: ControlTintUpdate) -> ControlResponse {
+    func setWindowTint(_ target: String?, update: ControlTintUpdate) async -> ControlResponse {
         switch NativeApp.resolveWindow(target) {
         case .failure(let refusal): return ControlResponse(ok: false, error: refusal.message)
-        case .success(let id):
-            let tint: SidebarTint? = switch update {
-            case .clear: nil
-            case .set(let color, let parts): parts.map { SidebarTint(color: color, parts: $0) } ?? SidebarTint.recolor(NativeApp.book.tint(id), to: color)
-            }
-            NativeApp.setWindowTint(id, tint)
-            return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+        case .success(let id): return await NativeApp.setWindowTint(id, update.resolved(over: NativeApp.tint(id)))
         }
     }
 

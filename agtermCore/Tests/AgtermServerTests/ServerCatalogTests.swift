@@ -72,6 +72,25 @@ struct ServerCatalogTests {
 
     private func macWindow() -> MacWindow { MacWindow(directory: harness.scratch.root + "/mac") }
 
+    @Test func aWindowTintIsServedPublishedAndMirrored() async throws {
+        let sink = try subscribe()
+        let mac = macWindow()
+
+        let set = await serve(.windowTint, target: "active", args: ControlArgs(mode: "set", tint: "red", tintOn: ["name"]))
+
+        #expect(set.ok)
+        #expect(sink.changes.last == .windowChanged(tint: "red", tintOn: ["name"]))
+        #expect(harness.actions.windowList().result?.windows?.first?.tint == "red")
+        try mac.receive(hub.snapshot())
+        #expect(mac.store.windowTint == SidebarTint(color: .red, parts: [.name]))
+
+        _ = await serve(.windowTint, args: ControlArgs(mode: "clear"))
+        try mac.receive(hub.snapshot())
+        #expect(sink.changes.last == .windowChanged(tint: "", tintOn: nil))
+        #expect(mac.store.windowTint == nil)
+        #expect(await !serve(.windowTint, target: UUID().uuidString, args: ControlArgs(mode: "clear")).ok)
+    }
+
     @Test func anUnnamedSessionOnTheMacFollowsItsTerminalTitle() async throws {
         let session = try await newSession()
         let mac = macWindow()
