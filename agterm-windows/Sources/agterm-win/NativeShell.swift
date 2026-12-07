@@ -4318,11 +4318,12 @@ final class NativeShell {
                     let iconLit = appIconHighlight || pressedAppIcon
                     let tag = windowTag
                     let tagSpan = bar.tagSpan(tag: tag)
+                    let hwnd = UnsafeMutableRawPointer(window), paintDpi = dpi, active: Int32 = windowActive ? 1 : 0
                     func paintTag(label: UnsafePointer<UInt16>?) {
                         let (light, dark) = tag.map { ($0.color.rgb(dark: false), $0.color.rgb(dark: true)) } ?? (0, 0)
-                        nt_title_bar_paint(UnsafeMutableRawPointer(window), dpi, bar.height, bar.contentTop, bar.appIcon.right,
+                        nt_title_bar_paint(hwnd, paintDpi, bar.height, bar.contentTop, bar.appIcon.right,
                                            iconLit ? 1 : 0, title.baseAddress, bar.title.left, bar.title.right, buttons.baseAddress,
-                                           Int32(buttons.count), windowActive ? 1 : 0, tabPtr, tabCount, tagSpan.left, tagSpan.right,
+                                           Int32(buttons.count), active, tabPtr, tabCount, tagSpan.left, tagSpan.right,
                                            light, dark, label)
                     }
                     if let label = tag?.label {
