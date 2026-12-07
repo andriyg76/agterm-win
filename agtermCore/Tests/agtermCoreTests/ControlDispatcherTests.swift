@@ -1837,13 +1837,13 @@ struct ControlDispatcherTests {
         actions.nextWindowTagResponse = ControlResponse(ok: true, result: ControlResult(id: "win"))
 
         let set = await dispatcher.dispatch(ControlRequest(
-            cmd: .windowTag, target: "9f3c", args: ControlArgs(mode: "set", tint: "teal", text: "prod")))
+            cmd: .windowTag, target: "9f3c", args: ControlArgs(text: "prod", mode: "set", tint: "teal")))
         let cleared = await dispatcher.dispatch(ControlRequest(
             cmd: .windowTag, target: "active", args: ControlArgs(mode: "clear")))
         let badClear = await dispatcher.dispatch(ControlRequest(
             cmd: .windowTag, target: "active", args: ControlArgs(mode: "clear", tint: "red")))
         let badText = await dispatcher.dispatch(ControlRequest(
-            cmd: .windowTag, target: "active", args: ControlArgs(mode: "set", tint: "teal", text: "a\nb")))
+            cmd: .windowTag, target: "active", args: ControlArgs(text: "a\nb", mode: "set", tint: "teal")))
 
         #expect(set == ControlResponse(ok: true, result: ControlResult(id: "win")))
         #expect(cleared == ControlResponse(ok: true, result: ControlResult(id: "win")))

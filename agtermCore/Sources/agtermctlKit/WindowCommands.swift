@@ -130,11 +130,13 @@ struct Window: ParsableCommand {
             Persists in the window bundle; agterm-win only.
             """)
         @Argument(help: "Window id, unique prefix, or 'active'.") var id: String = "active"
-        @Argument(help: "A color (\(TintColor.validNamesList)), a #rrggbb hex, or 'clear'.") var value: String
+        @Argument(help: "A color (\(TintColor.validNamesList)), a #rrggbb hex, or 'clear'.") var value: String?
         @Option(name: .long, help: "Short label beside the swatch (set only).") var text: String?
         @OptionGroup var options: BasicOptions
 
         func makeRequest() throws -> ControlRequest {
+            // a lone positional binds to `id`, so `window tag teal` arrives as id "teal" with no value
+            let (id, value) = value.map { (self.id, $0) } ?? ("active", self.id)
             if value == "clear" {
                 guard text == nil else { throw ValidationError("--text does not apply to clear") }
                 return ControlRequest(cmd: .windowTag, target: id, args: ControlArgs(mode: "clear"))
@@ -143,7 +145,7 @@ struct Window: ParsableCommand {
                 throw ValidationError("tint must be one of: \(TintColor.validNamesList), a #rrggbb color, or clear")
             }
             return ControlRequest(cmd: .windowTag, target: id,
-                                  args: ControlArgs(mode: "set", tint: value.lowercased(), text: text))
+                                  args: ControlArgs(text: text, mode: "set", tint: value.lowercased()))
         }
     }
 

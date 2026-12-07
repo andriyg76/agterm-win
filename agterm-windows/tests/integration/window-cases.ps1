@@ -306,3 +306,18 @@ $shellCases["sidebar-churn"] = {
     }
     $failures
 }
+
+# window.tag paints a swatch and an optional label in the title bar; Invoke-Ctl snapshots each step for review (#464).
+$shellCases["window-tag"] = {
+    param($Shell)
+    $state = $Shell.State
+    $failures = @()
+    foreach ($step in @(@("teal"), @("teal", "--text", "prod"), @("#d55e00", "--text", "staging"), @("clear"))) {
+        Note "window tag $($step -join ' ')"
+        $reply = Invoke-Ctl $state (@("window", "tag") + $step)
+        if (-not $reply.ok) { $failures += "window tag $($step -join ' ') replied $($reply | ConvertTo-Json -Compress)" }
+    }
+    $rejected = Invoke-Ctl $state @("window", "tag", "clear", "--text", "x")
+    if ($rejected.ok) { $failures += "clear with --text should be refused" }
+    $failures
+}
