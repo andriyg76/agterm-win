@@ -1080,6 +1080,7 @@ box = docker exec -i box</code></pre>
 <li>Such a host gets no ssh connection sharing, keepalive or port forward: a page served on its localhost opens at its own port, which WSL2 shares with Windows. <code>server install</code> takes none of ssh's <code>-p</code>, <code>-i</code>, <code>-J</code> or <code>-F</code> for it.</li>
 <li>agterm re-reads the file when it changes; a bad line is skipped and a notification counts the issues.</li>
 <li>agterm for Windows writes the file with a line per WSL distribution when it does not exist, and never rewrites it.</li>
+<li>On agterm for Windows, a host whose command runs <code>cmd</code> rather than <code>/bin/sh</code>, such as <code>local = cmd /d /c</code> for this PC, is a Windows host. Its window installs, starts or updates the agterm-server there, as for a distribution, and reaches it through <code>cmd</code>.</li>
 </ul>
 <h3 id="remote-window">Open a remote window</h3>
 <p><strong>File ▸ Open Remote Window…</strong> offers the hosts in <a href="#remote-sessions-attach"><code>remotes.conf</code></a>, the same list Attach Remote… reads, and opens the only one without asking. It is the <code>open_remote_window</code> keymap action, with no default key. <code>agtermctl window remote open HOST</code> does the same and prints the window id. A window already showing that host is raised rather than opened twice.</p>

@@ -133,6 +133,10 @@ public protocol NativeControlHost: AnyObject {
     func startRemoteServer(_ name: String) -> String?
     /// newRemoteSession creates `create` on `name`'s connected server and selects it once the catalog brings it.
     func newRemoteSession(_ name: String, _ create: RemoteSessionCreate) async -> ControlResponse
+    /// remoteTree is `zmx tree HOST`: the sessions `name` offers to attach.
+    func remoteTree(_ name: String) async -> ControlResponse
+    /// attachRemote attaches `session` of `name` as a row of the local window, with its companions when `group` (#380).
+    func attachRemote(_ name: String, session: String, group: Bool, workspace: ControlAttachWorkspace?) async -> ControlResponse
     /// openOverlay starts a program overlay over a local session whose slot NativeControl found empty.
     func openOverlay(_ id: UUID, _ open: NativeOverlay.Open)
     /// openRemoteOverlay hands a local session's program overlay to the Mac leading its pane; nil when no Mac does,
@@ -285,6 +289,7 @@ public enum NativeControl {
     }
 
     public static func handle(_ request: ControlRequest, host: NativeControlHost, version: String) async -> ControlResponse {
+        if let remote = await remoteZmx(request, host: host) { return remote }
         let page = PageSessionRefusal.refusal(request) { target, _ in
             guard case .success(let id) = resolve(target, host: host) else { return false }
             return host.hudStore(id)?.session(withID: id)?.content == .page
@@ -399,6 +404,11 @@ public enum NativeControl {
             case .success(let parsed): update = parsed
             }
             if let sound = update.sound, !sound.isEmpty, StatusSound.alias(for: sound) == nil { return failure(StatusSound.refusal(sound)) }
+            // a server session's status is the server's, as its own agtermctl sets it; the catalog brings it back here
+            if case .success(let id) = resolve(request.target, host: host), case .remote(_, let store) = owner(ofSession: id, host: host) {
+                guard let actions = store.remoteActions else { return failure("remote window is not connected") }
+                return await actions.setStatus(id, update)
+            }
             return await withSession(request.target, host: host) { id in
                 _ = host.setStatus(id, update)
                 return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
@@ -747,7 +757,7 @@ public enum NativeControl {
                            statusChangedAt: local.statusChangedAt?.timeIntervalSince1970, activePanes: local.activePanes,
                            background: shape.background, paneBackgrounds: shape.paneBackgrounds,
                            unseen: local.unseen > 0 ? local.unseen : local.attention ? 1 : nil, fontSize: Double(host.fontPoints),
-                           surfaces: shape.surfaces, realized: shape.realized, context: local.context,
+                           surfaces: shape.surfaces, realized: shape.realized, context: local.context, remoteHost: shape.remoteHost,
                            splitCwd: shape.splitCwd, scratchCwd: shape.scratchCwd,
                            htmlOverlays: shape.htmlOverlays, hiddenOverlays: shape.hiddenOverlays,
                            tint: shape.tint, tintOn: shape.tintOn, parent: shape.parent, collapsed: shape.collapsed, content: shape.content, info: local.info)

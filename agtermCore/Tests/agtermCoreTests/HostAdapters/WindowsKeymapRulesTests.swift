@@ -10,9 +10,9 @@ struct WindowsKeymapRulesTests {
     }
 
     @Test func onlyAMappedActionWindowsLacksIsReported() {
-        let (keymap, _) = parseKeymap("map ctrl+alt+d attach_remote\nmap ctrl+alt+e toggle_sidebar\n")
+        let (keymap, _) = parseKeymap("map ctrl+alt+d first_session\nmap ctrl+alt+e toggle_sidebar\n")
         let unavailable = WindowsKeymapRules.diagnostics(for: keymap).map(\.message).filter { $0.contains("not available") }
-        #expect(unavailable == ["'attach_remote' is not available on Windows"])
+        #expect(unavailable == ["'first_session' is not available on Windows"])
     }
 
     #if os(Windows) // the shipped defaults are Windows' only in a Windows build

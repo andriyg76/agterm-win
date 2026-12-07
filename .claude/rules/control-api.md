@@ -329,6 +329,11 @@ environment ssh's PAM would: `docker exec` sets no `XDG_RUNTIME_DIR`, without wh
 the config directory by `SettingsModel` (a notification on bad lines) or agterm-win's `main.swift`; the CLI calls
 `useConfigured`. agterm-win reaches nothing else: its `NativeControl` answers `window.list` with each defined name as
 a remote window, refuses an undefined one, and writes the file from `wsl -l -q` only while none exists.
+A name whose probe finds Windows is recorded in `RemoteWindowsHosts`, and every `RemoteSession` builder then sends one cmd line:
+the server's or the terminal's `agtermctl.exe --argv-base64 WORDS` (`RemoteWindowsLine`), since cmd carries no quote, `%`
+or operator safely through ssh and PowerShell and stdin belongs to the streams; the attach runs zmx through the hidden
+`agtermctl remote-exec`, which maps the portable daemon name to the host's local one as `agterm-ssh.exe` does.
+Only agterm-win's ensure records a host today (`RemoteHost.inspect`); a Mac still relies on `agterm-ssh.exe`.
 
 ## Organization commands
 

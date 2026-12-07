@@ -32,18 +32,43 @@ struct RemoteHost {
     func inspect() -> WSLServerInspection {
         let ping = runLine(":")
         guard ping.status == 0 else {
+            if let windows = inspectWindows() { return windows }
             let detail = ping.stderr.isEmpty ? "exit \(ping.status)" : ping.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
             return WSLServerInspection(health: .distributionUnreachable(detail), detail: detail)
         }
+        RemoteWindowsHosts.current.set(nil, for: name)
         let answer = runLine(RemoteHostState.posixScript)
         let facts = RemoteHostState.facts(output: Data(answer.stdout.utf8), target: .linux(architecture: ""), definedRemote: true)
         return WSLServerInspection(health: WSLServerHealth(facts: facts, label: name), detail: "\(facts)")
     }
 
+    /// inspectWindows probes a remote that runs no `/bin/sh`: on Windows it registers the cmd transport for the name, whose
+    /// lines then reach the host's agterm-server, and reads only the server's facts, the host's terminal being this
+    /// agterm-win. nil when the remote is not Windows either.
+    private func inspectWindows() -> WSLServerInspection? {
+        let connection = TerminfoInstall.Connection(destination: name)
+        guard let platform = try? RemoteHostProbe.run(connection, capture: capture),
+              case .windows(let architecture)? = RemoteHostProbe.server(for: platform, host: name).target else { return nil }
+        RemoteWindowsHosts.current.set(.init(shell: platform.shell, target: .server), for: name)
+        let target = ServerInstall.Target.windows(architecture: architecture)
+        let answer = (try? RemoteHostState.factsCommand(connection, target: target, shell: platform.shell)).flatMap { try? run($0) }
+        let facts = RemoteHostState.facts(output: Data((answer?.stdout ?? "").utf8), target: target, definedRemote: true, serverOnly: true)
+        return WSLServerInspection(health: WSLServerHealth(facts: facts, label: name), detail: "\(platform.system) \(facts)")
+    }
+
+    private func capture(_ argv: [String]) throws -> (succeeded: Bool, output: Data) {
+        let result = try run(argv)
+        return (result.status == 0, Data(result.stdout.utf8))
+    }
+
+    /// windows is the cmd transport `inspect` registered for this remote, nil for a POSIX one.
+    var windows: RemoteWindowsHosts.Reach? { RemoteWindowsHosts.current.reach(for: name) }
+
     /// userManager probes the distribution's systemd user manager: answering on its bus, running without one, or not up.
     /// The probe's own codes are 0, 4 and 3; anything else is wsl.exe failing to run the distribution (-1 when it is not
     /// registered, 1 when WSL itself is missing).
     func userManager() -> UserManagerState {
+        if windows != nil { return .ready }
         // where systemd is not pid 1 (a container) there is no manager to wait for: the start runs the server detached
         let probe = runLine("[ \"$(cat /proc/1/comm 2>/dev/null)\" = systemd ] || exit 0; "
             + "systemctl --user show-environment >/dev/null 2>&1 && exit 0; pgrep -u \"$(id -u)\" -x systemd >/dev/null && exit 4; exit 3")
@@ -63,7 +88,14 @@ struct RemoteHost {
     /// startService starts the installed server through its installer's `--start`: the systemd user unit, or a detached
     /// process where systemd is not pid 1. The installer waits until the server answers.
     func startService() -> (ok: Bool, message: String) {
-        let start = runLine(ServerInstall.posixStartLine + " 2>&1")
+        let start: (status: Int32, stdout: String, stderr: String)
+        if let windows {
+            let command = try? ServerInstall.startCommand(TerminfoInstall.Connection(destination: name),
+                                                          target: .windows(architecture: ""), shell: windows.shell)
+            start = command.flatMap { try? run($0) } ?? (status: -1, stdout: "", stderr: "could not start agterm-server-win")
+        } else {
+            start = runLine(ServerInstall.posixStartLine + " 2>&1")
+        }
         guard start.status == 0 else {
             let text = start.stdout.isEmpty ? start.stderr : start.stdout
             return (false, text.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -83,8 +115,8 @@ struct RemoteHost {
 
     /// attachCommandLine is the Windows command line that attaches a ConPTY to `daemon` for the pane's lifetime; the
     /// remote's command runs in that ConPTY, which is the pty the attach needs.
-    func attachCommandLine(endpoint: ControlZmxEndpoint, daemon: String) throws -> String {
-        Self.commandLine(try RemoteSession.attachCommand(host: name, endpoint: endpoint, daemon: daemon))
+    func attachCommandLine(endpoint: ControlZmxEndpoint, daemon: String, lead: ZmxLeadAttachment? = nil) throws -> String {
+        Self.commandLine(try RemoteSession.attachCommand(host: name, endpoint: endpoint, daemon: daemon, lead: lead))
     }
 
     static func commandLine(_ argv: [String]) -> String { argv.map(WindowsCommandLine.quoted).joined(separator: " ") }

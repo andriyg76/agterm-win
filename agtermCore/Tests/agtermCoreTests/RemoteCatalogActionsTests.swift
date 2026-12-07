@@ -937,6 +937,20 @@ final class RemoteCatalogActionsTests {
         #expect(line.contains("recent clear") && !line.contains("--op-id"))
     }
 
+    @Test func aStatusGoesToTheServerAsAPlainRequestWithEveryFlag() async throws {
+        install(snapshot())
+        script.commands.append { _ in #"{"ok":true}"# }
+        let update = ControlSessionStatusUpdate(status: .blocked, blink: true, autoReset: true, sound: "Ping", color: "#ff0000",
+                                                shape: StatusShape.allCases.first, pane: .right, paneID: "-token", ifIdle: true)
+
+        let response = await actions.setStatus(sessionID, update)
+
+        let line = Script.plain(try #require(script.calls.last))
+        #expect(response.ok && !line.contains("--op-id"))
+        #expect(line.contains("session status blocked --blink --auto-reset --if-idle --sound=Ping --color=#ff0000 --shape="))
+        #expect(line.contains("--pane=right --pane-id=-token --target \(sessionID.uuidString)"))
+    }
+
     @Test func aMacWindowListsItsRecentClosedFromTheCatalogWithoutAsking() async throws {
         let mac = macActions()
         connect(mac, recent: [recentItem([sessionID])])
