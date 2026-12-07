@@ -18,6 +18,7 @@ on:
       - "scripts/zmx-patches/**"
       - "scripts/terminfo/**"
       - "scripts/watchdog.sh"
+      - "agterm-windows/tests/integration/linux-desktop/**"
       - ".github/workflows/server.yml"
   # the same run on the branch itself saves the zmx and SDK caches where every pull request and release can read them;
   # a pull request's own caches stay in its scope
@@ -33,6 +34,7 @@ on:
       - "scripts/zmx-patches/**"
       - "scripts/terminfo/**"
       - "scripts/watchdog.sh"
+      - "agterm-windows/tests/integration/linux-desktop/**"
       - ".github/workflows/server.yml"
   workflow_call:
     inputs:
@@ -257,3 +259,25 @@ jobs:
             build/server/agterm-server-${{ env.VERSION }}-linux-*.tar.gz
             build/server/agterm-server.sha256
           if-no-files-found: error
+
+  # #396: the PR's Linux agtermctl against a headless agterm-linux host in Docker (probe/start cases 1-3)
+  linux-terminal:
+    name: Linux terminal host
+    needs: package
+    if: inputs.ref == '' || inputs.tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: server
+          path: build/server
+      - name: Probe and start against agterm-linux
+        run: |
+          mkdir -p build/ctl
+          tar -xzf build/server/agterm-server-${{ needs.package.outputs.version }}-linux-x86_64.tar.gz -C build/ctl
+          ctl="$(find build/ctl -name agtermctl -type f | head -1)"
+          agterm-windows/tests/integration/linux-desktop/cli-cases.sh "$ctl"
