@@ -69,23 +69,28 @@
 
 ## Store
 
-What's new since 0.45.5
+What's new since 0.45.1
 
 New
 - Custom commands from keymap.conf, with a menu, palette rows and a title-bar button.
 - Ctrl+Tab switcher for recent sessions.
-- New Remote Session, Open Remote Window and Attach Remote in the File menu; detach and reattach server sessions.
+- Remote sessions from the File menu; detach and reattach server sessions.
 - A Mac running agterm can attach to this PC's sessions.
-- agterm-server can run on a Windows PC as well as in WSL and Linux.
-- Choose how a remote's agterm-server is updated.
-- About shows how agterm-win was installed.
-- Clear Status for a session.
-- Agent status for Grok Build and Cursor.
-- More scripting with agtermctl: clipboard, search, window size and position, backgrounds and pages.
+- agterm-server runs on a Windows PC as well as in WSL and Linux.
+- Update checks for every install channel; About shows how agterm-win was installed.
+- Redrawn Settings, Nordic themes, a full light theme, Mica on Windows 11 and High Contrast support.
+- Dialog style: classic cards or drawn over the terminal.
+- Launch banner while saved sessions return.
+- Page overlays with a title strip, on local and WSL server sessions.
+- Close a window without quitting; Ctrl+Shift+Q quits.
+- Switch between open windows from Navigate and the palette.
+- Clear Status, and agent status for Grok Build and Cursor.
+- More scripting with agtermctl.
 
 Fixes
-- agterm no longer stops answering scripts while a dialog is open.
-- The daily update check repeats while agterm-win runs.
-- A new overlay takes the keyboard.
-- HTML pages load the files beside them.
-- Quit and Settings shortcuts work from the sidebar.
+- Scripts get answers while a dialog is open.
+- The daily update check repeats.
+- A smoother sidebar with no flicker or lost clicks.
+- Dialog buttons and Settings' section list work again.
+- New overlays take the keyboard; HTML pages load their files.
+- agtermctl works inside WSL server sessions.
