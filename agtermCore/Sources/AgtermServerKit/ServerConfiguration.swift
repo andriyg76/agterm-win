@@ -90,7 +90,7 @@ public struct ServerConfiguration: Sendable, Equatable {
     /// windowsStateDirectory is apart from agterm-win's state root, as agterm-linux's is from the Linux server's, so
     /// the two never take each other's lock or sessions.
     static func windowsStateDirectory(environment: [String: String]) -> String {
-        "\(environment["USERPROFILE"] ?? NSTemporaryDirectory())\\.local\\state\\agterm-server"
+        "\(ServerWindowsInstall.home(environment) ?? NSTemporaryDirectory())\\.local\\state\\agterm-server"
     }
 
     private static func defaultShell(_ environment: [String: String]) -> String {
