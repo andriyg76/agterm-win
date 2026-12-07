@@ -69,5 +69,8 @@ struct RemoteWindowsLineTests {
         #expect(RemoteWindowsLine.localAttach(["zmx", "attach", daemon, "cmd"]) == ["zmx", "attach", ZmxSupport.localDaemonName(for: identity), "cmd"])
         #expect(RemoteWindowsLine.localAttach(["zmx", "list", daemon]) == ["zmx", "list", daemon])
         #expect(RemoteWindowsLine.localAttach(["zmx", "attach", "other"]) == ["zmx", "attach", "other"])
+        let scratch = ZmxSupport.scratchDaemonName(for: identity)
+        #expect(RemoteWindowsLine.localAttach(["zmx", "attach", scratch]) == ["zmx", "attach", ZmxSupport.hostDaemonName(scratch)])
+        #expect(ZmxSupport.hostDaemonName(scratch, opaque: true) != scratch)
     }
 }

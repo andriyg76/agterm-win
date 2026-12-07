@@ -156,19 +156,28 @@ public enum ServerInstall {
     /// windowsUnpackLine is the Windows unpack, with the zip on stdin, into `agterm-server.new` beside the live directory;
     /// the new server's `install` moves it in. No quote anywhere: Process and Go quote an argument with `\"`, which cmd
     /// does not read, and `cd /d` takes a profile path with spaces unquoted.
-    static let windowsUnpackLine = #"cd /d %USERPROFILE% && (if exist .local\lib\agterm-server.new rmdir /s /q .local\lib\agterm-server.new) "#
-        + #"&& mkdir .local\lib\agterm-server.new && tar -xf - -C .local\lib\agterm-server.new"#
+    static var windowsUnpackLine: String {
+        "cd /d \(windowsHome)" + #" && (if exist .local\lib\agterm-server.new rmdir /s /q .local\lib\agterm-server.new) "#
+            + #"&& mkdir .local\lib\agterm-server.new && tar -xf - -C .local\lib\agterm-server.new"#
+    }
 
     /// windowsInstallerLine runs the unpacked server's `install`, `install.sh`'s Windows counterpart.
-    static let windowsInstallerLine = #"cd /d %USERPROFILE% && .local\lib\agterm-server.new\agterm-server-win.exe install"#
+    static var windowsInstallerLine: String { "cd /d \(windowsHome)" + #" && .local\lib\agterm-server.new\agterm-server-win.exe install"# }
 
     /// windowsVersionLine asks the installed server's agtermctl for its version: outside a pane nothing names the server's
     /// state, so the line names it, with no space before `&&`, which `set` would keep in the value.
-    static let windowsVersionLine = windowsServerAgtermctl + " version --json"
+    static var windowsVersionLine: String { windowsServerAgtermctl + " version --json" }
 
     /// windowsServerAgtermctl is the installed server's agtermctl, pointed at the server's socket for the rest of the line.
-    static let windowsServerAgtermctl = #"set AGTERM_STATE_DIR=%USERPROFILE%\.local\state\agterm-server&& "#
-        + #"%USERPROFILE%\.local\bin\agtermctl.exe"#
+    static var windowsServerAgtermctl: String {
+        "set AGTERM_STATE_DIR=\(windowsHome)" + #"\.local\state\agterm-server&& "# + windowsHome + #"\.local\bin\agtermctl.exe"#
+    }
+
+    /// windowsHome holds the server's `.local`: agterm-win's own `AGTERM_SERVER_HOME`, which a test sets to reach a server
+    /// of its own (#428), else the host's profile, which cmd expands there.
+    static var windowsHome: String {
+        ProcessInfo.processInfo.environment["AGTERM_SERVER_HOME"].flatMap { $0.isEmpty ? nil : $0 } ?? "%USERPROFILE%"
+    }
 
     /// versionCommand reads the installed server's version for `target` in the probed `shell`, as `installedVersion` reads it.
     public static func versionCommand(_ connection: TerminfoInstall.Connection, target: Target, shell: RemoteHostProbe.Shell,
@@ -183,7 +192,7 @@ public enum ServerInstall {
     public static let posixStartLine = installerCommand + " --start"
 
     /// windowsStartLine starts the installed server: its logon task, else a detached process.
-    static let windowsStartLine = #"cd /d %USERPROFILE% && .local\lib\agterm-server\agterm-server-win.exe start"#
+    static var windowsStartLine: String { "cd /d \(windowsHome)" + #" && .local\lib\agterm-server\agterm-server-win.exe start"# }
 
     /// startCommand starts an installed server and waits for it to answer: `install.sh --start` (systemd, or a detached
     /// process where systemd is not pid 1) or `agterm-server-win start`.

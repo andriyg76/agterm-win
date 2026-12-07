@@ -6,9 +6,10 @@ import Foundation
 extension AgentHooksSetup {
     public static let cursorScript = "agterm-cursor-status.ps1"
     public static let cursorPosixScript = "agterm-cursor-status.sh"
-    static let cursorActions: Set<String> = ["work", "stop", "end"]
+    // `work` stays an action so a reinstall replaces the `beforeSubmitPrompt` entry an earlier build wrote with it
+    static let cursorActions: Set<String> = ["prompt", "work", "thought", "stop", "end"]
     static let cursorEvents: [(event: String, action: String)] = [
-        ("beforeSubmitPrompt", "work"), ("postToolUse", "work"), ("stop", "stop"), ("sessionEnd", "end"),
+        ("beforeSubmitPrompt", "prompt"), ("postToolUse", "work"), ("afterAgentThought", "thought"), ("stop", "stop"), ("sessionEnd", "end"),
     ]
 
     public static func cursorFolder(home: URL) -> URL { home.appendingPathComponent(".cursor") }

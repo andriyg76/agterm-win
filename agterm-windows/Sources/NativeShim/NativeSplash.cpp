@@ -49,7 +49,7 @@ void makeResources() {
     splash.title = font(18, FW_SEMIBOLD);
     splash.status = font(10, FW_NORMAL);
     int size = scaled(48);
-    splash.icon = static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(1), IMAGE_ICON, size, size, 0));
+    splash.icon = static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(nt_app_icon_group()), IMAGE_ICON, size, size, 0));
 }
 
 void paint(HWND window) {

@@ -11,8 +11,20 @@ public struct InterfaceSettings: Codable, Equatable, Sendable {
     public var sidebarDensity: String?
     /// dialogStyle is a `DialogStyle` raw value; nil is classic. Fork delta (#311).
     public var dialogStyle: String?
+    /// appIcon is an `AppIconColor` raw value; nil is the installer's choice, else indigo. Fork delta.
+    public var appIcon: String?
 
     public init() {}
+
+    /// icon is the app icon's color, falling back to `installed`, the installer's, then indigo.
+    public func icon(installed: AppIconColor?) -> AppIconColor {
+        appIcon.flatMap(AppIconColor.init(rawValue:)) ?? installed ?? .indigo
+    }
+
+    /// setIcon records `color`, as nil when it is what the fallback already gives.
+    public mutating func setIcon(_ color: AppIconColor, installed: AppIconColor?) {
+        appIcon = color == (installed ?? .indigo) ? nil : color.rawValue
+    }
 
     /// drawn are the elements agterm-win's title bar and sidebar footer have; the rest of macOS's catalog has no control here.
     static let drawn: Set<InterfaceElement> = [.sidebarToggle, .sessionName, .sessionContext, .recentSessions, .scratch, .split, .overlayToggle,
