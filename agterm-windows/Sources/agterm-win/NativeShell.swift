@@ -604,19 +604,19 @@ final class NativeShell {
                 return
             }
             if forceInstall {
-                finish(Self.installWithRetries(host: host, label: label))
+                finish(Self.installWithRetries(host: host, label: label, shipped: release.version))
                 return
             }
             let inspection = host.inspect()
             log("remote inspect \(host.name): \(inspection.health) — \(inspection.detail)")
             let action = WSLServerEnsure.plan(health: inspection.health, expectedVersion: release.version, policy: policy)
             log("remote ensure \(host.name): \(action)")
-            Self.carryOut(action, host: host, label: label, finish: finish)
+            Self.carryOut(action, host: host, label: label, shipped: release.version, finish: finish)
         }
     }
 
     /// carryOut runs the step `WSLServerEnsure.plan` chose; a version question asks in the server's window first.
-    nonisolated private static func carryOut(_ action: WSLServerEnsureAction, host: RemoteHost, label: String,
+    nonisolated private static func carryOut(_ action: WSLServerEnsureAction, host: RemoteHost, label: String, shipped: String,
                                              finish: @escaping (NoticeBar.Message?) -> Void) {
         switch action {
         case .connect:
@@ -629,11 +629,11 @@ final class NativeShell {
                 finish(nil)
             } else {
                 log("remote start service failed: \(start.message)")
-                finish(Self.installWithRetries(host: host, label: label,
+                finish(Self.installWithRetries(host: host, label: label, shipped: shipped,
                                                preamble: "Service did not start (\(start.message)). Installing…"))
             }
         case .install(let reason):
-            finish(Self.installWithRetries(host: host, label: label, preamble: reason))
+            finish(Self.installWithRetries(host: host, label: label, shipped: shipped, preamble: reason))
         case .refuse(let reason):
             finish(NoticeBar.Message(source: host.name, text: "\(label): \(reason)", severity: .error, actions: [.retry, .openLog]))
         case .askTerminal(let serverInstalled):
@@ -645,7 +645,7 @@ final class NativeShell {
                             switch start {
                             case true?:
                                 carryOut(serverInstalled ? .startServiceThenConnect : .install(reason: "agterm-server is not installed"),
-                                         host: host, label: label, finish: finish)
+                                         host: host, label: label, shipped: shipped, finish: finish)
                             case false?:
                                 finish(Self.waitForTerminal(host, label: label))
                             case nil:
@@ -667,7 +667,7 @@ final class NativeShell {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     let answered: (Bool) -> Void = { update in
-                        DispatchQueue.global().async { carryOut(question.action(update: update), host: host, label: label, finish: finish) }
+                        DispatchQueue.global().async { carryOut(question.action(update: update), host: host, label: label, shipped: shipped, finish: finish) }
                     }
                     guard let owner = NativeApp.serverShell(host.name) else { return answered(false) }
                     owner.present(question.dialog(label: label)) { answer in
@@ -726,15 +726,14 @@ final class NativeShell {
     /// installWithRetries runs the install after the user manager answers, and again while it fails in a way another
     /// attempt can fix, up to `WSLServerEnsure.installAttempts`. A hidden bus is not one: an install.sh predating exit 4
     /// fails there with 1, so the failure is reported as exit 4, whose notice offers Restart WSL.
-    nonisolated private static func installWithRetries(host: RemoteHost, label: String, preamble: String? = nil) -> NoticeBar.Message? {
+    nonisolated private static func installWithRetries(host: RemoteHost, label: String, shipped: String, preamble: String? = nil) -> NoticeBar.Message? {
         var notice: NoticeBar.Message?
         for attempt in 1...WSLServerEnsure.installAttempts {
             let manager = awaitUserManager(host, label: label)
             notice = runServerInstall(host: host, label: label, preamble: attempt == 1 ? preamble : WSLServerEnsure.retryText(attempt: attempt))
             guard WSLServerEnsure.retriesInstall(notice, manager: manager) else { break }
-            // the v0.44.1 install.sh checks a started server on the wrong socket and exits 1
-            if case .ready = host.inspect().health {
-                log("server install on \(host.name): exited with a failure, but agterm-server answers")
+            if WSLServerEnsure.installedDespiteFailure(host.inspect().health, installing: shipped) {
+                log("server install on \(host.name): exited with a failure, but agterm-server \(shipped) answers")
                 return nil
             }
             if manager == .busHidden {
