@@ -169,14 +169,15 @@ void replaceStartScript(PageView *view, const wchar_t *script, wchar_t *PageView
 
 void applyStartScript(PageView *view) { replaceStartScript(view, view->startScript, &PageView::startScriptId); }
 
-// the theme style at document start, and the canvas a themed page shows where it paints nothing (a Mac's
-// underPageBackgroundColor); 0xFFFFFFFF keeps WebView2's white canvas
+// the theme style at document start, and for a themed page a transparent web view over the host painting the theme
+// background, as a Mac's drawsBackground off and underPageBackgroundColor: an opaque canvas would have Chromium paint
+// its own dark canvas under `color-scheme: dark`. 0xFFFFFFFF keeps WebView2's white canvas.
 void applyTheme(PageView *view) {
   replaceStartScript(view, view->themeScript, &PageView::themeScriptId);
+  InvalidateRect(view->host, nullptr, TRUE);
   ComPtr<ICoreWebView2Controller2> controller2;
   if (!view->controller || FAILED(view->controller.As(&controller2))) return;
-  uint32_t color = view->themeBackground == 0xFFFFFFFF ? 0xFFFFFF : view->themeBackground;
-  COREWEBVIEW2_COLOR canvas{255, static_cast<BYTE>(color >> 16), static_cast<BYTE>(color >> 8), static_cast<BYTE>(color)};
+  COREWEBVIEW2_COLOR canvas = view->themeBackground == 0xFFFFFFFF ? COREWEBVIEW2_COLOR{255, 255, 255, 255} : COREWEBVIEW2_COLOR{0, 0, 0, 0};
   controller2->put_DefaultBackgroundColor(canvas);
 }
 
@@ -354,6 +355,17 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                                                                nullptr, envHandler.Get());
     if (FAILED(started)) fail(view, L"WebView2 environment failed", started);
     return 0;
+  }
+  if (msg == WM_ERASEBKGND) {
+    PageView *view = pageOf(hwnd);
+    if (!view || view->themeBackground == 0xFFFFFFFF) return DefWindowProcW(hwnd, msg, wParam, lParam);
+    uint32_t color = view->themeBackground;
+    HBRUSH brush = CreateSolidBrush(RGB(color >> 16 & 0xFF, color >> 8 & 0xFF, color & 0xFF));
+    RECT client{};
+    GetClientRect(hwnd, &client);
+    FillRect(reinterpret_cast<HDC>(wParam), &client, brush);
+    DeleteObject(brush);
+    return 1;
   }
   if (msg == WM_SETFOCUS) {
     // the document takes keys only through MoveFocus; a focus that comes before the controller waits for it
