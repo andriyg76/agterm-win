@@ -98,14 +98,15 @@ extension NativeShell {
         guard let session = local(id) else { return }
         let stored = session.stored
         let scratch = terminal != nil && terminal === session.scratch
-        let origin: LinkPolicy.ClickOrigin = scratch ? .scratch(id) : .pane(id)
+        // a row attached from another host names that host's files, which no page here shows yet
+        let origin: LinkPolicy.ClickOrigin = scratch ? .scratch(id) : stored.remoteHost != nil ? .remotePane(id) : .pane(id)
         let cwd: String? = scratch ? stored.scratchCwd
             : terminal != nil && terminal === session.splitTerminal ? stored.splitCwd ?? stored.effectiveCwd : stored.effectiveCwd
         let mode = browser ? LinkOpenMode.browser : settings.general.effectiveLinkOpenMode
         let link = TerminalLink.portable(raw), home = TerminalLink.portable(NSHomeDirectory())
         let locations = LinkPolicy.locations(for: link, origin: origin, cwd: cwd.map(TerminalLink.portable), home: home)
         guard !locations.isEmpty else {
-            return openRoute(LinkPolicy.route(for: link, mode: mode, origin: origin, home: home), raw: raw, browser: browser)
+            return openRoute(LinkPolicy.route(for: link, mode: mode, origin: origin, home: home), raw: raw, browser: browser, from: terminal)
         }
         Task { @MainActor [weak self] in
             let found = await Task.detached(priority: .userInitiated) {
@@ -113,11 +114,18 @@ extension NativeShell {
             }.value
             let route = found.map { LinkPolicy.route(for: $0, mode: mode, origin: origin) }
                 ?? LinkPolicy.route(for: link, mode: mode, origin: origin, home: home)
-            self?.openRoute(route, raw: raw, browser: browser)
+            self?.openRoute(route, raw: raw, browser: browser, from: terminal)
         }
     }
 
-    private func openRoute(_ route: LinkPolicy.Route, raw: String, browser: Bool) {
+    /// openRoute carries out a local pane's route; a keymap `open` rule taking the file runs instead of its page.
+    private func openRoute(_ route: LinkPolicy.Route, raw: String, browser: Bool, from terminal: NativeTerminal?) {
+        if let file = LinkPolicy.openerFile(for: route, source: .detected, intent: browser ? .browser : .normal),
+           case let path = TerminalLink.native(file.path), case .success = BoundedFile.check(path: path, maxBytes: Int.max),
+           let rule = Keys.keymap.keymap.opener(forFile: file.lastPathComponent) {
+            runCustomCommand(rule.command, from: terminal, openerPath: path)
+            return
+        }
         if browser, let file = route.localFile { return revealFile(file) }
         switch route {
         case .overlay(let url, let id, let percent):
