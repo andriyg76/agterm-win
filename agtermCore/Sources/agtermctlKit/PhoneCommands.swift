@@ -264,7 +264,7 @@ struct Phone: ParsableCommand {
         /// answer, checking every `pause`, and declines it itself once its deadline passes.
         func execute(store: AuthorizedPhones, input: Data, now: @escaping () -> Date = Date.init,
                      pause: @escaping () -> Void = { Thread.sleep(forTimeInterval: 0.5) }, output: (String) -> Void) throws {
-            guard let id = UUID(uuidString: invite) else { throw SocketClientError("not an invite id: \(invite)") }
+            guard let id = Foundation.UUID(uuidString: invite) else { throw SocketClientError("not an invite id: \(invite)") }
             guard input.count <= Self.inputLimit else { throw SocketClientError("the request is over \(Self.inputLimit) bytes") }
             guard let request = try? JSONDecoder().decode(Request.self, from: input) else {
                 throw SocketClientError("expected {\"key\": ..., \"name\": ...} on stdin")
@@ -342,7 +342,7 @@ struct Phone: ParsableCommand {
             }
         }
 
-        private func enrolled(phones: AuthorizedPhones, book: PhonePushBook) throws -> Set<UUID> {
+        private func enrolled(phones: AuthorizedPhones, book: PhonePushBook) throws -> Set<Foundation.UUID> {
             do {
                 let entries = try book.entries()
                 return Set(try phones.keys().filter { entries[$0.value.base64] != nil }.keys)
@@ -367,7 +367,7 @@ struct Phone: ParsableCommand {
         func execute(phones: AuthorizedPhones, output: (String) -> Void) throws {
             do {
                 let list = try phones.list()
-                let byID = UUID(uuidString: phone).flatMap { id in list.first { $0.id == id } }
+                let byID = Foundation.UUID(uuidString: phone).flatMap { id in list.first { $0.id == id } }
                 let named = list.filter { $0.name == phone }
                 guard let target = byID ?? named.first else { throw SocketClientError("no phone \(phone)") }
                 if byID == nil, named.count > 1 {
