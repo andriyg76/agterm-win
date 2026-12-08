@@ -118,11 +118,20 @@ struct RemoteCommandsTests {
         let remotes = RemoteCommands.parse("box = ssh -t agterm@box\nhop = wsl.exe -d Ubuntu -e ssh -t box\nUbuntu = wsl.exe -d Ubuntu -e\n").commands
         let argv = try RemoteSession.controlCommand(host: "box", arguments: ["window", "list"], remotes: remotes)
         let words = try RemoteSession.controlCommand(host: "Ubuntu", arguments: ["window", "list"], remotes: remotes)
-        #expect(argv == ["ssh", "-t", "agterm@box", CommandRestore.shellQuotedLine(Array(words.suffix(3)))])
+        #expect(argv == ["ssh", "agterm@box", CommandRestore.shellQuotedLine(Array(words.suffix(3)))])
         #expect(try ServerInstall.probeCommand(TerminfoInstall.Connection(destination: "hop"), remotes: remotes).last
             == CommandRestore.shellQuotedLine(["/bin/sh", "-c", "uname -m"]))
         #expect(remotes.invocation(for: "box", ["cmd", "/d", "/c", "echo %OS%"])?.last == "cmd /d /c \"echo %OS%\"")
         #expect(wsl.invocation(for: "Ubuntu", ["/bin/sh", "-c", "true"]) == ["wsl.exe", "-d", "Ubuntu", "-e", "/bin/sh", "-c", "true"])
+    }
+
+    @Test func onlyAnInteractiveCallKeepsAPlinkOrSshPty() throws {
+        let remotes = RemoteCommands.parse("box = plink -batch -t -load box\n").commands
+        let endpoint = ControlZmxEndpoint(executable: "/usr/local/bin/zmx", socketDirectory: "/run/zmx")
+        let attach = try RemoteSession.attachCommand(host: "box", endpoint: endpoint, daemon: ZmxSupport.daemonName(for: UUID()), remotes: remotes)
+        #expect(Array(attach.prefix(4)) == ["plink", "-batch", "-t", "-load"])
+        let tree = try RemoteSession.treeCommand(host: "box", remotes: remotes)
+        #expect(Array(tree.prefix(4)) == ["plink", "-batch", "-load", "box"] && tree.count == 5)
     }
 
     @Test func aOneOffDestinationRunsTheSystemsSshWithNothingDefined() {
