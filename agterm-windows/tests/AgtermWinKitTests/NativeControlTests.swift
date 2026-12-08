@@ -281,6 +281,11 @@ private final class FakeHost: NativeControlHost {
         attaches.append((name, session, group, workspace))
         return ControlResponse(ok: true, result: ControlResult(id: "A1"))
     }
+    var forwarded: [[String]] = []
+    func runAttached(_ action: AttachedForward, origin: AttachedOrigin, attaching: Bool) async -> AttachedOutcome {
+        forwarded.append(action.words)
+        return .done(ControlResponse(ok: true))
+    }
 
     var opened: [NativeOverlay.Open] = []
     var overlayScreens: [UUID: (lines: [String], rows: Int)] = [:]
@@ -512,6 +517,21 @@ struct NativeControlTests {
         let tree = try #require(await handle(ControlRequest(cmd: .tree), host).result?.tree)
         let node = tree.workspaces.flatMap(\.sessions).first { $0.id == id.uuidString }
         #expect(node?.remoteHost == "box" && node?.presentation?.state == "connected")
+    }
+
+    @Test func anAttachedRowsSplitRunsOnItsOriginAndALocalRowsStaysHere() async {
+        let host = FakeHost()
+        let attached = host.add("attached", remoteHost: "box")
+        let origin = RemoteBinding.Origin(host: "box", endpoint: ControlZmxEndpoint(executable: "zmx", socketDirectory: "/run/zmx"), sessionName: "attached")
+        host.localStore.bindRemote(RemoteBinding(remoteSessionID: "R1", daemonsByLocalPane: [:], presentationVersion: nil, origin: origin),
+                                   forSession: attached)
+        let local = host.add("local")
+        let split = await handle(ControlRequest(cmd: .sessionSplit, target: attached.uuidString, args: ControlArgs(mode: "on")), host)
+        #expect(split.ok && split.result?.id == attached.uuidString)
+        #expect(host.forwarded == [["session", "split", "visibility", "on", "--target", "R1"]])
+        #expect(host.localStore.session(withID: attached)?.hasSplit == false)
+        _ = await handle(ControlRequest(cmd: .sessionSplit, target: local.uuidString, args: ControlArgs(mode: "on")), host)
+        #expect(host.forwarded.count == 1)
     }
 
     @Test func zmxAttachRefusesARemoteWindow() async {

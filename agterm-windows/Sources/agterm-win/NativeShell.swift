@@ -2039,7 +2039,10 @@ final class NativeShell {
         case .checkForUpdates: NativeUpdates.shared.checkFromMenu()
         case .toggleSplit: splitKey(.leftRight)
         case .toggleHorizontalSplit: splitKey(.topBottom)
-        case .closeSplit: if let selected { closeSplit(selected) }
+        case .closeSplit:
+            guard let selected else { break }
+            if forwardAttached(ControlRequest(cmd: .sessionSplitClose, target: selected.uuidString), row: selected, action: "Close Split") { break }
+            closeSplit(selected)
         case .swapPanes: if let selected { swapPanes(selected) }
         case .focusLeftPane, .focusRightPane: focusPaneKey(split: command == .focusRightPane)
         case .toggleScratch: if let selected, canSplit(selected) { setScratch(selected, shown: !viewState.scratchShown, command: nil) }
@@ -3305,6 +3308,7 @@ final class NativeShell {
     func structure(_ cmd: agtermCore.Command, target: Foundation.UUID?, _ args: ControlArgs = ControlArgs(),
                    done: ((Foundation.UUID?) -> Void)? = nil) {
         let request = ControlRequest(cmd: cmd, target: target?.uuidString, args: args)
+        if let target, forwardAttached(request, row: target, action: NativeShell.attachedActionName(cmd)) { return }
         Task { @MainActor in
             let response = await NativeControl.structure(request, host: self)
             log("native shell: \(cmd.rawValue) \(target?.uuidString ?? "-"): \(response.ok ? "ok" : response.error ?? "failed")")
