@@ -2370,6 +2370,8 @@ final class NativeShell {
 
     private func overlayExited(_ id: Foundation.UUID, frame: OverlayFrame, code: Int) {
         guard let overlay = local(id)?.overlay, overlay.frame === frame else { return }
+        // a held overlay keeps its slot but no longer runs, as a Mac's onExitHeld; a closing one clears on close
+        if overlay.state.wait { localStore.clearProgress(token: frame.terminal.progressToken, reason: .exited) }
         localStore.recordOverlayExit(id, code: code)
         log("native shell: overlay of [\(id)] exited \(code)")
         if !overlay.state.wait { removeOverlay(id, frame: frame) }
@@ -2664,8 +2666,11 @@ final class NativeShell {
                 if let frame { removeServerOverlay(id, frame: frame, notifyOrigin: true) }
             }
         }
+        terminal.onProgress = { [unowned self, weak terminal] in if let terminal { serverOverlayProgress(id, terminal, $0) } }
         terminal.background = background
         serverOverlays[id] = ServerOverlay(state: NativeOverlay(sizePercent: sizePercent, wait: wait), frame: frame, job: job)
+        // the row's overlay slot names this terminal, so its reports count for the row as a Mac's remote window's do
+        server(of: id)?.remote.store.session(withID: id)?.overlaySurface = terminal
         placeOverlays()
         terminal.start(command)
         // as on a Mac, a new overlay over the selected session takes the keyboard, wherever focus was in the window
@@ -2675,6 +2680,7 @@ final class NativeShell {
     private func serverOverlayExited(_ id: Foundation.UUID, frame: OverlayFrame, code: Int) {
         guard var slot = serverOverlays[id], slot.frame === frame else { return }
         log("native shell: replica overlay of [\(id)] exited \(code)")
+        if slot.state.wait { server(of: id)?.remote.store.clearProgress(token: frame.terminal.progressToken, reason: .exited) }
         let hasReplica = server(of: id)?.remote.session(id)?.overlayReplica != nil
         if slot.state.wait {
             slot.exitCode = code
@@ -2683,6 +2689,14 @@ final class NativeShell {
         } else {
             removeServerOverlay(id, frame: frame, notifyOrigin: hasReplica == true)
         }
+    }
+
+    /// serverOverlayProgress hands a server overlay's OSC 9;4 report to the store mirroring its row, under the overlay's
+    /// own token; dropped while `progress-style` is off and once the terminal no longer holds the row's overlay slot.
+    private func serverOverlayProgress(_ id: Foundation.UUID, _ terminal: NativeTerminal, _ report: ProgressReport) {
+        guard TerminalAppearance.config.progressStyle, let store = server(of: id)?.remote.store, let row = store.session(withID: id),
+              row.progressSlot(of: terminal) != nil else { return }
+        store.reportProgress(report, token: terminal.progressToken, session: row)
     }
 
     private func serverOverlayOriginNotify(_ id: Foundation.UUID) -> Bool {
@@ -2987,6 +3001,8 @@ final class NativeShell {
         let focused = hasFocus(id)
         serverOverlays.removeValue(forKey: id)
         if let server = server(of: id) {
+            server.remote.store.clearProgress(token: frame.terminal.progressToken, reason: .closed)
+            if let row = server.remote.store.session(withID: id), row.overlaySurface === frame.terminal { row.overlaySurface = nil }
             server.remote.store.clearReplicaOverlay(forSession: id, notifyClosed: notifyOrigin)
             server.remote.store.clearViewerProgramOverlay(forSession: id, exitCode: slot.exitCode)
         }
@@ -5155,6 +5171,7 @@ extension NativeShell: NativeControlHost {
                 if let frame { removeOverlay(id, frame: frame) }
             }
         }
+        terminal.onProgress = { [unowned self, weak terminal] in if let terminal { localProgress(id, terminal, $0) } }
         terminal.background = open.background
         locals[index].overlayFrame = frame
         locals[index].stored.overlaySurface = terminal
