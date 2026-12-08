@@ -228,8 +228,8 @@ final class RemoteWindow: RemoteCatalogEffects {
             },
             warn: { log("presentation for \(id): \($0)") })
         let client = RemotePresentationClient(argv: argv, presentationVersion: binding.presentationVersion, transport: transport,
-                                              effects: effects, presents: true, kinds: WindowsPresentation.kinds,
-                                              acceptsFiles: true)
+                                              effects: effects, presents: true, acceptsFiles: true,
+                                              kinds: WindowsPresentation.kinds)
         presenters[id] = client
         client.start()
         startTicking()
