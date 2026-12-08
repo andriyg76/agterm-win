@@ -656,3 +656,11 @@ Causes not found, left as backlog items with their capture steps:
   nothing left. Seen once, on `app (arm64)` for `windows-port` at 8a047654 (run 46258575862); the same job on the
   PR's own head passed.
 - **Fix:** they soft-close with `grace: 60`, as `AppStoreCloseReselectionTests` does, and finalize explicitly.
+
+### `PhonePushTests.aHoldAlertsTheEnrolledPhonesOnceWithTheQuestion`
+
+- **Log:** `(170...180).contains(alert.expiresIn) → false`; every suite in the run reports about 100 s.
+- **Demonstrated cause:** the question's 180 s deadline is set before the hold, and `expiresIn` is read from the wall
+  clock when the alert is sent; on a saturated runner more than 10 s passed between them. Seen once, on `app (x64)`
+  job 147413551971 (run 48047809172, PR #490).
+- **Fix:** the lower bound is the time left on the deadline once the alert has settled.

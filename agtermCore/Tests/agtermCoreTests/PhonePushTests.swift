@@ -120,6 +120,8 @@ struct PhonePushTests {
         block(session)
         #expect(await settled.next())
 
+        let left = Int(try #require(pending.deadline).timeIntervalSinceNow.rounded(.down))
+
         let alerts = await relay.alerts
         #expect(alerts.count == 1)
         let alert = try #require(alerts.first)
@@ -130,7 +132,7 @@ struct PhonePushTests {
         #expect(alert.session == session.id.uuidString.lowercased())
         #expect(alert.pane == session.paneIdentity.uuidString.lowercased())
         #expect(alert.question == pending.id)
-        #expect((170...180).contains(alert.expiresIn))
+        #expect((left...180).contains(alert.expiresIn))
     }
 
     @Test func aBlockedStatusAloneAlertsOnceWithNoQuestion() async throws {
