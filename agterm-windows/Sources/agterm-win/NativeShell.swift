@@ -84,6 +84,9 @@ final class NativeShell {
 
         /// name follows the focused pane's title and folder, as a Mac's split session's does.
         var name: String {
+            // a page row is named after its page, as core's `Session.displayName` names it
+            if customName == nil, stored.content == .page,
+               let identity = stored.htmlOverlay?.identity.trimmingCharacters(in: .whitespaces), !identity.isEmpty { return identity }
             let inSplit = split?.focused == true && splitTerminal != nil
             return SessionNaming.displayName(customName: customName, title: inSplit ? splitTitle : programTitle,
                                              directory: inSplit ? splitDirectory ?? directory : directory, fallback: fallback)

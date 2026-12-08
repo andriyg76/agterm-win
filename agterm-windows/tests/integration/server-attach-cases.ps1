@@ -62,6 +62,7 @@ function Invoke-ServerAttach($Shell, $Backend) {
         if (-not $pageRow) {
             $failures += "the page companion did not show under the row: $(@(Get-SessionNodes $state | ? { $_.parent -eq $row }) | ConvertTo-Json -Compress -Depth 4)"
         } else {
+            if ($pageRow.name -ne "companion.html") { $failures += "the page companion is named '$($pageRow.name)', not after its page" }
             Invoke-Ctl $state @("session", "select", "--target", $pageRow.id) | Out-Null
             Start-Sleep 2
             Save-Snapshot $Shell "attached-page-companion" $local
