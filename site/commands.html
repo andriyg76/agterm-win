@@ -627,7 +627,9 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">true</span> when collapsed, omitted when expanded),
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">tint</span> /
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">tintOn</span> (the workspace row's own tint, the read side of
-                <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">workspace tint</span>; both omitted when untinted), and
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">workspace tint</span>; both omitted when untinted),
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">defaultDir</span> (where new sessions start, the read side of
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">workspace default-dir</span>; on the root node it is the window's; omitted when unset), and
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">root</span> (<span style="font-family: &quot;Fragment Mono&quot;, monospace">true</span> on the one node holding the top-level sessions, which has an empty
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">name</span>, comes last in <span style="font-family: &quot;Fragment Mono&quot;, monospace">workspaces</span> and shows first in the sidebar; omitted on every named workspace).
               </p>
@@ -1006,6 +1008,22 @@
                 each session node's <span style="font-family: &quot;Fragment Mono&quot;, monospace">flagged</span> field.
                 Unflagging can move the selection exactly as
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">session flag off</span> does.
+              </p>
+            </div>
+
+            <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
+                agtermctl workspace default-dir &lt;FOLDER|--clear&gt; [--target T] [--window W]
+              </div>
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">workspace.default-dir</div>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                agterm for Windows: set or clear the folder new sessions in a workspace start in, the control twin of the Default Folder
+                submenu on a workspace or session row. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--target root</span> sets the window's own folder, for its
+                top-level sessions. The folder must be an absolute path; a local window refuses one that does not exist, and a
+                server window takes a path on that server, kept on this computer. While the folder exists it replaces
+                Settings ▸ General's for a new session from the menu, a key, the sidebar or <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">session new</span>; a
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">--cwd</span> still wins. <strong style="color: #b5bbc6">Returns</strong> the workspace id. Read back from the
+                workspace node's <span style="font-family: &quot;Fragment Mono&quot;, monospace">defaultDir</span>, omitted when unset.
               </p>
             </div>
 

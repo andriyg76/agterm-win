@@ -97,6 +97,8 @@ $localServerBackend = [pscustomobject]@{
     OverlayProgress = { param([string]$Report) "powershell -NoProfile -Command [Console]::Write([char]27+']9;4;$Report'+[char]7);Start-Sleep 60" }
     # CI builds this server from the branch, so it serves session.progress (#402)
     SessionProgress = $true
+    # a line typed into a pane, and what it prints only when the server's shell ran it
+    Probe = { param([string]$Nonce) @{ Line = "echo attached-$Nonce on-%COMPUTERNAME%"; Expect = "attached-$Nonce on-$env:COMPUTERNAME" } }
 }
 
 function Get-RemoteWindow([string]$State, [string]$Name) {

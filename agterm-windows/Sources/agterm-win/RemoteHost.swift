@@ -104,7 +104,9 @@ struct RemoteHost {
     }
 
     func tree() throws -> ControlRemoteTree {
-        let result = try run(RemoteSession.treeCommand(host: name))
+        var result = try run(RemoteSession.treeCommand(host: name))
+        // a remote no server window has inspected yet is reached as a POSIX one, which a Windows host fails
+        if result.status != 0, windows == nil, inspectWindows() != nil { result = try run(RemoteSession.treeCommand(host: name)) }
         guard result.status == 0 else { throw Failure.command("zmx tree", result.status, result.stderr) }
         let response = try JSONDecoder().decode(ControlResponse.self, from: Data(result.stdout.utf8))
         guard response.ok, let tree = response.result?.remote else {
@@ -129,10 +131,10 @@ struct RemoteHost {
     /// runLine runs one shell line through the remote's command without throwing; probe steps use this so every failure
     /// carries stderr.
     func runLine(_ line: String) -> (status: Int32, stdout: String, stderr: String) {
-        guard let prefix = RemoteCommands.current.command(for: name) else {
+        guard let argv = RemoteCommands.current.invocation(for: name, ["/bin/sh", "-c", line]) else {
             return (-1, "", "\(name) is not defined in \(RemoteCommands.fileName)")
         }
-        return (try? run(prefix + ["/bin/sh", "-c", line])) ?? (status: -1, stdout: "", stderr: "\(prefix[0]) did not start")
+        return (try? run(argv)) ?? (status: -1, stdout: "", stderr: "\(argv[0]) did not start")
     }
 
     /// run runs `argv` to completion, with `input` on its stdin, and returns what it printed.

@@ -10,7 +10,7 @@ public struct NativeStructure: ControlActions {
     /// commands are the ones NativeControl hands to the dispatcher.
     public static let commands: Set<Command> = [
         .workspaceNew, .workspaceRename, .workspaceDelete, .workspaceSelect, .workspaceGo, .workspaceMove, .workspaceFocus,
-        .workspaceFilter, .workspaceCollapse, .workspaceExpand, .workspaceFlag, .workspaceTint, .sessionMove, .sessionFlag, .sessionTint,
+        .workspaceFilter, .workspaceCollapse, .workspaceExpand, .workspaceFlag, .workspaceTint, .workspaceDefaultDir, .sessionMove, .sessionFlag, .sessionTint,
         .sessionCollapse, .sessionExpand, .sessionDuplicate, .sessionCompanionNew, .sessionCompanionPage, .sessionPage, .sessionCompanionDuplicate, .sessionCompanionConvert,
         .sessionCompanionMove, .sessionCompanionPromote, .sidebarMode, .sidebarExpand, .sidebarCollapse,
     ]
@@ -109,7 +109,9 @@ public struct NativeStructure: ControlActions {
                 destination = (id, options.workspace == nil ? workspace.flatMap { newSession.index($0, store.selectedSessionID) } : nil)
             }
         }
-        guard let session = store.addSession(toWorkspace: destination.workspace, cwd: options.cwd ?? newSession.cwd, command: command,
+        let cwd = options.cwd ?? WorkspaceDefaultDirectory.resolve(workspace: store.defaultDirectory(ofWorkspace: destination.workspace),
+                                                                   fallback: newSession.cwd, exists: Self.isFolder)
+        guard let session = store.addSession(toWorkspace: destination.workspace, cwd: cwd, command: command,
                                              name: options.name, at: destination.index, select: !options.noSelect, tint: tint) else {
             return failure("could not create session")
         }

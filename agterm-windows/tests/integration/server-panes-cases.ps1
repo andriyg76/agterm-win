@@ -25,6 +25,7 @@ $dockerServerBackend = [pscustomobject]@{
     OverlayProgress = { param([string]$Report) "printf '\033]9;4;$Report\007'; sleep 60" }
     # the gate's pinned agterm-server (SERVER_RELEASE) has no session.progress until a release carries #402
     SessionProgress = $false
+    Probe = { param([string]$Nonce) @{ Line = "echo attached-$Nonce-`$((6*7)) on-`$(hostname)"; Expect = "attached-$Nonce-42 on-agterm-remote" } }
 }
 
 # an agterm-server session's split, swap and scratch are the server's, its ratio and focus this window's; each pane is

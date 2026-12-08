@@ -6,6 +6,25 @@ Worked `agtermctl` examples. See `reference.md` for exact flags and return shape
 Installable, human-facing workflows live in the repository's cookbook — see `cookbook.md` for how to
 list, fetch and install one, or to read one as reference for a tricky case.
 
+## agterm-win: add a launch profile
+
+Register Far Manager (or any other program) as a **launch profile**, then start a session. This is agterm-win only — not Cursor `settings.json` terminal profiles and not agwinterm.
+
+```powershell
+# 1. Append one line (quote paths with spaces):
+#    Far = "C:\ims\var\Far30b6446.x64.20250301\Far.exe"
+#    File: %USERPROFILE%\.config\agterm\profiles.properties
+
+# 2. Reload keymap + profiles (no app restart)
+agtermctl keymap reload
+agtermctl version
+
+# 3. New session from the profile
+agtermctl session new --profile Far --cwd 'C:\ims\buildtools2' --name Far
+```
+
+If `session new --profile` answers `unknown profile`, the running app has not seen the file yet — run `keymap reload` and check `version` again. Until the profile exists, use `--command 'C:\path\to\Far.exe'` for a one-off session.
+
 ## Inspect the current state
 
 ```bash

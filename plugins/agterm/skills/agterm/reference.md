@@ -348,7 +348,8 @@ says, `tree` mode with the filter OFF renders the whole tree regardless of membe
 mode with the filter ON narrows visibility to the members), and `collapsed` (whether this workspace is COLLAPSED in the sidebar tree — the read side of
 `workspace collapse`/`workspace expand` and `workspace new --collapsed`; `true` when collapsed, omitted
 when expanded, so an all-expanded tree carries no `collapsed` keys), `tint`/`tintOn` (the workspace row's own
-tint, the read side of `workspace tint`; both omitted when untinted), and `root` (`true` on the one node holding the
+tint, the read side of `workspace tint`; both omitted when untinted), `defaultDir` (where the workspace's new sessions
+start, the read side of `workspace default-dir`; on the root node it is the window's; omitted when unset), and `root` (`true` on the one node holding the
 window's top-level sessions, the sessions outside any workspace: its `name` is empty, it comes last in `workspaces` and
 shows first in the sidebar; omitted on every named workspace).
 
@@ -498,6 +499,12 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
   row, with the same colors, `--on` and refusals as `session tint`. It never colors the sessions inside,
   which keep their own tints. Returns the workspace id. Read back from the workspace node's `tint`/`tintOn`.
   The GUI twin is the workspace row menu's Tint submenu; the palette has no workspace entry.
+- `workspace default-dir <FOLDER|--clear> [--target W] [--window W]` - agterm for Windows only; set or clear the folder new sessions in the
+  workspace start in; `--target root` is the window's own folder for its top-level sessions. Absolute paths only; a
+  local window refuses a missing folder, a server window takes a path on that server, kept by this computer. While the
+  folder exists it replaces Settings ▸ General's for a new session from the menu, a key, the sidebar or `session new`;
+  `--cwd` still wins. Returns the workspace id. Read back from the workspace node's `defaultDir`. The GUI twins are the
+  Default Folder submenu on a workspace or session row (Window Default Folder on a top-level session), which asks before replacing.
 - `workspace collapse [--target] [--window W]` — collapse ONE workspace's subtree in the sidebar tree
   (hide its sessions); returns the workspace id. The per-workspace counterpart of `sidebar collapse`
   (which collapses ALL but the active workspace) — this targets exactly the addressed workspace and does
@@ -3021,6 +3028,29 @@ words followed by `/bin/sh -c SCRIPT`, so the command must exec its arguments; a
 works unchanged in `window remote open`, `session new --remote`, `server install` and `window list`. A defined remote
 gets no ssh connection sharing, keepalive or `-L` forward: a loopback page opens at its own port. agterm on Windows
 writes the file from `wsl -l -q` when it is absent and never rewrites it.
+
+agterm for Windows has no `remotes.conf`: an ssh host is a `remote.properties` line too, so it shows in File ▸ Attach
+Remote… and the other host pickers. Pick the transport the user has and write one line:
+
+| transport | line |
+| --- | --- |
+| Windows OpenSSH | `box = ssh -t agterm@box.lan` |
+| ssh inside a WSL distribution | `box = wsl.exe -d Ubuntu -e ssh -t agterm@box.lan` |
+| PuTTY's plink | `box = plink -batch -t -load box` |
+
+- Use `-t`, never `-tt`: a pane's attach needs a pty and every other call runs on pipes, which a forced pty breaks.
+- Authenticate with a key (an agent, `-i FILE`, or the transport's own config such as `~/.ssh/config` or a saved
+  PuTTY session): calls run without a console, so a password or host-key prompt cannot be answered. Accept the host
+  key once from a terminal first.
+- A line whose words include `ssh` or `plink` gets the remote script as one quoted line, as those take it, so the
+  account's login shell must be POSIX for a Linux host; a Windows host answers in cmd or PowerShell.
+- Port, identity and jump options go into the line (`ssh -t -p 2222 -i C:\keys\box agterm@127.0.0.1`), not into
+  `agtermctl`'s `-p`/`-i`/`-J`, which a defined name refuses.
+
+A one-off host needs no line: on Windows `agtermctl zmx tree HOST`, `zmx attach HOST …` and `server install HOST` take
+any ssh destination the file does not define (`agterm@box.lan`, `ssh://agterm@127.0.0.1:2222`) and run it as
+`ssh -t -o BatchMode=yes HOST` through Windows OpenSSH, with nothing saved. Its options come from `~/.ssh/config`.
+Server windows (`window remote open`, `session new --remote`) and the pickers take only defined names.
 
 ## server
 
