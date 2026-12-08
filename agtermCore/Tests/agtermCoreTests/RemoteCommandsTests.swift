@@ -124,4 +124,24 @@ struct RemoteCommandsTests {
         #expect(remotes.invocation(for: "box", ["cmd", "/d", "/c", "ver"]) == ["plink", "-batch", "-load", "box", "cmd /d /c \"ver\""])
         #expect(wsl.invocation(for: "Ubuntu", words) == ["wsl.exe", "-d", "Ubuntu", "-e"] + words)
     }
+
+    @Test func aTransientRemoteJoinsCurrentWithoutTouchingTheFile() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("transient-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = RemoteCommands.path(configDirectory: dir)
+        try "filed = wsl.exe -d Ubuntu -e\n".write(to: file, atomically: true, encoding: .utf8)
+        RemoteCommands.use(configDirectory: dir)
+        defer { RemoteCommands.use(configDirectory: nil) }
+        let name = "once-\(UUID().uuidString.prefix(8))"
+        #expect(RemoteCommands.defineTransient(name: name, line: "ssh {tty} agterm@box {cmd}") == nil)
+        #expect(RemoteCommands.current.command(for: name) == ["ssh", "{tty}", "agterm@box", "{cmd}"])
+        #expect(RemoteCommands.current.command(for: "filed") == ["wsl.exe", "-d", "Ubuntu", "-e"])
+        #expect(try String(contentsOf: file, encoding: .utf8) == "filed = wsl.exe -d Ubuntu -e\n")
+        #expect(RemoteCommands.defineTransient(name: name, line: "plink -batch {tty} -load box {cmd}") == nil)
+        #expect(RemoteCommands.current.command(for: name)?.first == "plink")
+        #expect(RemoteCommands.defineTransient(name: "filed", line: "ssh other") != nil)
+        #expect(RemoteCommands.defineTransient(name: "filed", line: "wsl.exe -d Ubuntu -e") == nil)
+        #expect(RemoteCommands.defineTransient(name: name, line: "ssh 'open") != nil)
+    }
 }
