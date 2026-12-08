@@ -104,7 +104,9 @@ struct RemoteHost {
     }
 
     func tree() throws -> ControlRemoteTree {
-        let result = try run(RemoteSession.treeCommand(host: name))
+        var result = try run(RemoteSession.treeCommand(host: name))
+        // a remote no server window has inspected yet is reached as a POSIX one, which a Windows host fails
+        if result.status != 0, windows == nil, inspectWindows() != nil { result = try run(RemoteSession.treeCommand(host: name)) }
         guard result.status == 0 else { throw Failure.command("zmx tree", result.status, result.stderr) }
         let response = try JSONDecoder().decode(ControlResponse.self, from: Data(result.stdout.utf8))
         guard response.ok, let tree = response.result?.remote else {

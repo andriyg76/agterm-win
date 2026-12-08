@@ -1,0 +1,214 @@
+# attach-remote and server-sidebar-churn on two servers, one body each (#428), as server-twin-cases.ps1: the plain name
+# runs against a local agterm-server-win in hosted CI, the docker- twin against the Linux agterm-server in the gate.
+# Dot-sourced by shell-cases.ps1 after server-twin-cases.ps1.
+
+# attach-remote (#380): `zmx attach --companions` attaches a remote.properties remote's session and its companion as local
+# rows whose panes run zmx attach on the server; closing a row leaves the session running there. File > Attach Remote...
+# shows the remote's sessions in the picker
+function Invoke-ServerAttach($Shell, $Backend) {
+    $state = $Shell.State
+    $attachRemoteCommand = 89  # NativeMenu.Command
+    $local = [AgtermWin32]::Owned($Shell.Process.Id, "agterm-shell", $false) | Select-Object -First 1
+    if (-not $local) { return @("no local window") }
+    $failures = @()
+    $idOf = { param($reply) try { ($reply.Out | ConvertFrom-Json).result.id } catch { $null } }
+
+    Note "a session and its companion on the server"
+    $made = & $Backend.Ctl @("session", "new", "--workspace-name", "attach-380", "--create-workspace", "--name", "agent", "--json")
+    $parent = & $idOf $made
+    if (-not $parent) { return @("session new on the server replied: $($made.Out)") }
+    $companion = & $Backend.Ctl @("session", "new", "--parent", $parent, "--name", "tests", "--json")
+    $child = & $idOf $companion
+    if (-not $child) { return @("session new --parent on the server replied: $($companion.Out)") }
+    if (-not (Wait-Until { $t = Get-BackendZmxTree $Backend; @($t.sessions | ? { $_.id -eq $parent -or $_.id -eq $child }).Count -eq 2 } 30)) {
+        return @("the server's zmx tree does not list both sessions: $((Get-BackendZmxTree $Backend) | ConvertTo-Json -Compress -Depth 5)")
+    }
+
+    $tree = Invoke-Ctl $state @("zmx", "tree", $Backend.Name)
+    if (-not $tree.ok -or -not @($tree.result.remote.sessions | ? { $_.id -eq $parent })) { $failures += "zmx tree $($Backend.Name) replied $($tree | ConvertTo-Json -Compress -Depth 5)" }
+
+    Note "zmx attach --companions"
+    $attached = Invoke-Ctl $state @("zmx", "attach", $Backend.Name, $parent, "--companions")
+    if (-not $attached.ok) { return $failures + @("zmx attach --companions replied $($attached | ConvertTo-Json -Compress -Depth 5)") }
+    $row = $attached.result.id
+    $node = Wait-Until { Get-Node $state $row } 30
+    if (-not $node) { return $failures + @("the attached row $row never showed in the tree") }
+    if ($node.remoteHost -ne $Backend.Name) { $failures += "the attached row reads remoteHost '$($node.remoteHost)'" }
+    $kid = Wait-Until { Get-Node $state $attached.result.remoteGroup.companions[0].id } 10
+    if (-not $kid -or $kid.parent -ne $row) { $failures += "the companion did not attach under the row: $($attached.result.remoteGroup | ConvertTo-Json -Compress -Depth 4)" }
+
+    $probe = & $Backend.Probe ([guid]::NewGuid().ToString("N").Substring(0, 8))
+    if (-not (Wait-SessionText $state $row $Backend.Prompt)) { $failures += "no shell prompt in the attached row: $((Invoke-Ctl $state @("session", "text", "--target", $row)).result.text)" }
+    else {
+        Invoke-Ctl $state @("session", "type", "--target", $row, "$($probe.Line)`r") | Out-Null
+        if (-not (Wait-SessionText $state $row ([regex]::Escape($probe.Expect)))) {
+            $failures += "the attached row did not run on the server: $((Invoke-Ctl $state @("session", "text", "--target", $row)).result.text)"
+        } else { Note "typed and read back in the attached row" }
+    }
+    Save-Snapshot $Shell "attached-row" $local
+
+    Note "the server session's status, HUD and notifications reach the attached rows"
+    $linked = Wait-Until { $n = Get-Node $state $row; if ($n.presentation.state -eq "connected") { $n } } 30
+    if (-not $linked) { $failures += "the attached row's presentation reads $((Get-Node $state $row).presentation | ConvertTo-Json -Compress)" }
+    else {
+        & $Backend.Ctl @("session", "status", "blocked", "--target", $parent) | Out-Null
+        if (-not (Wait-Until { (Get-Node $state $row).status -eq "blocked" } 15)) {
+            $failures += "the server's blocked status reads '$((Get-Node $state $row).status)' on the attached row"
+        }
+        $hud = & $Backend.Ctl @("session", "hud", "--markdown", "**attached:** 380", "--position", "top-right", "--target", $parent)
+        if ($hud.Code -ne 0) { $failures += "the server refused the HUD: $($hud.Out)" }
+        elseif (-not (Wait-Until { (Get-Node $state $row).hud -and (Get-HudPanel $local) } 15)) {
+            $failures += "the server's HUD did not show on the attached row: hud $((Get-Node $state $row).hud | ConvertTo-Json -Compress)"
+        }
+        else { Save-Snapshot $Shell "attached-presentation" $local }
+        & $Backend.Ctl @("notify", "--target", $child, "built-attach") | Out-Null
+        if (-not (Wait-Until { (Get-Node $state $kid.id).unseen -eq 1 } 15)) {
+            $failures += "the server's notify left the companion's unseen at '$((Get-Node $state $kid.id).unseen)'"
+        }
+        & $Backend.Ctl @("session", "hud", "close", "--target", $parent) | Out-Null
+        if (-not (Wait-Until { -not (Get-Node $state $row).hud -and -not (Get-HudPanel $local) } 15)) { $failures += "the server's hud close left the HUD on the attached row" }
+        & $Backend.Ctl @("session", "status", "idle", "--target", $parent) | Out-Null
+        if (-not (Wait-Until { -not (Get-Node $state $row).status } 15)) { $failures += "the server's idle status left '$((Get-Node $state $row).status)'" }
+    }
+
+    Note "a split and a terminate on the attached rows run on the server"
+    $split = Invoke-Ctl $state @("session", "split", "on", "--target", $row)
+    if (-not $split.ok) { $failures += "session split on the attached row replied $($split | ConvertTo-Json -Compress -Depth 4)" }
+    elseif (-not (Wait-Until { @((Get-BackendZmxTree $Backend).sessions | ? { $_.id -eq $parent })[0].panes.Count -eq 2 } 20)) {
+        $failures += "the server session has no split after session split: $((Get-BackendZmxTree $Backend).sessions | ? { $_.id -eq $parent } | ConvertTo-Json -Compress -Depth 4)"
+    }
+    elseif (-not (Wait-Until { $n = Get-Node $state $row; $n.split -and $n.hasSplit } 30)) { $failures += "the server's split never showed on the attached row" }
+    elseif (-not (Wait-Until { "$((Invoke-Ctl $state @("session", "text", "--target", $row, "--pane", "right")).result.text)" -match $Backend.Prompt } 30)) { $failures += "no shell prompt in the attached row's new split" }
+    else {
+        Note "the attached row's split runs on the server and shows here"
+        Save-Snapshot $Shell "attached-split" $local
+    }
+    # a session of its own, so the picker step below still lists the agent and its companion
+    $doomedMade = & $Backend.Ctl @("session", "new", "--workspace-name", "attach-380", "--name", "doomed", "--json")
+    $doomed = & $idOf $doomedMade
+    $doomedRow = if ($doomed -and (Wait-Until { @((Get-BackendZmxTree $Backend).sessions | ? { $_.id -eq $doomed }).Count -eq 1 } 30)) {
+        (Invoke-Ctl $state @("zmx", "attach", $Backend.Name, $doomed)).result.id
+    }
+    if (-not $doomedRow) { $failures += "could not attach a session to terminate: $($doomedMade.Out)" }
+    else {
+        $ended = Invoke-Ctl $state @("session", "close", "--terminate", "--target", $doomedRow)
+        if (-not $ended.ok) { $failures += "session close --terminate on the attached row replied $($ended | ConvertTo-Json -Compress -Depth 4)" }
+        else {
+            if (-not (Wait-Until { -not @((Get-BackendZmxTree $Backend).sessions | ? { $_.id -eq $doomed }) } 20)) { $failures += "the server's session survived session close --terminate" }
+            if (-not (Wait-Until { -not (Get-Node $state $doomedRow) } 15)) { $failures += "the terminated row stayed here" }
+        }
+    }
+
+    Note "closing the rows leaves the server's sessions running"
+    Invoke-Ctl $state @("session", "close", "--target", $row) | Out-Null
+    if (-not (Wait-Until { -not (Get-Node $state $row) } 15)) { $failures += "the attached row did not close" }
+    Start-Sleep 2
+    if (@((Get-BackendZmxTree $Backend).sessions | ? { $_.id -eq $parent }).Count -ne 1) { $failures += "closing the attached row ended the server's session" }
+
+    Note "File > Attach Remote... lists the remote's sessions"
+    Bring-Front $local | Out-Null
+    [AgtermSettings]::PostMessageW($local, $commandMessage, [IntPtr]$attachRemoteCommand, [IntPtr]::Zero) | Out-Null
+    $pending = Wait-Until { $p = (Invoke-Ctl $state @("tree")).result.tree.pickPending; if ($p) { $p } } 30
+    if (-not $pending) { $failures += "Attach Remote... showed no picker" }
+    else {
+        $palette = Wait-Until { $p = Get-Palette $local; if ($p -and @(Get-Rows $p).Count -ge 2) { $p } } 10
+        if (-not $palette) { $failures += "pickPending is set but the palette is not shown with the remote's sessions" }
+        elseif (@(Get-Rows $palette | ? { $_ -like "agent*" }).Count -eq 0) { $failures += "the picker lists '$((Get-Rows $palette) -join "|")', not agent" }
+        Save-ScreenSnapshot $Shell "attach-remote-picker"
+        Invoke-Ctl $state @("pick", "cancel", $pending) | Out-Null
+    }
+    $failures
+}
+
+# server-sidebar-churn (#341): the server's own agtermctl creating and deleting workspaces and sessions in quick succession
+# leaves the server window's sidebar drawn as a full repaint draws it, as sidebar-churn checks a local window. `$Churn`
+# runs one round on the server and prints "churned".
+function Invoke-ServerSidebarChurn($Shell, $Backend, [scriptblock]$Churn) {
+    $state = $Shell.State
+    $open = Open-ServerWindow $Shell $Backend.Name
+    if ($open.Failure) { return @($open.Failure) }
+    $window = $open.Window
+    $session = New-ServerSession $state $Backend
+    if ($session.Failure) { return @($session.Failure) }
+    $tree = Get-Sidebar $window
+    if (-not $tree) { return @("no sidebar tree in the server window") }
+    $serverWindow = (Get-RemoteWindow $state $Backend.Name).id
+    $failures = @()
+    for ($round = 0; $round -lt 3; $round++) {
+        $churned = & $Churn $round
+        if ($churned -notmatch "churned") { return $failures + @("round $($round): the server's churn did not finish: $churned") }
+        if (-not (Wait-Until { -not ((Invoke-Ctl $state @("tree", "--window", $serverWindow)).result.tree | ConvertTo-Json -Depth 12 -Compress | Select-String "churn $round-") } 20)) {
+            $failures += "round $($round): the churned workspaces stayed in the tree"
+        }
+        Start-Sleep -Milliseconds 600
+        $before = Get-SidebarPixels $window $tree (Join-Path $Shell.Dir "server-churn-$round-before.png")
+        # RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW
+        [AgtermRepaint]::RedrawWindow($tree, [IntPtr]::Zero, [IntPtr]::Zero, 0x0001 -bor 0x0004 -bor 0x0100) | Out-Null
+        Start-Sleep -Milliseconds 300
+        $after = Get-SidebarPixels $window $tree (Join-Path $Shell.Dir "server-churn-$round-after.png")
+        if ($before -ne $after) { $failures += "round $($round): the server sidebar changed on a full repaint (server-churn-$round-before.png vs -after.png)" }
+    }
+    $failures
+}
+
+# the Linux churn runs as one sh script in the container, so its calls follow each other as fast as the server answers
+$dockerChurn = {
+    param([int]$Round)
+    $script = @'
+c=$HOME/.local/bin/agtermctl
+id() { grep -o '"id":"[^"]*"' | head -n 1 | cut -d '"' -f 4; }
+made=
+for i in 0 1 2 3 4 5 6 7 8 9; do
+  w=$($c workspace new "churn ROUND-$i" --json | id)
+  s=$($c session new --workspace "$w" --json | id)
+  [ $((i % 2)) -eq 0 ] && $c session info "line $i" --target "$s" >/dev/null
+  [ $((i % 3)) -eq 0 ] && $c session status completed --target "$s" >/dev/null
+  made="$made $w"
+done
+for w in $made; do $c workspace delete --target "$w" >/dev/null; done
+echo churned
+'@
+    # through base64, so no quote of the script meets Windows argument quoting on its way to the container's sh
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($script.Replace("ROUND", "$Round").Replace("`r", "")))
+    (Invoke-InContainer "echo $encoded | base64 -d | sh").Out
+}
+
+# the local server's agtermctl is a local exe, so a PowerShell loop calls it as quickly
+$localChurn = {
+    param([int]$Round)
+    $idOf = { param($reply) try { ($reply.Out | ConvertFrom-Json).result.id } catch { $null } }
+    $made = @()
+    for ($i = 0; $i -lt 10; $i++) {
+        $w = & $idOf (Invoke-LocalServerCtl @("workspace", "new", "churn $Round-$i", "--json"))
+        $s = & $idOf (Invoke-LocalServerCtl @("session", "new", "--workspace", $w, "--json"))
+        if ($i % 2 -eq 0) { Invoke-LocalServerCtl @("session", "info", "line $i", "--target", $s) | Out-Null }
+        if ($i % 3 -eq 0) { Invoke-LocalServerCtl @("session", "status", "completed", "--target", $s) | Out-Null }
+        $made += $w
+    }
+    foreach ($w in $made) { Invoke-LocalServerCtl @("workspace", "delete", "--target", $w) | Out-Null }
+    if (@($made | ? { $_ }).Count -eq 10) { "churned" } else { "only $(@($made | ? { $_ }).Count) of 10 workspaces were made" }
+}
+
+foreach ($name in @("attach-remote", "server-sidebar-churn")) {
+    $shellPreparations[$name] = { param($state) Start-LocalServer $state }
+    $shellLaunches[$name] = $localServerLaunch
+    $shellCaseLimits[$name] = 420
+    $shellTeardowns[$name] = { param($Shell) Stop-LocalServer $Shell }
+}
+foreach ($name in @("docker-attach-remote", "docker-server-sidebar-churn")) {
+    $shellPreparations[$name] = { param($state) Start-DockerRemote $state }
+    $shellCaseLimits[$name] = 420
+    $shellTeardowns[$name] = { param($Shell) Stop-DockerRemote $Shell }
+}
+$shellCases["attach-remote"] = { param($Shell) if ($localServer.Failure) { return @($localServer.Failure) }; Invoke-ServerAttach $Shell $localServerBackend }
+$shellCases["docker-attach-remote"] = { param($Shell) if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }; Invoke-ServerAttach $Shell $dockerServerBackend }
+$shellCases["server-sidebar-churn"] = {
+    param($Shell)
+    if ($localServer.Failure) { return @($localServer.Failure) }
+    Invoke-ServerSidebarChurn $Shell $localServerBackend $localChurn
+}
+$shellCases["docker-server-sidebar-churn"] = {
+    param($Shell)
+    if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
+    Invoke-ServerSidebarChurn $Shell $dockerServerBackend $dockerChurn
+}
