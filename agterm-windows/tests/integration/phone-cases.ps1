@@ -178,7 +178,11 @@ function Save-PhoneKeys {
 function Restore-PhoneKeys {
     if ($phoneKeys.Existed) { [IO.File]::WriteAllBytes($phoneKeys.File, $phoneKeys.Saved) }
     else { Remove-Item -LiteralPath $phoneKeys.File -Force -ErrorAction SilentlyContinue }
-    if ($phoneKeys.Made) { Remove-Item -LiteralPath (Split-Path $phoneKeys.File) -Force -ErrorAction SilentlyContinue }
+    # only while nothing else landed there: a case's ssh run can leave known_hosts beside it
+    $dir = Split-Path $phoneKeys.File
+    if ($phoneKeys.Made -and -not (Get-ChildItem -LiteralPath $dir -Force -ErrorAction SilentlyContinue)) {
+        try { [IO.Directory]::Delete($dir) } catch { }
+    }
     $phoneKeys.Saved = $null
 }
 $shellPreparations["server-phone-held"] = { param($state) Save-PhoneKeys; Start-LocalServer $state }
