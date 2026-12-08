@@ -11,16 +11,17 @@ public enum WindowsPresentation {
         PresentationHub.pendingSnapshotKind, PresentationHub.presenterVacantKind, PresentationHub.offerIdentityKind,
         PresentationHub.endedKind, PresentationHub.pageContentKind, PresentationHub.pageDocumentKind, PresentationHub.pageTextKind,
         PresentationHub.pageFilesKind, PresentationHub.pageExpandKind, PresentationHub.pagePdfKind, PresentationHub.pageAcceptKind,
-        PresentationHub.progressKind, PresentationHub.jobProgressKind,
+        PresentationHub.progressKind, PresentationHub.jobProgressKind, PresentationHub.linkClickKind,
     ])
 
     /// unhandled lists what an agterm-win viewer cannot show yet: companion following,
-    /// a server window's pane layout (an attached row takes it), respawns and leads, link clicks and snapshots, point-sized overlays, a markdown page's links,
+    /// a server window's pane layout (an attached row takes it), respawns and leads, link snapshots (an `open` rule for a
+    /// server file), point-sized overlays, a markdown page's links,
     /// and a page on the origin's own loopback (ports in #398).
     public static let unhandled: Set<String> = [
         "layout",
         PresentationHub.companionsKind, PresentationHub.restartRespawnKind, PresentationHub.leadReportKind,
-        PresentationHub.linkClickKind, PresentationHub.linkSnapshotKind, PresentationHub.overlayPointsKind,
+        PresentationHub.linkSnapshotKind, PresentationHub.overlayPointsKind,
         PresentationHub.pageLinksKind, PresentationHub.pageForwardKind,
     ]
 
@@ -28,11 +29,11 @@ public enum WindowsPresentation {
     public static let kinds = PresentationHub.supportedKinds.filter(handled.contains)
 
     /// attachedKinds is an attached row's hello: no page or program overlay comes to one yet, so the origin keeps them,
-    /// and with them a `session.progress` write to an overlay job;
+    /// with them a `session.progress` write to an overlay job, and a click there forwards nothing;
     /// the origin's pane layout comes, so a split made there shows on the row (#380).
     public static let attachedKinds = PresentationHub.supportedKinds.filter {
         (handled.contains($0) || $0 == "layout")
             && !PresentationHub.pageKinds.contains($0) && !$0.hasPrefix("page.") && $0 != PresentationHub.jobTokenKind
-            && $0 != PresentationHub.jobProgressKind
+            && $0 != PresentationHub.jobProgressKind && $0 != PresentationHub.linkClickKind
     }
 }

@@ -42,7 +42,6 @@ function Connect-OverlayServerCatalogSession {
 $shellPreparations["overlay-server-disconnected"] = { param($state) Initialize-OverlayServerLaunch $state }
 $shellPreparations["overlay-server-program"] = { param($state) Initialize-OverlayServerLaunch $state }
 $shellPreparations["overlay-server-html"] = { param($state) Initialize-OverlayServerLaunch $state }
-$shellPreparations["presentation-surfaces"] = { param($state) Initialize-OverlayServerLaunch $state }
 $shellPreparations["server-status"] = { param($state) Initialize-OverlayServerLaunch $state }
 
 # Local ctl refusals without opening a program overlay.
@@ -657,16 +656,6 @@ function Test-ServerOverlayHtml($Shell, [string]$id) {
     Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
     if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15)) { $failures += "html overlay stayed on tree after close" }
     $failures
-}
-
-# Stage E: disconnected smoke; live ask/pick/HUD need AGTERM_WIN_GATE_WSL (docs/remote-linux-gate.md).
-$shellCases["presentation-surfaces"] = {
-    param($Shell)
-    $state = $Shell.State
-    $failures = @(& $shellCases["overlay-server-disconnected"] $Shell)
-    if ($failures) { return $failures }
-    if (-not $env:AGTERM_WIN_GATE_WSL) { return @() }
-    @("presentation-surfaces full gate: use docs/remote-linux-gate.md (WSL presentation UI gate)")
 }
 
 # Back-compat: old case names (deprecated; use overlay-local-program / overlay-local-html).

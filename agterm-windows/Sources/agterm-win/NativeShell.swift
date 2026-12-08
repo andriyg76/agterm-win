@@ -534,6 +534,10 @@ final class NativeShell {
             guard let self, let started else { return }
             self.applyReplicaPageCommand(on: started, sessionID: id, command: command)
         }
+        started.remote.onLinkRefused = { id, refusal in
+            log("native shell: the server refused a click on session [\(id)]: \(refusal.rawValue)")
+            MessageBeep(UINT(MB_OK))
+        }
         started.remote.store.onReplicaPageChanged = { [weak self] pageID in
             guard let self else { return }
             for (sessionID, slot) in self.serverPageOverlays where slot.page.id == pageID {
@@ -2478,11 +2482,11 @@ final class NativeShell {
 
     // MARK: replica asks (catalog sessions and attached sessions)
 
-    /// showReplicaAsk shows an ask the origin handed over on a row of `store`; `answer` sends its outcome back on the row's stream.
+    /// showReplicaAsk holds an ask the origin handed over on a row of `store`, shown once the row is; `answer` sends its
+    /// outcome back on the row's stream.
     func showReplicaAsk(in store: AppStore, sessionID: Foundation.UUID, ask: PresentationAsk,
                         answer: @escaping @MainActor (PresentationFrame.Body) -> Void) -> Bool {
         guard store.presentReplicaAsk(ask, forSession: sessionID, answer: answer) else { return false }
-        if running != sessionID { select(sessionID) }
         syncInteractions()
         rebuild()
         log("native shell: replica ask on [\(sessionID)]: \(ask.id)")
