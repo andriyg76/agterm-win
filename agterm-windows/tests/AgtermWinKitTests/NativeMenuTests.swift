@@ -1,4 +1,5 @@
 import AgtermWinKit
+import Foundation
 import Testing
 import agtermCore
 
