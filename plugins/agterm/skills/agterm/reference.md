@@ -3024,33 +3024,16 @@ the signal when ssh was killed), and 64 for a usage error. Failures before the c
 `<config dir>/remote.properties` (beside `keymap.conf`; `<stateDir>/config` under an isolated state dir) names hosts
 reached by a command instead of `ssh HOST`, one `name = command` per line in Java properties format (`#`/`!` comments):
 `Ubuntu = wsl.exe -d Ubuntu -e`. A destination that is a defined name runs every remote command as that command's
-words followed by `/bin/sh -c SCRIPT`, so the command must exec its arguments; any other destination stays ssh. The name
+words followed by `/bin/sh -c SCRIPT`, so the command must exec its arguments; any other destination stays ssh. Two
+words are placeholders: `{cmd}` takes that remote command as one quoted word instead, for a client that hands its
+arguments to a login shell as one line (`box = ssh {tty} agterm@box.lan {cmd}`), and `{tty}` becomes `-t` for a
+pane's attach only, whose pty the client must carry. The name
 works unchanged in `window remote open`, `session new --remote`, `server install` and `window list`. A defined remote
 gets no ssh connection sharing, keepalive or `-L` forward: a loopback page opens at its own port. agterm on Windows
 writes the file from `wsl -l -q` when it is absent and never rewrites it.
 
-agterm for Windows has no `remotes.conf`: an ssh host is a `remote.properties` line too, so it shows in File ▸ Attach
-Remote… and the other host pickers. Pick the transport the user has and write one line:
-
-| transport | line |
-| --- | --- |
-| Windows OpenSSH | `box = ssh -t agterm@box.lan` |
-| ssh inside a WSL distribution | `box = wsl.exe -d Ubuntu -e ssh -t agterm@box.lan` |
-| PuTTY's plink | `box = plink -batch -t -load box` |
-
-- Use `-t`, never `-tt`: a pane's attach needs a pty and every other call runs on pipes, which a forced pty breaks.
-- Authenticate with a key (an agent, `-i FILE`, or the transport's own config such as `~/.ssh/config` or a saved
-  PuTTY session): calls run without a console, so a password or host-key prompt cannot be answered. Accept the host
-  key once from a terminal first.
-- A line whose words include `ssh` or `plink` gets the remote script as one quoted line, as those take it, so the
-  account's login shell must be POSIX for a Linux host; a Windows host answers in cmd or PowerShell.
-- Port, identity and jump options go into the line (`ssh -t -p 2222 -i C:\keys\box agterm@127.0.0.1`), not into
-  `agtermctl`'s `-p`/`-i`/`-J`, which a defined name refuses.
-
-A one-off host needs no line: on Windows `agtermctl zmx tree HOST`, `zmx attach HOST …` and `server install HOST` take
-any ssh destination the file does not define (`agterm@box.lan`, `ssh://agterm@127.0.0.1:2222`) and run it as
-`ssh -t -o BatchMode=yes HOST` through Windows OpenSSH, with nothing saved. Its options come from `~/.ssh/config`.
-Server windows (`window remote open`, `session new --remote`) and the pickers take only defined names.
+agterm for Windows has no `remotes.conf` and no ssh client of its own: an ssh host is a `remote.properties` line
+running the client the user picks, set up by the cookbook's `windows-remote-hosts` recipe and its skill.
 
 ## server
 

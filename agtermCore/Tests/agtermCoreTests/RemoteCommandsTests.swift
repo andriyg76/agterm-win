@@ -114,23 +114,14 @@ struct RemoteCommandsTests {
         #expect(try ServerInstall.probeCommand(TerminfoInstall.Connection(destination: "studio"), remotes: wsl).first == "ssh")
     }
 
-    @Test func anSshCommandCarriesItsScriptAsOneQuotedLine() throws {
-        let remotes = RemoteCommands.parse("box = ssh -t agterm@box\nhop = wsl.exe -d Ubuntu -e ssh -t box\nUbuntu = wsl.exe -d Ubuntu -e\n").commands
-        let argv = try RemoteSession.controlCommand(host: "box", arguments: ["window", "list"], remotes: remotes)
-        let words = try RemoteSession.controlCommand(host: "Ubuntu", arguments: ["window", "list"], remotes: remotes)
-        #expect(argv == ["ssh", "-t", "agterm@box", CommandRestore.shellQuotedLine(Array(words.suffix(3)))])
-        #expect(try ServerInstall.probeCommand(TerminfoInstall.Connection(destination: "hop"), remotes: remotes).last
-            == CommandRestore.shellQuotedLine(["/bin/sh", "-c", "uname -m"]))
-        #expect(remotes.invocation(for: "box", ["cmd", "/d", "/c", "echo %OS%"])?.last == "cmd /d /c \"echo %OS%\"")
-        #expect(wsl.invocation(for: "Ubuntu", ["/bin/sh", "-c", "true"]) == ["wsl.exe", "-d", "Ubuntu", "-e", "/bin/sh", "-c", "true"])
-    }
-
-    @Test func aOneOffDestinationRunsTheSystemsSshWithNothingDefined() {
-        #expect(RemoteCommands.oneOff("agterm@box") == ["ssh", "-t", "-o", "BatchMode=yes", "-o", "LogLevel=ERROR", "agterm@box"])
-        #expect(RemoteCommands.oneOff("-oProxyCommand=x") == nil)
-        let oneOff = RemoteCommands(entries: wsl.entries, oneOffSsh: true)
-        #expect(oneOff.command(for: "agterm@box") == RemoteCommands.oneOff("agterm@box"))
-        #expect(oneOff.command(for: "Ubuntu") == wsl.command(for: "Ubuntu") && oneOff.names == ["Ubuntu"])
-        #expect(wsl.command(for: "agterm@box") == nil)
+    @Test func placeholdersCarryTheCommandAsOneWordAndThePtyOnlyForAnAttach() throws {
+        let remotes = RemoteCommands.parse("box = plink -batch {tty} -load box {cmd}\n").commands
+        let endpoint = ControlZmxEndpoint(executable: "/usr/local/bin/zmx", socketDirectory: "/run/zmx")
+        let attach = try RemoteSession.attachCommand(host: "box", endpoint: endpoint, daemon: ZmxSupport.daemonName(for: UUID()), remotes: remotes)
+        #expect(Array(attach.prefix(5)) == ["plink", "-batch", "-t", "-load", "box"] && attach.count == 6)
+        let words = ["/bin/sh", "-c", "zmx list --json"]
+        #expect(remotes.invocation(for: "box", words) == ["plink", "-batch", "-load", "box", CommandRestore.shellQuotedLine(words)])
+        #expect(remotes.invocation(for: "box", ["cmd", "/d", "/c", "ver"]) == ["plink", "-batch", "-load", "box", "cmd /d /c \"ver\""])
+        #expect(wsl.invocation(for: "Ubuntu", words) == ["wsl.exe", "-d", "Ubuntu", "-e"] + words)
     }
 }
