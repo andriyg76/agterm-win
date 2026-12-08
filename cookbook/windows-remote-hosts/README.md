@@ -33,6 +33,12 @@ agtermctl server install box
 agtermctl window remote open box
 ```
 
+For a host you need once, pass the line with the request instead of writing it (agterm for Windows 0.46.0 or later):
+
+```powershell
+agtermctl window remote open box --line "ssh {tty} agterm@box.lan {cmd}"
+```
+
 Lines for the other clients:
 
 ```

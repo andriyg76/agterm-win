@@ -320,7 +320,10 @@ runs its command's words followed by the same `/bin/sh -c SCRIPT` ssh would carr
 `/usr/bin/env … zmx attach`), so the command must run its arguments as a program, and any other name stays an ssh
 destination. `RemoteCommands.invocation` owns the two placeholders: `{cmd}` puts those words there as one
 `shellQuotedLine` word (a `cmd /d /c` line in double quotes), for ssh-style clients that join their arguments, and
-`{tty}` becomes `-t` on the attach alone; core names no transport. A defined remote gets no ControlMaster pool (`SshConnectionPool.ready` answers true and starts none),
+`{tty}` becomes `-t` on the attach alone; core names no transport.
+`RemoteCommands.defineTransient` adds a name for the process's life, after the file's entries and never written;
+agterm-win defines one from a request's `remoteLine` (`window.remote.open`, `session.remote.new`, `zmx.tree`,
+`zmx.attach`) before dispatch, and refuses the field on any other command. A defined remote gets no ControlMaster pool (`SshConnectionPool.ready` answers true and starts none),
 no `ssh -G` keepalive, no BatchMode/ConnectTimeout, and no `-L` forward: `forwardCommand` throws `definedRemote` and
 a loopback page or link opens at its own port, which WSL2 shares with Windows and a container does not. Its pty is
 the pane's own, the one ssh's `-tt` would have asked for, so the command must carry a console stdin into a remote pty
