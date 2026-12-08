@@ -188,9 +188,7 @@ public struct AuthorizedPhones: Sendable {
     /// `redeemer phone redeem <id>`, after sweeping expired invites and requests. `redeemer` is an absolute agtermctl
     /// path. With `confirm` a redeem only records the phone's request, which `confirm` must accept.
     func addInvite(_ invite: PairingInvite, redeemer: String, confirm: Bool = false, now: Date = Date()) throws {
-        guard redeemer.hasPrefix("/"), !redeemer.contains(where: { "'\"\\\n".contains($0) }) else {
-            throw Failure.io("cannot use \(redeemer) in an authorized_keys command")
-        }
+        guard Self.redeemerWord(redeemer) != nil else { throw Failure.io("cannot use \(redeemer) in an authorized_keys command") }
         guard let target = try resolve(creating: true) else { throw Failure.io("cannot create \(file.path)") }
         try locked(target) {
             let current = try read(target)
@@ -372,7 +370,16 @@ public struct AuthorizedPhones: Sendable {
     static let inviteMarker = "agterm-pairing"
 
     static func inviteOptions(redeemer: String, id: UUID) -> String {
-        "restrict,command=\"'\(redeemer)' phone redeem \(id.uuidString.lowercased())\""
+        "restrict,command=\"\(redeemerWord(redeemer) ?? redeemer) phone redeem \(id.uuidString.lowercased())\""
+    }
+
+    /// redeemerWord quotes the agtermctl path for the invite's command: a POSIX path in single quotes, or a Windows
+    /// drive path in escaped double quotes, which Win32-OpenSSH's cmd (or agterm-ssh, passing it to cmd) reads; cmd
+    /// expands `%` even inside quotes, so a path holding one is refused. Nil for a path neither form carries.
+    static func redeemerWord(_ redeemer: String) -> String? {
+        if redeemer.hasPrefix("/"), !redeemer.contains(where: { "'\"\\\n".contains($0) }) { return "'\(redeemer)'" }
+        if redeemer.wholeMatch(of: /[A-Za-z]:\\[^'"%\n]+/) != nil { return "\\\"\(redeemer)\\\"" }
+        return nil
     }
 
     // UTC with `Z`, which OpenSSH reads from 9.1; an invite is issued only by sshd 9.3 or later, see `matchedConfig`
@@ -599,7 +606,7 @@ struct AuthorizedKeysLines {
             guard marker.count == 3 || (marker.count == 4 && marker[3] == AuthorizedPhones.confirmFlag),
                   marker[0] == AuthorizedPhones.inviteMarker, let id = UUID(uuidString: marker[1]),
                   let deadline = TimeInterval(marker[2]),
-                  let shape = fields[0].wholeMatch(of: /restrict,command="'\/[^'"\\]+' phone redeem ([0-9a-f-]{36})",expiry-time="\d{14}Z"/),
+                  let shape = fields[0].wholeMatch(of: /restrict,command="(?:'\/[^'"\\]+'|\\"[A-Za-z]:\\[^'"%\n]+\\") phone redeem ([0-9a-f-]{36})",expiry-time="\d{14}Z"/),
                   UUID(uuidString: String(shape.1)) == id else { return nil }
             return Invite(index: index, id: id, expires: Date(timeIntervalSince1970: deadline), confirm: marker.count == 4)
         }

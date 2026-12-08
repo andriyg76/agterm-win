@@ -309,9 +309,20 @@ import Testing
         #expect(try phones.list().isEmpty)
     }
 
+    @Test func aWindowsRedeemerIsDoubleQuotedAndItsInviteIsReadBack() throws {
+        let id = UUID(uuidString: "11111111-2222-3333-4444-555555555555")!
+        let redeemer = #"C:\Program Files\agterm\agtermctl.exe"#
+        let phones = AuthorizedPhones(file: file)
+        try phones.addInvite(invite(id), redeemer: redeemer, now: Self.day)
+        #expect(try contents().hasPrefix(#"restrict,command="\"C:\Program Files\agterm\agtermctl.exe\" phone redeem 11111111-2222-3333-4444-555555555555","#))
+        #expect(try phones.inviteState(id) == .pending)
+        try phones.removeInvite(id)
+        #expect(try contents().isEmpty)
+    }
+
     @Test func addInviteRefusesARedeemerPathItCannotQuote() {
         let phones = AuthorizedPhones(file: file)
-        for path in ["agtermctl", "/a'b/agtermctl", "/a\"b/agtermctl", "/a\\b"] {
+        for path in ["agtermctl", "/a'b/agtermctl", "/a\"b/agtermctl", "/a\\b", #"C:\100%\agtermctl.exe"#, #"C:\a"b\agtermctl.exe"#] {
             #expect(throws: AuthorizedPhones.Failure.self) { try phones.addInvite(invite(), redeemer: path, now: Self.day) }
         }
         #expect(!FileManager.default.fileExists(atPath: file.path))
