@@ -513,7 +513,9 @@ public enum NativeControl {
         case .windowList:
             return ControlResponse(ok: true, result: ControlResult(windows: remoteWindows(host)))
         case .windowRemoteOpen:
-            return await openRemoteWindow(request.args?.host, originWindow: request.args?.originWindow?.trimmedOrNil, host: host)
+            // trimmed as core trims `session.remote.new`'s, so a blank one names no window
+            let originWindow = request.args?.originWindow?.trimmingCharacters(in: .whitespacesAndNewlines)
+            return await openRemoteWindow(request.args?.host, originWindow: originWindow?.isEmpty == false ? originWindow : nil, host: host)
         case .windowRemoteDismiss:
             return dismissRemoteUnknown(request.target, host: host)
         case .sessionRestore:
