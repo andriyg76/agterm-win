@@ -824,8 +824,28 @@ final class NativeShell {
         let terminal = NativeTerminal(parent: window, points: terminalPoints)
         terminal.onWindowCommand = { [unowned self] in windowCommand($0) }
         terminal.onFontSize = { [unowned self] in setFontSize($0) }
+        wirePaste(terminal)
         terminal.setDPI(dpi)
         return terminal
+    }
+
+    /// wirePaste points `terminal`'s paste at the host its program runs on and at the panel over its row.
+    func wirePaste(_ terminal: NativeTerminal) {
+        terminal.pasteOrigin = { [unowned self, unowned terminal] in pasteOrigin(terminal) }
+        terminal.pasteHud = { [unowned self, unowned terminal] in
+            NativeRemoteAttachHud(host: self, session: paneOrigin(terminal)?.session, action: "Paste") { [weak self] in
+                self?.present(.notice($0))
+            }
+        }
+    }
+
+    /// pasteOrigin is the host `terminal`'s program runs on: a server session's agterm-server, an attached row's origin for
+    /// the panes it attaches there, nil for this PC.
+    private func pasteOrigin(_ terminal: NativeTerminal) -> String? {
+        guard let (id, pane) = paneOrigin(terminal) else { return serverName }
+        if let server = server(of: id) { return server.name }
+        guard let stored = local(id)?.stored, let host = stored.remoteHost else { return serverName }
+        return pane != .scratch || stored.originScratch != nil ? host : nil
     }
 
     // MARK: settings
@@ -2736,6 +2756,7 @@ final class NativeShell {
         let frame = OverlayFrame(parent: window, points: terminalPoints, dpi: dpi)
         let terminal = frame.terminal
         terminal.onWindowCommand = { [unowned self] in windowCommand($0) }
+        wirePaste(terminal)
         terminal.onFontSize = { [unowned self] in setFontSize($0) }
         terminal.onExit = { [unowned self, weak frame] code in
             if let frame { serverOverlayExited(id, frame: frame, code: code) }
@@ -5036,7 +5057,10 @@ extension NativeShell: NativeControlHost {
 
     func selectAll(_ id: Foundation.UUID) -> Bool { terminal(of: id, pane: .primary)?.selectAll() ?? false }
 
-    func paste(into id: Foundation.UUID, pane: NativePane?) -> Bool { terminal(of: id, pane: pane ?? .primary)?.pasteClipboard() ?? false }
+    func paste(into id: Foundation.UUID, pane: NativePane?) async -> NativeControl.PasteOutcome {
+        guard let outcome = terminal(of: id, pane: pane ?? .primary)?.pasteClipboard() else { return .noPane }
+        return await outcome.reason.map(NativeControl.PasteOutcome.refused) ?? .pasted
+    }
 
     func pasteText(_ text: String, into id: Foundation.UUID, pane: NativePane?) -> Bool {
         terminal(of: id, pane: pane ?? .primary)?.pasteText(text) ?? false
@@ -5242,6 +5266,7 @@ extension NativeShell: NativeControlHost {
         let frame = OverlayFrame(parent: window, points: terminalPoints, dpi: dpi)
         let terminal = frame.terminal
         terminal.onWindowCommand = { [unowned self] in windowCommand($0) }
+        wirePaste(terminal)
         terminal.onFontSize = { [unowned self] in setFontSize($0) }
         // weak: the frame owns the terminal that holds these
         terminal.onExit = { [unowned self, weak frame] code in
