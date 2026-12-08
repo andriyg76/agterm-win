@@ -32,7 +32,7 @@ extension NativeStructure {
 
     public func messageQueued(_ messageID: UUID, from: String?, to recipients: [MessageRecipient]) {
         guard let host = messages else { return }
-        let stores = [host.localStore] + host.remoteServers.compactMap { host.remoteStore(NativeControl.remoteWindowID($0.name)) }
+        let stores = [host.localStore] + host.remoteServers.compactMap { host.remoteStore($0.window.id) }
         for recipient in recipients {
             for store in stores where store.emitMessageQueued(messageID, from: from, to: recipient) {
                 store.publishMessageQueued(messageID, from: from, to: recipient)
