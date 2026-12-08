@@ -1,10 +1,11 @@
 import AgtermWinKit
 import Foundation
 import WinSDK
+import agtermCore
 
-/// InputLayoutLock holds Settings ▸ Key Mapping ▸ Lock in agterm's keyboard layout while an agterm window is active, as
-/// macOS holds its input source: a switch made there is undone, and leaving puts the earlier layout back on the window
-/// that becomes active. A thread hook sees every window's activation and layout change, dialogs' included.
+/// InputLayoutLock selects Settings ▸ Key Mapping ▸ Layout in agterm while an agterm window is active, as macOS selects
+/// its input source: Lock undoes a switch made there, Switch on focus keeps it, and leaving puts the earlier layout back
+/// on the window that becomes active. A thread hook sees every window's activation and layout change, dialogs' included.
 @MainActor
 enum InputLayoutLock {
     struct Layout: Equatable {
@@ -15,6 +16,7 @@ enum InputLayoutLock {
     private static var locked: HKL?
     private static var previous: HKL?
     private static var active = false
+    private static var mode = InputSourceMode.lock
     private static var hook: HHOOK?
 
     /// layouts are the keyboard layouts installed in Windows, in its order.
@@ -22,10 +24,17 @@ enum InputLayoutLock {
         installed().map { Layout(id: KeyMappingSettings.layoutID(UInt(bitPattern: $0)), name: name(of: $0)) }
     }
 
-    /// use holds the layout `id` names from now on, nothing for nil or a layout no longer installed.
-    static func use(_ id: String?) {
-        locked = id.flatMap { id in installed().first { KeyMappingSettings.layoutID(UInt(bitPattern: $0)) == id } }
-        if let id, locked == nil { log("keyboard layout \(id) is not installed; Lock in agterm is off") }
+    /// use selects the layout `id` names from now on, nothing for nil or a layout no longer installed.
+    static func use(_ id: String?, mode: InputSourceMode) {
+        let wanted = id.flatMap { id in installed().first { KeyMappingSettings.layoutID(UInt(bitPattern: $0)) == id } }
+        self.mode = mode
+        // the same layout while active keeps what leaving restores, and a switch Switch on focus let stand
+        if active, wanted != nil, wanted == locked {
+            if mode == .lock, let wanted, GetKeyboardLayout(0) != wanted { ActivateKeyboardLayout(wanted, 0) }
+            return
+        }
+        locked = wanted
+        if let id, locked == nil { log("keyboard layout \(id) is not installed; Layout in agterm is off") }
         if locked != nil, hook == nil {
             hook = SetWindowsHookExW(WH_CALLWNDPROC, windowMessages, nil, GetCurrentThreadId())
             if hook == nil { log("keyboard layout: hook failed: \(GetLastError())") }
@@ -45,9 +54,9 @@ enum InputLayoutLock {
         case WM_ACTIVATEAPP: deactivated()
         default:
             // WM_INPUTLANGCHANGE: switching back inside the hook would run before the change finished
-            guard active, locked != nil else { return }
+            guard active, locked != nil, mode == .lock else { return }
             DispatchQueue.main.async {
-                guard active, let locked, GetKeyboardLayout(0) != locked else { return }
+                guard active, mode == .lock, let locked, GetKeyboardLayout(0) != locked else { return }
                 ActivateKeyboardLayout(locked, 0)
             }
         }

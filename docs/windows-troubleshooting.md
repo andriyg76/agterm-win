@@ -43,6 +43,7 @@ Changes to `keymap.conf` apply after a reload.
 
 - **File ▸ Settings ▸ Reload Keymap**, or `agtermctl keymap reload`, re-reads the file. The command prints how many problems it found; `0` means a clean reload.
 - `agtermctl keymap list` shows what is actually bound, with each problem in full.
+- `agtermctl keymap check FILE` checks a file before it replaces `keymap.conf`, agterm-win running or not: it prints the same problems, Windows-only ones included (a chord Windows keeps, an action agterm-win lacks), or `ok`, and exits 1 on any.
 - [windows-shortcuts.md](windows-shortcuts.md) lists the Windows defaults and how `cmd` maps to keys.
 
 ## Sessions ended after an update

@@ -250,6 +250,29 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                     applySettings(view);
                     applyStartScript(view);
                     applyTheme(view);
+                    // with page scripts off (a PDF page) PageEscape cannot run, so a bare Esc or Ctrl+. is read here;
+                    // WebView2 counts Esc as an accelerator always and Ctrl+. as one since Ctrl is held
+                    EventRegistrationToken keyToken{};
+                    controller->add_AcceleratorKeyPressed(
+                        Callback<ICoreWebView2AcceleratorKeyPressedEventHandler>(
+                            [view](ICoreWebView2Controller *, ICoreWebView2AcceleratorKeyPressedEventArgs *args) -> HRESULT {
+                              if (view->pageScripts) return S_OK;
+                              COREWEBVIEW2_KEY_EVENT_KIND kind{};
+                              UINT key = 0;
+                              COREWEBVIEW2_PHYSICAL_KEY_STATUS status{};
+                              if (FAILED(args->get_KeyEventKind(&kind)) || kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN) return S_OK;
+                              args->get_VirtualKey(&key);
+                              args->get_PhysicalKeyStatus(&status);
+                              bool ctrl = GetKeyState(VK_CONTROL) < 0, alt = GetKeyState(VK_MENU) < 0, shift = GetKeyState(VK_SHIFT) < 0;
+                              bool escape = key == VK_ESCAPE && !ctrl && !alt && !shift;
+                              bool period = key == VK_OEM_PERIOD && ctrl && !alt && !shift;
+                              if (!(escape || period)) return S_OK;
+                              args->put_Handled(TRUE);
+                              if (!status.WasKeyDown) enqueue(view, 0, L"{\"agtermPageEscape\":true}");
+                              return S_OK;
+                            })
+                            .Get(),
+                        &keyToken);
                     EventRegistrationToken messageToken{};
                     web->add_WebMessageReceived(
                         Callback<ICoreWebView2WebMessageReceivedEventHandler>(

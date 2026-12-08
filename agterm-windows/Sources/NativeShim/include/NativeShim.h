@@ -83,6 +83,9 @@ int32_t nt_take_attention(nt_terminal *terminal);
 // length outputs; buffers that hold both take it, and the next call is 0 until another arrives.
 int32_t nt_take_notification(nt_terminal *terminal, uint16_t *title, int32_t title_capacity, int32_t *title_length,
                              uint16_t *body, int32_t body_capacity, int32_t *body_length);
+// nt_take_progress is 1 once after an OSC 9;4 progress report, the last one's state (0 remove, 1 set, 2 error,
+// 3 indeterminate, 4 pause) and percent (-1 when absent) in the outputs; a full reset reports a remove.
+int32_t nt_take_progress(nt_terminal *terminal, int32_t *state, int32_t *percent);
 // nt_take_naming is 1 once after the program's title (OSC 0/2) or working directory (OSC 7, 9;9, 1337) changed;
 // nt_title and nt_pwd return their length in UTF-16 units and write them when `capacity` holds them.
 int32_t nt_take_naming(nt_terminal *terminal);
@@ -190,6 +193,15 @@ void nt_tree_decorate(void *tree, void *item, const uint16_t *glyph, uint32_t rg
 // nt_tree_decorate takes it, all of it replaced.
 void nt_tree_update(void *tree, void *item, const uint16_t *text, const uint16_t *glyph, uint32_t rgb, int32_t blink,
                     const uint16_t *info, uint32_t tint_light, uint32_t tint_dark, int32_t tint_parts);
+// nt_tree_progress shows a session row's OSC 9;4 bar in place, without touching the rest of the row: `state` 0 none,
+// 1 running, 2 error, 3 indeterminate, 4 paused; `percent` -1 fills the track; `label` is the row's tooltip line.
+// A clear drops it.
+void nt_tree_progress(void *tree, void *item, int32_t state, int32_t percent, const uint16_t *label);
+// nt_tree_progress_frame moves the indeterminate bars' segment to `phase` (0-999 along the slide, -1 held in the middle)
+// and repaints them; 1 while any row shows one.
+int32_t nt_tree_progress_frame(void *tree, int32_t phase);
+// nt_tree_infotip answers the tree's TVN_GETINFOTIP with a progress row's title and progress line; 1 when it was one.
+int32_t nt_tree_infotip(intptr_t notification);
 // nt_tree_busy is 1 while the tree tracks a click or a drag, when a rebuild would delete the row under the pointer, and
 // 2 while a row is being renamed; 0 when idle.
 int32_t nt_tree_busy(void *tree);
@@ -387,7 +399,8 @@ int32_t nt_page_go(void *page, int32_t delta);
 void nt_page_reload(void *page);
 /// nt_page_configure applies to every later navigation: `scripts` (or null) runs at DOMContentLoaded through
 /// ExecuteScript, which the document's CSP does not stop; `page_scripts` 0 turns JavaScript off, which also silences
-/// the listeners `scripts` adds; `block_network` 1 refuses every request but the document itself.
+/// the listeners `scripts` adds, so the page then posts PageEscape's message itself for a bare Esc or Ctrl+.;
+/// `block_network` 1 refuses every request but the document itself.
 void nt_page_configure(void *page, const uint16_t *scripts, int32_t page_scripts, int32_t block_network);
 /// nt_page_start_script sets the script (or null) every later document runs at creation, before its own scripts;
 /// like them it needs `page_scripts`.

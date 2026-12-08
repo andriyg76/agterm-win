@@ -34,7 +34,7 @@ $settingsIds = @{
     inputLayout = 137; configDirectory = 138; chooseConfig = 139; defaultConfig = 140; keymapDiagnostics = 141; reloadKeymap = 142
     inheritGhostty = 143; linkOpenMode = 144; confirmQuit = 145; sidebarDensity = 146
     sidebarFontSize = 147; sidebarFontArrows = 148; interfaceFontSize = 149; interfaceFontArrows = 150
-    hooksDiagnostics = 151; reloadHooks = 152; alwaysDark = 153; dialogStyle = 154; serverUpdates = 155
+    hooksDiagnostics = 151; reloadHooks = 152; alwaysDark = 153; dialogStyle = 154; serverUpdates = 155; appIcon = 156; inputLayoutMode = 157
     # SettingsWindow.elementBase plus the element's index in InterfaceElement.allCases
     sessionName = 402; scratch = 407; overlayToggle = 409; newSession = 415
 }

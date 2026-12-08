@@ -3,12 +3,14 @@ import agtermCore
 
 /// GhosttyConfig is what agterm-win's terminal takes from the Ghostty config files: the global
 /// `~/.config/ghostty/config` when Settings ▸ General folds it in, then `<config dir>/ghostty.conf`, each overriding the
-/// one before, as on macOS. agterm-win draws its own terminal, so only the theme, font and color keys apply; any other
-/// key is reported. Settings win where they choose something (`TerminalAppearance`).
+/// one before, as on macOS. agterm-win draws its own terminal, so only the theme, font, color and `progress-style` keys
+/// apply; any other key is reported. Settings win where they choose something (`TerminalAppearance`).
 public struct GhosttyConfig: Equatable, Sendable {
     public var theme: String?
     public var fontFamily: String?
     public var fontPoints: Float?
+    /// progressStyle is `progress-style`: while false, programs' OSC 9;4 reports are dropped, as on macOS.
+    public var progressStyle = true
     /// colors are the color keys the files set, drawn over the theme's.
     public var colors = TerminalTheme()
     public var diagnostics: [KeymapDiagnostic] = []
@@ -16,7 +18,7 @@ public struct GhosttyConfig: Equatable, Sendable {
     public static let fileName = "ghostty.conf"
     static let colorKeys: Set<String> = ["foreground", "background", "cursor-color", "cursor-text", "selection-background",
                                          "selection-foreground", "palette"]
-    static let appliedKeys: Set<String> = colorKeys.union(["theme", "font-family", "font-size", "config-file"])
+    static let appliedKeys: Set<String> = colorKeys.union(["theme", "font-family", "font-size", "config-file", "progress-style"])
 
     public init() {}
 
@@ -33,6 +35,12 @@ public struct GhosttyConfig: Equatable, Sendable {
                     fontPoints = points
                 } else {
                     diagnostics.append(KeymapDiagnostic(line: 0, message: "font-size '\(value)' is not a size agterm-win draws"))
+                }
+            case "progress-style":
+                switch value {
+                case "true": progressStyle = true
+                case "false": progressStyle = false
+                default: diagnostics.append(KeymapDiagnostic(line: 0, message: "progress-style '\(value)' is not true or false"))
                 }
             case _ where Self.colorKeys.contains(key): colorLines.append("\(key) = \(value)")
             case "config-file": break

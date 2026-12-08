@@ -1,5 +1,6 @@
 import AgtermWinKit
 import Foundation
+import Observation
 import NativeShim
 import WinSDK
 import agtermCore
@@ -290,6 +291,25 @@ final class NativeShell {
         var tintLight: UInt32
         var tintDark: UInt32
         var tintParts: Int32
+        var progress: ShownProgress?
+
+        /// state is the row's bar as nt_tree_progress takes it, 0 for none.
+        var progressState: Int32 {
+            switch progress?.progress.state {
+            case nil: 0
+            case .set: 1
+            case .error: 2
+            case .indeterminate: 3
+            case .pause: 4
+            }
+        }
+
+        /// sameButProgress is whether the rows differ in their bar alone, which redraws in place even mid-rename.
+        func sameButProgress(_ other: SidebarDrawn) -> Bool {
+            var other = other
+            other.progress = progress
+            return self == other
+        }
     }
     private typealias SidebarRow = SidebarReconcile.Row<SidebarShape, SidebarDrawn>
     /// SidebarRoot is a top-level row with the server whose tree it is, nil for the window's own.
@@ -302,6 +322,9 @@ final class NativeShell {
     private var rowNodes: [UnsafeMutableRawPointer] = []
     private var rowTags: [Int64] = []
     private var rebuildPosted = false
+    /// progressObserved lists the stores a sidebar pass is armed to watch for the next change to a shown progress report,
+    /// nil when none is armed.
+    private var progressObserved: Set<ObjectIdentifier>?
     private var catalogPosted = false
     private var sidebarSyncDeferred = false
     private var laidOutNotices: [NoticeBar.Message] = []
@@ -835,6 +858,10 @@ final class NativeShell {
             terminal.setFontSize(values.points)
         }
         shown = values
+        // only new reports are dropped while it is off; the shown ones would stay until they expire
+        if !TerminalAppearance.config.progressStyle {
+            ([localStore] + servers.map(\.remote.store)).forEach { $0.clearAllProgress(reason: .disabled) }
+        }
         if !quiet, !diagnostics.isEmpty {
             let lines = diagnostics.prefix(12).map(KeyMappingSettings.diagnosticLine)
             let path = GhosttyConfig.path(configDirectory: Keys.configDirectory).path
@@ -935,9 +962,11 @@ final class NativeShell {
                                 nt_set_app_icon(appIcon.group)
                                 settings.agentStatus = kept.agentStatus
                                 applySidebarDensity()
-                                if kept.keyMapping.terminalInputSource != settings.keyMapping.terminalInputSource {
+                                if kept.keyMapping.terminalInputSource != settings.keyMapping.terminalInputSource
+                                    || kept.keyMapping.inputSourceMode != settings.keyMapping.inputSourceMode {
                                     settings.keyMapping.terminalInputSource = kept.keyMapping.terminalInputSource
-                                    InputLayoutLock.use(kept.keyMapping.terminalInputSource)
+                                    settings.keyMapping.inputSourceMode = kept.keyMapping.inputSourceMode
+                                    InputLayoutLock.use(kept.keyMapping.terminalInputSource, mode: kept.keyMapping.effectiveInputSourceMode)
                                 }
                                 let moved = kept.keyMapping.configDirectory != settings.keyMapping.configDirectory
                                 settings.keyMapping.configDirectory = kept.keyMapping.configDirectory
@@ -1280,6 +1309,7 @@ final class NativeShell {
 
     /// launch starts the session's program in the folder it was last in while that still exists, else the profile.
     private func launch(_ session: LocalSession) {
+        localStore.clearProgress(token: session.terminal.progressToken, reason: .replaced)
         var isFolder: ObjCBool = false
         let last = session.directory.flatMap { FileManager.default.fileExists(atPath: $0, isDirectory: &isFolder) && isFolder.boolValue ? $0 : nil }
         // an attached row's pane runs the remote's attach itself, never under a local daemon
@@ -1700,28 +1730,32 @@ final class NativeShell {
 
     /// pickRemote asks which `remote.properties` remote in the window picker, as macOS asks which `remotes.conf` host; a
     /// single one needs no question.
-    func pickRemote(prompt: String) async -> String? {
+    func pickRemote(prompt: String, action: String) async -> String? {
         let names = menuServers
         guard names.count > 1 else { return names.first }
-        return await pick(names.map { ControlPickItem(id: $0, label: $0) }, prompt: prompt)?.id
+        return await pick(names.map { ControlPickItem(id: $0, label: $0) }, prompt: prompt, action: action)?.id
     }
 
     /// pick asks in the window's picker and answers the picked row; nil when cancelled or another modal pick is up.
-    func pick(_ items: [ControlPickItem], prompt: String) async -> ControlPickResult? {
-        guard !pickController.modalPending else { return nil }
+    /// With `action`, a pick refused for that other one is reported under the action's name, as macOS `remotePick` does.
+    func pick(_ items: [ControlPickItem], prompt: String, action: String? = nil) async -> ControlPickResult? {
+        let busy = { [weak self] in
+            if let action { self?.present(.notice(CommandFailure.message(name: action, reason: "another picker or dialog is open in this window"))) }
+        }
+        guard !pickController.modalPending else { busy(); return nil }
         let pick = PendingPick(id: UUID().uuidString, items: items, prompt: prompt)
         let waiting = Task { @MainActor in await self.pickController.pick(pick) }
         for _ in 0..<8 where pickController.pending?.id != pick.id { await Task.yield() }
         interactionsChanged(follow: false)
-        guard let picked = await waiting.value, picked.result == .picked else { return nil }
-        return picked
+        guard let picked = await waiting.value else { busy(); return nil }
+        return picked.result == .picked ? picked : nil
     }
 
     /// openRemoteWindowFromUI is File ▸ Open Remote Window…: the picked remote's agterm-server window opens, or the one
     /// already showing it comes forward, through `window.remote.open`.
     private func openRemoteWindowFromUI() {
         Task { @MainActor [weak self] in
-            guard let self, let name = await pickRemote(prompt: "Open a window for which host?") else { return }
+            guard let self, let name = await pickRemote(prompt: "Open a window for which host?", action: "Open Remote Window") else { return }
             let reply = await NativeControl.handle(ControlRequest(cmd: .windowRemoteOpen, args: ControlArgs(host: name)), host: self, version: "")
             log("native shell: open remote window \(name): \(reply.ok ? "ok" : reply.error ?? "failed")")
             if !reply.ok { present(.notice("Open Remote Window: \(reply.error ?? "\(name) did not open")")) }
@@ -1734,7 +1768,7 @@ final class NativeShell {
     private func newRemoteSessionFromUI() {
         let workspace = localStore.workspaces.first { $0.id == localStore.currentWorkspaceID && !$0.isRoot }?.name
         Task { @MainActor [weak self] in
-            guard let self, let name = await pickRemote(prompt: "New session on which host?") else { return }
+            guard let self, let name = await pickRemote(prompt: "New session on which host?", action: "New Remote Session") else { return }
             if let refusal = NativeApp.openServerWindow(name) { return present(.notice("New Remote Session: \(refusal)")) }
             guard let owner = await Self.connectedServerShell(name) else {
                 return present(.notice("New Remote Session: no connection to \(name)"))
@@ -2060,6 +2094,7 @@ final class NativeShell {
         case .reopenRecent: reopenRecent(nil)
         case .detachedSessions: openDetachedSessions()
         case .attachRemote: attachRemoteFromUI()
+        case .attachRemoteAttention: attachRemoteFromUI(scope: .attention)
         case .newRemoteSession: newRemoteSessionFromUI()
         case .openRemoteWindow: openRemoteWindowFromUI()
         case .undoClose: undoClose()
@@ -2414,6 +2449,8 @@ final class NativeShell {
 
     private func overlayExited(_ id: Foundation.UUID, frame: OverlayFrame, code: Int) {
         guard let overlay = local(id)?.overlay, overlay.frame === frame else { return }
+        // a held overlay keeps its slot but no longer runs, as a Mac's onExitHeld; a closing one clears on close
+        if overlay.state.wait { localStore.clearProgress(token: frame.terminal.progressToken, reason: .exited) }
         localStore.recordOverlayExit(id, code: code)
         log("native shell: overlay of [\(id)] exited \(code)")
         if !overlay.state.wait { removeOverlay(id, frame: frame) }
@@ -2708,8 +2745,11 @@ final class NativeShell {
                 if let frame { removeServerOverlay(id, frame: frame, notifyOrigin: true) }
             }
         }
+        terminal.onProgress = { [unowned self, weak terminal] in if let terminal { serverOverlayProgress(id, terminal, $0) } }
         terminal.background = background
         serverOverlays[id] = ServerOverlay(state: NativeOverlay(sizePercent: sizePercent, wait: wait), frame: frame, job: job)
+        // the row's overlay slot names this terminal, so its reports count for the row as a Mac's remote window's do
+        server(of: id)?.remote.store.session(withID: id)?.overlaySurface = terminal
         placeOverlays()
         terminal.start(command)
         // as on a Mac, a new overlay over the selected session takes the keyboard, wherever focus was in the window
@@ -2719,6 +2759,7 @@ final class NativeShell {
     private func serverOverlayExited(_ id: Foundation.UUID, frame: OverlayFrame, code: Int) {
         guard var slot = serverOverlays[id], slot.frame === frame else { return }
         log("native shell: replica overlay of [\(id)] exited \(code)")
+        if slot.state.wait { server(of: id)?.remote.store.clearProgress(token: frame.terminal.progressToken, reason: .exited) }
         let hasReplica = server(of: id)?.remote.session(id)?.overlayReplica != nil
         if slot.state.wait {
             slot.exitCode = code
@@ -2727,6 +2768,14 @@ final class NativeShell {
         } else {
             removeServerOverlay(id, frame: frame, notifyOrigin: hasReplica == true)
         }
+    }
+
+    /// serverOverlayProgress hands a server overlay's OSC 9;4 report to the store mirroring its row, under the overlay's
+    /// own token; dropped while `progress-style` is off and once the terminal no longer holds the row's overlay slot.
+    private func serverOverlayProgress(_ id: Foundation.UUID, _ terminal: NativeTerminal, _ report: ProgressReport) {
+        guard TerminalAppearance.config.progressStyle, let store = server(of: id)?.remote.store, let row = store.session(withID: id),
+              row.progressSlot(of: terminal) != nil else { return }
+        store.reportProgress(report, token: terminal.progressToken, session: row)
     }
 
     private func serverOverlayOriginNotify(_ id: Foundation.UUID) -> Bool {
@@ -2861,6 +2910,13 @@ final class NativeShell {
                     let content = try FilePageContent.document(fetched.data, path: path).get()
                     frame.configure(scripts: nil, pageScripts: content.pageScripts, blockNetwork: true)
                     frame.load(document: content.html)
+                case .pdf(let path):
+                    guard let channel else { throw PageLoadFailure.noChannel }
+                    let fetched = try await channel.fetch(path: path)
+                    guard PdfPage.isPdf(fetched.data) else { throw PageLoadFailure.unreadable }
+                    let file = try Self.writeTempPageData(fetched.data, path: path)
+                    frame.configure(scripts: nil, pageScripts: false, blockNetwork: true)
+                    frame.load(file: file)
                 case .forwarded:
                     return
                 }
@@ -2899,10 +2955,12 @@ final class NativeShell {
         case invalidURL, noChannel, unreadable
     }
 
+    /// writeTempPageData keeps the file's own name inside a folder of its own, since a viewer titles the page by it.
     private static func writeTempPageData(_ data: Data, path: String) throws -> String {
-        let ext = (path as NSString).pathExtension
-        let suffix = ext.isEmpty ? ".bin" : ".\(ext)"
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + suffix)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let name = path.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last.map(String.init) ?? ""
+        let url = folder.appendingPathComponent(name.isEmpty ? "page.bin" : name)
         try data.write(to: url, options: .atomic)
         return url.path
     }
@@ -3022,6 +3080,8 @@ final class NativeShell {
         let focused = hasFocus(id)
         serverOverlays.removeValue(forKey: id)
         if let server = server(of: id) {
+            server.remote.store.clearProgress(token: frame.terminal.progressToken, reason: .closed)
+            if let row = server.remote.store.session(withID: id), row.overlaySurface === frame.terminal { row.overlaySurface = nil }
             server.remote.store.clearReplicaOverlay(forSession: id, notifyClosed: notifyOrigin)
             server.remote.store.clearViewerProgramOverlay(forSession: id, exitCode: slot.exitCode)
         }
@@ -3249,9 +3309,15 @@ final class NativeShell {
             item.children.forEach { flatten($0, server: server, depth: depth + 1) }
         }
         roots.forEach { flatten($0.item, server: $0.server, depth: 0) }
+        let progress = sessionProgress()
+        for index in rows.indices where !rows[index].shape.workspace { rows[index].content.progress = progress[rows[index].shape.id] }
         let plan = SidebarReconcile.plan(from: renderedRows, to: rows)
         let busy = nt_tree_busy(tree)
-        if busy & 2 != 0 || (plan == .rebuild && busy != 0) {
+        // a rename holds the tree, but a bar redraws in place without touching the row being edited, as on a Mac
+        let barsOnly = if case .update(let changed) = plan, let rendered = renderedRows {
+            changed.allSatisfy { rendered[$0].content.sameButProgress(rows[$0].content) }
+        } else { false }
+        if (busy & 2 != 0 && !barsOnly) || (plan == .rebuild && busy != 0) {
             deferSidebarSync()
             return false
         }
@@ -3264,7 +3330,7 @@ final class NativeShell {
             build(roots, rows: rows)
         }
         syncSidebarSelection()
-        updateBlink(rows.contains { $0.content.blink })
+        updateBlink(rows.contains { $0.content.blink || $0.content.progressState == 3 })
         refreshSidebarFooter()
         titleChanged()
         // the attention indicator's tone follows every status change, which reaches here
@@ -3302,6 +3368,7 @@ final class NativeShell {
             }
             if let destination { sidebarGroups.append((destination, node)) } else { items[item.id] = node }
             decorate(node, rows[rowNodes.count].content)
+            if rows[rowNodes.count].content.progress != nil { showProgress(node, rows[rowNodes.count].content) }
             rowNodes.append(node)
             rowTags.append(tag)
             item.children.forEach { add($0, under: node, server: server) }
@@ -3315,9 +3382,44 @@ final class NativeShell {
     private func update(_ node: UnsafeMutableRawPointer, tag: Int64, from before: SidebarDrawn, to after: SidebarDrawn) {
         guard let tree else { return }
         if tag > 0, Int(tag) <= dimmed.count { dimmed[Int(tag) - 1] = after.ended ? 1 : 0 }
+        if after.progress != before.progress { showProgress(node, after) }
+        guard !after.sameButProgress(before) else { return }
         let title = after.title != before.title ? Array(after.title.utf16) + [0] : nil
         nt_tree_update(tree, node, title, after.glyph.map { Array($0.utf16) + [0] }, after.rgb, after.blink ? 1 : 0,
                        after.info.map { Array($0.utf16) + [0] }, after.tintLight, after.tintDark, after.tintParts)
+    }
+
+    private func showProgress(_ node: UnsafeMutableRawPointer, _ drawn: SidebarDrawn) {
+        guard let tree else { return }
+        nt_tree_progress(tree, node, drawn.progressState, Int32(drawn.progress?.progress.percent ?? -1),
+                         drawn.progress.map { Array($0.label.utf16) + [0] })
+    }
+
+    /// sessionProgress is the report each session's row shows, none while Settings ▸ Interface hides the bar. The first
+    /// pass after a change arms the next, so the store's own publishing and expiry reach the sidebar.
+    private func sessionProgress() -> [Foundation.UUID: ShownProgress] {
+        guard !settings.interface.hidden.contains(.sessionProgress) else { return [:] }
+        let stores = [localStore] + servers.map(\.remote.store)
+        let read = {
+            var shown: [Foundation.UUID: ShownProgress] = [:]
+            for store in stores {
+                for session in store.workspaces.flatMap(\.sessions) { shown[session.id] = store.shownProgress(of: session) }
+            }
+            return shown
+        }
+        // a server window connected after arming has a store the armed pass does not watch
+        let watched = Set(stores.map(ObjectIdentifier.init))
+        guard progressObserved != watched else { return read() }
+        progressObserved = watched
+        return withObservationTracking {
+            read()
+        } onChange: {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                progressObserved = nil
+                setNeedsRebuild()
+            }
+        }
     }
 
     /// folded keeps a row the user folded or unfolded that way in its window's tree, as `workspace.collapse` and
@@ -3434,6 +3536,10 @@ final class NativeShell {
     /// With Windows' animation effects off a pulsing glyph holds still, as a Mac's does under Reduce Motion; read per tick,
     /// so turning them back on resumes the pulse.
     fileprivate func blinkTick() {
+        if let tree {
+            let animated = nt_animations_enabled() != 0
+            _ = nt_tree_progress_frame(tree, animated ? Int32(GetTickCount64() % 1400 * 1000 / 1400) : -1)
+        }
         let level = nt_animations_enabled() != 0 ? StatusGlyph.pulseLevel(milliseconds: GetTickCount64()) : 0
         guard level != blinkLevel else { return }
         blinkLevel = level
@@ -4529,6 +4635,7 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             return 0
         case UINT(WM_NOTIFY):
             if let result = shell.customDraw(lParam) { return result }
+            if nt_tree_infotip(Int(lParam)) != 0 { return 0 }
             if let result = shell.labelEdit(lParam) { return result }
             var row: Int64 = 0
             var expanded: Int32 = 0
@@ -5143,6 +5250,7 @@ extension NativeShell: NativeControlHost {
                 if let frame { removeOverlay(id, frame: frame) }
             }
         }
+        terminal.onProgress = { [unowned self, weak terminal] in if let terminal { localProgress(id, terminal, $0) } }
         terminal.background = open.background
         locals[index].overlayFrame = frame
         locals[index].stored.overlaySurface = terminal
@@ -5293,7 +5401,32 @@ extension NativeShell: NativeControlHost {
             loadFilePage(frame, store: store, pageID: page.id) {
                 FilePageContent.readDocument(path: path).flatMap { FilePageContent.document($0, path: path) }
             }
+        case .pdf(let path):
+            loadPdfPage(frame, store: store, pageID: page.id, path: path)
         case .text, .replica, .unreadable: break
+        }
+    }
+
+    /// loadPdfPage shows the file's checked bytes with page scripts off: WebView2's PDF viewer runs a PDF's own
+    /// JavaScript unless they are (#405), where macOS's WebKit PDF view runs none.
+    private func loadPdfPage(_ frame: PageOverlayFrame, store: AppStore, pageID: Foundation.UUID, path: String) {
+        Task { @MainActor [weak self] in
+            let read = await Task.detached(priority: .userInitiated) { PdfPage.read(path: path) }.value
+            guard self != nil else { return }
+            switch read {
+            case .failure(let failure):
+                store.failHtmlOverlay(pageID, error: failure.description)
+                self?.placeOverlays()
+            case .success(let data):
+                do {
+                    let file = try Self.writeTempPageData(data, path: path)
+                    frame.configure(scripts: nil, pageScripts: false, blockNetwork: true)
+                    frame.load(file: file)
+                } catch {
+                    store.failHtmlOverlay(pageID, error: PdfPage.Failure.unreadable(path).description)
+                    self?.placeOverlays()
+                }
+            }
         }
     }
 

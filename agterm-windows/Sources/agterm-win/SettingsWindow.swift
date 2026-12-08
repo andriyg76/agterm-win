@@ -65,7 +65,7 @@ final class SettingsWindow {
         case activeColor, blockedColor, completedColor, activeShape, blockedShape, completedShape, statusReset, includesActive, resetStatus
         case inputLayout, configDirectory, chooseConfig, defaultConfig, keymapDiagnostics, reloadKeymap, inheritGhostty, linkOpenMode
         case confirmQuit, sidebarDensity, sidebarFontSize, sidebarFontArrows, interfaceFontSize, interfaceFontArrows
-        case hooksDiagnostics, reloadHooks, alwaysDark, dialogStyle, serverUpdates, appIcon
+        case hooksDiagnostics, reloadHooks, alwaysDark, dialogStyle, serverUpdates, appIcon, inputLayoutMode
     }
 
     static let tabStop = Int32(WS_TABSTOP)
@@ -133,7 +133,7 @@ final class SettingsWindow {
         let dpi = Int32(owner.map { GetDpiForWindow($0) } ?? GetDpiForSystem())
         self.dpi = dpi
         let scaled = { (value: Int32) in MulDiv(value, dpi, 96) }
-        var frame = RECT(left: 0, top: 0, right: scaled(520 + Self.navigationWidth), bottom: scaled(616))
+        var frame = RECT(left: 0, top: 0, right: scaled(520 + Self.navigationWidth), bottom: scaled(640))
         let style = DWORD(WS_OVERLAPPED) | DWORD(WS_CAPTION) | DWORD(WS_SYSMENU)
         AdjustWindowRectExForDpi(&frame, style, false, 0, UINT(dpi))
         var ownerFrame = RECT()
@@ -153,7 +153,7 @@ final class SettingsWindow {
 
         let skinned = nt_skin_controls_begin()
         // the tab control is NativeSkin's navigation list; TCS_MULTILINE keeps it from adding scroll arrows of its own
-        tabs = add("SysTabControl32", "", Int32(WS_CLIPSIBLINGS) | Int32(TCS_MULTILINE) | Self.tabStop, 0, 0, Self.navigationWidth + 4, 616)
+        tabs = add("SysTabControl32", "", Int32(WS_CLIPSIBLINGS) | Int32(TCS_MULTILINE) | Self.tabStop, 0, 0, Self.navigationWidth + 4, 640)
         for (index, tab) in SettingsTab.allCases.enumerated() { addTab(tab.title, at: index) }
         for (index, tab) in SettingsTab.allCases.enumerated() {
             building = index
@@ -168,8 +168,8 @@ final class SettingsWindow {
             }
         }
         building = -1
-        add("BUTTON", "Save", Int32(BS_DEFPUSHBUTTON) | Self.tabStop, 316, 576, 92, 28, id: Int32(IDOK))
-        add("BUTTON", "Cancel", Self.push, 416, 576, 92, 28, id: Int32(IDCANCEL))
+        add("BUTTON", "Save", Int32(BS_DEFPUSHBUTTON) | Self.tabStop, 316, 600, 92, 28, id: Int32(IDOK))
+        add("BUTTON", "Cancel", Self.push, 416, 600, 92, 28, id: Int32(IDCANCEL))
         nt_skin_controls_end(skinned)
 
         showKeymap()
