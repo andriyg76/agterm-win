@@ -71,7 +71,7 @@ struct WSLServerEnsureTests {
     @Test func theQuestionNamesBothVersionsAndDefaultsToUpdatingAnOlderServer() {
         let dialog = ServerVersionQuestion(installed: "0.44.0-agw", expected: "0.45.0-agw", defaultUpdate: true, running: true).dialog(label: "WSL Ubuntu")
         #expect(dialog.message?.contains("agterm-server 0.44.0-agw installed; this agterm-win ships 0.45.0-agw. The installed server is older.") == true)
-        #expect(dialog.hasDefault && dialog.defaultIndex == 0 && dialog.cancelIndex == -1)
+        #expect(dialog.hasDefault && dialog.defaultIndex == 0 && dialog.cancelIndex == 1)
         #expect(dialog.choices?.choices.map(\.id) == ["ask", "replace", "older"] && dialog.choices?.checked == ["ask"])
         #expect(dialog.classicChoice == 0)
     }
@@ -92,6 +92,7 @@ struct WSLServerEnsureTests {
         let update = ServerVersionQuestion.answer(dialog.answer(ControlAskResult(result: .answered, id: "update", selected: ["replace"])))
         #expect(update?.update == true && update?.policy == .replace)
         #expect(ServerVersionQuestion.answer(dialog.classicAnswer(picked: -1)) == nil)
+        #expect(ServerVersionQuestion.answer(dialog.answer(ControlAskResult(result: .escaped)))?.update == false)
     }
 
     @Test func unreachableRefuses() {

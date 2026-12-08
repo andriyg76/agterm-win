@@ -73,6 +73,12 @@ public enum RemoteHostState {
         return try ServerInstall.windowsCommand(connection, shell: shell, ssh: ssh, remotes: remotes, line: windowsLine)
     }
 
+    /// answered is whether `output` holds the facts command's whole answer: a failed or cut-off read says nothing about
+    /// what is installed, so it must never read as an empty host (#498).
+    public static func answered(_ output: Data) -> Bool {
+        RemoteCommands.outputText(output).split(whereSeparator: \.isNewline).contains { $0.trimmingCharacters(in: .whitespaces) == endMarker }
+    }
+
     /// facts reads `factsCommand`'s output. A defined remote on Windows is a container, which has no desktop session to
     /// start agterm-win in. `serverOnly` reads only the server's answer, for agterm-win's server window, whose host's
     /// terminal is that agterm-win itself.
