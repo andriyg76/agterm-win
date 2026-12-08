@@ -104,8 +104,6 @@ public enum NativeRemoteAttach {
             + "\(outcomes.count - missing.count) companion(s); not attached: \(reasons)")
     }
 
-    /// pageRefusal is why a page session does not attach here yet; page companions follow on #380.
-    public static func pageRefusal(_ host: String) -> String { "\(host)'s page sessions do not attach on Windows yet" }
 
     public static let errorSeconds: Double = 5
     /// progressSeconds makes a progress panel timed, so a soft-closed session drops it.
