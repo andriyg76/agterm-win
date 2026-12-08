@@ -174,14 +174,14 @@ $shellCases["docker-linux-terminal"] = {
     $opened = Invoke-Ctl $state @("window", "remote", "open", $linuxRemoteName)
     if (-not $opened.ok) { return @("window remote open replied $($opened | ConvertTo-Json -Compress)") }
     $connected = Wait-Until {
-        $w = (Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.remote.host -eq $linuxRemoteName } | Select-Object -First 1
+        $w = (Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.id -eq $opened.result.id } | Select-Object -First 1
         if ($w.open -and $w.remote.state -eq "connected") { $w }
     } 90
     if (-not $connected) {
         return @("$linuxRemoteName did not connect: $((Invoke-Ctl $state @("window", "list")).result.windows | ConvertTo-Json -Compress -Depth 4)")
     }
     Note "connected"
-    if (-not $connected.remote.originWindow -or $connected.id -ne $opened.result.id) {
+    if (-not $connected.remote.originWindow -or $connected.remote.host -ne $linuxRemoteName) {
         $failures += "the window does not mirror an origin window: $($connected | ConvertTo-Json -Compress -Depth 4)"
     }
     $again = Invoke-Ctl $state @("window", "remote", "open", $linuxRemoteName, "--origin-window", $connected.remote.originWindow.Substring(0, 8))
