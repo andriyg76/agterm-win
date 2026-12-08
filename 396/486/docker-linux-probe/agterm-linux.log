@@ -1,0 +1,9 @@
+agterm: setting GDK_DEBUG=gl-disable-gles,vulkan-disable
+launch-Message: 06:30:59.437: runtime ready
+launch-Message: 06:30:59.438: entering application main loop
+launch-Message: 06:30:59.562: activation begin
+launch-Message: 06:30:59.649: window library loaded
+ControlServer-Message: 06:30:59.651: control socket at /home/agterm/.local/share/agterm/agterm.sock
+
+(agterm-linux.bin:608): Gtk-WARNING **: 06:30:59.653: Unable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.
+launch-Message: 06:30:59.867: restored windows presented
