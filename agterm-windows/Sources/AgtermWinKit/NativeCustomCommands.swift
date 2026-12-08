@@ -16,13 +16,17 @@ public enum NativeCustomCommands {
     }
 
     /// launch is `command` for `context`; `directory` is the session's local working directory, nil with no session.
+    /// `openerPath` runs an `open` rule for that clicked file, as agterm-linux's opener launch: the file in `AGT_PATH` and
+    /// the shell text verbatim, since the keymap parser refuses `{AGT_` tokens on an `open` line.
     public static func launch(_ command: CustomCommand, context: CommandContext, directory: String?, cliDirectory: String?,
-                              base: [String: String]) -> Launch {
+                              base: [String: String], openerPath: String? = nil) -> Launch {
         var environment = base.merging(context.environment()) { _, new in new }
         let pathKey = environment.keys.first { $0.uppercased() == "PATH" } ?? "Path"
         if let cliDirectory { environment[pathKey] = cliDirectory + ";" + (environment[pathKey] ?? "") }
+        if let openerPath { environment["AGT_PATH"] = openerPath }
         let comSpec = environment.first { $0.key.uppercased() == "COMSPEC" }?.value
-        return Launch(commandLine: NativeHooks.commandLine(context.expand(command.command), comSpec: comSpec), environment: environment,
+        let text = openerPath == nil ? context.expand(command.command) : command.command
+        return Launch(commandLine: NativeHooks.commandLine(text, comSpec: comSpec), environment: environment,
                       directory: directory.flatMap { $0.isEmpty ? nil : $0 })
     }
 
