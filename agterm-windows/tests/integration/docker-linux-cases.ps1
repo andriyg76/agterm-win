@@ -181,10 +181,15 @@ $shellCases["docker-linux-terminal"] = {
         return @("$linuxRemoteName did not connect: $((Invoke-Ctl $state @("window", "list")).result.windows | ConvertTo-Json -Compress -Depth 4)")
     }
     Note "connected"
+    if (-not $connected.remote.originWindow -or $connected.id -ne $opened.result.id) {
+        $failures += "the window does not mirror an origin window: $($connected | ConvertTo-Json -Compress -Depth 4)"
+    }
+    $again = Invoke-Ctl $state @("window", "remote", "open", $linuxRemoteName, "--origin-window", $connected.remote.originWindow.Substring(0, 8))
+    if ($again.result.id -ne $opened.result.id) { $failures += "opening the same origin window again replied $($again | ConvertTo-Json -Compress)" }
     $server = Get-ServerShellWindow $Shell
     if ($server) { Save-Snapshot $Shell "linux-terminal-window" $server }
 
-    $created = Invoke-Ctl $state @("session", "new", "--remote", $linuxRemoteName)
+    $created = Invoke-Ctl $state @("session", "new", "--remote", $linuxRemoteName, "--origin-window", $connected.remote.originWindow)
     if (-not $created.ok) { return $failures + "session new --remote replied $($created | ConvertTo-Json -Compress)" }
     $id = $created.result.id
     $nonce = [guid]::NewGuid().ToString("N").Substring(0, 8)

@@ -266,6 +266,12 @@ private final class FakeHost: NativeControlHost {
         remoteServers = remoteServers.map { $0.name == name ? NativeControl.RemoteServer(name: name, started: true, state: .connected) : $0 }
         return nil
     }
+    var originAnswer: Result<ControlWindowNode?, String> = .success(nil)
+    func remoteOrigin(_ name: String, requested: String?) async -> Result<ControlWindowNode?, String> { originAnswer }
+    func startOriginWindow(_ key: String, originName: String) -> String? {
+        remoteServers.append(NativeControl.RemoteServer(name: key, started: true, state: .connecting, label: originName))
+        return nil
+    }
     var created: [(name: String, create: RemoteSessionCreate)] = []
     func newRemoteSession(_ name: String, _ create: RemoteSessionCreate) async -> ControlResponse {
         created.append((name, create))
@@ -553,6 +559,24 @@ struct NativeControlTests {
         host.otherRemotes = ["box"]
         let opened = await handle(ControlRequest(cmd: .windowRemoteOpen, args: ControlArgs(host: "box")), host)
         #expect(opened.result?.id == NativeControl.remoteWindowID("box").uuidString)
+    }
+
+    @Test func aLiveSessionsHostOpensAWindowPerOriginWindow() async {
+        let host = FakeHost()
+        host.otherRemotes = ["mac"]
+        let origin = UUID()
+        host.originAnswer = .success(ControlWindowNode(id: origin.uuidString, name: "work", open: true, active: true))
+        var args = ControlArgs(host: "mac")
+        args.originWindow = String(origin.uuidString.prefix(8))
+        let opened = await handle(ControlRequest(cmd: .windowRemoteOpen, args: args), host)
+        let key = NativeControl.serverKey("mac", origin: origin)
+        #expect(opened.result?.id == NativeControl.remoteWindowID(key).uuidString)
+        #expect(NativeControl.serverParts(key) == ("mac", origin) && NativeControl.serverParts("mac#x") == ("mac#x", nil))
+        let listed = NativeControl.remoteWindows(host).first { $0.id == opened.result?.id }
+        #expect(listed?.name == "work" && listed?.remote?.host == "mac" && listed?.remote?.originWindow == origin.uuidString)
+        host.originAnswer = .failure("mac has 2 open windows; name one with --origin-window")
+        let refused = await handle(ControlRequest(cmd: .windowRemoteOpen, args: ControlArgs(host: "mac")), host)
+        #expect(refused.error?.contains("--origin-window") == true)
     }
 
     @Test func aRemoteSessionNeedsAConnectedRemote() async {

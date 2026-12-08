@@ -134,6 +134,12 @@ public protocol NativeControlHost: AnyObject {
     /// startRemoteServer starts `name`'s server without asking about launch, or probes a started one that is not
     /// connected again; nil once started, else why not.
     func startRemoteServer(_ name: String) -> String?
+    /// remoteOrigin asks `name` which window it serves: nil for agterm-server (or a host that does not answer, which the
+    /// server path then probes and installs), a Mac's or agterm-linux's window chosen through `RemoteOriginWindow.choose`,
+    /// else why none.
+    func remoteOrigin(_ name: String, requested: String?) async -> Result<ControlWindowNode?, String>
+    /// startOriginWindow opens the window mirroring a Live sessions host's window, `key` from `serverKey`.
+    func startOriginWindow(_ key: String, originName: String) -> String?
     /// newRemoteSession creates `create` on `name`'s connected server and selects it once the catalog brings it.
     func newRemoteSession(_ name: String, _ create: RemoteSessionCreate) async -> ControlResponse
     /// remoteTree is `zmx tree HOST`: the sessions `name` offers to attach.
@@ -281,15 +287,19 @@ public enum NativeControl {
 
     /// RemoteServer is one `remote.properties` remote, which `window.list` reports as a remote window.
     public struct RemoteServer: Equatable {
+        /// name is the window's `serverKey`.
         public let name: String
         public let started: Bool
         /// state is the started server's catalog stream, nil before it is started.
         public let state: RemoteCatalogMirror.State?
+        /// label is a Live sessions host's window as shown, nil to show the name.
+        public let label: String?
 
-        public init(name: String, started: Bool, state: RemoteCatalogMirror.State?) {
+        public init(name: String, started: Bool, state: RemoteCatalogMirror.State?, label: String? = nil) {
             self.name = name
             self.started = started
             self.state = state
+            self.label = label
         }
     }
 
@@ -506,7 +516,7 @@ public enum NativeControl {
         case .windowList:
             return ControlResponse(ok: true, result: ControlResult(windows: remoteWindows(host)))
         case .windowRemoteOpen:
-            return openRemoteWindow(request.args?.host, host: host)
+            return await openRemoteWindow(request.args?.host, originWindow: request.args?.originWindow, host: host)
         case .windowRemoteDismiss:
             return dismissRemoteUnknown(request.target, host: host)
         case .sessionRestore:
@@ -672,14 +682,28 @@ public enum NativeControl {
         [ControlWindowNode(id: host.windowID.uuidString, name: "agterm", open: true, active: true, fullscreen: host.fullscreen)]
             + host.remoteServers.map { server in
             let id = remoteWindowID(server.name)
-            var node = ControlWindowNode(id: id.uuidString, name: server.name, open: server.started,
+            let parts = serverParts(server.name)
+            var node = ControlWindowNode(id: id.uuidString, name: server.label ?? server.name, open: server.started,
                                          active: false, fullscreen: server.started ? host.fullscreen : nil)
             let store = host.remoteStore(id)
-            node.remote = ControlRemoteWindow(host: server.name, catalogID: nil, state: server.state,
+            node.remote = ControlRemoteWindow(host: parts.name, catalogID: nil, state: server.state,
                                               detachedSessions: store?.catalogDetachedSessions ?? [],
-                                              detachedWorkspaces: store?.catalogDetachedWorkspaces ?? [])
+                                              detachedWorkspaces: store?.catalogDetachedWorkspaces ?? [],
+                                              origin: parts.origin == nil ? nil : "mac", originWindow: parts.origin)
             return node
         }
+    }
+
+    /// serverKey names a server window: the remote's name, or for a Live sessions host (a Mac, agterm-linux) the name and
+    /// the host's window it mirrors, one window each as on a Mac. Commands still reach the host by the name alone.
+    public nonisolated static func serverKey(_ name: String, origin: UUID?) -> String {
+        origin.map { "\(name)#\($0.uuidString)" } ?? name
+    }
+
+    /// serverParts splits a `serverKey` into the remote's name and the origin window.
+    public nonisolated static func serverParts(_ key: String) -> (name: String, origin: UUID?) {
+        guard let hash = key.lastIndex(of: "#"), let origin = UUID(uuidString: String(key[key.index(after: hash)...])) else { return (key, nil) }
+        return (String(key[..<hash]), origin)
     }
 
     /// remoteWindowID is the stable id of a remote's window: an FNV-1a hash of its name, the same every launch.
@@ -717,13 +741,22 @@ public enum NativeControl {
         return .success(destination)
     }
 
-    /// openRemoteWindow starts the remote's server, or probes a started one again, and answers its window's id.
-    private static func openRemoteWindow(_ destination: String?, host: NativeControlHost) -> ControlResponse {
+    /// openRemoteWindow starts the remote's server, or probes a started one again, and answers its window's id; a Live
+    /// sessions host opens the window mirroring its chosen window instead.
+    private static func openRemoteWindow(_ destination: String?, originWindow: String?, host: NativeControlHost) async -> ControlResponse {
         switch remoteServer(destination, command: "window.remote.open", host: host) {
         case .failure(let refusal): return failure(refusal.message)
         case .success(let name):
-            if let refusal = host.startRemoteServer(name) { return failure(refusal) }
-            return ControlResponse(ok: true, result: ControlResult(id: remoteWindowID(name).uuidString))
+            switch await host.remoteOrigin(name, requested: originWindow) {
+            case .failure(let refusal): return failure(refusal)
+            case .success(nil):
+                if let refusal = host.startRemoteServer(name) { return failure(refusal) }
+                return ControlResponse(ok: true, result: ControlResult(id: remoteWindowID(name).uuidString))
+            case .success(let origin?):
+                let key = serverKey(name, origin: UUID(uuidString: origin.id))
+                if let refusal = host.startOriginWindow(key, originName: origin.name) { return failure(refusal) }
+                return ControlResponse(ok: true, result: ControlResult(id: remoteWindowID(key).uuidString))
+            }
         }
     }
 
@@ -736,10 +769,17 @@ public enum NativeControl {
         switch remoteServer(create.host, command: "session.remote.new", host: host) {
         case .failure(let refusal): return failure(refusal.message)
         case .success(let name):
-            guard host.remoteServers.contains(where: { $0.name == name && $0.state == .connected }) else {
-                return failure("no connection to \(name)")
+            // a Live sessions host takes the session into the window this app mirrors, as agterm-linux's createRemoteSession
+            let key: String
+            switch await host.remoteOrigin(name, requested: create.originWindow) {
+            case .failure(let refusal): return failure(refusal)
+            case .success(nil): key = name
+            case .success(let origin?): key = serverKey(name, origin: UUID(uuidString: origin.id))
             }
-            return await host.newRemoteSession(name, create)
+            guard host.remoteServers.contains(where: { $0.name == key && $0.state == .connected }) else {
+                return failure(key == name ? "no connection to \(name)" : "no window of this app mirrors that window of \(name); open it with window remote open")
+            }
+            return await host.newRemoteSession(key, create)
         }
     }
 

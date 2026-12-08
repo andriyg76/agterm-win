@@ -27,7 +27,9 @@ public struct WindowBook: Equatable, Sendable {
         if let data = try? Data(contentsOf: indexURL(stateDirectory: stateDirectory)),
            let index = try? JSONDecoder().decode(WindowsIndex.self, from: data), index.version == WindowsIndex.currentVersion {
             let locals = index.windows.filter { $0.source == nil }
-            let servers = index.windows.compactMap { $0.isOpen ? $0.source?.host : nil }
+            let servers = index.windows.compactMap { entry in
+                entry.isOpen ? entry.source.map { NativeControl.serverKey($0.host, origin: $0.originWindow) } : nil
+            }
             if !locals.isEmpty { return WindowBook(entries: locals, frontmost: index.frontmost, servers: servers) }
             return WindowBook(entries: [WindowEntry(id: LocalWindow.id, name: "window 1", isOpen: held)], frontmost: LocalWindow.id, servers: servers)
         }
@@ -38,7 +40,11 @@ public struct WindowBook: Equatable, Sendable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try FileManager.default.createDirectory(at: stateDirectory, withIntermediateDirectories: true)
-        let remotes = servers.map { WindowEntry(id: NativeControl.remoteWindowID($0), name: $0, isOpen: true, source: WindowSource(host: $0)) }
+        let remotes = servers.map { key in
+            let parts = NativeControl.serverParts(key)
+            return WindowEntry(id: NativeControl.remoteWindowID(key), name: key, isOpen: true,
+                               source: WindowSource(host: parts.name, originWindow: parts.origin))
+        }
         try encoder.encode(WindowsIndex(frontmost: frontmost, windows: entries + remotes))
             .write(to: Self.indexURL(stateDirectory: stateDirectory), options: .atomic)
     }

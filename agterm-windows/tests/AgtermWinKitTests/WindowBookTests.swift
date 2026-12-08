@@ -35,10 +35,12 @@ struct WindowBookTests {
         book.setServerOpen("Ubuntu", true)
         book.setServerOpen("Debian", true)
         book.setServerOpen("Debian", false)
+        let mac = NativeControl.serverKey("mac", origin: UUID())
+        book.setServerOpen(mac, true)
         try book.save(stateDirectory: directory)
         defer { try? FileManager.default.removeItem(at: directory) }
         let loaded = WindowBook.load(stateDirectory: directory)
-        #expect(loaded == book && loaded.servers == ["Ubuntu"])
+        #expect(loaded == book && loaded.servers == ["Ubuntu", mac])
         #expect(loaded.launchIDs(serversOpening: true).isEmpty && loaded.launchIDs == [LocalWindow.id])
     }
 
