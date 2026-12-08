@@ -1,0 +1,20 @@
+[
+  {
+    "name": "docker-linux-probe",
+    "passed": true,
+    "failures": [],
+    "seconds": 328
+  },
+  {
+    "name": "docker-linux-server-start",
+    "passed": true,
+    "failures": [],
+    "seconds": 317
+  },
+  {
+    "name": "docker-linux-server-plain",
+    "passed": true,
+    "failures": [],
+    "seconds": 294
+  }
+]
