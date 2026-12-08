@@ -53,6 +53,8 @@ Hosted CI skips the WSL and Docker cases. The agent working on a change runs the
   When the box is not attached to the session, say so on the PR once and ask the user to attach it.
 - On the shared box, run every build, test run and test app instance through `scripts/azure-vm/heavy.ps1`
   (`docs/windows-gate.md`), one at a time; `azure-vm.sh gate` already does.
+- A session's own clone on the box goes under the box user's profile, `%USERPROFILE%\src\<session>`, never in a drive
+  root such as `C:\<name>` (`docs/windows-gate.md`).
 - Run again after a later push changes those paths. The gate does not replace hosted CI: a red `windows.yml` is fixed first.
 
 # Native Windows UI

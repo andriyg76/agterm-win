@@ -145,8 +145,6 @@ final class NativeShell {
         let group = Foundation.UUID()
         /// bootstrapNotice is shown in the notice bar until the catalog connects or install refuses.
         var bootstrapNotice: NoticeBar.Message?
-        /// preparing holds a reconnect off while a probe runs: two installs would race on one `.new` folder
-        var preparing = false
 
         init(_ remote: RemoteWindow) { self.remote = remote }
 
@@ -330,6 +328,8 @@ final class NativeShell {
     private var catalogPosted = false
     private var sidebarSyncDeferred = false
     private var laidOutNotices: [NoticeBar.Message] = []
+    /// laidOutMark is the title bar's window mark at the last layout; a server window's tint arrives with its catalog.
+    private var laidOutMark: WindowMark?
     var darkBrush = CreateSolidBrush(0x262525)
     var dpi: UInt32 = 96
     var version: String { NativeApp.version }
@@ -555,7 +555,7 @@ final class NativeShell {
 
     /// reconnect probes a server window's server again while it is not connected.
     func reconnect() {
-        guard let server = servers.first, !server.remote.connected, !server.preparing else { return }
+        guard let server = servers.first, !server.remote.connected else { return }
         prepareAndConnect(server, forceInstall: false)
     }
 
@@ -599,10 +599,12 @@ final class NativeShell {
     }
 
     /// prepareAndConnect probes agterm-server on the remote, installs or starts it when needed, then opens the catalog
-    /// stream.
-    private func prepareAndConnect(_ server: Server, forceInstall: Bool) {
+    /// stream. A call while one runs for the same remote is dropped; its source line is logged.
+    private func prepareAndConnect(_ server: Server, forceInstall: Bool, line: Int = #line) {
+        guard NativeApp.ensuring.insert(server.name).inserted else {
+            return log("remote ensure \(server.name): one is running, skipped the one from NativeShell.swift:\(line)")
+        }
         server.bootstrapNotice = NoticeBar.Message(source: server.name, text: "Checking \(server.label)…", severity: .progress)
-        server.preparing = true
         layout()
         let host = server.remote.host
         let label = server.label
@@ -611,7 +613,7 @@ final class NativeShell {
             let finish: (NoticeBar.Message?) -> Void = { notice in
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
-                        server.preparing = false
+                        NativeApp.ensuring.remove(host.name)
                         server.bootstrapNotice = notice
                         let owner = NativeApp.serverShell(host.name)
                         owner?.layout()
@@ -2071,7 +2073,10 @@ final class NativeShell {
         case .checkForUpdates: NativeUpdates.shared.checkFromMenu()
         case .toggleSplit: splitKey(.leftRight)
         case .toggleHorizontalSplit: splitKey(.topBottom)
-        case .closeSplit: if let selected { closeSplit(selected) }
+        case .closeSplit:
+            guard let selected else { break }
+            if forwardAttached(ControlRequest(cmd: .sessionSplitClose, target: selected.uuidString), row: selected, action: "Close Split") { break }
+            closeSplit(selected)
         case .swapPanes: if let selected { swapPanes(selected) }
         case .focusLeftPane, .focusRightPane: focusPaneKey(split: command == .focusRightPane)
         case .toggleScratch: if let selected, canSplit(selected) { setScratch(selected, shown: !viewState.scratchShown, command: nil) }
@@ -3058,6 +3063,7 @@ final class NativeShell {
         for (command, button) in footerButtons { ShowWindow(button, footer.contains(command) ? sidebarVisibility : SW_HIDE) }
         let notices = noticeMessages
         laidOutNotices = notices
+        laidOutMark = windowMark
         noticeWindow?.state.update(notices)
         let content = contentSpan
         noticeWindow?.place(y: noticeWindow?.state.position == .bottom ? content.bottom : titleBar.contentTop, width: client.right)
@@ -3122,7 +3128,12 @@ final class NativeShell {
             server.bootstrapNotice = nil
         }
         // a status or info frame changes rows, not the window's layout
-        if rebuild() || noticeMessages != laidOutNotices { layout() }
+        let markMoved = windowMark != laidOutMark
+        if rebuild() || noticeMessages != laidOutNotices || markMoved { layout() }
+        if markMoved {
+            titleChanged()
+            invalidateTitleBar()
+        }
         syncServerPanes()
         let workspaces = servers.flatMap { $0.remote.store.workspaces }
         if selectCreatedSession() { return }
@@ -3383,6 +3394,7 @@ final class NativeShell {
     func structure(_ cmd: agtermCore.Command, target: Foundation.UUID?, _ args: ControlArgs = ControlArgs(),
                    done: ((Foundation.UUID?) -> Void)? = nil) {
         let request = ControlRequest(cmd: cmd, target: target?.uuidString, args: args)
+        if let target, forwardAttached(request, row: target, action: NativeShell.attachedActionName(cmd)) { return }
         Task { @MainActor in
             let response = await NativeControl.structure(request, host: self)
             log("native shell: \(cmd.rawValue) \(target?.uuidString ?? "-"): \(response.ok ? "ok" : response.error ?? "failed")")
@@ -3718,7 +3730,8 @@ final class NativeShell {
             NativeMenu.Window(name: entry.name, open: NativeApp.shells.contains { $0.windowID == entry.id })
         }
         let local = serverName == nil
-        return NativeMenu.windows(windows, canRename: local, canDelete: local && NativeApp.book.canRemove, shortcuts: menuShortcuts)
+        return NativeMenu.windows(windows, canRename: local, canDelete: local && NativeApp.book.canRemove, tint: NativeApp.tint(windowID),
+                                  canTint: canTintWindow, shortcuts: menuShortcuts)
     }
 
     private func renameWindowFromUI() {
@@ -3878,6 +3891,13 @@ final class NativeShell {
             let order = NativeApp.windowOrder
             if order.indices.contains(index) { NativeApp.raise(order[index]) }
         case .tint(let choice)?: tint(choice, session: selected, workspace: nil, in: activeStore, startingOn: [.icon])
+        // through the same setter as `window.tint`, so the menu, the palette and the socket cannot disagree
+        case .windowTint(let choice)?:
+            let id = windowID
+            Task { @MainActor in
+                let response = await NativeApp.setWindowTint(id, choice.applied(to: NativeApp.tint(id), startingOn: [.icon]))
+                log("native shell: window tint: \(response.ok ? "ok" : response.error ?? "failed")")
+            }
         case .recent(let index)?: reopenRecent(index)
         default: break
         }
@@ -3937,7 +3957,8 @@ final class NativeShell {
         case .focusEditor:
             return Palette.focusRows([(nil, localStore, true)] + servers.map { ($0.label, $0.remote.store, $0.remote.connected) })
         case .commands:
-            return Palette.commandRows(windowEntries + NativeMenu.sessionTints(enabled: selected != nil && !activeStore.marksBlocked))
+            return Palette.commandRows(windowEntries + NativeMenu.windowTints(enabled: canTintWindow)
+                                       + NativeMenu.sessionTints(enabled: selected != nil && !activeStore.marksBlocked))
                 + Palette.customCommandRows(Keys.keymap.keymap.commands, badge: "custom", enabled: selected != nil)
         case .customCommands:
             return Palette.customCommandRows(Keys.keymap.keymap.commands, enabled: selected != nil)
@@ -4101,13 +4122,31 @@ final class NativeShell {
 
     var titleBar: TitleBar { titleBar(of: window) }
 
+    /// customWindowName is the name the user gave this local window, as a Mac's title bar shows it, or a server window's
+    /// server, which names the host its sessions run on.
+    private var customWindowName: String? {
+        if let serverName { return serverName }
+        guard let name = NativeApp.book.entry(windowID)?.name, !WindowInfo.isAutoName(name) else { return nil }
+        return name
+    }
+
+    private var windowMark: WindowMark? {
+        WindowMark(tint: NativeApp.tint(windowID), name: settings.interface.hidden.contains(.windowName) ? nil : customWindowName)
+    }
+
     /// titleBar(of:) reads the window it is given: the frame messages arrive while CreateWindowExW has not returned.
     private func titleBar(of window: HWND?) -> TitleBar {
         var client = RECT()
         GetClientRect(window, &client)
         return TitleBar(width: client.right, sidebarWidth: sidebarWidth, dpi: dpi, hidden: fullscreen,
                         attention: settings.notifications.attentionIndicator, elements: settings.interface.hidden,
-                        update: NativeUpdates.shared.showsButton)
+                        update: NativeUpdates.shared.showsButton, windowMark: windowMark)
+    }
+
+    /// windowMarkChanged lays the bar out again after a rename or a tint, which move the sidebar toggle with the mark.
+    func windowMarkChanged() {
+        titleChanged()
+        layout()
     }
 
     func invalidateTitleBar() {
@@ -4120,7 +4159,8 @@ final class NativeShell {
     func titleChanged() {
         let context = selected.flatMap { id in locals.first { $0.id == id }.map(\.context) ?? serverSession(id)?.effectiveContext }
         let name = selected.flatMap(name(of:))
-        let title = TitleBar.caption(name: name, context: context)
+        // the taskbar and Alt+Tab show no mark, so they lead with the window's own name
+        let title = [customWindowName, TitleBar.caption(name: name, context: context)].compactMap { $0 }.joined(separator: " \u{2014} ")
         let painted = TitleBar.caption(name: name, context: context, hidden: settings.interface.hidden)
         guard let window, title != shownTitle || painted != paintedTitle else { return }
         if title != shownTitle { SetWindowTextW(window, Array(title.utf16) + [0]) }
@@ -4395,9 +4435,21 @@ final class NativeShell {
                 let title = Array(paintedTitle.utf16) + [0]
                 title.withUnsafeBufferPointer { title in
                     let iconLit = appIconHighlight || pressedAppIcon
-                    nt_title_bar_paint(UnsafeMutableRawPointer(window), dpi, bar.height, bar.contentTop, bar.appIcon.right, iconLit ? 1 : 0,
-                                       title.baseAddress, bar.title.left, bar.title.right, buttons.baseAddress,
-                                       Int32(buttons.count), windowActive ? 1 : 0, tabPtr, tabCount)
+                    let mark = windowMark
+                    let markSpan = bar.markSpan(mark)
+                    let hwnd = UnsafeMutableRawPointer(window), paintDpi = dpi, active: Int32 = windowActive ? 1 : 0
+                    func paint(label: UnsafePointer<UInt16>?) {
+                        let (light, dark) = mark?.tint.map { ($0.color.rgb(dark: false), $0.color.rgb(dark: true)) } ?? (0, 0)
+                        nt_title_bar_paint(hwnd, paintDpi, bar.height, bar.contentTop, bar.appIcon.right,
+                                           iconLit ? 1 : 0, title.baseAddress, bar.title.left, bar.title.right, buttons.baseAddress,
+                                           Int32(buttons.count), active, tabPtr, tabCount, markSpan.left, markSpan.right,
+                                           light, dark, mark?.paintParts ?? 0, label)
+                    }
+                    if let name = mark?.name {
+                        Array(name.utf16 + [0]).withUnsafeBufferPointer { paint(label: $0.baseAddress) }
+                    } else {
+                        paint(label: nil)
+                    }
                 }
             }
         }
@@ -4875,7 +4927,8 @@ extension NativeShell: NativeControlHost {
         return serverOnScreen(of: id)
     }
 
-    func type(_ text: String, into id: Foundation.UUID, pane: NativePane?) -> Bool { terminal(of: id, pane: pane)?.type(text) ?? false }
+    /// type defaults to the primary pane, as the control contract and agterm-linux do; only `session text` reads the pane in view.
+    func type(_ text: String, into id: Foundation.UUID, pane: NativePane?) -> Bool { terminal(of: id, pane: pane ?? .primary)?.type(text) ?? false }
 
     func screen(of id: Foundation.UUID, pane: NativePane?) -> (lines: [String], rows: Int)? { terminal(of: id, pane: pane)?.screen }
 
@@ -5040,6 +5093,9 @@ extension NativeShell: NativeControlHost {
     /// serverState is a server window's catalog stream.
     var serverState: RemoteCatalogMirror.State? { servers.first?.remote.mirror.state }
     var serverStore: AppStore? { servers.first?.remote.store }
+    var serverOriginIsMac: Bool { servers.first?.remote.mirror.originIsMac ?? false }
+    /// canTintWindow is false for a server window its server cannot tint now: not connected, or a Mac's window.
+    var canTintWindow: Bool { serverName == nil || (servers.first?.remote.connected == true && !serverOriginIsMac) }
 
     /// holds is whether `target` resolves to one of this window's sessions or workspaces.
     func holds(_ target: String) -> Bool {

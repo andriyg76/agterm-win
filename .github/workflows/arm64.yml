@@ -98,6 +98,9 @@ jobs:
           $zip = @(Get-ChildItem $download -Recurse -Filter "*-arm64-portable.zip")
           if ($zip.Count -ne 1) { throw "expected one arm64 portable zip, found $($zip.Count)" }
           Expand-Archive $zip[0].FullName (Join-Path $env:RUNNER_TEMP "agterm-win")
+          # the local-server cases install the agterm-server zip packed in the same run (#428)
+          gh run download $env:RUN -R $env:GITHUB_REPOSITORY -n ci-server-windows-arm64 -D (Join-Path $env:RUNNER_TEMP "ci-server")
+          if ($LASTEXITCODE) { throw "download of ci-server-windows-arm64 from windows.yml run $env:RUN failed" }
           git fetch -q --depth 1 origin $env:SHA
           if ($LASTEXITCODE) { throw "git fetch $env:SHA failed" }
           git archive -o (Join-Path $env:RUNNER_TEMP "tests.zip") $env:SHA agterm-windows/tests
@@ -105,6 +108,8 @@ jobs:
           Expand-Archive (Join-Path $env:RUNNER_TEMP "tests.zip") (Join-Path $env:RUNNER_TEMP "tree")
           "testing $($zip[0].Name) from windows.yml run $env:RUN ($env:SHA)"
       - name: Integration
+        env:
+          AGTERM_WIN_SERVER_ZIP: ${{ runner.temp }}\ci-server
         run: >-
           ./agterm-windows/tests/integration/ci-run.ps1 -App "$env:RUNNER_TEMP\agterm-win" -Results "$env:RUNNER_TEMP\results"
           -Cases "$env:RUNNER_TEMP\tree\agterm-windows\tests\integration"

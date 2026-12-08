@@ -56,10 +56,12 @@ public enum RemoteHostState {
     /// windowsLine is the same for cmd, with no quote anywhere (`ServerInstall.windowsUnpackLine` says why): `where`
     /// and a missing exe write only to stderr, the bare agtermctl defaults to agterm-win's socket, and `set` names the
     /// server's for the rest of the line.
-    static let windowsLine = #"cd /d %USERPROFILE% & echo \#(terminalMarker) & where agterm-win.exe 2>nul & "#
-        + #"echo \#(serverMarker) & .local\lib\agterm-server\agterm-server-win.exe --version 2>nul & "#
-        + #"echo \#(replyMarker) & agtermctl.exe version --json 2>nul & "#
-        + #"echo \#(serverReplyMarker) & "# + ServerInstall.windowsVersionLine + #" 2>nul & echo \#(endMarker)"#
+    static var windowsLine: String {
+        "cd /d \(ServerInstall.windowsHome)" + #" & echo \#(terminalMarker) & where agterm-win.exe 2>nul & "#
+            + #"echo \#(serverMarker) & .local\lib\agterm-server\agterm-server-win.exe --version 2>nul & "#
+            + #"echo \#(replyMarker) & agtermctl.exe version --json 2>nul & "#
+            + #"echo \#(serverReplyMarker) & "# + ServerInstall.windowsVersionLine + #" 2>nul & echo \#(endMarker)"#
+    }
 
     /// factsCommand is the one command that prints every fact in the probed `shell`.
     public static func factsCommand(_ connection: TerminfoInstall.Connection, target: ServerInstall.Target,

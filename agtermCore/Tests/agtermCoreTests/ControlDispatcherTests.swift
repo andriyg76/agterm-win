@@ -1831,6 +1831,44 @@ struct ControlDispatcherTests {
         ])
     }
 
+    @Test func windowTintRoutesSetClearAndValidates() async {
+        let actions = MockControlActions()
+        let dispatcher = ControlDispatcher(actions: actions)
+        actions.nextWindowTintResponse = ControlResponse(ok: true, result: ControlResult(id: "win"))
+
+        let set = await dispatcher.dispatch(ControlRequest(
+            cmd: .windowTint, target: "9f3c", args: ControlArgs(mode: "set", tint: "teal", tintOn: ["name"])))
+        let cleared = await dispatcher.dispatch(ControlRequest(cmd: .windowTint, target: "active", args: ControlArgs(mode: "clear")))
+        let badClear = await dispatcher.dispatch(ControlRequest(
+            cmd: .windowTint, target: "active", args: ControlArgs(mode: "clear", tint: "red")))
+        let badColor = await dispatcher.dispatch(ControlRequest(
+            cmd: .windowTint, target: "active", args: ControlArgs(mode: "set", tint: "chartreuse")))
+
+        #expect(set == ControlResponse(ok: true, result: ControlResult(id: "win")))
+        #expect(cleared == ControlResponse(ok: true, result: ControlResult(id: "win")))
+        #expect(badClear?.ok == false)
+        #expect(badColor?.ok == false)
+        #expect(actions.calls == [
+            .setWindowTint(target: "9f3c", update: .set(.teal, parts: [.name])),
+            .setWindowTint(target: "active", update: .clear),
+        ])
+    }
+
+    @Test func windowNewPassesACreationTintAndRefusesAPlacementWithoutOne() async {
+        let actions = MockControlActions()
+        let dispatcher = ControlDispatcher(actions: actions)
+
+        _ = await dispatcher.dispatch(ControlRequest(cmd: .windowNew, args: ControlArgs(name: "prod", tint: "red", tintOn: ["name"])))
+        _ = await dispatcher.dispatch(ControlRequest(cmd: .windowNew, args: ControlArgs(name: "dev")))
+        let orphan = await dispatcher.dispatch(ControlRequest(cmd: .windowNew, args: ControlArgs(tintOn: ["name"])))
+
+        #expect(orphan?.ok == false)
+        #expect(actions.calls == [
+            .windowNewTinted("prod", minimized: false, tint: SidebarTint(color: .red, parts: [.name])),
+            .windowNew("dev", minimized: false),
+        ])
+    }
+
     @Test func windowRemoteOpenPassesATrimmedHostAndRefusesOneSshCannotTake() async {
         let actions = MockControlActions()
         let dispatcher = ControlDispatcher(actions: actions)
