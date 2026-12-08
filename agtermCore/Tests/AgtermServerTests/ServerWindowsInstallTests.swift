@@ -13,6 +13,15 @@ struct ServerWindowsInstallTests {
         #expect(!ServerWindowsInstall.isUnpacked(layout.lib, layout: layout))
     }
 
+    @Test func aTestHomeTakesTheProfilesPlaceAndAnEmptyOneDoesNot() {
+        let profile = ["USERPROFILE": #"C:\Users\jo"#]
+        #expect(ServerWindowsInstall.home(profile) == #"C:\Users\jo"# && ServerWindowsInstall.testHome(profile) == nil)
+        #expect(ServerWindowsInstall.home(profile.merging(["AGTERM_SERVER_HOME": ""]) { $1 }) == #"C:\Users\jo"#)
+        let test = profile.merging(["AGTERM_SERVER_HOME": #"C:\t\server-home"#]) { $1 }
+        #expect(ServerWindowsInstall.home(test) == #"C:\t\server-home"# && ServerWindowsInstall.testHome(test) == #"C:\t\server-home"#)
+        #expect(ServerWindowsInstall.home([:]) == nil)
+    }
+
     @Test func theLogonTaskServesTheServersOwnStateWithEveryPathQuoted() {
         let arguments = ServerWindowsInstall.createTaskArguments(layout, user: "jo")
         #expect(arguments.prefix(10) == ["/Create", "/F", "/TN", "agterm-server", "/SC", "ONLOGON", "/RU", "jo", "/IT", "/TR"])

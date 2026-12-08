@@ -1697,7 +1697,7 @@ shell (no controlling terminal — `/dev/tty` errors). See examples.md for usage
   the cache is refreshed when a window moves/resizes/zooms/enters or exits full screen/minimizes or
   restores, so a hand-drag or GUI toggle is reflected without needing another command. (`autoFollowMs`
   still reflects the last cache refresh, since a settings change is rare; and unlike `tree`, `window.list`
-  does NOT carry `idleMs` — the live idle metric would freeze in the cache.)
+  does NOT carry `idleMs` — the live idle metric would freeze in the cache.) On agterm-win a tinted window adds `tint`/`tintOn`.
 - `window select <id>` — raise it if open, else open it.
 - `window go --to next|prev` — raise the next/previous OPEN window in library order, wrapping. Relative
   to the active window, so it takes no id and no `--window`. Only open windows are stepped through: a
@@ -1707,6 +1707,11 @@ shell (no controlling terminal — `/dev/tty` errors). See examples.md for usage
   keyless.
 - `window close <id>` — close the on-screen window (the bundle is kept; reopen with select).
 - `window rename <id> <name>`.
+- `window tint [id] <COLOR|#rrggbb|clear> [--on icon|name|icon,name]` — agterm-win and agterm-server (a Mac refuses it):
+  color the window's name in its title bar, with `session tint`'s colors and `--on`; `icon` draws a dot before
+  the name, `name` or `icon,name` puts it in a capsule. The name shows only once the window has a custom name.
+  The id defaults to `active`. A server window's tint is agterm-server's, shared by every viewer. Read back as `tint`/`tintOn` on
+  `window list`; `window new` takes `--tint`/`--tint-on` there.
 - `window delete <id>` — keep-at-least-one; deleting the last errors.
 - `window resize <id> --width W --height H` — frame size in points. The window must be open. The size is
   clamped into `[window min size, the display's visible frame]`, so an oversized or under-min request is
@@ -2577,6 +2582,10 @@ The tree exposes actual backing without adding sidebar UI. Primary and split sur
 Reattach keeps usable text, TUI state, and normal colors. It does not retain inline images, earlier OSC 133
 prompt markers, program-changed palette entries, or existing cell hyperlink metadata. New terminal output
 after reattach behaves normally.
+
+On Windows (agterm-win), Live sessions wraps primary and split panes of every profile (PowerShell, cmd,
+Git Bash, WSL) with no login-shell requirement. The scratch stays temporary there. Daemon sockets live under
+`%USERPROFILE%\.local\state\agterm-win\z\<id>`, and the zmx is the staged `zmx\<rev>\zmx.exe` beside agterm-win.
 
 ## restore
 

@@ -113,6 +113,17 @@ struct AppStoreTintTests {
         #expect(reloaded.workspaces.first { $0.id == work.id }?.tint == SidebarTint(color: .hex("#3a7bd5"), parts: [.name]))
     }
 
+    @Test func theWindowTintSurvivesAReloadAndReportsOnlyARealChange() throws {
+        let (store, _, persistence) = makeStoreWithRecentClosed()
+
+        #expect(store.setWindowTint(SidebarTint(color: .teal, parts: [.name])))
+        #expect(!store.setWindowTint(SidebarTint(color: .teal, parts: [.name])))
+        let reloaded = AppStore(persistence: persistence)
+        reloaded.restore(from: persistence.load())
+
+        #expect(reloaded.windowTint == SidebarTint(color: .teal, parts: [.name]))
+    }
+
     @Test func duplicateDoesNotCopyTheTint() throws {
         let store = makeStore()
         let work = store.addWorkspace(name: "work")

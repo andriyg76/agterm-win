@@ -71,10 +71,11 @@ public enum RemoteWindowsLine {
     }
 
     /// localAttach maps the daemon of a zmx `attach` in `argv` to this host's local name, as `agterm-ssh.exe` did.
+    /// A scratch daemon maps too, or its attach finds no daemon and runs the gone guard.
     public static func localAttach(_ argv: [String]) -> [String] {
-        guard argv.count > 2, argv[1] == "attach", let identity = ZmxSupport.paneIdentity(fromDaemonName: argv[2]) else { return argv }
+        guard argv.count > 2, argv[1] == "attach" else { return argv }
         var mapped = argv
-        mapped[2] = ZmxSupport.localDaemonName(for: identity)
+        mapped[2] = ZmxSupport.hostDaemonName(argv[2])
         return mapped
     }
 }

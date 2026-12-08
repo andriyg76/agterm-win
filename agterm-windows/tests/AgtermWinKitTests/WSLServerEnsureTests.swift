@@ -130,6 +130,12 @@ struct WSLServerEnsureTests {
         #expect(!WSLServerEnsure.retriesInstall(WSLServerEnsure.installNotice(exitCode: 1, error: nil, label: "WSL Ubuntu", source: "Ubuntu"), manager: .unreachable))
     }
 
+    @Test func aFailedInstallCountsOnlyWhenTheInstalledVersionAnswers() {
+        #expect(WSLServerEnsure.installedDespiteFailure(.ready(installedVersion: "0.45.6-agw.pre6"), installing: "0.45.6-agw.pre6"))
+        #expect(!WSLServerEnsure.installedDespiteFailure(.ready(installedVersion: "0.45.6-agw.pre5"), installing: "0.45.6-agw.pre6"))
+        #expect(!WSLServerEnsure.installedDespiteFailure(.serviceStopped(installedVersion: "0.45.6-agw.pre6"), installing: "0.45.6-agw.pre6"))
+    }
+
     @Test(arguments: [(Int32(0), UserManagerState.ready), (3, .notRunning), (4, .busHidden), (64, .busHidden), (127, .busHidden)])
     func aHealExitReadsAsTheManagerItLeaves(_ exit: Int32, _ state: UserManagerState) {
         #expect(WSLServerEnsure.healedState(exitCode: exit) == state)

@@ -76,6 +76,24 @@ struct CatalogDiffTests {
         #expect(current.changes(to: older).isEmpty)
     }
 
+    @Test func aChangedWindowTintIsOneChangeAndAnOriginWithoutOneSendsNone() {
+        var current = CatalogFixture.snapshot([])
+        current.tint = ""
+        var next = current
+        next.tint = "teal"
+        next.tintOn = ["icon"]
+        var mac = current
+        mac.tint = nil
+        var applied = current
+
+        let changes = current.changes(to: next)
+        for change in changes { applied.apply(change) }
+
+        #expect(changes == [.windowChanged(tint: "teal", tintOn: ["icon"])])
+        #expect(applied.tint == "teal" && applied.tintOn == ["icon"])
+        #expect(current.changes(to: mac).isEmpty)
+    }
+
     @Test func anUnchangedCatalogHasNoChanges() {
         let current = CatalogFixture.snapshot([CatalogWorkspace(id: UUID(), name: "w", sessions: [CatalogFixture.session()])])
 

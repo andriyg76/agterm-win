@@ -77,7 +77,7 @@ $shellTeardowns["live-reset"] = {
     $env:ZMX_DIR = $endpoint.socketDirectory
     try {
         foreach ($line in @(& $endpoint.executable list 2>$null)) {
-            if ($line -match '^name=([^\t]+)') { & $endpoint.executable kill $Matches[1] --force 2>&1 | Out-Null }
+            if ($line -match 'name=([^\t]+)') { & $endpoint.executable kill $Matches[1] --force 2>&1 | Out-Null }
         }
     } finally { Remove-Item Env:ZMX_DIR }
 }

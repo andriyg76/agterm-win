@@ -55,6 +55,9 @@ extension NativeStructure {
     public func windowNew(name: String?, minimized: Bool) async -> ControlResponse {
         windows?.windowNew(name: name, minimized: minimized) ?? unserved("windowNew")
     }
+    public func windowNew(name: String?, minimized: Bool, tint: SidebarTint) async -> ControlResponse {
+        windows?.windowNew(name: name, minimized: minimized, tint: tint) ?? unserved("windowNew")
+    }
     public func windowList() -> ControlResponse { windows?.windowList() ?? unserved("windowList") }
     public func windowSelect(_ target: String?) async -> ControlResponse { windows?.windowSelect(target) ?? unserved("windowSelect") }
     public func windowGo(direction: WorkspaceNavigation) -> ControlResponse { windows?.windowGo(direction: direction) ?? unserved("windowGo") }
@@ -71,6 +74,9 @@ extension NativeStructure {
     public func windowFullscreen(_ target: String?) -> ControlResponse { unserved("windowFullscreen") }
     public func windowMinimize(_ target: String?, mode: ControlToggleMode) async -> ControlResponse {
         windows?.windowMinimize(target, mode: mode) ?? unserved("windowMinimize")
+    }
+    public func setWindowTint(_ target: String?, update: ControlTintUpdate) async -> ControlResponse {
+        await windows?.setWindowTint(target, update: update) ?? unserved("setWindowTint")
     }
 
     private func unserved(_ name: String) -> ControlResponse { ControlResponse(ok: false, error: "\(name) is not served here") }

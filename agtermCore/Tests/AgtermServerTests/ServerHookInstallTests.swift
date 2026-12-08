@@ -145,6 +145,49 @@ struct ServerHookInstallTests {
         #expect(try String(contentsOf: calls, encoding: .utf8) == "active --blink\nidle\nidle\n")
     }
 
+    @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: "/usr/bin/jq")))
+    func cursorPromptNamesOnlyAnAutomaticallyNamedSessionAndThoughtsFillTheInfoLine() throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        try fixture.directory(".cursor")
+        let calls = fixture.root.appendingPathComponent("calls")
+        let tree = fixture.root.appendingPathComponent("tree.json")
+        let tool = fixture.bin.appendingPathComponent("agtermctl")
+        try writeExecutable(tool.path, "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '\(calls.path)'\n[ \"$1\" = tree ] && cat '\(tree.path)'\nexit 0\n")
+        _ = try ServerHookInstall(resourcesDirectory: fixture.resources.path, home: fixture.home, toolPath: tool.path,
+                                  environment: ["PATH": fixture.bin.path], openCode: nil).run()
+        let hooks = try fixture.read(".cursor/hooks.json")
+        #expect(hooks.contains("agterm-cursor-status.sh' prompt") && hooks.contains("agterm-cursor-status.sh' thought"))
+
+        let recorder = fixture.root.appendingPathComponent("record.sh")
+        try writeExecutable(recorder.path, "#!/bin/sh\nprintf 'status %s\\n' \"$*\" >> '\(calls.path)'\n")
+        func run(_ action: String, _ payload: String, name: String) throws {
+            try Data(#"{"windows":[{"sessions":[{"id":"s1","name":"\#(name)","cwd":"/srv/app/","title":"bash"}]}]}"#.utf8).write(to: tree)
+            let process = Process()
+            process.executableURL = fixture.home.appendingPathComponent(".config/agterm/agent-status/agterm-cursor-status.sh")
+            process.arguments = [action]
+            process.environment = ["AGTERM_SESSION_ID": "s1", "AGTERM_STATUS_WRAPPER": recorder.path, "PATH": "/usr/bin:/bin"]
+            let input = Pipe()
+            process.standardInput = input
+            try process.run()
+            input.fileHandleForWriting.write(Data(payload.utf8))
+            try input.fileHandleForWriting.close()
+            process.waitUntilExit()
+        }
+        try run("prompt", #"{"prompt":"-fix the\nflaky test"}"#, name: "app")
+        try run("prompt", #"{"prompt":"next"}"#, name: "Cursor: -fix the flaky test")
+        try run("prompt", #"{"prompt":"ignored"}"#, name: "release work")
+        try run("thought", #"{"text":"Reading\tthe log"}"#, name: "app")
+        try run("stop", #"{"status":"completed"}"#, name: "app")
+        #expect(try String(contentsOf: calls, encoding: .utf8).components(separatedBy: "\n").filter { !$0.hasPrefix("tree ") } == [
+            "status active --blink", "session rename --target s1 -- Cursor: -fix the flaky test",
+            "status active --blink", "session rename --target s1 -- Cursor: next",
+            "status active --blink",
+            "session info --hide-after 120 --target s1 -- Reading the log",
+            "status completed --auto-reset", "session info --clear --target s1", "",
+        ])
+    }
+
     @Test func installedWrapperCallsTheBakedServerTool() throws {
         let fixture = try makeFixture()
         defer { try? FileManager.default.removeItem(at: fixture.root) }

@@ -306,3 +306,49 @@ $shellCases["sidebar-churn"] = {
     }
     $failures
 }
+
+# window.tint colors the window's name in the title bar; Invoke-Ctl snapshots each step for review.
+$shellCases["window-tint"] = {
+    param($Shell)
+    $state = $Shell.State
+    $failures = @()
+    $active = { (Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.active } | Select-Object -First 1 }
+    $renamed = Invoke-Ctl $state @("window", "rename", "active", "prod")
+    if (-not $renamed.ok) { return @("window rename replied $($renamed | ConvertTo-Json -Compress)") }
+    $steps = @(
+        @{ Args = @("teal"); Tint = "teal"; On = @("icon") },
+        @{ Args = @("teal", "--on", "name"); Tint = "teal"; On = @("name") },
+        @{ Args = @("yellow", "--on", "icon,name"); Tint = "yellow"; On = @("icon", "name") },
+        @{ Args = @("indigo"); Tint = "indigo"; On = @("icon", "name") },
+        @{ Args = @("#202040"); Tint = "#202040"; On = @("icon", "name") },
+        @{ Args = @("clear"); Tint = $null; On = $null })
+    foreach ($theme in @("Dracula", "Atom One Light")) {
+        $set = Invoke-Ctl $state @("theme", "set", $theme, "--always-dark", "off")
+        if (-not $set.ok) { $failures += "theme set $theme replied $($set | ConvertTo-Json -Compress)"; continue }
+        Note "$theme`: untinted name"
+        Invoke-Ctl $state @("window", "list") | Out-Null
+        foreach ($step in $steps) {
+            Note "$theme`: window tint $($step.Args -join ' ')"
+            $reply = Invoke-Ctl $state (@("window", "tint") + $step.Args)
+            if (-not $reply.ok) { $failures += "window tint $($step.Args -join ' ') replied $($reply | ConvertTo-Json -Compress)"; continue }
+            $node = & $active
+            if ($node.tint -ne $step.Tint -or (@($node.tintOn) -join ",") -ne (@($step.On) -join ",")) {
+                $failures += "after window tint $($step.Args -join ' ') window list read $($node | ConvertTo-Json -Compress)"
+            }
+        }
+    }
+    Invoke-Ctl $state @("window", "rename", "active", "a much longer window name than fits") | Out-Null
+    Note "long name, capsule"
+    Invoke-Ctl $state @("window", "tint", "#d55e00", "--on", "name") | Out-Null
+    Invoke-Ctl $state @("window", "tint", "clear") | Out-Null
+    $rejected = Invoke-Ctl $state @("window", "tint", "clear", "--on", "name")
+    if ($rejected.ok) { $failures += "clear with --on should be refused" }
+    $made = Invoke-Ctl $state @("window", "new", "staging", "--tint", "green", "--tint-on", "name")
+    if (-not $made.ok) { $failures += "window new --tint replied $($made | ConvertTo-Json -Compress)" }
+    else {
+        $node = (Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.id -eq $made.result.id } | Select-Object -First 1
+        if ($node.tint -ne "green" -or (@($node.tintOn) -join ",") -ne "name") { $failures += "window new --tint read $($node | ConvertTo-Json -Compress)" }
+        Invoke-Ctl $state @("window", "close", $made.result.id) | Out-Null
+    }
+    $failures
+}

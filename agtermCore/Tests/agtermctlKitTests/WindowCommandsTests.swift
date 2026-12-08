@@ -53,6 +53,20 @@ struct WindowCommandsTests {
         #expect(try request(["window", "rename", "9f3c", "Renamed"]) == expected)
     }
 
+    @Test func windowTintSetPlacementAndClear() throws {
+        #expect(try request(["window", "tint", "9f3c", "teal", "--on", "icon,name"])
+            == ControlRequest(cmd: .windowTint, target: "9f3c", args: ControlArgs(mode: "set", tint: "teal", tintOn: ["icon", "name"])))
+        #expect(try request(["window", "tint", "teal"]) == ControlRequest(cmd: .windowTint, target: "active", args: ControlArgs(mode: "set", tint: "teal")))
+        #expect(try request(["window", "tint", "clear"]) == ControlRequest(cmd: .windowTint, target: "active", args: ControlArgs(mode: "clear")))
+        #expect(throws: (any Error).self) { try request(["window", "tint", "clear", "--on", "name"]) }
+        #expect(throws: (any Error).self) { try request(["window", "tint", "chartreuse"]) }
+    }
+
+    @Test func windowNewTint() throws {
+        #expect(try request(["window", "new", "prod", "--tint", "red", "--tint-on", "name"])
+            == ControlRequest(cmd: .windowNew, args: ControlArgs(name: "prod", tint: "red", tintOn: ["name"])))
+    }
+
     @Test func windowDelete() throws {
         #expect(try request(["window", "delete", "9f3c"]) == ControlRequest(cmd: .windowDelete, target: "9f3c"))
     }
