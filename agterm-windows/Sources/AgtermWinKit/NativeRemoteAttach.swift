@@ -157,7 +157,8 @@ public final class NativeRemoteAttachHud {
     private var structure: NativeStructure { NativeStructure(store: host.localStore, huds: host) }
 
     private func generation(_ session: UUID) -> Int? {
-        guard let row = host.localStore.session(withID: session), row.hudActive else { return nil }
+        // a server session's panel is in its catalog's store, which is where closing it looks too
+        guard let row = host.hudStore(session)?.session(withID: session), row.hudActive else { return nil }
         return row.overlaySlotGeneration
     }
 

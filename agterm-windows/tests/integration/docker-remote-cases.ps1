@@ -327,7 +327,7 @@ $shellCases["docker-install-fails"] = {
 # docker-ssh-remote (#380, #350): the container reached over ssh through the cookbook recipe windows-remote-hosts. A
 # remote.properties line running Windows OpenSSH, and one running a portable plink.exe, each with the recipe's {tty} and
 # {cmd}, list and attach its session as docker-attach-remote does over docker exec (needs Docker with Linux
-# containers, ssh.exe, and the network for plink.exe)
+# containers, ssh.exe, and the network for plink.exe). A one-off host passes the ssh line with the request (#493)
 $dockerSshName = "agterm-docker-ssh"
 $dockerPlinkName = "agterm-docker-plink"
 # Start-DockerSshRemote starts the remote with its sshd published on loopback, authorizes a fresh key and adds
@@ -351,6 +351,9 @@ function Start-DockerSshRemote([string]$state) {
         $line = "$dockerSshName = ssh {tty} -p $port -i `"$(& $escape $key)`" -o BatchMode=yes -o StrictHostKeyChecking=accept-new " +
             "-o `"UserKnownHostsFile=$(& $escape $known)`" agterm@127.0.0.1 {cmd}"
         Add-Content (Join-Path $state "config\remote.properties") $line
+        # a request's line is not the properties format: single backslashes, and single quotes, which PowerShell 5.1 passes intact
+        $dockerRemote | Add-Member -Force SshLine ("ssh {tty} -p $port -i '$key' -o BatchMode=yes -o StrictHostKeyChecking=accept-new " +
+            "-o 'UserKnownHostsFile=$known' agterm@127.0.0.1 {cmd}")
         $dockerSsh.Port = $port; $dockerSsh.Key = $key; $dockerSsh.Public = $public; $dockerSsh.Known = $known
     } catch {
         $dockerRemote.Failure = "preparation: $($_.Exception.Message)"
@@ -364,6 +367,7 @@ $shellPreparations["docker-ssh-remote"] = {
         $dir = Split-Path $state
         $escape = { param($path) $path -replace '\\', '\\' }
         $port = $dockerSsh.Port
+
         # plink takes no OpenSSH key, so the account gets a password; -hostkey pins the container's key under -batch
         $plink = Join-Path $dir "plink.exe"
         Invoke-WebRequest -UseBasicParsing "https://the.earth.li/~sgtatham/putty/latest/w64/plink.exe" -OutFile $plink
@@ -433,6 +437,21 @@ $shellCases["docker-ssh-remote"] = {
         $failures += "zmx tree $dockerPlinkName replied $($plinked | ConvertTo-Json -Compress -Depth 5)"
     }
     else { $failures += Test-AttachOver $Shell $local $dockerPlinkName $session "plink" }
+
+    Note "a one-off host: the ssh line passed with the request, never written (#493)"
+    $once = "agterm-docker-once"
+    $properties = Join-Path $state "config\remote.properties"
+    $before = Get-Content $properties -Raw
+    $listed = Invoke-Ctl $state @("zmx", "tree", $once, "--line", $dockerRemote.SshLine)
+    if (-not $listed.ok -or -not @($listed.result.remote.sessions | ? { $_.id -eq $session })) {
+        $failures += "zmx tree $once --line replied $($listed | ConvertTo-Json -Compress -Depth 5)"
+    }
+    else { $failures += Test-AttachOver $Shell $local $once $session "once" }
+    if ((Get-Content $properties -Raw) -ne $before) { $failures += "the one-off line was written to remote.properties" }
+    $other = Invoke-Ctl $state @("zmx", "tree", $dockerSshName, "--line", "ssh {tty} nobody@127.0.0.1 {cmd}")
+    if ($other.ok -or $other.error -notmatch "another command") {
+        $failures += "a line for a filed name with another command replied $($other | ConvertTo-Json -Compress)"
+    }
 
     $failures
 }

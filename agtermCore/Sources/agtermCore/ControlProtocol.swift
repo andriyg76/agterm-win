@@ -272,6 +272,9 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// For `window.remote.open`: the Mac host's window to show, an id or unique prefix there. Distinct from `window`,
     /// which names a window on this Mac and which a page's bridge fills in.
     public var originWindow: String?
+    /// For `window.remote.open`, `session.remote.new`, `zmx.tree` and `zmx.attach`: a `remote.properties` command line
+    /// defining `host` for this app's run only, never written (`RemoteCommands.defineTransient`).
+    public var remoteLine: String?
     /// For `session.new`: create in the background without selecting or focusing (the CLI's `--no-select`);
     /// omitted/`false` keeps select-and-focus. Read back via the `tree` `active` flag — the new node is not it.
     public var noSelect: Bool?

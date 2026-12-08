@@ -29,7 +29,8 @@ extension NativeStructure {
                           _ body: (UUID, HtmlOverlay) -> ControlResponse) -> ControlResponse {
         guard let source = options.page else { return failure(needsPage) }
         guard NativeControl.pageSupported(source) else { return failure(NativeOverlay.pageRefusal) }
-        let overlay = HtmlOverlay(source: source, navigation: options.navigation, javascript: options.javascript, chromeless: options.chromeless,
+        let overlay = HtmlOverlay(source: source, navigation: options.navigation, javascript: options.javascript, acceptFiles: options.acceptFiles,
+                                  chromeless: options.chromeless,
                                   persistent: options.persistent, browse: options.browse, textLog: options.textLog)
         return withSession(target) { body($0, overlay) }
     }

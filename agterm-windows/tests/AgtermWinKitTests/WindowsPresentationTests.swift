@@ -14,7 +14,7 @@ struct WindowsPresentationTests {
         #expect(kinds == WindowsPresentation.handled)
         #expect(kinds.isSuperset(of: [PresentationHub.askFormKind, PresentationHub.askOtherKind] + PresentationHub.pageKinds + PresentationHub.pickKinds))
         #expect(kinds.isSuperset(of: [PresentationHub.pageContentKind, PresentationHub.pageDocumentKind, PresentationHub.pageTextKind,
-                                      PresentationHub.pageFilesKind, PresentationHub.pageExpandKind]))
+                                      PresentationHub.pageFilesKind, PresentationHub.pageExpandKind, PresentationHub.pageAcceptKind]))
         #expect(!kinds.contains(PresentationHub.pageLinksKind) && !kinds.contains(PresentationHub.overlayPointsKind))
         // #402: a server's `session.progress` writes reach a server row's panes and the overlay jobs this window shows
         #expect(kinds.isSuperset(of: [PresentationHub.progressKind, PresentationHub.jobProgressKind]))

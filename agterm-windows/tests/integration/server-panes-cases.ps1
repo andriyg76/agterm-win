@@ -3,7 +3,7 @@
 # A backend supplies the remote's name, its shell prompt, its server's agtermctl (Ctl), a way to put a page's file on the
 # server (Write, returning the server's path), the agtermctl path a pane types (PaneCtl) and the line a pane types to
 # print an OSC 9;4 progress report (Progress) and a program overlay's command that prints one and keeps running
-# (OverlayProgress). Dot-sourced by shell-cases.ps1.
+# (OverlayProgress), and whether a file exists on the server (Exists). Dot-sourced by shell-cases.ps1.
 
 $dockerServerBackend = [pscustomobject]@{
     Name = $dockerRemoteName
@@ -25,6 +25,7 @@ $dockerServerBackend = [pscustomobject]@{
     OverlayProgress = { param([string]$Report) "printf '\033]9;4;$Report\007'; sleep 60" }
     # the gate's pinned agterm-server (SERVER_RELEASE) has no session.progress until a release carries #402
     SessionProgress = $false
+    Exists = { param([string]$Path) (Invoke-InContainer "test -f '$Path' && echo found").Out -match 'found' }
     Probe = { param([string]$Nonce) @{ Line = "echo attached-$Nonce-`$((6*7)) on-`$(hostname)"; Expect = "attached-$Nonce-42 on-agterm-remote" } }
 }
 
@@ -256,6 +257,55 @@ function Invoke-ServerPanes($Shell, $Backend) {
         Invoke-Ctl $state @("session", "progress", "clear", "--target", $id) | Out-Null
         if (-not (Wait-Until { -not (Get-Node $state $id).progress } 15)) { $failures += "clear left the server session's progress $(& $read)" }
     }
+
+    # a file pasted into a server pane is copied to the server, whose path is pasted (#504)
+    Note "server paste copies files"
+    $source = Join-Path ([IO.Path]::GetTempPath()) "paste-504-$([guid]::NewGuid().ToString('N'))"
+    New-Item -ItemType Directory -Force $source | Out-Null
+    $file = Join-Path $source "note-504.txt"
+    Set-Content -LiteralPath $file "pasted-504" -NoNewline
+    Set-ClipboardFiles @($file)
+    $pasted = Invoke-Ctl $state @("session", "paste", "--target", $id)
+    # a long path wraps, so the pane's lines are joined first
+    $staged = { if (((Get-PaneText $state $id "left") -replace "`r?`n", "") -match '([A-Za-z]:[\\/][^"\s>]*|/[^\s'']*)note-504\.txt') { $Matches[1] + "note-504.txt" } }
+    if (-not $pasted.ok) { $failures += "session paste of a file replied $($pasted | ConvertTo-Json -Compress)" }
+    elseif (-not (Wait-Until { & $staged } 30)) { $failures += "the server's path never showed: $(Get-PaneText $state $id 'left')" }
+    else {
+        $copied = & $staged
+        if ($copied -eq $file -or $copied -notmatch 'paste') { $failures += "the pane got '$copied', not a path the server staged" }
+        elseif (-not (& $Backend.Exists $copied)) { $failures += "the server has no file at $copied" }
+        # the copy's progress panel closes once its paths are pasted
+        elseif (-not (Wait-Until { -not (Get-HudPanel $window) } 5)) { $failures += "the paste's progress panel outlived the copy" }
+        else { Save-Snapshot $Shell "server-paste" $window }
+    }
+
+    # a server's --accept-files page takes a real Ctrl+V as paths on the server, the file copied there first (#408)
+    Note "server page takes pasted files"
+    $accept = & $put "accept.html" ('<!doctype html><title>accept</title><script>addEventListener("agterm:files", (e) => ' +
+        'agterm.request("session.overlay.submit", {args: {value: e.detail.kind + "|" + e.detail.paths.join("|")}}))</script><p>Paste here</p>')
+    $opened = & $serverCtl @("session", "overlay", "open", "--html", $accept, "--js", "--accept-files", "--target", $id, "--json")
+    $pageId = if ($opened.Out -match '"pageID"\s*:\s*"([^"]*)"') { $Matches[1] }
+    $shown = $pageId -and (Wait-Until { $n = Get-Node $state $id; $n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded" } 30)
+    $frame = if ($shown) { [AgtermWin32]::VisibleChildren($window, "agterm-page-overlay") | Select-Object -First 1 }
+    if (-not $frame) { $failures += "Windows never showed the server's accepting page: $($opened.Out)" }
+    elseif (-not (Bring-Front $window)) { $failures += "could not bring the window forward for real input" }
+    else {
+        Set-ClipboardFiles @($file)
+        $bounds = New-Object AgtermSnapshot+Rect
+        [AgtermSnapshot]::GetWindowRect($frame, [ref]$bounds) | Out-Null
+        $x = [int](($bounds.Left + $bounds.Right) / 2); $y = [int](($bounds.Top + $bounds.Bottom) / 2)
+        [AgtermInput]::Drag($x, $y, $x, $y)
+        Start-Sleep -Milliseconds 500
+        [AgtermInput]::Stroke(0x56, $true)
+        $result = Wait-Until { $r = & $serverCtl @("session", "overlay", "result", "--page", $pageId); if ($r.Out -match "submitted") { $r } } 30
+        # the result is JSON, whose encoder writes / as \/
+        $got = if ($result -and $result.Out -match 'paste\|([^"\r\n]*note-504\.txt)') { $Matches[1] -replace '\\/', '/' }
+        if (-not $got) { $failures += "the server page never got the pasted file: $($result.Out)" }
+        elseif ($got -eq $file -or -not (& $Backend.Exists $got)) { $failures += "the server page got '$got', not a file the server staged" }
+    }
+    & $serverCtl @("session", "overlay", "close", "--target", $id) | Out-Null
+    Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15 | Out-Null
+    Remove-Item -Recurse -Force $source -ErrorAction SilentlyContinue
 
     Note "close"
     Invoke-Ctl $state @("session", "split", "close", "--target", $id) | Out-Null

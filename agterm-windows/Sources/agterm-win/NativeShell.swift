@@ -824,8 +824,28 @@ final class NativeShell {
         let terminal = NativeTerminal(parent: window, points: terminalPoints)
         terminal.onWindowCommand = { [unowned self] in windowCommand($0) }
         terminal.onFontSize = { [unowned self] in setFontSize($0) }
+        wirePaste(terminal)
         terminal.setDPI(dpi)
         return terminal
+    }
+
+    /// wirePaste points `terminal`'s paste at the host its program runs on and at the panel over its row.
+    func wirePaste(_ terminal: NativeTerminal) {
+        terminal.pasteOrigin = { [unowned self, unowned terminal] in pasteOrigin(terminal) }
+        terminal.pasteHud = { [unowned self, unowned terminal] in
+            NativeRemoteAttachHud(host: self, session: paneOrigin(terminal)?.session, action: "Paste") { [weak self] in
+                self?.present(.notice($0))
+            }
+        }
+    }
+
+    /// pasteOrigin is the host `terminal`'s program runs on: a server session's agterm-server, an attached row's origin for
+    /// the panes it attaches there, nil for this PC.
+    private func pasteOrigin(_ terminal: NativeTerminal) -> String? {
+        guard let (id, pane) = paneOrigin(terminal) else { return serverName }
+        if let server = server(of: id) { return server.name }
+        guard let stored = local(id)?.stored, let host = stored.remoteHost else { return serverName }
+        return pane != .scratch || stored.originScratch != nil ? host : nil
     }
 
     // MARK: settings
@@ -2736,6 +2756,7 @@ final class NativeShell {
         let frame = OverlayFrame(parent: window, points: terminalPoints, dpi: dpi)
         let terminal = frame.terminal
         terminal.onWindowCommand = { [unowned self] in windowCommand($0) }
+        wirePaste(terminal)
         terminal.onFontSize = { [unowned self] in setFontSize($0) }
         terminal.onExit = { [unowned self, weak frame] code in
             if let frame { serverOverlayExited(id, frame: frame, code: code) }
@@ -2875,7 +2896,10 @@ final class NativeShell {
                     frame.load(url: url)
                 case .file(let path, _):
                     guard let channel else { throw PageLoadFailure.noChannel }
-                    frame.setStartScript(WindowsHtmlBridgeScripts.pageScript(javascript: presentation.javascript))
+                    // an accepting page's bridge runs on the server, so its files are copied there
+                    let accepts = presentation.acceptFiles == true && presentation.javascript
+                    frame.setStartScript(Self.pageStartScript(javascript: presentation.javascript, acceptsFiles: accepts))
+                    if accepts { frame.fileDrop = pageFileDrop(sessionID, frame: frame, origin: server.name) }
                     frame.onMessage = { [weak self] json in self?.serverPageBridgeRequest(sessionID, pageID: pageID, json: json) }
                     // the server serves what the page's grant admits, as it does a Mac's
                     frame.load(page: pageID, path: path) { address in
@@ -5036,7 +5060,10 @@ extension NativeShell: NativeControlHost {
 
     func selectAll(_ id: Foundation.UUID) -> Bool { terminal(of: id, pane: .primary)?.selectAll() ?? false }
 
-    func paste(into id: Foundation.UUID, pane: NativePane?) -> Bool { terminal(of: id, pane: pane ?? .primary)?.pasteClipboard() ?? false }
+    func paste(into id: Foundation.UUID, pane: NativePane?) async -> NativeControl.PasteOutcome {
+        guard let outcome = terminal(of: id, pane: pane ?? .primary)?.pasteClipboard() else { return .noPane }
+        return await outcome.reason.map(NativeControl.PasteOutcome.refused) ?? .pasted
+    }
 
     func pasteText(_ text: String, into id: Foundation.UUID, pane: NativePane?) -> Bool {
         terminal(of: id, pane: pane ?? .primary)?.pasteText(text) ?? false
@@ -5242,6 +5269,7 @@ extension NativeShell: NativeControlHost {
         let frame = OverlayFrame(parent: window, points: terminalPoints, dpi: dpi)
         let terminal = frame.terminal
         terminal.onWindowCommand = { [unowned self] in windowCommand($0) }
+        wirePaste(terminal)
         terminal.onFontSize = { [unowned self] in setFontSize($0) }
         // weak: the frame owns the terminal that holds these
         terminal.onExit = { [unowned self, weak frame] code in
@@ -5334,6 +5362,22 @@ extension NativeShell: NativeControlHost {
         log("native shell: page overlay over server session [\(id)]")
     }
 
+    /// pageStartScript is a file page's bridge, with `--accept-files`' drop and paste handling for an accepting one.
+    static func pageStartScript(javascript: Bool, acceptsFiles: Bool) -> String {
+        WindowsHtmlBridgeScripts.pageScript(javascript: javascript) + (acceptsFiles ? "\n" + WindowsPageFiles.script : "")
+    }
+
+    /// pageFileDrop hands session `id`'s accepting page in `frame` its files' paths, copied to `origin` when its bridge
+    /// runs there; a refusal shows over the row, or as a notice while the page holds the slot, as on a Mac.
+    private func pageFileDrop(_ id: Foundation.UUID, frame: PageOverlayFrame, origin: String?) -> PageFileDrop {
+        PageFileDrop(origin: origin, owner: window, deliver: { [weak frame] script in
+            Task { @MainActor in _ = await frame?.execute(script) }
+        }, refuse: { [weak self] reason in
+            guard let self else { return }
+            NativeRemoteAttachHud(host: self, session: id, action: "Paste") { [weak self] in self?.present(.notice($0)) }.fail(reason)
+        })
+    }
+
     private func viewerPageFrame(_ id: Foundation.UUID, page: HtmlOverlay, store: AppStore) -> PageOverlayFrame {
         let frame = PageOverlayFrame(parent: window, dataFolder: stateDirectory.appendingPathComponent("WebView2"), page: page,
                                      tooltip: tooltip) { [weak self] in
@@ -5355,7 +5399,9 @@ extension NativeShell: NativeControlHost {
     private func loadViewerPage(_ id: Foundation.UUID, page: HtmlOverlay, frame: PageOverlayFrame, store: AppStore) -> TextPageController? {
         switch page.source {
         case .file(let path, let grant):
-            frame.setStartScript(WindowsHtmlBridgeScripts.pageScript(javascript: page.javascript))
+            let accepts = page.acceptFiles && page.javascript
+            frame.setStartScript(Self.pageStartScript(javascript: page.javascript, acceptsFiles: accepts))
+            if accepts { frame.fileDrop = pageFileDrop(id, frame: frame, origin: nil) }
             frame.onMessage = { [weak self, weak frame] json in
                 guard let frame else { return }
                 self?.localPageBridgeRequest(id, frame: frame, file: path, grant: grant, json: json)
