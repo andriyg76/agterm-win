@@ -298,7 +298,8 @@ function Invoke-ServerPanes($Shell, $Backend) {
         Start-Sleep -Milliseconds 500
         [AgtermInput]::Stroke(0x56, $true)
         $result = Wait-Until { $r = & $serverCtl @("session", "overlay", "result", "--page", $pageId); if ($r.Out -match "submitted") { $r } } 30
-        $got = if ($result -and $result.Out -match 'paste\|([^"\r\n]*note-504\.txt)') { $Matches[1] }
+        # the result is JSON, whose encoder writes / as \/
+        $got = if ($result -and $result.Out -match 'paste\|([^"\r\n]*note-504\.txt)') { $Matches[1] -replace '\\/', '/' }
         if (-not $got) { $failures += "the server page never got the pasted file: $($result.Out)" }
         elseif ($got -eq $file -or -not (& $Backend.Exists $got)) { $failures += "the server page got '$got', not a file the server staged" }
     }
