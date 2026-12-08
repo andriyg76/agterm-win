@@ -4018,7 +4018,7 @@ final class NativeShell {
         case .windowTint(let choice)?:
             let id = windowID
             Task { @MainActor in
-                let response = await NativeApp.setWindowTint(id, choice.applied(to: NativeApp.tint(id), startingOn: [.icon]))
+                let response = await NativeApp.setWindowTint(id, choice.applied(to: NativeApp.tint(id), startingOn: SidebarTint.windowPlacement))
                 log("native shell: window tint: \(response.ok ? "ok" : response.error ?? "failed")")
             }
         case .recent(let index)?: reopenRecent(index)
@@ -4080,7 +4080,7 @@ final class NativeShell {
         case .focusEditor:
             return Palette.focusRows([(nil, localStore, true)] + servers.map { ($0.label, $0.remote.store, $0.remote.connected) })
         case .commands:
-            return Palette.commandRows(windowEntries + NativeMenu.windowTints(enabled: canTintWindow)
+            return Palette.commandRows(windowEntries + NativeMenu.windowTints(NativeApp.tint(windowID), enabled: canTintWindow)
                                        + NativeMenu.sessionTints(enabled: selected != nil && !activeStore.marksBlocked))
                 + Palette.customCommandRows(Keys.keymap.keymap.commands, badge: "custom", enabled: selected != nil)
         case .customCommands:
@@ -4503,7 +4503,7 @@ final class NativeShell {
     }
 
     /// systemMenu shows the window menu at a WM_CONTEXTMENU's point: DefWindowProc finds no caption in a frame that has
-    /// none, so the drag area shows it itself, with what the window's state allows enabled.
+    /// none, so the app icon shows it itself, with what the window's state allows enabled.
     fileprivate func systemMenu(_ lParam: LPARAM) {
         guard let menu = GetSystemMenu(window, false) else { return }
         let zoomed = IsZoomed(window)
@@ -4516,7 +4516,15 @@ final class NativeShell {
         if picked != 0 { PostMessageW(window, UINT(WM_SYSCOMMAND), WPARAM(picked), 0) }
     }
 
-    /// inCaption is whether a WM_CONTEXTMENU's screen point is on the title bar's drag area, which shows the window menu.
+    /// windowContextMenu shows the caption's menu for this window at a WM_CONTEXTMENU's point.
+    fileprivate func windowContextMenu(_ lParam: LPARAM) {
+        let local = serverName == nil
+        let entries = NativeMenu.windowContext(canRename: local, canDelete: local && NativeApp.book.canRemove, tint: NativeApp.tint(windowID),
+                                               canTint: canTintWindow, shortcuts: menuShortcuts)
+        run(showMenu(entries, owner: window, at: POINT(x: Int32(Int16(truncatingIfNeeded: lParam)), y: Int32(Int16(truncatingIfNeeded: lParam >> 16)))))
+    }
+
+    /// inCaption is whether a WM_CONTEXTMENU's screen point is on the title bar's drag area, which shows this window's menu.
     fileprivate func inCaption(_ lParam: LPARAM) -> Bool {
         hitTest(window, 0, lParam) == hitCaption
     }
@@ -4770,7 +4778,7 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             shell.systemMenu(lParam)
             return 0
         case UINT(WM_CONTEXTMENU) where !NativeShell.fromKeyboard(lParam) && shell.inCaption(lParam):
-            shell.systemMenu(lParam)
+            shell.windowContextMenu(lParam)
             return 0
         case UINT(WM_CONTEXTMENU) where !NativeShell.fromKeyboard(lParam) && shell.onTitleButton(lParam):
             return 0

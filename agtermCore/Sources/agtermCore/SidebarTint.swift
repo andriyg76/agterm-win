@@ -77,6 +77,9 @@ public struct SidebarTint: Equatable, Sendable {
         self.init(color: .named(color), parts: parts)
     }
 
+    /// windowPlacement is where a window's first tint shows, its name in a capsule, whichever surface sets it.
+    public static let windowPlacement: Set<TintPart> = [.name]
+
     /// shows reports whether the tint colors `part` of the row.
     public func shows(_ part: TintPart) -> Bool { parts.contains(part) }
 
