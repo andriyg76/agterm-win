@@ -394,6 +394,10 @@ public extension ControlActions {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("workspace.tint"))
     }
 
+    func setWorkspaceDefaultDirectory(_: String?, window _: String?, directory _: String?) -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message("workspace.default-dir"))
+    }
+
     /// A host that predates tints creates an untinted session through its own form and refuses a tint,
     /// so the request never answers ok over a tint it dropped.
     func createSession(_ options: ControlSessionCreateOptions, tint: SidebarTint?) -> ControlResponse {

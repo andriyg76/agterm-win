@@ -7,7 +7,7 @@ struct Workspace: ParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Workspace commands.",
         subcommands: [New.self, Rename.self, Delete.self, Detach.self, Reattach.self, Select.self, Go.self, Move.self, Focus.self, Filter.self,
-                      FlagCommand.self, Collapse.self, Expand.self, Tint.self]
+                      FlagCommand.self, Collapse.self, Expand.self, Tint.self, DefaultDir.self]
     )
 
     struct New: RequestCommand {
@@ -175,6 +175,37 @@ struct Workspace: ParsableCommand {
 
         func makeRequest() throws -> ControlRequest {
             ControlRequest(cmd: .workspaceExpand, target: target.target, args: options.withWindow())
+        }
+    }
+}
+
+extension Workspace {
+    /// `agtermctl workspace default-dir <folder>|--clear [--target W]`; `--target root` is the window's own folder.
+    struct DefaultDir: RequestCommand {
+        static let configuration = CommandConfiguration(
+            commandName: "default-dir",
+            abstract: "Set or clear the folder new sessions in a workspace start in; use --target root for the window's top-level sessions.",
+            discussion: """
+            workspace default-dir 'C:\\src\\agterm' --target 3f2a
+            workspace default-dir /home/me/src --target root --window server
+            workspace default-dir --clear
+
+            Pass an absolute path; a server window takes a path on that server. An explicit session new --cwd still wins.
+            Read back as the workspace node's defaultDir.
+            """)
+        @Argument(help: "The folder; omit with --clear.") var folder: String?
+        @Flag(name: .long, help: "Remove the default folder.") var clear = false
+        @OptionGroup var target: TargetOptions
+        @OptionGroup var options: ClientOptions
+        @OptionGroup var operation: OperationOptions
+
+        func validate() throws {
+            guard clear != (folder != nil) else { throw ValidationError("pass a folder or --clear, not both") }
+        }
+
+        func makeRequest() throws -> ControlRequest {
+            operation.stamp(ControlRequest(cmd: .workspaceDefaultDir, target: target.target,
+                                           args: options.withWindow(ControlArgs(cwd: folder, mode: clear ? "clear" : "set"))))
         }
     }
 }

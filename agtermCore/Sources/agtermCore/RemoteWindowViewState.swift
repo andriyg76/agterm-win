@@ -77,10 +77,14 @@ public struct RemoteWindowViewState: Codable, Equatable, Sendable {
     public var focusedWorkspaces: [UUID] = []
     public var workspaceFilter = false
     public var flaggedOrder: [UUID] = []
+    /// workspaceDirectories are the window's workspace and root folders (`workspace.default-dir`), which the server
+    /// does not keep.
+    public var workspaceDirectories: [UUID: String] = [:]
 
     public init(selectedSessionID: UUID? = nil, collapsedWorkspaces: [UUID] = [], sessions: [UUID: SessionView] = [:],
                 detachedSessions: [UUID] = [], detachedWorkspaces: [UUID] = [], focusedWorkspaces: [UUID] = [],
-                workspaceFilter: Bool = false, flaggedOrder: [UUID] = []) {
+                workspaceFilter: Bool = false, flaggedOrder: [UUID] = [], workspaceDirectories: [UUID: String] = [:]) {
+        self.workspaceDirectories = workspaceDirectories
         self.selectedSessionID = selectedSessionID
         self.collapsedWorkspaces = collapsedWorkspaces
         self.sessions = sessions
@@ -93,7 +97,7 @@ public struct RemoteWindowViewState: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case selectedSessionID, collapsedWorkspaces, sessions, detachedSessions, detachedWorkspaces, focusedWorkspaces,
-             workspaceFilter, flaggedOrder
+             workspaceFilter, flaggedOrder, workspaceDirectories
     }
 
     public init(from decoder: Decoder) throws {
@@ -106,6 +110,7 @@ public struct RemoteWindowViewState: Codable, Equatable, Sendable {
         focusedWorkspaces = try container.decodeIfPresent([UUID].self, forKey: .focusedWorkspaces) ?? []
         workspaceFilter = try container.decodeIfPresent(Bool.self, forKey: .workspaceFilter) ?? false
         flaggedOrder = try container.decodeIfPresent([UUID].self, forKey: .flaggedOrder) ?? []
+        workspaceDirectories = (try? container.decodeIfPresent([UUID: String].self, forKey: .workspaceDirectories)) ?? [:]
     }
 
     /// capture reads the view state of `store`'s rows, and keeps the views of rows its detach hides. A session whose
@@ -120,7 +125,8 @@ public struct RemoteWindowViewState: Codable, Equatable, Sendable {
                                           detachedWorkspaces: store.catalogDetachedWorkspaces.sorted { $0.uuidString < $1.uuidString },
                                           focusedWorkspaces: store.workspaces.map(\.id).filter(store.focusedWorkspaceIDs.contains)
                                               + store.catalogHiddenFocus.sorted { $0.uuidString < $1.uuidString },
-                                          workspaceFilter: store.focusEnabled, flaggedOrder: store.flaggedOrder)
+                                          workspaceFilter: store.focusEnabled, flaggedOrder: store.flaggedOrder,
+                                          workspaceDirectories: store.catalogWorkspaceDirectories)
         for session in store.workspaces.flatMap(\.sessions) {
             let view = SessionView(of: session)
             if !view.isEmpty { state.sessions[session.id] = view }

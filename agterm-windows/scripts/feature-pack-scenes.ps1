@@ -4,6 +4,7 @@
 # The demo follows the site's staging rules: made-up projects, at most three agent statuses, no badges beside them.
 
 $demoIds = @{}
+$demoShell = "powershell.exe -NoLogo -NoProfile -NoExit"
 
 function Ctl([string[]]$Arguments) {
     $reply = Invoke-Ctl $demo.State $Arguments
@@ -110,7 +111,7 @@ foreach ($suite in "orders.create", "orders.list", "orders.cancel", "auth.refres
 Write-Host ""
 Write-Host "  128 passed" -ForegroundColor Green -NoNewline; Write-Host "  in 4.21s"
 '@
-    $shell = "powershell.exe -NoLogo -NoProfile -NoExit"
+    $shell = $demoShell
     $initial = @((Ctl @("tree")).tree.workspaces | % { $_.sessions } | % { $_.id })
 
     $apiSpace = (Ctl @("workspace", "new", "api")).id
@@ -167,6 +168,76 @@ function Show-Backdrop {
 }
 
 function Select-Demo([string]$Name) { Ctl @("session", "select", "--target", $demoIds[$Name]) | Out-Null; Start-Sleep -Milliseconds 500 }
+
+# Get-RowIndex is the sidebar row a session or workspace id shows on: top-level sessions first, then each workspace's
+# row and its sessions, companions under their parents as `tree` lists them.
+# A session with an info line is a two-line item, so it takes two rows of the tree's item height.
+function Get-RowIndex([string]$Id) {
+    $rows = [System.Collections.Generic.List[string]]::new()
+    $add = { param($sessions) foreach ($s in @($sessions)) { $rows.Add($s.id); if ($s.info) { $rows.Add("") } } }
+    $spaces = @((Ctl @("tree")).tree.workspaces)
+    foreach ($space in @($spaces | ? { $_.root })) { & $add $space.sessions }
+    foreach ($space in @($spaces | ? { -not $_.root })) { $rows.Add($space.id); if (-not $space.collapsed) { & $add $space.sessions } }
+    $rows.IndexOf($Id)
+}
+
+# Open-DemoMenu opens the context menu of `Id`'s row and returns the menu window.
+function Open-DemoMenu([string]$Id) {
+    $row = Get-RowIndex $Id
+    if ($row -lt 0) { throw "$Id has no sidebar row" }
+    for ($try = 0; $try -lt 3; $try++) {
+        Close-DemoMenus
+        Start-Sleep -Seconds 2
+        # a menu whose owner is not in the foreground closes on the next focus change
+        Bring-Front $demo.Window | Out-Null
+        $menu = Open-RowMenu $demo $demo.Window $row
+        Start-Sleep -Milliseconds 600
+        if ($menu -and @([AgtermWin32]::Visible($demo.Process.Id, "#32768")) -contains $menu) { return $menu }
+        Write-Host "  row $row menu $(if ($menu) { 'closed' } else { 'did not open' }); retrying"
+    }
+    throw "row $row opened no menu that stayed"
+}
+
+# Point-MenuItem puts the pointer on the item titled `Title`, which highlights it and opens its submenu; it returns the
+# submenu's window when it has one.
+function Point-MenuItem([IntPtr]$Menu, [string]$Title, [switch]$Submenu) {
+    $position = [AgtermWin32]::MenuPosition($Menu, $Title)
+    if ($position -lt 0) { throw "the menu has no $($Title): $([AgtermWin32]::MenuTitles($Menu) -join ', ')" }
+    $rect = New-Object AgtermWin32+Rect
+    [AgtermWin32]::MenuItemBounds($Menu, [uint32]$position, [ref]$rect) | Out-Null
+    [FeaturePackWin32]::SetCursorPos([int](($rect.Left + $rect.Right) / 2), [int](($rect.Top + $rect.Bottom) / 2)) | Out-Null
+    if (-not $Submenu) { Start-Sleep -Milliseconds 700; return }
+    $open = { @([AgtermWin32]::Visible($demo.Process.Id, "#32768")) | ? { $_ -ne $Menu } | Select-Object -First 1 }
+    $sub = Wait-Until $open 2
+    if (-not $sub) {
+        # a click on an item with a submenu opens it and keeps the menu; Right on any other item closes the menu
+        [AgtermInput]::Click([int](($rect.Left + $rect.Right) / 2), [int](($rect.Top + $rect.Bottom) / 2))
+        $sub = Wait-Until $open 2
+    }
+    if (-not $sub) {
+        $menus = @([AgtermWin32]::Visible($demo.Process.Id, "#32768"))
+        Write-Host "  no submenu for $($Title): item $position at $($rect.Left),$($rect.Top)-$($rect.Right),$($rect.Bottom); $($menus.Count) menu(s) open; items: $([AgtermWin32]::MenuTitles($Menu) -join ' | ')"
+        Save-Shot "fail-$($Title -replace '\W', '')" -Screen
+    }
+    $sub
+}
+
+# Close-DemoMenus closes every open menu and puts the pointer back in the corner.
+function Close-DemoMenus {
+    foreach ($menu in @([AgtermWin32]::Visible($demo.Process.Id, "#32768"))) { Send-Escape $menu }
+    Start-Sleep -Milliseconds 300
+    foreach ($menu in @([AgtermWin32]::Visible($demo.Process.Id, "#32768"))) { Send-Escape $menu }
+    $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    [FeaturePackWin32]::SetCursorPos($area.Right - 1, $area.Bottom - 1) | Out-Null
+    Start-Sleep -Milliseconds 300
+}
+
+# Show-Cwd types a command that prints where the session's shell started.
+function Show-Cwd([string]$Id) {
+    if (-not (Wait-Prompt $demo.State $Id)) { throw "$Id has no prompt" }
+    Ctl @("session", "type", "--target", $Id, "Get-Location`r") | Out-Null
+    Start-Sleep -Seconds 1
+}
 
 $featureScenes = @(
     @{ Name = "main"; Site = "screenshot-main"; Feature = "Workspaces and sessions"
@@ -313,6 +384,102 @@ $featureScenes = @(
            } finally { $backdrop.Close() }
        }
        Reset = { Invoke-Ctl $demo.State @("session", "seen", "--target", $demoIds.tests) | Out-Null; Set-DemoStatus } },
+
+    @{ Name = "default-folder-unset"; Site = "docs-default-folder-unset"; Feature = "Default folder"
+       Caption = "A workspace's Default Folder submenu; with none set, a new session starts in Settings ▸ General's folder."
+       Run = {
+           Select-Demo "server"
+           $space = $demoIds.workspaces[0]
+           $script:folderBefore = (Ctl @("session", "new", "--workspace", $space, "--name", "before", "--command", $demoShell)).id
+           Show-Cwd $script:folderBefore
+           Save-Shot "new-session"
+           $menu = Open-DemoMenu $space
+           if (-not (Point-MenuItem $menu "Default Folder" -Submenu)) { throw "Default Folder opened no submenu" }
+           Save-Shot "menu" -Screen
+       }
+       Reset = { Close-DemoMenus } },
+
+    @{ Name = "default-folder-set"; Site = "docs-default-folder-set"; Feature = "Default folder"
+       Caption = "A session's Default Folder submenu: Use This Session's Folder makes its folder the one every new session in the workspace starts in."
+       Run = {
+           $menu = Open-DemoMenu $demoIds.tests
+           $sub = Point-MenuItem $menu "Default Folder" -Submenu
+           if (-not $sub) { throw "Default Folder opened no submenu" }
+           Point-MenuItem $sub "Use This Session's Folder" | Out-Null
+           Save-Shot "session-menu" -Screen
+           if (-not (Choose-MenuItem $demo $sub "Use This Session's Folder")) { throw "no Use This Session's Folder" }
+           $space = $demoIds.workspaces[0]
+           if (-not (Wait-Until { ((Ctl @("tree")).tree.workspaces | ? { $_.id -eq $space }).defaultDir -eq $demoIds.api } 5)) {
+               throw "tree reports no default folder for api"
+           }
+           Close-DemoMenus
+           $menu = Open-DemoMenu $space
+           if (-not (Point-MenuItem $menu "Default Folder" -Submenu)) { throw "Default Folder opened no submenu" }
+           Save-Shot "workspace-menu" -Screen
+           Close-DemoMenus
+           $script:folderAfter = (Ctl @("session", "new", "--workspace", $space, "--name", "after", "--command", $demoShell)).id
+           Show-Cwd $script:folderAfter
+           Save-Shot "new-session"
+       }
+       Reset = { Close-DemoMenus } },
+
+    @{ Name = "default-folder-replace"; Site = "docs-default-folder-replace"; Feature = "Default folder"
+       Caption = "Replacing a folder already set asks first, naming both folders."
+       Run = {
+           $space = $demoIds.workspaces[0]
+           $script:folderOther = (Ctl @("session", "new", "--workspace", $space, "--name", "docs review", "--cwd", $demoIds.docs, "--command", $demoShell)).id
+           if (-not (Wait-Prompt $demo.State $script:folderOther)) { throw "docs review has no prompt" }
+           $menu = Open-DemoMenu $script:folderOther
+           $sub = Point-MenuItem $menu "Default Folder" -Submenu
+           if (-not $sub) { throw "Default Folder opened no submenu" }
+           if (-not (Choose-MenuItem $demo $sub "Use This Session's Folder")) { throw "no Use This Session's Folder" }
+           Start-Sleep -Seconds 1
+           Save-Shot "confirm" -Screen
+           [System.Windows.Forms.SendKeys]::SendWait("{ESC}")
+           Start-Sleep -Milliseconds 500
+           $dir = ((Ctl @("tree")).tree.workspaces | ? { $_.id -eq $space }).defaultDir
+           if ($dir -ne $demoIds.api) { throw "Cancel changed the folder to $dir" }
+       }
+       Reset = { [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Close-DemoMenus } },
+
+    @{ Name = "default-folder-window"; Site = "docs-default-folder-window"; Feature = "Default folder"
+       Caption = "A top-level session's Window Default Folder submenu sets the window's own folder, for new top-level sessions."
+       Run = {
+           $script:folderTop = (Ctl @("session", "new", "--workspace", "root", "--name", "web shell", "--cwd", $demoIds.web, "--command", $demoShell)).id
+           if (-not (Wait-Prompt $demo.State $script:folderTop)) { throw "web shell has no prompt" }
+           $menu = Open-DemoMenu $script:folderTop
+           $sub = Point-MenuItem $menu "Window Default Folder" -Submenu
+           if (-not $sub) { throw "Window Default Folder opened no submenu" }
+           Point-MenuItem $sub "Use This Session's Folder" | Out-Null
+           Save-Shot "menu" -Screen
+           if (-not (Choose-MenuItem $demo $sub "Use This Session's Folder")) { throw "no Use This Session's Folder" }
+           if (-not (Wait-Until { ((Ctl @("tree")).tree.workspaces | ? { $_.root }).defaultDir -eq $demoIds.web } 5)) {
+               throw "tree reports no window default folder"
+           }
+       }
+       Reset = { Close-DemoMenus } },
+
+    @{ Name = "default-folder-cli"; Site = "docs-default-folder-cli"; Feature = "Default folder"
+       Caption = "agtermctl workspace default-dir sets or clears it; tree reads it back."
+       Run = {
+           $ctl = Join-Path $appDir "agtermctl.exe"
+           $id = $script:folderAfter
+           Select-Demo "server"
+           Ctl @("session", "select", "--target", $id) | Out-Null
+           Ctl @("session", "type", "--target", $id, "cls`r") | Out-Null
+           Ctl @("session", "type", "--target", $id, "& '$ctl' workspace default-dir $($demoIds.docs) --target $($demoIds.workspaces[2])`r") | Out-Null
+           Ctl @("session", "type", "--target", $id, "& '$ctl' tree | Select-String 'default dir'`r") | Out-Null
+           Start-Sleep -Seconds 2
+           Save-Shot ""
+       }
+       Reset = {
+           foreach ($id in $script:folderBefore, $script:folderAfter, $script:folderOther, $script:folderTop) {
+               if ($id) { Invoke-Ctl $demo.State @("session", "close", "--target", $id) | Out-Null }
+           }
+           foreach ($target in @($demoIds.workspaces) + "root") {
+               Invoke-Ctl $demo.State @("workspace", "default-dir", "--clear", "--target", $target) | Out-Null
+           }
+       } },
 
     @{ Name = "settings"; Site = "docs-settings"; Feature = "Settings"
        Caption = "General, Appearance and Notifications settings."

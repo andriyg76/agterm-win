@@ -744,6 +744,9 @@ public struct ControlWorkspaceNode: Codable, Sendable, Equatable {
     /// so the formula above does not apply: its sessions show at the top level of the ordinary tree while
     /// `!tree.workspaceFilter || focused`, and in every flagged layout by each session's own `flagged`.
     public let root: Bool?
+    /// Where a new session here starts unless it names its own folder (`workspace.default-dir`); on the root it is the
+    /// window's, for top-level sessions. Omitted when unset.
+    public let defaultDir: String?
     public let sessions: [ControlSessionNode]
 
     /// The root container's label in the CLI tree listing and the focus editor.
@@ -754,7 +757,8 @@ public struct ControlWorkspaceNode: Codable, Sendable, Equatable {
 
     public init(id: String, name: String, active: Bool, focused: Bool? = nil,
                 collapsed: Bool? = nil, tint: String? = nil, tintOn: [String]? = nil, root: Bool? = nil,
-                sessions: [ControlSessionNode]) {
+                defaultDir: String? = nil, sessions: [ControlSessionNode]) {
+        self.defaultDir = defaultDir
         self.id = id
         self.name = name
         self.active = active
