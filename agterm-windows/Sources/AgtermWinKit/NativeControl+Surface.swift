@@ -42,7 +42,11 @@ extension NativeControl {
             }
         case .sessionPaste:
             return await withPane(request, host: host) { id, pane in
-                host.paste(into: id, pane: pane) ? ControlResponse(ok: true, result: ControlResult(id: id.uuidString)) : missingPane(pane)
+                switch await host.paste(into: id, pane: pane) {
+                case .pasted: ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+                case .noPane: missingPane(pane)
+                case .refused(let reason): failure(reason)
+                }
             }
         case .sessionPasteText:
             guard let text = args?.text, !text.isEmpty else { return failure("session.paste.text requires text") }

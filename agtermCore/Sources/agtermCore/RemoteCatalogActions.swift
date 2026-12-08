@@ -593,6 +593,18 @@ public final class RemoteCatalogActions {
         await request(["session", "status", update.status.rawValue] + update.words + ["--target", id.uuidString])
     }
 
+    /// setProgress writes session `id`'s progress bar where the session runs; the server's presentation stream mirrors
+    /// it back here. Like `setStatus` it goes as a plain request: a repeated write only extends the bar.
+    public func setProgress(_ id: UUID, _ write: ControlProgressWrite) async -> ControlResponse {
+        var words = ["session", "progress"]
+        switch write.report {
+        case .remove: words.append("clear")
+        case .update(let progress): words += [progress.state.rawValue] + (progress.percent.map { [String($0)] } ?? [])
+        }
+        words.append(write.paneID.map { "--pane-id=\($0)" } ?? "--pane=\(write.pane.rawValue)")
+        return await request(words + ["--target", id.uuidString])
+    }
+
     /// request sends a command that changes no catalog row and answers the server's reply. It carries no operation
     /// id: repeating it after a lost reply is harmless.
     func request(_ words: [String]) async -> ControlResponse {
