@@ -79,7 +79,7 @@ passed and are recorded in `cases.json` under `skipped`.
 | Case | Where | Issue |
 |------|--------|--------|
 | `overlay-keys` | native **ARM64** (`windows-11-arm`) | After `SendChord` sends Ctrl+W to the overlay terminal, the session under the overlay is closed instead of dismissing the overlay only. The same case passes on x64. Suspect focus / duplicate Close Session delivery on the arm64 runner. Track in PR/overlay work; remove the skip when arm64 matches x64. |
-| `overlay-server-program`, `overlay-server-html`, `presentation-surfaces` | CI without `AGTERM_WIN_GATE_WSL` | **SKIP** (smoke runs in `overlay-server-disconnected`). Set `AGTERM_WIN_GATE_WSL` for full WSL catalog gates (`docs/remote-linux-gate.md`). |
+| `overlay-server-program`, `overlay-server-html` | CI without `AGTERM_WIN_GATE_WSL` | **SKIP** (smoke runs in `overlay-server-disconnected`). Set `AGTERM_WIN_GATE_WSL` for full WSL catalog gates (`docs/remote-linux-gate.md`). |
 
 | Case | Scope | CI |
 |------|--------|-----|
@@ -104,6 +104,7 @@ passed and are recorded in `cases.json` under `skipped`.
 | `default-folder`, `server-default-folder` | a workspace's and the root's default folder start new sessions there, `--cwd` wins, clear and refusals; the server one on a local agterm-server-win, its `docker-` twin in the gate (`default-folder-cases.ps1`, #480) | `server-` skips without `AGTERM_WIN_SERVER_ZIP`, `docker-` without Docker |
 | `local-server-overlay-program`, `local-server-overlay-html`, `local-server-status` | the WSL gate's overlay and status cases on a local agterm-server-win session | skip without `AGTERM_WIN_SERVER_ZIP` |
 | `server-older-asks`, `server-suffix-asks` | a local agterm-server-win reporting an older or differently suffixed version asks before replacing it, and Keep installed leaves it (#498; `local-server-version-cases.ps1`, bodies shared with the `docker-` cases) | skip without `AGTERM_WIN_SERVER_ZIP` |
+| `server-presentation` | a server session's terminal and gui asks, a pending ask on an unselected session and picks show in the server window and answer the server (`server-presentation-cases.ps1`, #499); `docker-server-presentation` runs the same on the Linux server in the gate | skip without `AGTERM_WIN_SERVER_ZIP` / Docker |
 | `attach-remote`, `server-sidebar-churn` | `zmx attach --companions` and Attach Remote... (#380), and the server's agtermctl churning workspaces leaving the server sidebar as a full repaint draws it (#341), on a local agterm-server-win (`server-attach-cases.ps1`); their `docker-` twins run the same on the Linux server in the gate | skip without `AGTERM_WIN_SERVER_ZIP` / Docker |
 
 Sandbox needs the `Containers-DisposableClientVM` feature, a restart, and one manual start from Start to finish
