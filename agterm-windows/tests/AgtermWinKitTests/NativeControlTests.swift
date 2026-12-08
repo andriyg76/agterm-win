@@ -38,6 +38,7 @@ private final class FakeHost: NativeControlHost {
     var localRecent: LocalRecent { LocalRecent(store: localStore, items: recentItems) }
     var notified: [UUID] = []
     var fontPoints: Float = 11
+    var progressBarsOn = true
     var screens: [UUID: (lines: [String], rows: Int)] = [:]
 
     init() {
@@ -1667,6 +1668,20 @@ struct NativeControlTests {
         #expect(await handle(ControlRequest(cmd: .sessionInfo, target: target, args: ControlArgs(mode: "clear")), host).ok)
         node = NativeControl.tree(host).workspaces[0].sessions[0]
         #expect(node.context == nil && node.info == nil && node.infoMarkdown == nil)
+    }
+
+    // #402: the dispatcher's refusals, a terminal-less session, and progress-style = false
+    @Test func sessionProgressRefusesAsTheDispatcherDoes() async {
+        let host = FakeHost()
+        let target = host.add("a").uuidString
+        #expect(await handle(ControlRequest(cmd: .sessionProgress, target: target, args: ControlArgs(mode: "set")), host).error
+            == "session.progress: set requires a percent")
+        var args = ControlArgs(mode: "set", pane: "scratch")
+        args.percent = 40
+        #expect(await handle(ControlRequest(cmd: .sessionProgress, target: target, args: args), host).error == "no running terminal in scratch")
+        host.progressBarsOn = false
+        #expect(await handle(ControlRequest(cmd: .sessionProgress, target: target, args: args), host).error
+            == "progress bars are off (progress-style = false)")
     }
 
     @Test func seenReachesTheHost() async {
