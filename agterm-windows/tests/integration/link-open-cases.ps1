@@ -35,6 +35,15 @@ public static class AgtermLinkClick {
 }
 '@
 
+# Get-LargestTerminal is the window's biggest terminal pane, the selected session's primary.
+function Get-LargestTerminal([IntPtr]$Window) {
+    [AgtermWin32]::VisibleChildren($Window, "agterm-native") | Sort-Object -Descending {
+        $rect = New-Object AgtermWin32+Rect
+        [AgtermWin32]::GetClientRect($_, [ref]$rect) | Out-Null
+        $rect.Right * $rect.Bottom
+    } | Select-Object -First 1
+}
+
 $shellCases["link-open"] = {
     param($Shell)
     $state = $Shell.State
@@ -52,11 +61,7 @@ $shellCases["link-open"] = {
     Invoke-Ctl $state @("session", "type", "--target", $id, "Clear-Host; '$link'`r") | Out-Null
     $printed = Wait-Until { $text = (Invoke-Ctl $state @("session", "text", "--target", $id)).result.text; $text -and $text.StartsWith($link) } 15
     if (-not $printed) { return $failures + @("the link never printed on the first row") }
-    $terminal = [AgtermWin32]::VisibleChildren($window, "agterm-native") | Sort-Object -Descending {
-        $rect = New-Object AgtermWin32+Rect
-        [AgtermWin32]::GetClientRect($_, [ref]$rect) | Out-Null
-        $rect.Right * $rect.Bottom
-    } | Select-Object -First 1
+    $terminal = Get-LargestTerminal $window
     if (-not $terminal) { return $failures + @("no terminal pane") }
     [AgtermLinkClick]::CtrlClick($terminal, 14, 10)
     $page = Wait-Until { $n = Get-Node $state $id; if ($n.htmlOverlays) { $n } } 15
@@ -80,5 +85,52 @@ $shellCases["link-open"] = {
     if ($null -ne (Get-Saved $state).general.linkOpenMode) { $failures += "Browser in Settings did not clear linkOpenMode" }
     $read = Invoke-Ctl $state @("browser", "links")
     if ($read.result.text -ne "browser") { $failures += "browser links reads $($read.result.text) after Settings chose Browser" }
+    $failures
+}
+
+# a Ctrl+clicked path printed in a pane opens as the session's clicked page by its kind: an image, a markdown file, a text
+# file at its `:line` and an HTML document (#443)
+$shellCases["click-file-pages"] = {
+    param($Shell)
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no shell window") }
+    $folder = Join-Path $state "clicked"
+    New-Item -ItemType Directory -Force $folder | Out-Null
+    $png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+    [IO.File]::WriteAllBytes((Join-Path $folder "dot.png"), [Convert]::FromBase64String($png))
+    [IO.File]::WriteAllText((Join-Path $folder "notes.md"), "# Clicked notes`n`nopened from a **Ctrl+click**`n")
+    [IO.File]::WriteAllText((Join-Path $folder "lines.txt"), ((1..40 | % { "line $_" }) -join "`n"))
+    [IO.File]::WriteAllText((Join-Path $folder "page.html"), "<!doctype html><title>clicked</title><h1>Clicked page</h1>")
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $terminal = Get-LargestTerminal $window
+    if (-not $terminal) { return @("no terminal pane") }
+    $failures = @()
+    $clicks = @(
+        @{ Link = (Join-Path $folder "dot.png"); Kind = "image" },
+        @{ Link = (Join-Path $folder "notes.md"); Kind = "markdown" },
+        @{ Link = "$(Join-Path $folder 'lines.txt'):12"; Kind = "text" },
+        @{ Link = (Join-Path $folder "page.html"); Kind = "document" })
+    foreach ($click in $clicks) {
+        Invoke-Ctl $state @("session", "type", "--target", $id, "Clear-Host; '$($click.Link)'`r") | Out-Null
+        $printed = Wait-Until { $text = (Invoke-Ctl $state @("session", "text", "--target", $id)).result.text; $text -and $text.StartsWith($click.Link) } 15
+        if (-not $printed) { $failures += "$($click.Link) never printed on the first row"; continue }
+        [AgtermLinkClick]::CtrlClick($terminal, 14, 10)
+        $node = Wait-Until { $n = Get-Node $state $id; if ($n.htmlOverlays) { $n } } 15
+        if (-not $node) { $failures += "a Ctrl+click on $($click.Link) opened no page"; continue }
+        $page = $node.htmlOverlays[0]
+        $shown = if ($click.Kind -eq "text") { $page.text.file } else { $page.($click.Kind) }
+        if (-not $shown) { $failures += "$($click.Link) opened $($page | ConvertTo-Json -Compress -Depth 4), not a $($click.Kind) page" }
+        if (-not $page.clicked) { $failures += "the $($click.Kind) page is not marked clicked" }
+        if ($click.Kind -eq "text" -and $page.text.line -ne 12) { $failures += "the text page opened at line $($page.text.line), not 12" }
+        if (-not (Wait-Until { (Get-Node $state $id).htmlOverlays[0].state -eq "loaded" } 15)) {
+            $failures += "the $($click.Kind) page did not load: $((Get-Node $state $id).htmlOverlays[0] | ConvertTo-Json -Compress -Depth 4)"
+        }
+        Start-Sleep -Milliseconds 500
+        Save-Snapshot $Shell "click-$($click.Kind)"
+        Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+        if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10)) { $failures += "the $($click.Kind) page did not close" }
+    }
     $failures
 }
