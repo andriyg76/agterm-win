@@ -60,6 +60,7 @@ extension NativeShell {
         guard let id else { return terminal }
         // OSC 9/777 of the pane it attaches; the server sends only `notify` through its stream
         terminal.onNotification = { [unowned self] title, body in deliver(id, title: title, body: body, source: .terminal) }
+        terminal.onProgress = { [unowned self] in serverProgress($0, pane: pane, of: id) }
         // the store forwards the clear to the server, as a Mac's bridged row does
         terminal.onKeystroke = { [unowned self] keystroke in
             guard let store = server(of: id)?.remote.store, let session = store.session(withID: id) else { return }
@@ -72,6 +73,19 @@ extension NativeShell {
             terminal.onFocus = { [unowned self, unowned terminal] in serverPaneFocused(terminal, of: id) }
         }
         return terminal
+    }
+
+    /// serverProgress hands a server pane's OSC 9;4 report to the store mirroring its row, keyed by the pane identity,
+    /// which a row without a surface resolves to its slot; dropped while `progress-style` is off.
+    private func serverProgress(_ report: ProgressReport, pane: StatusPane?, of id: Foundation.UUID) {
+        guard TerminalAppearance.config.progressStyle, case let (row, store)? = serverRow(id) else { return }
+        let identity: Foundation.UUID? = switch pane {
+        case .left: row.paneIdentity
+        case .right: row.splitPaneIdentity
+        case .scratch, nil: row.scratchClientIdentity
+        }
+        guard let identity else { return }
+        store.reportProgress(report, token: identity.uuidString, session: row)
     }
 
     /// inViewDeck is the running session's entry, else the idle one.
@@ -171,7 +185,9 @@ extension NativeShell {
 
     /// serverPaneNeedsAttach starts server row `id`'s pane `identity` attaching again, as agterm-linux replaces the pane.
     func serverPaneNeedsAttach(_ identity: Foundation.UUID, session id: Foundation.UUID) {
-        guard let row = serverRow(id)?.row, let owner = server(of: id), let entry = serverDeck[id] else { return }
+        guard case let (row, store)? = serverRow(id), let owner = server(of: id), let entry = serverDeck[id] else { return }
+        let scratch = identity == row.scratchDaemon?.identity ? row.scratchClientIdentity : nil
+        store.clearProgress(token: (scratch ?? identity).uuidString, reason: .linkLost)
         if identity == row.splitPaneIdentity {
             entry.panes.split = nil
         } else if identity == row.scratchDaemon?.identity {

@@ -18,7 +18,7 @@ struct PalettePresentationTests {
 
     @Test("an unbound catalog command has no shortcut")
     func actionWithoutChord() {
-        #expect(PaletteRowModel.action(.editKeymap, in: PaletteContext(), chord: nil)
+        #expect(PaletteRowModel.action(.editKeymap, in: PaletteContext(hasActiveSession: true), chord: nil)
             == PaletteRowModel(title: "Edit Keymap"))
     }
 

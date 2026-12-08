@@ -1,7 +1,9 @@
 # server-panes on two servers, one body (#428): `server-panes` against a local agterm-server-win (local-server-cases.ps1)
 # runs in hosted CI, `docker-server-panes` against the Linux agterm-server in the docker-remote container runs in the gate.
 # A backend supplies the remote's name, its shell prompt, its server's agtermctl (Ctl), a way to put a page's file on the
-# server (Write, returning the server's path) and the agtermctl path a pane types (PaneCtl). Dot-sourced by shell-cases.ps1.
+# server (Write, returning the server's path), the agtermctl path a pane types (PaneCtl) and the line a pane types to
+# print an OSC 9;4 progress report (Progress) and a program overlay's command that prints one and keeps running
+# (OverlayProgress). Dot-sourced by shell-cases.ps1.
 
 $dockerServerBackend = [pscustomobject]@{
     Name = $dockerRemoteName
@@ -18,6 +20,9 @@ $dockerServerBackend = [pscustomobject]@{
         "/home/agterm/pages/$Name"
     }
     PaneCtl = { '$HOME/.local/bin/agtermctl' }
+    # the line a pane types to print an OSC 9;4 report, `$Report` being what follows `9;4;`
+    Progress = { param([string]$Report) "printf '\033]9;4;$Report\007'" }
+    OverlayProgress = { param([string]$Report) "printf '\033]9;4;$Report\007'; sleep 60" }
     Probe = { param([string]$Nonce) @{ Line = "echo attached-$Nonce-`$((6*7)) on-`$(hostname)"; Expect = "attached-$Nonce-42 on-agterm-remote" } }
 }
 
@@ -141,6 +146,18 @@ function Invoke-ServerPanes($Shell, $Backend) {
     & $serverCtl @("session", "overlay", "close", "--target", $id) | Out-Null
     if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15)) { $failures += "closing the server's image page left it on Windows" }
 
+    # Windows lists page.pdf (#405): the origin's pdf page shows here with page scripts off; $pdfWithScript is
+    # overlay-cases.ps1's file, whose open action would raise an alert
+    Note "server pdf page"
+    $pdf = & $Backend.Write "script.pdf" ([Convert]::FromBase64String($pdfWithScript))
+    $page = & $serverCtl @("session", "overlay", "open", "--pdf", $pdf, "--target", $id)
+    if ($page.Code -ne 0) { $failures += "the origin did not take the pdf page: $($page.Out)" }
+    $shown = Wait-Until { $n = Get-Node $state $id; if ($n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded") { $n.htmlOverlays[0] } } 30
+    if (-not $shown) { $failures += "Windows never showed the server's pdf page: $((Get-Node $state $id).htmlOverlays | ConvertTo-Json -Compress)" }
+    else { Start-Sleep 3; Save-Snapshot $Shell "server-pdf" $window }
+    & $serverCtl @("session", "overlay", "close", "--target", $id) | Out-Null
+    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15)) { $failures += "closing the server's pdf page left it on Windows" }
+
     # a file page the server opened reaches it through the page bridge: its own submit arrives as the page's outcome (#313)
     Note "server page bridge"
     $html = & $put "bridge.html" '<!doctype html><title>bridge</title><script>agterm.request("session.overlay.submit", {args: {value: "bridge-ok"}})</script>'
@@ -194,6 +211,31 @@ function Invoke-ServerPanes($Shell, $Backend) {
     if (-not $played) { $failures += "the server's sounds logged: $(@(Get-Content $log -Encoding UTF8 | ? { $_ -match ' status sound ' }) -join ' | ')" }
     elseif ($played[0] -notmatch "status sound Submarine as Notification\.Mail" -or $played[1] -notmatch "status sound Mail as Notification\.Mail") {
         $failures += "the server's sounds played as: $($played -join ' | ')"
+    }
+
+    # a server pane's OSC 9;4 report, parsed by the Windows terminal attached to it, reads back and draws the bar (#400)
+    Note "server progress"
+    # the row shows the focused terminal's report, and the mail step left the split focused
+    Invoke-Ctl $state @("session", "focus", "left", "--target", $id) | Out-Null
+    Invoke-Ctl $state @("session", "type", "--target", $id, "--pane", "left", "$(& $Backend.Progress '1;37')`r") | Out-Null
+    $read = Wait-Until { $p = @((Get-Node $state $id).progress | ? { $_ }); if ($p) { $p[0] } } 15
+    if (-not $read -or "$($read.pane):$($read.state):$($read.percent)" -ne "left:set:37") {
+        $failures += "the server pane's progress reads $((Get-Node $state $id).progress | ConvertTo-Json -Compress)"
+    } else { Start-Sleep -Milliseconds 300; Save-Snapshot $Shell "server-progress" $window }
+    Invoke-Ctl $state @("session", "type", "--target", $id, "--pane", "left", "$(& $Backend.Progress '0')`r") | Out-Null
+    if (-not (Wait-Until { -not (Get-Node $state $id).progress } 15)) { $failures += "9;4;0 left the server pane's progress" }
+
+    # a program overlay the server opens reports for the row it covers, under its own slot, and closing it clears it (#401)
+    Note "server overlay progress"
+    $opened = & $serverCtl @("session", "overlay", "open", (& $Backend.OverlayProgress '1;64'), "--target", $id)
+    if ($opened.Code -ne 0) { $failures += "the server's overlay open failed: $($opened.Out)" }
+    $read = Wait-Until { @((Get-Node $state $id).progress | ? { $_.pane -eq "overlay" }) | Select-Object -First 1 } 20
+    if (-not $read -or "$($read.state):$($read.percent)" -ne "set:64") {
+        $failures += "the server overlay's progress reads $((Get-Node $state $id).progress | ConvertTo-Json -Compress)"
+    } else { Start-Sleep -Milliseconds 300; Save-Snapshot $Shell "server-overlay-progress" $window }
+    & $serverCtl @("session", "overlay", "close", "--target", $id) | Out-Null
+    if (-not (Wait-Until { -not (Get-Node $state $id).progress } 15)) {
+        $failures += "closing the server overlay left progress $((Get-Node $state $id).progress | ConvertTo-Json -Compress)"
     }
 
     Note "close"

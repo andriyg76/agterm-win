@@ -41,6 +41,9 @@ struct RemotePresentationClientTests {
         var messages: [PresentationMessage] = []
         var mails: [PresentationMail?] = []
         var companions: [PresentationCompanions?] = []
+        var progress: [PresentationProgress] = []
+        var order: [String] = []
+        var jobProgress: [PresentationJobProgress] = []
         var sounds: [PresentationSound] = []
         var connections: [RemotePresentationConnection] = []
         var modes: [PresentationMode] = []
@@ -74,7 +77,7 @@ struct RemotePresentationClientTests {
                                             changedAt: nil)
 
     func makeClient(version: Int? = 1, observer: Bool = false, presents: Bool = true,
-                    kinds: [String] = PresentationHub.supportedKinds) -> RemotePresentationClient {
+                    kinds: [String] = PresentationHub.supportedKinds, acceptsFiles: Bool = false) -> RemotePresentationClient {
         let recorder = recorder
         let clock = clock
         let effects = RemotePresentationEffects(
@@ -105,20 +108,22 @@ struct RemotePresentationClientTests {
             overlayClose: { recorder.overlayCloses.append($0) },
             overlayResize: { recorder.overlayResizes.append($0) },
             sound: { recorder.sounds.append($0) },
-            respawns: { recorder.respawns.append(($0, $1)) },
+            respawns: { recorder.respawns.append(($0, $1)); recorder.order.append("respawns") },
             linkRefused: { recorder.linkRefusals.append($0) },
             linkClickRefused: { recorder.refusedClicks.append($0) },
             linkSnapshot: { recorder.snapshots.append($0) },
             message: { recorder.messages.append($0) },
             mail: { recorder.mails.append($0) },
             companions: { recorder.companions.append($0) },
+            progress: { recorder.progress.append($0); recorder.order.append("progress") },
+            jobProgress: { recorder.jobProgress.append($0) },
             leads: { recorder.leads },
             ended: { recorder.ends += 1 },
             acked: { recorder.acks += 1 },
             warn: { recorder.warnings.append($0) })
         return RemotePresentationClient(argv: ["ssh", "buildbox", "present"], presentationVersion: version,
                                         transport: transport, effects: effects, now: { clock.now }, observer: observer,
-                                        presents: presents, kinds: kinds)
+                                        presents: presents, kinds: kinds, acceptsFiles: acceptsFiles)
     }
 
     func line(_ body: PresentationFrame.Body, gen: Int = 7, rev: Int) -> Data {
@@ -166,6 +171,20 @@ struct RemotePresentationClientTests {
         #expect(hello.body == .hello(PresentationHello(version: PresentationCodec.version, kinds: RemotePresentationClient.observerKinds,
                                                        mode: .mirror)))
         #expect(RemotePresentationClient.observerKinds == [PresentationHub.companionsKind, PresentationHub.endedKind])
+    }
+
+    @Test(arguments: [false, true])
+    func aPresenterAdvertisesAcceptingPagesOnlyWhenItsRendererTakesThem(accepts: Bool) throws {
+        let client = makeClient(acceptsFiles: accepts)
+        client.start()
+
+        let hello = try #require(transport.links.first?.sent.first)
+        guard case .hello(let sent) = hello.body else {
+            Issue.record("\(hello.body)")
+            return
+        }
+        #expect(sent.kinds.contains(PresentationHub.pageAcceptKind) == accepts)
+        #expect(Set(sent.kinds).union([PresentationHub.pageAcceptKind]) == Set(PresentationHub.supportedKinds))
     }
 
     @Test func anObserverTakesOnlyTheMembershipAndAnswersNothingButPings() {
@@ -228,7 +247,7 @@ struct RemotePresentationClientTests {
     }
 
     @Test func startingLaunchesTheBridgeAndOpensWithHello() throws {
-        let client = makeClient()
+        let client = makeClient(acceptsFiles: true)
 
         client.start()
 
@@ -758,6 +777,44 @@ struct RemotePresentationClientTests {
         transport.deliver(line(.snapshot(PresentationSnapshot(status: nil, hud: nil)), rev: 3))
 
         #expect(recorder.companions == [first, PresentationCompanions(members: []), nil])
+    }
+
+    @Test func eachSnapshotEntryAndEachProgressFrameReachTheEffectInOrder() {
+        let client = makeClient()
+        client.start()
+        let left = PresentationProgress(pane: UUID(), state: "set", percent: 42, remaining: 12)
+        let right = PresentationProgress(pane: UUID(), state: "pause", percent: nil, remaining: 3)
+        let clear = PresentationProgress(pane: left.pane, state: nil, percent: nil, remaining: 0)
+        connect(client, snapshot: PresentationSnapshot(status: nil, hud: nil, progress: [left, right]), kinds: [PresentationHub.progressKind])
+
+        transport.deliver(line(.progress(clear), rev: 2))
+        transport.deliver(line(.snapshot(PresentationSnapshot(status: nil, hud: nil)), rev: 3))
+
+        #expect(recorder.progress == [left, right, clear])
+    }
+
+    @Test func aJobProgressFrameReachesItsEffect() {
+        let client = makeClient()
+        client.start()
+        let progress = PresentationJobProgress(job: "j", state: "error", percent: nil, remaining: 15)
+        connect(client, snapshot: PresentationSnapshot(status: nil, hud: nil), kinds: [PresentationHub.jobProgressKind])
+
+        transport.deliver(line(.jobProgress(progress), rev: 2))
+
+        #expect(recorder.jobProgress == [progress])
+    }
+
+    // a pane held at its exit drops the new shell's report until the respawn effect replaces it
+    @Test func aSnapshotAppliesProgressAfterItsRespawns() {
+        let client = makeClient()
+        client.start()
+        let progress = PresentationProgress(pane: UUID(), state: "set", percent: 42, remaining: 12)
+
+        connect(client, snapshot: PresentationSnapshot(status: nil, hud: nil, respawns: PresentationRespawns(epoch: "e", generations: ["agterm-a": 1]),
+                                                       progress: [progress]),
+                kinds: [PresentationHub.progressKind])
+
+        #expect(recorder.order == ["respawns", "progress"])
     }
 
     @Test func aFrameFromAnotherGenerationOrAnOldRevisionIsIgnored() {
