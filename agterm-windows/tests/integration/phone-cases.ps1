@@ -209,3 +209,58 @@ $shellCases["docker-server-phone-held"] = {
     }
     Invoke-ServerHeldQuestions $Shell $dockerServerBackend $write
 }
+
+# docker-server-phone-pair: `phone pair` typed into a server pane, with phone-sim.py playing the iPhone app inside the
+# container: it reads the code, checks the host key, logs in with the code's invite seed and sends the phone's key.
+# The pane's digits must match the redeem's, and only the typed y adds the phone.
+$shellPreparations["docker-server-phone-pair"] = { param($state) Start-DockerRemote $state }
+$shellCaseLimits["docker-server-phone-pair"] = 480
+$shellTeardowns["docker-server-phone-pair"] = { param($Shell) Stop-DockerRemote $Shell }
+$shellCases["docker-server-phone-pair"] = {
+    param($Shell)
+    if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
+    $state = $Shell.State
+    $failures = @()
+    $open = Open-ServerWindow $Shell $dockerRemoteName
+    if ($open.Failure) { return @($open.Failure) }
+    $session = New-ServerSession $state $dockerServerBackend
+    if ($session.Failure) { return @($session.Failure) }
+    $id = $session.Id
+    $sim = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $PSScriptRoot "phone-sim.py")))
+    Invoke-InContainer "echo $sim | base64 -d > /tmp/phone-sim.py && rm -f /tmp/pair.out /tmp/phone.out" | Out-Null
+
+    Note "pair"
+    # tee keeps a copy of the code for the simulated phone; pair only needs stdin to be the terminal
+    Invoke-Ctl $state @("session", "type", "--target", $id, "`$HOME/.local/bin/agtermctl phone pair --address 127.0.0.1 --show-code | tee /tmp/pair.out`r") | Out-Null
+    if (-not (Wait-SessionText $state $id "Scan this with the agterm app" 30)) {
+        return @("phone pair showed no code: $((Invoke-Ctl $state @("session", "text", "--target", $id)).result.text)")
+    }
+    Save-Snapshot $Shell "phone-pair-qr" $open.Window
+
+    Note "phone scans"
+    Invoke-InContainer "setsid python3 /tmp/phone-sim.py /tmp/pair.out '$phoneKey' $phoneName > /tmp/phone.out 2>&1 < /dev/null &" | Out-Null
+    $digits = Wait-Until { $out = (Invoke-InContainer "cat /tmp/phone.out").Out; if ($out -match '"confirm"\s*:\s*"(\d{6})"') { $Matches[1] } elseif ($out -match "done") { "failed" } } 60
+    if (-not $digits -or $digits -eq "failed") {
+        return @("the simulated phone got no digits: $((Invoke-InContainer "cat /tmp/phone.out").Out)")
+    }
+    $shown = "$($digits.Substring(0, 3)) $($digits.Substring(3))"
+    if (-not (Wait-SessionText $state $id "asks to pair\. Check that the phone shows $shown" 30)) {
+        $failures += "the pane does not ask about $shown`: $((Invoke-Ctl $state @("session", "text", "--target", $id)).result.text)"
+    }
+    Save-Snapshot $Shell "phone-pair-confirm" $open.Window
+
+    Note "confirm"
+    Invoke-Ctl $state @("session", "type", "--target", $id, "y`r") | Out-Null
+    if (-not (Wait-SessionText $state $id "added $phoneName" 30)) { $failures += "the pane never said the phone was added" }
+    $done = Wait-Until { $out = (Invoke-InContainer "cat /tmp/phone.out").Out; if ($out -match "done") { $out } } 30
+    if ($done -notmatch '"added"\s*:\s*true') { $failures += "the redeem did not report the phone added: $done" }
+    $listed = & $dockerServerBackend.Ctl @("phone", "list", "--json")
+    if ($listed.Code -ne 0 -or -not ((ConvertFrom-PhoneList $listed.Out) | ? { $_.name -eq $phoneName })) {
+        $failures += "phone list does not read the paired phone: $($listed.Out)"
+    }
+    if ((Invoke-InContainer "grep -c 'phone redeem' `$HOME/.ssh/authorized_keys").Out.Trim() -ne "0") {
+        $failures += "the invite line outlived the pairing"
+    }
+    Save-Snapshot $Shell "phone-pair-added" $open.Window
+    $failures
+}
