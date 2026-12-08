@@ -2458,11 +2458,11 @@ final class NativeShell {
 
     // MARK: replica asks (catalog sessions and attached sessions)
 
-    /// showReplicaAsk shows an ask the origin handed over on a row of `store`; `answer` sends its outcome back on the row's stream.
+    /// showReplicaAsk holds an ask the origin handed over on a row of `store`, shown once the row is; `answer` sends its
+    /// outcome back on the row's stream.
     func showReplicaAsk(in store: AppStore, sessionID: Foundation.UUID, ask: PresentationAsk,
                         answer: @escaping @MainActor (PresentationFrame.Body) -> Void) -> Bool {
         guard store.presentReplicaAsk(ask, forSession: sessionID, answer: answer) else { return false }
-        if running != sessionID { select(sessionID) }
         syncInteractions()
         rebuild()
         log("native shell: replica ask on [\(sessionID)]: \(ask.id)")
