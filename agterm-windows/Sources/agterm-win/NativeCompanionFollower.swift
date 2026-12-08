@@ -196,8 +196,8 @@ final class NativeCompanionFollower {
         }
     }
 
-    private static func rows(host: String, endpoint: ControlZmxEndpoint, in shells: [NativeShell] = NativeApp.shells) -> [Session] {
-        shells.flatMap { $0.localStore.workspaces.flatMap(\.sessions) }
+    private static func rows(host: String, endpoint: ControlZmxEndpoint, in shells: [NativeShell]? = nil) -> [Session] {
+        (shells ?? NativeApp.shells).flatMap { $0.localStore.workspaces.flatMap(\.sessions) }
             .filter { $0.remoteHost == host && $0.remotePresentation?.binding.origin?.endpoint == endpoint }
     }
 
