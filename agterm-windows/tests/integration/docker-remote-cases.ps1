@@ -325,8 +325,8 @@ $shellCases["docker-install-fails"] = {
     $failures
 }
 # docker-ssh-remote (#380, #350): the container reached over ssh through the cookbook recipe windows-remote-hosts. A
-# remote.properties line running Windows OpenSSH, and one running a portable plink.exe, each through the recipe's
-# remote-line.exe, list and attach its session as docker-attach-remote does over docker exec (needs Docker with Linux
+# remote.properties line running Windows OpenSSH, and one running a portable plink.exe, each with the recipe's {tty} and
+# {cmd}, list and attach its session as docker-attach-remote does over docker exec (needs Docker with Linux
 # containers, ssh.exe, and the network for plink.exe)
 $dockerSshName = "agterm-docker-ssh"
 $dockerPlinkName = "agterm-docker-plink"
@@ -346,13 +346,8 @@ $shellPreparations["docker-ssh-remote"] = {
         if ($port -notmatch '^\d+$') { throw "docker port names no ssh port: $port" }
         $known = Join-Path $dir "ssh-known-hosts"
         $escape = { param($path) $path -replace '\\', '\\' }
-        $remoteLine = Join-Path $dir "remote-line.exe"
-        $csc = Join-Path $env:WINDIR "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-        $built = (& $csc /nologo /out:$remoteLine (Join-Path $PSScriptRoot "..\..\..\cookbook\windows-remote-hosts\remote-line.cs") 2>&1 | Out-String).Trim()
-        if ($LASTEXITCODE) { throw "csc remote-line.cs exited ${LASTEXITCODE}: $built" }
-        $wrapper = "`"$(& $escape $remoteLine)`""
-        $line = "$dockerSshName = $wrapper ssh {tty} -p $port -i `"$(& $escape $key)`" -o BatchMode=yes -o StrictHostKeyChecking=accept-new " +
-            "-o `"UserKnownHostsFile=$(& $escape $known)`" agterm@127.0.0.1 --"
+        $line = "$dockerSshName = ssh {tty} -p $port -i `"$(& $escape $key)`" -o BatchMode=yes -o StrictHostKeyChecking=accept-new " +
+            "-o `"UserKnownHostsFile=$(& $escape $known)`" agterm@127.0.0.1 {cmd}"
         Add-Content (Join-Path $state "config\remote.properties") $line
 
         # plink takes no OpenSSH key, so the account gets a password; -hostkey pins the container's key under -batch
@@ -363,8 +358,8 @@ $shellPreparations["docker-ssh-remote"] = {
         if ($set.Code -ne 0) { throw "chpasswd failed: $($set.Out)" }
         $fingerprint = ((Invoke-Docker @("exec", $dockerRemote.Container, "ssh-keygen", "-lf", "/etc/ssh/ssh_host_ed25519_key.pub", "-E", "sha256")).Out -split " ")[1]
         if ($fingerprint -notmatch '^SHA256:') { throw "no host key fingerprint: $fingerprint" }
-        Add-Content (Join-Path $state "config\remote.properties") ("$dockerPlinkName = $wrapper `"$(& $escape $plink)`" -batch {tty} -P $port " +
-            "-pw $password -hostkey $fingerprint agterm@127.0.0.1 --")
+        Add-Content (Join-Path $state "config\remote.properties") ("$dockerPlinkName = `"$(& $escape $plink)`" -batch {tty} -P $port " +
+            "-pw $password -hostkey $fingerprint agterm@127.0.0.1 {cmd}")
     } catch {
         $dockerRemote.Failure = "preparation: $($_.Exception.Message)"
     }

@@ -6,9 +6,10 @@ description: Add an ssh host to agterm for Windows as a remote.properties line, 
 # Remote hosts for agterm for Windows
 
 agterm for Windows reaches every remote through a `remote.properties` line, `NAME = COMMAND`; it has no
-`remotes.conf` and no ssh client of its own, so the user picks the transport. agterm appends the remote command
-to the line's words. ssh-style clients hand those words to the remote login shell as one line, so the line runs
-them through `remote-line.exe`, built from `remote-line.cs` beside this skill, which quotes them into one.
+`remotes.conf` and no ssh client of its own, so the user picks the transport. agterm runs the line's words with the remote
+command it needs at that moment (a listing script, a pane's attach): a line without `{cmd}` gets that command's words
+appended, which suits `wsl.exe -e` and `docker exec`. ssh and plink hand their arguments to the remote login shell as
+one line, so their lines end with `{cmd}`, where agterm puts the command as one quoted word.
 
 ## Find the file
 
@@ -17,29 +18,23 @@ runs on a state directory of its own. One `NAME = COMMAND` per line; `#` starts 
 `\\` and quote a word holding spaces. agterm rereads it on the next remote command and never rewrites a line.
 Add lines; never change one you did not write without asking.
 
-## Build remote-line.exe once
-
-```powershell
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /out:"$env:USERPROFILE\.config\agterm\remote-line.exe" remote-line.cs
-```
-
 ## Pick the transport
 
 Ask which client the user wants; check it is there first:
 
 | client | check | line |
 | --- | --- | --- |
-| Windows OpenSSH | `where ssh` | `box = "C:\\Users\\me\\.config\\agterm\\remote-line.exe" ssh {tty} agterm@box.lan --` |
-| ssh in WSL | `wsl -l -q` | `box = "…\\remote-line.exe" wsl.exe -d Ubuntu -e ssh {tty} agterm@box.lan --` |
-| PuTTY plink | `where plink` | `box = "…\\remote-line.exe" plink -batch {tty} -load box --` |
+| Windows OpenSSH | `where ssh` | `box = ssh {tty} agterm@box.lan {cmd}` |
+| ssh in WSL | `wsl -l -q` | `box = wsl.exe -d Ubuntu -e ssh {tty} agterm@box.lan {cmd}` |
+| PuTTY plink | `where plink` | `box = plink -batch {tty} -load box {cmd}` |
 
-- The line ends with `--`: agterm's words follow it.
-- `{tty}` becomes `-t` only for a pane's attach, which needs a pty; every other call runs on pipes. Never write a
-  bare `-t` or `-tt`: plink's forces a pty even on pipes.
+- End an ssh or plink line with `{cmd}`; without it the remote shell splits agterm's scripts apart.
+- `{tty}` becomes `-t` only for a pane's attach, which needs a pty; every other call runs on pipes. Write `{tty}`,
+  never a bare `-t` or `-tt`: plink's forces a pty even on pipes.
 - Calls run without a console, so a password or host-key prompt cannot be answered. Use a key: ssh's agent or
   `-i FILE` (or the host's block in `~/.ssh/config`), plink's Pageant or a saved PuTTY session (`-load`). Accept the
   host key once from a terminal first, or pin it: plink `-hostkey SHA256:…`.
-- Port, identity and jump options go into the line (`ssh {tty} -p 2222 -i C:\\keys\\box agterm@127.0.0.1 --`),
+- Port, identity and jump options go into the line (`ssh {tty} -p 2222 -i C:\\keys\\box agterm@127.0.0.1 {cmd}`),
   not into `agtermctl`'s `-p`/`-i`/`-J`, which a defined name refuses.
 - A Linux account's login shell must be POSIX; a Windows host answers in cmd or PowerShell.
 

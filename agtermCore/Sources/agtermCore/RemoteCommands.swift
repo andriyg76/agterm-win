@@ -23,6 +23,25 @@ public struct RemoteCommands: Equatable, Sendable {
         entries.first { $0.name == name }?.argv
     }
 
+    /// invocation is `name`'s command running `words`. `{tty}` in the line becomes `-t` on an `interactive` call (a
+    /// pane's attach) and is dropped on the others, which run on pipes. `{cmd}` takes `words` as one quoted word, for a
+    /// client that hands its arguments to a login shell as one line: POSIX quotes, or a `cmd /d /c` line in double
+    /// quotes, which cmd and PowerShell both read. A line without `{cmd}` gets `words` appended.
+    public func invocation(for name: String, _ words: [String], interactive: Bool = false) -> [String]? {
+        guard let line = command(for: name) else { return nil }
+        let joined = words.count == 4 && words[0] == "cmd" ? "cmd /d /c \"\(words[3])\"" : CommandRestore.shellQuotedLine(words)
+        var argv: [String] = []
+        var carried = false
+        for word in line {
+            switch word {
+            case "{tty}": if interactive { argv.append("-t") }
+            case "{cmd}": argv.append(joined); carried = true
+            default: argv.append(word)
+            }
+        }
+        return carried ? argv : argv + words
+    }
+
     public var names: [String] { entries.map(\.name) }
 
     /// outputText decodes what a remote's command printed: a Windows launcher's own messages (wsl.exe's) are UTF-16LE,
