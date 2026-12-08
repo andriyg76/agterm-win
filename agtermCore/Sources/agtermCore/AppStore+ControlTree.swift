@@ -157,7 +157,9 @@ extension AppStore {
                            indexUnsaved: indexUnsaved ? true : nil, snapshotUnsaved: snapshotUnsaved ? true : nil,
                            linkOpenMode: linkOpenMode?.rawValue,
                            sidebarDensity: sidebarDensity?.rawValue, dialogStyle: dialogStyle?.rawValue,
-                           appIcon: appIcon?.rawValue, serverUpdates: serverUpdates?.rawValue)
+                           appIcon: appIcon?.rawValue, serverUpdates: serverUpdates?.rawValue,
+                           canGoBack: headless ? nil : canNavigateHistory(.back),
+                           canGoForward: headless ? nil : canNavigateHistory(.forward))
     }
 
     /// The tree's `paneOverlays`: the panes covered by their own overlay, omitted when neither is.
