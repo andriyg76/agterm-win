@@ -32,3 +32,15 @@ The demo folders are `C:\agterm-demo\{api,web,docs}`; `manifest.json` lists ever
    `--clear` clears it, and `tree` reports it as `default dir:` (`defaultDir` in `--json`).
 
    ![cli](default-folder-cli.png)
+
+## Integration cases
+
+Shots the `default-folder` and `server-default-folder` cases took in hosted CI (`windows.yml` run 47989549954).
+
+| | |
+|---|---|
+| A session in `df` starts in its folder | ![](tests/workspace-folder.png) |
+| `--cwd` wins over the folder | ![](tests/cwd-wins.png) |
+| A top-level session starts in the window's folder | ![](tests/window-folder.png) |
+| After `--clear` it starts in the profile | ![](tests/after-clear.png) |
+| A server window's folder: the server's cmd starts in `C:\Windows` | ![](tests/server-window.png) |
