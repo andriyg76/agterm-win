@@ -572,7 +572,7 @@ struct NativeControlTests {
         let key = NativeControl.serverKey("mac", origin: origin)
         #expect(opened.result?.id == NativeControl.remoteWindowID(key).uuidString)
         #expect(NativeControl.serverParts(key) == ("mac", origin) && NativeControl.serverParts("mac#x") == ("mac#x", nil))
-        let listed = NativeControl.remoteWindows(host).first { $0.id == opened.result?.id }
+        let listed = await handle(ControlRequest(cmd: .windowList), host).result?.windows?.first { $0.id == opened.result?.id }
         #expect(listed?.name == "work" && listed?.remote?.host == "mac" && listed?.remote?.originWindow == origin.uuidString)
         host.originAnswer = .failure(NativeControl.Refusal(message: "mac has 2 open windows; name one with --origin-window"))
         let refused = await handle(ControlRequest(cmd: .windowRemoteOpen, args: ControlArgs(host: "mac")), host)
