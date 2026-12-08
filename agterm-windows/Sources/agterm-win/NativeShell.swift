@@ -1969,6 +1969,7 @@ final class NativeShell {
     /// reopenRecent reopens Recent Closed entry `index`, the newest when nil, and shows what it brought back.
     private func reopenRecent(_ index: Int?) {
         let recent = localRecent
+        if index == nil, let attached = recent.newestRemote { return openAttachedRecent(attached.id) }
         let items = recent.list
         guard let item = index.map({ items.indices.contains($0) ? items[$0] : nil }) ?? items.first else { return }
         let reopened = recent.reopen(item.id)
@@ -3790,7 +3791,7 @@ final class NativeShell {
                                    canRenameSession: canRename(selected), canRestartSession: canRestart(selected),
                                    canRevealSession: revealDirectory(selected) != nil,
                                    canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
-                                   recent: localRecent.list, canUndoClose: localStore.pendingCloseSummary != nil,
+                                   recent: localRecent.list, remoteRecent: localRecent.remote, canUndoClose: localStore.pendingCloseSummary != nil,
                                    canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
                                    canOpenDetached: canOpenDetached,
                                    canNewRemoteSession: serverName == nil && !menuServers.isEmpty, canOpenRemoteWindow: !menuServers.isEmpty,
@@ -3832,7 +3833,7 @@ final class NativeShell {
                                  hasSelection: visibleTerminal.hasSelection,
                                  canPaste: IsClipboardFormatAvailable(UINT(CF_UNICODETEXT)), view: viewState,
                                  canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
-                                 recent: localRecent.list, canUndoClose: localStore.pendingCloseSummary != nil,
+                                 recent: localRecent.list, remoteRecent: localRecent.remote, canUndoClose: localStore.pendingCloseSummary != nil,
                                  canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
                                  canOpenDetached: canOpenDetached,
                                  localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu,
@@ -4022,6 +4023,9 @@ final class NativeShell {
                 log("native shell: window tint: \(response.ok ? "ok" : response.error ?? "failed")")
             }
         case .recent(let index)?: reopenRecent(index)
+        case .recentRemote(let index)?:
+            let remote = localRecent.remote
+            if remote.indices.contains(index) { openAttachedRecent(remote[index].id) }
         default: break
         }
     }
