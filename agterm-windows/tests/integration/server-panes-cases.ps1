@@ -23,6 +23,8 @@ $dockerServerBackend = [pscustomobject]@{
     # the line a pane types to print an OSC 9;4 report, `$Report` being what follows `9;4;`
     Progress = { param([string]$Report) "printf '\033]9;4;$Report\007'" }
     OverlayProgress = { param([string]$Report) "printf '\033]9;4;$Report\007'; sleep 60" }
+    # the gate's pinned agterm-server (SERVER_RELEASE) has no session.progress until a release carries #402
+    SessionProgress = $false
     Probe = { param([string]$Nonce) @{ Line = "echo attached-$Nonce-`$((6*7)) on-`$(hostname)"; Expect = "attached-$Nonce-42 on-agterm-remote" } }
 }
 
@@ -236,6 +238,23 @@ function Invoke-ServerPanes($Shell, $Backend) {
     & $serverCtl @("session", "overlay", "close", "--target", $id) | Out-Null
     if (-not (Wait-Until { -not (Get-Node $state $id).progress } 15)) {
         $failures += "closing the server overlay left progress $((Get-Node $state $id).progress | ConvertTo-Json -Compress)"
+    }
+
+    # session.progress on a server session runs on the server, from this window and from the server's own agtermctl,
+    # and the server's stream mirrors the bar here (#402)
+    Note "server session progress command"
+    if (-not $Backend.SessionProgress) { Note "skipped: this backend's pinned agterm-server predates session.progress" }
+    else {
+        $read = { $p = @((Get-Node $state $id).progress | ? { $_ }); if ($p) { "$($p[0].pane):$($p[0].state):$($p[0].percent)" } }
+        $here = Invoke-Ctl $state @("session", "progress", "set", "55", "--target", $id)
+        if (-not $here.ok) { $failures += "session progress on the server session replied $($here | ConvertTo-Json -Compress)" }
+        elseif (-not (Wait-Until { (& $read) -eq "left:set:55" } 15)) { $failures += "this window's write reads $(& $read)" }
+        else { Start-Sleep -Milliseconds 300; Save-Snapshot $Shell "server-progress-command" $window }
+        $there = & $serverCtl @("session", "progress", "pause", "70", "--target", $id)
+        if ($there.Code -ne 0) { $failures += "the server's session progress failed: $($there.Out)" }
+        elseif (-not (Wait-Until { (& $read) -eq "left:pause:70" } 15)) { $failures += "the server's write reads $(& $read)" }
+        Invoke-Ctl $state @("session", "progress", "clear", "--target", $id) | Out-Null
+        if (-not (Wait-Until { -not (Get-Node $state $id).progress } 15)) { $failures += "clear left the server session's progress $(& $read)" }
     }
 
     Note "close"

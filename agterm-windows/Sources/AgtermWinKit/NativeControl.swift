@@ -83,6 +83,8 @@ public protocol NativeControlHost: AnyObject {
     func setInfo(_ id: UUID, _ info: SessionInfo?)
     /// markSeen clears the session's unseen badge without selecting it.
     func markSeen(_ id: UUID)
+    /// progressBarsOn is ghostty.conf's `progress-style`: off, `session.progress` is refused as a Mac refuses it.
+    var progressBarsOn: Bool { get }
     var fontPoints: Float { get }
     func setFontPoints(_ points: Float)
     var keymap: ControlKeymap { get }
@@ -436,6 +438,27 @@ public enum NativeControl {
                 return await withSession(request.target, host: host) { id in
                     host.setInfo(id, info)
                     return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+                }
+            }
+        case .sessionProgress:
+            let write: ControlProgressWrite
+            switch ControlSessionMetadata.progress(request.args) {
+            case .failure(let rejection): return failure(rejection.message)
+            case .success(let parsed): write = parsed
+            }
+            // the OSC path drops reports silently, which a caller cannot see; it is told instead
+            guard host.progressBarsOn else { return failure("progress bars are off (progress-style = false)") }
+            // a server session's bar is the server's: its terminals run there and its stream mirrors the write here, where
+            // a Mac writes its own surface (agterm-win's server rows have none)
+            if case .success(let id) = resolve(request.target, host: host), case .remote(_, let store) = owner(ofSession: id, host: host) {
+                guard let actions = store.remoteActions else { return failure("remote window is not connected") }
+                return await actions.setProgress(id, write)
+            }
+            return await withSession(request.target, host: host) { id in
+                guard let session = host.localStore.session(withID: id) else { return failure("no such session: \(id.uuidString)") }
+                switch host.localStore.writeProgress(write, session: session) {
+                case .success(let slot): return ControlResponse(ok: true, result: ControlResult(id: id.uuidString, pane: slot.rawValue))
+                case .failure(let refusal): return failure(refusal.message)
                 }
             }
         case .sessionSeen:

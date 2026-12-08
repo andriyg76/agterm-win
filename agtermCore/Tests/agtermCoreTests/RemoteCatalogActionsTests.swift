@@ -951,6 +951,23 @@ final class RemoteCatalogActionsTests {
         #expect(line.contains("--pane=right --pane-id=-token --target \(sessionID.uuidString)"))
     }
 
+    // agterm-win's server rows have no surface, so their session.progress runs on the server (#402)
+    @Test(arguments: [
+        (ControlProgressWrite(report: .update(PaneProgress(state: .set, percent: 42))), "session progress set 42 --pane=left --target"),
+        (ControlProgressWrite(report: .update(PaneProgress(state: .error, percent: nil)), pane: .scratch), "session progress error --pane=scratch --target"),
+        (ControlProgressWrite(report: .remove, pane: .overlay, paneID: "-token"), "session progress clear --pane-id=-token --target"),
+    ])
+    func aProgressWriteGoesToTheServerAsAPlainRequest(write: ControlProgressWrite, words: String) async throws {
+        install(snapshot())
+        script.commands.append { _ in #"{"ok":true}"# }
+
+        let response = await actions.setProgress(sessionID, write)
+
+        let line = Script.plain(try #require(script.calls.last))
+        #expect(response.ok && !line.contains("--op-id"))
+        #expect(line.contains("\(words) \(sessionID.uuidString)"))
+    }
+
     @Test func aMacWindowListsItsRecentClosedFromTheCatalogWithoutAsking() async throws {
         let mac = macActions()
         connect(mac, recent: [recentItem([sessionID])])
