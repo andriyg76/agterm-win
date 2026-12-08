@@ -16,6 +16,8 @@ struct WindowsPresentationTests {
         #expect(kinds.isSuperset(of: [PresentationHub.pageContentKind, PresentationHub.pageDocumentKind, PresentationHub.pageTextKind,
                                       PresentationHub.pageFilesKind, PresentationHub.pageExpandKind]))
         #expect(!kinds.contains(PresentationHub.pageLinksKind) && !kinds.contains(PresentationHub.overlayPointsKind))
+        // #402: a server's `session.progress` writes reach a server row's panes and the overlay jobs this window shows
+        #expect(kinds.isSuperset(of: [PresentationHub.progressKind, PresentationHub.jobProgressKind]))
     }
 
     @Test func anAttachedRowsHelloLeavesPagesAndProgramOverlaysToTheOrigin() {
@@ -24,6 +26,7 @@ struct WindowsPresentationTests {
         #expect(kinds.isSuperset(of: ["status", "hud", "notify", "sound", "mail", "layout", PresentationHub.askFormKind, PresentationHub.endedKind]
             + PresentationHub.pickKinds))
         #expect(kinds.isDisjoint(with: PresentationHub.pageKinds + [PresentationHub.pageContentKind, PresentationHub.pageTextKind,
-                                                                   PresentationHub.jobTokenKind]))
+                                                                   PresentationHub.jobTokenKind, PresentationHub.jobProgressKind]))
+        #expect(kinds.contains(PresentationHub.progressKind))
     }
 }
