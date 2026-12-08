@@ -11,7 +11,7 @@ description: >
   a closed window's session screen; subscribe to status, notify, lifecycle, selection,
   pane, tree and launch events; wait on agent status.
   Covers window/workspace/session addressing, session links, AGTERM_* variables,
-  another Mac's sessions or windows, agterm-server hosts, ssh hosts on Windows (remote.properties), cookbook recipes, version and upgrades, diagnosing
+  another Mac's sessions or windows, agterm-server hosts, cookbook recipes, version and upgrades, diagnosing
   problems, filing a bug or feature request.
 when_to_use: >
   Trigger on: agterm, agtermctl, AGTERM_SESSION_ID, and, from inside a session, plain requests such as
