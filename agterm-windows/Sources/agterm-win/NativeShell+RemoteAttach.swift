@@ -3,14 +3,13 @@ import Foundation
 import agtermCore
 
 /// File ▸ Attach Remote… and `zmx tree|attach HOST`, as macOS `AppActions+RemoteAttach` and agterm-linux
-/// `attachRemoteSession` do them. The host is a `remote.properties` remote or a one-off ssh destination
-/// (`RemoteCommands.oneOff`); an attached row is a local row whose panes
+/// `attachRemoteSession` do them. The host is a `remote.properties` remote; an attached row is a local row whose panes
 /// run the remote's `zmx attach` through that remote's command, the same command line a server window's panes run.
 /// agterm-win has no POSIX shell for upstream's `attachPaneCommand` wrapper, so the pane runs the attach itself.
 extension NativeShell {
     func remoteTree(_ name: String) async -> ControlResponse {
-        guard RemoteCommands.current.command(for: name) != nil else {
-            return ControlResponse(ok: false, error: "\(name) is neither defined in \(RemoteCommands.fileName) nor an ssh destination")
+        guard RemoteCommands.current.names.contains(name) else {
+            return ControlResponse(ok: false, error: "\(name) is not defined in \(RemoteCommands.fileName)")
         }
         let host = RemoteHost(name: name)
         return await Task.detached { () -> ControlResponse in
