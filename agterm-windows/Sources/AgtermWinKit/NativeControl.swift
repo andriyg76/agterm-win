@@ -134,6 +134,10 @@ public protocol NativeControlHost: AnyObject {
     /// startRemoteServer starts `name`'s server without asking about launch, or probes a started one that is not
     /// connected again; nil once started, else why not.
     func startRemoteServer(_ name: String) -> String?
+    /// openLiveWindow opens the window mirroring `originWindow` (or the one open window) of `name` when that remote runs
+    /// Live sessions, answering its id or why not; nil when the remote is agterm-server, whose window
+    /// `startRemoteServer` opens.
+    func openLiveWindow(_ name: String, originWindow: String?) async -> Result<UUID, LiveHostOrigin.Refusal>?
     /// newRemoteSession creates `create` on `name`'s connected server and selects it once the catalog brings it.
     func newRemoteSession(_ name: String, _ create: RemoteSessionCreate) async -> ControlResponse
     /// remoteTree is `zmx tree HOST`: the sessions `name` offers to attach.
@@ -280,16 +284,19 @@ public enum NativeControl {
     }
 
     /// RemoteServer is one `remote.properties` remote, which `window.list` reports as a remote window.
+    /// RemoteServer is one remote window: agterm-server's for remote `name`, or one mirroring `window`'s host window.
     public struct RemoteServer: Equatable {
         public let name: String
         public let started: Bool
         /// state is the started server's catalog stream, nil before it is started.
         public let state: RemoteCatalogMirror.State?
+        public let window: ServerWindow
 
-        public init(name: String, started: Bool, state: RemoteCatalogMirror.State?) {
+        public init(name: String, started: Bool, state: RemoteCatalogMirror.State?, window: ServerWindow? = nil) {
             self.name = name
             self.started = started
             self.state = state
+            self.window = window ?? ServerWindow(host: name)
         }
     }
 
@@ -506,7 +513,7 @@ public enum NativeControl {
         case .windowList:
             return ControlResponse(ok: true, result: ControlResult(windows: remoteWindows(host)))
         case .windowRemoteOpen:
-            return openRemoteWindow(request.args?.host, host: host)
+            return await openRemoteWindow(request.args?.host, originWindow: request.args?.originWindow?.trimmedOrNil, host: host)
         case .windowRemoteDismiss:
             return dismissRemoteUnknown(request.target, host: host)
         case .sessionRestore:
@@ -671,8 +678,8 @@ public enum NativeControl {
         // a remote window is a section of this one window, so it shares its full screen
         [ControlWindowNode(id: host.windowID.uuidString, name: "agterm", open: true, active: true, fullscreen: host.fullscreen)]
             + host.remoteServers.map { server in
-            let id = remoteWindowID(server.name)
-            var node = ControlWindowNode(id: id.uuidString, name: server.name, open: server.started,
+            let id = server.window.id
+            var node = ControlWindowNode(id: id.uuidString, name: server.window.title, open: server.started,
                                          active: false, fullscreen: server.started ? host.fullscreen : nil)
             let store = host.remoteStore(id)
             node.remote = ControlRemoteWindow(host: server.name, catalogID: nil, state: server.state,
@@ -682,10 +689,11 @@ public enum NativeControl {
         }
     }
 
-    /// remoteWindowID is the stable id of a remote's window: an FNV-1a hash of its name, the same every launch.
-    public nonisolated static func remoteWindowID(_ name: String) -> UUID {
+    /// remoteWindowID is the stable id of a remote's window: an FNV-1a hash of its name, and of the host window it mirrors
+    /// for a Live sessions host, the same every launch.
+    public nonisolated static func remoteWindowID(_ name: String, origin: UUID? = nil) -> UUID {
         var high: UInt64 = 0xcbf2_9ce4_8422_2325, low: UInt64 = 0x8422_2325_cbf2_9ce4
-        for byte in name.utf8 {
+        for byte in name.utf8 + (origin.map { Array("\u{0}\($0.uuidString)".utf8) } ?? []) {
             high = (high ^ UInt64(byte)) &* 0x0000_0100_0000_01b3
             low = (low ^ UInt64(byte) ^ (high >> 32)) &* 0x0000_0100_0000_01b3
         }
@@ -717,11 +725,17 @@ public enum NativeControl {
         return .success(destination)
     }
 
-    /// openRemoteWindow starts the remote's server, or probes a started one again, and answers its window's id.
-    private static func openRemoteWindow(_ destination: String?, host: NativeControlHost) -> ControlResponse {
+    /// openRemoteWindow opens the window of a Live sessions remote's host window, or starts an agterm-server remote's
+    /// server (probing a started one again), and answers that window's id.
+    private static func openRemoteWindow(_ destination: String?, originWindow: String?, host: NativeControlHost) async -> ControlResponse {
         switch remoteServer(destination, command: "window.remote.open", host: host) {
         case .failure(let refusal): return failure(refusal.message)
         case .success(let name):
+            switch await host.openLiveWindow(name, originWindow: originWindow) {
+            case .success(let id)?: return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+            case .failure(let refusal)?: return failure(refusal.message)
+            case nil: break
+            }
             if let refusal = host.startRemoteServer(name) { return failure(refusal) }
             return ControlResponse(ok: true, result: ControlResult(id: remoteWindowID(name).uuidString))
         }

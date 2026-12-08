@@ -55,7 +55,7 @@ Every item follows upstream agterm's behavior; see the [upstream parity rule](..
 
 ## Next
 
-- **Remote hosts over ssh.** Linux hosts are `remote.properties` ssh lines (#380, cookbook `windows-remote-hosts`); still to come: another Mac or agterm-linux in Live sessions mode as a host (#352). Design: [backlog note](backlog/agterm-win-remote-hosts-over-ssh.md).
+- **Remote hosts over ssh.** Linux hosts are `remote.properties` ssh lines (#380, cookbook `windows-remote-hosts`); another Mac or agterm-linux in Live sessions mode opens one window per window of that host it mirrors, named `host · window`, reopened at launch (#352). Design: [backlog note](backlog/agterm-win-remote-hosts-over-ssh.md).
 - **Package managers.** Chocolatey `agterm-win` is in moderation; submit the winget manifest that `scripts\package-managers.ps1` renders.
 - **Code signing.** Sign the GitHub installer through SignPath Foundation, as the [packaging guide](../agterm-windows/packaging/README.md#code-signing-policy) describes, so SmartScreen stops warning.
 - **WSL lifetime.** Confirm whether a distribution, and its sessions, stops after agterm-win quits. Analysis: [backlog note](backlog/wsl-distribution-may-stop-when-agterm-win-quits.md).

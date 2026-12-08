@@ -32,18 +32,30 @@ struct WindowBookTests {
 
     @Test func openServerWindowsLoadBackAndKeepTheLocalFallbackShut() throws {
         var book = WindowBook.load(stateDirectory: directory)
-        book.setServerOpen("Ubuntu", true)
-        book.setServerOpen("Debian", true)
-        book.setServerOpen("Debian", false)
+        book.setServerOpen(ServerWindow(host: "Ubuntu"), true)
+        book.setServerOpen(ServerWindow(host: "Debian"), true)
+        book.setServerOpen(ServerWindow(host: "Debian"), false)
         try book.save(stateDirectory: directory)
         defer { try? FileManager.default.removeItem(at: directory) }
         let loaded = WindowBook.load(stateDirectory: directory)
-        #expect(loaded == book && loaded.servers == ["Ubuntu"])
+        #expect(loaded == book && loaded.servers == [ServerWindow(host: "Ubuntu")])
         #expect(loaded.launchIDs(serversOpening: true).isEmpty && loaded.launchIDs == [LocalWindow.id])
     }
 
+    @Test func aHostWindowsMirrorLoadsBackUnderItsOwnIDAndTitle() throws {
+        var book = WindowBook.load(stateDirectory: directory)
+        let mirror = ServerWindow(host: "mac", origin: UUID(), originName: "work")
+        book.setServerOpen(ServerWindow(host: "mac"), true)
+        book.setServerOpen(mirror, true)
+        try book.save(stateDirectory: directory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let loaded = WindowBook.load(stateDirectory: directory)
+        #expect(loaded.servers == [ServerWindow(host: "mac"), mirror] && mirror.title == "mac · work")
+        #expect(mirror.id != ServerWindow(host: "mac").id && ServerWindow(host: "mac").id == NativeControl.remoteWindowID("mac"))
+    }
+
     @Test func anOpenLocalWindowLaunchesBesideServerWindows() {
-        let book = WindowBook(entries: [WindowEntry(id: LocalWindow.id, name: "window 1", isOpen: true)], servers: ["Ubuntu"])
+        let book = WindowBook(entries: [WindowEntry(id: LocalWindow.id, name: "window 1", isOpen: true)], servers: [ServerWindow(host: "Ubuntu")])
         #expect(book.launchIDs(serversOpening: true) == [LocalWindow.id])
     }
 
