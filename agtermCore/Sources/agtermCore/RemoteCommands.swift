@@ -235,6 +235,15 @@ extension RemoteCommands {
         #endif
     }
 
+    /// defineTransient makes `name` a remote running `line` until the app exits, beside the file's entries and never
+    /// written to it; it answers why it refuses. A name the file defines keeps the file's command, and redefining a
+    /// transient name replaces its line.
+    public static func defineTransient(name: String, line: String) -> String? {
+        guard RemoteSession.isHost(name) else { return "'\(name)' is not a usable remote name" }
+        guard let argv = words(line), !argv.isEmpty else { return "the line for '\(name)' is empty or has an unclosed quote" }
+        return registry.defineTransient(Entry(name: name, argv: argv, line: 0))
+    }
+
     private static let registry = Registry()
 
     private final class Registry: @unchecked Sendable {
@@ -243,6 +252,19 @@ extension RemoteCommands {
         private var stamp: [FileAttributeKey: AnyHashable]?
         private var commands = RemoteCommands()
         private var diagnostics: (@Sendable ([KeymapDiagnostic]) -> Void)?
+        private var transient: [Entry] = []
+
+        func defineTransient(_ entry: Entry) -> String? {
+            let file = current()
+            lock.lock()
+            defer { lock.unlock() }
+            if let defined = file.entries.first(where: { $0.name == entry.name && $0.line > 0 }) {
+                return defined.argv == entry.argv ? nil : "'\(entry.name)' is defined in \(RemoteCommands.fileName) with another command"
+            }
+            transient.removeAll { $0.name == entry.name }
+            transient.append(entry)
+            return nil
+        }
 
         func use(_ url: URL?, diagnostics: (@Sendable ([KeymapDiagnostic]) -> Void)?) {
             lock.lock()
@@ -255,18 +277,24 @@ extension RemoteCommands {
 
         func current() -> RemoteCommands {
             lock.lock()
-            guard let url else { lock.unlock(); return RemoteCommands() }
+            guard let url else { let extra = transient; lock.unlock(); return RemoteCommands(entries: extra) }
             let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
             let now: [FileAttributeKey: AnyHashable] = [.modificationDate: attributes?[.modificationDate] as? Date ?? .distantPast,
                                                         .size: attributes?[.size] as? Int ?? -1]
-            guard now != stamp else { lock.unlock(); return commands }
+            guard now != stamp else { let merged = merging(commands); lock.unlock(); return merged }
             let loaded = RemoteCommands.load(at: url)
             stamp = now
             commands = loaded.commands
+            let merged = merging(loaded.commands)
             let report = diagnostics
             lock.unlock()
             if !loaded.diagnostics.isEmpty { report?(loaded.diagnostics) }
-            return loaded.commands
+            return merged
+        }
+
+        /// merging puts the transient remotes after the file's, a name the file defines keeping the file's command.
+        private func merging(_ file: RemoteCommands) -> RemoteCommands {
+            RemoteCommands(entries: file.entries + transient.filter { entry in !file.entries.contains { $0.name == entry.name } })
         }
     }
 }
