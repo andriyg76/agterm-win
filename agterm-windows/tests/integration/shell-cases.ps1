@@ -340,6 +340,7 @@ $shellTeardowns = @{}
 . (Join-Path $PSScriptRoot "server-twin-cases.ps1")
 . (Join-Path $PSScriptRoot "server-attach-cases.ps1")
 . (Join-Path $PSScriptRoot "default-folder-cases.ps1")
+. (Join-Path $PSScriptRoot "phone-cases.ps1")
 
 # Note marks a step in the log, so a case that stops shows where.
 function Note([string]$Text) { Write-Host ("  {0:HH:mm:ss} {1}" -f (Get-Date), $Text) }

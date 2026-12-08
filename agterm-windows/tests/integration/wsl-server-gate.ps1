@@ -65,10 +65,48 @@ $shellCases["wsl-ensure-live"] = {
     $failures
 }
 
-$failures = Invoke-ShellCase "wsl-ensure-live"
-if ($failures) {
-    Write-Host "FAIL wsl-server-gate: $($failures -join '; ')"
-    exit 1
+# phone-cases.ps1's held-question body on this distribution's server; the distribution's own authorized_keys is set
+# aside for the case and put back after it
+function Invoke-InDistribution([string]$Line) {
+    $ErrorActionPreference = "Continue"
+    $out = (& wsl.exe -d $Distribution -e /bin/sh -c $Line 2>&1 | Out-String).Trim()
+    [pscustomobject]@{ Code = $LASTEXITCODE; Out = $out }
 }
+$wslServerBackend = [pscustomobject]@{
+    Name = $Distribution
+    Prompt = '[$#] '
+    Ctl = {
+        param([string[]]$Arguments, [hashtable]$Environment = @{})
+        $words = @($Arguments | % { "'" + ($_ -replace "'", "'\''") + "'" })
+        Invoke-InDistribution ('"$HOME/.local/bin/agtermctl" ' + ($words -join ' '))
+    }
+}
+$shellPreparations["wsl-phone-held"] = $shellPreparations["wsl-ensure-live"]
+$shellCaseLimits["wsl-phone-held"] = 360
+$shellCases["wsl-phone-held"] = {
+    param($Shell)
+    if (-not (Wait-Until { $s = Get-WSLServer $Shell.State $Distribution; $s.started -and $s.connected } 60)) {
+        return @("$Distribution did not connect")
+    }
+    Invoke-InDistribution 'mkdir -p "$HOME/.ssh"; [ -e "$HOME/.ssh/authorized_keys" ] && mv "$HOME/.ssh/authorized_keys" "$HOME/.ssh/authorized_keys.agterm-gate"; true' | Out-Null
+    try {
+        $write = {
+            param([string]$Text)
+            $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Text))
+            Invoke-InDistribution "echo $encoded | base64 -d > `"`$HOME/.ssh/authorized_keys`"" | Out-Null
+        }
+        Invoke-ServerHeldQuestions $Shell $wslServerBackend $write
+    } finally {
+        Invoke-InDistribution 'rm -f "$HOME/.ssh/authorized_keys"; [ -e "$HOME/.ssh/authorized_keys.agterm-gate" ] && mv "$HOME/.ssh/authorized_keys.agterm-gate" "$HOME/.ssh/authorized_keys"; true' | Out-Null
+    }
+}
+
+$failed = $false
+foreach ($name in @("wsl-ensure-live", "wsl-phone-held")) {
+    $failures = Invoke-ShellCase $name
+    if ($failures) { Write-Host "FAIL $name`: $($failures -join '; ')"; $failed = $true }
+    else { Write-Host "PASS $name" }
+}
+if ($failed) { exit 1 }
 Write-Host "PASS wsl-server-gate ($Distribution connected)"
 exit 0

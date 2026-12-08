@@ -81,8 +81,14 @@ public struct HostIdentity: Sendable {
         #if os(Windows)
         // Win32-OpenSSH keeps its config and host keys under ProgramData and finds the user's home in the profile
         let environment = ProcessInfo.processInfo.environment
-        return HostIdentity(user: environment["USERNAME"] ?? NSUserName(), home: NSHomeDirectory(),
-                            keyDirectory: programData + "\\ssh")
+        let user = environment["USERNAME"] ?? NSUserName()
+        #if DEBUG
+        if let fixture = environment["AGTERM_SSH_FIXTURE"], fixture.dropFirst().hasPrefix(":\\") {
+            return HostIdentity(user: user, home: fixture, keyDirectory: fixture,
+                                sshdConfig: (fixture as NSString).appendingPathComponent("sshd_config"))
+        }
+        #endif
+        return HostIdentity(user: user, home: NSHomeDirectory(), keyDirectory: programData + "\\ssh")
         #else
         let user = getpwuid(getuid()).map { String(cString: $0.pointee.pw_name) } ?? NSUserName()
         #if DEBUG
