@@ -1,3 +1,4 @@
+#if !os(Windows) // the Windows relay posts with curl.exe, not a URLRequest transport
 import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -81,3 +82,4 @@ struct PhonePushRelayTests {
         #expect(!line.contains("reg_1"))
     }
 }
+#endif

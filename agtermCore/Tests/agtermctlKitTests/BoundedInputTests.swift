@@ -1,3 +1,4 @@
+#if !os(Windows) // POSIX pipes
 import Foundation
 import Testing
 @testable import agtermctlKit
@@ -33,3 +34,4 @@ struct BoundedInputTests {
         #expect(BoundedInput.read(from: ends.read, limit: 32, until: Date().addingTimeInterval(0.2)) == nil)
     }
 }
+#endif

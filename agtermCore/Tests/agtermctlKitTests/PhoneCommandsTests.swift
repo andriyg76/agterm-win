@@ -164,6 +164,7 @@ struct PhoneCommandsTests {
         #expect(try phones.list().isEmpty)
     }
 
+    #if !os(Windows) // POSIX pipes
     @Test(arguments: [("y\n", "y"), (" Yes \n", " Yes "), ("y", nil), ("", nil), ("y" + String(repeating: " ", count: 80) + "x\n", nil)])
     func theAnswerIsOnlyAWholeLineWithinTheLimit(_ typed: String, _ expected: String?) throws {
         var ends: [Int32] = [0, 0]
@@ -173,7 +174,9 @@ struct PhoneCommandsTests {
         close(ends[1])
         #expect(Phone.Pair.readAnswer(from: ends[0], until: Date().addingTimeInterval(5)) == expected)
     }
+    #endif
 
+    #if !os(Windows) // POSIX pipes
     @Test func noAnswerByTheDeadlineIsNoAnswer() {
         var ends: [Int32] = [0, 0]
         #expect(pipe(&ends) == 0)
@@ -183,6 +186,7 @@ struct PhoneCommandsTests {
         }
         #expect(Phone.Pair.readAnswer(from: ends[0], until: Date().addingTimeInterval(0.2)) == nil)
     }
+    #endif
 
     @Test func pairNeedsATerminalToConfirmThePhone() {
         let failure = refusal { _ = try pair(terminal: false) { _ in } }

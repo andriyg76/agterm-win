@@ -33,7 +33,7 @@ enum BoundedInput {
     #if os(Windows)
     /// blockingRead is `read` for a pipe or console, which cannot be polled: a thread reads, and the caller stops waiting
     /// at `deadline`, leaving that thread blocked until the process exits. With `line` it stops at a line feed, which it
-    /// leaves out.
+    /// leaves out, and input ending without one is nil.
     static func blockingRead(from fd: Int32, limit: Int, until deadline: Date, line: Bool) -> Data? {
         final class Outcome: @unchecked Sendable {
             var data: Data?
@@ -48,7 +48,7 @@ enum BoundedInput {
                 let got = Int(_read(fd, &buffer, UInt32(buffer.count)))
                 guard got >= 0 else { return }
                 if got == 0 {
-                    outcome.data = data
+                    if !line { outcome.data = data }
                     return
                 }
                 if line, buffer[0] == 0x0A {

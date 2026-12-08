@@ -75,6 +75,7 @@ import Testing
         #expect(throws: PhoneKey.Refusal.malformed) { try PhoneKey.parse("ecdsa-sha2-nistp256 \(blob.base64EncodedString())") }
     }
 
+    #if !os(Windows) // POSIX modes, symlinks, owners and flock; ACLs decide on Windows
     @Test func addCreatesTheDirectoryAndFileWithPrivateModesAndOneRestrictedLine() throws {
         let phones = AuthorizedPhones(file: file)
         let phone = try added(try phones.add(try key(Self.blob1), name: "Eugene's iPhone", now: Self.day))
@@ -86,7 +87,9 @@ import Testing
         #expect(try phones.list() == [phone])
         #expect(phone.paired.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil)
     }
+    #endif
 
+    #if !os(Windows) // POSIX modes, symlinks, owners and flock; ACLs decide on Windows
     @Test func otherLinesKeepEveryByteAndModeIncludingCRLFAndInvalidUTF8() throws {
         var original = Data("# keys\r\nssh-ed25519 AAAA x\r\n".utf8)
         original.append(contentsOf: [0xFF, 0xFE, 0x0A])
@@ -110,6 +113,7 @@ import Testing
         restored.append(0x0A)
         #expect(try Data(contentsOf: file) == restored)
     }
+    #endif
 
     @Test func removingTheOnlyLineLeavesAnEmptyFile() throws {
         let phones = AuthorizedPhones(file: file)
@@ -201,6 +205,7 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: file.deletingLastPathComponent().path))
     }
 
+    #if !os(Windows) // POSIX modes, symlinks, owners and flock; ACLs decide on Windows
     @Test func anOwnedSymlinkedFileIsEditedThroughAndStaysALink() throws {
         let target = root.appendingPathComponent("dotfiles/authorized_keys")
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -214,7 +219,9 @@ import Testing
         #expect(String(decoding: try Data(contentsOf: target), as: UTF8.self).contains(Self.blob1))
         #expect(FileManager.default.fileExists(atPath: target.path + ".agterm-lock"))
     }
+    #endif
 
+    #if !os(Windows) // POSIX modes, symlinks, owners and flock; ACLs decide on Windows
     @Test func aFirstAddThroughASymlinkedSSHDirectoryCreatesTheFileInItsTarget() throws {
         let real = root.appendingPathComponent("dotfiles/ssh")
         try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
@@ -226,7 +233,9 @@ import Testing
         #expect(FileManager.default.fileExists(atPath: real.appendingPathComponent("authorized_keys").path))
         #expect(FileManager.default.fileExists(atPath: real.appendingPathComponent("authorized_keys.agterm-lock").path))
     }
+    #endif
 
+    #if !os(Windows) // POSIX modes, symlinks, owners and flock; ACLs decide on Windows
     @Test func aDanglingFileLinkIsRefusedAndLeftIntact() throws {
         let missing = root.appendingPathComponent("gone/authorized_keys").path
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -237,7 +246,9 @@ import Testing
         #expect(try FileManager.default.destinationOfSymbolicLink(atPath: file.path) == missing)
         #expect(!FileManager.default.fileExists(atPath: missing))
     }
+    #endif
 
+    #if !os(Windows) // POSIX modes, symlinks, owners and flock; ACLs decide on Windows
     @Test func aTargetOwnedByAnotherUserIsRefused() throws {
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         let foreign = try foreignFile()
@@ -249,8 +260,10 @@ import Testing
         }
         #expect(try Data(contentsOf: URL(fileURLWithPath: foreign)) == before)
     }
+    #endif
 
     // a file this user does not own: root owns /etc/hosts, so under root a temporary file is given away instead
+    #if !os(Windows) // POSIX modes, symlinks, owners and flock; ACLs decide on Windows
     private func foreignFile() throws -> String {
         guard getuid() == 0 else { return "/etc/hosts" }
         let path = root.appendingPathComponent("foreign").path
@@ -258,6 +271,7 @@ import Testing
         guard chown(path, 65534, 65534) == 0 else { throw CocoaError(.fileWriteNoPermission) }
         return path
     }
+    #endif
 
     @Test func aNameThatCleansToNothingIsRefused() throws {
         #expect(throws: AuthorizedPhones.Failure.emptyName) { try AuthorizedPhones(file: file).add(try key(Self.blob1), name: " '\"\t ") }
@@ -431,6 +445,7 @@ import Testing
         #expect(try phones.inviteState(again) == .gone)
     }
 
+    #if !os(Windows) // POSIX modes, symlinks, owners and flock; ACLs decide on Windows
     @Test func redeemReadsTheClockOnlyOnceItHoldsTheLock() throws {
         let phones = AuthorizedPhones(file: file)
         let id = UUID()
@@ -450,6 +465,7 @@ import Testing
         #expect(reads == 1)
         #expect(locked)
     }
+    #endif
 
     private func pendingRequest(_ phones: AuthorizedPhones, _ id: UUID, blob: String = AuthorizedPhonesTests.blob1, at: Date = AuthorizedPhonesTests.day) throws -> PendingPhone {
         try phones.addInvite(invite(id), redeemer: Self.redeemer, confirm: true, now: Self.day)

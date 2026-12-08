@@ -374,6 +374,7 @@ struct PhonePushTests {
         #expect(try book.entries().isEmpty)
     }
 
+    #if !os(Windows) // POSIX file modes
     @Test func reconcileDropsARemovedPhonesRegistrationAndTheFileStaysPrivate() throws {
         try enroll()
         try enroll(Self.key2, registration: "reg_2")
@@ -385,6 +386,7 @@ struct PhonePushTests {
         let mode = try FileManager.default.attributesOfItem(atPath: book.file.path)[.posixPermissions] as? Int
         #expect(mode == 0o600)
     }
+    #endif
 
     @Test func theStandardBookFollowsTheStateDirectory() {
         let book = PhonePushBook.standard(environment: [DebugStateDirectory.environmentKey: "/tmp/agd"])
