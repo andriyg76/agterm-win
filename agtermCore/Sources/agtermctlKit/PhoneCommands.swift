@@ -251,10 +251,17 @@ struct Phone: ParsableCommand {
 
         func run() throws {
             // a client that never finishes its request must not hold the invite's process open
+            #if os(Windows)
+            guard let input = BoundedInput.blockingRead(from: STDIN_FILENO, limit: Self.inputLimit, until: Date().addingTimeInterval(15),
+                                                        line: false) else {
+                throw SocketClientError("no request of at most \(Self.inputLimit) bytes arrived on stdin within 15 seconds")
+            }
+            #else
             alarm(15)
             let input = FileHandle.standardInput.readData(ofLength: Self.inputLimit + 1)
             // the write that follows is not interrupted: a signal between its temporary file and the rename leaves a copy
             alarm(0)
+            #endif
             let store = AuthorizedPhones(file: HostIdentity.current().defaultKeysFile)
             try execute(store: store, input: input, output: { FileHandle.standardOutput.write(Data(($0 + "\n").utf8)) })
         }
