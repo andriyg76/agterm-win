@@ -81,4 +81,16 @@ struct TintCommandsTests {
     func creationTintRejectsBadInputAtParseTime(_ tc: ([String], String)) {
         #expect(validationMessage(tc.0) == tc.1)
     }
+
+    @Test func workspaceDefaultDirSetsAFolderOrClears() throws {
+        #expect(try request(["workspace", "default-dir", #"C:\src"#, "--target", "w1"])
+            == ControlRequest(cmd: .workspaceDefaultDir, target: "w1", args: ControlArgs(cwd: #"C:\src"#, mode: "set")))
+        #expect(try request(["workspace", "default-dir", "--clear", "--target", "root", "--window", "srv"])
+            == ControlRequest(cmd: .workspaceDefaultDir, target: "root", args: ControlArgs(mode: "clear", window: "srv")))
+    }
+
+    @Test func workspaceDefaultDirTakesAFolderOrClearNotBoth() {
+        #expect(validationMessage(["workspace", "default-dir"]) == "pass a folder or --clear, not both")
+        #expect(validationMessage(["workspace", "default-dir", "/w", "--clear"]) == "pass a folder or --clear, not both")
+    }
 }
