@@ -7,7 +7,11 @@
 #   docker-linux-server-other  case 6: an installed agterm-server of another version is started as it is
 #   docker-linux-server-plain  case 4 on the plain variant: the same image with no systemd as pid 1 (docker --init),
 #                          where the installer starts agterm-server as a detached process
-# Dot-sourced by shell-cases.ps1 after docker-remote-cases.ps1, whose helpers it uses.
+#   docker-linux-ask-wait  case 3 in agterm-win: opening the server window asks Start agterm-server or Wait; Wait polls
+#                          until agterm-linux answers and installs nothing
+#   docker-linux-ask-start the same question answered Start: agterm-server is installed and the window connects to it
+# Dot-sourced by shell-cases.ps1 after docker-remote-cases.ps1, whose helpers it uses; the ask cases also use
+# server-version-cases.ps1's card helpers, defined by the time a case runs.
 
 $linuxRemoteName = "agterm-linux"
 $linuxRemoteImage = "agterm-linux-desktop:gate"
@@ -288,5 +292,95 @@ $shellCases["docker-linux-server-plain"] = {
     $server = Wait-Until { $p = Get-LinuxProbe $state; if ($p.running.kind -eq "server") { $p } } 60
     if (-not $server -or $server.action.step -ne "attach") { $failures += "started: probe reads $(Get-LinuxProbe $state | ConvertTo-Json -Compress -Depth 4)" }
     else { Note "started: running agterm-server $($server.running.version) as a detached process, attach" }
+    $failures
+}
+
+# the Start/Wait question (TerminalQuestion): Start agterm-server is the card's first button and the default
+$terminalStartButton = 100; $terminalWaitButton = 101
+
+function Start-LinuxAskWindow([string]$State) {
+    Start-LinuxRemote $State $false
+    # a chosen launch keeps the first-start question out, so the card on screen is the Start/Wait one
+    Set-Content (Join-Path $State "native.json") "{`"serverLaunch`": {`"$linuxRemoteName`": `"manual`"}}"
+}
+
+function Read-TerminalQuestion($Shell) {
+    $question = Read-VersionQuestion $Shell
+    if (-not $question) { return @{ Failure = "no Start/Wait question appeared" } }
+    Save-Snapshot $Shell "ask" $question.Card
+    $failures = @()
+    if (-not $question.Text.Contains("agterm-linux is installed on $linuxRemoteName but not running")) { $failures += "the question reads '$($question.Text)'" }
+    if ($question.Default -ne $terminalStartButton) { $failures += "the default button is $($question.Default), not Start agterm-server" }
+    @{ Question = $question; Failures = $failures }
+}
+
+function Get-LinuxWindow([string]$State) {
+    (Invoke-Ctl $State @("window", "list")).result.windows | ? { $_.remote.host -eq $linuxRemoteName } | Select-Object -First 1
+}
+
+foreach ($name in @("docker-linux-ask-wait", "docker-linux-ask-start")) {
+    $shellPreparations[$name] = { param($state) Start-LinuxAskWindow $state }
+    $shellLaunches[$name] = @{ Arguments = "--wsl $linuxRemoteName"; CaseWaits = $true }
+    $shellCaseLimits[$name] = 600
+    $shellTeardowns[$name] = { param($Shell) Stop-LinuxRemote $Shell }
+}
+
+$shellCases["docker-linux-ask-wait"] = {
+    param($Shell)
+    $state = $Shell.State
+    if ($linuxRemote.Failure) { return @($linuxRemote.Failure) }
+    $read = Read-TerminalQuestion $Shell
+    if ($read.Failure) { return @($read.Failure) }
+    $failures = @($read.Failures)
+    Note "asked: Start agterm-server (default) or Wait"
+
+    # agterm-linux starts 15 s after Wait, so the wait shows before it ends
+    Invoke-Docker (@("exec", "-d", "-u", "agterm") + $linuxRemote.Runtime + @($linuxRemote.Container,
+        "/bin/sh", "-c", "sleep 15; /usr/local/bin/linux-desktop.sh live on")) | Out-Null
+    if (-not (Answer-VersionQuestion $read.Question $terminalWaitButton)) { return $failures + "the question stayed up after Wait" }
+    if (-not (Wait-Until { (Get-AgtermWinLog $state) -match "agterm-linux stopped on ${linuxRemoteName}: wait" } 15)) {
+        $failures += "the log does not record Wait"
+    }
+    Start-Sleep 5
+    $server = Get-ServerShellWindow $Shell 10
+    if ($server) { Save-Snapshot $Shell "waiting" $server }
+    $up = Wait-Until { (Get-LinuxProbe $state).running.kind -eq "terminal" } 90
+    if (-not $up) { $failures += "agterm-linux did not come up: $(Get-LinuxProbe $state | ConvertTo-Json -Compress -Depth 4)" }
+    else { Note "agterm-linux answers; the wait ends" }
+    Start-Sleep 5
+    $log = Get-AgtermWinLog $state
+    if ($log -match "did not start within") { $failures += "the wait gave up: $((($log -split "`n") | Select-String 'did not start within' | Select-Object -Last 1))" }
+    if ($server) { Save-Snapshot $Shell "after-wait" $server }
+    # connecting to the terminal itself waits for #352; record where the window stands
+    Note "window after the wait: $(Get-LinuxWindow $state | ConvertTo-Json -Compress -Depth 4)"
+    if ((Invoke-InLinuxBox "test -e `$HOME/.local/lib/agterm-server/agterm-server").Code -eq 0) { $failures += "Wait installed an agterm-server" }
+    $failures
+}
+
+$shellCases["docker-linux-ask-start"] = {
+    param($Shell)
+    $state = $Shell.State
+    if ($linuxRemote.Failure) { return @($linuxRemote.Failure) }
+    $read = Read-TerminalQuestion $Shell
+    if ($read.Failure) { return @($read.Failure) }
+    $failures = @($read.Failures)
+    Note "asked: Start agterm-server (default) or Wait"
+
+    if (-not (Answer-VersionQuestion $read.Question $terminalStartButton)) { return $failures + "the question stayed up after Start agterm-server" }
+    if (-not (Wait-Until { (Get-AgtermWinLog $state) -match "agterm-linux stopped on ${linuxRemoteName}: start agterm-server" } 15)) {
+        $failures += "the log does not record Start agterm-server"
+    }
+    # with no server installed, Start installs it, which starts it
+    if (-not (Wait-Until { (Get-AgtermWinLog $state) -match "server install exited [03]\b" } 240)) {
+        return $failures + "the install did not finish: $(((Get-AgtermWinLog $state) -split "`n" | Select-String 'server install' | Select-Object -Last 3) -join ' | ')"
+    }
+    Note "agterm-server installed"
+    $connected = Wait-Until { $w = Get-LinuxWindow $state; if ($w.open -and $w.remote.state -eq "connected") { $w } } 90
+    if (-not $connected) { $failures += "the server window did not connect: $(Get-LinuxWindow $state | ConvertTo-Json -Compress -Depth 4)" }
+    else { Note "the server window connected" }
+    $server = Get-ServerShellWindow $Shell 10
+    if ($server) { Save-Snapshot $Shell "connected" $server }
+    $probe = Get-LinuxProbe $state
+    if ($probe.running.kind -ne "server") { $failures += "after Start the probe reads $($probe | ConvertTo-Json -Compress -Depth 4)" }
     $failures
 }
