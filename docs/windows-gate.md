@@ -14,7 +14,7 @@ From a checkout of this repository on the box, in PowerShell 7:
 .\agterm-windows\tests\integration\gate.ps1 -App $env:TEMP\stage      # a local stage.ps1 output, this checkout's cases
 ```
 
-- By default it runs only the remote-window cases hosted CI skips: `docker-remote`, `docker-install-fails`,
+- By default it runs only the remote-window cases hosted CI skips: `docker-remote`, `docker-server-panes`, `docker-server-detach`, `docker-server-pickers`, `docker-install-fails`,
   `docker-server-older-asks`, `docker-server-suffix-asks`, `wsl-sim-heal`, `overlay-server-program` and `overlay-server-html`. Every other case runs in hosted CI, and its
   result there is the one that counts. `-Case` takes `run.ps1` wildcards to run others, for example `-Case wsl-*`.
 - `-NoServerGate` leaves out `wsl-server-gate.ps1`.
@@ -77,6 +77,13 @@ Several agent sessions share the box, which has 2 vCPU and 8 GB: one Swift build
 
 The lock is `C:\ProgramData\agterm-heavy\lock`, a file held open with no sharing, so a killed job releases it.
 Every gate copies its `heavy.ps1` to `C:\ProgramData\agterm-heavy\`, which any session can call without a clone.
+
+### Clones on the box
+
+Each session that builds or tests on the box works in its own clone at `%USERPROFILE%\src\<session>` (for example
+`C:\Users\andrij_hu\src\agterm-ci`), never in a drive root such as `C:\<name>`. `%USERPROFILE%\src` is excluded from
+Defender scans, so a build there does not share the 2 vCPU with `MsMpEng`; a root folder is scanned and clutters `C:\`.
+Remove the clone when the session's work is merged.
 
 ## When a run is needed
 

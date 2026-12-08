@@ -1,10 +1,13 @@
 #include "NativeShim.h"
 #include "NativeChrome.h"
+#include "NativeDraw.h"
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <commctrl.h>
 #include <uxtheme.h>
+#include <math.h>
+#include <wchar.h>
 
 namespace {
 
@@ -96,9 +99,71 @@ LRESULT CALLBACK sidebarButtonProc(HWND window, UINT message, WPARAM wParam, LPA
 
 }  // namespace
 
+namespace {
+COLORREF tagColor(uint32_t light, uint32_t dark) {
+    const uint32_t rgb = nt_chrome_is_dark() ? dark : light;
+    return RGB((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
+}
+
+double relativeLuminance(COLORREF color) {
+    auto linear = [](int channel) {
+        double value = channel / 255.0;
+        return value <= 0.03928 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * linear(GetRValue(color)) + 0.7152 * linear(GetGValue(color)) + 0.0722 * linear(GetBValue(color));
+}
+
+// Dark text on every named tint; white only where dark falls under 3:1, as on a dark custom hex.
+COLORREF pillText(COLORREF fill) {
+    const COLORREF dark = RGB(0x1C, 0x1C, 0x1E);
+    return (relativeLuminance(fill) + 0.05) / (relativeLuminance(dark) + 0.05) >= 3 ? dark : RGB(0xFF, 0xFF, 0xFF);
+}
+
+// paintMark draws the window's name, beside a dot of its tint or inside a capsule of it. Direct2D draws the round shapes,
+// so their edges are smooth where GDI's RoundRect would step; GDI draws the text over them.
+void paintMark(HDC memory, int32_t dpi, int32_t height, int32_t left, int32_t right, int32_t parts, COLORREF tint, COLORREF text,
+               COLORREF background, const wchar_t *label) {
+    auto px = [dpi](int value) { return MulDiv(value, dpi, 96); };
+    int start = left + px(10);
+    if (right - start <= 0) return;
+    const bool named = label && label[0];
+    const UINT format = DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS;
+    if (parts == 2 && named) {
+        const int pad = px(12), pillHeight = px(26), top = (height - pillHeight) / 2;
+        SIZE extent{};
+        GetTextExtentPoint32W(memory, label, static_cast<int>(wcslen(label)), &extent);
+        const int available = right - px(6) - start;
+        const RECT pill{start, top, start + (extent.cx + 2 * pad < available ? extent.cx + 2 * pad : available), top + pillHeight};
+        {
+            draw::Painter painter(memory, RECT{left, 0, right, height});
+            painter.fill(RECT{left, 0, right, height}, background);
+            painter.round(pill, pillHeight / 2.0f, tint, tint, 0);
+        }
+        SetTextColor(memory, pillText(tint));
+        RECT inside{pill.left + pad, pill.top, pill.right - pad, pill.bottom};
+        DrawTextW(memory, label, -1, &inside, format | DT_CENTER);
+        return;
+    }
+    if (parts != 0) {
+        const int diameter = px(10), top = (height - diameter) / 2;
+        draw::Painter painter(memory, RECT{left, 0, right, height});
+        painter.fill(RECT{left, 0, right, height}, background);
+        painter.round(RECT{start, top, start + diameter, top + diameter}, diameter / 2.0f, tint, tint, 0);
+        start += diameter + px(6);
+    }
+    if (named && right - start > 0) {
+        SetTextColor(memory, text);
+        RECT rect{start, 0, right - px(6), height};
+        DrawTextW(memory, label, -1, &rect, format | DT_LEFT);
+    }
+}
+}  // namespace
+
 extern "C" void nt_title_bar_paint(void *window, uint32_t dpi, int32_t height, int32_t menu_bottom, int32_t icon_width, int32_t icon_lit,
                                    const uint16_t *text, int32_t title_left, int32_t title_right, const nt_title_button *buttons,
-                                   int32_t count, int32_t active, const nt_menu_tab *tabs, int32_t tab_count) {
+                                   int32_t count, int32_t active, const nt_menu_tab *tabs, int32_t tab_count, int32_t mark_left,
+                                   int32_t mark_right, uint32_t mark_light, uint32_t mark_dark, int32_t mark_parts,
+                                   const uint16_t *mark_label) {
     auto hwnd = static_cast<HWND>(window);
     PAINTSTRUCT paint;
     HDC dc = BeginPaint(hwnd, &paint);
@@ -136,6 +201,13 @@ extern "C" void nt_title_bar_paint(void *window, uint32_t dpi, int32_t height, i
                 int y = height > iconSize ? (height - iconSize) / 2 : 0;
                 DrawIconEx(memory, x, y, icon, iconSize, iconSize, 0, nullptr, DI_NORMAL);
             }
+        }
+        if (mark_right > mark_left) {
+            const COLORREF tint = tagColor(mark_light, mark_dark);
+            SelectObject(memory, fonts.text);
+            paintMark(memory, static_cast<int32_t>(dpi), height, mark_left, mark_right, mark_parts,
+                      active ? tint : draw::mix(tint, barBg, 0.35), active ? nt_chrome_title_text() : nt_chrome_title_glyph(0, 0), barBg,
+                      reinterpret_cast<const wchar_t *>(mark_label));
         }
         for (int32_t i = 0; i < count; ++i) {
             const nt_title_button &button = buttons[i];

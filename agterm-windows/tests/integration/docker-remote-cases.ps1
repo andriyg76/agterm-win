@@ -149,6 +149,23 @@ $shellCases["docker-remote"] = {
     }
     Note "connected"
 
+    # the server keeps the window's tint: set through the viewer, it comes back in the catalog and on the server
+    $remoteWindow = (Get-DockerRemoteWindow $state).id
+    $tinted = Invoke-Ctl $state @("window", "tint", $remoteWindow, "red", "--on", "name")
+    if (-not $tinted.ok -and "$($tinted.error)" -match "too old for window tints") { Note "window tint skipped: $($tinted.error)" }
+    elseif (-not $tinted.ok) { $failures += "window tint on the server window replied $($tinted | ConvertTo-Json -Compress)" }
+    else {
+        if (-not (Wait-Until { $w = Get-DockerRemoteWindow $state; $w.tint -eq "red" -and "$($w.tintOn)" -eq "name" } 15)) {
+            $failures += "the server window's tint never came back: $(Get-DockerRemoteWindow $state | ConvertTo-Json -Compress -Depth 4)"
+        }
+        $served = Invoke-InContainer '$HOME/.local/bin/agtermctl window list --json'
+        if ($served.Code -ne 0 -or (($served.Out | ConvertFrom-Json).result.windows[0].tint -ne "red")) {
+            $failures += "agterm-server does not report the tint: $($served.Out)"
+        }
+        Invoke-Ctl $state @("window", "tint", $remoteWindow, "clear") | Out-Null
+        Note "server window tint set and cleared"
+    }
+
     $session = New-DockerSession $state
     if ($session.Failure) { return @($session.Failure) }
     $id = $session.Id
@@ -304,94 +321,6 @@ $shellCases["docker-install-fails"] = {
     } finally { Remove-Item Env:AGTERM_STATE_DIR }
     if ($code -ne 1) { $failures += "agtermctl server install exited $code" }
     if (-not ($errors -join "`n").Contains($dockerInstallFailsReason)) { $failures += "agtermctl's error '$($errors -join ' ')' does not carry the installer's reason" }
-    $failures
-}
-
-# server-detach (#73): a server session detaches from the window and keeps running on the server, the window keeps the
-# detach in its saved view state, and reattach brings the same session back (needs Docker with Linux containers)
-$shellPreparations["server-detach"] = { param($state) Start-DockerRemote $state }
-$shellCaseLimits["server-detach"] = 420
-$shellTeardowns["server-detach"] = { param($Shell) Stop-DockerRemote $Shell }
-$shellCases["server-detach"] = {
-    param($Shell)
-    $state = $Shell.State
-    if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
-    $opened = Invoke-Ctl $state @("window", "remote", "open", $dockerRemoteName)
-    if (-not $opened.ok) { return @("window remote open replied $($opened | ConvertTo-Json -Compress)") }
-    $window = Get-ServerShellWindow $Shell
-    if (-not $window) { return @("window remote open opened no server window") }
-    if (-not (Wait-Until { (Get-DockerRemoteWindow $state).remote.state -eq "connected" } 60)) { return @("$dockerRemoteName did not connect") }
-    $kept = New-DockerSession $state
-    if ($kept.Failure) { return @($kept.Failure) }
-    $session = New-DockerSession $state
-    if ($session.Failure) { return @($session.Failure) }
-    $id = $session.Id
-    $failures = @()
-    Invoke-Ctl $state @("session", "type", "--target", $id, "echo detach-73-marker`r") | Out-Null
-    if (-not (Wait-SessionText $state $id "detach-73-marker" 15)) { $failures += "the session did not run what was typed into it" }
-
-    Note "detach"
-    $detached = Invoke-Ctl $state @("session", "detach", "--target", $id)
-    if (-not $detached.ok -or $detached.result.affected -ne 1) { return $failures + "session detach replied $($detached | ConvertTo-Json -Compress)" }
-    if (-not (Wait-Until { -not (Get-Node $state $id) } 15)) { $failures += "the detached session is still in the window's tree" }
-    if (-not (Get-Node $state $kept.Id)) { $failures += "detaching one session took the other with it" }
-    $listed = Wait-Until { @((Get-ServerZmxTree).sessions | ? { $_.id -eq $id }).Count -eq 1 } 15
-    if (-not $listed) { $failures += "the server no longer lists the detached session" }
-    $remote = Get-DockerRemoteWindow $state
-    if (@($remote.remote.detachedSessions) -notcontains $id) { $failures += "window list reads detachedSessions $($remote.remote.detachedSessions | ConvertTo-Json -Compress)" }
-    $saved = Join-Path $state "windows\remote-$($remote.id)-view.json"
-    if (-not (Wait-Until { (Test-Path $saved) -and (Get-Content $saved -Raw) -match $id } 10)) {
-        $failures += "the window did not save the detach to $saved"
-    }
-    Save-Snapshot $Shell "server-detached" $window
-    $again = Invoke-Ctl $state @("session", "detach", "--target", $id)
-    if ($again.ok) { $failures += "detaching a detached session replied ok" }
-
-    Note "reattach"
-    $reattached = Invoke-Ctl $state @("session", "reattach", "--target", $id.Substring(0, 8))
-    if (-not $reattached.ok -or $reattached.result.id -ne $id) { return $failures + "session reattach replied $($reattached | ConvertTo-Json -Compress)" }
-    if (-not (Wait-Until { Get-Node $state $id } 15)) { $failures += "the reattached session never came back to the tree" }
-    elseif (-not (Wait-SessionText $state $id "detach-73-marker" 30)) { $failures += "the reattached session lost its screen" }
-    if ((Get-Content $saved -Raw -ErrorAction SilentlyContinue) -match $id) { $failures += "the saved view state still lists the reattached session" }
-    $missing = Invoke-Ctl $state @("session", "reattach", "--target", $id)
-    if ($missing.error -ne "no such detached session") { $failures += "reattaching a shown session replied $($missing | ConvertTo-Json -Compress)" }
-    Save-Snapshot $Shell "server-reattached" $window
-    $failures
-}
-
-# server-pickers (#72): File > Open Remote Window... opens the only remote's window without asking, and File > New Remote
-# Session... from a local window starts a session there, in the server workspace named like the local window's current one
-# (needs Docker with Linux containers)
-$shellPreparations["server-pickers"] = { param($state) Start-DockerRemote $state }
-$shellCaseLimits["server-pickers"] = 420
-$shellTeardowns["server-pickers"] = { param($Shell) Stop-DockerRemote $Shell }
-$shellCases["server-pickers"] = {
-    param($Shell)
-    $state = $Shell.State
-    if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
-    $openRemoteWindowCommand = 88; $newRemoteSessionCommand = 87  # NativeMenu.Command
-    $local = [AgtermWin32]::Owned($Shell.Process.Id, "agterm-shell", $false) | Select-Object -First 1
-    if (-not $local) { return @("no local window") }
-    $failures = @()
-
-    Note "Open Remote Window"
-    [AgtermSettings]::PostMessageW($local, $commandMessage, [IntPtr]$openRemoteWindowCommand, [IntPtr]::Zero) | Out-Null
-    $window = Get-ServerShellWindow $Shell
-    if (-not $window) { return @("Open Remote Window... opened no server window") }
-    if (-not (Wait-Until { (Get-DockerRemoteWindow $state).remote.state -eq "connected" } 60)) { return @("$dockerRemoteName did not connect") }
-
-    Note "New Remote Session from a local workspace"
-    $made = Invoke-Ctl $state @("session", "new", "--workspace-name", "pick-72", "--create-workspace", "--command", "cmd.exe /d /k")
-    if (-not $made.ok) { return @("session new in pick-72 replied $($made | ConvertTo-Json -Compress)") }
-    $before = @((Get-ServerZmxTree).sessions | % { $_.id })
-    [AgtermSettings]::PostMessageW($local, $commandMessage, [IntPtr]$newRemoteSessionCommand, [IntPtr]::Zero) | Out-Null
-    $created = Wait-Until { @((Get-ServerZmxTree).sessions | ? { $before -notcontains $_.id }) | Select-Object -First 1 } 60
-    if (-not $created) { return @("New Remote Session... created no session on $dockerRemoteName") }
-    $tree = Invoke-InContainer '$HOME/.local/bin/agtermctl tree --json'
-    $workspace = try { ($tree.Out | ConvertFrom-Json).result.tree.workspaces | ? { @($_.sessions | % { $_.id }) -contains $created.id } | Select-Object -First 1 } catch { $null }
-    if ($workspace.name -ne "pick-72") { $failures += "the session went into '$($workspace.name)', not pick-72" }
-    if (-not (Wait-Until { Get-Node $state $created.id } 30)) { $failures += "the server window does not list the new session" }
-    Save-Snapshot $Shell "new-remote-session" $window
     $failures
 }
 
