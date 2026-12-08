@@ -535,6 +535,16 @@ above. That it follows the drag and paste tests releasing their named pasteboard
   `windows-port` passes it. Run 46747614561 (PR #240, `362c0ceb`) repeated it, again on `app (x64)` alone.
 - **Fix.** Worked around, cause still unknown (#208): the case now drags to the minimum last, so no grab starts
   from the clamped width, and the restart check expects the clamped 160 pt. A repeat on another drag reopens this.
+
+### `WindowContentViewTitlebarTests.testTitlebarShowsMirroredContextWithoutALocalValue`
+
+- **Symptom.** `XCTAssertGreaterThan failed: ("0") is not greater than ("20")` at the context pixel check.
+- **Runs.** Job in run 48011867758, the master push of #1182 (24c96ae4); the next master push passed.
+- **Cause, reproduced locally.** The render shows every title-bar element at 640 pt, and in compact mode the
+  Back/Forward pill left the session context only an ellipsis, so the shown and hidden renders differed by 0 to 3
+  pixels from run to run. Run alone it failed on the first iteration; the bare chevrons it replaced left about 20.
+- **Fix.** The compact pill halves are 20 pt wide, and the test hides Back/Forward in both renders it compares.
+
 ## Cloudflare Pages preview
 
 ### `Cloudflare Pages` check: "Build failed" at 0 seconds
