@@ -274,6 +274,8 @@ function Invoke-ServerPanes($Shell, $Backend) {
         $copied = & $staged
         if ($copied -eq $file -or $copied -notmatch 'paste') { $failures += "the pane got '$copied', not a path the server staged" }
         elseif (-not (& $Backend.Exists $copied)) { $failures += "the server has no file at $copied" }
+        # the copy's progress panel closes once its paths are pasted
+        elseif (-not (Wait-Until { -not (Get-HudPanel $window) } 5)) { $failures += "the paste's progress panel outlived the copy" }
         else { Save-Snapshot $Shell "server-paste" $window }
     }
     Remove-Item -Recurse -Force $source -ErrorAction SilentlyContinue
