@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <string>
 
 using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
@@ -89,6 +90,44 @@ void readLocation(PageView *view) {
   view->web->get_CanGoForward(&forward);
   view->canGoBack = back != FALSE;
   view->canGoForward = forward != FALSE;
+}
+
+// filePaths is a JSON array of the paths of the files a page posted with postMessageWithAdditionalObjects (an accepting
+// page's drop), empty when it posted none
+std::wstring filePaths(ICoreWebView2WebMessageReceivedEventArgs *args) {
+  ComPtr<ICoreWebView2WebMessageReceivedEventArgs2> withObjects;
+  ComPtr<ICoreWebView2ObjectCollectionView> objects;
+  UINT32 count = 0;
+  if (FAILED(args->QueryInterface(IID_PPV_ARGS(&withObjects))) || FAILED(withObjects->get_AdditionalObjects(&objects)) || !objects ||
+      FAILED(objects->get_Count(&count)) || count == 0) {
+    return L"";
+  }
+  std::wstring out = L"[";
+  bool first = true;
+  for (UINT32 index = 0; index < count; index++) {
+    ComPtr<IUnknown> object;
+    ComPtr<ICoreWebView2File> file;
+    PWSTR path = nullptr;
+    if (FAILED(objects->GetValueAtIndex(index, &object)) || !object || FAILED(object.As(&file)) || FAILED(file->get_Path(&path)) || !path) continue;
+    if (!first) out += L",";
+    first = false;
+    out += L"\"";
+    for (const wchar_t *c = path; *c; c++) {
+      if (*c == L'"' || *c == L'\\') {
+        out += L'\\';
+        out += *c;
+      } else if (*c < 0x20) {
+        wchar_t escaped[8];
+        swprintf(escaped, 8, L"\\u%04x", static_cast<unsigned>(*c));
+        out += escaped;
+      } else {
+        out += *c;
+      }
+    }
+    out += L"\"";
+    CoTaskMemFree(path);
+  }
+  return out + L"]";
 }
 
 void enqueue(PageView *view, int64_t token, const wchar_t *json) {
@@ -279,7 +318,13 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                             [view](ICoreWebView2 *, ICoreWebView2WebMessageReceivedEventArgs *args) -> HRESULT {
                               PWSTR json = nullptr;
                               if (SUCCEEDED(args->get_WebMessageAsJson(&json)) && json) {
-                                enqueue(view, 0, json);
+                                std::wstring paths = filePaths(args);
+                                if (paths.empty()) {
+                                  enqueue(view, 0, json);
+                                } else {
+                                  std::wstring wrapped = L"{\"agtermPaths\":" + paths + L",\"message\":" + json + L"}";
+                                  enqueue(view, 0, wrapped.c_str());
+                                }
                                 CoTaskMemFree(json);
                               }
                               return S_OK;

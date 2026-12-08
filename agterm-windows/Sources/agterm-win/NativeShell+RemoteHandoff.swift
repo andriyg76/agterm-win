@@ -41,9 +41,14 @@ extension NativeShell {
     /// `ControlActions+FilePages` does; the Mac reads a file page's files back over `session.overlay.page.serve`.
     func openRemotePage(_ id: Foundation.UUID, _ overlay: HtmlOverlay, sizePercent: Int?, color: String?, follow: Bool) -> ControlResponse? {
         guard locals.contains(where: { $0.id == id }) else { return nil }
+        // an attached Mac without `page.accept` would hand WebKit an image dropped on the page, its contents included
+        if overlay.acceptFiles, let session = localStore.session(withID: id), let recipient = localStore.pageRecipient(session, pane: nil),
+           localStore.presentationHub?.supports(PresentationHub.pageAcceptKind, owner: recipient) != true {
+            return ControlResponse(ok: false, error: OverlayHtmlError.acceptRemote)
+        }
         let options = ControlSessionOverlayOpenOptions(command: "", cwd: nil, wait: false, sizePercent: sizePercent, backgroundColor: color,
                                                        follow: follow, page: overlay.source, navigation: overlay.navigation,
-                                                       javascript: overlay.javascript, chromeless: overlay.chromeless,
+                                                       javascript: overlay.javascript, acceptFiles: overlay.acceptFiles, chromeless: overlay.chromeless,
                                                        persistent: overlay.persistent, browse: overlay.browse, textLog: overlay.textLog)
         switch localStore.openRemotePage(id, overlay: overlay, options: options) {
         case .local: return nil
