@@ -3,7 +3,7 @@ import Foundation
 import agtermCore
 
 /// NativeCompanionFollower attaches a companion its origin creates under an attached top-level row, as agterm-linux
-/// b1445afb `LinuxCompanionFollower` does: the row's presentation stream carries the origin's membership list, core's
+/// 4c71d2b5 `LinuxCompanionFollower` does: the row's presentation stream carries the origin's membership list, core's
 /// `companionsToFollow` picks what to attach, and one attach runs per row at a time. A member the origin listed when
 /// the row attached is its baseline and never follows; a host's explicit creation holds it, so the two never race.
 @MainActor
