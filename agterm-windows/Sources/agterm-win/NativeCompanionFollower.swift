@@ -83,19 +83,21 @@ final class NativeCompanionFollower {
         let wanted = Set(follow.attach.map(\.id.uuidString))
         rows[id]?.retries = row.retries.filter { wanted.contains($0.key) }
         let now = Date()
-        // page companions show as page rows in their own step of #492; until then they wait parked
         guard let member = follow.attach.first(where: {
-            $0.kind == .terminal && !row.parked.contains($0.id.uuidString) && (row.retries[$0.id.uuidString].map { $0.due <= now } ?? true)
+            !row.parked.contains($0.id.uuidString) && (row.retries[$0.id.uuidString].map { $0.due <= now } ?? true)
         }) else {
             scheduleRetry(id, row: rows[id])
             return
         }
         counter += 1
-        let pass = counter, generation = row.generation, child = member.id.uuidString
+        let pass = counter, generation = row.generation, child = member.id.uuidString, page = member.kind == .page
         rows[id]?.pass = pass
         Task { @MainActor [weak self] in
-            let outcome = await self?.attach(child, row: id, parent: resolved.parent, host: resolved.host, endpoint: resolved.endpoint,
-                                             generation: generation) ?? .handled
+            let outcome = page
+                ? await self?.attachPage(child, row: id, parent: resolved.parent, host: resolved.host, endpoint: resolved.endpoint,
+                                         generation: generation) ?? .handled
+                : await self?.attach(child, row: id, parent: resolved.parent, host: resolved.host, endpoint: resolved.endpoint,
+                                     generation: generation) ?? .handled
             self?.settle(outcome, row: id, child: child, pass: pass, generation: generation, parent: resolved.parent,
                          host: resolved.host, endpoint: resolved.endpoint)
         }
@@ -108,14 +110,45 @@ final class NativeCompanionFollower {
         guard listing.ok, let tree = listing.result?.remote else { return .retry }
         guard tree.endpoint == endpoint, let remote = tree.sessions.first(where: { Self.originID($0.id) == child }),
               remote.parent.map(Self.originID) == parent else { return .parked }
-        // the list, the row and what is shown may have changed during the listing
-        guard rows[id]?.generation == generation, rows[id]?.list.members.contains(where: { $0.id.uuidString == child }) == true,
-              let current = target(id), current.parent == parent, current.host == host, holds[host] == nil,
-              current.store.session(withID: id)?.followedCompanions.contains(child) == false,
-              !Self.shown(host: host, endpoint: endpoint).contains(child) else { return .handled }
+        guard let current = current(child, row: id, parent: parent, host: host, endpoint: endpoint, generation: generation) else {
+            return .handled
+        }
         let attached = current.shell.attachRow(host, remote, tree: tree, parent: id, select: false, workspace: nil, claimLead: false)
         log("native shell: follow companion \(remote.name) [\(child)] of \(host) under [\(id)]: \(attached.ok ? "ok" : attached.error ?? "refused")")
         return .handled
+    }
+
+    /// attachPage shows page companion `child`, which its origin hands over, as a page row under row `id`.
+    private func attachPage(_ child: String, row id: Foundation.UUID, parent: String, host: String, endpoint: ControlZmxEndpoint,
+                            generation: Int) async -> Outcome {
+        guard let shell = target(id)?.shell else { return .handled }
+        let reply = await shell.originCommand(host, ["session", "overlay", "page-attach", "--target", child])
+        guard reply.ok, let page = reply.result?.companionPage else {
+            if reply.refusesUnknown(.sessionCompanionPageAttach) { return .handled }
+            if reply.error?.hasSuffix("could not be reached") == true || reply.error?.hasSuffix("whether it did anything is unknown") == true {
+                return .retry
+            }
+            return [PageAttachmentBook.loopbackRefusal, PageAttachmentBook.contentRefusal].contains(reply.error ?? "") ? .handled : .parked
+        }
+        guard reply.result?.parent.map(Self.originID) == parent else { return .parked }
+        guard let current = current(child, row: id, parent: parent, host: host, endpoint: endpoint, generation: generation),
+              let binding = current.store.session(withID: id)?.remotePresentation?.binding else { return .handled }
+        let own = RemoteBinding(remoteSessionID: child, daemonsByLocalPane: [:], presentationVersion: binding.presentationVersion,
+                                origin: binding.origin, originHeadless: binding.originHeadless)
+        let attached = current.shell.attachRemotePage(page, originSession: child, host: host, place: .companion(id), binding: own, select: false)
+        log("native shell: follow page companion [\(child)] of \(host) under [\(id)]: \(attached.ok ? "ok" : attached.error ?? "refused")")
+        return .handled
+    }
+
+    /// current is row `id`'s target while attaching `child` still holds: the list, the row and what is shown may have
+    /// changed during the origin's reply.
+    private func current(_ child: String, row id: Foundation.UUID, parent: String, host: String, endpoint: ControlZmxEndpoint,
+                         generation: Int) -> Target? {
+        guard rows[id]?.generation == generation, rows[id]?.list.members.contains(where: { $0.id.uuidString == child }) == true,
+              let current = target(id), current.parent == parent, current.host == host, holds[host] == nil,
+              current.store.session(withID: id)?.followedCompanions.contains(child) == false,
+              !Self.shown(host: host, endpoint: endpoint).contains(child) else { return nil }
+        return current
     }
 
     private func settle(_ outcome: Outcome, row id: Foundation.UUID, child: String, pass: Int, generation: Int, parent: String,

@@ -99,13 +99,15 @@ extension NativeShell {
                 continue
             }
             guard let remote = tree.sessions.first(where: { $0.id == session }) else { continue }
-            if remote.content == "page" { return ControlResponse(ok: false, error: NativeRemoteAttach.pageRefusal(host)) }
             // a companion attaches under the row showing its parent, in that row's window
             let parent = remote.parent.flatMap { Self.shownRow($0, host: host) }
             let shell = parent?.shell ?? self
             let root = session == item.originSessionID && parent == nil && item.placement.root == true
             let workspace = root ? shell.localStore.rootWorkspace.map { ControlAttachWorkspace.id($0.id.uuidString) } : nil
-            let reply = shell.attachRow(host, remote, tree: tree, parent: parent?.row, select: session == item.originSessionID, workspace: workspace)
+            let select = session == item.originSessionID
+            let reply = remote.content == "page"
+                ? await shell.attachRemotePageRow(host, remote, tree: tree, parent: parent?.row, workspace: workspace, select: select)
+                : shell.attachRow(host, remote, tree: tree, parent: parent?.row, select: select, workspace: workspace)
             guard reply.ok else { return reply }
             if session == item.originSessionID, let id = reply.result?.id.flatMap(Foundation.UUID.init(uuidString:)) {
                 shown = (shell, id)
@@ -139,7 +141,7 @@ extension NativeShell {
         return nil
     }
 
-    private func originCommand(_ host: String, _ words: [String], operands: [String] = []) async -> ControlResponse {
+    func originCommand(_ host: String, _ words: [String], operands: [String] = []) async -> ControlResponse {
         let remote = RemoteHost(name: host)
         return await Task.detached { () -> ControlResponse in
             guard let argv = try? RemoteSession.controlCommand(host: host, arguments: words, operands: operands),

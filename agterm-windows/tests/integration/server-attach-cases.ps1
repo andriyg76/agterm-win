@@ -5,7 +5,7 @@
 # attach-remote (#380): `zmx attach --companions` attaches a remote.properties remote's session and its companion as local
 # rows whose panes run zmx attach on the server; closing a row leaves the session running there. File > Attach Remote...
 # shows the remote's sessions in the picker, File > Attach Remote Attention... only those reporting a status (#404);
-# a companion created after the attach follows in, and a closed row reopens from Recent Closed (#492)
+# a companion created after the attach follows in, a page companion as a page, and a closed row reopens from Recent Closed (#492)
 function Invoke-ServerAttach($Shell, $Backend) {
     $state = $Shell.State
     $attachRemoteCommand = 89; $attachAttentionCommand = 90  # NativeMenu.Command
@@ -48,6 +48,24 @@ function Invoke-ServerAttach($Shell, $Backend) {
     } else {
         Save-Snapshot $Shell "attached-follower" $local
         if ($follower.remoteHost -ne $Backend.Name) { $failures += "the followed companion reads remoteHost '$($follower.remoteHost)'" }
+    }
+
+    Note "a page companion created on the server follows in as a page"
+    $html = & $Backend.Write "companion.html" ([Text.Encoding]::UTF8.GetBytes('<!doctype html><title>companion</title><h1>page companion</h1>'))
+    $opened = & $Backend.Ctl @("session", "overlay", "open", "--html", $html, "--companion", "--target", $parent, "--json")
+    if ($opened.Code -ne 0) { $failures += "the server did not open the page companion: $($opened.Out)" }
+    else {
+        $pageRow = Wait-Until {
+            Get-SessionNodes $state | ? { $_.parent -eq $row -and $_.content -eq "page" -and $_.htmlOverlays -and $_.htmlOverlays[0].state -eq "loaded" } |
+                Select-Object -First 1
+        } 30
+        if (-not $pageRow) {
+            $failures += "the page companion did not show under the row: $(@(Get-SessionNodes $state | ? { $_.parent -eq $row }) | ConvertTo-Json -Compress -Depth 4)"
+        } else {
+            Invoke-Ctl $state @("session", "select", "--target", $pageRow.id) | Out-Null
+            Start-Sleep 2
+            Save-Snapshot $Shell "attached-page-companion" $local
+        }
     }
 
     $probe = & $Backend.Probe ([guid]::NewGuid().ToString("N").Substring(0, 8))
