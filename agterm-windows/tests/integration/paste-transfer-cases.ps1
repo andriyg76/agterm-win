@@ -11,6 +11,14 @@ function Set-ClipboardImage {
     $bitmap.Dispose()
 }
 
+# Set-ClipboardFiles puts `$Paths` on the clipboard as Explorer's Copy does; PowerShell 7's Set-Clipboard has no -Path.
+function Set-ClipboardFiles([string[]]$Paths) {
+    Add-Type -AssemblyName System.Windows.Forms
+    $list = New-Object System.Collections.Specialized.StringCollection
+    $Paths | % { [void]$list.Add($_) }
+    [System.Windows.Forms.Clipboard]::SetFileDropList($list)
+}
+
 $shellCases["paste-files-image"] = {
     param($Shell)
     $state = $Shell.State
@@ -42,7 +50,7 @@ $shellCases["paste-files-image"] = {
     $folder = Join-Path ([IO.Path]::GetTempPath()) "paste 504 $([guid]::NewGuid().ToString('N'))"
     New-Item -ItemType Directory -Force $folder | Out-Null
     $files = @("one-504.txt", "two 504.txt") | % { $f = Join-Path $folder $_; Set-Content -LiteralPath $f "x"; $f }
-    Set-Clipboard -Path $files
+    Set-ClipboardFiles $files
     $pasted = Invoke-Ctl $state @("session", "paste", "--target", $id)
     $quoted = [regex]::Escape("`"$($files[0])`" `"$($files[1])`"")
     if (-not $pasted.ok) { $failures += "session paste of files replied $($pasted | ConvertTo-Json -Compress)" }

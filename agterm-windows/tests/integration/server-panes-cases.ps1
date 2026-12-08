@@ -264,7 +264,7 @@ function Invoke-ServerPanes($Shell, $Backend) {
     New-Item -ItemType Directory -Force $source | Out-Null
     $file = Join-Path $source "note-504.txt"
     Set-Content -LiteralPath $file "pasted-504" -NoNewline
-    Set-Clipboard -Path $file
+    Set-ClipboardFiles @($file)
     $pasted = Invoke-Ctl $state @("session", "paste", "--target", $id)
     # a long path wraps, so the pane's lines are joined first
     $staged = { if (((Get-PaneText $state $id "left") -replace "`r?`n", "") -match '([A-Za-z]:[\\/][^"\s>]*|/[^\s'']*)note-504\.txt') { $Matches[1] + "note-504.txt" } }
