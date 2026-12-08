@@ -7,10 +7,16 @@
 - **Recent-session switcher** (#388). Hold Ctrl and press Tab or Shift+Tab to cycle through the window's recent
   sessions; release Ctrl to switch, Esc to cancel. A title-bar button lists the other recent sessions; Settings ▸
   Interface can hide it.
-- **Remote sessions from the File menu** (#389, #417, #381, #437). File ▸ New Remote Session…, Open Remote Window…
-  and Attach Remote… (Ctrl+Shift+R) pick a remote from remote.properties; an attached remote session sits in the
-  sidebar like a local one and shows the remote's status, HUD and asks. Closing a server session or deleting a
-  server workspace asks Detach, Terminate or Cancel, and File ▸ Detached Sessions… brings it back.
+- **Remote sessions from the File menu** (#389, #417, #381, #437, #474). File ▸ New Remote Session…, Open Remote
+  Window… and Attach Remote… (Ctrl+Shift+R) pick a remote from remote.properties; an attached remote session sits in
+  the sidebar like a local one and shows the remote's status, HUD and asks; splitting, duplicating or closing it
+  acts on the remote. Closing a server session or deleting a server workspace asks Detach, Terminate or Cancel, and
+  File ▸ Detached Sessions… brings it back.
+- **Window name and tint** (#465). The title bar shows a window's own name beside the app icon (Settings ▸ Interface
+  ▸ Window name), and the taskbar leads with it. `agtermctl window tint` colors it with a dot or a capsule, as
+  session and workspace tints do.
+- **Default folder per workspace** (#477). A workspace, or a window for its top-level sessions, can name the folder
+  its new sessions start in, ahead of Settings ▸ General; `agtermctl workspace default-dir` sets or clears it.
 - **A Mac can attach to this PC** (#349, #356, #364, #368, #379, #383). agterm on a Mac attaches to agterm-win's
   Live sessions over ssh, mirrors their status, notifications and HUD, and shows their asks, picks and pages; a key
   or a click on the PC takes the session back. The site's Remote sessions guide describes setting up a Windows PC
@@ -75,10 +81,12 @@
   HUD (#425, #434, #436, #432); intermediate agterm-server builds are numbered after the last release (#346); the
   server installer waits as upstream does (#430).
 - Integration cases cover Live sessions (reattach, reap, undo close, clipboard), the server window's sidebar after
-  server-side churn, and server panes against a local Windows server and the Linux one (#463, #445, #466, #473); one
-  shared rule decides which pages take the theme (#469).
+  server-side churn, and server panes, detach, pickers, overlays and status against a local Windows server and the
+  Linux one (#463, #445, #466, #473, #475), and agterm-win against a headless agterm-linux host (#457); Live test
+  cases stop their sessions' daemons again (#472); one shared rule decides which pages take the theme (#469).
 - The Azure test machine runs heavy jobs one at a time and starts Docker before the gate (#361, #348); a known CI
-  flake is recorded (#307); the 0.45.5 Store entry covers everything since 0.45.1 (#330).
+  flake is recorded (#307); clones on the test machine live under the user's src folder (#478); the 0.45.5 Store
+  entry covers everything since 0.45.1 (#330).
 
 ## Store
 
@@ -87,6 +95,8 @@ What's new since 0.45.5
 New
 - Custom commands from keymap.conf, with a menu, palette rows and a title-bar button.
 - Ctrl+Tab switcher for recent sessions.
+- Name and tint windows; the title bar shows the window's name.
+- A default folder for each workspace's new sessions.
 - New Remote Session, Open Remote Window and Attach Remote in the File menu; detach and reattach server sessions.
 - A Mac running agterm can attach to this PC's sessions.
 - agterm-server can run on a Windows PC as well as in WSL and Linux.
