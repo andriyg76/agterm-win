@@ -500,14 +500,18 @@ enum NativeApp {
         return remoteNames + origins.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
     }
 
-    /// originNames are the origin windows' names as their host last reported them.
-    static var originNames: [String: String] = [:]
+    /// nameOrigin records the name of the host's window `key` mirrors, as its host reported it, for the title and reopen.
+    static func nameOrigin(_ key: String, _ name: String) {
+        book.setServerName(key, origin: name)
+        saveBook()
+    }
 
-    /// serverLabel is a server window's title: its remote, and for a Live sessions host the window it mirrors.
+    /// serverLabel is a server window's title: its remote, and for a Live sessions host `host · window`, as
+    /// `WindowLibrary.newRemoteWindow` names it.
     static func serverLabel(_ key: String) -> String {
         let parts = NativeControl.serverParts(key)
         guard let origin = parts.origin else { return key }
-        return "\(parts.name) — \(originNames[key] ?? String(origin.uuidString.prefix(8)).lowercased())"
+        return book.serverNames[key] ?? "\(parts.name) · \(String(origin.uuidString.prefix(8)).lowercased())"
     }
 
     /// liveWindows asks `name` (`agtermctl version`) whether it is a Mac or agterm-linux in Live sessions and, if so, lists

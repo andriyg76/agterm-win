@@ -494,7 +494,7 @@ final class NativeShell {
                 return nil
             case .success(let origin):
                 let key = NativeControl.serverKey(name, origin: UUID(uuidString: origin.id))
-                NativeApp.originNames[key] = origin.name
+                NativeApp.nameOrigin(key, origin.name)
                 return key
             }
         }
@@ -5237,7 +5237,7 @@ extension NativeShell: NativeControlHost {
     }
 
     func startOriginWindow(_ key: String, originName: String) -> String? {
-        NativeApp.originNames[key] = originName
+        NativeApp.nameOrigin(key, originName)
         return NativeApp.openServerWindow(key, asking: false)
     }
 

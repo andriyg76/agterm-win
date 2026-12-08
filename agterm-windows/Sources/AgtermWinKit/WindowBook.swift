@@ -10,11 +10,15 @@ public struct WindowBook: Equatable, Sendable {
     public private(set) var entries: [WindowEntry]
     public var frontmost: UUID?
     public private(set) var servers: [String]
+    /// serverNames are the names of server windows mirroring a Live sessions host's window, as `WindowLibrary.newRemoteWindow`
+    /// names them, keyed by `NativeControl.serverKey`.
+    public private(set) var serverNames: [String: String]
 
-    public init(entries: [WindowEntry], frontmost: UUID? = nil, servers: [String] = []) {
+    public init(entries: [WindowEntry], frontmost: UUID? = nil, servers: [String] = [], serverNames: [String: String] = [:]) {
         self.entries = entries
         self.frontmost = frontmost
         self.servers = servers
+        self.serverNames = serverNames
     }
 
     public static func indexURL(stateDirectory: URL) -> URL { stateDirectory.appendingPathComponent("windows.json") }
@@ -27,11 +31,16 @@ public struct WindowBook: Equatable, Sendable {
         if let data = try? Data(contentsOf: indexURL(stateDirectory: stateDirectory)),
            let index = try? JSONDecoder().decode(WindowsIndex.self, from: data), index.version == WindowsIndex.currentVersion {
             let locals = index.windows.filter { $0.source == nil }
-            let servers = index.windows.compactMap { entry in
-                entry.isOpen ? entry.source.map { NativeControl.serverKey($0.host, origin: $0.originWindow) } : nil
+            var names: [String: String] = [:]
+            let servers = index.windows.compactMap { entry -> String? in
+                guard entry.isOpen, let source = entry.source else { return nil }
+                let key = NativeControl.serverKey(source.host, origin: source.originWindow)
+                if source.originWindow != nil { names[key] = entry.name }
+                return key
             }
-            if !locals.isEmpty { return WindowBook(entries: locals, frontmost: index.frontmost, servers: servers) }
-            return WindowBook(entries: [WindowEntry(id: LocalWindow.id, name: "window 1", isOpen: held)], frontmost: LocalWindow.id, servers: servers)
+            if !locals.isEmpty { return WindowBook(entries: locals, frontmost: index.frontmost, servers: servers, serverNames: names) }
+            return WindowBook(entries: [WindowEntry(id: LocalWindow.id, name: "window 1", isOpen: held)], frontmost: LocalWindow.id,
+                              servers: servers, serverNames: names)
         }
         return WindowBook(entries: [WindowEntry(id: LocalWindow.id, name: "window 1", isOpen: held)], frontmost: LocalWindow.id)
     }
@@ -42,7 +51,7 @@ public struct WindowBook: Equatable, Sendable {
         try FileManager.default.createDirectory(at: stateDirectory, withIntermediateDirectories: true)
         let remotes = servers.map { key in
             let parts = NativeControl.serverParts(key)
-            return WindowEntry(id: NativeControl.remoteWindowID(key), name: key, isOpen: true,
+            return WindowEntry(id: NativeControl.remoteWindowID(key), name: serverNames[key] ?? key, isOpen: true,
                                source: WindowSource(host: parts.name, originWindow: parts.origin))
         }
         try encoder.encode(WindowsIndex(frontmost: frontmost, windows: entries + remotes))
@@ -90,6 +99,13 @@ public struct WindowBook: Equatable, Sendable {
     public mutating func setServerOpen(_ name: String, _ open: Bool) {
         servers.removeAll { $0 == name }
         if open { servers.append(name) }
+    }
+
+    /// setServerName names a server window mirroring a Live sessions host's window: the host and that window's name.
+    public mutating func setServerName(_ key: String, origin name: String) {
+        let parts = NativeControl.serverParts(key)
+        guard let origin = parts.origin else { return }
+        serverNames[key] = TerminalText.sanitized("\(parts.name) · \(name.isEmpty ? String(origin.uuidString.prefix(8)).lowercased() : name)")
     }
 
     /// rename takes the name as `window.rename` does: sanitized, and refused when blank.
