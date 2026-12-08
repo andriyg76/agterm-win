@@ -17,9 +17,11 @@ public enum SessionSidebar {
         /// expanded is whether the row shows its children: a folded workspace or companion group does not.
         public var expanded = true
         public var tint: SidebarTint?
+        /// icon is the glyph before the row's name; nil for a server's section row.
+        public var icon: SidebarIcon?
 
         public init(id: UUID, title: String, isWorkspace: Bool, ended: Bool, children: [Item], status: AgentIndicator = AgentIndicator(),
-                    info: String? = nil, expanded: Bool = true, tint: SidebarTint? = nil) {
+                    info: String? = nil, expanded: Bool = true, tint: SidebarTint? = nil, icon: SidebarIcon? = nil) {
             self.id = id
             self.title = title
             self.isWorkspace = isWorkspace
@@ -29,6 +31,7 @@ public enum SessionSidebar {
             self.info = info
             self.expanded = expanded
             self.tint = tint
+            self.icon = icon
         }
     }
 
@@ -46,11 +49,9 @@ public enum SessionSidebar {
             switch store.flaggedLayout {
             case .tree:
                 return store.displayWorkspaces.flatMap { workspace -> [Item] in
-                    let sessions = workspace.sessions.filter(\.flagged).map { row($0, name($0), children: []) }
+                    let sessions = workspace.sessions.filter(\.flagged).map { row($0, name($0), flagged: false, children: []) }
                     guard !sessions.isEmpty else { return [] }
-                    return workspace.isRoot ? sessions
-                        : [Item(id: workspace.id, title: workspace.name, isWorkspace: true, ended: false, children: sessions,
-                                expanded: workspace.isExpanded, tint: workspace.tint)]
+                    return workspace.isRoot ? sessions : [workspaceItem(workspace, store: store, children: sessions)]
                 }
             case .flat, .plain:
                 return store.orderedFlaggedSessions.map { session in
@@ -58,35 +59,32 @@ public enum SessionSidebar {
                     if store.flaggedLayout == .flat, let workspace = store.workspace(forSession: session.id)?.name, !workspace.isEmpty {
                         label.title += " : \(workspace)"
                     }
-                    return row(session, label, children: [])
+                    return row(session, label, flagged: false, children: [])
                 }
             }
         }
-        // the Mac fills a flagged row's icon; these rows have no icon, so the flag follows the name
-        let marked: (Session) -> Label = { session in
-            var label = name(session)
-            if session.flagged { label.title += " ⚑" }
-            return label
-        }
         return store.visibleWorkspaces.flatMap { workspace in
-            let sessions = groupedItems(workspace.sessions, name: marked)
-            return workspace.isRoot ? sessions
-                : [Item(id: workspace.id, title: workspace.name, isWorkspace: true, ended: false, children: sessions, expanded: workspace.isExpanded,
-                        tint: workspace.tint)]
+            let sessions = groupedItems(workspace.sessions, name: name)
+            return workspace.isRoot ? sessions : [workspaceItem(workspace, store: store, children: sessions)]
         }
+    }
+
+    private static func workspaceItem(_ workspace: Workspace, store: AppStore, children: [Item]) -> Item {
+        Item(id: workspace.id, title: workspace.name, isWorkspace: true, ended: false, children: children, expanded: workspace.isExpanded,
+             tint: workspace.tint, icon: .workspace(focused: store.focusedWorkspaceIDs.contains(workspace.id)))
     }
 
     private static func groupedItems(_ sessions: [Session], name: (Session) -> Label) -> [Item] {
         let ids = Set(sessions.map(\.id))
         return sessions.filter { $0.parentID.map { !ids.contains($0) } ?? true }.map { parent in
-            let companions = sessions.filter { $0.parentID == parent.id }.map { row($0, name($0), children: []) }
-            return row(parent, name(parent), children: companions)
+            let companions = sessions.filter { $0.parentID == parent.id }.map { row($0, name($0), flagged: $0.flagged, children: []) }
+            return row(parent, name(parent), flagged: parent.flagged, children: companions)
         }
     }
 
-    private static func row(_ session: Session, _ label: Label, children: [Item]) -> Item {
+    private static func row(_ session: Session, _ label: Label, flagged: Bool, children: [Item]) -> Item {
         Item(id: session.id, title: label.title, isWorkspace: false, ended: label.ended, children: children, status: label.status,
-             info: label.info, expanded: session.isExpanded, tint: session.tint)
+             info: label.info, expanded: session.isExpanded, tint: session.tint, icon: .session(session, flagged: flagged))
     }
 
     private static func catalogTitle(_ session: Session, unseen: [UUID: Int]) -> String {
@@ -105,7 +103,8 @@ public enum SessionSidebar {
         workspaces.flatMap { workspace in
             let sessions = sessionItems(workspace.sessions, unseen: unseen)
             return workspace.isRoot ? sessions
-                : [Item(id: workspace.id, title: workspace.name, isWorkspace: true, ended: false, children: sessions, tint: workspace.tint)]
+                : [Item(id: workspace.id, title: workspace.name, isWorkspace: true, ended: false, children: sessions, tint: workspace.tint,
+                        icon: .workspace(focused: false))]
         }
     }
 
@@ -131,7 +130,7 @@ public enum SessionSidebar {
         let marker = count > 0 ? "● \(NotificationRules.countLabel(count)) " : ""
         return Item(id: session.id, title: marker + (session.ended ? "\(session.displayName) (ended)" : session.displayName),
                     isWorkspace: false, ended: session.ended, children: children, status: session.agentIndicator,
-                    info: StatusGlyph.infoText(session.effectiveInfo), tint: session.tint)
+                    info: StatusGlyph.infoText(session.effectiveInfo), tint: session.tint, icon: .session(session, flagged: session.flagged))
     }
 
     /// localTitle is a local session's sidebar label: ● while it wants attention (a bell or notification since it was

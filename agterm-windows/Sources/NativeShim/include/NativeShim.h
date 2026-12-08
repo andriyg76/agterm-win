@@ -187,16 +187,20 @@ void nt_tree_drag(void *tree, int64_t tag);
 int64_t nt_tree_item_at(void *tree, int32_t *x, int32_t *y);
 // Positive tags index the dimmed sessions.
 intptr_t nt_tree_custom_draw(intptr_t notification, const uint8_t *dimmed, int64_t count);
-// nt_tree_decorate gives a session row an agent's status glyph (0xRRGGBB, pulsing when `blink`) at its right edge and an
-// info line under its title, which makes it two lines tall; null or empty strings draw nothing. A clear drops them.
+// nt_tree_decorate gives a row its icon, a Segoe MDL2 Assets code point (0 none) drawn in the icon column
+// nt_tree_set_icons opens, `icon_style` 1 on a filled backing and 2 dimmed; and a session row an agent's status glyph
+// (0xRRGGBB, pulsing when `blink`) at its right edge and an info line under its title, which makes it two lines tall;
+// null or empty strings draw nothing. A clear drops them.
 // A session or workspace row's tint (0xRRGGBB for light and dark chrome) shows on the parts `tint_parts` names:
-// 1 a dot before the title standing for the Mac's row icon, 2 the title, 0 none.
-void nt_tree_decorate(void *tree, void *item, const uint16_t *glyph, uint32_t rgb, int32_t blink, const uint16_t *info,
-                      uint32_t tint_light, uint32_t tint_dark, int32_t tint_parts);
+// 1 the icon, 2 the title, 0 none.
+void nt_tree_decorate(void *tree, void *item, uint16_t icon, int32_t icon_style, const uint16_t *glyph, uint32_t rgb, int32_t blink,
+                      const uint16_t *info, uint32_t tint_light, uint32_t tint_dark, int32_t tint_parts);
 // nt_tree_update redraws one row in place outside a rebuild: its title when `text` is not null, and its decoration as
 // nt_tree_decorate takes it, all of it replaced.
-void nt_tree_update(void *tree, void *item, const uint16_t *text, const uint16_t *glyph, uint32_t rgb, int32_t blink,
-                    const uint16_t *info, uint32_t tint_light, uint32_t tint_dark, int32_t tint_parts);
+void nt_tree_update(void *tree, void *item, const uint16_t *text, uint16_t icon, int32_t icon_style, const uint16_t *glyph,
+                    uint32_t rgb, int32_t blink, const uint16_t *info, uint32_t tint_light, uint32_t tint_dark, int32_t tint_parts);
+// nt_tree_set_icons opens the icon column before every row's title, or closes it; it follows the tree's DPI.
+void nt_tree_set_icons(void *tree, int32_t shown);
 // nt_tree_progress shows a session row's OSC 9;4 bar in place, without touching the rest of the row: `state` 0 none,
 // 1 running, 2 error, 3 indeterminate, 4 paused; `percent` -1 fills the track; `label` is the row's tooltip line.
 // A clear drops it.

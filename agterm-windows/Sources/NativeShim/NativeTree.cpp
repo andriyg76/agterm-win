@@ -1,5 +1,6 @@
 #include "NativeShim.h"
 #include "NativeChrome.h"
+#include "NativeDraw.h"
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -14,12 +15,15 @@
 
 namespace {
 
-// Decoration is what an agent reported for a session row: a status glyph drawn at the row's right edge and an info
-// line drawn under its title, which makes the row two lines tall; and a session or workspace row's tint.
+// Decoration is how a row is drawn past its title: its icon in the image column; what an agent reported for a session,
+// a status glyph drawn at the row's right edge and an info line drawn under its title, which makes the row two lines
+// tall; and the row's tint, on its icon or name.
 // A fixed table, since NativeShim links no C++ library; a sidebar past its size draws its later rows plain.
 struct Decoration {
     HTREEITEM item;
     int64_t tag;
+    wchar_t icon;
+    int iconStyle;
     wchar_t glyph[8];
     COLORREF color;
     bool blink;
@@ -30,12 +34,18 @@ struct Decoration {
 };
 
 constexpr int tintIcon = 1, tintName = 2;
+constexpr int iconFilled = 1, iconDim = 2;
 
 COLORREF tintColor(const Decoration &decoration) { return nt_chrome_is_dark() ? decoration.tintDark : decoration.tintLight; }
 
 // ownsTitle is whether the post-paint pass draws the title, over a default label drawn in the background color: a
-// two-line row's and one whose tint dot pushes the title right.
-bool ownsTitle(const Decoration &decoration) { return decoration.info[0] || decoration.tintParts & tintIcon; }
+// two-line row's.
+bool ownsTitle(const Decoration &decoration) { return decoration.info[0] != 0; }
+
+// The icon column: a Segoe MDL2 Assets glyph `iconPixels` high at 96 DPI and a gap before the title. The tree reserves
+// it through a blank image list, so its own label, hit test and rename box sit after the icon.
+constexpr int iconPixels = 14, iconGap = 6;
+constexpr wchar_t treeIconsProp[] = L"agterm.tree.icons";
 
 constexpr int maxDecorations = 512;
 Decoration decorations[maxDecorations];
@@ -99,6 +109,30 @@ HFONT symbolFont(UINT dpi) {
 
 constexpr wchar_t largeCircle[] = L"\u2B24";
 
+// drawIcon paints a row's icon in the image column before its label, on the title's line: in the row's text color, its
+// tint's when the tint takes the icon, the dim color for a disconnected remote session; a filled icon (a Mac's filled or
+// heavier symbol) on a rounded backing of its color.
+void drawIcon(HWND window, HDC dc, HTREEITEM handle, const RECT &row, const RECT &label, const Decoration &decoration, COLORREF text) {
+    const int size = draw::scaled(window, iconPixels), gap = draw::scaled(window, iconGap);
+    const int lineBottom = decoration.info[0] ? (row.top + row.bottom) / 2 : row.bottom;
+    const int middle = (row.top + lineBottom) / 2;
+    const RECT at{label.left - gap - size, middle - size / 2, label.left - gap, middle - size / 2 + size};
+    const COLORREF color = decoration.iconStyle & iconDim ? nt_chrome_sb_dim() : decoration.tintParts & tintIcon ? tintColor(decoration) : text;
+    if (decoration.iconStyle & iconFilled) {
+        const COLORREF behind = TreeView_GetItemState(window, handle, TVIS_SELECTED) & TVIS_SELECTED ? nt_chrome_sb_highlight() : nt_chrome_sb_bg();
+        const int pad = draw::scaled(window, 3);
+        const RECT backing{at.left - pad, at.top - pad, at.right + pad, at.bottom + pad};
+        draw::Painter painter(dc, backing);
+        painter.fill(backing, behind);
+        painter.round(backing, static_cast<float>(draw::scaled(window, 4)), draw::mix(behind, color, 0.3), 0, 0);
+    }
+    const auto oldFont = SelectObject(dc, draw::glyphs(window, iconPixels));
+    SetTextColor(dc, color);
+    RECT box = at;
+    DrawTextW(dc, &decoration.icon, 1, &box, DT_SINGLELINE | DT_CENTER | DT_VCENTER | DT_NOPREFIX | DT_NOCLIP);
+    SelectObject(dc, oldFont);
+}
+
 // drawDecoration paints a session row's glyph, its tint dot, and the title and info line a row that owns its title draws
 void drawDecoration(const NMTVCUSTOMDRAW *draw, HTREEITEM handle, Decoration &decoration, COLORREF text) {
     HWND window = draw->nmcd.hdr.hwndFrom;
@@ -127,19 +161,8 @@ void drawDecoration(const NMTVCUSTOMDRAW *draw, HTREEITEM handle, Decoration &de
         if (oldFont) SelectObject(dc, oldFont);
         decoration.glyphAt = at;
     }
+    if (decoration.icon && GetPropW(window, treeIconsProp)) drawIcon(window, dc, handle, row, label, decoration, text);
     if (ownsTitle(decoration)) {
-        int shift = 0;
-        if (decoration.tintParts & tintIcon) {
-            const auto oldFont = SelectObject(dc, symbolFont(dpi));
-            SIZE size{};
-            GetTextExtentPoint32W(dc, largeCircle, 1, &size);
-            const int lineBottom = decoration.info[0] ? (row.top + row.bottom) / 2 : row.bottom;
-            RECT at{label.left + 2, row.top, label.left + 2 + size.cx, lineBottom};
-            SetTextColor(dc, tintColor(decoration));
-            DrawTextW(dc, largeCircle, 1, &at, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
-            SelectObject(dc, oldFont);
-            shift = size.cx + MulDiv(4, dpi, 96);
-        }
         wchar_t title[512] = {};
         TVITEMW item{};
         item.mask = TVIF_TEXT;
@@ -149,7 +172,7 @@ void drawDecoration(const NMTVCUSTOMDRAW *draw, HTREEITEM handle, Decoration &de
         SendMessageW(window, TVM_GETITEMW, 0, reinterpret_cast<LPARAM>(&item));
         int right = row.right - margin - (glyphWidth ? glyphWidth + margin / 2 : 0);
         int middle = decoration.info[0] ? (row.top + row.bottom) / 2 : row.bottom;
-        RECT top{label.left + 2 + shift, row.top, right, middle}, bottom{label.left + 2, middle, right, row.bottom};
+        RECT top{label.left + 2, row.top, right, middle}, bottom{label.left + 2, middle, right, row.bottom};
         SetTextColor(dc, decoration.tintParts & tintName ? tintColor(decoration) : text);
         DrawTextW(dc, title, -1, &top, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
         if (decoration.info[0]) {
@@ -321,7 +344,9 @@ LRESULT CALLBACK treeProcedure(HWND tree, UINT message, WPARAM wParam, LPARAM lP
         return result;
     }
     if (message == WM_NCDESTROY) {
+        if (HIMAGELIST icons = TreeView_SetImageList(tree, nullptr, TVSIL_NORMAL)) ImageList_Destroy(icons);
         RemoveWindowSubclass(tree, treeProcedure, 1);
+        RemovePropW(tree, treeIconsProp);
         RemovePropW(tree, treeFontProp);
         RemovePropW(tree, treeRowProp);
     }
@@ -356,6 +381,29 @@ void setFont(HWND window, uint32_t dpi, double pixels = 40.0 / 3) {
     if (previous) DeleteObject(previous);
 }
 
+// iconColumn gives the tree a blank image list as wide as the icon column at `dpi`, or takes it away. Masked, not 32-bit
+// alpha: the tree is comctl32 5's, which draws an alpha image list's transparent pixels black.
+void iconColumn(HWND tree, UINT dpi) {
+    HIMAGELIST list = nullptr;
+    if (GetPropW(tree, treeIconsProp)) {
+        const int width = MulDiv(iconPixels + iconGap, static_cast<int>(dpi), 96), height = MulDiv(iconPixels, static_cast<int>(dpi), 96);
+        list = ImageList_Create(width, height, ILC_COLOR24 | ILC_MASK, 1, 0);
+        HDC screen = GetDC(nullptr);
+        HDC memory = CreateCompatibleDC(screen);
+        HBITMAP blank = CreateCompatibleBitmap(screen, width, height);
+        ReleaseDC(nullptr, screen);
+        if (list && memory && blank) {
+            HGDIOBJ old = SelectObject(memory, blank);
+            PatBlt(memory, 0, 0, width, height, BLACKNESS);
+            SelectObject(memory, old);
+            ImageList_AddMasked(list, blank, RGB(0, 0, 0));
+        }
+        if (blank) DeleteObject(blank);
+        if (memory) DeleteDC(memory);
+    }
+    if (HIMAGELIST previous = TreeView_SetImageList(tree, list, TVSIL_NORMAL)) ImageList_Destroy(previous);
+}
+
 }  // namespace
 
 static double treeMetric(HWND tree, const wchar_t *prop, double fallback) {
@@ -368,6 +416,8 @@ extern "C" void nt_tree_set_dpi(void *tree, uint32_t dpi) {
     bool compact = GetPropW(window, L"agtermCompact") != nullptr;
     // before nt_tree_set_metrics: AppSettings' 13 and its Default row, 13 + 15
     setFont(window, dpi, treeMetric(window, treeFontProp, 13));
+    // before the height and indent, which a new image list resets
+    iconColumn(window, dpi);
     TreeView_SetItemHeight(window, static_cast<int>(treeMetric(window, treeRowProp, 28) * dpi / 96 + 0.5));
     if (!GetPropW(window, L"agtermIndent")) {
         SetPropW(window, L"agtermIndent", reinterpret_cast<HANDLE>(static_cast<intptr_t>(TreeView_GetIndent(window))));
@@ -386,6 +436,17 @@ extern "C" void nt_tree_set_metrics(void *tree, double font, double row, int32_t
         SetPropW(window, L"agtermCompact", reinterpret_cast<HANDLE>(static_cast<intptr_t>(1)));
     } else {
         RemovePropW(window, L"agtermCompact");
+    }
+    nt_tree_set_dpi(tree, GetDpiForWindow(window));
+}
+
+extern "C" void nt_tree_set_icons(void *tree, int32_t shown) {
+    auto window = static_cast<HWND>(tree);
+    if (!window || (GetPropW(window, treeIconsProp) != nullptr) == (shown != 0)) return;
+    if (shown) {
+        SetPropW(window, treeIconsProp, reinterpret_cast<HANDLE>(static_cast<intptr_t>(1)));
+    } else {
+        RemovePropW(window, treeIconsProp);
     }
     nt_tree_set_dpi(tree, GetDpiForWindow(window));
 }
@@ -426,9 +487,11 @@ HTREEITEM visibleIndices(HWND tree, HTREEITEM first, int *firstIndex, HTREEITEM 
 }
 
 // fill writes a row's decoration; false when it draws nothing.
-bool fill(Decoration &decoration, const uint16_t *glyph, uint32_t rgb, int32_t blink, const uint16_t *info, uint32_t tint_light,
-          uint32_t tint_dark, int32_t tint_parts) {
+bool fill(Decoration &decoration, uint16_t icon, int32_t icon_style, const uint16_t *glyph, uint32_t rgb, int32_t blink,
+          const uint16_t *info, uint32_t tint_light, uint32_t tint_dark, int32_t tint_parts) {
     const bool hasGlyph = glyph && glyph[0], hasInfo = info && info[0];
+    decoration.icon = static_cast<wchar_t>(icon);
+    decoration.iconStyle = icon_style;
     decoration.glyph[0] = decoration.info[0] = 0;
     if (hasGlyph) wcsncpy_s(decoration.glyph, reinterpret_cast<const wchar_t *>(glyph), _TRUNCATE);
     if (hasInfo) wcsncpy_s(decoration.info, reinterpret_cast<const wchar_t *>(info), _TRUNCATE);
@@ -438,7 +501,7 @@ bool fill(Decoration &decoration, const uint16_t *glyph, uint32_t rgb, int32_t b
     decoration.tintDark = RGB((tint_dark >> 16) & 0xFF, (tint_dark >> 8) & 0xFF, tint_dark & 0xFF);
     decoration.tintParts = tint_parts;
     decoration.glyphAt = RECT{};
-    return hasGlyph || hasInfo || tint_parts;
+    return icon || hasGlyph || hasInfo || tint_parts;
 }
 
 void setLines(HWND tree, HTREEITEM item, int lines) {
@@ -477,13 +540,13 @@ extern "C" void nt_tree_end_rebuild(void *tree) {
     rebuild = Rebuild{};
 }
 
-extern "C" void nt_tree_decorate(void *tree, void *item, const uint16_t *glyph, uint32_t rgb, int32_t blink, const uint16_t *info,
-                                 uint32_t tint_light, uint32_t tint_dark, int32_t tint_parts) {
+extern "C" void nt_tree_decorate(void *tree, void *item, uint16_t icon, int32_t icon_style, const uint16_t *glyph, uint32_t rgb,
+                                 int32_t blink, const uint16_t *info, uint32_t tint_light, uint32_t tint_dark, int32_t tint_parts) {
     if (decorationCount == maxDecorations) return;
     auto window = static_cast<HWND>(tree);
     const auto handle = static_cast<HTREEITEM>(item);
     Decoration &decoration = decorations[decorationCount];
-    if (!fill(decoration, glyph, rgb, blink, info, tint_light, tint_dark, tint_parts)) return;
+    if (!fill(decoration, icon, icon_style, glyph, rgb, blink, info, tint_light, tint_dark, tint_parts)) return;
     const int64_t tag = itemTag(window, handle);
     short *slot = slotOf(tag);
     if (!slot) return;
@@ -493,8 +556,9 @@ extern "C" void nt_tree_decorate(void *tree, void *item, const uint16_t *glyph, 
     if (decoration.info[0]) setLines(window, handle, 2);
 }
 
-extern "C" void nt_tree_update(void *tree, void *item, const uint16_t *text, const uint16_t *glyph, uint32_t rgb, int32_t blink,
-                               const uint16_t *info, uint32_t tint_light, uint32_t tint_dark, int32_t tint_parts) {
+extern "C" void nt_tree_update(void *tree, void *item, const uint16_t *text, uint16_t icon, int32_t icon_style, const uint16_t *glyph,
+                               uint32_t rgb, int32_t blink, const uint16_t *info, uint32_t tint_light, uint32_t tint_dark,
+                               int32_t tint_parts) {
     auto window = static_cast<HWND>(tree);
     const auto handle = static_cast<HTREEITEM>(item);
     if (text) {
@@ -508,7 +572,7 @@ extern "C" void nt_tree_update(void *tree, void *item, const uint16_t *text, con
     Decoration *found = findDecoration(tag);
     const bool hadInfo = found && found->info[0];
     Decoration next{};
-    const bool shows = fill(next, glyph, rgb, blink, info, tint_light, tint_dark, tint_parts);
+    const bool shows = fill(next, icon, icon_style, glyph, rgb, blink, info, tint_light, tint_dark, tint_parts);
     short *slot = slotOf(tag);
     if (!found && shows && slot && decorationCount < maxDecorations) {
         found = &decorations[decorationCount];
@@ -682,7 +746,7 @@ extern "C" intptr_t nt_tree_custom_draw(intptr_t notification, const uint8_t *di
     } else if (found->tintParts & tintName) {
         draw->clrText = tintColor(*found);
     }
-    return found->glyph[0] || ownsTitle(*found) || progress ? CDRF_NOTIFYPOSTPAINT : CDRF_DODEFAULT;
+    return found->icon || found->glyph[0] || ownsTitle(*found) || progress ? CDRF_NOTIFYPOSTPAINT : CDRF_DODEFAULT;
 }
 
 extern "C" int32_t nt_tree_infotip(intptr_t notification) {

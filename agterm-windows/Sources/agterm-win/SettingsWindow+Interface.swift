@@ -31,18 +31,18 @@ extension SettingsWindow {
         let sessionInfo = add("COMBOBOX", "", Self.dropList, 152, infoTop, 220, 200, id: Control.sessionInfo.rawValue)
         fill(sessionInfo, SessionInfoDisplay.allCases.map(\.displayName),
              selected: SessionInfoDisplay.allCases.firstIndex(of: original.interface.infoDisplay))
-        addCaption("Quick Terminal", 28, infoTop + 50, 464)
-        add("STATIC", "Size", 0, 28, infoTop + 78, 120, 18)
-        let quickSize = add("COMBOBOX", "", Self.dropList, 152, infoTop + 74, 220, 200, id: Control.quickSize.rawValue)
+        addCaption("Quick Terminal", 28, infoTop + 46, 464)
+        add("STATIC", "Size", 0, 28, infoTop + 74, 120, 18)
+        let quickSize = add("COMBOBOX", "", Self.dropList, 152, infoTop + 70, 220, 200, id: Control.quickSize.rawValue)
         fill(quickSize, ["Default"] + QuickTerminalMetrics.sizePercentChoices.map { "\($0)% of screen" },
              selected: original.interface.quickSizePercent.flatMap { QuickTerminalMetrics.sizePercentChoices.firstIndex(of: $0) }.map { $0 + 1 })
-        addCaption("Dialogs", 28, infoTop + 124, 464)
-        add("STATIC", "Style", 0, 28, infoTop + 152, 120, 18)
-        let dialogStyle = add("COMBOBOX", "", Self.dropList, 152, infoTop + 148, 220, 200, id: Control.dialogStyle.rawValue)
+        addCaption("Dialogs", 28, infoTop + 112, 464)
+        add("STATIC", "Style", 0, 28, infoTop + 140, 120, 18)
+        let dialogStyle = add("COMBOBOX", "", Self.dropList, 152, infoTop + 136, 220, 200, id: Control.dialogStyle.rawValue)
         fill(dialogStyle, DialogStyle.allCases.map(Self.dialogStyleName), selected: DialogStyle.allCases.firstIndex(of: original.interface.dialog))
-        addCaption("App Icon", 28, infoTop + 198, 464)
-        add("STATIC", "Color", 0, 28, infoTop + 226, 120, 18)
-        let appIcon = add("COMBOBOX", "", Self.dropList, 152, infoTop + 222, 220, 260, id: Control.appIcon.rawValue)
+        addCaption("App Icon", 28, infoTop + 178, 464)
+        add("STATIC", "Color", 0, 28, infoTop + 206, 120, 18)
+        let appIcon = add("COMBOBOX", "", Self.dropList, 152, infoTop + 202, 220, 260, id: Control.appIcon.rawValue)
         fill(appIcon, AppIconColor.allCases.map(\.displayName),
              selected: AppIconColor.allCases.firstIndex(of: original.interface.icon(installed: NativeApp.installedIcon)))
     }
