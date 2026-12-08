@@ -17,7 +17,7 @@ $linuxRemoteName = "agterm-linux"
 $linuxRemoteImage = "agterm-linux-desktop:gate"
 # Runtime: the exec environment, the user manager's runtime directory on the systemd variant and none on the plain one,
 # where no session manager makes it
-$linuxRemote = [pscustomobject]@{ Container = $null; Failure = $null; Runtime = @() }
+$linuxRemote = [pscustomobject]@{ Container = $null; Failure = $null; Runtime = @(); Recorder = $null }
 
 function Invoke-InLinuxBox([string]$Line) {
     Invoke-Docker (@("exec", "-u", "agterm", "-w", "/home/agterm") + $linuxRemote.Runtime + @($linuxRemote.Container, "/bin/sh", "-c", $Line))
@@ -298,8 +298,30 @@ $shellCases["docker-linux-server-plain"] = {
 # the Start/Wait question (TerminalQuestion): Start agterm-server is the card's first button and the default
 $terminalStartButton = 100; $terminalWaitButton = 101
 
+# Start-Recording records the desktop into the case's folder while its GUI runs, where the box has ffmpeg; a case
+# without ffmpeg runs unrecorded. Stop-Recording asks ffmpeg to finish the file.
+function Start-Recording([string]$Path) {
+    $ffmpeg = (Get-Command ffmpeg -ErrorAction SilentlyContinue).Source
+    if (-not $ffmpeg) { $ffmpeg = @("$env:LOCALAPPDATA\Microsoft\WinGet\Links\ffmpeg.exe") | ? { Test-Path $_ } | Select-Object -First 1 }
+    if (-not $ffmpeg) { return $null }
+    $info = [Diagnostics.ProcessStartInfo]::new($ffmpeg,
+        "-hide_banner -loglevel error -y -f gdigrab -framerate 5 -i desktop -vf scale=trunc(iw/2)*2:trunc(ih/2)*2 " +
+        "-c:v libx264 -preset ultrafast -pix_fmt yuv420p `"$Path`"")
+    $info.UseShellExecute = $false
+    $info.RedirectStandardInput = $true
+    $info.CreateNoWindow = $true
+    [Diagnostics.Process]::Start($info)
+}
+
+function Stop-Recording($Recorder) {
+    if (-not $Recorder -or $Recorder.HasExited) { return }
+    try { $Recorder.StandardInput.Write("q"); $Recorder.StandardInput.Close() } catch {}
+    if (-not $Recorder.WaitForExit(20000)) { $Recorder.Kill() }
+}
+
 function Start-LinuxAskWindow([string]$State) {
     Start-LinuxRemote $State $false
+    $linuxRemote.Recorder = Start-Recording (Join-Path (Split-Path $State) "recording.mp4")
     # a chosen launch keeps the first-start question out, so the card on screen is the Start/Wait one
     Set-Content (Join-Path $State "native.json") "{`"serverLaunch`": {`"$linuxRemoteName`": `"manual`"}}"
 }
@@ -322,7 +344,7 @@ foreach ($name in @("docker-linux-ask-wait", "docker-linux-ask-start")) {
     $shellPreparations[$name] = { param($state) Start-LinuxAskWindow $state }
     $shellLaunches[$name] = @{ Arguments = "--wsl $linuxRemoteName"; CaseWaits = $true }
     $shellCaseLimits[$name] = 600
-    $shellTeardowns[$name] = { param($Shell) Stop-LinuxRemote $Shell }
+    $shellTeardowns[$name] = { param($Shell) Stop-Recording $linuxRemote.Recorder; $linuxRemote.Recorder = $null; Stop-LinuxRemote $Shell }
 }
 
 $shellCases["docker-linux-ask-wait"] = {
