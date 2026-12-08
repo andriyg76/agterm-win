@@ -25,6 +25,7 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case workspaceExpand = "workspace.expand"
     case workspaceFlag = "workspace.flag"
     case workspaceTint = "workspace.tint"
+    case workspaceDefaultDir = "workspace.default-dir"
     case sessionType = "session.type"
     case sessionStatus = "session.status"
     case sessionFlag = "session.flag"

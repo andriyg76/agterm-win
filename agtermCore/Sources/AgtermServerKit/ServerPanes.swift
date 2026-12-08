@@ -147,7 +147,7 @@ final class ServerPanes {
         for (identity, name) in zip(identities, names) {
             scratches.remove(identity)
             guard runner.kill(name) else {
-                FileHandle.standardError.write(Data("agterm-server: could not end daemon \(name)\n".utf8))
+                ServerLog.report("could not end daemon \(name)")
                 continue
             }
             if let job = jobs[name] { processes.send(SIGHUP, to: job) }
@@ -177,7 +177,7 @@ final class ServerPanes {
         let owned = Set(scratches.map { ZmxSupport.hostDaemonName(ZmxSupport.scratchDaemonName(for: $0)) })
         let unowned = records.filter { ZmxSupport.isHostScratchDaemonName($0.name) && !owned.contains($0.name) }
         for record in unowned where !runner.kill(record.name) {
-            FileHandle.standardError.write(Data("agterm-server: could not end daemon \(record.name)\n".utf8))
+            ServerLog.report("could not end daemon \(record.name)")
         }
         let ended = Set(unowned.map(\.name))
         return records.filter { !ended.contains($0.name) }
