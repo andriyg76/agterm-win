@@ -190,7 +190,8 @@ $shellCases["docker-linux-terminal"] = {
     if ($server) { Save-Snapshot $Shell "linux-terminal-window" $server }
 
     $linuxBefore = (Invoke-InLinuxBox "agtermctl tree --json").Out
-    $created = Invoke-Ctl $state @("session", "new", "--remote", $linuxRemoteName, "--origin-window", $connected.remote.originWindow)
+    $local = ((Invoke-Ctl $state @("window", "list")).result.windows | ? { -not $_.remote } | Select-Object -First 1).id
+    $created = Invoke-Ctl $state @("session", "new", "--remote", $linuxRemoteName, "--origin-window", $connected.remote.originWindow, "--window", $local)
     if (-not $created.ok) { return $failures + "session new --remote replied $($created | ConvertTo-Json -Compress)" }
     $id = $created.result.id
     $nonce = [guid]::NewGuid().ToString("N").Substring(0, 8)
