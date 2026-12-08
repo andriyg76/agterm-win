@@ -105,7 +105,7 @@ extension NativeShell {
 
     /// attachRow adds one attached row, as agterm-linux `attachRemoteSession`: its panes lead the remote daemons, and the
     /// binding records where it runs.
-    private func attachRow(_ name: String, _ remote: ControlRemoteSession, tree: ControlRemoteTree, parent: Foundation.UUID?,
+    func attachRow(_ name: String, _ remote: ControlRemoteSession, tree: ControlRemoteTree, parent: Foundation.UUID?,
                            select: Bool, workspace target: ControlAttachWorkspace?) -> ControlResponse {
         guard let panes = NativeRemoteAttach.panes(remote) else {
             return ControlResponse(ok: false, error: "\(name) reported panes agterm cannot address")

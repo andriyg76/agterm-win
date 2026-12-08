@@ -4,7 +4,8 @@
 
 # attach-remote (#380): `zmx attach --companions` attaches a remote.properties remote's session and its companion as local
 # rows whose panes run zmx attach on the server; closing a row leaves the session running there. File > Attach Remote...
-# shows the remote's sessions in the picker, File > Attach Remote Attention... only those reporting a status (#404)
+# shows the remote's sessions in the picker, File > Attach Remote Attention... only those reporting a status (#404);
+# a closed row reopens from Recent Closed (#492)
 function Invoke-ServerAttach($Shell, $Backend) {
     $state = $Shell.State
     $attachRemoteCommand = 89; $attachAttentionCommand = 90  # NativeMenu.Command
@@ -104,6 +105,26 @@ function Invoke-ServerAttach($Shell, $Backend) {
     if (-not (Wait-Until { -not (Get-Node $state $row) } 15)) { $failures += "the attached row did not close" }
     Start-Sleep 2
     if (@((Get-BackendZmxTree $Backend).sessions | ? { $_.id -eq $parent }).Count -ne 1) { $failures += "closing the attached row ended the server's session" }
+
+    # #492: the closed row is a Remote Sessions entry in Open Recent, and recent.open attaches the session again
+    Note "recent.open attaches the closed row again"
+    $entry = Wait-Until { @((Invoke-Ctl $state @("recent", "list")).result.recent | ? { $_.host -eq $Backend.Name -and $_.sessionIDs -contains $parent })[0] } 10
+    if (-not $entry) { $failures += "recent list has no entry for the closed attached row: $((Invoke-Ctl $state @("recent", "list")).result.recent | ConvertTo-Json -Compress -Depth 4)" }
+    else {
+        $reopened = Invoke-Ctl $state @("recent", "open", $entry.id)
+        $again = if ($reopened.ok) { Wait-Until { Get-Node $state $reopened.result.id } 30 }
+        if (-not $again) { $failures += "recent open of the attached row replied $($reopened | ConvertTo-Json -Compress -Depth 5)" }
+        elseif ($again.remoteHost -ne $Backend.Name -or -not (Wait-SessionText $state $again.id $Backend.Prompt)) {
+            $failures += "the reopened row is not attached to the server: remoteHost '$($again.remoteHost)'"
+        } else {
+            Save-Snapshot $Shell "attached-reopened" $local
+            if (@((Invoke-Ctl $state @("recent", "list")).result.recent | ? { $_.id -eq $entry.id })) { $failures += "the reopened entry stayed in recent list" }
+        }
+        if ($again) {
+            Invoke-Ctl $state @("session", "close", "--target", $again.id) | Out-Null
+            Wait-Until { -not (Get-Node $state $again.id) } 15 | Out-Null
+        }
+    }
 
     Note "File > Attach Remote... lists the remote's sessions"
     Bring-Front $local | Out-Null
