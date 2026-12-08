@@ -91,7 +91,7 @@ extension AppStore {
         WorkspaceSnapshot(id: workspace.id, name: workspace.name,
                           sessions: workspace.sessions.filter(\.isPersistable).map(sessionSnapshot),
                           collapsed: workspace.isExpanded ? nil : true, tint: workspace.tint,
-                          root: workspace.isRoot ? true : nil)
+                          root: workspace.isRoot ? true : nil, defaultDir: workspace.defaultDirectory)
     }
 
     /// Rebuilds one session from its snapshot. `launchRestore` marks an APP-BOOTSTRAP restore, the only path
@@ -181,7 +181,8 @@ extension AppStore {
     func workspace(from snapshot: WorkspaceSnapshot) -> Workspace {
         Workspace(id: snapshot.id, name: snapshot.name,
                   sessions: Self.regroupedCompanions(snapshot.sessions.map { session(from: $0) }),
-                  isExpanded: !(snapshot.collapsed ?? false), tint: snapshot.tint, isRoot: snapshot.root == true)
+                  isExpanded: !(snapshot.collapsed ?? false), tint: snapshot.tint, isRoot: snapshot.root == true,
+                  defaultDirectory: snapshot.defaultDir)
     }
 
     /// Rebuilds the tree from a snapshot: fresh `Session`s (surfaces and shells spawn lazily on first
@@ -215,7 +216,8 @@ extension AppStore {
             // absent/nil collapsed → expanded (back-compat with snapshots written before the field existed).
             restored.append(Workspace(id: workspaceSnapshot.id, name: workspaceSnapshot.name, sessions: sessions,
                                       isExpanded: !(workspaceSnapshot.collapsed ?? false),
-                                      tint: workspaceSnapshot.tint, isRoot: workspaceSnapshot.root == true))
+                                      tint: workspaceSnapshot.tint, isRoot: workspaceSnapshot.root == true,
+                                      defaultDirectory: workspaceSnapshot.defaultDir))
         }
         for index in workspaces.indices {
             workspaces[index].sessions = Self.regroupedCompanions(workspaces[index].sessions)

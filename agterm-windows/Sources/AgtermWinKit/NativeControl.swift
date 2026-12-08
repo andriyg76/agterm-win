@@ -140,6 +140,8 @@ public protocol NativeControlHost: AnyObject {
     func remoteTree(_ name: String) async -> ControlResponse
     /// attachRemote attaches `session` of `name` as a row of the local window, with its companions when `group` (#380).
     func attachRemote(_ name: String, session: String, group: Bool, workspace: ControlAttachWorkspace?) async -> ControlResponse
+    /// runAttached sends `action` to the origin of a row attached from it, through that host's `agtermctl` (#380).
+    func runAttached(_ action: AttachedForward, origin: AttachedOrigin, attaching: Bool) async -> AttachedOutcome
     /// openOverlay starts a program overlay over a local session whose slot NativeControl found empty.
     func openOverlay(_ id: UUID, _ open: NativeOverlay.Open)
     /// openRemoteOverlay hands a local session's program overlay to the Mac leading its pane; nil when no Mac does,
@@ -293,6 +295,7 @@ public enum NativeControl {
 
     public static func handle(_ request: ControlRequest, host: NativeControlHost, version: String) async -> ControlResponse {
         if let remote = await remoteZmx(request, host: host) { return remote }
+        if let attached = await attachedForward(request, host: host) { return attached }
         let page = PageSessionRefusal.refusal(request) { target, _ in
             guard case .success(let id) = resolve(target, host: host) else { return false }
             return host.hudStore(id)?.session(withID: id)?.content == .page
@@ -737,7 +740,7 @@ public enum NativeControl {
         let workspaces = shape.workspaces.map { workspace in
             ControlWorkspaceNode(id: workspace.id, name: workspace.name, active: workspace.active, focused: workspace.focused,
                                  collapsed: workspace.collapsed, tint: workspace.tint, tintOn: workspace.tintOn, root: workspace.root,
-                                 sessions: workspace.sessions.map { node in locals[node.id].map { sessionNode($0, shape: node, host: host) } ?? node })
+                                 defaultDir: workspace.defaultDir, sessions: workspace.sessions.map { node in locals[node.id].map { sessionNode($0, shape: node, host: host) } ?? node })
         }
         let dashboard = host.dashboard
         return ControlTree(workspaces: workspaces, sidebarVisible: host.sidebarVisible, sidebarMode: shape.sidebarMode,
