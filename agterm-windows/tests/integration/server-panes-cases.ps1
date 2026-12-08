@@ -18,6 +18,7 @@ $dockerServerBackend = [pscustomobject]@{
         "/home/agterm/pages/$Name"
     }
     PaneCtl = { '$HOME/.local/bin/agtermctl' }
+    Probe = { param([string]$Nonce) @{ Line = "echo attached-$Nonce-`$((6*7)) on-`$(hostname)"; Expect = "attached-$Nonce-42 on-agterm-remote" } }
 }
 
 # an agterm-server session's split, swap and scratch are the server's, its ratio and focus this window's; each pane is
