@@ -5330,6 +5330,14 @@ extension NativeShell: NativeControlHost {
             if response.ok, let created = response.result?.id.flatMap(Foundation.UUID.init(uuidString:)) {
                 pendingCreatedSession = (server.group, created)
                 selectCreatedSession()
+                // a host lists a row only once its pane runs, which a headless agterm-linux never starts for a session it
+                // did not select; one that never comes is reported, as a Mac's `attachWhenListed` reports it
+                for _ in 0..<60 where server.remote.session(created) == nil { try? await Task.sleep(nanoseconds: 250_000_000) }
+                guard server.remote.session(created) != nil else {
+                    if pendingCreatedSession?.session == created { pendingCreatedSession = nil }
+                    return ControlResponse(ok: false, error: "created session \(created.uuidString) on \(name), but it did not reach this "
+                                           + "window within 15 s: \(name) lists a session only once its terminal runs")
+                }
             }
             return response
         }
