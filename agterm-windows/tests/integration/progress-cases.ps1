@@ -1,7 +1,7 @@
 # OSC 9;4 progress (#400): a pane's report reads back as the session's `progress`, emits `progress` events and draws a bar
 # under the session's name; ghostty.conf's `progress-style = false` clears it and drops later reports, and Settings >
 # Interface's Session progress hides only the bar. A program overlay's report counts for the session it covers (#401).
-# Dot-sourced by shell-cases.ps1.
+# `agtermctl session progress` writes the same bar (#402). Dot-sourced by shell-cases.ps1.
 
 # Send-Progress prints an OSC 9;4 report from session `$Id`'s PowerShell: `$Report` is what follows `9;4;`.
 function Send-Progress([string]$State, [string]$Id, [string]$Report) {
@@ -127,6 +127,78 @@ $shellCases["progress-overlay"] = {
         if ("$events" -notmatch [regex]::Escape($want)) { $failures += "the progress events lack $want`: $events" }
     }
     Stop-Process -Id $stream.Id -Force -ErrorAction SilentlyContinue
+    $failures
+}
+
+# Set-Progress runs `agtermctl session progress` on session `$Id` and returns its reply.
+function Set-Progress([string]$State, [string]$Id, [string[]]$Words) {
+    Invoke-Ctl $State (@("session", "progress") + $Words + @("--target", $Id))
+}
+
+# session.progress (#402): a write reads back and draws the bar like a program's report, on a pane, the scratch or an
+# overlay; bad arguments, a missing terminal and an unknown pane id are refused, and progress-style = false refuses it
+$shellCases["progress-command"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id) { return @("session new failed") }
+    if (-not (Wait-Prompt $state $id)) { return @("the shell never reached its prompt") }
+    $failures = @()
+
+    Note "set, pause, error, indeterminate and clear read back"
+    $set = Set-Progress $state $id @("set", "42")
+    if (-not $set.ok -or $set.result.pane -ne "left") { $failures += "set 42 replied $($set | ConvertTo-Json -Compress)" }
+    if (-not (Wait-Until { (Get-Progress $state $id) -eq "left:set:42" } 10)) { $failures += "after set 42 progress reads '$(Get-Progress $state $id)'" }
+    Start-Sleep -Milliseconds 300
+    Save-Snapshot $Shell "progress-command"
+    foreach ($step in @(@(@("pause", "30"), "left:pause:30"), @(@("error"), "left:error:"), @(@("indeterminate"), "left:indeterminate:"))) {
+        Set-Progress $state $id $step[0] | Out-Null
+        if (-not (Wait-Until { (Get-Progress $state $id) -eq $step[1] } 10)) { $failures += "after $($step[0] -join ' ') progress reads '$(Get-Progress $state $id)', not $($step[1])" }
+    }
+    Set-Progress $state $id @("clear") | Out-Null
+    if (-not (Wait-Until { -not (Get-Progress $state $id) } 10)) { $failures += "clear left '$(Get-Progress $state $id)'" }
+
+    Note "refusals"
+    $refusals = @(
+        @(@("set"), "session.progress: set requires a percent"),
+        @(@("set", "101"), "session.progress: percent must be 0...100"),
+        @(@("done"), "session.progress: invalid mode: done (set|pause|error|indeterminate|clear)"),
+        @(@("set", "5", "--pane", "scratch"), "no running terminal in scratch"),
+        @(@("set", "5", "--pane-id", "00000000-0000-0000-0000-0000000000aa"), "unknown pane id: 00000000-0000-0000-0000-0000000000aa")
+    )
+    foreach ($refusal in $refusals) {
+        $reply = Set-Progress $state $id $refusal[0]
+        if ($reply.ok -or $reply.error -ne $refusal[1]) { $failures += "$($refusal[0] -join ' ') replied $($reply | ConvertTo-Json -Compress), not '$($refusal[1])'" }
+    }
+
+    Note "a write to the scratch and to a program overlay"
+    Invoke-Ctl $state @("session", "scratch", "on", "--target", $id) | Out-Null
+    if (Wait-Until { (Get-Node $state $id).scratch } 10) {
+        Start-Sleep -Seconds 1
+        $scratch = Set-Progress $state $id @("set", "15", "--pane", "scratch")
+        if (-not $scratch.ok -or -not (Wait-Until { (Get-Progress $state $id) -match "scratch:set:15" } 10)) {
+            $failures += "a scratch write replied $($scratch | ConvertTo-Json -Compress), progress '$(Get-Progress $state $id)'"
+        }
+        Set-Progress $state $id @("clear", "--pane", "scratch") | Out-Null
+        Invoke-Ctl $state @("session", "scratch", "off", "--target", $id) | Out-Null
+    } else { $failures += "the scratch never opened" }
+    Invoke-Ctl $state @("session", "overlay", "open", "ping -n 60 127.0.0.1", "--target", $id) | Out-Null
+    if (Wait-Until { (Get-Node $state $id).overlay } 10) {
+        Start-Sleep -Seconds 1
+        $overlay = Set-Progress $state $id @("set", "10", "--pane", "overlay")
+        if (-not $overlay.ok -or -not (Wait-Until { (Get-Progress $state $id) -match "overlay:set:10" } 10)) {
+            $failures += "an overlay write replied $($overlay | ConvertTo-Json -Compress), progress '$(Get-Progress $state $id)'"
+        }
+        Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+        if (-not (Wait-Until { (Get-Progress $state $id) -notmatch "overlay:" } 10)) { $failures += "closing the overlay left '$(Get-Progress $state $id)'" }
+    } else { $failures += "the overlay never opened" }
+
+    Note "progress-style = false refuses a write"
+    New-Item -ItemType Directory -Force (Join-Path $state "config") | Out-Null
+    Set-Content (Join-Path $state "config\ghostty.conf") "progress-style = false"
+    Invoke-Ctl $state @("config", "reload") | Out-Null
+    $off = Set-Progress $state $id @("set", "50")
+    if ($off.ok -or $off.error -ne "progress bars are off (progress-style = false)") { $failures += "with progress-style = false set replied $($off | ConvertTo-Json -Compress)" }
     $failures
 }
 

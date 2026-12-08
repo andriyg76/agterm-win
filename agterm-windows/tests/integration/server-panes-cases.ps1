@@ -237,6 +237,20 @@ function Invoke-ServerPanes($Shell, $Backend) {
         $failures += "closing the server overlay left progress $((Get-Node $state $id).progress | ConvertTo-Json -Compress)"
     }
 
+    # session.progress on a server session runs on the server, from this window and from the server's own agtermctl,
+    # and the server's stream mirrors the bar here (#402)
+    Note "server session progress command"
+    $read = { $p = @((Get-Node $state $id).progress | ? { $_ }); if ($p) { "$($p[0].pane):$($p[0].state):$($p[0].percent)" } }
+    $here = Invoke-Ctl $state @("session", "progress", "set", "55", "--target", $id)
+    if (-not $here.ok) { $failures += "session progress on the server session replied $($here | ConvertTo-Json -Compress)" }
+    elseif (-not (Wait-Until { (& $read) -eq "left:set:55" } 15)) { $failures += "this window's write reads $(& $read)" }
+    else { Start-Sleep -Milliseconds 300; Save-Snapshot $Shell "server-progress-command" $window }
+    $there = & $serverCtl @("session", "progress", "pause", "70", "--target", $id)
+    if ($there.Code -ne 0) { $failures += "the server's session progress failed: $($there.Out)" }
+    elseif (-not (Wait-Until { (& $read) -eq "left:pause:70" } 15)) { $failures += "the server's write reads $(& $read)" }
+    Invoke-Ctl $state @("session", "progress", "clear", "--target", $id) | Out-Null
+    if (-not (Wait-Until { -not (Get-Node $state $id).progress } 15)) { $failures += "clear left the server session's progress $(& $read)" }
+
     Note "close"
     Invoke-Ctl $state @("session", "split", "close", "--target", $id) | Out-Null
     if (-not (Wait-Until { -not (Get-Node $state $id).hasSplit -and @(Get-Panes $window).Count -eq 1 } 30)) { $failures += "split close left the split" }

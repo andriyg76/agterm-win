@@ -46,6 +46,11 @@ public enum ControlSessionMetadata {
         }
     }
 
+    /// progress is a `session.progress` write, with the dispatcher's refusal text.
+    @MainActor public static func progress(_ args: ControlArgs?) -> Result<ControlProgressWrite, ControlMetadataRejection> {
+        ControlDispatcher.progressWrite(args).mapError { .init(message: "session.progress: \($0.message)") }
+    }
+
     /// info is the line a `session.info` write leaves, nil for `clear`.
     public static func info(_ args: ControlArgs?) -> Result<SessionInfo?, ControlMetadataRejection> {
         switch args?.mode ?? "" {
