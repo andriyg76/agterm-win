@@ -278,6 +278,33 @@ function Invoke-ServerPanes($Shell, $Backend) {
         elseif (-not (Wait-Until { -not (Get-HudPanel $window) } 5)) { $failures += "the paste's progress panel outlived the copy" }
         else { Save-Snapshot $Shell "server-paste" $window }
     }
+
+    # a server's --accept-files page takes a real Ctrl+V as paths on the server, the file copied there first (#408)
+    Note "server page takes pasted files"
+    $accept = & $put "accept.html" ('<!doctype html><title>accept</title><script>addEventListener("agterm:files", (e) => ' +
+        'agterm.request("session.overlay.submit", {args: {value: e.detail.kind + "|" + e.detail.paths.join("|")}}))</script><p>Paste here</p>')
+    $opened = & $serverCtl @("session", "overlay", "open", "--html", $accept, "--js", "--accept-files", "--target", $id, "--json")
+    $pageId = if ($opened.Out -match '"pageID"\s*:\s*"([^"]*)"') { $Matches[1] }
+    $shown = $pageId -and (Wait-Until { $n = Get-Node $state $id; $n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded" } 30)
+    $frame = if ($shown) { [AgtermWin32]::VisibleChildren($window, "agterm-page-overlay") | Select-Object -First 1 }
+    if (-not $frame) { $failures += "Windows never showed the server's accepting page: $($opened.Out)" }
+    elseif (-not (Bring-Front $window)) { $failures += "could not bring the window forward for real input" }
+    else {
+        Set-ClipboardFiles @($file)
+        $bounds = New-Object AgtermSnapshot+Rect
+        [AgtermSnapshot]::GetWindowRect($frame, [ref]$bounds) | Out-Null
+        $x = [int](($bounds.Left + $bounds.Right) / 2); $y = [int](($bounds.Top + $bounds.Bottom) / 2)
+        [AgtermInput]::Drag($x, $y, $x, $y)
+        Start-Sleep -Milliseconds 500
+        [AgtermInput]::Stroke(0x56, $true)
+        $result = Wait-Until { $r = & $serverCtl @("session", "overlay", "result", "--page", $pageId); if ($r.Out -match "submitted") { $r } } 30
+        # the result is JSON, whose encoder writes / as \/
+        $got = if ($result -and $result.Out -match 'paste\|([^"\r\n]*note-504\.txt)') { $Matches[1] -replace '\\/', '/' }
+        if (-not $got) { $failures += "the server page never got the pasted file: $($result.Out)" }
+        elseif ($got -eq $file -or -not (& $Backend.Exists $got)) { $failures += "the server page got '$got', not a file the server staged" }
+    }
+    & $serverCtl @("session", "overlay", "close", "--target", $id) | Out-Null
+    Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15 | Out-Null
     Remove-Item -Recurse -Force $source -ErrorAction SilentlyContinue
 
     Note "close"
