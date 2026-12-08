@@ -100,7 +100,7 @@ function Invoke-OlderAsks($Shell, $Backend) {
         if ($version -ne $versionFake.Shipped) { $failures += "the remote's server reads $version after Update, not $($versionFake.Shipped)" }
     } else {
         # Esc dismisses the question, which keeps the installed server even where Update is the default (#498)
-        [AgtermSettings]::SendMessageW($question.Card, 0x0111, [IntPtr]2, [IntPtr]::Zero) | Out-Null  # WM_COMMAND IDCANCEL
+        [AgtermWin32]::PostMessageW($question.Card, 0x0111, [IntPtr]2, [IntPtr]::Zero) | Out-Null  # WM_COMMAND IDCANCEL
         if (-not (Wait-Until { -not [AgtermSettings]::IsWindow($question.Card) } 10)) { return $failures + @("Esc left the question up") }
         Start-Sleep 3
         if ((Get-AgtermWinLog $state) -match "server install exited") { $failures += "Esc still ran the install" }
