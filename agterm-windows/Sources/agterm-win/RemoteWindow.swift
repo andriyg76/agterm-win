@@ -35,6 +35,8 @@ final class RemoteWindow: RemoteCatalogEffects {
     var onReplicaPage: (@MainActor (UUID, PresentationPage) -> String?)?
     var onReplicaPageClose: (@MainActor (UUID, PresentationPageChange) -> Void)?
     var onReplicaPageCommand: (@MainActor (UUID, PresentationPageCommand) -> Void)?
+    /// onLinkRefused hears why the server did not open a path forwarded from a session's pane.
+    var onLinkRefused: (@MainActor (UUID, RemoteLinkRefusal) -> Void)?
     /// onPaneNeedsAttach runs with a pane identity and its row when the row's pane must attach again.
     var onPaneNeedsAttach: (UUID, UUID) -> Void = { _, _ in }
     /// onPresentationStopped runs when a session's `zmx present` stream is torn down.
@@ -212,6 +214,7 @@ final class RemoteWindow: RemoteCatalogEffects {
             pageCommand: { [weak self] command in
                 self?.onReplicaPageCommand?(id, command)
             },
+            linkRefused: { [weak self] in self?.onLinkRefused?(id, $0) },
             message: { [weak self] in self?.store.emitRemoteMessage($0, forSession: id) },
             mail: { [weak self] mail in
                 self?.store.applyRemoteMail(mail, forSession: id)
@@ -233,6 +236,18 @@ final class RemoteWindow: RemoteCatalogEffects {
         presenters[id] = client
         client.start()
         startTicking()
+    }
+
+    /// forwardLinkClick sends a path clicked in one of `click.session`'s panes to the server, which opens its page and
+    /// hands it back as a Mac's remote pane click does; the answer is why it did not go, nil once sent.
+    func forwardLinkClick(_ click: RemoteLinkClick, hidden: Bool) -> RemoteLinkRefusal? {
+        let client = presenters[click.session]
+        switch store.linkClickRequest(click, originSupportsClick: client?.originSupports(PresentationHub.linkClickKind) == true, hidden: hidden) {
+        case .failure(let reason): return reason
+        case .success(let frame):
+            client?.answer(.linkClick(frame))
+            return nil
+        }
     }
 
     private func stopPresentation(_ id: UUID) {

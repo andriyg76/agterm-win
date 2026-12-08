@@ -341,6 +341,8 @@ $shellTeardowns = @{}
 . (Join-Path $PSScriptRoot "server-twin-cases.ps1")
 . (Join-Path $PSScriptRoot "server-attach-cases.ps1")
 . (Join-Path $PSScriptRoot "local-server-version-cases.ps1")
+. (Join-Path $PSScriptRoot "server-presentation-cases.ps1")
+. (Join-Path $PSScriptRoot "server-click-cases.ps1")
 . (Join-Path $PSScriptRoot "default-folder-cases.ps1")
 . (Join-Path $PSScriptRoot "phone-cases.ps1")
 

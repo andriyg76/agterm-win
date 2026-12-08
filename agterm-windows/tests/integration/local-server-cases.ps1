@@ -70,13 +70,15 @@ function Stop-LocalServer($Shell) {
 
 $localServerLaunch = @{ Environment = { param($state) @{ AGTERM_SERVER_HOME = (LocalServerHome $state) } } }
 
-# Invoke-LocalServerCtl runs the server's own agtermctl on the server's socket, as a pane of it would.
-function Invoke-LocalServerCtl([string[]]$Arguments, [hashtable]$Environment = @{}) {
+# Invoke-LocalServerCtl runs the server's own agtermctl on the server's socket, as a pane of it would; `$Stdin` is piped in.
+function Invoke-LocalServerCtl([string[]]$Arguments, [hashtable]$Environment = @{}, [string]$Stdin) {
     $ErrorActionPreference = "Continue"
     $variables = @{ AGTERM_STATE_DIR = $localServer.State } + $Environment
     $saved = @{}
     foreach ($key in $variables.Keys) { $saved[$key] = [Environment]::GetEnvironmentVariable($key); [Environment]::SetEnvironmentVariable($key, $variables[$key]) }
-    try { $out = (& $localServer.Ctl @Arguments 2>&1 | Out-String).Trim() } finally {
+    try {
+        $out = if ($Stdin) { ($Stdin | & $localServer.Ctl @Arguments 2>&1 | Out-String).Trim() } else { (& $localServer.Ctl @Arguments 2>&1 | Out-String).Trim() }
+    } finally {
         foreach ($key in $saved.Keys) { [Environment]::SetEnvironmentVariable($key, $saved[$key]) }
     }
     [pscustomobject]@{ Code = $LASTEXITCODE; Out = $out }

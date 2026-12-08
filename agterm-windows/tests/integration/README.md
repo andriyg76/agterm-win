@@ -79,7 +79,7 @@ passed and are recorded in `cases.json` under `skipped`.
 | Case | Where | Issue |
 |------|--------|--------|
 | `overlay-keys` | native **ARM64** (`windows-11-arm`) | After `SendChord` sends Ctrl+W to the overlay terminal, the session under the overlay is closed instead of dismissing the overlay only. The same case passes on x64. Suspect focus / duplicate Close Session delivery on the arm64 runner. Track in PR/overlay work; remove the skip when arm64 matches x64. |
-| `overlay-server-program`, `overlay-server-html`, `presentation-surfaces` | CI without `AGTERM_WIN_GATE_WSL` | **SKIP** (smoke runs in `overlay-server-disconnected`). Set `AGTERM_WIN_GATE_WSL` for full WSL catalog gates (`docs/remote-linux-gate.md`). |
+| `overlay-server-program`, `overlay-server-html` | CI without `AGTERM_WIN_GATE_WSL` | **SKIP** (smoke runs in `overlay-server-disconnected`). Set `AGTERM_WIN_GATE_WSL` for full WSL catalog gates (`docs/remote-linux-gate.md`). |
 
 | Case | Scope | CI |
 |------|--------|-----|
@@ -91,6 +91,9 @@ passed and are recorded in `cases.json` under `skipped`.
 | `restore-rerun` | Re-run commands: `restore.capture`, relaunch replay in PowerShell and Git Bash, denylist | always |
 | `restore-live` | Live sessions: a clean quit captures, a daemon that did not survive re-runs the command | always |
 | `link-open` | `browser links` and its `tree` read-back, a Ctrl+clicked link as the session's page overlay at overlay75's size, Settings' Open links in | always |
+| `click-file-opener` | a keymap `open *.md` rule runs instead of the page for a Ctrl+clicked markdown path, with the file in `AGT_PATH` (#443) | always |
+| `docker-server-click-file` | a path Ctrl+clicked in a server pane opens the Linux server's page here through `link.click`, and a path the server lacks opens nothing (`server-click-cases.ps1`, #443) | skip without Docker |
+| `click-file-pages` | a Ctrl+clicked image, markdown, `path:line` text and HTML path printed in a pane opens as the session's clicked page of that kind (#443) | always |
 | `ghostty-conf` | ghostty.conf's background and font-size at launch, `config reload` and its count, the global-config box | always |
 | `settings-key-mapping` | Settings ▸ Key Mapping: the folder from native.json, Reload's diagnostics, Use Default, the held layout | always |
 | `hud-local` | local `session hud` open, update, replace, `--hide-after` | always |
@@ -109,6 +112,7 @@ passed and are recorded in `cases.json` under `skipped`.
 | `docker-server-phone-pair` | `phone pair` in a pane of a server window reached over ssh, with the case playing the iPhone app from Windows through the same published sshd: the code's host key checks out, its invite seed logs in, the pane and the redeem show the same digits, a typed y adds the phone and removes the invite; snapshots of the code and the prompt | gate only (Docker) |
 | `local-server-overlay-program`, `local-server-overlay-html`, `local-server-status` | the WSL gate's overlay and status cases on a local agterm-server-win session | skip without `AGTERM_WIN_SERVER_ZIP` |
 | `server-older-asks`, `server-suffix-asks` | a local agterm-server-win reporting an older or differently suffixed version asks before replacing it, and Keep installed leaves it (#498; `local-server-version-cases.ps1`, bodies shared with the `docker-` cases) | skip without `AGTERM_WIN_SERVER_ZIP` |
+| `server-presentation` | a server session's terminal and gui asks, a pending ask on an unselected session and picks show in the server window and answer the server (`server-presentation-cases.ps1`, #499); `docker-server-presentation` runs the same on the Linux server in the gate | skip without `AGTERM_WIN_SERVER_ZIP` / Docker |
 | `attach-remote`, `server-sidebar-churn` | `zmx attach --companions` and Attach Remote... (#380), and the server's agtermctl churning workspaces leaving the server sidebar as a full repaint draws it (#341), on a local agterm-server-win (`server-attach-cases.ps1`); their `docker-` twins run the same on the Linux server in the gate | skip without `AGTERM_WIN_SERVER_ZIP` / Docker |
 
 Sandbox needs the `Containers-DisposableClientVM` feature, a restart, and one manual start from Start to finish
