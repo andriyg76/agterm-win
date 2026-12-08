@@ -267,6 +267,37 @@ function Get-HostFingerprints([string]$Port) {
     })
 }
 
+# Complete-PhonePairing starts the phone's login ($Info, stdio redirected here), sends the phone's key, and checks the
+# digits it gets back against the pane's prompt before a typed y adds the phone.
+function Complete-PhonePairing($Shell, [string]$Id, $Window, [Diagnostics.ProcessStartInfo]$Info) {
+    $state = $Shell.State
+    $failures = @()
+    $Info.UseShellExecute = $false
+    $Info.RedirectStandardInput = $Info.RedirectStandardOutput = $Info.RedirectStandardError = $true
+    $redeem = [Diagnostics.Process]::Start($Info)
+    $redeem.StandardInput.Write("{`"key`": `"$phoneKey`", `"name`": `"$phoneName`"}")
+    $redeem.StandardInput.Close()
+    $first = $redeem.StandardOutput.ReadLineAsync()
+    if (-not $first.Wait(30000) -or $first.Result -notmatch '"confirm"\s*:\s*"(\d{6})"') {
+        if (-not $redeem.HasExited) { $redeem.Kill() }
+        return @("the phone's login got no digits: $($first.Result) $($redeem.StandardError.ReadToEnd())")
+    }
+    $digits = $Matches[1]
+    $shown = "$($digits.Substring(0, 3)) $($digits.Substring(3))"
+    if (-not (Wait-SessionText $state $Id "asks to pair\. Check that the phone shows $shown" 30)) {
+        $failures += "the pane does not ask about $shown`: $((Invoke-Ctl $state @("session", "text", "--target", $Id)).result.text)"
+    }
+    Save-Snapshot $Shell "phone-pair-confirm" $Window
+
+    Note "confirm"
+    Invoke-Ctl $state @("session", "type", "--target", $Id, "y`r") | Out-Null
+    if (-not (Wait-SessionText $state $Id "added $phoneName" 30)) { $failures += "the pane never said the phone was added" }
+    $rest = $redeem.StandardOutput.ReadToEndAsync()
+    if (-not $rest.Wait(30000)) { $redeem.Kill(); $failures += "the phone's login did not end after the confirmation" }
+    elseif ($rest.Result -notmatch '"added"\s*:\s*true') { $failures += "the redeem did not report the phone added: $($rest.Result)" }
+    $failures
+}
+
 # docker-server-phone-pair: `phone pair` typed into the server window's pane, the window reaching the server over ssh,
 # and the phone played from Windows over the same published sshd: it takes the code (the case reads the --show-code
 # text where a camera would read the QR), checks the host key against the code's fingerprints, logs in with the code's
@@ -316,29 +347,7 @@ $shellCases["docker-server-phone-pair"] = {
     $info = New-Object Diagnostics.ProcessStartInfo "ssh.exe"
     $info.Arguments = "-T -i `"$key`" -p $($dockerSsh.Port) -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes " +
         "-o `"UserKnownHostsFile=$known`" agterm@127.0.0.1"
-    $info.UseShellExecute = $false
-    $info.RedirectStandardInput = $info.RedirectStandardOutput = $info.RedirectStandardError = $true
-    $redeem = [Diagnostics.Process]::Start($info)
-    $redeem.StandardInput.Write("{`"key`": `"$phoneKey`", `"name`": `"$phoneName`"}")
-    $redeem.StandardInput.Close()
-    $first = $redeem.StandardOutput.ReadLineAsync()
-    if (-not $first.Wait(30000) -or $first.Result -notmatch '"confirm"\s*:\s*"(\d{6})"') {
-        if (-not $redeem.HasExited) { $redeem.Kill() }
-        return $failures + "the phone's login got no digits: $($first.Result) $($redeem.StandardError.ReadToEnd())"
-    }
-    $digits = $Matches[1]
-    $shown = "$($digits.Substring(0, 3)) $($digits.Substring(3))"
-    if (-not (Wait-SessionText $state $id "asks to pair\. Check that the phone shows $shown" 30)) {
-        $failures += "the pane does not ask about $shown`: $((Invoke-Ctl $state @("session", "text", "--target", $id)).result.text)"
-    }
-    Save-Snapshot $Shell "phone-pair-confirm" $open.Window
-
-    Note "confirm"
-    Invoke-Ctl $state @("session", "type", "--target", $id, "y`r") | Out-Null
-    if (-not (Wait-SessionText $state $id "added $phoneName" 30)) { $failures += "the pane never said the phone was added" }
-    $rest = $redeem.StandardOutput.ReadToEndAsync()
-    if (-not $rest.Wait(30000)) { $redeem.Kill(); $failures += "the phone's login did not end after the confirmation" }
-    elseif ($rest.Result -notmatch '"added"\s*:\s*true') { $failures += "the redeem did not report the phone added: $($rest.Result)" }
+    $failures += Complete-PhonePairing $Shell $id $open.Window $info
     $listed = & $dockerServerBackend.Ctl @("phone", "list", "--json")
     if ($listed.Code -ne 0 -or -not ((ConvertFrom-PhoneList $listed.Out) | ? { $_.name -eq $phoneName })) {
         $failures += "phone list does not read the paired phone: $($listed.Out)"
@@ -347,5 +356,103 @@ $shellCases["docker-server-phone-pair"] = {
         $failures += "the invite line outlived the pairing"
     }
     Save-Snapshot $Shell "phone-pair-added" $open.Window
+    $failures
+}
+
+
+# --- server-phone-pair: a real Win32-OpenSSH sshd on a GitHub-hosted runner ---
+
+# Enable-RunnerSshd installs and starts the runner's sshd for server-phone-pair, with DefaultShell agterm-ssh.exe and
+# without the stock `Match Group administrators` block, since the runner's account is an admin and `phone redeem` writes
+# only the user's own file (#508). It changes machine state, so it runs only on an ephemeral GitHub-hosted runner.
+$runnerSshd = @{ Config = (Join-Path $env:ProgramData "ssh\sshd_config"); Failure = $null }
+function Enable-RunnerSshd {
+    $runnerSshd.Failure = $null
+    if ($env:RUNNER_ENVIRONMENT -ne "github-hosted") {
+        $runnerSshd.Failure = "server-phone-pair changes the machine's sshd, so it runs only on a GitHub-hosted runner"
+        return
+    }
+    try {
+        if (-not (Get-Service sshd -ErrorAction SilentlyContinue)) {
+            Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0 -ErrorAction Stop | Out-Null
+        }
+        # the first start writes the host keys and the stock config
+        Start-Service sshd -ErrorAction Stop
+        Stop-Service sshd -ErrorAction Stop
+        $lines = Get-Content -LiteralPath $runnerSshd.Config
+        $kept = @(); $inAdmins = $false
+        foreach ($line in $lines) {
+            if ($line -match '^\s*Match\s+Group\s+administrators') { $inAdmins = $true; continue }
+            if ($inAdmins -and $line -match '^\s*(Match\s|$)') { $inAdmins = $false }
+            if ($inAdmins -and $line -match '^\s*AuthorizedKeysFile\b') { continue }
+            $kept += $line
+        }
+        Set-Content -LiteralPath $runnerSshd.Config $kept -Encoding ascii
+        New-Item -Path HKLM:\SOFTWARE\OpenSSH -Force | Out-Null
+        New-ItemProperty -Path HKLM:\SOFTWARE\OpenSSH -Name DefaultShell -PropertyType String -Force `
+            -Value (Join-Path (Split-Path $ctl) "agterm-ssh.exe") | Out-Null
+        Start-Service sshd -ErrorAction Stop
+    } catch { $runnerSshd.Failure = "could not start the runner's sshd: $_" }
+}
+
+# server-phone-pair: the docker twin's pairing against agterm-server-win on this runner, the phone logging in to the
+# runner's own sshd as the runner's user, whose key's forced command reaches the server's agtermctl through agterm-ssh
+# and cmd.
+$shellPreparations["server-phone-pair"] = { param($state) Save-PhoneKeys; Enable-RunnerSshd; Start-LocalServer $state }
+$shellLaunches["server-phone-pair"] = $localServerLaunch
+$shellCaseLimits["server-phone-pair"] = 600
+$shellTeardowns["server-phone-pair"] = { param($Shell) Stop-LocalServer $Shell; Restore-PhoneKeys }
+$shellCases["server-phone-pair"] = {
+    param($Shell)
+    if ($runnerSshd.Failure) { return @($runnerSshd.Failure) }
+    if ($localServer.Failure) { return @($localServer.Failure) }
+    $state = $Shell.State
+    $failures = @()
+    Remove-Item -LiteralPath $phoneKeys.File -Force -ErrorAction SilentlyContinue
+    $open = Open-ServerWindow $Shell $localServerName
+    if ($open.Failure) { return @($open.Failure) }
+    $session = New-ServerSession $state $localServerBackend
+    if ($session.Failure) { return @($session.Failure) }
+    $id = $session.Id
+    $out = Join-Path $Shell.Dir "pair.out"
+
+    Note "pair"
+    # Tee-Object keeps the code's text for the phone while pair's stdin stays the console
+    Invoke-Ctl $state @("session", "type", "--target", $id,
+        "powershell -NoProfile -Command `"[Console]::OutputEncoding = [Text.Encoding]::UTF8; & '$($localServer.Ctl)' phone pair --address 127.0.0.1 --show-code | Tee-Object -FilePath '$out'`"`r") | Out-Null
+    if (-not (Wait-SessionText $state $id "Scan this with the agterm app" 30)) {
+        return @("phone pair showed no code: $((Invoke-Ctl $state @("session", "text", "--target", $id)).result.text)")
+    }
+    Save-Snapshot $Shell "server-phone-pair-qr" $open.Window
+
+    Note "phone scans"
+    $url = [regex]::Match((Get-Content -Raw -LiteralPath $out), 'agterm://host\?\S+').Value
+    if (-not $url) { return @("no pairing code in pair's output") }
+    $code = Read-PairingCode $url
+    if ($code.u -ne $env:USERNAME -or $code.c -ne "1" -or -not $code.k) { $failures += "the code is not a confirm invite for $env:USERNAME`: $url" }
+    $offered = Get-HostFingerprints 22
+    if (-not ($offered | ? { ($code.fp -split ',') -contains $_ })) {
+        return $failures + "sshd presents none of the code's fingerprints ($($code.fp)): $($offered -join ' ')"
+    }
+    $line = Get-Content -LiteralPath $phoneKeys.File | ? { $_ -match 'phone redeem' } | Select-Object -First 1
+    if ($line -notlike "restrict,command=`"\`"$($localServer.Ctl)\`" phone redeem *") { $failures += "the invite does not run the server's agtermctl: $line" }
+    $invite = [regex]::Match("$line", 'ssh-ed25519 ([A-Za-z0-9+/=]+)').Groups[1].Value
+    if (-not $invite) { return $failures + "no invite line in authorized_keys" }
+    $blob = [Convert]::FromBase64String($invite)
+    $key = Join-Path $Shell.Dir "invite-key"
+    New-InviteKey ([Convert]::FromBase64String($code.k)) ([byte[]]$blob[($blob.Length - 32)..($blob.Length - 1)]) $key
+    $known = Join-Path $Shell.Dir "phone-known-hosts"
+    & ssh-keyscan.exe 127.0.0.1 2>$null | Set-Content $known
+
+    $info = New-Object Diagnostics.ProcessStartInfo "ssh.exe"
+    $info.Arguments = "-T -i `"$key`" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes " +
+        "-o `"UserKnownHostsFile=$known`" $env:USERNAME@127.0.0.1"
+    $failures += Complete-PhonePairing $Shell $id $open.Window $info
+    $listed = Invoke-LocalServerCtl @("phone", "list", "--json")
+    if ($listed.Code -ne 0 -or -not ((ConvertFrom-PhoneList $listed.Out) | ? { $_.name -eq $phoneName })) {
+        $failures += "phone list does not read the paired phone: $($listed.Out)"
+    }
+    if (Get-Content -LiteralPath $phoneKeys.File | ? { $_ -match 'phone redeem' }) { $failures += "the invite line outlived the pairing" }
+    Save-Snapshot $Shell "server-phone-pair-added" $open.Window
     $failures
 }
