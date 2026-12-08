@@ -1,4 +1,4 @@
-﻿# A headless agterm-linux host (linux-desktop\Dockerfile) as a remote.properties remote reached by docker exec (#396).
+# A headless agterm-linux host (linux-desktop\Dockerfile) as a remote.properties remote reached by docker exec (#396).
 # Linux's agtermctl has no `server` commands, so agterm-win's own agtermctl drives server probe/start here.
 #   docker-linux-probe     server probe/start: installed and stopped, then running with and without Live sessions
 #   docker-linux-terminal  with Live sessions the window mirroring agterm-linux's one window connects with no dialog,
@@ -184,15 +184,26 @@ $shellCases["docker-linux-terminal"] = {
         return @("$linuxRemoteName did not connect: $((Invoke-Ctl $state @("window", "list")).result.windows | ConvertTo-Json -Compress -Depth 4)")
     }
     Note "connected: $($connected.name)"
-    if ($connected.name -notlike "$linuxRemoteName · *") { $failures += "the mirroring window is named '$($connected.name)', not '$linuxRemoteName · <window>'" }
+    # the separator is non-ASCII, which agtermctl's output loses on the way into PowerShell, so only its ends are read
+    if (-not $connected.name.StartsWith("$linuxRemoteName ") -or -not $connected.name.EndsWith(" window 1")) {
+        $failures += "the mirroring window is named '$($connected.name)', not 'agterm-linux, then its window 1'"
+    }
     $again = Invoke-Ctl $state @("window", "remote", "open", $linuxRemoteName)
     if ($again.result.id -ne $opened.result.id) { $failures += "opening agterm-linux again gave window $($again.result.id), not $($opened.result.id)" }
     $server = Get-ServerShellWindow $Shell
     if ($server) { Save-Snapshot $Shell "linux-terminal-window" $server }
 
+    # headless agterm-linux starts no pane for a session it did not select, and lists a row only once its pane runs:
+    # session new --remote reports that rather than answering ok, and selecting the session there brings it here
     $created = Invoke-Ctl $state @("session", "new", "--remote", $linuxRemoteName)
-    if (-not $created.ok) { return $failures + "session new --remote replied $($created | ConvertTo-Json -Compress)" }
-    $id = $created.result.id
+    if ($created.ok -or $created.error -notmatch "created session ([0-9A-Fa-f-]{36}) on $linuxRemoteName, but it did not reach this window") {
+        return $failures + "session new --remote on an unselected agterm-linux session replied $($created | ConvertTo-Json -Compress)"
+    }
+    $id = $Matches[1]
+    Note "unstarted session reported: $id"
+    $selected = Invoke-InLinuxBox "agtermctl session select --target $id"
+    if ($selected.Code -ne 0) { return $failures + "selecting $id on agterm-linux exited $($selected.Code): $($selected.Out)" }
+    if (-not (Wait-Until { Get-Node $state $id } 30)) { return $failures + "session $id never reached the mirroring window once agterm-linux selected it" }
     $nonce = [guid]::NewGuid().ToString("N").Substring(0, 8)
     $typedBack = Wait-Until {
         Invoke-Ctl $state @("session", "type", "--target", $id, "echo linux-$nonce-`$((6*7)) on-`$(hostname)`r") | Out-Null
