@@ -113,6 +113,9 @@ function Get-BackendAskResult($Backend, [string]$AskId, [hashtable]$Environment)
 # The window's attach counts as one; a detach lets the next question be held, and a reattach hands it back on the sweep.
 function Invoke-ServerHeldQuestions($Shell, $Backend, [scriptblock]$WriteKeys, [hashtable]$Environment = @{}) {
     $state = $Shell.State
+    # the docker and WSL remotes install the published agterm-server, which predates phone support until a release has it
+    $support = & $Backend.Ctl @("phone", "list", "--json") $Environment
+    if ($support.Code -ne 0) { return @("the installed agterm-server has no phone support: $(@($support.Out -split "`n")[0])") }
     $open = Open-ServerWindow $Shell $Backend.Name
     if ($open.Failure) { return @($open.Failure) }
     $session = New-ServerSession $state $Backend
