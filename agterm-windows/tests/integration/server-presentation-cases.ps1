@@ -73,13 +73,17 @@ function Invoke-ServerPresentation($Shell, $Backend) {
         Send-Key $panel 0x0D
         $outcome = Wait-BackendOutcome $Backend "ask" $ask
         if ($outcome.result -ne "answered" -or $outcome.id -ne "go") { $failures += "Enter on the gui ask gave the server $($outcome | ConvertTo-Json -Compress)" }
+        if (-not (Wait-Until { -not (Get-AskPanel $window) } 10)) { $failures += "an answered gui server ask left its panel" }
     } else { $failures += "a gui server ask showed no panel" }
 
     Note "server ask on an unselected session waits for it"
     $ask = Open-BackendAsk $Backend @("Later?", "--button", "ok=OK", "--target", $other.Id)
     if ($ask) {
         Start-Sleep -Seconds 2
-        if (Get-AskPanel $window) { $failures += "an ask on an unselected server session showed over the selected one" }
+        if (Get-AskPanel $window) {
+            Save-Snapshot $Shell "server-ask-unselected" $window
+            $failures += "an ask on an unselected server session showed over the selected one"
+        }
         Invoke-Ctl $state @("session", "select", "--target", $other.Id) | Out-Null
         $panel = Wait-Until { Get-AskPanel $window } 15
         if ($panel) {
