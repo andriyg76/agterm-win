@@ -313,6 +313,7 @@ $shellTeardowns = @{}
 
 . (Join-Path $PSScriptRoot "wsl-cases.ps1")
 . (Join-Path $PSScriptRoot "docker-remote-cases.ps1")
+. (Join-Path $PSScriptRoot "docker-linux-cases.ps1")
 . (Join-Path $PSScriptRoot "server-version-cases.ps1")
 . (Join-Path $PSScriptRoot "wsl-sim-cases.ps1")
 . (Join-Path $PSScriptRoot "overlay-cases.ps1")
@@ -334,6 +335,8 @@ $shellTeardowns = @{}
 . (Join-Path $PSScriptRoot "background-cases.ps1")
 . (Join-Path $PSScriptRoot "browser-clear-cases.ps1")
 . (Join-Path $PSScriptRoot "local-server-cases.ps1")
+. (Join-Path $PSScriptRoot "server-panes-cases.ps1")
+. (Join-Path $PSScriptRoot "server-twin-cases.ps1")
 
 # Note marks a step in the log, so a case that stops shows where.
 function Note([string]$Text) { Write-Host ("  {0:HH:mm:ss} {1}" -f (Get-Date), $Text) }

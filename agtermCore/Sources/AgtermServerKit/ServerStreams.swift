@@ -35,6 +35,8 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
     var catalogWorkspaces: @MainActor () -> [CatalogWorkspace] = { [] }
     /// catalogRecent is the server's Recent Closed list as the catalog carries it.
     var catalogRecent: @MainActor () -> [ControlRecentItem]? = { nil }
+    /// catalogTint is the catalog window's own tint.
+    var catalogTint: @MainActor () -> SidebarTint? = { nil }
     var catalogVersions = CatalogVersions(server: "", protocolVersion: PresentationCodec.version, catalog: CatalogCodec.version)
     /// snapshotBook holds the files offered for viewers' `open` rules.
     lazy var snapshotBook = SnapshotOfferBook(clock: { [unowned self] in now() })
@@ -46,8 +48,9 @@ final class ServerStreams: PresentationStreamHost, OverlayJobStreamHost, PageSer
     })
     /// catalogHub numbers the catalog in this run's epoch, the same one respawn counts carry.
     lazy var catalogHub = CatalogHub(epoch: originEpoch, staleTimeout: 30) { [unowned self] in
-        CatalogSnapshot(epoch: "", rev: 0, catalogID: catalogID, versions: catalogVersions, workspaces: catalogWorkspaces(),
-                        recent: catalogRecent())
+        let tint = catalogTint()
+        return CatalogSnapshot(epoch: "", rev: 0, catalogID: catalogID, versions: catalogVersions, workspaces: catalogWorkspaces(),
+                               recent: catalogRecent(), tint: tint?.color.rawValue ?? "", tintOn: tint?.parts.map(\.rawValue))
     }
 
     var catalogHelloDeadline: TimeInterval { presentationHelloDeadline }

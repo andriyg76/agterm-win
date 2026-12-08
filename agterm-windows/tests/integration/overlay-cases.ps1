@@ -557,8 +557,13 @@ $shellCases["overlay-server-program"] = {
 
     $session = Connect-OverlayServerCatalogSession $Shell
     if ($session -is [System.Array]) { return @($session) }
-    $id = $session
+    Test-ServerOverlayProgram $Shell $session
+}
 
+# Test-ServerOverlayProgram runs a program overlay on server session `$id`; local-server-overlay-program shares it (#428).
+function Test-ServerOverlayProgram($Shell, [string]$id) {
+    $state = $Shell.State
+    $failures = @()
     $mark = "overlay-server-gate"
     # --wait keeps the overlay after echo exits, or it closes before tree is read
     Invoke-Ctl $state @("session", "overlay", "open", "echo $mark", "--wait", "--target", $id) | Out-Null
@@ -580,13 +585,17 @@ $shellCases["overlay-server-html"] = {
     if ($failures) { return $failures }
     if (-not $env:AGTERM_WIN_GATE_WSL) { return @() }
 
-    $page = Join-Path $overlayFixtures "overlay-page.html"
-    if (-not (Test-Path $page)) { return @("missing fixture $page") }
-
     $session = Connect-OverlayServerCatalogSession $Shell
     if ($session -is [System.Array]) { return @($session) }
-    $id = $session
+    Test-ServerOverlayHtml $Shell $session
+}
 
+# Test-ServerOverlayHtml opens a page from Windows' files on server session `$id`; local-server-overlay-html shares it.
+function Test-ServerOverlayHtml($Shell, [string]$id) {
+    $state = $Shell.State
+    $failures = @()
+    $page = Join-Path $overlayFixtures "overlay-page.html"
+    if (-not (Test-Path $page)) { return @("missing fixture $page") }
     $open = Invoke-Ctl $state @("session", "overlay", "open", "--html", $page, "--target", $id)
     if (-not $open.ok) { return @("server html overlay open replied $($open | ConvertTo-Json -Compress)") }
     $node = Wait-Until {
@@ -633,10 +642,16 @@ $shellCases["server-status"] = {
     $dist = $env:AGTERM_WIN_GATE_WSL
     $session = Connect-OverlayServerCatalogSession $Shell
     if ($session -is [System.Array]) { return @($session) }
-    $id = $session
+    $treeJson = { (& wsl.exe -d $dist -e /bin/sh -c '"$HOME/.local/bin/agtermctl" tree --json' 2>$null | Out-String) }
+    Test-ServerStatusSet $Shell $session $treeJson
+}
+
+# Test-ServerStatusSet sets server session `$id`'s status from Windows and reads it back from the server's own tree, which
+# `$TreeJson` prints; local-server-status shares it (#428).
+function Test-ServerStatusSet($Shell, [string]$id, [scriptblock]$TreeJson) {
+    $state = $Shell.State
     $serverNode = {
-        $json = (& wsl.exe -d $dist -e /bin/sh -c '"$HOME/.local/bin/agtermctl" tree --json' 2>$null | Out-String)
-        ($json | ConvertFrom-Json).result.tree.workspaces | % { $_.sessions } | ? { $_.id -eq $id } | Select-Object -First 1
+        ((& $TreeJson) | ConvertFrom-Json).result.tree.workspaces | % { $_.sessions } | ? { $_.id -eq $id } | Select-Object -First 1
     }
     $failures = @()
     $reply = Invoke-Ctl $state @("session", "status", "blocked", "--blink", "--target", $id)

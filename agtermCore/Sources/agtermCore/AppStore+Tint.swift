@@ -14,6 +14,16 @@ extension AppStore {
         return true
     }
 
+    /// setWindowTint replaces the window's own tint (nil clears) and persists, with the session form's no-op rule.
+    @discardableResult
+    public func setWindowTint(_ tint: SidebarTint?) -> Bool {
+        guard windowTint != tint else { return false }
+        windowTint = tint
+        save()
+        scheduleTreeChanged()
+        return true
+    }
+
     /// setTint replaces a workspace's own tint (nil clears) and persists, with the session form's no-op rule.
     @discardableResult
     public func setTint(_ tint: SidebarTint?, forWorkspace id: UUID) -> Bool {
