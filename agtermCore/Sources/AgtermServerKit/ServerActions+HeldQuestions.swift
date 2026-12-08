@@ -78,6 +78,6 @@ extension ServerActions {
     /// mayHold judges `pane` on `listed`; an unreadable listing counts as attached.
     private func mayHold(pane: UUID, listed: [ZmxSessionRecord]?) -> Bool {
         guard phonePaired(), let listed else { return false }
-        return listed.first { $0.name == panes.daemonName(for: pane) }?.clients == 0
+        return listed.first { $0.name == panes.zmxName(for: pane) }?.clients == 0
     }
 }
