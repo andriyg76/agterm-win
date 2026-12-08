@@ -294,6 +294,7 @@ public enum NativeControl {
     }
 
     public static func handle(_ request: ControlRequest, host: NativeControlHost, version: String) async -> ControlResponse {
+        if let refusal = defineRemoteLine(request) { return failure(refusal) }
         if let remote = await remoteZmx(request, host: host) { return remote }
         if let attached = await attachedForward(request, host: host) { return attached }
         let page = PageSessionRefusal.refusal(request) { target, _ in
@@ -693,6 +694,17 @@ public enum NativeControl {
         uuid[8] = (uuid[8] & 0x3f) | 0x80
         return UUID(uuid: (uuid[0], uuid[1], uuid[2], uuid[3], uuid[4], uuid[5], uuid[6], uuid[7],
                            uuid[8], uuid[9], uuid[10], uuid[11], uuid[12], uuid[13], uuid[14], uuid[15]))
+    }
+
+    /// defineRemoteLine makes a request's `remoteLine` its host's remote for this run (the agent skill's one-off host),
+    /// on the commands that take a host; any other command refuses it rather than dropping it.
+    private static func defineRemoteLine(_ request: ControlRequest) -> String? {
+        guard let line = request.args?.remoteLine else { return nil }
+        guard [.windowRemoteOpen, .sessionRemoteNew, .zmxTree, .zmxAttach, .zmxAttachGroup].contains(request.cmd) else {
+            return "\(request.cmd.rawValue) takes no remote line"
+        }
+        guard let name = request.args?.host, !name.isEmpty else { return "\(request.cmd.rawValue): a remote line needs a host" }
+        return RemoteCommands.defineTransient(name: name, line: line)
     }
 
     /// remoteServer resolves a destination to a `remote.properties` remote, or says why it names none: agterm-win reaches

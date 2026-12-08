@@ -178,12 +178,15 @@ struct Window: ParsableCommand {
             @Argument(help: "The ssh destination running agterm-server or agterm.") var host: String
             @Option(name: .long, help: "The Mac HOST's window to show, an id or unique prefix; needed when it has several open.")
             var originWindow: String?
+            @Option(name: .long, help: "agterm for Windows: a remote.properties command line defining HOST for this run only, never written.")
+            var line: String?
             @OptionGroup var options: BasicOptions
             var echoesResultID: Bool { true }
 
             func makeRequest() throws -> ControlRequest {
                 var args = ControlArgs(host: host)
                 args.originWindow = originWindow
+                args.remoteLine = line
                 return ControlRequest(cmd: .windowRemoteOpen, args: args)
             }
         }
