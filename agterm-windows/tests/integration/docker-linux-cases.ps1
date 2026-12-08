@@ -2,6 +2,9 @@
 # Linux's agtermctl has no `server` commands, so agterm-win's own agtermctl drives server probe/start here.
 #   docker-linux-probe     server probe/start: installed and stopped, then running with and without Live sessions
 #   docker-linux-terminal  with Live sessions the server window connects with no dialog and installs no agterm-server
+#   docker-linux-server-start  cases 4-5: --start-server starts an installed agterm-server, and a terminal started
+#                          beside it wins the probe while the server keeps running on its own state
+#   docker-linux-server-other  case 6: an installed agterm-server of another version is started as it is
 # Dot-sourced by shell-cases.ps1 after docker-remote-cases.ps1, whose helpers it uses.
 
 $linuxRemoteName = "agterm-linux"
@@ -13,7 +16,7 @@ function Invoke-InLinuxBox([string]$Line) {
         $linuxRemote.Container, "/bin/sh", "-c", $Line)
 }
 
-function Start-LinuxRemote([string]$state, [bool]$Terminal) {
+function Start-LinuxRemote([string]$state, [bool]$Terminal, [string]$ServerVersion) {
     try {
         $dir = Split-Path $state
         $tty = Join-Path $dir "docker-tty.exe"
@@ -48,6 +51,23 @@ function Start-LinuxRemote([string]$state, [bool]$Terminal) {
         $line = "$linuxRemoteName = `"$($tty -replace '\\', '\\')`" exec -i -u agterm -w /home/agterm " +
             "-e XDG_RUNTIME_DIR=/run/user/$dockerRemoteUid $($linuxRemote.Container)"
         [IO.File]::WriteAllText((Join-Path $stateConfig "remote.properties"), "# seeded by the docker-linux-terminal case`n$line`n")
+
+        # $ServerVersion installs agterm-server and stops it: "" the shipped release, any other value the release
+        # answering `agterm-server --version` with it
+        if ($PSBoundParameters.ContainsKey("ServerVersion")) {
+            $install = Invoke-Server $state @("install", $linuxRemoteName, "--if-different", "replace")
+            Set-Content (Join-Path $dir "server-install.txt") $install.Out
+            if ($install.Code -ne 0 -and $install.Code -ne 3) { throw "agtermctl server install exited $($install.Code): $($install.Out)" }
+            $stop = Invoke-InLinuxBox "systemctl --user stop agterm-server"
+            if ($stop.Code -ne 0) { throw "systemctl --user stop agterm-server exited $($stop.Code): $($stop.Out)" }
+            if ($ServerVersion) {
+                $script = "#!/bin/sh`nif [ `"`$1`" = --version ]; then echo $ServerVersion; exit 0; fi`nexec `"`$0.real`" `"`$@`"`n"
+                $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($script))
+                $fake = Invoke-InLinuxBox ('bin=$HOME/.local/lib/agterm-server/agterm-server && mv $bin $bin.real && echo ' + $encoded + ' | base64 -d > $bin && chmod +x $bin')
+                if ($fake.Code -ne 0) { throw "could not fake the installed server version: $($fake.Out)" }
+            }
+            Note "agterm-server installed and stopped$(if ($ServerVersion) { ", answering --version with $ServerVersion" })"
+        }
     } catch {
         $linuxRemote.Failure = "preparation: $($_.Exception.Message)"
     }
@@ -67,6 +87,12 @@ $shellTeardowns["docker-linux-terminal"] = { param($Shell) Stop-LinuxRemote $She
 $shellPreparations["docker-linux-probe"] = { param($state) Start-LinuxRemote $state $false }
 $shellCaseLimits["docker-linux-probe"] = 480
 $shellTeardowns["docker-linux-probe"] = { param($Shell) Stop-LinuxRemote $Shell }
+$shellPreparations["docker-linux-server-start"] = { param($state) Start-LinuxRemote $state $false "" }
+$shellCaseLimits["docker-linux-server-start"] = 600
+$shellTeardowns["docker-linux-server-start"] = { param($Shell) Stop-LinuxRemote $Shell }
+$shellPreparations["docker-linux-server-other"] = { param($state) Start-LinuxRemote $state $false "0.0.1" }
+$shellCaseLimits["docker-linux-server-other"] = 600
+$shellTeardowns["docker-linux-server-other"] = { param($Shell) Stop-LinuxRemote $Shell }
 
 # Invoke-Server runs agtermctl server ARGS against the case's remote.properties, returning its exit code and output.
 function Invoke-Server([string]$State, [string[]]$Arguments) {
@@ -155,5 +181,72 @@ $shellCases["docker-linux-terminal"] = {
     if ($linuxTree.Out -notmatch [regex]::Escape($id)) { $failures += "agterm-linux's own tree does not list session $id" }
     if ((Invoke-InLinuxBox "test -e `$HOME/.local/lib/agterm-server/agterm-server").Code -eq 0) { $failures += "an agterm-server got installed" }
     Invoke-Ctl $state @("session", "close", "--target", $id) | Out-Null
+    $failures
+}
+
+# Get-VersionReply runs an agtermctl in the box and returns its `version --json` result, or $null.
+function Get-VersionReply([string]$Agtermctl) {
+    $out = (Invoke-InLinuxBox "$Agtermctl version --json").Out
+    try { ($out | ConvertFrom-Json).result } catch { $null }
+}
+
+$shellCases["docker-linux-server-start"] = {
+    param($Shell)
+    $state = $Shell.State
+    if ($linuxRemote.Failure) { return @($linuxRemote.Failure) }
+    $failures = @()
+
+    # case 4: the terminal is installed, so the probe offers both; --start-server starts the installed server
+    $probe = Get-LinuxProbe $state
+    if ($probe.action.step -ne "start-server-or-wait" -or -not $probe.installedServer) { $failures += "stopped: probe reads $($probe | ConvertTo-Json -Compress -Depth 4)" }
+    else { Note "stopped: start-server-or-wait, agterm-server $($probe.installedServer) installed" }
+    $start = Invoke-Server $state @("start", $linuxRemoteName, "--start-server")
+    if ($start.Code -ne 0) { return $failures + "start --start-server exited $($start.Code): $($start.Out)" }
+    $server = Wait-Until { $p = Get-LinuxProbe $state; if ($p.running.kind -eq "server") { $p } } 60
+    if (-not $server -or $server.action.step -ne "attach") { return $failures + "started: probe reads $(Get-LinuxProbe $state | ConvertTo-Json -Compress -Depth 4)" }
+    Note "started: running agterm-server $($server.running.version), attach"
+    $serverVersion = (Get-VersionReply '$HOME/.local/lib/agterm-server/agtermctl').versions.server
+
+    # case 5: a terminal started beside the server wins the probe; each keeps its own socket and the server runs on
+    $live = Invoke-InLinuxBox "/usr/local/bin/linux-desktop.sh live on"
+    if ($live.Code -ne 0) { return $failures + "linux-desktop.sh live on exited $($live.Code): $($live.Out)" }
+    $both = Wait-Until { $p = Get-LinuxProbe $state; if ($p.running.kind -eq "terminal") { $p } } 60
+    if (-not $both -or $both.action.step -ne "attach") { $failures += "both running: probe reads $(Get-LinuxProbe $state | ConvertTo-Json -Compress -Depth 4)" }
+    else { Note "both running: terminal, attach" }
+    $start = Invoke-Server $state @("start", $linuxRemoteName)
+    if ($start.Code -ne 0 -or $start.Out -notmatch "terminal") { $failures += "both running: start exited $($start.Code): $($start.Out)" }
+    $bare = (Invoke-InLinuxBox "command -v agtermctl").Out
+    if ($bare -ne "/usr/bin/agtermctl") { $failures += "the bare agtermctl is '$bare', not /usr/bin/agtermctl" }
+    $terminal = Get-VersionReply "agtermctl"
+    if (-not $terminal.macCatalog) { $failures += "the bare agtermctl does not reach agterm-linux: $($terminal | ConvertTo-Json -Compress -Depth 4)" }
+    $served = Get-VersionReply '$HOME/.local/lib/agterm-server/agtermctl'
+    if (-not $served -or $served.versions.server -ne $serverVersion -or $served.macCatalog) {
+        $failures += "agterm-server's agtermctl no longer reaches its own server: $($served | ConvertTo-Json -Compress -Depth 4)"
+    }
+    $active = (Invoke-InLinuxBox "systemctl --user is-active agterm-server").Out
+    if ($active -ne "active") { $failures += "agterm-server reads '$active' beside the terminal" }
+    else { Note "agterm-server keeps running beside the terminal" }
+    $failures
+}
+
+$shellCases["docker-linux-server-other"] = {
+    param($Shell)
+    $state = $Shell.State
+    if ($linuxRemote.Failure) { return @($linuxRemote.Failure) }
+    $failures = @()
+
+    # case 6: with the terminal installed the probe offers both steps whatever the installed version, so it never
+    # asks about it; --start-server starts the installed one and replaces nothing
+    $probe = Get-LinuxProbe $state
+    if ($probe.action.step -ne "start-server-or-wait" -or $probe.installedServer -ne "0.0.1") { $failures += "stopped: probe reads $($probe | ConvertTo-Json -Compress -Depth 4)" }
+    else { Note "stopped: start-server-or-wait, agterm-server 0.0.1 installed" }
+    $start = Invoke-Server $state @("start", $linuxRemoteName)
+    if ($start.Code -ne 5) { $failures += "stopped: start exited $($start.Code): $($start.Out)" }
+    $start = Invoke-Server $state @("start", $linuxRemoteName, "--start-server")
+    if ($start.Code -ne 0) { return $failures + "start --start-server exited $($start.Code): $($start.Out)" }
+    $server = Wait-Until { $p = Get-LinuxProbe $state; if ($p.running.kind -eq "server") { $p } } 60
+    if (-not $server -or $server.action.step -ne "attach") { $failures += "started: probe reads $(Get-LinuxProbe $state | ConvertTo-Json -Compress -Depth 4)" }
+    else { Note "started: running agterm-server $($server.running.version), attach" }
+    if ($server.installedServer -ne "0.0.1") { $failures += "the installed server reads $($server.installedServer) after the start, not 0.0.1: it was replaced" }
     $failures
 }
