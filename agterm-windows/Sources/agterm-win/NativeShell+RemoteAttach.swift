@@ -48,6 +48,58 @@ extension NativeShell {
                                                 parentRemains: localStore.session(withID: parent) != nil)
     }
 
+    /// forwardAttached sends a GUI action on a row attached from another host to its origin, as macOS
+    /// `AppActions.forwardAttached` does, with the wait and a failure in a HUD over the row; false when `id` is not such a
+    /// row, which then runs here as before.
+    func forwardAttached(_ request: ControlRequest, row id: Foundation.UUID, action: String) -> Bool {
+        guard NativeControl.attachedCommands.contains(request.cmd), let row = localStore.session(withID: id),
+              let origin = AttachedOrigin(row) else { return false }
+        let hud = NativeRemoteAttachHud(host: self, session: id, action: action) { [weak self] in self?.present(.notice($0)) }
+        hud.progress("asking \(origin.host)…")
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let reply = await NativeControl.attachedForward(request, host: self) ?? ControlResponse(ok: false, error: "\(action) is not available here")
+            log("native shell: \(action) on attached [\(id)]: \(reply.ok ? "ok" : reply.error ?? "failed")")
+            if reply.ok { hud.close() } else { hud.fail(reply.error ?? "\(action) did not reach \(origin.host)") }
+        }
+        return true
+    }
+
+    /// attachedActionName is the HUD's title for a structure command forwarded from a menu, in the Mac's words.
+    static func attachedActionName(_ cmd: agtermCore.Command) -> String {
+        switch cmd {
+        case .sessionDuplicate: "Duplicate Session"
+        case .sessionCompanionConvert: "Convert to Companion"
+        case .sessionCompanionMove: "Move Companion"
+        case .sessionCompanionPromote: "Make Top-Level"
+        default: cmd.rawValue
+        }
+    }
+
+    func runAttached(_ action: AttachedForward, origin: AttachedOrigin, attaching: Bool) async -> AttachedOutcome {
+        let host = RemoteHost(name: origin.host)
+        let outcome = await Task.detached { () -> AttachedOutcome in
+            func run(_ attaching: Bool) -> AttachedOutcome {
+                guard let argv = try? RemoteSession.controlCommand(host: origin.host, arguments: action.words + (attaching ? ["--attach-pending"] : []),
+                                                                   operands: action.operands),
+                      let ran = try? host.run(argv) else { return .refused("\(origin.host) could not be reached") }
+                let result = RemoteCommandResult(status: ran.status, stdout: ran.stdout, stderr: ran.stderr)
+                // an origin older than --attach-pending runs the action without it, as agterm-linux retries
+                if attaching, result.refusedArguments { return run(false) }
+                return action.outcome(of: result, host: origin.host)
+            }
+            return run(attaching)
+        }.value
+        let summary: String
+        switch outcome {
+        case .done: summary = "ok"
+        case .refused(let reason): summary = "refused: \(reason)"
+        case .unknown(let reason): summary = "unknown: \(reason)"
+        }
+        log("native shell: attached \(action.command.rawValue) on \(origin.host): \(summary)")
+        return outcome
+    }
+
     /// attachedCwd is an attached row's local folder, home as on agterm-linux: the remote's folder means nothing here.
     private static var attachedCwd: String { ProcessInfo.processInfo.environment["USERPROFILE"] ?? "" }
 
@@ -105,17 +157,27 @@ extension NativeShell {
     /// picked one, its companions with it when it is top-level, as macOS `attachRemote` does.
     func attachRemoteFromUI() {
         Task { @MainActor [weak self] in
-            guard let self, let name = await pickRemote(prompt: "Attach from which host?") else { return }
+            guard let self else { return }
+            guard let name = await pickRemote(prompt: "Attach from which host?") else {
+                return log("native shell: attach remote: no host picked (modal pick pending: \(pickController.modalPending))")
+            }
             let hud = NativeRemoteAttachHud(host: self, session: localStore.selectedSessionID) { [weak self] in self?.present(.notice($0)) }
             hud.progress("listing sessions on \(name)…")
             let listing = await remoteTree(name)
-            guard listing.ok, let tree = listing.result?.remote else { return hud.fail(listing.error ?? "\(name): no answer") }
+            guard listing.ok, let tree = listing.result?.remote else {
+                log("native shell: attach remote: \(name) listed nothing: \(listing.error ?? "no answer")")
+                return hud.fail(listing.error ?? "\(name): no answer")
+            }
             let sessions = NativeRemoteAttach.offered(tree)
             guard !sessions.isEmpty, sessions.count <= ControlPickItem.maxItems else {
+                log("native shell: attach remote: \(name) offers \(sessions.count) session(s)")
                 return hud.fail(sessions.isEmpty ? "nothing to attach on \(name)" : "\(name) offers too many sessions")
             }
             hud.close()
-            guard let picked = await pick(NativeRemoteAttach.pickItems(sessions), prompt: "Attach from \(name)") else { return }
+            log("native shell: attach remote: picking among \(sessions.count) session(s) of \(name)")
+            guard let picked = await pick(NativeRemoteAttach.pickItems(sessions), prompt: "Attach from \(name)") else {
+                return log("native shell: attach remote: no session picked (modal pick pending: \(pickController.modalPending))")
+            }
             hud.progress("attaching \(picked.label ?? picked.id ?? "")…")
             guard let session = picked.id else { return hud.close() }
             let topLevel = sessions.first { $0.id == session }?.parent == nil

@@ -1,0 +1,122 @@
+{
+  "version": "0.45.0",
+  "arch": "x64",
+  "package": "stage",
+  "build": {
+    "version": "0.45.0",
+    "agtermVersion": "0.45.0",
+    "buildDate": "2026-12-07T17:48:30Z"
+  },
+  "theme": "Nord",
+  "taken": "2026-12-07T10:55:29.5558099-08:00",
+  "scenes": [
+    {
+      "name": "main",
+      "feature": "Workspaces and sessions",
+      "caption": "Projects as workspaces, their shells, servers and agents as sessions, with a companion under the server.",
+      "shots": [
+        {
+          "label": "",
+          "png": "png/main.png",
+          "width": 930,
+          "height": 547
+        }
+      ],
+      "clip": null,
+      "failure": null
+    },
+    {
+      "name": "default-folder-unset",
+      "feature": "Default folder",
+      "caption": "A workspace's Default Folder submenu; with none set, a new session starts in Settings ▸ General's folder.",
+      "shots": [
+        {
+          "label": "new-session",
+          "png": "png/default-folder-unset-new-session.png",
+          "width": 930,
+          "height": 547
+        },
+        {
+          "label": "menu",
+          "png": "png/default-folder-unset-menu.png",
+          "width": 930,
+          "height": 547
+        }
+      ],
+      "clip": null,
+      "failure": null
+    },
+    {
+      "name": "default-folder-set",
+      "feature": "Default folder",
+      "caption": "A session's Default Folder submenu: Use This Session's Folder makes its folder the one every new session in the workspace starts in.",
+      "shots": [
+        {
+          "label": "session-menu",
+          "png": "png/default-folder-set-session-menu.png",
+          "width": 930,
+          "height": 547
+        },
+        {
+          "label": "workspace-menu",
+          "png": "png/default-folder-set-workspace-menu.png",
+          "width": 930,
+          "height": 547
+        },
+        {
+          "label": "new-session",
+          "png": "png/default-folder-set-new-session.png",
+          "width": 930,
+          "height": 547
+        }
+      ],
+      "clip": null,
+      "failure": null
+    },
+    {
+      "name": "default-folder-replace",
+      "feature": "Default folder",
+      "caption": "Replacing a folder already set asks first, naming both folders.",
+      "shots": [
+        {
+          "label": "confirm",
+          "png": "png/default-folder-replace-confirm.png",
+          "width": 930,
+          "height": 547
+        }
+      ],
+      "clip": null,
+      "failure": null
+    },
+    {
+      "name": "default-folder-window",
+      "feature": "Default folder",
+      "caption": "A top-level session's Window Default Folder submenu sets the window's own folder, for new top-level sessions.",
+      "shots": [
+        {
+          "label": "menu",
+          "png": "png/default-folder-window-menu.png",
+          "width": 930,
+          "height": 547
+        }
+      ],
+      "clip": null,
+      "failure": null
+    },
+    {
+      "name": "default-folder-cli",
+      "feature": "Default folder",
+      "caption": "agtermctl workspace default-dir sets or clears it; tree reads it back.",
+      "shots": [
+        {
+          "label": "",
+          "png": "png/default-folder-cli.png",
+          "width": 930,
+          "height": 547
+        }
+      ],
+      "clip": null,
+      "failure": null
+    }
+  ]
+}

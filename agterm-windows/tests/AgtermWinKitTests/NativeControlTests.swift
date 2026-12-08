@@ -281,6 +281,11 @@ private final class FakeHost: NativeControlHost {
         attaches.append((name, session, group, workspace))
         return ControlResponse(ok: true, result: ControlResult(id: "A1"))
     }
+    var forwarded: [[String]] = []
+    func runAttached(_ action: AttachedForward, origin: AttachedOrigin, attaching: Bool) async -> AttachedOutcome {
+        forwarded.append(action.words)
+        return .done(ControlResponse(ok: true))
+    }
 
     var opened: [NativeOverlay.Open] = []
     var overlayScreens: [UUID: (lines: [String], rows: Int)] = [:]
@@ -514,6 +519,21 @@ struct NativeControlTests {
         #expect(node?.remoteHost == "box" && node?.presentation?.state == "connected")
     }
 
+    @Test func anAttachedRowsSplitRunsOnItsOriginAndALocalRowsStaysHere() async {
+        let host = FakeHost()
+        let attached = host.add("attached", remoteHost: "box")
+        let origin = RemoteBinding.Origin(host: "box", endpoint: ControlZmxEndpoint(executable: "zmx", socketDirectory: "/run/zmx"), sessionName: "attached")
+        host.localStore.bindRemote(RemoteBinding(remoteSessionID: "R1", daemonsByLocalPane: [:], presentationVersion: nil, origin: origin),
+                                   forSession: attached)
+        let local = host.add("local")
+        let split = await handle(ControlRequest(cmd: .sessionSplit, target: attached.uuidString, args: ControlArgs(mode: "on")), host)
+        #expect(split.ok && split.result?.id == attached.uuidString)
+        #expect(host.forwarded == [["session", "split", "visibility", "on", "--target", "R1"]])
+        #expect(host.localStore.session(withID: attached)?.hasSplit == false)
+        _ = await handle(ControlRequest(cmd: .sessionSplit, target: local.uuidString, args: ControlArgs(mode: "on")), host)
+        #expect(host.forwarded.count == 1)
+    }
+
     @Test func zmxAttachRefusesARemoteWindow() async {
         let host = FakeHost()
         var args = ControlArgs(host: "box")
@@ -637,6 +657,35 @@ struct NativeControlTests {
         #expect(await handle(ControlRequest(cmd: .sessionTint, target: session.uuidString, args: clear), host).ok)
         #expect(host.localStore.session(withID: session)?.tint == nil)
     }
+
+    @Test func defaultDirRefusesARelativeOrMissingFolderAndChangesNothing() async {
+        let host = FakeHost()
+        let workspace = try! #require(await handle(ControlRequest(cmd: .workspaceNew, args: ControlArgs(name: "api")), host).result?.id)
+        let relative = ControlRequest(cmd: .workspaceDefaultDir, target: workspace, args: ControlArgs(cwd: "src", mode: "set"))
+        #expect(await handle(relative, host).error == WorkspaceDefaultDirectory.notAbsolute)
+        let missing = ControlRequest(cmd: .workspaceDefaultDir, target: workspace, args: ControlArgs(cwd: #"C:\no\such\agterm-folder"#, mode: "set"))
+        #expect(await handle(missing, host).error == WorkspaceDefaultDirectory.notFolder)
+        #expect(host.localStore.workspaces.allSatisfy { $0.defaultDirectory == nil })
+    }
+
+    #if os(Windows)
+    @Test func defaultDirStartsNewSessionsInTheWorkspaceAndTheWindow() async {
+        let host = FakeHost()
+        let folder = String(NSTemporaryDirectory().dropLast())
+        let workspace = try! #require(await handle(ControlRequest(cmd: .workspaceNew, args: ControlArgs(name: "api")), host).result?.id)
+        #expect(await handle(ControlRequest(cmd: .workspaceDefaultDir, target: workspace, args: ControlArgs(cwd: folder, mode: "set")), host).ok)
+        #expect(await handle(ControlRequest(cmd: .workspaceDefaultDir, target: "root", args: ControlArgs(cwd: folder, mode: "set")), host).ok)
+        let created = try! #require(await handle(ControlRequest(cmd: .sessionNew, args: ControlArgs(workspace: workspace)), host).result?.id)
+        let tree = try! #require(await handle(ControlRequest(cmd: .tree), host).result?.tree)
+        #expect(tree.workspaces.first { $0.id == workspace }?.defaultDir == folder)
+        #expect(tree.workspaces.first { $0.root == true }?.defaultDir == folder)
+        #expect(host.localStore.session(withID: UUID(uuidString: created)!)?.initialCwd == folder)
+        let explicit = try! #require(await handle(ControlRequest(cmd: .sessionNew, args: ControlArgs(cwd: #"C:\"#, workspace: workspace)), host).result?.id)
+        #expect(host.localStore.session(withID: UUID(uuidString: explicit)!)?.initialCwd == #"C:\"#)
+        #expect(await handle(ControlRequest(cmd: .workspaceDefaultDir, target: workspace, args: ControlArgs(mode: "clear")), host).ok)
+        #expect(host.localStore.workspaces.first { $0.id.uuidString == workspace }?.defaultDirectory == nil)
+    }
+    #endif
 
     @Test func flaggedLayoutIsSetToggledAndReadBack() async {
         let host = FakeHost()
