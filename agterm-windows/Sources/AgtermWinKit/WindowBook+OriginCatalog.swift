@@ -10,6 +10,7 @@ extension WindowBook {
         guard let window else { return .failure(.noWindow) }
         guard let id = UUID(uuidString: window) else { return .failure(.unknown(window)) }
         if let server = servers.first(where: { NativeControl.remoteWindowID($0) == id }) { return .failure(.remote(server)) }
+        if let live = liveWindows.first(where: { $0.id == id }) { return .failure(.remote(live.title)) }
         guard let entry = entry(id) else { return .failure(.unknown(window)) }
         guard let store = open(id) else { return .failure(.closed(entry.name)) }
         return .success((id, store))

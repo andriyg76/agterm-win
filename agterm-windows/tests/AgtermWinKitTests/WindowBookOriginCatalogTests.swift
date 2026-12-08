@@ -9,7 +9,7 @@ struct WindowBookOriginCatalogTests {
     private let shut = UUID()
     private var book: WindowBook {
         WindowBook(entries: [WindowEntry(id: open, name: "work", isOpen: true), WindowEntry(id: shut, name: "later", isOpen: false)],
-                   servers: ["ubuntu"])
+                   servers: [ServerWindow(host: "ubuntu")])
     }
     private let store = AppStore(persistence: PersistenceStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)))
 
