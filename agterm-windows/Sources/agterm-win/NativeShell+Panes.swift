@@ -108,6 +108,7 @@ extension NativeShell {
         terminal.onExit = { [unowned self, weak terminal] _ in if let terminal { paneExited(id, terminal) } }
         terminal.onAttention = { [unowned self] in localAttention(id) }
         terminal.onNotification = { [unowned self] in deliver(id, title: $0, body: $1, source: .terminal) }
+        terminal.onProgress = { [unowned self, weak terminal] in if let terminal { localProgress(id, terminal, $0) } }
         terminal.onNaming = { [unowned self, weak terminal] in if let terminal { localNaming(id, terminal) } }
         terminal.onFocus = { [unowned self, weak terminal] in if let terminal { paneFocused(id, terminal) } }
         terminal.onKeystroke = { [unowned self, weak terminal] in if let terminal { paneTyped(id, terminal, $0) } }
@@ -268,8 +269,17 @@ extension NativeShell {
     /// paneExited closes the pane whose program ended: a split or scratch goes; a primary pane with a split hands its
     /// place to the split, as a Mac promotes it; a lone primary pane stays, exited, to restart, where a Mac closes the
     /// session: Windows has no undo-close to bring it back.
+    /// localProgress hands a pane's or a program overlay's OSC 9;4 report to the store, as a Mac's `wireProgress` does:
+    /// dropped while `progress-style` is off, and from a terminal that no longer holds one of the session's slots.
+    func localProgress(_ id: Foundation.UUID, _ terminal: NativeTerminal, _ report: ProgressReport) {
+        guard TerminalAppearance.config.progressStyle, let session = localStore.session(withID: id),
+              session.progressSlot(of: terminal) != nil else { return }
+        localStore.reportProgress(report, token: terminal.progressToken, session: session)
+    }
+
     private func paneExited(_ id: Foundation.UUID, _ terminal: NativeTerminal) {
         guard let index = locals.firstIndex(where: { $0.id == id }) else { return }
+        localStore.clearProgress(token: terminal.progressToken, reason: .exited)
         if terminal === locals[index].scratch {
             dropScratch(index)
         } else if terminal === locals[index].splitTerminal {

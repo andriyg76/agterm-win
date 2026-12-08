@@ -56,7 +56,7 @@ struct InterfaceSettingsTests {
     @Test func onlyTheElementsWindowsDrawsGetAToggle() {
         #expect(InterfaceSettings.elements(in: .titleBar)
             == [.sessionName, .windowName, .sessionContext, .sidebarToggle, .recentSessions, .scratch, .split, .overlayToggle, .dashboard, .quickTerminal, .customCommands, .updates])
-        #expect(InterfaceSettings.elements(in: .sidebar) == [.newWorkspace, .newSession, .flaggedView, .focusFilter])
+        #expect(InterfaceSettings.elements(in: .sidebar) == [.newWorkspace, .newSession, .flaggedView, .focusFilter, .sessionProgress])
     }
 
     @Test func anUpdateWaitingPutsItsButtonLastUnlessItsElementIsHidden() {

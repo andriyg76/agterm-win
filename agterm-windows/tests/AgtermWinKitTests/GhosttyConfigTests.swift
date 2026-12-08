@@ -12,6 +12,13 @@ struct GhosttyConfigTests {
                                                        "font-size '900' is not a size agterm-win draws"])
     }
 
+    @Test func progressStyleTakesABoolAndReportsAnythingElse() {
+        #expect(GhosttyConfig().progressStyle)
+        #expect(!GhosttyConfig(pairs: [("progress-style", "false")]).progressStyle)
+        let odd = GhosttyConfig(pairs: [("progress-style", "false"), ("progress-style", "off")])
+        #expect(!odd.progressStyle && odd.diagnostics.map(\.message) == ["progress-style 'off' is not true or false"])
+    }
+
     @Test func aDualThemeFollowsTheAppMode() {
         var config = GhosttyConfig()
         config.theme = "light:Latte, dark:Mocha"

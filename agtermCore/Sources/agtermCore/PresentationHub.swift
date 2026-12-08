@@ -80,11 +80,16 @@ public final class PresentationHub {
 
     /// The frame kinds this origin can produce.
     public static let supportedKinds = ["status", "hud", "notify", "message", "mail", "context", "info", "layout", "sound", askFormKind, askOtherKind,
-                                        overlayPointsKind, pageContentKind, pageDocumentKind, pageLinksKind, statusShapesKind,
+                                        overlayPointsKind, pageContentKind, pageDocumentKind, pagePdfKind, pageLinksKind, statusShapesKind,
                                         statusCheckmarkKind, linkClickKind, linkSnapshotKind, pendingSnapshotKind, jobTokenKind, pageForwardKind,
-                                        pageTextKind, pageFilesKind, pageExpandKind, statusClearKind, restartRespawnKind, presenterVacantKind,
-                                        leadReportKind, offerIdentityKind, endedKind, companionsKind]
+                                        pageTextKind, pageFilesKind, pageExpandKind, pageAcceptKind, statusClearKind, restartRespawnKind, presenterVacantKind,
+                                        leadReportKind, offerIdentityKind, endedKind, companionsKind, progressKind,
+                                        jobProgressKind]
                                         + pageKinds + pickKinds
+    /// progressKind is a viewer's capability of taking `session.progress` writes to the session's panes.
+    public static let progressKind = "progress"
+    /// jobProgressKind is a presenter's capability of taking `session.progress` writes to an overlay job it shows.
+    public static let jobProgressKind = "job.progress"
     /// companionsKind is a viewer's capability of following the session's companion membership.
     public static let companionsKind = "companions"
     /// endedKind is a viewer's capability of taking `ended`, the origin's word that the session is gone for good.
@@ -123,6 +128,8 @@ public final class PresentationHub {
     public static let pageContentKind = "page.content"
     /// pageDocumentKind advertises the clicked-HTML document page source.
     public static let pageDocumentKind = "page.document"
+    /// pagePdfKind advertises the PDF page source.
+    public static let pagePdfKind = "page.pdf"
     /// pageLinksKind advertises a markdown page that follows its links under `PresentationPage.markdownLinks`; an older
     /// presenter would fetch the original spelling and `.md` pictures, so it is handed the page without links.
     public static let pageLinksKind = "page.links"
@@ -136,6 +143,9 @@ public final class PresentationHub {
     public static let pageFilesKind = "page.files"
     /// pageExpandKind advertises the JSON Lines expand toggle, a page action an older `page.text` presenter cannot decode.
     public static let pageExpandKind = "page.expand"
+    /// pageAcceptKind advertises a page that takes dropped and pasted files as paths; a presenter without it would hand
+    /// an image pasted or dropped there to WebKit, so it is never handed such a page.
+    public static let pageAcceptKind = "page.accept"
     /// statusShapesKind advertises the expanded status-shape set.
     public static let statusShapesKind = "status.shapes"
     /// statusCheckmarkKind advertises `StatusShape.checkmark`, added after `status.shapes` shipped.
@@ -317,10 +327,13 @@ public final class PresentationHub {
         }
     }
 
-    // a held companions frame is judged at replay, once the hello settled the kinds and the snapshot the last list
+    // a held frame is judged at replay, once the hello settled the kinds and the snapshot the last companions list
     private func takes(_ body: PresentationFrame.Body, _ subscriber: Subscriber) -> Bool {
-        guard case .companions(let companions) = body else { return true }
-        return subscriber.kinds.contains(Self.companionsKind) && subscriber.companions != companions
+        switch body {
+        case .companions(let companions): subscriber.kinds.contains(Self.companionsKind) && subscriber.companions != companions
+        case .progress: subscriber.kinds.contains(Self.progressKind)
+        default: true
+        }
     }
 
     /// subscribedSessions are the sessions at least one viewer follows.
@@ -339,7 +352,7 @@ public final class PresentationHub {
                 subscriber.held?.append(body)
                 continue
             }
-            send(body, to: id)
+            if takes(body, subscriber) { send(body, to: id) }
         }
     }
 

@@ -180,6 +180,16 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
   where it still passed.
 - **Fix.** Every reconnect wait in the file polls up to 3000 attempts of 10 ms, and the case requires the second
   link before it delivers to it.
+### `AppStoreProgressTests.aQueuedPercentPublishesWithoutAnotherReport`
+
+- **Symptom.** `(f.store.shownProgress(of: f.session)?.progress.percent → nil) == 60` at line 78 after 124.6 s,
+  macOS only; suites in the same run took over 100 s. Nil rather than 42 means the report was gone, not unpublished.
+- **Runs.** Job 144909996049, the master push of PR #1164's merge, the test's first macOS CI run.
+- **Cause, inferred from CI timing, not reproduced locally.** The test reported through the real clock, and a report
+  expires 15 s after it arrives. A main actor stalled past that let the 0.1 s tick run after the deadline, and
+  `ProgressBook.tick` expires a report before it publishes a queued percent.
+- **Fix.** `AppStore.progressNow` is the clock the progress tick reads; the test freezes it and advances it to
+  0.2 s, so the real ticker still fires but the deadline is never reached.
 
 ### `SshConnectionPoolTests` cases waiting in `held()` on Linux
 
@@ -248,6 +258,19 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
 - **Fix.** The harness waits are ceilings, 120 s for the reply and 180 s for the follow, and the restart tests'
   `eventually` waits 120 s. Every case that expects a timeout or a window end sets its own short windows. The
   parked-session case takes a 600 s undo grace, so the 3 s default cannot finalize it mid-burst.
+
+### `ServerActionsRestartTests`: a stopped job is killed instead of resumed
+
+- **Symptom.** `aJobLeftStoppedByTheHangupIsResumedSoTheRestartNeedsNoKill` fails on the Linux core job: the reply
+  says the old program is still running, and the signals are `[SIGHUP, SIGKILL]` where `[SIGHUP, SIGCONT]` was
+  expected. The test ran 43 s.
+- **Runs.** Job 144148140599 (run 47076219703, PR #1160), on the first push.
+- **Cause, inferred from timing.** The resume pass runs on a global utility queue, and the harness gives the
+  restart's program wait 200 ms before it escalates to SIGKILL. The recorded signals show the escalation came
+  before SIGCONT; the queue delay itself was not measured. Delaying the pass 1 s gives the same failure locally.
+- **Fix.** The test sets its own 120 s program wait and lets the fake's SIGCONT and SIGKILL end the job, so a
+  missing resume still fails at that ceiling. The other resume waits added with it are 120 s ceilings on the server
+  and 60 s in the hosted Perl test.
 
 ### Linux core tests: apt cannot reach the Ubuntu archive
 
@@ -422,6 +445,36 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
   waits up to 5 s for `leaderTimer` to clear. The other fixed waits on the leader and repeat timers in that file
   take the same form.
 
+### `HtmlOverlayFileDropTests.testAReplyAnsweredLaterResolvesWithoutUserActivation`
+
+- **Symptom.** `XCTAssertEqual failed: ("Optional("")") is not equal to ("Optional("W")")` at the title check
+  while the reply is held.
+- **Runs.** Local only, one full `make test-app` on 2026-12-02; alone it failed on run 23 of 40.
+- **Cause, demonstrated.** The probe declares `<title>W</title>` just before the inline script that sends the
+  request, and the request can reach the held dispatcher before WebKit publishes the page title.
+- **Fix.** The test waits for `W` before releasing the reply; it then passed 80 of 80 alone.
+
+### `PickFocusGuardTests.testSearchClosePreservesLiveSidebarRenameAfterPendingTimeout`
+
+- **Symptom.** `XCTAssertFalse failed` on `renamePending` right after the rename starts.
+- **Runs.** Local only, one full `make test-app` on 2026-12-03; it passed alone.
+- **Cause, demonstrated.** The test spun the run loop 0.7 s for the 0.6 s rename-pending timer, so a main thread held
+  more than 100 ms left the flag set. A main-queue block sleeping 0.3 s from 0.5 s after the rename failed the old
+  wait.
+- **Fix.** The test waits up to 5 s for `renamePending` to clear; with the same block it passed.
+
+### `OpenCodeEnvironmentProbeTests.testTimeoutBoundsInteractiveShellStartup`
+
+- **Symptom.** `XCTAssertLessThan failed: ("4.208599925041199") is not less than ("2.0")`.
+- **Runs.** Local only, one full `make test-app` on 2026-12-03; the rerun passed, and the probe stages took under
+  0.4 s in 65 timed runs: 30 alone, 30 under load and 5 after the WebKit classes that precede it.
+- **Cause, demonstrated in part.** The test read `Date()` on the main actor around the probe, so any main-thread
+  pause counted against the probe's bound. The failing run's log has no main-thread line for about 4 s, then a burst
+  of `Could not signal service com.apple.WebKit.WebContent` lines; that a pause there caused the 4.2 s is an
+  inference, and what paused the hosted app is unknown.
+- **Fix.** The three probe timeout tests (both in this class and `ClaudeVersionProbeTests.testTimeoutKillsAHungCommand`)
+  measure inside a detached task with `ContinuousClock`, keeping the 2 s bound.
+
 ### Earlier hosted failures, already fixed on master
 
 - `HtmlOverlayViewTests` line 48 read the page title before it arrived; fixed in #949.
@@ -482,6 +535,18 @@ above. That it follows the drag and paste tests releasing their named pasteboard
   `windows-port` passes it. Run 46747614561 (PR #240, `362c0ceb`) repeated it, again on `app (x64)` alone.
 - **Fix.** Worked around, cause still unknown (#208): the case now drags to the minimum last, so no grab starts
   from the clamped width, and the restart check expects the clamped 160 pt. A repeat on another drag reopens this.
+## Cloudflare Pages preview
+
+### `Cloudflare Pages` check: "Build failed" at 0 seconds
+
+- **Symptom.** The `Cloudflare Pages` check on a PR goes red with `Build failed`, its start and end time the same
+  second, while the GitHub Actions jobs are unaffected.
+- **Runs.** Preview deployment 31d3cf8d (PR #1166, head 0479f3af).
+- **Cause, reported by Cloudflare.** The preview build timed out during initialization. The build log, read with
+  `cf pages deployments history logs get <deployment-id> --project-name agterm`, holds the one line
+  `Failed: build failed to initialize in time`. The deployment id is the last segment of the check's dashboard URL.
+- **Fix.** None in the repository. `cf pages deployments retry <deployment-id> --project-name agterm` passed
+  (deployment 68fdcb69) and turned the check green.
 
 ### `server-panes`: the timed HUD never showed
 

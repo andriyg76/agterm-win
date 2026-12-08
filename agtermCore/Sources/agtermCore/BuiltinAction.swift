@@ -28,7 +28,7 @@ public enum BuiltinAction: String, CaseIterable, Sendable {
     case customCommandPalette = "custom_command_palette", showAttention = "show_attention"
     case dashboard = "dashboard"
     case attachRemote = "attach_remote", openRemoteWindow = "open_remote_window", detachedSessions = "detached_sessions"
-    case newRemoteSession = "new_remote_session"
+    case newRemoteSession = "new_remote_session", attachRemoteAttention = "attach_remote_attention"
     case editFlaggedSessions = "edit_flagged_sessions", editFocusedWorkspaces = "edit_focused_workspaces"
 
     /// The shipped default chord, or `nil` for a keyless action, which gains a key only when the user
@@ -71,6 +71,7 @@ public enum BuiltinAction: String, CaseIterable, Sendable {
         case .reopenRecent: Chord(mods: [.control, .shift], key: "t")
         case .undoClose: Chord(mods: [.control, .shift], key: "z")
         case .attachRemote: Chord(mods: [.control, .shift], key: "r")
+        case .attachRemoteAttention: Chord(mods: [.control, .option, .shift], key: "r")
         case .previousAttentionSession: Chord(mods: [.control, .option], key: "up")
         case .nextAttentionSession: Chord(mods: [.control, .option], key: "down")
         default: nil
@@ -106,6 +107,7 @@ public enum BuiltinAction: String, CaseIterable, Sendable {
         case .showAttention: return Chord(mods: [.control, .shift], key: "i")
         case .dashboard: return Chord(mods: [.command, .shift], key: "g")
         case .attachRemote: return Chord(mods: [.command, .shift], key: "r")
+        case .attachRemoteAttention: return Chord(mods: [.command, .option, .shift], key: "r")
         case .focusLeftPane: return Chord(mods: [.command, .option], key: "left")
         case .focusRightPane: return Chord(mods: [.command, .option], key: "right")
         case .previousSession: return Chord(mods: [.command, .option], key: "up")
