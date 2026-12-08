@@ -139,6 +139,11 @@ final class HiddenProcess {
         output.map(Self.readToEnd) ?? Data()
     }
 
+    /// readErrors returns the next chunk of stderr, empty once the child's end is closed or stderr is not captured.
+    func readErrors() -> Data {
+        errors.map(Self.read) ?? Data()
+    }
+
     func readErrorsToEnd() -> Data {
         errors.map(Self.readToEnd) ?? Data()
     }
