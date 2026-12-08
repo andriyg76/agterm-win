@@ -1,0 +1,23 @@
+2026-12-08T05:45:01Z agterm-win starting on winx64
+2026-12-08T05:45:01Z startup: Reading settings took 95 ms
+2026-12-08T05:45:01Z keymap: C:/Users/andrij_hu/src/agterm-396/results/cases/docker-linux-server-other/state/config/keymap.conf, 0 diagnostic(s)
+2026-12-08T05:45:01Z ghostty.conf: 0 diagnostic(s)
+2026-12-08T05:45:01Z native shell: restore mode none, active none, zmx C:/Users/andrij_hu/src/agterm-396/app/zmx/1.0.1.3-48145ed37113/zmx.exe in C:\Users\andrij_hu\.local\state\agterm-win\z\FcFEagmj
+2026-12-08T05:45:01Z startup: Loading key mapping and terminal config took 17 ms
+2026-12-08T05:45:01Z startup: Reading windows took 27 ms
+2026-12-08T05:45:01Z hooks: C:/Users/andrij_hu/src/agterm-396/results/cases/docker-linux-server-other/state/config/hooks.conf, 0 diagnostic(s), 0 hook(s)
+2026-12-08T05:45:01Z notification: banners ready
+2026-12-08T05:45:01Z startup: Preparing hooks and notifications took 23 ms
+2026-12-08T05:45:01Z updates: channel zip, https://api.github.com/repos/andriyg76/agterm-win/releases/latest, current 0.45.0
+2026-12-08T05:45:01Z startup: Opening windows took 421 ms
+2026-12-08T05:45:01Z startup: first window shown after 609 ms
+2026-12-08T05:45:01Z zmx: list exited 0
+2026-12-08T05:45:01Z startup: Checking live sessions took 110 ms
+2026-12-08T05:45:01Z native shell: restored 0 local session(s)
+2026-12-08T05:45:01Z native shell: 0 session(s), selecting none
+2026-12-08T05:45:01Z control: listening at C:\Users\andrij_hu\.local\state\agterm-win\agterm-cf6d42c741541697.sock
+2026-12-08T05:45:01Z native shell: no agterm-server starts at launch
+2026-12-08T05:45:01Z startup: Starting sessions took 56 ms
+2026-12-08T05:45:01Z startup: done after 779 ms
+2026-12-08T05:45:02Z native shell: 6 launch profile(s): Windows PowerShell, PowerShell 7, Command Prompt, Git Bash, WSL Ubuntu, WSL agterm-gate-20261207213135
+2026-12-08T05:45:02Z control: tree ok
