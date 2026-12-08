@@ -53,8 +53,11 @@ $shellCases["settings-key-mapping"] = {
     Send-Notification $settings "defaultConfig" 0
 
     $layouts = [int][AgtermSettings]::SendMessageW((Get-Control $settings "inputLayout"), 0x0146, [IntPtr]::Zero, [IntPtr]::Zero)  # CB_GETCOUNT
-    if ($layouts -lt 2) { $failures += "Lock in agterm lists $layouts rows, no installed layout" }
+    if ($layouts -lt 2) { $failures += "Layout in agterm lists $layouts rows, no installed layout" }
+    if ([AgtermSettings]::IsWindowEnabled((Get-Control $settings "inputLayoutMode"))) { $failures += "Mode is on while the layout is Off" }
     Set-Row $settings "inputLayout" 1
+    if (-not [AgtermSettings]::IsWindowEnabled((Get-Control $settings "inputLayoutMode"))) { $failures += "Mode stays off with a layout chosen" }
+    Set-Row $settings "inputLayoutMode" 1
     Save-Snapshot $Shell "settings-key-mapping-layout" $settings
     if (-not (Close-Settings $settings $true)) { return $failures + @("Save did not close Settings") }
     if ($null -ne (Get-Saved $state).keyMapping.configDirectory) { $failures += "native.json keeps the folder after Use Default and Save" }
@@ -62,5 +65,26 @@ $shellCases["settings-key-mapping"] = {
     if ($path -like "*custom-config*") { $failures += "keymap list still reads '$path' after Use Default and Save" }
     $held = (Get-Saved $state).keyMapping.terminalInputSource
     if ($held -notmatch "^[0-9A-F]{8}$") { $failures += "native.json holds layout '$held'" }
+    $mode = (Get-Saved $state).keyMapping.inputSourceMode
+    if ($mode -ne "switchOnFocus") { $failures += "native.json holds layout mode '$mode', not switchOnFocus" }
+    $failures
+}
+
+# agtermctl keymap check (#406): Windows' own keymap rules beside the parser's, with no app involved.
+$shellCases["keymap-check"] = {
+    param($Shell)
+    $ErrorActionPreference = "Continue"
+    $failures = @()
+    $bad = Join-Path $Shell.State "check-bad.conf"
+    Set-Content $bad "map ctrl+shift+c new_session`nmap ctrl+alt+d first_session`nmapp x"
+    $out = @(& $ctl keymap check $bad 2>&1 | % { "$_" })
+    if ($LASTEXITCODE -ne 1) { $failures += "keymap check of a bad file exited $LASTEXITCODE, not 1" }
+    foreach ($line in @("line 3: unknown verb 'mapp'", "ctrl+shift+c for 'new_session' is Copy's on Windows", "'first_session' is not available on Windows")) {
+        if (-not ($out | ? { $_ -like "*$line*" })) { $failures += "keymap check printed no '$line': $($out -join ' | ')" }
+    }
+    $clean = Join-Path $Shell.State "check-clean.conf"
+    Set-Content $clean "map ctrl+alt+t new_session"
+    $out = @(& $ctl keymap check $clean 2>&1 | % { "$_" })
+    if ($LASTEXITCODE -ne 0 -or ($out -join "") -ne "ok") { $failures += "keymap check of a clean file gave '$($out -join ' | ')' (exit $LASTEXITCODE), not ok" }
     $failures
 }

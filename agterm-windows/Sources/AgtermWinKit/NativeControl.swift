@@ -774,7 +774,7 @@ public enum NativeControl {
                            splitCwd: shape.splitCwd, scratchCwd: shape.scratchCwd, presentation: shape.presentation,
                            htmlOverlays: shape.htmlOverlays, hiddenOverlays: shape.hiddenOverlays,
                            tint: shape.tint, tintOn: shape.tintOn, parent: shape.parent, collapsed: shape.collapsed, content: shape.content, info: local.info,
-                           remoteSessionID: shape.remoteSessionID)
+                           remoteSessionID: shape.remoteSessionID, progress: shape.progress)
     }
 
     /// text is what `session.text` reads: the screen by default, every line with `all`, or the last `last` lines once

@@ -53,6 +53,19 @@ short *slotOf(int64_t tag) {
     return nullptr;
 }
 
+// A session row's OSC 9;4 bar by its tag, kept apart from its decoration so a report never redraws the rest of the row.
+// `state` is 0 for none, else nt_tree_progress's; `at` is where the bar was last drawn, which an animation frame repaints.
+struct RowProgress {
+    int32_t state;
+    int32_t percent;
+    wchar_t label[64];
+    RECT at;
+};
+RowProgress rowProgress[maxTags + 1];
+int progressPhase = -1;  // the indeterminate segment's place along its slide in thousandths, -1 held still in the middle
+
+RowProgress *progressOf(int64_t tag) { return tag > 0 && tag <= maxTags && rowProgress[tag].state ? &rowProgress[tag] : nullptr; }
+
 Decoration *findDecoration(int64_t tag) {
     const short *slot = slotOf(tag);
     return slot && *slot ? &decorations[*slot - 1] : nullptr;
@@ -62,6 +75,7 @@ void clearDecorations() {
     decorationCount = 0;
     memset(sessionSlots, 0, sizeof(sessionSlots));
     memset(groupSlots, 0, sizeof(groupSlots));
+    memset(rowProgress, 0, sizeof(rowProgress));
 }
 
 COLORREF blend(COLORREF from, COLORREF to, int level) {
@@ -145,6 +159,44 @@ void drawDecoration(const NMTVCUSTOMDRAW *draw, HTREEITEM handle, Decoration &de
     }
     SetTextColor(dc, oldColor);
     SetBkMode(dc, oldMode);
+}
+
+void paintRect(HDC dc, const RECT &rect, COLORREF color) {
+    if (IsRectEmpty(&rect)) return;
+    HBRUSH brush = CreateSolidBrush(color);
+    FillRect(dc, &rect, brush);
+    DeleteObject(brush);
+}
+
+// drawProgress paints a session row's 2 px bar along its bottom edge under the text, as a Mac's SidebarProgressBar: the
+// accent for a running report, red for an error, amber for a pause, the whole track when either has no percent, and a
+// 30% segment sliding along it while indeterminate.
+void drawProgress(const NMTVCUSTOMDRAW *draw, HTREEITEM handle, RowProgress &progress) {
+    HWND window = draw->nmcd.hdr.hwndFrom;
+    RECT row{}, label{};
+    TreeView_GetItemRect(window, handle, &row, FALSE);
+    TreeView_GetItemRect(window, handle, &label, TRUE);
+    const auto dpi = GetDpiForWindow(window);
+    const int height = MulDiv(2, dpi, 96), gap = MulDiv(1, dpi, 96);
+    RECT track{label.left + 2, row.bottom - gap - height, row.right - MulDiv(8, dpi, 96), row.bottom - gap};
+    if (track.right <= track.left) return;
+    progress.at = track;
+    paintRect(draw->nmcd.hdc, track, RGB(0x3B, 0x3D, 0x47));
+    const bool dark = nt_chrome_is_dark();
+    const COLORREF color = progress.state == 2 ? (dark ? RGB(0xFF, 0x45, 0x3A) : RGB(0xFF, 0x3B, 0x30))
+                         : progress.state == 4 ? (dark ? RGB(0xFF, 0x9F, 0x0A) : RGB(0xFF, 0x95, 0x00))
+                         : nt_chrome_accent();
+    const int width = track.right - track.left;
+    RECT bar = track;
+    if (progress.state == 3) {
+        const int segment = width * 3 / 10;
+        bar.left = progressPhase < 0 ? track.left + (width - segment) / 2 : track.left - segment + (width + segment) * progressPhase / 1000;
+        bar.right = bar.left + segment;
+        IntersectRect(&bar, &bar, &track);
+    } else {
+        bar.right = track.left + width * (progress.percent < 0 ? 100 : progress.percent) / 100;
+    }
+    paintRect(draw->nmcd.hdc, bar, color);
 }
 
 int64_t itemTag(HWND tree, HTREEITEM node) {
@@ -283,7 +335,7 @@ extern "C" void *nt_tree_create(void *parent, uint32_t dpi) {
     INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_TREEVIEW_CLASSES | ICC_UPDOWN_CLASS};
     InitCommonControlsEx(&controls);
     HWND tree = CreateWindowExW(0, WC_TREEVIEWW, L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | TVS_HASBUTTONS | TVS_LINESATROOT |
-                                    TVS_SHOWSELALWAYS | TVS_FULLROWSELECT | TVS_EDITLABELS,
+                                    TVS_SHOWSELALWAYS | TVS_FULLROWSELECT | TVS_EDITLABELS | TVS_INFOTIP,
                                 0, 0, 100, 100, static_cast<HWND>(parent), nullptr, GetModuleHandleW(nullptr), nullptr);
     if (!tree) return nullptr;
     SetWindowSubclass(tree, treeProcedure, 1, 0);
@@ -476,6 +528,31 @@ extern "C" void nt_tree_update(void *tree, void *item, const uint16_t *text, con
     if (TreeView_GetItemRect(window, handle, &row, FALSE)) InvalidateRect(window, &row, FALSE);
 }
 
+extern "C" void nt_tree_progress(void *tree, void *item, int32_t state, int32_t percent, const uint16_t *label) {
+    auto window = static_cast<HWND>(tree);
+    const auto handle = static_cast<HTREEITEM>(item);
+    const int64_t tag = itemTag(window, handle);
+    if (tag <= 0 || tag > maxTags) return;
+    RowProgress &progress = rowProgress[tag];
+    progress = RowProgress{state, percent, {}, {}};
+    if (label) wcsncpy_s(progress.label, reinterpret_cast<const wchar_t *>(label), _TRUNCATE);
+    RECT row{};
+    if (TreeView_GetItemRect(window, handle, &row, FALSE)) InvalidateRect(window, &row, FALSE);
+}
+
+extern "C" int32_t nt_tree_progress_frame(void *tree, int32_t phase) {
+    progressPhase = phase;
+    auto window = static_cast<HWND>(tree);
+    bool any = false;
+    for (int tag = 1; tag <= maxTags; tag++) {
+        const RowProgress &progress = rowProgress[tag];
+        if (progress.state != 3) continue;
+        any = true;
+        if (!IsRectEmpty(&progress.at)) InvalidateRect(window, &progress.at, FALSE);
+    }
+    return any ? 1 : 0;
+}
+
 extern "C" int32_t nt_tree_busy(void *tree) {
     auto window = static_cast<HWND>(tree);
     if (!window) return 0;
@@ -585,8 +662,10 @@ extern "C" intptr_t nt_tree_custom_draw(intptr_t notification, const uint8_t *di
     bool dim = tag > 0 && tag <= count && dimmed[tag - 1];
     const bool selected = (TreeView_GetItemState(draw->nmcd.hdr.hwndFrom, handle, TVIS_SELECTED) & TVIS_SELECTED) != 0;
     const COLORREF text = dim ? nt_chrome_sb_dim() : selected ? nt_chrome_sel_text() : nt_chrome_sb_text();
-    if (draw->nmcd.dwDrawStage == CDDS_ITEMPOSTPAINT && found) {
-        drawDecoration(draw, handle, *found, text);
+    RowProgress *progress = progressOf(tag);
+    if (draw->nmcd.dwDrawStage == CDDS_ITEMPOSTPAINT) {
+        if (found) drawDecoration(draw, handle, *found, text);
+        if (progress) drawProgress(draw, handle, *progress);
         return CDRF_DODEFAULT;
     }
     if (draw->nmcd.dwDrawStage != CDDS_ITEMPREPAINT) return CDRF_DODEFAULT;
@@ -597,13 +676,29 @@ extern "C" intptr_t nt_tree_custom_draw(intptr_t notification, const uint8_t *di
         draw->clrTextBk = nt_chrome_sb_highlight();
         draw->nmcd.uItemState &= ~(CDIS_SELECTED | CDIS_FOCUS);
     }
-    if (!found) return CDRF_DODEFAULT;
+    if (!found) return progress ? CDRF_NOTIFYPOSTPAINT : CDRF_DODEFAULT;
     if (ownsTitle(*found)) {
         draw->clrText = draw->clrTextBk;
     } else if (found->tintParts & tintName) {
         draw->clrText = tintColor(*found);
     }
-    return found->glyph[0] || ownsTitle(*found) ? CDRF_NOTIFYPOSTPAINT : CDRF_DODEFAULT;
+    return found->glyph[0] || ownsTitle(*found) || progress ? CDRF_NOTIFYPOSTPAINT : CDRF_DODEFAULT;
+}
+
+extern "C" int32_t nt_tree_infotip(intptr_t notification) {
+    auto tip = reinterpret_cast<NMTVGETINFOTIPW *>(notification);
+    if (tip->hdr.code != TVN_GETINFOTIPW) return 0;
+    const RowProgress *progress = progressOf(tip->lParam);
+    if (!progress || !tip->pszText || tip->cchTextMax <= 0) return 1;
+    wchar_t title[512] = {};
+    TVITEMW item{};
+    item.mask = TVIF_TEXT;
+    item.hItem = tip->hItem;
+    item.pszText = title;
+    item.cchTextMax = 512;
+    SendMessageW(tip->hdr.hwndFrom, TVM_GETITEMW, 0, reinterpret_cast<LPARAM>(&item));
+    _snwprintf_s(tip->pszText, tip->cchTextMax, _TRUNCATE, L"%s\n%s", title, progress->label);
+    return 1;
 }
 
 extern "C" int64_t nt_tree_item_at(void *tree, int32_t *x, int32_t *y) {

@@ -40,9 +40,10 @@ public enum NativeRemoteAttach {
     }
 
     /// pickItems labels each offered session as macOS `remotePickItem` does: a companion `parent › name`, the subtitle
-    /// its place, context, folder and programs, and the status glyph its agent set.
-    public static func pickItems(_ sessions: [ControlRemoteSession]) -> [ControlPickItem] {
-        let names = Dictionary(sessions.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+    /// its place, context, folder and programs, and the status glyph its agent set. A companion's parent is named from
+    /// `names`, which holds the parent even when a scope left it out.
+    public static func pickItems(_ sessions: [ControlRemoteSession], names offered: [ControlRemoteSession]? = nil) -> [ControlPickItem] {
+        let names = Dictionary((offered ?? sessions).map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         return sessions.map { pickItem($0, parentName: $0.parent.flatMap { names[$0] }) }
     }
 
