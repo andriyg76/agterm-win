@@ -534,6 +534,10 @@ final class NativeShell {
             guard let self, let started else { return }
             self.applyReplicaPageCommand(on: started, sessionID: id, command: command)
         }
+        started.remote.onLinkRefused = { id, refusal in
+            log("native shell: the server refused a click on session [\(id)]: \(refusal.rawValue)")
+            MessageBeep(UINT(MB_OK))
+        }
         started.remote.store.onReplicaPageChanged = { [weak self] pageID in
             guard let self else { return }
             for (sessionID, slot) in self.serverPageOverlays where slot.page.id == pageID {

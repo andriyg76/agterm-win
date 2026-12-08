@@ -68,11 +68,42 @@ extension NativeShell {
             store.clearStatus(by: keystroke, pane: pane ?? .scratch, reset: settings.agentStatus.reset, forSession: id)
             if session.agentIndicator != before { setNeedsRebuild() }
         }
+        terminal.onLink = { [unowned self] raw, shift in openServerLink(raw, shift: shift, pane: pane, of: id) }
         if let pane, let named = CommandContext.Pane(rawValue: pane.rawValue) {
             terminal.onNaming = { [unowned self, unowned terminal] in serverNaming(id, terminal, pane: named) }
             terminal.onFocus = { [unowned self, unowned terminal] in serverPaneFocused(terminal, of: id) }
         }
         return terminal
+    }
+
+    /// openServerLink sends a path clicked in a server pane to the server, which opens the page from its own files and
+    /// hands it here, as a Mac forwards a remote pane's click (`ForwardedClick`); a web link opens in the browser, and
+    /// Shift cannot reveal a server's file here. A refused click beeps, as a Mac's does when its notice cannot show.
+    private func openServerLink(_ raw: String, shift: Bool, pane: StatusPane?, of id: Foundation.UUID) {
+        let mode = shift ? LinkOpenMode.browser : settings.general.effectiveLinkOpenMode
+        switch LinkPolicy.route(for: raw, mode: mode, origin: .remotePane(id)) {
+        case .browser(let url), .overlay(let url, _, _):
+            NativeTerminal.openInBrowser(url.absoluteString)
+        case .forwardRemote(let path, let session):
+            guard !shift, let server = server(of: session), case let (row, _)? = serverRow(session) else {
+                MessageBeep(UINT(MB_OK))
+                return
+            }
+            let identity: Foundation.UUID? = switch pane {
+            case .left: row.paneIdentity
+            case .right: row.splitPaneIdentity
+            case .scratch, nil: row.originScratch ?? row.scratchClientIdentity
+            }
+            let click = RemoteLinkClick(raw: path, session: session, pane: identity, mode: mode)
+            if let refusal = server.remote.forwardLinkClick(click, hidden: zoomed || row.hudActive) {
+                log("native shell: a click on server session [\(session)] was not forwarded: \(refusal.rawValue)")
+                MessageBeep(UINT(MB_OK))
+            }
+        case .selectSession(let session):
+            if local(session) != nil || server(of: session) != nil { select(session) }
+        default:
+            break
+        }
     }
 
     /// serverProgress hands a server pane's OSC 9;4 report to the store mirroring its row, keyed by the pane identity,
