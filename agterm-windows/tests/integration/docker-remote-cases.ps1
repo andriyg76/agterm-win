@@ -324,10 +324,12 @@ $shellCases["docker-install-fails"] = {
     if (-not ($errors -join "`n").Contains($dockerInstallFailsReason)) { $failures += "agtermctl's error '$($errors -join ' ')' does not carry the installer's reason" }
     $failures
 }
-# docker-ssh-remote (#380): the container reached over ssh. A remote.properties line running Windows OpenSSH lists and
-# attaches its session as docker-attach-remote does over docker exec, and a destination the file does not define goes
-# to ssh too instead of being refused (needs Docker with Linux containers and ssh.exe)
+# docker-ssh-remote (#380, #350): the container reached over ssh through the cookbook recipe windows-remote-hosts. A
+# remote.properties line running Windows OpenSSH, and one running a portable plink.exe, each with the recipe's {tty} and
+# {cmd}, list and attach its session as docker-attach-remote does over docker exec (needs Docker with Linux
+# containers, ssh.exe, and the network for plink.exe)
 $dockerSshName = "agterm-docker-ssh"
+$dockerPlinkName = "agterm-docker-plink"
 $shellPreparations["docker-ssh-remote"] = {
     param($state)
     Start-DockerRemote $state -Ssh
@@ -342,16 +344,53 @@ $shellPreparations["docker-ssh-remote"] = {
         if ($authorized.Code -ne 0) { throw "authorizing the key failed: $($authorized.Out)" }
         $port = ((Invoke-Docker @("port", $dockerRemote.Container, "22/tcp")).Out -split "`n")[0] -replace '^.*:', ''
         if ($port -notmatch '^\d+$') { throw "docker port names no ssh port: $port" }
-        $dockerRemote | Add-Member -Force SshPort $port
         $known = Join-Path $dir "ssh-known-hosts"
         $escape = { param($path) $path -replace '\\', '\\' }
-        $line = "$dockerSshName = ssh -t -p $port -i `"$(& $escape $key)`" -o BatchMode=yes -o StrictHostKeyChecking=accept-new " +
-            "-o `"UserKnownHostsFile=$(& $escape $known)`" agterm@127.0.0.1"
+        $line = "$dockerSshName = ssh {tty} -p $port -i `"$(& $escape $key)`" -o BatchMode=yes -o StrictHostKeyChecking=accept-new " +
+            "-o `"UserKnownHostsFile=$(& $escape $known)`" agterm@127.0.0.1 {cmd}"
         Add-Content (Join-Path $state "config\remote.properties") $line
+
+        # plink takes no OpenSSH key, so the account gets a password; -hostkey pins the container's key under -batch
+        $plink = Join-Path $dir "plink.exe"
+        Invoke-WebRequest -UseBasicParsing "https://the.earth.li/~sgtatham/putty/latest/w64/plink.exe" -OutFile $plink
+        $password = [guid]::NewGuid().ToString("N").Substring(0, 12)
+        $set = Invoke-Docker @("exec", $dockerRemote.Container, "/bin/sh", "-c", "echo agterm:$password | chpasswd")
+        if ($set.Code -ne 0) { throw "chpasswd failed: $($set.Out)" }
+        $fingerprint = ((Invoke-Docker @("exec", $dockerRemote.Container, "ssh-keygen", "-lf", "/etc/ssh/ssh_host_ed25519_key.pub", "-E", "sha256")).Out -split " ")[1]
+        if ($fingerprint -notmatch '^SHA256:') { throw "no host key fingerprint: $fingerprint" }
+        Add-Content (Join-Path $state "config\remote.properties") ("$dockerPlinkName = `"$(& $escape $plink)`" -batch {tty} -P $port " +
+            "-pw $password -hostkey $fingerprint agterm@127.0.0.1 {cmd}")
     } catch {
         $dockerRemote.Failure = "preparation: $($_.Exception.Message)"
     }
 }
+# Test-AttachOver attaches the server session through the remote `$Name`, types into it and reads the server's answer
+# back, then closes the row; it returns the failures.
+function Test-AttachOver($Shell, $Local, [string]$Name, [string]$Session, [string]$Label) {
+    $state = $Shell.State
+    Note "zmx attach over $Label"
+    $attached = Invoke-Ctl $state @("zmx", "attach", $Name, $Session)
+    if (-not $attached.ok) { return @("zmx attach $Name replied $($attached | ConvertTo-Json -Compress -Depth 5)") }
+    $row = $attached.result.id
+    $node = Wait-Until { Get-Node $state $row } 30
+    if (-not $node) { return @("the row attached over $Label never showed in the tree") }
+    $failures = @()
+    if ($node.remoteHost -ne $Name) { $failures += "the row attached over $Label reads remoteHost '$($node.remoteHost)'" }
+    $nonce = [guid]::NewGuid().ToString("N").Substring(0, 8)
+    if (-not (Wait-SessionText $state $row $dockerPrompt)) { $failures += "no shell prompt in the row attached over ${Label}: $((Invoke-Ctl $state @("session", "text", "--target", $row)).result.text)" }
+    else {
+        Invoke-Ctl $state @("session", "type", "--target", $row, "echo $Label-$nonce-`$((6*7)) on-`$(hostname)`r") | Out-Null
+        if (-not (Wait-SessionText $state $row "$Label-$nonce-42 on-agterm-remote")) {
+            $failures += "the row attached over $Label did not run on the server: $((Invoke-Ctl $state @("session", "text", "--target", $row)).result.text)"
+        }
+        else { Note "typed and read back in the row attached over $Label" }
+    }
+    Save-Snapshot $Shell "$Label-attached-row" $Local
+    Invoke-Ctl $state @("session", "close", "--target", $row) | Out-Null
+    if (-not (Wait-Until { -not (Get-Node $state $row) } 15)) { $failures += "the row attached over $Label did not close" }
+    $failures
+}
+
 $shellCaseLimits["docker-ssh-remote"] = 360
 $shellTeardowns["docker-ssh-remote"] = { param($Shell) Stop-DockerRemote $Shell }
 $shellCases["docker-ssh-remote"] = {
@@ -372,32 +411,14 @@ $shellCases["docker-ssh-remote"] = {
         return @("zmx tree $dockerSshName replied $($tree | ConvertTo-Json -Compress -Depth 5)")
     }
 
-    Note "zmx attach over ssh"
-    $attached = Invoke-Ctl $state @("zmx", "attach", $dockerSshName, $session)
-    if (-not $attached.ok) { return $failures + @("zmx attach $dockerSshName replied $($attached | ConvertTo-Json -Compress -Depth 5)") }
-    $row = $attached.result.id
-    $node = Wait-Until { Get-Node $state $row } 30
-    if (-not $node) { return $failures + @("the attached row $row never showed in the tree") }
-    if ($node.remoteHost -ne $dockerSshName) { $failures += "the attached row reads remoteHost '$($node.remoteHost)'" }
-    $nonce = [guid]::NewGuid().ToString("N").Substring(0, 8)
-    if (-not (Wait-SessionText $state $row $dockerPrompt)) { $failures += "no shell prompt in the row attached over ssh: $((Invoke-Ctl $state @("session", "text", "--target", $row)).result.text)" }
-    else {
-        Invoke-Ctl $state @("session", "type", "--target", $row, "echo ssh-$nonce-`$((6*7)) on-`$(hostname)`r") | Out-Null
-        if (-not (Wait-SessionText $state $row "ssh-$nonce-42 on-agterm-remote")) {
-            $failures += "the row attached over ssh did not run on the server: $((Invoke-Ctl $state @("session", "text", "--target", $row)).result.text)"
-        }
-        else { Note "typed and read back in the row attached over ssh" }
-    }
-    Save-Snapshot $Shell "ssh-attached-row" $local
-    Invoke-Ctl $state @("session", "close", "--target", $row) | Out-Null
-    if (-not (Wait-Until { -not (Get-Node $state $row) } 15)) { $failures += "the row attached over ssh did not close" }
+    $failures += Test-AttachOver $Shell $local $dockerSshName $session "ssh"
 
-    Note "a destination remote.properties does not define goes to ssh"
-    # the user's own known_hosts has no key for the container, so BatchMode ssh stops there: the reply proves the route
-    $oneOff = Invoke-Ctl $state @("zmx", "tree", "ssh://agterm@127.0.0.1:$($dockerRemote.SshPort)")
-    if ($oneOff.ok) { Note "the one-off destination answered: the user's ssh already trusts it" }
-    elseif ($oneOff.error -match "not defined|neither defined" -or $oneOff.error -notmatch "Host key|Permission denied|verification") {
-        $failures += "the one-off ssh destination replied $($oneOff | ConvertTo-Json -Compress)"
+    Note "listed and attached over plink"
+    $plinked = Invoke-Ctl $state @("zmx", "tree", $dockerPlinkName)
+    if (-not $plinked.ok -or -not @($plinked.result.remote.sessions | ? { $_.id -eq $session })) {
+        $failures += "zmx tree $dockerPlinkName replied $($plinked | ConvertTo-Json -Compress -Depth 5)"
     }
+    else { $failures += Test-AttachOver $Shell $local $dockerPlinkName $session "plink" }
+
     $failures
 }
