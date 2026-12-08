@@ -102,7 +102,7 @@ enum NativeApp {
         // that ends before discovery keeps them for the next one
         if remoteCommandsExist {
             let defined = RemoteCommands.current.names
-            for window in book.servers where !defined.contains(window.host) { book.setServerOpen(window, false) }
+            for window in book.servers + book.closedServers where !defined.contains(window.host) { book.forgetServer(window) }
         }
         let opening = book.launchIDs(serversOpening: !serversNow.isEmpty || (remoteCommandsExist && book.servers.contains { $0.origin != nil }))
         // every window's panes are known daemons, a closed window's included, so a Live launch reaps only orphans
@@ -502,7 +502,7 @@ enum NativeApp {
     /// An open agterm-server window answers for its remote without asking it again.
     static func liveHostWindows(_ name: String, requested: String?) async -> LiveHostAnswer {
         if requested == nil, serverShell(name) != nil { return .server }
-        let knownLive = book.servers.contains { $0.host == name && $0.origin != nil }
+        let knownLive = book.liveWindows.contains { $0.host == name }
         let host = RemoteHost(name: name)
         switch LiveHostOrigin.step(await remoteControl(host, ["version"]), host: name, requested: requested, knownLive: knownLive) {
         case .server: return .server
@@ -744,7 +744,7 @@ enum NativeApp {
         guard let target, target.lowercased() != "active" else {
             return front.map { .success($0.windowID) } ?? .failure(Refusal("no window is open"))
         }
-        let live = liveShells.compactMap(\.serverWindow)
+        let live = book.liveWindows
         let candidates = book.entries.map(\.id) + remoteNames.map { NativeControl.remoteWindowID($0) } + live.map(\.id)
         let byName = book.entries.filter { $0.name == target }.map(\.id) + remoteNames.filter { $0 == target }.map { NativeControl.remoteWindowID($0) }
             + live.filter { $0.title == target }.map(\.id)
@@ -779,8 +779,10 @@ enum NativeApp {
                                               detachedWorkspaces: store?.catalogDetachedWorkspaces ?? [])
             return node
         }
-        return locals + remoteNames.map { node(ServerWindow(host: $0), serverShell($0)) }
-            + liveShells.compactMap { shell in shell.serverWindow.map { node($0, shell) } }
+        // a Live sessions host lists its own windows only, as a Mac's library does, never an agterm-server window it has none of
+        let liveHosts = Set(book.liveWindows.map(\.host))
+        return locals + remoteNames.filter { !liveHosts.contains($0) || serverShell($0) != nil }.map { node(ServerWindow(host: $0), serverShell($0)) }
+            + book.liveWindows.map { window in node(window, shells.first { $0.windowID == window.id }) }
     }
 
     /// remoteWindowProjections is every open local window's tree, the windows `zmx tree` offers another machine.
@@ -822,8 +824,8 @@ private struct NativeWindowActions: NativeWindowLibrary {
         case .success(let id):
             if let name = NativeApp.remoteNames.first(where: { NativeControl.remoteWindowID($0) == id }) {
                 if let refusal = NativeApp.openServerWindow(name, asking: false) { return ControlResponse(ok: false, error: refusal) }
-            } else if let live = NativeApp.liveShells.first(where: { $0.windowID == id }) {
-                NativeApp.raise(live)
+            } else if let live = NativeApp.book.liveWindows.first(where: { $0.id == id }) {
+                NativeApp.openLiveWindow(live)
             } else {
                 NativeApp.openWindow(id)
             }

@@ -206,6 +206,18 @@ $shellCases["docker-linux-terminal"] = {
     if ($linuxTree.Out -notmatch [regex]::Escape($id)) { $failures += "agterm-linux's own tree does not list session $id" }
     if ((Invoke-InLinuxBox "test -e `$HOME/.local/lib/agterm-server/agterm-server").Code -eq 0) { $failures += "an agterm-server got installed" }
     Invoke-Ctl $state @("session", "close", "--target", $id) | Out-Null
+
+    # a closed mirror stays listed, as a Mac's library keeps it, and window select opens it again; agterm-linux is
+    # listed by its own windows only, never as an agterm-server window
+    $window = $opened.result.id
+    Invoke-Ctl $state @("window", "close", $window) | Out-Null
+    $listed = Wait-Until { $w = (Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.id -eq $window }; if ($w -and -not $w.open) { $w } } 15
+    if (-not $listed) { $failures += "the closed mirror left window list: $((Invoke-Ctl $state @("window", "list")).result.windows | ConvertTo-Json -Compress -Depth 4)" }
+    $hosts = @((Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.remote.host -eq $linuxRemoteName })
+    if ($hosts.Count -ne 1) { $failures += "agterm-linux is listed as $($hosts.Count) windows: $($hosts | ConvertTo-Json -Compress -Depth 4)" }
+    Invoke-Ctl $state @("window", "select", $window) | Out-Null
+    $back = Wait-Until { $w = (Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.id -eq $window }; if ($w.open -and $w.remote.state -eq "connected") { $w } } 90
+    if (-not $back) { $failures += "window select did not reopen and connect the closed mirror" }
     $failures
 }
 
