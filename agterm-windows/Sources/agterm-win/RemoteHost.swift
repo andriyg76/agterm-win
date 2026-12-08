@@ -38,6 +38,7 @@ struct RemoteHost {
         }
         RemoteWindowsHosts.current.set(nil, for: name)
         let answer = runLine(RemoteHostState.posixScript)
+        guard RemoteHostState.answered(Data(answer.stdout.utf8)) else { return unanswered(answer.stderr) }
         let facts = RemoteHostState.facts(output: Data(answer.stdout.utf8), target: .linux(architecture: ""), definedRemote: true)
         return WSLServerInspection(health: WSLServerHealth(facts: facts, label: name), detail: "\(facts)")
     }
@@ -52,8 +53,17 @@ struct RemoteHost {
         RemoteWindowsHosts.current.set(.init(shell: platform.shell, target: .server), for: name)
         let target = ServerInstall.Target.windows(architecture: architecture)
         let answer = (try? RemoteHostState.factsCommand(connection, target: target, shell: platform.shell)).flatMap { try? run($0) }
-        let facts = RemoteHostState.facts(output: Data((answer?.stdout ?? "").utf8), target: target, definedRemote: true, serverOnly: true)
+        guard let answer, RemoteHostState.answered(Data(answer.stdout.utf8)) else { return unanswered(answer?.stderr ?? "") }
+        let facts = RemoteHostState.facts(output: Data(answer.stdout.utf8), target: target, definedRemote: true, serverOnly: true)
         return WSLServerInspection(health: WSLServerHealth(facts: facts, label: name), detail: "\(platform.system) \(facts)")
+    }
+
+    /// unanswered refuses an attach whose facts read failed: installing then could replace a server of another version
+    /// without the version question (#498).
+    private func unanswered(_ stderr: String) -> WSLServerInspection {
+        let detail = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+        let reason = "could not read what runs on \(name)" + (detail.isEmpty ? "" : ": \(detail)")
+        return WSLServerInspection(health: .cannotServe(reason), detail: reason)
     }
 
     private func capture(_ argv: [String]) throws -> (succeeded: Bool, output: Data) {
