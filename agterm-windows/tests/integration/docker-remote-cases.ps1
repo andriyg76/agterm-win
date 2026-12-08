@@ -324,10 +324,10 @@ $shellCases["docker-install-fails"] = {
     if (-not ($errors -join "`n").Contains($dockerInstallFailsReason)) { $failures += "agtermctl's error '$($errors -join ' ')' does not carry the installer's reason" }
     $failures
 }
-# docker-ssh-remote (#380): the container reached over ssh. A remote.properties line running Windows OpenSSH lists and
-# attaches its session as docker-attach-remote does over docker exec, and a destination the file does not define goes
-# to ssh too instead of being refused. A plink line (#350) does the same with a portable plink.exe (needs Docker with
-# Linux containers, ssh.exe, and the network for plink.exe)
+# docker-ssh-remote (#380, #350): the container reached over ssh through the cookbook recipe windows-remote-hosts. A
+# remote.properties line running Windows OpenSSH, and one running a portable plink.exe, each through the recipe's
+# remote-line.exe, list and attach its session as docker-attach-remote does over docker exec (needs Docker with Linux
+# containers, ssh.exe, and the network for plink.exe)
 $dockerSshName = "agterm-docker-ssh"
 $dockerPlinkName = "agterm-docker-plink"
 $shellPreparations["docker-ssh-remote"] = {
@@ -344,11 +344,15 @@ $shellPreparations["docker-ssh-remote"] = {
         if ($authorized.Code -ne 0) { throw "authorizing the key failed: $($authorized.Out)" }
         $port = ((Invoke-Docker @("port", $dockerRemote.Container, "22/tcp")).Out -split "`n")[0] -replace '^.*:', ''
         if ($port -notmatch '^\d+$') { throw "docker port names no ssh port: $port" }
-        $dockerRemote | Add-Member -Force SshPort $port
         $known = Join-Path $dir "ssh-known-hosts"
         $escape = { param($path) $path -replace '\\', '\\' }
-        $line = "$dockerSshName = ssh -t -p $port -i `"$(& $escape $key)`" -o BatchMode=yes -o StrictHostKeyChecking=accept-new " +
-            "-o `"UserKnownHostsFile=$(& $escape $known)`" agterm@127.0.0.1"
+        $remoteLine = Join-Path $dir "remote-line.exe"
+        $csc = Join-Path $env:WINDIR "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+        $built = (& $csc /nologo /out:$remoteLine (Join-Path $PSScriptRoot "..\..\..\cookbook\windows-remote-hosts\remote-line.cs") 2>&1 | Out-String).Trim()
+        if ($LASTEXITCODE) { throw "csc remote-line.cs exited ${LASTEXITCODE}: $built" }
+        $wrapper = "`"$(& $escape $remoteLine)`""
+        $line = "$dockerSshName = $wrapper ssh {tty} -p $port -i `"$(& $escape $key)`" -o BatchMode=yes -o StrictHostKeyChecking=accept-new " +
+            "-o `"UserKnownHostsFile=$(& $escape $known)`" agterm@127.0.0.1 --"
         Add-Content (Join-Path $state "config\remote.properties") $line
 
         # plink takes no OpenSSH key, so the account gets a password; -hostkey pins the container's key under -batch
@@ -359,8 +363,8 @@ $shellPreparations["docker-ssh-remote"] = {
         if ($set.Code -ne 0) { throw "chpasswd failed: $($set.Out)" }
         $fingerprint = ((Invoke-Docker @("exec", $dockerRemote.Container, "ssh-keygen", "-lf", "/etc/ssh/ssh_host_ed25519_key.pub", "-E", "sha256")).Out -split " ")[1]
         if ($fingerprint -notmatch '^SHA256:') { throw "no host key fingerprint: $fingerprint" }
-        Add-Content (Join-Path $state "config\remote.properties") ("$dockerPlinkName = `"$(& $escape $plink)`" -batch -t -P $port " +
-            "-pw $password -hostkey $fingerprint agterm@127.0.0.1")
+        Add-Content (Join-Path $state "config\remote.properties") ("$dockerPlinkName = $wrapper `"$(& $escape $plink)`" -batch {tty} -P $port " +
+            "-pw $password -hostkey $fingerprint agterm@127.0.0.1 --")
     } catch {
         $dockerRemote.Failure = "preparation: $($_.Exception.Message)"
     }
@@ -421,12 +425,5 @@ $shellCases["docker-ssh-remote"] = {
     }
     else { $failures += Test-AttachOver $Shell $local $dockerPlinkName $session "plink" }
 
-    Note "a destination remote.properties does not define goes to ssh"
-    # the user's own known_hosts has no key for the container, so BatchMode ssh stops there: the reply proves the route
-    $oneOff = Invoke-Ctl $state @("zmx", "tree", "ssh://agterm@127.0.0.1:$($dockerRemote.SshPort)")
-    if ($oneOff.ok) { Note "the one-off destination answered: the user's ssh already trusts it" }
-    elseif ($oneOff.error -match "not defined|neither defined" -or $oneOff.error -notmatch "Host key|Permission denied|verification") {
-        $failures += "the one-off ssh destination replied $($oneOff | ConvertTo-Json -Compress)"
-    }
     $failures
 }

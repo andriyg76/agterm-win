@@ -68,19 +68,17 @@ public enum RemoteHostProbe {
     /// a `remote.properties` remote, which runs its words as a program, `/bin/sh` and then `cmd`.
     public static func shellCommands(_ connection: TerminfoInstall.Connection, ssh: String = "ssh",
                                      remotes: RemoteCommands = .current) throws -> [[String]] {
-        guard try definedPrefix(connection, remotes: remotes) != nil else {
+        guard let prefix = try definedPrefix(connection, remotes: remotes) else {
             return [try TerminfoInstall.sshCommand(connection, ssh: ssh) + [shellLine]]
         }
-        return [["/bin/sh", "-c", shellLine], ["cmd", "/d", "/c", shellLine]].compactMap { remotes.invocation(for: connection.destination, $0) }
+        return [prefix + ["/bin/sh", "-c", shellLine], prefix + ["cmd", "/d", "/c", shellLine]]
     }
 
     /// platformCommand reads the system and architecture in the found shell's own syntax.
     public static func platformCommand(_ connection: TerminfoInstall.Connection, shell: Shell, ssh: String = "ssh",
                                        remotes: RemoteCommands = .current) throws -> [String] {
-        if try definedPrefix(connection, remotes: remotes) != nil,
-           let carried = remotes.invocation(for: connection.destination,
-                                            shell == .posix ? ["/bin/sh", "-c", "uname -sm"] : ["cmd", "/d", "/c", windowsLine]) {
-            return carried
+        if let prefix = try definedPrefix(connection, remotes: remotes) {
+            return prefix + (shell == .posix ? ["/bin/sh", "-c", "uname -sm"] : ["cmd", "/d", "/c", windowsLine])
         }
         let line = switch shell {
         case .posix: "uname -sm"

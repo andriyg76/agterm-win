@@ -212,7 +212,7 @@ public enum RemoteSession {
         } else {
             let guardScript = "printf '%s\\n' 'agterm: remote session is gone'; exit 1"
             let command = ["/usr/bin/env"] + assignments + [endpoint.executable, "attach", daemon, "/bin/sh", "-c", guardScript]
-            if let carried = remotes.invocation(for: host, command) { return carried }
+            if let prefix = remotes.command(for: host) { return prefix + command }
             argv = sshArguments(host: host, connectTimeout: connectTimeout, interactive: true, controlPath: controlPath)
                 + [CommandRestore.shellQuotedLine(command)]
         }
@@ -277,7 +277,7 @@ public enum RemoteSession {
             return windowsInvocation(host: host, reach: reach, line: "exit 0", connectTimeout: 5, interactive: false,
                                      controlPath: controlPath, remotes: remotes)
         }
-        if let carried = remotes.invocation(for: host, ["/bin/sh", "-c", "true"]) { return carried }
+        if let prefix = remotes.command(for: host) { return prefix + ["/bin/sh", "-c", "true"] }
         return sshArguments(host: host, connectTimeout: 5, interactive: false, controlPath: controlPath) + ["true"]
     }
 
@@ -305,7 +305,7 @@ public enum RemoteSession {
     /// `host` followed by `command`'s words: ssh's options, master and keepalive have no meaning there.
     static func invocation(host: String, command: [String], connectTimeout: Int, interactive: Bool, controlPath: String?,
                            remotes: RemoteCommands, quote: (String) -> String = { CommandRestore.shellQuotedLine([$0]) }) -> [String] {
-        if let carried = remotes.invocation(for: host, command) { return carried }
+        if let prefix = remotes.command(for: host) { return prefix + command }
         return sshArguments(host: host, connectTimeout: connectTimeout, interactive: interactive, controlPath: controlPath)
             + [command.map(quote).joined(separator: " ")]
     }
@@ -314,7 +314,7 @@ public enum RemoteSession {
     /// `cmd /d /c`, which `line`, holding no quote, survives.
     static func windowsInvocation(host: String, reach: RemoteWindowsHosts.Reach, line: String, connectTimeout: Int,
                                   interactive: Bool, controlPath: String?, remotes: RemoteCommands) -> [String] {
-        if let carried = remotes.invocation(for: host, ["cmd", "/d", "/c", line]) { return carried }
+        if let prefix = remotes.command(for: host) { return prefix + ["cmd", "/d", "/c", line] }
         return sshArguments(host: host, connectTimeout: connectTimeout, interactive: interactive, controlPath: controlPath)
             + [reach.shell == .powershell ? "cmd /d /c '\(line)'" : line]
     }
