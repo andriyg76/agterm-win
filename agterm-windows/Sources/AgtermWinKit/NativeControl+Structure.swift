@@ -30,7 +30,7 @@ extension NativeControl {
 
     private static let workspaceTargeted: Set<Command> = [
         .workspaceRename, .workspaceDelete, .workspaceSelect, .workspaceMove, .workspaceFocus, .workspaceCollapse,
-        .workspaceExpand, .workspaceFlag, .workspaceTint,
+        .workspaceExpand, .workspaceFlag, .workspaceTint, .workspaceDefaultDir,
     ]
 
     /// destination is where `request` runs, with its session target resolved to an id the store there resolves.

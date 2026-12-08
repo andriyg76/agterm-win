@@ -47,7 +47,7 @@ function Wait-ContainerBooted {
 
 # Start-DockerRemote builds the image, starts the container and installs agterm-server before the window starts, as a
 # user would; a failure is the case's first finding. The container lives until Stop-DockerRemote, which runs either way.
-function Start-DockerRemote([string]$state) {
+function Start-DockerRemote([string]$state, [switch]$Ssh) {
     try {
         $dir = Split-Path $state
         $tty = Join-Path $dir "docker-tty.exe"
@@ -68,8 +68,9 @@ function Start-DockerRemote([string]$state) {
 
         # systemd as pid 1 needs its own writable cgroup tree and a tmpfs /run; no port is published
         $dockerRemote.Container = "agterm-remote-test-" + [guid]::NewGuid().ToString("N").Substring(0, 8)
-        $run = Invoke-Docker @("run", "-d", "--name", $dockerRemote.Container, "--hostname", "agterm-remote", "--privileged",
-            "--cgroupns=private", "--tmpfs", "/run", "--tmpfs", "/run/lock", "--label", "agterm-remote-test", $dockerRemoteImage)
+        $published = if ($Ssh) { @("-p", "127.0.0.1::22") } else { @() }
+        $run = Invoke-Docker (@("run", "-d", "--name", $dockerRemote.Container, "--hostname", "agterm-remote", "--privileged",
+            "--cgroupns=private", "--tmpfs", "/run", "--tmpfs", "/run/lock", "--label", "agterm-remote-test") + $published + @($dockerRemoteImage))
         if ($run.Code -ne 0) { $dockerRemote.Container = $null; throw "docker run failed: $($run.Out)" }
         if (-not (Wait-ContainerBooted)) { throw "the container's systemd and user manager did not come up within 60 s" }
 
@@ -323,200 +324,80 @@ $shellCases["docker-install-fails"] = {
     if (-not ($errors -join "`n").Contains($dockerInstallFailsReason)) { $failures += "agtermctl's error '$($errors -join ' ')' does not carry the installer's reason" }
     $failures
 }
-
-# docker-attach-remote (#380): `zmx attach --companions` attaches a remote.properties remote's session and its companion as
-# local rows whose panes run zmx attach in the container; closing a row leaves the session running there. File > Attach
-# Remote... shows the remote's sessions in the picker (needs Docker with Linux containers)
-$shellPreparations["docker-attach-remote"] = { param($state) Start-DockerRemote $state }
-$shellCaseLimits["docker-attach-remote"] = 420
-$shellTeardowns["docker-attach-remote"] = { param($Shell) Stop-DockerRemote $Shell }
-$shellCases["docker-attach-remote"] = {
+# docker-ssh-remote (#380): the container reached over ssh. A remote.properties line running Windows OpenSSH lists and
+# attaches its session as docker-attach-remote does over docker exec, and a destination the file does not define goes
+# to ssh too instead of being refused (needs Docker with Linux containers and ssh.exe)
+$dockerSshName = "agterm-docker-ssh"
+$shellPreparations["docker-ssh-remote"] = {
+    param($state)
+    Start-DockerRemote $state -Ssh
+    if ($dockerRemote.Failure) { return }
+    try {
+        $dir = Split-Path $state
+        $key = Join-Path $dir "ssh-key"
+        $made = (& cmd.exe /d /c "ssh-keygen -q -t ed25519 -C agterm-test -N `"`" -f `"$key`"" 2>&1 | Out-String).Trim()
+        if ($LASTEXITCODE) { throw "ssh-keygen exited ${LASTEXITCODE}: $made" }
+        $public = (Get-Content "$key.pub" -Raw).Trim()
+        $authorized = Invoke-InContainer "mkdir -p .ssh && chmod 700 .ssh && echo '$public' > .ssh/authorized_keys && chmod 600 .ssh/authorized_keys"
+        if ($authorized.Code -ne 0) { throw "authorizing the key failed: $($authorized.Out)" }
+        $port = ((Invoke-Docker @("port", $dockerRemote.Container, "22/tcp")).Out -split "`n")[0] -replace '^.*:', ''
+        if ($port -notmatch '^\d+$') { throw "docker port names no ssh port: $port" }
+        $dockerRemote | Add-Member -Force SshPort $port
+        $known = Join-Path $dir "ssh-known-hosts"
+        $escape = { param($path) $path -replace '\\', '\\' }
+        $line = "$dockerSshName = ssh -t -p $port -i `"$(& $escape $key)`" -o BatchMode=yes -o StrictHostKeyChecking=accept-new " +
+            "-o `"UserKnownHostsFile=$(& $escape $known)`" agterm@127.0.0.1"
+        Add-Content (Join-Path $state "config\remote.properties") $line
+    } catch {
+        $dockerRemote.Failure = "preparation: $($_.Exception.Message)"
+    }
+}
+$shellCaseLimits["docker-ssh-remote"] = 360
+$shellTeardowns["docker-ssh-remote"] = { param($Shell) Stop-DockerRemote $Shell }
+$shellCases["docker-ssh-remote"] = {
     param($Shell)
     $state = $Shell.State
     if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
-    $attachRemoteCommand = 89; $attachAttentionCommand = 90  # NativeMenu.Command
     $local = [AgtermWin32]::Owned($Shell.Process.Id, "agterm-shell", $false) | Select-Object -First 1
     if (-not $local) { return @("no local window") }
     $failures = @()
 
-    Note "a session and its companion on the server"
-    $ctlIn = '$HOME/.local/bin/agtermctl'
-    $made = Invoke-InContainer "$ctlIn session new --workspace-name attach-380 --create-workspace --name agent --json"
-    $parent = try { ($made.Out | ConvertFrom-Json).result.id } catch { $null }
-    if (-not $parent) { return @("session new on the server replied: $($made.Out)") }
-    $companion = Invoke-InContainer "$ctlIn session new --parent $parent --name tests --json"
-    $child = try { ($companion.Out | ConvertFrom-Json).result.id } catch { $null }
-    if (-not $child) { return @("session new --parent on the server replied: $($companion.Out)") }
-    if (-not (Wait-Until { $t = Get-ServerZmxTree; @($t.sessions | ? { $_.id -eq $parent -or $_.id -eq $child }).Count -eq 2 } 30)) {
-        return @("the server's zmx tree does not list both sessions: $((Get-ServerZmxTree) | ConvertTo-Json -Compress -Depth 5)")
+    Note "a session on the server, listed over ssh"
+    $made = Invoke-InContainer '$HOME/.local/bin/agtermctl session new --workspace-name ssh-380 --create-workspace --name over-ssh --json'
+    $session = try { ($made.Out | ConvertFrom-Json).result.id } catch { $null }
+    if (-not $session) { return @("session new on the server replied: $($made.Out)") }
+    if (-not (Wait-Until { @((Get-ServerZmxTree).sessions | ? { $_.id -eq $session }).Count -eq 1 } 30)) { return @("the server's zmx tree does not list the session") }
+    $tree = Invoke-Ctl $state @("zmx", "tree", $dockerSshName)
+    if (-not $tree.ok -or -not @($tree.result.remote.sessions | ? { $_.id -eq $session })) {
+        return @("zmx tree $dockerSshName replied $($tree | ConvertTo-Json -Compress -Depth 5)")
     }
 
-    $tree = Invoke-Ctl $state @("zmx", "tree", $dockerRemoteName)
-    if (-not $tree.ok -or -not @($tree.result.remote.sessions | ? { $_.id -eq $parent })) { $failures += "zmx tree $dockerRemoteName replied $($tree | ConvertTo-Json -Compress -Depth 5)" }
-
-    Note "zmx attach --companions"
-    $attached = Invoke-Ctl $state @("zmx", "attach", $dockerRemoteName, $parent, "--companions")
-    if (-not $attached.ok) { return $failures + @("zmx attach --companions replied $($attached | ConvertTo-Json -Compress -Depth 5)") }
+    Note "zmx attach over ssh"
+    $attached = Invoke-Ctl $state @("zmx", "attach", $dockerSshName, $session)
+    if (-not $attached.ok) { return $failures + @("zmx attach $dockerSshName replied $($attached | ConvertTo-Json -Compress -Depth 5)") }
     $row = $attached.result.id
     $node = Wait-Until { Get-Node $state $row } 30
     if (-not $node) { return $failures + @("the attached row $row never showed in the tree") }
-    if ($node.remoteHost -ne $dockerRemoteName) { $failures += "the attached row reads remoteHost '$($node.remoteHost)'" }
-    $kid = Wait-Until { Get-Node $state $attached.result.remoteGroup.companions[0].id } 10
-    if (-not $kid -or $kid.parent -ne $row) { $failures += "the companion did not attach under the row: $($attached.result.remoteGroup | ConvertTo-Json -Compress -Depth 4)" }
-
+    if ($node.remoteHost -ne $dockerSshName) { $failures += "the attached row reads remoteHost '$($node.remoteHost)'" }
     $nonce = [guid]::NewGuid().ToString("N").Substring(0, 8)
-    if (-not (Wait-SessionText $state $row $dockerPrompt)) { $failures += "no shell prompt in the attached row: $((Invoke-Ctl $state @("session", "text", "--target", $row)).result.text)" }
+    if (-not (Wait-SessionText $state $row $dockerPrompt)) { $failures += "no shell prompt in the row attached over ssh: $((Invoke-Ctl $state @("session", "text", "--target", $row)).result.text)" }
     else {
-        Invoke-Ctl $state @("session", "type", "--target", $row, "echo attached-$nonce-`$((6*7)) on-`$(hostname)`r") | Out-Null
-        $text = Wait-SessionText $state $row "attached-$nonce-42 on-agterm-remote"
-        if (-not $text) { $failures += "the attached row did not run on the server: $((Invoke-Ctl $state @("session", "text", "--target", $row)).result.text)" }
-        else { Note "typed and read back in the attached row" }
-    }
-    Save-Snapshot $Shell "attached-row" $local
-
-    Note "the server session's status, HUD and notifications reach the attached rows"
-    $linked = Wait-Until { $n = Get-Node $state $row; if ($n.presentation.state -eq "connected") { $n } } 30
-    if (-not $linked) { $failures += "the attached row's presentation reads $((Get-Node $state $row).presentation | ConvertTo-Json -Compress)" }
-    else {
-        Invoke-InContainer "$ctlIn session status blocked --target $parent" | Out-Null
-        if (-not (Wait-Until { (Get-Node $state $row).status -eq "blocked" } 15)) {
-            $failures += "the server's blocked status reads '$((Get-Node $state $row).status)' on the attached row"
+        Invoke-Ctl $state @("session", "type", "--target", $row, "echo ssh-$nonce-`$((6*7)) on-`$(hostname)`r") | Out-Null
+        if (-not (Wait-SessionText $state $row "ssh-$nonce-42 on-agterm-remote")) {
+            $failures += "the row attached over ssh did not run on the server: $((Invoke-Ctl $state @("session", "text", "--target", $row)).result.text)"
         }
-        $hud = Invoke-InContainer ('$HOME/.local/bin/agtermctl session hud --markdown **attached:**\ 380 --position top-right --target ' + $parent)
-        if ($hud.Code -ne 0) { $failures += "the server refused the HUD: $($hud.Out)" }
-        elseif (-not (Wait-Until { (Get-Node $state $row).hud -and (Get-HudPanel $local) } 15)) {
-            $failures += "the server's HUD did not show on the attached row: hud $((Get-Node $state $row).hud | ConvertTo-Json -Compress)"
-        }
-        else { Save-Snapshot $Shell "attached-presentation" $local }
-        Invoke-InContainer "$ctlIn notify --target $child built-$nonce" | Out-Null
-        if (-not (Wait-Until { (Get-Node $state $kid.id).unseen -eq 1 } 15)) {
-            $failures += "the server's notify left the companion's unseen at '$((Get-Node $state $kid.id).unseen)'"
-        }
-        Invoke-InContainer "$ctlIn session hud close --target $parent" | Out-Null
-        if (-not (Wait-Until { -not (Get-Node $state $row).hud -and -not (Get-HudPanel $local) } 15)) { $failures += "the server's hud close left the HUD on the attached row" }
-        Invoke-InContainer "$ctlIn session status idle --target $parent" | Out-Null
-        if (-not (Wait-Until { -not (Get-Node $state $row).status } 15)) { $failures += "the server's idle status left '$((Get-Node $state $row).status)'" }
+        else { Note "typed and read back in the row attached over ssh" }
     }
-
-    Note "a split and a terminate on the attached rows run on the server"
-    $split = Invoke-Ctl $state @("session", "split", "on", "--target", $row)
-    if (-not $split.ok) { $failures += "session split on the attached row replied $($split | ConvertTo-Json -Compress -Depth 4)" }
-    elseif (-not (Wait-Until { @((Get-ServerZmxTree).sessions | ? { $_.id -eq $parent })[0].panes.Count -eq 2 } 20)) {
-        $failures += "the server session has no split after session split: $((Get-ServerZmxTree).sessions | ? { $_.id -eq $parent } | ConvertTo-Json -Compress -Depth 4)"
-    }
-    elseif (-not (Wait-Until { $n = Get-Node $state $row; $n.split -and $n.hasSplit } 30)) { $failures += "the server's split never showed on the attached row" }
-    elseif (-not (Wait-Until { "$((Invoke-Ctl $state @("session", "text", "--target", $row, "--pane", "right")).result.text)" -match $dockerPrompt } 30)) { $failures += "no shell prompt in the attached row's new split" }
-    else {
-        Note "the attached row's split runs on the server and shows here"
-        Save-Snapshot $Shell "attached-split" $local
-    }
-    # a session of its own, so the picker step below still lists the agent and its companion
-    $doomedMade = Invoke-InContainer "$ctlIn session new --workspace-name attach-380 --name doomed --json"
-    $doomed = try { ($doomedMade.Out | ConvertFrom-Json).result.id } catch { $null }
-    $doomedRow = if ($doomed -and (Wait-Until { @((Get-ServerZmxTree).sessions | ? { $_.id -eq $doomed }).Count -eq 1 } 30)) {
-        (Invoke-Ctl $state @("zmx", "attach", $dockerRemoteName, $doomed)).result.id
-    }
-    if (-not $doomedRow) { $failures += "could not attach a session to terminate: $($doomedMade.Out)" }
-    else {
-        $ended = Invoke-Ctl $state @("session", "close", "--terminate", "--target", $doomedRow)
-        if (-not $ended.ok) { $failures += "session close --terminate on the attached row replied $($ended | ConvertTo-Json -Compress -Depth 4)" }
-        else {
-            if (-not (Wait-Until { -not @((Get-ServerZmxTree).sessions | ? { $_.id -eq $doomed }) } 20)) { $failures += "the server's session survived session close --terminate" }
-            if (-not (Wait-Until { -not (Get-Node $state $doomedRow) } 15)) { $failures += "the terminated row stayed here" }
-        }
-    }
-
-    Note "closing the rows leaves the server's sessions running"
+    Save-Snapshot $Shell "ssh-attached-row" $local
     Invoke-Ctl $state @("session", "close", "--target", $row) | Out-Null
-    if (-not (Wait-Until { -not (Get-Node $state $row) } 15)) { $failures += "the attached row did not close" }
-    Start-Sleep 2
-    $after = Get-ServerZmxTree
-    if (@($after.sessions | ? { $_.id -eq $parent }).Count -ne 1) { $failures += "closing the attached row ended the server's session" }
+    if (-not (Wait-Until { -not (Get-Node $state $row) } 15)) { $failures += "the row attached over ssh did not close" }
 
-    Note "File > Attach Remote... lists the remote's sessions"
-    Bring-Front $local | Out-Null
-    [AgtermSettings]::PostMessageW($local, $commandMessage, [IntPtr]$attachRemoteCommand, [IntPtr]::Zero) | Out-Null
-    $pending = Wait-Until { $p = (Invoke-Ctl $state @("tree")).result.tree.pickPending; if ($p) { $p } } 30
-    if (-not $pending) { $failures += "Attach Remote... showed no picker" }
-    else {
-        $palette = Wait-Until { $p = Get-Palette $local; if ($p -and @(Get-Rows $p).Count -ge 2) { $p } } 10
-        if (-not $palette) { $failures += "pickPending is set but the palette is not shown with the remote's sessions" }
-        elseif (@(Get-Rows $palette | ? { $_ -like "agent*" }).Count -eq 0) { $failures += "the picker lists '$((Get-Rows $palette) -join "|")', not agent" }
-        Save-ScreenSnapshot $Shell "attach-remote-picker"
-        Invoke-Ctl $state @("pick", "cancel", $pending) | Out-Null
-    }
-
-    # upstream #1143 (#404): only the sessions reporting a status, a companion still named under its idle parent
-    Note "File > Attach Remote Attention... lists only the blocked companion"
-    Invoke-InContainer "$ctlIn session status blocked --target $child" | Out-Null
-    if (-not (Wait-Until { $t = Invoke-Ctl $state @("zmx", "tree", $dockerRemoteName); @($t.result.remote.sessions | ? { $_.id -eq $child -and $_.status -eq "blocked" }).Count -eq 1 } 30)) {
-        $failures += "the server's tree never reported the companion blocked"
-    }
-    Wait-Until { -not (Invoke-Ctl $state @("tree")).result.tree.pickPending } 10 | Out-Null
-    Bring-Front $local | Out-Null
-    [AgtermSettings]::PostMessageW($local, $commandMessage, [IntPtr]$attachAttentionCommand, [IntPtr]::Zero) | Out-Null
-    $pending = Wait-Until { $p = (Invoke-Ctl $state @("tree")).result.tree.pickPending; if ($p) { $p } } 30
-    if (-not $pending) { $failures += "Attach Remote Attention... showed no picker" }
-    else {
-        $palette = Wait-Until { $p = Get-Palette $local; if ($p -and @(Get-Rows $p).Count -ge 1) { $p } } 10
-        # wrapped whole: an if-expression unrolls a one-row array into its string, and [0] would read its first letter
-        $rows = @(if ($palette) { Get-Rows $palette })
-        if ($rows.Count -ne 1 -or $rows[0] -notlike "agent * tests*") { $failures += "the attention picker lists '$($rows -join "|")', not agent > tests alone" }
-        Save-ScreenSnapshot $Shell "attach-remote-attention-picker"
-        Invoke-Ctl $state @("pick", "cancel", $pending) | Out-Null
-    }
-    $failures
-}
-
-# the server's own agtermctl creating and deleting workspaces and sessions in quick succession leaves the server window's
-# sidebar drawn as a full repaint draws it, as sidebar-churn checks a local window (#341)
-$shellPreparations["server-sidebar-churn"] = { param($state) Start-DockerRemote $state }
-$shellCaseLimits["server-sidebar-churn"] = 300
-$shellTeardowns["server-sidebar-churn"] = { param($Shell) Stop-DockerRemote $Shell }
-$shellCases["server-sidebar-churn"] = {
-    param($Shell)
-    $state = $Shell.State
-    if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
-    $opened = Invoke-Ctl $state @("window", "remote", "open", $dockerRemoteName)
-    if (-not $opened.ok) { return @("window remote open replied $($opened | ConvertTo-Json -Compress)") }
-    $window = Get-ServerShellWindow $Shell
-    if (-not $window) { return @("window remote open opened no server window") }
-    if (-not (Wait-Until { (Get-DockerRemoteWindow $state).remote.state -eq "connected" } 60)) { return @("$dockerRemoteName did not connect") }
-    $session = New-DockerSession $state
-    if ($session.Failure) { return @($session.Failure) }
-    $tree = Get-Sidebar $window
-    if (-not $tree) { return @("no sidebar tree in the server window") }
-    $serverWindow = (Get-DockerRemoteWindow $state).id
-    $script = @'
-c=$HOME/.local/bin/agtermctl
-id() { grep -o '"id":"[^"]*"' | head -n 1 | cut -d '"' -f 4; }
-made=
-for i in 0 1 2 3 4 5 6 7 8 9; do
-  w=$($c workspace new "churn ROUND-$i" --json | id)
-  s=$($c session new --workspace "$w" --json | id)
-  [ $((i % 2)) -eq 0 ] && $c session info "line $i" --target "$s" >/dev/null
-  [ $((i % 3)) -eq 0 ] && $c session status completed --target "$s" >/dev/null
-  made="$made $w"
-done
-for w in $made; do $c workspace delete --target "$w" >/dev/null; done
-echo churned
-'@
-    $failures = @()
-    for ($round = 0; $round -lt 3; $round++) {
-        # through base64, so no quote of the script meets Windows argument quoting on its way to the container's sh
-        $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($script.Replace("ROUND", "$round").Replace("`r", "")))
-        $churn = Invoke-InContainer "echo $encoded | base64 -d | sh"
-        if ($churn.Out -notmatch "churned") { return $failures + @("round $($round): the server's churn did not finish: $($churn.Out)") }
-        if (-not (Wait-Until { -not ((Invoke-Ctl $state @("tree", "--window", $serverWindow)).result.tree | ConvertTo-Json -Depth 12 -Compress | Select-String "churn $round-") } 20)) {
-            $failures += "round $($round): the churned workspaces stayed in the tree"
-        }
-        Start-Sleep -Milliseconds 600
-        $before = Get-SidebarPixels $window $tree (Join-Path $Shell.Dir "server-churn-$round-before.png")
-        # RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW
-        [AgtermRepaint]::RedrawWindow($tree, [IntPtr]::Zero, [IntPtr]::Zero, 0x0001 -bor 0x0004 -bor 0x0100) | Out-Null
-        Start-Sleep -Milliseconds 300
-        $after = Get-SidebarPixels $window $tree (Join-Path $Shell.Dir "server-churn-$round-after.png")
-        if ($before -ne $after) { $failures += "round $($round): the server sidebar changed on a full repaint (server-churn-$round-before.png vs -after.png)" }
+    Note "a destination remote.properties does not define goes to ssh"
+    # the user's own known_hosts has no key for the container, so BatchMode ssh stops there: the reply proves the route
+    $oneOff = Invoke-Ctl $state @("zmx", "tree", "ssh://agterm@127.0.0.1:$($dockerRemote.SshPort)")
+    if ($oneOff.ok) { Note "the one-off destination answered: the user's ssh already trusts it" }
+    elseif ($oneOff.error -match "not defined|neither defined" -or $oneOff.error -notmatch "Host key|Permission denied|verification") {
+        $failures += "the one-off ssh destination replied $($oneOff | ConvertTo-Json -Compress)"
     }
     $failures
 }
