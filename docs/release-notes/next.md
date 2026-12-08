@@ -1,5 +1,13 @@
 ## New features
 
+- **Ctrl+click a file to open it as a page** (#515, #516). A Ctrl+clicked path in a pane (`C:\…`, relative to the
+  pane's folder, `path:line` or `file://`) opens an image, markdown, text, HTML or PDF file over the session; any
+  other file, or Ctrl+Shift+click, shows it in Explorer. In a server pane the server opens the file. A keymap `open`
+  rule for the file runs instead, with the path in `AGT_PATH`.
+- **ssh hosts** (#483, #496, #507). A remote.properties line can reach a host through Windows OpenSSH, ssh in WSL or
+  PuTTY's plink (`{cmd}` and `{tty}` place the command and the terminal flag). `zmx tree`, `zmx attach` and `server
+  install` take a one-off destination, and `--line` uses a host for one request without saving it. The cookbook's
+  `windows-remote-hosts` recipe teaches an agent to write the line.
 - **Custom commands** (#369). `command` lines in keymap.conf now run on Windows: from their shortcut, Navigate ▸
   Custom Commands (Ctrl+Shift+O), the command palette, a title-bar Custom Commands button (hidden by default in
   Settings ▸ Interface) or `agtermctl keymap run`. A command starts in the session's folder with its context, and a
@@ -51,8 +59,38 @@
 - **Quit and Settings from anywhere** (#385). Ctrl+Shift+Q quits and Ctrl+, opens Settings while the sidebar or the
   dashboard has the keyboard, not only from a terminal.
 
+## From agterm 0.46.0
+
+agterm-win now follows agterm 0.46.0; these of its changes work on Windows. The iPhone app is not part of it yet.
+
+- **Progress bars in the sidebar** (#471, #487, #502). A program that reports progress, such as `zig build`, gets a
+  thin bar under its session's name: accent while running, red on error, orange when paused. Program overlays report
+  too, and `agtermctl session progress` sets or clears the bar. Settings ▸ Interface ▸ Session progress hides it.
+- **PDF pages** (#444). A Ctrl+clicked `.pdf` opens over its session, also from an agterm-server session; `agtermctl
+  session overlay open --pdf FILE` opens one from a script.
+- **Attach Remote Attention** (#453). File ▸ Attach Remote Attention… (Ctrl+Alt+Shift+R) lists only a host's
+  sessions that report a status, blocked first.
+- **Paste and drop files into remote panes** (#506). Files and clipboard images pasted or dropped into a server
+  session or an attached remote session are copied to that host first, with progress.
+- **Pages that accept files** (#514). A page opened with `--html FILE --js --accept-files` gets the paths of files
+  dropped or pasted on it, never their contents.
+- **Switch on focus** (#433). Settings ▸ Key Mapping's layout setting gains a Switch on focus mode: agterm selects
+  the layout when it gets the keyboard and leaves a manual switch alone until you leave. Lock stays the default.
+- **`agtermctl keymap check FILE`** (#418). Checks a keymap file before reload, without a running app, including
+  agterm-win's own rules. A command's text is no longer cut at a `#` after an escaped quote or space.
+- **Agent status fixes** (#424, #419). An Esc sent with `agtermctl session type` no longer leaves a cancelled Claude
+  Code turn active (Claude Code 2.1.335 or later), and an Antigravity CLI subagent no longer marks a session active
+  over a question or a finished run. Rerun Help ▸ Install Agent Status Hooks to apply them.
+- On agterm-server, closing a session no longer leaves a stopped Claude Code behind.
+- Cookbook: the two-agent mailbox chat works with Antigravity CLI and GitHub Copilot CLI, and annotate-document
+  shows the agent's questions on the page.
+
 ## Fixes
 
+- **No silent agterm-server replace** (#500). A failed read of a Windows host's server no longer looks like an empty
+  host, so agterm-win no longer installs over a server of another version without asking; Esc on the version
+  question keeps the installed server.
+- **Remote failures in the log** (#512). agterm-win.log records the last lines a failing remote command printed.
 - **agterm keeps answering while a dialog is open** (#362). `agtermctl` used to hang while a dialog such as About or
   the update question was open.
 - **The daily update check repeats** (#377). A running agterm-win checked for updates only once.
@@ -84,17 +122,23 @@
   server-side churn, and server panes, detach, pickers, overlays and status against a local Windows server and the
   Linux one (#463, #445, #466, #473, #475), and agterm-win against a headless agterm-linux host (#457); Live test
   cases stop their sessions' daemons again (#472); one shared rule decides which pages take the theme (#469).
+- Integration cases cover server asks and picks, the default folder, attach and sidebar churn against a local
+  Windows server, and agterm-server beside agterm-linux (#509, #482, #479, #484, #486); the Windows CI job may run
+  90 minutes (#497); the agent skill covers launch profiles (#460).
 - The Azure test machine runs heavy jobs one at a time and starts Docker before the gate (#361, #348); a known CI
   flake is recorded (#307); clones on the test machine live under the user's src folder (#478); the 0.45.5 Store
   entry covers everything since 0.45.1 (#330).
 
 ## Store
 
-What's new since 0.45.5
+What's new since 0.45.5, now on agterm 0.46.0
 
 New
 - Custom commands from keymap.conf, with a menu, palette rows and a title-bar button.
 - Ctrl+Tab switcher for recent sessions.
+- Ctrl+click a file to open it over the session, PDFs included.
+- Progress bars in the sidebar.
+- Reach ssh hosts through OpenSSH, WSL or plink.
 - Name and tint windows; the title bar shows the window's name.
 - A default folder for each workspace's new sessions.
 - New Remote Session, Open Remote Window and Attach Remote in the File menu; detach and reattach server sessions.
@@ -106,6 +150,7 @@ New
 - Pages follow the terminal theme.
 - Clear Status for a session.
 - Agent status for Grok Build and Cursor.
+- Paste and drop files into remote sessions.
 - More scripting with agtermctl: clipboard, search, window size and position, backgrounds and pages.
 
 Fixes
