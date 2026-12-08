@@ -160,10 +160,12 @@ private final class FakeHost: NativeControlHost {
         selectedAll.append(id)
         return true
     }
-    func paste(into id: UUID, pane: NativePane?) -> Bool {
-        guard screens[id] != nil, pane == nil || pane == .primary else { return false }
+    var pasteRefusal: String?
+    func paste(into id: UUID, pane: NativePane?) async -> NativeControl.PasteOutcome {
+        guard screens[id] != nil, pane == nil || pane == .primary else { return .noPane }
+        if let pasteRefusal { return .refused(pasteRefusal) }
         pasted.append((id, pane, nil))
-        return true
+        return .pasted
     }
     func pasteText(_ text: String, into id: UUID, pane: NativePane?) -> Bool {
         guard screens[id] != nil, pane == nil || pane == .primary else { return false }
@@ -2138,6 +2140,8 @@ struct NativeControlSurfaceIOTests {
         #expect(!right.ok && right.error == "no right pane")
         let bad = await handle(ControlRequest(cmd: .sessionPaste, args: ControlArgs(pane: "middle")), host)
         #expect(!bad.ok && bad.error == "invalid pane: middle (left|right|scratch)")
+        host.pasteRefusal = "a paste is still copying"
+        #expect(await handle(ControlRequest(cmd: .sessionPaste), host).error == "a paste is still copying")
     }
 
     @Test func pasteTextRefusesEmptyNulAndAnUnknownPaneID() async {
