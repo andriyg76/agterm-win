@@ -54,6 +54,23 @@ struct WindowBookTests {
         #expect(mirror.id != ServerWindow(host: "mac").id && ServerWindow(host: "mac").id == NativeControl.remoteWindowID("mac"))
     }
 
+    @Test func aClosedHostWindowMirrorStaysListedAndAClosedServerWindowDoesNot() throws {
+        var book = WindowBook.load(stateDirectory: directory)
+        let mirror = ServerWindow(host: "mac", origin: UUID(), originName: "work")
+        book.setServerOpen(ServerWindow(host: "box"), true)
+        book.setServerOpen(mirror, true)
+        book.setServerOpen(ServerWindow(host: "box"), false)
+        book.setServerOpen(mirror, false)
+        try book.save(stateDirectory: directory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        var loaded = WindowBook.load(stateDirectory: directory)
+        #expect(loaded.servers.isEmpty && loaded.closedServers == [mirror] && loaded.liveWindows == [mirror])
+        loaded.setServerOpen(mirror, true)
+        #expect(loaded.servers == [mirror] && loaded.closedServers.isEmpty)
+        loaded.forgetServer(mirror)
+        #expect(loaded.liveWindows.isEmpty)
+    }
+
     @Test func anOpenLocalWindowLaunchesBesideServerWindows() {
         let book = WindowBook(entries: [WindowEntry(id: LocalWindow.id, name: "window 1", isOpen: true)], servers: [ServerWindow(host: "Ubuntu")])
         #expect(book.launchIDs(serversOpening: true) == [LocalWindow.id])
