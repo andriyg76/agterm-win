@@ -269,9 +269,9 @@ extension NativeShell {
     /// paneExited closes the pane whose program ended: a split or scratch goes; a primary pane with a split hands its
     /// place to the split, as a Mac promotes it; a lone primary pane stays, exited, to restart, where a Mac closes the
     /// session: Windows has no undo-close to bring it back.
-    /// localProgress hands a pane's OSC 9;4 report to the store, as a Mac's `wireProgress` does: dropped while
-    /// `progress-style` is off, and from a terminal that no longer holds one of the session's slots.
-    private func localProgress(_ id: Foundation.UUID, _ terminal: NativeTerminal, _ report: ProgressReport) {
+    /// localProgress hands a pane's or a program overlay's OSC 9;4 report to the store, as a Mac's `wireProgress` does:
+    /// dropped while `progress-style` is off, and from a terminal that no longer holds one of the session's slots.
+    func localProgress(_ id: Foundation.UUID, _ terminal: NativeTerminal, _ report: ProgressReport) {
         guard TerminalAppearance.config.progressStyle, let session = localStore.session(withID: id),
               session.progressSlot(of: terminal) != nil else { return }
         localStore.reportProgress(report, token: terminal.progressToken, session: session)
