@@ -1200,7 +1200,7 @@ final class NativeShell {
         }
         guard let target = workspace ?? localStore.currentWorkspaceID,
               let destination = localStore.workspaces.first(where: { $0.id == target }),
-              let session = localStore.addSession(toWorkspace: target, cwd: cwd ?? newSessionDirectory, command: command,
+              let session = localStore.addSession(toWorkspace: target, cwd: cwd ?? newSessionDirectory(in: destination), command: command,
                                                   at: newSessionIndex(destination, localStore.selectedSessionID)) else { return nil }
         session.launchProfile = profile
         syncLocals()
@@ -1217,6 +1217,11 @@ final class NativeShell {
     /// newSessionDirectory is where Settings ▸ General starts a session from the menu or a key.
     var newSessionDirectory: String {
         settings.general.startDirectory(current: locals.first { $0.id == selected }?.directory, home: Self.home, exists: Self.isFolder)
+    }
+
+    /// newSessionDirectory(in:) is `workspace`'s default folder while it exists, else Settings ▸ General's.
+    func newSessionDirectory(in workspace: Workspace) -> String {
+        WorkspaceDefaultDirectory.resolve(workspace: workspace.defaultDirectory, fallback: newSessionDirectory, exists: Self.isFolder)
     }
 
     private static var home: String { ProcessInfo.processInfo.environment["USERPROFILE"] ?? "C:\\" }
@@ -2181,7 +2186,77 @@ final class NativeShell {
         case .convertCompanion:
             guard let session else { return }
             structure(.sessionCompanionConvert, target: session)
+        case .chooseDefaultFolder:
+            guard let container = defaultFolderContainer(workspace: workspace, session: session, destination: destination) else { return }
+            chooseDefaultFolder(for: container, destination: destination)
+        case .clearDefaultFolder:
+            guard let container = defaultFolderContainer(workspace: workspace, session: session, destination: destination) else { return }
+            setDefaultFolder(nil, workspace: container.id, destination: destination)
+        case .setDefaultFolder:
+            guard let session, let container = defaultFolderContainer(workspace: nil, session: session, destination: destination),
+                  let folder = sessionFolder(session, in: storeOf(destination)) else { return }
+            confirmDefaultFolder(folder, for: container, destination: destination)
         default: break
+        }
+    }
+
+    /// defaultFolderContainer is what a row's Default Folder submenu sets: the workspace row, or the session's workspace,
+    /// which for a top-level session is the root, the window's.
+    private func defaultFolderContainer(workspace: Foundation.UUID?, session: Foundation.UUID?, destination: SidebarDestination) -> Workspace? {
+        let store = storeOf(destination)
+        if let workspace { return store.workspaces.first { $0.id == workspace } }
+        return session.flatMap(store.workspace(forSession:))
+    }
+
+    /// sessionFolder is the folder Use This Session's Folder takes: a local session's while it exists, a server session's as
+    /// that server reports it.
+    private func sessionFolder(_ session: Foundation.UUID, in store: AppStore) -> String? {
+        guard store !== localStore else { return revealDirectory(session) }
+        guard let cwd = store.session(withID: session)?.focusedCwd, !cwd.isEmpty else { return nil }
+        return cwd
+    }
+
+    /// chooseDefaultFolder asks for a workspace's folder: the folder picker for a local one, a path on the server for a
+    /// server one, which this PC cannot browse.
+    private func chooseDefaultFolder(for workspace: Workspace, destination: SidebarDestination) {
+        let name = workspace.isRoot ? ControlWorkspaceNode.rootLabel.lowercased() : workspace.name
+        let sessions = workspace.isRoot ? "new top-level sessions" : "new sessions in \(name)"
+        guard destination.isLocal else {
+            let initial = workspace.defaultDirectory ?? selected.flatMap { sessionFolder($0, in: storeOf(destination)) } ?? ""
+            present(.prompt(caption: "Default Folder", label: "Folder on the server for \(sessions):", initial: initial)) {
+                [self] answer in
+                guard answer.buttonID == "ok", let text = answer.text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return }
+                confirmDefaultFolder(text, for: workspace, destination: destination)
+            }
+            return
+        }
+        let start = workspace.defaultDirectory ?? revealDirectory(selected) ?? ""
+        var path = [UInt16](repeating: 0, count: 32768)
+        let title = Array("Choose the default folder for \(name)".utf16) + [0]
+        guard nt_pick_folder(UnsafeMutableRawPointer(window), title, Array(start.utf16) + [0], &path, Int32(path.count)) == 1 else { return }
+        confirmDefaultFolder(String(decoding: path.prefix { $0 != 0 }, as: UTF16.self), for: workspace, destination: destination)
+    }
+
+    /// confirmDefaultFolder sets `folder` on `workspace` (the root is the window's), asking first when it replaces one.
+    private func confirmDefaultFolder(_ folder: String, for workspace: Workspace, destination: SidebarDestination) {
+        guard let current = workspace.defaultDirectory, current != folder else {
+            return setDefaultFolder(folder, workspace: workspace.id, destination: destination)
+        }
+        let question = WorkspaceDefaultDirectory.replacePrompt(workspace: workspace.isRoot ? nil : workspace.name, current: current, new: folder)
+        present(.confirm(question, action: "Change")) { [self] in
+            if $0.buttonID == "ok" { setDefaultFolder(folder, workspace: workspace.id, destination: destination) }
+        }
+    }
+
+    /// setDefaultFolder runs `workspace.default-dir` for the menus, so they do what `agtermctl` does, and says why it failed.
+    private func setDefaultFolder(_ folder: String?, workspace: Foundation.UUID, destination: SidebarDestination) {
+        var args = ControlArgs(cwd: folder, mode: folder == nil ? "clear" : "set")
+        args.window = structureWindow(destination)
+        let request = ControlRequest(cmd: .workspaceDefaultDir, target: workspace.uuidString, args: args)
+        Task { @MainActor in
+            let response = await NativeControl.structure(request, host: self)
+            log("native shell: workspace.default-dir \(workspace): \(response.ok ? "ok" : response.error ?? "failed")")
+            if !response.ok { present(.notice(response.error ?? "The default folder could not be set.")) }
         }
     }
 
@@ -2203,6 +2278,10 @@ final class NativeShell {
         state.canClearFlagged = store.clearableFlagCount > 0 && !store.marksBlocked
         state.canTint = !store.marksBlocked
         state.canOpenDirectory = canOpenDirectory(destination)
+        let container = workspace.flatMap { id in store.workspaces.first { $0.id == id } } ?? session.flatMap(store.workspace(forSession:))
+        state.defaultFolder = container?.defaultDirectory
+        state.topLevel = workspace == nil && container?.isRoot == true
+        state.sessionFolder = session.flatMap { sessionFolder($0, in: store) } != nil
         if let workspace {
             state.workspaceSessions = store.workspaceHasSessions(workspace)
             state.allFlagged = state.workspaceSessions && store.workspaceAllFlagged(workspace)
@@ -2370,6 +2449,8 @@ final class NativeShell {
 
     private func overlayExited(_ id: Foundation.UUID, frame: OverlayFrame, code: Int) {
         guard let overlay = local(id)?.overlay, overlay.frame === frame else { return }
+        // a held overlay keeps its slot but no longer runs, as a Mac's onExitHeld; a closing one clears on close
+        if overlay.state.wait { localStore.clearProgress(token: frame.terminal.progressToken, reason: .exited) }
         localStore.recordOverlayExit(id, code: code)
         log("native shell: overlay of [\(id)] exited \(code)")
         if !overlay.state.wait { removeOverlay(id, frame: frame) }
@@ -2664,8 +2745,11 @@ final class NativeShell {
                 if let frame { removeServerOverlay(id, frame: frame, notifyOrigin: true) }
             }
         }
+        terminal.onProgress = { [unowned self, weak terminal] in if let terminal { serverOverlayProgress(id, terminal, $0) } }
         terminal.background = background
         serverOverlays[id] = ServerOverlay(state: NativeOverlay(sizePercent: sizePercent, wait: wait), frame: frame, job: job)
+        // the row's overlay slot names this terminal, so its reports count for the row as a Mac's remote window's do
+        server(of: id)?.remote.store.session(withID: id)?.overlaySurface = terminal
         placeOverlays()
         terminal.start(command)
         // as on a Mac, a new overlay over the selected session takes the keyboard, wherever focus was in the window
@@ -2675,6 +2759,7 @@ final class NativeShell {
     private func serverOverlayExited(_ id: Foundation.UUID, frame: OverlayFrame, code: Int) {
         guard var slot = serverOverlays[id], slot.frame === frame else { return }
         log("native shell: replica overlay of [\(id)] exited \(code)")
+        if slot.state.wait { server(of: id)?.remote.store.clearProgress(token: frame.terminal.progressToken, reason: .exited) }
         let hasReplica = server(of: id)?.remote.session(id)?.overlayReplica != nil
         if slot.state.wait {
             slot.exitCode = code
@@ -2683,6 +2768,14 @@ final class NativeShell {
         } else {
             removeServerOverlay(id, frame: frame, notifyOrigin: hasReplica == true)
         }
+    }
+
+    /// serverOverlayProgress hands a server overlay's OSC 9;4 report to the store mirroring its row, under the overlay's
+    /// own token; dropped while `progress-style` is off and once the terminal no longer holds the row's overlay slot.
+    private func serverOverlayProgress(_ id: Foundation.UUID, _ terminal: NativeTerminal, _ report: ProgressReport) {
+        guard TerminalAppearance.config.progressStyle, let store = server(of: id)?.remote.store, let row = store.session(withID: id),
+              row.progressSlot(of: terminal) != nil else { return }
+        store.reportProgress(report, token: terminal.progressToken, session: row)
     }
 
     private func serverOverlayOriginNotify(_ id: Foundation.UUID) -> Bool {
@@ -2987,6 +3080,8 @@ final class NativeShell {
         let focused = hasFocus(id)
         serverOverlays.removeValue(forKey: id)
         if let server = server(of: id) {
+            server.remote.store.clearProgress(token: frame.terminal.progressToken, reason: .closed)
+            if let row = server.remote.store.session(withID: id), row.overlaySurface === frame.terminal { row.overlaySurface = nil }
             server.remote.store.clearReplicaOverlay(forSession: id, notifyClosed: notifyOrigin)
             server.remote.store.clearViewerProgramOverlay(forSession: id, exitCode: slot.exitCode)
         }
@@ -5155,6 +5250,7 @@ extension NativeShell: NativeControlHost {
                 if let frame { removeOverlay(id, frame: frame) }
             }
         }
+        terminal.onProgress = { [unowned self, weak terminal] in if let terminal { localProgress(id, terminal, $0) } }
         terminal.background = open.background
         locals[index].overlayFrame = frame
         locals[index].stored.overlaySurface = terminal

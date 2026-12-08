@@ -25,6 +25,17 @@ struct ServerProcessTests {
     }
     #endif
 
+    @Test func windowsCommandLineQuotesWhatTheCRuntimeWouldSplit() {
+        #expect(ServerProcess.windowsCommandLine([#"C:\zmx.exe"#, "list", "", "a b", #"say "hi""#, #"C:\dir\"#, #"a\"b"#])
+            == #"C:\zmx.exe list "" "a b" "say \"hi\"" C:\dir\ "a\\\"b""#)
+        #expect(ServerProcess.windowsCommandLine([#"C:\Program Files\"#]) == #""C:\Program Files\\""#)
+    }
+
+    @Test func environmentBlockIsOneSortedNulSeparatedRun() {
+        #expect(ServerProcess.environmentBlock(["b": "2", "A": "1"]) == Array("A=1\u{0}b=2\u{0}\u{0}".utf16))
+        #expect(ServerProcess.environmentBlock([:]) == [0, 0])
+    }
+
     @Test func outputAndStatusAreCollected() throws {
         let output = try ServerProcess.run(["/bin/sh", "-c", "echo out; echo err >&2; exit 3"], environment: [:], timeout: 5)
 

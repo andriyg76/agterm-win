@@ -28,6 +28,8 @@ public struct ControlDispatcher {
             return await dispatchSessionCommand(request)
         case .sessionTint, .workspaceTint:
             return dispatchTint(request)
+        case .workspaceDefaultDir:
+            return dispatchWorkspaceDefaultDir(request)
         case .sessionRestart:
             return await dispatchSessionRestart(request)
         case .sessionSplit, .sessionSplitClose, .sessionSwap, .sessionLead, .sessionScratch, .sessionFocus,

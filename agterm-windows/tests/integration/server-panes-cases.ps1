@@ -2,7 +2,8 @@
 # runs in hosted CI, `docker-server-panes` against the Linux agterm-server in the docker-remote container runs in the gate.
 # A backend supplies the remote's name, its shell prompt, its server's agtermctl (Ctl), a way to put a page's file on the
 # server (Write, returning the server's path), the agtermctl path a pane types (PaneCtl) and the line a pane types to
-# print an OSC 9;4 progress report (Progress). Dot-sourced by shell-cases.ps1.
+# print an OSC 9;4 progress report (Progress) and a program overlay's command that prints one and keeps running
+# (OverlayProgress). Dot-sourced by shell-cases.ps1.
 
 $dockerServerBackend = [pscustomobject]@{
     Name = $dockerRemoteName
@@ -21,6 +22,8 @@ $dockerServerBackend = [pscustomobject]@{
     PaneCtl = { '$HOME/.local/bin/agtermctl' }
     # the line a pane types to print an OSC 9;4 report, `$Report` being what follows `9;4;`
     Progress = { param([string]$Report) "printf '\033]9;4;$Report\007'" }
+    OverlayProgress = { param([string]$Report) "printf '\033]9;4;$Report\007'; sleep 60" }
+    Probe = { param([string]$Nonce) @{ Line = "echo attached-$Nonce-`$((6*7)) on-`$(hostname)"; Expect = "attached-$Nonce-42 on-agterm-remote" } }
 }
 
 # an agterm-server session's split, swap and scratch are the server's, its ratio and focus this window's; each pane is
@@ -221,6 +224,19 @@ function Invoke-ServerPanes($Shell, $Backend) {
     } else { Start-Sleep -Milliseconds 300; Save-Snapshot $Shell "server-progress" $window }
     Invoke-Ctl $state @("session", "type", "--target", $id, "--pane", "left", "$(& $Backend.Progress '0')`r") | Out-Null
     if (-not (Wait-Until { -not (Get-Node $state $id).progress } 15)) { $failures += "9;4;0 left the server pane's progress" }
+
+    # a program overlay the server opens reports for the row it covers, under its own slot, and closing it clears it (#401)
+    Note "server overlay progress"
+    $opened = & $serverCtl @("session", "overlay", "open", (& $Backend.OverlayProgress '1;64'), "--target", $id)
+    if ($opened.Code -ne 0) { $failures += "the server's overlay open failed: $($opened.Out)" }
+    $read = Wait-Until { @((Get-Node $state $id).progress | ? { $_.pane -eq "overlay" }) | Select-Object -First 1 } 20
+    if (-not $read -or "$($read.state):$($read.percent)" -ne "set:64") {
+        $failures += "the server overlay's progress reads $((Get-Node $state $id).progress | ConvertTo-Json -Compress)"
+    } else { Start-Sleep -Milliseconds 300; Save-Snapshot $Shell "server-overlay-progress" $window }
+    & $serverCtl @("session", "overlay", "close", "--target", $id) | Out-Null
+    if (-not (Wait-Until { -not (Get-Node $state $id).progress } 15)) {
+        $failures += "closing the server overlay left progress $((Get-Node $state $id).progress | ConvertTo-Json -Compress)"
+    }
 
     Note "close"
     Invoke-Ctl $state @("session", "split", "close", "--target", $id) | Out-Null

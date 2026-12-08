@@ -63,13 +63,5 @@ $shellCases["session-lead"] = {
 $shellTeardowns["session-lead"] = {
     param($Shell)
     if ($Shell.LeadClient -and -not $Shell.LeadClient.HasExited) { Stop-Process -Id $Shell.LeadClient.Id -Force -ErrorAction SilentlyContinue }
-    $endpoint = $Shell.ZmxEndpoint
-    if (-not $endpoint) { return }
-    $ErrorActionPreference = "Continue"
-    $env:ZMX_DIR = $endpoint.socketDirectory
-    try {
-        foreach ($line in @(& $endpoint.executable list 2>$null)) {
-            if ($line -match '^name=([^\t]+)') { & $endpoint.executable kill $Matches[1] --force 2>&1 | Out-Null }
-        }
-    } finally { Remove-Item Env:ZMX_DIR }
+    Stop-LiveDaemons $Shell
 }

@@ -107,6 +107,7 @@ public final class RemoteCatalogMirror {
         store.catalogState = state
         store.catalogDetachedSessions = Set(viewState.detachedSessions)
         store.catalogDetachedWorkspaces = Set(viewState.detachedWorkspaces)
+        store.catalogWorkspaceDirectories = viewState.workspaceDirectories
     }
 
     /// checkVersions judges what the origin's `version` advertised before anything subscribes: `versions` from
@@ -358,7 +359,7 @@ public final class RemoteCatalogMirror {
         pendingCollapse.subtract(shown.map(\.id))
         let flaggedOrder = store.flaggedOrder
         let filtering = store.focusEnabled
-        store.prepareCatalogWorkspaces(shown, collapsed: collapsed) { removed in
+        store.prepareCatalogWorkspaces(shown, collapsed: collapsed, directories: store.catalogWorkspaceDirectories) { removed in
             effects.catalogRowRemoved(removed)
         }
         store.keepFlaggedSlots(of: parkedFlags, from: flaggedOrder)

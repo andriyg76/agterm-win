@@ -42,8 +42,8 @@ final class RemoteWindow: RemoteCatalogEffects {
     // a presentation stream per server session, as a Mac's remote window keeps them
     private var presenters: [UUID: RemotePresentationClient] = [:]
     private var ticking: Task<Void, Never>?
-    /// viewStateFile keeps what this window detached, as a Mac's window library does; the rest of a Mac's remote view
-    /// state (fonts, ratios, folds) is not kept on Windows.
+    /// viewStateFile keeps what this window detached and its workspace folders, as a Mac's window library does; the rest
+    /// of a Mac's remote view state (fonts, ratios, folds) is not kept on Windows.
     private let viewStateFile: URL
 
     init(host: RemoteHost, stateDirectory: URL, controlEventSink: ((ControlEventDraft) -> Void)? = nil) {
@@ -58,7 +58,8 @@ final class RemoteWindow: RemoteCatalogEffects {
         let saved = (try? Data(contentsOf: viewStateFile)).flatMap { try? JSONDecoder().decode(RemoteWindowViewState.self, from: $0) }
         mirror = RemoteCatalogMirror(host: host.name, store: store, effects: self,
                                      viewState: RemoteWindowViewState(detachedSessions: saved?.detachedSessions ?? [],
-                                                                      detachedWorkspaces: saved?.detachedWorkspaces ?? []))
+                                                                      detachedWorkspaces: saved?.detachedWorkspaces ?? [],
+                                                                      workspaceDirectories: saved?.workspaceDirectories ?? [:]))
         client = RemoteCatalogClient(mirror: mirror, transport: transport, runner: transport.runner)
         actions = RemoteCatalogActions(mirror: mirror, runner: transport.runner)
         store.remoteActions = actions
@@ -253,11 +254,12 @@ final class RemoteWindow: RemoteCatalogEffects {
     }
     func catalogViewStateChanged() {
         let captured = RemoteWindowViewState.capture(from: store)
-        let kept = RemoteWindowViewState(detachedSessions: captured.detachedSessions, detachedWorkspaces: captured.detachedWorkspaces)
+        let kept = RemoteWindowViewState(detachedSessions: captured.detachedSessions, detachedWorkspaces: captured.detachedWorkspaces,
+                                         workspaceDirectories: captured.workspaceDirectories)
         do {
             try JSONEncoder().encode(kept).write(to: viewStateFile, options: .atomic)
         } catch {
-            log("remote \(host.name): saving the detached sessions failed: \(error)")
+            log("remote \(host.name): saving the view state failed: \(error)")
         }
         changed()
     }

@@ -93,6 +93,10 @@ $localServerBackend = [pscustomobject]@{
     PaneCtl = { $localServer.Ctl }
     # cmd cannot print an escape, so the pane's line hands the report to PowerShell
     Progress = { param([string]$Report) "powershell -NoProfile -Command `"[Console]::Write([char]27 + ']9;4;$Report' + [char]7)`"" }
+    # no double quote, which the server's agtermctl argument would have to carry through PowerShell 5.1
+    OverlayProgress = { param([string]$Report) "powershell -NoProfile -Command [Console]::Write([char]27+']9;4;$Report'+[char]7);Start-Sleep 60" }
+    # a line typed into a pane, and what it prints only when the server's shell ran it
+    Probe = { param([string]$Nonce) @{ Line = "echo attached-$Nonce on-%COMPUTERNAME%"; Expect = "attached-$Nonce on-$env:COMPUTERNAME" } }
 }
 
 function Get-RemoteWindow([string]$State, [string]$Name) {

@@ -555,7 +555,8 @@ struct SocketClient {
         for workspace in ordered {
             let mark = workspace.active ? "*" : " "
             let label = workspace.root == true ? ControlWorkspaceNode.rootLabel : workspace.name
-            lines.append("\(mark) \(label)  [\(workspace.id)]")
+            let folder = workspace.defaultDir.map { "  default dir: \($0)" } ?? ""
+            lines.append("\(mark) \(label)  [\(workspace.id)]\(folder)")
             for session in workspace.sessions {
                 let smark = session.active ? "*" : " "
                 // a hidden split still owns a live pane, so it needs a tag of its own: without one it

@@ -241,7 +241,7 @@ renumbering. Do not reintroduce a count anywhere.
 
 - `tree`, `events.read`
 - `workspace.new`, `.rename`, `.delete`, `.select`, `.go`, `.move`, `.focus`, `.filter`, `.flag`, `.collapse`,
-  `.expand`, `.tint`
+  `.expand`, `.tint`, `.default-dir` (agterm-win fork delta, `HostAdapters/WorkspaceDefaultDirectory.swift`)
 - `session.new`, `.duplicate`, `.remote.new`, `.companion.new`, `.companion.page`, `.companion.duplicate`, `.companion.convert`, `.companion.move`, `.companion.promote`, `.companion.page.attach`, `.page`, `.collapse`, `.expand`, `.close`, `.terminate`, `.select`, `.rename`, `.reveal`, `.move`, `.type`, `.split`,
   `.split.close`, `.swap`, `.lead`,
   `.scratch`, `.focus`, `.resize`, `.go`, `.copy`, `.paste`, `.paste.text`, `.selectall`, `.text`, `.search`, `.status`,
@@ -355,8 +355,11 @@ the `docker-remote` integration case's launcher adds only on a console. The comm
 environment ssh's PAM would: `docker exec` sets no `XDG_RUNTIME_DIR`, without which `systemctl --user` fails. No command or field is added: `window.remote.open`, `session.remote.new`,
 `server install` and `window.list` take and report the name. The app reads `RemoteCommands.current`, pointed at
 the config directory by `SettingsModel` (a notification on bad lines) or agterm-win's `main.swift`; the CLI calls
-`useConfigured`. agterm-win reaches nothing else: its `NativeControl` answers `window.list` with each defined name as
-a remote window, refuses an undefined one, and writes the file from `wsl -l -q` only while none exists.
+`useConfigured`. On Windows `current` also reaches an undefined name through `RemoteCommands.oneOff` (Windows OpenSSH,
+nothing saved), so `zmx tree|attach HOST` and `server install` take one-off ssh destinations; server windows do not:
+`NativeControl` answers `window.list` with each defined name as a remote window, refuses an undefined one, and writes
+the file from `wsl -l -q` only while none exists. A command whose words include `ssh` or `plink` gets the trailing
+words as one quoted line (`RemoteCommands.invocation`), since those pass their arguments to a login shell.
 A name whose probe finds Windows is recorded in `RemoteWindowsHosts`, and every `RemoteSession` builder then sends one cmd line:
 the server's or the terminal's `agtermctl.exe --argv-base64 WORDS` (`RemoteWindowsLine`), since cmd carries no quote, `%`
 or operator safely through ssh and PowerShell and stdin belongs to the streams; the attach runs zmx through the hidden

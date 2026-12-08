@@ -81,12 +81,10 @@ struct NativeMenuTests {
                                         canRename: nil, canRestart: false, canClose: false, canOpenDirectory: false)
         #expect(!server.contains { $0.pick == .command(.openDirectory) })
 
+        // the launch section above offers it once; the workspace section must not repeat it
         var row = NativeMenu.Structure(workspace: true)
         row.canOpenDirectory = true
-        #expect(NativeMenu.structure(row).first { $0.pick == .command(.openDirectory) }?.enabled == true)
-        row.canOpenDirectory = false
-        #expect(NativeMenu.structure(row).first { $0.pick == .command(.openDirectory) }?.enabled == false)
-        #expect(!NativeMenu.structure(NativeMenu.Structure(workspace: true, flagged: false)).contains { $0.pick == .command(.openDirectory) })
+        #expect(!NativeMenu.structure(row).contains { $0.pick == .command(.openDirectory) })
 
         var file = NativeMenu.Structure()
         file.canOpenDirectory = true
@@ -126,7 +124,32 @@ struct NativeMenuTests {
                                                                                       .editGhosttyConfig, .reloadConfig,
                                                                                       .newWindow, .renameWindow, .deleteWindow, .previousWindow, .nextWindow,
                                                                                       .editHooks, .reloadHooks, .checkForUpdates, .clearStatus, .detachedSessions,
-                                                                                      .newRemoteSession, .openRemoteWindow])
+                                                                                      .newRemoteSession, .openRemoteWindow,
+                                                                                      .chooseDefaultFolder, .clearDefaultFolder, .setDefaultFolder])
+    }
+
+    @Test func everyRowHasOneDefaultFolderSubmenuShowingTheFolderSet() {
+        func submenu(_ structure: NativeMenu.Structure) -> NativeMenu.Entry? {
+            NativeMenu.structure(structure).first { $0.title.hasSuffix("Default Folder") && !$0.children.isEmpty }
+        }
+        var row = NativeMenu.Structure(workspace: true)
+        #expect(submenu(row)?.children.map(\.title) == ["Not Set", "", "Choose…", "Clear"])
+        #expect(submenu(row)?.children.last?.enabled == false)
+
+        var session = NativeMenu.Structure(flagged: false)
+        session.defaultFolder = #"C:\api"#
+        session.sessionFolder = true
+        #expect(submenu(session)?.title == "Default Folder")
+        #expect(submenu(session)?.children.map(\.title) == [#"C:\api"#, "", "Use This Session's Folder", "Choose…", "Clear"])
+        #expect(submenu(session)?.children.first?.enabled == false && submenu(session)?.children.last?.enabled == true)
+        #expect(!NativeMenu.structure(session).contains { $0.pick == .command(.setDefaultFolder) })
+
+        session.topLevel = true
+        session.sessionFolder = false
+        #expect(submenu(session)?.title == "Window Default Folder")
+        #expect(submenu(session)?.children.first { $0.pick == .command(.setDefaultFolder) }?.enabled == false)
+        row.defaultFolder = #"C:\web"#
+        #expect(submenu(row)?.children.first?.title == #"C:\web"#)
     }
 
     @Test func theIntegrationCasesPostTheseCommandValues() {

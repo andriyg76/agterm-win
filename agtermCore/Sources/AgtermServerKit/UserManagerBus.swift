@@ -145,8 +145,7 @@ extension ServerPlacement {
         let heal: @Sendable () -> Void = {
             guard let bus, case .hidden(let manager) = bus.state else { return }
             let outcome = bus.heal() == .reachable ? "reexecuted it" : "it stays unreachable"
-            FileHandle.standardError.write(Data(
-                "agterm-server: a mount over \(bus.runtimeDirectory) hid systemd user manager \(manager); \(outcome)\n".utf8))
+            ServerLog.report("a mount over \(bus.runtimeDirectory) hid systemd user manager \(manager); \(outcome)")
         }
         heal()
         bus?.watch(heal)

@@ -28,73 +28,31 @@ enum ServerProcess {
     /// Grace for SIGTERM before SIGKILL, and for output to arrive after the child exits.
     static let grace: TimeInterval = 0.25
 
-    #if os(Windows)
-    /// run on Windows uses `Process`: no signals to reset, and a descendant holding an output pipe is bounded by the
-    /// same `grace` as on Linux, since the reader threads are given up rather than joined.
-    static func run(_ argv: [String], environment: [String: String], directory: String? = nil, input: Data? = nil,
-                    timeout: TimeInterval) throws -> Output {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: argv[0])
-        process.arguments = Array(argv.dropFirst())
-        process.environment = environment
-        if let directory { process.currentDirectoryURL = URL(fileURLWithPath: directory) }
-        let stdout = Pipe()
-        let stderr = Pipe()
-        let stdin = input.map { _ in Pipe() }
-        process.standardOutput = stdout
-        process.standardError = stderr
-        process.standardInput = stdin ?? FileHandle.nullDevice
-        let exited = DispatchSemaphore(value: 0)
-        process.terminationHandler = { _ in exited.signal() }
-        do {
-            try process.run()
-        } catch {
-            throw Failure.launch("\(argv[0]): \(error.localizedDescription)")
-        }
-        let out = Reader(stdout.fileHandleForReading)
-        let err = Reader(stderr.fileHandleForReading)
-        if let stdin, let input {
-            let writer = stdin.fileHandleForWriting
-            Thread {
-                try? writer.write(contentsOf: input)
-                try? writer.close()
-            }.start()
-        }
-        guard exited.wait(timeout: .now() + timeout) == .success else {
-            process.terminate()
-            _ = exited.wait(timeout: .now() + grace)
-            throw Failure.timedOut(argv)
-        }
-        let captured = out.collect(grace)
-        return Output(status: process.terminationStatus, stdout: captured.text, stdoutComplete: captured.complete,
-                      stderr: err.collect(grace).text)
+    /// environmentBlock is CreateProcessW's CREATE_UNICODE_ENVIRONMENT block. Typed: an untyped `flatMap` there built an
+    /// array of per-variable arrays, which CreateProcessW refused with error 87.
+    static func environmentBlock(_ environment: [String: String]) -> [UInt16] {
+        // an empty block still needs its two terminating NULs
+        guard !environment.isEmpty else { return [0, 0] }
+        return environment.sorted { $0.key.uppercased() < $1.key.uppercased() }.flatMap { Array("\($0.key)=\($0.value)".utf16) + [0] } + [0]
     }
 
-    /// Reader drains one pipe on its own thread until EOF; `collect` waits for it at most `timeout`.
-    private final class Reader: @unchecked Sendable {
-        private let lock = NSLock()
-        private var data = Data()
-        private var reachedEnd = false
-        private let done = DispatchSemaphore(value: 0)
-
-        init(_ handle: FileHandle) {
-            Thread { [self] in
-                while true {
-                    let chunk = handle.availableData
-                    guard !chunk.isEmpty else { break }
-                    lock.withLock { data.append(chunk) }
-                }
-                lock.withLock { reachedEnd = true }
-                done.signal()
-            }.start()
-        }
-
-        func collect(_ timeout: TimeInterval) -> (text: String, complete: Bool) {
-            _ = done.wait(timeout: .now() + timeout)
-            return lock.withLock { (String(decoding: data, as: UTF8.self), reachedEnd) }
-        }
+    /// windowsCommandLine is `argv` as CreateProcessW's command line, quoted the way the C runtime splits it back.
+    static func windowsCommandLine(_ argv: [String]) -> String {
+        argv.map { argument in
+            guard argument.isEmpty || argument.contains(where: { " \t\n\"".contains($0) }) else { return argument }
+            var quoted = "\""
+            var backslashes = 0
+            for character in argument {
+                if character == "\\" { backslashes += 1; continue }
+                quoted += String(repeating: "\\", count: character == "\"" ? backslashes * 2 + 1 : backslashes)
+                quoted.append(character)
+                backslashes = 0
+            }
+            return quoted + String(repeating: "\\", count: backslashes * 2) + "\""
+        }.joined(separator: " ")
     }
-    #else
+
+    #if !os(Windows)
     /// run waits for the child for at most `timeout`; output is collected for `grace` after it exits. The child gets
     /// default signal handling and an empty signal mask, whatever this process ignores or blocks.
     static func run(_ argv: [String], environment: [String: String], directory: String? = nil, input: Data? = nil,
@@ -333,7 +291,7 @@ public enum CleanExec {
     }
 
     private static func fail(_ reason: String) -> Never {
-        FileHandle.standardError.write(Data("agterm-server: \(reason)\n".utf8))
+        ServerLog.report(reason)
         _exit(127)
     }
 }

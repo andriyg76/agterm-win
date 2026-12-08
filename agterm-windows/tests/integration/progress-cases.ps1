@@ -1,6 +1,7 @@
 # OSC 9;4 progress (#400): a pane's report reads back as the session's `progress`, emits `progress` events and draws a bar
 # under the session's name; ghostty.conf's `progress-style = false` clears it and drops later reports, and Settings >
-# Interface's Session progress hides only the bar. Dot-sourced by shell-cases.ps1.
+# Interface's Session progress hides only the bar. A program overlay's report counts for the session it covers (#401).
+# Dot-sourced by shell-cases.ps1.
 
 # Send-Progress prints an OSC 9;4 report from session `$Id`'s PowerShell: `$Report` is what follows `9;4;`.
 function Send-Progress([string]$State, [string]$Id, [string]$Report) {
@@ -66,6 +67,66 @@ $shellCases["progress-osc"] = {
     Send-Progress $state $id "1;60"
     Start-Sleep -Seconds 2
     if (Get-Progress $state $id) { $failures += "with progress-style = false a report still reads '$(Get-Progress $state $id)'" }
+    $failures
+}
+
+# Get-OverlayProgressCommand is a program overlay's command line that prints an OSC 9;4 report, then keeps running
+# unless `$Exit`; it holds no double quote, which agtermctl's argument would have to carry through PowerShell 5.1.
+function Get-OverlayProgressCommand([string]$Report, [switch]$Exit) {
+    "powershell -NoProfile -Command [Console]::Write([char]27+']9;4;$Report'+[char]7)" + $(if ($Exit) { "" } else { ";Start-Sleep 60" })
+}
+
+# a program overlay reports under its own `overlay` slot and its report is the row's while it is on top; closing it or
+# its held exit clears it, and a silent overlay on top shows no bar while the pane beneath still reports
+$shellCases["progress-overlay"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id) { return @("session new failed") }
+    if (-not (Wait-Prompt $state $id)) { return @("the shell never reached its prompt") }
+    $failures = @()
+    $out = Join-Path $Shell.Dir "overlay-progress-events.jsonl"
+    $env:AGTERM_STATE_DIR = $state
+    try {
+        $stream = Start-Process -FilePath $ctl -ArgumentList @("events", "--kind", "progress", "--json") -NoNewWindow -PassThru `
+            -RedirectStandardOutput $out
+    } finally { Remove-Item Env:AGTERM_STATE_DIR }
+    Start-Sleep -Seconds 1
+
+    Note "the pane reports beneath"
+    Send-Progress $state $id "1;20"
+    if (-not (Wait-Until { (Get-Progress $state $id) -eq "left:set:20" } 10)) { $failures += "the pane's 9;4;1;20 reads '$(Get-Progress $state $id)'" }
+
+    Note "an overlay's report reads back under its own slot and draws the row's bar"
+    Invoke-Ctl $state @("session", "overlay", "open", (Get-OverlayProgressCommand "1;64"), "--target", $id) | Out-Null
+    $read = Wait-Until { $p = Get-Progress $state $id; if ($p -match "overlay:") { $p } } 15
+    if ($read -ne "left:set:20,overlay:set:64") { $failures += "with the overlay reporting progress reads '$read', not left:set:20,overlay:set:64" }
+    Start-Sleep -Milliseconds 300
+    Save-Snapshot $Shell "progress-overlay"
+
+    Note "closing the overlay clears its report and leaves the pane's"
+    Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+    if (-not (Wait-Until { (Get-Progress $state $id) -eq "left:set:20" } 10)) { $failures += "after overlay close progress reads '$(Get-Progress $state $id)'" }
+
+    Note "a held --wait overlay's exit clears its report"
+    Invoke-Ctl $state @("session", "overlay", "open", (Get-OverlayProgressCommand "1;50" -Exit), "--wait", "--target", $id) | Out-Null
+    $held = Wait-Until { (Invoke-Ctl $state @("session", "overlay", "text", "--target", $id)).result.text -match "Press any key" } 15
+    if (-not $held) { $failures += "the --wait overlay never held its exit" }
+    elseif ((Get-Progress $state $id) -ne "left:set:20") { $failures += "after the held exit progress reads '$(Get-Progress $state $id)'" }
+    Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+
+    Note "a silent overlay on top shows no bar"
+    Invoke-Ctl $state @("session", "overlay", "open", "ping -n 60 127.0.0.1", "--target", $id) | Out-Null
+    if (-not (Wait-Until { (Get-Node $state $id).overlay } 10)) { $failures += "the silent overlay never opened" }
+    Start-Sleep -Milliseconds 800
+    Save-Snapshot $Shell "progress-overlay-silent"
+    Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+
+    $events = Wait-Until { if (Test-Path $out) { $t = Get-Content $out -Raw; if ($t -match '"exited"') { $t } } } 10
+    foreach ($want in @('"pane":"overlay"', '"reason":"closed"', '"reason":"exited"')) {
+        if ("$events" -notmatch [regex]::Escape($want)) { $failures += "the progress events lack $want`: $events" }
+    }
+    Stop-Process -Id $stream.Id -Force -ErrorAction SilentlyContinue
     $failures
 }
 
