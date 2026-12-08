@@ -66,18 +66,20 @@ function Answer-VersionQuestion($Question, [int]$Button) {
     Wait-Until { -not [AgtermSettings]::IsWindow($Question.Card) } 10
 }
 
-$shellPreparations["docker-server-older-asks"] = {
-    param($state)
-    # 0.0.1 is below any release, with the shipped version's own suffix
-    Prepare-VersionQuestion $state { param($shipped) "0.0.1" + ($(if ($shipped.Contains("-")) { $shipped.Substring($shipped.IndexOf("-")) } else { "" })) }
+# A version backend names the remote and reads its server: `Failure` its preparation's failure, `Version` the version its
+# agtermctl reports, `CtlEnv` what agtermctl.exe needs to address it, and `RunsUpdate` whether Update may install there.
+$dockerVersionBackend = [pscustomobject]@{
+    Name = $dockerRemoteName
+    Failure = { $dockerRemote.Failure }
+    Version = { Get-RemoteServerVersion }
+    CtlEnv = { @{} }
+    RunsUpdate = $true
 }
-$shellLaunches["docker-server-older-asks"] = @{ Arguments = "--wsl $dockerRemoteName"; CaseWaits = $true }
-$shellCaseLimits["docker-server-older-asks"] = 300
-$shellTeardowns["docker-server-older-asks"] = { param($Shell) Stop-DockerRemote $Shell }
-$shellCases["docker-server-older-asks"] = {
-    param($Shell)
+
+function Invoke-OlderAsks($Shell, $Backend) {
     $state = $Shell.State
-    if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
+    $failure = & $Backend.Failure
+    if ($failure) { return @($failure) }
     $failures = @()
     $question = Read-VersionQuestion $Shell
     if (-not $question) { return @("no question for agterm-server $($versionFake.Fake) against $($versionFake.Shipped)") }
@@ -88,31 +90,29 @@ $shellCases["docker-server-older-asks"] = {
     if (-not $question.Text.Contains("The installed server is older.")) { $failures += "the question does not say the server is older" }
     if ($question.Default -ne $versionUpdateButton) { $failures += "the default button is $($question.Default), not Update" }
     if (($question.Checked -join ",") -ne "0") { $failures += "the from-now-on list starts with item(s) $($question.Checked -join ',') checked, not Keep asking" }
-    if (-not (Answer-VersionQuestion $question $versionUpdateButton)) { return $failures + @("the question stayed up after Update") }
-
-    if (-not (Wait-Until { (Get-AgtermWinLog $state) -match "server install exited [03]\b" } 180)) {
-        $failures += "the install did not finish: $(((Get-AgtermWinLog $state) -split "`n" | Select-String 'server install' | Select-Object -Last 3) -join ' | ')"
+    if ($Backend.RunsUpdate) {
+        if (-not (Answer-VersionQuestion $question $versionUpdateButton)) { return $failures + @("the question stayed up after Update") }
+        if (-not (Wait-Until { (Get-AgtermWinLog $state) -match "server install exited [03]\b" } 180)) {
+            $failures += "the install did not finish: $(((Get-AgtermWinLog $state) -split "`n" | Select-String 'server install' | Select-Object -Last 3) -join ' | ')"
+        }
+        $version = & $Backend.Version
+        if ($version -ne $versionFake.Shipped) { $failures += "the remote's server reads $version after Update, not $($versionFake.Shipped)" }
+    } else {
+        if (-not (Answer-VersionQuestion $question $versionKeepButton)) { return $failures + @("the question stayed up after Keep installed") }
+        Start-Sleep 3
+        if ((Get-AgtermWinLog $state) -match "server install exited") { $failures += "Keep installed still ran the install" }
+        if ((& $Backend.Version) -ne $versionFake.Fake) { $failures += "the installed server changed after Keep installed" }
     }
-    $version = Get-RemoteServerVersion
-    if ($version -ne $versionFake.Shipped) { $failures += "the remote's server reads $version after Update, not $($versionFake.Shipped)" }
     if (-not (Wait-Until { (Invoke-Ctl $state @("tree")).ok } 30)) { return $failures + @("the control socket did not answer after the question") }
     $tree = Invoke-Ctl $state @("tree")
     if ($tree.result.tree.serverUpdates -ne "ask") { $failures += "tree's serverUpdates reads '$($tree.result.tree.serverUpdates)', not ask after Keep asking; top-level fields: $(Get-TreeFields $tree)" }
     $failures
 }
 
-$shellPreparations["docker-server-suffix-asks"] = {
-    param($state)
-    # the shipped x.y.z with a suffix no release carries
-    Prepare-VersionQuestion $state { param($shipped) ($shipped -split "-")[0] + "-agw.pre999" }
-}
-$shellLaunches["docker-server-suffix-asks"] = @{ Arguments = "--wsl $dockerRemoteName"; CaseWaits = $true }
-$shellCaseLimits["docker-server-suffix-asks"] = 240
-$shellTeardowns["docker-server-suffix-asks"] = { param($Shell) Stop-DockerRemote $Shell }
-$shellCases["docker-server-suffix-asks"] = {
-    param($Shell)
+function Invoke-SuffixAsks($Shell, $Backend) {
     $state = $Shell.State
-    if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
+    $failure = & $Backend.Failure
+    if ($failure) { return @($failure) }
     $failures = @()
     $question = Read-VersionQuestion $Shell
     if (-not $question) { return @("no question for agterm-server $($versionFake.Fake) against $($versionFake.Shipped)") }
@@ -132,16 +132,40 @@ $shellCases["docker-server-suffix-asks"] = {
     if ((Get-Saved $state).general.serverUpdates -ne "older") { $failures += "native.json does not keep serverUpdates older" }
     if (-not (Wait-Until { (Get-AgtermWinLog $state).Contains("keep, from now on older") } 10)) { $failures += "the log does not record the answer" }
     if ((Get-AgtermWinLog $state) -match "server install exited") { $failures += "Keep installed still ran the install" }
-    if ((Get-RemoteServerVersion) -ne $versionFake.Fake) { $failures += "the installed server changed after Keep installed" }
+    if ((& $Backend.Version) -ne $versionFake.Fake) { $failures += "the installed server changed after Keep installed" }
 
     Note "agtermctl server install refuses another version without --if-different, and keeps it with keep"
     $ErrorActionPreference = "Continue"
-    $env:AGTERM_STATE_DIR = $state
+    $variables = @{ AGTERM_STATE_DIR = $state } + (& $Backend.CtlEnv)
+    foreach ($key in $variables.Keys) { [Environment]::SetEnvironmentVariable($key, $variables[$key]) }
     try {
-        $refused = (& $ctl server install $dockerRemoteName 2>&1 | Out-String).Trim(); $refusedCode = $LASTEXITCODE
-        $kept = (& $ctl server install $dockerRemoteName --if-different keep 2>&1 | Out-String).Trim(); $keptCode = $LASTEXITCODE
-    } finally { Remove-Item Env:AGTERM_STATE_DIR }
+        $refused = (& $ctl server install $Backend.Name 2>&1 | Out-String).Trim(); $refusedCode = $LASTEXITCODE
+        $kept = (& $ctl server install $Backend.Name --if-different keep 2>&1 | Out-String).Trim(); $keptCode = $LASTEXITCODE
+    } finally { foreach ($key in $variables.Keys) { [Environment]::SetEnvironmentVariable($key, $null) } }
     if ($refusedCode -ne 5 -or -not $refused.Contains("Pass --if-different")) { $failures += "server install without the flag exited $refusedCode`: $refused" }
     if ($keptCode -ne 0 -or -not $kept.Contains("kept agterm-server $($versionFake.Fake)")) { $failures += "server install --if-different keep exited $keptCode`: $kept" }
     $failures
 }
+
+$olderFake = { param($shipped) "0.0.1" + ($(if ($shipped.Contains("-")) { $shipped.Substring($shipped.IndexOf("-")) } else { "" })) }
+$suffixFake = { param($shipped) ($shipped -split "-")[0] + "-agw.pre999" }
+
+$shellPreparations["docker-server-older-asks"] = {
+    param($state)
+    # 0.0.1 is below any release, with the shipped version's own suffix
+    Prepare-VersionQuestion $state $olderFake
+}
+$shellLaunches["docker-server-older-asks"] = @{ Arguments = "--wsl $dockerRemoteName"; CaseWaits = $true }
+$shellCaseLimits["docker-server-older-asks"] = 300
+$shellTeardowns["docker-server-older-asks"] = { param($Shell) Stop-DockerRemote $Shell }
+$shellCases["docker-server-older-asks"] = { param($Shell) Invoke-OlderAsks $Shell $dockerVersionBackend }
+
+$shellPreparations["docker-server-suffix-asks"] = {
+    param($state)
+    # the shipped x.y.z with a suffix no release carries
+    Prepare-VersionQuestion $state $suffixFake
+}
+$shellLaunches["docker-server-suffix-asks"] = @{ Arguments = "--wsl $dockerRemoteName"; CaseWaits = $true }
+$shellCaseLimits["docker-server-suffix-asks"] = 240
+$shellTeardowns["docker-server-suffix-asks"] = { param($Shell) Stop-DockerRemote $Shell }
+$shellCases["docker-server-suffix-asks"] = { param($Shell) Invoke-SuffixAsks $Shell $dockerVersionBackend }
