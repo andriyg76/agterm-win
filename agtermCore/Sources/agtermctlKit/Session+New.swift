@@ -21,6 +21,8 @@ extension Session {
                     + "here, in the window's current workspace; --workspace-name names the workspace there, default the current one's name."))
         var remote: String?
         @Option(name: .long, help: "With --remote on a Mac: the window there to create in, an id or unique prefix; needed when it has several open.") var originWindow: String?
+        @Option(name: .long, help: "With --remote on agterm for Windows: a remote.properties command line defining that host for this run only, never written.")
+        var remoteLine: String?
         @OptionGroup var tint: TintCreateOptions
         @OptionGroup var options: ClientOptions
         @OptionGroup var operation: OperationOptions
@@ -29,6 +31,7 @@ extension Session {
 
         func validate() throws {
             if originWindow != nil, remote == nil { throw ValidationError("--origin-window requires --remote") }
+            if remoteLine != nil, remote == nil { throw ValidationError("--remote-line requires --remote") }
             if remote != nil {
                 if parent != nil || workspace != nil || createWorkspace || after != nil || before != nil {
                     throw ValidationError("--remote takes no --parent, --workspace, --create-workspace, --after or --before")
@@ -75,6 +78,7 @@ extension Session {
             if let remote {
                 var args = ControlArgs(cwd: cwd, workspaceName: workspaceName, host: remote, command: command)
                 args.originWindow = originWindow
+                args.remoteLine = remoteLine
                 return ControlRequest(cmd: .sessionRemoteNew, args: options.withWindow(args))
             }
             if let parent {

@@ -38,6 +38,12 @@ struct RemoteHostStateTests {
         #expect(facts(output(server: "'agterm-server-win.exe' is not recognized")).installedServer == nil)
     }
 
+    @Test func onlyAWholeAnswerCounts() {
+        #expect(RemoteHostState.answered(output()))
+        #expect(!RemoteHostState.answered(Data()))
+        #expect(!RemoteHostState.answered(Data("agterm-probe-terminal\r\nagterm-probe-server\r\n".utf8)))
+    }
+
     @Test func aServerWindowReadsOnlyTheServer() {
         let data = output(reply: terminalReply, serverReply: serverReply)
         #expect(RemoteHostState.facts(output: data, target: windows, definedRemote: true, serverOnly: true).running == .server(version: "0.45.6-agw"))
