@@ -73,7 +73,7 @@ final class NativeTerminal {
     var onWindowCommand: ((NativeMenu.Command) -> Void)?
     /// onFontSize takes a font command's new size, for a window that sizes all its terminals together.
     var onFontSize: ((Float) -> Void)?
-    /// onLink takes a Ctrl+clicked web link and whether Shift asked for the browser; without it every link opens there.
+    /// onLink takes a Ctrl+clicked web link or path and whether Shift was held; without it only a web link opens, in the browser.
     var onLink: ((String, Bool) -> Void)?
     /// onFocus runs when the terminal takes the keyboard, so a split session knows which pane has it.
     var onFocus: (() -> Void)?
@@ -373,9 +373,9 @@ final class NativeTerminal {
             onTakeLead?()
             return
         }
-        if button == 0, modifiers == .control || modifiers == [.control, .shift], let url = link(x: x, y: y) {
-            log("native: opening \(url)")
-            if let onLink { onLink(url, modifiers.contains(.shift)) } else { Self.openInBrowser(url) }
+        if button == 0, modifiers == .control || modifiers == [.control, .shift], let link = link(x: x, y: y), link.web || onLink != nil {
+            log("native: opening \(link.text)")
+            if let onLink { onLink(link.text, modifiers.contains(.shift)) } else { Self.openInBrowser(link.text) }
             return
         }
         SetCapture(window)
@@ -452,15 +452,17 @@ final class NativeTerminal {
         return true
     }
 
-    /// link is the web address under a client pixel; Ctrl+click opens it, over a program that takes the mouse too.
-    private func link(x: Int32, y: Int32) -> String? {
+    /// link is the web address, else the path, under a client pixel; Ctrl+click opens it, over a program that takes the
+    /// mouse too.
+    private func link(x: Int32, y: Int32) -> (text: String, web: Bool)? {
         guard let terminal else { return nil }
         var column: Int32 = 0
         let count = nt_row_runes(terminal, x, y, nil, 0, &column)
         var runes = [UInt32](repeating: 0, count: Int(count))
         nt_row_runes(terminal, x, y, &runes, count, &column)
         let row = TerminalLink.row(runes, column: Int(column))
-        return TerminalLink.url(in: row.text, at: row.index)
+        if let url = TerminalLink.url(in: row.text, at: row.index) { return (url, true) }
+        return TerminalLink.path(in: row.text, at: row.index).map { ($0, false) }
     }
 
     fileprivate func mouseUp(_ button: Int32, x: Int32, y: Int32) {
