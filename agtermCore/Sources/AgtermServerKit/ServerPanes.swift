@@ -156,7 +156,7 @@ final class ServerPanes {
             case .staleSocket:
                 break
             case .failed:
-                FileHandle.standardError.write(Data("agterm-server: could not end daemon \(name)\n".utf8))
+                ServerLog.report("could not end daemon \(name)")
             }
         }
         processes.continueStopped(killed)
@@ -186,7 +186,7 @@ final class ServerPanes {
         let unowned = records.filter { ZmxSupport.isHostScratchDaemonName($0.name) && !owned.contains($0.name) }
         for record in unowned {
             guard case .failed = runner.kill(record.name) else { continue }
-            FileHandle.standardError.write(Data("agterm-server: could not end daemon \(record.name)\n".utf8))
+            ServerLog.report("could not end daemon \(record.name)")
         }
         let ended = Set(unowned.map(\.name))
         return records.filter { !ended.contains($0.name) }

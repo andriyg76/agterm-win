@@ -48,7 +48,8 @@ extension AppStore {
     /// prepareCatalogWorkspaces removes the rows of sessions the catalog no longer has and adds or renames its
     /// workspaces. Workspaces it no longer has leave in `finishCatalogWorkspaces`, once their surviving rows
     /// have moved out.
-    func prepareCatalogWorkspaces(_ catalog: [CatalogWorkspace], collapsed: Set<UUID>, removed: (UUID) -> Void) {
+    func prepareCatalogWorkspaces(_ catalog: [CatalogWorkspace], collapsed: Set<UUID>, directories: [UUID: String] = [:],
+                                  removed: (UUID) -> Void) {
         let wanted = Set(catalog.flatMap(\.sessions).map(\.id))
         for session in workspaces.flatMap(\.sessions) where !wanted.contains(session.id) {
             removed(session.id)
@@ -71,7 +72,7 @@ extension AppStore {
                 continue
             }
             workspaces.insert(Workspace(id: entry.id, name: name, isExpanded: !collapsed.contains(entry.id), tint: tint,
-                                        isRoot: entry.root == true),
+                                        isRoot: entry.root == true, defaultDirectory: directories[entry.id]),
                               at: min(index, workspaces.count))
             changed = true
         }

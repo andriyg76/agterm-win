@@ -68,16 +68,25 @@ $shellCases["live-reset"] = {
     $failures
 }
 
-# the daemons outlive the window in Live mode, so the case ends the ones it started
-$shellTeardowns["live-reset"] = {
-    param($Shell)
+# Stop-LiveDaemons ends every daemon in the case's socket directory, since Live daemons outlive the window, and logs
+# what it found and any daemon still listed afterwards.
+function Stop-LiveDaemons($Shell) {
     $endpoint = $Shell.ZmxEndpoint
     if (-not $endpoint) { return }
     $ErrorActionPreference = "Continue"
     $env:ZMX_DIR = $endpoint.socketDirectory
     try {
-        foreach ($line in @(& $endpoint.executable list 2>$null)) {
-            if ($line -match 'name=([^\t]+)') { & $endpoint.executable kill $Matches[1] --force 2>&1 | Out-Null }
+        $names = @(& $endpoint.executable list 2>$null | % { if ($_ -match 'name=([^\t]+)') { $Matches[1] } })
+        Note "teardown kills $($names.Count) daemon(s): $($names -join ', ')"
+        foreach ($name in $names) { & $endpoint.executable kill $name --force 2>&1 | % { Note "  kill ${name}: $_" } }
+        $left = @()
+        for ($i = 0; $i -lt 10; $i++) {
+            $left = @(& $endpoint.executable list 2>$null | ? { $_ -match 'name=' })
+            if ($left.Count -eq 0) { break }
+            Start-Sleep -Milliseconds 500
         }
+        foreach ($line in $left) { Note "teardown left: $line" }
     } finally { Remove-Item Env:ZMX_DIR }
 }
+
+$shellTeardowns["live-reset"] = { param($Shell) Stop-LiveDaemons $Shell }
