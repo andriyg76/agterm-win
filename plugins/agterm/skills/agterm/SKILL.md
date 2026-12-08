@@ -1,7 +1,7 @@
 ---
 name: agterm
 description: >
-  Drive agterm (macOS, Linux, and agterm-win on Windows) via agtermctl:
+  Drive the agterm terminal via agtermctl:
   manage and move sessions, companions, workspaces, top-level sessions; split panes; toggle scratch; run/hide/show overlays;
   read exit status; show HTML pages, URLs or dev servers in an overlay or as a
   page row;
