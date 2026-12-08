@@ -128,7 +128,9 @@ extension NativeTerminal {
                 return .failure(NativePasteFailure(reason: "the origin answered for a different paste"))
             }
             // a Windows origin's shell reads Windows quoting; any other's, a POSIX shell's
-            if RemoteWindowsHosts.current.reach(for: origin) != nil { return .success(TerminalInput.droppedPaths(paths, wsl: false)) }
+            if RemoteWindowsHosts.current.reach(for: origin) != nil {
+                return .success(TerminalInput.droppedPaths(paths.map { $0.replacingOccurrences(of: "/", with: "\\") }, wsl: false))
+            }
             return .success(image == nil ? offer.insertText(filePaths: paths) ?? "" : ShellEscape.path(paths[0]))
         } catch {
             return .failure(NativePasteFailure(reason: PasteStaging.reason(for: error)))
