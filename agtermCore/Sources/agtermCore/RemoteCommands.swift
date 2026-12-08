@@ -3,7 +3,7 @@ import Foundation
 /// RemoteCommands is `remote.properties`: each name is a remote reached by its own command in place of `ssh <host>`.
 /// Every remote invocation runs that command followed by `/bin/sh -c SCRIPT` as three more arguments, so the command
 /// must run its arguments as one program (`wsl.exe -d NAME -e`, `docker exec -i NAME`). A name the file does not
-/// define is an ssh destination: agterm's own ssh, or for the configured file on Windows a one-off `oneOff` command.
+/// define is an ssh destination.
 public struct RemoteCommands: Equatable, Sendable {
     public struct Entry: Equatable, Sendable {
         public let name: String
@@ -14,41 +14,32 @@ public struct RemoteCommands: Equatable, Sendable {
 
     public static let fileName = "remote.properties"
     public let entries: [Entry]
-    /// oneOffSsh reaches an undefined name through `oneOff`; set for `current` on Windows, whose agterm has no ssh path.
-    public let oneOffSsh: Bool
 
-    public init(entries: [Entry] = [], oneOffSsh: Bool = false) {
+    public init(entries: [Entry] = []) {
         self.entries = entries
-        self.oneOffSsh = oneOffSsh
     }
 
     public func command(for name: String) -> [String]? {
-        if let argv = entries.first(where: { $0.name == name })?.argv { return argv }
-        return oneOffSsh ? Self.oneOff(name) : nil
+        entries.first { $0.name == name }?.argv
     }
 
-    /// oneOff reaches a destination the file does not define through the system's OpenSSH, with nothing saved; Windows
-    /// OpenSSH has no connection sharing for agterm's own ssh path. `-t` asks for a pty only on a console.
-    public static func oneOff(_ destination: String) -> [String]? {
-        RemoteSession.isHost(destination) ? ["ssh", "-t", "-o", "BatchMode=yes", "-o", "LogLevel=ERROR", destination] : nil
-    }
-
-    /// invocation is `name`'s command running `words`. ssh and plink hand their arguments to the remote's login shell
-    /// as one line, so a command running either carries them quoted: POSIX quotes for `/bin/sh` words, double quotes
-    /// around a `cmd /d /c` line, which cmd and PowerShell both take and which holds no double quote.
-    public func invocation(for name: String, _ words: [String]) -> [String]? {
-        guard let prefix = command(for: name) else { return nil }
-        guard Self.joinsArguments(prefix) else { return prefix + words }
-        if words.count == 4, words[0] == "cmd" { return prefix + ["cmd /d /c \"\(words[3])\""] }
-        return prefix + [CommandRestore.shellQuotedLine(words)]
-    }
-
-    static func joinsArguments(_ argv: [String]) -> Bool {
-        argv.contains { word in
-            var base = (word.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last.map(String.init) ?? word).lowercased()
-            if base.hasSuffix(".exe") { base.removeLast(4) }
-            return base == "ssh" || base == "plink"
+    /// invocation is `name`'s command running `words`. `{tty}` in the line becomes `-t` on an `interactive` call (a
+    /// pane's attach) and is dropped on the others, which run on pipes. `{cmd}` takes `words` as one quoted word, for a
+    /// client that hands its arguments to a login shell as one line: POSIX quotes, or a `cmd /d /c` line in double
+    /// quotes, which cmd and PowerShell both read. A line without `{cmd}` gets `words` appended.
+    public func invocation(for name: String, _ words: [String], interactive: Bool = false) -> [String]? {
+        guard let line = command(for: name) else { return nil }
+        let joined = words.count == 4 && words[0] == "cmd" ? "cmd /d /c \"\(words[3])\"" : CommandRestore.shellQuotedLine(words)
+        var argv: [String] = []
+        var carried = false
+        for word in line {
+            switch word {
+            case "{tty}": if interactive { argv.append("-t") }
+            case "{cmd}": argv.append(joined); carried = true
+            default: argv.append(word)
+            }
         }
+        return carried ? argv : argv + words
     }
 
     public var names: [String] { entries.map(\.name) }
@@ -271,15 +262,11 @@ extension RemoteCommands {
             guard now != stamp else { lock.unlock(); return commands }
             let loaded = RemoteCommands.load(at: url)
             stamp = now
-            #if os(Windows)
-            commands = RemoteCommands(entries: loaded.commands.entries, oneOffSsh: true)
-            #else
             commands = loaded.commands
-            #endif
             let report = diagnostics
             lock.unlock()
             if !loaded.diagnostics.isEmpty { report?(loaded.diagnostics) }
-            return commands
+            return loaded.commands
         }
     }
 }
