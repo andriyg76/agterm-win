@@ -127,9 +127,13 @@ public struct WorkspaceSnapshot: Codable, Equatable, Sendable {
     /// true only for the window's root container; absent for every named workspace, so a tree without top-level
     /// sessions differs from a legacy snapshot by the root entry alone.
     public var root: Bool?
+    /// The workspace's `defaultDirectory`; absent when unset.
+    public var defaultDir: String?
 
     public init(id: UUID, name: String, sessions: [SessionSnapshot], collapsed: Bool? = nil,
-                tint: SidebarTint? = nil, attached: [AttachedSessionSnapshot]? = nil, root: Bool? = nil) {
+                tint: SidebarTint? = nil, attached: [AttachedSessionSnapshot]? = nil, root: Bool? = nil,
+                defaultDir: String? = nil) {
+        self.defaultDir = defaultDir
         self.id = id
         self.name = name
         self.sessions = sessions
@@ -140,7 +144,7 @@ public struct WorkspaceSnapshot: Codable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, sessions, collapsed, tint, attached, root
+        case id, name, sessions, collapsed, tint, attached, root, defaultDir
     }
 
     /// Custom decode so `collapsed` is LOSSY, matching the other two snapshot types: the synthesized
@@ -155,6 +159,7 @@ public struct WorkspaceSnapshot: Codable, Equatable, Sendable {
         tint = (try? c.decodeIfPresent(SidebarTint.self, forKey: .tint)) ?? nil
         attached = (try? c.decodeIfPresent([AttachedSessionSnapshot].self, forKey: .attached)) ?? nil
         root = (try? c.decodeIfPresent(Bool.self, forKey: .root)) ?? nil
+        defaultDir = (try? c.decodeIfPresent(String.self, forKey: .defaultDir)) ?? nil
     }
 }
 

@@ -49,6 +49,7 @@ final class MockControlActions: ControlActions {
         case sessionProgress(target: String?, window: String?, ControlProgressWrite)
         case sessionTint(target: String?, window: String?, ControlTintUpdate)
         case workspaceTint(target: String?, window: String?, ControlTintUpdate)
+        case workspaceDefaultDir(target: String?, window: String?, directory: String?)
         case markSessionSeen(target: String?, window: String?)
         case sessionStatus(target: String?, window: String?, ControlSessionStatusUpdate)
         case sessionRestore(target: String?, window: String?, ControlSessionRestoreUpdate)
@@ -447,6 +448,11 @@ final class MockControlActions: ControlActions {
 
     func setWorkspaceTint(_ target: String?, window: String?, update: ControlTintUpdate) -> ControlResponse {
         calls.append(.workspaceTint(target: target, window: window, update))
+        return ControlResponse(ok: true)
+    }
+
+    func setWorkspaceDefaultDirectory(_ target: String?, window: String?, directory: String?) -> ControlResponse {
+        calls.append(.workspaceDefaultDir(target: target, window: window, directory: directory))
         return ControlResponse(ok: true)
     }
 

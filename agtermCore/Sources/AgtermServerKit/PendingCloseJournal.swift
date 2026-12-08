@@ -52,7 +52,7 @@ final class PendingCloseJournal {
             written = entries
             return true
         } catch {
-            FileHandle.standardError.write(Data("agterm-server: could not save pending closes: \(error)\n".utf8))
+            ServerLog.report("could not save pending closes: \(error)")
             return false
         }
     }
