@@ -4773,6 +4773,8 @@ extension NativeShell: NativeControlHost {
         setNeedsRebuild()
     }
 
+    var progressBarsOn: Bool { TerminalAppearance.config.progressStyle }
+
     func setInfo(_ id: Foundation.UUID, _ info: SessionInfo?) {
         _ = hudStore(id)?.setInfo(info, forSession: id)
         setNeedsRebuild()
