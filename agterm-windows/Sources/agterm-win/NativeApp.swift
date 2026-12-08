@@ -673,7 +673,7 @@ enum NativeApp {
     // MARK: control
 
     // the window commands act on no tree; the dispatcher's actions need one
-    private static let libraryStore = serverWindowStore("")
+    private static let libraryStore = serverWindowStore(NativeControl.remoteWindowID(""))
 
     private static let windowCommands: Set<agtermCore.Command> = [.windowNew, .windowList, .windowSelect, .windowGo, .windowClose,
                                                                   .windowRename, .windowDelete, .windowResize, .windowMove,
