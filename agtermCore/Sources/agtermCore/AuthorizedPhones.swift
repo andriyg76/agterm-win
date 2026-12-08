@@ -404,6 +404,45 @@ public struct AuthorizedPhones: Sendable {
 
     // MARK: - file access
 
+    #if os(Windows)
+    // ACLs, not an owner and a mode, decide who may read the file here: the edit keeps the path it was given
+    private func resolve(creating: Bool) throws -> URL? {
+        if FileManager.default.fileExists(atPath: file.path) { return file }
+        guard creating else { return nil }
+        let parent = file.deletingLastPathComponent()
+        do {
+            try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        } catch {
+            throw Failure.io("cannot create \(parent.path): \(error.localizedDescription)")
+        }
+        return file
+    }
+
+    private func locked<T>(_ target: URL, _ body: () throws -> T) throws -> T {
+        do {
+            return try WindowsFileReplace.exclusive(target.path + ".agterm-lock", body)
+        } catch let failure as WindowsFileReplace.Failure {
+            throw Failure.io(failure.message)
+        }
+    }
+
+    private func read(_ target: URL) throws -> (bytes: Data, mode: mode_t)? {
+        guard FileManager.default.fileExists(atPath: target.path) else { return nil }
+        do {
+            return (try Data(contentsOf: target), 0o600)
+        } catch {
+            throw Failure.io("cannot read \(target.path): \(error.localizedDescription)")
+        }
+    }
+
+    private func write(_ bytes: Data, to target: URL, mode: mode_t) throws {
+        do {
+            try WindowsFileReplace.replace(target, with: bytes)
+        } catch let failure as WindowsFileReplace.Failure {
+            throw Failure.io(failure.message)
+        }
+    }
+    #else
     // the real file the edit replaces, nil when it does not exist and `creating` is false. A symlink is followed to a
     // target this user owns, so the link stays; a dangling one is refused and left as it is
     private func resolve(creating: Bool) throws -> URL? {
@@ -497,6 +536,7 @@ public struct AuthorizedPhones: Sendable {
         defer { free(resolved) }
         return String(cString: resolved)
     }
+    #endif
 }
 
 /// AuthorizedKeysLines is an `authorized_keys` file split on line feeds with every byte kept, a CR included.

@@ -84,6 +84,7 @@ struct SocketClient {
         guard let fd = UnixSocket.connected(path: path) else {
             throw SocketClientError("connect(\(path)) failed — agterm may be stopped or unable to accept connections")
         }
+        if let callTimeout { UnixSocket.setTimeouts(fd, read: Int(callTimeout), write: Int(callTimeout)) }
         return fd
         #else
         var addr = sockaddr_un()

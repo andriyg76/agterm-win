@@ -55,9 +55,7 @@ public struct PairingCode: Equatable, Sendable {
     /// isDialable says whether `address` is one IP address or one DNS name, the only things a code names and a probe
     /// dials.
     public static func isDialable(_ address: String) -> Bool {
-        var v4 = in_addr()
-        var v6 = in6_addr()
-        if inet_pton(AF_INET, address, &v4) == 1 || inet_pton(AF_INET6, address, &v6) == 1 { return true }
+        if NumericAddress.isNumeric(address) { return true }
         guard address.utf8.count <= 253 else { return false }
         return address.split(separator: ".", omittingEmptySubsequences: false).allSatisfy { label in
             (1...63).contains(label.utf8.count) && label.first != "-" && label.last != "-"

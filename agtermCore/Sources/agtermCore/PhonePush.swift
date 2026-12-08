@@ -92,6 +92,19 @@ public struct PhonePushBook: Sendable {
         let dir = file.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let lockPath = file.path + ".lock"
+        #if os(Windows)
+        do {
+            try WindowsFileReplace.exclusive(lockPath) {
+                var entries = try self.entries()
+                let before = entries
+                try change(&entries)
+                guard entries != before else { return }
+                try WindowsFileReplace.replace(file, with: try JSONEncoder().encode(entries))
+            }
+        } catch let failure as WindowsFileReplace.Failure {
+            throw Failure.io(failure.message)
+        }
+        #else
         let fd = open(lockPath, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
         guard fd >= 0 else { throw Failure.io("cannot open \(lockPath)") }
         defer { close(fd) }
@@ -112,6 +125,7 @@ public struct PhonePushBook: Sendable {
             unlink(temporary.path)
             throw Failure.io("cannot replace \(file.path)")
         }
+        #endif
     }
 }
 

@@ -2,6 +2,9 @@ import ArgumentParser
 import agtermCore
 import Foundation
 import QRCodeGenerator
+#if os(Windows)
+import WinSDK
+#endif
 
 /// `agtermctl phone` pairs the phones allowed to reach this host over ssh and lists or removes them. It edits this
 /// user's own `~/.ssh/authorized_keys` directly and never goes through the control socket.
@@ -155,6 +158,11 @@ struct Phone: ParsableCommand {
         /// readAnswer reads one line from `fd` without its newline: nil at end of input, past 64 bytes, or once
         /// `deadline` passes, so only a whole typed line can approve.
         static func readAnswer(from fd: Int32, until deadline: Date) -> String? {
+            #if os(Windows)
+            // a console line ends in CR LF
+            return BoundedInput.blockingRead(from: fd, limit: 64, until: deadline, line: true)
+                .map { String(decoding: $0.last == 0x0D ? $0.dropLast() : $0, as: UTF8.self) }
+            #else
             var line = Data()
             while true {
                 let left = deadline.timeIntervalSinceNow
@@ -171,6 +179,7 @@ struct Phone: ParsableCommand {
                 guard line.count < 64 else { return nil }
                 line.append(byte)
             }
+            #endif
         }
 
         /// terminalQR draws `text` as a QR code two modules per character, black on white whatever the terminal theme; nil
@@ -199,6 +208,13 @@ struct Phone: ParsableCommand {
 
         // ctrl-c and a hangup remove the invite before exiting, so a cancelled code stops working at once
         static func onInterrupt(_ cleanup: @escaping @Sendable () -> Void) {
+            #if os(Windows)
+            interruptCleanup = cleanup
+            _ = SetConsoleCtrlHandler({ _ in
+                Pair.interruptCleanup?()
+                Foundation.exit(130)
+            }, true)
+            #else
             for number in [SIGINT, SIGTERM, SIGHUP] {
                 signal(number, SIG_IGN)
                 let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
@@ -209,9 +225,14 @@ struct Phone: ParsableCommand {
                 source.resume()
                 signalSources.append(source)
             }
+            #endif
         }
 
+        #if os(Windows)
+        nonisolated(unsafe) private static var interruptCleanup: (@Sendable () -> Void)?
+        #else
         nonisolated(unsafe) private static var signalSources: [DispatchSourceSignal] = []
+        #endif
     }
 
     struct Redeem: ParsableCommand {

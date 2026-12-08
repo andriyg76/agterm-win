@@ -94,7 +94,12 @@ final class AgentQuestionRunner: @unchecked Sendable {
     struct Environment {
         var send: (ControlRequest) throws -> SocketReply
         var now: () -> Date = Date.init
+        #if os(Windows)
+        // no parent pid to watch: the hook's own timeout ends a question Claude stopped waiting for
+        var parent: () -> Int32 = { 0 }
+        #else
         var parent: () -> Int32 = { getppid() }
+        #endif
         /// pause waits up to the given seconds, less when stopped.
         var pause: ((TimeInterval) -> Void)?
     }
@@ -292,6 +297,9 @@ struct AgentQuestion: ParsableCommand {
         call.context = call.transcript.flatMap { AgentTranscript.excerpt($0) }
         let client = SocketClient(path: options.socketPath(), callTimeout: Self.callSeconds)
         let runner = AgentQuestionRunner(call: call, place: place, environment: .init(send: client.send))
+        #if os(Windows)
+        if let output = runner.run() { print(output) }
+        #else
         var sources: [DispatchSourceSignal] = []
         for stop in [SIGTERM, SIGINT, SIGHUP] {
             signal(stop, SIG_IGN)
@@ -302,5 +310,6 @@ struct AgentQuestion: ParsableCommand {
         }
         if let output = runner.run() { print(output) }
         sources.forEach { $0.cancel() }
+        #endif
     }
 }

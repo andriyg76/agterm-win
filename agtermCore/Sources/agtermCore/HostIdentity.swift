@@ -78,6 +78,12 @@ public struct HostIdentity: Sendable {
     /// A debug build with `AGTERM_SSH_FIXTURE` set to a directory reads that directory as the home, the host key
     /// directory and, from its `sshd_config`, sshd's settings, so a test or demo instance never edits the real keys file.
     public static func current() -> HostIdentity {
+        #if os(Windows)
+        // Win32-OpenSSH keeps its config and host keys under ProgramData and finds the user's home in the profile
+        let environment = ProcessInfo.processInfo.environment
+        return HostIdentity(user: environment["USERNAME"] ?? NSUserName(), home: NSHomeDirectory(),
+                            keyDirectory: programData + "\\ssh")
+        #else
         let user = getpwuid(getuid()).map { String(cString: $0.pointee.pw_name) } ?? NSUserName()
         #if DEBUG
         if let fixture = ProcessInfo.processInfo.environment["AGTERM_SSH_FIXTURE"], fixture.hasPrefix("/") {
@@ -87,7 +93,10 @@ public struct HostIdentity: Sendable {
         #endif
         guard let entry = getpwuid(getuid()) else { return HostIdentity(user: user, home: NSHomeDirectory()) }
         return HostIdentity(user: user, home: String(cString: entry.pointee.pw_dir))
+        #endif
     }
+
+    static var programData: String { ProcessInfo.processInfo.environment["ProgramData"] ?? "C:\\ProgramData" }
 
     /// defaultKeysFile is the file agterm edits, `~/.ssh/authorized_keys` under the password database's home.
     public var defaultKeysFile: URL { URL(fileURLWithPath: home).appendingPathComponent(".ssh/authorized_keys") }
@@ -224,7 +233,13 @@ public struct HostIdentity: Sendable {
                 path.append(character)
             }
         }
-        let absolute = path.hasPrefix("/") ? path : (home as NSString).appendingPathComponent(path)
+        #if os(Windows)
+        path = path.replacingOccurrences(of: "__PROGRAMDATA__", with: Self.programData)
+        let rooted = path.hasPrefix("/") || path.hasPrefix("\\") || path.dropFirst().first == ":"
+        #else
+        let rooted = path.hasPrefix("/")
+        #endif
+        let absolute = rooted ? path : (home as NSString).appendingPathComponent(path)
         return URL(fileURLWithPath: absolute).standardizedFileURL.path
     }
 
@@ -265,19 +280,28 @@ public struct HostIdentity: Sendable {
         return reader.string() == Data(fields[0].utf8) ? blob : nil
     }
 
-    static func isNumeric(_ address: String) -> Bool {
-        var v4 = in_addr()
-        var v6 = in6_addr()
-        return inet_pton(AF_INET, address, &v4) == 1 || inet_pton(AF_INET6, address, &v6) == 1
-    }
+    static func isNumeric(_ address: String) -> Bool { NumericAddress.isNumeric(address) }
 
     static func hostName() -> String {
+        #if os(Windows)
+        return ProcessInfo.processInfo.hostName
+        #else
         var buffer = [CChar](repeating: 0, count: 256)
         guard gethostname(&buffer, buffer.count) == 0 else { return "localhost" }
         return cText(buffer)
+        #endif
     }
 
     static func interfaceAddresses() -> [String] {
+        #if os(Windows)
+        var found: [String] = []
+        for text in Host.current().addresses where !found.contains(text) {
+            let lower = text.lowercased()
+            guard !lower.hasPrefix("fe80"), !text.hasPrefix("169.254."), !text.hasPrefix("127."), lower != "::1" else { continue }
+            found.append(text)
+        }
+        return found
+        #else
         var head: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&head) == 0, let first = head else { return [] }
         defer { freeifaddrs(head) }
@@ -295,6 +319,7 @@ public struct HostIdentity: Sendable {
             found.append(text)
         }
         return found
+        #endif
     }
 
     private static func cText(_ buffer: [CChar]) -> String {
@@ -302,11 +327,19 @@ public struct HostIdentity: Sendable {
     }
 
     static func executable(_ name: String) -> String? {
+        #if os(Windows)
+        let program = name.lowercased().hasSuffix(".exe") ? name : name + ".exe"
+        let environment = ProcessInfo.processInfo.environment
+        let system = (environment["SystemRoot"] ?? "C:\\Windows") + "\\System32\\OpenSSH"
+        let directories = [system] + (environment["Path"] ?? environment["PATH"] ?? "").split(separator: ";").map(String.init)
+        return directories.map { ($0 as NSString).appendingPathComponent(program) }.first { FileManager.default.isExecutableFile(atPath: $0) }
+        #else
         if name.hasPrefix("/") { return FileManager.default.isExecutableFile(atPath: name) ? name : nil }
         let path = ProcessInfo.processInfo.environment["PATH"] ?? ""
         // the system copies first: a second sshd earlier on PATH would answer from its own config, not the listener's
         let directories = ["/usr/sbin", "/usr/bin"] + path.split(separator: ":").map(String.init) + ["/usr/local/bin", "/opt/homebrew/bin"]
         return directories.map { "\($0)/\(name)" }.first { FileManager.default.isExecutableFile(atPath: $0) }
+        #endif
     }
 
     /// runBounded runs `argv`, its program found in the system directories or on PATH, with stdin and stderr closed; it
