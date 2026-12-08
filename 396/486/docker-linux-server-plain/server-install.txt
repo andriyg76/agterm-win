@@ -1,0 +1,16 @@
+downloading https://github.com/andriyg76/agterm-win/releases/download/server-v0.45.6-agw.pre5/agterm-server-0.45.6-agw.pre5-linux-x86_64.tar.gz
+unpacking agterm-server-0.45.6-agw.pre5-linux-x86_64.tar.gz on agterm-linux
+0.45.6-agw.pre5
+server: 0.45.6-agw.pre5, protocol: 1, catalog: 1
+client: /home/agterm/.local/lib/agterm-server/agtermctl
+no systemd user manager: started agterm-server as a detached process; nothing restarts it after the host or container restarts
+Scripts installed to /home/agterm/.config/agterm/agent-status.
+Claude Code hooks merged into ~/.claude/settings.json.
+No ~/.codex found, so Codex hooks were skipped. Install Codex, then run this again.
+No ~/.pi/agent found, so Pi's lifecycle extension was skipped. Start Pi once, then run this again.
+No ~/.gemini/config found, so agy hooks were skipped. Start agy once, then run this again.
+No ~/.copilot found, so Copilot CLI hooks were skipped. Start Copilot once, then run this again.
+No /home/agterm/.config/opencode found, so the OpenCode plugin was skipped. Start OpenCode once, then run this again. Coarse shell detection for opencode is off by default.
+agterm skill installed for Claude Code at /home/agterm/.claude/skills/agterm.
+The source line was added to ~/.zshrc and ~/.bashrc (and config.fish when fish is set up); open a new shell for it to take effect.
+installed agterm-server 0.45.6-agw.pre5 on agterm-linux
