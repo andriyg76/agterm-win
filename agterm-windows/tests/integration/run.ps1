@@ -37,7 +37,7 @@ function ShellCaseSkipReason([string]$Name) {
     if ($Name -eq "docker-linux-terminal") {
         return "agterm-win cannot mirror a terminal host's window yet (window remote open refuses --origin-window): #352. Re-enable with it."
     }
-    if ($Name -in @("docker-remote", "docker-server-panes", "docker-install-fails", "docker-server-older-asks", "docker-server-suffix-asks", "docker-server-detach", "docker-server-pickers", "docker-attach-remote", "server-sidebar-churn", "docker-linux-terminal", "docker-linux-probe")) { return DockerRemoteSkipReason }
+    if ($Name -in @("docker-remote", "docker-server-panes", "docker-install-fails", "docker-server-older-asks", "docker-server-suffix-asks", "docker-server-detach", "docker-server-pickers", "docker-attach-remote", "docker-ssh-remote", "server-sidebar-churn", "docker-linux-terminal", "docker-linux-probe")) { return DockerRemoteSkipReason }
     if ($Name -in @("server-panes", "server-detach", "server-pickers", "local-server-overlay-program", "local-server-overlay-html", "local-server-status")) { return LocalServerSkipReason }
     if ($Name -eq "wsl-sim-heal") { return WslSimSkipReason }
     if ($Name -in @("overlay-server-program", "overlay-server-html", "presentation-surfaces", "server-status") -and -not $env:AGTERM_WIN_GATE_WSL) {
