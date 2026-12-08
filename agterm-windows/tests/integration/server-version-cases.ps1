@@ -67,7 +67,8 @@ function Answer-VersionQuestion($Question, [int]$Button) {
 }
 
 # A version backend names the remote and reads its server: `Failure` its preparation's failure, `Version` the version its
-# agtermctl reports, `CtlEnv` what agtermctl.exe needs to address it, and `RunsUpdate` whether Update may install there.
+# agtermctl reports, `CtlEnv` what agtermctl.exe needs to address it, and `RunsUpdate` whether Update may install there;
+# where it may not, the older case dismisses the question with Esc instead.
 $dockerVersionBackend = [pscustomobject]@{
     Name = $dockerRemoteName
     Failure = { $dockerRemote.Failure }
@@ -98,10 +99,12 @@ function Invoke-OlderAsks($Shell, $Backend) {
         $version = & $Backend.Version
         if ($version -ne $versionFake.Shipped) { $failures += "the remote's server reads $version after Update, not $($versionFake.Shipped)" }
     } else {
-        if (-not (Answer-VersionQuestion $question $versionKeepButton)) { return $failures + @("the question stayed up after Keep installed") }
+        # Esc dismisses the question, which keeps the installed server even where Update is the default (#498)
+        [AgtermSettings]::SendMessageW($question.Card, 0x0111, [IntPtr]2, [IntPtr]::Zero) | Out-Null  # WM_COMMAND IDCANCEL
+        if (-not (Wait-Until { -not [AgtermSettings]::IsWindow($question.Card) } 10)) { return $failures + @("Esc left the question up") }
         Start-Sleep 3
-        if ((Get-AgtermWinLog $state) -match "server install exited") { $failures += "Keep installed still ran the install" }
-        if ((& $Backend.Version) -ne $versionFake.Fake) { $failures += "the installed server changed after Keep installed" }
+        if ((Get-AgtermWinLog $state) -match "server install exited") { $failures += "Esc still ran the install" }
+        if ((& $Backend.Version) -ne $versionFake.Fake) { $failures += "the installed server changed after Esc" }
     }
     if (-not (Wait-Until { (Invoke-Ctl $state @("tree")).ok } 30)) { return $failures + @("the control socket did not answer after the question") }
     $tree = Invoke-Ctl $state @("tree")

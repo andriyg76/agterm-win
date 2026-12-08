@@ -1,7 +1,7 @@
 # server-older-asks and server-suffix-asks on a local agterm-server-win (#498), with server-version-cases.ps1's bodies:
 # a Windows host's server of another version must ask too. Dot-sourced by shell-cases.ps1 after local-server-cases.ps1.
-# The answer is Keep installed on both: every published release's installer predates AGTERM_SERVER_HOME, so an Update
-# would install into the runner's own profile. install-fails stays docker-only for the same reason.
+# Neither answers Update (older dismisses with Esc, suffix picks Keep installed): every published release's installer
+# predates AGTERM_SERVER_HOME, so an Update would install into the runner's own profile. install-fails stays docker-only for the same reason.
 
 $localVersionBackend = [pscustomobject]@{
     Name = $localServerName
