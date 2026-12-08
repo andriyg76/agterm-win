@@ -51,5 +51,16 @@ A failure prints the client's own message (`Permission denied`, `Host key verifi
 
 ## A one-off host
 
-agterm reaches only names the file defines. For a host the user wants once, add a line named after it with the
-transport they pick, use it, and offer to remove the line afterwards.
+For a host the user wants once, write nothing: pass the same line with the request, and HOST becomes that remote
+until agterm exits. Nothing reopens it after a restart.
+
+```powershell
+agtermctl window remote open box --line "ssh {tty} agterm@box.lan {cmd}"
+agtermctl zmx tree box --line "plink -batch {tty} -load box {cmd}"
+agtermctl session new --remote box --remote-line "ssh {tty} agterm@box.lan {cmd}"
+agtermctl server install box --line "ssh {tty} agterm@box.lan {cmd}"
+```
+
+`zmx attach` takes `--line` too. The line is the one the table above shows, with single backslashes: it is not read
+as the properties format. Once passed, later commands use HOST alone. A name the file already defines with another
+command is refused.

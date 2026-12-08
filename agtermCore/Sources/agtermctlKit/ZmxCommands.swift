@@ -105,6 +105,8 @@ struct Zmx: ParsableCommand {
         var workspaceName: String?
         @Flag(help: "With --workspace-name, create the workspace when it does not exist (reuse it otherwise).")
         var createWorkspace = false
+        @Option(name: .long, help: "agterm for Windows: a remote.properties command line defining HOST for this run only, never written.")
+        var line: String?
         @OptionGroup var options: BasicOptions
 
         func validate() throws {
@@ -120,9 +122,10 @@ struct Zmx: ParsableCommand {
         var echoesResultID: Bool { true }
 
         func makeRequest() throws -> ControlRequest {
-            ControlRequest(cmd: companions ? .zmxAttachGroup : .zmxAttach, target: session,
-                           args: ControlArgs(workspace: workspace, workspaceName: workspaceName,
-                                             createWorkspace: createWorkspace ? true : nil, host: host, window: window))
+            var args = ControlArgs(workspace: workspace, workspaceName: workspaceName,
+                                   createWorkspace: createWorkspace ? true : nil, host: host, window: window)
+            args.remoteLine = line
+            return ControlRequest(cmd: companions ? .zmxAttachGroup : .zmxAttach, target: session, args: args)
         }
 
         func run() throws {
@@ -174,10 +177,18 @@ struct Zmx: ParsableCommand {
             """)
         @Argument(help: "The host, as ssh would take it. Omit for this app's own sessions.")
         var host: String?
+        @Option(name: .long, help: "agterm for Windows: a remote.properties command line defining HOST for this run only, never written.")
+        var line: String?
         @OptionGroup var options: BasicOptions
 
+        func validate() throws {
+            if line != nil, host == nil { throw ValidationError("--line needs a HOST to define") }
+        }
+
         func makeRequest() throws -> ControlRequest {
-            ControlRequest(cmd: .zmxTree, args: ControlArgs(host: host))
+            var args = ControlArgs(host: host)
+            args.remoteLine = line
+            return ControlRequest(cmd: .zmxTree, args: args)
         }
     }
 

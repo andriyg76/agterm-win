@@ -20,6 +20,9 @@ enum ServerProbe {
     static func facts(_ connection: TerminfoInstall.Connection, target: ServerInstall.Target, shell: RemoteHostProbe.Shell,
                       capture: RemoteHostProbe.Capture) throws -> RemoteHostState.Facts {
         let answer = try capture(try RemoteHostState.factsCommand(connection, target: target, shell: shell))
+        guard RemoteHostState.answered(answer.output) else {
+            throw SocketClientError("\(connection.destination) did not say what runs there")
+        }
         return RemoteHostState.facts(output: answer.output, target: target,
                                      definedRemote: RemoteCommands.current.command(for: connection.destination) != nil)
     }
