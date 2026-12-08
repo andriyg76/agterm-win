@@ -1,0 +1,8 @@
+agterm/Views/
+agterm/Ghostty/
+agterm/ContentView.swift
+agterm/agtermApp+Menus.swift
+agterm/AppDelegate+DockMenu.swift
+agterm/WelcomeAlert.swift
+agterm/AppIcon.icon/
+agterm/Assets.xcassets/
