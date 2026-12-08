@@ -398,7 +398,13 @@ $shellCases["docker-linux-ask-start"] = {
     }
     Note "agterm-server installed"
     $connected = Wait-Until { $w = Get-LinuxWindow $state; if ($w.open -and $w.remote.state -eq "connected") { $w } } 90
-    if (-not $connected) { $failures += "the server window did not connect: $(Get-LinuxWindow $state | ConvertTo-Json -Compress -Depth 4)" }
+    if (-not $connected) {
+        # what the window's own `agtermctl version` runs into, with the PATH agtermCore's remote commands append
+        $path = 'PATH="$PATH:/usr/local/bin:/opt/homebrew/bin:$HOME/.local/bin"'
+        $ctl = Invoke-InLinuxBox "$path; command -v agtermctl; agtermctl version --json; echo exit `$?; `$HOME/.local/bin/agtermctl version --json; echo exit `$?"
+        Note "agtermctl on the remote's PATH: $($ctl.Out)"
+        $failures += "the server window did not connect: $(Get-LinuxWindow $state | ConvertTo-Json -Compress -Depth 4)"
+    }
     else { Note "the server window connected" }
     $server = Get-ServerShellWindow $Shell 10
     if ($server) { Save-Snapshot $Shell "connected" $server }
