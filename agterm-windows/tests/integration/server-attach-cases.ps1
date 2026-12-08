@@ -5,7 +5,7 @@
 # attach-remote (#380): `zmx attach --companions` attaches a remote.properties remote's session and its companion as local
 # rows whose panes run zmx attach on the server; closing a row leaves the session running there. File > Attach Remote...
 # shows the remote's sessions in the picker, File > Attach Remote Attention... only those reporting a status (#404);
-# a closed row reopens from Recent Closed (#492)
+# a companion created after the attach follows in, and a closed row reopens from Recent Closed (#492)
 function Invoke-ServerAttach($Shell, $Backend) {
     $state = $Shell.State
     $attachRemoteCommand = 89; $attachAttentionCommand = 90  # NativeMenu.Command
@@ -37,6 +37,18 @@ function Invoke-ServerAttach($Shell, $Backend) {
     if ($node.remoteHost -ne $Backend.Name) { $failures += "the attached row reads remoteHost '$($node.remoteHost)'" }
     $kid = Wait-Until { Get-Node $state $attached.result.remoteGroup.companions[0].id } 10
     if (-not $kid -or $kid.parent -ne $row) { $failures += "the companion did not attach under the row: $($attached.result.remoteGroup | ConvertTo-Json -Compress -Depth 4)" }
+
+    # #492: a companion the server creates after the attach follows in under the row
+    Note "a companion created on the server follows in"
+    $late = & $idOf (& $Backend.Ctl @("session", "new", "--parent", $parent, "--name", "late", "--json"))
+    $follower = if ($late) { Wait-Until { Get-SessionNodes $state | ? { $_.parent -eq $row -and $_.name -eq "late" } | Select-Object -First 1 } 30 }
+    if (-not $late) { $failures += "session new --parent for the late companion failed on the server" }
+    elseif (-not $follower) {
+        $failures += "the late companion did not follow in under the row: followsCompanions $((Get-Node $state $row).followsCompanions)"
+    } else {
+        Save-Snapshot $Shell "attached-follower" $local
+        if ($follower.remoteHost -ne $Backend.Name) { $failures += "the followed companion reads remoteHost '$($follower.remoteHost)'" }
+    }
 
     $probe = & $Backend.Probe ([guid]::NewGuid().ToString("N").Substring(0, 8))
     if (-not (Wait-SessionText $state $row $Backend.Prompt)) { $failures += "no shell prompt in the attached row: $((Invoke-Ctl $state @("session", "text", "--target", $row)).result.text)" }
