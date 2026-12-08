@@ -38,6 +38,7 @@ private final class FakeHost: NativeControlHost {
     var localRecent: LocalRecent { LocalRecent(store: localStore, items: recentItems) }
     var notified: [UUID] = []
     var fontPoints: Float = 11
+    var progressBarsOn = true
     var screens: [UUID: (lines: [String], rows: Int)] = [:]
 
     init() {
@@ -159,10 +160,12 @@ private final class FakeHost: NativeControlHost {
         selectedAll.append(id)
         return true
     }
-    func paste(into id: UUID, pane: NativePane?) -> Bool {
-        guard screens[id] != nil, pane == nil || pane == .primary else { return false }
+    var pasteRefusal: String?
+    func paste(into id: UUID, pane: NativePane?) async -> NativeControl.PasteOutcome {
+        guard screens[id] != nil, pane == nil || pane == .primary else { return .noPane }
+        if let pasteRefusal { return .refused(pasteRefusal) }
         pasted.append((id, pane, nil))
-        return true
+        return .pasted
     }
     func pasteText(_ text: String, into id: UUID, pane: NativePane?) -> Bool {
         guard screens[id] != nil, pane == nil || pane == .primary else { return false }
@@ -1669,6 +1672,20 @@ struct NativeControlTests {
         #expect(node.context == nil && node.info == nil && node.infoMarkdown == nil)
     }
 
+    // #402: the dispatcher's refusals, a terminal-less session, and progress-style = false
+    @Test func sessionProgressRefusesAsTheDispatcherDoes() async {
+        let host = FakeHost()
+        let target = host.add("a").uuidString
+        #expect(await handle(ControlRequest(cmd: .sessionProgress, target: target, args: ControlArgs(mode: "set")), host).error
+            == "session.progress: set requires a percent")
+        var args = ControlArgs(mode: "set", pane: "scratch")
+        args.percent = 40
+        #expect(await handle(ControlRequest(cmd: .sessionProgress, target: target, args: args), host).error == "no running terminal in scratch")
+        host.progressBarsOn = false
+        #expect(await handle(ControlRequest(cmd: .sessionProgress, target: target, args: args), host).error
+            == "progress bars are off (progress-style = false)")
+    }
+
     @Test func seenReachesTheHost() async {
         let host = FakeHost()
         let id = host.add("a")
@@ -2123,6 +2140,8 @@ struct NativeControlSurfaceIOTests {
         #expect(!right.ok && right.error == "no right pane")
         let bad = await handle(ControlRequest(cmd: .sessionPaste, args: ControlArgs(pane: "middle")), host)
         #expect(!bad.ok && bad.error == "invalid pane: middle (left|right|scratch)")
+        host.pasteRefusal = "a paste is still copying"
+        #expect(await handle(ControlRequest(cmd: .sessionPaste), host).error == "a paste is still copying")
     }
 
     @Test func pasteTextRefusesEmptyNulAndAnUnknownPaneID() async {

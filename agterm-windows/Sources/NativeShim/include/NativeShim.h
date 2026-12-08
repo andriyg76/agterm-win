@@ -92,6 +92,10 @@ int32_t nt_take_naming(nt_terminal *terminal);
 // nt_take_clipboard is 1 while a program's clipboard write (OSC 52, 1337, 5522) waits, the last one's length in
 // `length`; a buffer that holds it takes it, and the next call is 0 until another arrives. An empty text clears.
 int32_t nt_take_clipboard(nt_terminal *terminal, uint16_t *out, int32_t capacity, int32_t *length);
+// nt_clipboard_png returns the open clipboard's image as PNG bytes, writing their count into `length`: the registered "PNG"
+// format as it is, else a CF_DIBV5 or CF_DIB encoded through WIC; null with no image. Free them with nt_free_bytes.
+uint8_t *nt_clipboard_png(int32_t *length);
+void nt_free_bytes(uint8_t *bytes);
 int32_t nt_title(nt_terminal *terminal, uint16_t *out, int32_t capacity);
 // nt_take_lead_report is a zmx role report (a title under "zmx-role;"), which never becomes the title: -1 when none is
 // waiting, else its length, taken once `capacity` holds it.

@@ -143,6 +143,11 @@ extension NativeShell {
                 store.applyRemoteMail(mail, forSession: id)
                 self?.rebuild()
             },
+            // the origin's `session.progress` writes to the panes this row attaches; off drops them as it drops OSC
+            progress: { progress in
+                guard TerminalAppearance.config.progressStyle else { return }
+                store.applyRemoteProgress(progress, forSession: id)
+            },
             ended: { [weak self] in
                 log("native shell: the origin of attached [\(id)] ended")
                 _ = store.remoteSessionEnded(forSession: id)

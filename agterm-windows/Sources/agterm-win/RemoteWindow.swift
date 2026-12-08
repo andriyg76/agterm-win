@@ -220,9 +220,19 @@ final class RemoteWindow: RemoteCatalogEffects {
                 self?.store.applyRemoteMail(mail, forSession: id)
                 self?.changed()
             },
+            // the server's `session.progress` writes; off drops them as it drops OSC, so a frame cannot bring back a bar
+            progress: { [weak self] progress in
+                guard TerminalAppearance.config.progressStyle else { return }
+                self?.store.applyRemoteProgress(progress, forSession: id)
+            },
+            jobProgress: { [weak self] progress in
+                guard TerminalAppearance.config.progressStyle else { return }
+                self?.store.applyRemoteJobProgress(progress, forSession: id)
+            },
             warn: { log("presentation for \(id): \($0)") })
         let client = RemotePresentationClient(argv: argv, presentationVersion: binding.presentationVersion, transport: transport,
-                                              effects: effects, presents: true, kinds: WindowsPresentation.kinds)
+                                              effects: effects, presents: true, kinds: WindowsPresentation.kinds,
+                                              acceptsFiles: true)
         presenters[id] = client
         client.start()
         startTicking()
