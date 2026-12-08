@@ -7,9 +7,10 @@ import agtermCore
 struct WindowBookOriginCatalogTests {
     private let open = UUID()
     private let shut = UUID()
+    private let mirror = NativeControl.serverKey("mac", origin: UUID())
     private var book: WindowBook {
         WindowBook(entries: [WindowEntry(id: open, name: "work", isOpen: true), WindowEntry(id: shut, name: "later", isOpen: false)],
-                   servers: ["ubuntu"])
+                   servers: ["ubuntu"], closedServers: [mirror], serverNames: [mirror: "mac · work"])
     }
     private let store = AppStore(persistence: PersistenceStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)))
 
@@ -29,5 +30,6 @@ struct WindowBookOriginCatalogTests {
         #expect(resolve(gone) == .failure(.unknown(gone)))
         #expect(resolve(shut.uuidString) == .failure(.closed("later")))
         #expect(resolve(NativeControl.remoteWindowID("ubuntu").uuidString) == .failure(.remote("ubuntu")))
+        #expect(resolve(NativeControl.remoteWindowID(mirror).uuidString) == .failure(.remote("mac · work")))
     }
 }

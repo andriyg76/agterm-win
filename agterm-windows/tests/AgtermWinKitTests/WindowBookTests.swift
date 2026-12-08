@@ -42,6 +42,12 @@ struct WindowBookTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let loaded = WindowBook.load(stateDirectory: directory)
         #expect(loaded == book && loaded.servers == ["Ubuntu", mac] && loaded.serverNames[mac] == "mac · work")
+        var closing = loaded
+        closing.setServerOpen(mac, false)
+        closing.setServerOpen("Ubuntu", false)
+        try closing.save(stateDirectory: directory)
+        let reloaded = WindowBook.load(stateDirectory: directory)
+        #expect(reloaded.servers.isEmpty && reloaded.closedServers == [mac] && reloaded.liveWindows == [mac])
         #expect(loaded.launchIDs(serversOpening: true).isEmpty && loaded.launchIDs == [LocalWindow.id])
     }
 

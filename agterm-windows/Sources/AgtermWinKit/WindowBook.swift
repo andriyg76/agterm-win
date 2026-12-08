@@ -10,16 +10,24 @@ public struct WindowBook: Equatable, Sendable {
     public private(set) var entries: [WindowEntry]
     public var frontmost: UUID?
     public private(set) var servers: [String]
+    /// closedServers are a Live sessions host's closed windows, which stay listed as a Mac's library keeps them; a closed
+    /// agterm-server window is not kept, since every remote lists one anyway.
+    public private(set) var closedServers: [String]
     /// serverNames are the names of server windows mirroring a Live sessions host's window, as `WindowLibrary.newRemoteWindow`
     /// names them, keyed by `NativeControl.serverKey`.
     public private(set) var serverNames: [String: String]
 
-    public init(entries: [WindowEntry], frontmost: UUID? = nil, servers: [String] = [], serverNames: [String: String] = [:]) {
+    public init(entries: [WindowEntry], frontmost: UUID? = nil, servers: [String] = [], closedServers: [String] = [],
+                serverNames: [String: String] = [:]) {
         self.entries = entries
         self.frontmost = frontmost
         self.servers = servers
+        self.closedServers = closedServers
         self.serverNames = serverNames
     }
+
+    /// liveWindows are the keys of every Live sessions host window this library knows, open or closed.
+    public var liveWindows: [String] { servers.filter { NativeControl.serverParts($0).origin != nil } + closedServers }
 
     public static func indexURL(stateDirectory: URL) -> URL { stateDirectory.appendingPathComponent("windows.json") }
 
@@ -31,16 +39,18 @@ public struct WindowBook: Equatable, Sendable {
         if let data = try? Data(contentsOf: indexURL(stateDirectory: stateDirectory)),
            let index = try? JSONDecoder().decode(WindowsIndex.self, from: data), index.version == WindowsIndex.currentVersion {
             let locals = index.windows.filter { $0.source == nil }
-            var names: [String: String] = [:]
-            let servers = index.windows.compactMap { entry -> String? in
-                guard entry.isOpen, let source = entry.source else { return nil }
+            var names: [String: String] = [:], servers: [String] = [], closed: [String] = []
+            for entry in index.windows {
+                guard let source = entry.source else { continue }
                 let key = NativeControl.serverKey(source.host, origin: source.originWindow)
                 if source.originWindow != nil { names[key] = entry.name }
-                return key
+                if entry.isOpen { servers.append(key) } else if source.originWindow != nil { closed.append(key) }
             }
-            if !locals.isEmpty { return WindowBook(entries: locals, frontmost: index.frontmost, servers: servers, serverNames: names) }
+            if !locals.isEmpty {
+                return WindowBook(entries: locals, frontmost: index.frontmost, servers: servers, closedServers: closed, serverNames: names)
+            }
             return WindowBook(entries: [WindowEntry(id: LocalWindow.id, name: "window 1", isOpen: held)], frontmost: LocalWindow.id,
-                              servers: servers, serverNames: names)
+                              servers: servers, closedServers: closed, serverNames: names)
         }
         return WindowBook(entries: [WindowEntry(id: LocalWindow.id, name: "window 1", isOpen: held)], frontmost: LocalWindow.id)
     }
@@ -49,9 +59,9 @@ public struct WindowBook: Equatable, Sendable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try FileManager.default.createDirectory(at: stateDirectory, withIntermediateDirectories: true)
-        let remotes = servers.map { key in
+        let remotes = (servers.map { ($0, true) } + closedServers.map { ($0, false) }).map { key, open in
             let parts = NativeControl.serverParts(key)
-            return WindowEntry(id: NativeControl.remoteWindowID(key), name: serverNames[key] ?? key, isOpen: true,
+            return WindowEntry(id: NativeControl.remoteWindowID(key), name: serverNames[key] ?? key, isOpen: open,
                                source: WindowSource(host: parts.name, originWindow: parts.origin))
         }
         try encoder.encode(WindowsIndex(frontmost: frontmost, windows: entries + remotes))
@@ -97,8 +107,14 @@ public struct WindowBook: Equatable, Sendable {
 
     /// setServerOpen records whether `name`'s server window is open, for the next launch.
     public mutating func setServerOpen(_ name: String, _ open: Bool) {
+        forgetServer(name)
+        if open { servers.append(name) } else if NativeControl.serverParts(name).origin != nil { closedServers.append(name) }
+    }
+
+    /// forgetServer drops server window `name`, open or closed, as for a remote `remote.properties` no longer defines.
+    public mutating func forgetServer(_ name: String) {
         servers.removeAll { $0 == name }
-        if open { servers.append(name) }
+        closedServers.removeAll { $0 == name }
     }
 
     /// setServerName names a server window mirroring a Live sessions host's window: the host and that window's name.

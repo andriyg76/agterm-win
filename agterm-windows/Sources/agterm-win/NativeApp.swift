@@ -99,7 +99,7 @@ enum NativeApp {
         // that ends before discovery keeps them for the next one
         if remoteCommandsExist {
             let defined = RemoteCommands.current.names
-            for name in book.servers where !defined.contains(NativeControl.serverParts(name).name) { book.setServerOpen(name, false) }
+            for name in book.servers + book.closedServers where !defined.contains(NativeControl.serverParts(name).name) { book.forgetServer(name) }
         }
         let opening = book.launchIDs(serversOpening: !serversNow.isEmpty)
         // every window's panes are known daemons, a closed window's included, so a Live launch reaps only orphans
@@ -496,8 +496,11 @@ enum NativeApp {
     /// serverKeys are every server window's key: the remotes, then the open or kept windows mirroring a Live sessions
     /// host's windows.
     static var serverKeys: [String] {
-        let origins = (shells.compactMap(\.serverName) + book.servers).filter { NativeControl.serverParts($0).origin != nil }
-        return remoteNames + origins.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        let origins = (shells.compactMap(\.serverName) + book.liveWindows).filter { NativeControl.serverParts($0).origin != nil }
+        // a Live sessions host lists its own windows only, as a Mac's library does, never an agterm-server window it has none of
+        let liveHosts = Set(origins.map { NativeControl.serverParts($0).name })
+        return remoteNames.filter { !liveHosts.contains($0) || serverShell($0) != nil }
+            + origins.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
     }
 
     /// nameOrigin records the name of the host's window `key` mirrors, as its host reported it, for the title and reopen.
