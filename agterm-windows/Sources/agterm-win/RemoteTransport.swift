@@ -54,7 +54,7 @@ final class RemoteLink: RemotePresentationLink {
     }
 
     /// lastLines is a failed command's stderr for one log line: its last few lines, joined.
-    static func lastLines(_ text: String) -> String {
+    nonisolated static func lastLines(_ text: String) -> String {
         let lines = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         return lines.isEmpty ? "(no stderr)" : lines.suffix(5).joined(separator: " | ")
     }
