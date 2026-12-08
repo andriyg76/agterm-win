@@ -163,25 +163,34 @@ function Invoke-ServerHeldQuestions($Shell, $Backend, [scriptblock]$WriteKeys, [
     $failures
 }
 
-# the local server reads its keys under USERPROFILE, which the case points at a folder of its own for the server and the
-# window alike, so the user's own authorized_keys is never read or written
-function PhoneProfile([string]$state) { Join-Path (Split-Path $state) "phone-profile" }
-$shellPreparations["server-phone-held"] = { param($state) Start-LocalServer $state -Environment @{ USERPROFILE = (PhoneProfile $state) } }
-$shellLaunches["server-phone-held"] = @{
-    Environment = { param($state) @{ AGTERM_SERVER_HOME = (LocalServerHome $state); USERPROFILE = (PhoneProfile $state) } }
+# the local server reads the runner's own `~\.ssh\authorized_keys`, as `phone redeem` writes it: overriding USERPROFILE
+# also moves the server's socket and the window's profile, so the case sets the file aside and puts it back instead
+$phoneKeys = @{ File = (Join-Path $env:USERPROFILE ".ssh\authorized_keys"); Saved = $null; Existed = $false; Made = $false }
+function Save-PhoneKeys {
+    $dir = Split-Path $phoneKeys.File
+    $phoneKeys.Made = -not (Test-Path $dir)
+    $phoneKeys.Existed = Test-Path $phoneKeys.File
+    $phoneKeys.Saved = if ($phoneKeys.Existed) { [IO.File]::ReadAllBytes($phoneKeys.File) } else { $null }
 }
+function Restore-PhoneKeys {
+    if ($phoneKeys.Existed) { [IO.File]::WriteAllBytes($phoneKeys.File, $phoneKeys.Saved) }
+    else { Remove-Item -LiteralPath $phoneKeys.File -Force -ErrorAction SilentlyContinue }
+    if ($phoneKeys.Made) { Remove-Item -LiteralPath (Split-Path $phoneKeys.File) -Force -ErrorAction SilentlyContinue }
+    $phoneKeys.Saved = $null
+}
+$shellPreparations["server-phone-held"] = { param($state) Save-PhoneKeys; Start-LocalServer $state }
+$shellLaunches["server-phone-held"] = $localServerLaunch
 $shellCaseLimits["server-phone-held"] = 360
-$shellTeardowns["server-phone-held"] = { param($Shell) Stop-LocalServer $Shell }
+$shellTeardowns["server-phone-held"] = { param($Shell) Stop-LocalServer $Shell; Restore-PhoneKeys }
 $shellCases["server-phone-held"] = {
     param($Shell)
     if ($localServer.Failure) { return @($localServer.Failure) }
-    $phoneHome = PhoneProfile $Shell.State
     $write = {
         param([string]$Text)
-        New-Item -ItemType Directory -Force (Join-Path $phoneHome ".ssh") | Out-Null
-        [IO.File]::WriteAllText((Join-Path $phoneHome ".ssh\authorized_keys"), $Text)
-    }.GetNewClosure()
-    Invoke-ServerHeldQuestions $Shell $localServerBackend $write @{ USERPROFILE = $phoneHome }
+        New-Item -ItemType Directory -Force (Split-Path $phoneKeys.File) | Out-Null
+        [IO.File]::WriteAllText($phoneKeys.File, $Text)
+    }
+    Invoke-ServerHeldQuestions $Shell $localServerBackend $write
 }
 
 $shellPreparations["docker-server-phone-held"] = { param($state) Start-DockerRemote $state }
