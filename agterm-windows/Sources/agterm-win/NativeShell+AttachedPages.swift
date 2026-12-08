@@ -28,13 +28,10 @@ extension NativeShell {
         case root(workspace: Foundation.UUID, name: String)
     }
 
-    /// pageAttach asks `host` for page session `session`'s page.
-    func pageAttach(_ host: String, session: String) async -> Result<PresentationPage, String> {
+    /// pageAttach asks `host` for page session `session`'s page: the page, else why it was not handed over.
+    func pageAttach(_ host: String, session: String) async -> (page: PresentationPage?, error: String) {
         let reply = await originCommand(host, ["session", "overlay", "page-attach", "--target", session])
-        guard reply.ok, let page = reply.result?.companionPage else {
-            return .failure(reply.error ?? "\(host) did not hand over the page")
-        }
-        return .success(page)
+        return (reply.ok ? reply.result?.companionPage : nil, reply.error ?? "\(host) did not hand over the page")
     }
 
     /// attachRemotePage shows `page`, origin session `originSession` of `host`, as a page row at `place`.
@@ -46,7 +43,7 @@ extension NativeShell {
         if case .forwarded = page.source { return ControlResponse(ok: false, error: "no free local port for the page's forward") }
         let channel: ReplicaPageServeClient?
         do {
-            channel = page.source.usesChannel ? try ReplicaPageServeClient.start(host: RemoteHost(name: host), token: page.token) : nil
+            channel = try page.source.usesChannel ? ReplicaPageServeClient.start(host: RemoteHost(name: host), token: page.token) : nil
         } catch {
             return ControlResponse(ok: false, error: "the page cannot be reached on \(host)")
         }
@@ -75,11 +72,8 @@ extension NativeShell {
     /// a top-level page in `workspace`.
     func attachRemotePageRow(_ host: String, _ remote: ControlRemoteSession, tree: ControlRemoteTree, parent: Foundation.UUID?,
                              workspace target: ControlAttachWorkspace?, select: Bool) async -> ControlResponse {
-        let page: PresentationPage
-        switch await pageAttach(host, session: remote.id) {
-        case .failure(let error): return ControlResponse(ok: false, error: error)
-        case .success(let handed): page = handed
-        }
+        let handed = await pageAttach(host, session: remote.id)
+        guard let page = handed.page else { return ControlResponse(ok: false, error: handed.error) }
         let origin = RemoteBinding.Origin(host: host, endpoint: tree.endpoint, sessionName: remote.name)
         let binding = RemoteBinding(remoteSessionID: remote.id, daemonsByLocalPane: [:], presentationVersion: tree.presentation,
                                     origin: origin, originHeadless: tree.headless == true)
@@ -122,25 +116,24 @@ extension NativeShell {
               let session = row.remotePresentation?.binding.remoteSessionID else { return }
         Task { @MainActor [weak self] in
             guard let self else { return }
-            switch await pageAttach(host, session: session) {
-            case .failure(let error):
-                log("native shell: attached page [\(id)] of \(host) not shown again: \(error)")
-            case .success(let page):
-                let channel: ReplicaPageServeClient?
-                do {
-                    channel = page.source.usesChannel ? try ReplicaPageServeClient.start(host: RemoteHost(name: host), token: page.token) : nil
-                } catch {
-                    return log("native shell: attached page [\(id)] of \(host) cannot be reached")
-                }
-                guard case .success = localStore.fillReplicaPage(id, page: page) else {
-                    channel?.close()
-                    return
-                }
-                attachedPages.pages[id] = AttachedPages.Page(presentation: page, host: host, channel: channel)
-                localStore.setRemoteConnection(.connected, forSession: id)
-                showAttachedPage(id)
-                rebuild()
+            let handed = await pageAttach(host, session: session)
+            guard let page = handed.page else {
+                return log("native shell: attached page [\(id)] of \(host) not shown again: \(handed.error)")
             }
+            let channel: ReplicaPageServeClient?
+            do {
+                channel = try page.source.usesChannel ? ReplicaPageServeClient.start(host: RemoteHost(name: host), token: page.token) : nil
+            } catch {
+                return log("native shell: attached page [\(id)] of \(host) cannot be reached")
+            }
+            guard case .success = localStore.fillReplicaPage(id, page: page) else {
+                channel?.close()
+                return
+            }
+            attachedPages.pages[id] = AttachedPages.Page(presentation: page, host: host, channel: channel)
+            localStore.setRemoteConnection(.connected, forSession: id)
+            showAttachedPage(id)
+            rebuild()
         }
     }
 }
