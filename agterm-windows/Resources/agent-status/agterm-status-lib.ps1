@@ -37,14 +37,71 @@ function Get-AgtermScreen([string[]] $Target = (Get-AgtermTarget)) {
 }
 
 # Read-HookPayload is the hook's JSON on stdin, read only when stdin is not a console and for at most two seconds,
-# so an inherited open pipe never holds the agent; $null when absent or unparseable.
+# so an inherited open pipe never holds the agent; $null when absent or unparseable. Read as UTF-8, which the agents
+# write: Windows PowerShell's [Console]::In decodes a pipe in the OEM code page and garbles a non-ASCII prompt.
 function Read-HookPayload {
     try {
         if (-not [Console]::IsInputRedirected) { return $null }
-        $read = [Console]::In.ReadToEndAsync()
+        $reader = New-Object IO.StreamReader([Console]::OpenStandardInput(), (New-Object Text.UTF8Encoding($false)))
+        $read = $reader.ReadToEndAsync()
         if (-not $read.Wait(2000) -or -not $read.Result) { return $null }
         return ConvertFrom-Json $read.Result
     } catch { return $null }
+}
+
+# Get-AgtermSession is this session's node from `tree --json`, the frontmost window's first and then each window's,
+# $null when the app does not answer or lists no such id.
+function Get-AgtermSession {
+    $socket = if ($env:AGTERM_SOCKET) { @('--socket', $env:AGTERM_SOCKET) } else { @() }
+    function Read-Ctl([string[]] $Arguments) {
+        try {
+            $text = & $AgtermCtl @Arguments --json @socket 2> $null
+            if ($LASTEXITCODE -eq 0) { return ConvertFrom-Json (@($text) -join "`n") }
+        } catch { }
+        return $null
+    }
+    function Find-Node($Root) {
+        $pending = New-Object Collections.Stack
+        if ($null -ne $Root) { $pending.Push($Root) }
+        while ($pending.Count -gt 0) {
+            $node = $pending.Pop()
+            if ($node -is [Array]) { foreach ($item in $node) { $pending.Push($item) }; continue }
+            if ($node -isnot [Management.Automation.PSCustomObject]) { continue }
+            if ($node.id -eq $env:AGTERM_SESSION_ID -and (Test-HookField $node 'name')) { return $node }
+            foreach ($property in $node.PSObject.Properties) { if ($null -ne $property.Value) { $pending.Push($property.Value) } }
+        }
+        return $null
+    }
+    $node = Find-Node (Read-Ctl @('tree'))
+    if ($node) { return $node }
+    $list = Read-Ctl @('window', 'list')
+    foreach ($window in @(if ($list) { $list.result.windows })) {
+        $node = Find-Node (Read-Ctl @('tree', '--window', [string] $window.id))
+        if ($node) { return $node }
+    }
+    return $null
+}
+
+# Get-OneLine is `$Text` as one line agterm accepts: control characters and line breaks become spaces, runs of space
+# collapse, and past `$Limit` characters it is cut, never inside a surrogate pair, and ends in an ellipsis.
+function Get-OneLine([string] $Text, [int] $Limit) {
+    $line = ($Text -replace '[\p{Cc}\u2028\u2029]', ' ' -replace '\s+', ' ').Trim()
+    if ($line.Length -le $Limit) { return $line }
+    $cut = if ([char]::IsHighSurrogate($line[$Limit - 1])) { $Limit - 1 } else { $Limit }
+    return $line.Substring(0, $cut).TrimEnd() + [char] 0x2026
+}
+
+# Get-TextArguments ends agtermctl's options and passes `$Text` as one argument. Windows PowerShell hands a native
+# program its arguments unescaped, so a quote inside the text would split it: escaped here as CommandLineToArgvW reads it,
+# together with the backslashes before it or before the quote PowerShell adds around text with a space.
+function Get-TextArguments([string] $Text) {
+    $legacy = -not (Get-Variable PSNativeCommandArgumentPassing -ValueOnly -ErrorAction SilentlyContinue) -or
+        $PSNativeCommandArgumentPassing -eq 'Legacy'
+    if ($legacy) {
+        $Text = $Text -replace '(\\*)"', '$1$1\"'
+        if ($Text -match '\s') { $Text = $Text -replace '(\\+)$', '$1$1' }
+    }
+    return , @('--', $Text)
 }
 
 # Test-HookField is whether the payload has the field at all, null included.

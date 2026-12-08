@@ -9,7 +9,7 @@ param(
     [string]$Build,
     [string]$App,
     # the remote-window cases hosted CI skips; every other case runs there, and its desktop is no gate concern
-    [string[]]$Case = @("docker-remote", "server-panes", "server-detach", "server-pickers", "docker-attach-remote", "docker-install-fails", "docker-server-older-asks", "docker-server-suffix-asks", "wsl-sim-heal", "overlay-server-program", "overlay-server-html"),
+    [string[]]$Case = @("docker-remote", "docker-server-panes", "docker-server-detach", "docker-server-pickers", "docker-attach-remote", "docker-install-fails", "docker-server-older-asks", "docker-server-suffix-asks", "wsl-sim-heal", "overlay-server-program", "overlay-server-html"),
     [switch]$NoServerGate,
     [string]$Results = (Join-Path $env:TEMP "agterm-gate-results"),
     [string]$Repository = "andriyg76/agterm-win"
@@ -76,9 +76,11 @@ $distribution = "agterm-gate-$(Get-Date -Format yyyyMMddHHmmss)"
 $env:AGTERM_WIN_GATE_WSL = $distribution
 $lines = @()
 $code = 1
+$gateClock = [Diagnostics.Stopwatch]::StartNew()
 try {
     & (Join-Path $here "gate-wsl.ps1") -RemoveStale
     & (Join-Path $here "gate-wsl.ps1") -New $distribution -App $App
+    $setup = $gateClock.Elapsed.TotalSeconds
     & (Join-Path $cases "run.ps1") -App $App -Results (Join-Path $Results "cases") -Case $Case
     $casesCode = $LASTEXITCODE
     $outcomes = @(Get-Content (Join-Path $Results "cases\cases.json") -Raw | ConvertFrom-Json)
@@ -88,11 +90,13 @@ try {
     $lines += "- run.ps1 ($($Case -join ', ')): $($outcomes.Count - $failed.Count - $skipped.Count) passed, $($failed.Count) failed, $($skipped.Count) skipped"
     $lines += @($failed | % { "  - FAIL ``$($_.name)``: $($_.failures -join '; ')" })
     $lines += @($skipped | % { "  - SKIP ``$($_.name)``: $($_.skipped)" })
+    $lines += "  - seconds: setup $([int]$setup), " + (@($outcomes | ? { $null -ne $_.seconds } | % { "``$($_.name)`` $($_.seconds)" }) -join ", ")
+    $serverClock = [Diagnostics.Stopwatch]::StartNew()
     $serverCode = 0
     if (-not $NoServerGate) {
         & (Join-Path $cases "wsl-server-gate.ps1") -App $App -Results (Join-Path $Results "wsl-gate") -Distribution $distribution
         $serverCode = $LASTEXITCODE
-        $lines += "- wsl-server-gate.ps1: $(if ($serverCode) { 'FAIL' } else { 'PASS' })"
+        $lines += "- wsl-server-gate.ps1: $(if ($serverCode) { 'FAIL' } else { 'PASS' }) ($([int]$serverClock.Elapsed.TotalSeconds) s)"
     }
     $code = [int]($casesCode -or $skipped -or $serverCode)
 } catch {

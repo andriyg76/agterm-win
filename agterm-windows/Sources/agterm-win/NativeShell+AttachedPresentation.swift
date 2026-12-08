@@ -70,6 +70,19 @@ extension NativeShell {
         }
     }
 
+    /// applyAttachedLayout follows the origin's panes as agterm-linux `applyRemoteLayout` does: a split added there
+    /// attaches here, and its visibility, axis and order follow. A pane the origin closes ends its attach, which closes
+    /// it here as any exited pane. The origin's scratch is left out: an agterm-win row's scratch is its own until the
+    /// Windows scratch can attach one, so `session scratch` on the row is refused as upstream refuses it without one.
+    private func applyAttachedLayout(_ layout: PresentationLayout, forSession id: Foundation.UUID) {
+        var panes = layout
+        panes.scratch = nil
+        panes.scratchShown = nil
+        localStore.applyRemoteLayout(panes, forSession: id, attach: AttachedPaneLines())
+        log("native shell: layout for attached [\(id)]: \(layout.panes.count) pane(s), shown \(layout.shown)")
+        panesChanged(id)
+    }
+
     private func answerAttached(_ id: Foundation.UUID, _ body: PresentationFrame.Body) {
         attachedPresentations.clients[id]?.answer(body)
     }
@@ -124,6 +137,7 @@ extension NativeShell {
                       let name = sound.name ?? self.settings.blockedStatusSound, !name.isEmpty else { return }
                 StatusSoundPlayer.shared.play(name, source: "attached")
             },
+            layout: { [weak self] layout in self?.applyAttachedLayout(layout, forSession: id) },
             message: { store.emitRemoteMessage($0, forSession: id) },
             mail: { [weak self] mail in
                 store.applyRemoteMail(mail, forSession: id)
@@ -137,4 +151,16 @@ extension NativeShell {
             },
             warn: { log("native shell: presentation for attached [\(id)]: \($0)") })
     }
+}
+
+/// AttachedPaneLines is the command line a pane the origin added runs: the remote's `zmx attach`, leading the daemon, as
+/// an attached row's first panes do.
+private final class AttachedPaneLines: RemoteAttachLines {
+    func paneAttach(_ origin: RemoteBinding.Origin, daemon: String, local: UUID) -> String {
+        let lead = ZmxLeadAttachment(claim: true)
+        ZmxLeadBook.shared.begin(lead, pane: local)
+        return (try? RemoteHost(name: origin.host).attachCommandLine(endpoint: origin.endpoint, daemon: daemon, lead: lead)) ?? ""
+    }
+
+    func scratchAttach(_ origin: RemoteBinding.Origin, daemon: String, local: UUID) -> String { "" }
 }

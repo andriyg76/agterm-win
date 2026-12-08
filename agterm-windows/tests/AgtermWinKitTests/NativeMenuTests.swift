@@ -481,10 +481,19 @@ struct NativeMenuTests {
         #expect(menu(true)?.enabled == true && menu(true)?.shortcut == "")
     }
 
+    @Test func windowTintIsInTheMenuAndOnlyItsNamedRowsInThePalette() {
+        let windows = NativeMenu.windows([.init(name: "prod", open: true)], canDelete: false, tint: SidebarTint(color: .named(.red), parts: [.name]))
+        let tint = windows.first { $0.title == "Tint" }
+        #expect(tint?.children.first { $0.pick == .windowTint(.color(.red)) }?.checked == true)
+        #expect(tint?.children.first { $0.pick == .windowTint(.parts([.name])) }?.checked == true)
+        let rows = Palette.commandRows(windows + NativeMenu.windowTints()).map(\.title)
+        #expect(rows.contains("Tint Window: Red") && !rows.contains { $0.hasPrefix("Tint ›") })
+    }
+
     @Test func fileOpensWithTheWindowLibrary() {
         let windows = NativeMenu.windows([.init(name: "window 1", open: true), .init(name: "notes", open: false)], canDelete: false)
         let file = NativeMenu.file(profiles: profiles, canCloseSession: false, windows: windows)
-        #expect(file.prefix(6).map(\.title) == ["New Window", "Open Window", "Rename Window…", "Delete Window", "Close Window", ""])
+        #expect(file.prefix(7).map(\.title) == ["New Window", "Open Window", "Rename Window…", "Tint", "Delete Window", "Close Window", ""])
         let library = file[1].children
         #expect(library.map(\.title) == ["window 1", "notes"] && library.map(\.checked) == [true, false])
         #expect(library.map(\.pick) == [.openWindow(0), .openWindow(1)])

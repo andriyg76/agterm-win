@@ -70,7 +70,7 @@ public final class RemoteCatalogMirror {
     public private(set) var state: State = .connecting
     public private(set) var catalog: CatalogSnapshot?
     /// originIsMac is set when the origin advertised a Mac catalog rather than agterm-server's.
-    private(set) var originIsMac = false
+    public private(set) var originIsMac = false
     /// needsSnapshot is set by a gap in the revisions; the transport answers by subscribing again.
     public private(set) var needsSnapshot = false
     /// onCatalogMoved runs after every revision the mirror takes, with true for a whole snapshot.
@@ -348,6 +348,7 @@ public final class RemoteCatalogMirror {
 
     func reconcile() {
         guard let catalog, let store, let effects else { return }
+        if let tint = catalog.tint { store.setWindowTint(CatalogTint.sidebarTint(tint, on: catalog.tintOn)) }
         let shown = shownCatalog(catalog, in: store)
         var collapsed = Set(viewState.collapsedWorkspaces)
         for (id, isCollapsed) in store.catalogHiddenCollapsed {
