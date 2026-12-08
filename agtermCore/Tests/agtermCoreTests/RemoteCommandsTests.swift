@@ -113,4 +113,15 @@ struct RemoteCommandsTests {
         }
         #expect(try ServerInstall.probeCommand(TerminfoInstall.Connection(destination: "studio"), remotes: wsl).first == "ssh")
     }
+
+    @Test func placeholdersCarryTheCommandAsOneWordAndThePtyOnlyForAnAttach() throws {
+        let remotes = RemoteCommands.parse("box = plink -batch {tty} -load box {cmd}\n").commands
+        let endpoint = ControlZmxEndpoint(executable: "/usr/local/bin/zmx", socketDirectory: "/run/zmx")
+        let attach = try RemoteSession.attachCommand(host: "box", endpoint: endpoint, daemon: ZmxSupport.daemonName(for: UUID()), remotes: remotes)
+        #expect(Array(attach.prefix(5)) == ["plink", "-batch", "-t", "-load", "box"] && attach.count == 6)
+        let words = ["/bin/sh", "-c", "zmx list --json"]
+        #expect(remotes.invocation(for: "box", words) == ["plink", "-batch", "-load", "box", CommandRestore.shellQuotedLine(words)])
+        #expect(remotes.invocation(for: "box", ["cmd", "/d", "/c", "ver"]) == ["plink", "-batch", "-load", "box", "cmd /d /c \"ver\""])
+        #expect(wsl.invocation(for: "Ubuntu", words) == ["wsl.exe", "-d", "Ubuntu", "-e"] + words)
+    }
 }

@@ -131,10 +131,10 @@ struct RemoteHost {
     /// runLine runs one shell line through the remote's command without throwing; probe steps use this so every failure
     /// carries stderr.
     func runLine(_ line: String) -> (status: Int32, stdout: String, stderr: String) {
-        guard let prefix = RemoteCommands.current.command(for: name) else {
+        guard let argv = RemoteCommands.current.invocation(for: name, ["/bin/sh", "-c", line]) else {
             return (-1, "", "\(name) is not defined in \(RemoteCommands.fileName)")
         }
-        return (try? run(prefix + ["/bin/sh", "-c", line])) ?? (status: -1, stdout: "", stderr: "\(prefix[0]) did not start")
+        return (try? run(argv)) ?? (status: -1, stdout: "", stderr: "\(argv[0]) did not start")
     }
 
     /// run runs `argv` to completion, with `input` on its stdin, and returns what it printed.

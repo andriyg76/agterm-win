@@ -233,11 +233,11 @@ public enum ServerInstall {
     /// PowerShell, whose single quotes keep it one word, and after `cmd /d /c` as words for a defined remote.
     static func windowsCommand(_ connection: TerminfoInstall.Connection, shell: RemoteHostProbe.Shell, ssh: String,
                                        remotes: RemoteCommands, line: String) throws -> [String] {
-        if let prefix = remotes.command(for: connection.destination) {
+        if let carried = remotes.invocation(for: connection.destination, ["cmd", "/d", "/c", line]) {
             guard connection == TerminfoInstall.Connection(destination: connection.destination) else {
                 throw Failure.sshOptionsForDefinedRemote(connection.destination)
             }
-            return prefix + ["cmd", "/d", "/c", line]
+            return carried
         }
         return try TerminfoInstall.sshCommand(connection, ssh: ssh) + [shell == .powershell ? "cmd /d /c '\(line)'" : line]
     }
@@ -267,13 +267,13 @@ public enum ServerInstall {
     /// `script` under `/bin/sh -c`. ssh's port, identity, jump and config options have no meaning for the latter.
     private static func command(_ connection: TerminfoInstall.Connection, ssh: String, remotes: RemoteCommands, line: String,
                                 script: String) throws -> [String] {
-        guard let prefix = remotes.command(for: connection.destination) else {
+        guard let carried = remotes.invocation(for: connection.destination, ["/bin/sh", "-c", script]) else {
             return try TerminfoInstall.sshCommand(connection, ssh: ssh) + [line]
         }
         guard connection == TerminfoInstall.Connection(destination: connection.destination) else {
             throw Failure.sshOptionsForDefinedRemote(connection.destination)
         }
-        return prefix + ["/bin/sh", "-c", script]
+        return carried
     }
 
     /// exitCode maps the installer's outcome to the command's: 0 installed, 3 installed with the agent hooks

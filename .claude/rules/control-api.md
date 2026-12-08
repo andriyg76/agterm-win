@@ -293,7 +293,9 @@ command of their own instead of `ssh <host>`, in the Java properties format, par
 `KeymapDiagnostic`s. Every `RemoteSession` and `ServerInstall` builder takes the name as its host: a defined name
 runs its command's words followed by the same `/bin/sh -c SCRIPT` ssh would carry as one line (the attach by
 `/usr/bin/env … zmx attach`), so the command must run its arguments as a program, and any other name stays an ssh
-destination. A defined remote gets no ControlMaster pool (`SshConnectionPool.ready` answers true and starts none),
+destination. `RemoteCommands.invocation` owns the two placeholders: `{cmd}` puts those words there as one
+`shellQuotedLine` word (a `cmd /d /c` line in double quotes), for ssh-style clients that join their arguments, and
+`{tty}` becomes `-t` on the attach alone; core names no transport. A defined remote gets no ControlMaster pool (`SshConnectionPool.ready` answers true and starts none),
 no `ssh -G` keepalive, no BatchMode/ConnectTimeout, and no `-L` forward: `forwardCommand` throws `definedRemote` and
 a loopback page or link opens at its own port, which WSL2 shares with Windows and a container does not. Its pty is
 the pane's own, the one ssh's `-tt` would have asked for, so the command must carry a console stdin into a remote pty
