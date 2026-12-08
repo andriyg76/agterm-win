@@ -109,15 +109,36 @@ extension NativeTerminal {
     }
 
     /// transfer is the text a copied paste inserts: an image saved on this PC, else the files or the image copied to
-    /// `origin` through its `agtermctl paste receive`, their paths quoted for that origin's shell.
+    /// `origin`, their paths quoted for that origin's shell.
     nonisolated private static func transfer(_ offer: PasteOffer, origin: String?, wsl: Bool) -> Result<String, NativePasteFailure> {
+        guard let origin else {
+            return NativePasteTransfer.stageImage(offer).map { TerminalInput.droppedPaths([$0], wsl: wsl) }
+        }
+        return NativePasteTransfer.send(offer, to: origin).map { paths in
+            // a Windows origin's shell reads Windows quoting; any other's, a POSIX shell's
+            if RemoteWindowsHosts.current.reach(for: origin) != nil { return TerminalInput.droppedPaths(paths, wsl: false) }
+            if case .image = offer.action { return ShellEscape.path(paths[0]) }
+            return offer.insertText(filePaths: paths) ?? ""
+        }
+    }
+}
+
+/// NativePasteTransfer places a paste's files or image where a program or a page's bridge can open them, for a pane's
+/// paste and an accepting page alike; it blocks, so it runs off the main thread.
+enum NativePasteTransfer {
+    /// stageImage saves an image offer on this PC and answers its Windows path.
+    static func stageImage(_ offer: PasteOffer) -> Result<String, NativePasteFailure> {
+        guard case .image(let image) = offer.action else { return .failure(NativePasteFailure(reason: "nothing to paste")) }
+        return Result { try PasteStaging().stage(image: image, name: PasteOffer.imageName(at: Date())) }
+            .map(localPath)
+            .mapError { NativePasteFailure(reason: PasteStaging.reason(for: $0)) }
+    }
+
+    /// send copies the offer's files or image to `origin` through its `agtermctl paste receive` and answers the paths
+    /// there, one per file or one for the image; a Windows origin's with backslashes.
+    static func send(_ offer: PasteOffer, to origin: String) -> Result<[String], NativePasteFailure> {
         let image: Data? = if case .image(let data) = offer.action { data } else { nil }
         do {
-            guard let origin else {
-                guard let image else { return .failure(NativePasteFailure(reason: "nothing to paste")) }
-                let staged = try PasteStaging().stage(image: image, name: PasteOffer.imageName(at: Date()))
-                return .success(TerminalInput.droppedPaths([localPath(staged)], wsl: wsl))
-            }
             let entries = try image.map { try PasteBundle.entries(image: $0, name: PasteOffer.imageName(at: Date())) }
                 ?? PasteBundle.entries(files: offer.fileURLs)
             let bundle = try PasteBundle.temporaryFile(entries)
@@ -127,11 +148,8 @@ extension NativeTerminal {
             guard paths.count == (image == nil ? offer.fileURLs.count : 1) else {
                 return .failure(NativePasteFailure(reason: "the origin answered for a different paste"))
             }
-            // a Windows origin's shell reads Windows quoting; any other's, a POSIX shell's
-            if RemoteWindowsHosts.current.reach(for: origin) != nil {
-                return .success(TerminalInput.droppedPaths(paths.map { $0.replacingOccurrences(of: "/", with: "\\") }, wsl: false))
-            }
-            return .success(image == nil ? offer.insertText(filePaths: paths) ?? "" : ShellEscape.path(paths[0]))
+            guard RemoteWindowsHosts.current.reach(for: origin) != nil else { return .success(paths) }
+            return .success(paths.map { $0.replacingOccurrences(of: "/", with: "\\") })
         } catch {
             return .failure(NativePasteFailure(reason: PasteStaging.reason(for: error)))
         }
@@ -139,7 +157,7 @@ extension NativeTerminal {
 
     /// receive runs `origin`'s `agtermctl paste receive` with `bundle` on its stdin, ended after 15 seconds plus one per
     /// megabyte as on a Mac.
-    nonisolated private static func receive(_ bundle: URL, on origin: String, bytes: Int64) throws -> RemoteCommandResult {
+    private static func receive(_ bundle: URL, on origin: String, bytes: Int64) throws -> RemoteCommandResult {
         let process = try RemoteHost(name: origin).start(try RemoteSession.pasteReceiveCommand(host: origin), input: bundle, captureErrors: true)
         process.closeInput()
         let deadline = 15 + Double(bytes) / 1_000_000
@@ -151,7 +169,7 @@ extension NativeTerminal {
                                    stderr: RemoteCommands.outputText(stderr))
     }
 
-    nonisolated private static func localPath(_ path: String) -> String {
+    private static func localPath(_ path: String) -> String {
         let url = URL(fileURLWithPath: path)
         return (url.withUnsafeFileSystemRepresentation { $0.map { String(cString: $0) } } ?? path).replacingOccurrences(of: "/", with: "\\")
     }

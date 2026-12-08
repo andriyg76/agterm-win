@@ -2896,7 +2896,10 @@ final class NativeShell {
                     frame.load(url: url)
                 case .file(let path, _):
                     guard let channel else { throw PageLoadFailure.noChannel }
-                    frame.setStartScript(WindowsHtmlBridgeScripts.pageScript(javascript: presentation.javascript))
+                    // an accepting page's bridge runs on the server, so its files are copied there
+                    let accepts = presentation.acceptFiles == true && presentation.javascript
+                    frame.setStartScript(Self.pageStartScript(javascript: presentation.javascript, acceptsFiles: accepts))
+                    if accepts { frame.fileDrop = pageFileDrop(sessionID, frame: frame, origin: server.name) }
                     frame.onMessage = { [weak self] json in self?.serverPageBridgeRequest(sessionID, pageID: pageID, json: json) }
                     // the server serves what the page's grant admits, as it does a Mac's
                     frame.load(page: pageID, path: path) { address in
@@ -5359,6 +5362,22 @@ extension NativeShell: NativeControlHost {
         log("native shell: page overlay over server session [\(id)]")
     }
 
+    /// pageStartScript is a file page's bridge, with `--accept-files`' drop and paste handling for an accepting one.
+    static func pageStartScript(javascript: Bool, acceptsFiles: Bool) -> String {
+        WindowsHtmlBridgeScripts.pageScript(javascript: javascript) + (acceptsFiles ? "\n" + WindowsPageFiles.script : "")
+    }
+
+    /// pageFileDrop hands session `id`'s accepting page in `frame` its files' paths, copied to `origin` when its bridge
+    /// runs there; a refusal shows over the row, or as a notice while the page holds the slot, as on a Mac.
+    private func pageFileDrop(_ id: Foundation.UUID, frame: PageOverlayFrame, origin: String?) -> PageFileDrop {
+        PageFileDrop(origin: origin, owner: window, deliver: { [weak frame] script in
+            Task { @MainActor in _ = await frame?.execute(script) }
+        }, refuse: { [weak self] reason in
+            guard let self else { return }
+            NativeRemoteAttachHud(host: self, session: id, action: "Paste") { [weak self] in self?.present(.notice($0)) }.fail(reason)
+        })
+    }
+
     private func viewerPageFrame(_ id: Foundation.UUID, page: HtmlOverlay, store: AppStore) -> PageOverlayFrame {
         let frame = PageOverlayFrame(parent: window, dataFolder: stateDirectory.appendingPathComponent("WebView2"), page: page,
                                      tooltip: tooltip) { [weak self] in
@@ -5380,7 +5399,9 @@ extension NativeShell: NativeControlHost {
     private func loadViewerPage(_ id: Foundation.UUID, page: HtmlOverlay, frame: PageOverlayFrame, store: AppStore) -> TextPageController? {
         switch page.source {
         case .file(let path, let grant):
-            frame.setStartScript(WindowsHtmlBridgeScripts.pageScript(javascript: page.javascript))
+            let accepts = page.acceptFiles && page.javascript
+            frame.setStartScript(Self.pageStartScript(javascript: page.javascript, acceptsFiles: accepts))
+            if accepts { frame.fileDrop = pageFileDrop(id, frame: frame, origin: nil) }
             frame.onMessage = { [weak self, weak frame] json in
                 guard let frame else { return }
                 self?.localPageBridgeRequest(id, frame: frame, file: path, grant: grant, json: json)

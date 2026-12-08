@@ -23,6 +23,8 @@ final class PageOverlayFrame {
     var onNavigate: ((PageStrip.Button) -> Void)?
     /// onMessage takes each `chrome.webview.postMessage` JSON from the top document but `PageEscape.message`.
     var onMessage: ((String) -> Void)?
+    /// fileDrop takes an `--accept-files` page's drops and pastes; its messages never reach `onMessage`.
+    var fileDrop: PageFileDrop?
     /// onEscape takes an Esc or Ctrl+. a viewer page left unhandled (PageEscape).
     var onEscape: (() -> Void)?
     /// serve answers the requests of a page loaded with load(page:path:serve:): the file's MIME type and bytes, nil to refuse.
@@ -350,7 +352,7 @@ final class PageOverlayFrame {
             if token == 0, json == PageEscape.message {
                 onEscape?()
             } else if token == 0 {
-                onMessage?(json)
+                if fileDrop?.take(json) != true { onMessage?(json) }
             } else if token < 0 {
                 respond(-token, to: json)
             } else if let continuation = pending.removeValue(forKey: token) {
@@ -442,6 +444,8 @@ final class PageOverlayFrame {
     }
 
     func destroy() {
+        fileDrop?.close()
+        fileDrop = nil
         for continuation in pending.values { continuation.resume(returning: nil) }
         pending = [:]
         onMessage = nil
