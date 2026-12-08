@@ -306,8 +306,7 @@ the config directory by `SettingsModel` (a notification on bad lines) or agterm-
 nothing saved), so `zmx tree|attach HOST` and `server install` take one-off ssh destinations; server windows do not:
 `NativeControl` answers `window.list` with each defined name as a remote window, refuses an undefined one, and writes
 the file from `wsl -l -q` only while none exists. A command whose words include `ssh` or `plink` gets the trailing
-words as one quoted line (`RemoteCommands.invocation`), since those pass their arguments to a login shell, and loses
-`-t` on every call but a pane's attach: plink's `-t` forces a pty on pipes.
+words as one quoted line (`RemoteCommands.invocation`), since those pass their arguments to a login shell.
 A name whose probe finds Windows is recorded in `RemoteWindowsHosts`, and every `RemoteSession` builder then sends one cmd line:
 the server's or the terminal's `agtermctl.exe --argv-base64 WORDS` (`RemoteWindowsLine`), since cmd carries no quote, `%`
 or operator safely through ssh and PowerShell and stdin belongs to the streams; the attach runs zmx through the hidden

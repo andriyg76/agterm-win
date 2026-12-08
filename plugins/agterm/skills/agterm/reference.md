@@ -2966,8 +2966,8 @@ Remote… and the other host pickers. Pick the transport the user has and write 
 | ssh inside a WSL distribution | `box = wsl.exe -d Ubuntu -e ssh -t agterm@box.lan` |
 | PuTTY's plink | `box = plink -batch -t -load box` |
 
-- Put `-t` in the line, never `-tt`: a pane's attach needs a pty, and agterm drops `-t` from every other call, which
-  runs on pipes a pty would break (plink's `-t` forces one even there).
+- Write the pty flag into the line: a pane's attach needs a pty. Use ssh's `-t`, never `-tt`: `-t` asks for one only
+  on a console, so every other call, which runs on pipes, stays without. plink's `-t` allocates one on pipes too.
 - plink under `-batch` refuses an unknown host key: accept it once in PuTTY, or pin it with `-hostkey SHA256:…`.
 - Authenticate with a key (an agent, `-i FILE`, or the transport's own config such as `~/.ssh/config` or a saved
   PuTTY session): calls run without a console, so a password or host-key prompt cannot be answered. Accept the host
