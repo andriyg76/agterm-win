@@ -112,7 +112,7 @@ public struct ServerVersionQuestion: Equatable, Sendable {
                                    + "From now on, when a remote's agterm-server version differs:",
                                buttons: [ControlAskButton(id: Self.updateID, label: "Update"),
                                          ControlAskButton(id: Self.keepID, label: "Keep installed")],
-                               defaultID: defaultUpdate == true ? Self.updateID : nil)
+                               defaultID: defaultUpdate == true ? Self.updateID : nil, cancelID: Self.keepID)
         dialog.hasDefault = defaultUpdate == true
         dialog.choices = AskChoiceForm(choices: ServerUpdatePolicy.allCases.map { ControlAskChoice(id: $0.rawValue, label: Self.choiceTitle($0)) },
                                        checked: [ServerUpdatePolicy.ask.rawValue])

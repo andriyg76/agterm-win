@@ -31,6 +31,8 @@ struct Server: ParsableCommand {
                 help: ArgumentHelp("What to do with an installed agterm-server of another version: replace, keep or older.",
                                    valueName: "mode"))
         var ifDifferent: String?
+        @Option(name: .long, help: "A remote.properties command line defining the name for this call only, never written.")
+        var line: String?
 
         func validate() throws {
             guard let ifDifferent, ServerInstall.IfDifferent(rawValue: ifDifferent) == nil else { return }
@@ -39,6 +41,7 @@ struct Server: ParsableCommand {
 
         func run() throws {
             RemoteCommands.useConfigured()
+            if let line, let refusal = RemoteCommands.defineTransient(name: destination, line: line) { throw SocketClientError(refusal) }
             let code = try RemoteServerInstaller.install(destination: destination, source: source,
                                                          ifDifferent: ifDifferent.flatMap(ServerInstall.IfDifferent.init(rawValue:)))
             if code != 0 { throw ExitCode(code) }
@@ -57,9 +60,12 @@ extension Server {
             """)
         @Argument(help: "The remote's name in remote.properties.") var destination: String
         @Flag(name: .long, help: "Print the result as JSON.") var json = false
+        @Option(name: .long, help: "A remote.properties command line defining the name for this call only, never written.")
+        var line: String?
 
         func run() throws {
             RemoteCommands.useConfigured()
+            if let line, let refusal = RemoteCommands.defineTransient(name: destination, line: line) { throw SocketClientError(refusal) }
             guard RemoteCommands.current.command(for: destination) != nil else {
                 throw SocketClientError("'\(destination)' is not defined in \(RemoteCommands.fileName)")
             }
