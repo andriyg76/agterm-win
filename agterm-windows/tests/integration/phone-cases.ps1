@@ -391,6 +391,7 @@ function Enable-RunnerSshd {
         New-Item -Path HKLM:\SOFTWARE\OpenSSH -Force | Out-Null
         New-ItemProperty -Path HKLM:\SOFTWARE\OpenSSH -Name DefaultShell -PropertyType String -Force `
             -Value (Join-Path (Split-Path $ctl) "agterm-ssh.exe") | Out-Null
+        New-ItemProperty -Path HKLM:\SOFTWARE\OpenSSH -Name DefaultShellCommandOption -PropertyType String -Force -Value "-c" | Out-Null
         Start-Service sshd -ErrorAction Stop
     } catch { $runnerSshd.Failure = "could not start the runner's sshd: $_" }
 }
