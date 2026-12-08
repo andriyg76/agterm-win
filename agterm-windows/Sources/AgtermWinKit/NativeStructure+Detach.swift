@@ -57,7 +57,7 @@ extension NativeStructure {
                 }
                 windows = [id]
             } else {
-                windows = host.remoteServers.map { NativeControl.remoteWindowID($0.name) }
+                windows = host.remoteServers.map(\.window.id)
             }
         }
         for window in windows {
@@ -86,7 +86,7 @@ extension NativeStructure {
         switch NativeControl.window(window, host: host) {
         case .failure(let refusal): return failure(refusal.message)
         case .success(let id?): windows = [id]
-        case .success(nil): windows = host.remoteServers.map { NativeControl.remoteWindowID($0.name) }
+        case .success(nil): windows = host.remoteServers.map(\.window.id)
         }
         var owners: [UUID: UUID] = [:]
         for window in windows {

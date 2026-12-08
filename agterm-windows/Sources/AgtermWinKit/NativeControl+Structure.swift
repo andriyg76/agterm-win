@@ -13,7 +13,7 @@ extension NativeControl {
     /// window resolves `--window` to nil for the local window or a remote window's id.
     static func window(_ target: String?, host: NativeControlHost) -> Result<UUID?, Refusal> {
         guard let target, target.lowercased() != "active" else { return .success(nil) }
-        let remotes = host.remoteServers.map { remoteWindowID($0.name) }
+        let remotes = host.remoteServers.map(\.window.id)
         // a server window's own id is its server's
         let candidates = remotes.contains(host.windowID) ? remotes : [host.windowID] + remotes
         switch ControlResolve.resolve(target, candidates: candidates, active: host.windowID) {
@@ -59,7 +59,7 @@ extension NativeControl {
         let workspace = request.cmd == .sessionNew ? request.args?.workspace : workspaceTargeted.contains(request.cmd) ? request.target : nil
         if let workspace, case .notFound = host.localStore.resolveWorkspaceTarget(workspace) {
             for server in host.remoteServers {
-                let id = remoteWindowID(server.name)
+                let id = server.window.id
                 guard let store = host.remoteStore(id) else { continue }
                 let named = store.workspaces.filter { !$0.isRoot }.map(\.id)
                 if case .resolved = ControlResolve.resolve(workspace, candidates: named, active: nil) { return .success(.remote(id, store)) }
@@ -71,7 +71,7 @@ extension NativeControl {
     static func owner(ofSession id: UUID, host: NativeControlHost) -> Destination {
         guard host.localStore.session(withID: id) == nil else { return .local }
         for server in host.remoteServers {
-            let window = remoteWindowID(server.name)
+            let window = server.window.id
             if let store = host.remoteStore(window), store.session(withID: id) != nil { return .remote(window, store) }
         }
         return .local
