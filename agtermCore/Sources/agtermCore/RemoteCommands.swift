@@ -35,10 +35,12 @@ public struct RemoteCommands: Equatable, Sendable {
 
     /// invocation is `name`'s command running `words`. ssh and plink hand their arguments to the remote's login shell
     /// as one line, so a command running either carries them quoted: POSIX quotes for `/bin/sh` words, double quotes
-    /// around a `cmd /d /c` line, which cmd and PowerShell both take and which holds no double quote.
-    public func invocation(for name: String, _ words: [String]) -> [String]? {
-        guard let prefix = command(for: name) else { return nil }
+    /// around a `cmd /d /c` line, which cmd and PowerShell both take and which holds no double quote. A call that is
+    /// not `interactive` runs on pipes, so it drops `-t`: plink's forces a pty even there.
+    public func invocation(for name: String, _ words: [String], interactive: Bool = false) -> [String]? {
+        guard var prefix = command(for: name) else { return nil }
         guard Self.joinsArguments(prefix) else { return prefix + words }
+        if !interactive { prefix.removeAll { $0 == "-t" || $0 == "-tt" } }
         if words.count == 4, words[0] == "cmd" { return prefix + ["cmd /d /c \"\(words[3])\""] }
         return prefix + [CommandRestore.shellQuotedLine(words)]
     }
