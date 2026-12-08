@@ -102,7 +102,8 @@ extern "C" uint8_t *nt_clipboard_png(int32_t *length) {
             if (out) return out;
         }
     }
-    for (UINT format : {static_cast<UINT>(CF_DIBV5), static_cast<UINT>(CF_DIB)}) {
+    const UINT formats[] = {CF_DIBV5, CF_DIB};
+    for (UINT format : formats) {
         HANDLE handle = GetClipboardData(format);
         if (!handle) continue;
         const auto *dib = static_cast<const BYTE *>(GlobalLock(handle));
