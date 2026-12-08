@@ -20,6 +20,17 @@ public enum ServerWindowsInstall {
         public var agtermctl: String { lib + #"\agtermctl.exe"# }
     }
 
+    /// testHome is `AGTERM_SERVER_HOME`, a folder a test gives its server in place of the profile (#428). A server there is
+    /// not the user's: install and start leave the logon task, the Run value and the agent hooks to the real one.
+    public static func testHome(_ environment: [String: String]) -> String? {
+        environment["AGTERM_SERVER_HOME"].flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// home holds the server's `.local`: the test home, else the profile.
+    public static func home(_ environment: [String: String]) -> String? {
+        testHome(environment) ?? environment["USERPROFILE"].flatMap { $0.isEmpty ? nil : $0 }
+    }
+
     public static let taskName = "agterm-server"
     /// binFiles are what `.local\bin` takes: the CLI, and the C++ runtime it loads from its own directory with the
     /// vcruntime DLLs that runtime imports.

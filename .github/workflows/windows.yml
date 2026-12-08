@@ -98,7 +98,10 @@ jobs:
         run: ./scripts/stage.ps1 -Output "$env:RUNNER_TEMP\agterm-win"
       - name: Integration
         if: matrix.tests
-        # ci-run.ps1 also keeps the hosted image's privacy settings screen off the desktop the cases snapshot
+        # ci-run.ps1 also keeps the hosted image's privacy settings screen off the desktop the cases snapshot; the
+        # local-server cases install the agterm-server zip packed above (#428)
+        env:
+          AGTERM_WIN_SERVER_ZIP: ${{ runner.temp }}\ci-server
         run: ./tests/integration/ci-run.ps1 -App "$env:RUNNER_TEMP\agterm-win" -Results "$env:RUNNER_TEMP\results"
       - if: always()
         uses: actions/upload-artifact@v7

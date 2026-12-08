@@ -7,7 +7,7 @@ struct Window: ParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Window commands.",
         subcommands: [New.self, List.self, Select.self, Go.self, Close.self, Rename.self, Delete.self, Resize.self,
-                      Move.self, Zoom.self, Fullscreen.self, Minimize.self, Remote.self]
+                      Move.self, Zoom.self, Fullscreen.self, Minimize.self, Tint.self, Remote.self]
     )
 
     struct New: RequestCommand {
@@ -15,11 +15,12 @@ struct Window: ParsableCommand {
         @Argument(help: "Window name (defaults to the auto-generated name).") var name: String?
         @Flag(name: .long, help: "Park it in the Dock once created, leaving frontmost on a visible window.")
         var minimized = false
+        @OptionGroup var tint: TintCreateOptions
         @OptionGroup var options: BasicOptions
         var echoesResultID: Bool { true }
 
         func makeRequest() throws -> ControlRequest {
-            ControlRequest(cmd: .windowNew, args: ControlArgs(name: name, minimized: minimized ? true : nil))
+            ControlRequest(cmd: .windowNew, args: tint.apply(to: ControlArgs(name: name, minimized: minimized ? true : nil)))
         }
     }
 
@@ -117,6 +118,35 @@ struct Window: ParsableCommand {
         @OptionGroup var options: BasicOptions
 
         func makeRequest() throws -> ControlRequest { ControlRequest(cmd: .windowFullscreen, target: id) }
+    }
+
+    struct Tint: RequestCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Tint a window's name in the title bar (a color, or clear); agterm-win draws it.",
+            discussion: """
+            window tint red                  a dot of the color beside the window's name
+            window tint red --on name        the name in a capsule of the color
+            window tint 9f3c teal --on icon,name
+            window tint clear                remove the tint
+
+            The title bar shows a name you gave the window (window rename); an auto-named window shows the dot alone.
+            A remote window's tint is its server's, shared by every viewer.
+            Persists across a relaunch; read back as window list's tint and tintOn.
+            """)
+        @Argument(help: "Window id, unique prefix, or 'active'.") var id: String = "active"
+        @Argument(help: ArgumentHelp(TintRequest.colorHelp)) var value: String?
+        @Option(name: .long, help: ArgumentHelp(TintRequest.onHelp)) var on: String?
+        @OptionGroup var options: BasicOptions
+        @OptionGroup var operation: OperationOptions
+
+        // a lone positional binds to `id`, so `window tint teal` arrives as id "teal" with no value
+        private var resolved: (id: String, value: String) { value.map { (id, $0) } ?? ("active", id) }
+
+        func validate() throws { try TintRequest.validate(resolved.value, on: on) }
+
+        func makeRequest() throws -> ControlRequest {
+            operation.stamp(ControlRequest(cmd: .windowTint, target: resolved.id, args: TintRequest.args(resolved.value, on: on)))
+        }
     }
 
     struct Minimize: RequestCommand {

@@ -970,6 +970,9 @@ public struct ControlWindowNode: Codable, Sendable, Equatable {
     public var remote: ControlRemoteWindow?
     /// catalogViewers is how many Macs mirror this window as a remote window, omitted at none.
     public var catalogViewers: Int?
+    /// tint and tintOn are `window.tint`'s read-back, spelled as a session node's; omitted when untinted.
+    public var tint: String?
+    public var tintOn: [String]?
 
     public init(id: String, name: String, open: Bool, active: Bool, autoFollowMs: Int? = nil,
                 sidebarVisible: Bool? = nil, geometry: ControlWindowFrame? = nil,

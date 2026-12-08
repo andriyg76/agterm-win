@@ -36,7 +36,7 @@ final class PageOverlayFrame {
     private var colors = PageStrip.colors(ChromePalette.recompute(theme: nil), terminal: ChromePalette.defaultBackground)
     private var inset: Int32 = 0
     private var hovered: Int?
-    /// styled is whether the page wears the theme as its look (PageTheme.styled); theme is what it wears now.
+    /// styled is whether the page wears the theme as its look (`HtmlSource.themed`); theme is what it wears now.
     private let styled: Bool
     private var theme: HtmlOverlayTheme?
     private var pressed: Int?
@@ -54,7 +54,7 @@ final class PageOverlayFrame {
         if overlay.persistent, case .url = overlay.source { usesSavedStore = true } else { usesSavedStore = false }
         self.tooltip = tooltip
         self.onClose = onClose
-        styled = PageTheme.styled(overlay)
+        styled = overlay.source.themed(linked: overlay.replicaOf != nil)
         let instance = GetModuleHandleW(nil)
         let className = Self.nullTerminatedUTF16("agterm-page-overlay")
         className.withUnsafeBufferPointer { name in

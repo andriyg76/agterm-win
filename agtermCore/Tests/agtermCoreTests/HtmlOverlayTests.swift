@@ -61,6 +61,22 @@ struct HtmlOverlayTests {
         return { released }
     }
 
+    @Test func fileAndOutputPagesWearTheThemeAndOnlyAuthoredPagesDriveTheBridge() throws {
+        let url = HtmlSource.url(try #require(URL(string: "https://example.com")))
+        for source in [HtmlSource.markdown(path: "/a.md"), .text(path: "/a.txt", line: nil), .document(path: "/a.html")] {
+            #expect(source.themed(linked: false) && !source.bridged(linked: true))
+        }
+        #expect(HtmlSource.file(path: "/a.html", grantRoot: nil).themed(linked: false))
+        #expect(HtmlSource.file(path: "/a.html", grantRoot: nil).bridged(linked: false))
+        let replica = HtmlSource.replica(path: "/a.html", content: .html)
+        #expect(replica.themed(linked: true) && replica.bridged(linked: true))
+        #expect(!replica.themed(linked: false) && !replica.bridged(linked: false))
+        #expect(HtmlSource.replica(path: "/a.md", content: .markdown).themed(linked: false))
+        for source in [url, .image(path: "/a.png"), .unreadable(reason: "bad")] {
+            #expect(!source.themed(linked: true) && !source.bridged(linked: true))
+        }
+    }
+
     @Test(arguments: [
         ("/a/b/report.html", String?.none, true),
         ("/a/b/report.html", "/a/b", true),

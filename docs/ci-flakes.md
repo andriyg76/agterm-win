@@ -548,6 +548,15 @@ above. That it follows the drag and paste tests releasing their named pasteboard
 - **Fix.** None in the repository. `cf pages deployments retry <deployment-id> --project-name agterm` passed
   (deployment 68fdcb69) and turned the check green.
 
+### `server-panes`: the timed HUD never showed
+
+- **Log:** `server-panes` fails with `the timed HUD never showed`; every other step of the case passed.
+- **Consistent cause, not demonstrated:** the step opens a HUD with `--hide-after 3` on the local agterm-server and
+  polls for the panel for 10 s; when the server's presentation reaches the window late on a busy runner, the HUD can
+  expire before the panel is drawn. Seen once, on `app (x64)` for PR #474 at 9ce94cc2 (run 47902739375); the rerun of
+  that job passed, and the PR does not touch server windows.
+- **Fix:** none yet; rerun the failed job. A longer `--hide-after` in the step would remove the race.
+
 ## Still open
 
 Causes not found, left as backlog items with their capture steps:

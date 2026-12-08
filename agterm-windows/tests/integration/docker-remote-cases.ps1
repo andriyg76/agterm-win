@@ -149,6 +149,23 @@ $shellCases["docker-remote"] = {
     }
     Note "connected"
 
+    # the server keeps the window's tint: set through the viewer, it comes back in the catalog and on the server
+    $remoteWindow = (Get-DockerRemoteWindow $state).id
+    $tinted = Invoke-Ctl $state @("window", "tint", $remoteWindow, "red", "--on", "name")
+    if (-not $tinted.ok -and "$($tinted.error)" -match "too old for window tints") { Note "window tint skipped: $($tinted.error)" }
+    elseif (-not $tinted.ok) { $failures += "window tint on the server window replied $($tinted | ConvertTo-Json -Compress)" }
+    else {
+        if (-not (Wait-Until { $w = Get-DockerRemoteWindow $state; $w.tint -eq "red" -and "$($w.tintOn)" -eq "name" } 15)) {
+            $failures += "the server window's tint never came back: $(Get-DockerRemoteWindow $state | ConvertTo-Json -Compress -Depth 4)"
+        }
+        $served = Invoke-InContainer '$HOME/.local/bin/agtermctl window list --json'
+        if ($served.Code -ne 0 -or (($served.Out | ConvertFrom-Json).result.windows[0].tint -ne "red")) {
+            $failures += "agterm-server does not report the tint: $($served.Out)"
+        }
+        Invoke-Ctl $state @("window", "tint", $remoteWindow, "clear") | Out-Null
+        Note "server window tint set and cleared"
+    }
+
     $session = New-DockerSession $state
     if ($session.Failure) { return @($session.Failure) }
     $id = $session.Id
@@ -268,220 +285,6 @@ function Test-HudAnchor($Rect, $Area, [string]$Anchor) {
     }
 }
 
-# an agterm-server session's split, swap and scratch are the server's, its ratio and focus this window's; each pane is
-# typed and read on its own (needs Docker with Linux containers)
-$shellPreparations["server-panes"] = {
-    param($state)
-    Set-Content (Join-Path $state "native.json") '{"blockedStatusSound": "Mail"}'
-    Start-DockerRemote $state
-}
-$shellCaseLimits["server-panes"] = 420
-$shellTeardowns["server-panes"] = { param($Shell) Stop-DockerRemote $Shell }
-$shellCases["server-panes"] = {
-    param($Shell)
-    $state = $Shell.State
-    if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
-    $opened = Invoke-Ctl $state @("window", "remote", "open", $dockerRemoteName)
-    if (-not $opened.ok) { return @("window remote open replied $($opened | ConvertTo-Json -Compress)") }
-    $window = Get-ServerShellWindow $Shell
-    if (-not $window) { return @("window remote open opened no server window") }
-    if (-not (Wait-Until { (Get-DockerRemoteWindow $state).remote.state -eq "connected" } 60)) { return @("$dockerRemoteName did not connect") }
-    $session = New-DockerSession $state
-    if ($session.Failure) { return @($session.Failure) }
-    $id = $session.Id
-    Invoke-Ctl $state @("session", "select", "--target", $id) | Out-Null
-    if (-not (Wait-Until { $n = Get-Node $state $id; $n.presentation.state -eq "connected" -and $n.presentation.mode -eq "presenter" } 30)) {
-        return @("presentation is not a connected presenter: $((Get-Node $state $id).presentation | ConvertTo-Json -Compress)")
-    }
-    $failures = @()
-
-    Note "split"
-    $reply = Invoke-Ctl $state @("session", "split", "on", "--target", $id)
-    if (-not $reply.ok) { return @("session split replied $($reply | ConvertTo-Json -Compress)") }
-    if (-not (Wait-Until { $n = Get-Node $state $id; $n.split -and $n.hasSplit } 30)) { return @("the server row never reported its split") }
-    if (-not (Wait-Until { @(Get-Panes $window).Count -eq 2 } 15)) { $failures += "$(@(Get-Panes $window).Count) terminal(s) are visible, not 2" }
-    if (-not (Wait-Until { (Get-PaneText $state $id "right") -match $dockerPrompt } 30)) { return $failures + "the server split never showed a prompt" }
-    Invoke-Ctl $state @("session", "type", "--target", $id, "--pane", "right", "echo server-split-ok`r") | Out-Null
-    if (-not (Wait-Until { (Get-PaneText $state $id "right") -match "server-split-ok" } 15)) { $failures += "the server split did not run what was typed into it" }
-    if ((Get-PaneText $state $id "left") -match "server-split-ok") { $failures += "typing into the server split reached the primary pane" }
-    Save-Snapshot $Shell "server-split" $window
-
-    Note "ratio and focus"
-    $resized = Invoke-Ctl $state @("session", "resize", "--target", $id, "--split-ratio", "0.3")
-    if ($resized.result.ratio -ne 0.3) { $failures += "resize replied $($resized | ConvertTo-Json -Compress)" }
-    $panes = Get-Panes $window | Sort-Object { (Get-Rect $_).Left }
-    if ($panes.Count -eq 2) {
-        $left = Get-Rect $panes[0]; $right = Get-Rect $panes[1]
-        $share = ($left.Right - $left.Left) / (($left.Right - $left.Left) + ($right.Right - $right.Left))
-        if ([Math]::Abs($share - 0.3) -gt 0.03) { $failures += "the primary pane takes {0:N2} of the width, not 0.30" -f $share }
-    }
-    Invoke-Ctl $state @("session", "focus", "right", "--target", $id) | Out-Null
-    if (-not (Get-Node $state $id).splitFocused) { $failures += "focus right left the primary pane focused" }
-
-    Note "scratch"
-    $scratch = Invoke-Ctl $state @("session", "scratch", "on", "--target", $id)
-    if (-not $scratch.ok) { $failures += "scratch replied $($scratch | ConvertTo-Json -Compress)" }
-    if (-not (Wait-Until { (Get-Node $state $id).scratch } 30)) { $failures += "the server row never reported its scratch shown" }
-    if (-not (Wait-Until { @(Get-Panes $window).Count -eq 1 -and (Get-PaneText $state $id "scratch") -match $dockerPrompt } 30)) {
-        $failures += "the scratch is not the one terminal in view with a prompt"
-    } else {
-        Invoke-Ctl $state @("session", "type", "--target", $id, "--pane", "scratch", "echo server-scratch-ok`r") | Out-Null
-        if (-not (Wait-Until { (Get-PaneText $state $id "scratch") -match "server-scratch-ok" } 15)) { $failures += "the scratch did not run what was typed into it" }
-    }
-    Invoke-Ctl $state @("session", "scratch", "off", "--target", $id) | Out-Null
-    if (-not (Wait-Until { -not (Get-Node $state $id).scratch -and @(Get-Panes $window).Count -eq 2 } 30)) { $failures += "hiding the scratch did not bring both panes back" }
-
-    # mail between the server's own panes reaches Windows as the pane's pending count and a `message` event, while a
-    # Windows sender is refused: the server row's panes live in its server's bus (#158)
-    Note "server mail"
-    $out = Join-Path $Shell.Dir "server-message-events.jsonl"
-    $env:AGTERM_STATE_DIR = $state
-    try {
-        $stream = Start-Process -FilePath $ctl -ArgumentList @("events", "--kind", "message", "--json") -NoNewWindow -PassThru `
-            -RedirectStandardOutput $out
-    } finally { Remove-Item Env:AGTERM_STATE_DIR }
-    Start-Sleep -Seconds 2
-    Invoke-Ctl $state @("session", "type", "--target", $id, "--pane", "left",
-        "`$HOME/.local/bin/agtermctl msg send --to ${id}:right server-mail-ok`r") | Out-Null
-    if (-not (Wait-Until { (Get-PaneNode $state $id "right").pendingMessages -eq 1 } 30)) {
-        $failures += "the server split never showed one pending message: $(Get-PaneText $state $id 'left')"
-    }
-    $event = Wait-Until { if (Test-Path $out) { $text = Get-Content $out -Raw; if ($text -match $id) { $text } } } 15
-    if (-not $event) { $failures += "no message event for the server row: '$(if (Test-Path $out) { Get-Content $out -Raw })'" }
-    Stop-Process -Id $stream.Id -Force -ErrorAction SilentlyContinue
-    $refused = Invoke-Ctl $state @("msg", "send", "--to", "${id}:left", "x")
-    if (@($refused.result.rejected)[0].detail -ne "remote session") { $failures += "a Windows send to the server row replied $($refused | ConvertTo-Json -Compress -Depth 5)" }
-    Invoke-Ctl $state @("session", "type", "--target", $id, "--pane", "right", "`$HOME/.local/bin/agtermctl msg read --ack`r") | Out-Null
-    if (-not (Wait-Until { (Get-PaneText $state $id "right") -match "server-mail-ok" } 15)) { $failures += "the server split did not read its mail" }
-    if (-not (Wait-Until { -not (Get-PaneNode $state $id "right").pendingMessages } 15)) { $failures += "the ack left the server mail pending" }
-
-    # Windows lists page.content and page.text, so the origin hands its markdown and text pages over, and a search the
-    # origin runs is answered by the page Windows shows (#156); with no --target the server's own pane is meant (#272)
-    Note "server markdown page"
-    $own = @{ AGTERM_SESSION_ID = $id }
-    $page = Invoke-InContainer 'printf ''# Server page\n\n- **one**\n- two\n'' > page.md; $HOME/.local/bin/agtermctl session overlay open --markdown $HOME/page.md' $own
-    if ($page.Code -ne 0) { $failures += "the origin did not take the markdown page: $($page.Out)" }
-    $wait = Invoke-InContainer '$HOME/.local/bin/agtermctl session wait --until idle --until active --until completed --until blocked --timeout 10 --json' $own
-    if ($wait.Code -ne 0 -or $wait.Out -notmatch $id) { $failures += "an untargeted session wait on the server did not resolve its own session: $($wait.Out)" }
-    $shown = Wait-Until { $n = Get-Node $state $id; if ($n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded") { $n.htmlOverlays[0] } } 30
-    if (-not $shown) { $failures += "Windows never showed the server's markdown page: $((Get-Node $state $id).htmlOverlays | ConvertTo-Json -Compress)" }
-    else { Start-Sleep -Milliseconds 800; Save-Snapshot $Shell "server-markdown" $window }
-    Invoke-InContainer '$HOME/.local/bin/agtermctl session overlay close' $own | Out-Null
-    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15)) { $failures += "closing the server's markdown page left it on Windows" }
-    Note "server text page"
-    $page = Invoke-InContainer ('printf ''alpha fix\nbeta\nfix again\n'' > notes.txt; $HOME/.local/bin/agtermctl session overlay open --text $HOME/notes.txt --target ' + $id)
-    if ($page.Code -ne 0) { $failures += "the origin did not take the text page: $($page.Out)" }
-    if (-not (Wait-Until { $n = Get-Node $state $id; $n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded" } 30)) {
-        $failures += "Windows never showed the server's text page: $((Get-Node $state $id).htmlOverlays | ConvertTo-Json -Compress)"
-    } else {
-        Start-Sleep -Milliseconds 800
-        Invoke-InContainer ('$HOME/.local/bin/agtermctl session overlay search fix --target ' + $id) | Out-Null
-        $step = Wait-Until { $r = Invoke-InContainer ('$HOME/.local/bin/agtermctl session overlay search --next --target ' + $id); if ($r.Out -match "of 2") { $r } } 15
-        if (-not $step) { $failures += "the origin's search on the Windows page never answered N of 2" }
-        Save-Snapshot $Shell "server-text" $window
-    }
-    Invoke-InContainer ('$HOME/.local/bin/agtermctl session overlay close --target ' + $id) | Out-Null
-    # the panes under a shown page are disabled, and the HUD's anchors are measured from the enabled ones
-    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15)) { $failures += "closing the server's text page left it on Windows" }
-    # a server image page is fetched over the page channel and shown (#50)
-    Note "server image page"
-    $png = "iVBORw0KGgoAAAANSUhEUgAAADAAAAAgCAIAAADbtmxLAAAAMUlEQVR42u3OQQkAAAgEsItjCPtjLFuIj8ECLNP1SoSEhISEhISEhISEhISEhISELi0OYAhqyqxAPAAAAABJRU5ErkJggg=="
-    $page = Invoke-InContainer ("echo $png | base64 -d > dot.png; `$HOME/.local/bin/agtermctl session overlay open --image `$HOME/dot.png --target " + $id)
-    if ($page.Code -ne 0) { $failures += "the origin did not take the image page: $($page.Out)" }
-    if (-not (Wait-Until { $n = Get-Node $state $id; $n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded" } 30)) {
-        $failures += "Windows never showed the server's image page: $((Get-Node $state $id).htmlOverlays | ConvertTo-Json -Compress)"
-    } else { Start-Sleep -Milliseconds 800; Save-Snapshot $Shell "server-image" $window }
-    Invoke-InContainer ('$HOME/.local/bin/agtermctl session overlay close --target ' + $id) | Out-Null
-    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15)) { $failures += "closing the server's image page left it on Windows" }
-
-    # Windows lists page.pdf (#405): the origin's pdf page shows here with page scripts off; $pdfWithScript is
-    # overlay-cases.ps1's file, whose open action would raise an alert
-    Note "server pdf page"
-    $page = Invoke-InContainer ("echo $pdfWithScript | base64 -d > script.pdf; " + '$HOME/.local/bin/agtermctl session overlay open --pdf $HOME/script.pdf --target ' + $id)
-    if ($page.Code -ne 0) { $failures += "the origin did not take the pdf page: $($page.Out)" }
-    $shown = Wait-Until { $n = Get-Node $state $id; if ($n.htmlOverlays -and $n.htmlOverlays[0].state -eq "loaded") { $n.htmlOverlays[0] } } 30
-    if (-not $shown) { $failures += "Windows never showed the server's pdf page: $((Get-Node $state $id).htmlOverlays | ConvertTo-Json -Compress)" }
-    else { Start-Sleep 3; Save-Snapshot $Shell "server-pdf" $window }
-    Invoke-InContainer ('$HOME/.local/bin/agtermctl session overlay close --target ' + $id) | Out-Null
-    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15)) { $failures += "closing the server's pdf page left it on Windows" }
-
-    # a file page the server opened reaches it through the page bridge: its own submit arrives as the page's outcome (#313)
-    Note "server page bridge"
-    $script = @'
-printf '<!doctype html><title>bridge</title><script>agterm.request("session.overlay.submit", {args: {value: "bridge-ok"}})</script>' > bridge.html
-p=$($HOME/.local/bin/agtermctl session overlay open --html $HOME/bridge.html --js --target TARGET --json | sed -n 's/.*"pageID":"\([^"]*\)".*/\1/p')
-for i in $(seq 30); do r=$($HOME/.local/bin/agtermctl session overlay result --page "$p"); case $r in *submitted*) echo "$r"; exit 0;; esac; sleep 1; done
-echo "$r"; exit 1
-'@
-    # through base64, so no quote of the script meets Windows argument quoting on its way to the container's sh
-    $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($script.Replace("TARGET", $id).Replace("`r", "")))
-    $bridge = Invoke-InContainer "echo $encoded | base64 -d | sh"
-    if ($bridge.Code -ne 0 -or $bridge.Out -notmatch "bridge-ok") { $failures += "the server page's bridge submit never arrived: $($bridge.Out)" }
-    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 15)) { $failures += "the submitted server page stayed on Windows" }
-
-    # the server's HUD is drawn from its whole spec: anchored with the edge margin, its own colours, a border only while
-    # framed, and it clears itself at --hide-after (#118, #109)
-    Note "server hud"
-    $area = Wait-Until { Get-SessionArea $window } 15
-    if (-not $area) { return $failures + @("no enabled pane in the server window to anchor the HUD against") }
-    $hud = Invoke-InContainer ('$HOME/.local/bin/agtermctl session hud --markdown **tests:**\ 412\ passed --detail done --position top-right ' +
-        '--spinner-style braille --background-color=#5a1e1e --text-color=#ffffff --target ' + $id)
-    if ($hud.Code -ne 0) { $failures += "the server refused the HUD: $($hud.Out)" }
-    $panel = Wait-Until { Get-HudPanel $window } 15
-    if (-not $panel) { $failures += "no HUD panel showed for the server's HUD" }
-    else {
-        Save-Snapshot $Shell "server-hud" $window
-        $rect = Get-Rect $panel
-        $failures += @(Test-HudAnchor $rect $area "top-right")
-        $colour = Get-ControlColour $window $panel 3 3
-        if (-not (Test-Colour $colour "5a1e1e")) { $failures += "the HUD background reads $colour, not 5a1e1e" }
-        Invoke-InContainer ('$HOME/.local/bin/agtermctl session hud update moved --position bottom-left --no-frame --target ' + $id) | Out-Null
-        $moved = Wait-Until { $p = Get-HudPanel $window; if ($p -and -not @(Test-HudAnchor (Get-Rect $p) $area "bottom-left")) { $p } } 15
-        if (-not $moved) { $failures += "the HUD did not move bottom-left: $(Get-Rect (Get-HudPanel $window) | ConvertTo-Json -Compress)" }
-        else { Save-Snapshot $Shell "server-hud-moved" $window }
-        Invoke-InContainer ('$HOME/.local/bin/agtermctl session hud close --target ' + $id) | Out-Null
-        if (-not (Wait-Until { -not (Get-HudPanel $window) } 15)) { $failures += "hud close left the panel" }
-    }
-    $timed = Invoke-InContainer ('$HOME/.local/bin/agtermctl session hud timed --hide-after 3 --target ' + $id)
-    if ($timed.Code -ne 0) { $failures += "the server refused the timed HUD: $($timed.Out)" }
-    elseif (-not (Wait-Until { Get-HudPanel $window } 10)) { $failures += "the timed HUD never showed" }
-    elseif (-not (Wait-Until { -not (Get-HudPanel $window) } 15)) { $failures += "the timed HUD outlived its --hide-after" }
-
-    # the server's status sounds play here, its own name as the Windows counterpart, else this window's Blocked sound (#157)
-    Note "server status sound"
-    $log = Join-Path $state "agterm-win.log"
-    $soundsBefore = @(Get-Content $log -Encoding UTF8 | ? { $_ -match " status sound .* from server" }).Count
-    $set = Invoke-InContainer ('$HOME/.local/bin/agtermctl session status completed --sound Submarine --target ' + $id)
-    if ($set.Code -ne 0) { $failures += "the server's status with a sound failed: $($set.Out)" }
-    Invoke-InContainer ('$HOME/.local/bin/agtermctl session status blocked --target ' + $id) | Out-Null
-    $played = Wait-Until {
-        $lines = @(Get-Content $log -Encoding UTF8 | ? { $_ -match " status sound .* from server" } | Select-Object -Skip $soundsBefore)
-        if ($lines.Count -ge 2) { $lines }
-    } 15
-    if (-not $played) { $failures += "the server's sounds logged: $(@(Get-Content $log -Encoding UTF8 | ? { $_ -match ' status sound ' }) -join ' | ')" }
-    elseif ($played[0] -notmatch "status sound Submarine as Notification\.Mail" -or $played[1] -notmatch "status sound Mail as Notification\.Mail") {
-        $failures += "the server's sounds played as: $($played -join ' | ')"
-    }
-
-    # a server pane's OSC 9;4 report, parsed by the Windows terminal attached to it, reads back and draws the bar (#400)
-    Note "server progress"
-    # the row shows the focused terminal's report, and the mail step left the split focused
-    Invoke-Ctl $state @("session", "focus", "left", "--target", $id) | Out-Null
-    Invoke-Ctl $state @("session", "type", "--target", $id, "--pane", "left", "printf '\033]9;4;1;37\007'`r") | Out-Null
-    $read = Wait-Until { $p = @((Get-Node $state $id).progress | ? { $_ }); if ($p) { $p[0] } } 15
-    if (-not $read -or "$($read.pane):$($read.state):$($read.percent)" -ne "left:set:37") {
-        $failures += "the server pane's progress reads $((Get-Node $state $id).progress | ConvertTo-Json -Compress)"
-    } else { Start-Sleep -Milliseconds 300; Save-Snapshot $Shell "server-progress" $window }
-    Invoke-Ctl $state @("session", "type", "--target", $id, "--pane", "left", "printf '\033]9;4;0\007'`r") | Out-Null
-    if (-not (Wait-Until { -not (Get-Node $state $id).progress } 15)) { $failures += "9;4;0 left the server pane's progress" }
-
-    Note "close"
-    Invoke-Ctl $state @("session", "split", "close", "--target", $id) | Out-Null
-    if (-not (Wait-Until { -not (Get-Node $state $id).hasSplit -and @(Get-Panes $window).Count -eq 1 } 30)) { $failures += "split close left the split" }
-    Invoke-Ctl $state @("session", "close", "--target", $id) | Out-Null
-    $failures
-}
-
 # a failing installer's own reason reaches the sidebar notice and agtermctl's error, not only its exit code: a file where
 # ~/.local/bin belongs makes install.sh's mkdir fail. The server is stopped first, since a failed install that leaves the
 # installed version answering counts as installed (#431).
@@ -518,94 +321,6 @@ $shellCases["docker-install-fails"] = {
     } finally { Remove-Item Env:AGTERM_STATE_DIR }
     if ($code -ne 1) { $failures += "agtermctl server install exited $code" }
     if (-not ($errors -join "`n").Contains($dockerInstallFailsReason)) { $failures += "agtermctl's error '$($errors -join ' ')' does not carry the installer's reason" }
-    $failures
-}
-
-# server-detach (#73): a server session detaches from the window and keeps running on the server, the window keeps the
-# detach in its saved view state, and reattach brings the same session back (needs Docker with Linux containers)
-$shellPreparations["server-detach"] = { param($state) Start-DockerRemote $state }
-$shellCaseLimits["server-detach"] = 420
-$shellTeardowns["server-detach"] = { param($Shell) Stop-DockerRemote $Shell }
-$shellCases["server-detach"] = {
-    param($Shell)
-    $state = $Shell.State
-    if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
-    $opened = Invoke-Ctl $state @("window", "remote", "open", $dockerRemoteName)
-    if (-not $opened.ok) { return @("window remote open replied $($opened | ConvertTo-Json -Compress)") }
-    $window = Get-ServerShellWindow $Shell
-    if (-not $window) { return @("window remote open opened no server window") }
-    if (-not (Wait-Until { (Get-DockerRemoteWindow $state).remote.state -eq "connected" } 60)) { return @("$dockerRemoteName did not connect") }
-    $kept = New-DockerSession $state
-    if ($kept.Failure) { return @($kept.Failure) }
-    $session = New-DockerSession $state
-    if ($session.Failure) { return @($session.Failure) }
-    $id = $session.Id
-    $failures = @()
-    Invoke-Ctl $state @("session", "type", "--target", $id, "echo detach-73-marker`r") | Out-Null
-    if (-not (Wait-SessionText $state $id "detach-73-marker" 15)) { $failures += "the session did not run what was typed into it" }
-
-    Note "detach"
-    $detached = Invoke-Ctl $state @("session", "detach", "--target", $id)
-    if (-not $detached.ok -or $detached.result.affected -ne 1) { return $failures + "session detach replied $($detached | ConvertTo-Json -Compress)" }
-    if (-not (Wait-Until { -not (Get-Node $state $id) } 15)) { $failures += "the detached session is still in the window's tree" }
-    if (-not (Get-Node $state $kept.Id)) { $failures += "detaching one session took the other with it" }
-    $listed = Wait-Until { @((Get-ServerZmxTree).sessions | ? { $_.id -eq $id }).Count -eq 1 } 15
-    if (-not $listed) { $failures += "the server no longer lists the detached session" }
-    $remote = Get-DockerRemoteWindow $state
-    if (@($remote.remote.detachedSessions) -notcontains $id) { $failures += "window list reads detachedSessions $($remote.remote.detachedSessions | ConvertTo-Json -Compress)" }
-    $saved = Join-Path $state "windows\remote-$($remote.id)-view.json"
-    if (-not (Wait-Until { (Test-Path $saved) -and (Get-Content $saved -Raw) -match $id } 10)) {
-        $failures += "the window did not save the detach to $saved"
-    }
-    Save-Snapshot $Shell "server-detached" $window
-    $again = Invoke-Ctl $state @("session", "detach", "--target", $id)
-    if ($again.ok) { $failures += "detaching a detached session replied ok" }
-
-    Note "reattach"
-    $reattached = Invoke-Ctl $state @("session", "reattach", "--target", $id.Substring(0, 8))
-    if (-not $reattached.ok -or $reattached.result.id -ne $id) { return $failures + "session reattach replied $($reattached | ConvertTo-Json -Compress)" }
-    if (-not (Wait-Until { Get-Node $state $id } 15)) { $failures += "the reattached session never came back to the tree" }
-    elseif (-not (Wait-SessionText $state $id "detach-73-marker" 30)) { $failures += "the reattached session lost its screen" }
-    if ((Get-Content $saved -Raw -ErrorAction SilentlyContinue) -match $id) { $failures += "the saved view state still lists the reattached session" }
-    $missing = Invoke-Ctl $state @("session", "reattach", "--target", $id)
-    if ($missing.error -ne "no such detached session") { $failures += "reattaching a shown session replied $($missing | ConvertTo-Json -Compress)" }
-    Save-Snapshot $Shell "server-reattached" $window
-    $failures
-}
-
-# server-pickers (#72): File > Open Remote Window... opens the only remote's window without asking, and File > New Remote
-# Session... from a local window starts a session there, in the server workspace named like the local window's current one
-# (needs Docker with Linux containers)
-$shellPreparations["server-pickers"] = { param($state) Start-DockerRemote $state }
-$shellCaseLimits["server-pickers"] = 420
-$shellTeardowns["server-pickers"] = { param($Shell) Stop-DockerRemote $Shell }
-$shellCases["server-pickers"] = {
-    param($Shell)
-    $state = $Shell.State
-    if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
-    $openRemoteWindowCommand = 88; $newRemoteSessionCommand = 87  # NativeMenu.Command
-    $local = [AgtermWin32]::Owned($Shell.Process.Id, "agterm-shell", $false) | Select-Object -First 1
-    if (-not $local) { return @("no local window") }
-    $failures = @()
-
-    Note "Open Remote Window"
-    [AgtermSettings]::PostMessageW($local, $commandMessage, [IntPtr]$openRemoteWindowCommand, [IntPtr]::Zero) | Out-Null
-    $window = Get-ServerShellWindow $Shell
-    if (-not $window) { return @("Open Remote Window... opened no server window") }
-    if (-not (Wait-Until { (Get-DockerRemoteWindow $state).remote.state -eq "connected" } 60)) { return @("$dockerRemoteName did not connect") }
-
-    Note "New Remote Session from a local workspace"
-    $made = Invoke-Ctl $state @("session", "new", "--workspace-name", "pick-72", "--create-workspace", "--command", "cmd.exe /d /k")
-    if (-not $made.ok) { return @("session new in pick-72 replied $($made | ConvertTo-Json -Compress)") }
-    $before = @((Get-ServerZmxTree).sessions | % { $_.id })
-    [AgtermSettings]::PostMessageW($local, $commandMessage, [IntPtr]$newRemoteSessionCommand, [IntPtr]::Zero) | Out-Null
-    $created = Wait-Until { @((Get-ServerZmxTree).sessions | ? { $before -notcontains $_.id }) | Select-Object -First 1 } 60
-    if (-not $created) { return @("New Remote Session... created no session on $dockerRemoteName") }
-    $tree = Invoke-InContainer '$HOME/.local/bin/agtermctl tree --json'
-    $workspace = try { ($tree.Out | ConvertFrom-Json).result.tree.workspaces | ? { @($_.sessions | % { $_.id }) -contains $created.id } | Select-Object -First 1 } catch { $null }
-    if ($workspace.name -ne "pick-72") { $failures += "the session went into '$($workspace.name)', not pick-72" }
-    if (-not (Wait-Until { Get-Node $state $created.id } 30)) { $failures += "the server window does not list the new session" }
-    Save-Snapshot $Shell "new-remote-session" $window
     $failures
 }
 
@@ -681,6 +396,34 @@ $shellCases["docker-attach-remote"] = {
         if (-not (Wait-Until { -not (Get-Node $state $row).hud -and -not (Get-HudPanel $local) } 15)) { $failures += "the server's hud close left the HUD on the attached row" }
         Invoke-InContainer "$ctlIn session status idle --target $parent" | Out-Null
         if (-not (Wait-Until { -not (Get-Node $state $row).status } 15)) { $failures += "the server's idle status left '$((Get-Node $state $row).status)'" }
+    }
+
+    Note "a split and a terminate on the attached rows run on the server"
+    $split = Invoke-Ctl $state @("session", "split", "on", "--target", $row)
+    if (-not $split.ok) { $failures += "session split on the attached row replied $($split | ConvertTo-Json -Compress -Depth 4)" }
+    elseif (-not (Wait-Until { @((Get-ServerZmxTree).sessions | ? { $_.id -eq $parent })[0].panes.Count -eq 2 } 20)) {
+        $failures += "the server session has no split after session split: $((Get-ServerZmxTree).sessions | ? { $_.id -eq $parent } | ConvertTo-Json -Compress -Depth 4)"
+    }
+    elseif (-not (Wait-Until { $n = Get-Node $state $row; $n.split -and $n.hasSplit } 30)) { $failures += "the server's split never showed on the attached row" }
+    elseif (-not (Wait-Until { "$((Invoke-Ctl $state @("session", "text", "--target", $row, "--pane", "right")).result.text)" -match $dockerPrompt } 30)) { $failures += "no shell prompt in the attached row's new split" }
+    else {
+        Note "the attached row's split runs on the server and shows here"
+        Save-Snapshot $Shell "attached-split" $local
+    }
+    # a session of its own, so the picker step below still lists the agent and its companion
+    $doomedMade = Invoke-InContainer "$ctlIn session new --workspace-name attach-380 --name doomed --json"
+    $doomed = try { ($doomedMade.Out | ConvertFrom-Json).result.id } catch { $null }
+    $doomedRow = if ($doomed -and (Wait-Until { @((Get-ServerZmxTree).sessions | ? { $_.id -eq $doomed }).Count -eq 1 } 30)) {
+        (Invoke-Ctl $state @("zmx", "attach", $dockerRemoteName, $doomed)).result.id
+    }
+    if (-not $doomedRow) { $failures += "could not attach a session to terminate: $($doomedMade.Out)" }
+    else {
+        $ended = Invoke-Ctl $state @("session", "close", "--terminate", "--target", $doomedRow)
+        if (-not $ended.ok) { $failures += "session close --terminate on the attached row replied $($ended | ConvertTo-Json -Compress -Depth 4)" }
+        else {
+            if (-not (Wait-Until { -not @((Get-ServerZmxTree).sessions | ? { $_.id -eq $doomed }) } 20)) { $failures += "the server's session survived session close --terminate" }
+            if (-not (Wait-Until { -not (Get-Node $state $doomedRow) } 15)) { $failures += "the terminated row stayed here" }
+        }
     }
 
     Note "closing the rows leaves the server's sessions running"
