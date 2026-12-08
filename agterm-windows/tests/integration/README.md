@@ -91,6 +91,8 @@ passed and are recorded in `cases.json` under `skipped`.
 | `restore-rerun` | Re-run commands: `restore.capture`, relaunch replay in PowerShell and Git Bash, denylist | always |
 | `restore-live` | Live sessions: a clean quit captures, a daemon that did not survive re-runs the command | always |
 | `link-open` | `browser links` and its `tree` read-back, a Ctrl+clicked link as the session's page overlay at overlay75's size, Settings' Open links in | always |
+| `click-file-opener` | a keymap `open *.md` rule runs instead of the page for a Ctrl+clicked markdown path, with the file in `AGT_PATH` (#443) | always |
+| `docker-server-click-file` | a path Ctrl+clicked in a server pane opens the Linux server's page here through `link.click`, and a path the server lacks opens nothing (`server-click-cases.ps1`, #443) | skip without Docker |
 | `click-file-pages` | a Ctrl+clicked image, markdown, `path:line` text and HTML path printed in a pane opens as the session's clicked page of that kind (#443) | always |
 | `ghostty-conf` | ghostty.conf's background and font-size at launch, `config reload` and its count, the global-config box | always |
 | `settings-key-mapping` | Settings ▸ Key Mapping: the folder from native.json, Reload's diagnostics, Use Default, the held layout | always |

@@ -134,3 +134,34 @@ $shellCases["click-file-pages"] = {
     }
     $failures
 }
+
+# a keymap `open` rule takes a Ctrl+clicked file it names instead of the built-in page, with the file in AGT_PATH (#443)
+$shellPreparations["click-file-opener"] = {
+    param($state)
+    $config = Join-Path $state "config"
+    New-Item -ItemType Directory -Force $config | Out-Null
+    Set-Content (Join-Path $config "keymap.conf") "open *.md echo %AGT_PATH%>`"$(Join-Path $state 'opened.txt')`""
+}
+
+$shellCases["click-file-opener"] = {
+    param($Shell)
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no shell window") }
+    $file = Join-Path $state "ruled.md"
+    [IO.File]::WriteAllText($file, "# taken by the open rule`n")
+    $opened = Join-Path $state "opened.txt"
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $terminal = Get-LargestTerminal $window
+    if (-not $terminal) { return @("no terminal pane") }
+    Invoke-Ctl $state @("session", "type", "--target", $id, "Clear-Host; '$file'`r") | Out-Null
+    $printed = Wait-Until { $text = (Invoke-Ctl $state @("session", "text", "--target", $id)).result.text; $text -and $text.StartsWith($file) } 15
+    if (-not $printed) { return @("$file never printed on the first row") }
+    [AgtermLinkClick]::CtrlClick($terminal, 14, 10)
+    $failures = @()
+    $ran = Wait-Until { if (Test-Path $opened) { (Get-Content $opened -Raw).Trim() } } 15
+    if ($ran -ne $file) { $failures += "the open rule wrote '$ran', not $file" }
+    if ((Get-Node $state $id).htmlOverlays) { $failures += "the built-in page opened beside the open rule" }
+    $failures
+}

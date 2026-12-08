@@ -17,6 +17,14 @@ struct NativeCustomCommandsTests {
         #expect(NativeCustomCommands.launch(command, context: context, directory: "", cliDirectory: nil, base: [:]).directory == nil)
     }
 
+    @Test func anOpenRuleGetsTheClickedFileInAGTPathAndRunsVerbatim() {
+        let command = CustomCommand(name: "*.md", command: "code \"%AGT_PATH%\"", shortcut: "")
+        let launch = NativeCustomCommands.launch(command, context: context, directory: nil, cliDirectory: nil,
+                                                 base: ["ComSpec": "C:\\Windows\\cmd.exe"], openerPath: "C:\\src\\a.md")
+        #expect(launch.environment["AGT_PATH"] == "C:\\src\\a.md")
+        #expect(launch.commandLine == "\"C:\\Windows\\cmd.exe\" /d /s /c \"code \"%AGT_PATH%\"\"")
+    }
+
     @Test func onlyACommandNamingNoSessionTokenRunsWithoutASession() {
         #expect(NativeCustomCommands.sessionlessRefusal(CustomCommand(name: "rm", command: "del {AGT_SESSION_PWD}\\*", shortcut: ""))
             == "rm needs an active session")

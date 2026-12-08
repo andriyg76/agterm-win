@@ -16,6 +16,7 @@ struct WindowsPresentationTests {
         #expect(kinds.isSuperset(of: [PresentationHub.pageContentKind, PresentationHub.pageDocumentKind, PresentationHub.pageTextKind,
                                       PresentationHub.pageFilesKind, PresentationHub.pageExpandKind]))
         #expect(!kinds.contains(PresentationHub.pageLinksKind) && !kinds.contains(PresentationHub.overlayPointsKind))
+        #expect(kinds.contains(PresentationHub.linkClickKind) && !kinds.contains(PresentationHub.linkSnapshotKind))
     }
 
     @Test func anAttachedRowsHelloLeavesPagesAndProgramOverlaysToTheOrigin() {
@@ -24,6 +25,6 @@ struct WindowsPresentationTests {
         #expect(kinds.isSuperset(of: ["status", "hud", "notify", "sound", "mail", "layout", PresentationHub.askFormKind, PresentationHub.endedKind]
             + PresentationHub.pickKinds))
         #expect(kinds.isDisjoint(with: PresentationHub.pageKinds + [PresentationHub.pageContentKind, PresentationHub.pageTextKind,
-                                                                   PresentationHub.jobTokenKind]))
+                                                                   PresentationHub.jobTokenKind, PresentationHub.linkClickKind]))
     }
 }
