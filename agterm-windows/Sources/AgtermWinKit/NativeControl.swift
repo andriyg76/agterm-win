@@ -142,6 +142,9 @@ public protocol NativeControlHost: AnyObject {
     func startOriginWindow(_ key: String, originName: String) -> String?
     /// newRemoteSession creates `create` on `name`'s connected server and selects it once the catalog brings it.
     func newRemoteSession(_ name: String, _ create: RemoteSessionCreate) async -> ControlResponse
+    /// newOriginSession creates `create` in `origin`, a Live sessions host's window, and attaches it into this window's
+    /// current workspace, as agterm-linux's `createRemoteSession` does.
+    func newOriginSession(_ name: String, _ create: RemoteSessionCreate, origin: ControlWindowNode) async -> ControlResponse
     /// remoteTree is `zmx tree HOST`: the sessions `name` offers to attach.
     func remoteTree(_ name: String) async -> ControlResponse
     /// attachRemote attaches `session` of `name` as a row of the local window, with its companions when `group` (#380).
@@ -770,17 +773,15 @@ public enum NativeControl {
         switch remoteServer(create.host, command: "session.remote.new", host: host) {
         case .failure(let refusal): return failure(refusal.message)
         case .success(let name):
-            // a Live sessions host takes the session into the window this app mirrors, as agterm-linux's createRemoteSession
-            let key: String
             switch await host.remoteOrigin(name, requested: create.originWindow) {
             case .failure(let refusal): return failure(refusal.message)
-            case .success(nil): key = name
-            case .success(let origin?): key = serverKey(name, origin: UUID(uuidString: origin.id))
+            case .success(let origin?): return await host.newOriginSession(name, create, origin: origin)
+            case .success(nil): break
             }
-            guard host.remoteServers.contains(where: { $0.name == key && $0.state == .connected }) else {
-                return failure(key == name ? "no connection to \(name)" : "no window of this app mirrors that window of \(name); open it with window remote open")
+            guard host.remoteServers.contains(where: { $0.name == name && $0.state == .connected }) else {
+                return failure("no connection to \(name)")
             }
-            return await host.newRemoteSession(key, create)
+            return await host.newRemoteSession(name, create)
         }
     }
 

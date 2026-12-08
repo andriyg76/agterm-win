@@ -266,6 +266,10 @@ private final class FakeHost: NativeControlHost {
         remoteServers = remoteServers.map { $0.name == name ? NativeControl.RemoteServer(name: name, started: true, state: .connected) : $0 }
         return nil
     }
+    func newOriginSession(_ name: String, _ create: RemoteSessionCreate, origin: ControlWindowNode) async -> ControlResponse {
+        created.append((name, create))
+        return ControlResponse(ok: true, result: ControlResult(id: origin.id))
+    }
     var originAnswer: Result<ControlWindowNode?, NativeControl.Refusal> = .success(nil)
     func remoteOrigin(_ name: String, requested: String?) async -> Result<ControlWindowNode?, NativeControl.Refusal> { originAnswer }
     func startOriginWindow(_ key: String, originName: String) -> String? {

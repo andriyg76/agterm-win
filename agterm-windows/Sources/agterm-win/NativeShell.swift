@@ -1810,13 +1810,20 @@ final class NativeShell {
         Task { @MainActor [weak self] in
             guard let self, let name = await pickRemote(prompt: "New session on which host?", action: "New Remote Session"),
                   let key = await serverKey(name, action: "New Remote Session") else { return }
+            var args = ControlArgs(host: name)
+            args.workspaceName = workspace
+            // a Live sessions host's session is attached here, as on agterm-linux; agterm-server's lands in its window
+            if let origin = NativeControl.serverParts(key).origin {
+                args.originWindow = origin.uuidString
+                let reply = await NativeControl.handle(ControlRequest(cmd: .sessionRemoteNew, args: args), host: self, version: "")
+                log("native shell: new remote session on \(name): \(reply.ok ? "ok" : reply.error ?? "failed")")
+                if !reply.ok { present(.notice("New Remote Session: \(reply.error ?? "no session on \(name)")")) }
+                return
+            }
             if let refusal = NativeApp.openServerWindow(key) { return present(.notice("New Remote Session: \(refusal)")) }
             guard let owner = await Self.connectedServerShell(key) else {
                 return present(.notice("New Remote Session: no connection to \(name)"))
             }
-            var args = ControlArgs(host: name)
-            args.originWindow = NativeControl.serverParts(key).origin?.uuidString
-            args.workspaceName = workspace
             let reply = await NativeControl.handle(ControlRequest(cmd: .sessionRemoteNew, args: args), host: owner, version: "")
             log("native shell: new remote session on \(name): \(reply.ok ? "ok" : reply.error ?? "failed")")
             if !reply.ok { owner.present(.notice("New Remote Session: \(reply.error ?? "no session on \(name)")")) }
@@ -5255,13 +5262,11 @@ extension NativeShell: NativeControlHost {
 
     func newRemoteSession(_ name: String, _ create: RemoteSessionCreate) async -> ControlResponse {
         guard let server = server(name), server.remote.connected else { return ControlResponse(ok: false, error: "no connection to \(name)") }
-        let originWindow = server.remote.mirror.originWindow
-        guard create.originWindow == nil || originWindow != nil else { return ControlResponse(ok: false, error: "an agterm-server has no window to name") }
+        guard create.originWindow == nil else { return ControlResponse(ok: false, error: "an agterm-server has no window to name") }
         let store = server.remote.store
         // with no name the session lands where the server's sidebar is, as a Mac's lands in its current workspace
         let current = store.currentWorkspaceID.flatMap { id in store.workspaces.first { $0.id == id && !$0.isRoot } }
-        let arguments = create.arguments(origin: originWindow.map { .mac(window: $0.uuidString) } ?? .server,
-                                         workspaceName: create.workspaceName ?? current?.name)
+        let arguments = create.arguments(origin: .server, workspaceName: create.workspaceName ?? current?.name)
         let host = server.remote.host
         let reply = await Task.detached { () -> Result<ControlResponse, Error> in
             Result {

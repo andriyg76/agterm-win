@@ -189,6 +189,7 @@ $shellCases["docker-linux-terminal"] = {
     $server = Get-ServerShellWindow $Shell
     if ($server) { Save-Snapshot $Shell "linux-terminal-window" $server }
 
+    $linuxBefore = (Invoke-InLinuxBox "agtermctl tree --json").Out
     $created = Invoke-Ctl $state @("session", "new", "--remote", $linuxRemoteName, "--origin-window", $connected.remote.originWindow)
     if (-not $created.ok) { return $failures + "session new --remote replied $($created | ConvertTo-Json -Compress)" }
     $id = $created.result.id
@@ -201,8 +202,11 @@ $shellCases["docker-linux-terminal"] = {
     else { Note "typed and read back" }
     if ($server) { Save-Snapshot $Shell "linux-terminal-session" $server }
 
-    $linuxTree = Invoke-InLinuxBox "agtermctl tree --json"
-    if ($linuxTree.Out -notmatch [regex]::Escape($id)) { $failures += "agterm-linux's own tree does not list session $id" }
+    # the session is created on agterm-linux and attached here, as agterm-linux's own session new --remote does
+    $linuxIds = { param($json) @(([regex]::Matches($json, '"id"\s*:\s*"([0-9A-Fa-f-]{36})"')) | % { $_.Groups[1].Value }) }
+    $before = & $linuxIds $linuxBefore
+    $added = @(& $linuxIds (Invoke-InLinuxBox "agtermctl tree --json").Out | ? { $before -notcontains $_ })
+    if ($added.Count -eq 0) { $failures += "agterm-linux's own tree lists no new session" }
     if ((Invoke-InLinuxBox "test -e `$HOME/.local/lib/agterm-server/agterm-server").Code -eq 0) { $failures += "an agterm-server got installed" }
     Invoke-Ctl $state @("session", "close", "--target", $id) | Out-Null
     $failures
