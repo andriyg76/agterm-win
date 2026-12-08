@@ -48,6 +48,9 @@ public protocol NativeControlHost: AnyObject {
     var localRecent: LocalRecent { get }
     /// reopenAttached shows an attached row's closed session again from its origin, as a Mac's `reopenAttached` does.
     func reopenAttached(_ id: UUID) async -> ControlResponse
+    /// holdCompanionFollow keeps `host`'s attached rows from following its new companions until the matching release.
+    func holdCompanionFollow(_ host: String)
+    func releaseCompanionFollow(_ host: String)
     func renameSession(_ id: UUID, to name: String) async -> ControlResponse
     func restartSession(_ id: UUID) async -> ControlResponse
     /// revealSession shows a local session's focused-pane folder in Explorer; false when it has no existing one here.

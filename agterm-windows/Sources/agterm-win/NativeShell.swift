@@ -4826,6 +4826,10 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
 // MARK: control
 
 extension NativeShell: NativeControlHost {
+    func holdCompanionFollow(_ host: String) { NativeCompanionFollower.shared.hold(host) }
+
+    func releaseCompanionFollow(_ host: String) { NativeCompanionFollower.shared.release(host) }
+
     var zmxContext: NativeZmx.Context {
         var context = NativeZmx.Context(store: localStore, client: zmxClient, decision: zmx.decision, configured: settings.general.restoreMode,
                           setConfigured: { mode in

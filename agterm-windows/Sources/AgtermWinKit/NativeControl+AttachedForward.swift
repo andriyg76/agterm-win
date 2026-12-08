@@ -45,6 +45,9 @@ extension NativeControl {
         case .failure(let refusal): return failure(refusal.message)
         case .success(let planned): plan = planned
         }
+        // a session this action creates is attached by it, so the host's rows do not follow it in meanwhile
+        host.holdCompanionFollow(origin.host)
+        defer { host.releaseCompanionFollow(origin.host) }
         switch await host.runAttached(plan.action, origin: origin, attaching: plan.action.attachesPane) {
         case .refused(let reason), .unknown(let reason): return failure(reason)
         case .done(let reply): return await finishAttached(plan, reply: reply, host: host)

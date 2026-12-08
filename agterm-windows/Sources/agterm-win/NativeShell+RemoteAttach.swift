@@ -103,15 +103,15 @@ extension NativeShell {
     /// attachedCwd is an attached row's local folder, home as on agterm-linux: the remote's folder means nothing here.
     private static var attachedCwd: String { ProcessInfo.processInfo.environment["USERPROFILE"] ?? "" }
 
-    /// attachRow adds one attached row, as agterm-linux `attachRemoteSession`: its panes lead the remote daemons, and the
-    /// binding records where it runs.
+    /// attachRow adds one attached row, as agterm-linux `attachRemoteSession`: its panes lead the remote daemons unless
+    /// `claimLead` is false (a companion that followed in by itself), and the binding records where it runs.
     func attachRow(_ name: String, _ remote: ControlRemoteSession, tree: ControlRemoteTree, parent: Foundation.UUID?,
-                           select: Bool, workspace target: ControlAttachWorkspace?) -> ControlResponse {
+                   select: Bool, workspace target: ControlAttachWorkspace?, claimLead: Bool = true) -> ControlResponse {
         guard let panes = NativeRemoteAttach.panes(remote) else {
             return ControlResponse(ok: false, error: "\(name) reported panes agterm cannot address")
         }
         let host = RemoteHost(name: name)
-        let leads = (left: ZmxLeadAttachment(claim: true), right: ZmxLeadAttachment(claim: true))
+        let leads = (left: ZmxLeadAttachment(claim: claimLead), right: ZmxLeadAttachment(claim: claimLead))
         let primary: String, split: String?
         do {
             primary = try host.attachCommandLine(endpoint: tree.endpoint, daemon: panes.left, lead: leads.left)

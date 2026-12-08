@@ -118,6 +118,9 @@ private final class FakeHost: NativeControlHost {
     func agentStatus(of id: UUID) -> AgentStatus? { statuses[id] }
 
     var reopenedAttached: [UUID] = []
+    var followHolds: [String] = []
+    func holdCompanionFollow(_ host: String) { followHolds.append("hold \(host)") }
+    func releaseCompanionFollow(_ host: String) { followHolds.append("release \(host)") }
     func reopenAttached(_ id: UUID) async -> ControlResponse {
         reopenedAttached.append(id)
         recentItems.remove(id)
@@ -294,6 +297,7 @@ private final class FakeHost: NativeControlHost {
     var forwarded: [[String]] = []
     func runAttached(_ action: AttachedForward, origin: AttachedOrigin, attaching: Bool) async -> AttachedOutcome {
         forwarded.append(action.words)
+        followHolds.append("run")
         return .done(ControlResponse(ok: true))
     }
 
@@ -540,6 +544,8 @@ struct NativeControlTests {
         #expect(split.ok && split.result?.id == attached.uuidString)
         #expect(host.forwarded == [["session", "split", "visibility", "on", "--target", "R1"]])
         #expect(host.localStore.session(withID: attached)?.hasSplit == false)
+        // the origin's companions do not follow in while the forwarded action runs
+        #expect(host.followHolds == ["hold box", "run", "release box"])
         _ = await handle(ControlRequest(cmd: .sessionSplit, target: local.uuidString, args: ControlArgs(mode: "on")), host)
         #expect(host.forwarded.count == 1)
     }
