@@ -91,19 +91,91 @@ extension NativeShell {
         }
     }
 
-    /// wirePane hands a pane's program events to its session; they find the pane by its terminal, which a swap moves.
-    /// openLink carries out a Ctrl+click on a web link in session `id`: its page overlay when Open links in names one and
-    /// the slot is free (a hidden page an earlier click opened gives way, as on macOS), else the browser.
-    func openLink(_ raw: String, session id: Foundation.UUID, browser: Bool) {
+    /// openLink follows a Ctrl+click in session `id` as agterm-linux's `openResolvedLink` does: a web link the overlay can
+    /// show, or a file a page shows, opens over the session, a refused file is revealed, and Shift reveals a file or sends
+    /// a web link to the browser. A path is spelled for core first (`TerminalLink.portable`) and found on disk off the main thread.
+    func openLink(_ raw: String, session id: Foundation.UUID, browser: Bool, from terminal: NativeTerminal?) {
+        guard let session = local(id) else { return }
+        let stored = session.stored
+        let scratch = terminal != nil && terminal === session.scratch
+        // a row attached from another host names that host's files, which no page here shows yet
+        let origin: LinkPolicy.ClickOrigin = scratch ? .scratch(id) : stored.remoteHost != nil ? .remotePane(id) : .pane(id)
+        let cwd: String? = scratch ? stored.scratchCwd
+            : terminal != nil && terminal === session.splitTerminal ? stored.splitCwd ?? stored.effectiveCwd : stored.effectiveCwd
         let mode = browser ? LinkOpenMode.browser : settings.general.effectiveLinkOpenMode
-        guard case .overlay(let url, _, let percent) = LinkPolicy.route(for: raw, mode: mode, origin: .pane(id)), !zoomed,
-              let session = localStore.session(withID: id) else { return NativeTerminal.openInBrowser(raw) }
-        if session.overlayHidden, session.htmlOverlay?.clicked == true { closeOverlay(id) }
-        guard localStore.session(withID: id)?.overlayActive == false else { return NativeTerminal.openInBrowser(raw) }
-        openPageOverlay(id, HtmlOverlay(source: .url(url), navigation: true, javascript: true, persistent: true, browse: true, clicked: true),
-                        sizePercent: percent)
+        let link = TerminalLink.portable(raw), home = TerminalLink.portable(NSHomeDirectory())
+        let locations = LinkPolicy.locations(for: link, origin: origin, cwd: cwd.map(TerminalLink.portable), home: home)
+        guard !locations.isEmpty else {
+            return openRoute(LinkPolicy.route(for: link, mode: mode, origin: origin, home: home), raw: raw, browser: browser, from: terminal)
+        }
+        Task { @MainActor [weak self] in
+            let found = await Task.detached(priority: .userInitiated) {
+                locations.first { FileManager.default.fileExists(atPath: TerminalLink.native($0.path)) }
+            }.value
+            let route = found.map { LinkPolicy.route(for: $0, mode: mode, origin: origin) }
+                ?? LinkPolicy.route(for: link, mode: mode, origin: origin, home: home)
+            self?.openRoute(route, raw: raw, browser: browser, from: terminal)
+        }
     }
 
+    /// openRoute carries out a local pane's route; a keymap `open` rule taking the file runs instead of its page.
+    private func openRoute(_ route: LinkPolicy.Route, raw: String, browser: Bool, from terminal: NativeTerminal?) {
+        if let file = LinkPolicy.openerFile(for: route, source: .detected, intent: browser ? .browser : .normal),
+           case let path = TerminalLink.native(file.path), case .success = BoundedFile.check(path: path, maxBytes: Int.max),
+           let rule = Keys.keymap.keymap.opener(forFile: file.lastPathComponent) {
+            runCustomCommand(rule.command, from: terminal, openerPath: path)
+            return
+        }
+        if browser, let file = route.localFile { return revealFile(file) }
+        switch route {
+        case .overlay(let url, let id, let percent):
+            let page = HtmlOverlay(source: .url(url), navigation: true, javascript: true, persistent: true, browse: true, clicked: true)
+            if !openClickedPage(id, page, sizePercent: percent) { NativeTerminal.openInBrowser(raw) }
+        case .browser(let url):
+            NativeTerminal.openInBrowser(url.absoluteString)
+        case .image(let url, let id):
+            openClickedFile(id, .image(path: TerminalLink.native(url.path)), sizePercent: nil, file: url)
+        case .markdown(let url, let id, let percent):
+            openClickedFile(id, .markdown(path: TerminalLink.native(url.path)), sizePercent: percent, file: url)
+        case .text(let link):
+            openClickedFile(link.session, .text(path: TerminalLink.native(link.url.path), line: link.line), sizePercent: link.sizePercent,
+                            file: link.url, textLog: link.opensAsLog ? TextLog(tail: TextPage.defaultTail, follow: true) : nil)
+        case .document(let url, let id, let percent):
+            openClickedFile(id, .document(path: TerminalLink.native(url.path)), sizePercent: percent, file: url)
+        case .pdf(let url, let id, let percent):
+            guard case .success = PdfPage.check(path: TerminalLink.native(url.path)) else { return revealFile(url) }
+            openClickedFile(id, .pdf(path: TerminalLink.native(url.path)), sizePercent: percent, file: url)
+        case .reveal(let url):
+            revealFile(url)
+        case .selectSession(let id):
+            if local(id) != nil || server(of: id) != nil { select(id) }
+        case .forwardRemote, .ignore:
+            break
+        }
+    }
+
+    /// openClickedFile opens a clicked file's page over its session, or reveals the file when the session cannot show it.
+    private func openClickedFile(_ id: Foundation.UUID, _ source: HtmlSource, sizePercent: Int?, file: URL, textLog: TextLog? = nil) {
+        if !openClickedPage(id, HtmlOverlay(source: source, clicked: true, textLog: textLog), sizePercent: sizePercent) { revealFile(file) }
+    }
+
+    /// openClickedPage opens a clicked page where a Mac's click does: over a hidden clicked page, which gives way, and
+    /// handed to the Mac presenting the session; false while zoom, a HUD, a program or a shown page holds the slot.
+    private func openClickedPage(_ id: Foundation.UUID, _ page: HtmlOverlay, sizePercent: Int?) -> Bool {
+        guard !zoomed, let session = localStore.session(withID: id) else { return false }
+        if session.overlayHidden, session.htmlOverlay?.clicked == true { closeOverlay(id) }
+        guard localStore.session(withID: id)?.overlayActive == false else { return false }
+        if let handed = openRemotePage(id, page, sizePercent: sizePercent, color: nil, follow: false) { return handed.ok }
+        openPageOverlay(id, page, sizePercent: sizePercent)
+        return true
+    }
+
+    private func revealFile(_ url: URL) {
+        let arguments = "/select,\"\(TerminalLink.native(url.path))\""
+        _ = ShellExecuteW(window, Array("open".utf16) + [0], Array("explorer.exe".utf16) + [0], Array(arguments.utf16) + [0], nil, SW_SHOWNORMAL)
+    }
+
+    /// wirePane hands a pane's program events to its session; they find the pane by its terminal, which a swap moves.
     func wirePane(_ terminal: NativeTerminal, of id: Foundation.UUID) {
         terminal.onExit = { [unowned self, weak terminal] _ in if let terminal { paneExited(id, terminal) } }
         terminal.onAttention = { [unowned self] in localAttention(id) }
@@ -112,7 +184,7 @@ extension NativeShell {
         terminal.onNaming = { [unowned self, weak terminal] in if let terminal { localNaming(id, terminal) } }
         terminal.onFocus = { [unowned self, weak terminal] in if let terminal { paneFocused(id, terminal) } }
         terminal.onKeystroke = { [unowned self, weak terminal] in if let terminal { paneTyped(id, terminal, $0) } }
-        terminal.onLink = { [unowned self] in openLink($0, session: id, browser: $1) }
+        terminal.onLink = { [unowned self, weak terminal] in openLink($0, session: id, browser: $1, from: terminal) }
         terminal.onLeadReport = { [unowned self, weak terminal] in if let terminal { reportPaneLead($0, from: terminal) } }
         terminal.onTakeLead = { [unowned self, weak terminal] in if let terminal { takePaneLead(terminal) } }
     }
