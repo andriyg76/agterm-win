@@ -196,24 +196,84 @@ $shellCases["server-phone-held"] = {
     Invoke-ServerHeldQuestions $Shell $localServerBackend $write
 }
 
-$shellPreparations["docker-server-phone-held"] = { param($state) Start-DockerRemote $state }
+# The docker cases reach the server the way a phone and a remote terminal do: its sshd, published on loopback. The window
+# is `$dockerSshName`, so detaching ends a real ssh client; the container's own docker exec only seeds files.
+$dockerSshServerBackend = [pscustomobject]@{ Name = $dockerSshName; Prompt = $dockerPrompt; Ctl = $dockerServerBackend.Ctl }
+# Write-ContainerKeys replaces the remote's authorized_keys, keeping the window's own ssh key first
+function Write-ContainerKeys([string]$Text) {
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("$($dockerSsh.Public)`n$Text"))
+    Invoke-InContainer "echo $encoded | base64 -d > `$HOME/.ssh/authorized_keys" | Out-Null
+}
+
+$shellPreparations["docker-server-phone-held"] = { param($state) Start-DockerSshRemote $state }
 $shellCaseLimits["docker-server-phone-held"] = 480
 $shellTeardowns["docker-server-phone-held"] = { param($Shell) Stop-DockerRemote $Shell }
 $shellCases["docker-server-phone-held"] = {
     param($Shell)
     if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
-    $write = {
-        param([string]$Text)
-        $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Text))
-        Invoke-InContainer "mkdir -p `$HOME/.ssh && echo $encoded | base64 -d > `$HOME/.ssh/authorized_keys" | Out-Null
-    }
-    Invoke-ServerHeldQuestions $Shell $dockerServerBackend $write
+    Invoke-ServerHeldQuestions $Shell $dockerSshServerBackend { param([string]$Text) Write-ContainerKeys $Text }
 }
 
-# docker-server-phone-pair: `phone pair` typed into a server pane, with phone-sim.py playing the iPhone app inside the
-# container: it reads the code, checks the host key, logs in with the code's invite seed and sends the phone's key.
-# The pane's digits must match the redeem's, and only the typed y adds the phone.
-$shellPreparations["docker-server-phone-pair"] = { param($state) Start-DockerRemote $state }
+# --- the simulated iPhone app for docker-server-phone-pair ---
+
+function Add-SshString([IO.MemoryStream]$Stream, [byte[]]$Bytes) {
+    $length = [BitConverter]::GetBytes([uint32]$Bytes.Length)
+    [Array]::Reverse($length)
+    $Stream.Write($length, 0, 4)
+    $Stream.Write($Bytes, 0, $Bytes.Length)
+}
+
+# New-InviteKey writes the code's ed25519 seed as the unencrypted openssh-key-v1 file ssh.exe reads. The app derives the
+# public half from the seed; PowerShell has no ed25519, so the case passes the invite line's, which sshd then checks
+# against the seed's signature.
+function New-InviteKey([byte[]]$Seed, [byte[]]$Public, [string]$Path) {
+    $type = [Text.Encoding]::ASCII.GetBytes("ssh-ed25519")
+    $blob = New-Object IO.MemoryStream
+    Add-SshString $blob $type; Add-SshString $blob $Public
+    $inner = New-Object IO.MemoryStream
+    $check = [byte[]](0x2A, 0x2A, 0x2A, 0x2A)
+    $inner.Write($check, 0, 4); $inner.Write($check, 0, 4)
+    Add-SshString $inner $type; Add-SshString $inner $Public
+    Add-SshString $inner ([byte[]]($Seed + $Public)); Add-SshString $inner ([Text.Encoding]::ASCII.GetBytes("ci-phone-invite"))
+    for ($pad = 1; $inner.Length % 8; $pad++) { $inner.WriteByte($pad) }
+    $body = New-Object IO.MemoryStream
+    $magic = [Text.Encoding]::ASCII.GetBytes("openssh-key-v1`0")
+    $body.Write($magic, 0, $magic.Length)
+    $none = [Text.Encoding]::ASCII.GetBytes("none")
+    Add-SshString $body $none; Add-SshString $body $none; Add-SshString $body ([byte[]]@())
+    $one = [byte[]](0, 0, 0, 1); $body.Write($one, 0, 4)
+    Add-SshString $body $blob.ToArray(); Add-SshString $body $inner.ToArray()
+    $text = [Convert]::ToBase64String($body.ToArray()) -replace '(.{70})', "`$1`n"
+    [IO.File]::WriteAllText($Path, "-----BEGIN OPENSSH PRIVATE KEY-----`n$($text.TrimEnd())`n-----END OPENSSH PRIVATE KEY-----`n")
+    # Windows OpenSSH refuses a key file anyone but its owner can read
+    & icacls.exe $Path /inheritance:r /grant:r "$($env:USERNAME):F" | Out-Null
+}
+
+# Read-PairingCode splits the agterm:// code into its query fields
+function Read-PairingCode([string]$Url) {
+    $fields = @{}
+    foreach ($pair in ([Uri]$Url).Query.TrimStart('?') -split '&') {
+        $name, $value = $pair -split '=', 2
+        $fields[$name] = [Uri]::UnescapeDataString($value)
+    }
+    $fields
+}
+
+# Get-HostFingerprints scans the ssh server at 127.0.0.1:$Port and returns its keys' SHA256 fingerprints
+function Get-HostFingerprints([string]$Port) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    @(& ssh-keyscan.exe -p $Port 127.0.0.1 2>$null | ? { $_ -and -not $_.StartsWith('#') } | % {
+        "SHA256:" + [Convert]::ToBase64String($sha.ComputeHash([Convert]::FromBase64String(($_ -split ' ')[2]))).TrimEnd('=')
+    })
+}
+
+# docker-server-phone-pair: `phone pair` typed into the server window's pane, the window reaching the server over ssh,
+# and the phone played from Windows over the same published sshd: it takes the code (the case reads the --show-code
+# text where a camera would read the QR), checks the host key against the code's fingerprints, logs in with the code's
+# invite seed and sends the phone's key. The code names the container's port 22, which docker publishes elsewhere, so
+# the phone dials the published port as it would through a port forward. The pane's digits must match the redeem's,
+# and only the typed y adds the phone.
+$shellPreparations["docker-server-phone-pair"] = { param($state) Start-DockerSshRemote $state }
 $shellCaseLimits["docker-server-phone-pair"] = 480
 $shellTeardowns["docker-server-phone-pair"] = { param($Shell) Stop-DockerRemote $Shell }
 $shellCases["docker-server-phone-pair"] = {
@@ -221,16 +281,15 @@ $shellCases["docker-server-phone-pair"] = {
     if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
     $state = $Shell.State
     $failures = @()
-    $open = Open-ServerWindow $Shell $dockerRemoteName
+    $open = Open-ServerWindow $Shell $dockerSshName
     if ($open.Failure) { return @($open.Failure) }
-    $session = New-ServerSession $state $dockerServerBackend
+    $session = New-ServerSession $state $dockerSshServerBackend
     if ($session.Failure) { return @($session.Failure) }
     $id = $session.Id
-    $sim = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $PSScriptRoot "phone-sim.py")))
-    Invoke-InContainer "echo $sim | base64 -d > /tmp/phone-sim.py && rm -f /tmp/pair.out /tmp/phone.out" | Out-Null
+    Invoke-InContainer "rm -f /tmp/pair.out" | Out-Null
 
     Note "pair"
-    # tee keeps a copy of the code for the simulated phone; pair only needs stdin to be the terminal
+    # tee keeps the code's text for the phone; pair only needs stdin to be the terminal
     Invoke-Ctl $state @("session", "type", "--target", $id, "`$HOME/.local/bin/agtermctl phone pair --address 127.0.0.1 --show-code | tee /tmp/pair.out`r") | Out-Null
     if (-not (Wait-SessionText $state $id "Scan this with the agterm app" 30)) {
         return @("phone pair showed no code: $((Invoke-Ctl $state @("session", "text", "--target", $id)).result.text)")
@@ -238,11 +297,36 @@ $shellCases["docker-server-phone-pair"] = {
     Save-Snapshot $Shell "phone-pair-qr" $open.Window
 
     Note "phone scans"
-    Invoke-InContainer "setsid python3 /tmp/phone-sim.py /tmp/pair.out '$phoneKey' $phoneName > /tmp/phone.out 2>&1 < /dev/null &" | Out-Null
-    $digits = Wait-Until { $out = (Invoke-InContainer "cat /tmp/phone.out").Out; if ($out -match '"confirm"\s*:\s*"(\d{6})"') { $Matches[1] } elseif ($out -match "done") { "failed" } } 60
-    if (-not $digits -or $digits -eq "failed") {
-        return @("the simulated phone got no digits: $((Invoke-InContainer "cat /tmp/phone.out").Out)")
+    $url = [regex]::Match((Invoke-InContainer "cat /tmp/pair.out").Out, 'agterm://host\?\S+').Value
+    if (-not $url) { return @("no pairing code in pair's output") }
+    $code = Read-PairingCode $url
+    if ($code.u -ne "agterm" -or $code.c -ne "1" -or -not $code.k) { $failures += "the code is not a confirm invite for agterm: $url" }
+    $offered = Get-HostFingerprints $dockerSsh.Port
+    if (-not ($offered | ? { ($code.fp -split ',') -contains $_ })) {
+        return $failures + "the server presents none of the code's fingerprints ($($code.fp)): $($offered -join ' ')"
     }
+    $invite = [regex]::Match((Invoke-InContainer "grep 'phone redeem' `$HOME/.ssh/authorized_keys").Out, 'ssh-ed25519 ([A-Za-z0-9+/=]+)').Groups[1].Value
+    if (-not $invite) { return $failures + "no invite line in the server's authorized_keys" }
+    $blob = [Convert]::FromBase64String($invite)
+    $key = Join-Path $Shell.Dir "invite-key"
+    New-InviteKey ([Convert]::FromBase64String($code.k)) ([byte[]]$blob[($blob.Length - 32)..($blob.Length - 1)]) $key
+    $known = Join-Path $Shell.Dir "phone-known-hosts"
+    & ssh-keyscan.exe -p $dockerSsh.Port 127.0.0.1 2>$null | Set-Content $known
+
+    $info = New-Object Diagnostics.ProcessStartInfo "ssh.exe"
+    $info.Arguments = "-T -i `"$key`" -p $($dockerSsh.Port) -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes " +
+        "-o `"UserKnownHostsFile=$known`" agterm@127.0.0.1"
+    $info.UseShellExecute = $false
+    $info.RedirectStandardInput = $info.RedirectStandardOutput = $info.RedirectStandardError = $true
+    $redeem = [Diagnostics.Process]::Start($info)
+    $redeem.StandardInput.Write("{`"key`": `"$phoneKey`", `"name`": `"$phoneName`"}")
+    $redeem.StandardInput.Close()
+    $first = $redeem.StandardOutput.ReadLineAsync()
+    if (-not $first.Wait(30000) -or $first.Result -notmatch '"confirm"\s*:\s*"(\d{6})"') {
+        if (-not $redeem.HasExited) { $redeem.Kill() }
+        return $failures + "the phone's login got no digits: $($first.Result) $($redeem.StandardError.ReadToEnd())"
+    }
+    $digits = $Matches[1]
     $shown = "$($digits.Substring(0, 3)) $($digits.Substring(3))"
     if (-not (Wait-SessionText $state $id "asks to pair\. Check that the phone shows $shown" 30)) {
         $failures += "the pane does not ask about $shown`: $((Invoke-Ctl $state @("session", "text", "--target", $id)).result.text)"
@@ -252,8 +336,9 @@ $shellCases["docker-server-phone-pair"] = {
     Note "confirm"
     Invoke-Ctl $state @("session", "type", "--target", $id, "y`r") | Out-Null
     if (-not (Wait-SessionText $state $id "added $phoneName" 30)) { $failures += "the pane never said the phone was added" }
-    $done = Wait-Until { $out = (Invoke-InContainer "cat /tmp/phone.out").Out; if ($out -match "done") { $out } } 30
-    if ($done -notmatch '"added"\s*:\s*true') { $failures += "the redeem did not report the phone added: $done" }
+    $rest = $redeem.StandardOutput.ReadToEndAsync()
+    if (-not $rest.Wait(30000)) { $redeem.Kill(); $failures += "the phone's login did not end after the confirmation" }
+    elseif ($rest.Result -notmatch '"added"\s*:\s*true') { $failures += "the redeem did not report the phone added: $($rest.Result)" }
     $listed = & $dockerServerBackend.Ctl @("phone", "list", "--json")
     if ($listed.Code -ne 0 -or -not ((ConvertFrom-PhoneList $listed.Out) | ? { $_.name -eq $phoneName })) {
         $failures += "phone list does not read the paired phone: $($listed.Out)"

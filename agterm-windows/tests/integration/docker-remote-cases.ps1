@@ -330,8 +330,10 @@ $shellCases["docker-install-fails"] = {
 # containers, ssh.exe, and the network for plink.exe)
 $dockerSshName = "agterm-docker-ssh"
 $dockerPlinkName = "agterm-docker-plink"
-$shellPreparations["docker-ssh-remote"] = {
-    param($state)
+# Start-DockerSshRemote starts the remote with its sshd published on loopback, authorizes a fresh key and adds
+# `$dockerSshName` to remote.properties; $dockerSsh keeps the port, the key and its public line for the cases.
+$dockerSsh = @{ Port = $null; Key = $null; Public = $null; Known = $null }
+function Start-DockerSshRemote([string]$state) {
     Start-DockerRemote $state -Ssh
     if ($dockerRemote.Failure) { return }
     try {
@@ -349,7 +351,19 @@ $shellPreparations["docker-ssh-remote"] = {
         $line = "$dockerSshName = ssh {tty} -p $port -i `"$(& $escape $key)`" -o BatchMode=yes -o StrictHostKeyChecking=accept-new " +
             "-o `"UserKnownHostsFile=$(& $escape $known)`" agterm@127.0.0.1 {cmd}"
         Add-Content (Join-Path $state "config\remote.properties") $line
-
+        $dockerSsh.Port = $port; $dockerSsh.Key = $key; $dockerSsh.Public = $public; $dockerSsh.Known = $known
+    } catch {
+        $dockerRemote.Failure = "preparation: $($_.Exception.Message)"
+    }
+}
+$shellPreparations["docker-ssh-remote"] = {
+    param($state)
+    Start-DockerSshRemote $state
+    if ($dockerRemote.Failure) { return }
+    try {
+        $dir = Split-Path $state
+        $escape = { param($path) $path -replace '\\', '\\' }
+        $port = $dockerSsh.Port
         # plink takes no OpenSSH key, so the account gets a password; -hostkey pins the container's key under -batch
         $plink = Join-Path $dir "plink.exe"
         Invoke-WebRequest -UseBasicParsing "https://the.earth.li/~sgtatham/putty/latest/w64/plink.exe" -OutFile $plink
