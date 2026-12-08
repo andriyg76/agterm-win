@@ -4,14 +4,14 @@ import agtermCore
 /// WindowBook is agterm-win's library of local windows, `windows.json` in a Mac's index format: the windows in order with
 /// their names and whether each is open, and the frontmost one. Each window's tree is `windows/<id>.json`. A state
 /// directory from before named windows has no index, and its one window, `LocalWindow.id`, becomes "window 1".
-/// A server's window is one per `remote.properties` remote; `servers` are those open at the last quit, kept as Mac remote
-/// entries so a launch reopens them as a Mac reopens its remote windows.
+/// `servers` are the server windows open at the last quit (`ServerWindow`), kept as Mac remote entries so a launch reopens
+/// them as a Mac reopens its remote windows.
 public struct WindowBook: Equatable, Sendable {
     public private(set) var entries: [WindowEntry]
     public var frontmost: UUID?
-    public private(set) var servers: [String]
+    public private(set) var servers: [ServerWindow]
 
-    public init(entries: [WindowEntry], frontmost: UUID? = nil, servers: [String] = []) {
+    public init(entries: [WindowEntry], frontmost: UUID? = nil, servers: [ServerWindow] = []) {
         self.entries = entries
         self.frontmost = frontmost
         self.servers = servers
@@ -27,7 +27,9 @@ public struct WindowBook: Equatable, Sendable {
         if let data = try? Data(contentsOf: indexURL(stateDirectory: stateDirectory)),
            let index = try? JSONDecoder().decode(WindowsIndex.self, from: data), index.version == WindowsIndex.currentVersion {
             let locals = index.windows.filter { $0.source == nil }
-            let servers = index.windows.compactMap { $0.isOpen ? $0.source?.host : nil }
+            let servers = index.windows.compactMap { entry in
+                entry.isOpen ? entry.source.map { ServerWindow(host: $0.host, origin: $0.originWindow, title: entry.name) } : nil
+            }
             if !locals.isEmpty { return WindowBook(entries: locals, frontmost: index.frontmost, servers: servers) }
             return WindowBook(entries: [WindowEntry(id: LocalWindow.id, name: "window 1", isOpen: held)], frontmost: LocalWindow.id, servers: servers)
         }
@@ -38,7 +40,9 @@ public struct WindowBook: Equatable, Sendable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try FileManager.default.createDirectory(at: stateDirectory, withIntermediateDirectories: true)
-        let remotes = servers.map { WindowEntry(id: NativeControl.remoteWindowID($0), name: $0, isOpen: true, source: WindowSource(host: $0)) }
+        let remotes = servers.map {
+            WindowEntry(id: $0.id, name: $0.title, isOpen: true, source: WindowSource(host: $0.host, originWindow: $0.origin))
+        }
         try encoder.encode(WindowsIndex(frontmost: frontmost, windows: entries + remotes))
             .write(to: Self.indexURL(stateDirectory: stateDirectory), options: .atomic)
     }
@@ -80,10 +84,10 @@ public struct WindowBook: Equatable, Sendable {
         entries[index].isOpen = open
     }
 
-    /// setServerOpen records whether `name`'s server window is open, for the next launch.
-    public mutating func setServerOpen(_ name: String, _ open: Bool) {
-        servers.removeAll { $0 == name }
-        if open { servers.append(name) }
+    /// setServerOpen records whether server window `window` is open, for the next launch.
+    public mutating func setServerOpen(_ window: ServerWindow, _ open: Bool) {
+        servers.removeAll { $0.id == window.id }
+        if open { servers.append(window) }
     }
 
     /// rename takes the name as `window.rename` does: sanitized, and refused when blank.

@@ -266,6 +266,13 @@ private final class FakeHost: NativeControlHost {
         remoteServers = remoteServers.map { $0.name == name ? NativeControl.RemoteServer(name: name, started: true, state: .connected) : $0 }
         return nil
     }
+    /// live answers `openLiveWindow` for a remote running Live sessions; absent, every remote is agterm-server.
+    var live: [String: Result<UUID, LiveHostOrigin.Refusal>] = [:]
+    var liveRequests: [(name: String, originWindow: String?)] = []
+    func openLiveWindow(_ name: String, originWindow: String?) async -> Result<UUID, LiveHostOrigin.Refusal>? {
+        liveRequests.append((name, originWindow))
+        return live[name]
+    }
     var created: [(name: String, create: RemoteSessionCreate)] = []
     func newRemoteSession(_ name: String, _ create: RemoteSessionCreate) async -> ControlResponse {
         created.append((name, create))
@@ -493,6 +500,19 @@ struct NativeControlTests {
         #expect(await open("buildbox").error == "window.remote.open: buildbox is not defined in remote.properties")
         host.startRefusal = "asking"
         #expect(await open("Ubuntu").error == "asking")
+    }
+
+    @Test func aLiveSessionsRemoteOpensTheWindowMirroringItsHostWindow() async {
+        let host = FakeHost()
+        let mirror = NativeControl.remoteWindowID("Ubuntu", origin: UUID())
+        host.live["Ubuntu"] = .success(mirror)
+        var args = ControlArgs(host: "Ubuntu")
+        args.originWindow = " 1a2b "
+        let opened = await handle(ControlRequest(cmd: .windowRemoteOpen, args: args), host)
+        #expect(opened.result?.id == mirror.uuidString && host.liveRequests.map(\.originWindow) == ["1a2b"])
+        #expect(host.remoteServers.allSatisfy { !$0.started })
+        host.live["Ubuntu"] = .failure(LiveHostOrigin.Refusal("Ubuntu has 2 open windows"))
+        #expect(await handle(ControlRequest(cmd: .windowRemoteOpen, args: ControlArgs(host: "Ubuntu")), host).error == "Ubuntu has 2 open windows")
     }
 
     @Test func zmxAttachReachesTheHostWithTheCoreValidation() async {

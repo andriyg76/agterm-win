@@ -2,11 +2,14 @@ import Foundation
 import AgtermWinKit
 import agtermCore
 
-/// RemoteWindow is one window onto an agterm-server, wired as the Mac wires its remote windows: an AppStore the
-/// catalog mirror keeps equal to the server's catalog, fed by RemoteCatalogClient over the remote's own command.
+/// RemoteWindow is one window onto an agterm-server, or onto one window of a Live sessions host, wired as the Mac wires its
+/// remote windows: an AppStore the catalog mirror keeps equal to the host's catalog, fed by RemoteCatalogClient over the
+/// remote's own command.
 @MainActor
 final class RemoteWindow: RemoteCatalogEffects {
     let host: RemoteHost
+    /// windowID is the window's `ServerWindow.id`, which also names its files.
+    let windowID: UUID
     let store: AppStore
     private(set) var mirror: RemoteCatalogMirror!
     private var client: RemoteCatalogClient!
@@ -48,12 +51,13 @@ final class RemoteWindow: RemoteCatalogEffects {
     /// of a Mac's remote view state (fonts, ratios, folds) is not kept on Windows.
     private let viewStateFile: URL
 
-    init(host: RemoteHost, stateDirectory: URL, controlEventSink: ((ControlEventDraft) -> Void)? = nil) {
+    init(host: RemoteHost, window: ServerWindow, stateDirectory: URL, controlEventSink: ((ControlEventDraft) -> Void)? = nil) {
         self.host = host
+        windowID = window.id
         transport = RemoteTransport(host: host)
         let windows = stateDirectory.appendingPathComponent("windows")
         try? FileManager.default.createDirectory(at: windows, withIntermediateDirectories: true)
-        let id = NativeControl.remoteWindowID(host.name).uuidString
+        let id = window.id.uuidString
         store = AppStore(persistence: PersistenceStore(directory: windows, fileName: "remote-\(id).json"),
                          controlEventSink: controlEventSink, paneFinalizer: nil)
         viewStateFile = windows.appendingPathComponent("remote-\(id)-view.json")
@@ -61,7 +65,8 @@ final class RemoteWindow: RemoteCatalogEffects {
         mirror = RemoteCatalogMirror(host: host.name, store: store, effects: self,
                                      viewState: RemoteWindowViewState(detachedSessions: saved?.detachedSessions ?? [],
                                                                       detachedWorkspaces: saved?.detachedWorkspaces ?? [],
-                                                                      workspaceDirectories: saved?.workspaceDirectories ?? [:]))
+                                                                      workspaceDirectories: saved?.workspaceDirectories ?? [:]),
+                                     originWindow: window.origin)
         client = RemoteCatalogClient(mirror: mirror, transport: transport, runner: transport.runner)
         actions = RemoteCatalogActions(mirror: mirror, runner: transport.runner)
         store.remoteActions = actions

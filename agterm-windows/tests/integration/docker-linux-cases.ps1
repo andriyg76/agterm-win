@@ -1,7 +1,8 @@
-# A headless agterm-linux host (linux-desktop\Dockerfile) as a remote.properties remote reached by docker exec (#396).
+﻿# A headless agterm-linux host (linux-desktop\Dockerfile) as a remote.properties remote reached by docker exec (#396).
 # Linux's agtermctl has no `server` commands, so agterm-win's own agtermctl drives server probe/start here.
 #   docker-linux-probe     server probe/start: installed and stopped, then running with and without Live sessions
-#   docker-linux-terminal  with Live sessions the server window connects with no dialog and installs no agterm-server
+#   docker-linux-terminal  with Live sessions the window mirroring agterm-linux's one window connects with no dialog,
+#                          takes a remote session, and installs no agterm-server (#352)
 #   docker-linux-server-start  cases 4-5: --start-server starts an installed agterm-server, and a terminal started
 #                          beside it wins the probe while the server keeps running on its own state
 #   docker-linux-server-other  case 6: an installed agterm-server of another version is started as it is
@@ -171,16 +172,21 @@ $shellCases["docker-linux-terminal"] = {
     if ($linuxRemote.Failure) { return @($linuxRemote.Failure) }
     $failures = @()
 
+    $refused = Invoke-Ctl $state @("window", "remote", "open", $linuxRemoteName, "--origin-window", "0000dead")
+    if ($refused.ok -or $refused.error -notmatch "has no window 0000dead") { $failures += "an unknown --origin-window replied $($refused | ConvertTo-Json -Compress)" }
     $opened = Invoke-Ctl $state @("window", "remote", "open", $linuxRemoteName)
-    if (-not $opened.ok) { return @("window remote open replied $($opened | ConvertTo-Json -Compress)") }
+    if (-not $opened.ok) { return $failures + "window remote open replied $($opened | ConvertTo-Json -Compress)" }
     $connected = Wait-Until {
-        $w = (Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.remote.host -eq $linuxRemoteName } | Select-Object -First 1
+        $w = (Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.id -eq $opened.result.id } | Select-Object -First 1
         if ($w.open -and $w.remote.state -eq "connected") { $w }
     } 90
     if (-not $connected) {
         return @("$linuxRemoteName did not connect: $((Invoke-Ctl $state @("window", "list")).result.windows | ConvertTo-Json -Compress -Depth 4)")
     }
-    Note "connected"
+    Note "connected: $($connected.name)"
+    if ($connected.name -notlike "$linuxRemoteName · *") { $failures += "the mirroring window is named '$($connected.name)', not '$linuxRemoteName · <window>'" }
+    $again = Invoke-Ctl $state @("window", "remote", "open", $linuxRemoteName)
+    if ($again.result.id -ne $opened.result.id) { $failures += "opening agterm-linux again gave window $($again.result.id), not $($opened.result.id)" }
     $server = Get-ServerShellWindow $Shell
     if ($server) { Save-Snapshot $Shell "linux-terminal-window" $server }
 

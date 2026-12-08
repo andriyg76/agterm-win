@@ -32,7 +32,7 @@ extension NativeShell {
         let context = CommandContext(sessionID: session?.id.uuidString ?? "", sessionName: session?.displayName ?? "", sessionPWD: reported,
                                      sessionHost: TerminalText.sanitized(session?.remoteHost(for: contextPane) ?? ""),
                                      workspaceID: workspace?.id.uuidString ?? "", workspaceName: workspace?.name ?? "",
-                                     windowID: windowID.uuidString, windowName: serverName ?? NativeApp.book.entries.first { $0.id == windowID }?.name ?? "",
+                                     windowID: windowID.uuidString, windowName: serverWindow?.title ?? NativeApp.book.entries.first { $0.id == windowID }?.name ?? "",
                                      pane: contextPane, paneID: session?.paneToken(for: contextPane) ?? "",
                                      selection: (terminal ?? sessionID.flatMap { paneTerminal($0, pane) })?.selection ?? "",
                                      socket: NativeApp.socketPath)

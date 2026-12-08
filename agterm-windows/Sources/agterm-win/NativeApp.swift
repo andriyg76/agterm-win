@@ -63,7 +63,10 @@ enum NativeApp {
         return shells.first { $0.window == window } ?? (creating?.window == nil || creating?.window == window ? creating : nil)
     }
 
-    static func serverShell(_ name: String) -> NativeShell? { shells.first { $0.serverName == name } }
+    /// serverShell is `name`'s agterm-server window; a Live sessions host's windows are `liveShells`.
+    static func serverShell(_ name: String) -> NativeShell? { shells.first { $0.serverName == name && $0.serverOrigin == nil } }
+    /// liveShells are the open windows mirroring a window of a Live sessions host (#352).
+    static var liveShells: [NativeShell] { shells.filter { $0.serverOrigin != nil } }
 
     static var localShells: [NativeShell] { shells.filter { $0.serverName == nil } }
 
@@ -99,9 +102,9 @@ enum NativeApp {
         // that ends before discovery keeps them for the next one
         if remoteCommandsExist {
             let defined = RemoteCommands.current.names
-            for name in book.servers where !defined.contains(name) { book.setServerOpen(name, false) }
+            for window in book.servers where !defined.contains(window.host) { book.setServerOpen(window, false) }
         }
-        let opening = book.launchIDs(serversOpening: !serversNow.isEmpty)
+        let opening = book.launchIDs(serversOpening: !serversNow.isEmpty || (remoteCommandsExist && book.servers.contains { $0.origin != nil }))
         // every window's panes are known daemons, a closed window's included, so a Live launch reaps only orphans
         var known: Set<Foundation.UUID>? = []
         var stores: [Foundation.UUID: AppStore] = [:]
@@ -214,11 +217,14 @@ enum NativeApp {
         control = ControlSocket.start(path: socketPath, version: version) { await handle($0) }
         if control != nil { events.launched() }
         for name in serversNow { openStartingServer(name, saved: starting.saved, installing: installServer && name == requestedServer) }
+        let liveNow = remoteCommandsExist
+        if liveNow { openSavedLiveWindows() }
         DispatchQueue.main.async { Keys.report(front?.window) }
         discoverProfiles { [front] in
             if serversNow.isEmpty {
                 for name in starting.all { openStartingServer(name, saved: starting.saved, installing: installServer && name == requestedServer) }
             }
+            if !liveNow { openSavedLiveWindows() }
             for name in requested {
                 if let profile = LaunchProfiles.named(name, in: profiles) {
                     front?.newSession(profile)
@@ -237,7 +243,7 @@ enum NativeApp {
     private static func serversAtLaunch(requested: String?) -> (all: [String], saved: Set<String>) {
         var all = (requested.map { [$0] } ?? []) + ServerLaunch.atLaunch(settings.serverLaunch).filter { $0 != requested }
         let defined = RemoteCommands.current.names
-        let saved = book.servers.filter { !all.contains($0) && defined.contains($0) }
+        let saved = book.servers.filter { $0.origin == nil }.map(\.host).filter { !all.contains($0) && defined.contains($0) }
         all += saved
         return (all, Set(saved))
     }
@@ -250,6 +256,12 @@ enum NativeApp {
         _ = openServerWindow(name, installing: installing, asking: !saved.contains(name))
     }
 
+    /// openSavedLiveWindows reopens the Live sessions host windows open at the last quit whose remote is still defined.
+    private static func openSavedLiveWindows() {
+        let defined = RemoteCommands.current.names
+        for window in book.servers where window.origin != nil && defined.contains(window.host) { openLiveWindow(window) }
+    }
+
     /// loadWindow reads local window `id`'s tree; the first window imports the sessions a build before workspaces kept.
     private static func loadWindow(_ id: Foundation.UUID) -> (store: AppStore, paneIdentities: Set<Foundation.UUID>?) {
         let client = zmxClient!
@@ -260,7 +272,7 @@ enum NativeApp {
 
     @discardableResult
     private static func openLocal(_ id: Foundation.UUID, store: AppStore? = nil, starting: Bool = true) -> NativeShell {
-        let shell = NativeShell(windowID: id, serverName: nil, store: store ?? loadWindow(id).store)
+        let shell = NativeShell(windowID: id, server: nil, store: store ?? loadWindow(id).store)
         open(shell, starting: starting)
         return shell
     }
@@ -407,7 +419,7 @@ enum NativeApp {
         if active === shell { active = shells.last }
         // the last window stays open in the library, as every window does on File ▸ Quit, so the next launch has it back
         if !quitting, !shells.isEmpty {
-            if let name = shell.serverName { book.setServerOpen(name, false) } else { book.setOpen(shell.windowID, false) }
+            if let window = shell.serverWindow { book.setServerOpen(window, false) } else { book.setOpen(shell.windowID, false) }
             saveBook()
         }
         guard shells.isEmpty else { return }
@@ -470,18 +482,74 @@ enum NativeApp {
             if raising { raise(open) }
             return nil
         }
-        let shell = NativeShell(windowID: NativeControl.remoteWindowID(name), serverName: name, store: serverWindowStore(name))
+        let window = ServerWindow(host: name)
+        let shell = NativeShell(windowID: window.id, server: window, store: serverWindowStore(window.id))
         open(shell)
-        book.setServerOpen(name, true)
+        book.setServerOpen(window, true)
         saveBook()
         shell.connect(installing: installing, asking: ask)
         return nil
     }
 
+    /// LiveHostAnswer is what a remote said it serves windows from: agterm-server, or a Live sessions host's windows.
+    enum LiveHostAnswer {
+        case server
+        case windows([ControlWindowNode])
+        case refused(String)
+    }
+
+    /// liveHostWindows asks `name` what it is, as a Mac's `remoteOrigin` does: a Live sessions host answers its windows.
+    /// An open agterm-server window answers for its remote without asking it again.
+    static func liveHostWindows(_ name: String, requested: String?) async -> LiveHostAnswer {
+        if requested == nil, serverShell(name) != nil { return .server }
+        let knownLive = book.servers.contains { $0.host == name && $0.origin != nil }
+        let host = RemoteHost(name: name)
+        switch LiveHostOrigin.step(await remoteControl(host, ["version"]), host: name, requested: requested, knownLive: knownLive) {
+        case .server: return .server
+        case .refused(let message): return .refused(message)
+        case .listWindows:
+            guard let windows = await remoteControl(host, ["window", "list"])?.result?.windows else {
+                return .refused("\(name) did not list its windows")
+            }
+            return .windows(windows)
+        }
+    }
+
+    /// remoteControl runs `agtermctl` with `arguments` on `host`, nil when it does not answer with a reply.
+    private static func remoteControl(_ host: RemoteHost, _ arguments: [String]) async -> ControlResponse? {
+        let reply = await Task.detached { () -> ControlResponse? in
+            guard let command = try? RemoteSession.controlCommand(host: host.name, arguments: arguments),
+                  let ran = try? host.run(command) else { return nil }
+            return try? JSONDecoder().decode(ControlResponse.self, from: Data(ran.stdout.utf8))
+        }.value
+        log("remote \(host.name): agtermctl \(arguments.joined(separator: " ")): \(reply.map { $0.ok ? "ok" : $0.error ?? "refused" } ?? "no answer")")
+        return reply
+    }
+
+    /// openLiveWindow opens the window mirroring `window` of Live sessions host `name`, as `openServerWindow` opens a server's.
+    static func openLiveWindow(_ name: String, window: ControlWindowNode) -> Result<Foundation.UUID, LiveHostOrigin.Refusal> {
+        guard let origin = Foundation.UUID(uuidString: window.id) else { return .failure(LiveHostOrigin.Refusal("\(name) listed window \(window.id)")) }
+        return .success(openLiveWindow(ServerWindow(host: name, origin: origin, originName: window.name)))
+    }
+
+    @discardableResult
+    static func openLiveWindow(_ window: ServerWindow) -> Foundation.UUID {
+        if let open = shells.first(where: { $0.windowID == window.id }) {
+            raise(open)
+            return window.id
+        }
+        let shell = NativeShell(windowID: window.id, server: window, store: serverWindowStore(window.id))
+        open(shell)
+        book.setServerOpen(window, true)
+        saveBook()
+        shell.connect(installing: false, asking: false)
+        return window.id
+    }
+
     // a server window lists its server's sessions only; this tree stays empty and is never saved where a window's is
-    private static func serverWindowStore(_ name: String) -> AppStore {
+    private static func serverWindowStore(_ id: Foundation.UUID) -> AppStore {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("agterm-win-server-windows")
-        let store = AppStore(persistence: PersistenceStore(directory: directory, fileName: "\(NativeControl.remoteWindowID(name).uuidString).json"),
+        let store = AppStore(persistence: PersistenceStore(directory: directory, fileName: "\(id.uuidString).json"),
                              controlEventSink: nil, paneFinalizer: nil)
         store.ensureRoot()
         return store
@@ -676,8 +744,10 @@ enum NativeApp {
         guard let target, target.lowercased() != "active" else {
             return front.map { .success($0.windowID) } ?? .failure(Refusal("no window is open"))
         }
-        let candidates = book.entries.map(\.id) + remoteNames.map(NativeControl.remoteWindowID)
-        let byName = book.entries.filter { $0.name == target }.map(\.id) + remoteNames.filter { $0 == target }.map(NativeControl.remoteWindowID)
+        let live = liveShells.compactMap(\.serverWindow)
+        let candidates = book.entries.map(\.id) + remoteNames.map { NativeControl.remoteWindowID($0) } + live.map(\.id)
+        let byName = book.entries.filter { $0.name == target }.map(\.id) + remoteNames.filter { $0 == target }.map { NativeControl.remoteWindowID($0) }
+            + live.filter { $0.title == target }.map(\.id)
         if byName.count == 1 { return .success(byName[0]) }
         switch ControlResolve.resolve(target, candidates: candidates, active: front?.windowID) {
         case .resolved(let id): return .success(id)
@@ -697,20 +767,20 @@ enum NativeApp {
             node.tintOn = entry.tint?.parts.map(\.rawValue)
             return node
         }
-        let servers = remoteNames.map { name in
-            let open = serverShell(name)
-            var node = ControlWindowNode(id: NativeControl.remoteWindowID(name).uuidString, name: name, open: open != nil,
+        let node = { (window: ServerWindow, open: NativeShell?) in
+            var node = ControlWindowNode(id: window.id.uuidString, name: window.title, open: open != nil,
                                          active: open != nil && open === front, geometry: open?.geometry, fullscreen: open?.fullscreen,
                                          zoomed: open?.windowMaximized, minimized: open?.windowMinimized)
             let store = open?.serverStore
             node.tint = store?.windowTint?.color.rawValue
             node.tintOn = store?.windowTint?.parts.map(\.rawValue)
-            node.remote = ControlRemoteWindow(host: name, catalogID: nil, state: open?.serverState,
+            node.remote = ControlRemoteWindow(host: window.host, catalogID: nil, state: open?.serverState,
                                               detachedSessions: store?.catalogDetachedSessions ?? [],
                                               detachedWorkspaces: store?.catalogDetachedWorkspaces ?? [])
             return node
         }
-        return locals + servers
+        return locals + remoteNames.map { node(ServerWindow(host: $0), serverShell($0)) }
+            + liveShells.compactMap { shell in shell.serverWindow.map { node($0, shell) } }
     }
 
     /// remoteWindowProjections is every open local window's tree, the windows `zmx tree` offers another machine.
@@ -752,6 +822,8 @@ private struct NativeWindowActions: NativeWindowLibrary {
         case .success(let id):
             if let name = NativeApp.remoteNames.first(where: { NativeControl.remoteWindowID($0) == id }) {
                 if let refusal = NativeApp.openServerWindow(name, asking: false) { return ControlResponse(ok: false, error: refusal) }
+            } else if let live = NativeApp.liveShells.first(where: { $0.windowID == id }) {
+                NativeApp.raise(live)
             } else {
                 NativeApp.openWindow(id)
             }
