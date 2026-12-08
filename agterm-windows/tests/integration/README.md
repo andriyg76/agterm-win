@@ -101,8 +101,9 @@ passed and are recorded in `cases.json` under `skipped`.
 | `server-panes` | agterm-server split, scratch, ratio and focus, mail, pages, HUD and sounds, on a local agterm-server-win (`local-server-cases.ps1`, #428) | skip without `AGTERM_WIN_SERVER_ZIP` |
 | `docker-server-panes` | `server-panes` against the Linux agterm-server on the `docker-remote` container (gate) | skip without Docker running Linux containers |
 | `server-detach`, `server-pickers` | detach/reattach and the remote pickers on a local agterm-server-win (`server-twin-cases.ps1`, #428); their `docker-` twins run the same on the Linux server in the gate | skip without `AGTERM_WIN_SERVER_ZIP` / Docker |
+| `default-folder`, `server-default-folder` | a workspace's and the root's default folder start new sessions there, `--cwd` wins, clear and refusals; the server one on a local agterm-server-win, its `docker-` twin in the gate (`default-folder-cases.ps1`, #480) | `server-` skips without `AGTERM_WIN_SERVER_ZIP`, `docker-` without Docker |
 | `local-server-overlay-program`, `local-server-overlay-html`, `local-server-status` | the WSL gate's overlay and status cases on a local agterm-server-win session | skip without `AGTERM_WIN_SERVER_ZIP` |
-| `server-sidebar-churn` | the server's agtermctl churning workspaces and sessions leaves the server window's sidebar as a full repaint draws it (#341) | skip without Docker running Linux containers |
+| `attach-remote`, `server-sidebar-churn` | `zmx attach --companions` and Attach Remote... (#380), and the server's agtermctl churning workspaces leaving the server sidebar as a full repaint draws it (#341), on a local agterm-server-win (`server-attach-cases.ps1`); their `docker-` twins run the same on the Linux server in the gate | skip without `AGTERM_WIN_SERVER_ZIP` / Docker |
 
 Sandbox needs the `Containers-DisposableClientVM` feature, a restart, and one manual start from Start to finish
 installing its client. Each case leaves `screen.txt`, its state directory (`agterm-win.log`, `crash.log`) and

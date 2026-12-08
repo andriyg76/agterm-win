@@ -465,6 +465,7 @@ public final class RemoteCatalogActions {
     /// prepare captures what `operation` is decided on, at the moment the user or the caller asked for it. It is refused
     /// while the window is not connected.
     public func prepare(_ operation: RemoteOperation) -> RemotePreparation {
+        let operation = operation.startingInWorkspaceDirectory(of: mirror.store)
         guard !stopped, mirror.state == .connected, let catalog = mirror.catalog else {
             return .refused(ControlResponse(ok: false, error: "\(host) is not connected"))
         }
