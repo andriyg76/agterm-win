@@ -266,8 +266,8 @@ private final class FakeHost: NativeControlHost {
         remoteServers = remoteServers.map { $0.name == name ? NativeControl.RemoteServer(name: name, started: true, state: .connected) : $0 }
         return nil
     }
-    var originAnswer: Result<ControlWindowNode?, String> = .success(nil)
-    func remoteOrigin(_ name: String, requested: String?) async -> Result<ControlWindowNode?, String> { originAnswer }
+    var originAnswer: Result<ControlWindowNode?, NativeControl.Refusal> = .success(nil)
+    func remoteOrigin(_ name: String, requested: String?) async -> Result<ControlWindowNode?, NativeControl.Refusal> { originAnswer }
     func startOriginWindow(_ key: String, originName: String) -> String? {
         remoteServers.append(NativeControl.RemoteServer(name: key, started: true, state: .connecting, label: originName))
         return nil
@@ -574,7 +574,7 @@ struct NativeControlTests {
         #expect(NativeControl.serverParts(key) == ("mac", origin) && NativeControl.serverParts("mac#x") == ("mac#x", nil))
         let listed = NativeControl.remoteWindows(host).first { $0.id == opened.result?.id }
         #expect(listed?.name == "work" && listed?.remote?.host == "mac" && listed?.remote?.originWindow == origin.uuidString)
-        host.originAnswer = .failure("mac has 2 open windows; name one with --origin-window")
+        host.originAnswer = .failure(NativeControl.Refusal(message: "mac has 2 open windows; name one with --origin-window"))
         let refused = await handle(ControlRequest(cmd: .windowRemoteOpen, args: ControlArgs(host: "mac")), host)
         #expect(refused.error?.contains("--origin-window") == true)
     }

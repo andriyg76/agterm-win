@@ -476,7 +476,7 @@ final class NativeShell {
     private func serverKey(_ name: String, action: String) async -> String? {
         switch await NativeApp.liveWindows(name, requested: nil) {
         case .failure(let refusal):
-            present(.notice("\(action): \(refusal)"))
+            present(.notice("\(action): \(refusal.message)"))
             return nil
         case .success(nil):
             return name
@@ -5234,7 +5234,7 @@ extension NativeShell: NativeControlHost {
         return NativeApp.openServerWindow(key, asking: false)
     }
 
-    func remoteOrigin(_ name: String, requested: String?) async -> Result<ControlWindowNode?, String> {
+    func remoteOrigin(_ name: String, requested: String?) async -> Result<ControlWindowNode?, NativeControl.Refusal> {
         await NativeApp.remoteOrigin(name, requested: requested)
     }
 

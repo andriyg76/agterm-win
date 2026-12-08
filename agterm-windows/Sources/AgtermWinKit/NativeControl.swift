@@ -137,7 +137,7 @@ public protocol NativeControlHost: AnyObject {
     /// remoteOrigin asks `name` which window it serves: nil for agterm-server (or a host that does not answer, which the
     /// server path then probes and installs), a Mac's or agterm-linux's window chosen through `RemoteOriginWindow.choose`,
     /// else why none.
-    func remoteOrigin(_ name: String, requested: String?) async -> Result<ControlWindowNode?, String>
+    func remoteOrigin(_ name: String, requested: String?) async -> Result<ControlWindowNode?, NativeControl.Refusal>
     /// startOriginWindow opens the window mirroring a Live sessions host's window, `key` from `serverKey`.
     func startOriginWindow(_ key: String, originName: String) -> String?
     /// newRemoteSession creates `create` on `name`'s connected server and selects it once the catalog brings it.
@@ -606,8 +606,9 @@ public enum NativeControl {
     }
 
     /// resolve maps a target (id, unique prefix, or `active`/none for the selected session) to a session id.
-    struct Refusal: Error {
-        let message: String
+    public struct Refusal: Error {
+        public let message: String
+        public init(message: String) { self.message = message }
     }
 
     public static let coveredRefusal = "pane is covered while another host leads it; take the lead first (session lead)"
@@ -748,7 +749,7 @@ public enum NativeControl {
         case .failure(let refusal): return failure(refusal.message)
         case .success(let name):
             switch await host.remoteOrigin(name, requested: originWindow) {
-            case .failure(let refusal): return failure(refusal)
+            case .failure(let refusal): return failure(refusal.message)
             case .success(nil):
                 if let refusal = host.startRemoteServer(name) { return failure(refusal) }
                 return ControlResponse(ok: true, result: ControlResult(id: remoteWindowID(name).uuidString))
@@ -772,7 +773,7 @@ public enum NativeControl {
             // a Live sessions host takes the session into the window this app mirrors, as agterm-linux's createRemoteSession
             let key: String
             switch await host.remoteOrigin(name, requested: create.originWindow) {
-            case .failure(let refusal): return failure(refusal)
+            case .failure(let refusal): return failure(refusal.message)
             case .success(nil): key = name
             case .success(let origin?): key = serverKey(name, origin: UUID(uuidString: origin.id))
             }

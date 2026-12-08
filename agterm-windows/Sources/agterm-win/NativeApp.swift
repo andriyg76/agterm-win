@@ -513,7 +513,7 @@ enum NativeApp {
     /// liveWindows asks `name` (`agtermctl version`) whether it is a Mac or agterm-linux in Live sessions and, if so, lists
     /// its windows, as agterm-linux's `remoteOrigin` does; nil for agterm-server or a host that does not answer, which the
     /// agterm-server path then probes and installs.
-    static func liveWindows(_ name: String, requested: String?) async -> Result<[ControlWindowNode]?, String> {
+    static func liveWindows(_ name: String, requested: String?) async -> Result<[ControlWindowNode]?, NativeControl.Refusal> {
         let ask: @Sendable ([String]) -> ControlResponse? = { arguments in
             guard let argv = try? RemoteSession.controlCommand(host: name, arguments: arguments),
                   let ran = try? RemoteHost(name: name).run(argv) else { return nil }
@@ -521,24 +521,24 @@ enum NativeApp {
         }
         let version = await Task.detached { ask(["version"]) }.value
         guard let version, version.ok else {
-            return requested == nil ? .success(nil) : .failure("\(name) did not answer which windows it has")
+            return requested == nil ? .success(nil) : .failure(NativeControl.Refusal(message: "\(name) did not answer which windows it has"))
         }
         switch RemoteSessionCreate.originKind(version.result, host: name) {
-        case .failure(let refusal): return version.result?.macCatalog == nil && requested == nil ? .success(nil) : .failure(refusal.message)
+        case .failure(let refusal): return version.result?.macCatalog == nil && requested == nil ? .success(nil) : .failure(NativeControl.Refusal(message: refusal.message))
         case .success(.server):
-            return requested == nil ? .success(nil) : .failure("\(name) runs agterm-server, which has no windows to name")
+            return requested == nil ? .success(nil) : .failure(NativeControl.Refusal(message: "\(name) runs agterm-server, which has no windows to name"))
         case .success(.mac):
             return .success(await Task.detached { ask(["window", "list"]) }.value?.result?.windows ?? [])
         }
     }
 
     /// remoteOrigin is the window of `name` to mirror, through `RemoteOriginWindow.choose`; nil for agterm-server.
-    static func remoteOrigin(_ name: String, requested: String?) async -> Result<ControlWindowNode?, String> {
+    static func remoteOrigin(_ name: String, requested: String?) async -> Result<ControlWindowNode?, NativeControl.Refusal> {
         switch await liveWindows(name, requested: requested) {
         case .failure(let refusal): return .failure(refusal)
         case .success(nil): return .success(nil)
         case .success(let windows?):
-            return RemoteOriginWindow.choose(host: name, windows: windows, requested: requested).map(Optional.some).mapError(\.message)
+            return RemoteOriginWindow.choose(host: name, windows: windows, requested: requested).map(Optional.some).mapError { NativeControl.Refusal(message: $0.message) }
         }
     }
 
