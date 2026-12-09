@@ -228,6 +228,15 @@ function Invoke-TerminalAgentAsk([string]$State, [string]$Id) {
     [pscustomobject]@{ Held = [bool]$reply.id; Id = $reply.id; Out = ($reply | ConvertTo-Json -Compress -Depth 6) }
 }
 
+# Start-AskPoller polls a held question in the background as its hook would: a hold unpolled for HeldQuestions.pollGrace ends
+function Start-AskPoller([string]$State, [string]$AskId) {
+    Start-Job -ArgumentList $ctl, $State, $AskId {
+        param($Ctl, $State, $AskId)
+        $env:AGTERM_STATE_DIR = $State
+        foreach ($i in 1..60) { & $Ctl ask result $AskId --json 2>&1 | Out-Null; Start-Sleep -Seconds 2 }
+    }
+}
+
 function Get-TerminalAskResult([string]$State, [string]$AskId) {
     $out = Invoke-Ctl $State @("ask", "result", $AskId) | ConvertTo-Json -Compress -Depth 6
     if ($out -match '"result"\s*:\s*"(\w+)"') { $Matches[1] } else { $out }
@@ -282,6 +291,7 @@ $shellCases["phone-held"] = {
     $held = Wait-Until { $ask = Invoke-TerminalAgentAsk $state $id; if ($ask.Held) { $ask } } 15
     if (-not $held) { return $failures + "a question on a pane in a minimized window was never held" }
     if ((Get-TerminalAskResult $state $held.Id) -ne "pending") { $failures += "the hook's poll does not read the held question as pending" }
+    $poller = Start-AskPoller $state $held.Id
     $served = (Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.open } | Select-Object -First 1
     $listed = Get-StreamSnapshot $state "agtermctl catalog subscribe" @{ version = 1; window = $served.id; activity = $true }
     $session = @($listed.workspaces.sessions) | ? { $_.id -eq $id } | Select-Object -First 1
@@ -290,6 +300,7 @@ $shellCases["phone-held"] = {
     $answered = Invoke-PhoneCtl $state $null @("question", "answer", "--pane-id", "$($session.question.pane)") $answer
     if ($answered.Code -ne 0) { $failures += "question answer replied $($answered.Code): $($answered.Out)" }
     elseif ((Get-TerminalAskResult $state $held.Id) -ne "answered") { $failures += "the answered question reads $(Get-TerminalAskResult $state $held.Id)" }
+    Remove-Job $poller -Force
 
     Note "cancel"
     $second = Invoke-TerminalAgentAsk $state $id
