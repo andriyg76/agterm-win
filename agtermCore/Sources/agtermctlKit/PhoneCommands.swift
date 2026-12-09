@@ -54,7 +54,8 @@ struct Phone: ParsableCommand {
             var now: () -> Date = Date.init
             var wait: () -> Void = { Thread.sleep(forTimeInterval: 1) }
             var interrupted: (@escaping @Sendable () -> Void) -> Void = Pair.onInterrupt
-            var isTerminal: () -> Bool = { isatty(STDIN_FILENO) == 1 }
+            // the Windows CRT answers a nonzero flag, not 1
+            var isTerminal: () -> Bool = { isatty(STDIN_FILENO) != 0 }
             /// answer reads one typed line, nil at end of input or once `deadline` passes.
             var answer: (_ deadline: Date) -> String? = { Pair.readAnswer(from: STDIN_FILENO, until: $0) }
         }
