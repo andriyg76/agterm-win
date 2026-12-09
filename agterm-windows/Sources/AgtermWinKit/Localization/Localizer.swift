@@ -40,6 +40,13 @@ public struct Localizer: Sendable {
         return interpolate(text, arguments.merging(["count": String(count)]) { given, _ in given })
     }
 
+    /// strings is every key under `prefix` with the text this locale shows for it, for the C++ shim's table.
+    public func strings(prefix: String) -> [String: String] {
+        var found: [String: String] = [:]
+        for layer in layers.reversed() { for (key, text) in layer.strings where key.hasPrefix(prefix) { found[key] = text } }
+        return found
+    }
+
     func lookup(_ key: String) -> String? {
         for layer in layers { if let text = layer.strings[key] { return text } }
         return nil

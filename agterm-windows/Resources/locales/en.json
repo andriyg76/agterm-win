@@ -359,5 +359,12 @@
     "sessionsEnding_one": "A local session is still running and will end.",
     "sessionsEnding_other": "{{count}} local sessions are still running and will end.",
     "confirmationBackOn": "You can turn this confirmation back on in Settings ▸ General."
+  },
+  "shim": {
+    "ok": "OK",
+    "cancel": "Cancel",
+    "yes": "Yes",
+    "no": "No",
+    "find": "Find"
   }
 }

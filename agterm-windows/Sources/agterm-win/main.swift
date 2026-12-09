@@ -156,6 +156,7 @@ MainActor.assumeIsolated {
         L10n.manifest = manifest
         L10n.current = Localizer.load(tag: tag, manifest: manifest, directory: locales)
         log("locale: \(L10n.current.tag) (chosen \(saved.general.language ?? "system"))")
+        for (key, text) in L10n.current.strings(prefix: "shim.") { nt_set_text(key, Array(text.utf16) + [0]) }
     } else {
         log("locales: no manifest in \(locales.path); the interface shows string keys")
     }

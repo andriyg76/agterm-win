@@ -138,6 +138,22 @@ struct LocalizationTests {
         #expect(named > 0)
     }
 
+    @Test func everyKeyTheShimNamesIsInTheBaseCatalogUnderShim() throws {
+        let root = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let base = try LocaleCatalog.load(root.appendingPathComponent("Resources/locales/en.json"))
+        let call = try Regex(#"nt::text\("([A-Za-z0-9_.]+)""#)
+        var named = 0
+        for case let file as URL in FileManager.default.enumerator(at: root.appendingPathComponent("Sources/NativeShim"), includingPropertiesForKeys: nil) ?? .init()
+        where file.pathExtension == "cpp" {
+            for match in try String(contentsOf: file, encoding: .utf8).matches(of: call) {
+                let key = String(match.output[1].substring ?? "")
+                named += 1
+                #expect(key.hasPrefix("shim.") && base.strings[key] != nil, "\(file.lastPathComponent): \(key) is not a shim. key in en.json")
+            }
+        }
+        #expect(named > 0)
+    }
+
     @Test func everyMenuCommandHasAnEnglishTitle() {
         for command in NativeMenu.Command.allCases { #expect(command.title != "menu.command.\(command)", "\(command) has no title") }
         #expect(NativeMenu.Command.copy.title == "Copy")

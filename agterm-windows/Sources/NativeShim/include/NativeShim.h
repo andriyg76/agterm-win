@@ -73,6 +73,8 @@ void nt_set_app_dark(int32_t dark);
 void nt_window_icons(void *window);
 // nt_set_app_icon shows icon group `group` (1-based, AppIconColor's order) in every window and from then on.
 void nt_set_app_icon(int32_t group);
+// nt_set_text gives the shim the app's translation of one `shim.*` catalog key; call it at launch, before any window.
+void nt_set_text(const char *key, const uint16_t *text);
 // nt_app_icon_group is the group nt_set_app_icon chose, for a window that loads the icon itself.
 int32_t nt_app_icon_group(void);
 // nt_show_title puts the program's title on the terminal's top-level window.

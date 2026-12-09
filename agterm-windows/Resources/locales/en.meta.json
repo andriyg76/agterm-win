@@ -358,5 +358,12 @@
     "closeWindowTitle": "Title of the close-window confirmation; {{name}} is the window's name. Use your language's quotation marks.",
     "confirmationBackOn": "Second paragraph of the quit confirmation. Settings ▸ General names the Settings tab.",
     "sessionsEnding": "Detail of the quit and close-window confirmation; {{count}} is the number of running local sessions."
+  },
+  "shim": {
+    "ok": "Button of a message card.",
+    "cancel": "Button of a message card.",
+    "yes": "Button of a message card.",
+    "no": "Button of a message card.",
+    "find": "Grey hint in an empty search field, such as the terminal's Find bar."
   }
 }
