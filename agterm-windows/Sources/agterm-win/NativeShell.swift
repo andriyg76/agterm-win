@@ -5113,6 +5113,15 @@ extension NativeShell: NativeControlHost {
         return response
     }
 
+    func setRemoteWindowTint(_ update: ControlTintUpdate, window: Foundation.UUID) async -> ControlResponse {
+        guard let server = servers.first(where: { NativeControl.remoteWindowID($0.name) == window }) else {
+            return ControlResponse(ok: false, error: "remote window is not connected")
+        }
+        let response = await server.remote.actions.setWindowTint(update)
+        log("native shell: window tint on \(server.label): \(response.ok ? "ok" : response.error ?? "failed")")
+        return response
+    }
+
     var navigationOrder: [Foundation.UUID] { tagged }
 
     /// closeSession closes a local session as `session.close` does on a Mac: a hard close unless `undoable` and Settings ▸
