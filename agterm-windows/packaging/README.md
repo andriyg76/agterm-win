@@ -62,6 +62,8 @@ the server tests and builds the aarch64 and x86_64 tarballs on Linux (`scripts/s
 `xterm-ghostty` terminfo compiled from `scripts/terminfo`) stamped `<version>-agw`, so it is told apart from upstream's, and the release carries both tarballs and
 `agterm-server.sha256`. The installers are built with that file and `SERVER_RELEASE` naming this repository and
 version, so `--install-server` and `agtermctl server install` download from this release and check against it.
+The release's Windows server zips (`agterm-server-<version>-agw-windows-*.zip`) are signed in the stages' SignPath request,
+and `agterm-server.sha256` names the signed zips; `server-release.yml`'s intermediate servers stay unsigned.
 A development build uses the committed `agterm-windows/SERVER_RELEASE` (`<owner>/<repo> <version>`), whose tarballs
 `scripts\fetch-server.ps1` hashes. `server-release.yml`, run by hand on a branch, publishes an intermediate server
 without the terminal: the pre-release `server-v<next patch>-agw.pre<N>` holding only the tarballs and `agterm-server.sha256`,
