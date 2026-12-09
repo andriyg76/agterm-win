@@ -116,6 +116,25 @@ struct LocalizationTests {
         #expect(LocaleChecker.checkMeta(base: base, meta: meta) == [.undescribed("b"), .staleDescription("gone")])
     }
 
+    @Test func everyKeyTheSourcesNameIsInTheBaseCatalog() throws {
+        let sources = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources")
+        let base = try LocaleCatalog.load(sources.deletingLastPathComponent().appendingPathComponent("Resources/locales/en.json"))
+        let prefixes = Set(base.strings.keys.map { $0.split(separator: ".").dropLast().joined(separator: ".") + "." })
+        let call = try Regex(#"L10n\.(?:t|plural)\("([A-Za-z0-9_.]+)(\\\()?"#)
+        for case let file as URL in FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil) ?? .init()
+        where file.pathExtension == "swift" {
+            for match in try String(contentsOf: file, encoding: .utf8).matches(of: call) {
+                let key = String(match.output[1].substring ?? "")
+                if match.output[2].substring != nil {
+                    #expect(prefixes.contains(key), "\(file.lastPathComponent): no en.json keys start with \(key)")
+                } else {
+                    #expect(base.strings[key] != nil || base.strings["\(key)_other"] != nil, "\(file.lastPathComponent): \(key) is not in en.json")
+                }
+            }
+        }
+    }
+
     @Test func everyBundledCatalogPassesTheChecker() throws {
         let directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Resources/locales")
