@@ -138,6 +138,11 @@ struct LocalizationTests {
         #expect(named > 0)
     }
 
+    @Test func everyMenuCommandHasAnEnglishTitle() {
+        for command in NativeMenu.Command.allCases { #expect(command.title != "menu.command.\(command)", "\(command) has no title") }
+        #expect(NativeMenu.Command.copy.title == "Copy")
+    }
+
     @Test func everyBundledCatalogPassesTheChecker() throws {
         let directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Resources/locales")

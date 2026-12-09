@@ -20,6 +20,14 @@ public struct Localizer: Sendable {
 
     public static let empty = Localizer(tag: LocaleManifest.base, layers: [])
 
+    /// sourceBase is the checkout's `en.json`, so tests and tools read English rather than keys; a shipped app has no
+    /// checkout and sets `L10n.current` from its bundled catalogs at launch.
+    static let sourceBase: Localizer = {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Resources/locales/en.json")
+        return Localizer(tag: LocaleManifest.base, layers: [(try? LocaleCatalog.load(file))].compactMap { $0 })
+    }()
+
     public func string(_ key: String, _ arguments: [String: String] = [:]) -> String {
         interpolate(lookup(key) ?? key, arguments)
     }
@@ -47,7 +55,7 @@ public struct Localizer: Sendable {
 
 /// L10n is the interface's locale and the bundled manifest, set once at launch before any window opens.
 public enum L10n {
-    nonisolated(unsafe) public static var current = Localizer.empty
+    nonisolated(unsafe) public static var current = Localizer.sourceBase
     nonisolated(unsafe) public static var manifest = LocaleManifest(locales: [])
 
     public static func t(_ key: String, _ arguments: [String: String] = [:]) -> String { current.string(key, arguments) }
