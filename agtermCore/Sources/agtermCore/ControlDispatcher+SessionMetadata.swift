@@ -54,13 +54,13 @@ extension ControlDispatcher {
 
     /// creationTint parses `session.new`/`workspace.new`'s optional tint before anything is created, so an
     /// invalid one leaves no session or workspace behind. A placement without a color is refused.
-    static func creationTint(_ args: ControlArgs?) -> Result<SidebarTint?, TintRejection> {
+    static func creationTint(_ args: ControlArgs?, startingOn placement: Set<TintPart> = [.icon]) -> Result<SidebarTint?, TintRejection> {
         guard let raw = args?.tint else {
             guard args?.tintOn == nil else { return .failure(TintRejection(message: "--tint-on requires --tint")) }
             return .success(nil)
         }
         return tintColor(raw).flatMap { color in
-            tintParts(args?.tintOn).map { SidebarTint(color: color, parts: $0 ?? [.icon]) }
+            tintParts(args?.tintOn).map { SidebarTint(color: color, parts: $0 ?? placement) }
         }
     }
 

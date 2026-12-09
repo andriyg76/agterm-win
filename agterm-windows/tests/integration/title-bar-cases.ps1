@@ -437,7 +437,8 @@ $shellCases["title-bar-close"] = {
     if (-not $Shell.Process.WaitForExit(10000)) { @("close did not quit within 10 s") }
 }
 
-# Title-bar menu tabs open under the label; a right click on the drag area opens the system menu; on a button, nothing
+# Title-bar menu tabs open under the label; a right click on the drag area opens the window's menu, on the app icon the
+# system menu, on a button nothing
 $shellCases["title-bar-menus"] = {
     param($Shell)
     [AgtermWin32]::SetThreadDpiAwarenessContext([IntPtr](-4)) | Out-Null
@@ -482,14 +483,28 @@ $shellCases["title-bar-menus"] = {
         elseif ($label -eq "navigate" -and $result[1] -contains "Find…") { $failures += "Find is still in Navigate" }
     }
 
-    Note "system menu"
+    Note "window menu"
     $drag = Get-ScreenPoint $window ([int](($bar.Title[0] + $bar.Title[1]) / 2)) $bar.Middle
     [AgtermWin32]::PostMessageW($window, 0x007B, $window, [AgtermWin32]::At($drag.X, $drag.Y)) | Out-Null
+    $own = Wait-Until { [AgtermWin32]::Visible($processId, "#32768") | Select-Object -First 1 } 5
+    if (-not $own) { $failures += "a right click on the drag area opened no menu" }
+    else {
+        $titles = @([AgtermWin32]::MenuTitles($own))
+        $expected = "New Session,New Window,Rename Window…,Tint,Close Window,Delete Window"
+        if ((($titles | ? { $_ }) -join ",") -ne $expected) { $failures += "the drag area's menu holds $($titles -join ',')" }
+        Save-ScreenSnapshot $Shell "window-menu"
+        Send-Escape $own
+        if (-not (Wait-Until { [AgtermWin32]::Visible($processId, "#32768").Count -eq 0 } 5)) { return $failures + @("Escape did not close the window menu") }
+    }
+
+    Note "system menu"
+    $icon = Get-ScreenPoint $window ([int]($bar.Action / 2)) $bar.Middle
+    [AgtermWin32]::PostMessageW($window, 0x007B, $window, [AgtermWin32]::At($icon.X, $icon.Y)) | Out-Null
     $system = Wait-Until { [AgtermWin32]::Visible($processId, "#32768") | Select-Object -First 1 } 5
-    if (-not $system) { $failures += "a right click on the drag area opened no menu" }
+    if (-not $system) { $failures += "a right click on the app icon opened no menu" }
     else {
         $ids = [AgtermWin32]::MenuIds($system)
-        if (-not ($ids -contains 0xF060)) { $failures += "the drag area's menu is not the system menu: ids $($ids -join ',')" }
+        if (-not ($ids -contains 0xF060)) { $failures += "the app icon's menu is not the system menu: ids $($ids -join ',')" }
         Save-ScreenSnapshot $Shell "system-menu"
         Send-Escape $system
         if (-not (Wait-Until { [AgtermWin32]::Visible($processId, "#32768").Count -eq 0 } 5)) { return $failures + @("Escape did not close the system menu") }
