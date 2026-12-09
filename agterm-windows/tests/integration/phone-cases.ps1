@@ -7,6 +7,8 @@ $phoneKeyBlob = "AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBB0YWn5nI3/
 $phoneKey = "ecdsa-sha2-nistp256 $phoneKeyBlob"
 $phoneId = "0d2c6a8e-4f1b-4c55-9a3e-6b1f0e2a7c41"
 $phoneName = "ci-phone"
+# the token's account: USERNAME reads SYSTEM on a hosted runner, as in agterm-server-win's panes
+$runnerUser = [Environment]::UserName
 # the line `phone redeem` writes for a confirmed phone
 $phoneLine = "restrict,pty $phoneKey agterm-phone:${phoneId}:2026-12-08:$phoneName"
 $foreignLine = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl someone@elsewhere"
@@ -250,7 +252,7 @@ function New-InviteKey([byte[]]$Seed, [byte[]]$Public, [string]$Path) {
     $text = [Convert]::ToBase64String($body.ToArray()) -replace '(.{70})', "`$1`n"
     [IO.File]::WriteAllText($Path, "-----BEGIN OPENSSH PRIVATE KEY-----`n$($text.TrimEnd())`n-----END OPENSSH PRIVATE KEY-----`n")
     # Windows OpenSSH refuses a key file anyone but its owner can read
-    & icacls.exe $Path /inheritance:r /grant:r "$($env:USERNAME):F" | Out-Null
+    & icacls.exe $Path /inheritance:r /grant:r "$($runnerUser):F" | Out-Null
 }
 
 # Read-PairingCode splits the agterm:// code into its query fields
@@ -434,7 +436,7 @@ $shellCases["server-phone-pair"] = {
     $url = [regex]::Match($text, 'agterm://host\?[\s\S]*?(?=\s*Scan this)').Value -replace '\s', ''
     if (-not $url) { return @("no pairing code in the pane: $text") }
     $code = Read-PairingCode $url
-    if ($code.u -ne $env:USERNAME -or $code.c -ne "1" -or -not $code.k) { $failures += "the code is not a confirm invite for $env:USERNAME`: $url" }
+    if ($code.u -ne $runnerUser -or $code.c -ne "1" -or -not $code.k) { $failures += "the code is not a confirm invite for $runnerUser`: $url" }
     $offered = Get-HostFingerprints 22
     if (-not ($offered | ? { ($code.fp -split ',') -contains $_ })) {
         return $failures + "sshd presents none of the code's fingerprints ($($code.fp)): $($offered -join ' ')"
@@ -451,7 +453,7 @@ $shellCases["server-phone-pair"] = {
 
     $info = New-Object Diagnostics.ProcessStartInfo "ssh.exe"
     $info.Arguments = "-T -i `"$key`" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes " +
-        "-o `"UserKnownHostsFile=$known`" $env:USERNAME@127.0.0.1"
+        "-o `"UserKnownHostsFile=$known`" $runnerUser@127.0.0.1"
     $failures += Complete-PhonePairing $Shell $id $open.Window $info
     $listed = Invoke-LocalServerCtl @("phone", "list", "--json")
     if ($listed.Code -ne 0 -or -not ((ConvertFrom-PhoneList $listed.Out) | ? { $_.name -eq $phoneName })) {
