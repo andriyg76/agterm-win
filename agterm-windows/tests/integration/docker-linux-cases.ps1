@@ -204,7 +204,7 @@ $shellCases["docker-linux-terminal"] = {
     $replyText = $creating.StandardOutput.ReadToEndAsync()
     # a new workspace's id is listed too; selecting it is refused, so every new id is tried
     $hostNew = Wait-Until { $n = @(& $linuxIds (Invoke-InLinuxBox "agtermctl tree --json").Out | ? { $before -notcontains $_ }); if ($n.Count) { ,$n } } 15
-    foreach ($new in @($hostNew)) { if ((Invoke-InLinuxBox "agtermctl session select $new").Code -eq 0) { Note "selected $new on agterm-linux" } }
+    foreach ($new in @($hostNew)) { if ((Invoke-InLinuxBox "agtermctl session select --target $new").Code -eq 0) { Note "selected $new on agterm-linux" } }
     if (-not $creating.WaitForExit(40000)) { $creating.Kill(); return $failures + "session new --remote did not answer in 40 s" }
     try { $created = $replyText.Result | ConvertFrom-Json } catch { $created = [pscustomobject]@{ ok = $false; error = $replyText.Result } }
     if (-not $created.ok) { return $failures + "session new --remote replied $($created | ConvertTo-Json -Compress)" }
