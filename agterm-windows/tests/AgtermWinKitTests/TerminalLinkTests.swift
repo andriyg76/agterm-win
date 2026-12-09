@@ -1,5 +1,7 @@
 import AgtermWinKit
+import Foundation
 import Testing
+import agtermCore
 
 struct TerminalLinkTests {
     private func url(_ line: String, at index: Int) -> String? { TerminalLink.url(in: Array(line), at: index) }
@@ -28,6 +30,41 @@ struct TerminalLinkTests {
         #expect(url("https://", at: 2) == nil)
         #expect(url("x=https://a.io", at: 0) == nil)
         #expect(url("x=https://a.io", at: 3) == "https://a.io")
+    }
+
+    private func path(_ line: String, at index: Int) -> String? { TerminalLink.path(in: Array(line), at: index) }
+
+    @Test func findsThePathUnderTheClick() {
+        #expect(path(#"type C:\Users\me\notes.md now"#, at: 8) == #"C:\Users\me\notes.md"#)
+        #expect(path("open (src/main.swift:42)", at: 9) == "src/main.swift:42")
+        #expect(path(#"see .\README.md"#, at: 5) == #".\README.md"#)
+        #expect(path("at file:///C:/x/a.png", at: 4) == "file:///C:/x/a.png")
+        #expect(path("see /home/me/a.txt", at: 6) == "/home/me/a.txt")
+        #expect(path(#"C:\Users\me>dir"#, at: 3) == #"C:\Users\me"#)
+    }
+
+    @Test func wordsWithoutASeparatorUNCAndOtherSchemesAreNoPath() {
+        #expect(path("plain words here", at: 2) == nil)
+        #expect(path(#"\\server\share\a.md"#, at: 4) == nil)
+        #expect(path("https://a.io/x", at: 3) == nil)
+        #expect(path("ssh://host/x", at: 3) == nil)
+    }
+
+    @Test func drivePathsRoundTripThroughCoresSpelling() {
+        #expect(TerminalLink.portable(#"C:\Users\me\a.md"#) == "/C:/Users/me/a.md")
+        #expect(TerminalLink.portable(#"src\a.md:3"#) == "src/a.md:3")
+        #expect(TerminalLink.portable("https://a.io/x") == "https://a.io/x")
+        #expect(TerminalLink.native("/C:/Users/me/a.md") == #"C:\Users\me\a.md"#)
+    }
+
+    @Test func aDrivePathRoutesAsAPageOverItsSession() {
+        let session = UUID()
+        let route = LinkPolicy.route(for: TerminalLink.portable(#"C:\work\notes.md"#), mode: .overlay, origin: .pane(session))
+        guard case .markdown(let url, let routed, _) = route else { Issue.record("routed \(route)"); return }
+        #expect(routed == session)
+        #expect(TerminalLink.native(url.path) == #"C:\work\notes.md"#)
+        let located = LinkPolicy.locations(for: TerminalLink.portable(#"src\a.swift:42"#), origin: .pane(session), cwd: "/C:/work")
+        #expect(located.contains(LinkPolicy.LinkLocation(path: "/C:/work/src/a.swift", line: 42)))
     }
 
     @Test func rowSkipsWideTailsAndMapsTheClickedCell() {

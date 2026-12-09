@@ -891,7 +891,7 @@ private struct NativeWindowActions: NativeWindowLibrary {
     func setWindowTint(_ target: String?, update: ControlTintUpdate) async -> ControlResponse {
         switch NativeApp.resolveWindow(target) {
         case .failure(let refusal): return ControlResponse(ok: false, error: refusal.message)
-        case .success(let id): return await NativeApp.setWindowTint(id, update.resolved(over: NativeApp.tint(id)))
+        case .success(let id): return await NativeApp.setWindowTint(id, update.resolved(over: NativeApp.tint(id), startingOn: SidebarTint.windowPlacement))
         }
     }
 

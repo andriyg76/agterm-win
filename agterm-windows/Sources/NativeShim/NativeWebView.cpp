@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <wchar.h>
 
 using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
@@ -89,6 +90,65 @@ void readLocation(PageView *view) {
   view->web->get_CanGoForward(&forward);
   view->canGoBack = back != FALSE;
   view->canGoForward = forward != FALSE;
+}
+
+// WideText grows a wide string; the shim stays off the C++ library, whose MSVC headers refuse the toolchain's clang
+struct WideText {
+  wchar_t *text = nullptr;
+  size_t length = 0, capacity = 0;
+  ~WideText() { free(text); }
+  void add(const wchar_t *more, size_t count) {
+    if (length + count + 1 > capacity) {
+      size_t grown = (length + count + 1) * 2;
+      auto *bigger = static_cast<wchar_t *>(realloc(text, grown * sizeof(wchar_t)));
+      if (!bigger) return;
+      text = bigger;
+      capacity = grown;
+    }
+    memcpy(text + length, more, count * sizeof(wchar_t));
+    length += count;
+    text[length] = 0;
+  }
+  void add(const wchar_t *more) { add(more, wcslen(more)); }
+};
+
+// filePaths appends to `out` a JSON array of the paths of the files a page posted with postMessageWithAdditionalObjects
+// (an accepting page's drop); false when it posted none
+bool filePaths(ICoreWebView2WebMessageReceivedEventArgs *args, WideText &out) {
+  ComPtr<ICoreWebView2WebMessageReceivedEventArgs2> withObjects;
+  ComPtr<ICoreWebView2ObjectCollectionView> objects;
+  UINT32 count = 0;
+  if (FAILED(args->QueryInterface(IID_PPV_ARGS(&withObjects))) || FAILED(withObjects->get_AdditionalObjects(&objects)) || !objects ||
+      FAILED(objects->get_Count(&count)) || count == 0) {
+    return false;
+  }
+  out.add(L"[");
+  bool first = true;
+  for (UINT32 index = 0; index < count; index++) {
+    ComPtr<IUnknown> object;
+    ComPtr<ICoreWebView2File> file;
+    PWSTR path = nullptr;
+    if (FAILED(objects->GetValueAtIndex(index, &object)) || !object || FAILED(object.As(&file)) || FAILED(file->get_Path(&path)) || !path) continue;
+    if (!first) out.add(L",");
+    first = false;
+    out.add(L"\"");
+    for (const wchar_t *c = path; *c; c++) {
+      if (*c == L'"' || *c == L'\\') {
+        out.add(L"\\");
+        out.add(c, 1);
+      } else if (*c < 0x20) {
+        wchar_t escaped[8];
+        swprintf(escaped, 8, L"\\u%04x", static_cast<unsigned>(*c));
+        out.add(escaped);
+      } else {
+        out.add(c, 1);
+      }
+    }
+    out.add(L"\"");
+    CoTaskMemFree(path);
+  }
+  out.add(L"]");
+  return true;
 }
 
 void enqueue(PageView *view, int64_t token, const wchar_t *json) {
@@ -279,7 +339,16 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                             [view](ICoreWebView2 *, ICoreWebView2WebMessageReceivedEventArgs *args) -> HRESULT {
                               PWSTR json = nullptr;
                               if (SUCCEEDED(args->get_WebMessageAsJson(&json)) && json) {
-                                enqueue(view, 0, json);
+                                WideText wrapped;
+                                wrapped.add(L"{\"agtermPaths\":");
+                                if (filePaths(args, wrapped)) {
+                                  wrapped.add(L",\"message\":");
+                                  wrapped.add(json);
+                                  wrapped.add(L"}");
+                                  enqueue(view, 0, wrapped.text);
+                                } else {
+                                  enqueue(view, 0, json);
+                                }
                                 CoTaskMemFree(json);
                               }
                               return S_OK;

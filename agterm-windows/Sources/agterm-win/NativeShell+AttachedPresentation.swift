@@ -49,6 +49,7 @@ extension NativeShell {
     private func stopAttachedPresentation(_ id: Foundation.UUID) {
         guard let client = attachedPresentations.clients.removeValue(forKey: id) else { return }
         client.stop()
+        NativeCompanionFollower.shared.forget(id)
         dismissReplicaAsk(ifShownFor: id)
         clearBridgedHud(id)
         SessionPickBook.shared.dropReplicas(forSession: id)
@@ -107,6 +108,7 @@ extension NativeShell {
                 log("native shell: presentation for attached [\(id)]: \(connection)")
                 store.setRemoteConnection(connection, forSession: id)
                 if connection != .connected {
+                    NativeCompanionFollower.shared.forget(id)
                     self?.dismissReplicaAsk(ifShownFor: id)
                     SessionPickBook.shared.dropReplicas(forSession: id)
                 }
@@ -142,6 +144,12 @@ extension NativeShell {
             mail: { [weak self] mail in
                 store.applyRemoteMail(mail, forSession: id)
                 self?.rebuild()
+            },
+            companions: { NativeCompanionFollower.shared.receive($0, row: id) },
+            // the origin's `session.progress` writes to the panes this row attaches; off drops them as it drops OSC
+            progress: { progress in
+                guard TerminalAppearance.config.progressStyle else { return }
+                store.applyRemoteProgress(progress, forSession: id)
             },
             ended: { [weak self] in
                 log("native shell: the origin of attached [\(id)] ended")

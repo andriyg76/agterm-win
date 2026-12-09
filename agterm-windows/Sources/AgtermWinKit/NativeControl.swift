@@ -46,6 +46,11 @@ public protocol NativeControlHost: AnyObject {
     func closeSession(_ id: UUID, undoable: Bool) async -> ControlResponse
     /// localRecent is the local window's Recent Closed list.
     var localRecent: LocalRecent { get }
+    /// reopenAttached shows an attached row's closed session again from its origin, as a Mac's `reopenAttached` does.
+    func reopenAttached(_ id: UUID) async -> ControlResponse
+    /// holdCompanionFollow keeps `host`'s attached rows from following its new companions until the matching release.
+    func holdCompanionFollow(_ host: String)
+    func releaseCompanionFollow(_ host: String)
     func renameSession(_ id: UUID, to name: String) async -> ControlResponse
     func restartSession(_ id: UUID) async -> ControlResponse
     /// revealSession shows a local session's focused-pane folder in Explorer; false when it has no existing one here.
@@ -61,9 +66,9 @@ public protocol NativeControlHost: AnyObject {
     func selection(of id: UUID) -> String?
     /// selectAll selects the main pane's whole buffer; false when it has no terminal here.
     func selectAll(_ id: UUID) -> Bool
-    /// paste pastes the clipboard's text into `pane`, the main one when nil, as Ctrl+V does; false when that pane has
-    /// no terminal here.
-    func paste(into id: UUID, pane: NativePane?) -> Bool
+    /// paste pastes the clipboard into `pane`, the main one when nil, as Ctrl+V does, waiting on a copy of its files or
+    /// image to the host the pane's program runs on.
+    func paste(into id: UUID, pane: NativePane?) async -> NativeControl.PasteOutcome
     /// pasteText pastes `text` as `session.paste.text` does, leaving the clipboard alone; false as `paste`.
     func pasteText(_ text: String, into id: UUID, pane: NativePane?) -> Bool
     /// search runs the find bar on selected session `id`: a non-nil `text` replaces the query and selects its newest
@@ -83,6 +88,8 @@ public protocol NativeControlHost: AnyObject {
     func setInfo(_ id: UUID, _ info: SessionInfo?)
     /// markSeen clears the session's unseen badge without selecting it.
     func markSeen(_ id: UUID)
+    /// progressBarsOn is ghostty.conf's `progress-style`: off, `session.progress` is refused as a Mac refuses it.
+    var progressBarsOn: Bool { get }
     var fontPoints: Float { get }
     func setFontPoints(_ points: Float)
     var keymap: ControlKeymap { get }
@@ -241,6 +248,12 @@ public protocol NativeControlHost: AnyObject {
 /// output is the same as on a Mac; the rest are refused by name.
 @MainActor
 public enum NativeControl {
+    /// PasteOutcome is how `session.paste` ended: no such pane here, pasted, or refused with the reason a Mac replies.
+    public enum PasteOutcome: Equatable, Sendable {
+        case noPane, pasted
+        case refused(String)
+    }
+
     public struct Local: Equatable, Sendable {
         public let id: UUID
         public let name: String
@@ -450,6 +463,27 @@ public enum NativeControl {
                 return await withSession(request.target, host: host) { id in
                     host.setInfo(id, info)
                     return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+                }
+            }
+        case .sessionProgress:
+            let write: ControlProgressWrite
+            switch ControlSessionMetadata.progress(request.args) {
+            case .failure(let rejection): return failure(rejection.message)
+            case .success(let parsed): write = parsed
+            }
+            // the OSC path drops reports silently, which a caller cannot see; it is told instead
+            guard host.progressBarsOn else { return failure("progress bars are off (progress-style = false)") }
+            // a server session's bar is the server's: its terminals run there and its stream mirrors the write here, where
+            // a Mac writes its own surface (agterm-win's server rows have none)
+            if case .success(let id) = resolve(request.target, host: host), case .remote(_, let store) = owner(ofSession: id, host: host) {
+                guard let actions = store.remoteActions else { return failure("remote window is not connected") }
+                return await actions.setProgress(id, write)
+            }
+            return await withSession(request.target, host: host) { id in
+                guard let session = host.localStore.session(withID: id) else { return failure("no such session: \(id.uuidString)") }
+                switch host.localStore.writeProgress(write, session: session) {
+                case .success(let slot): return ControlResponse(ok: true, result: ControlResult(id: id.uuidString, pane: slot.rawValue))
+                case .failure(let refusal): return failure(refusal.message)
                 }
             }
         case .sessionSeen:

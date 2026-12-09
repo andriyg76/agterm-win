@@ -27,22 +27,40 @@ extension NativeShell {
         guard let remote = tree.sessions.first(where: { $0.id == session }) else {
             return ControlResponse(ok: false, error: "no attachable session \(session) on \(name)")
         }
-        if remote.content == "page" { return ControlResponse(ok: false, error: NativeRemoteAttach.pageRefusal(name)) }
+        if remote.content == "page" {
+            // a page companion goes under the one row here showing its parent, as agterm-linux places it
+            let parent = remote.parent.flatMap { id in
+                localStore.workspaces.flatMap(\.sessions).first { AttachedOrigin($0).map { $0.host == name && $0.session == id } == true }?.id
+            }
+            if remote.parent != nil, parent == nil {
+                return ControlResponse(ok: false, error: "attach the page's parent session from \(name) first")
+            }
+            return await attachRemotePageRow(name, remote, tree: tree, parent: parent, workspace: workspace, select: true)
+        }
         if group, remote.parent != nil || remote.content != nil {
             return ControlResponse(ok: false, error: "\(session) is a companion, not a group's parent")
         }
         let attached = attachRow(name, remote, tree: tree, parent: nil, select: true, workspace: workspace)
         guard group, attached.ok, let parent = attached.result?.id.flatMap(Foundation.UUID.init(uuidString:)) else { return attached }
         let members = NativeRemoteAttach.members(of: remote, in: tree)
-        let outcomes = members.map { member -> ControlRemoteGroupMember in
+        var outcomes: [ControlRemoteGroupMember] = []
+        for member in members {
             guard let companion = tree.sessions.first(where: { $0.id == member.id }) else {
-                return ControlRemoteGroupMember(origin: member.id, error: "unavailable on \(name)")
+                outcomes.append(ControlRemoteGroupMember(origin: member.id, error: "unavailable on \(name)"))
+                continue
             }
-            if companion.content == "page" { return ControlRemoteGroupMember(origin: member.id, error: NativeRemoteAttach.pageRefusal(name)) }
-            guard localStore.session(withID: parent) != nil else { return ControlRemoteGroupMember(origin: member.id, error: "parent row was closed") }
-            let reply = attachRow(name, companion, tree: tree, parent: parent, select: false, workspace: nil)
-            guard reply.ok, let id = reply.result?.id else { return ControlRemoteGroupMember(origin: member.id, error: reply.error ?? "attach failed") }
-            return ControlRemoteGroupMember(origin: member.id, id: id)
+            guard localStore.session(withID: parent) != nil else {
+                outcomes.append(ControlRemoteGroupMember(origin: member.id, error: "parent row was closed"))
+                continue
+            }
+            let reply = companion.content == "page"
+                ? await attachRemotePageRow(name, companion, tree: tree, parent: parent, workspace: nil, select: false)
+                : attachRow(name, companion, tree: tree, parent: parent, select: false, workspace: nil)
+            guard reply.ok, let id = reply.result?.id else {
+                outcomes.append(ControlRemoteGroupMember(origin: member.id, error: reply.error ?? "attach failed"))
+                continue
+            }
+            outcomes.append(ControlRemoteGroupMember(origin: member.id, id: id))
         }
         return NativeRemoteAttach.groupResponse(parent: parent, remote: remote, members: members, outcomes: outcomes,
                                                 parentRemains: localStore.session(withID: parent) != nil)
@@ -129,15 +147,15 @@ extension NativeShell {
     /// attachedCwd is an attached row's local folder, home as on agterm-linux: the remote's folder means nothing here.
     private static var attachedCwd: String { ProcessInfo.processInfo.environment["USERPROFILE"] ?? "" }
 
-    /// attachRow adds one attached row, as agterm-linux `attachRemoteSession`: its panes lead the remote daemons, and the
-    /// binding records where it runs.
-    private func attachRow(_ name: String, _ remote: ControlRemoteSession, tree: ControlRemoteTree, parent: Foundation.UUID?,
-                           select: Bool, workspace target: ControlAttachWorkspace?) -> ControlResponse {
+    /// attachRow adds one attached row, as agterm-linux `attachRemoteSession`: its panes lead the remote daemons unless
+    /// `claimLead` is false (a companion that followed in by itself), and the binding records where it runs.
+    func attachRow(_ name: String, _ remote: ControlRemoteSession, tree: ControlRemoteTree, parent: Foundation.UUID?,
+                   select: Bool, workspace target: ControlAttachWorkspace?, claimLead: Bool = true) -> ControlResponse {
         guard let panes = NativeRemoteAttach.panes(remote) else {
             return ControlResponse(ok: false, error: "\(name) reported panes agterm cannot address")
         }
         let host = RemoteHost(name: name)
-        let leads = (left: ZmxLeadAttachment(claim: true), right: ZmxLeadAttachment(claim: true))
+        let leads = (left: ZmxLeadAttachment(claim: claimLead), right: ZmxLeadAttachment(claim: claimLead))
         let primary: String, split: String?
         do {
             primary = try host.attachCommandLine(endpoint: tree.endpoint, daemon: panes.left, lead: leads.left)

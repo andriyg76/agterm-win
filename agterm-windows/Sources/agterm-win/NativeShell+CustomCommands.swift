@@ -9,10 +9,10 @@ import agtermCore
 extension NativeShell {
     /// runCustomCommand starts `command` from the pane `terminal` is, else session `id`'s focused pane, else the selected
     /// session's. With no session it runs only when `sessionless` (a key chord) allows it and it names no session token.
-    /// The answer is why it did not start, nil once it has.
+    /// The answer is why it did not start, nil once it has. `openerPath` runs it as the `open` rule for that clicked file.
     @discardableResult
     func runCustomCommand(_ command: CustomCommand, from terminal: NativeTerminal? = nil, session id: Foundation.UUID? = nil,
-                          sessionless: Bool = false) -> String? {
+                          sessionless: Bool = false, openerPath: String? = nil) -> String? {
         let origin = terminal.flatMap(paneOrigin)
         let sessionID = id ?? origin?.session ?? selected
         let row = sessionID.flatMap { paneRow($0) ?? serverRow($0) }
@@ -44,8 +44,8 @@ extension NativeShell {
         }
         let launch = NativeCustomCommands.launch(command, context: context, directory: directory,
                                                  cliDirectory: Bundle.main.executableURL?.deletingLastPathComponent().path,
-                                                 base: ProcessInfo.processInfo.environment)
-        CustomCommandUsageStore(directory: NativeApp.stateDirectory).record(command)
+                                                 base: ProcessInfo.processInfo.environment, openerPath: openerPath)
+        if openerPath == nil { CustomCommandUsageStore(directory: NativeApp.stateDirectory).record(command) }
         let errors = command.errorHud ? Self.errorsFile() : nil
         let process: HiddenProcess
         do {
@@ -56,6 +56,9 @@ extension NativeShell {
             log("custom command \(command.name) did not start: \(reason)")
             reportCommandFailure(command, reason: reason, detail: nil, sessionID: context.sessionID)
             return reason
+        }
+        if let openerPath, let session, let store = row?.store {
+            store.emitOpenerRun(session: session, pane: contextPane.rawValue, path: openerPath, selector: command.name)
         }
         let windowID = windowID, sessionText = context.sessionID
         Thread {

@@ -279,6 +279,7 @@ $shellCases = [ordered]@{
 
 . (Join-Path $PSScriptRoot "title-bar-cases.ps1")
 . (Join-Path $PSScriptRoot "sidebar-menu-cases.ps1")
+. (Join-Path $PSScriptRoot "sidebar-icons-cases.ps1")
 . (Join-Path $PSScriptRoot "palette-cases.ps1")
 . (Join-Path $PSScriptRoot "recent-cases.ps1")
 . (Join-Path $PSScriptRoot "session-switcher-cases.ps1")
@@ -290,6 +291,7 @@ $shellCases = [ordered]@{
 . (Join-Path $PSScriptRoot "settings-cases.ps1")
 . (Join-Path $PSScriptRoot "clipboard-cases.ps1")
 . (Join-Path $PSScriptRoot "surface-io-cases.ps1")
+. (Join-Path $PSScriptRoot "paste-transfer-cases.ps1")
 . (Join-Path $PSScriptRoot "panes-cases.ps1")
 . (Join-Path $PSScriptRoot "sidebar-resize-cases.ps1")
 . (Join-Path $PSScriptRoot "agent-status-cases.ps1")
@@ -339,6 +341,9 @@ $shellTeardowns = @{}
 . (Join-Path $PSScriptRoot "server-panes-cases.ps1")
 . (Join-Path $PSScriptRoot "server-twin-cases.ps1")
 . (Join-Path $PSScriptRoot "server-attach-cases.ps1")
+. (Join-Path $PSScriptRoot "local-server-version-cases.ps1")
+. (Join-Path $PSScriptRoot "server-presentation-cases.ps1")
+. (Join-Path $PSScriptRoot "server-click-cases.ps1")
 . (Join-Path $PSScriptRoot "default-folder-cases.ps1")
 
 # Note marks a step in the log, so a case that stops shows where.

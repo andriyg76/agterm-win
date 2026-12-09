@@ -67,13 +67,13 @@ final class NativeTerminal {
     var onNaming: (() -> Void)?
     fileprivate let autoscrollTimer: UINT_PTR = 1
     // dropped files are typed as Linux paths into a program wsl.exe started
-    private var runsInWSL = false
+    private(set) var runsInWSL = false
     /// onWindowCommand takes the commands a terminal inside a window passes up (New and Close Session, Quit); without
     /// it those shortcuts are not taken and Quit closes the terminal's own window.
     var onWindowCommand: ((NativeMenu.Command) -> Void)?
     /// onFontSize takes a font command's new size, for a window that sizes all its terminals together.
     var onFontSize: ((Float) -> Void)?
-    /// onLink takes a Ctrl+clicked web link and whether Shift asked for the browser; without it every link opens there.
+    /// onLink takes a Ctrl+clicked web link or path and whether Shift was held; without it only a web link opens, in the browser.
     var onLink: ((String, Bool) -> Void)?
     /// onFocus runs when the terminal takes the keyboard, so a split session knows which pane has it.
     var onFocus: (() -> Void)?
@@ -83,6 +83,13 @@ final class NativeTerminal {
     var onLeadReport: ((String) -> Void)?
     /// onTakeLead runs for a key or a click on the lead cover.
     var onTakeLead: (() -> Void)?
+    /// pasteOrigin names the host this pane's program runs on, an agterm-server or another agterm, nil for this PC: a paste
+    /// of files or an image there is copied to it first (upstream #1035).
+    var pasteOrigin: (() -> String?)?
+    /// pasteHud is the panel over the pane's row a copy shows its progress and failure in.
+    var pasteHud: (() -> NativeRemoteAttachHud)?
+    /// pasteCopying is set while a paste's files or image are copied, so a second paste is refused until it answers.
+    var pasteCopying = false
     /// reattach starts a fresh attach of this pane's daemon with `lead`; nil for a pane not under zmx.
     var reattach: ((ZmxLeadAttachment) -> Void)?
     /// leadCover covers the pane while another client leads its daemon, as a Mac's PaneLeadCover; keys and clicks then
@@ -373,9 +380,9 @@ final class NativeTerminal {
             onTakeLead?()
             return
         }
-        if button == 0, modifiers == .control || modifiers == [.control, .shift], let url = link(x: x, y: y) {
-            log("native: opening \(url)")
-            if let onLink { onLink(url, modifiers.contains(.shift)) } else { Self.openInBrowser(url) }
+        if button == 0, modifiers == .control || modifiers == [.control, .shift], let link = link(x: x, y: y), link.web || onLink != nil {
+            log("native: opening \(link.text)")
+            if let onLink { onLink(link.text, modifiers.contains(.shift)) } else { Self.openInBrowser(link.text) }
             return
         }
         SetCapture(window)
@@ -438,10 +445,20 @@ final class NativeTerminal {
         return true
     }
 
-    /// pasteClipboard is Ctrl+V; false while no program runs.
-    func pasteClipboard() -> Bool {
-        guard terminal != nil, console != nil else { return false }
-        paste()
+    /// pasteClipboard is Ctrl+V's and `session.paste`'s paste; nil while no program runs. The clipboard is read only once
+    /// no copy runs, so a newer clipboard never waits under one.
+    func pasteClipboard() -> NativePasteOutcome? {
+        guard terminal != nil, console != nil else { return nil }
+        if pasteCopying { return .finished(Self.stillCopying) }
+        guard let offer = NativePasteOffer.clipboard(owner: window) else { return .finished(nil) }
+        return paste(offer)
+    }
+
+    /// insertPasted sends `text` as a paste, bracketed when the program asked for it; false while no program runs.
+    @discardableResult
+    func insertPasted(_ text: String) -> Bool {
+        guard let terminal, console != nil else { return false }
+        send(TerminalInput.paste(text, bracketed: nt_bracketed_paste(terminal) != 0))
         return true
     }
 
@@ -452,15 +469,17 @@ final class NativeTerminal {
         return true
     }
 
-    /// link is the web address under a client pixel; Ctrl+click opens it, over a program that takes the mouse too.
-    private func link(x: Int32, y: Int32) -> String? {
+    /// link is the web address, else the path, under a client pixel; Ctrl+click opens it, over a program that takes the
+    /// mouse too.
+    private func link(x: Int32, y: Int32) -> (text: String, web: Bool)? {
         guard let terminal else { return nil }
         var column: Int32 = 0
         let count = nt_row_runes(terminal, x, y, nil, 0, &column)
         var runes = [UInt32](repeating: 0, count: Int(count))
         nt_row_runes(terminal, x, y, &runes, count, &column)
         let row = TerminalLink.row(runes, column: Int(column))
-        return TerminalLink.url(in: row.text, at: row.index)
+        if let url = TerminalLink.url(in: row.text, at: row.index) { return (url, true) }
+        return TerminalLink.path(in: row.text, at: row.index).map { ($0, false) }
     }
 
     fileprivate func mouseUp(_ button: Int32, x: Int32, y: Int32) {
@@ -693,25 +712,18 @@ final class NativeTerminal {
         if let keystroke = StatusKeystroke.typed(text) { onKeystroke?(alt ? .other : keystroke) }
     }
 
+    // a copy reports its own failure; a refusal is told here
     private func paste() {
-        guard let terminal, OpenClipboard(window) else { return }
-        defer { CloseClipboard() }
-        guard let handle = GetClipboardData(UINT(CF_UNICODETEXT)), let pointer = GlobalLock(handle) else { return }
-        defer { GlobalUnlock(handle) }
-        let text = String(decodingCString: pointer.assumingMemoryBound(to: UInt16.self), as: UTF16.self)
-        send(TerminalInput.paste(text, bracketed: nt_bracketed_paste(terminal) != 0))
+        if case .finished(let reason?)? = pasteClipboard() { refusePaste(reason) }
     }
 
-    /// drop types the paths of files dropped from Explorer, as a paste so a shell does not run them.
+    /// drop pastes the paths of files dropped from Explorer, so a shell does not run them, copied first to the host a
+    /// remote pane's program runs on.
     fileprivate func drop(_ drop: HDROP) {
-        defer { DragFinish(drop) }
-        let paths = (0..<DragQueryFileW(drop, 0xFFFF_FFFF, nil, 0)).map { index in
-            var buffer = [WCHAR](repeating: 0, count: Int(DragQueryFileW(drop, index, nil, 0)) + 1)
-            DragQueryFileW(drop, index, &buffer, UINT(buffer.count))
-            return String(decodingCString: buffer, as: UTF16.self)
-        }
-        guard let terminal, console != nil, !paths.isEmpty else { return }
-        send(TerminalInput.paste(TerminalInput.droppedPaths(paths, wsl: runsInWSL), bracketed: nt_bracketed_paste(terminal) != 0))
+        let paths = NativePasteOffer.paths(drop)
+        DragFinish(drop)
+        guard terminal != nil, console != nil, !paths.isEmpty else { return }
+        if case .finished(let reason?) = paste(NativePasteOffer(files: paths)) { refusePaste(reason) }
         SetForegroundWindow(GetAncestor(window, UINT(GA_ROOT)))
         SetFocus(window)
     }

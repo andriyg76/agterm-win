@@ -49,7 +49,7 @@ extension NativeControl {
                     // a Mac's persistent page gets no store while it is cleared
                     if args?.persistent == true, case .url = source, host.browserClearing { return failure(BrowserClearError.clearing) }
                     let page = HtmlOverlay(source: source, navigation: args?.navigation ?? false, javascript: args?.javascript ?? false,
-                                           chromeless: args?.chromeless ?? false, persistent: args?.persistent ?? false,
+                                           acceptFiles: args?.acceptFiles ?? false, chromeless: args?.chromeless ?? false, persistent: args?.persistent ?? false,
                                            browse: args?.browse ?? false, textLog: source.textPath == nil ? nil : textLog(args))
                     if let handed = host.openRemotePage(id, page, sizePercent: args?.sizePercent, color: args?.color,
                                                         follow: args?.follow == true) { return handed }

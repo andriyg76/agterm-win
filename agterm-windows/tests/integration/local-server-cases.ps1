@@ -67,13 +67,15 @@ function Stop-LocalServer($Shell) {
 
 $localServerLaunch = @{ Environment = { param($state) @{ AGTERM_SERVER_HOME = (LocalServerHome $state) } } }
 
-# Invoke-LocalServerCtl runs the server's own agtermctl on the server's socket, as a pane of it would.
-function Invoke-LocalServerCtl([string[]]$Arguments, [hashtable]$Environment = @{}) {
+# Invoke-LocalServerCtl runs the server's own agtermctl on the server's socket, as a pane of it would; `$Stdin` is piped in.
+function Invoke-LocalServerCtl([string[]]$Arguments, [hashtable]$Environment = @{}, [string]$Stdin) {
     $ErrorActionPreference = "Continue"
     $variables = @{ AGTERM_STATE_DIR = $localServer.State } + $Environment
     $saved = @{}
     foreach ($key in $variables.Keys) { $saved[$key] = [Environment]::GetEnvironmentVariable($key); [Environment]::SetEnvironmentVariable($key, $variables[$key]) }
-    try { $out = (& $localServer.Ctl @Arguments 2>&1 | Out-String).Trim() } finally {
+    try {
+        $out = if ($Stdin) { ($Stdin | & $localServer.Ctl @Arguments 2>&1 | Out-String).Trim() } else { (& $localServer.Ctl @Arguments 2>&1 | Out-String).Trim() }
+    } finally {
         foreach ($key in $saved.Keys) { [Environment]::SetEnvironmentVariable($key, $saved[$key]) }
     }
     [pscustomobject]@{ Code = $LASTEXITCODE; Out = $out }
@@ -95,6 +97,9 @@ $localServerBackend = [pscustomobject]@{
     Progress = { param([string]$Report) "powershell -NoProfile -Command `"[Console]::Write([char]27 + ']9;4;$Report' + [char]7)`"" }
     # no double quote, which the server's agtermctl argument would have to carry through PowerShell 5.1
     OverlayProgress = { param([string]$Report) "powershell -NoProfile -Command [Console]::Write([char]27+']9;4;$Report'+[char]7);Start-Sleep 60" }
+    # CI builds this server from the branch, so it serves session.progress (#402)
+    SessionProgress = $true
+    Exists = { param([string]$Path) Test-Path -LiteralPath $Path -PathType Leaf }
     # a line typed into a pane, and what it prints only when the server's shell ran it
     Probe = { param([string]$Nonce) @{ Line = "echo attached-$Nonce on-%COMPUTERNAME%"; Expect = "attached-$Nonce on-$env:COMPUTERNAME" } }
 }

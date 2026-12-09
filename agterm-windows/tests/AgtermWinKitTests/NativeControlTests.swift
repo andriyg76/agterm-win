@@ -38,6 +38,7 @@ private final class FakeHost: NativeControlHost {
     var localRecent: LocalRecent { LocalRecent(store: localStore, items: recentItems) }
     var notified: [UUID] = []
     var fontPoints: Float = 11
+    var progressBarsOn = true
     var screens: [UUID: (lines: [String], rows: Int)] = [:]
 
     init() {
@@ -116,6 +117,16 @@ private final class FakeHost: NativeControlHost {
     var statuses: [UUID: AgentStatus] = [:]
     func agentStatus(of id: UUID) -> AgentStatus? { statuses[id] }
 
+    var reopenedAttached: [UUID] = []
+    var followHolds: [String] = []
+    func holdCompanionFollow(_ host: String) { followHolds.append("hold \(host)") }
+    func releaseCompanionFollow(_ host: String) { followHolds.append("release \(host)") }
+    func reopenAttached(_ id: UUID) async -> ControlResponse {
+        reopenedAttached.append(id)
+        recentItems.remove(id)
+        return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+    }
+
     func closeSession(_ id: UUID, undoable: Bool) async -> ControlResponse {
         closed.append(id)
         closedUndoable.append(undoable)
@@ -159,10 +170,12 @@ private final class FakeHost: NativeControlHost {
         selectedAll.append(id)
         return true
     }
-    func paste(into id: UUID, pane: NativePane?) -> Bool {
-        guard screens[id] != nil, pane == nil || pane == .primary else { return false }
+    var pasteRefusal: String?
+    func paste(into id: UUID, pane: NativePane?) async -> NativeControl.PasteOutcome {
+        guard screens[id] != nil, pane == nil || pane == .primary else { return .noPane }
+        if let pasteRefusal { return .refused(pasteRefusal) }
         pasted.append((id, pane, nil))
-        return true
+        return .pasted
     }
     func pasteText(_ text: String, into id: UUID, pane: NativePane?) -> Bool {
         guard screens[id] != nil, pane == nil || pane == .primary else { return false }
@@ -294,6 +307,7 @@ private final class FakeHost: NativeControlHost {
     var forwarded: [[String]] = []
     func runAttached(_ action: AttachedForward, origin: AttachedOrigin, attaching: Bool) async -> AttachedOutcome {
         forwarded.append(action.words)
+        followHolds.append("run")
         return .done(ControlResponse(ok: true))
     }
 
@@ -540,6 +554,8 @@ struct NativeControlTests {
         #expect(split.ok && split.result?.id == attached.uuidString)
         #expect(host.forwarded == [["session", "split", "visibility", "on", "--target", "R1"]])
         #expect(host.localStore.session(withID: attached)?.hasSplit == false)
+        // the origin's companions do not follow in while the forwarded action runs
+        #expect(host.followHolds == ["hold box", "run", "release box"])
         _ = await handle(ControlRequest(cmd: .sessionSplit, target: local.uuidString, args: ControlArgs(mode: "on")), host)
         #expect(host.forwarded.count == 1)
     }
@@ -888,6 +904,24 @@ struct NativeControlTests {
         #expect(await handle(ControlRequest(cmd: .recentClear), host).ok)
         #expect(await handle(ControlRequest(cmd: .recentList), host).result?.recent == [])
         #expect(await handle(ControlRequest(cmd: .recentOpen), host).error == RecentClosedTarget.emptyError)
+    }
+
+    @Test func anAttachedRowsEntryIsListedWithTheLocalOnesAndReopensThroughItsOrigin() async throws {
+        let host = FakeHost()
+        let docs = host.add("docs")
+        host.localStore.closeSession(docs)
+        let placement = RemoteRecentClosedItem.Placement(workspaceID: UUID(), workspaceName: "", workspaceIndex: 0, sessionIndex: 0, parentID: nil)
+        let attached = RemoteRecentClosedItem(closedAt: Date().addingTimeInterval(60), host: "box", originSessionID: "s1", name: "build",
+                                              placement: placement)
+        host.recentItems.recordRemote(attached)
+        let listed = try #require(await handle(ControlRequest(cmd: .recentList), host).result?.recent)
+        #expect(listed.map(\.id) == [attached.id.uuidString, listed[1].id] && listed[0].host == "box" && listed[1].sessionIDs == [docs.uuidString])
+        #expect(host.localRecent.newestRemote == attached)
+        // the newest entry is the attached row's, so a bare reopen asks its origin
+        #expect(await handle(ControlRequest(cmd: .recentOpen), host).ok)
+        #expect(host.reopenedAttached == [attached.id])
+        #expect(await handle(ControlRequest(cmd: .recentOpen), host).result?.recentOpen?.item.sessionIDs == [docs.uuidString])
+        #expect(host.reopenedAttached == [attached.id])
     }
 
     @Test func recentCommandsRefuseATargetOrAServerWindow() async {
@@ -1697,6 +1731,20 @@ struct NativeControlTests {
         #expect(node.context == nil && node.info == nil && node.infoMarkdown == nil)
     }
 
+    // #402: the dispatcher's refusals, a terminal-less session, and progress-style = false
+    @Test func sessionProgressRefusesAsTheDispatcherDoes() async {
+        let host = FakeHost()
+        let target = host.add("a").uuidString
+        #expect(await handle(ControlRequest(cmd: .sessionProgress, target: target, args: ControlArgs(mode: "set")), host).error
+            == "session.progress: set requires a percent")
+        var args = ControlArgs(mode: "set", pane: "scratch")
+        args.percent = 40
+        #expect(await handle(ControlRequest(cmd: .sessionProgress, target: target, args: args), host).error == "no running terminal in scratch")
+        host.progressBarsOn = false
+        #expect(await handle(ControlRequest(cmd: .sessionProgress, target: target, args: args), host).error
+            == "progress bars are off (progress-style = false)")
+    }
+
     @Test func seenReachesTheHost() async {
         let host = FakeHost()
         let id = host.add("a")
@@ -2151,6 +2199,8 @@ struct NativeControlSurfaceIOTests {
         #expect(!right.ok && right.error == "no right pane")
         let bad = await handle(ControlRequest(cmd: .sessionPaste, args: ControlArgs(pane: "middle")), host)
         #expect(!bad.ok && bad.error == "invalid pane: middle (left|right|scratch)")
+        host.pasteRefusal = "a paste is still copying"
+        #expect(await handle(ControlRequest(cmd: .sessionPaste), host).error == "a paste is still copying")
     }
 
     @Test func pasteTextRefusesEmptyNulAndAnUnknownPaneID() async {

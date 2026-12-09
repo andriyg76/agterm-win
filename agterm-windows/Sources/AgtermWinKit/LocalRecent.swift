@@ -15,6 +15,22 @@ public struct LocalRecent {
 
     public var list: [RecentClosedItem] { items.load() }
 
+    /// remote is the closed rows attached from other hosts, newest first; their reopen runs on the origin.
+    public var remote: [RemoteRecentClosedItem] { items.loadRemote() }
+
+    /// newestRemote is the newest attached row's entry when it is newer than every local one, which Reopen Last Closed
+    /// Item reopens instead.
+    public var newestRemote: RemoteRecentClosedItem? {
+        guard let remote = remote.first else { return nil }
+        guard let local = list.first else { return remote }
+        return remote.closedAt > local.closedAt ? remote : nil
+    }
+
+    /// removeRemote drops an attached row's entry once its session is shown here again.
+    public func removeRemote(_ id: UUID) {
+        items.remove(id)
+    }
+
     /// lacksParent is a lone companion whose parent is neither open nor held by another entry, the one entry that
     /// cannot reopen.
     public func lacksParent(_ id: UUID) -> Bool {
@@ -40,6 +56,6 @@ public struct LocalRecent {
     /// clear empties the list; false when the file kept entries, since the store swallows a failed write.
     public func clear() -> Bool {
         items.clear()
-        return list.isEmpty
+        return list.isEmpty && remote.isEmpty
     }
 }

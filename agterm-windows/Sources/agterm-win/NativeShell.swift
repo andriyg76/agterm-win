@@ -84,6 +84,9 @@ final class NativeShell {
 
         /// name follows the focused pane's title and folder, as a Mac's split session's does.
         var name: String {
+            // a page row is named after its page, as core's `Session.displayName` names it
+            if customName == nil, stored.content == .page,
+               let identity = stored.htmlOverlay?.identity.trimmingCharacters(in: .whitespaces), !identity.isEmpty { return identity }
             let inSplit = split?.focused == true && splitTerminal != nil
             return SessionNaming.displayName(customName: customName, title: inSplit ? splitTitle : programTitle,
                                              directory: inSplit ? splitDirectory ?? directory : directory, fallback: fallback)
@@ -241,6 +244,7 @@ final class NativeShell {
     }
     private var huds: [Foundation.UUID: HudPanel] = [:]
     let attachedPresentations = AttachedPresentations()
+    let attachedPages = AttachedPages()
     let pickController = PickController()
     /// appDialogs are the Terminal-style app dialogs waiting for or shown in the window modal slot.
     let appDialogs = AppDialogQueue()
@@ -293,6 +297,9 @@ final class NativeShell {
         var tintLight: UInt32
         var tintDark: UInt32
         var tintParts: Int32
+        /// icon is the row's Segoe MDL2 Assets glyph, 0 for none; iconStyle is nt_tree_decorate's.
+        var icon: UInt16 = 0
+        var iconStyle: Int32 = 0
         var progress: ShownProgress?
 
         /// state is the row's bar as nt_tree_progress takes it, 0 for none.
@@ -569,6 +576,10 @@ final class NativeShell {
         started.remote.onReplicaPageCommand = { [weak self, weak started] id, command in
             guard let self, let started else { return }
             self.applyReplicaPageCommand(on: started, sessionID: id, command: command)
+        }
+        started.remote.onLinkRefused = { id, refusal in
+            log("native shell: the server refused a click on session [\(id)]: \(refusal.rawValue)")
+            MessageBeep(UINT(MB_OK))
         }
         started.remote.store.onReplicaPageChanged = { [weak self] pageID in
             guard let self else { return }
@@ -861,8 +872,28 @@ final class NativeShell {
         let terminal = NativeTerminal(parent: window, points: terminalPoints)
         terminal.onWindowCommand = { [unowned self] in windowCommand($0) }
         terminal.onFontSize = { [unowned self] in setFontSize($0) }
+        wirePaste(terminal)
         terminal.setDPI(dpi)
         return terminal
+    }
+
+    /// wirePaste points `terminal`'s paste at the host its program runs on and at the panel over its row.
+    func wirePaste(_ terminal: NativeTerminal) {
+        terminal.pasteOrigin = { [unowned self, unowned terminal] in pasteOrigin(terminal) }
+        terminal.pasteHud = { [unowned self, unowned terminal] in
+            NativeRemoteAttachHud(host: self, session: paneOrigin(terminal)?.session, action: "Paste") { [weak self] in
+                self?.present(.notice($0))
+            }
+        }
+    }
+
+    /// pasteOrigin is the host `terminal`'s program runs on: a server session's agterm-server, an attached row's origin for
+    /// the panes it attaches there, nil for this PC.
+    private func pasteOrigin(_ terminal: NativeTerminal) -> String? {
+        guard let (id, pane) = paneOrigin(terminal) else { return serverName }
+        if let server = server(of: id) { return server.name }
+        guard let stored = local(id)?.stored, let host = stored.remoteHost else { return serverName }
+        return pane != .scratch || stored.originScratch != nil ? host : nil
     }
 
     // MARK: settings
@@ -1994,6 +2025,7 @@ final class NativeShell {
     /// reopenRecent reopens Recent Closed entry `index`, the newest when nil, and shows what it brought back.
     private func reopenRecent(_ index: Int?) {
         let recent = localRecent
+        if index == nil, let attached = recent.newestRemote { return openAttachedRecent(attached.id) }
         let items = recent.list
         guard let item = index.map({ items.indices.contains($0) ? items[$0] : nil }) ?? items.first else { return }
         let reopened = recent.reopen(item.id)
@@ -2044,6 +2076,7 @@ final class NativeShell {
         leaveView(closing)
         closing.overlayFrame?.destroy()
         closing.pageFrame?.destroy()
+        attachedPages.end(closing.id)
         closing.terminals.forEach { DestroyWindow($0.window) }
     }
 
@@ -2507,11 +2540,11 @@ final class NativeShell {
 
     // MARK: replica asks (catalog sessions and attached sessions)
 
-    /// showReplicaAsk shows an ask the origin handed over on a row of `store`; `answer` sends its outcome back on the row's stream.
+    /// showReplicaAsk holds an ask the origin handed over on a row of `store`, shown once the row is; `answer` sends its
+    /// outcome back on the row's stream.
     func showReplicaAsk(in store: AppStore, sessionID: Foundation.UUID, ask: PresentationAsk,
                         answer: @escaping @MainActor (PresentationFrame.Body) -> Void) -> Bool {
         guard store.presentReplicaAsk(ask, forSession: sessionID, answer: answer) else { return false }
-        if running != sessionID { select(sessionID) }
         syncInteractions()
         rebuild()
         log("native shell: replica ask on [\(sessionID)]: \(ask.id)")
@@ -2785,6 +2818,7 @@ final class NativeShell {
         let frame = OverlayFrame(parent: window, points: terminalPoints, dpi: dpi)
         let terminal = frame.terminal
         terminal.onWindowCommand = { [unowned self] in windowCommand($0) }
+        wirePaste(terminal)
         terminal.onFontSize = { [unowned self] in setFontSize($0) }
         terminal.onExit = { [unowned self, weak frame] code in
             if let frame { serverOverlayExited(id, frame: frame, code: code) }
@@ -2913,6 +2947,17 @@ final class NativeShell {
                                        frame: PageOverlayFrame, channel: ReplicaPageServeClient?) {
         guard let slot = serverPageOverlays[sessionID] else { return }
         let pageID = slot.page.id
+        loadReplicaPageContent(sessionID, pageID: pageID, presentation: presentation, frame: frame, channel: channel,
+                               store: server.remote.store, host: server.name,
+                               bridge: { [weak self] json in self?.serverPageBridgeRequest(sessionID, pageID: pageID, json: json) },
+                               text: { [weak self] in self?.serverPageOverlays[sessionID]?.textPage = $0 })
+    }
+
+    /// loadReplicaPageContent loads a page another host serves into `frame`: a file page through `channel`, whose bridge
+    /// requests go to `bridge`, and a text page through the controller handed to `text`. `store` holds the page's row.
+    func loadReplicaPageContent(_ sessionID: Foundation.UUID, pageID: Foundation.UUID, presentation: PresentationPage,
+                                frame: PageOverlayFrame, channel: ReplicaPageServeClient?, store: AppStore, host: String,
+                                bridge: @escaping (String) -> Void, text attach: @escaping (TextPageController) -> Void) {
         Task { @MainActor in
             // the channel lives as long as the page: the origin ends a page whose channel ends
             do {
@@ -2924,8 +2969,11 @@ final class NativeShell {
                     frame.load(url: url)
                 case .file(let path, _):
                     guard let channel else { throw PageLoadFailure.noChannel }
-                    frame.setStartScript(WindowsHtmlBridgeScripts.pageScript(javascript: presentation.javascript))
-                    frame.onMessage = { [weak self] json in self?.serverPageBridgeRequest(sessionID, pageID: pageID, json: json) }
+                    // an accepting page's bridge runs on the server, so its files are copied there
+                    let accepts = presentation.acceptFiles == true && presentation.javascript
+                    frame.setStartScript(Self.pageStartScript(javascript: presentation.javascript, acceptsFiles: accepts))
+                    if accepts { frame.fileDrop = pageFileDrop(sessionID, frame: frame, origin: host) }
+                    frame.onMessage = bridge
                     // the server serves what the page's grant admits, as it does a Mac's
                     frame.load(page: pageID, path: path) { address in
                         guard let file = HtmlPageAddress.path(of: address, page: pageID) else { return nil }
@@ -2939,11 +2987,11 @@ final class NativeShell {
                     frame.load(file: file)
                 case .text(let path, let line):
                     guard let channel else { throw PageLoadFailure.noChannel }
-                    let text = TextPageController(frame: frame, store: server.remote.store, sessionID: sessionID, pageID: pageID,
+                    let text = TextPageController(frame: frame, store: store, sessionID: sessionID, pageID: pageID,
                                                   path: path, line: line, assets: pageAssets, channel: channel)
                     text.onChange = { [weak self] in self?.textPageChanged(sessionID) }
                     text.onScreen = { [weak self] in self?.pageOnScreen(sessionID) ?? false }
-                    serverPageOverlays[sessionID]?.textPage = text
+                    attach(text)
                     text.load()
                     return
                 case .markdown(let path):
@@ -2970,7 +3018,7 @@ final class NativeShell {
                     return
                 }
             } catch {
-                server.remote.store.failHtmlOverlay(pageID, error: String(describing: error))
+                store.failHtmlOverlay(pageID, error: String(describing: error))
             }
         }
     }
@@ -2978,16 +3026,20 @@ final class NativeShell {
     /// serverPageBridgeRequest sends a file page's request to its origin, which places and runs it as a Mac's replica
     /// page does, and settles the page's promise with the reply. A document it navigated to past its origin is refused.
     private func serverPageBridgeRequest(_ sessionID: Foundation.UUID, pageID: Foundation.UUID, json: String) {
-        guard let message = WindowsHtmlBridgeScripts.request(fromMessage: json),
-              let slot = serverPageOverlays[sessionID], slot.page.id == pageID else { return }
-        let frame = slot.frame
+        guard let slot = serverPageOverlays[sessionID], slot.page.id == pageID else { return }
+        replicaBridgeRequest(json, frame: slot.frame, channel: slot.channel)
+    }
+
+    /// replicaBridgeRequest sends a replica file page's bridge request to the host serving it through `channel`.
+    func replicaBridgeRequest(_ json: String, frame: PageOverlayFrame, channel: ReplicaPageServeClient?) {
+        guard let message = WindowsHtmlBridgeScripts.request(fromMessage: json) else { return }
         guard frame.servedPath() != nil else {
             Task { @MainActor in
                 _ = await frame.execute(WindowsHtmlBridgeScripts.failureScript(id: message.id, error: "navigation left the page"))
             }
             return
         }
-        guard let channel = slot.channel else { return }
+        guard let channel else { return }
         let request = String(decoding: message.request, as: UTF8.self)
         Task { @MainActor in
             let script: String
@@ -3370,6 +3422,8 @@ final class NativeShell {
             deferSidebarSync()
             return false
         }
+        let hidden = settings.interface.hidden
+        nt_tree_set_icons(tree, hidden.contains(.workspaceIcons) && hidden.contains(.sessionIcons) ? 0 : 1)
         switch plan {
         case .update(let changed):
             guard let rendered = renderedRows else { break }
@@ -3434,7 +3488,7 @@ final class NativeShell {
         if after.progress != before.progress { showProgress(node, after) }
         guard !after.sameButProgress(before) else { return }
         let title = after.title != before.title ? Array(after.title.utf16) + [0] : nil
-        nt_tree_update(tree, node, title, after.glyph.map { Array($0.utf16) + [0] }, after.rgb, after.blink ? 1 : 0,
+        nt_tree_update(tree, node, title, after.icon, after.iconStyle, after.glyph.map { Array($0.utf16) + [0] }, after.rgb, after.blink ? 1 : 0,
                        after.info.map { Array($0.utf16) + [0] }, after.tintLight, after.tintDark, after.tintParts)
     }
 
@@ -3551,20 +3605,23 @@ final class NativeShell {
         nt_tree_select(tree, selected.flatMap { items[$0] })
     }
 
-    /// drawn is what `item`'s row shows: an agent's status glyph and info line, as a Mac's sidebar shows them, and its tint.
-    /// `info` false leaves the info line out, as Settings ▸ Interface's Session info picks.
+    /// drawn is what `item`'s row shows: its icon, an agent's status glyph and info line, as a Mac's sidebar shows them, and
+    /// its tint. `info` false leaves the info line out, as Settings ▸ Interface's Session info picks; a hidden icon takes
+    /// its tint with it, as on a Mac.
     private func drawn(_ item: SessionSidebar.Item, info shown: Bool) -> SidebarDrawn {
         let glyph = settings.agentStatus.glyph(item.status)
-        let parts = item.tint.map { ($0.shows(.icon) ? 1 : 0) | ($0.shows(.name) ? 2 : 0) } ?? 0
+        let icon = item.icon.flatMap { settings.interface.hidden.contains(item.isWorkspace ? .workspaceIcons : .sessionIcons) ? nil : $0 }
+        let parts = item.tint.map { ($0.shows(.icon) && icon != nil ? 1 : 0) | ($0.shows(.name) ? 2 : 0) } ?? 0
+        let style = (icon?.filled == true ? 1 : 0) | (icon?.shape == .remoteDisconnected ? 2 : 0)
         return SidebarDrawn(title: item.title, ended: item.ended, glyph: glyph?.character, rgb: glyph?.rgb ?? 0,
                             blink: glyph != nil && item.status.blink && item.status.status != .idle, info: shown ? item.info : nil,
                             tintLight: item.tint?.color.rgb(dark: false) ?? 0, tintDark: item.tint?.color.rgb(dark: true) ?? 0,
-                            tintParts: Int32(parts))
+                            tintParts: Int32(parts), icon: icon?.glyph ?? 0, iconStyle: Int32(style))
     }
 
     private func decorate(_ node: UnsafeMutableRawPointer, _ drawn: SidebarDrawn) {
-        guard drawn.glyph != nil || drawn.info != nil || drawn.tintParts != 0, let tree else { return }
-        nt_tree_decorate(tree, node, drawn.glyph.map { Array($0.utf16) + [0] }, drawn.rgb, drawn.blink ? 1 : 0,
+        guard drawn.icon != 0 || drawn.glyph != nil || drawn.info != nil || drawn.tintParts != 0, let tree else { return }
+        nt_tree_decorate(tree, node, drawn.icon, drawn.iconStyle, drawn.glyph.map { Array($0.utf16) + [0] }, drawn.rgb, drawn.blink ? 1 : 0,
                          drawn.info.map { Array($0.utf16) + [0] }, drawn.tintLight, drawn.tintDark, drawn.tintParts)
     }
 
@@ -3811,7 +3868,7 @@ final class NativeShell {
                                    canRenameSession: canRename(selected), canRestartSession: canRestart(selected),
                                    canRevealSession: revealDirectory(selected) != nil,
                                    canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
-                                   recent: localRecent.list, canUndoClose: localStore.pendingCloseSummary != nil,
+                                   recent: localRecent.list, remoteRecent: localRecent.remote, canUndoClose: localStore.pendingCloseSummary != nil,
                                    canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
                                    canOpenDetached: canOpenDetached,
                                    canNewRemoteSession: serverName == nil && !menuServers.isEmpty, canOpenRemoteWindow: !menuServers.isEmpty,
@@ -3853,7 +3910,7 @@ final class NativeShell {
                                  hasSelection: visibleTerminal.hasSelection,
                                  canPaste: IsClipboardFormatAvailable(UINT(CF_UNICODETEXT)), view: viewState,
                                  canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
-                                 recent: localRecent.list, canUndoClose: localStore.pendingCloseSummary != nil,
+                                 recent: localRecent.list, remoteRecent: localRecent.remote, canUndoClose: localStore.pendingCloseSummary != nil,
                                  canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
                                  canOpenDetached: canOpenDetached,
                                  localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu,
@@ -4039,10 +4096,13 @@ final class NativeShell {
         case .windowTint(let choice)?:
             let id = windowID
             Task { @MainActor in
-                let response = await NativeApp.setWindowTint(id, choice.applied(to: NativeApp.tint(id), startingOn: [.icon]))
+                let response = await NativeApp.setWindowTint(id, choice.applied(to: NativeApp.tint(id), startingOn: SidebarTint.windowPlacement))
                 log("native shell: window tint: \(response.ok ? "ok" : response.error ?? "failed")")
             }
         case .recent(let index)?: reopenRecent(index)
+        case .recentRemote(let index)?:
+            let remote = localRecent.remote
+            if remote.indices.contains(index) { openAttachedRecent(remote[index].id) }
         default: break
         }
     }
@@ -4101,7 +4161,7 @@ final class NativeShell {
         case .focusEditor:
             return Palette.focusRows([(nil, localStore, true)] + servers.map { ($0.label, $0.remote.store, $0.remote.connected) })
         case .commands:
-            return Palette.commandRows(windowEntries + NativeMenu.windowTints(enabled: canTintWindow)
+            return Palette.commandRows(windowEntries + NativeMenu.windowTints(NativeApp.tint(windowID), enabled: canTintWindow)
                                        + NativeMenu.sessionTints(enabled: selected != nil && !activeStore.marksBlocked))
                 + Palette.customCommandRows(Keys.keymap.keymap.commands, badge: "custom", enabled: selected != nil)
         case .customCommands:
@@ -4524,7 +4584,7 @@ final class NativeShell {
     }
 
     /// systemMenu shows the window menu at a WM_CONTEXTMENU's point: DefWindowProc finds no caption in a frame that has
-    /// none, so the drag area shows it itself, with what the window's state allows enabled.
+    /// none, so the app icon shows it itself, with what the window's state allows enabled.
     fileprivate func systemMenu(_ lParam: LPARAM) {
         guard let menu = GetSystemMenu(window, false) else { return }
         let zoomed = IsZoomed(window)
@@ -4537,7 +4597,15 @@ final class NativeShell {
         if picked != 0 { PostMessageW(window, UINT(WM_SYSCOMMAND), WPARAM(picked), 0) }
     }
 
-    /// inCaption is whether a WM_CONTEXTMENU's screen point is on the title bar's drag area, which shows the window menu.
+    /// windowContextMenu shows the caption's menu for this window at a WM_CONTEXTMENU's point.
+    fileprivate func windowContextMenu(_ lParam: LPARAM) {
+        let local = serverName == nil
+        let entries = NativeMenu.windowContext(canRename: local, canDelete: local && NativeApp.book.canRemove, tint: NativeApp.tint(windowID),
+                                               canTint: canTintWindow, shortcuts: menuShortcuts)
+        run(showMenu(entries, owner: window, at: POINT(x: Int32(Int16(truncatingIfNeeded: lParam)), y: Int32(Int16(truncatingIfNeeded: lParam >> 16)))))
+    }
+
+    /// inCaption is whether a WM_CONTEXTMENU's screen point is on the title bar's drag area, which shows this window's menu.
     fileprivate func inCaption(_ lParam: LPARAM) -> Bool {
         hitTest(window, 0, lParam) == hitCaption
     }
@@ -4791,7 +4859,7 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             shell.systemMenu(lParam)
             return 0
         case UINT(WM_CONTEXTMENU) where !NativeShell.fromKeyboard(lParam) && shell.inCaption(lParam):
-            shell.systemMenu(lParam)
+            shell.windowContextMenu(lParam)
             return 0
         case UINT(WM_CONTEXTMENU) where !NativeShell.fromKeyboard(lParam) && shell.onTitleButton(lParam):
             return 0
@@ -4843,6 +4911,10 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
 // MARK: control
 
 extension NativeShell: NativeControlHost {
+    func holdCompanionFollow(_ host: String) { NativeCompanionFollower.shared.hold(host) }
+
+    func releaseCompanionFollow(_ host: String) { NativeCompanionFollower.shared.release(host) }
+
     var zmxContext: NativeZmx.Context {
         var context = NativeZmx.Context(store: localStore, client: zmxClient, decision: zmx.decision, configured: settings.general.restoreMode,
                           setConfigured: { mode in
@@ -4900,6 +4972,8 @@ extension NativeShell: NativeControlHost {
         _ = hudStore(id)?.setContext(context, forSession: id)
         setNeedsRebuild()
     }
+
+    var progressBarsOn: Bool { TerminalAppearance.config.progressStyle }
 
     func setInfo(_ id: Foundation.UUID, _ info: SessionInfo?) {
         _ = hudStore(id)?.setInfo(info, forSession: id)
@@ -5083,7 +5157,10 @@ extension NativeShell: NativeControlHost {
 
     func selectAll(_ id: Foundation.UUID) -> Bool { terminal(of: id, pane: .primary)?.selectAll() ?? false }
 
-    func paste(into id: Foundation.UUID, pane: NativePane?) -> Bool { terminal(of: id, pane: pane ?? .primary)?.pasteClipboard() ?? false }
+    func paste(into id: Foundation.UUID, pane: NativePane?) async -> NativeControl.PasteOutcome {
+        guard let outcome = terminal(of: id, pane: pane ?? .primary)?.pasteClipboard() else { return .noPane }
+        return await outcome.reason.map(NativeControl.PasteOutcome.refused) ?? .pasted
+    }
 
     func pasteText(_ text: String, into id: Foundation.UUID, pane: NativePane?) -> Bool {
         terminal(of: id, pane: pane ?? .primary)?.pasteText(text) ?? false
@@ -5300,6 +5377,7 @@ extension NativeShell: NativeControlHost {
         let frame = OverlayFrame(parent: window, points: terminalPoints, dpi: dpi)
         let terminal = frame.terminal
         terminal.onWindowCommand = { [unowned self] in windowCommand($0) }
+        wirePaste(terminal)
         terminal.onFontSize = { [unowned self] in setFontSize($0) }
         // weak: the frame owns the terminal that holds these
         terminal.onExit = { [unowned self, weak frame] code in
@@ -5369,6 +5447,7 @@ extension NativeShell: NativeControlHost {
     /// no `replicaOf`.
     /// showStoredPage draws the page the store already holds for page row `id`: one it created, restored or reopened.
     private func showStoredPage(_ id: Foundation.UUID) {
+        if localStore.session(withID: id)?.remoteHost != nil { return showAttachedPage(id) }
         guard let index = locals.firstIndex(where: { $0.id == id }), locals[index].pageFrame == nil,
               let page = locals[index].stored.htmlOverlay else { return }
         let frame = viewerPageFrame(id, page: page, store: localStore)
@@ -5392,7 +5471,23 @@ extension NativeShell: NativeControlHost {
         log("native shell: page overlay over server session [\(id)]")
     }
 
-    private func viewerPageFrame(_ id: Foundation.UUID, page: HtmlOverlay, store: AppStore) -> PageOverlayFrame {
+    /// pageStartScript is a file page's bridge, with `--accept-files`' drop and paste handling for an accepting one.
+    static func pageStartScript(javascript: Bool, acceptsFiles: Bool) -> String {
+        WindowsHtmlBridgeScripts.pageScript(javascript: javascript) + (acceptsFiles ? "\n" + WindowsPageFiles.script : "")
+    }
+
+    /// pageFileDrop hands session `id`'s accepting page in `frame` its files' paths, copied to `origin` when its bridge
+    /// runs there; a refusal shows over the row, or as a notice while the page holds the slot, as on a Mac.
+    private func pageFileDrop(_ id: Foundation.UUID, frame: PageOverlayFrame, origin: String?) -> PageFileDrop {
+        PageFileDrop(origin: origin, owner: window, deliver: { [weak frame] script in
+            Task { @MainActor in _ = await frame?.execute(script) }
+        }, refuse: { [weak self] reason in
+            guard let self else { return }
+            NativeRemoteAttachHud(host: self, session: id, action: "Paste") { [weak self] in self?.present(.notice($0)) }.fail(reason)
+        })
+    }
+
+    func viewerPageFrame(_ id: Foundation.UUID, page: HtmlOverlay, store: AppStore) -> PageOverlayFrame {
         let frame = PageOverlayFrame(parent: window, dataFolder: stateDirectory.appendingPathComponent("WebView2"), page: page,
                                      tooltip: tooltip) { [weak self] in
             self?.closeOverlay(id)
@@ -5413,7 +5508,9 @@ extension NativeShell: NativeControlHost {
     private func loadViewerPage(_ id: Foundation.UUID, page: HtmlOverlay, frame: PageOverlayFrame, store: AppStore) -> TextPageController? {
         switch page.source {
         case .file(let path, let grant):
-            frame.setStartScript(WindowsHtmlBridgeScripts.pageScript(javascript: page.javascript))
+            let accepts = page.acceptFiles && page.javascript
+            frame.setStartScript(Self.pageStartScript(javascript: page.javascript, acceptsFiles: accepts))
+            if accepts { frame.fileDrop = pageFileDrop(id, frame: frame, origin: nil) }
             frame.onMessage = { [weak self, weak frame] json in
                 guard let frame else { return }
                 self?.localPageBridgeRequest(id, frame: frame, file: path, grant: grant, json: json)
