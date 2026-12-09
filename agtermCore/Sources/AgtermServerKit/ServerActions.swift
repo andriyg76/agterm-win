@@ -144,7 +144,7 @@ public final class ServerActions: ControlActions {
     /// setWindowTint tints the catalog's one window, which every viewer draws; a window id other than the catalog's is refused.
     public func setWindowTint(_ target: String?, update: ControlTintUpdate) -> ControlResponse {
         if let refusal = windowRefusal(target) { return refusal }
-        store.setWindowTint(update.resolved(over: store.windowTint))
+        store.setWindowTint(update.resolved(over: store.windowTint, startingOn: SidebarTint.windowPlacement))
         return ControlResponse(ok: true, result: ControlResult(id: catalog.id.uuidString))
     }
 
