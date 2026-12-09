@@ -218,16 +218,26 @@ public struct WindowsKeymap: Sendable {
         return Hotkey(modifiers: modifiers, key: UInt32(key))
     }
 
-    /// label is a chord as Windows menus write one: Ctrl+Shift+T, Win+Left, F2.
+    /// label is a chord as Windows menus write one, in the UI language: Ctrl+Shift+T, Win+Left, F2.
     public static func label(_ chord: Chord) -> String {
         var parts: [String] = []
-        if chord.mods.contains(.control) { parts.append("Ctrl") }
-        if chord.mods.contains(.command) { parts.append("Win") }
-        if chord.mods.contains(.option) { parts.append("Alt") }
-        if chord.mods.contains(.shift) { parts.append("Shift") }
-        let names = ["tab": "Tab", "space": "Space", "return": "Enter", "delete": "Backspace", "left": "Left", "right": "Right",
-                     "up": "Up", "down": "Down", "insert": "Insert"]
-        parts.append(names[chord.key] ?? chord.key.uppercased())
+        if chord.mods.contains(.control) { parts.append("ctrl") }
+        if chord.mods.contains(.command) { parts.append("win") }
+        if chord.mods.contains(.option) { parts.append("alt") }
+        if chord.mods.contains(.shift) { parts.append("shift") }
+        let named: Set = ["tab", "space", "return", "delete", "left", "right", "up", "down", "insert"]
+        parts = parts.map { L10n.t("key.\($0)") }
+        parts.append(named.contains(chord.key) ? L10n.t("key.\(chord.key)") : chord.key.uppercased())
         return parts.joined(separator: "+")
+    }
+
+    /// localized writes a label spelled in English, alternatives split by " / ", in the UI language.
+    public static func localized(_ label: String) -> String {
+        let keys = ["Ctrl": "ctrl", "Win": "win", "Alt": "alt", "Shift": "shift", "Tab": "tab", "Insert": "insert"]
+        return label.components(separatedBy: " / ").map { chord in
+            chord.split(separator: "+", omittingEmptySubsequences: false).map { part in
+                keys[String(part)].map { L10n.t("key.\($0)") } ?? String(part)
+            }.joined(separator: "+")
+        }.joined(separator: " / ")
     }
 }

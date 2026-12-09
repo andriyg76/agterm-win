@@ -422,7 +422,7 @@
   },
   "titleBar": {
     "updateAvailable": "Tooltip of the title bar button shown while an update waits.",
-    "recentSessions": "Tooltip of the title bar's recent-sessions button; Ctrl+Tab is a key chord.",
+    "recentSessions": "Tooltip of the title bar's recent-sessions button; the shortcut is appended.",
     "customCommands": "Tooltip of the title bar's custom-commands button.",
     "withChord": "Tooltip of a title bar button: {{title}} is its command, {{chord}} its key chord, such as Ctrl+Shift+O.",
     "systemMenu": "Tooltip of the app icon at the title bar's left."
@@ -605,5 +605,20 @@
     "view": "Title bar menu.",
     "navigate": "Title bar menu.",
     "help": "Title bar menu."
+  },
+  "key": {
+    "ctrl": "Name of the Ctrl key in a shortcut label such as Ctrl+Shift+T; use the name printed on keyboards and in Windows menus in your language.",
+    "win": "Name of the Win key in a shortcut label such as Ctrl+Shift+T; use the name printed on keyboards and in Windows menus in your language.",
+    "alt": "Name of the Alt key in a shortcut label such as Ctrl+Shift+T; use the name printed on keyboards and in Windows menus in your language.",
+    "shift": "Name of the Shift key in a shortcut label such as Ctrl+Shift+T; use the name printed on keyboards and in Windows menus in your language.",
+    "tab": "Name of the Tab key in a shortcut label such as Ctrl+Shift+T; use the name printed on keyboards and in Windows menus in your language.",
+    "space": "Name of the Space key in a shortcut label such as Ctrl+Shift+T; use the name printed on keyboards and in Windows menus in your language.",
+    "return": "Name of the Enter key in a shortcut label such as Ctrl+Shift+T; use the name printed on keyboards and in Windows menus in your language.",
+    "delete": "Name of the Backspace key in a shortcut label such as Ctrl+Shift+T; use the name printed on keyboards and in Windows menus in your language.",
+    "left": "Name of the Left key in a shortcut label such as Ctrl+Shift+T; use the name printed on keyboards and in Windows menus in your language.",
+    "right": "Name of the Right key in a shortcut label such as Ctrl+Shift+T; use the name printed on keyboards and in Windows menus in your language.",
+    "up": "Name of the Up key in a shortcut label such as Ctrl+Shift+T; use the name printed on keyboards and in Windows menus in your language.",
+    "down": "Name of the Down key in a shortcut label such as Ctrl+Shift+T; use the name printed on keyboards and in Windows menus in your language.",
+    "insert": "Name of the Insert key in a shortcut label such as Ctrl+Shift+T; use the name printed on keyboards and in Windows menus in your language."
   }
 }

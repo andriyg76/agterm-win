@@ -424,7 +424,7 @@
   },
   "titleBar": {
     "updateAvailable": "Värskendus saadaval",
-    "recentSessions": "Hiljutised seansid (Ctrl+Tab)",
+    "recentSessions": "Hiljutised seansid",
     "customCommands": "Kohandatud käsud",
     "withChord": "{{title}} ({{chord}})",
     "systemMenu": "Süsteemimenüü"
@@ -607,5 +607,20 @@
     "view": "Vaade",
     "navigate": "Navigeeri",
     "help": "Spikker"
+  },
+  "key": {
+    "ctrl": "Ctrl",
+    "win": "Win",
+    "alt": "Alt",
+    "shift": "Shift",
+    "tab": "Tab",
+    "space": "Tühik",
+    "return": "Enter",
+    "delete": "Backspace",
+    "left": "Vasak",
+    "right": "Parem",
+    "up": "Üles",
+    "down": "Alla",
+    "insert": "Insert"
   }
 }

@@ -39,12 +39,12 @@ public enum NativeMenu {
                 return self == .closeSession ? "\(label) / \(WindowsKeymap.label(WindowsKeymap.closeSessionAlias))" : label
             }
             switch self {
-            case .copy: return "Ctrl+Shift+C / Ctrl+Insert"
-            case .paste: return "Ctrl+Shift+V / Shift+Insert / Ctrl+Shift+I"
-            case .selectAll: return "Ctrl+Shift+A"
-            case .settings: return "Ctrl+, / Ctrl+Alt+S"
-            case .closeWindow: return "Alt+F4"
-            case .quit: return "Ctrl+Shift+Q"
+            case .copy: return WindowsKeymap.localized("Ctrl+Shift+C / Ctrl+Insert")
+            case .paste: return WindowsKeymap.localized("Ctrl+Shift+V / Shift+Insert / Ctrl+Shift+I")
+            case .selectAll: return WindowsKeymap.localized("Ctrl+Shift+A")
+            case .settings: return WindowsKeymap.localized("Ctrl+, / Ctrl+Alt+S")
+            case .closeWindow: return WindowsKeymap.localized("Alt+F4")
+            case .quit: return WindowsKeymap.localized("Ctrl+Shift+Q")
             default: return ""
             }
         }

@@ -428,7 +428,7 @@
   },
   "titleBar": {
     "updateAvailable": "Actualización disponible",
-    "recentSessions": "Sesiones recientes (Ctrl+Tab)",
+    "recentSessions": "Sesiones recientes",
     "customCommands": "Comandos personalizados",
     "withChord": "{{title}} ({{chord}})",
     "systemMenu": "Menú del sistema"
@@ -611,5 +611,20 @@
     "view": "Ver",
     "navigate": "Navegar",
     "help": "Ayuda"
+  },
+  "key": {
+    "ctrl": "Ctrl",
+    "win": "Win",
+    "alt": "Alt",
+    "shift": "Mayús",
+    "tab": "Tab",
+    "space": "Espacio",
+    "return": "Entrar",
+    "delete": "Retroceso",
+    "left": "Izquierda",
+    "right": "Derecha",
+    "up": "Arriba",
+    "down": "Abajo",
+    "insert": "Insert"
   }
 }

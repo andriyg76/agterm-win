@@ -432,7 +432,7 @@
   },
   "titleBar": {
     "updateAvailable": "Доступне оновлення",
-    "recentSessions": "Нещодавні сесії (Ctrl+Tab)",
+    "recentSessions": "Нещодавні сесії",
     "customCommands": "Власні команди",
     "withChord": "{{title}} ({{chord}})",
     "systemMenu": "Системне меню"
@@ -615,5 +615,20 @@
     "view": "Вигляд",
     "navigate": "Навігація",
     "help": "Довідка"
+  },
+  "key": {
+    "ctrl": "Ctrl",
+    "win": "Win",
+    "alt": "Alt",
+    "shift": "Shift",
+    "tab": "Tab",
+    "space": "Пробіл",
+    "return": "Enter",
+    "delete": "Backspace",
+    "left": "Ліворуч",
+    "right": "Праворуч",
+    "up": "Вгору",
+    "down": "Вниз",
+    "insert": "Insert"
   }
 }

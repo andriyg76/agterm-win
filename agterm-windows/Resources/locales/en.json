@@ -426,7 +426,7 @@
   },
   "titleBar": {
     "updateAvailable": "Update Available",
-    "recentSessions": "Recent sessions (Ctrl+Tab)",
+    "recentSessions": "Recent sessions",
     "customCommands": "Custom commands",
     "withChord": "{{title}} ({{chord}})",
     "systemMenu": "System menu"
@@ -609,5 +609,20 @@
     "view": "View",
     "navigate": "Navigate",
     "help": "Help"
+  },
+  "key": {
+    "ctrl": "Ctrl",
+    "win": "Win",
+    "alt": "Alt",
+    "shift": "Shift",
+    "tab": "Tab",
+    "space": "Space",
+    "return": "Enter",
+    "delete": "Backspace",
+    "left": "Left",
+    "right": "Right",
+    "up": "Up",
+    "down": "Down",
+    "insert": "Insert"
   }
 }
