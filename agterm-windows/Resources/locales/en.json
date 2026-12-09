@@ -37,21 +37,21 @@
         "tree": "Workspace tree"
       },
       "clipboard": {
-        "allow": ".allow, \"Allow\"",
-        "ask": ".ask, \"Ask first\"",
-        "deny": ".deny, \"Never\""
+        "allow": "Allow",
+        "ask": "Ask first",
+        "deny": "Never"
       },
       "links": {
-        "browser": ".browser, \"Browser\"",
-        "overlay": ".overlay, \"Session overlay\"",
-        "overlay95": ".overlay95, \"Session overlay at 95%\"",
-        "overlay75": ".overlay75, \"Session overlay at 75%\"",
-        "overlay50": ".overlay50, \"Session overlay at 50%\""
+        "browser": "Browser",
+        "overlay": "Session overlay",
+        "overlay95": "Session overlay at 95%",
+        "overlay75": "Session overlay at 75%",
+        "overlay50": "Session overlay at 50%"
       },
       "serverUpdates": {
-        "ask": ".ask, \"Ask\"",
-        "replace": ".replace, \"Always replace\"",
-        "older": ".older, \"Update older\""
+        "ask": "Ask",
+        "replace": "Always replace",
+        "older": "Update older"
       },
       "directoryLabel": "New sessions open in",
       "choose": "Choose…",
@@ -108,9 +108,9 @@
     },
     "agentStatus": {
       "reset": {
-        "firstKey": ".firstKey, \"On first key\"",
-        "enter": ".enter, \"On Enter\"",
-        "never": ".never, \"Disabled\""
+        "firstKey": "On first key",
+        "enter": "On Enter",
+        "never": "Disabled"
       },
       "skill": "Agent skill",
       "skillHint": "Teaches Claude Code, Codex, Grok Build and Cursor to drive agterm with agtermctl, in each agent's skills folder; a same-named skill of your own is left alone.",

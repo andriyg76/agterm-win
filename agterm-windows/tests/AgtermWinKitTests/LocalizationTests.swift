@@ -154,6 +154,13 @@ struct LocalizationTests {
         #expect(named > 0)
     }
 
+    @Test func noBaseStringIsLeftoverSwiftSource() throws {
+        let root = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let base = try LocaleCatalog.load(root.appendingPathComponent("Resources/locales/en.json"))
+        let source = try Regex(#"^\.\w+, ""#)
+        for (key, text) in base.strings { #expect(text.firstMatch(of: source) == nil, "\(key): \(text)") }
+    }
+
     @Test func everyMenuCommandHasAnEnglishTitle() {
         for command in NativeMenu.Command.allCases { #expect(command.title != "menu.command.\(command)", "\(command) has no title") }
         #expect(NativeMenu.Command.copy.title == "Copy")
