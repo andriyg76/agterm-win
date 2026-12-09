@@ -34,6 +34,9 @@ Tags are BCP 47, so the same tag works in the app, the site's URLs and `hreflang
 - Fallback: walk the manifest's `parent` chain, then `en`. A missing key in a dialect is never an error.
 - The system language picks only base, core and regional tags; dialect and fun tags are chosen in Settings.
 - Catalan and Basque are languages of their own with Spain as one region, not overlays of `es`.
+- Russian (`ru`) and its varieties are not supported: no catalog, overlay, dialect or listing, and such requests
+  and pull requests are declined. A Russian Windows falls back to `en` like any other unsupported language.
+  The Weblate component's language filter excludes `ru`, so it cannot be added there either.
 - A pidgin or creole ships when it has a maintainer; the manifest lists all of them from the start.
 - Galician (`gl`), Scots (`sco`), Rusyn (`rue`), Swiss German and Alsatian (`gsw`), Bavarian (`bar`) and Occitan (`oc`)
   are languages, not dialects: out of scope unless asked.
