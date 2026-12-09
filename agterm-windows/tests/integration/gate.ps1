@@ -9,7 +9,7 @@ param(
     [string]$Build,
     [string]$App,
     # the remote-window cases hosted CI skips; every other case runs there, and its desktop is no gate concern
-    [string[]]$Case = @("docker-remote", "docker-server-panes", "docker-server-detach", "docker-server-pickers", "docker-server-presentation", "docker-server-click-file", "docker-server-default-folder", "docker-server-phone-held", "docker-server-phone-pair", "docker-attach-remote", "docker-server-sidebar-churn", "docker-install-fails", "docker-server-older-asks", "docker-server-suffix-asks", "wsl-sim-heal", "overlay-server-program", "overlay-server-html"),
+    [string[]]$Case = @("docker-remote", "docker-remote-tint-ui", "docker-server-panes", "docker-server-detach", "docker-server-pickers", "docker-server-presentation", "docker-server-click-file", "docker-server-default-folder", "docker-server-phone-held", "docker-server-phone-pair", "docker-attach-remote", "docker-server-sidebar-churn", "docker-install-fails", "docker-server-older-asks", "docker-server-suffix-asks", "wsl-sim-heal", "overlay-server-program", "overlay-server-html"),
     [switch]$NoServerGate,
     [string]$Results = (Join-Path $env:TEMP "agterm-gate-results"),
     [string]$Repository = "andriyg76/agterm-win"

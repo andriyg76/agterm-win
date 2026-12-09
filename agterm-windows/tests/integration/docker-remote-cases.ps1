@@ -456,3 +456,13 @@ $shellCases["docker-ssh-remote"] = {
 
     $failures
 }
+
+# A server window's tint is the server's: the title bar's menu and the palette tint it as they tint a local window.
+$shellPreparations["docker-remote-tint-ui"] = { param($state) Start-DockerRemote $state }
+$shellCases["docker-remote-tint-ui"] = {
+    param($Shell)
+    if ($dockerRemote.Failure) { return @($dockerRemote.Failure) }
+    $open = Open-ServerWindow $Shell $dockerServerBackend.Name
+    if ($open.Failure) { return @($open.Failure) }
+    Invoke-WindowTintUi $Shell $open.Window (Get-RemoteWindow $Shell.State $dockerServerBackend.Name).id
+}

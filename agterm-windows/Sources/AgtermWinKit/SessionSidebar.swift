@@ -1,7 +1,7 @@
 import Foundation
 import agtermCore
 
-/// SessionSidebar is what a remote window's native sidebar shows and does, kept off Win32 so it can be tested:
+/// SessionSidebar is what a window's native sidebar shows and does, kept off Win32 so it can be tested:
 /// the root workspace's sessions at the top level, named workspaces holding theirs, companions under their session.
 @MainActor
 public enum SessionSidebar {
@@ -17,7 +17,7 @@ public enum SessionSidebar {
         /// expanded is whether the row shows its children: a folded workspace or companion group does not.
         public var expanded = true
         public var tint: SidebarTint?
-        /// icon is the glyph before the row's name; nil for a server's section row.
+        /// icon is the glyph before the row's name.
         public var icon: SidebarIcon?
 
         public init(id: UUID, title: String, isWorkspace: Bool, ended: Bool, children: [Item], status: AgentIndicator = AgentIndicator(),
@@ -96,41 +96,6 @@ public enum SessionSidebar {
     public enum Launch: Equatable, Sendable {
         case command(String)
         case notice(String)
-    }
-
-    /// items lays out the server's tree; `unseen` counts the notifications each server session had out of view.
-    public static func items(_ workspaces: [Workspace], unseen: [UUID: Int] = [:]) -> [Item] {
-        workspaces.flatMap { workspace in
-            let sessions = sessionItems(workspace.sessions, unseen: unseen)
-            return workspace.isRoot ? sessions
-                : [Item(id: workspace.id, title: workspace.name, isWorkspace: true, ended: false, children: sessions, tint: workspace.tint,
-                        icon: .workspace(focused: false))]
-        }
-    }
-
-    /// server is one agterm-server's group: its label over its tree, so every server's sessions read the same way.
-    public static func server(id: UUID, label: String, workspaces: [Workspace], unseen: [UUID: Int] = [:]) -> Item {
-        Item(id: id, title: label, isWorkspace: true, ended: false, children: items(workspaces, unseen: unseen))
-    }
-
-    /// server is a remote window's section: its label over the server's tree as this window shows it.
-    public static func server(id: UUID, label: String, store: AppStore, unseen: [UUID: Int] = [:]) -> Item {
-        Item(id: id, title: label, isWorkspace: true, ended: false, children: items(store, unseen: unseen))
-    }
-
-    private static func sessionItems(_ sessions: [Session], unseen: [UUID: Int]) -> [Item] {
-        let ids = Set(sessions.map(\.id))
-        return sessions.filter { $0.parentID.map { !ids.contains($0) } ?? true }.map { parent in
-            item(parent, unseen: unseen, children: sessions.filter { $0.parentID == parent.id }.map { item($0, unseen: unseen, children: []) })
-        }
-    }
-
-    private static func item(_ session: Session, unseen: [UUID: Int], children: [Item]) -> Item {
-        let count = unseen[session.id] ?? 0
-        let marker = count > 0 ? "● \(NotificationRules.countLabel(count)) " : ""
-        return Item(id: session.id, title: marker + (session.ended ? "\(session.displayName) (ended)" : session.displayName),
-                    isWorkspace: false, ended: session.ended, children: children, status: session.agentIndicator,
-                    info: StatusGlyph.infoText(session.effectiveInfo), tint: session.tint, icon: .session(session, flagged: session.flagged))
     }
 
     /// localTitle is a local session's sidebar label: ● while it wants attention (a bell or notification since it was

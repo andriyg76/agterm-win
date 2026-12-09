@@ -380,7 +380,7 @@ enum NativeApp {
             return ControlResponse(ok: false, error: "a server window's tint is its server's: open the window first")
         }
         if shell.serverOriginIsMac { return ControlResponse(ok: false, error: "a Mac's window keeps no tint") }
-        return await shell.performRemote(.setWindowTint(ControlTintUpdate(tint)), window: id, select: false)
+        return await shell.setRemoteWindowTint(ControlTintUpdate(tint), window: id)
     }
 
     /// renameWindow renames a local window or asks a server window's server nothing: a server's window is named after it.

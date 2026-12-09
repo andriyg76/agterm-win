@@ -12,21 +12,20 @@ struct SessionSidebarTests {
         return session
     }
 
+    private func store(_ workspaces: [Workspace]) -> AppStore {
+        AppStore(workspaces: workspaces,
+                 persistence: PersistenceStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)),
+                 paneFinalizer: nil, headless: true)
+    }
+
     @Test func workspacesHoldTheirSessionsInOrder() {
         let api = session("api"), web = session("web", ended: true)
-        let items = SessionSidebar.items([Workspace(name: "dev", sessions: [api, web]), Workspace(name: "empty")])
+        let items = SessionSidebar.items(store([Workspace(name: "", isRoot: true), Workspace(name: "dev", sessions: [api, web]), Workspace(name: "empty")]))
         #expect(items.map(\.title) == ["dev", "empty"])
         #expect(items[0].isWorkspace)
         #expect(items[0].children.map(\.title) == ["api", "web (ended)"])
         #expect(items[0].children.map(\.ended) == [false, true])
         #expect(items[1].children.isEmpty)
-    }
-
-    @Test func aServerGroupHoldsItsTreeUnderItsLabel() {
-        let api = session("api"), group = UUID()
-        let item = SessionSidebar.server(id: group, label: "WSL Ubuntu", workspaces: [Workspace(name: "", sessions: [api], isRoot: true)])
-        #expect(item.id == group && item.title == "WSL Ubuntu" && item.isWorkspace)
-        #expect(item.children.map(\.title) == ["api"])
     }
 
     @Test func selectionKeepsAPresentSessionAndOtherwiseTakesTheFirstLiveOne() {
@@ -41,7 +40,7 @@ struct SessionSidebarTests {
 
     @Test func rootWorkspaceSessionsSitAtTheTopLevel() {
         let loose = session("loose"), held = session("held")
-        let items = SessionSidebar.items([Workspace(name: "", sessions: [loose], isRoot: true), Workspace(name: "dev", sessions: [held])])
+        let items = SessionSidebar.items(store([Workspace(name: "", sessions: [loose], isRoot: true), Workspace(name: "dev", sessions: [held])]))
         #expect(items.map(\.title) == ["loose", "dev"])
         #expect(items.map(\.isWorkspace) == [false, true])
         #expect(items[1].children.map(\.title) == ["held"])
@@ -49,7 +48,7 @@ struct SessionSidebarTests {
 
     @Test func aServerSessionShowsItsUnseenNotifications() {
         let api = session("api"), web = session("web")
-        let items = SessionSidebar.items([Workspace(name: "", sessions: [api, web], isRoot: true)], unseen: [web.id: 2])
+        let items = SessionSidebar.items(store([Workspace(name: "", sessions: [api, web], isRoot: true)]), unseen: [web.id: 2])
         #expect(items.map(\.title) == ["api", "● 2 web"])
     }
 
