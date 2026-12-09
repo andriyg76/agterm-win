@@ -2,8 +2,9 @@ name: windows-release
 
 # Run by hand with a release kind (scripts/release-version.ps1 owns the rules): major, minor or incremental bumps that part
 # of the last release reachable from the branch; version/v<major>.<minor> takes only incremental. Builds the x64 and arm64
-# installers and MSIX packages on GitHub-hosted runners (as SignPath Foundation requires of every job before a signing request), has SignPath sign it
-# once SIGNPATH_ORGANIZATION_ID is set, and publishes the release, which creates the tag on the built commit.
+# installers and MSIX packages on GitHub-hosted runners (as SignPath Foundation requires of every job before a signing request), has SignPath sign
+# the exes and the installers once SIGNPATH_ORGANIZATION_ID is set (see the package job), and publishes the release, which creates the tag on the
+# built commit.
 # server.yml builds the release's agterm-server from the same commit; the installers vouch for it and the release
 # carries its tarballs.
 # Without SignPath configured the release ships unsigned.
@@ -188,33 +189,56 @@ jobs:
           [IO.File]::WriteAllText("$PWD/vendor/server/agterm-server.sha256", ($sums -join "`n") + "`n")
           Set-Content vendor/server/.version $line
           Get-Content vendor/server/agterm-server.sha256
-      - name: Inno Setup
-        run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
       - name: Build
         env:
           AGTERM_ALLOW_UNSIGNED: "1"
           AGTERM_WEBVIEW2_ARCH: ${{ matrix.arch }}
-        run: ./scripts/release.ps1 -Version $env:VERSION -Arch ${{ matrix.arch }}
-      # the Store signs it, so it is an artifact for Partner Center rather than a release asset
-      - name: MSIX
-        env:
-          AGTERM_MSIX_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
-          AGTERM_MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
-          AGTERM_MSIX_PUBLISHER_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
-        run: ./scripts/msix.ps1 -Version $env:VERSION -Arch ${{ matrix.arch }}
+        run: ./scripts/release.ps1 -Version $env:VERSION -Arch ${{ matrix.arch }} -Step stage
       - uses: actions/upload-artifact@v7
         with:
-          name: msix-${{ matrix.arch }}
-          path: agterm-windows/build/release/agterm-win-*-${{ matrix.arch }}.msix
+          name: stage-${{ matrix.arch }}
+          path: agterm-windows/build/release/stage
           if-no-files-found: error
-      - id: upload
+
+  # both architectures' stages go to SignPath in one request and their installers in a second, so a release waits on two
+  # approvals; the installers, portable zips and MSIX are built from the signed stages, so every shipped exe is signed.
+  # Without SIGNPATH_ORGANIZATION_ID both requests are skipped and the release ships unsigned. The artifact configurations:
+  #   stages:     <zip-file><pe-file-set>
+  #                 <include path="stage-*/agterm-win.exe" min-matches="2" max-matches="2"/>
+  #                 <include path="stage-*/agtermctl.exe" min-matches="2" max-matches="2"/>
+  #                 <include path="stage-*/agterm-ssh.exe" min-matches="2" max-matches="2"/>
+  #                 <include path="stage-*/zmx/*/zmx.exe" min-matches="2" max-matches="2"/>
+  #                 <for-each><authenticode-sign/></for-each>
+  #               </pe-file-set></zip-file>
+  #   installers: <zip-file><pe-file-set>
+  #                 <include path="agterm-win-*-setup.exe" min-matches="2" max-matches="2"/>
+  #                 <for-each><authenticode-sign/></for-each>
+  #               </pe-file-set></zip-file>
+  package:
+    needs: [version, build]
+    runs-on: windows-2022
+    # two SignPath waits of up to 2 h each
+    timeout-minutes: 280
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: agterm-windows
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: stage-*
+          path: agterm-windows/build/stages
+      - id: upload-stages
         uses: actions/upload-artifact@v7
         with:
-          name: installer-unsigned-${{ matrix.arch }}
-          path: agterm-windows/build/release/agterm-win-*-${{ matrix.arch }}-setup.exe
+          name: stages-unsigned
+          path: agterm-windows/build/stages
           if-no-files-found: error
-      # the artifact configuration signs the one installer inside the uploaded zip:
-      #   <zip-file><pe-file path="agterm-win-*-setup.exe"><authenticode-sign/></pe-file></zip-file>
       - if: vars.SIGNPATH_ORGANIZATION_ID != ''
         uses: signpath/github-action-submit-signing-request@v3
         with:
@@ -222,28 +246,84 @@ jobs:
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
           project-slug: agterm-win
           signing-policy-slug: release-signing
-          artifact-configuration-slug: installer
-          github-artifact-id: ${{ steps.upload.outputs.artifact-id }}
+          artifact-configuration-slug: stages
+          github-artifact-id: ${{ steps.upload-stages.outputs.artifact-id }}
           wait-for-completion: true
           wait-for-completion-timeout-in-seconds: 7200
-          output-artifact-directory: agterm-windows/build/signed
-      - name: Release installer
+          output-artifact-directory: agterm-windows/build/stages-signed
+      - name: Inno Setup
+        run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Package
+        env:
+          AGTERM_ALLOW_UNSIGNED: "1"
+          AGTERM_MSIX_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          AGTERM_MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          AGTERM_MSIX_PUBLISHER_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
         run: |
-          $signed = Test-Path build/signed
-          $setup = Get-Item "$(if ($signed) { 'build/signed' } else { 'build/release' })/agterm-win-$env:VERSION-${{ matrix.arch }}-setup.exe"
-          New-Item -ItemType Directory build/publish | Out-Null
-          Copy-Item $setup.FullName build/publish
-          if ($signed) { New-Item build/publish/signed | Out-Null }
+          $stages = if (Test-Path build/stages-signed) { 'build/stages-signed' } else { 'build/stages' }
+          foreach ($arch in 'x64', 'arm64') {
+            ./scripts/release.ps1 -Version $env:VERSION -Arch $arch -Step package -Stage "$stages/stage-$arch"
+            # the Store signs the package, not the exes in it, so it too is built from the signed stage
+            ./scripts/msix.ps1 -Version $env:VERSION -Arch $arch -Stage "$stages/stage-$arch"
+          }
+      # the Store signs it, so it is an artifact for Partner Center rather than a release asset
       - uses: actions/upload-artifact@v7
         with:
-          name: installer-${{ matrix.arch }}
-          path: agterm-windows/build/publish
+          name: msix-x64
+          path: agterm-windows/build/release/agterm-win-*-x64.msix
           if-no-files-found: error
-      # the stage is zipped unsigned: SignPath's artifact configuration signs only the installer
       - uses: actions/upload-artifact@v7
         with:
-          name: portable-${{ matrix.arch }}
-          path: agterm-windows/build/release/agterm-win-*-${{ matrix.arch }}-portable.zip
+          name: msix-arm64
+          path: agterm-windows/build/release/agterm-win-*-arm64.msix
+          if-no-files-found: error
+      - id: upload-installers
+        uses: actions/upload-artifact@v7
+        with:
+          name: installers-unsigned
+          path: agterm-windows/build/release/agterm-win-*-setup.exe
+          if-no-files-found: error
+      - if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: agterm-win
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: installers
+          github-artifact-id: ${{ steps.upload-installers.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: agterm-windows/build/installers-signed
+      # publish counts a signed marker per architecture
+      - name: Release installers
+        run: |
+          $signed = (Test-Path build/stages-signed) -and (Test-Path build/installers-signed)
+          foreach ($arch in 'x64', 'arm64') {
+            $setup = Get-Item "$(if ($signed) { 'build/installers-signed' } else { 'build/release' })/agterm-win-$env:VERSION-$arch-setup.exe"
+            New-Item -ItemType Directory "build/publish/$arch" | Out-Null
+            Copy-Item $setup.FullName "build/publish/$arch"
+            if ($signed) { New-Item "build/publish/$arch/signed" | Out-Null }
+          }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer-x64
+          path: agterm-windows/build/publish/x64
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer-arm64
+          path: agterm-windows/build/publish/arm64
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: portable-x64
+          path: agterm-windows/build/release/agterm-win-*-x64-portable.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: portable-arm64
+          path: agterm-windows/build/release/agterm-win-*-arm64-portable.zip
           if-no-files-found: error
 
   chocolatey:
@@ -254,7 +334,7 @@ jobs:
     secrets: inherit
 
   publish:
-    needs: [version, server, server-windows, build]
+    needs: [version, server, server-windows, package]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -332,12 +412,12 @@ jobs:
           ---
 
           Windows 10 1809 or later, x64 or arm64, installs per user without admin. The ``-portable.zip`` runs from any
-          extracted folder, without the Start menu entry or PATH change; it is unsigned.
+          extracted folder, without the Start menu entry or PATH change.
           "@
           if ($signed) {
-            Add-Content $notesPath "`nFree code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)."
+            Add-Content $notesPath "`nFree code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). [Code signing policy](https://github.com/andriyg76/agterm-win/blob/windows-port/agterm-windows/packaging/README.md#code-signing-policy)"
           } else {
-            Add-Content $notesPath "`nUnsigned: SmartScreen warns on first run."
+            Add-Content $notesPath "`nUnsigned: SmartScreen warns on first run. [Code signing policy](https://github.com/andriyg76/agterm-win/blob/windows-port/agterm-windows/packaging/README.md#code-signing-policy)"
           }
           # a version/v* release is an older line than windows-port's, so it must not take GitHub's Latest
           $latest = if ($env:LATEST -eq 'true') { '--latest' } else { '--latest=false' }
