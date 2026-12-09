@@ -46,40 +46,45 @@ extension SettingsWindow {
         add("STATIC", "Flagged view layout", 0, 340, 136, 152, 18)
         let flaggedLayout = add("COMBOBOX", "", Self.dropList, 340, 156, 152, 200, id: Control.flaggedLayout.rawValue)
         fill(flaggedLayout, Self.flaggedLayouts.map(\.1), selected: Self.flaggedLayouts.firstIndex { $0.0 == general.flaggedLayout })
-        add("STATIC", "Restore sessions", 0, 28, 192, 300, 18)
-        let restore = add("COMBOBOX", "", Self.dropList, 28, 212, 220, 200, id: Control.restoreMode.rawValue)
+        // here as on macOS, which moved it from a full Interface tab
+        add("STATIC", "Quick terminal size", 0, 28, 196, 264, 18)
+        let quickSize = add("COMBOBOX", "", Self.dropList, 300, 192, 192, 200, id: Control.quickSize.rawValue)
+        fill(quickSize, ["Default"] + QuickTerminalMetrics.sizePercentChoices.map { "\($0)% of screen" },
+             selected: original.interface.quickSizePercent.flatMap { QuickTerminalMetrics.sizePercentChoices.firstIndex(of: $0) }.map { $0 + 1 })
+        add("STATIC", "Restore sessions", 0, 28, 226, 300, 18)
+        let restore = add("COMBOBOX", "", Self.dropList, 28, 246, 220, 200, id: Control.restoreMode.rawValue)
         fill(restore, Self.restoreModes.map(\.displayName), selected: Self.restoreModes.firstIndex(of: general.restoreMode))
         let restoreHint = ["Changes apply after restarting agterm.", original.liveUnavailable].compactMap { $0 }.joined(separator: " ")
-        add("STATIC", restoreHint, 0, 260, 208, 232, 40)
-        check(add("BUTTON", "Ask before closing a session", Self.toggle, 28, 252, 232, 22, id: Control.confirmClose.rawValue),
+        add("STATIC", restoreHint, 0, 260, 242, 232, 40)
+        check(add("BUTTON", "Ask before closing a session", Self.toggle, 28, 286, 232, 22, id: Control.confirmClose.rawValue),
               general.confirmCloseSession)
-        check(add("BUTTON", "Confirm before quitting", Self.toggle, 272, 252, 220, 22, id: Control.confirmQuit.rawValue), general.asksBeforeQuit)
-        check(add("BUTTON", "Allow undo after closing sessions and workspaces", Self.toggle, 28, 276, 464, 22, id: Control.undoClose.rawValue),
+        check(add("BUTTON", "Confirm before quitting", Self.toggle, 272, 286, 220, 22, id: Control.confirmQuit.rawValue), general.asksBeforeQuit)
+        check(add("BUTTON", "Allow undo after closing sessions and workspaces", Self.toggle, 28, 310, 464, 22, id: Control.undoClose.rawValue),
               general.undoClose)
-        check(add("BUTTON", "Right-click pastes (Shift+right-click opens the menu)", Self.toggle, 28, 300, 464, 22,
+        check(add("BUTTON", "Right-click pastes (Shift+right-click opens the menu)", Self.toggle, 28, 334, 464, 22,
                   id: Control.rightClickPastes.rawValue), general.rightClickPastes)
-        check(add("BUTTON", "Use my global Ghostty config (~/.config/ghostty/config)", Self.toggle, 28, 324, 464, 22,
+        check(add("BUTTON", "Use my global Ghostty config (~/.config/ghostty/config)", Self.toggle, 28, 358, 464, 22,
                   id: Control.inheritGhostty.rawValue), general.inheritsGlobalGhosttyConfig)
-        add("STATIC", "A mouse wheel notch scrolls this many lines", 0, 28, 356, 264, 18)
-        addSpin(.scrollLines, .scrollArrows, 28, 376, width: 60,
+        add("STATIC", "A mouse wheel notch scrolls this many lines", 0, 28, 390, 264, 18)
+        addSpin(.scrollLines, .scrollArrows, 28, 410, width: 60,
                 range: GeneralSettings.scrollLineRange.lowerBound...GeneralSettings.scrollLineRange.upperBound, value: general.scrollLines)
-        add("STATIC", "Programs may set the clipboard", 0, 300, 356, 192, 18)
-        let clipboardWrite = add("COMBOBOX", "", Self.dropList, 300, 376, 192, 200, id: Control.clipboardWrite.rawValue)
+        add("STATIC", "Programs may set the clipboard", 0, 300, 390, 192, 18)
+        let clipboardWrite = add("COMBOBOX", "", Self.dropList, 300, 410, 192, 200, id: Control.clipboardWrite.rawValue)
         fill(clipboardWrite, Self.clipboardWrites.map(\.1), selected: Self.clipboardWrites.firstIndex { $0.0 == general.clipboardWrite })
-        add("STATIC", "Open links in", 0, 28, 406, 240, 18)
-        let linkOpenMode = add("COMBOBOX", "", Self.dropList, 28, 426, 240, 200, id: Control.linkOpenMode.rawValue)
+        add("STATIC", "Open links in", 0, 28, 440, 240, 18)
+        let linkOpenMode = add("COMBOBOX", "", Self.dropList, 28, 460, 240, 200, id: Control.linkOpenMode.rawValue)
         fill(linkOpenMode, Self.linkOpenModes.map(\.1), selected: Self.linkOpenModes.firstIndex { $0.0 == general.effectiveLinkOpenMode })
-        add("STATIC", "A remote's agterm-server differs", 0, 300, 406, 192, 18)
-        let serverUpdates = add("COMBOBOX", "", Self.dropList, 300, 426, 192, 200, id: Control.serverUpdates.rawValue)
+        add("STATIC", "A remote's agterm-server differs", 0, 300, 440, 192, 18)
+        let serverUpdates = add("COMBOBOX", "", Self.dropList, 300, 460, 192, 200, id: Control.serverUpdates.rawValue)
         fill(serverUpdates, Self.serverUpdatePolicies.map(\.1),
              selected: Self.serverUpdatePolicies.firstIndex { $0.0 == general.serverUpdatePolicy })
-        addCaption("Start agterm-server at launch in", 28, 458, 464)
+        addCaption("Start agterm-server at launch in", 28, 492, 464)
         for (index, distribution) in distributions.prefix(Self.serverBoxes).enumerated() {
-            let box = add("BUTTON", distribution, Self.toggle, 28 + Int32(index % 2) * 244, 480 + Int32(index / 2) * 23, 220, 22,
+            let box = add("BUTTON", distribution, Self.toggle, 28 + Int32(index % 2) * 244, 514 + Int32(index / 2) * 23, 220, 22,
                           id: Self.distributionBase + Int32(index))
             check(box, original.serverAtLaunch.contains(distribution))
         }
-        if distributions.isEmpty { add("STATIC", "remote.properties defines no remotes.", 0, 28, 480, 464, 18) }
+        if distributions.isEmpty { add("STATIC", "remote.properties defines no remotes.", 0, 28, 514, 464, 18) }
     }
 
     var general: GeneralSettings {
