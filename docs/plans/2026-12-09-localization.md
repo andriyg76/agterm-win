@@ -50,11 +50,11 @@ Coverage is computed by the checker, never stored.
 ## Distribution: the large languages ship, the rest on choice
 
 A language's tier says what it is; distribution says how it arrives. The two are separate:
-Estonian is a first-level language, a full catalog with no parent, yet it is installed on choice.
+Catalan, Basque and Hebrew are first-level languages, full catalogs with no parent, yet they install on choice.
 
-- Bundled in the installer, MSIX and package managers: `en`, `uk`, `es`, `fr`, `de`.
+- Bundled in the installer, MSIX and package managers: `en`, `uk`, `es`, `fr`, `de`, `et`.
   The bundled `manifest.json` lists only these.
-- On choice: every other language, first-level ones (`et`, `ca`, `eu`, `he`) included, with every regional, dialect,
+- On choice: every other language, first-level ones (`ca`, `eu`, `he`) included, with every regional, dialect,
   community and fun overlay (`en-GB`, `es-MX`, `uk-UA-u-sd-ua46`, `pcm`, `en-emodeng`…).
 - The list of what can be installed is an index the agterm-win site publishes, `locales/index.json`, beside the
   catalogs: per entry `tag`, `parent`, `endonym`, `tier`, catalog `version`, the app versions whose keys it matches,
@@ -69,9 +69,9 @@ Estonian is a first-level language, a full catalog with no parent, yet it is ins
 - An app update reads installed catalogs as before; the checker flags keys the new `en.json` gained, the fallback
   shows English for them, and `locale update` (or Settings) fetches newer versions on request.
 - Same as Windows picks only among installed languages. When Windows' language or region matches one that is not
-  installed (Estonian Windows, or `es` with a Mexican home region), Settings ▸ Language names it with **Install**,
+  installed (Catalan Windows, or `es` with a Mexican home region), Settings ▸ Language names it with **Install**,
   and the first start shows that offer once; nothing downloads until the user accepts.
-- The bundle stays small: five full catalogs. Weblate keeps translating every language; the site build publishes the
+- The bundle stays small: six full catalogs. Weblate keeps translating every language; the site build publishes the
   non-bundled ones from the same repository.
 
 ## App
