@@ -299,8 +299,9 @@ public enum NativeMenu {
                           pick: .sidebarSession, enabled: canLaunch, children: [])]
         var elsewhere: [Entry] = []
         if destination == nil {
-            menu += [.command(.openDirectory, enabled: canOpenDirectory, shortcuts), localProfiles, Entry(title: L10n.t("menu.defaultLocalProfile"), shortcut: "", pick: nil, enabled: !defaults.isEmpty,
-                                          children: defaults)]
+            menu += [.command(.openDirectory, enabled: canOpenDirectory, shortcuts), localProfiles,
+                     Entry(title: L10n.t("menu.defaultLocalProfile"), shortcut: "", pick: nil, enabled: !defaults.isEmpty,
+                           children: defaults)]
         } else if !local.isEmpty {
             elsewhere.append(localProfiles)
         }
