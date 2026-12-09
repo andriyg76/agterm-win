@@ -145,7 +145,7 @@
   "value": {
     "restoreMode": {
       "none": "Nouveaux shells",
-      "live": "Sessions actives",
+      "live": "Sessions vivantes",
       "rerun": "Relancer les commandes"
     },
     "sidebarDensity": {
@@ -316,7 +316,7 @@
       "editHooks": "Modifier les hooks…",
       "reloadHooks": "Recharger les hooks",
       "checkForUpdates": "Rechercher des mises à jour…",
-      "resetLiveSessions": "Réinitialiser les sessions actives…",
+      "resetLiveSessions": "Réinitialiser les sessions vivantes…",
       "detachedSessions": "Sessions détachées…"
     },
     "openWindow": "Ouvrir une fenêtre",
@@ -580,10 +580,10 @@
     "notInstalled": "agterm-win {{version}} n'a pas été installé : {{reason}}"
   },
   "liveReset": {
-    "notLive": "Réinitialiser les sessions actives nécessite le mode Sessions actives pour ce lancement et le suivant.",
-    "listingFailed": "Impossible de lire la liste des sessions actives. Rien n'a été réinitialisé.",
+    "notLive": "Réinitialiser les sessions vivantes nécessite le mode Sessions vivantes pour ce lancement et le suivant.",
+    "listingFailed": "Impossible de lire la liste des sessions vivantes. Rien n'a été réinitialisé.",
     "inventoryIncomplete": "Impossible de vérifier les sessions enregistrées. Rien n'a été réinitialisé.",
-    "nothingToReset": "Aucune session active n'a pu être sélectionnée pour la réinitialisation."
+    "nothingToReset": "Aucune session vivante n'a pu être sélectionnée pour la réinitialisation."
   },
   "lead": {
     "takingOver": "Reprise en cours…",

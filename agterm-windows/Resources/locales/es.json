@@ -145,7 +145,7 @@
   "value": {
     "restoreMode": {
       "none": "Shells nuevos",
-      "live": "Sesiones activas",
+      "live": "Sesiones vivas",
       "rerun": "Volver a ejecutar comandos"
     },
     "sidebarDensity": {
@@ -316,7 +316,7 @@
       "editHooks": "Editar hooks…",
       "reloadHooks": "Volver a cargar hooks",
       "checkForUpdates": "Buscar actualizaciones…",
-      "resetLiveSessions": "Restablecer sesiones activas…",
+      "resetLiveSessions": "Restablecer sesiones vivas…",
       "detachedSessions": "Sesiones desacopladas…"
     },
     "openWindow": "Abrir ventana",
@@ -580,10 +580,10 @@
     "notInstalled": "agterm-win {{version}} no se instaló: {{reason}}"
   },
   "liveReset": {
-    "notLive": "Restablecer sesiones activas requiere el modo Sesiones activas en este inicio y en el siguiente.",
-    "listingFailed": "No se pudo leer la lista de sesiones activas. No se restableció nada.",
+    "notLive": "Restablecer sesiones vivas requiere el modo Sesiones vivas en este inicio y en el siguiente.",
+    "listingFailed": "No se pudo leer la lista de sesiones vivas. No se restableció nada.",
     "inventoryIncomplete": "No se pudieron comprobar las sesiones guardadas. No se restableció nada.",
-    "nothingToReset": "No se pudo seleccionar ninguna sesión activa para restablecer."
+    "nothingToReset": "No se pudo seleccionar ninguna sesión viva para restablecer."
   },
   "lead": {
     "takingOver": "Recuperando el control…",
