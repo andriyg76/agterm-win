@@ -206,6 +206,14 @@ function Invoke-ServerSidebarChurn($Shell, $Backend, [scriptblock]$Churn) {
     if (-not $tree) { return @("no sidebar tree in the server window") }
     $serverWindow = (Get-RemoteWindow $state $Backend.Name).id
     $failures = @()
+    Start-Sleep -Milliseconds 600
+    Save-Snapshot $Shell "server-window-sidebar" $window
+    # the title names the server, so the tree starts at its root sessions: no row over them (#561); TVM_GETNEXTITEM
+    $first = [AgtermWin32]::SendMessageW($tree, 0x110A, [IntPtr]::Zero, [IntPtr]::Zero)   # TVGN_ROOT
+    if ($first -eq [IntPtr]::Zero) { return @("the server window's sidebar has no rows") }
+    if ([AgtermWin32]::SendMessageW($tree, 0x110A, [IntPtr]4, $first) -ne [IntPtr]::Zero) {   # TVGN_CHILD
+        $failures += "the server window's first sidebar row holds rows, a group over the server's tree (server-window-sidebar.png)"
+    }
     for ($round = 0; $round -lt 3; $round++) {
         $churned = & $Churn $round
         if ($churned -notmatch "churned") { return $failures + @("round $($round): the server's churn did not finish: $churned") }
