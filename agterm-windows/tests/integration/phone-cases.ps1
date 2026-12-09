@@ -265,13 +265,16 @@ function Read-PairingCode([string]$Url) {
     $fields
 }
 
-# Get-HostFingerprints scans the ssh server at 127.0.0.1:$Port and returns its keys' SHA256 fingerprints
-function Get-HostFingerprints([string]$Port) {
+# ConvertTo-Fingerprints turns ssh-keyscan lines into their keys' SHA256 fingerprints
+function ConvertTo-Fingerprints([string[]]$Scan) {
     $sha = [Security.Cryptography.SHA256]::Create()
-    @(& ssh-keyscan.exe -p $Port 127.0.0.1 2>$null | ? { $_ -and -not $_.StartsWith('#') } | % {
+    @($Scan | ? { $_ -and -not $_.StartsWith('#') } | % {
         "SHA256:" + [Convert]::ToBase64String($sha.ComputeHash([Convert]::FromBase64String(($_ -split ' ')[2]))).TrimEnd('=')
     })
 }
+
+# Get-HostFingerprints scans the ssh server at 127.0.0.1:$Port
+function Get-HostFingerprints([string]$Port) { ConvertTo-Fingerprints @(& ssh-keyscan.exe -p $Port 127.0.0.1 2>$null) }
 
 # Complete-PhonePairing starts the phone's login ($Info, stdio redirected here), sends the phone's key, and checks the
 # digits it gets back against the pane's prompt before a typed y adds the phone.
@@ -338,7 +341,9 @@ $shellCases["docker-server-phone-pair"] = {
     if (-not $url) { return @("no pairing code in pair's output") }
     $code = Read-PairingCode $url
     if ($code.u -ne "agterm" -or $code.c -ne "1" -or -not $code.k) { $failures += "the code is not a confirm invite for agterm: $url" }
-    $offered = Get-HostFingerprints $dockerSsh.Port
+    # ssh-keyscan.exe read nothing from the container's mapped port on the gate VM, so the container scans its own sshd
+    $scan = @((Invoke-InContainer "ssh-keyscan 127.0.0.1 2>/dev/null").Out -split "`r?`n" | ? { $_ -and -not $_.StartsWith('#') })
+    $offered = ConvertTo-Fingerprints $scan
     if (-not ($offered | ? { ($code.fp -split ',') -contains $_ })) {
         return $failures + "the server presents none of the code's fingerprints ($($code.fp)): $($offered -join ' ')"
     }
@@ -348,7 +353,7 @@ $shellCases["docker-server-phone-pair"] = {
     $key = Join-Path $Shell.Dir "invite-key"
     New-InviteKey ([Convert]::FromBase64String($code.k)) ([byte[]]$blob[($blob.Length - 32)..($blob.Length - 1)]) $key
     $known = Join-Path $Shell.Dir "phone-known-hosts"
-    & ssh-keyscan.exe -p $dockerSsh.Port 127.0.0.1 2>$null | Set-Content $known
+    $scan | % { $_ -replace '^127\.0\.0\.1 ', "[127.0.0.1]:$($dockerSsh.Port) " } | Set-Content $known
 
     $info = New-Object Diagnostics.ProcessStartInfo "ssh.exe"
     $info.Arguments = "-T -i `"$key`" -p $($dockerSsh.Port) -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes " +
