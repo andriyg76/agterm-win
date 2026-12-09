@@ -360,6 +360,9 @@ $shellCases["window-tint"] = {
     $failures
 }
 
+# Pause-ForDemo holds a step on screen for a recording; AGTERM_WIN_DEMO_PAUSE is its length in ms, unset in CI.
+function Pause-ForDemo { if ($env:AGTERM_WIN_DEMO_PAUSE) { Start-Sleep -Milliseconds ([int]$env:AGTERM_WIN_DEMO_PAUSE) } }
+
 # Invoke-WindowTintUi tints window `Id` as a user does: a real right click on its drag area opens the window's own menu,
 # whose Tint starts on the name, and the palette's Show On rows move it. Real input, since Windows answers a caption's
 # right click itself and a posted WM_CONTEXTMENU skips that.
@@ -373,6 +376,7 @@ function Invoke-WindowTintUi($Shell, [IntPtr]$Window, [string]$Id) {
     $failures = @()
 
     Note "right click on the drag area"
+    Pause-ForDemo
     $bar = Get-Bar $Window
     $drag = Get-ScreenPoint $Window ([int](($bar.Title[0] + $bar.Title[1]) / 2)) $bar.Middle
     [AgtermInput]::RightClick($drag.X, $drag.Y)
@@ -380,17 +384,21 @@ function Invoke-WindowTintUi($Shell, [IntPtr]$Window, [string]$Id) {
     if (-not $menu) { return @("a right click on the drag area opened no menu") }
     $titles = @([AgtermWin32]::MenuTitles($menu))
     Save-ScreenSnapshot $Shell "window-menu-real"
+    Pause-ForDemo
     if ($titles -notcontains "Tint") { Send-Escape $menu; return @("the drag area's menu is not the window's: $($titles -join ',')") }
     $submenu = Open-Submenu $Shell $menu "Tint"
     if (-not $submenu) { Send-Escape $menu; return @("Tint opened no submenu") }
+    Pause-ForDemo
     if (-not (Choose-MenuItem $Shell $submenu "Teal")) { return @("the Tint submenu has no Teal: $(@([AgtermWin32]::MenuTitles($submenu)) -join ',')") }
     if (-not (Wait-Until { & $tinted "teal" "name" } 15)) { $failures += "Tint > Teal read $(& $node | ConvertTo-Json -Compress -Depth 4)" }
+    Pause-ForDemo
 
     foreach ($step in @(@{ Title = "Tint Window: Show On Icon"; On = "icon" }, @{ Title = "Tint Window: Show On Icon and Name"; On = "icon,name" },
                         @{ Title = "Tint Window: Show On Name"; On = "name" })) {
         Note $step.Title
         if (-not (Run-Command $Window $step.Title $step.Title)) { $failures += "the palette did not offer $($step.Title)"; continue }
         if (-not (Wait-Until { & $tinted "teal" $step.On } 15)) { $failures += "$($step.Title) read $(& $node | ConvertTo-Json -Compress -Depth 4)" }
+        Pause-ForDemo
     }
     Save-Snapshot $Shell "window-tint-ui" $Window
     Invoke-Ctl $state @("window", "tint", $Id, "clear") | Out-Null

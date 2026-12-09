@@ -391,7 +391,11 @@ function Run-Command([IntPtr]$Window, [string]$Query, [string]$Title) {
     # a query set while the palette is still filling its rows can be lost on a slow box; set it again once
     foreach ($try in 1..2) {
         [AgtermInput]::SetText($palette.Edit, $Query)
-        if (Wait-Until { @(Get-Rows $palette)[0] -eq $Title } 5) { Send-Key $palette.Edit 0x0D; return $true }
+        if (Wait-Until { @(Get-Rows $palette)[0] -eq $Title } 5) {
+            if (Get-Command Pause-ForDemo -ErrorAction SilentlyContinue) { Pause-ForDemo }
+            Send-Key $palette.Edit 0x0D
+            return $true
+        }
     }
     Send-Key $palette.Edit 0x1B
     $false
