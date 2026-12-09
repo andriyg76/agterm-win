@@ -12,6 +12,10 @@
   Custom Commands (Ctrl+Shift+O), the command palette, a title-bar Custom Commands button (hidden by default in
   Settings ▸ Interface) or `agtermctl keymap run`. A command starts in the session's folder with its context, and a
   failure shows a banner.
+- **Back and forward between sessions** (#555). Navigate ▸ Back and Forward, Ctrl+Shift+[ and Ctrl+Shift+], the
+  palette and optional title-bar buttons (Settings ▸ Interface ▸ Back and forward) return to the sessions you
+  visited, local and server ones alike, as agterm does after 0.46.0. Scripts use `agtermctl session go --to
+  back|forward`.
 - **Recent-session switcher** (#388). Hold Ctrl and press Tab or Shift+Tab to cycle through the window's recent
   sessions; release Ctrl to switch, Esc to cancel. A title-bar button lists the other recent sessions; Settings ▸
   Interface can hide it.
@@ -30,14 +34,18 @@
   the window's menu.
 - **Default folder per workspace** (#477). A workspace, or a window for its top-level sessions, can name the folder
   its new sessions start in, ahead of Settings ▸ General; `agtermctl workspace default-dir` sets or clears it.
+- **Mirror a Mac's or Linux host's windows** (#510). A remote running agterm on macOS or agterm-linux with Live
+  sessions opens one agterm-win window per window there; `window remote open` and `session new --remote` take
+  `--origin-window`, and those windows reopen at the next start.
 - **A Mac can attach to this PC** (#349, #356, #364, #368, #379, #383). agterm on a Mac attaches to agterm-win's
   Live sessions over ssh, mirrors their status, notifications and HUD, and shows their asks, picks and pages; a key
   or a click on the PC takes the session back. The site's Remote sessions guide describes setting up a Windows PC
   for this.
-- **agterm-server on Windows hosts** (#371, #382, #384, #416). agterm-server now also runs on a Windows PC:
+- **agterm-server on Windows hosts** (#371, #382, #384, #416, #558). agterm-server now also runs on a Windows PC:
   `agtermctl server install` checks the host first and installs the Linux or the Windows server, which starts at
   logon. Its sessions run PowerShell, Command Prompt, Git Bash or WSL, and `session new --profile NAME` starts a
-  launch profile on agterm-win and on a Windows server alike.
+  launch profile on agterm-win and on a Windows server alike. `agtermctl server probe --json` lists the setup steps
+  a host still needs.
 - **Server version updates** (#343, #438). Settings ▸ General chooses what happens when a remote runs another
   agterm-server version: ask (the default), always replace, or update only an older one. `agtermctl server install
   --if-different` sets it per install, and a failed upgrade now says so.
@@ -79,6 +87,8 @@ agterm-win now follows agterm 0.46.0; these of its changes work on Windows. The 
   session or an attached remote session are copied to that host first, with progress.
 - **Pages that accept files** (#514). A page opened with `--html FILE --js --accept-files` gets the paths of files
   dropped or pasted on it, never their contents.
+- **Workspace chevrons** (#554). Settings ▸ Interface ▸ Workspace chevrons hides the fold buttons of workspace rows;
+  a click there then selects the workspace, and sessions keep their companions' triangle.
 - **Switch on focus** (#433). Settings ▸ Key Mapping's layout setting gains a Switch on focus mode: agterm selects
   the layout when it gets the keyboard and leaves a manual switch alone until you leave. Lock stays the default.
 - **`agtermctl keymap check FILE`** (#418). Checks a keymap file before reload, without a running app, including
@@ -143,7 +153,7 @@ What's new since 0.45.5, now on agterm 0.46.0
 
 New
 - Custom commands from keymap.conf, with a menu, palette rows and a title-bar button.
-- Ctrl+Tab switcher for recent sessions.
+- Back and forward between sessions, and a Ctrl+Tab switcher.
 - Ctrl+click a file to open it over the session, PDFs included.
 - Progress bars in the sidebar.
 - Reach ssh hosts through OpenSSH, WSL or plink.
