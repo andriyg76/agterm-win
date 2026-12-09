@@ -133,8 +133,11 @@ function Invoke-ServerHeldQuestions($Shell, $Backend, [scriptblock]$WriteKeys, [
     & $WriteKeys "$foreignLine`n$phoneLine`n"
     $listed = & $Backend.Ctl @("phone", "list", "--json") $Environment
     if (-not ((ConvertFrom-PhoneList $listed.Out) | ? { $_.id -eq $phoneId })) { return $failures + "the server's phone list does not read the written phone: $($listed.Out)" }
-    $shown = Invoke-BackendAgentAsk $Backend $id $Environment
-    if ($shown.Held) { $failures += "a question on a pane the window shows was held: $($shown.Out)" }
+    # agterm-win reports a pane viewed only on a PC in use, which a hosted runner's desktop never reads as
+    if ([AgtermPhoneInput]::Nudge()) {
+        $shown = Invoke-BackendAgentAsk $Backend $id $Environment
+        if ($shown.Held) { $failures += "a question on a pane the window shows was held: $($shown.Out)" }
+    } else { Note "SendInput is refused on this desktop: the shown pane's refusal is left to an interactive session" }
 
     Note "detached"
     $detached = Invoke-Ctl $state @("session", "detach", "--target", $id)
@@ -309,7 +312,9 @@ $shellCases["phone-held"] = {
     $fourth = Invoke-TerminalAgentAsk $state $id
     if (-not $fourth.Held) { return $failures + "a fourth question was not held: $($fourth.Out)" }
     & $restore
-    if (-not (Wait-Until { [AgtermPhoneInput]::Nudge() | Out-Null; (Get-TerminalAskResult $state $fourth.Id) -eq "cancelled" } 15)) {
+    if (-not [AgtermPhoneInput]::Nudge()) {
+        Note "SendInput is refused on this desktop: hand-back on a shown pane is left to an interactive session"
+    } elseif (-not (Wait-Until { [AgtermPhoneInput]::Nudge() | Out-Null; (Get-TerminalAskResult $state $fourth.Id) -eq "cancelled" } 15)) {
         $failures += "the held question was not handed back once the window showed the pane: $(Get-TerminalAskResult $state $fourth.Id)"
     }
     Save-Snapshot $Shell "phone-held"
