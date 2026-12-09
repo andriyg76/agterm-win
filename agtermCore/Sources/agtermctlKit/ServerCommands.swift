@@ -70,7 +70,8 @@ extension Server {
             discussion: """
             Runs `server install`'s first step and changes nothing on the host: prints the shell family it runs commands \
             in (posix, cmd or powershell), its system and architecture, and the agterm-server release it takes, or why \
-            there is none. Exits 0 when the host answered, whether or not a release exists, and 1 when it could not be \
+            there is none. For a host that takes a release it adds what runs and is installed there and `setup`: each setup step's \
+            state and the one action to take next. Exits 0 when the host answered, whether or not a release exists, and 1 when it could not be \
             asked or its answer did not parse.
             """)
         @Argument(help: "The host, as ssh would take it: host, user@host, or an alias from ~/.ssh/config; or a remote.properties name.")
@@ -98,7 +99,8 @@ extension Server {
                 let shipped = try? ServerInstaller(effects: .live).releaseInfo().version
                 state = (facts, RemoteHostState.action(facts, host: destination, target: target, shipped: shipped, policy: .ask))
             }
-            print(ServerProbe.report(host: destination, platform: platform, state: state, json: json))
+            let setup = ServerProbe.setup(connection, platform: platform, state: state, capture: Server.capture)
+            print(ServerProbe.report(host: destination, platform: platform, state: state, setup: setup, json: json))
         }
     }
 

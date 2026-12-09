@@ -35,6 +35,33 @@ struct ServerProbeTests {
         #expect((object["action"] as? [String: Any])?["step"] as? String == "start-server-or-wait")
     }
 
+    @Test func theReportCarriesTheSetupSteps() throws {
+        let facts = RemoteHostState.Facts(running: .nothing, installedServer: "0.45.5-agw", terminalInstalled: false)
+        let setup = RemoteSetup.report(server: .linux(architecture: "x86_64"), facts: facts, action: .startServer, userManager: .busHidden)
+        let human = ServerProbe.report(host: "box", platform: linux, state: (facts, .startServer), setup: setup, json: false)
+        #expect(human.hasSuffix("setup: next start\n  reachable: done\n  release: done\n  server: done 0.45.5-agw\n"
+            + "  running: action stopped\n  userManager: needsRoot busHidden"))
+        let object = try #require(JSONSerialization.jsonObject(
+            with: Data(ServerProbe.report(host: "box", platform: linux, state: (facts, .startServer), setup: setup, json: true).utf8)) as? [String: Any])
+        let json = try #require(object["setup"] as? [String: Any])
+        #expect(json["next"] as? String == "start" && (json["steps"] as? [Any])?.count == 5)
+    }
+
+    @Test func aPosixHostAnswersItsUserManagerAndACmdHostIsNotAsked() {
+        let facts = RemoteHostState.Facts(running: .server(version: "0.46.0-agw"), installedServer: "0.46.0-agw", terminalInstalled: false)
+        var asked: [[String]] = []
+        let posix = ServerProbe.setup(.init(destination: "box"), platform: linux, state: (facts, .attach)) { argv in
+            asked.append(argv)
+            return (true, Data("agterm-user-manager 4\n".utf8))
+        }
+        #expect(posix.step(.userManager)?.state == .needsRoot && asked.count == 1)
+        let cmd = ServerProbe.setup(.init(destination: "win"), platform: windows, state: (facts, .attach)) { argv in
+            asked.append(argv)
+            return (true, Data())
+        }
+        #expect(cmd.step(.userManager)?.state == .skipped && asked.count == 1)
+    }
+
     @Test func aMacIsRefusedWithItsReasonBeforeAnythingElse() {
         let connection = TerminfoInstall.Connection(destination: "box")
         do {
