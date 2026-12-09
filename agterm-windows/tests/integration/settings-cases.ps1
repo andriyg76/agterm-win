@@ -556,6 +556,56 @@ $shellCases["settings-language"] = {
     $failures
 }
 
+# Each bundled language chosen in Settings ▸ Language is the interface's after a relaunch: the log names it and Settings
+# takes its title from that catalog; Same as Windows then brings the system's language back
+$shellCases["settings-language-switch"] = {
+    param($Shell)
+    $locales = Join-Path (Split-Path $exe) "locales"
+    $manifest = Get-Content (Join-Path $locales "manifest.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    $current = $Shell
+    $failures = @()
+    try {
+        foreach ($entry in @($manifest.locales | ? { $_.tag -ne "en" }) + @($manifest.locales | ? { $_.tag -eq "en" })) {
+            $window = Get-ShellWindow $current
+            if (-not $window) { return $failures + @("no visible agterm-shell window before choosing $($entry.tag)") }
+            $settings = Open-Settings $current $window "language"
+            if (-not $settings) { return $failures + @("Settings did not open on Language before choosing $($entry.tag)") }
+            $row = Find-ComboRow $settings "language" $entry.endonym
+            if ($row -lt 1) { $failures += "the language list has no $($entry.endonym)"; Close-Settings $settings $false | Out-Null; continue }
+            Set-Row $settings "language" $row
+            if (-not (Close-Settings $settings $true)) { return $failures + @("Save did not close Settings after choosing $($entry.tag)") }
+            $saved = (Get-Saved $current.State).general.language
+            if ($saved -ne $entry.tag) { $failures += "native.json keeps language '$saved' after choosing $($entry.endonym)" }
+
+            Note "relaunch in $($entry.tag)"
+            Stop-Shell $current
+            $current = Start-Shell (Split-Path $Shell.Dir -Leaf) $null @{}
+            if (-not $current.Ready) { return $failures + @("the relaunch in $($entry.tag) did not answer") }
+            $log = Get-Content (Join-Path $current.State "agterm-win.log") -Encoding UTF8 | ? { $_ -match "locale: " } | Select-Object -Last 1
+            if ($log -notmatch "locale: $([regex]::Escape($entry.tag)) ") { $failures += "the relaunch in $($entry.tag) logged '$log'" }
+            $window = Get-ShellWindow $current
+            if (-not $window) { return $failures + @("no visible agterm-shell window after the relaunch in $($entry.tag)") }
+            $settings = Open-Settings $current $window "language"
+            if (-not $settings) { return $failures + @("Settings did not open after the relaunch in $($entry.tag)") }
+            Save-Snapshot $current "language-$($entry.tag)" $settings
+            $catalog = Get-Content (Join-Path $locales $entry.file) -Raw -Encoding UTF8 | ConvertFrom-Json
+            $title = [AgtermSettings]::Text($settings)
+            if ($title -ne $catalog.settings.title) { $failures += "Settings in $($entry.tag) is titled '$title', not '$($catalog.settings.title)'" }
+            Close-Settings $settings $false | Out-Null
+        }
+        $settings = Open-Settings $current (Get-ShellWindow $current) "language"
+        if (-not $settings) { return $failures + @("Settings did not open to go back to Same as Windows") }
+        Set-Row $settings "language" 0
+        if (-not (Close-Settings $settings $true)) { return $failures + @("Save did not close Settings on Same as Windows") }
+        $saved = (Get-Saved $current.State).general.language
+        if ($null -ne $saved) { $failures += "native.json keeps language '$saved' after Same as Windows" }
+    } finally {
+        if (-not [object]::ReferenceEquals($current, $Shell)) { Stop-Shell $current }
+    }
+    $failures
+}
+$shellCaseLimits["settings-language-switch"] = 420
+
 # Get-SoundLines are the log's played status sounds.
 function Get-SoundLines([string]$State) {
     @(Get-Content (Join-Path $State "agterm-win.log") -Encoding UTF8 -ErrorAction SilentlyContinue | ? { $_ -match " status sound " })
