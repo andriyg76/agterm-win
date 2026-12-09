@@ -77,7 +77,7 @@ public enum HeadlessCommandPolicy {
         .windowNew, .windowSelect, .windowGo, .windowClose, .windowRename, .windowDelete, .windowResize,
         .windowMove, .windowZoom, .windowFullscreen, .windowMinimize, .windowRemoteOpen,
         .sidebar, .sidebarMode, .sidebarFlaggedLayout, .sidebarDensity, .sidebarExpand, .sidebarCollapse,
-        .sidebarWidth, .dialogStyle, .appIcon, .fontInc, .fontDec, .fontReset, .quick, .quickType, .quickText, .dashboard,
+        .sidebarWidth, .dialogStyle, .appIcon, .appLanguage, .localeList, .fontInc, .fontDec, .fontReset, .quick, .quickType, .quickText, .dashboard,
         .surfaceZoom, .themeSet, .themeList, .keymapReload, .keymapList, .keymapRun,
         .configReload, .browserClear, .browserLinks, .serverUpdates,
     ]
