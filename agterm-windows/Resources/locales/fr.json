@@ -69,7 +69,10 @@
       "serverUpdatesLabel": "Si l'agterm-server d'un hôte distant diffère",
       "serverAtLaunch": "Démarrer agterm-server au lancement dans",
       "noRemotes": "remote.properties ne définit aucun hôte distant.",
-      "chooseTitle": "Choisir un dossier pour les nouvelles sessions"
+      "chooseTitle": "Choisir un dossier pour les nouvelles sessions",
+      "quickSizeLabel": "Taille du terminal rapide",
+      "quickSizeDefault": "Par défaut",
+      "quickSizePercent": "{{percent}} % de l'écran"
     },
     "appearance": {
       "theme": "Thème",
@@ -88,10 +91,6 @@
       "titleBar": "Barre de titre",
       "sidebar": "Barre latérale",
       "sessionInfo": "Infos de session",
-      "quickTerminal": "Terminal rapide",
-      "quickSize": "Taille",
-      "quickSizeDefault": "Par défaut",
-      "quickSizePercent": "{{percent}} % de l'écran",
       "dialogs": "Boîtes de dialogue",
       "dialogStyle": "Style",
       "appIcon": "Icône de l'application",
@@ -318,7 +317,9 @@
       "reloadHooks": "Recharger les hooks",
       "checkForUpdates": "Rechercher des mises à jour…",
       "resetLiveSessions": "Réinitialiser les sessions vivantes…",
-      "detachedSessions": "Sessions détachées…"
+      "detachedSessions": "Sessions détachées…",
+      "sessionBack": "Précédent",
+      "sessionForward": "Suivant"
     },
     "openWindow": "Ouvrir une fenêtre",
     "localProfiles": "Profils locaux",
@@ -421,7 +422,8 @@
     "dismiss": "Ignorer",
     "more": "+{{count}} de plus",
     "actionFailed": "{{action}} : {{reason}}",
-    "pickerBusy": "un autre sélecteur ou une autre boîte de dialogue est ouvert dans cette fenêtre"
+    "pickerBusy": "un autre sélecteur ou une autre boîte de dialogue est ouvert dans cette fenêtre",
+    "hookFailed": "Échec du hook {{hook}}"
   },
   "page": {
     "button": {
@@ -466,7 +468,8 @@
     "title": "Teinte",
     "window": "Teinte de la fenêtre : {{color}}",
     "windowShowOn": "Teinte de la fenêtre : appliquer à {{part}}",
-    "session": "Teinte de la session : {{color}}"
+    "session": "Teinte de la session : {{color}}",
+    "windowFailed": "Impossible de teinter la fenêtre : {{reason}}"
   },
   "skill": {
     "failedTitle": "Échec de l'installation",
@@ -562,7 +565,9 @@
     "notReopened": "non rouverte",
     "noAnswer": "{{host}} : pas de réponse",
     "attachFailed": "échec de l'attachement",
-    "copyingTo": "copie vers {{host}}"
+    "copyingTo": "copie vers {{host}}",
+    "noSessionOn": "aucune session sur {{host}}",
+    "whichWindow": "Quelle fenêtre de {{host}} ?"
   },
   "defaultFolder": {
     "serverPromptTopLevel": "Dossier sur le serveur pour les nouvelles sessions de premier niveau :",
@@ -617,7 +622,8 @@
       "someOutdated_one": "{{count}} d'entre elles est antérieure à la dernière mise à jour de Sessions vivantes et sera recréée avec la version actuelle.",
       "someOutdated_many": "{{count}} d'entre elles sont antérieures à la dernière mise à jour de Sessions vivantes et seront recréées avec la version actuelle.",
       "someOutdated_other": "{{count}} d'entre elles sont antérieures à la dernière mise à jour de Sessions vivantes et seront recréées avec la version actuelle.",
-      "relaunch": "agterm se ferme et se rouvre aussitôt avec vos sessions et leur disposition. Les commandes qui s'exécutaient dans ces sessions sont relancées si possible ; tout autre travail en cours dans celles-ci s'arrête, et les conversations avec les agents devront peut-être être reprises manuellement."
+      "relaunch": "agterm se ferme et se rouvre aussitôt avec vos sessions et leur disposition. Les commandes qui s'exécutaient dans ces sessions sont relancées si possible ; tout autre travail en cours dans celles-ci s'arrête, et les conversations avec les agents devront peut-être être reprises manuellement.",
+      "reset": "Réinitialiser"
     },
     "notice": {
       "notRead": "Les sessions vivantes n'ont pas été réinitialisées : impossible de lire la liste des sessions.",

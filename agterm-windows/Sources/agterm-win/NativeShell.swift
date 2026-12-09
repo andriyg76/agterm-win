@@ -477,8 +477,8 @@ final class NativeShell {
     /// mirroring the one of its windows picked.
     private func startServer(_ name: String) {
         Task { @MainActor [weak self] in
-            guard let self, let key = await serverKey(name, action: "Open Remote Window") else { return }
-            if let refusal = NativeApp.openServerWindow(key) { present(.notice("Open Remote Window: \(refusal)")) }
+            guard let self, let key = await serverKey(name, action: L10n.t("remote.openWindowAction")) else { return }
+            if let refusal = NativeApp.openServerWindow(key) { present(.notice(L10n.t("notice.actionFailed", ["action": L10n.t("remote.openWindowAction"), "reason": refusal]))) }
         }
     }
 
@@ -487,7 +487,7 @@ final class NativeShell {
     private func serverKey(_ name: String, action: String) async -> String? {
         switch await NativeApp.liveWindows(name, requested: nil) {
         case .failure(let refusal):
-            present(.notice("\(action): \(refusal.message)"))
+            present(.notice(L10n.t("notice.actionFailed", ["action": action, "reason": refusal.message])))
             return nil
         case .success(nil):
             return name
@@ -496,12 +496,12 @@ final class NativeShell {
             var requested: String?
             if offered.count > 1 {
                 let items = offered.map { ControlPickItem(id: $0.id, label: $0.name) }
-                guard let picked = await pick(items, prompt: "Which window of \(name)?", action: action) else { return nil }
+                guard let picked = await pick(items, prompt: L10n.t("remote.whichWindow", ["host": name]), action: action) else { return nil }
                 requested = picked.id
             }
             switch RemoteOriginWindow.choose(host: name, windows: windows, requested: requested) {
             case .failure(let refusal):
-                present(.notice("\(action): \(refusal.message)"))
+                present(.notice(L10n.t("notice.actionFailed", ["action": action, "reason": refusal.message])))
                 return nil
             case .success(let origin):
                 let key = NativeControl.serverKey(name, origin: UUID(uuidString: origin.id))
@@ -618,7 +618,7 @@ final class NativeShell {
         guard settings.interface.dialog == .classic else {
             // the terminal style draws no icon: the version lines and a row of link buttons
             let about = AppDialog(caption: "About agterm", title: info.aboutTitle, message: details,
-                                  buttons: (update.map { [ControlAskButton(id: "update", label: $0)] } ?? []) + [ControlAskButton(id: "close", label: "Close")],
+                                  buttons: (update.map { [ControlAskButton(id: "update", label: $0)] } ?? []) + [ControlAskButton(id: "close", label: L10n.t("common.close"))],
                                   defaultID: "close", cancelID: "close", links: links.map { AppDialog.Link(label: $0.label, target: $0.target) })
             return present(about) { if $0.buttonID == "update" { NativeUpdates.shared.checkFromMenu() } }
         }
@@ -656,7 +656,7 @@ final class NativeShell {
         guard NativeApp.ensuring.insert(server.name).inserted else {
             return log("remote ensure \(server.name): one is running, skipped the one from NativeShell.swift:\(line)")
         }
-        server.bootstrapNotice = NoticeBar.Message(source: server.name, text: "Checking \(server.label)…", severity: .progress)
+        server.bootstrapNotice = NoticeBar.Message(source: server.name, text: L10n.t("server.checking", ["label": server.label]), severity: .progress)
         layout()
         let host = server.remote.host
         let label = server.label
@@ -974,7 +974,7 @@ final class NativeShell {
     /// reportHookFailure banners a hook's failure once, as a Mac's HookController does, until it runs cleanly or reloads.
     func reportHookFailure(_ entry: HookEntry, detail: String) {
         guard toastsReady, settings.notifications.banners else { return }
-        let xml = NotificationRules.toast(title: "Hook \(entry.kind.rawValue) failed", body: detail, session: "agterm", sound: false)
+        let xml = NotificationRules.toast(title: L10n.t("notice.hookFailed", ["hook": entry.kind.rawValue]), body: detail, session: "agterm", sound: false)
         _ = nt_toast_show(Array(xml.utf16) + [0], Array("hooks".utf16) + [0], Array("agterm-hooks".utf16) + [0])
     }
 
@@ -1130,7 +1130,7 @@ final class NativeShell {
         guard closeWaiters.count == 1 else { return }
         let label = quitting ? "Quit" : "Close"
         let dialog = AppDialog(title: question.title, message: question.detail,
-                               buttons: [ControlAskButton(id: "quit", label: label), ControlAskButton(id: "cancel", label: "Cancel")],
+                               buttons: [ControlAskButton(id: "quit", label: label), ControlAskButton(id: "cancel", label: L10n.t("common.cancel"))],
                                defaultID: "quit", cancelID: "cancel", destructiveID: "quit", check: NativeMenu.QuitQuestion.dontAsk)
         present(dialog) { [self] answer in
             let quit = answer.buttonID == "quit"
@@ -1853,12 +1853,12 @@ final class NativeShell {
                 args.originWindow = origin.uuidString
                 let reply = await NativeControl.handle(ControlRequest(cmd: .sessionRemoteNew, args: args), host: self, version: "")
                 log("native shell: new remote session on \(name): \(reply.ok ? "ok" : reply.error ?? "failed")")
-                if !reply.ok { present(.notice("New Remote Session: \(reply.error ?? "no session on \(name)")")) }
+                if !reply.ok { present(.notice(L10n.t("notice.actionFailed", ["action": L10n.t("remote.newSessionAction"), "reason": reply.error ?? L10n.t("remote.noSessionOn", ["host": name])]))) }
                 return
             }
-            if let refusal = NativeApp.openServerWindow(key) { return present(.notice("New Remote Session: \(refusal)")) }
+            if let refusal = NativeApp.openServerWindow(key) { return present(.notice(L10n.t("notice.actionFailed", ["action": L10n.t("remote.newSessionAction"), "reason": refusal]))) }
             guard let owner = await Self.connectedServerShell(key) else {
-                return present(.notice("New Remote Session: no connection to \(name)"))
+                return present(.notice(L10n.t("notice.actionFailed", ["action": L10n.t("remote.newSessionAction"), "reason": L10n.t("remote.noConnection", ["host": name])])))
             }
             let reply = await NativeControl.handle(ControlRequest(cmd: .sessionRemoteNew, args: args), host: owner, version: "")
             log("native shell: new remote session on \(name): \(reply.ok ? "ok" : reply.error ?? "failed")")
@@ -4125,7 +4125,7 @@ final class NativeShell {
             Task { @MainActor in
                 let response = await NativeApp.setWindowTint(id, choice.applied(to: NativeApp.tint(id), startingOn: SidebarTint.windowPlacement))
                 log("native shell: window tint: \(response.ok ? "ok" : response.error ?? "failed")")
-                if !response.ok { self.present(.notice("The window could not be tinted: \(response.error ?? "")")) }
+                if !response.ok { self.present(.notice(L10n.t("tint.windowFailed", ["reason": response.error ?? ""]))) }
             }
         case .recent(let index)?: reopenRecent(index)
         case .recentRemote(let index)?:

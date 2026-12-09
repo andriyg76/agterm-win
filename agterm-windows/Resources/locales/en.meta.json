@@ -69,7 +69,10 @@
       "serverUpdatesLabel": "Label over the list of what happens when a remote host runs another agterm-server version; agterm-server is a program name.",
       "serverAtLaunch": "Heading over check boxes, one per remote host; agterm-server is a program name.",
       "noRemotes": "Shown instead of the remote hosts' check boxes when there are none; remote.properties is a file name.",
-      "chooseTitle": "Title of the folder picker for the new sessions' folder."
+      "chooseTitle": "Title of the folder picker for the new sessions' folder.",
+      "quickSizeLabel": "Settings ▸ General label for the quick terminal's size list.",
+      "quickSizeDefault": "First choice of the quick terminal size list.",
+      "quickSizePercent": "Choice of the quick terminal size list; {{percent}} is a number."
     },
     "appearance": {
       "theme": "Label beside or over a drop-down list on Settings ▸ Appearance.",
@@ -88,10 +91,6 @@
       "titleBar": "Heading over the title bar controls' check boxes.",
       "sidebar": "Heading over the sidebar controls' check boxes.",
       "sessionInfo": "Label beside the list of when a session shows its details line.",
-      "quickTerminal": "Section heading on Settings ▸ Interface; the Quick Terminal is a drop-down terminal.",
-      "quickSize": "Label beside the Quick Terminal size list.",
-      "quickSizeDefault": "First row of the Quick Terminal size list.",
-      "quickSizePercent": "Row of the Quick Terminal size list. {{percent}} is a number.",
       "dialogs": "Section heading on Settings ▸ Interface.",
       "dialogStyle": "Label beside the dialog style list.",
       "appIcon": "Section heading on Settings ▸ Interface.",
@@ -415,7 +414,8 @@
     "dismiss": "Notice bar menu item closing the shown notice.",
     "more": "Notice bar label counting the notices waiting behind the shown one.",
     "actionFailed": "A failure notice: {{action}} names what failed, {{reason}} why, sometimes in English from a server.",
-    "pickerBusy": "Reason a command did nothing: shown after the command's name and a colon."
+    "pickerBusy": "Reason a command did nothing: shown after the command's name and a colon.",
+    "hookFailed": "Toast title when an agent hook command failed; {{hook}} is the hook's kind, e.g. stop."
   },
   "page": {
     "button": {
@@ -460,7 +460,8 @@
     "title": "Submenu coloring a session, workspace or window.",
     "window": "Command palette row; {{color}} is a tint color name or None.",
     "windowShowOn": "Command palette row; {{part}} is Icon, Name or Icon and Name.",
-    "session": "Command palette row; {{color}} is a tint color name or None."
+    "session": "Command palette row; {{color}} is a tint color name or None.",
+    "windowFailed": "Notice when tinting a window failed; {{reason}} is the error, usually in English."
   },
   "skill": {
     "failedTitle": "Title of the Help ▸ Install Agent Skill result.",
@@ -556,7 +557,9 @@
     "notReopened": "HUD reason when reopening an attached session failed without a reason from the other machine.",
     "noAnswer": "HUD reason when the remote host {{host}} did not answer.",
     "attachFailed": "HUD reason when attaching a remote session failed without a reason from the other machine.",
-    "copyingTo": "Progress HUD while pasted files are copied to the machine {{host}} the session runs on."
+    "copyingTo": "Progress HUD while pasted files are copied to the machine {{host}} the session runs on.",
+    "noSessionOn": "Reason after New Remote Session and a colon; {{host}} is the remote host.",
+    "whichWindow": "Picker prompt when the remote host {{host}} has several windows."
   },
   "defaultFolder": {
     "serverPromptTopLevel": "Label of the Default Folder prompt for a server window's top-level sessions.",
@@ -605,7 +608,8 @@
       "willReset": "First sentence of the Live sessions reset confirmation; {{count}} is the number of sessions.",
       "allOutdated": "Reset confirmation, when every session to reset was started by an older Live sessions version; {{count}} is their number.",
       "someOutdated": "Reset confirmation, when some of the sessions were started by an older Live sessions version; {{count}} is how many.",
-      "relaunch": "Last part of the Live sessions reset confirmation."
+      "relaunch": "Last part of the Live sessions reset confirmation.",
+      "reset": "Confirm button of the Live sessions reset confirmation."
     },
     "notice": {
       "notRead": "Notice after a relaunch when the reset could not read the session list.",

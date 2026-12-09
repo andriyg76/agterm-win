@@ -49,7 +49,8 @@ extension SettingsWindow {
         // here as on macOS, which moved it from a full Interface tab
         add("STATIC", L10n.t("settings.general.quickSizeLabel"), 0, 28, 196, 264, 18)
         let quickSize = add("COMBOBOX", "", Self.dropList, 300, 192, 192, 200, id: Control.quickSize.rawValue)
-        fill(quickSize, [L10n.t("settings.general.quickSizeDefault")] + QuickTerminalMetrics.sizePercentChoices.map { L10n.t("settings.general.quickSizePercent", ["percent": String($0)]) },
+        let percents = QuickTerminalMetrics.sizePercentChoices.map { L10n.t("settings.general.quickSizePercent", ["percent": String($0)]) }
+        fill(quickSize, [L10n.t("settings.general.quickSizeDefault")] + percents,
              selected: original.interface.quickSizePercent.flatMap { QuickTerminalMetrics.sizePercentChoices.firstIndex(of: $0) }.map { $0 + 1 })
         add("STATIC", L10n.t("settings.general.restoreLabel"), 0, 28, 226, 300, 18)
         let restore = add("COMBOBOX", "", Self.dropList, 28, 246, 220, 200, id: Control.restoreMode.rawValue)

@@ -69,7 +69,10 @@
       "serverUpdatesLabel": "Si el agterm-server de un remoto es distinto",
       "serverAtLaunch": "Iniciar agterm-server al abrir en",
       "noRemotes": "remote.properties no define ningún remoto.",
-      "chooseTitle": "Elegir un directorio para las sesiones nuevas"
+      "chooseTitle": "Elegir un directorio para las sesiones nuevas",
+      "quickSizeLabel": "Tamaño del terminal rápido",
+      "quickSizeDefault": "Predeterminado",
+      "quickSizePercent": "{{percent}} % de la pantalla"
     },
     "appearance": {
       "theme": "Tema",
@@ -88,10 +91,6 @@
       "titleBar": "Barra de título",
       "sidebar": "Barra lateral",
       "sessionInfo": "Información de la sesión",
-      "quickTerminal": "Terminal rápido",
-      "quickSize": "Tamaño",
-      "quickSizeDefault": "Predeterminado",
-      "quickSizePercent": "{{percent}} % de la pantalla",
       "dialogs": "Cuadros de diálogo",
       "dialogStyle": "Estilo",
       "appIcon": "Icono de la aplicación",
@@ -318,7 +317,9 @@
       "reloadHooks": "Volver a cargar hooks",
       "checkForUpdates": "Buscar actualizaciones…",
       "resetLiveSessions": "Restablecer sesiones vivas…",
-      "detachedSessions": "Sesiones desacopladas…"
+      "detachedSessions": "Sesiones desacopladas…",
+      "sessionBack": "Atrás",
+      "sessionForward": "Adelante"
     },
     "openWindow": "Abrir ventana",
     "localProfiles": "Perfiles locales",
@@ -421,7 +422,8 @@
     "dismiss": "Descartar",
     "more": "+{{count}} más",
     "actionFailed": "{{action}}: {{reason}}",
-    "pickerBusy": "ya hay otro selector o cuadro de diálogo abierto en esta ventana"
+    "pickerBusy": "ya hay otro selector o cuadro de diálogo abierto en esta ventana",
+    "hookFailed": "Falló el hook {{hook}}"
   },
   "page": {
     "button": {
@@ -466,7 +468,8 @@
     "title": "Tinte",
     "window": "Tinte de la ventana: {{color}}",
     "windowShowOn": "Tinte de la ventana: mostrar en {{part}}",
-    "session": "Tinte de la sesión: {{color}}"
+    "session": "Tinte de la sesión: {{color}}",
+    "windowFailed": "No se pudo teñir la ventana: {{reason}}"
   },
   "skill": {
     "failedTitle": "Error de instalación",
@@ -562,7 +565,9 @@
     "notReopened": "no se volvió a abrir",
     "noAnswer": "{{host}}: sin respuesta",
     "attachFailed": "error al acoplar",
-    "copyingTo": "copiando a {{host}}"
+    "copyingTo": "copiando a {{host}}",
+    "noSessionOn": "no hay ninguna sesión en {{host}}",
+    "whichWindow": "¿Qué ventana de {{host}}?"
   },
   "defaultFolder": {
     "serverPromptTopLevel": "Carpeta del servidor para las sesiones nuevas de nivel superior:",
@@ -617,7 +622,8 @@
       "someOutdated_one": "{{count}} de ellas es anterior a la última actualización de Sesiones vivas y se volverá a crear con la versión actual.",
       "someOutdated_many": "{{count}} de ellas son anteriores a la última actualización de Sesiones vivas y se volverán a crear con la versión actual.",
       "someOutdated_other": "{{count}} de ellas son anteriores a la última actualización de Sesiones vivas y se volverán a crear con la versión actual.",
-      "relaunch": "agterm se cierra y se vuelve a abrir de inmediato con sus sesiones y su disposición. Los comandos que se estaban ejecutando en esas sesiones se vuelven a iniciar cuando es posible; el resto del trabajo que se ejecute en ellas se detiene, y puede que haya que reanudar a mano las conversaciones con agentes."
+      "relaunch": "agterm se cierra y se vuelve a abrir de inmediato con sus sesiones y su disposición. Los comandos que se estaban ejecutando en esas sesiones se vuelven a iniciar cuando es posible; el resto del trabajo que se ejecute en ellas se detiene, y puede que haya que reanudar a mano las conversaciones con agentes.",
+      "reset": "Restablecer"
     },
     "notice": {
       "notRead": "No se restablecieron las sesiones vivas: no se pudo leer la lista de sesiones.",

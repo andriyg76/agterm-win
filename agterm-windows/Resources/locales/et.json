@@ -69,7 +69,10 @@
       "serverUpdatesLabel": "Kui kaughosti agterm-server erineb",
       "serverAtLaunch": "Käivita agterm-server käivitamisel hostides",
       "noRemotes": "Failis remote.properties pole kaughoste määratud.",
-      "chooseTitle": "Valige uute seansside kaust"
+      "chooseTitle": "Valige uute seansside kaust",
+      "quickSizeLabel": "Kiirterminali suurus",
+      "quickSizeDefault": "Vaikimisi",
+      "quickSizePercent": "{{percent}}% ekraanist"
     },
     "appearance": {
       "theme": "Kujundus",
@@ -88,10 +91,6 @@
       "titleBar": "Tiitliriba",
       "sidebar": "Külgriba",
       "sessionInfo": "Seansi teave",
-      "quickTerminal": "Kiirterminal",
-      "quickSize": "Suurus",
-      "quickSizeDefault": "Vaikimisi",
-      "quickSizePercent": "{{percent}}% ekraanist",
       "dialogs": "Dialoogid",
       "dialogStyle": "Laad",
       "appIcon": "Rakenduse ikoon",
@@ -318,7 +317,9 @@
       "reloadHooks": "Laadi konksud uuesti",
       "checkForUpdates": "Otsi värskendusi…",
       "resetLiveSessions": "Lähtesta elavad seansid…",
-      "detachedSessions": "Eraldatud seansid…"
+      "detachedSessions": "Eraldatud seansid…",
+      "sessionBack": "Tagasi",
+      "sessionForward": "Edasi"
     },
     "openWindow": "Ava aken",
     "localProfiles": "Kohalikud profiilid",
@@ -417,7 +418,8 @@
     "dismiss": "Loobu",
     "more": "+{{count}} veel",
     "actionFailed": "{{action}}: {{reason}}",
-    "pickerBusy": "selles aknas on juba avatud mõni teine valija või dialoog"
+    "pickerBusy": "selles aknas on juba avatud mõni teine valija või dialoog",
+    "hookFailed": "Konks {{hook}} nurjus"
   },
   "page": {
     "button": {
@@ -462,7 +464,8 @@
     "title": "Toon",
     "window": "Akna toon: {{color}}",
     "windowShowOn": "Akna toon: kuva kohas {{part}}",
-    "session": "Seansi toon: {{color}}"
+    "session": "Seansi toon: {{color}}",
+    "windowFailed": "Akent ei saanud toonida: {{reason}}"
   },
   "skill": {
     "failedTitle": "Installimine nurjus",
@@ -558,7 +561,9 @@
     "notReopened": "uuesti ei avatud",
     "noAnswer": "{{host}}: vastust pole",
     "attachFailed": "ühendamine nurjus",
-    "copyingTo": "kopeerimine hosti {{host}}"
+    "copyingTo": "kopeerimine hosti {{host}}",
+    "noSessionOn": "hostis {{host}} pole seanssi",
+    "whichWindow": "Milline hosti {{host}} aken?"
   },
   "defaultFolder": {
     "serverPromptTopLevel": "Serveri kaust uute ülataseme seansside jaoks:",
@@ -610,7 +615,8 @@
       "allOutdated_other": "Kõik need on varasemad kui režiimi Elavad seansid viimane uuendus ja luuakse praeguses versioonis uuesti.",
       "someOutdated_one": "{{count}} neist on varasem kui režiimi Elavad seansid viimane uuendus ja luuakse praeguses versioonis uuesti.",
       "someOutdated_other": "{{count}} neist on varasemad kui režiimi Elavad seansid viimane uuendus ja luuakse praeguses versioonis uuesti.",
-      "relaunch": "agterm sulgub ja avaneb kohe uuesti koos teie seansside ja nende paigutusega. Neis seanssides töötanud käsud käivitatakse võimaluse korral uuesti; muu neis käiv töö peatub ning agentide vestlusi võib olla vaja käsitsi jätkata."
+      "relaunch": "agterm sulgub ja avaneb kohe uuesti koos teie seansside ja nende paigutusega. Neis seanssides töötanud käsud käivitatakse võimaluse korral uuesti; muu neis käiv töö peatub ning agentide vestlusi võib olla vaja käsitsi jätkata.",
+      "reset": "Lähtesta"
     },
     "notice": {
       "notRead": "Elavaid seansse ei lähtestatud: seansside loendit ei saanud lugeda.",

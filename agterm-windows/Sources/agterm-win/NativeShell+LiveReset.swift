@@ -109,7 +109,7 @@ extension NativeShell {
             guard let asked else { return }
             let text = WindowsLiveReset.dialogText(asked)
             let dialog = AppDialog(title: text.title, message: text.body,
-                                   buttons: [ControlAskButton(id: "reset", label: "Reset"), ControlAskButton(id: "cancel", label: "Cancel")],
+                                   buttons: [ControlAskButton(id: "reset", label: L10n.t("liveReset.dialog.reset")), ControlAskButton(id: "cancel", label: L10n.t("common.cancel"))],
                                    defaultID: "cancel", cancelID: "cancel", destructiveID: "reset")
             present(dialog) { answer in
                 guard answer.buttonID == "reset" else { return }

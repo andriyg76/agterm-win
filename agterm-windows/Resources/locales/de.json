@@ -69,7 +69,10 @@
       "serverUpdatesLabel": "agterm-server eines Remotehosts weicht ab",
       "serverAtLaunch": "agterm-server beim Start starten in",
       "noRemotes": "remote.properties definiert keine Remotehosts.",
-      "chooseTitle": "Verzeichnis für neue Sitzungen auswählen"
+      "chooseTitle": "Verzeichnis für neue Sitzungen auswählen",
+      "quickSizeLabel": "Größe des Schnellterminals",
+      "quickSizeDefault": "Standard",
+      "quickSizePercent": "{{percent}} % des Bildschirms"
     },
     "appearance": {
       "theme": "Design",
@@ -88,10 +91,6 @@
       "titleBar": "Titelleiste",
       "sidebar": "Seitenleiste",
       "sessionInfo": "Sitzungsinfo",
-      "quickTerminal": "Schnellterminal",
-      "quickSize": "Größe",
-      "quickSizeDefault": "Standard",
-      "quickSizePercent": "{{percent}} % des Bildschirms",
       "dialogs": "Dialogfelder",
       "dialogStyle": "Stil",
       "appIcon": "App-Symbol",
@@ -318,7 +317,9 @@
       "reloadHooks": "Hooks neu laden",
       "checkForUpdates": "Nach Updates suchen…",
       "resetLiveSessions": "Live-Sitzungen zurücksetzen…",
-      "detachedSessions": "Getrennte Sitzungen…"
+      "detachedSessions": "Getrennte Sitzungen…",
+      "sessionBack": "Zurück",
+      "sessionForward": "Vorwärts"
     },
     "openWindow": "Fenster öffnen",
     "localProfiles": "Lokale Profile",
@@ -417,7 +418,8 @@
     "dismiss": "Schließen",
     "more": "+{{count}} weitere",
     "actionFailed": "{{action}}: {{reason}}",
-    "pickerBusy": "in diesem Fenster ist bereits eine andere Auswahl oder ein anderer Dialog geöffnet"
+    "pickerBusy": "in diesem Fenster ist bereits eine andere Auswahl oder ein anderer Dialog geöffnet",
+    "hookFailed": "Hook {{hook}} fehlgeschlagen"
   },
   "page": {
     "button": {
@@ -462,7 +464,8 @@
     "title": "Tönung",
     "window": "Fenster tönen: {{color}}",
     "windowShowOn": "Fenster tönen: Anzeigen auf {{part}}",
-    "session": "Sitzung tönen: {{color}}"
+    "session": "Sitzung tönen: {{color}}",
+    "windowFailed": "Das Fenster konnte nicht getönt werden: {{reason}}"
   },
   "skill": {
     "failedTitle": "Installation fehlgeschlagen",
@@ -558,7 +561,9 @@
     "notReopened": "nicht erneut geöffnet",
     "noAnswer": "{{host}}: keine Antwort",
     "attachFailed": "konnte nicht angefügt werden",
-    "copyingTo": "wird nach {{host}} kopiert"
+    "copyingTo": "wird nach {{host}} kopiert",
+    "noSessionOn": "keine Sitzung auf {{host}}",
+    "whichWindow": "Welches Fenster von {{host}}?"
   },
   "defaultFolder": {
     "serverPromptTopLevel": "Ordner auf dem Server für neue Sitzungen auf oberster Ebene:",
@@ -610,7 +615,8 @@
       "allOutdated_other": "Alle stammen aus der Zeit vor dem letzten Update von „Live-Sitzungen“ und werden mit der aktuellen Version neu erstellt.",
       "someOutdated_one": "{{count}} davon stammt aus der Zeit vor dem letzten Update von „Live-Sitzungen“ und wird mit der aktuellen Version neu erstellt.",
       "someOutdated_other": "{{count}} davon stammen aus der Zeit vor dem letzten Update von „Live-Sitzungen“ und werden mit der aktuellen Version neu erstellt.",
-      "relaunch": "agterm wird beendet und sofort mit Ihren Sitzungen und deren Layout wieder geöffnet. Befehle, die in diesen Sitzungen liefen, werden nach Möglichkeit neu gestartet; andere darin laufende Arbeit wird beendet, und Agent-Unterhaltungen müssen eventuell manuell fortgesetzt werden."
+      "relaunch": "agterm wird beendet und sofort mit Ihren Sitzungen und deren Layout wieder geöffnet. Befehle, die in diesen Sitzungen liefen, werden nach Möglichkeit neu gestartet; andere darin laufende Arbeit wird beendet, und Agent-Unterhaltungen müssen eventuell manuell fortgesetzt werden.",
+      "reset": "Zurücksetzen"
     },
     "notice": {
       "notRead": "Die Live-Sitzungen wurden nicht zurückgesetzt: Die Sitzungsliste konnte nicht gelesen werden.",

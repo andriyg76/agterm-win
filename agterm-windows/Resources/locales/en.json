@@ -69,7 +69,10 @@
       "serverUpdatesLabel": "A remote's agterm-server differs",
       "serverAtLaunch": "Start agterm-server at launch in",
       "noRemotes": "remote.properties defines no remotes.",
-      "chooseTitle": "Choose a directory for new sessions"
+      "chooseTitle": "Choose a directory for new sessions",
+      "quickSizeLabel": "Quick terminal size",
+      "quickSizeDefault": "Default",
+      "quickSizePercent": "{{percent}}% of screen"
     },
     "appearance": {
       "theme": "Theme",
@@ -88,10 +91,6 @@
       "titleBar": "Title Bar",
       "sidebar": "Sidebar",
       "sessionInfo": "Session info",
-      "quickTerminal": "Quick Terminal",
-      "quickSize": "Size",
-      "quickSizeDefault": "Default",
-      "quickSizePercent": "{{percent}}% of screen",
       "dialogs": "Dialogs",
       "dialogStyle": "Style",
       "appIcon": "App Icon",
@@ -419,7 +418,8 @@
     "dismiss": "Dismiss",
     "more": "+{{count}} more",
     "actionFailed": "{{action}}: {{reason}}",
-    "pickerBusy": "another picker or dialog is open in this window"
+    "pickerBusy": "another picker or dialog is open in this window",
+    "hookFailed": "Hook {{hook}} failed"
   },
   "page": {
     "button": {
@@ -464,7 +464,8 @@
     "title": "Tint",
     "window": "Tint Window: {{color}}",
     "windowShowOn": "Tint Window: Show On {{part}}",
-    "session": "Tint Session: {{color}}"
+    "session": "Tint Session: {{color}}",
+    "windowFailed": "The window could not be tinted: {{reason}}"
   },
   "skill": {
     "failedTitle": "Install Failed",
@@ -560,7 +561,9 @@
     "notReopened": "not reopened",
     "noAnswer": "{{host}}: no answer",
     "attachFailed": "attach failed",
-    "copyingTo": "copying to {{host}}"
+    "copyingTo": "copying to {{host}}",
+    "noSessionOn": "no session on {{host}}",
+    "whichWindow": "Which window of {{host}}?"
   },
   "defaultFolder": {
     "serverPromptTopLevel": "Folder on the server for new top-level sessions:",
@@ -612,7 +615,8 @@
       "allOutdated_other": "They all predate the last Live sessions update and will be recreated on the current one.",
       "someOutdated_one": "{{count}} of them predates the last Live sessions update and will be recreated on the current one.",
       "someOutdated_other": "{{count}} of them predate the last Live sessions update and will be recreated on the current one.",
-      "relaunch": "agterm quits and reopens itself right away with your sessions and layout. Commands that were running in those sessions are started again where possible; other work running in them stops, and agent conversations may need to be resumed by hand."
+      "relaunch": "agterm quits and reopens itself right away with your sessions and layout. Commands that were running in those sessions are started again where possible; other work running in them stops, and agent conversations may need to be resumed by hand.",
+      "reset": "Reset"
     },
     "notice": {
       "notRead": "Live sessions were not reset: the session list could not be read.",
