@@ -162,6 +162,13 @@ public static class AgtermInput {
 
     public static void Release() { mouse_event(0x04, 0, 0, 0, UIntPtr.Zero); }
 
+    public static void RightClick(int x, int y) {
+        SetCursorPos(x, y);
+        System.Threading.Thread.Sleep(80);
+        mouse_event(0x08, 0, 0, 0, UIntPtr.Zero);
+        mouse_event(0x10, 0, 0, 0, UIntPtr.Zero);
+    }
+
     public static void Click(int x, int y) {
         SetCursorPos(x, y);
         mouse_event(0x02, 0, 0, 0, UIntPtr.Zero);

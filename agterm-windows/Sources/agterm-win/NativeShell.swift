@@ -4884,6 +4884,12 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             return 0
         case UINT(WM_CTLCOLOREDIT):
             return shell.editColors(HDC(bitPattern: UInt(wParam)))
+        // DefWindowProc answers a caption's right click with the system menu itself and sends no WM_CONTEXTMENU
+        case UINT(WM_NCRBUTTONDOWN) where wParam == WPARAM(hitCaption):
+            return 0
+        case UINT(WM_NCRBUTTONUP) where wParam == WPARAM(hitCaption):
+            shell.windowContextMenu(lParam)
+            return 0
         case UINT(WM_CONTEXTMENU) where !NativeShell.fromKeyboard(lParam) && shell.onAppIcon(lParam):
             shell.systemMenu(lParam)
             return 0

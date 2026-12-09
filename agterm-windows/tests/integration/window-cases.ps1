@@ -359,3 +359,42 @@ $shellCases["window-tint"] = {
     } else { $failures += "window new --tint green replied $($plain | ConvertTo-Json -Compress)" }
     $failures
 }
+
+# A real right click on the drag area opens the window's own menu, whose Tint starts on the name; the palette's Show On
+# rows move it. Real input, since Windows answers a caption's right click itself and a posted WM_CONTEXTMENU skips that.
+$shellCases["window-tint-ui"] = {
+    param($Shell)
+    [AgtermWin32]::SetThreadDpiAwarenessContext([IntPtr](-4)) | Out-Null
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no visible agterm-shell window") }
+    $active = { (Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.active } | Select-Object -First 1 }
+    $tinted = { param($Color, $On) $node = & $active; $node.tint -eq $Color -and (@($node.tintOn) -join ",") -eq $On }
+    if (-not (Invoke-Ctl $state @("window", "rename", "active", "prod")).ok) { return @("window rename failed") }
+    Invoke-Ctl $state @("window", "tint", "active", "clear") | Out-Null
+    if (-not (Bring-Front $window)) { return @("could not bring the window forward") }
+    $failures = @()
+
+    Note "right click on the drag area"
+    $bar = Get-Bar $window
+    $drag = Get-ScreenPoint $window ([int](($bar.Title[0] + $bar.Title[1]) / 2)) $bar.Middle
+    [AgtermInput]::RightClick($drag.X, $drag.Y)
+    $menu = Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32768") | Select-Object -First 1 } 5
+    if (-not $menu) { return @("a right click on the drag area opened no menu") }
+    $titles = @([AgtermWin32]::MenuTitles($menu))
+    Save-ScreenSnapshot $Shell "window-menu-real"
+    if ($titles -notcontains "Tint") { Send-Escape $menu; return @("the drag area's menu is not the window's: $($titles -join ',')") }
+    $submenu = Open-Submenu $Shell $menu "Tint"
+    if (-not $submenu) { Send-Escape $menu; return @("Tint opened no submenu") }
+    if (-not (Choose-MenuItem $Shell $submenu "Teal")) { return @("the Tint submenu has no Teal: $(@([AgtermWin32]::MenuTitles($submenu)) -join ',')") }
+    if (-not (Wait-Until { & $tinted "teal" "name" } 5)) { $failures += "Tint > Teal read $(& $active | ConvertTo-Json -Compress)" }
+
+    foreach ($step in @(@{ Title = "Tint Window: Show On Icon"; On = "icon" }, @{ Title = "Tint Window: Show On Icon and Name"; On = "icon,name" },
+                        @{ Title = "Tint Window: Show On Name"; On = "name" })) {
+        Note $step.Title
+        if (-not (Run-Command $window $step.Title $step.Title)) { $failures += "the palette did not offer $($step.Title)"; continue }
+        if (-not (Wait-Until { & $tinted "teal" $step.On } 5)) { $failures += "$($step.Title) read $(& $active | ConvertTo-Json -Compress)" }
+    }
+    Invoke-Ctl $state @("window", "tint", "active", "clear") | Out-Null
+    $failures
+}
