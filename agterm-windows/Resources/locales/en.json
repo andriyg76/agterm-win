@@ -4,5 +4,223 @@
     "cancel": "Cancel",
     "save": "Save",
     "close": "Close"
+  },
+  "settings": {
+    "title": "agterm Settings",
+    "restartHint": "Changes apply after restarting agterm.",
+    "tab": {
+      "general": "General",
+      "appearance": "Appearance",
+      "interface": "Interface",
+      "language": "Language",
+      "notifications": "Notifications",
+      "agentStatus": "Agent Status",
+      "keyMapping": "Key Mapping"
+    },
+    "language": {
+      "label": "Interface language",
+      "system": "Same as Windows ({{language}})"
+    },
+    "general": {
+      "directory": {
+        "home": "Your home folder",
+        "currentSession": "The selected session's folder",
+        "custom": "This folder"
+      },
+      "placement": {
+        "end": "At the end of the list",
+        "afterCurrent": "Right after the selected session"
+      },
+      "flaggedLayout": {
+        "flat": "Flat list",
+        "plain": "Flat list, names only",
+        "tree": "Workspace tree"
+      },
+      "clipboard": {
+        "allow": ".allow, \"Allow\"",
+        "ask": ".ask, \"Ask first\"",
+        "deny": ".deny, \"Never\""
+      },
+      "links": {
+        "browser": ".browser, \"Browser\"",
+        "overlay": ".overlay, \"Session overlay\"",
+        "overlay95": ".overlay95, \"Session overlay at 95%\"",
+        "overlay75": ".overlay75, \"Session overlay at 75%\"",
+        "overlay50": ".overlay50, \"Session overlay at 50%\""
+      },
+      "serverUpdates": {
+        "ask": ".ask, \"Ask\"",
+        "replace": ".replace, \"Always replace\"",
+        "older": ".older, \"Update older\""
+      },
+      "directoryLabel": "New sessions open in",
+      "choose": "Choose…",
+      "placementLabel": "New sessions go",
+      "flaggedLayoutLabel": "Flagged view layout",
+      "restoreLabel": "Restore sessions",
+      "confirmClose": "Ask before closing a session",
+      "confirmQuit": "Confirm before quitting",
+      "undoClose": "Allow undo after closing sessions and workspaces",
+      "rightClickPastes": "Right-click pastes (Shift+right-click opens the menu)",
+      "inheritGhostty": "Use my global Ghostty config (~/.config/ghostty/config)",
+      "scrollLines": "A mouse wheel notch scrolls this many lines",
+      "clipboardLabel": "Programs may set the clipboard",
+      "linksLabel": "Open links in",
+      "serverUpdatesLabel": "A remote's agterm-server differs",
+      "serverAtLaunch": "Start agterm-server at launch in",
+      "noRemotes": "remote.properties defines no remotes.",
+      "chooseTitle": "Choose a directory for new sessions"
+    },
+    "appearance": {
+      "theme": "Theme",
+      "darkTheme": "Dark mode theme",
+      "defaultTheme": "Default",
+      "follows": "Follow Windows light and dark mode",
+      "alwaysDark": "Always dark terminal and title bar",
+      "font": "Font",
+      "defaultFont": "Default (Cascadia Mono)",
+      "size": "Size",
+      "sidebarDensity": "Sidebar density",
+      "sidebarFontSize": "Sidebar font size",
+      "interfaceFontSize": "Palette and switcher font size"
+    },
+    "interface": {
+      "titleBar": "Title Bar",
+      "sidebar": "Sidebar",
+      "sessionInfo": "Session info",
+      "quickTerminal": "Quick Terminal",
+      "quickSize": "Size",
+      "quickSizeDefault": "Default",
+      "quickSizePercent": "{{percent}}% of screen",
+      "dialogs": "Dialogs",
+      "dialogStyle": "Style",
+      "appIcon": "App Icon",
+      "appIconColor": "Color",
+      "dialogStyleClassic": "Classic",
+      "dialogStyleTerminal": "Terminal"
+    },
+    "notifications": {
+      "banners": "Show Windows notifications",
+      "sound": "Play the notification sound",
+      "unseenCount": "Count notifications beside a session's ●",
+      "attentionIndicator": "Show attention indicator",
+      "flash": "Flash the taskbar button"
+    },
+    "agentStatus": {
+      "reset": {
+        "firstKey": ".firstKey, \"On first key\"",
+        "enter": ".enter, \"On Enter\"",
+        "never": ".never, \"Disabled\""
+      },
+      "skill": "Agent skill",
+      "skillHint": "Teaches Claude Code, Codex, Grok Build and Cursor to drive agterm with agtermctl, in each agent's skills folder; a same-named skill of your own is left alone.",
+      "installSkill": "Install Agent Skill…",
+      "colors": "Colors and Shapes",
+      "sound": "Sound",
+      "blockedSound": "Blocked sound",
+      "noSound": "None",
+      "typing": "Typing",
+      "statusReset": "Status reset",
+      "navigation": "Navigation",
+      "includesActive": "Attention navigation includes active sessions",
+      "resetDefaults": "Reset to defaults"
+    },
+    "keyMapping": {
+      "readOnSave": "The keymap in this folder is read on Save.",
+      "keyboardLayout": "Keyboard Layout",
+      "layout": "Layout in agterm",
+      "layoutOff": "Off",
+      "mode": "Mode",
+      "configDirectory": "Config Directory",
+      "choose": "Choose…",
+      "useDefault": "Use Default",
+      "configHint": "The folder holding keymap.conf, hooks.conf, profiles.properties, remote.properties and restore-denylist.conf. Save reloads the keymap, hooks and remote commands from it.",
+      "diagnostics": "Diagnostics",
+      "hooks": "Hooks",
+      "noIssues": "No issues.",
+      "chooseTitle": "Choose the folder holding keymap.conf",
+      "reload": "Reload"
+    }
+  },
+  "value": {
+    "restoreMode": {
+      "none": "Fresh shells",
+      "live": "Live sessions",
+      "rerun": "Re-run commands"
+    },
+    "sidebarDensity": {
+      "default": "Default",
+      "compact": "Compact"
+    },
+    "sessionInfo": {
+      "flagged": "Flagged",
+      "always": "Always",
+      "off": "Off"
+    },
+    "inputSourceMode": {
+      "lock": "Lock",
+      "switchOnFocus": "Switch on focus"
+    },
+    "interfaceElement": {
+      "workspaceChevrons": "Workspace chevrons",
+      "flaggedView": "Flagged view",
+      "newWorkspace": "New workspace",
+      "remoteHost": "Remote host",
+      "sessionIcons": "Session icons",
+      "windowName": "Window name",
+      "sessionProgress": "Session progress",
+      "workspaceIcons": "Workspace icons",
+      "sessionContext": "Session context",
+      "customCommands": "Custom commands",
+      "quickTerminal": "Quick terminal",
+      "workspaceName": "Workspace name",
+      "focusFilter": "Workspace filter",
+      "updates": "Update available",
+      "overlayToggle": "Hide overlays",
+      "split": "Split view",
+      "sidebarToggle": "Sidebar toggle",
+      "scratch": "Scratch terminal",
+      "dashboard": "Dashboard",
+      "newSession": "New session",
+      "workspaceAddSession": "Workspace add-session",
+      "sessionName": "Session name",
+      "recentSessions": "Recent sessions"
+    },
+    "appIcon": {
+      "indigo": "Indigo",
+      "emerald": "Emerald",
+      "crimson": "Crimson",
+      "blue": "Blue (original)",
+      "ocean": "Ocean",
+      "terracotta": "Terracotta",
+      "lime": "Lime",
+      "red": "Red",
+      "navy": "Navy"
+    },
+    "statusShape": {
+      "bell": "Bell",
+      "circle": "Circle",
+      "square": "Square",
+      "triangle-down": "Down Triangle",
+      "diamond": "Diamond",
+      "capsule": "Capsule",
+      "play": "Play",
+      "checkmark": "Checkmark",
+      "star": "Star",
+      "bolt": "Bolt",
+      "triangle": "Triangle",
+      "seal": "Seal"
+    },
+    "taskbarFlash": {
+      "once": "Once",
+      "untilFocused": "Until agterm is in front",
+      "off": "Off"
+    },
+    "agentStatus": {
+      "blocked": "Blocked",
+      "active": "Active",
+      "idle": "Idle",
+      "completed": "Completed"
+    }
   }
 }

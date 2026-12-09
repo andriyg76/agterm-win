@@ -4,5 +4,223 @@
     "cancel": "Button that closes a dialog without applying it.",
     "save": "Button that saves a dialog's changes and closes it.",
     "close": "Button that closes a window that has nothing to apply."
+  },
+  "settings": {
+    "title": "Title bar of the Settings window. agterm is the product name and stays as is.",
+    "restartHint": "Note beside a Settings choice that takes effect only at the next start.",
+    "tab": {
+      "general": "Settings navigation entry and the heading of its page: new sessions, closing, restore, links.",
+      "appearance": "Settings navigation entry and the heading of its page: theme, font, sidebar density.",
+      "interface": "Settings navigation entry and the heading of its page: which title bar and sidebar controls show, dialogs, app icon.",
+      "language": "Settings navigation entry and the heading of its page: the interface language.",
+      "notifications": "Settings navigation entry and the heading of its page: banners, sounds, taskbar flash.",
+      "agentStatus": "Settings navigation entry and the heading of its page: agent status colors and shapes.",
+      "keyMapping": "Settings navigation entry and the heading of its page: keymap.conf, hooks, input layout."
+    },
+    "language": {
+      "label": "Label over the interface language drop-down list.",
+      "system": "First row of the language list: follow the Windows display language. {{language}} is that language's own name, e.g. Українська."
+    },
+    "general": {
+      "directory": {
+        "home": "Row of the \"New sessions open in\" list on Settings ▸ General.",
+        "currentSession": "Row of the \"New sessions open in\" list on Settings ▸ General.",
+        "custom": "Row of the \"New sessions open in\" list on Settings ▸ General."
+      },
+      "placement": {
+        "end": "Row of the \"New sessions go\" list: add a new session last.",
+        "afterCurrent": "Row of the \"New sessions go\" list: add a new session below the selected one."
+      },
+      "flaggedLayout": {
+        "flat": "Row of the \"Flagged view layout\" list: flagged sessions in one list.",
+        "plain": "Row of the \"Flagged view layout\" list: one list without workspace names.",
+        "tree": "Row of the \"Flagged view layout\" list: grouped under their workspaces."
+      },
+      "clipboard": {
+        "allow": "Row of the \"Programs may set the clipboard\" list.",
+        "ask": "Row of the \"Programs may set the clipboard\" list: ask each time.",
+        "deny": "Row of the \"Programs may set the clipboard\" list."
+      },
+      "links": {
+        "browser": "Row of the \"Open links in\" list: the default web browser.",
+        "overlay": "Row of the \"Open links in\" list: a page drawn over the session.",
+        "overlay95": "Row of the \"Open links in\" list: the page over the session at 95% of its size.",
+        "overlay75": "Row of the \"Open links in\" list: the page over the session at 75% of its size.",
+        "overlay50": "Row of the \"Open links in\" list: the page over the session at 50% of its size."
+      },
+      "serverUpdates": {
+        "ask": "Row of the \"A remote's agterm-server differs\" list: ask what to do.",
+        "replace": "Row of the \"A remote's agterm-server differs\" list: install the shipped one.",
+        "older": "Row of the \"A remote's agterm-server differs\" list: replace only an older one."
+      },
+      "directoryLabel": "Label beside or over a drop-down list on Settings ▸ General.",
+      "choose": "Button that opens a folder picker for the new sessions' folder.",
+      "placementLabel": "Label beside or over a drop-down list on Settings ▸ General.",
+      "flaggedLayoutLabel": "Label beside or over a drop-down list on Settings ▸ General.",
+      "restoreLabel": "Label over the list of what agterm restores at start.",
+      "confirmClose": "Check box on Settings ▸ General.",
+      "confirmQuit": "Check box on Settings ▸ General.",
+      "undoClose": "Check box on Settings ▸ General.",
+      "rightClickPastes": "Check box on Settings ▸ General; Shift is the key name.",
+      "inheritGhostty": "Check box on Settings ▸ General; Ghostty and the path stay as they are.",
+      "scrollLines": "Label over a number field on Settings ▸ General.",
+      "clipboardLabel": "Label beside or over a drop-down list on Settings ▸ General.",
+      "linksLabel": "Label over the list of where a Ctrl+clicked web link opens.",
+      "serverUpdatesLabel": "Label over the list of what happens when a remote host runs another agterm-server version; agterm-server is a program name.",
+      "serverAtLaunch": "Heading over check boxes, one per remote host; agterm-server is a program name.",
+      "noRemotes": "Shown instead of the remote hosts' check boxes when there are none; remote.properties is a file name.",
+      "chooseTitle": "Title of the folder picker for the new sessions' folder."
+    },
+    "appearance": {
+      "theme": "Label beside or over a drop-down list on Settings ▸ Appearance.",
+      "darkTheme": "Label over the theme used while Windows is in dark mode.",
+      "defaultTheme": "First row of the theme lists: the terminal's built-in colors.",
+      "follows": "Check box on Settings ▸ Appearance.",
+      "alwaysDark": "Check box on Settings ▸ Appearance.",
+      "font": "Label beside or over a drop-down list on Settings ▸ Appearance.",
+      "defaultFont": "First row of the font list; Cascadia Mono is a font name and stays as is.",
+      "size": "Label over the terminal font size field.",
+      "sidebarDensity": "Label beside or over a drop-down list on Settings ▸ Appearance.",
+      "sidebarFontSize": "Label over a number field on Settings ▸ Appearance.",
+      "interfaceFontSize": "Label over a number field: the command palette and session switcher text size."
+    },
+    "interface": {
+      "titleBar": "Heading over the title bar controls' check boxes.",
+      "sidebar": "Heading over the sidebar controls' check boxes.",
+      "sessionInfo": "Label beside the list of when a session shows its details line.",
+      "quickTerminal": "Section heading on Settings ▸ Interface; the Quick Terminal is a drop-down terminal.",
+      "quickSize": "Label beside the Quick Terminal size list.",
+      "quickSizeDefault": "First row of the Quick Terminal size list.",
+      "quickSizePercent": "Row of the Quick Terminal size list. {{percent}} is a number.",
+      "dialogs": "Section heading on Settings ▸ Interface.",
+      "dialogStyle": "Label beside the dialog style list.",
+      "appIcon": "Section heading on Settings ▸ Interface.",
+      "appIconColor": "Label beside the app icon color list.",
+      "dialogStyleClassic": "Dialog style: a separate card window.",
+      "dialogStyleTerminal": "Dialog style: drawn over the window like a terminal prompt."
+    },
+    "notifications": {
+      "banners": "Check box on Settings ▸ Notifications.",
+      "sound": "Check box on Settings ▸ Notifications.",
+      "unseenCount": "Check box; the ● is the sidebar's unread dot and stays.",
+      "attentionIndicator": "Check box on Settings ▸ Notifications.",
+      "flash": "Label over the list of when the taskbar button flashes."
+    },
+    "agentStatus": {
+      "reset": {
+        "firstKey": "Row of the \"Status reset\" list: a session's status clears on the first key typed.",
+        "enter": "Row of the \"Status reset\" list: a session's status clears on pressing Enter.",
+        "never": "Row of the \"Status reset\" list: a session's status clears on never."
+      },
+      "skill": "Section heading on Settings ▸ Agent Status.",
+      "skillHint": "Note under the agent skill heading; product names and agtermctl stay as they are.",
+      "installSkill": "Button that installs the agent skill.",
+      "colors": "Section heading on Settings ▸ Agent Status.",
+      "sound": "Section heading on Settings ▸ Agent Status.",
+      "blockedSound": "Label beside the sound played when an agent is blocked.",
+      "noSound": "First row of the sound list: no sound.",
+      "typing": "Section heading on Settings ▸ Agent Status.",
+      "statusReset": "Label beside the list of when typing clears a session's status.",
+      "navigation": "Section heading on Settings ▸ Agent Status.",
+      "includesActive": "Check box on Settings ▸ Agent Status.",
+      "resetDefaults": "Button that restores the default colors, shapes and sound."
+    },
+    "keyMapping": {
+      "readOnSave": "Shown in the diagnostics box after choosing another config folder.",
+      "keyboardLayout": "Section heading on Settings ▸ Key Mapping.",
+      "layout": "Label beside the keyboard layout list.",
+      "layoutOff": "First row of the keyboard layout list: leave the layout alone.",
+      "mode": "Label beside the layout mode list.",
+      "configDirectory": "Section heading on Settings ▸ Key Mapping.",
+      "choose": "Button that opens a folder picker for the config folder.",
+      "useDefault": "Button that goes back to the default config folder.",
+      "configHint": "Note under the config folder; the file names stay as they are.",
+      "diagnostics": "Section heading over the keymap problems box.",
+      "hooks": "Section heading over the hooks problems box.",
+      "noIssues": "Shown in a problems box when the file has none.",
+      "chooseTitle": "Title of the folder picker; keymap.conf is a file name.",
+      "reload": "Button that reads keymap.conf or hooks.conf again."
+    }
+  },
+  "value": {
+    "restoreMode": {
+      "none": "Name of how agterm restores sessions at start in Settings.",
+      "live": "Name of how agterm restores sessions at start in Settings.",
+      "rerun": "Name of how agterm restores sessions at start in Settings."
+    },
+    "sidebarDensity": {
+      "default": "Name of sidebar row spacing in Settings.",
+      "compact": "Name of sidebar row spacing in Settings."
+    },
+    "sessionInfo": {
+      "flagged": "Name of when a session shows its details line in Settings.",
+      "always": "Name of when a session shows its details line in Settings.",
+      "off": "Name of when a session shows its details line in Settings."
+    },
+    "inputSourceMode": {
+      "lock": "Name of how agterm applies its keyboard layout in Settings.",
+      "switchOnFocus": "Name of how agterm applies its keyboard layout in Settings."
+    },
+    "interfaceElement": {
+      "workspaceChevrons": "Name of a title bar or sidebar control the user can show or hide in Settings.",
+      "flaggedView": "Name of a title bar or sidebar control the user can show or hide in Settings.",
+      "newWorkspace": "Name of a title bar or sidebar control the user can show or hide in Settings.",
+      "remoteHost": "Name of a title bar or sidebar control the user can show or hide in Settings.",
+      "sessionIcons": "Name of a title bar or sidebar control the user can show or hide in Settings.",
+      "windowName": "Name of a title bar or sidebar control the user can show or hide in Settings.",
+      "sessionProgress": "Name of a title bar or sidebar control the user can show or hide in Settings.",
+      "workspaceIcons": "Name of a title bar or sidebar control the user can show or hide in Settings.",
+      "sessionContext": "Name of a title bar or sidebar control the user can show or hide in Settings.",
+      "customCommands": "Name of a title bar or sidebar control the user can show or hide in Settings.",
+      "quickTerminal": "Name of a title bar or sidebar control the user can show or hide in Settings.",
+      "workspaceName": "Name of a title bar or sidebar control the user can show or hide in Settings.",
+      "focusFilter": "Name of a title bar or sidebar control the user can show or hide in Settings.",
+      "updates": "Name of a title bar or sidebar control the user can show or hide in Settings.",
+      "overlayToggle": "Name of a title bar or sidebar control the user can show or hide in Settings.",
+      "split": "Name of a title bar or sidebar control the user can show or hide in Settings.",
+      "sidebarToggle": "Name of a title bar or sidebar control the user can show or hide in Settings.",
+      "scratch": "Name of a title bar or sidebar control the user can show or hide in Settings.",
+      "dashboard": "Name of a title bar or sidebar control the user can show or hide in Settings.",
+      "newSession": "Name of a title bar or sidebar control the user can show or hide in Settings.",
+      "workspaceAddSession": "Name of a title bar or sidebar control the user can show or hide in Settings.",
+      "sessionName": "Name of a title bar or sidebar control the user can show or hide in Settings.",
+      "recentSessions": "Name of a title bar or sidebar control the user can show or hide in Settings."
+    },
+    "appIcon": {
+      "indigo": "Name of an app icon color in Settings.",
+      "emerald": "Name of an app icon color in Settings.",
+      "crimson": "Name of an app icon color in Settings.",
+      "blue": "Name of an app icon color in Settings.",
+      "ocean": "Name of an app icon color in Settings.",
+      "terracotta": "Name of an app icon color in Settings.",
+      "lime": "Name of an app icon color in Settings.",
+      "red": "Name of an app icon color in Settings.",
+      "navy": "Name of an app icon color in Settings."
+    },
+    "statusShape": {
+      "bell": "Name of the shape of an agent status mark in Settings.",
+      "circle": "Name of the shape of an agent status mark in Settings.",
+      "square": "Name of the shape of an agent status mark in Settings.",
+      "triangle-down": "Name of the shape of an agent status mark in Settings.",
+      "diamond": "Name of the shape of an agent status mark in Settings.",
+      "capsule": "Name of the shape of an agent status mark in Settings.",
+      "play": "Name of the shape of an agent status mark in Settings.",
+      "checkmark": "Name of the shape of an agent status mark in Settings.",
+      "star": "Name of the shape of an agent status mark in Settings.",
+      "bolt": "Name of the shape of an agent status mark in Settings.",
+      "triangle": "Name of the shape of an agent status mark in Settings.",
+      "seal": "Name of the shape of an agent status mark in Settings."
+    },
+    "taskbarFlash": {
+      "once": "Name of when the taskbar button flashes in Settings.",
+      "untilFocused": "Name of when the taskbar button flashes in Settings.",
+      "off": "Name of when the taskbar button flashes in Settings."
+    },
+    "agentStatus": {
+      "blocked": "Name of an agent's state in Settings.",
+      "active": "Name of an agent's state in Settings.",
+      "idle": "Name of an agent's state in Settings.",
+      "completed": "Name of an agent's state in Settings."
+    }
   }
 }

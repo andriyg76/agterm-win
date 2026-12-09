@@ -65,7 +65,7 @@ final class SettingsWindow {
         case activeColor, blockedColor, completedColor, activeShape, blockedShape, completedShape, statusReset, includesActive, resetStatus
         case inputLayout, configDirectory, chooseConfig, defaultConfig, keymapDiagnostics, reloadKeymap, inheritGhostty, linkOpenMode
         case confirmQuit, sidebarDensity, sidebarFontSize, sidebarFontArrows, interfaceFontSize, interfaceFontArrows
-        case hooksDiagnostics, reloadHooks, alwaysDark, dialogStyle, serverUpdates, appIcon, inputLayoutMode
+        case hooksDiagnostics, reloadHooks, alwaysDark, dialogStyle, serverUpdates, appIcon, inputLayoutMode, language
     }
 
     static let tabStop = Int32(WS_TABSTOP)
@@ -142,7 +142,7 @@ final class SettingsWindow {
         let x = owner == nil ? CW_USEDEFAULT : ownerFrame.left + (ownerFrame.right - ownerFrame.left - width) / 2
         let y = owner == nil ? CW_USEDEFAULT : ownerFrame.top + (ownerFrame.bottom - ownerFrame.top - height) / 2
         guard let window = CreateWindowExW(DWORD(WS_EX_DLGMODALFRAME) | DWORD(WS_EX_CONTROLPARENT), className,
-                                           Array("agterm Settings".utf16) + [0], style, x, y, width, height, owner, nil, instance, nil) else {
+                                           Array(L10n.t("settings.title").utf16) + [0], style, x, y, width, height, owner, nil, instance, nil) else {
             log("settings: CreateWindowExW failed: \(GetLastError())")
             Self.current = nil
             return
@@ -162,14 +162,15 @@ final class SettingsWindow {
             case .general: addGeneral()
             case .appearance: addAppearance()
             case .interface: addInterface()
+            case .language: addLanguage()
             case .notifications: addNotifications()
             case .agentStatus: addAgentStatus()
             case .keyMapping: addKeyMapping()
             }
         }
         building = -1
-        add("BUTTON", "Save", Int32(BS_DEFPUSHBUTTON) | Self.tabStop, 316, 600, 92, 28, id: Int32(IDOK))
-        add("BUTTON", "Cancel", Self.push, 416, 600, 92, 28, id: Int32(IDCANCEL))
+        add("BUTTON", L10n.t("common.save"), Int32(BS_DEFPUSHBUTTON) | Self.tabStop, 316, 600, 92, 28, id: Int32(IDOK))
+        add("BUTTON", L10n.t("common.cancel"), Self.push, 416, 600, 92, 28, id: Int32(IDCANCEL))
         nt_skin_controls_end(skinned)
 
         showKeymap()

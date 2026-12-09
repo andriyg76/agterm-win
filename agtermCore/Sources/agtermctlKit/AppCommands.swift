@@ -4,8 +4,8 @@ import agtermCore
 /// `agtermctl app` — the app's own look; fork delta, served only by agterm-win.
 struct App: ParsableCommand {
     static let configuration = CommandConfiguration(
-        abstract: "App icon.",
-        subcommands: [Icon.self],
+        abstract: "App icon and interface language.",
+        subcommands: [Icon.self, Language.self],
         defaultSubcommand: Icon.self
     )
 
@@ -24,6 +24,43 @@ struct App: ParsableCommand {
 
         func makeRequest() throws -> ControlRequest {
             ControlRequest(cmd: .appIcon, args: ControlArgs(mode: color))
+        }
+    }
+
+    /// Sets Settings ▸ Language for the next launch; `tree` reads it back as `language`, `locale list` lists the tags.
+    struct Language: RequestCommand {
+        static let configuration = CommandConfiguration(
+            commandName: "language", abstract: "Interface language for the next launch (a tag from `locale list`, or system).")
+        @Argument(help: "A language tag from `agtermctl locale list`, or system to follow Windows.") var tag: String
+        @OptionGroup var options: BasicOptions
+
+        func validate() throws {
+            guard !tag.isEmpty, tag.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }) else {
+                throw ValidationError("language must be a tag such as uk or en-GB, or system")
+            }
+        }
+
+        func makeRequest() throws -> ControlRequest {
+            ControlRequest(cmd: .appLanguage, args: ControlArgs(mode: tag))
+        }
+    }
+}
+
+/// `agtermctl locale` — the interface languages the app bundles; fork delta, served only by agterm-win.
+struct LocaleGroup: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        commandName: "locale",
+        abstract: "Interface languages.",
+        subcommands: [List.self],
+        defaultSubcommand: List.self
+    )
+
+    struct List: RequestCommand {
+        static let configuration = CommandConfiguration(commandName: "list", abstract: "List the bundled interface languages.")
+        @OptionGroup var options: BasicOptions
+
+        func makeRequest() throws -> ControlRequest {
+            ControlRequest(cmd: .localeList)
         }
     }
 }

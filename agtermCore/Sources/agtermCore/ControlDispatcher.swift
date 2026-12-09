@@ -61,6 +61,8 @@ public struct ControlDispatcher {
                 .sidebarDensity, .sidebarExpand, .sidebarCollapse, .sidebarWidth, .restoreClear, .restoreCapture, .version,
                 .dialogStyle, .appIcon:
             return dispatchAppCommand(request)
+        case .appLanguage, .localeList:
+            return ControlResponse(ok: false, error: ControlActionsUnsupported.message(request.cmd.rawValue))
         case .restoreMode, .zmxList, .zmxPrune, .zmxKill, .zmxKillPane, .zmxReset, .zmxTree, .zmxAttach, .zmxAttachGroup, .zmxPresent, .zmxScreen:
             return await dispatchZmxCommand(request)
         case .sessionDetach, .sessionReattach, .workspaceDetach, .workspaceReattach, .windowRemoteDismiss:
