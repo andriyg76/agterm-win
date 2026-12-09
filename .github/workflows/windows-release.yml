@@ -335,9 +335,9 @@ jobs:
           extracted folder, without the Start menu entry or PATH change; it is unsigned.
           "@
           if ($signed) {
-            Add-Content $notesPath "`nFree code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)."
+            Add-Content $notesPath "`nFree code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). [Code signing policy](https://github.com/andriyg76/agterm-win/blob/windows-port/agterm-windows/packaging/README.md#code-signing-policy)"
           } else {
-            Add-Content $notesPath "`nUnsigned: SmartScreen warns on first run."
+            Add-Content $notesPath "`nUnsigned: SmartScreen warns on first run. [Code signing policy](https://github.com/andriyg76/agterm-win/blob/windows-port/agterm-windows/packaging/README.md#code-signing-policy)"
           }
           # a version/v* release is an older line than windows-port's, so it must not take GitHub's Latest
           $latest = if ($env:LATEST -eq 'true') { '--latest' } else { '--latest=false' }
