@@ -3424,6 +3424,7 @@ final class NativeShell {
         }
         let hidden = settings.interface.hidden
         nt_tree_set_icons(tree, hidden.contains(.workspaceIcons) && hidden.contains(.sessionIcons) ? 0 : 1)
+        nt_tree_set_chevrons(tree, hidden.contains(.workspaceChevrons) ? 0 : 1)
         switch plan {
         case .update(let changed):
             guard let rendered = renderedRows else { break }

@@ -29,7 +29,7 @@ public struct InterfaceSettings: Codable, Equatable, Sendable {
     /// drawn are the elements agterm-win's title bar, sidebar footer and sidebar rows have; the rest of macOS's catalog has no control here.
     static let drawn: Set<InterfaceElement> = [.sidebarToggle, .sessionName, .windowName, .sessionContext, .recentSessions, .scratch, .split, .overlayToggle,
                                                .dashboard, .quickTerminal, .customCommands, .updates, .newWorkspace, .newSession, .flaggedView, .focusFilter, .workspaceIcons,
-                                               .sessionIcons, .sessionProgress]
+                                               .sessionIcons, .workspaceChevrons, .sessionProgress]
 
     /// elements are the section's toggles, in the order macOS's tab lists them.
     public static func elements(in section: InterfaceElement.Section) -> [InterfaceElement] {

@@ -201,6 +201,8 @@ void nt_tree_update(void *tree, void *item, const uint16_t *text, uint16_t icon,
                     uint32_t rgb, int32_t blink, const uint16_t *info, uint32_t tint_light, uint32_t tint_dark, int32_t tint_parts);
 // nt_tree_set_icons opens the icon column before every row's title, or closes it; it follows the tree's DPI.
 void nt_tree_set_icons(void *tree, int32_t shown);
+// nt_tree_set_chevrons shows or hides workspace rows' fold buttons, Settings ▸ Interface's Workspace chevrons.
+void nt_tree_set_chevrons(void *tree, int32_t shown);
 // nt_tree_progress shows a session row's OSC 9;4 bar in place, without touching the rest of the row: `state` 0 none,
 // 1 running, 2 error, 3 indeterminate, 4 paused; `percent` -1 fills the track; `label` is the row's tooltip line.
 // A clear drops it.
