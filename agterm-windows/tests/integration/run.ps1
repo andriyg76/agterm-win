@@ -34,9 +34,6 @@ function ShellCaseSkipReason([string]$Name) {
     if ($Name -eq "overlay-keys" -and $native -eq "ARM64") {
         return "arm64: Ctrl+W closes the session under a program overlay instead of dismissing the overlay (x64 passes; SendChord/GetFocus on windows-11-arm). Re-enable when fixed."
     }
-    if ($Name -eq "phone-probe") {
-        return "agterm-win serves no all-windows catalog stream (macCatalog.windows), so the iPhone app asks to update it: #489. Re-enable with it."
-    }
     if ($Name -eq "docker-linux-terminal") {
         return "agterm-win cannot mirror a terminal host's window yet (window remote open refuses --origin-window): #352. Re-enable with it."
     }

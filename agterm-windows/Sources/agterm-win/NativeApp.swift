@@ -273,6 +273,7 @@ enum NativeApp {
         shells.append(shell)
         active = shell
         if starting { shell.started() }
+        if shell.serverName == nil { NativeOrigin.shared.windowsMayHaveChanged() }
     }
 
     static func saveSettings() {
@@ -289,6 +290,7 @@ enum NativeApp {
         } catch {
             log("native shell: saving the window library failed: \(error)")
         }
+        NativeOrigin.shared.windowsMayHaveChanged()
     }
 
     // MARK: windows
@@ -403,7 +405,10 @@ enum NativeApp {
     /// closed runs once a window is destroyed: the library forgets it as open, and the app ends with the last window.
     static func closed(_ shell: NativeShell) {
         shells.removeAll { $0 === shell }
-        if shell.serverName == nil { NativeOrigin.shared.windowClosed(shell.windowID) }
+        if shell.serverName == nil {
+            NativeOrigin.shared.windowClosed(shell.windowID)
+            NativeOrigin.shared.windowsMayHaveChanged()
+        }
         if active === shell { active = shells.last }
         // the last window stays open in the library, as every window does on File ▸ Quit, so the next launch has it back
         if !quitting, !shells.isEmpty {

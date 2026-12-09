@@ -38,10 +38,12 @@ final class NativeOrigin: CatalogStreamHost {
     private var evidence = CatalogPaneEvidence()
     private var evidenceLoop: Task<Void, Never>?
     private let epoch = Foundation.UUID().uuidString
+    /// servedWindows is the list all-windows viewers were last sent; nil until the first such hello.
+    private var servedWindows: [CatalogWindowEntry]?
 
     var versions: CatalogVersions {
         CatalogVersions(server: NativeApp.version, protocolVersion: PresentationCodec.version, catalog: CatalogCodec.version,
-                        live: NativeApp.zmx.decision.active == .live)
+                        live: NativeApp.zmx.decision.active == .live, windows: true)
     }
 
     private var hostName: String { ProcessInfo.processInfo.hostName }
@@ -50,6 +52,26 @@ final class NativeOrigin: CatalogStreamHost {
         NativeApp.book.originCatalogStore(window: window, liveActive: versions.live == true, servers: NativeApp.remoteNames) { id in
             NativeApp.shells.first { $0.windowID == id && $0.serverName == nil }?.localStore
         }
+    }
+
+    private var originWindows: [CatalogWindowEntry] {
+        NativeApp.book.originWindowEntries { id in NativeApp.shells.contains { $0.windowID == id && $0.serverName == nil } }
+    }
+
+    func catalogWindows(for hello: CatalogHello) -> CatalogWindowsSubscription {
+        guard versions.live == true else { return .refuse(reason: OriginCatalogRefusal.notLive.message(host: hostName), final: true) }
+        let entries = originWindows
+        servedWindows = entries
+        return .serve(versions, entries)
+    }
+
+    /// windowsMayHaveChanged sends every all-windows viewer the window list when a window opened, closed or was renamed.
+    func windowsMayHaveChanged() {
+        guard let served = servedWindows else { return }
+        let entries = originWindows
+        guard entries != served else { return }
+        servedWindows = entries
+        for stream in catalogStreams { stream.windowsChanged(entries) }
     }
 
     func catalogSubscription(for hello: CatalogHello) -> CatalogSubscription {

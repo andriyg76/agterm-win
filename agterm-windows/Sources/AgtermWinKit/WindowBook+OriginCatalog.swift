@@ -2,6 +2,12 @@ import Foundation
 import agtermCore
 
 extension WindowBook {
+    /// originWindowEntries is `WindowLibrary.originWindowEntries` over agterm-win's windows: the local windows `isOpen`
+    /// says have a store, in library order; server windows are never listed.
+    public func originWindowEntries(isOpen: (UUID) -> Bool) -> [CatalogWindowEntry] {
+        entries.filter { isOpen($0.id) }.map { CatalogWindowEntry(id: $0.id, name: $0.name) }
+    }
+
     /// originCatalogStore is `WindowLibrary.originCatalogStore` over agterm-win's windows: a viewer's hello names a local
     /// window, served while `open` has its store; a server window's tree belongs to its server, so it is refused as remote.
     public func originCatalogStore(window: String?, liveActive: Bool, servers: [String],

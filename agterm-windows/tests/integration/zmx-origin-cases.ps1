@@ -67,6 +67,11 @@ $shellCases["zmx-tree-origin"] = {
     $snapshot = Get-StreamSnapshot $state "agtermctl catalog subscribe" @{ version = 1; window = $window.id; pageRows = $true }
     if (-not ($snapshot.workspaces.sessions | ? { $_.id -eq $id })) { $failures += "the catalog snapshot of window $($window.id) lacks session ${id}: $($snapshot | ConvertTo-Json -Compress -Depth 4)" }
 
+    Note "an all-windows hello, the iPhone app's, is sent the open window list"
+    if ($version.result.macCatalog.windows -ne $true) { $failures += "version does not advertise macCatalog.windows" }
+    $listed = Get-StreamSnapshot $state "agtermctl catalog subscribe" @{ version = 1; windows = $true; pageRows = $true } -Windows
+    if (-not ($listed | ? { $_.id -eq $window.id })) { $failures += "the all-windows stream does not list window $($window.id): $($listed | ConvertTo-Json -Compress)" }
+
     Note "a Mac's zmx present gets the session's presentation snapshot with its status"
     Invoke-Ctl $state @("session", "status", "blocked", "--target", $id) | Out-Null
     $presented = Get-StreamSnapshot $state "agtermctl zmx present $id" @{ version = 1; kinds = @("status", "hud", "context", "info"); mode = "mirror" }
@@ -75,8 +80,9 @@ $shellCases["zmx-tree-origin"] = {
 }
 
 # Get-StreamSnapshot runs a Mac's streaming line (`catalog subscribe`, `zmx present <id>`) through agterm-ssh.exe as sshd's
-# DefaultShell, sends the viewer's `$Hello` frame and returns the first snapshot frame's body, or $null within 15 s.
-function Get-StreamSnapshot([string]$State, [string]$Command, [hashtable]$Hello) {
+# DefaultShell, sends the viewer's `$Hello` frame and returns the first snapshot frame's body (an all-windows hello's
+# `catalog.windows` list with -Windows), or $null within 15 s.
+function Get-StreamSnapshot([string]$State, [string]$Command, [hashtable]$Hello, [switch]$Windows) {
     $info = New-Object System.Diagnostics.ProcessStartInfo (Join-Path (Split-Path $ctl) "agterm-ssh.exe")
     $info.UseShellExecute = $false
     $info.RedirectStandardInput = $true
@@ -93,7 +99,8 @@ function Get-StreamSnapshot([string]$State, [string]$Command, [hashtable]$Hello)
             if (-not $read.Wait([int]($deadline - (Get-Date)).TotalMilliseconds)) { return $null }
             if ($null -eq $read.Result) { return $null }
             $frame = $read.Result | ConvertFrom-Json
-            if ($frame.kind -eq "snapshot") { return $frame.snapshot }
+            if ($Windows -and $frame.kind -eq "catalog.windows") { return ,@($frame.windows) }
+            if (-not $Windows -and $frame.kind -eq "snapshot") { return $frame.snapshot }
             if ($frame.kind -eq "refused") { Note "$Command refused: $($frame.reason)"; return $null }
         }
         $null
