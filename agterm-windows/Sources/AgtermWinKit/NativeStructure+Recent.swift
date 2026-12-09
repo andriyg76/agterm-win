@@ -8,7 +8,7 @@ extension NativeStructure {
 
     public func listRecentClosed() -> ControlResponse {
         guard let recent else { return Self.unserved(.recentList) }
-        return ControlResponse(ok: true, result: ControlResult(recent: recent.list.map(ControlRecentItem.init)))
+        return ControlResponse(ok: true, result: ControlResult(recent: ControlRecentItem.merged(recent.list, remote: recent.remote)))
     }
 
     public func clearRecentClosed() -> ControlResponse {
@@ -58,6 +58,18 @@ extension NativeControl {
         }
         let store = host.localStore
         let before = store.selectedSessionID
+        // an attached row's entry reopens through its origin, as a Mac's `attachedRecentRoute`
+        if request.cmd == .recentOpen, !ControlDispatcher.refusesArguments(request) {
+            let recent = host.localRecent
+            switch RecentClosedTarget.resolve(request.target, in: recent.list, remote: recent.remote) {
+            case .failure(let error): return failure(error.message)
+            case .success(.remote(let id)):
+                let response = await host.reopenAttached(id)
+                if response.ok { host.structureChanged(store, selectionMoved: store.selectedSessionID != before) }
+                return response
+            case .success(.local): break
+            }
+        }
         let response = await ControlDispatcher(actions: NativeStructure(store: store, recent: host.localRecent)).dispatch(request)
             ?? failure("\(request.cmd.rawValue) is not supported on Windows")
         if response.ok, request.cmd == .recentOpen || request.cmd == .sessionUndo {

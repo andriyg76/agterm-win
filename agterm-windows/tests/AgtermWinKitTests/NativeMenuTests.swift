@@ -1,4 +1,5 @@
 import AgtermWinKit
+import Foundation
 import Testing
 import agtermCore
 
@@ -205,6 +206,17 @@ struct NativeMenuTests {
         #expect(!empty[0].enabled && empty[0].children.isEmpty && !empty[1].enabled && empty[2].enabled)
         let file = NativeMenu.file(profiles: [], canCloseSession: false, recent: items)
         #expect(file.contains { $0.title == "Open Recent" } && file.last?.title == "Settings")
+    }
+
+    @Test func openRecentListsAttachedRowsAfterTheLocalEntries() {
+        let placement = RemoteRecentClosedItem.Placement(workspaceID: UUID(), workspaceName: "", workspaceIndex: 0, sessionIndex: 0, parentID: nil)
+        let remote = [RemoteRecentClosedItem(host: "box", originSessionID: "s1", name: "build", placement: placement)]
+        let recent = NativeMenu.recent([RecentClosedItem(kind: .session, title: "docs", subtitle: nil)], remote: remote, canUndoClose: false)
+        #expect(recent[0].children.map(\.title) == ["docs", "", "build - box", "", "Clear Menu"])
+        #expect(recent[0].children.map(\.pick) == [.recent(0), nil, .recentRemote(0), nil, .command(.clearRecent)])
+        #expect(NativeMenu.Pick(id: NativeMenu.Pick.recentRemote(3).id) == .recentRemote(3))
+        let only = NativeMenu.recent([], remote: remote, canUndoClose: false)
+        #expect(only[0].enabled && only[1].enabled && only[0].children.map(\.pick) == [.recentRemote(0), nil, .command(.clearRecent)])
     }
 
     @Test func newTopLevelSessionFollowsNewSessionInFile() {
