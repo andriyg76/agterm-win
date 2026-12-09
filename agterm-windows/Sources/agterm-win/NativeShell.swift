@@ -1656,12 +1656,14 @@ final class NativeShell {
     }
 
     private var activeSidebarDestination: SidebarDestination {
-        selected.map(sidebarDestination(for:)) ?? servers.first.map { .server($0.group, workspace: nil) } ?? .local(workspace: nil)
+        selected.map(sidebarDestination(for:)) ?? rootSidebarDestination
     }
 
-    /// rootSidebarDestination is the local top level, as in a local window on macOS; a server's sessions keep
-    /// New Session on Server.
-    private var rootSidebarDestination: SidebarDestination { .local(workspace: nil) }
+    /// rootSidebarDestination is the window's own top level, as on macOS: a local window's root workspace, a server
+    /// window's server root. Until the server starts it names none, so nothing launches there.
+    private var rootSidebarDestination: SidebarDestination {
+        serverName == nil ? .local(workspace: nil) : .server(servers.first?.group ?? windowID, workspace: nil)
+    }
 
     private func sidebarGroup(_ tag: Int64) -> SidebarDestination? {
         guard tag < 0, tag >= -Int64(sidebarGroups.count) else { return nil }
@@ -3408,10 +3410,10 @@ final class NativeShell {
             return (SessionSidebar.localTitle(run.name, exited: run.exited, attention: run.attention || run.unseen > 0, unseen: counting ? run.unseen : 0),
                     run.exited, run.indicator, StatusGlyph.infoText(run.info))
         }
+        // a server window's title names its server, so the server's tree is the window's top level, as on a Mac
         var roots: [SidebarRoot] = local.map { SidebarRoot(item: $0, server: nil) }
         for server in servers {
-            roots.append(SidebarRoot(item: SessionSidebar.server(id: server.group, label: server.label, store: server.remote.store, unseen: unseen),
-                                     server: server))
+            roots += SessionSidebar.items(server.remote.store, unseen: unseen).map { SidebarRoot(item: $0, server: server) }
         }
         var rows: [SidebarRow] = []
         func flatten(_ item: SessionSidebar.Item, server: Server?, depth: Int) {
@@ -3469,7 +3471,7 @@ final class NativeShell {
             let destination: SidebarDestination?
             let tag: Int64
             if item.isWorkspace {
-                destination = server.map { .server($0.group, workspace: item.id == $0.group ? nil : item.id) } ?? .local(workspace: item.id)
+                destination = server.map { .server($0.group, workspace: item.id) } ?? .local(workspace: item.id)
                 tag = -Int64(sidebarGroups.count + 1)
             } else {
                 destination = nil
@@ -3538,7 +3540,7 @@ final class NativeShell {
     }
 
     /// folded keeps a row the user folded or unfolded that way in its window's tree, as `workspace.collapse` and
-    /// `session.collapse` do. A server's section row has nothing to keep.
+    /// `session.collapse` do.
     fileprivate func folded(_ tag: Int64, expanded: Bool) {
         guard let id = rowID(tag) else { return }
         let workspace = tag < 0
@@ -3552,7 +3554,7 @@ final class NativeShell {
         DispatchQueue.main.async { [weak self] in self?.structure(cmd, target: id) }
     }
 
-    /// dragRow is a row as the drag planner sees it, with its tree's store; a server's section row is none.
+    /// dragRow is a row as the drag planner sees it, with its tree's store.
     private func dragRow(_ tag: Int64) -> (store: AppStore, row: SidebarDrag.Row)? {
         if let destination = sidebarGroup(tag) {
             return rowID(destination: destination).map { (storeOf(destination), .workspace($0)) }
@@ -4026,7 +4028,7 @@ final class NativeShell {
         var point = POINT(x: x, y: y)
         let tag = nt_tree_item_at(tree, &point.x, &point.y)
         let session = tag > 0 && tag <= Int64(tagged.count) ? tagged[Int(tag) - 1] : nil
-        let destination = sidebarGroup(tag) ?? session.map(sidebarDestination(for:)) ?? .local(workspace: nil)
+        let destination = sidebarGroup(tag) ?? session.map(sidebarDestination(for:)) ?? rootSidebarDestination
         let names = menuServers
         let entries = sidebarEntries(destination: destination, names: names, session: session)
         let section = structureMenu(session: session, destination: destination)

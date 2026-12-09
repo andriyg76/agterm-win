@@ -206,6 +206,17 @@ function Invoke-ServerSidebarChurn($Shell, $Backend, [scriptblock]$Churn) {
     if (-not $tree) { return @("no sidebar tree in the server window") }
     $serverWindow = (Get-RemoteWindow $state $Backend.Name).id
     $failures = @()
+    Start-Sleep -Milliseconds 600
+    Save-Snapshot $Shell "server-window-sidebar" $window
+    # the title names the server, so its tree is the window's top level: one row per session and named workspace (#561)
+    $rows = { [int][AgtermWin32]::SendMessageW($tree, 0x1105, [IntPtr]::Zero, [IntPtr]::Zero) }   # TVM_GETCOUNT
+    $expected = {
+        $workspaces = @((Invoke-Ctl $state @("tree", "--window", $serverWindow)).result.tree.workspaces)
+        @($workspaces | % { $_.sessions } | ? { $_ }).Count + @($workspaces | ? { -not $_.root }).Count
+    }
+    if (-not (Wait-Until { (& $rows) -eq (& $expected) } 10)) {
+        $failures += "the server window's sidebar has $(& $rows) rows for $(& $expected) sessions and workspaces (server-window-sidebar.png)"
+    }
     for ($round = 0; $round -lt 3; $round++) {
         $churned = & $Churn $round
         if ($churned -notmatch "churned") { return $failures + @("round $($round): the server's churn did not finish: $churned") }
