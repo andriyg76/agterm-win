@@ -354,6 +354,8 @@ $shellCases["docker-server-phone-pair"] = {
     $info.Arguments = "-T -i `"$key`" -p $($dockerSsh.Port) -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes " +
         "-o `"UserKnownHostsFile=$known`" agterm@127.0.0.1"
     $failures += Complete-PhonePairing $Shell $id $open.Window $info
+    # the results upload stops on a file it cannot read, and a private key has no place in it
+    Remove-Item -LiteralPath $key -Force -ErrorAction SilentlyContinue
     $listed = & $dockerServerBackend.Ctl @("phone", "list", "--json")
     if ($listed.Code -ne 0 -or -not ((ConvertFrom-PhoneList $listed.Out) | ? { $_.name -eq $phoneName })) {
         $failures += "phone list does not read the paired phone: $($listed.Out)"
@@ -455,6 +457,8 @@ $shellCases["server-phone-pair"] = {
     $info.Arguments = "-T -i `"$key`" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes " +
         "-o `"UserKnownHostsFile=$known`" $runnerUser@127.0.0.1"
     $failures += Complete-PhonePairing $Shell $id $open.Window $info
+    # the results upload stops on a file it cannot read, and a private key has no place in it
+    Remove-Item -LiteralPath $key -Force -ErrorAction SilentlyContinue
     $listed = Invoke-LocalServerCtl @("phone", "list", "--json")
     if ($listed.Code -ne 0 -or -not ((ConvertFrom-PhoneList $listed.Out) | ? { $_.name -eq $phoneName })) {
         $failures += "phone list does not read the paired phone: $($listed.Out)"
