@@ -139,7 +139,8 @@
       "hooks": "Hooks",
       "noIssues": "No issues.",
       "chooseTitle": "Choose the folder holding keymap.conf",
-      "reload": "Reload"
+      "reload": "Reload",
+      "diagnosticLine": "line {{line}}: {{message}}"
     }
   },
   "value": {
@@ -350,7 +351,8 @@
     "expandWorkspace": "Expand Workspace",
     "exitFullScreen": "Exit Full Screen",
     "view": "View",
-    "topLevel": "Top Level"
+    "topLevel": "Top Level",
+    "topLevelSessions": "Top-Level Sessions"
   },
   "dialog": {
     "closeLocal": "Close {{name}}? Its program ends.",
@@ -385,7 +387,13 @@
     "cancel": "Cancel",
     "yes": "Yes",
     "no": "No",
-    "find": "Find"
+    "find": "Find",
+    "error": {
+      "direct2d": "Direct2D or DirectWrite did not start",
+      "noFont": "no monospace font found",
+      "terminal": "libghostty-vt could not create a terminal",
+      "renderState": "libghostty-vt could not create render state"
+    }
   },
   "palette": {
     "cue": {
@@ -410,7 +418,8 @@
     "moveToBottom": "Move to Bottom",
     "dismiss": "Dismiss",
     "more": "+{{count}} more",
-    "actionFailed": "{{action}}: {{reason}}"
+    "actionFailed": "{{action}}: {{reason}}",
+    "pickerBusy": "another picker or dialog is open in this window"
   },
   "page": {
     "button": {
@@ -518,7 +527,14 @@
     "installed": "{{label}}: agterm-server installed.",
     "installedHooksIncomplete": "{{label}}: agterm-server installed; agent hooks are incomplete (run agterm-server install-hooks in WSL).",
     "installedBusHidden": "{{label}}: agterm-server installed, but WSLg hides the systemd user bus; restart the distribution to start it.",
-    "installExited": "{{label}}: install exited {{code}}. See agterm-win.log."
+    "installExited": "{{label}}: install exited {{code}}. See agterm-win.log.",
+    "reason": {
+      "notInstalled": "agterm-server is not installed",
+      "notInstalledHere": "agterm-server is not installed in this distribution",
+      "noAnswer": "agterm-server did not answer ({{detail}})",
+      "updating": "agterm-server {{installed}} is installed; updating to {{expected}}",
+      "distributionUnreachable": "WSL distribution is not reachable: {{detail}}"
+    }
   },
   "remote": {
     "reattachWhich": "Reattach which?",
@@ -539,13 +555,19 @@
     "attachWhich": "Attach from which host?",
     "listing": "listing sessions on {{host}}…",
     "tooMany": "{{host}} offers too many sessions",
-    "attaching": "attaching {{name}}…"
+    "attaching": "attaching {{name}}…",
+    "reopening": "reopening…",
+    "notReopened": "not reopened",
+    "noAnswer": "{{host}}: no answer",
+    "attachFailed": "attach failed",
+    "copyingTo": "copying to {{host}}"
   },
   "defaultFolder": {
     "serverPromptTopLevel": "Folder on the server for new top-level sessions:",
     "serverPrompt": "Folder on the server for new sessions in {{name}}:",
     "pickTitle": "Choose the default folder for {{name}}",
-    "notSet": "The default folder could not be set."
+    "notSet": "The default folder could not be set.",
+    "pickTitleTopLevel": "Choose the default folder for top-level sessions"
   },
   "updates": {
     "channel": {
@@ -581,7 +603,24 @@
     "notLive": "Reset Live Sessions needs Live sessions mode for this launch and the next.",
     "listingFailed": "The live session list could not be read. Nothing was reset.",
     "inventoryIncomplete": "The saved sessions could not be verified. Nothing was reset.",
-    "nothingToReset": "No live sessions could be selected for reset."
+    "nothingToReset": "No live sessions could be selected for reset.",
+    "dialog": {
+      "title": "Reset Live Sessions?",
+      "willReset_one": "{{count}} live session will be reset.",
+      "willReset_other": "{{count}} live sessions will be reset.",
+      "allOutdated_one": "It predates the last Live sessions update and will be recreated on the current one.",
+      "allOutdated_other": "They all predate the last Live sessions update and will be recreated on the current one.",
+      "someOutdated_one": "{{count}} of them predates the last Live sessions update and will be recreated on the current one.",
+      "someOutdated_other": "{{count}} of them predate the last Live sessions update and will be recreated on the current one.",
+      "relaunch": "agterm quits and reopens itself right away with your sessions and layout. Commands that were running in those sessions are started again where possible; other work running in them stops, and agent conversations may need to be resumed by hand."
+    },
+    "notice": {
+      "notRead": "Live sessions were not reset: the session list could not be read.",
+      "partial_one": "The reset covered {{reset}} of {{count}} live session. Run File ▸ Reset Live Sessions… again for the rest.",
+      "partial_other": "The reset covered {{reset}} of {{count}} live sessions. Run File ▸ Reset Live Sessions… again for the rest.",
+      "unconfirmed_one": "Some previous processes in {{count}} session may still be running; those commands were not restarted.",
+      "unconfirmed_other": "Some previous processes in {{count}} sessions may still be running; those commands were not restarted."
+    }
   },
   "lead": {
     "takingOver": "Taking over…",
@@ -596,7 +635,8 @@
     "dontAsk": "Don't ask again this session"
   },
   "customCommand": {
-    "failed": "Command failed"
+    "failed": "Command failed",
+    "exit": "exit {{status}}"
   },
   "sidebar": {
     "ended": "{{name}} (ended)",
@@ -624,5 +664,16 @@
     "up": "Up",
     "down": "Down",
     "insert": "Insert"
+  },
+  "startup": {
+    "starting": "Starting…",
+    "waitingForPrevious": "Waiting for the previous agterm to quit…",
+    "readingSettings": "Reading settings…",
+    "loadingKeys": "Loading key mapping and terminal config…",
+    "readingWindows": "Reading windows…",
+    "preparingHooks": "Preparing hooks and notifications…",
+    "openingWindows": "Opening windows…",
+    "checkingLiveSessions": "Checking live sessions…",
+    "startingSessions": "Starting sessions…"
   }
 }

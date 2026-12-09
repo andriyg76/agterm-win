@@ -1,4 +1,5 @@
 #include "NativeShim.h"
+#include "NativeText.h"
 
 #define NOMINMAX
 #include <windows.h>
@@ -893,18 +894,18 @@ extern "C" nt_terminal *nt_create(void *window, const uint16_t *font, float poin
     if (FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, terminal->d2d.put())) ||
         FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),
                                    reinterpret_cast<IUnknown **>(terminal->dwrite.put())))) {
-        return fail(L"Direct2D or DirectWrite did not start", terminal);
+        return fail(nt::text("shim.error.direct2d", L"Direct2D or DirectWrite did not start"), terminal);
     }
-    if (!terminal->loadFont(reinterpret_cast<const wchar_t *>(font))) return fail(L"no monospace font found", terminal);
+    if (!terminal->loadFont(reinterpret_cast<const wchar_t *>(font))) return fail(nt::text("shim.error.noFont", L"no monospace font found"), terminal);
     terminal->points = points;
     terminal->dpi = static_cast<float>(GetDpiForWindow(terminal->window));
     terminal->measure();
     if (ghostty_terminal_new(nullptr, &terminal->emulator, static_cast<uint16_t>(terminal->columns),
                             static_cast<uint16_t>(terminal->rows)) != GHOSTTY_SUCCESS) {
-        return fail(L"libghostty-vt could not create a terminal", terminal);
+        return fail(nt::text("shim.error.terminal", L"libghostty-vt could not create a terminal"), terminal);
     }
     if (ghostty_render_state_new(nullptr, &terminal->render) != GHOSTTY_SUCCESS) {
-        return fail(L"libghostty-vt could not create render state", terminal);
+        return fail(nt::text("shim.error.renderState", L"libghostty-vt could not create render state"), terminal);
     }
     GhosttyColorRgb foreground{0xCC, 0xCC, 0xCC}, background{0x1E, 0x1E, 0x1E};
     size_t scrollbackLines = 10000, scrollbackBytes = SIZE_MAX;

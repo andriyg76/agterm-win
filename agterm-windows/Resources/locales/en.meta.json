@@ -139,7 +139,8 @@
       "hooks": "Section heading over the hooks problems box.",
       "noIssues": "Shown in a problems box when the file has none.",
       "chooseTitle": "Title of the folder picker; keymap.conf is a file name.",
-      "reload": "Button that reads keymap.conf or hooks.conf again."
+      "reload": "Button that reads keymap.conf or hooks.conf again.",
+      "diagnosticLine": "A problem found in keymap.conf; {{line}} is the line number, {{message}} the problem, in English."
     }
   },
   "value": {
@@ -350,7 +351,8 @@
     "expandWorkspace": "Sidebar menu item, the opposite of Collapse Workspace.",
     "exitFullScreen": "View menu item, the opposite of Enter Full Screen.",
     "view": "Submenu of the terminal's context menu.",
-    "topLevel": "Name for sessions outside any workspace, in Move to and Move Under menus."
+    "topLevel": "Name for sessions outside any workspace, in Move to and Move Under menus.",
+    "topLevelSessions": "The sessions outside any workspace, as a group; fills {{label}} in the View menu's focus items (Focus on {{label}}, Add {{label}} to Focus)."
   },
   "dialog": {
     "closeLocal": "Confirmation before closing a local session; {{name}} is the session's name.",
@@ -382,7 +384,13 @@
     "cancel": "Button of a message card.",
     "yes": "Button of a message card.",
     "no": "Button of a message card.",
-    "find": "Grey hint in an empty search field, such as the terminal's Find bar."
+    "find": "Grey hint in an empty search field, such as the terminal's Find bar.",
+    "error": {
+      "direct2d": "Error box when a terminal cannot be created: the Windows graphics libraries did not start.",
+      "noFont": "Error box when a terminal cannot be created: no fixed-width font is installed.",
+      "terminal": "Error box when a terminal cannot be created; libghostty-vt is a library name.",
+      "renderState": "Error box when a terminal cannot be created; libghostty-vt is a library name."
+    }
   },
   "palette": {
     "cue": {
@@ -406,7 +414,8 @@
     "moveToBottom": "Notice bar menu item moving the bar to the window's bottom.",
     "dismiss": "Notice bar menu item closing the shown notice.",
     "more": "Notice bar label counting the notices waiting behind the shown one.",
-    "actionFailed": "A failure notice: {{action}} names what failed, {{reason}} why, sometimes in English from a server."
+    "actionFailed": "A failure notice: {{action}} names what failed, {{reason}} why, sometimes in English from a server.",
+    "pickerBusy": "Reason a command did nothing: shown after the command's name and a colon."
   },
   "page": {
     "button": {
@@ -514,7 +523,14 @@
     "installed": "Notice bar result. {{label}} is a WSL distribution or remote host. agterm-server and agterm-linux are product names.",
     "installedHooksIncomplete": "Notice bar result; agterm-server install-hooks is a command. {{label}} is a WSL distribution or remote host. agterm-server and agterm-linux are product names.",
     "installedBusHidden": "Notice bar result. {{label}} is a WSL distribution or remote host. agterm-server and agterm-linux are product names.",
-    "installExited": "Notice bar error; {{code}} is an exit code, agterm-win.log a file name."
+    "installExited": "Notice bar error; {{code}} is an exit code, agterm-win.log a file name.",
+    "reason": {
+      "notInstalled": "Why agterm-server is being installed; fills {{reason}} in the installing notice.",
+      "notInstalledHere": "Why agterm-server is being installed in a WSL distribution; fills {{reason}} in the installing notice.",
+      "noAnswer": "Why agterm-server is being reinstalled; {{detail}} is the error, usually in English.",
+      "updating": "Why agterm-server is being updated; {{installed}} and {{expected}} are version numbers.",
+      "distributionUnreachable": "Why a WSL server cannot be used; {{detail}} is the error, usually in English."
+    }
   },
   "remote": {
     "reattachWhich": "Prompt of File ▸ Detached Sessions' list.",
@@ -535,13 +551,19 @@
     "attachWhich": "Prompt of File ▸ Attach Remote's list of remotes.",
     "listing": "HUD progress line.",
     "tooMany": "HUD failure.",
-    "attaching": "HUD progress line; {{name}} is a remote session."
+    "attaching": "HUD progress line; {{name}} is a remote session.",
+    "reopening": "Progress HUD while a closed session attached from another machine is reopened.",
+    "notReopened": "HUD reason when reopening an attached session failed without a reason from the other machine.",
+    "noAnswer": "HUD reason when the remote host {{host}} did not answer.",
+    "attachFailed": "HUD reason when attaching a remote session failed without a reason from the other machine.",
+    "copyingTo": "Progress HUD while pasted files are copied to the machine {{host}} the session runs on."
   },
   "defaultFolder": {
     "serverPromptTopLevel": "Label of the Default Folder prompt for a server window's top-level sessions.",
     "serverPrompt": "Label of the Default Folder prompt; {{name}} is the workspace.",
     "pickTitle": "Title of the folder picker; {{name}} is a workspace or the top-level sessions' label.",
-    "notSet": "Notice."
+    "notSet": "Notice.",
+    "pickTitleTopLevel": "Folder picker title for the sessions outside any workspace."
   },
   "updates": {
     "channel": {
@@ -577,7 +599,19 @@
     "notLive": "Message after File ▸ Reset Live Sessions… is refused. Live sessions names a Restore sessions mode in Settings ▸ General.",
     "listingFailed": "Message after File ▸ Reset Live Sessions… is refused. Live sessions names a Restore sessions mode in Settings ▸ General.",
     "inventoryIncomplete": "Message after File ▸ Reset Live Sessions… is refused. Live sessions names a Restore sessions mode in Settings ▸ General.",
-    "nothingToReset": "Message after File ▸ Reset Live Sessions… is refused. Live sessions names a Restore sessions mode in Settings ▸ General."
+    "nothingToReset": "Message after File ▸ Reset Live Sessions… is refused. Live sessions names a Restore sessions mode in Settings ▸ General.",
+    "dialog": {
+      "title": "Title of the confirmation before Live sessions are reset.",
+      "willReset": "First sentence of the Live sessions reset confirmation; {{count}} is the number of sessions.",
+      "allOutdated": "Reset confirmation, when every session to reset was started by an older Live sessions version; {{count}} is their number.",
+      "someOutdated": "Reset confirmation, when some of the sessions were started by an older Live sessions version; {{count}} is how many.",
+      "relaunch": "Last part of the Live sessions reset confirmation."
+    },
+    "notice": {
+      "notRead": "Notice after a relaunch when the reset could not read the session list.",
+      "partial": "Notice after a relaunch when the reset did not finish; {{reset}} sessions were reset out of {{count}}. File ▸ Reset Live Sessions… names the menu item.",
+      "unconfirmed": "Added to the unfinished-reset notice; {{count}} is the number of sessions."
+    }
   },
   "lead": {
     "takingOver": "Shown over a Live session pane while this PC takes it back from another computer.",
@@ -592,7 +626,8 @@
     "dontAsk": "Check box of the clipboard question."
   },
   "customCommand": {
-    "failed": "Title of the Windows notification when a custom command from keymap.conf fails."
+    "failed": "Title of the Windows notification when a custom command from keymap.conf fails.",
+    "exit": "Reason a custom command failed, after its name and a colon; {{status}} is the exit code."
   },
   "sidebar": {
     "ended": "Sidebar row of a session whose program ended; {{name}} is the session.",
@@ -620,5 +655,16 @@
     "up": "Name of the Up key in a shortcut label such as Ctrl+Shift+T; use the name printed on keyboards and in Windows menus in your language.",
     "down": "Name of the Down key in a shortcut label such as Ctrl+Shift+T; use the name printed on keyboards and in Windows menus in your language.",
     "insert": "Name of the Insert key in a shortcut label such as Ctrl+Shift+T; use the name printed on keyboards and in Windows menus in your language."
+  },
+  "startup": {
+    "starting": "Launch banner's line before the first step is named.",
+    "waitingForPrevious": "Launch banner step after a Live sessions reset relaunch.",
+    "readingSettings": "Launch banner step.",
+    "loadingKeys": "Launch banner step.",
+    "readingWindows": "Launch banner step.",
+    "preparingHooks": "Launch banner step.",
+    "openingWindows": "Launch banner step.",
+    "checkingLiveSessions": "Launch banner step.",
+    "startingSessions": "Launch banner step."
   }
 }

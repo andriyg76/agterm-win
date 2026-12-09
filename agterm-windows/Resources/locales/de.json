@@ -139,7 +139,8 @@
       "hooks": "Hooks",
       "noIssues": "Keine Probleme.",
       "chooseTitle": "Ordner mit keymap.conf auswählen",
-      "reload": "Neu laden"
+      "reload": "Neu laden",
+      "diagnosticLine": "Zeile {{line}}: {{message}}"
     }
   },
   "value": {
@@ -348,7 +349,8 @@
     "expandWorkspace": "Arbeitsbereich erweitern",
     "exitFullScreen": "Vollbild beenden",
     "view": "Ansicht",
-    "topLevel": "Oberste Ebene"
+    "topLevel": "Oberste Ebene",
+    "topLevelSessions": "Sitzungen auf oberster Ebene"
   },
   "dialog": {
     "closeLocal": "{{name}} schließen? Das Programm wird beendet.",
@@ -383,7 +385,13 @@
     "cancel": "Abbrechen",
     "yes": "Ja",
     "no": "Nein",
-    "find": "Suchen"
+    "find": "Suchen",
+    "error": {
+      "direct2d": "Direct2D oder DirectWrite wurde nicht gestartet",
+      "noFont": "keine Festbreitenschrift gefunden",
+      "terminal": "libghostty-vt konnte kein Terminal erstellen",
+      "renderState": "libghostty-vt konnte keinen Renderzustand erstellen"
+    }
   },
   "palette": {
     "cue": {
@@ -408,7 +416,8 @@
     "moveToBottom": "Nach unten verschieben",
     "dismiss": "Schließen",
     "more": "+{{count}} weitere",
-    "actionFailed": "{{action}}: {{reason}}"
+    "actionFailed": "{{action}}: {{reason}}",
+    "pickerBusy": "in diesem Fenster ist bereits eine andere Auswahl oder ein anderer Dialog geöffnet"
   },
   "page": {
     "button": {
@@ -516,7 +525,14 @@
     "installed": "{{label}}: agterm-server installiert.",
     "installedHooksIncomplete": "{{label}}: agterm-server installiert; Agent-Hooks sind unvollständig (führen Sie agterm-server install-hooks in WSL aus).",
     "installedBusHidden": "{{label}}: agterm-server installiert, aber WSLg verbirgt den systemd-Benutzerbus; starten Sie die Distribution neu, um ihn zu starten.",
-    "installExited": "{{label}}: Installation mit Code {{code}} beendet. Siehe agterm-win.log."
+    "installExited": "{{label}}: Installation mit Code {{code}} beendet. Siehe agterm-win.log.",
+    "reason": {
+      "notInstalled": "agterm-server ist nicht installiert",
+      "notInstalledHere": "agterm-server ist in dieser Distribution nicht installiert",
+      "noAnswer": "agterm-server hat nicht geantwortet ({{detail}})",
+      "updating": "agterm-server {{installed}} ist installiert; Update auf {{expected}}",
+      "distributionUnreachable": "WSL-Distribution ist nicht erreichbar: {{detail}}"
+    }
   },
   "remote": {
     "reattachWhich": "Was erneut anfügen?",
@@ -537,13 +553,19 @@
     "attachWhich": "Von welchem Host anfügen?",
     "listing": "Sitzungen auf {{host}} werden aufgelistet…",
     "tooMany": "{{host}} bietet zu viele Sitzungen an",
-    "attaching": "{{name}} wird angefügt…"
+    "attaching": "{{name}} wird angefügt…",
+    "reopening": "wird erneut geöffnet…",
+    "notReopened": "nicht erneut geöffnet",
+    "noAnswer": "{{host}}: keine Antwort",
+    "attachFailed": "konnte nicht angefügt werden",
+    "copyingTo": "wird nach {{host}} kopiert"
   },
   "defaultFolder": {
     "serverPromptTopLevel": "Ordner auf dem Server für neue Sitzungen auf oberster Ebene:",
     "serverPrompt": "Ordner auf dem Server für neue Sitzungen in {{name}}:",
     "pickTitle": "Standardordner für {{name}} auswählen",
-    "notSet": "Der Standardordner konnte nicht festgelegt werden."
+    "notSet": "Der Standardordner konnte nicht festgelegt werden.",
+    "pickTitleTopLevel": "Standardordner für Sitzungen auf oberster Ebene auswählen"
   },
   "updates": {
     "channel": {
@@ -579,7 +601,24 @@
     "notLive": "Live-Sitzungen zurücksetzen erfordert den Modus „Live-Sitzungen“ für diesen und den nächsten Start.",
     "listingFailed": "Die Liste der Live-Sitzungen konnte nicht gelesen werden. Es wurde nichts zurückgesetzt.",
     "inventoryIncomplete": "Die gespeicherten Sitzungen konnten nicht überprüft werden. Es wurde nichts zurückgesetzt.",
-    "nothingToReset": "Es konnten keine Live-Sitzungen zum Zurücksetzen ausgewählt werden."
+    "nothingToReset": "Es konnten keine Live-Sitzungen zum Zurücksetzen ausgewählt werden.",
+    "dialog": {
+      "title": "Live-Sitzungen zurücksetzen?",
+      "willReset_one": "{{count}} Live-Sitzung wird zurückgesetzt.",
+      "willReset_other": "{{count}} Live-Sitzungen werden zurückgesetzt.",
+      "allOutdated_one": "Sie stammt aus der Zeit vor dem letzten Update von „Live-Sitzungen“ und wird mit der aktuellen Version neu erstellt.",
+      "allOutdated_other": "Alle stammen aus der Zeit vor dem letzten Update von „Live-Sitzungen“ und werden mit der aktuellen Version neu erstellt.",
+      "someOutdated_one": "{{count}} davon stammt aus der Zeit vor dem letzten Update von „Live-Sitzungen“ und wird mit der aktuellen Version neu erstellt.",
+      "someOutdated_other": "{{count}} davon stammen aus der Zeit vor dem letzten Update von „Live-Sitzungen“ und werden mit der aktuellen Version neu erstellt.",
+      "relaunch": "agterm wird beendet und sofort mit Ihren Sitzungen und deren Layout wieder geöffnet. Befehle, die in diesen Sitzungen liefen, werden nach Möglichkeit neu gestartet; andere darin laufende Arbeit wird beendet, und Agent-Unterhaltungen müssen eventuell manuell fortgesetzt werden."
+    },
+    "notice": {
+      "notRead": "Die Live-Sitzungen wurden nicht zurückgesetzt: Die Sitzungsliste konnte nicht gelesen werden.",
+      "partial_one": "Das Zurücksetzen hat {{reset}} von {{count}} Live-Sitzung erfasst. Führen Sie Datei ▸ Live-Sitzungen zurücksetzen… erneut aus, um die übrigen zurückzusetzen.",
+      "partial_other": "Das Zurücksetzen hat {{reset}} von {{count}} Live-Sitzungen erfasst. Führen Sie Datei ▸ Live-Sitzungen zurücksetzen… erneut aus, um die übrigen zurückzusetzen.",
+      "unconfirmed_one": "Einige frühere Prozesse in {{count}} Sitzung laufen möglicherweise noch; diese Befehle wurden nicht neu gestartet.",
+      "unconfirmed_other": "Einige frühere Prozesse in {{count}} Sitzungen laufen möglicherweise noch; diese Befehle wurden nicht neu gestartet."
+    }
   },
   "lead": {
     "takingOver": "Wird übernommen…",
@@ -594,7 +633,8 @@
     "dontAsk": "In dieser Sitzung nicht mehr fragen"
   },
   "customCommand": {
-    "failed": "Befehl fehlgeschlagen"
+    "failed": "Befehl fehlgeschlagen",
+    "exit": "beendet mit Code {{status}}"
   },
   "sidebar": {
     "ended": "{{name}} (beendet)",
@@ -622,5 +662,16 @@
     "up": "Oben",
     "down": "Unten",
     "insert": "Einfg"
+  },
+  "startup": {
+    "starting": "Wird gestartet…",
+    "waitingForPrevious": "Warten, bis das vorherige agterm beendet ist…",
+    "readingSettings": "Einstellungen werden gelesen…",
+    "loadingKeys": "Tastenbelegung und Terminalkonfiguration werden geladen…",
+    "readingWindows": "Fenster werden gelesen…",
+    "preparingHooks": "Hooks und Benachrichtigungen werden vorbereitet…",
+    "openingWindows": "Fenster werden geöffnet…",
+    "checkingLiveSessions": "Live-Sitzungen werden überprüft…",
+    "startingSessions": "Sitzungen werden gestartet…"
   }
 }

@@ -72,7 +72,7 @@ extension NativeShell {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     NativeApp.shells.first { $0.windowID == windowID }?
-                        .reportCommandFailure(command, reason: "exit \(status)", detail: detail, sessionID: sessionText)
+                        .reportCommandFailure(command, reason: L10n.t("customCommand.exit", ["status": String(status)]), detail: detail, sessionID: sessionText)
                 }
             }
         }.start()

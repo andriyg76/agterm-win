@@ -139,7 +139,8 @@
       "hooks": "Hooks",
       "noIssues": "No hay problemas.",
       "chooseTitle": "Elegir la carpeta que contiene keymap.conf",
-      "reload": "Volver a cargar"
+      "reload": "Volver a cargar",
+      "diagnosticLine": "línea {{line}}: {{message}}"
     }
   },
   "value": {
@@ -348,7 +349,8 @@
     "expandWorkspace": "Expandir área de trabajo",
     "exitFullScreen": "Salir de pantalla completa",
     "view": "Ver",
-    "topLevel": "Nivel superior"
+    "topLevel": "Nivel superior",
+    "topLevelSessions": "Sesiones de nivel superior"
   },
   "dialog": {
     "closeLocal": "¿Cerrar {{name}}? Su programa terminará.",
@@ -386,7 +388,13 @@
     "cancel": "Cancelar",
     "yes": "Sí",
     "no": "No",
-    "find": "Buscar"
+    "find": "Buscar",
+    "error": {
+      "direct2d": "Direct2D o DirectWrite no se iniciaron",
+      "noFont": "no se encontró ninguna fuente monoespaciada",
+      "terminal": "libghostty-vt no pudo crear un terminal",
+      "renderState": "libghostty-vt no pudo crear el estado de renderizado"
+    }
   },
   "palette": {
     "cue": {
@@ -412,7 +420,8 @@
     "moveToBottom": "Mover abajo",
     "dismiss": "Descartar",
     "more": "+{{count}} más",
-    "actionFailed": "{{action}}: {{reason}}"
+    "actionFailed": "{{action}}: {{reason}}",
+    "pickerBusy": "ya hay otro selector o cuadro de diálogo abierto en esta ventana"
   },
   "page": {
     "button": {
@@ -520,7 +529,14 @@
     "installed": "{{label}}: agterm-server instalado.",
     "installedHooksIncomplete": "{{label}}: agterm-server instalado; los hooks del agente están incompletos (ejecute agterm-server install-hooks en WSL).",
     "installedBusHidden": "{{label}}: agterm-server instalado, pero WSLg oculta el bus de usuario de systemd; reinicie la distribución para iniciarlo.",
-    "installExited": "{{label}}: la instalación terminó con el código {{code}}. Consulte agterm-win.log."
+    "installExited": "{{label}}: la instalación terminó con el código {{code}}. Consulte agterm-win.log.",
+    "reason": {
+      "notInstalled": "agterm-server no está instalado",
+      "notInstalledHere": "agterm-server no está instalado en esta distribución",
+      "noAnswer": "agterm-server no respondió ({{detail}})",
+      "updating": "está instalado agterm-server {{installed}}; actualizando a {{expected}}",
+      "distributionUnreachable": "la distribución de WSL no está accesible: {{detail}}"
+    }
   },
   "remote": {
     "reattachWhich": "¿Qué elemento volver a acoplar?",
@@ -541,13 +557,19 @@
     "attachWhich": "¿Acoplar desde qué host?",
     "listing": "enumerando sesiones en {{host}}…",
     "tooMany": "{{host}} ofrece demasiadas sesiones",
-    "attaching": "acoplando {{name}}…"
+    "attaching": "acoplando {{name}}…",
+    "reopening": "reabriendo…",
+    "notReopened": "no se volvió a abrir",
+    "noAnswer": "{{host}}: sin respuesta",
+    "attachFailed": "error al acoplar",
+    "copyingTo": "copiando a {{host}}"
   },
   "defaultFolder": {
     "serverPromptTopLevel": "Carpeta del servidor para las sesiones nuevas de nivel superior:",
     "serverPrompt": "Carpeta del servidor para las sesiones nuevas en {{name}}:",
     "pickTitle": "Elegir la carpeta predeterminada para {{name}}",
-    "notSet": "No se pudo establecer la carpeta predeterminada."
+    "notSet": "No se pudo establecer la carpeta predeterminada.",
+    "pickTitleTopLevel": "Elegir la carpeta predeterminada para las sesiones de nivel superior"
   },
   "updates": {
     "channel": {
@@ -583,7 +605,29 @@
     "notLive": "Restablecer sesiones vivas requiere el modo Sesiones vivas en este inicio y en el siguiente.",
     "listingFailed": "No se pudo leer la lista de sesiones vivas. No se restableció nada.",
     "inventoryIncomplete": "No se pudieron comprobar las sesiones guardadas. No se restableció nada.",
-    "nothingToReset": "No se pudo seleccionar ninguna sesión viva para restablecer."
+    "nothingToReset": "No se pudo seleccionar ninguna sesión viva para restablecer.",
+    "dialog": {
+      "title": "¿Restablecer sesiones vivas?",
+      "willReset_one": "Se restablecerá {{count}} sesión viva.",
+      "willReset_many": "Se restablecerán {{count}} de sesiones vivas.",
+      "willReset_other": "Se restablecerán {{count}} sesiones vivas.",
+      "allOutdated_one": "Es anterior a la última actualización de Sesiones vivas y se volverá a crear con la versión actual.",
+      "allOutdated_many": "Todas son anteriores a la última actualización de Sesiones vivas y se volverán a crear con la versión actual.",
+      "allOutdated_other": "Todas son anteriores a la última actualización de Sesiones vivas y se volverán a crear con la versión actual.",
+      "someOutdated_one": "{{count}} de ellas es anterior a la última actualización de Sesiones vivas y se volverá a crear con la versión actual.",
+      "someOutdated_many": "{{count}} de ellas son anteriores a la última actualización de Sesiones vivas y se volverán a crear con la versión actual.",
+      "someOutdated_other": "{{count}} de ellas son anteriores a la última actualización de Sesiones vivas y se volverán a crear con la versión actual.",
+      "relaunch": "agterm se cierra y se vuelve a abrir de inmediato con sus sesiones y su disposición. Los comandos que se estaban ejecutando en esas sesiones se vuelven a iniciar cuando es posible; el resto del trabajo que se ejecute en ellas se detiene, y puede que haya que reanudar a mano las conversaciones con agentes."
+    },
+    "notice": {
+      "notRead": "No se restablecieron las sesiones vivas: no se pudo leer la lista de sesiones.",
+      "partial_one": "El restablecimiento abarcó {{reset}} de {{count}} sesión viva. Vuelva a ejecutar Archivo ▸ Restablecer sesiones vivas… para el resto.",
+      "partial_many": "El restablecimiento abarcó {{reset}} de {{count}} de sesiones vivas. Vuelva a ejecutar Archivo ▸ Restablecer sesiones vivas… para el resto.",
+      "partial_other": "El restablecimiento abarcó {{reset}} de {{count}} sesiones vivas. Vuelva a ejecutar Archivo ▸ Restablecer sesiones vivas… para el resto.",
+      "unconfirmed_one": "Es posible que algunos procesos anteriores de {{count}} sesión sigan en ejecución; esos comandos no se reiniciaron.",
+      "unconfirmed_many": "Es posible que algunos procesos anteriores de {{count}} de sesiones sigan en ejecución; esos comandos no se reiniciaron.",
+      "unconfirmed_other": "Es posible que algunos procesos anteriores de {{count}} sesiones sigan en ejecución; esos comandos no se reiniciaron."
+    }
   },
   "lead": {
     "takingOver": "Recuperando el control…",
@@ -598,7 +642,8 @@
     "dontAsk": "No volver a preguntar en esta sesión"
   },
   "customCommand": {
-    "failed": "Error del comando"
+    "failed": "Error del comando",
+    "exit": "código de salida {{status}}"
   },
   "sidebar": {
     "ended": "{{name}} (finalizada)",
@@ -626,5 +671,16 @@
     "up": "Arriba",
     "down": "Abajo",
     "insert": "Insert"
+  },
+  "startup": {
+    "starting": "Iniciando…",
+    "waitingForPrevious": "Esperando a que se cierre el agterm anterior…",
+    "readingSettings": "Leyendo la configuración…",
+    "loadingKeys": "Cargando la asignación de teclas y la configuración del terminal…",
+    "readingWindows": "Leyendo las ventanas…",
+    "preparingHooks": "Preparando hooks y notificaciones…",
+    "openingWindows": "Abriendo ventanas…",
+    "checkingLiveSessions": "Comprobando las sesiones vivas…",
+    "startingSessions": "Iniciando sesiones…"
   }
 }

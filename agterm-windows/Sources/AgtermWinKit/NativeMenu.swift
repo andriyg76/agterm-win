@@ -419,7 +419,7 @@ public enum NativeMenu {
         var addToFocus = Entry.command(.addToFocus, enabled: structure.workspace == true && !structure.focused, shortcuts)
         if let member = structure.rootFocus {
             (focus, addToFocus) = rootFocus(member: member, shortcuts)
-            addToFocus = addToFocus.titled(L10n.t("menu.addToFocus", ["label": ControlWorkspaceNode.rootLabel]), enabled: !member)
+            addToFocus = addToFocus.titled(L10n.t("menu.addToFocus", ["label": L10n.t("menu.topLevelSessions")]), enabled: !member)
         }
         let sidebar = Entry(title: view.sidebarVisible ? L10n.t("menu.hideSidebar") : L10n.t("menu.showSidebar"),
                             shortcut: shortcuts[.toggleSidebar] ?? Command.toggleSidebar.shortcut, pick: .command(.toggleSidebar), enabled: true,
@@ -649,7 +649,7 @@ public enum NativeMenu {
 
     /// rootFocus is Focus and Add or Remove from Focus for the top-level sessions.
     private static func rootFocus(member: Bool, _ shortcuts: Shortcuts) -> (focus: Entry, membership: Entry) {
-        let label = ControlWorkspaceNode.rootLabel
+        let label = L10n.t("menu.topLevelSessions")
         var focus = Entry.command(.focusWorkspace, shortcuts).titled(L10n.t("menu.focusLabel", ["label": label]), enabled: true)
         focus.checked = member
         let membership = Entry.command(.addToFocus, shortcuts).titled(member ? L10n.t("menu.removeLabelFromFocus", ["label": label]) : L10n.t("menu.addToFocus", ["label": label]), enabled: true)

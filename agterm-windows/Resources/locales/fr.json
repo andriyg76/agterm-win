@@ -139,7 +139,8 @@
       "hooks": "Hooks",
       "noIssues": "Aucun problème.",
       "chooseTitle": "Choisir le dossier contenant keymap.conf",
-      "reload": "Recharger"
+      "reload": "Recharger",
+      "diagnosticLine": "ligne {{line}} : {{message}}"
     }
   },
   "value": {
@@ -348,7 +349,8 @@
     "expandWorkspace": "Développer l'espace de travail",
     "exitFullScreen": "Quitter le plein écran",
     "view": "Affichage",
-    "topLevel": "Premier niveau"
+    "topLevel": "Premier niveau",
+    "topLevelSessions": "Sessions de premier niveau"
   },
   "dialog": {
     "closeLocal": "Fermer {{name}} ? Son programme s'arrêtera.",
@@ -386,7 +388,13 @@
     "cancel": "Annuler",
     "yes": "Oui",
     "no": "Non",
-    "find": "Rechercher"
+    "find": "Rechercher",
+    "error": {
+      "direct2d": "Direct2D ou DirectWrite n'a pas démarré",
+      "noFont": "aucune police à chasse fixe trouvée",
+      "terminal": "libghostty-vt n'a pas pu créer de terminal",
+      "renderState": "libghostty-vt n'a pas pu créer l'état de rendu"
+    }
   },
   "palette": {
     "cue": {
@@ -412,7 +420,8 @@
     "moveToBottom": "Déplacer en bas",
     "dismiss": "Ignorer",
     "more": "+{{count}} de plus",
-    "actionFailed": "{{action}} : {{reason}}"
+    "actionFailed": "{{action}} : {{reason}}",
+    "pickerBusy": "un autre sélecteur ou une autre boîte de dialogue est ouvert dans cette fenêtre"
   },
   "page": {
     "button": {
@@ -520,7 +529,14 @@
     "installed": "{{label}} : agterm-server installé.",
     "installedHooksIncomplete": "{{label}} : agterm-server installé ; les hooks d'agent sont incomplets (exécutez agterm-server install-hooks dans WSL).",
     "installedBusHidden": "{{label}} : agterm-server installé, mais WSLg masque le bus utilisateur systemd ; redémarrez la distribution pour le démarrer.",
-    "installExited": "{{label}} : l'installation s'est terminée avec le code {{code}}. Consultez agterm-win.log."
+    "installExited": "{{label}} : l'installation s'est terminée avec le code {{code}}. Consultez agterm-win.log.",
+    "reason": {
+      "notInstalled": "agterm-server n'est pas installé",
+      "notInstalledHere": "agterm-server n'est pas installé dans cette distribution",
+      "noAnswer": "agterm-server n'a pas répondu ({{detail}})",
+      "updating": "agterm-server {{installed}} est installé ; mise à jour vers {{expected}}",
+      "distributionUnreachable": "distribution WSL injoignable : {{detail}}"
+    }
   },
   "remote": {
     "reattachWhich": "Rattacher quel élément ?",
@@ -541,13 +557,19 @@
     "attachWhich": "Attacher depuis quel hôte ?",
     "listing": "liste des sessions sur {{host}}…",
     "tooMany": "{{host}} propose trop de sessions",
-    "attaching": "attachement de {{name}}…"
+    "attaching": "attachement de {{name}}…",
+    "reopening": "réouverture…",
+    "notReopened": "non rouverte",
+    "noAnswer": "{{host}} : pas de réponse",
+    "attachFailed": "échec de l'attachement",
+    "copyingTo": "copie vers {{host}}"
   },
   "defaultFolder": {
     "serverPromptTopLevel": "Dossier sur le serveur pour les nouvelles sessions de premier niveau :",
     "serverPrompt": "Dossier sur le serveur pour les nouvelles sessions de {{name}} :",
     "pickTitle": "Choisir le dossier par défaut de {{name}}",
-    "notSet": "Impossible de définir le dossier par défaut."
+    "notSet": "Impossible de définir le dossier par défaut.",
+    "pickTitleTopLevel": "Choisir le dossier par défaut des sessions de premier niveau"
   },
   "updates": {
     "channel": {
@@ -583,7 +605,29 @@
     "notLive": "Réinitialiser les sessions vivantes nécessite le mode Sessions vivantes pour ce lancement et le suivant.",
     "listingFailed": "Impossible de lire la liste des sessions vivantes. Rien n'a été réinitialisé.",
     "inventoryIncomplete": "Impossible de vérifier les sessions enregistrées. Rien n'a été réinitialisé.",
-    "nothingToReset": "Aucune session vivante n'a pu être sélectionnée pour la réinitialisation."
+    "nothingToReset": "Aucune session vivante n'a pu être sélectionnée pour la réinitialisation.",
+    "dialog": {
+      "title": "Réinitialiser les sessions vivantes ?",
+      "willReset_one": "{{count}} session vivante sera réinitialisée.",
+      "willReset_many": "{{count}} de sessions vivantes seront réinitialisées.",
+      "willReset_other": "{{count}} sessions vivantes seront réinitialisées.",
+      "allOutdated_one": "Elle est antérieure à la dernière mise à jour de Sessions vivantes et sera recréée avec la version actuelle.",
+      "allOutdated_many": "Toutes sont antérieures à la dernière mise à jour de Sessions vivantes et seront recréées avec la version actuelle.",
+      "allOutdated_other": "Toutes sont antérieures à la dernière mise à jour de Sessions vivantes et seront recréées avec la version actuelle.",
+      "someOutdated_one": "{{count}} d'entre elles est antérieure à la dernière mise à jour de Sessions vivantes et sera recréée avec la version actuelle.",
+      "someOutdated_many": "{{count}} d'entre elles sont antérieures à la dernière mise à jour de Sessions vivantes et seront recréées avec la version actuelle.",
+      "someOutdated_other": "{{count}} d'entre elles sont antérieures à la dernière mise à jour de Sessions vivantes et seront recréées avec la version actuelle.",
+      "relaunch": "agterm se ferme et se rouvre aussitôt avec vos sessions et leur disposition. Les commandes qui s'exécutaient dans ces sessions sont relancées si possible ; tout autre travail en cours dans celles-ci s'arrête, et les conversations avec les agents devront peut-être être reprises manuellement."
+    },
+    "notice": {
+      "notRead": "Les sessions vivantes n'ont pas été réinitialisées : impossible de lire la liste des sessions.",
+      "partial_one": "La réinitialisation n'a concerné que {{reset}} session vivante sur {{count}}. Exécutez à nouveau Fichier ▸ Réinitialiser les sessions vivantes… pour les autres.",
+      "partial_many": "La réinitialisation n'a concerné que {{reset}} des {{count}} de sessions vivantes. Exécutez à nouveau Fichier ▸ Réinitialiser les sessions vivantes… pour les autres.",
+      "partial_other": "La réinitialisation n'a concerné que {{reset}} des {{count}} sessions vivantes. Exécutez à nouveau Fichier ▸ Réinitialiser les sessions vivantes… pour les autres.",
+      "unconfirmed_one": "Certains processus précédents de {{count}} session sont peut-être encore en cours d'exécution ; ces commandes n'ont pas été relancées.",
+      "unconfirmed_many": "Certains processus précédents de {{count}} de sessions sont peut-être encore en cours d'exécution ; ces commandes n'ont pas été relancées.",
+      "unconfirmed_other": "Certains processus précédents de {{count}} sessions sont peut-être encore en cours d'exécution ; ces commandes n'ont pas été relancées."
+    }
   },
   "lead": {
     "takingOver": "Reprise en cours…",
@@ -598,7 +642,8 @@
     "dontAsk": "Ne plus demander pour cette session"
   },
   "customCommand": {
-    "failed": "Échec de la commande"
+    "failed": "Échec de la commande",
+    "exit": "code de sortie {{status}}"
   },
   "sidebar": {
     "ended": "{{name}} (terminée)",
@@ -626,5 +671,16 @@
     "up": "Haut",
     "down": "Bas",
     "insert": "Inser"
+  },
+  "startup": {
+    "starting": "Démarrage…",
+    "waitingForPrevious": "Attente de la fermeture de l'agterm précédent…",
+    "readingSettings": "Lecture des paramètres…",
+    "loadingKeys": "Chargement du mappage des touches et de la configuration du terminal…",
+    "readingWindows": "Lecture des fenêtres…",
+    "preparingHooks": "Préparation des hooks et des notifications…",
+    "openingWindows": "Ouverture des fenêtres…",
+    "checkingLiveSessions": "Vérification des sessions vivantes…",
+    "startingSessions": "Démarrage des sessions…"
   }
 }

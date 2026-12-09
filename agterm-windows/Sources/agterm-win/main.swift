@@ -128,43 +128,50 @@ func installAgentSkill() -> AgentSkillSetup.Outcome {
     return outcome
 }
 
+/// useLocale picks the UI language from Settings ▸ Language and Windows, before the banner names its first step.
+@MainActor
+func useLocale(_ chosen: String?) {
+    let locales = bundled("locales", source: "Resources/locales")
+    guard let manifest = try? LocaleManifest.load(locales.appendingPathComponent("manifest.json")) else {
+        log("locales: no manifest in \(locales.path); the interface shows string keys")
+        return
+    }
+    let tag = LanguageChoice.resolve(chosen: chosen, preferred: SystemLanguage.preferred, homeRegion: SystemLanguage.homeRegion,
+                                     manifest: manifest)
+    L10n.manifest = manifest
+    L10n.current = Localizer.load(tag: tag, manifest: manifest, directory: locales)
+    log("locale: \(L10n.current.tag) (chosen \(chosen ?? "system"))")
+    for (key, text) in L10n.current.strings(prefix: "shim.") { nt_set_text(key, Array(text.utf16) + [0]) }
+}
+
 MainQueue.start()
 
 MainActor.assumeIsolated {
-    // read ahead of the banner, which shows the icon
-    let icon = NativeSettings.load(from: stateDirectory.appendingPathComponent("native.json")).interface
-    nt_set_app_icon(icon.icon(installed: NativeApp.installedIcon).group)
+    // read ahead of the banner, which shows the icon and names its steps in the UI language
+    let early = NativeSettings.load(from: stateDirectory.appendingPathComponent("native.json"))
+    nt_set_app_icon(early.interface.icon(installed: NativeApp.installedIcon).group)
+    useLocale(early.general.language)
     Startup.showBanner()
     // a Live sessions reset's relaunch starts before the quitting window exits, and must not share its state
     if let flag = CommandLine.arguments.firstIndex(of: "--after-reset"), flag + 1 < CommandLine.arguments.count,
        let pid = DWORD(CommandLine.arguments[flag + 1]), let previous = OpenProcess(DWORD(SYNCHRONIZE), false, pid) {
-        Startup.phase("Waiting for the previous agterm to quit")
+        Startup.phase(.waitingForPrevious)
         WaitForSingleObject(previous, 60_000)
         CloseHandle(previous)
     }
-    Startup.phase("Reading settings")
+    Startup.phase(.readingSettings)
     try? FileManager.default.createDirectory(at: stateDirectory, withIntermediateDirectories: true)
     let migrated = StateMigration.run(from: legacyStateDirectory, state: stateDirectory, config: configDirectory)
     nt_install_crash_log(Array(stateDirectory.appendingPathComponent("crash.log").path.utf16) + [0])
     log("agterm-win starting on \(UpdateCheck.hostName)")
     migrated.forEach(log)
     let saved = NativeSettings.load(from: stateDirectory.appendingPathComponent("native.json"))
-    let locales = bundled("locales", source: "Resources/locales")
-    if let manifest = try? LocaleManifest.load(locales.appendingPathComponent("manifest.json")) {
-        let tag = LanguageChoice.resolve(chosen: saved.general.language, preferred: SystemLanguage.preferred,
-                                         homeRegion: SystemLanguage.homeRegion, manifest: manifest)
-        L10n.manifest = manifest
-        L10n.current = Localizer.load(tag: tag, manifest: manifest, directory: locales)
-        log("locale: \(L10n.current.tag) (chosen \(saved.general.language ?? "system"))")
-        for (key, text) in L10n.current.strings(prefix: "shim.") { nt_set_text(key, Array(text.utf16) + [0]) }
-    } else {
-        log("locales: no manifest in \(locales.path); the interface shows string keys")
-    }
+    if !migrated.isEmpty { useLocale(saved.general.language) }
     // Settings ▸ Key Mapping can move keymap.conf and its neighbours; migration still fills the default folder
     Keys.isolatedState = isolatedState?.path
     if let isolatedState { Keys.home = isolatedState.appendingPathComponent("agent-home") }
     let userConfig = Keys.directory(saved.keyMapping)
-    Startup.phase("Loading key mapping and terminal config")
+    Startup.phase(.loadingKeys)
     Keys.load(configDirectory: userConfig)
     TerminalAppearance.config = GhosttyConfig.load(configDirectory: userConfig, inheritGlobal: saved.general.inheritsGlobalGhosttyConfig,
                                                    home: Keys.home)

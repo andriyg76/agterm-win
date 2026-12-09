@@ -139,7 +139,8 @@
       "hooks": "Konksud",
       "noIssues": "Probleeme pole.",
       "chooseTitle": "Valige kaust, mis sisaldab faili keymap.conf",
-      "reload": "Laadi uuesti"
+      "reload": "Laadi uuesti",
+      "diagnosticLine": "rida {{line}}: {{message}}"
     }
   },
   "value": {
@@ -348,7 +349,8 @@
     "expandWorkspace": "Laienda tööruum",
     "exitFullScreen": "Välju täisekraanist",
     "view": "Vaade",
-    "topLevel": "Ülatase"
+    "topLevel": "Ülatase",
+    "topLevelSessions": "Ülataseme seansid"
   },
   "dialog": {
     "closeLocal": "Kas sulgeda {{name}}? Selle programm lõpetab töö.",
@@ -383,7 +385,13 @@
     "cancel": "Loobu",
     "yes": "Jah",
     "no": "Ei",
-    "find": "Otsi"
+    "find": "Otsi",
+    "error": {
+      "direct2d": "Direct2D või DirectWrite ei käivitunud",
+      "noFont": "püsilaiusega fonti ei leitud",
+      "terminal": "libghostty-vt ei saanud terminali luua",
+      "renderState": "libghostty-vt ei saanud renderdusolekut luua"
+    }
   },
   "palette": {
     "cue": {
@@ -408,7 +416,8 @@
     "moveToBottom": "Teisalda alla",
     "dismiss": "Loobu",
     "more": "+{{count}} veel",
-    "actionFailed": "{{action}}: {{reason}}"
+    "actionFailed": "{{action}}: {{reason}}",
+    "pickerBusy": "selles aknas on juba avatud mõni teine valija või dialoog"
   },
   "page": {
     "button": {
@@ -516,7 +525,14 @@
     "installed": "{{label}}: agterm-server on installitud.",
     "installedHooksIncomplete": "{{label}}: agterm-server on installitud; agendi konksud on poolikud (käivitage WSL-is agterm-server install-hooks).",
     "installedBusHidden": "{{label}}: agterm-server on installitud, kuid WSLg peidab systemd kasutajasiini; selle käivitamiseks taaskäivitage distributsioon.",
-    "installExited": "{{label}}: installimine lõppes koodiga {{code}}. Vt agterm-win.log."
+    "installExited": "{{label}}: installimine lõppes koodiga {{code}}. Vt agterm-win.log.",
+    "reason": {
+      "notInstalled": "agterm-server pole installitud",
+      "notInstalledHere": "agterm-server pole selles distributsioonis installitud",
+      "noAnswer": "agterm-server ei vastanud ({{detail}})",
+      "updating": "installitud on agterm-server {{installed}}; värskendamine versioonile {{expected}}",
+      "distributionUnreachable": "WSL-i distributsioon pole kättesaadav: {{detail}}"
+    }
   },
   "remote": {
     "reattachWhich": "Millise uuesti ühendada?",
@@ -537,13 +553,19 @@
     "attachWhich": "Millisest hostist ühendada?",
     "listing": "hosti {{host}} seansside loetlemine…",
     "tooMany": "{{host}} pakub liiga palju seansse",
-    "attaching": "ühendamine: {{name}}…"
+    "attaching": "ühendamine: {{name}}…",
+    "reopening": "uuesti avamine…",
+    "notReopened": "uuesti ei avatud",
+    "noAnswer": "{{host}}: vastust pole",
+    "attachFailed": "ühendamine nurjus",
+    "copyingTo": "kopeerimine hosti {{host}}"
   },
   "defaultFolder": {
     "serverPromptTopLevel": "Serveri kaust uute ülataseme seansside jaoks:",
     "serverPrompt": "Serveri kaust uute seansside jaoks ({{name}}):",
     "pickTitle": "Valige vaikekaust: {{name}}",
-    "notSet": "Vaikekausta ei saanud määrata."
+    "notSet": "Vaikekausta ei saanud määrata.",
+    "pickTitleTopLevel": "Valige vaikekaust ülataseme seansside jaoks"
   },
   "updates": {
     "channel": {
@@ -579,7 +601,24 @@
     "notLive": "Elavate seansside lähtestamiseks peab nii selle kui ka järgmise käivituse jaoks olema valitud režiim Elavad seansid.",
     "listingFailed": "Elavate seansside loendit ei saanud lugeda. Midagi ei lähtestatud.",
     "inventoryIncomplete": "Salvestatud seansse ei saanud kontrollida. Midagi ei lähtestatud.",
-    "nothingToReset": "Lähtestamiseks ei saanud valida ühtegi elavat seanssi."
+    "nothingToReset": "Lähtestamiseks ei saanud valida ühtegi elavat seanssi.",
+    "dialog": {
+      "title": "Kas lähtestada elavad seansid?",
+      "willReset_one": "Lähtestatakse {{count}} elav seanss.",
+      "willReset_other": "Lähtestatakse {{count}} elavat seanssi.",
+      "allOutdated_one": "See on varasem kui režiimi Elavad seansid viimane uuendus ja luuakse praeguses versioonis uuesti.",
+      "allOutdated_other": "Kõik need on varasemad kui režiimi Elavad seansid viimane uuendus ja luuakse praeguses versioonis uuesti.",
+      "someOutdated_one": "{{count}} neist on varasem kui režiimi Elavad seansid viimane uuendus ja luuakse praeguses versioonis uuesti.",
+      "someOutdated_other": "{{count}} neist on varasemad kui režiimi Elavad seansid viimane uuendus ja luuakse praeguses versioonis uuesti.",
+      "relaunch": "agterm sulgub ja avaneb kohe uuesti koos teie seansside ja nende paigutusega. Neis seanssides töötanud käsud käivitatakse võimaluse korral uuesti; muu neis käiv töö peatub ning agentide vestlusi võib olla vaja käsitsi jätkata."
+    },
+    "notice": {
+      "notRead": "Elavaid seansse ei lähtestatud: seansside loendit ei saanud lugeda.",
+      "partial_one": "Lähtestati {{count}} elavast seansist {{reset}}. Valige ülejäänute lähtestamiseks uuesti Fail ▸ Lähtesta elavad seansid…",
+      "partial_other": "Lähtestati {{count}} elavast seansist {{reset}}. Valige ülejäänute lähtestamiseks uuesti Fail ▸ Lähtesta elavad seansid…",
+      "unconfirmed_one": "Mõned varasemad protsessid {{count}} seansis võivad endiselt töötada; neid käske ei taaskäivitatud.",
+      "unconfirmed_other": "Mõned varasemad protsessid {{count}} seansis võivad endiselt töötada; neid käske ei taaskäivitatud."
+    }
   },
   "lead": {
     "takingOver": "Ülevõtmine…",
@@ -594,7 +633,8 @@
     "dontAsk": "Ära selles seansis enam küsi"
   },
   "customCommand": {
-    "failed": "Käsk nurjus"
+    "failed": "Käsk nurjus",
+    "exit": "väljumiskood {{status}}"
   },
   "sidebar": {
     "ended": "{{name}} (lõppenud)",
@@ -622,5 +662,16 @@
     "up": "Üles",
     "down": "Alla",
     "insert": "Insert"
+  },
+  "startup": {
+    "starting": "Käivitamine…",
+    "waitingForPrevious": "Eelmise agtermi sulgumise ootamine…",
+    "readingSettings": "Sätete lugemine…",
+    "loadingKeys": "Klahvivastenduse ja terminali konfiguratsiooni laadimine…",
+    "readingWindows": "Akende lugemine…",
+    "preparingHooks": "Konksude ja teatiste ettevalmistamine…",
+    "openingWindows": "Akende avamine…",
+    "checkingLiveSessions": "Elavate seansside kontrollimine…",
+    "startingSessions": "Seansside käivitamine…"
   }
 }

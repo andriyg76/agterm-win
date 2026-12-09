@@ -723,7 +723,7 @@ final class NativeShell {
                         DispatchQueue.global().async {
                             switch start {
                             case true?:
-                                carryOut(serverInstalled ? .startServiceThenConnect : .install(reason: "agterm-server is not installed"),
+                                carryOut(serverInstalled ? .startServiceThenConnect : .install(reason: L10n.t("server.reason.notInstalled")),
                                          host: host, label: label, shipped: shipped, finish: finish)
                             case false?:
                                 finish(Self.waitForTerminal(host, label: label))
@@ -884,7 +884,7 @@ final class NativeShell {
     func wirePaste(_ terminal: NativeTerminal) {
         terminal.pasteOrigin = { [unowned self, unowned terminal] in pasteOrigin(terminal) }
         terminal.pasteHud = { [unowned self, unowned terminal] in
-            NativeRemoteAttachHud(host: self, session: paneOrigin(terminal)?.session, action: "Paste") { [weak self] in
+            NativeRemoteAttachHud(host: self, session: paneOrigin(terminal)?.session, action: NativeMenu.Command.paste.title) { [weak self] in
                 self?.present(.notice($0))
             }
         }
@@ -1813,7 +1813,7 @@ final class NativeShell {
     /// With `action`, a pick refused for that other one is reported under the action's name, as macOS `remotePick` does.
     func pick(_ items: [ControlPickItem], prompt: String, action: String? = nil) async -> ControlPickResult? {
         let busy = { [weak self] in
-            if let action { self?.present(.notice(CommandFailure.message(name: action, reason: "another picker or dialog is open in this window"))) }
+            if let action { self?.present(.notice(CommandFailure.message(name: action, reason: L10n.t("notice.pickerBusy")))) }
         }
         guard !pickController.modalPending else { busy(); return nil }
         let pick = PendingPick(id: UUID().uuidString, items: items, prompt: prompt)
@@ -2309,7 +2309,7 @@ final class NativeShell {
     /// chooseDefaultFolder asks for a workspace's folder: the folder picker for a local one, a path on the server for a
     /// server one, which this PC cannot browse.
     private func chooseDefaultFolder(for workspace: Workspace, destination: SidebarDestination) {
-        let name = workspace.isRoot ? ControlWorkspaceNode.rootLabel.lowercased() : workspace.name
+        let name = workspace.name
         let label = workspace.isRoot ? L10n.t("defaultFolder.serverPromptTopLevel") : L10n.t("defaultFolder.serverPrompt", ["name": name])
         guard destination.isLocal else {
             let initial = workspace.defaultDirectory ?? selected.flatMap { sessionFolder($0, in: storeOf(destination)) } ?? ""
@@ -2322,7 +2322,7 @@ final class NativeShell {
         }
         let start = workspace.defaultDirectory ?? revealDirectory(selected) ?? ""
         var path = [UInt16](repeating: 0, count: 32768)
-        let title = Array(L10n.t("defaultFolder.pickTitle", ["name": name]).utf16) + [0]
+        let title = Array((workspace.isRoot ? L10n.t("defaultFolder.pickTitleTopLevel") : L10n.t("defaultFolder.pickTitle", ["name": name])).utf16) + [0]
         guard nt_pick_folder(UnsafeMutableRawPointer(window), title, Array(start.utf16) + [0], &path, Int32(path.count)) == 1 else { return }
         confirmDefaultFolder(String(decoding: path.prefix { $0 != 0 }, as: UTF16.self), for: workspace, destination: destination)
     }
@@ -5540,7 +5540,7 @@ extension NativeShell: NativeControlHost {
             Task { @MainActor in _ = await frame?.execute(script) }
         }, refuse: { [weak self] reason in
             guard let self else { return }
-            NativeRemoteAttachHud(host: self, session: id, action: "Paste") { [weak self] in self?.present(.notice($0)) }.fail(reason)
+            NativeRemoteAttachHud(host: self, session: id, action: NativeMenu.Command.paste.title) { [weak self] in self?.present(.notice($0)) }.fail(reason)
         })
     }
 

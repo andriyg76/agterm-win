@@ -114,7 +114,7 @@ public enum Palette {
             if lhs.status != rhs.status { return lhs.status.attentionRank < rhs.status.attentionRank }
             return (lhs.changedAt ?? .distantPast) > (rhs.changedAt ?? .distantPast)
         }.map { session in
-            Row(title: session.title, subtitle: session.subtitle, detail: session.status.rawValue.capitalized, target: .session(session.id))
+            Row(title: session.title, subtitle: session.subtitle, detail: L10n.t("value.agentStatus.\(session.status.rawValue)"), target: .session(session.id))
         }
     }
 

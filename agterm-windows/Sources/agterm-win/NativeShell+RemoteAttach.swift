@@ -214,7 +214,7 @@ extension NativeShell {
             let listing = await remoteTree(name)
             guard listing.ok, let tree = listing.result?.remote else {
                 log("native shell: attach remote: \(name) listed nothing: \(listing.error ?? "no answer")")
-                return hud.fail(listing.error ?? "\(name): no answer")
+                return hud.fail(listing.error ?? L10n.t("remote.noAnswer", ["host": name]))
             }
             let attachable = NativeRemoteAttach.offered(tree)
             let sessions = scope.candidates(from: attachable)
@@ -236,7 +236,7 @@ extension NativeShell {
             if attached.ok { return hud.close() }
             // a partial group attach selected its new parent row, so the report goes there
             if let parent = attached.result?.id.flatMap(Foundation.UUID.init(uuidString:)) { hud.move(to: parent) }
-            hud.fail(attached.error ?? "attach failed")
+            hud.fail(attached.error ?? L10n.t("remote.attachFailed"))
         }
     }
 }

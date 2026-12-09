@@ -86,7 +86,7 @@ public struct ServerVersionQuestion: Equatable, Sendable {
     }
 
     public var update: WSLServerEnsureAction {
-        .install(reason: "agterm-server \(installed) is installed; updating to \(expected)")
+        .install(reason: L10n.t("server.reason.updating", ["installed": installed, "expected": expected]))
     }
 
     public var keep: WSLServerEnsureAction { running ? .connect : .startServiceThenConnect }
@@ -190,9 +190,9 @@ public enum WSLServerEnsure {
         let facts: RemoteHostState.Facts
         switch health {
         case .distributionUnreachable(let detail):
-            return .refuse("WSL distribution is not reachable: \(detail)")
+            return .refuse(L10n.t("server.reason.distributionUnreachable", ["detail": detail]))
         case .versionUnknown(let detail):
-            return .install(reason: "agterm-server did not answer (\(detail))")
+            return .install(reason: L10n.t("server.reason.noAnswer", ["detail": detail]))
         case .cannotServe(let reason):
             return .refuse(reason)
         case .missingInstall:
@@ -210,7 +210,7 @@ public enum WSLServerEnsure {
         case .attach:
             return .connect
         case .install(let reason):
-            return .install(reason: facts.installedServer == nil ? "agterm-server is not installed in this distribution" : reason)
+            return .install(reason: facts.installedServer == nil ? L10n.t("server.reason.notInstalledHere") : reason)
         case .startServer:
             return .startServiceThenConnect
         case .askVersion(let installed, let shipped, let defaultUpdate, let running):
