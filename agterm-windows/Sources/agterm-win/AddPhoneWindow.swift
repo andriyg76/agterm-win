@@ -12,7 +12,7 @@ final class AddPhoneWindow {
     private(set) static var current: AddPhoneWindow?
 
     private enum Control: Int32 {
-        case prompt = 601, address, endpoint, status, caution, renew, copy, cancel, added
+        case prompt = 601, address, endpoint, status, caution, renew, copy, cancel, added, check, connects
     }
 
     private let settings: PhonesModel
@@ -83,8 +83,9 @@ final class AddPhoneWindow {
         let skinned = nt_skin_controls_begin()
         let centered = Int32(SS_CENTER) | Int32(SS_NOPREFIX)
         add("STATIC", "Open agterm on your iPhone, tap +, and point the camera at this code.", centered, 20, 20, 380, 40, id: .prompt)
-        add("STATIC", "", centered, 20, 120, 380, 120, id: .added)
-        add("STATIC", "Connects to", Int32(SS_NOPREFIX), 40, 322, 80, 20)
+        add("STATIC", "\u{2714}", centered, 20, 150, 380, 40, id: .check, face: .heading)
+        add("STATIC", "", centered, 20, 196, 380, 60, id: .added)
+        add("STATIC", "Connects to", Int32(SS_NOPREFIX), 40, 322, 80, 20, id: .connects)
         add("COMBOBOX", "", SettingsWindow.dropList, 122, 318, 150, 200, id: .address)
         add("STATIC", "", Int32(SS_NOPREFIX), 280, 322, 130, 20, id: .endpoint)
         add("STATIC", "", centered, 20, 354, 380, 20, id: .status)
@@ -142,7 +143,7 @@ final class AddPhoneWindow {
             CreateFontW(-MulDiv(points, dpi, 72), 0, 0, 0, weight, 0, 0, 0, DWORD(DEFAULT_CHARSET), DWORD(OUT_DEFAULT_PRECIS),
                         DWORD(CLIP_DEFAULT_PRECIS), DWORD(CLEARTYPE_QUALITY), DWORD(DEFAULT_PITCH), Array("Segoe UI".utf16) + [0])
         }
-        let made: [SettingsWindow.Face: HFONT?] = [.body: font(points: 9, weight: FW_NORMAL), .heading: font(points: 12, weight: FW_SEMIBOLD),
+        let made: [SettingsWindow.Face: HFONT?] = [.body: font(points: 9, weight: FW_NORMAL), .heading: font(points: 24, weight: FW_SEMIBOLD),
                                                    .caption: font(points: 8, weight: FW_NORMAL)]
         faces = made.compactMapValues { $0 }
     }
@@ -168,12 +169,12 @@ final class AddPhoneWindow {
         case .added(let name):
             added = true
             qr = nil
-            setText(.added, "\u{2714}\n\n\(name) was added. It can now open your sessions.")
+            setText(.added, "\(name) was added. It can now open your sessions.")
         default:
             qr = nil
         }
-        for control in [Control.prompt, .address, .endpoint, .status, .caution, .copy] { ShowWindow(item(control), added ? SW_HIDE : SW_SHOW) }
-        ShowWindow(item(.added), added ? SW_SHOW : SW_HIDE)
+        for control in [Control.prompt, .connects, .address, .endpoint, .status, .caution, .copy] { ShowWindow(item(control), added ? SW_HIDE : SW_SHOW) }
+        for control in [Control.added, .check] { ShowWindow(item(control), added ? SW_SHOW : SW_HIDE) }
         EnableWindow(item(.copy), qr != nil)
         setText(.cancel, added ? "Done" : "Cancel")
         switch step {

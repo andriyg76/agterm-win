@@ -553,11 +553,11 @@ $shellCases["settings-phone-pair"] = {
     if (Get-Content -LiteralPath $phoneKeys.File | ? { $_ -match 'phone redeem' }) { $failures += "the invite line outlived the pairing" }
     $listed = & $ctl phone list --json 2>&1 | Out-String
     if (-not ((ConvertFrom-PhoneList $listed) | ? { $_.name -eq $phoneName })) { $failures += "phone list does not read the paired phone: $listed" }
-    Save-Snapshot $Shell "settings-phone-listed" $settings
 
     Note "remove"
     $list = Get-Control $settings "phonesList"
     if (-not (Wait-Until { [AgtermSettings]::IsWindowEnabled($list) } 10)) { return $failures + "the Phones list did not show the phone" }
+    Save-Snapshot $Shell "settings-phone-listed" $settings
     [AgtermSettings]::SendMessageW($list, 0x0186, [IntPtr]0, [IntPtr]::Zero) | Out-Null  # LB_SETCURSEL
     Send-Notification $settings "phonesList" 1  # LBN_SELCHANGE
     if (-not [AgtermSettings]::IsWindowEnabled((Get-Control $settings "removePhone"))) { $failures += "a picked phone left Remove disabled" }
