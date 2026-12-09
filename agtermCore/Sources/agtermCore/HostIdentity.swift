@@ -173,7 +173,11 @@ public struct HostIdentity: Sendable {
     private func hostKeys(_ config: Config?) -> [(file: String, blob: Data)] {
         let files: [String]
         if let configured = config?.hostKeys, !configured.isEmpty {
+            #if os(Windows)
+            files = configured.map { $0.replacingOccurrences(of: "__PROGRAMDATA__", with: Self.programData) + ".pub" }
+            #else
             files = configured.map { $0 + ".pub" }
+            #endif
         } else {
             let names = (try? FileManager.default.contentsOfDirectory(atPath: keyDirectory)) ?? []
             files = names.filter { $0.hasPrefix("ssh_host_") && $0.hasSuffix("_key.pub") }.sorted()
@@ -181,7 +185,7 @@ public struct HostIdentity: Sendable {
         }
         return files.compactMap { file in
             guard let text = try? String(contentsOfFile: file, encoding: .utf8),
-                  let key = Self.publicKey(text.split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "\n" }).map(String.init))
+                  let key = Self.publicKey(text.split(whereSeparator: \.isWhitespace).map(String.init))
             else { return nil }
             return (file, key)
         }
