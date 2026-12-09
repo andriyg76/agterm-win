@@ -23,8 +23,9 @@ struct WindowsPresentationTests {
 
     @Test func anAttachedRowsHelloLeavesPagesAndProgramOverlaysToTheOrigin() {
         let kinds = Set(WindowsPresentation.attachedKinds)
-        #expect(kinds.isSubset(of: WindowsPresentation.handled.union(["layout"])))
-        #expect(kinds.isSuperset(of: ["status", "hud", "notify", "sound", "mail", "layout", PresentationHub.askFormKind, PresentationHub.endedKind]
+        #expect(kinds.isSubset(of: WindowsPresentation.handled.union(["layout", PresentationHub.companionsKind])))
+        #expect(kinds.isSuperset(of: ["status", "hud", "notify", "sound", "mail", "layout", PresentationHub.askFormKind, PresentationHub.endedKind,
+                                      PresentationHub.companionsKind]
             + PresentationHub.pickKinds))
         #expect(kinds.isDisjoint(with: PresentationHub.pageKinds + [PresentationHub.pageContentKind, PresentationHub.pageTextKind,
                                                                    PresentationHub.jobTokenKind, PresentationHub.jobProgressKind,
