@@ -85,8 +85,9 @@ Coverage is computed by the checker, never stored.
 3. Site i18n with `uk`; Store and winget `uk-UA`.
 4. `fr` and `de` first (largest audiences, and German length tests the layout), then `es`, `es-MX`, `et`, `ca`, `eu`,
    `en-GB` across app, site and store.
-5. User locales, New/Edit/Share, `en-x-keys`, in-app check and the `locale` commands, before the community opens.
-6. Weblate project for app and site strings; dialect overlays and `en-emodeng` as contributors write them;
+5. User locales, New/Edit/Share, `en-x-keys`, in-app check, the `locale` commands, `en.meta.json`, glossaries and
+   the skill's Localization section, before the community opens.
+6. Weblate project for app and site strings; agent draft and review scripts; dialect overlays and `en-emodeng` as contributors write them;
    `CONTRIBUTING` section on adding a locale; Get Latest Translations.
 
 ## Community
@@ -118,6 +119,29 @@ Anyone can make a dialect or fix a translation for themselves, use it at once, a
 - Control API: `agtermctl locale list` (source, parent, coverage), `locale new --parent <tag> --name <endonym>
   [--tag <tag>]`, `locale edit <tag>`, `locale check [<tag>]`, `locale export <tag>`, `locale fetch`.
 
+## Agents
+
+Agents draft, extend and check translations; people decide what ships.
+agterm itself calls no model: the agent is the user's own (Claude Code, Codex) running in a session.
+
+- Context every translator needs, agent or person: `Resources/locales/en.meta.json` gives each key a one-line
+  description, where it shows (menu, button, sidebar, notice), its placeholders and a length budget.
+  Per-language glossaries (`glossary/<tag>.json`) fix product terms: session, companion, workspace, pane, page.
+- Commands an agent drives, all with `--json`:
+  - `locale keys [--missing <tag>]`: key, English text, description, placeholders, plural forms the language needs;
+  - `locale get <tag> <key>` and `locale set <tag> <key> <text>` (user locales only, validated, reloaded at once);
+  - `locale new`, `locale check`, `locale export` as in Community.
+  So "make me a Hutsul dialect" or "fix how the tint menu reads in Ukrainian" is a conversation in the terminal:
+  the agent writes the user file, the app shows the result, `locale check` confirms it.
+- Agent skill (`plugins/agterm/skills/agterm/`): a Localization section and triggers in SKILL.md's `description`
+  (translate agterm, dialect, locale, language), so agents find it unprompted. The skill itself stays English.
+- Repository side:
+  - Draft: a maintainer script has an agent fill a locale's missing keys from `en.meta.json` and the glossary;
+    the result goes to Weblate as suggestions (its "add as suggestion" upload), never as accepted translations.
+  - Review: on a community pull request an agent checks glossary consistency, tone across the locale and misleading
+    text, and comments; the mechanical checker stays the CI gate. Merging stays with the locale's reviewer.
+  - Fun and dialect locales may start as agent drafts; the manifest names who reviewed them.
+
 ## Choosing a language
 
 The app picks its language with no network access; `PRIVACY.md` promises it connects only when asked.
@@ -141,4 +165,3 @@ oblast; and where someone is is not their dialect.
 - Who translates and reviews `es`, `et`, `ca`, `eu`, `fr` and `de` (machine draft plus a native reviewer?), and who owns each dialect.
 - Remote windows: accept English server-side text for now, or map server error codes before phase 2 ships?
 - Live language switch without restart: worth the re-layout work?
-- Localize the agent skill and cookbook? Proposed: no, they are read by agents and stay English.
