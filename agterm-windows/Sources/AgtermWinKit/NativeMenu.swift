@@ -344,8 +344,19 @@ public enum NativeMenu {
         }
         return [.command(.newWindow, shortcuts), Entry(title: "Open Window", shortcut: "", pick: nil, enabled: !library.isEmpty, children: library),
                 .command(.renameWindow, enabled: canRename, shortcuts)]
-            + paletteHidden(tintMenu(current: [tint], placement: [.icon], enabled: canTint, pick: Pick.windowTint))
+            + paletteHidden(windowTint(tint, enabled: canTint))
             + [.command(.deleteWindow, enabled: canDelete, shortcuts), .command(.closeWindow, shortcuts), .separator]
+    }
+
+    /// windowContext is the title bar's right-click menu for its own window; the app icon keeps the system menu.
+    public static func windowContext(canRename: Bool, canDelete: Bool, tint: SidebarTint?, canTint: Bool, shortcuts: Shortcuts = [:]) -> [Entry] {
+        [.command(.newSession, shortcuts), .command(.newWindow, shortcuts), .separator, .command(.renameWindow, enabled: canRename, shortcuts)]
+            + windowTint(tint, enabled: canTint)
+            + [.separator, .command(.closeWindow, shortcuts), .command(.deleteWindow, enabled: canDelete, shortcuts)]
+    }
+
+    private static func windowTint(_ tint: SidebarTint?, enabled: Bool) -> [Entry] {
+        tintMenu(current: [tint], placement: SidebarTint.windowPlacement, enabled: enabled, pick: Pick.windowTint)
     }
 
     // the palette lists `windowTints()` instead, named as a Mac's palette names them

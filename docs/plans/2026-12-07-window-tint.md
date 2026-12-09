@@ -17,7 +17,9 @@ The taskbar caption leads with the name.
   saved with its store and sent as the catalog's `tint`/`tintOn` and the `window.changed` delta; a viewer predating it skips the delta.
 - Control: `window.tint`, `window new --tint/--tint-on`, read back as `tint`/`tintOn` on `window list`.
   agterm-server serves `window.tint` (a viewer sends it as `RemoteOperation.setWindowTint`); a Mac refuses both.
-- GUI: Tint submenu in the window menu; palette rows `Tint Window: X`.
+- GUI: Tint submenu in the window menu and the title bar's right-click menu; palette rows `Tint Window: X` and
+  `Tint Window: Show On …`. A first tint starts on `SidebarTint.windowPlacement` (name) on every surface.
+- The app icon keeps the Windows system menu; the caption's right-click is the window's own menu.
 - Integration case `window-tint` snapshots every step under a dark and a light theme.
 
 ## Decided

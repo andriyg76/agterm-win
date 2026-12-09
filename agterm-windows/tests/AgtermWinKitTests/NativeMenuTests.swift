@@ -525,6 +525,27 @@ struct NativeMenuTests {
         #expect(rows.contains("Tint Window: Red") && !rows.contains { $0.hasPrefix("Tint ›") })
     }
 
+    @Test func paletteShowOnRowsActOnlyOnATintedWindow() {
+        let showOn = { (tint: SidebarTint?) in NativeMenu.windowTints(tint).filter { $0.title.hasPrefix("Tint Window: Show On") } }
+        #expect(showOn(nil).map(\.title) == ["Tint Window: Show On Icon", "Tint Window: Show On Name", "Tint Window: Show On Icon and Name"])
+        #expect(showOn(nil).allSatisfy { !$0.enabled })
+        #expect(showOn(SidebarTint(color: .red)).allSatisfy { $0.enabled })
+        #expect(showOn(SidebarTint(color: .red))[1].pick == .windowTint(.parts([.name])))
+    }
+
+    @Test func anUntintedWindowStartsOnItsName() {
+        let tint = NativeMenu.windows([.init(name: "prod", open: true)], canDelete: false).first { $0.title == "Tint" }
+        #expect(tint?.children.first { $0.pick == .windowTint(.parts([.name])) }?.checked == true)
+        #expect(TintChoice.color(.red).applied(to: nil, startingOn: SidebarTint.windowPlacement) == SidebarTint(color: .red, parts: [.name]))
+    }
+
+    @Test func theTitleBarMenuActsOnItsWindow() {
+        let menu = NativeMenu.windowContext(canRename: false, canDelete: true, tint: nil, canTint: true)
+        #expect(menu.map(\.title) == ["New Session", "New Window", "", "Rename Window…", "Tint", "", "Close Window", "Delete Window"])
+        #expect(menu.first { $0.title == "Rename Window…" }?.enabled == false)
+        #expect(menu.first { $0.title == "Tint" }?.children.contains { $0.pick == .windowTint(.color(.blue)) } == true)
+    }
+
     @Test func fileOpensWithTheWindowLibrary() {
         let windows = NativeMenu.windows([.init(name: "window 1", open: true), .init(name: "notes", open: false)], canDelete: false)
         let file = NativeMenu.file(profiles: profiles, canCloseSession: false, windows: windows)

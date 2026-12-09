@@ -91,6 +91,11 @@ struct ServerCatalogTests {
         #expect(await !serve(.windowTint, target: UUID().uuidString, args: ControlArgs(mode: "clear")).ok)
     }
 
+    @Test func aWindowsFirstTintStartsOnItsName() async {
+        _ = await serve(.windowTint, args: ControlArgs(mode: "set", tint: "teal"))
+        #expect(harness.actions.windowList().result?.windows?.first?.tintOn == ["name"])
+    }
+
     @Test func anUnnamedSessionOnTheMacFollowsItsTerminalTitle() async throws {
         let session = try await newSession()
         let mac = macWindow()
