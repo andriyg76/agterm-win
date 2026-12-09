@@ -594,6 +594,12 @@ public final class RemoteCatalogActions {
         await request(["session", "status", update.status.rawValue] + update.words + ["--target", id.uuidString])
     }
 
+    /// setWindowTint tints the server's window as a plain request: agterm-server takes no operation id for
+    /// `window tint`, and a repeated tint is harmless. The catalog brings the tint back to every viewer.
+    public func setWindowTint(_ update: ControlTintUpdate) async -> ControlResponse {
+        await request(RemoteOperation.setWindowTint(update).words)
+    }
+
     /// setProgress writes session `id`'s progress bar where the session runs; the server's presentation stream mirrors
     /// it back here. Like `setStatus` it goes as a plain request: a repeated write only extends the bar.
     public func setProgress(_ id: UUID, _ write: ControlProgressWrite) async -> ControlResponse {

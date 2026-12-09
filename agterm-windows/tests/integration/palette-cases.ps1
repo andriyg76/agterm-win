@@ -162,6 +162,13 @@ public static class AgtermInput {
 
     public static void Release() { mouse_event(0x04, 0, 0, 0, UIntPtr.Zero); }
 
+    public static void RightClick(int x, int y) {
+        SetCursorPos(x, y);
+        System.Threading.Thread.Sleep(80);
+        mouse_event(0x08, 0, 0, 0, UIntPtr.Zero);
+        mouse_event(0x10, 0, 0, 0, UIntPtr.Zero);
+    }
+
     public static void Click(int x, int y) {
         SetCursorPos(x, y);
         mouse_event(0x02, 0, 0, 0, UIntPtr.Zero);
@@ -381,10 +388,13 @@ function Get-Flagged([string]$State) { @(Get-SessionNodes $State | ? { $_.flagge
 function Run-Command([IntPtr]$Window, [string]$Query, [string]$Title) {
     $palette = Open-Palette $Window $true
     if (-not $palette) { return $false }
-    [AgtermInput]::SetText($palette.Edit, $Query)
-    if (-not (Wait-Until { @(Get-Rows $palette)[0] -eq $Title } 5)) { Send-Key $palette.Edit 0x1B; return $false }
-    Send-Key $palette.Edit 0x0D
-    $true
+    # a query set while the palette is still filling its rows can be lost on a slow box; set it again once
+    foreach ($try in 1..2) {
+        [AgtermInput]::SetText($palette.Edit, $Query)
+        if (Wait-Until { @(Get-Rows $palette)[0] -eq $Title } 5) { Send-Key $palette.Edit 0x0D; return $true }
+    }
+    Send-Key $palette.Edit 0x1B
+    $false
 }
 
 $shellCases["flagged-editing"] = {

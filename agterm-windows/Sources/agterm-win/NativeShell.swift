@@ -4127,6 +4127,7 @@ final class NativeShell {
             Task { @MainActor in
                 let response = await NativeApp.setWindowTint(id, choice.applied(to: NativeApp.tint(id), startingOn: SidebarTint.windowPlacement))
                 log("native shell: window tint: \(response.ok ? "ok" : response.error ?? "failed")")
+                if !response.ok { self.present(.notice("The window could not be tinted: \(response.error ?? "")")) }
             }
         case .recent(let index)?: reopenRecent(index)
         case .recentRemote(let index)?:
@@ -4886,6 +4887,12 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             return 0
         case UINT(WM_CTLCOLOREDIT):
             return shell.editColors(HDC(bitPattern: UInt(wParam)))
+        // DefWindowProc answers a caption's right click with the system menu itself and sends no WM_CONTEXTMENU
+        case UINT(WM_NCRBUTTONDOWN) where wParam == WPARAM(hitCaption):
+            return 0
+        case UINT(WM_NCRBUTTONUP) where wParam == WPARAM(hitCaption):
+            shell.windowContextMenu(lParam)
+            return 0
         case UINT(WM_CONTEXTMENU) where !NativeShell.fromKeyboard(lParam) && shell.onAppIcon(lParam):
             shell.systemMenu(lParam)
             return 0
@@ -5105,6 +5112,15 @@ extension NativeShell: NativeControlHost {
             pendingCreatedSession = (server.group, created, false)
             selectCreatedSession()
         }
+        return response
+    }
+
+    func setRemoteWindowTint(_ update: ControlTintUpdate, window: Foundation.UUID) async -> ControlResponse {
+        guard let server = servers.first(where: { NativeControl.remoteWindowID($0.name) == window }) else {
+            return ControlResponse(ok: false, error: "remote window is not connected")
+        }
+        let response = await server.remote.actions.setWindowTint(update)
+        log("native shell: window tint on \(server.label): \(response.ok ? "ok" : response.error ?? "failed")")
         return response
     }
 
