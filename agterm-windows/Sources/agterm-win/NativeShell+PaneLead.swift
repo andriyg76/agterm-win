@@ -64,9 +64,9 @@ extension NativeShell {
             terminal.leadCover = nil
             return
         }
-        let title = if state.reattaching, state.attachment.claim { "Taking over…" }
-            else if state.reattaching || state.role == .unowned { "Reconnecting…" } else { "In use from another computer" }
-        let hint = !state.reattaching || !state.attachment.claim ? "Press any key or click to use it here" : nil
+        let title = if state.reattaching, state.attachment.claim { L10n.t("lead.takingOver") }
+            else if state.reattaching || state.role == .unowned { L10n.t("lead.reconnecting") } else { L10n.t("lead.inUse") }
+        let hint = !state.reattaching || !state.attachment.claim ? L10n.t("lead.takeHint") : nil
         terminal.leadCover = (title, hint)
     }
 

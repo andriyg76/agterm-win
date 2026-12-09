@@ -17,14 +17,7 @@ public enum WindowsLiveReset {
             }
         }
 
-        public var userMessage: String {
-            switch self {
-            case .notLive: "Reset Live Sessions needs Live sessions mode for this launch and the next."
-            case .listingFailed: "The live session list could not be read. Nothing was reset."
-            case .inventoryIncomplete: "The saved sessions could not be verified. Nothing was reset."
-            case .nothingToReset: "No live sessions could be selected for reset."
-            }
-        }
+        public var userMessage: String { L10n.t("liveReset.\(self)") }
     }
 
     public enum Request: Equatable, Sendable {

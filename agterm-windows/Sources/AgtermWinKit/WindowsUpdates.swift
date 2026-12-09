@@ -18,15 +18,7 @@ public enum WindowsUpdates {
         }
 
         /// installLine is About's line naming how this copy was installed.
-        public var installLine: String {
-            switch self {
-            case .store: "Installed from Microsoft Store"
-            case .winget: "Installed with winget"
-            case .choco: "Installed with Chocolatey"
-            case .github: "Installed with the GitHub installer"
-            case .zip: "Portable zip"
-            }
-        }
+        public var installLine: String { L10n.t("updates.channel.\(rawValue)") }
 
         /// page is About's link to where this copy of `version` came from.
         public func page(version: String) -> (label: String, target: String) {
@@ -130,9 +122,9 @@ public enum WindowsUpdates {
 
         public var button: String {
             switch self {
-            case .install, .store: "Install Update"
-            case .command: "Copy Command"
-            case .page: "Open Release Page"
+            case .install, .store: L10n.t("updates.installUpdate")
+            case .command: L10n.t("updates.copyCommand")
+            case .page: L10n.t("updates.openReleasePage")
             }
         }
     }
@@ -157,7 +149,7 @@ public enum WindowsUpdates {
     }
 
     /// dialogButtons are Sparkle's three: the channel's action, Remind Me Later and Skip This Version.
-    public static func dialogButtons(_ action: Action) -> [String] { [action.button, "Remind Me Later", "Skip This Version"] }
+    public static func dialogButtons(_ action: Action) -> [String] { [action.button, L10n.t("updates.remindLater"), L10n.t("updates.skipVersion")] }
 
     public static func answer(button index: Int) -> Answer {
         switch index {
@@ -168,23 +160,23 @@ public enum WindowsUpdates {
     }
 
     /// availableLine names an offer, in the update dialog and in About.
-    public static func availableLine(version: String) -> String { "agterm-win \(version) is available" }
+    public static func availableLine(version: String) -> String { L10n.t("updates.available", ["version": version]) }
 
     /// aboutButton is About's button for an offer waiting; it brings up the offer's update dialog.
-    public static func aboutButton(version: String) -> String { "Update to \(version)…" }
+    public static func aboutButton(version: String) -> String { L10n.t("updates.updateTo", ["version": version]) }
 
     /// dialogText is the dialog's instruction and content; a command is spelled out, as there is no other place to read it.
     public static func dialogText(version: String, current: String, action: Action) -> (instruction: String, content: String) {
         let instruction = availableLine(version: version)
-        var content = "You have agterm-win \(current)."
-        if case .command(let line) = action { content += " Update it from a shell with:\n\n\(line)" }
+        var content = L10n.t("updates.youHave", ["version": current])
+        if case .command(let line) = action { content += " " + L10n.t("updates.fromShell") + "\n\n\(line)" }
         return (instruction, content)
     }
 
-    public static let upToDate = "You're up to date!"
+    public static var upToDate: String { L10n.t("updates.upToDate") }
 
     public static func upToDateText(current: String) -> String {
-        "agterm-win \(current) is currently the newest version available."
+        L10n.t("updates.newest", ["version": current])
     }
 
     /// checksumMatches reads a `.sha256` file, `<digest>  <name>` or the digest alone, against the downloaded file's digest.

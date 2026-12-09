@@ -99,14 +99,14 @@ extension NativeShell {
         guard NativeControl.attachedCommands.contains(request.cmd), let row = localStore.session(withID: id),
               let origin = AttachedOrigin(row) else { return false }
         let hud = NativeRemoteAttachHud(host: self, session: id, action: action) { [weak self] in self?.present(.notice($0)) }
-        hud.progress("asking \(origin.host)…")
+        hud.progress(L10n.t("remote.asking", ["host": origin.host]))
         let before = selected, records = userMoves > 0
         Task { @MainActor [weak self] in
             guard let self else { return }
             let reply = await NativeControl.attachedForward(request, host: self) ?? ControlResponse(ok: false, error: "\(action) is not available here")
             recordVisit(from: before, records: records)
             log("native shell: \(action) on attached [\(id)]: \(reply.ok ? "ok" : reply.error ?? "failed")")
-            if reply.ok { hud.close() } else { hud.fail(reply.error ?? "\(action) did not reach \(origin.host)") }
+            if reply.ok { hud.close() } else { hud.fail(reply.error ?? L10n.t("remote.didNotReach", ["action": action, "host": origin.host])) }
         }
         return true
     }
@@ -114,10 +114,10 @@ extension NativeShell {
     /// attachedActionName is the HUD's title for a structure command forwarded from a menu, in the Mac's words.
     static func attachedActionName(_ cmd: agtermCore.Command) -> String {
         switch cmd {
-        case .sessionDuplicate: "Duplicate Session"
-        case .sessionCompanionConvert: "Convert to Companion"
-        case .sessionCompanionMove: "Move Companion"
-        case .sessionCompanionPromote: "Make Top-Level"
+        case .sessionDuplicate: NativeMenu.Command.duplicateSession.title
+        case .sessionCompanionConvert: NativeMenu.Command.convertCompanion.title
+        case .sessionCompanionMove: L10n.t("remote.moveCompanion")
+        case .sessionCompanionPromote: L10n.t("remote.makeTopLevel")
         default: cmd.rawValue
         }
     }
@@ -204,13 +204,13 @@ extension NativeShell {
     func attachRemoteFromUI(scope: RemoteAttachScope = .all) {
         Task { @MainActor [weak self] in
             guard let self else { return }
-            guard let name = await pickRemote(prompt: "Attach from which host?", action: scope.action) else {
+            guard let name = await pickRemote(prompt: L10n.t("remote.attachWhich"), action: scope.action) else {
                 return log("native shell: attach remote: no host picked (modal pick pending: \(pickController.modalPending))")
             }
             let hud = NativeRemoteAttachHud(host: self, session: localStore.selectedSessionID, action: scope.action) { [weak self] in
                 self?.present(.notice($0))
             }
-            hud.progress("listing sessions on \(name)…")
+            hud.progress(L10n.t("remote.listing", ["host": name]))
             let listing = await remoteTree(name)
             guard listing.ok, let tree = listing.result?.remote else {
                 log("native shell: attach remote: \(name) listed nothing: \(listing.error ?? "no answer")")
@@ -220,7 +220,7 @@ extension NativeShell {
             let sessions = scope.candidates(from: attachable)
             guard !sessions.isEmpty, sessions.count <= ControlPickItem.maxItems else {
                 log("native shell: attach remote: \(name) offers \(sessions.count) session(s)")
-                return hud.fail(sessions.isEmpty ? scope.emptyMessage(host: name) : "\(name) offers too many sessions")
+                return hud.fail(sessions.isEmpty ? scope.emptyMessage(host: name) : L10n.t("remote.tooMany", ["host": name]))
             }
             hud.close()
             log("native shell: attach remote: picking among \(sessions.count) session(s) of \(name)")
@@ -228,7 +228,7 @@ extension NativeShell {
             guard let picked = await pick(items, prompt: scope.sessionPrompt(host: name), action: scope.action) else {
                 return log("native shell: attach remote: no session picked (modal pick pending: \(pickController.modalPending))")
             }
-            hud.progress("attaching \(picked.label ?? picked.id ?? "")…")
+            hud.progress(L10n.t("remote.attaching", ["name": picked.label ?? picked.id ?? ""]))
             guard let session = picked.id else { return hud.close() }
             let topLevel = sessions.first { $0.id == session }?.parent == nil
             let attached = await attachRemote(name, session: session, group: topLevel, workspace: nil)

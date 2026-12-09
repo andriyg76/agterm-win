@@ -491,12 +491,76 @@
     "didNotOpen": "Failure reason; {{host}} is a remote's name.",
     "noConnection": "Failure reason, shown after the action name and a colon.",
     "noSession": "Failure reason, shown after the action name and a colon.",
-    "itNoLongerDetached": "Notice when a picked detached item has no name."
+    "itNoLongerDetached": "Notice when a picked detached item has no name.",
+    "asking": "Progress line in a HUD over the session while a remote host answers.",
+    "didNotReach": "HUD failure; {{action}} is a menu command's name.",
+    "moveCompanion": "HUD title while moving a companion of a remote session.",
+    "makeTopLevel": "HUD title while promoting a companion of a remote session.",
+    "attachWhich": "Prompt of File ▸ Attach Remote's list of remotes.",
+    "listing": "HUD progress line.",
+    "tooMany": "HUD failure.",
+    "attaching": "HUD progress line; {{name}} is a remote session."
   },
   "defaultFolder": {
     "serverPromptTopLevel": "Label of the Default Folder prompt for a server window's top-level sessions.",
     "serverPrompt": "Label of the Default Folder prompt; {{name}} is the workspace.",
     "pickTitle": "Title of the folder picker; {{name}} is a workspace or the top-level sessions' label.",
     "notSet": "Notice."
+  },
+  "updates": {
+    "channel": {
+      "store": "About card line naming how agterm-win was installed; Microsoft Store, winget, Chocolatey and GitHub are names.",
+      "winget": "About card line naming how agterm-win was installed; Microsoft Store, winget, Chocolatey and GitHub are names.",
+      "choco": "About card line naming how agterm-win was installed; Microsoft Store, winget, Chocolatey and GitHub are names.",
+      "github": "About card line naming how agterm-win was installed; Microsoft Store, winget, Chocolatey and GitHub are names.",
+      "zip": "About card line naming how agterm-win was installed; Microsoft Store, winget, Chocolatey and GitHub are names."
+    },
+    "installUpdate": "Update dialog button.",
+    "copyCommand": "Update dialog button copying the winget or choco command.",
+    "openReleasePage": "Update dialog button.",
+    "remindLater": "Update dialog button.",
+    "skipVersion": "Update dialog button.",
+    "available": "Update dialog heading and About line; {{version}} is a version number.",
+    "updateTo": "About card button while an update waits.",
+    "youHave": "Update dialog text; {{version}} is the installed version.",
+    "fromShell": "Update dialog text, followed by a command line.",
+    "upToDate": "Result of Help ▸ Check for Updates.",
+    "newest": "Result of Help ▸ Check for Updates.",
+    "checkAutomatically": "Button of the first-start question about update checks.",
+    "dontCheck": "Button of the first-start question about update checks.",
+    "permissionTitle": "Heading of the first-start question about update checks.",
+    "permissionText": "Text of the first-start question about update checks.",
+    "errorTitle": "Title of an update failure message.",
+    "checkFailed": "Update failure; {{reason}} is technical, often in English.",
+    "caption": "Caption of the update dialog and its messages.",
+    "storeFailed": "Update failure for a Microsoft Store install.",
+    "downloading": "Notice bar progress.",
+    "notInstalled": "Notice bar error; {{reason}} is technical."
+  },
+  "liveReset": {
+    "notLive": "Message after File ▸ Reset Live Sessions… is refused. Live sessions names a Restore sessions mode in Settings ▸ General.",
+    "listingFailed": "Message after File ▸ Reset Live Sessions… is refused. Live sessions names a Restore sessions mode in Settings ▸ General.",
+    "inventoryIncomplete": "Message after File ▸ Reset Live Sessions… is refused. Live sessions names a Restore sessions mode in Settings ▸ General.",
+    "nothingToReset": "Message after File ▸ Reset Live Sessions… is refused. Live sessions names a Restore sessions mode in Settings ▸ General."
+  },
+  "lead": {
+    "takingOver": "Shown over a Live session pane while this PC takes it back from another computer.",
+    "reconnecting": "Shown over a Live session pane while it reconnects.",
+    "inUse": "Shown over a Live session pane a Mac is using.",
+    "takeHint": "Hint under In use from another computer."
+  },
+  "clipboard": {
+    "message": "Question when a program sets the clipboard (OSC 52).",
+    "allow": "Button of the clipboard question.",
+    "deny": "Button of the clipboard question.",
+    "dontAsk": "Check box of the clipboard question."
+  },
+  "customCommand": {
+    "failed": "Title of the Windows notification when a custom command from keymap.conf fails."
+  },
+  "sidebar": {
+    "ended": "Sidebar row of a session whose program ended; {{name}} is the session.",
+    "exited": "Sidebar row of a session whose shell exited.",
+    "endedOn": "Shown in the terminal area for a remote session that ended on its host."
   }
 }

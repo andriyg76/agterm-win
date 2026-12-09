@@ -495,12 +495,76 @@
     "didNotOpen": "{{host}} did not open",
     "noConnection": "no connection to {{host}}",
     "noSession": "no session on {{host}}",
-    "itNoLongerDetached": "It is no longer detached."
+    "itNoLongerDetached": "It is no longer detached.",
+    "asking": "asking {{host}}…",
+    "didNotReach": "{{action}} did not reach {{host}}",
+    "moveCompanion": "Move Companion",
+    "makeTopLevel": "Make Top-Level",
+    "attachWhich": "Attach from which host?",
+    "listing": "listing sessions on {{host}}…",
+    "tooMany": "{{host}} offers too many sessions",
+    "attaching": "attaching {{name}}…"
   },
   "defaultFolder": {
     "serverPromptTopLevel": "Folder on the server for new top-level sessions:",
     "serverPrompt": "Folder on the server for new sessions in {{name}}:",
     "pickTitle": "Choose the default folder for {{name}}",
     "notSet": "The default folder could not be set."
+  },
+  "updates": {
+    "channel": {
+      "store": "Installed from Microsoft Store",
+      "winget": "Installed with winget",
+      "choco": "Installed with Chocolatey",
+      "github": "Installed with the GitHub installer",
+      "zip": "Portable zip"
+    },
+    "installUpdate": "Install Update",
+    "copyCommand": "Copy Command",
+    "openReleasePage": "Open Release Page",
+    "remindLater": "Remind Me Later",
+    "skipVersion": "Skip This Version",
+    "available": "agterm-win {{version}} is available",
+    "updateTo": "Update to {{version}}…",
+    "youHave": "You have agterm-win {{version}}.",
+    "fromShell": "Update it from a shell with:",
+    "upToDate": "You're up to date!",
+    "newest": "agterm-win {{version}} is currently the newest version available.",
+    "checkAutomatically": "Check Automatically",
+    "dontCheck": "Don't Check",
+    "permissionTitle": "Check for updates automatically?",
+    "permissionText": "Should agterm-win automatically check for updates? You can always check for updates manually from the Help menu.",
+    "errorTitle": "Update Error",
+    "checkFailed": "The update check failed: {{reason}}",
+    "caption": "Software Update",
+    "storeFailed": "The Store could not install agterm-win {{version}}.",
+    "downloading": "Downloading agterm-win {{version}}…",
+    "notInstalled": "agterm-win {{version}} was not installed: {{reason}}"
+  },
+  "liveReset": {
+    "notLive": "Reset Live Sessions needs Live sessions mode for this launch and the next.",
+    "listingFailed": "The live session list could not be read. Nothing was reset.",
+    "inventoryIncomplete": "The saved sessions could not be verified. Nothing was reset.",
+    "nothingToReset": "No live sessions could be selected for reset."
+  },
+  "lead": {
+    "takingOver": "Taking over…",
+    "reconnecting": "Reconnecting…",
+    "inUse": "In use from another computer",
+    "takeHint": "Press any key or click to use it here"
+  },
+  "clipboard": {
+    "message": "A program running in the terminal is trying to replace your clipboard contents.",
+    "allow": "Allow",
+    "deny": "Deny",
+    "dontAsk": "Don't ask again this session"
+  },
+  "customCommand": {
+    "failed": "Command failed"
+  },
+  "sidebar": {
+    "ended": "{{name}} (ended)",
+    "exited": "{{name}} (exited)",
+    "endedOn": "Ended on {{host}}"
   }
 }
