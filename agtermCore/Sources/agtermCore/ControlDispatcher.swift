@@ -732,7 +732,7 @@ public struct ControlDispatcher {
     private func dispatchWindowCommand(_ request: ControlRequest) async -> ControlResponse {
         switch request.cmd {
         case .windowNew:
-            switch Self.creationTint(request.args) {
+            switch Self.creationTint(request.args, startingOn: SidebarTint.windowPlacement) {
             case .failure(let rejection): return ControlResponse(ok: false, error: rejection.message)
             case .success(nil): return await actions.windowNew(name: request.args?.name, minimized: request.args?.minimized ?? false)
             case .success(let tint?): return await actions.windowNew(name: request.args?.name, minimized: request.args?.minimized ?? false, tint: tint)

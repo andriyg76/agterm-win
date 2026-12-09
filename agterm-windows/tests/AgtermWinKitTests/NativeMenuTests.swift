@@ -1,4 +1,5 @@
 import AgtermWinKit
+import Foundation
 import Testing
 import agtermCore
 
@@ -205,6 +206,17 @@ struct NativeMenuTests {
         #expect(!empty[0].enabled && empty[0].children.isEmpty && !empty[1].enabled && empty[2].enabled)
         let file = NativeMenu.file(profiles: [], canCloseSession: false, recent: items)
         #expect(file.contains { $0.title == "Open Recent" } && file.last?.title == "Settings")
+    }
+
+    @Test func openRecentListsAttachedRowsAfterTheLocalEntries() {
+        let placement = RemoteRecentClosedItem.Placement(workspaceID: UUID(), workspaceName: "", workspaceIndex: 0, sessionIndex: 0, parentID: nil)
+        let remote = [RemoteRecentClosedItem(host: "box", originSessionID: "s1", name: "build", placement: placement)]
+        let recent = NativeMenu.recent([RecentClosedItem(kind: .session, title: "docs", subtitle: nil)], remote: remote, canUndoClose: false)
+        #expect(recent[0].children.map(\.title) == ["docs", "", "build - box", "", "Clear Menu"])
+        #expect(recent[0].children.map(\.pick) == [.recent(0), nil, .recentRemote(0), nil, .command(.clearRecent)])
+        #expect(NativeMenu.Pick(id: NativeMenu.Pick.recentRemote(3).id) == .recentRemote(3))
+        let only = NativeMenu.recent([], remote: remote, canUndoClose: false)
+        #expect(only[0].enabled && only[1].enabled && only[0].children.map(\.pick) == [.recentRemote(0), nil, .command(.clearRecent)])
     }
 
     @Test func newTopLevelSessionFollowsNewSessionInFile() {
@@ -511,6 +523,27 @@ struct NativeMenuTests {
         #expect(tint?.children.first { $0.pick == .windowTint(.parts([.name])) }?.checked == true)
         let rows = Palette.commandRows(windows + NativeMenu.windowTints()).map(\.title)
         #expect(rows.contains("Tint Window: Red") && !rows.contains { $0.hasPrefix("Tint ›") })
+    }
+
+    @Test func paletteShowOnRowsActOnlyOnATintedWindow() {
+        let showOn = { (tint: SidebarTint?) in NativeMenu.windowTints(tint).filter { $0.title.hasPrefix("Tint Window: Show On") } }
+        #expect(showOn(nil).map(\.title) == ["Tint Window: Show On Icon", "Tint Window: Show On Name", "Tint Window: Show On Icon and Name"])
+        #expect(showOn(nil).allSatisfy { !$0.enabled })
+        #expect(showOn(SidebarTint(color: .red)).allSatisfy { $0.enabled })
+        #expect(showOn(SidebarTint(color: .red))[1].pick == .windowTint(.parts([.name])))
+    }
+
+    @Test func anUntintedWindowStartsOnItsName() {
+        let tint = NativeMenu.windows([.init(name: "prod", open: true)], canDelete: false).first { $0.title == "Tint" }
+        #expect(tint?.children.first { $0.pick == .windowTint(.parts([.name])) }?.checked == true)
+        #expect(TintChoice.color(.red).applied(to: nil, startingOn: SidebarTint.windowPlacement) == SidebarTint(color: .red, parts: [.name]))
+    }
+
+    @Test func theTitleBarMenuActsOnItsWindow() {
+        let menu = NativeMenu.windowContext(canRename: false, canDelete: true, tint: nil, canTint: true)
+        #expect(menu.map(\.title) == ["New Session", "New Window", "", "Rename Window…", "Tint", "", "Close Window", "Delete Window"])
+        #expect(menu.first { $0.title == "Rename Window…" }?.enabled == false)
+        #expect(menu.first { $0.title == "Tint" }?.children.contains { $0.pick == .windowTint(.color(.blue)) } == true)
     }
 
     @Test func fileOpensWithTheWindowLibrary() {

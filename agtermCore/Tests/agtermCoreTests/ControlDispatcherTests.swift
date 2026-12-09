@@ -1871,12 +1871,14 @@ struct ControlDispatcherTests {
 
         _ = await dispatcher.dispatch(ControlRequest(cmd: .windowNew, args: ControlArgs(name: "prod", tint: "red", tintOn: ["name"])))
         _ = await dispatcher.dispatch(ControlRequest(cmd: .windowNew, args: ControlArgs(name: "dev")))
+        _ = await dispatcher.dispatch(ControlRequest(cmd: .windowNew, args: ControlArgs(name: "stage", tint: "green")))
         let orphan = await dispatcher.dispatch(ControlRequest(cmd: .windowNew, args: ControlArgs(tintOn: ["name"])))
 
         #expect(orphan?.ok == false)
         #expect(actions.calls == [
             .windowNewTinted("prod", minimized: false, tint: SidebarTint(color: .red, parts: [.name])),
             .windowNew("dev", minimized: false),
+            .windowNewTinted("stage", minimized: false, tint: SidebarTint(color: .green, parts: [.name])),
         ])
     }
 

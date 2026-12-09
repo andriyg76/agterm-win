@@ -2586,14 +2586,16 @@ agtermctl session tint clear --target &quot;$AGTERM_SESSION_ID&quot;</code></pre
 <p>A tint on a local row survives quit and relaunch; a duplicated session starts without one. On a session attached from another Mac the tint stays on this Mac: the row does not show the other Mac's tint, and a tint set here is saved with the row. A remote window's row shows the server's tint, which every Mac shares. On an older agterm, an emoji or a PROD or DEV word in the name gives a visible marker, at the cost of pinning the name: the row then no longer shows the live terminal title.</p>
 <h3 id="window-tint">Window tint (agterm-win)</h3>
 <p>On Windows the title bar shows the window's name next to the app icon once you give the window one (<strong>Rename Window…</strong>); an automatic name stays hidden, as on a Mac. A server window shows its server's name. <strong>Settings ▸ Interface ▸ Window name</strong> hides it. The taskbar caption leads with the same name.</p>
-<p><strong>Tint</strong> in the window menu colors it, with the same colors and <strong>Show On</strong> as a row tint: Icon puts a dot before the name, Name or Icon and Name puts the name in a capsule of the tint color. The capsule's text is dark, or white where dark text would be hard to read.</p>
+<p><strong>Tint</strong> in the window menu colors it, with the same colors and <strong>Show On</strong> as a row tint: Icon puts a dot before the name, Name or Icon and Name puts the name in a capsule of the tint color. A window's first tint shows on its name; a tinted window keeps its Show On when you pick another color. The capsule's text is dark, or white where dark text would be hard to read.</p>
+<p>Right-click the title bar for the window's own menu: New Session, New Window, Rename Window…, Tint, Close Window and Delete Window. Right-click the app icon for the Windows system menu (Restore, Move, Size, Minimize, Maximize, Close).</p>
 <pre class="bash"><code>agtermctl window rename active prod
 agtermctl window tint red
 agtermctl window tint red --on name
 agtermctl window new staging --tint green
 agtermctl window tint clear</code></pre>
 <ul>
-<li>The command palette offers <strong>Tint Window: Red</strong> through <strong>Tint Window: None</strong> for the active window.</li>
+<li>The command palette offers <strong>Tint Window: Red</strong> through <strong>Tint Window: None</strong> for the active window, and <strong>Tint Window: Show On Icon</strong>, <strong>Name</strong> and <strong>Icon and Name</strong> once it is tinted.</li>
+<li><code>window tint COLOR</code> and <code>window new --tint COLOR</code> without <code>--on</code> also start on the name.</li>
 <li>A window without a custom name shows only the dot.</li>
 <li>A server window's tint is kept by agterm-server, so every PC showing that server shows the same color. A Mac shows no window tint, and a window attached from a Mac cannot be tinted.</li>
 <li><code>window list</code> reports <code>tint</code> and <code>tintOn</code>.</li>
