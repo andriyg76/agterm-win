@@ -357,6 +357,9 @@ public struct HostIdentity: Sendable {
     /// when the program is not installed or does not finish.
     public static let runBounded: Run = { argv in
         guard let program = executable(argv[0]) else { return nil }
+        #if os(Windows)
+        return runWindows(program, Array(argv.dropFirst()))
+        #else
         let process = Process()
         process.executableURL = URL(fileURLWithPath: program)
         process.arguments = Array(argv.dropFirst())
@@ -378,6 +381,7 @@ public struct HostIdentity: Sendable {
         }
         process.waitUntilExit()
         return Output(status: process.terminationStatus, stdout: collected.withLock { $0 })
+        #endif
     }
 }
 #endif
