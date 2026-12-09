@@ -18,7 +18,7 @@ extension HostIdentity {
         var stdoutOpen = true
         defer { if stdoutOpen { CloseHandle(stdout) } }
         let null = "NUL".withCString(encodedAs: UTF16.self) {
-            CreateFileW($0, DWORD(GENERIC_READ | GENERIC_WRITE), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), &security,
+            CreateFileW($0, DWORD(GENERIC_READ) | DWORD(GENERIC_WRITE), DWORD(FILE_SHARE_READ) | DWORD(FILE_SHARE_WRITE), &security,
                         DWORD(OPEN_EXISTING), 0, nil)
         }
         guard let null, null != INVALID_HANDLE_VALUE else { return nil }
