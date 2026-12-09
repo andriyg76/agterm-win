@@ -629,6 +629,9 @@ Causes not found, left as backlog items with their capture steps:
 - **Consistent with the evidence, not demonstrated:** the runner's antivirus or indexer holding the just-written
   file while the next atomic replace runs.
 - **Fix:** none yet; a rerun passes. A persistent failure would make it a product defect in Windows saves.
+- **Also seen as:** `softClosingAPageRootRecordsItsWholeGroup` failing `#require(g.recentClosed.load().first)`. The same
+  run logged `save recent closed failed: ... Code=513` with `Win32Error(code: 32)`, a sharing violation, on the
+  fixture's `recent-closed.json` (job 148299453662, PR #528).
 
 ### `PasteBundleTests.theReaderRefusesWhatItCannotPlaceSafely(raw:failure:)`
 

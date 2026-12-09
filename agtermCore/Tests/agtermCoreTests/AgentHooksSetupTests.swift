@@ -86,7 +86,7 @@ struct AgentHooksSetupTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let source = root.appendingPathComponent("bundle")
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
-        for name in ["agterm-agent-status.ps1", AgentHooksSetup.claudeScript, AgentHooksSetup.codexScript, AgentHooksSetup.copilotScript,
+        for name in ["agterm-agent-status.ps1", AgentHooksSetup.claudeScript, AgentHooksSetup.claudeQuestionScript, AgentHooksSetup.codexScript, AgentHooksSetup.copilotScript,
                      AgentHooksSetup.agyScript, AgentHooksSetup.grokScript, AgentHooksSetup.cursorScript] {
             try "# \(name)\n".write(to: source.appendingPathComponent(name), atomically: true, encoding: .utf8)
         }
