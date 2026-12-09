@@ -26,7 +26,7 @@ while `-Case` is set — PowerShell treats `$Case` and `$case` as the same varia
 CI runs the same cases on the runner desktop through `ci-run.ps1`: `windows.yml` against its x64 build, and the
 informational `arm64.yml` against the arm64 portable zip of the latest `windows-port` build, with that build's cases.
 `arm64.yml` also runs the latest aarch64 agterm-server tarball on `ubuntu-24.04-arm` (`scripts/server-smoke.sh`).
-`ci-run.ps1` turns on WER LocalDumps for `agterm-server-win.exe` and `agtermctl.exe` into the results' `dumps` folder,
+`ci-run.ps1` turns on WER LocalDumps into the results' `dumps\agterm-server-win` (full) and `dumps\agtermctl` (mini),
 after a fail-fast probe whose log line says whether the runner's job lets a dump through (#511).
 
 `-Case sidebar-resize` reproduces #62 with real mouse input through Windows hit testing. It grabs the divider
