@@ -14,7 +14,7 @@ Tags are BCP 47, so the same tag works in the app, the site's URLs and `hreflang
 | base | `en` | full, source of keys | yes | yes | en-US |
 | core | `uk`, `es`, `et`, `ca`, `eu`, `fr`, `de`, `en-GB` | full (`en-GB` overlay of `en`) | yes | yes | uk-UA, es-ES, et-EE, ca-ES, eu-ES, fr-FR, de-DE, en-GB |
 | core, RTL | `he` | full, right-to-left | yes, after the RTL phase | yes | he-IL |
-| community | `pcm` (Nigerian Pidgin), `tpi` (Tok Pisin) | overlay of `en` (English-lexified, so untranslated keys read naturally) | yes | maybe | no |
+| community | English-lexified pidgins and creoles: `pcm` (Nigerian), `wes` (Cameroonian), `gpe` (Ghanaian), `kri` (Krio), `tpi` (Tok Pisin), `bi` (Bislama), `pis` (Solomons Pijin), `tcs` (Torres Strait Creole), `rop` (Australian Kriol), `hwc` (Hawaiian Pidgin), `jam` (Jamaican Patois) | overlay of `en`, so untranslated keys read naturally | yes | maybe | no |
 | regional | `es-419`, `es-MX`, `es-AR` | overlay of `es` | yes | yes | es-MX (Store); others no |
 | regional | `ca-ES-valencia` (IANA variant), `ca-AD`, `ca-FR`, `ca-IT` (Alghero) | overlay of `ca` | yes | yes | Valencian if Partner Center lists it; others no |
 | regional | `eu-FR` (Iparralde) | overlay of `eu` | yes | maybe | no |
@@ -34,6 +34,7 @@ Tags are BCP 47, so the same tag works in the app, the site's URLs and `hreflang
 - Fallback: walk the manifest's `parent` chain, then `en`. A missing key in a dialect is never an error.
 - The system language picks only base, core and regional tags; dialect and fun tags are chosen in Settings.
 - Catalan and Basque are languages of their own with Spain as one region, not overlays of `es`.
+- A pidgin or creole ships when it has a maintainer; the manifest lists all of them from the start.
 - Galician (`gl`), Scots (`sco`), Rusyn (`rue`), Swiss German and Alsatian (`gsw`), Bavarian (`bar`) and Occitan (`oc`)
   are languages, not dialects: out of scope unless asked.
 
@@ -45,7 +46,7 @@ Coverage is computed by the checker, never stored.
 
 - Catalog: `Resources/locales/<tag>.json`, flat `key -> string`, `{name}` placeholders, plural forms as
   `{ "one": …, "few": …, "many": …, "other": … }` chosen by CLDR rules (`uk` one/few/many/other, `es` one/many/other,
-  `ca` and `fr` one/many/other, `he` one/two/other, `et`, `eu`, `de`, `pcm`, `tpi` and `en` one/other).
+  `ca` and `fr` one/many/other, `he` one/two/other, `et`, `eu`, `de`, the pidgins and `en` one/other).
   German strings run about a third longer than English: menus, buttons and the sidebar must not clip them.
   Own small loader in `AgtermWinKit` (host-free, `swift test` covers it); no Foundation `.lproj`, which the static
   Windows build does not bundle reliably.
@@ -181,7 +182,6 @@ oblast; and where someone is is not their dialect.
 
 ## Open
 
-- Pidgin: Nigerian `pcm` and Tok Pisin `tpi` assumed; Cameroonian (`wes`) or Hawaiian (`hwc`) too?
 
 - Community hub: Hosted Weblate (proposed) or GitHub pull requests only?
 - Who translates and reviews `es`, `et`, `ca`, `eu`, `fr` and `de` (machine draft plus a native reviewer?), and who owns each dialect.
