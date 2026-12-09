@@ -231,7 +231,7 @@ function Get-TerminalAskResult([string]$State, [string]$AskId) {
 }
 
 # phone-held: agterm-win holds an agent's question for a paired phone while nobody views its pane, as a Mac does: refused
-# unpaired and while the window shows the pane on a PC in use, held while the window is minimized, listed in the phone's
+# unpaired and, on a desktop that takes input, while the window shows the pane on a PC in use, held while the window is minimized, listed in the phone's
 # activity catalog, answered or cancelled there, and handed back when the window shows the pane again or a key lands in it
 $shellPreparations["phone-held"] = {
     param($state)
@@ -268,9 +268,11 @@ $shellCases["phone-held"] = {
     Note "phone paired, pane shown"
     & $write "$foreignLine`n$phoneLine`n"
     & $restore
-    if (-not ([AgtermPhoneInput]::Nudge())) { $failures += "SendInput was refused, so this desktop never reads as in use" }
-    $shown = Invoke-TerminalAgentAsk $state $id
-    if ($shown.Held) { $failures += "a question on a pane the window shows on a PC in use was held: $($shown.Out)" }
+    # a hosted runner's desktop takes no SendInput, so it never reads as in use; the gate's interactive session does
+    if ([AgtermPhoneInput]::Nudge()) {
+        $shown = Invoke-TerminalAgentAsk $state $id
+        if ($shown.Held) { $failures += "a question on a pane the window shows on a PC in use was held: $($shown.Out)" }
+    } else { Note "SendInput is refused on this desktop: the in-use refusal is left to an interactive session" }
 
     Note "minimized"
     & $minimize
@@ -281,7 +283,7 @@ $shellCases["phone-held"] = {
     $listed = Get-StreamSnapshot $state "agtermctl catalog subscribe" @{ version = 1; window = $served.id; activity = $true }
     $session = @($listed.workspaces.sessions) | ? { $_.id -eq $id } | Select-Object -First 1
     if ($session.question.ask.id -ne $held.Id) { $failures += "the phone's activity catalog does not list the held question: $($session | ConvertTo-Json -Compress -Depth 8)" }
-    $answer = @{ id = $held.Id; button = "yes" } | ConvertTo-Json -Compress
+    $answer = @{ id = $held.Id; owner = $session.question.ask.owner; button = "yes" } | ConvertTo-Json -Compress
     $answered = Invoke-PhoneCtl $state $null @("question", "answer", "--pane-id", "$($session.question.pane)") $answer
     if ($answered.Code -ne 0) { $failures += "question answer replied $($answered.Code): $($answered.Out)" }
     elseif ((Get-TerminalAskResult $state $held.Id) -ne "answered") { $failures += "the answered question reads $(Get-TerminalAskResult $state $held.Id)" }
