@@ -91,8 +91,8 @@ for the Store listing's privacy policy URL, is [PRIVACY.md](../PRIVACY.md).
 
 1. Publish one unsigned release first (run the workflow with no SignPath variables set): SignPath signs only projects
    already released in the form to be signed. Link this section from the repository's home page and its releases.
-2. Apply at https://signpath.org/apply. Ask there whether the Swift runtime and MSVC runtime DLLs the installer
-   carries count as system libraries.
+2. Apply at https://signpath.org/apply. A release build links the Swift runtime statically, so the installer carries only
+   Microsoft's `msvcp140.dll` and `vcruntime140*.dll` from System32; ask whether those count as system libraries.
 3. In SignPath: project `agterm-win`, signing policy `release-signing`, artifact configuration `installer`
    (the one in the workflow's comment), GitHub as the trusted build system.
 4. In this repository: secret `SIGNPATH_API_TOKEN`, variable `SIGNPATH_ORGANIZATION_ID`. MFA on GitHub and SignPath
