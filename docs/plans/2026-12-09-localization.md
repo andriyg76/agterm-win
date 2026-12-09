@@ -47,8 +47,8 @@ Coverage is computed by the checker, never stored.
 
 ## App
 
-- Catalog: `Resources/locales/<tag>.json`, flat `key -> string`, `{name}` placeholders, plural forms as
-  `{ "one": …, "few": …, "many": …, "other": … }` chosen by CLDR rules (`uk` one/few/many/other, `es` one/many/other,
+- Catalog: `Resources/locales/<file>.json` in i18next v4 JSON, the format Weblate edits with plurals: nested keys,
+  `{{name}}` placeholders, plural forms as `key_one`/`key_few`/`key_many`/`key_other` chosen by CLDR rules (`uk` one/few/many/other, `es` one/many/other,
   `ca` and `fr` one/many/other, `he` one/two/other, `et`, `eu`, `de`, the pidgins and `en` one/other).
   German strings run about a third longer than English: menus, buttons and the sidebar must not clip them.
   Own small loader in `AgtermWinKit` (host-free, `swift test` covers it); no Foundation `.lproj`, which the static
@@ -145,10 +145,11 @@ Upstream:
 
 - Every merged locale ships in each release.
 - Hub: a self-hosted Weblate (decided over Hosted Weblate; the maintainer runs the instance).
-  - Docker compose: Weblate, PostgreSQL, Valkey; nightly backup of the database and data volume; host name TBD.
+  - Docker compose: Weblate, PostgreSQL, Valkey; nightly backup of the database and data volume; `https://translate.gushuley.com` behind a separately installed
+    Cloudflare Tunnel. Deployment, provisioning and backups live in `agushuley/translate-site`.
   - Components: app strings (i18next-style JSON), site pages, Store listings and what's-new notes.
-  - Languages: base, core and regional locales. Weblate codes differ from our tags (`uk@lviv` for
-    `uk-UA-u-sd-ua46`), so each manifest entry carries its `weblate` code and the sync maps both ways.
+  - Languages: base, core and regional locales. Files are named in Weblate's BCP style (`es-MX.json`, `ca-valencia.json`), which is not
+    always our tag, so each manifest entry carries its `file` and the loader maps it.
     Self-hosting is what lets us add dialect and pidgin codes ourselves.
   - The language filter excludes `ru`.
   - Sign-in with GitHub; per-locale reviewer groups; suggestions open to every signed-in user.
@@ -199,7 +200,7 @@ oblast; and where someone is is not their dialect.
 ## Open
 
 
-- Weblate host name, and who besides the maintainer administers the instance.
+- Who besides the maintainer administers the instance.
 - Dialect overlays in Weblate as well, once a parent-aware view exists there?
 - Who translates and reviews `es`, `et`, `ca`, `eu`, `fr` and `de` (machine draft plus a native reviewer?), and who owns each dialect.
 - Remote windows: accept English server-side text for now, or map server error codes before phase 2 ships?
