@@ -247,7 +247,7 @@ public enum NativeMenu {
             entry.inPalette = !window.open
             return entry
         }
-        return [.command(.newWindow, shortcuts), Entry(title: "Open Window", shortcut: "", pick: nil, enabled: !library.isEmpty, children: library),
+        return [.command(.newWindow, shortcuts), Entry(title: L10n.t("menu.openWindow"), shortcut: "", pick: nil, enabled: !library.isEmpty, children: library),
                 .command(.renameWindow, enabled: canRename, shortcuts)]
             + paletteHidden(windowTint(tint, enabled: canTint))
             + [.command(.deleteWindow, enabled: canDelete, shortcuts), .command(.closeWindow, shortcuts), .separator]
@@ -294,12 +294,12 @@ public enum NativeMenu {
         let starts = servers.enumerated().map { index, server in
             Entry(title: server.label, shortcut: "", pick: .startServer(index), enabled: !server.started, children: [])
         }
-        let localProfiles = Entry(title: "Local Profiles", shortcut: "", pick: nil, enabled: !local.isEmpty, children: local)
-        var menu = [Entry(title: destination.map { "New Session in \($0)" } ?? "New Local Session", shortcut: "",
+        let localProfiles = Entry(title: L10n.t("menu.localProfiles"), shortcut: "", pick: nil, enabled: !local.isEmpty, children: local)
+        var menu = [Entry(title: destination.map { L10n.t("menu.newSessionIn", ["destination": $0]) } ?? L10n.t("menu.newLocalSession"), shortcut: "",
                           pick: .sidebarSession, enabled: canLaunch, children: [])]
         var elsewhere: [Entry] = []
         if destination == nil {
-            menu += [.command(.openDirectory, enabled: canOpenDirectory, shortcuts), localProfiles, Entry(title: "Default Local Profile", shortcut: "", pick: nil, enabled: !defaults.isEmpty,
+            menu += [.command(.openDirectory, enabled: canOpenDirectory, shortcuts), localProfiles, Entry(title: L10n.t("menu.defaultLocalProfile"), shortcut: "", pick: nil, enabled: !defaults.isEmpty,
                                           children: defaults)]
         } else if !local.isEmpty {
             elsewhere.append(localProfiles)
@@ -310,11 +310,11 @@ public enum NativeMenu {
         }
         if !starts.isEmpty {
             if !elsewhere.isEmpty { elsewhere.append(.separator) }
-            elsewhere.append(Entry(title: "Start WSL Server", shortcut: "", pick: nil, enabled: starts.contains(where: \.enabled),
+            elsewhere.append(Entry(title: L10n.t("menu.startWslServer"), shortcut: "", pick: nil, enabled: starts.contains(where: \.enabled),
                                    children: starts))
         }
         if !elsewhere.isEmpty {
-            menu.append(Entry(title: "New Session Elsewhere", shortcut: "", pick: nil, enabled: true, children: elsewhere))
+            menu.append(Entry(title: L10n.t("menu.newSessionElsewhere"), shortcut: "", pick: nil, enabled: true, children: elsewhere))
         }
         if let canRename {
             // a row with a status offers Clear Status, an idle one Mark for Attention, as on a Mac
@@ -347,14 +347,14 @@ public enum NativeMenu {
         if !servers.isEmpty {
             let serverShortcut = shortcuts[.newServerSession] ?? Command.newServerSession.shortcut
             let started = servers.enumerated().filter { $0.element.started }.map { index, server in
-                Entry(title: "\(server.label) (agterm-server)", shortcut: server.current ? serverShortcut : "", pick: .serverSession(index),
+                Entry(title: L10n.t("menu.serverEntry", ["server": server.label]), shortcut: server.current ? serverShortcut : "", pick: .serverSession(index),
                       enabled: server.connected, children: [])
             }
             let starts = servers.enumerated().map { index, server in
                 Entry(title: server.label, shortcut: "", pick: .startServer(index), enabled: !server.started, children: [])
             }
             launches += [.separator] + started
-                + [Entry(title: "Start agterm-server in", shortcut: "", pick: nil, enabled: true, children: starts)]
+                + [Entry(title: L10n.t("menu.startServerIn"), shortcut: "", pick: nil, enabled: true, children: starts)]
         }
         return [Entry(title: Command.newSession.title, shortcut: "", pick: nil, enabled: !launches.isEmpty, children: launches),
                 .command(.newRootSession, enabled: canNewRootSession, shortcuts), .command(.openDirectory, enabled: structure.canOpenDirectory, shortcuts),
@@ -365,7 +365,7 @@ public enum NativeMenu {
                 .command(.openRemoteWindow, enabled: canOpenRemoteWindow, shortcuts),
                 .separator,
                 .command(.detachedSessions, enabled: canOpenDetached, shortcuts),
-                Entry(title: "Default Profile", shortcut: "", pick: nil, enabled: !defaults.isEmpty, children: defaults),
+                Entry(title: L10n.t("menu.defaultProfile"), shortcut: "", pick: nil, enabled: !defaults.isEmpty, children: defaults),
                 .command(.renameSession, enabled: canRenameSession, shortcuts), .command(.restartSession, enabled: canRestartSession),
                 .command(.newCompanion, enabled: structure.flagged != nil, shortcuts),
                 .command(.duplicateSession, enabled: structure.flagged != nil, shortcuts),
@@ -419,9 +419,9 @@ public enum NativeMenu {
         var addToFocus = Entry.command(.addToFocus, enabled: structure.workspace == true && !structure.focused, shortcuts)
         if let member = structure.rootFocus {
             (focus, addToFocus) = rootFocus(member: member, shortcuts)
-            addToFocus = addToFocus.titled("Add \(ControlWorkspaceNode.rootLabel) to Focus", enabled: !member)
+            addToFocus = addToFocus.titled(L10n.t("menu.addToFocus", ["label": ControlWorkspaceNode.rootLabel]), enabled: !member)
         }
-        let sidebar = Entry(title: view.sidebarVisible ? "Hide Sidebar" : "Show Sidebar",
+        let sidebar = Entry(title: view.sidebarVisible ? L10n.t("menu.hideSidebar") : L10n.t("menu.showSidebar"),
                             shortcut: shortcuts[.toggleSidebar] ?? Command.toggleSidebar.shortcut, pick: .command(.toggleSidebar), enabled: true,
                             children: [])
         return [sidebar, .separator]
@@ -445,7 +445,7 @@ public enum NativeMenu {
                             localDefaultShortcut: Bool = true, windows: [Entry] = [],
                             canResetLive: Bool = false, shortcuts: Shortcuts = [:]) -> [Entry] {
         let named = structure.workspace == true
-        let settings = Entry(title: "Settings", shortcut: "", pick: nil, enabled: true,
+        let settings = Entry(title: L10n.t("menu.settings"), shortcut: "", pick: nil, enabled: true,
                              children: [.command(.settings), .command(.editKeymap), .command(.editProfiles), .command(.editRemotes),
                                         .command(.editGhosttyConfig), .command(.editHooks), .command(.reloadKeymap), .command(.reloadConfig),
                                         .command(.reloadHooks)])
@@ -480,7 +480,7 @@ public enum NativeMenu {
         if !open.isEmpty, !attached.isEmpty { open.append(.separator) }
         open += attached
         if !open.isEmpty { open += [.separator, .command(.clearRecent, shortcuts)] }
-        return [Entry(title: "Open Recent", shortcut: "", pick: nil, enabled: !open.isEmpty, children: open),
+        return [Entry(title: L10n.t("menu.openRecent"), shortcut: "", pick: nil, enabled: !open.isEmpty, children: open),
                 .command(.reopenRecent, enabled: !items.isEmpty || !remote.isEmpty, shortcuts), .command(.undoClose, enabled: canUndoClose, shortcuts)]
     }
 
@@ -512,7 +512,7 @@ public enum NativeMenu {
         let windows: [Entry] = openWindows.count < 2 ? [] : openWindows.enumerated().map { index, name -> Entry in
             var entry = Entry(title: name, shortcut: "", pick: .goToWindow(index), enabled: true, children: [])
             entry.checked = index == currentWindow
-            entry.paletteTitle = "Window: \(name)"
+            entry.paletteTitle = L10n.t("menu.paletteWindow", ["name": name])
             return entry
         } + [.separator]
         let dashboard = toggle(.dashboard, checked: view.dashboardOpen, enabled: view.canDashboard || view.dashboardOpen, shortcuts)
@@ -598,11 +598,11 @@ public enum NativeMenu {
             let member = Command.addToFocus
             menu += [.command(.renameWorkspace, enabled: named, shortcuts), .command(.copyName, enabled: named, shortcuts),
                      .command(.deleteWorkspace, enabled: named, shortcuts), workspaceFold(structure, shortcuts), focus,
-                     Entry(title: structure.focused ? "Remove from Focus" : member.title, shortcut: shortcuts[member] ?? member.shortcut,
+                     Entry(title: structure.focused ? L10n.t("menu.removeFromFocus") : member.title, shortcut: shortcuts[member] ?? member.shortcut,
                            pick: .command(member), enabled: named, children: [])]
             if named {
                 let flagAll = Command.flagAllSessions
-                menu.append(Entry(title: structure.allFlagged ? "Unflag All Sessions" : flagAll.title,
+                menu.append(Entry(title: structure.allFlagged ? L10n.t("menu.unflagAll") : flagAll.title,
                                   shortcut: shortcuts[flagAll] ?? flagAll.shortcut, pick: .command(flagAll),
                                   enabled: structure.workspaceSessions && structure.canTint, children: []))
                 menu += tint(structure)
@@ -622,7 +622,7 @@ public enum NativeMenu {
             }
             menu += [flag] + tint(structure) + [defaultFolder(structure, shortcuts)] + [.command(.newCompanion, shortcuts), .command(.duplicateSession, shortcuts),
                                                 .command(.duplicateCompanion, shortcuts), .command(.convertCompanion, enabled: structure.canConvert, shortcuts),
-                     Entry(title: "Move to", shortcut: "", pick: nil, enabled: !targets.isEmpty, children: targets)]
+                     Entry(title: L10n.t("menu.moveTo"), shortcut: "", pick: nil, enabled: !targets.isEmpty, children: targets)]
             if let parents = structure.parents {
                 var index = 0
                 let items = parents.flatMap { group in
@@ -631,7 +631,7 @@ public enum NativeMenu {
                         return Entry(title: name, shortcut: "", pick: .moveUnder(index), enabled: true, children: [])
                     }
                 }
-                menu.append(Entry(title: "Move Under", shortcut: "", pick: nil, enabled: !items.isEmpty, children: items))
+                menu.append(Entry(title: L10n.t("menu.moveUnder"), shortcut: "", pick: nil, enabled: !items.isEmpty, children: items))
             }
         }
         return menu + [.separator, flaggedView(structure, shortcuts), workspaceFilter(structure, shortcuts)]
@@ -640,19 +640,19 @@ public enum NativeMenu {
     /// defaultFolder is the row's Default Folder submenu, for its workspace or, on a top-level session, its window: the
     /// folder set or Not Set, a session row's own folder, Choose… and Clear.
     private static func defaultFolder(_ structure: Structure, _ shortcuts: Shortcuts) -> Entry {
-        let shown = Entry(title: structure.defaultFolder ?? "Not Set", shortcut: "", pick: nil, enabled: false, children: [])
+        let shown = Entry(title: structure.defaultFolder ?? L10n.t("menu.notSet"), shortcut: "", pick: nil, enabled: false, children: [])
         let own = structure.flagged == nil ? [] : [Entry.command(.setDefaultFolder, enabled: structure.sessionFolder, shortcuts)]
-        let clear = Entry.command(.clearDefaultFolder, shortcuts).titled("Clear", enabled: structure.defaultFolder != nil)
-        return Entry(title: structure.topLevel ? "Window Default Folder" : "Default Folder", shortcut: "", pick: nil, enabled: true,
+        let clear = Entry.command(.clearDefaultFolder, shortcuts).titled(L10n.t("menu.clear"), enabled: structure.defaultFolder != nil)
+        return Entry(title: structure.topLevel ? L10n.t("menu.windowDefaultFolder") : L10n.t("menu.defaultFolder"), shortcut: "", pick: nil, enabled: true,
                      children: [shown, .separator] + own + [.command(.chooseDefaultFolder, shortcuts), clear])
     }
 
     /// rootFocus is Focus and Add or Remove from Focus for the top-level sessions.
     private static func rootFocus(member: Bool, _ shortcuts: Shortcuts) -> (focus: Entry, membership: Entry) {
         let label = ControlWorkspaceNode.rootLabel
-        var focus = Entry.command(.focusWorkspace, shortcuts).titled("Focus \(label)", enabled: true)
+        var focus = Entry.command(.focusWorkspace, shortcuts).titled(L10n.t("menu.focusLabel", ["label": label]), enabled: true)
         focus.checked = member
-        let membership = Entry.command(.addToFocus, shortcuts).titled(member ? "Remove \(label) from Focus" : "Add \(label) to Focus", enabled: true)
+        let membership = Entry.command(.addToFocus, shortcuts).titled(member ? L10n.t("menu.removeLabelFromFocus", ["label": label]) : L10n.t("menu.addToFocus", ["label": label]), enabled: true)
         return (focus, membership)
     }
 
@@ -665,13 +665,13 @@ public enum NativeMenu {
     /// workspaceFold folds or unfolds the workspace, titled for what it will do, as the Mac's Collapse/Expand Workspace.
     private static func workspaceFold(_ structure: Structure, _ shortcuts: Shortcuts) -> Entry {
         let command = Command.toggleWorkspaceCollapse
-        return Entry(title: structure.collapsed ? "Expand Workspace" : command.title, shortcut: shortcuts[command] ?? command.shortcut,
+        return Entry(title: structure.collapsed ? L10n.t("menu.expandWorkspace") : command.title, shortcut: shortcuts[command] ?? command.shortcut,
                      pick: .command(command), enabled: structure.workspace == true && structure.workspaceRows, children: [])
     }
 
     private static func fullscreen(_ view: View, _ shortcuts: Shortcuts) -> Entry {
         let command = Command.toggleFullscreen
-        return Entry(title: view.fullscreen ? "Exit Full Screen" : command.title, shortcut: shortcuts[command] ?? command.shortcut,
+        return Entry(title: view.fullscreen ? L10n.t("menu.exitFullScreen") : command.title, shortcut: shortcuts[command] ?? command.shortcut,
                      pick: .command(command), enabled: true, children: [])
     }
 
@@ -702,7 +702,7 @@ public enum NativeMenu {
              canNewRootSession: canNewRootSession, structure: structure, recent: recent, remoteRecent: remoteRecent, canUndoClose: canUndoClose,
              canClearStatus: canClearStatus, canOpenDetached: canOpenDetached, localDefaultShortcut: localDefaultShortcut, windows: windows, shortcuts: shortcuts)
             + edit(hasSelection: hasSelection, canPaste: canPaste)
-            + [Entry(title: "View", shortcut: "", pick: nil, enabled: true, children: Self.view(view, structure: structure, shortcuts: shortcuts))]
+            + [Entry(title: L10n.t("menu.view"), shortcut: "", pick: nil, enabled: true, children: Self.view(view, structure: structure, shortcuts: shortcuts))]
             + navigate(view, sessionCount: sessionCount, canStepWindows: canStepWindows, openWindows: openWindows,
                        currentWindow: currentWindow, shortcuts: shortcuts)
             + help(canCheckForUpdates: canCheckForUpdates) + [.command(.quit)]
@@ -710,7 +710,7 @@ public enum NativeMenu {
 
     /// closeLocalQuestion is what closing a local session asks while Settings ▸ General asks first.
     public static func closeLocalQuestion(session name: String) -> String {
-        "Close \(name)? Its program ends."
+        L10n.t("dialog.closeLocal", ["name": name])
     }
 
     /// QuitQuestion is what quitting or closing a window asks while local sessions still run: the question, what ends,
@@ -718,27 +718,25 @@ public enum NativeMenu {
     public struct QuitQuestion: Equatable, Sendable {
         public let title: String
         public let detail: String
-        public static let dontAsk = "Don't ask again"
+        public static var dontAsk: String { L10n.t("dialog.dontAskAgain") }
     }
 
     /// quitQuestion is what closing the window asks while local sessions still run, nil when nothing would be lost;
     /// agterm-server's sessions keep running on the server.
     public static func quitQuestion(runningLocalSessions count: Int) -> QuitQuestion? {
         guard count > 0 else { return nil }
-        return QuitQuestion(title: "Quit agterm?", detail: endingDetail(count))
+        return QuitQuestion(title: L10n.t("dialog.quitTitle"), detail: endingDetail(count))
     }
 
     /// windowCloseQuestion is what a window's close box asks: it closes that window alone, as upstream's
     /// "Close “name”?" sheet does, and the app ends only with its last window.
     public static func windowCloseQuestion(window name: String, runningLocalSessions count: Int) -> QuitQuestion? {
         guard count > 0 else { return nil }
-        return QuitQuestion(title: "Close \u{201C}\(name)\u{201D}?", detail: endingDetail(count))
+        return QuitQuestion(title: L10n.t("dialog.closeWindowTitle", ["name": name]), detail: endingDetail(count))
     }
 
     private static func endingDetail(_ count: Int) -> String {
-        let ending = count == 1 ? "A local session is still running and will end."
-            : "\(count) local sessions are still running and will end."
-        return ending + "\n\nYou can turn this confirmation back on in Settings ▸ General."
+        L10n.plural("dialog.sessionsEnding", count: count) + "\n\n" + L10n.t("dialog.confirmationBackOn")
     }
 
     public static let defaultPoints: Float = 11
