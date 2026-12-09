@@ -46,9 +46,12 @@ public final class ServerActions: ControlActions {
     var recentItems: [ControlRecentItem]?
     /// profiles are the shells a Windows server starts by name (`ServerProfiles`); empty elsewhere.
     var profiles: [LaunchProfile] = []
+    /// phonePaired says whether this user has paired a phone, the only viewer an agent question is held for.
+    var phonePaired: () -> Bool = { AuthorizedPhones.anyPaired(file: HostIdentity.current().defaultKeysFile) }
+    var heldSweep: Task<Void, Never>?
 
     init(store: AppStore, catalog: CatalogRoot, identity: AppIdentity, panes: ServerPanes, events: ServerEvents,
-         overlayJobs: OverlayJobs = OverlayJobs()) {
+         overlayJobs: OverlayJobs = OverlayJobs(), phonePush: PhonePush? = nil) {
         self.store = store
         self.events = events
         self.catalog = catalog
@@ -59,8 +62,9 @@ public final class ServerActions: ControlActions {
             await self?.serve(request) ?? ControlResponse(ok: false, error: "agterm-server is stopping")
         }
         wireAskOwners()
+        wireHeldQuestions(phonePush)
         streams.catalogVersions = catalogVersions
-        streams.catalogWorkspaces = { [weak self] in self?.catalogWorkspaces() ?? [] }
+        streams.catalogWorkspaces = { [weak self] activity in self?.catalogWorkspaces(activity: activity) ?? [] }
         streams.catalogRecent = { [weak self] in self?.catalogRecent() }
         streams.catalogTint = { [weak self] in self?.store.windowTint }
     }
@@ -72,12 +76,12 @@ public final class ServerActions: ControlActions {
         defer {
             pendingCloses?.record(store)
             recentItems = nil
-            streams.catalogHub.refresh()
+            streams.refreshCatalogs()
         }
         if let opID = request.args?.opID { return await operationBook.serve(request, opID: opID, host: self) }
         if let refusal = pageRowRefusal(request) { return refusal }
         let response = await runOperation(request)
-        streams.catalogHub.refresh()
+        streams.refreshCatalogs()
         return response
     }
 

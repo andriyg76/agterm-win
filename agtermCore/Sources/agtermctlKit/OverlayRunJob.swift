@@ -52,7 +52,7 @@ final class OverlayJobRunner: @unchecked Sendable {
     /// over it, so it keeps HOME, PATH and TERM. A report the app never receives changes nothing here.
     func run(_ context: OverlayLaunchContext, baseEnvironment: [String: String]) -> Int32 {
         let environment = baseEnvironment.merging(context.environment) { _, fromContext in fromContext }
-        let tty = isatty(terminal) == 1 ? terminal : nil
+        let tty = isatty(terminal) != 0 ? terminal : nil
         let pid: pid_t
         do {
             pid = try Self.spawn(environment: environment, cwd: context.cwd, suspended: tty != nil)

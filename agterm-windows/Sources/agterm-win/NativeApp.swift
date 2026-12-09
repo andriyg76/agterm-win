@@ -260,7 +260,9 @@ enum NativeApp {
 
     @discardableResult
     private static func openLocal(_ id: Foundation.UUID, store: AppStore? = nil, starting: Bool = true) -> NativeShell {
-        let shell = NativeShell(windowID: id, serverName: nil, store: store ?? loadWindow(id).store)
+        let store = store ?? loadWindow(id).store
+        NativeOrigin.shared.attachHeldQuestions(to: store)
+        let shell = NativeShell(windowID: id, serverName: nil, store: store)
         open(shell, starting: starting)
         return shell
     }
@@ -273,6 +275,7 @@ enum NativeApp {
         shells.append(shell)
         active = shell
         if starting { shell.started() }
+        if shell.serverName == nil { NativeOrigin.shared.windowsMayHaveChanged() }
     }
 
     static func saveSettings() {
@@ -289,6 +292,7 @@ enum NativeApp {
         } catch {
             log("native shell: saving the window library failed: \(error)")
         }
+        NativeOrigin.shared.windowsMayHaveChanged()
     }
 
     // MARK: windows
@@ -403,7 +407,10 @@ enum NativeApp {
     /// closed runs once a window is destroyed: the library forgets it as open, and the app ends with the last window.
     static func closed(_ shell: NativeShell) {
         shells.removeAll { $0 === shell }
-        if shell.serverName == nil { NativeOrigin.shared.windowClosed(shell.windowID) }
+        if shell.serverName == nil {
+            NativeOrigin.shared.windowClosed(shell.windowID)
+            NativeOrigin.shared.windowsMayHaveChanged()
+        }
         if active === shell { active = shells.last }
         // the last window stays open in the library, as every window does on File ▸ Quit, so the next launch has it back
         if !quitting, !shells.isEmpty {
@@ -434,6 +441,7 @@ enum NativeApp {
 
     private static func quitNow() {
         quitting = true
+        LiveInvites.shared.revokeAll()
         for shell in shells { DestroyWindow(shell.window) }
     }
 

@@ -12,6 +12,7 @@ public enum WindowsPresentation {
         PresentationHub.endedKind, PresentationHub.pageContentKind, PresentationHub.pageDocumentKind, PresentationHub.pageTextKind,
         PresentationHub.pageFilesKind, PresentationHub.pageExpandKind, PresentationHub.pagePdfKind, PresentationHub.pageAcceptKind,
         PresentationHub.progressKind, PresentationHub.jobProgressKind, PresentationHub.linkClickKind,
+        PresentationHub.leadDeviceKind, PresentationHub.viewReportKind, PresentationHub.heldQuestionKind,
     ])
 
     /// unhandled lists what an agterm-win viewer cannot show yet: a server window's companion following and pane layout
