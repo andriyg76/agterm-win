@@ -3558,7 +3558,7 @@ final class NativeShell {
         let origin = selected, records = userMoves > 0
         Task { @MainActor in
             let response = await NativeControl.structure(request, host: self)
-            recordVisit(from: origin, records: records)
+            self.recordVisit(from: origin, records: records)
             log("native shell: \(cmd.rawValue) \(target?.uuidString ?? "-"): \(response.ok ? "ok" : response.error ?? "failed")")
             if response.ok { done?(response.result?.id.flatMap(Foundation.UUID.init(uuidString:))) }
         }
