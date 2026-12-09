@@ -1,0 +1,611 @@
+{
+  "common": {
+    "ok": "OK",
+    "cancel": "Loobu",
+    "save": "Salvesta",
+    "close": "Sule"
+  },
+  "settings": {
+    "title": "agterm – sätted",
+    "restartHint": "Muudatused rakenduvad pärast agtermi taaskäivitamist.",
+    "tab": {
+      "general": "Üldist",
+      "appearance": "Ilme",
+      "interface": "Liides",
+      "language": "Keel",
+      "notifications": "Teatised",
+      "agentStatus": "Agendi olek",
+      "keyMapping": "Klahvivastendus"
+    },
+    "language": {
+      "label": "Liidese keel",
+      "system": "Sama mis Windowsis ({{language}})"
+    },
+    "general": {
+      "directory": {
+        "home": "Teie kodukaust",
+        "currentSession": "Valitud seansi kaust",
+        "custom": "See kaust"
+      },
+      "placement": {
+        "end": "Loendi lõppu",
+        "afterCurrent": "Kohe valitud seansi järele"
+      },
+      "flaggedLayout": {
+        "flat": "Lame loend",
+        "plain": "Lame loend, ainult nimed",
+        "tree": "Tööruumide puu"
+      },
+      "clipboard": {
+        "allow": "Luba",
+        "ask": "Küsi enne",
+        "deny": "Mitte kunagi"
+      },
+      "links": {
+        "browser": "Brauseris",
+        "overlay": "Seansi ülekattes",
+        "overlay95": "Seansi ülekattes, 95%",
+        "overlay75": "Seansi ülekattes, 75%",
+        "overlay50": "Seansi ülekattes, 50%"
+      },
+      "serverUpdates": {
+        "ask": "Küsi",
+        "replace": "Asenda alati",
+        "older": "Värskenda vanemat"
+      },
+      "directoryLabel": "Uued seansid avatakse kaustas",
+      "choose": "Vali…",
+      "placementLabel": "Uute seansside asukoht",
+      "flaggedLayoutLabel": "Märgistatud vaate paigutus",
+      "restoreLabel": "Seansside taastamine",
+      "confirmClose": "Küsi enne seansi sulgemist",
+      "confirmQuit": "Kinnita enne väljumist",
+      "undoClose": "Luba seansside ja tööruumide sulgemise tagasivõtmine",
+      "rightClickPastes": "Paremklõps kleebib (Shift+paremklõps avab menüü)",
+      "inheritGhostty": "Kasuta minu üldist Ghostty konfiguratsiooni (~/.config/ghostty/config)",
+      "scrollLines": "Ridu hiireratta ühe sammu kohta",
+      "clipboardLabel": "Programmid võivad lõikelauda muuta",
+      "linksLabel": "Ava lingid",
+      "serverUpdatesLabel": "Kui kaughosti agterm-server erineb",
+      "serverAtLaunch": "Käivita agterm-server käivitamisel hostides",
+      "noRemotes": "Failis remote.properties pole kaughoste määratud.",
+      "chooseTitle": "Valige uute seansside kaust"
+    },
+    "appearance": {
+      "theme": "Kujundus",
+      "darkTheme": "Tumeda režiimi kujundus",
+      "defaultTheme": "Vaikimisi",
+      "follows": "Järgi Windowsi heledat ja tumedat režiimi",
+      "alwaysDark": "Alati tume terminal ja tiitliriba",
+      "font": "Font",
+      "defaultFont": "Vaikimisi (Cascadia Mono)",
+      "size": "Suurus",
+      "sidebarDensity": "Külgriba tihedus",
+      "sidebarFontSize": "Külgriba fondi suurus",
+      "interfaceFontSize": "Paleti ja vahetaja fondi suurus"
+    },
+    "interface": {
+      "titleBar": "Tiitliriba",
+      "sidebar": "Külgriba",
+      "sessionInfo": "Seansi teave",
+      "quickTerminal": "Kiirterminal",
+      "quickSize": "Suurus",
+      "quickSizeDefault": "Vaikimisi",
+      "quickSizePercent": "{{percent}}% ekraanist",
+      "dialogs": "Dialoogid",
+      "dialogStyle": "Laad",
+      "appIcon": "Rakenduse ikoon",
+      "appIconColor": "Värv",
+      "dialogStyleClassic": "Klassikaline",
+      "dialogStyleTerminal": "Terminal"
+    },
+    "notifications": {
+      "banners": "Kuva Windowsi teatised",
+      "sound": "Esita teatise heli",
+      "unseenCount": "Loenda teatised seansi ● kõrval",
+      "attentionIndicator": "Kuva tähelepanu märgu",
+      "flash": "Tegumiriba nupu vilkumine"
+    },
+    "agentStatus": {
+      "reset": {
+        "firstKey": "Esimesel klahvivajutusel",
+        "enter": "Enteri vajutamisel",
+        "never": "Keelatud"
+      },
+      "skill": "Agendi oskus",
+      "skillHint": "Õpetab Claude Code’ile, Codexile, Grok Buildile ja Cursorile agtermi juhtimist agtermctl-i abil, iga agendi oskuste kaustas; teie enda samanimelist oskust ei puututa.",
+      "installSkill": "Installi agendi oskus…",
+      "colors": "Värvid ja kujundid",
+      "sound": "Heli",
+      "blockedSound": "Blokeeritud oleku heli",
+      "noSound": "Puudub",
+      "typing": "Tippimine",
+      "statusReset": "Oleku lähtestamine",
+      "navigation": "Navigeerimine",
+      "includesActive": "Tähelepanu navigeerimine hõlmab aktiivseid seansse",
+      "resetDefaults": "Lähtesta vaikesätted"
+    },
+    "keyMapping": {
+      "readOnSave": "Selle kausta klahvikaart loetakse salvestamisel.",
+      "keyboardLayout": "Klaviatuuripaigutus",
+      "layout": "Paigutus agtermis",
+      "layoutOff": "Väljas",
+      "mode": "Režiim",
+      "configDirectory": "Konfiguratsioonikaust",
+      "choose": "Vali…",
+      "useDefault": "Kasuta vaikimisi",
+      "configHint": "Kaust, mis sisaldab faile keymap.conf, hooks.conf, profiles.properties, remote.properties ja restore-denylist.conf. Salvestamine laadib sealt uuesti klahvikaardi, konksud ja kaugkäsud.",
+      "diagnostics": "Diagnostika",
+      "hooks": "Konksud",
+      "noIssues": "Probleeme pole.",
+      "chooseTitle": "Valige kaust, mis sisaldab faili keymap.conf",
+      "reload": "Laadi uuesti"
+    }
+  },
+  "value": {
+    "restoreMode": {
+      "none": "Uued kestad",
+      "live": "Elavad seansid",
+      "rerun": "Käivita käsud uuesti"
+    },
+    "sidebarDensity": {
+      "default": "Vaikimisi",
+      "compact": "Kompaktne"
+    },
+    "sessionInfo": {
+      "flagged": "Märgistatud",
+      "always": "Alati",
+      "off": "Väljas"
+    },
+    "inputSourceMode": {
+      "lock": "Lukusta",
+      "switchOnFocus": "Vaheta fookuse saamisel"
+    },
+    "interfaceElement": {
+      "workspaceChevrons": "Tööruumi noolenupud",
+      "flaggedView": "Märgistatud vaade",
+      "newWorkspace": "Uus tööruum",
+      "remoteHost": "Kaughost",
+      "sessionIcons": "Seansi ikoonid",
+      "windowName": "Akna nimi",
+      "sessionProgress": "Seansi edenemine",
+      "workspaceIcons": "Tööruumi ikoonid",
+      "sessionContext": "Seansi kontekst",
+      "customCommands": "Kohandatud käsud",
+      "quickTerminal": "Kiirterminal",
+      "workspaceName": "Tööruumi nimi",
+      "focusFilter": "Tööruumide filter",
+      "updates": "Värskendus saadaval",
+      "overlayToggle": "Peida ülekatted",
+      "split": "Poolitatud vaade",
+      "sidebarToggle": "Külgriba lüliti",
+      "scratch": "Mustandterminal",
+      "dashboard": "Armatuurlaud",
+      "newSession": "Uus seanss",
+      "workspaceAddSession": "Tööruumi seansi lisamine",
+      "sessionName": "Seansi nimi",
+      "recentSessions": "Hiljutised seansid"
+    },
+    "appIcon": {
+      "indigo": "Indigo",
+      "emerald": "Smaragd",
+      "crimson": "Karmiinpunane",
+      "blue": "Sinine (algne)",
+      "ocean": "Ookean",
+      "terracotta": "Terrakota",
+      "lime": "Laimiroheline",
+      "red": "Punane",
+      "navy": "Tumesinine"
+    },
+    "statusShape": {
+      "bell": "Kell",
+      "circle": "Ring",
+      "square": "Ruut",
+      "triangle-down": "Allapoole kolmnurk",
+      "diamond": "Romb",
+      "capsule": "Kapsel",
+      "play": "Esita",
+      "checkmark": "Linnuke",
+      "star": "Täht",
+      "bolt": "Välk",
+      "triangle": "Kolmnurk",
+      "seal": "Pitser"
+    },
+    "taskbarFlash": {
+      "once": "Üks kord",
+      "untilFocused": "Kuni agterm on esiplaanil",
+      "off": "Väljas"
+    },
+    "agentStatus": {
+      "blocked": "Blokeeritud",
+      "active": "Aktiivne",
+      "idle": "Jõude",
+      "completed": "Lõpetatud"
+    }
+  },
+  "menu": {
+    "command": {
+      "copy": "Kopeeri",
+      "paste": "Kleebi",
+      "selectAll": "Vali kõik",
+      "clearScrollback": "Tühjenda kerimispuhver",
+      "fontBigger": "Suurem font",
+      "fontSmaller": "Väiksem font",
+      "fontReset": "Fondi vaikesuurus",
+      "newSession": "Uus seanss",
+      "newServerSession": "Uus seanss serveris",
+      "renameSession": "Nimeta seanss ümber",
+      "restartSession": "Taaskäivita seanss",
+      "closeSession": "Sule seanss",
+      "nextSession": "Järgmine seanss",
+      "previousSession": "Eelmine seanss",
+      "find": "Otsi…",
+      "quit": "Välju",
+      "editKeymap": "Redigeeri klahvikaarti…",
+      "editProfiles": "Redigeeri käivitusprofiile…",
+      "reloadKeymap": "Laadi klahvikaart uuesti",
+      "settings": "Sätted…",
+      "selectTheme": "Vali kujundus…",
+      "about": "Teave",
+      "toggleSidebar": "Lülita külgriba",
+      "sessionPalette": "Mine seansile…",
+      "commandPalette": "Käsupalett…",
+      "attentionPalette": "Mine tähelepanule…",
+      "toggleSplit": "Poolita kõrvuti",
+      "toggleHorizontalSplit": "Poolita üles ja alla",
+      "closeSplit": "Sule poolitus",
+      "swapPanes": "Vaheta paanid",
+      "focusLeftPane": "Fookus vasakule või ülemisele paanile",
+      "focusRightPane": "Fookus paremale või alumisele paanile",
+      "toggleScratch": "Mustand",
+      "toggleOverlay": "Ülekate",
+      "quickTerminal": "Kiirterminal",
+      "dashboard": "Armatuurlaud",
+      "newWorkspace": "Uus tööruum",
+      "renameWorkspace": "Nimeta tööruum ümber",
+      "deleteWorkspace": "Kustuta tööruum",
+      "toggleFlag": "Märgista seanss",
+      "toggleFlaggedView": "Kuva märgistatud seansid",
+      "clearFlagged": "Tühjenda märgistatud",
+      "editFlaggedSessions": "Redigeeri märgistatud seansse…",
+      "flagAllSessions": "Märgista kõik seansid",
+      "addToFocus": "Lisa fookusesse",
+      "clearFocus": "Tühjenda fookus",
+      "editFocusedWorkspaces": "Redigeeri fookuses tööruume…",
+      "focusWorkspace": "Fookus",
+      "toggleWorkspaceFilter": "Lülita tööruumide filter",
+      "previousWorkspace": "Eelmine tööruum",
+      "nextWorkspace": "Järgmine tööruum",
+      "newCompanion": "Uus kaaslane",
+      "convertCompanion": "Teisenda kaaslaseks",
+      "copyName": "Kopeeri nimi",
+      "revealSession": "Kuva failihalduris",
+      "expandWorkspaces": "Laienda tööruumid",
+      "collapseWorkspaces": "Ahenda tööruumid",
+      "toggleWorkspaceCollapse": "Ahenda tööruum",
+      "toggleFullscreen": "Täisekraan",
+      "toggleTerminalZoom": "Lülita terminali suum",
+      "openDirectory": "Ava kaust…",
+      "newWindow": "Uus aken",
+      "renameWindow": "Nimeta aken ümber…",
+      "deleteWindow": "Kustuta aken",
+      "closeWindow": "Sule aken",
+      "customCommandPalette": "Kohandatud käsud",
+      "newRemoteSession": "Uus kaugseanss…",
+      "openRemoteWindow": "Ava kaugaken…",
+      "attachRemote": "Ühenda kaugseanss…",
+      "attachRemoteAttention": "Ühenda kaugtähelepanu…",
+      "chooseDefaultFolder": "Vali…",
+      "clearDefaultFolder": "Tühjenda vaikekaust",
+      "setDefaultFolder": "Kasuta selle seansi kausta",
+      "previousWindow": "Eelmine aken",
+      "nextWindow": "Järgmine aken",
+      "newRootSession": "Uus ülataseme seanss",
+      "reopenRecent": "Ava viimati suletud üksus uuesti",
+      "undoClose": "Ava suletud üksus uuesti",
+      "clearRecent": "Tühjenda menüü",
+      "duplicateSession": "Dubleeri seanss",
+      "duplicateCompanion": "Dubleeri kaaslasena",
+      "previousAttention": "Eelmine tähelepanu seanss",
+      "nextAttention": "Järgmine tähelepanu seanss",
+      "markForAttention": "Märgi tähelepanuks",
+      "clearStatus": "Tühjenda olek",
+      "editRemotes": "Redigeeri kaughoste…",
+      "editGhosttyConfig": "Redigeeri faili ghostty.conf…",
+      "reloadConfig": "Laadi konfiguratsioon uuesti",
+      "editHooks": "Redigeeri konkse…",
+      "reloadHooks": "Laadi konksud uuesti",
+      "checkForUpdates": "Otsi värskendusi…",
+      "resetLiveSessions": "Lähtesta elavad seansid…",
+      "detachedSessions": "Eraldatud seansid…"
+    },
+    "openWindow": "Ava aken",
+    "localProfiles": "Kohalikud profiilid",
+    "newSessionIn": "Uus seanss: {{destination}}",
+    "newLocalSession": "Uus kohalik seanss",
+    "defaultLocalProfile": "Kohalik vaikeprofiil",
+    "startWslServer": "Käivita WSL-server",
+    "newSessionElsewhere": "Uus seanss mujal",
+    "serverEntry": "{{server}} (agterm-server)",
+    "startServerIn": "Käivita agterm-server",
+    "defaultProfile": "Vaikeprofiil",
+    "addToFocus": "Lisa fookusesse: {{label}}",
+    "hideSidebar": "Peida külgriba",
+    "showSidebar": "Kuva külgriba",
+    "settings": "Sätted",
+    "openRecent": "Ava hiljutine",
+    "paletteWindow": "Aken: {{name}}",
+    "removeFromFocus": "Eemalda fookusest",
+    "unflagAll": "Eemalda kõigi seansside märgistus",
+    "moveTo": "Teisalda",
+    "moveUnder": "Teisalda alla",
+    "notSet": "Määramata",
+    "clear": "Tühjenda",
+    "windowDefaultFolder": "Akna vaikekaust",
+    "defaultFolder": "Vaikekaust",
+    "focusLabel": "Fookus: {{label}}",
+    "removeLabelFromFocus": "Eemalda fookusest: {{label}}",
+    "expandWorkspace": "Laienda tööruum",
+    "exitFullScreen": "Välju täisekraanist",
+    "view": "Vaade",
+    "topLevel": "Ülatase"
+  },
+  "dialog": {
+    "closeLocal": "Kas sulgeda {{name}}? Selle programm lõpetab töö.",
+    "dontAskAgain": "Ära enam küsi",
+    "quitTitle": "Kas väljuda agtermist?",
+    "closeWindowTitle": "Kas sulgeda „{{name}}“?",
+    "sessionsEnding_one": "Üks kohalik seanss töötab veel ja lõpetatakse.",
+    "sessionsEnding_other": "{{count}} kohalikku seanssi töötab veel ja lõpetatakse.",
+    "confirmationBackOn": "Selle kinnituse saate uuesti sisse lülitada jaotises Sätted ▸ Üldist.",
+    "detach": {
+      "title": "Kas sulgeda {{name}} hostis {{host}}?",
+      "message": "Eraldamine peidab selle siin arvutis ja jätab selle töötama hostis {{host}}; Fail > Eraldatud seansid toob selle tagasi.",
+      "terminateUndoable": "Lõpetamine lõpetab selle hostis {{host}} kõigi seda kuvavate arvutite jaoks; Ava suletud üksus uuesti toob selle mõne sekundi jooksul tagasi.",
+      "terminateFinal": "Lõpetamine lõpetab selle hostis {{host}} kõigi seda kuvavate arvutite jaoks ja seda ei saa tagasi võtta.",
+      "detach": "Eralda",
+      "terminate": "Lõpeta",
+      "needsConnection": "Lõpetamiseks on vaja ühendust hostiga {{host}}.",
+      "lastWorkspace": "Hostis {{host}} peab jääma vähemalt üks tööruum, seega selle ainsat tööruumi ei saa lõpetada."
+    },
+    "deleteWorkspace_one": "Kas kustutada tööruum {{name}} ja sulgeda selle seanss?",
+    "deleteWorkspace_other": "Kas kustutada tööruum {{name}} ja sulgeda selle {{count}} seanssi?",
+    "clearFlagged_one": "Kas tühjendada märgistatud seansid? See eemaldab märgistuse 1 seansilt. Seanssi ennast ei suleta.",
+    "clearFlagged_other": "Kas tühjendada märgistatud seansid? See eemaldab märgistuse {{count}} seansilt. Seansse endid ei suleta.",
+    "renameWindow": {
+      "caption": "Akna ümbernimetamine",
+      "label": "Akna nimi:"
+    },
+    "deleteWindow": "Kas kustutada {{name}}? Selle seansid lõpetatakse ja aken eemaldatakse menüüst Ava aken."
+  },
+  "shim": {
+    "ok": "OK",
+    "cancel": "Loobu",
+    "yes": "Jah",
+    "no": "Ei",
+    "find": "Otsi"
+  },
+  "palette": {
+    "cue": {
+      "sessions": "Mine seansile",
+      "commands": "Käivita käsk",
+      "attention": "Mine tähelepanule",
+      "flagEditor": "Märgista seansse või eemalda märgistus",
+      "focusEditor": "Lisa tööruume fookusesse või eemalda",
+      "customCommands": "Käivita kohandatud käsk…"
+    },
+    "sessionCount_one": "1 seanss",
+    "sessionCount_other": "{{count}} seanssi"
+  },
+  "notice": {
+    "action": {
+      "retry": "Proovi uuesti",
+      "install": "Installi",
+      "restartDistribution": "Taaskäivita WSL",
+      "openLog": "Ava logi"
+    },
+    "moveToTop": "Teisalda üles",
+    "moveToBottom": "Teisalda alla",
+    "dismiss": "Loobu",
+    "more": "+{{count}} veel",
+    "actionFailed": "{{action}}: {{reason}}"
+  },
+  "page": {
+    "button": {
+      "back": "Tagasi",
+      "forward": "Edasi",
+      "reload": "Laadi uuesti",
+      "browser": "Ava brauseris",
+      "reveal": "Kuva failihalduris",
+      "copyLink": "Kopeeri link",
+      "hide": "Peida",
+      "close": "Sule"
+    }
+  },
+  "titleBar": {
+    "updateAvailable": "Värskendus saadaval",
+    "recentSessions": "Hiljutised seansid (Ctrl+Tab)",
+    "customCommands": "Kohandatud käsud",
+    "withChord": "{{title}} ({{chord}})",
+    "systemMenu": "Süsteemimenüü"
+  },
+  "tint": {
+    "none": "Puudub",
+    "color": {
+      "red": "Punane",
+      "orange": "Oranž",
+      "yellow": "Kollane",
+      "green": "Roheline",
+      "blue": "Sinine",
+      "purple": "Lilla",
+      "gray": "Hall",
+      "teal": "Sinakasroheline",
+      "pink": "Roosa",
+      "brown": "Pruun",
+      "indigo": "Indigo",
+      "mint": "Mündiroheline"
+    },
+    "custom": "Kohandatud {{hex}}",
+    "icon": "Ikoon",
+    "name": "Nimi",
+    "iconAndName": "Ikoon ja nimi",
+    "showOn": "Kuva kohas",
+    "title": "Toon",
+    "window": "Akna toon: {{color}}",
+    "windowShowOn": "Akna toon: kuva kohas {{part}}",
+    "session": "Seansi toon: {{color}}"
+  },
+  "skill": {
+    "failedTitle": "Installimine nurjus",
+    "notBundled": "Agendi oskus ei ole selle järguga kaasas.",
+    "notInstalled": "Oskust ei installitud.",
+    "installedFor": "Installitud agentidele:",
+    "usage": "Agent kasutab seda, kui palute tal agtermi juhtida, agtermiga kaasas oleva agtermctl-i kaudu.",
+    "skipped": "Vahele jäetud:",
+    "restartAgents": "Oskuste kaust loodi esimest korda; taaskäivitage kõik töötavad agendid, et nad oskuse leiaksid.",
+    "notInstalledTitle": "Oskust ei installitud",
+    "installedTitle": "Agendi oskus on installitud"
+  },
+  "shell": {
+    "noSession": "Seanssi pole valitud",
+    "restoring": "Seansside taastamine…",
+    "chooseDirectory": "Valige uue seansi kaust"
+  },
+  "about": {
+    "caption": "Teave agtermi kohta"
+  },
+  "server": {
+    "cannotDownload": "{{label}}: see järk ei saa agterm-serverit alla laadida ({{error}}). Installige väljalaskejärgust või käivitage seal install.sh.",
+    "starting": "{{label}}: agterm-serveri käivitamine…",
+    "serviceDidNotStart": "Teenus ei käivitunud ({{reason}}). Installimine…",
+    "linuxDidNotStart": "{{label}}: agterm-linux ei käivitunud {{seconds}} s jooksul",
+    "newSessionFailed": "Uue seansi loomine serveris {{server}} nurjus: {{reason}}",
+    "restartingDistribution": "{{label}}: distributsiooni taaskäivitamine…",
+    "linuxNotRunning": {
+      "title": "agterm-linux ei tööta: {{label}}",
+      "message": "agterm-linux on installitud ({{label}}), kuid ei tööta. Kas käivitada agterm-server või oodata terminali?",
+      "start": "Käivita agterm-server",
+      "wait": "Oota"
+    },
+    "waitingForLinux": "{{label}}: agterm-linuxi ootamine… {{seconds}} s",
+    "version": {
+      "older": "Installitud server on vanem.",
+      "newer": "Installitud server on uuem.",
+      "differentBuilds": "Need on erinevad järgud ({{installed}} ja {{expected}}).",
+      "noSuffix": "järelliide puudub",
+      "title": "Kas värskendada agterm-serverit? ({{label}})",
+      "message": "{{label}}: installitud on agterm-server {{installed}}; see agterm-win sisaldab versiooni {{expected}}.",
+      "fromNowOn": "Edaspidi, kui kaughosti agterm-serveri versioon erineb:",
+      "update": "Värskenda",
+      "keep": "Jäta installitud",
+      "policy": {
+        "ask": "Küsi alati",
+        "replace": "Asenda alati",
+        "older": "Värskenda vanemat"
+      }
+    },
+    "healing": "{{label}}: WSLg peidab systemd kasutajasiini; taastamine…",
+    "waitingForUserManager": "{{label}}: systemd kasutajahalduri ootamine… {{seconds}} s",
+    "retrying": "agterm-serverit ei installitud; uus katse ({{attempt}}/{{attempts}})…",
+    "checking": "Kontrollimine: {{label}}…",
+    "installing": "{{label}}: {{reason}}. Installimine…",
+    "refused": "{{label}}: {{reason}}",
+    "versionDiffers": "{{label}}: installitud on agterm-server {{installed}}; see järk sisaldab versiooni {{expected}}",
+    "linuxInstalledNotRunning": "{{label}}: agterm-linux on installitud, kuid ei tööta",
+    "installFailed": "{{label}}: installimine nurjus — {{error}}",
+    "installed": "{{label}}: agterm-server on installitud.",
+    "installedHooksIncomplete": "{{label}}: agterm-server on installitud; agendi konksud on poolikud (käivitage WSL-is agterm-server install-hooks).",
+    "installedBusHidden": "{{label}}: agterm-server on installitud, kuid WSLg peidab systemd kasutajasiini; selle käivitamiseks taaskäivitage distributsioon.",
+    "installExited": "{{label}}: installimine lõppes koodiga {{code}}. Vt agterm-win.log."
+  },
+  "remote": {
+    "reattachWhich": "Millise uuesti ühendada?",
+    "noLongerDetached": "{{name}} pole enam eraldatud.",
+    "notConnected": "{{host}} pole ühendatud.",
+    "openWindowWhich": "Millise hosti jaoks aken avada?",
+    "openWindowAction": "Ava kaugaken",
+    "newSessionWhich": "Millises hostis uus seanss luua?",
+    "newSessionAction": "Uus kaugseanss",
+    "didNotOpen": "{{host}} ei avanenud",
+    "noConnection": "puudub ühendus hostiga {{host}}",
+    "noSession": "hostis {{host}} pole seanssi",
+    "itNoLongerDetached": "See pole enam eraldatud.",
+    "asking": "päring hostile {{host}}…",
+    "didNotReach": "{{action}} ei jõudnud hostini {{host}}",
+    "moveCompanion": "Kaaslase teisaldamine",
+    "makeTopLevel": "Ülataseme seansiks muutmine",
+    "attachWhich": "Millisest hostist ühendada?",
+    "listing": "hosti {{host}} seansside loetlemine…",
+    "tooMany": "{{host}} pakub liiga palju seansse",
+    "attaching": "ühendamine: {{name}}…"
+  },
+  "defaultFolder": {
+    "serverPromptTopLevel": "Serveri kaust uute ülataseme seansside jaoks:",
+    "serverPrompt": "Serveri kaust uute seansside jaoks ({{name}}):",
+    "pickTitle": "Valige vaikekaust: {{name}}",
+    "notSet": "Vaikekausta ei saanud määrata."
+  },
+  "updates": {
+    "channel": {
+      "store": "Installitud Microsoft Store’ist",
+      "winget": "Installitud wingetiga",
+      "choco": "Installitud Chocolateyga",
+      "github": "Installitud GitHubi installeriga",
+      "zip": "Kaasaskantav zip"
+    },
+    "installUpdate": "Installi värskendus",
+    "copyCommand": "Kopeeri käsk",
+    "openReleasePage": "Ava väljalaske leht",
+    "remindLater": "Tuleta hiljem meelde",
+    "skipVersion": "Jäta see versioon vahele",
+    "available": "agterm-win {{version}} on saadaval",
+    "updateTo": "Värskenda versioonile {{version}}…",
+    "youHave": "Teil on agterm-win {{version}}.",
+    "fromShell": "Värskendage seda kestast käsuga:",
+    "upToDate": "Teil on uusim versioon!",
+    "newest": "agterm-win {{version}} on praegu uusim saadaolev versioon.",
+    "checkAutomatically": "Otsi automaatselt",
+    "dontCheck": "Ära otsi",
+    "permissionTitle": "Kas otsida värskendusi automaatselt?",
+    "permissionText": "Kas agterm-win peaks värskendusi automaatselt otsima? Värskendusi saate alati käsitsi otsida menüüst Spikker.",
+    "errorTitle": "Värskendustõrge",
+    "checkFailed": "Värskenduste otsimine nurjus: {{reason}}",
+    "caption": "Tarkvaravärskendus",
+    "storeFailed": "Store ei saanud installida agterm-win {{version}}.",
+    "downloading": "agterm-win {{version}} allalaadimine…",
+    "notInstalled": "agterm-win {{version}} jäi installimata: {{reason}}"
+  },
+  "liveReset": {
+    "notLive": "Elavate seansside lähtestamiseks peab nii selle kui ka järgmise käivituse jaoks olema valitud režiim Elavad seansid.",
+    "listingFailed": "Elavate seansside loendit ei saanud lugeda. Midagi ei lähtestatud.",
+    "inventoryIncomplete": "Salvestatud seansse ei saanud kontrollida. Midagi ei lähtestatud.",
+    "nothingToReset": "Lähtestamiseks ei saanud valida ühtegi elavat seanssi."
+  },
+  "lead": {
+    "takingOver": "Ülevõtmine…",
+    "reconnecting": "Taasühendamine…",
+    "inUse": "Kasutusel teises arvutis",
+    "takeHint": "Siin kasutamiseks vajutage suvalist klahvi või klõpsake"
+  },
+  "clipboard": {
+    "message": "Terminalis töötav programm üritab asendada teie lõikelaua sisu.",
+    "allow": "Luba",
+    "deny": "Keela",
+    "dontAsk": "Ära selles seansis enam küsi"
+  },
+  "customCommand": {
+    "failed": "Käsk nurjus"
+  },
+  "sidebar": {
+    "ended": "{{name}} (lõppenud)",
+    "exited": "{{name}} (väljunud)",
+    "endedOn": "Lõppes hostis {{host}}"
+  },
+  "menuBar": {
+    "file": "Fail",
+    "edit": "Redigeeri",
+    "view": "Vaade",
+    "navigate": "Navigeeri",
+    "help": "Spikker"
+  }
+}

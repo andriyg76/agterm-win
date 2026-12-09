@@ -1,0 +1,611 @@
+{
+  "common": {
+    "ok": "OK",
+    "cancel": "Abbrechen",
+    "save": "Speichern",
+    "close": "Schließen"
+  },
+  "settings": {
+    "title": "agterm-Einstellungen",
+    "restartHint": "Änderungen werden nach einem Neustart von agterm wirksam.",
+    "tab": {
+      "general": "Allgemein",
+      "appearance": "Darstellung",
+      "interface": "Oberfläche",
+      "language": "Sprache",
+      "notifications": "Benachrichtigungen",
+      "agentStatus": "Agentstatus",
+      "keyMapping": "Tastenbelegung"
+    },
+    "language": {
+      "label": "Anzeigesprache",
+      "system": "Wie Windows ({{language}})"
+    },
+    "general": {
+      "directory": {
+        "home": "Ihr Basisordner",
+        "currentSession": "Ordner der ausgewählten Sitzung",
+        "custom": "Dieser Ordner"
+      },
+      "placement": {
+        "end": "Am Ende der Liste",
+        "afterCurrent": "Direkt nach der ausgewählten Sitzung"
+      },
+      "flaggedLayout": {
+        "flat": "Flache Liste",
+        "plain": "Flache Liste, nur Namen",
+        "tree": "Arbeitsbereichsstruktur"
+      },
+      "clipboard": {
+        "allow": "Zulassen",
+        "ask": "Vorher fragen",
+        "deny": "Nie"
+      },
+      "links": {
+        "browser": "Browser",
+        "overlay": "Sitzungsüberlagerung",
+        "overlay95": "Sitzungsüberlagerung mit 95 %",
+        "overlay75": "Sitzungsüberlagerung mit 75 %",
+        "overlay50": "Sitzungsüberlagerung mit 50 %"
+      },
+      "serverUpdates": {
+        "ask": "Fragen",
+        "replace": "Immer ersetzen",
+        "older": "Ältere aktualisieren"
+      },
+      "directoryLabel": "Neue Sitzungen öffnen in",
+      "choose": "Auswählen…",
+      "placementLabel": "Neue Sitzungen einfügen",
+      "flaggedLayoutLabel": "Layout der markierten Ansicht",
+      "restoreLabel": "Sitzungen wiederherstellen",
+      "confirmClose": "Vor dem Schließen einer Sitzung fragen",
+      "confirmQuit": "Beenden bestätigen",
+      "undoClose": "Rückgängigmachen nach dem Schließen von Sitzungen und Arbeitsbereichen zulassen",
+      "rightClickPastes": "Rechtsklick fügt ein (Umschalt+Rechtsklick öffnet das Menü)",
+      "inheritGhostty": "Meine globale Ghostty-Konfiguration verwenden (~/.config/ghostty/config)",
+      "scrollLines": "Zeilen pro Mausradraste",
+      "clipboardLabel": "Programme dürfen die Zwischenablage festlegen",
+      "linksLabel": "Links öffnen in",
+      "serverUpdatesLabel": "agterm-server eines Remotehosts weicht ab",
+      "serverAtLaunch": "agterm-server beim Start starten in",
+      "noRemotes": "remote.properties definiert keine Remotehosts.",
+      "chooseTitle": "Verzeichnis für neue Sitzungen auswählen"
+    },
+    "appearance": {
+      "theme": "Design",
+      "darkTheme": "Design im dunklen Modus",
+      "defaultTheme": "Standard",
+      "follows": "Hellem und dunklem Modus von Windows folgen",
+      "alwaysDark": "Terminal und Titelleiste immer dunkel",
+      "font": "Schriftart",
+      "defaultFont": "Standard (Cascadia Mono)",
+      "size": "Größe",
+      "sidebarDensity": "Dichte der Seitenleiste",
+      "sidebarFontSize": "Schriftgröße der Seitenleiste",
+      "interfaceFontSize": "Schriftgröße von Palette und Umschalter"
+    },
+    "interface": {
+      "titleBar": "Titelleiste",
+      "sidebar": "Seitenleiste",
+      "sessionInfo": "Sitzungsinfo",
+      "quickTerminal": "Schnellterminal",
+      "quickSize": "Größe",
+      "quickSizeDefault": "Standard",
+      "quickSizePercent": "{{percent}} % des Bildschirms",
+      "dialogs": "Dialogfelder",
+      "dialogStyle": "Stil",
+      "appIcon": "App-Symbol",
+      "appIconColor": "Farbe",
+      "dialogStyleClassic": "Klassisch",
+      "dialogStyleTerminal": "Terminal"
+    },
+    "notifications": {
+      "banners": "Windows-Benachrichtigungen anzeigen",
+      "sound": "Benachrichtigungston wiedergeben",
+      "unseenCount": "Benachrichtigungen neben dem ● einer Sitzung zählen",
+      "attentionIndicator": "Aufmerksamkeitsanzeige einblenden",
+      "flash": "Taskleistenschaltfläche blinken lassen"
+    },
+    "agentStatus": {
+      "reset": {
+        "firstKey": "Bei der ersten Taste",
+        "enter": "Bei Eingabe",
+        "never": "Deaktiviert"
+      },
+      "skill": "Agent-Skill",
+      "skillHint": "Bringt Claude Code, Codex, Grok Build und Cursor bei, agterm mit agtermctl zu steuern, im Skills-Ordner des jeweiligen Agents; ein eigener Skill mit demselben Namen bleibt unverändert.",
+      "installSkill": "Agent-Skill installieren…",
+      "colors": "Farben und Formen",
+      "sound": "Ton",
+      "blockedSound": "Ton bei Blockierung",
+      "noSound": "Kein",
+      "typing": "Eingabe",
+      "statusReset": "Status zurücksetzen",
+      "navigation": "Navigation",
+      "includesActive": "Aufmerksamkeitsnavigation schließt aktive Sitzungen ein",
+      "resetDefaults": "Auf Standard zurücksetzen"
+    },
+    "keyMapping": {
+      "readOnSave": "Die Tastenbelegung in diesem Ordner wird beim Speichern gelesen.",
+      "keyboardLayout": "Tastaturlayout",
+      "layout": "Layout in agterm",
+      "layoutOff": "Aus",
+      "mode": "Modus",
+      "configDirectory": "Konfigurationsverzeichnis",
+      "choose": "Auswählen…",
+      "useDefault": "Standard verwenden",
+      "configHint": "Der Ordner mit keymap.conf, hooks.conf, profiles.properties, remote.properties und restore-denylist.conf. Beim Speichern werden Tastenbelegung, Hooks und Remotebefehle daraus neu geladen.",
+      "diagnostics": "Diagnose",
+      "hooks": "Hooks",
+      "noIssues": "Keine Probleme.",
+      "chooseTitle": "Ordner mit keymap.conf auswählen",
+      "reload": "Neu laden"
+    }
+  },
+  "value": {
+    "restoreMode": {
+      "none": "Neue Shells",
+      "live": "Live-Sitzungen",
+      "rerun": "Befehle erneut ausführen"
+    },
+    "sidebarDensity": {
+      "default": "Standard",
+      "compact": "Kompakt"
+    },
+    "sessionInfo": {
+      "flagged": "Markiert",
+      "always": "Immer",
+      "off": "Aus"
+    },
+    "inputSourceMode": {
+      "lock": "Sperren",
+      "switchOnFocus": "Bei Fokus wechseln"
+    },
+    "interfaceElement": {
+      "workspaceChevrons": "Arbeitsbereichspfeile",
+      "flaggedView": "Markierte Ansicht",
+      "newWorkspace": "Neuer Arbeitsbereich",
+      "remoteHost": "Remotehost",
+      "sessionIcons": "Sitzungssymbole",
+      "windowName": "Fenstername",
+      "sessionProgress": "Sitzungsfortschritt",
+      "workspaceIcons": "Arbeitsbereichssymbole",
+      "sessionContext": "Sitzungskontext",
+      "customCommands": "Benutzerdefinierte Befehle",
+      "quickTerminal": "Schnellterminal",
+      "workspaceName": "Arbeitsbereichsname",
+      "focusFilter": "Arbeitsbereichsfilter",
+      "updates": "Update verfügbar",
+      "overlayToggle": "Überlagerungen ausblenden",
+      "split": "Geteilte Ansicht",
+      "sidebarToggle": "Seitenleiste umschalten",
+      "scratch": "Notizterminal",
+      "dashboard": "Dashboard",
+      "newSession": "Neue Sitzung",
+      "workspaceAddSession": "Sitzung zum Arbeitsbereich hinzufügen",
+      "sessionName": "Sitzungsname",
+      "recentSessions": "Zuletzt verwendete Sitzungen"
+    },
+    "appIcon": {
+      "indigo": "Indigo",
+      "emerald": "Smaragd",
+      "crimson": "Karmesin",
+      "blue": "Blau (Original)",
+      "ocean": "Ozean",
+      "terracotta": "Terrakotta",
+      "lime": "Limette",
+      "red": "Rot",
+      "navy": "Marineblau"
+    },
+    "statusShape": {
+      "bell": "Glocke",
+      "circle": "Kreis",
+      "square": "Quadrat",
+      "triangle-down": "Dreieck nach unten",
+      "diamond": "Raute",
+      "capsule": "Kapsel",
+      "play": "Wiedergabe",
+      "checkmark": "Häkchen",
+      "star": "Stern",
+      "bolt": "Blitz",
+      "triangle": "Dreieck",
+      "seal": "Siegel"
+    },
+    "taskbarFlash": {
+      "once": "Einmal",
+      "untilFocused": "Bis agterm im Vordergrund ist",
+      "off": "Aus"
+    },
+    "agentStatus": {
+      "blocked": "Blockiert",
+      "active": "Aktiv",
+      "idle": "Leerlauf",
+      "completed": "Abgeschlossen"
+    }
+  },
+  "menu": {
+    "command": {
+      "copy": "Kopieren",
+      "paste": "Einfügen",
+      "selectAll": "Alles auswählen",
+      "clearScrollback": "Scrollback löschen",
+      "fontBigger": "Schrift vergrößern",
+      "fontSmaller": "Schrift verkleinern",
+      "fontReset": "Standardschriftgröße",
+      "newSession": "Neue Sitzung",
+      "newServerSession": "Neue Sitzung auf Server",
+      "renameSession": "Sitzung umbenennen",
+      "restartSession": "Sitzung neu starten",
+      "closeSession": "Sitzung schließen",
+      "nextSession": "Nächste Sitzung",
+      "previousSession": "Vorherige Sitzung",
+      "find": "Suchen…",
+      "quit": "Beenden",
+      "editKeymap": "Tastenbelegung bearbeiten…",
+      "editProfiles": "Startprofile bearbeiten…",
+      "reloadKeymap": "Tastenbelegung neu laden",
+      "settings": "Einstellungen…",
+      "selectTheme": "Design auswählen…",
+      "about": "Info",
+      "toggleSidebar": "Seitenleiste umschalten",
+      "sessionPalette": "Gehe zu Sitzung…",
+      "commandPalette": "Befehlspalette…",
+      "attentionPalette": "Gehe zu Aufmerksamkeit…",
+      "toggleSplit": "Nebeneinander teilen",
+      "toggleHorizontalSplit": "Übereinander teilen",
+      "closeSplit": "Teilung schließen",
+      "swapPanes": "Bereiche tauschen",
+      "focusLeftPane": "Linken oder oberen Bereich fokussieren",
+      "focusRightPane": "Rechten oder unteren Bereich fokussieren",
+      "toggleScratch": "Notizterminal",
+      "toggleOverlay": "Überlagerung",
+      "quickTerminal": "Schnellterminal",
+      "dashboard": "Dashboard",
+      "newWorkspace": "Neuer Arbeitsbereich",
+      "renameWorkspace": "Arbeitsbereich umbenennen",
+      "deleteWorkspace": "Arbeitsbereich löschen",
+      "toggleFlag": "Sitzung markieren",
+      "toggleFlaggedView": "Markierte Sitzungen anzeigen",
+      "clearFlagged": "Markierungen löschen",
+      "editFlaggedSessions": "Markierte Sitzungen bearbeiten…",
+      "flagAllSessions": "Alle Sitzungen markieren",
+      "addToFocus": "Zum Fokus hinzufügen",
+      "clearFocus": "Fokus löschen",
+      "editFocusedWorkspaces": "Fokussierte Arbeitsbereiche bearbeiten…",
+      "focusWorkspace": "Fokussieren",
+      "toggleWorkspaceFilter": "Arbeitsbereichsfilter umschalten",
+      "previousWorkspace": "Vorheriger Arbeitsbereich",
+      "nextWorkspace": "Nächster Arbeitsbereich",
+      "newCompanion": "Neuer Begleiter",
+      "convertCompanion": "In Begleiter umwandeln",
+      "copyName": "Namen kopieren",
+      "revealSession": "Im Explorer anzeigen",
+      "expandWorkspaces": "Arbeitsbereiche erweitern",
+      "collapseWorkspaces": "Arbeitsbereiche reduzieren",
+      "toggleWorkspaceCollapse": "Arbeitsbereich reduzieren",
+      "toggleFullscreen": "Vollbild aktivieren",
+      "toggleTerminalZoom": "Terminalzoom umschalten",
+      "openDirectory": "Verzeichnis öffnen…",
+      "newWindow": "Neues Fenster",
+      "renameWindow": "Fenster umbenennen…",
+      "deleteWindow": "Fenster löschen",
+      "closeWindow": "Fenster schließen",
+      "customCommandPalette": "Benutzerdefinierte Befehle",
+      "newRemoteSession": "Neue Remotesitzung…",
+      "openRemoteWindow": "Remotefenster öffnen…",
+      "attachRemote": "Remote anfügen…",
+      "attachRemoteAttention": "Remote-Aufmerksamkeit anfügen…",
+      "chooseDefaultFolder": "Auswählen…",
+      "clearDefaultFolder": "Standardordner löschen",
+      "setDefaultFolder": "Ordner dieser Sitzung verwenden",
+      "previousWindow": "Vorheriges Fenster",
+      "nextWindow": "Nächstes Fenster",
+      "newRootSession": "Neue Sitzung auf oberster Ebene",
+      "reopenRecent": "Zuletzt geschlossenes Element erneut öffnen",
+      "undoClose": "Geschlossenes Element erneut öffnen",
+      "clearRecent": "Menü leeren",
+      "duplicateSession": "Sitzung duplizieren",
+      "duplicateCompanion": "Als Begleiter duplizieren",
+      "previousAttention": "Vorherige Aufmerksamkeitssitzung",
+      "nextAttention": "Nächste Aufmerksamkeitssitzung",
+      "markForAttention": "Zur Aufmerksamkeit markieren",
+      "clearStatus": "Status löschen",
+      "editRemotes": "Remotehosts bearbeiten…",
+      "editGhosttyConfig": "ghostty.conf bearbeiten…",
+      "reloadConfig": "Konfiguration neu laden",
+      "editHooks": "Hooks bearbeiten…",
+      "reloadHooks": "Hooks neu laden",
+      "checkForUpdates": "Nach Updates suchen…",
+      "resetLiveSessions": "Live-Sitzungen zurücksetzen…",
+      "detachedSessions": "Getrennte Sitzungen…"
+    },
+    "openWindow": "Fenster öffnen",
+    "localProfiles": "Lokale Profile",
+    "newSessionIn": "Neue Sitzung in {{destination}}",
+    "newLocalSession": "Neue lokale Sitzung",
+    "defaultLocalProfile": "Lokales Standardprofil",
+    "startWslServer": "WSL-Server starten",
+    "newSessionElsewhere": "Neue Sitzung anderswo",
+    "serverEntry": "{{server}} (agterm-server)",
+    "startServerIn": "agterm-server starten in",
+    "defaultProfile": "Standardprofil",
+    "addToFocus": "{{label}} zum Fokus hinzufügen",
+    "hideSidebar": "Seitenleiste ausblenden",
+    "showSidebar": "Seitenleiste einblenden",
+    "settings": "Einstellungen",
+    "openRecent": "Zuletzt verwendet",
+    "paletteWindow": "Fenster: {{name}}",
+    "removeFromFocus": "Aus Fokus entfernen",
+    "unflagAll": "Markierung aller Sitzungen aufheben",
+    "moveTo": "Verschieben nach",
+    "moveUnder": "Verschieben unter",
+    "notSet": "Nicht festgelegt",
+    "clear": "Löschen",
+    "windowDefaultFolder": "Standardordner des Fensters",
+    "defaultFolder": "Standardordner",
+    "focusLabel": "{{label}} fokussieren",
+    "removeLabelFromFocus": "{{label}} aus Fokus entfernen",
+    "expandWorkspace": "Arbeitsbereich erweitern",
+    "exitFullScreen": "Vollbild beenden",
+    "view": "Ansicht",
+    "topLevel": "Oberste Ebene"
+  },
+  "dialog": {
+    "closeLocal": "{{name}} schließen? Das Programm wird beendet.",
+    "dontAskAgain": "Nicht mehr fragen",
+    "quitTitle": "agterm beenden?",
+    "closeWindowTitle": "„{{name}}“ schließen?",
+    "sessionsEnding_one": "Eine lokale Sitzung wird noch ausgeführt und wird beendet.",
+    "sessionsEnding_other": "{{count}} lokale Sitzungen werden noch ausgeführt und werden beendet.",
+    "confirmationBackOn": "Sie können diese Bestätigung unter Einstellungen ▸ Allgemein wieder aktivieren.",
+    "detach": {
+      "title": "{{name}} auf {{host}} schließen?",
+      "message": "Trennen blendet sie auf diesem Computer aus und lässt sie auf {{host}} weiterlaufen; über Datei > Getrennte Sitzungen holen Sie sie zurück.",
+      "terminateUndoable": "Beenden beendet sie auf {{host}} für alle Computer, die sie anzeigen; Geschlossenes Element erneut öffnen holt sie einige Sekunden lang zurück.",
+      "terminateFinal": "Beenden beendet sie auf {{host}} für alle Computer, die sie anzeigen, ohne Rückgängigmachen.",
+      "detach": "Trennen",
+      "terminate": "Beenden",
+      "needsConnection": "Zum Beenden ist eine Verbindung mit {{host}} erforderlich.",
+      "lastWorkspace": "{{host}} behält mindestens einen Arbeitsbereich, daher kann der einzige nicht beendet werden."
+    },
+    "deleteWorkspace_one": "Arbeitsbereich {{name}} löschen und seine Sitzung schließen?",
+    "deleteWorkspace_other": "Arbeitsbereich {{name}} löschen und seine {{count}} Sitzungen schließen?",
+    "clearFlagged_one": "Markierte Sitzungen löschen? Dadurch wird die Markierung von 1 Sitzung aufgehoben. Die Sitzung selbst wird nicht geschlossen.",
+    "clearFlagged_other": "Markierte Sitzungen löschen? Dadurch wird die Markierung von {{count}} Sitzungen aufgehoben. Die Sitzungen selbst werden nicht geschlossen.",
+    "renameWindow": {
+      "caption": "Fenster umbenennen",
+      "label": "Fenstername:"
+    },
+    "deleteWindow": "{{name}} löschen? Seine Sitzungen werden beendet und das Fenster wird aus „Fenster öffnen“ entfernt."
+  },
+  "shim": {
+    "ok": "OK",
+    "cancel": "Abbrechen",
+    "yes": "Ja",
+    "no": "Nein",
+    "find": "Suchen"
+  },
+  "palette": {
+    "cue": {
+      "sessions": "Zu Sitzung wechseln",
+      "commands": "Befehl ausführen",
+      "attention": "Zu Aufmerksamkeit wechseln",
+      "flagEditor": "Sitzungen markieren oder Markierung aufheben",
+      "focusEditor": "Arbeitsbereiche fokussieren oder Fokus aufheben",
+      "customCommands": "Benutzerdefinierten Befehl ausführen…"
+    },
+    "sessionCount_one": "1 Sitzung",
+    "sessionCount_other": "{{count}} Sitzungen"
+  },
+  "notice": {
+    "action": {
+      "retry": "Wiederholen",
+      "install": "Installieren",
+      "restartDistribution": "WSL neu starten",
+      "openLog": "Protokoll öffnen"
+    },
+    "moveToTop": "Nach oben verschieben",
+    "moveToBottom": "Nach unten verschieben",
+    "dismiss": "Schließen",
+    "more": "+{{count}} weitere",
+    "actionFailed": "{{action}}: {{reason}}"
+  },
+  "page": {
+    "button": {
+      "back": "Zurück",
+      "forward": "Vorwärts",
+      "reload": "Neu laden",
+      "browser": "Im Browser öffnen",
+      "reveal": "Im Explorer anzeigen",
+      "copyLink": "Link kopieren",
+      "hide": "Ausblenden",
+      "close": "Schließen"
+    }
+  },
+  "titleBar": {
+    "updateAvailable": "Update verfügbar",
+    "recentSessions": "Zuletzt verwendete Sitzungen (Ctrl+Tab)",
+    "customCommands": "Benutzerdefinierte Befehle",
+    "withChord": "{{title}} ({{chord}})",
+    "systemMenu": "Systemmenü"
+  },
+  "tint": {
+    "none": "Keine",
+    "color": {
+      "red": "Rot",
+      "orange": "Orange",
+      "yellow": "Gelb",
+      "green": "Grün",
+      "blue": "Blau",
+      "purple": "Lila",
+      "gray": "Grau",
+      "teal": "Blaugrün",
+      "pink": "Rosa",
+      "brown": "Braun",
+      "indigo": "Indigo",
+      "mint": "Mint"
+    },
+    "custom": "Benutzerdefiniert {{hex}}",
+    "icon": "Symbol",
+    "name": "Name",
+    "iconAndName": "Symbol und Name",
+    "showOn": "Anzeigen auf",
+    "title": "Tönung",
+    "window": "Fenster tönen: {{color}}",
+    "windowShowOn": "Fenster tönen: Anzeigen auf {{part}}",
+    "session": "Sitzung tönen: {{color}}"
+  },
+  "skill": {
+    "failedTitle": "Installation fehlgeschlagen",
+    "notBundled": "Der Agent-Skill ist in diesem Build nicht enthalten.",
+    "notInstalled": "Der Skill wurde nicht installiert.",
+    "installedFor": "Installiert für:",
+    "usage": "Der Agent verwendet ihn, wenn Sie ihn bitten, agterm zu steuern, über das mit agterm gelieferte agtermctl.",
+    "skipped": "Übersprungen:",
+    "restartAgents": "Ein Skills-Ordner wurde zum ersten Mal erstellt; starten Sie laufende Agents neu, damit sie den Skill übernehmen.",
+    "notInstalledTitle": "Skill nicht installiert",
+    "installedTitle": "Agent-Skill installiert"
+  },
+  "shell": {
+    "noSession": "Keine Sitzung ausgewählt",
+    "restoring": "Sitzungen werden wiederhergestellt…",
+    "chooseDirectory": "Verzeichnis für die neue Sitzung auswählen"
+  },
+  "about": {
+    "caption": "Info über agterm"
+  },
+  "server": {
+    "cannotDownload": "{{label}}: Dieser Build kann agterm-server nicht herunterladen ({{error}}). Installieren Sie aus einem Release-Build, oder führen Sie dort install.sh aus.",
+    "starting": "{{label}}: agterm-server wird gestartet…",
+    "serviceDidNotStart": "Dienst wurde nicht gestartet ({{reason}}). Installation läuft…",
+    "linuxDidNotStart": "{{label}}: agterm-linux wurde nicht innerhalb von {{seconds}} s gestartet",
+    "newSessionFailed": "Neue Sitzung auf {{server}} fehlgeschlagen: {{reason}}",
+    "restartingDistribution": "{{label}}: Distribution wird neu gestartet…",
+    "linuxNotRunning": {
+      "title": "agterm-linux wird auf {{label}} nicht ausgeführt",
+      "message": "agterm-linux ist auf {{label}} installiert, wird aber nicht ausgeführt. agterm-server starten oder auf das Terminal warten?",
+      "start": "agterm-server starten",
+      "wait": "Warten"
+    },
+    "waitingForLinux": "{{label}}: Warten auf agterm-linux… {{seconds}} s",
+    "version": {
+      "older": "Der installierte Server ist älter.",
+      "newer": "Der installierte Server ist neuer.",
+      "differentBuilds": "Es sind unterschiedliche Builds ({{installed}} und {{expected}}).",
+      "noSuffix": "kein Suffix",
+      "title": "agterm-server auf {{label}} aktualisieren?",
+      "message": "Auf {{label}} ist agterm-server {{installed}} installiert; dieses agterm-win liefert {{expected}}.",
+      "fromNowOn": "Ab jetzt, wenn die agterm-server-Version eines Remotehosts abweicht:",
+      "update": "Aktualisieren",
+      "keep": "Installierte behalten",
+      "policy": {
+        "ask": "Weiter fragen",
+        "replace": "Immer ersetzen",
+        "older": "Ältere aktualisieren"
+      }
+    },
+    "healing": "{{label}}: WSLg verbirgt den systemd-Benutzerbus; wird wiederhergestellt…",
+    "waitingForUserManager": "{{label}}: Warten auf den systemd-Benutzermanager… {{seconds}} s",
+    "retrying": "agterm-server wurde nicht installiert; neuer Versuch ({{attempt}}/{{attempts}})…",
+    "checking": "{{label}} wird überprüft…",
+    "installing": "{{label}}: {{reason}}. Installation läuft…",
+    "refused": "{{label}}: {{reason}}",
+    "versionDiffers": "{{label}}: agterm-server {{installed}} ist installiert; dieser Build liefert {{expected}}",
+    "linuxInstalledNotRunning": "{{label}}: agterm-linux ist installiert, wird aber nicht ausgeführt",
+    "installFailed": "{{label}}: Installation fehlgeschlagen – {{error}}",
+    "installed": "{{label}}: agterm-server installiert.",
+    "installedHooksIncomplete": "{{label}}: agterm-server installiert; Agent-Hooks sind unvollständig (führen Sie agterm-server install-hooks in WSL aus).",
+    "installedBusHidden": "{{label}}: agterm-server installiert, aber WSLg verbirgt den systemd-Benutzerbus; starten Sie die Distribution neu, um ihn zu starten.",
+    "installExited": "{{label}}: Installation mit Code {{code}} beendet. Siehe agterm-win.log."
+  },
+  "remote": {
+    "reattachWhich": "Was erneut anfügen?",
+    "noLongerDetached": "{{name}} ist nicht mehr getrennt.",
+    "notConnected": "{{host}} ist nicht verbunden.",
+    "openWindowWhich": "Fenster für welchen Host öffnen?",
+    "openWindowAction": "Remotefenster öffnen",
+    "newSessionWhich": "Neue Sitzung auf welchem Host?",
+    "newSessionAction": "Neue Remotesitzung",
+    "didNotOpen": "{{host}} wurde nicht geöffnet",
+    "noConnection": "keine Verbindung mit {{host}}",
+    "noSession": "keine Sitzung auf {{host}}",
+    "itNoLongerDetached": "Es ist nicht mehr getrennt.",
+    "asking": "{{host}} wird abgefragt…",
+    "didNotReach": "{{action}} hat {{host}} nicht erreicht",
+    "moveCompanion": "Begleiter verschieben",
+    "makeTopLevel": "Auf oberste Ebene verschieben",
+    "attachWhich": "Von welchem Host anfügen?",
+    "listing": "Sitzungen auf {{host}} werden aufgelistet…",
+    "tooMany": "{{host}} bietet zu viele Sitzungen an",
+    "attaching": "{{name}} wird angefügt…"
+  },
+  "defaultFolder": {
+    "serverPromptTopLevel": "Ordner auf dem Server für neue Sitzungen auf oberster Ebene:",
+    "serverPrompt": "Ordner auf dem Server für neue Sitzungen in {{name}}:",
+    "pickTitle": "Standardordner für {{name}} auswählen",
+    "notSet": "Der Standardordner konnte nicht festgelegt werden."
+  },
+  "updates": {
+    "channel": {
+      "store": "Aus dem Microsoft Store installiert",
+      "winget": "Mit winget installiert",
+      "choco": "Mit Chocolatey installiert",
+      "github": "Mit dem GitHub-Installationsprogramm installiert",
+      "zip": "Portable ZIP-Datei"
+    },
+    "installUpdate": "Update installieren",
+    "copyCommand": "Befehl kopieren",
+    "openReleasePage": "Releaseseite öffnen",
+    "remindLater": "Später erinnern",
+    "skipVersion": "Diese Version überspringen",
+    "available": "agterm-win {{version}} ist verfügbar",
+    "updateTo": "Auf {{version}} aktualisieren…",
+    "youHave": "Sie haben agterm-win {{version}}.",
+    "fromShell": "Aktualisieren Sie es in einer Shell mit:",
+    "upToDate": "Sie sind auf dem neuesten Stand!",
+    "newest": "agterm-win {{version}} ist derzeit die neueste verfügbare Version.",
+    "checkAutomatically": "Automatisch suchen",
+    "dontCheck": "Nicht suchen",
+    "permissionTitle": "Automatisch nach Updates suchen?",
+    "permissionText": "Soll agterm-win automatisch nach Updates suchen? Sie können jederzeit manuell über das Hilfemenü nach Updates suchen.",
+    "errorTitle": "Updatefehler",
+    "checkFailed": "Die Suche nach Updates ist fehlgeschlagen: {{reason}}",
+    "caption": "Softwareupdate",
+    "storeFailed": "Der Store konnte agterm-win {{version}} nicht installieren.",
+    "downloading": "agterm-win {{version}} wird heruntergeladen…",
+    "notInstalled": "agterm-win {{version}} wurde nicht installiert: {{reason}}"
+  },
+  "liveReset": {
+    "notLive": "Live-Sitzungen zurücksetzen erfordert den Modus „Live-Sitzungen“ für diesen und den nächsten Start.",
+    "listingFailed": "Die Liste der Live-Sitzungen konnte nicht gelesen werden. Es wurde nichts zurückgesetzt.",
+    "inventoryIncomplete": "Die gespeicherten Sitzungen konnten nicht überprüft werden. Es wurde nichts zurückgesetzt.",
+    "nothingToReset": "Es konnten keine Live-Sitzungen zum Zurücksetzen ausgewählt werden."
+  },
+  "lead": {
+    "takingOver": "Wird übernommen…",
+    "reconnecting": "Verbindung wird wiederhergestellt…",
+    "inUse": "Auf einem anderen Computer in Verwendung",
+    "takeHint": "Drücken Sie eine beliebige Taste oder klicken Sie, um sie hier zu verwenden"
+  },
+  "clipboard": {
+    "message": "Ein im Terminal ausgeführtes Programm versucht, den Inhalt Ihrer Zwischenablage zu ersetzen.",
+    "allow": "Zulassen",
+    "deny": "Verweigern",
+    "dontAsk": "In dieser Sitzung nicht mehr fragen"
+  },
+  "customCommand": {
+    "failed": "Befehl fehlgeschlagen"
+  },
+  "sidebar": {
+    "ended": "{{name}} (beendet)",
+    "exited": "{{name}} (abgeschlossen)",
+    "endedOn": "Auf {{host}} beendet"
+  },
+  "menuBar": {
+    "file": "Datei",
+    "edit": "Bearbeiten",
+    "view": "Ansicht",
+    "navigate": "Navigieren",
+    "help": "Hilfe"
+  }
+}

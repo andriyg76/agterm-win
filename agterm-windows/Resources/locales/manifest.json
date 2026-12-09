@@ -1,6 +1,10 @@
 {
   "locales": [
     {"tag": "en", "endonym": "English", "tier": "base", "file": "en.json"},
-    {"tag": "uk", "endonym": "Українська", "tier": "core", "file": "uk.json"}
+    {"tag": "uk", "endonym": "Українська", "tier": "core", "file": "uk.json"},
+    {"tag": "es", "endonym": "Español", "tier": "core", "file": "es.json"},
+    {"tag": "fr", "endonym": "Français", "tier": "core", "file": "fr.json"},
+    {"tag": "de", "endonym": "Deutsch", "tier": "core", "file": "de.json"},
+    {"tag": "et", "endonym": "Eesti", "tier": "core", "file": "et.json"}
   ]
 }
