@@ -325,6 +325,8 @@ $shellTeardowns = @{}
 . (Join-Path $PSScriptRoot "session-lead-cases.ps1")
 # after palette-cases.ps1, whose helpers it uses, and after $shellPreparations, which it fills
 . (Join-Path $PSScriptRoot "custom-commands-cases.ps1")
+# after $shellPreparations, which they fill
+. (Join-Path $PSScriptRoot "sidebar-chevrons-cases.ps1")
 . (Join-Path $PSScriptRoot "session-history-cases.ps1")
 . (Join-Path $PSScriptRoot "updates-cases.ps1")
 . (Join-Path $PSScriptRoot "modal-cases.ps1")

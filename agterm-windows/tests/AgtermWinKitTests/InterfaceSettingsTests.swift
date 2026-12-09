@@ -57,7 +57,7 @@ struct InterfaceSettingsTests {
         #expect(InterfaceSettings.elements(in: .titleBar)
             == [.sessionName, .windowName, .sessionContext, .sidebarToggle, .backForward, .recentSessions, .scratch, .split, .overlayToggle, .dashboard, .quickTerminal, .customCommands, .updates])
         #expect(InterfaceSettings.elements(in: .sidebar) == [.newWorkspace, .newSession, .flaggedView, .focusFilter, .workspaceIcons, .sessionIcons,
-                                                                  .sessionProgress])
+                                                                  .workspaceChevrons, .sessionProgress])
     }
 
     @Test func anUpdateWaitingPutsItsButtonLastUnlessItsElementIsHidden() {

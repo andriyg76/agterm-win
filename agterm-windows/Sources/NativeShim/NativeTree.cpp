@@ -46,6 +46,8 @@ bool ownsTitle(const Decoration &decoration) { return decoration.info[0] != 0; }
 // it through a blank image list, so its own label, hit test and rename box sit after the icon.
 constexpr int iconPixels = 14, iconGap = 6;
 constexpr wchar_t treeIconsProp[] = L"agterm.tree.icons";
+// a workspace row draws no fold button; the column stays, since a top-level session's triangle still needs it
+constexpr wchar_t treeNoChevronsProp[] = L"agterm.tree.nochevrons";
 
 constexpr int maxDecorations = 512;
 Decoration decorations[maxDecorations];
@@ -131,6 +133,20 @@ void drawIcon(HWND window, HDC dc, HTREEITEM handle, const RECT &row, const RECT
     RECT box = at;
     DrawTextW(dc, &decoration.icon, 1, &box, DT_SINGLELINE | DT_CENTER | DT_VCENTER | DT_NOPREFIX | DT_NOCLIP);
     SelectObject(dc, oldFont);
+}
+
+// coverButton paints over a workspace row's fold button in the row's background
+void coverButton(HWND window, HDC dc, HTREEITEM handle) {
+    RECT row{}, label{};
+    if (!TreeView_GetItemRect(window, handle, &row, FALSE) || !TreeView_GetItemRect(window, handle, &label, TRUE)) return;
+    int imageWidth = 0, imageHeight = 0;
+    if (HIMAGELIST icons = TreeView_GetImageList(window, TVSIL_NORMAL)) ImageList_GetIconSize(icons, &imageWidth, &imageHeight);
+    // the tree draws no lines, so left of the icon column a row holds nothing but its button
+    const RECT cell{row.left, row.top, label.left - imageWidth, row.bottom};
+    const bool selected = (TreeView_GetItemState(window, handle, TVIS_SELECTED) & TVIS_SELECTED) != 0;
+    HBRUSH brush = CreateSolidBrush(selected ? nt_chrome_sb_highlight() : nt_chrome_sb_bg());
+    FillRect(dc, &cell, brush);
+    DeleteObject(brush);
 }
 
 // drawDecoration paints a session row's glyph, its tint dot, and the title and info line a row that owns its title draws
@@ -336,6 +352,16 @@ LRESULT CALLBACK treeProcedure(HWND tree, UINT message, WPARAM wParam, LPARAM lP
         }
     }
     if (message == WM_NCHITTEST && SendMessageW(GetParent(tree), NT_DIVIDER_HIT, 0, lParam)) return HTTRANSPARENT;
+    if ((message == WM_LBUTTONDOWN || message == WM_LBUTTONDBLCLK) && GetPropW(tree, treeNoChevronsProp)) {
+        TVHITTESTINFO hit{};
+        hit.pt = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+        // a hidden chevron's cell selects its workspace row instead of folding it
+        if (TreeView_HitTest(tree, &hit) && (hit.flags & TVHT_ONITEMBUTTON) && itemTag(tree, hit.hItem) < 0) {
+            SetFocus(tree);
+            TreeView_SelectItem(tree, hit.hItem);
+            return 0;
+        }
+    }
     if (message == WM_SIZE) {
         // a resize keeps the old pixels and paints only the uncovered strip, leaving right-edge glyphs and full-row
         // highlights where the old edge was; the double-buffered repaint of the whole tree does not flicker
@@ -347,6 +373,7 @@ LRESULT CALLBACK treeProcedure(HWND tree, UINT message, WPARAM wParam, LPARAM lP
         if (HIMAGELIST icons = TreeView_SetImageList(tree, nullptr, TVSIL_NORMAL)) ImageList_Destroy(icons);
         RemoveWindowSubclass(tree, treeProcedure, 1);
         RemovePropW(tree, treeIconsProp);
+        RemovePropW(tree, treeNoChevronsProp);
         RemovePropW(tree, treeFontProp);
         RemovePropW(tree, treeRowProp);
     }
@@ -449,6 +476,17 @@ extern "C" void nt_tree_set_icons(void *tree, int32_t shown) {
         RemovePropW(window, treeIconsProp);
     }
     nt_tree_set_dpi(tree, GetDpiForWindow(window));
+}
+
+extern "C" void nt_tree_set_chevrons(void *tree, int32_t shown) {
+    auto window = static_cast<HWND>(tree);
+    if (!window || (GetPropW(window, treeNoChevronsProp) == nullptr) == (shown != 0)) return;
+    if (shown) {
+        RemovePropW(window, treeNoChevronsProp);
+    } else {
+        SetPropW(window, treeNoChevronsProp, reinterpret_cast<HANDLE>(static_cast<intptr_t>(1)));
+    }
+    InvalidateRect(window, nullptr, FALSE);
 }
 
 extern "C" void nt_tree_apply_colors(void *tree) {
@@ -727,7 +765,9 @@ extern "C" intptr_t nt_tree_custom_draw(intptr_t notification, const uint8_t *di
     const bool selected = (TreeView_GetItemState(draw->nmcd.hdr.hwndFrom, handle, TVIS_SELECTED) & TVIS_SELECTED) != 0;
     const COLORREF text = dim ? nt_chrome_sb_dim() : selected ? nt_chrome_sel_text() : nt_chrome_sb_text();
     RowProgress *progress = progressOf(tag);
+    const bool hideChevron = tag < 0 && GetPropW(draw->nmcd.hdr.hwndFrom, treeNoChevronsProp);
     if (draw->nmcd.dwDrawStage == CDDS_ITEMPOSTPAINT) {
+        if (hideChevron) coverButton(draw->nmcd.hdr.hwndFrom, draw->nmcd.hdc, handle);
         if (found) drawDecoration(draw, handle, *found, text);
         if (progress) drawProgress(draw, handle, *progress);
         return CDRF_DODEFAULT;
@@ -740,13 +780,13 @@ extern "C" intptr_t nt_tree_custom_draw(intptr_t notification, const uint8_t *di
         draw->clrTextBk = nt_chrome_sb_highlight();
         draw->nmcd.uItemState &= ~(CDIS_SELECTED | CDIS_FOCUS);
     }
-    if (!found) return progress ? CDRF_NOTIFYPOSTPAINT : CDRF_DODEFAULT;
+    if (!found) return progress || hideChevron ? CDRF_NOTIFYPOSTPAINT : CDRF_DODEFAULT;
     if (ownsTitle(*found)) {
         draw->clrText = draw->clrTextBk;
     } else if (found->tintParts & tintName) {
         draw->clrText = tintColor(*found);
     }
-    return found->icon || found->glyph[0] || ownsTitle(*found) || progress ? CDRF_NOTIFYPOSTPAINT : CDRF_DODEFAULT;
+    return found->icon || found->glyph[0] || ownsTitle(*found) || progress || hideChevron ? CDRF_NOTIFYPOSTPAINT : CDRF_DODEFAULT;
 }
 
 extern "C" int32_t nt_tree_infotip(intptr_t notification) {
