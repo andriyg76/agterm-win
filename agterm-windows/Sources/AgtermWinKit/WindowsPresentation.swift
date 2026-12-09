@@ -14,8 +14,8 @@ public enum WindowsPresentation {
         PresentationHub.progressKind, PresentationHub.jobProgressKind, PresentationHub.linkClickKind,
     ])
 
-    /// unhandled lists what an agterm-win viewer cannot show yet: companion following,
-    /// a server window's pane layout (an attached row takes it), respawns and leads, link snapshots (an `open` rule for a
+    /// unhandled lists what an agterm-win viewer cannot show yet: a server window's companion following and pane layout
+    /// (an attached row takes both), respawns and leads, link snapshots (an `open` rule for a
     /// server file), point-sized overlays, a markdown page's links,
     /// and a page on the origin's own loopback (ports in #398).
     public static let unhandled: Set<String> = [
@@ -30,9 +30,10 @@ public enum WindowsPresentation {
 
     /// attachedKinds is an attached row's hello: no page or program overlay comes to one yet, so the origin keeps them,
     /// with them a `session.progress` write to an overlay job, and a click there forwards nothing;
-    /// the origin's pane layout comes, so a split made there shows on the row (#380).
+    /// the origin's pane layout comes, so a split made there shows on the row (#380), and its companion membership, which
+    /// a top-level row follows (#492).
     public static let attachedKinds = PresentationHub.supportedKinds.filter {
-        (handled.contains($0) || $0 == "layout")
+        (handled.contains($0) || $0 == "layout" || $0 == PresentationHub.companionsKind)
             && !PresentationHub.pageKinds.contains($0) && !$0.hasPrefix("page.") && $0 != PresentationHub.jobTokenKind
             && $0 != PresentationHub.jobProgressKind && $0 != PresentationHub.linkClickKind
     }

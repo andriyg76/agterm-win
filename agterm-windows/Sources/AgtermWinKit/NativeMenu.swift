@@ -170,6 +170,8 @@ public enum NativeMenu {
         case customCommand(Int)
         /// recentSession is a row of the recent-sessions button's menu, by its index among the sessions the menu was given.
         case recentSession(Int)
+        /// recentRemote is an Open Recent Remote Sessions item, by its index among the attached rows' entries the menu was given.
+        case recentRemote(Int)
 
         static let sidebarSessionID = 999
         static let profileBase = 1000
@@ -185,6 +187,7 @@ public enum NativeMenu {
         static let customCommandBase = 11000
         static let recentSessionBase = 12000
         static let windowTintBase = 13000
+        static let recentRemoteBase = 14000
 
         /// id is the Win32 menu item id; 0 is reserved for a dismissed menu.
         public var id: Int {
@@ -204,12 +207,15 @@ public enum NativeMenu {
             case .recent(let index): Self.recentBase + index
             case .customCommand(let index): Self.customCommandBase + index
             case .recentSession(let index): Self.recentSessionBase + index
+            case .recentRemote(let index): Self.recentRemoteBase + index
             }
         }
 
         public init?(id: Int) {
             if id == Self.sidebarSessionID {
                 self = .sidebarSession
+            } else if id >= Self.recentRemoteBase {
+                self = .recentRemote(id - Self.recentRemoteBase)
             } else if id >= Self.windowTintBase {
                 guard let choice = TintChoice(offset: id - Self.windowTintBase) else { return nil }
                 self = .windowTint(choice)
@@ -338,8 +344,19 @@ public enum NativeMenu {
         }
         return [.command(.newWindow, shortcuts), Entry(title: "Open Window", shortcut: "", pick: nil, enabled: !library.isEmpty, children: library),
                 .command(.renameWindow, enabled: canRename, shortcuts)]
-            + paletteHidden(tintMenu(current: [tint], placement: [.icon], enabled: canTint, pick: Pick.windowTint))
+            + paletteHidden(windowTint(tint, enabled: canTint))
             + [.command(.deleteWindow, enabled: canDelete, shortcuts), .command(.closeWindow, shortcuts), .separator]
+    }
+
+    /// windowContext is the title bar's right-click menu for its own window; the app icon keeps the system menu.
+    public static func windowContext(canRename: Bool, canDelete: Bool, tint: SidebarTint?, canTint: Bool, shortcuts: Shortcuts = [:]) -> [Entry] {
+        [.command(.newSession, shortcuts), .command(.newWindow, shortcuts), .separator, .command(.renameWindow, enabled: canRename, shortcuts)]
+            + windowTint(tint, enabled: canTint)
+            + [.separator, .command(.closeWindow, shortcuts), .command(.deleteWindow, enabled: canDelete, shortcuts)]
+    }
+
+    private static func windowTint(_ tint: SidebarTint?, enabled: Bool) -> [Entry] {
+        tintMenu(current: [tint], placement: SidebarTint.windowPlacement, enabled: enabled, pick: Pick.windowTint)
     }
 
     // the palette lists `windowTints()` instead, named as a Mac's palette names them
@@ -515,7 +532,7 @@ public enum NativeMenu {
     public static func file(profiles: [LaunchProfile], defaultProfile: Int = 0, servers: [Server] = [], canCloseSession: Bool,
                             canRenameSession: Bool = false, canRestartSession: Bool = false, canRevealSession: Bool = false,
                             canNewRootSession: Bool = false, structure: Structure = Structure(), recent: [RecentClosedItem] = [],
-                            canUndoClose: Bool = false, canClearStatus: Bool = false, canOpenDetached: Bool = false,
+                            remoteRecent: [RemoteRecentClosedItem] = [], canUndoClose: Bool = false, canClearStatus: Bool = false, canOpenDetached: Bool = false,
                             canNewRemoteSession: Bool = false, canOpenRemoteWindow: Bool = false, canAttachRemote: Bool = false,
                             localDefaultShortcut: Bool = true, windows: [Entry] = [],
                             canResetLive: Bool = false, shortcuts: Shortcuts = [:]) -> [Entry] {
@@ -532,14 +549,15 @@ public enum NativeMenu {
                        canNewRemoteSession: canNewRemoteSession, canOpenRemoteWindow: canOpenRemoteWindow, canAttachRemote: canAttachRemote,
                        localDefaultShortcut: localDefaultShortcut, shortcuts: shortcuts)
             // Clear Status follows Reopen Closed Item, as on a Mac
-            + [.separator] + Self.recent(recent, canUndoClose: canUndoClose, shortcuts: shortcuts)
+            + [.separator] + Self.recent(recent, remote: remoteRecent, canUndoClose: canUndoClose, shortcuts: shortcuts)
             + [.command(.clearStatus, enabled: canClearStatus, shortcuts), .separator, .command(.resetLiveSessions, enabled: canResetLive), settings]
     }
 
     /// recent is the File menu's Recent Closed section, as on a Mac: Open Recent lists the closed sessions, then the closed
-    /// workspaces, newest first, then Clear Menu; Reopen Last Closed Item reopens the newest, and Reopen Closed Item
-    /// undoes a close still inside its grace period.
-    public static func recent(_ items: [RecentClosedItem], canUndoClose: Bool, shortcuts: Shortcuts = [:]) -> [Entry] {
+    /// workspaces, then the closed rows attached from other hosts as `name - host`, newest first, then Clear Menu; Reopen
+    /// Last Closed Item reopens the newest, and Reopen Closed Item undoes a close still inside its grace period.
+    public static func recent(_ items: [RecentClosedItem], remote: [RemoteRecentClosedItem] = [], canUndoClose: Bool,
+                              shortcuts: Shortcuts = [:]) -> [Entry] {
         let rows = items.enumerated().map { index, item in
             (item.kind, Entry(title: item.subtitle.map { $0.isEmpty ? item.title : "\(item.title) - \($0)" } ?? item.title, shortcut: "",
                               pick: .recent(index), enabled: true, children: []))
@@ -548,9 +566,14 @@ public enum NativeMenu {
         var open = sessions
         if !sessions.isEmpty, !workspaces.isEmpty { open.append(.separator) }
         open += workspaces
+        let attached = remote.enumerated().map { index, item in
+            Entry(title: "\(item.name) - \(item.host)", shortcut: "", pick: .recentRemote(index), enabled: true, children: [])
+        }
+        if !open.isEmpty, !attached.isEmpty { open.append(.separator) }
+        open += attached
         if !open.isEmpty { open += [.separator, .command(.clearRecent, shortcuts)] }
         return [Entry(title: "Open Recent", shortcut: "", pick: nil, enabled: !open.isEmpty, children: open),
-                .command(.reopenRecent, enabled: !items.isEmpty, shortcuts), .command(.undoClose, enabled: canUndoClose, shortcuts)]
+                .command(.reopenRecent, enabled: !items.isEmpty || !remote.isEmpty, shortcuts), .command(.undoClose, enabled: canUndoClose, shortcuts)]
     }
 
     /// mostUsedCommandLimit is how many most-run commands lead the Custom Commands menu, and the count above which they do.
@@ -761,12 +784,13 @@ public enum NativeMenu {
                               sessionCount: Int, canRenameSession: Bool = false, canRestartSession: Bool = false,
                               canRevealSession: Bool = false, hasSelection: Bool,
                               canPaste: Bool, view: View = View(), canNewRootSession: Bool = false, structure: Structure = Structure(),
-                              recent: [RecentClosedItem] = [], canUndoClose: Bool = false, canClearStatus: Bool = false, canOpenDetached: Bool = false,
+                              recent: [RecentClosedItem] = [], remoteRecent: [RemoteRecentClosedItem] = [], canUndoClose: Bool = false,
+                              canClearStatus: Bool = false, canOpenDetached: Bool = false,
                               localDefaultShortcut: Bool = true, windows: [Entry] = [], canStepWindows: Bool = false, openWindows: [String] = [],
                               currentWindow: Int? = nil, canCheckForUpdates: Bool = false, shortcuts: Shortcuts = [:]) -> [Entry] {
         file(profiles: profiles, defaultProfile: defaultProfile, servers: servers, canCloseSession: canCloseSession,
              canRenameSession: canRenameSession, canRestartSession: canRestartSession, canRevealSession: canRevealSession,
-             canNewRootSession: canNewRootSession, structure: structure, recent: recent, canUndoClose: canUndoClose,
+             canNewRootSession: canNewRootSession, structure: structure, recent: recent, remoteRecent: remoteRecent, canUndoClose: canUndoClose,
              canClearStatus: canClearStatus, canOpenDetached: canOpenDetached, localDefaultShortcut: localDefaultShortcut, windows: windows, shortcuts: shortcuts)
             + edit(hasSelection: hasSelection, canPaste: canPaste)
             + [Entry(title: "View", shortcut: "", pick: nil, enabled: true, children: Self.view(view, structure: structure, shortcuts: shortcuts))]

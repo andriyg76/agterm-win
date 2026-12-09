@@ -1716,7 +1716,8 @@ shell (no controlling terminal — `/dev/tty` errors). See examples.md for usage
 - `window rename <id> <name>`.
 - `window tint [id] <COLOR|#rrggbb|clear> [--on icon|name|icon,name]` — agterm-win and agterm-server (a Mac refuses it):
   color the window's name in its title bar, with `session tint`'s colors and `--on`; `icon` draws a dot before
-  the name, `name` or `icon,name` puts it in a capsule. The name shows only once the window has a custom name.
+  the name, `name` or `icon,name` puts it in a capsule. Without `--on` an untinted window starts on `name`
+  (`window new --tint` too) and a tinted one keeps its parts. The name shows only once the window has a custom name.
   The id defaults to `active`. A server window's tint is agterm-server's, shared by every viewer. Read back as `tint`/`tintOn` on
   `window list`; `window new` takes `--tint`/`--tint-on` there.
 - `window delete <id>` — keep-at-least-one; deleting the last errors.
