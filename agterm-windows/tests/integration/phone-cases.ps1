@@ -419,20 +419,20 @@ $shellCases["server-phone-pair"] = {
     $session = New-ServerSession $state $localServerBackend
     if ($session.Failure) { return @($session.Failure) }
     $id = $session.Id
-    $out = Join-Path $Shell.Dir "pair.out"
 
     Note "pair"
-    # Tee-Object keeps the code's text for the phone while pair's stdin stays the console
-    Invoke-Ctl $state @("session", "type", "--target", $id,
-        "powershell -NoProfile -Command `"[Console]::OutputEncoding = [Text.Encoding]::UTF8; & '$($localServer.Ctl)' phone pair --address 127.0.0.1 --show-code | Tee-Object -FilePath '$out'`"`r") | Out-Null
+    # run straight in the cmd pane: through a PowerShell pipeline its stdin is no console, and pair refuses
+    Invoke-Ctl $state @("session", "type", "--target", $id, "`"$($localServer.Ctl)`" phone pair --address 127.0.0.1 --show-code`r") | Out-Null
     if (-not (Wait-SessionText $state $id "Scan this with the agterm app" 30)) {
         return @("phone pair showed no code: $((Invoke-Ctl $state @("session", "text", "--target", $id)).result.text)")
     }
     Save-Snapshot $Shell "server-phone-pair-qr" $open.Window
 
     Note "phone scans"
-    $url = [regex]::Match((Get-Content -Raw -LiteralPath $out), 'agterm://host\?\S+').Value
-    if (-not $url) { return @("no pairing code in pair's output") }
+    # the code's line wraps at the pane's width and holds no space, so its rows are joined back
+    $text = (Invoke-Ctl $state @("session", "text", "--target", $id, "--all")).result.text
+    $url = [regex]::Match($text, 'agterm://host\?[\s\S]*?(?=\s*Scan this)').Value -replace '\s', ''
+    if (-not $url) { return @("no pairing code in the pane: $text") }
     $code = Read-PairingCode $url
     if ($code.u -ne $env:USERNAME -or $code.c -ne "1" -or -not $code.k) { $failures += "the code is not a confirm invite for $env:USERNAME`: $url" }
     $offered = Get-HostFingerprints 22
