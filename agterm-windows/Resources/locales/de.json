@@ -673,5 +673,14 @@
     "openingWindows": "Fenster werden geöffnet…",
     "checkingLiveSessions": "Live-Sitzungen werden überprüft…",
     "startingSessions": "Sitzungen werden gestartet…"
+  },
+  "paste": {
+    "stillCopying": "ein Einfügen wird noch kopiert",
+    "notRunning": "in diesem Bereich läuft kein Programm",
+    "paneChanged": "der Bereich hat sich während des Kopierens geändert",
+    "nothing": "nichts zum Einfügen",
+    "notCopied": "das Eingefügte konnte nicht kopiert werden",
+    "wrongAnswer": "der Ursprung hat für ein anderes Einfügen geantwortet",
+    "pageNotReady": "die Seite ist noch nicht bereit, Dateien zu empfangen"
   }
 }

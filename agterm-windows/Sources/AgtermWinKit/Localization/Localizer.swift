@@ -47,6 +47,11 @@ public struct Localizer: Sendable {
         return found
     }
 
+    /// english is `key` in the base catalog, the last layer of every chain, for text that leaves the interface.
+    public func english(_ key: String, _ arguments: [String: String] = [:]) -> String {
+        interpolate(layers.last?.strings[key] ?? key, arguments)
+    }
+
     func lookup(_ key: String) -> String? {
         for layer in layers { if let text = layer.strings[key] { return text } }
         return nil
@@ -66,6 +71,8 @@ public enum L10n {
     nonisolated(unsafe) public static var manifest = LocaleManifest(locales: [])
 
     public static func t(_ key: String, _ arguments: [String: String] = [:]) -> String { current.string(key, arguments) }
+
+    public static func english(_ key: String, _ arguments: [String: String] = [:]) -> String { current.english(key, arguments) }
 
     public static func plural(_ key: String, count: Int, _ arguments: [String: String] = [:]) -> String {
         current.plural(key, count: count, arguments)

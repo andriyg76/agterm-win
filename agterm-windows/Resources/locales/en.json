@@ -675,5 +675,14 @@
     "openingWindows": "Opening windows…",
     "checkingLiveSessions": "Checking live sessions…",
     "startingSessions": "Starting sessions…"
+  },
+  "paste": {
+    "stillCopying": "a paste is still copying",
+    "notRunning": "no program runs in this pane",
+    "paneChanged": "the pane changed while the paste was copying",
+    "nothing": "nothing to paste",
+    "notCopied": "the paste could not be copied",
+    "wrongAnswer": "the origin answered for a different paste",
+    "pageNotReady": "the page isn't ready to receive files"
   }
 }

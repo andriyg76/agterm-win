@@ -666,5 +666,14 @@
     "openingWindows": "Launch banner step.",
     "checkingLiveSessions": "Launch banner step.",
     "startingSessions": "Launch banner step."
+  },
+  "paste": {
+    "stillCopying": "Why a paste did nothing, after Paste and a colon: an earlier paste's files are still being copied.",
+    "notRunning": "Why a paste did nothing, after Paste and a colon.",
+    "paneChanged": "Why a paste did nothing, after Paste and a colon: another program took the pane during the copy.",
+    "nothing": "Why a paste did nothing, after Paste and a colon.",
+    "notCopied": "Why a paste did nothing, after Paste and a colon: copying its files to the other machine failed.",
+    "wrongAnswer": "Why a paste did nothing, after Paste and a colon: the machine the session runs on answered with the wrong files.",
+    "pageNotReady": "Why files dropped on a page did nothing, after Paste and a colon."
   }
 }

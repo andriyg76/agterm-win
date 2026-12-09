@@ -682,5 +682,14 @@
     "openingWindows": "Ouverture des fenêtres…",
     "checkingLiveSessions": "Vérification des sessions vivantes…",
     "startingSessions": "Démarrage des sessions…"
+  },
+  "paste": {
+    "stillCopying": "un collage est encore en cours de copie",
+    "notRunning": "aucun programme ne s'exécute dans ce volet",
+    "paneChanged": "le volet a changé pendant la copie du collage",
+    "nothing": "rien à coller",
+    "notCopied": "le collage n'a pas pu être copié",
+    "wrongAnswer": "l'origine a répondu pour un autre collage",
+    "pageNotReady": "la page n'est pas prête à recevoir des fichiers"
   }
 }

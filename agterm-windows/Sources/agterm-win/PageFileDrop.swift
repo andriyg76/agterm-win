@@ -67,7 +67,7 @@ final class PageFileDrop {
                 wait = nil
                 deliver(WindowsPageFiles.deliverScript(id: id, paths: paths, kind: kind, x: x, y: y))
             case .failure(let failure):
-                refuse(failure.reason)
+                refuse(failure.reason.text)
             }
         }
     }

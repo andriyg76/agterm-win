@@ -673,5 +673,14 @@
     "openingWindows": "Akende avamine…",
     "checkingLiveSessions": "Elavate seansside kontrollimine…",
     "startingSessions": "Seansside käivitamine…"
+  },
+  "paste": {
+    "stillCopying": "kleebitav kopeeritakse veel",
+    "notRunning": "sellel paanil ei tööta ükski programm",
+    "paneChanged": "paan muutus kleebitava kopeerimise ajal",
+    "nothing": "pole midagi kleepida",
+    "notCopied": "kleebitavat ei saanud kopeerida",
+    "wrongAnswer": "lähtehost vastas teisele kleepimisele",
+    "pageNotReady": "leht pole veel valmis faile vastu võtma"
   }
 }

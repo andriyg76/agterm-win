@@ -682,5 +682,14 @@
     "openingWindows": "Abriendo ventanas…",
     "checkingLiveSessions": "Comprobando las sesiones vivas…",
     "startingSessions": "Iniciando sesiones…"
+  },
+  "paste": {
+    "stillCopying": "todavía se está copiando un pegado",
+    "notRunning": "no hay ningún programa en ejecución en este panel",
+    "paneChanged": "el panel cambió mientras se copiaba el pegado",
+    "nothing": "no hay nada que pegar",
+    "notCopied": "no se pudo copiar el pegado",
+    "wrongAnswer": "el origen respondió a otro pegado",
+    "pageNotReady": "la página no está lista para recibir archivos"
   }
 }

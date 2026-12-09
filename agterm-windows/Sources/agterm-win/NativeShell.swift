@@ -5204,7 +5204,7 @@ extension NativeShell: NativeControlHost {
 
     func paste(into id: Foundation.UUID, pane: NativePane?) async -> NativeControl.PasteOutcome {
         guard let outcome = terminal(of: id, pane: pane ?? .primary)?.pasteClipboard() else { return .noPane }
-        return await outcome.reason.map(NativeControl.PasteOutcome.refused) ?? .pasted
+        return await outcome.reason.map { .refused($0.english) } ?? .pasted
     }
 
     func pasteText(_ text: String, into id: Foundation.UUID, pane: NativePane?) -> Bool {

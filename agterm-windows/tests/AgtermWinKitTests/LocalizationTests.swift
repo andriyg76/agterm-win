@@ -43,6 +43,13 @@ struct LocalizationTests {
         #expect(localizer.string("rename", ["name": "build"]) == "Rename “build” in {{where}}")
     }
 
+    @Test func englishReadsTheBaseLayerWhateverTheLocale() throws {
+        let localizer = try Localizer(tag: "uk", layers: [Self.catalog(#"{"busy": "{{what}} ще копіюється"}"#),
+                                                          Self.catalog(#"{"busy": "{{what}} is still copying"}"#)])
+        #expect(localizer.string("busy", ["what": "a"]) == "a ще копіюється")
+        #expect(localizer.english("busy", ["what": "a"]) == "a is still copying")
+    }
+
     @Test func ukrainianPluralsUseOneFewMany() throws {
         let localizer = try Localizer(tag: "uk", layers: [Self.catalog(
             #"{"sessions_one": "{{count}} сесія", "sessions_few": "{{count}} сесії", "sessions_many": "{{count}} сесій", "sessions_other": "{{count}} сесії"}"#)])

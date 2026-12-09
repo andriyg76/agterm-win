@@ -52,10 +52,10 @@ struct NativePasteOffer: Sendable {
 /// NativePasteOutcome is how a paste ended, or the copy it still waits on.
 enum NativePasteOutcome {
     /// finished carries nil once pasted, else why nothing was.
-    case finished(String?)
-    case copying(Task<String?, Never>)
+    case finished(LocalizedReason?)
+    case copying(Task<LocalizedReason?, Never>)
 
-    var reason: String? {
+    var reason: LocalizedReason? {
         get async {
             switch self {
             case .finished(let reason): reason
@@ -66,9 +66,9 @@ enum NativePasteOutcome {
 }
 
 extension NativeTerminal {
-    static let stillCopying = "a paste is still copying"
-    private static let notRunning = "no program runs in this pane"
-    private static let paneChanged = "the pane changed while the paste was copying"
+    static var stillCopying: LocalizedReason { LocalizedReason(key: "paste.stillCopying") }
+    private static var notRunning: LocalizedReason { LocalizedReason(key: "paste.notRunning") }
+    private static var paneChanged: LocalizedReason { LocalizedReason(key: "paste.paneChanged") }
 
     /// paste inserts `paste` as upstream's one seam does: text and this PC's files go in as they are; an image is saved
     /// here, and files or an image for a program running on another host are copied there first, their paths pasted
@@ -90,22 +90,22 @@ extension NativeTerminal {
                 let result = await Task.detached(priority: .userInitiated) { Self.transfer(paste.offer, origin: origin, wsl: wsl) }.value
                 guard let self else { return Self.notRunning }
                 pasteCopying = false
-                let reason: String?
+                let reason: LocalizedReason?
                 switch result {
                 case .success(let text):
                     reason = pasteOrigin?() != origin ? Self.paneChanged : insertPasted(text) ? nil : Self.notRunning
                 case .failure(let failure):
                     reason = failure.reason
                 }
-                if let reason { hud?.fail(reason) } else { hud?.close() }
+                if let reason { hud?.fail(reason.text) } else { hud?.close() }
                 return reason
             })
         }
     }
 
     /// refusePaste shows why a paste did nothing, over the pane's row.
-    func refusePaste(_ reason: String) {
-        pasteHud?().fail(reason)
+    func refusePaste(_ reason: LocalizedReason) {
+        pasteHud?().fail(reason.text)
     }
 
     /// transfer is the text a copied paste inserts: an image saved on this PC, else the files or the image copied to
@@ -128,10 +128,10 @@ extension NativeTerminal {
 enum NativePasteTransfer {
     /// stageImage saves an image offer on this PC and answers its Windows path.
     static func stageImage(_ offer: PasteOffer) -> Result<String, NativePasteFailure> {
-        guard case .image(let image) = offer.action else { return .failure(NativePasteFailure(reason: "nothing to paste")) }
+        guard case .image(let image) = offer.action else { return .failure(NativePasteFailure(reason: LocalizedReason(key: "paste.nothing"))) }
         return Result { try PasteStaging().stage(image: image, name: PasteOffer.imageName(at: Date())) }
             .map(localPath)
-            .mapError { NativePasteFailure(reason: PasteStaging.reason(for: $0)) }
+            .mapError { NativePasteFailure(reason: LocalizedReason(verbatim: PasteStaging.reason(for: $0))) }
     }
 
     /// send copies the offer's files or image to `origin` through its `agtermctl paste receive` and answers the paths
@@ -144,14 +144,14 @@ enum NativePasteTransfer {
             let bundle = try PasteBundle.temporaryFile(entries)
             defer { try? FileManager.default.removeItem(at: bundle.deletingLastPathComponent()) }
             let reply = PasteStaging.Reply(result: try receive(bundle, on: origin, bytes: entries.reduce(Int64(0)) { $0 + $1.header.size }))
-            guard let paths = reply.paths else { return .failure(NativePasteFailure(reason: reply.error ?? "the paste could not be copied")) }
+            guard let paths = reply.paths else { return .failure(NativePasteFailure(reason: reply.error.map(LocalizedReason.init(verbatim:)) ?? LocalizedReason(key: "paste.notCopied"))) }
             guard paths.count == (image == nil ? offer.fileURLs.count : 1) else {
-                return .failure(NativePasteFailure(reason: "the origin answered for a different paste"))
+                return .failure(NativePasteFailure(reason: LocalizedReason(key: "paste.wrongAnswer")))
             }
             guard RemoteWindowsHosts.current.reach(for: origin) != nil else { return .success(paths) }
             return .success(paths.map { $0.replacingOccurrences(of: "/", with: "\\") })
         } catch {
-            return .failure(NativePasteFailure(reason: PasteStaging.reason(for: error)))
+            return .failure(NativePasteFailure(reason: LocalizedReason(verbatim: PasteStaging.reason(for: error))))
         }
     }
 
@@ -176,5 +176,5 @@ enum NativePasteTransfer {
 }
 
 struct NativePasteFailure: Error, Sendable {
-    let reason: String
+    let reason: LocalizedReason
 }
