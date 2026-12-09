@@ -602,6 +602,15 @@ Causes not found, left as backlog items with their capture steps:
   `RecentClosedTests` above.
 - **Fix:** none yet; rerun the failed job.
 
+### `PasteBundleTests.aHeaderLineOverTheCapIsRefusedBeforeItIsParsed()`
+
+- **Log:** `expected error "paste entry header too long"` but `Error Domain=NSCocoaErrorDomain Code=256` with
+  `org.swift.Foundation.WindowsError Code=6` (invalid handle), after 11.6 s.
+- **Seen once,** on `app (x64)` job 148147982871 (run 48259057439, PR #548), whose diff does not touch agtermCore.
+- **Consistent with the evidence, not demonstrated:** the fixture's temp-file read lost its handle, the same contention as
+  `theReaderRefusesWhatItCannotPlaceSafely` above.
+- **Fix:** none yet; rerun the failed job.
+
 ### `app (x64)` cancelled at the 60-minute limit during `swift build`
 
 - **Log:** `swift build --build-tests` prints `[Pre-planning 1 / 337]` and nothing more for 54 minutes, then compiles in about
