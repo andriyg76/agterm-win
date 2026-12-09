@@ -151,7 +151,11 @@ MainActor.assumeIsolated {
     let saved = NativeSettings.load(from: stateDirectory.appendingPathComponent("native.json"))
     let locales = bundled("locales", source: "Resources/locales")
     if let manifest = try? LocaleManifest.load(locales.appendingPathComponent("manifest.json")) {
-        L10n.current = Localizer.load(tag: LocaleManifest.base, manifest: manifest, directory: locales)
+        let tag = LanguageChoice.resolve(chosen: saved.general.language, preferred: SystemLanguage.preferred,
+                                         homeRegion: SystemLanguage.homeRegion, manifest: manifest)
+        L10n.manifest = manifest
+        L10n.current = Localizer.load(tag: tag, manifest: manifest, directory: locales)
+        log("locale: \(L10n.current.tag) (chosen \(saved.general.language ?? "system"))")
     } else {
         log("locales: no manifest in \(locales.path); the interface shows string keys")
     }

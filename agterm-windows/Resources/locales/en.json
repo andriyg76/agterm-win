@@ -4,5 +4,22 @@
     "cancel": "Cancel",
     "save": "Save",
     "close": "Close"
+  },
+  "settings": {
+    "title": "agterm Settings",
+    "restartHint": "Changes apply after restarting agterm.",
+    "tab": {
+      "general": "General",
+      "appearance": "Appearance",
+      "interface": "Interface",
+      "language": "Language",
+      "notifications": "Notifications",
+      "agentStatus": "Agent Status",
+      "keyMapping": "Key Mapping"
+    },
+    "language": {
+      "label": "Interface language",
+      "system": "Same as Windows ({{language}})"
+    }
   }
 }

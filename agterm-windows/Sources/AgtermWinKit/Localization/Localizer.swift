@@ -45,10 +45,10 @@ public struct Localizer: Sendable {
     }
 }
 
-/// L10n is the interface's current locale. The app sets it at launch and when Settings ▸ Language changes, on the
-/// main thread; windows opened after that read the new strings.
+/// L10n is the interface's locale and the bundled manifest, set once at launch before any window opens.
 public enum L10n {
     nonisolated(unsafe) public static var current = Localizer.empty
+    nonisolated(unsafe) public static var manifest = LocaleManifest(locales: [])
 
     public static func t(_ key: String, _ arguments: [String: String] = [:]) -> String { current.string(key, arguments) }
 

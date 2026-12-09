@@ -35,6 +35,8 @@ public struct GeneralSettings: Codable, Equatable, Sendable {
     public var linkOpenMode: String?
     /// serverUpdates is what happens when a remote's agterm-server differs from the shipped one (#333); nil asks.
     public var serverUpdates: ServerUpdatePolicy?
+    /// language is Settings ▸ Language's manifest tag, read at start; nil follows Windows.
+    public var language: String?
 
     public var inheritsGlobalGhosttyConfig: Bool { inheritGlobalGhosttyConfig ?? false }
 
@@ -66,6 +68,7 @@ public struct GeneralSettings: Codable, Equatable, Sendable {
         inheritGlobalGhosttyConfig = try container.decodeIfPresent(Bool.self, forKey: .inheritGlobalGhosttyConfig)
         linkOpenMode = try container.decodeIfPresent(String.self, forKey: .linkOpenMode)
         serverUpdates = (try? container.decodeIfPresent(ServerUpdatePolicy.self, forKey: .serverUpdates)).flatMap { $0 }
+        language = try? container.decodeIfPresent(String.self, forKey: .language)
     }
 
     public var flaggedLayout: FlaggedViewLayout {
