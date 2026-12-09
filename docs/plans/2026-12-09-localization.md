@@ -95,7 +95,7 @@ Coverage is computed by the checker, never stored.
 5. User locales, the `locale` commands, pseudo-locales, `en.meta.json`, glossaries, the bundled skill's pointer
    and the `translate-agterm` recipe with its review page, before the community opens.
 6. RTL: mirrored chrome, isolated placeholders, `qps-plocm`, then `he`.
-7. Weblate project for app and site strings; repository fill and review workflows; dialect overlays and `en-emodeng` as contributors write them;
+7. Self-hosted Weblate instance and project for app, site and store strings; repository fill and review workflows; dialect overlays and `en-emodeng` as contributors write them;
    `CONTRIBUTING` section on adding a locale; Get Latest Translations.
 
 ## Translating: the agent is the interface
@@ -143,8 +143,21 @@ The recipe (`translate-agterm`):
 
 Upstream:
 
-- Every merged locale ships in each release. Hub: Hosted Weblate (free for open source): per-locale reviewers,
-  stale marks when English changes, pull requests here; plain pull requests are the fallback.
+- Every merged locale ships in each release.
+- Hub: a self-hosted Weblate (decided over Hosted Weblate; the maintainer runs the instance).
+  - Docker compose: Weblate, PostgreSQL, Valkey; nightly backup of the database and data volume; host name TBD.
+  - Components: app strings (i18next-style JSON), site pages, Store listings and what's-new notes.
+  - Languages: base, core and regional locales. Weblate codes differ from our tags (`uk@lviv` for
+    `uk-UA-u-sd-ua46`), so each manifest entry carries its `weblate` code and the sync maps both ways.
+    Self-hosting is what lets us add dialect and pidgin codes ourselves.
+  - The language filter excludes `ru`.
+  - Sign-in with GitHub; per-locale reviewer groups; suggestions open to every signed-in user.
+  - Weblate commits to a branch here and opens the pull request; CI's checker gates it like any other.
+  - Agents use a `translate-agent` account whose token can only add suggestions and comments, never approve.
+- Dialects, pidgins and fun locales go through the recipe and plain pull requests: Weblate has no parent fallback,
+  so an overlay shows as a mostly empty language and invites copying the whole parent.
+  The 2026-12-09 demo (Lviv, Zakarpattia, Bukovyna) confirmed it: 23–36% on the overview for complete overlays.
+  Its "Other languages" tab, one string across every variant, is the view worth keeping if they move in later.
 - A repository workflow runs the recipe's fill on new keys and uploads the result to Weblate as suggestions, never
   as accepted translations. On a community pull request an agent checks glossary consistency, tone and misleading
   text (a string asking for a password) and comments; the mechanical checker stays the CI gate.
@@ -186,7 +199,8 @@ oblast; and where someone is is not their dialect.
 ## Open
 
 
-- Community hub: Hosted Weblate (proposed) or GitHub pull requests only?
+- Weblate host name, and who besides the maintainer administers the instance.
+- Dialect overlays in Weblate as well, once a parent-aware view exists there?
 - Who translates and reviews `es`, `et`, `ca`, `eu`, `fr` and `de` (machine draft plus a native reviewer?), and who owns each dialect.
 - Remote windows: accept English server-side text for now, or map server error codes before phase 2 ships?
 - Live language switch without restart: worth the re-layout work?
