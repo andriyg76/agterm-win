@@ -52,7 +52,6 @@ agent status it adds hooks to Claude Code's and Codex's settings, saving a backu
 ## Package notes
 - Installs per user without admin rights and adds its folder to the user PATH, so `agtermctl` runs from any shell.
 - Windows 10 1809 or later, x64 or arm64; the package installs the native build for the OS architecture.
-- agterm-win uses the [SignPath Foundation](https://signpath.org) for code signing: free code signing provided by [SignPath.io](https://about.signpath.io), certificate by SignPath Foundation ([code signing policy](https://github.com/andriyg76/agterm-win/blob/windows-port/agterm-windows/packaging/README.md#code-signing-policy)).
 ]]></description>
   </metadata>
   <files>

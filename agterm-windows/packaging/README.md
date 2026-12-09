@@ -77,7 +77,10 @@ zmx's dependencies (one lives on codeberg.org) only when `ZMX_REV`, the Zig vers
 
 ## Code signing policy
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+Releases are not code-signed yet. The SignPath Foundation declined the December 2026 application for too little public
+visibility (stars, forks, contributors, outside references); reapply at https://signpath.org/apply once those grow. When
+signing starts, the download pages (README, site, release notes, Chocolatey, winget, Store listing) must say the project
+uses the SignPath Foundation, as its application requires.
 
 - Committers and reviewers: [andriyg76](https://github.com/andriyg76)
 - Approvers: [andriyg76](https://github.com/andriyg76)

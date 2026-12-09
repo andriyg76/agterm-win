@@ -34,8 +34,6 @@ Description: |-
   and every shortcut rebindable in keymap.conf. No account, no telemetry, no analytics.
 
   Installs per user without admin rights and adds agtermctl to the user PATH.
-
-  agterm-win uses the SignPath Foundation for code signing: free code signing provided by SignPath.io, certificate by SignPath Foundation.
 Moniker: agterm
 Tags:
 - terminal
