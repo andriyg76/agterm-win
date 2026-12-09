@@ -39,9 +39,15 @@ struct Phone: ParsableCommand {
         func run() throws {
             let identity = HostIdentity.current()
             let store = AuthorizedPhones(file: identity.defaultKeysFile)
-            guard let redeemer = Bundle.main.executableURL?.resolvingSymlinksInPath().path else {
+            guard let executable = Bundle.main.executableURL?.resolvingSymlinksInPath() else {
                 throw SocketClientError("cannot tell where agtermctl is installed")
             }
+            #if os(Windows)
+            // URL.path spells a drive path with forward slashes, which the authorized_keys command must not carry.
+            let redeemer = executable.withUnsafeFileSystemRepresentation { $0.map { String(cString: $0) } } ?? executable.path
+            #else
+            let redeemer = executable.path
+            #endif
             try execute(Context(identity: identity, store: store, redeemer: redeemer),
                         output: { FileHandle.standardOutput.write(Data(($0 + "\n").utf8)) })
         }
