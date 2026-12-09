@@ -599,8 +599,9 @@ final class NativeTerminal {
         Self.writeClipboard(text, owner: window)
     }
 
-    /// writeClipboard puts NUL-terminated UTF-16 `text` on the clipboard as its only content.
-    static func writeClipboard(_ text: [UInt16], owner: HWND?) {
+    /// writeClipboard puts NUL-terminated UTF-16 `text` on the clipboard as its only content. A `concealed` text, such
+    /// as a pairing code's key, is kept out of Windows' clipboard history and cloud sync.
+    static func writeClipboard(_ text: [UInt16], owner: HWND?, concealed: Bool = false) {
         guard OpenClipboard(owner) else { return }
         defer { CloseClipboard() }
         EmptyClipboard()
@@ -608,6 +609,14 @@ final class NativeTerminal {
         text.withUnsafeBytes { pointer.copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
         GlobalUnlock(memory)
         SetClipboardData(UINT(CF_UNICODETEXT), memory)
+        guard concealed else { return }
+        for format in ["CanIncludeInClipboardHistory", "CanUploadToCloudClipboard"] {
+            guard let flag = GlobalAlloc(UINT(GMEM_MOVEABLE), SIZE_T(MemoryLayout<DWORD>.size)), let value = GlobalLock(flag) else { continue }
+            value.storeBytes(of: DWORD(0), as: DWORD.self)
+            GlobalUnlock(flag)
+            SetClipboardData(RegisterClipboardFormatW(Array(format.utf16) + [0]), flag)
+        }
+        SetClipboardData(RegisterClipboardFormatW(Array("ExcludeClipboardContentFromMonitorProcessing".utf16) + [0]), GlobalAlloc(UINT(GMEM_MOVEABLE), 1))
     }
 
     private enum Shortcut {

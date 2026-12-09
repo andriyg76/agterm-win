@@ -5,7 +5,7 @@ import WinSDK
 import agtermCore
 
 /// SettingsWindow is agterm-win's Settings, a drawn card with macOS agterm's sections: General, Appearance, Interface,
-/// Notifications, Agent Status and Key Mapping, each in its own SettingsWindow+<Section>.swift. An appearance change
+/// Notifications, Agent Status, Key Mapping and Phones, each in its own SettingsWindow+<Section>.swift. An appearance change
 /// previews on the terminals at once; Save keeps every change, and Cancel, Esc and the close box put back what was there
 /// when the window opened, as the macOS theme picker previews, commits and cancels. Reload and Install act at once.
 @MainActor
@@ -51,6 +51,8 @@ final class SettingsWindow {
     var loading = true
     /// statusColors are the Agent Status section's picked colors as 0xRRGGBB, nil for a state's default.
     var statusColors: [AgentStatus: UInt32] = [:]
+    /// phones is the Phones section's model, made when the section is built.
+    var phones: PhonesModel?
 
     // UDM_SETBUDDY, UDM_SETRANGE32, UDM_SETPOS32, UDM_GETPOS32; TCM_INSERTITEMW, TCM_GETCURSEL; TCN_SELCHANGE
     private static let setBuddy = UINT(WM_USER + 105), setRange = UINT(WM_USER + 111), setPosition = UINT(WM_USER + 113),
@@ -66,6 +68,7 @@ final class SettingsWindow {
         case inputLayout, configDirectory, chooseConfig, defaultConfig, keymapDiagnostics, reloadKeymap, inheritGhostty, linkOpenMode
         case confirmQuit, sidebarDensity, sidebarFontSize, sidebarFontArrows, interfaceFontSize, interfaceFontArrows
         case hooksDiagnostics, reloadHooks, alwaysDark, dialogStyle, serverUpdates, appIcon, inputLayoutMode
+        case phonesSshd, openSshSettings, phonesList, addPhone, removePhone, phonesNote
     }
 
     static let tabStop = Int32(WS_TABSTOP)
@@ -165,6 +168,7 @@ final class SettingsWindow {
             case .notifications: addNotifications()
             case .agentStatus: addAgentStatus()
             case .keyMapping: addKeyMapping()
+            case .phones: addPhones()
             }
         }
         building = -1
@@ -316,7 +320,8 @@ final class SettingsWindow {
         case Int32(IDCANCEL): close(keeping: nil)
         default:
             if generalCommand(id, notification: notification) || appearanceCommand(id, notification: notification)
-                || notificationsCommand(id, notification: notification) || agentStatusCommand(id, notification: notification) {
+                || notificationsCommand(id, notification: notification) || agentStatusCommand(id, notification: notification)
+                || phonesCommand(id, notification: notification) {
                 return
             }
             _ = keyMappingCommand(id, notification: notification)
@@ -332,6 +337,8 @@ final class SettingsWindow {
     /// close keeps `kept`, or puts the opening values back for nil.
     fileprivate func close(keeping kept: Values?) {
         guard let window else { return }
+        AddPhoneWindow.current?.close()
+        phones?.changed = {}
         if kept == nil { preview(original) }
         finish(kept)
         self.window = nil

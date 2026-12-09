@@ -434,6 +434,7 @@ enum NativeApp {
 
     private static func quitNow() {
         quitting = true
+        LiveInvites.shared.revokeAll()
         for shell in shells { DestroyWindow(shell.window) }
     }
 

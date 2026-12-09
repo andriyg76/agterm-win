@@ -382,7 +382,7 @@ $runnerSshd = @{ Config = (Join-Path $env:ProgramData "ssh\sshd_config"); Failur
 function Enable-RunnerSshd {
     $runnerSshd.Failure = $null
     if ($env:RUNNER_ENVIRONMENT -ne "github-hosted") {
-        $runnerSshd.Failure = "server-phone-pair changes the machine's sshd, so it runs only on a GitHub-hosted runner"
+        $runnerSshd.Failure = "the case changes the machine's sshd, so it runs only on a GitHub-hosted runner"
         return
     }
     try {
@@ -470,5 +470,101 @@ $shellCases["server-phone-pair"] = {
     }
     if (Get-Content -LiteralPath $phoneKeys.File | ? { $_ -match 'phone redeem' }) { $failures += "the invite line outlived the pairing" }
     Save-Snapshot $Shell "server-phone-pair-added" $open.Window
+    $failures
+}
+
+# --- settings-phone-pair: Settings ▸ Phones on a GitHub-hosted runner's own sshd ---
+
+$addPhoneIds = @{ copy = 607; done = 608; added = 609 }
+
+function Get-AddPhoneText([IntPtr]$Dialog, [string]$Name) { [AgtermSettings]::Text([AgtermSettings]::GetDlgItem($Dialog, $addPhoneIds[$Name])) }
+
+function Push-AddPhoneButton([IntPtr]$Dialog, [string]$Name) {
+    [AgtermSettings]::SendMessageW($Dialog, 0x0111, [IntPtr]$addPhoneIds[$Name], [AgtermSettings]::GetDlgItem($Dialog, $addPhoneIds[$Name])) | Out-Null
+}
+
+# settings-phone-pair: Add Phone… in Settings ▸ Phones shows a code without a confirmation step, as on macOS; the phone
+# takes it through Copy Code (where a camera would read the QR), logs in to the runner's sshd and is added at once, the
+# dialog says so, and Remove takes the phone off the list again.
+$shellPreparations["settings-phone-pair"] = { param($state) Save-PhoneKeys; Enable-RunnerSshd }
+$shellCaseLimits["settings-phone-pair"] = 300
+$shellTeardowns["settings-phone-pair"] = { param($Shell) Restore-PhoneKeys }
+$shellCases["settings-phone-pair"] = {
+    param($Shell)
+    if ($runnerSshd.Failure) {
+        Note "skipped: $($runnerSshd.Failure)"
+        return @()
+    }
+    $failures = @()
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no shell window") }
+    $settings = Open-Settings $Shell $window "phones"
+    if (-not $settings) { return @("Settings did not open") }
+    if (-not [AgtermWin32]::IsWindowVisible((Get-Control $settings "addPhone"))) { return @("the Phones tab is not shown") }
+
+    Note "add phone"
+    Send-Notification $settings "addPhone" 0
+    $dialog = Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "agterm-add-phone") | Select-Object -First 1 } 10
+    if (-not $dialog) { return @("Add Phone did not open") }
+    if (-not (Wait-Until { [AgtermSettings]::IsWindowEnabled([AgtermSettings]::GetDlgItem($dialog, $addPhoneIds.copy)) } 30)) {
+        return @("Add Phone showed no code: $(Get-AddPhoneText $dialog 'added')")
+    }
+    Save-Snapshot $Shell "settings-phone-qr" $dialog
+
+    Note "phone scans"
+    Set-Clipboard -Value ""
+    Push-AddPhoneButton $dialog "copy"
+    $url = Wait-Until { $text = "$(Get-Clipboard -Raw)".Trim(); if ($text -like "agterm://host?*") { $text } } 10
+    if (-not $url) { return @("Copy Code put no code on the clipboard") }
+    $code = Read-PairingCode $url
+    if ($code.u -ne $runnerUser -or $code.c -eq "1" -or -not $code.k) { $failures += "the code is not a direct invite for $runnerUser`: $url" }
+    $offered = Get-HostFingerprints 22
+    if (-not ($offered | ? { ($code.fp -split ',') -contains $_ })) {
+        return $failures + "sshd presents none of the code's fingerprints ($($code.fp)): $($offered -join ' ')"
+    }
+    $line = Get-Content -LiteralPath $phoneKeys.File | ? { $_ -match 'phone redeem' } | Select-Object -First 1
+    if ($line -notlike "restrict,command=`"\`"$ctl\`" phone redeem *") { $failures += "the invite does not run agterm-win's agtermctl: $line" }
+    $invite = [regex]::Match("$line", 'ssh-ed25519 ([A-Za-z0-9+/=]+)').Groups[1].Value
+    if (-not $invite) { return $failures + "no invite line in authorized_keys" }
+    $blob = [Convert]::FromBase64String($invite)
+    $key = Join-Path $Shell.Dir "invite-key"
+    New-InviteKey ([Convert]::FromBase64String($code.k)) ([byte[]]$blob[($blob.Length - 32)..($blob.Length - 1)]) $key
+    $known = Join-Path $Shell.Dir "phone-known-hosts"
+    & ssh-keyscan.exe 127.0.0.1 2>$null | Set-Content $known
+
+    $info = New-Object Diagnostics.ProcessStartInfo "ssh.exe"
+    $info.Arguments = "-T -i `"$key`" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes " +
+        "-o `"UserKnownHostsFile=$known`" $runnerUser@127.0.0.1"
+    $info.UseShellExecute = $false
+    $info.RedirectStandardInput = $info.RedirectStandardOutput = $info.RedirectStandardError = $true
+    $redeem = [Diagnostics.Process]::Start($info)
+    $redeem.StandardInput.Write("{`"key`": `"$phoneKey`", `"name`": `"$phoneName`"}")
+    $redeem.StandardInput.Close()
+    $out = $redeem.StandardOutput.ReadToEndAsync()
+    if (-not $out.Wait(30000)) { $redeem.Kill(); $failures += "the phone's login did not end" }
+    elseif ($out.Result -notmatch '"added"\s*:\s*true') { $failures += "the redeem did not report the phone added: $($out.Result) $($redeem.StandardError.ReadToEnd())" }
+    Remove-Item -LiteralPath $key -Force -ErrorAction SilentlyContinue
+    if (-not (Wait-Until { (Get-AddPhoneText $dialog "added") -match "$phoneName was added" } 15)) {
+        $failures += "Add Phone does not say the phone was added: $(Get-AddPhoneText $dialog 'added')"
+    }
+    Save-Snapshot $Shell "settings-phone-added" $dialog
+    Push-AddPhoneButton $dialog "done"
+    if (-not (Wait-Until { -not [AgtermSettings]::IsWindow($dialog) } 5)) { $failures += "Done did not close Add Phone" }
+    if (Get-Content -LiteralPath $phoneKeys.File | ? { $_ -match 'phone redeem' }) { $failures += "the invite line outlived the pairing" }
+    $listed = & $ctl phone list --json 2>&1 | Out-String
+    if (-not ((ConvertFrom-PhoneList $listed) | ? { $_.name -eq $phoneName })) { $failures += "phone list does not read the paired phone: $listed" }
+    Save-Snapshot $Shell "settings-phone-listed" $settings
+
+    Note "remove"
+    $list = Get-Control $settings "phonesList"
+    if (-not (Wait-Until { [AgtermSettings]::IsWindowEnabled($list) } 10)) { return $failures + "the Phones list did not show the phone" }
+    [AgtermSettings]::SendMessageW($list, 0x0186, [IntPtr]0, [IntPtr]::Zero) | Out-Null  # LB_SETCURSEL
+    Send-Notification $settings "phonesList" 1  # LBN_SELCHANGE
+    if (-not [AgtermSettings]::IsWindowEnabled((Get-Control $settings "removePhone"))) { $failures += "a picked phone left Remove disabled" }
+    Send-Notification $settings "removePhone" 0
+    if (-not (Wait-Until { -not [AgtermSettings]::IsWindowEnabled($list) } 10)) { $failures += "the Phones list still lists a phone after Remove" }
+    $listed = & $ctl phone list --json 2>&1 | Out-String
+    if ((ConvertFrom-PhoneList $listed) | ? { $_.name -eq $phoneName }) { $failures += "Remove left the phone paired: $listed" }
+    [AgtermSettings]::PostMessageW($settings, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null  # WM_CLOSE
     $failures
 }

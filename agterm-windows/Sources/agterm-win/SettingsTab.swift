@@ -6,6 +6,7 @@ enum SettingsTab: String, CaseIterable {
     case notifications
     case agentStatus
     case keyMapping
+    case phones
 
     var title: String {
         switch self {
