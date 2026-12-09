@@ -83,6 +83,11 @@ final class NativeTerminal {
     var onLeadReport: ((String) -> Void)?
     /// onTakeLead runs for a key or a click on the lead cover.
     var onTakeLead: (() -> Void)?
+    /// onHeldKey hands back the agent question the phone list holds for this pane; true when it did, so the key that
+    /// did it types nothing (the Mac's HeldQuestionKey). Forwarded, an Esc would decline the question.
+    var onHeldKey: (() -> Bool)?
+    /// heldKey is the hand-back key, swallowed with its repeats until it is released.
+    private var heldKey: Int32?
     /// pasteOrigin names the host this pane's program runs on, an agterm-server or another agterm, nil for this PC: a paste
     /// of files or an image there is copied to it first (upstream #1035).
     var pasteOrigin: (() -> String?)?
@@ -599,8 +604,9 @@ final class NativeTerminal {
         Self.writeClipboard(text, owner: window)
     }
 
-    /// writeClipboard puts NUL-terminated UTF-16 `text` on the clipboard as its only content.
-    static func writeClipboard(_ text: [UInt16], owner: HWND?) {
+    /// writeClipboard puts NUL-terminated UTF-16 `text` on the clipboard as its only content. A `concealed` text, such
+    /// as a pairing code's key, is kept out of Windows' clipboard history and cloud sync.
+    static func writeClipboard(_ text: [UInt16], owner: HWND?, concealed: Bool = false) {
         guard OpenClipboard(owner) else { return }
         defer { CloseClipboard() }
         EmptyClipboard()
@@ -608,6 +614,14 @@ final class NativeTerminal {
         text.withUnsafeBytes { pointer.copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
         GlobalUnlock(memory)
         SetClipboardData(UINT(CF_UNICODETEXT), memory)
+        guard concealed else { return }
+        for format in ["CanIncludeInClipboardHistory", "CanUploadToCloudClipboard"] {
+            guard let flag = GlobalAlloc(UINT(GMEM_MOVEABLE), SIZE_T(MemoryLayout<DWORD>.size)), let value = GlobalLock(flag) else { continue }
+            value.storeBytes(of: DWORD(0), as: DWORD.self)
+            GlobalUnlock(flag)
+            SetClipboardData(RegisterClipboardFormatW(Array(format.utf16) + [0]), flag)
+        }
+        SetClipboardData(RegisterClipboardFormatW(Array("ExcludeClipboardContentFromMonitorProcessing".utf16) + [0]), GlobalAlloc(UINT(GMEM_MOVEABLE), 1))
     }
 
     private enum Shortcut {
@@ -636,7 +650,12 @@ final class NativeTerminal {
     }
 
     /// key sends what a non-character key types; false leaves the key to Windows (Alt+F4, Alt+Space).
-    fileprivate func key(_ key: Int32) -> Bool {
+    fileprivate func key(_ key: Int32, repeating: Bool) -> Bool {
+        if repeating, key == heldKey {
+            dropQueuedCharacters()
+            return true
+        }
+        heldKey = nil
         if leadCover != nil {
             if ![VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN].contains(key) { onTakeLead?() }
             return true
@@ -648,14 +667,18 @@ final class NativeTerminal {
         let modifiers = modifiers
         if let shortcut = shortcut(key) {
             // TranslateMessage already queued the chord's WM_CHAR (^C, ^V, ^_), which must not type
-            var queued = MSG()
-            while PeekMessageW(&queued, window, UINT(WM_CHAR), UINT(WM_CHAR), UINT(PM_REMOVE)) {}
-            while PeekMessageW(&queued, window, UINT(WM_SYSCHAR), UINT(WM_SYSCHAR), UINT(PM_REMOVE)) {}
+            dropQueuedCharacters()
             switch shortcut {
             case .command(let command): perform(command)
             case .custom(let command): NativeApp.runCustomCommand(command, from: self)
             case .consumed: break
             }
+            return true
+        }
+        // app shortcuts stay the app's; any other press in a pane whose question waits on the phone list hands it back
+        if ![VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN].contains(key), onHeldKey?() == true {
+            heldKey = key
+            dropQueuedCharacters()
             return true
         }
         if key == VK_APPS {
@@ -693,6 +716,19 @@ final class NativeTerminal {
         else { return false }
         send(sequence)
         onKeystroke?(.other)
+        return true
+    }
+
+    private func dropQueuedCharacters() {
+        var queued = MSG()
+        while PeekMessageW(&queued, window, UINT(WM_CHAR), UINT(WM_CHAR), UINT(PM_REMOVE)) {}
+        while PeekMessageW(&queued, window, UINT(WM_SYSCHAR), UINT(WM_SYSCHAR), UINT(PM_REMOVE)) {}
+    }
+
+    /// releasedKey ends the hand-back key's swallow; its release is swallowed too.
+    fileprivate func releasedKey(_ key: Int32) -> Bool {
+        guard key == heldKey else { return false }
+        heldKey = nil
         return true
     }
 
@@ -961,12 +997,13 @@ private let nativeWindowProcedure: WNDPROC = { window, message, wParam, lParam i
         case UINT(WM_TIMER) where wParam == native.autoscrollTimer:
             native.autoscroll()
             return 0
-        case UINT(WM_KEYUP) where wParam == WPARAM(VK_CONTROL):
-            native.refreshCursor()
-            return DefWindowProcW(window, message, wParam, lParam)
+        case UINT(WM_KEYUP), UINT(WM_SYSKEYUP):
+            if wParam == WPARAM(VK_CONTROL) { native.refreshCursor() }
+            return native.releasedKey(Int32(truncatingIfNeeded: wParam)) ? 0 : DefWindowProcW(window, message, wParam, lParam)
         case UINT(WM_KEYDOWN), UINT(WM_SYSKEYDOWN):
             if wParam == WPARAM(VK_CONTROL) { native.refreshCursor() }
-            return native.key(Int32(truncatingIfNeeded: wParam)) ? 0 : DefWindowProcW(window, message, wParam, lParam)
+            let repeating = lParam & (1 << 30) != 0
+            return native.key(Int32(truncatingIfNeeded: wParam), repeating: repeating) ? 0 : DefWindowProcW(window, message, wParam, lParam)
         case UINT(WM_CHAR):
             native.character(UInt16(truncatingIfNeeded: wParam), alt: false)
             return 0

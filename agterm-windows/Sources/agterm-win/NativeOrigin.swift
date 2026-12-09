@@ -15,7 +15,7 @@ final class NativeOrigin: CatalogStreamHost {
     var catalogStreams: [CatalogStream] = []
     var catalogHeartbeat: Task<Void, Never>?
     var catalogHelloDeadline: TimeInterval { 5 }
-    var catalogHubs: [CatalogHub] { catalogs.values.map(\.hub) }
+    var catalogHubs: [CatalogHub] { catalogs.values.flatMap(\.hubs) }
 
     let presentationHub = PresentationHub(staleTimeout: 30)
     var presentationStreams: [PresentationStream] = []
@@ -23,7 +23,7 @@ final class NativeOrigin: CatalogStreamHost {
     var presentationHelloDeadline: TimeInterval { 5 }
     private lazy var mailRelay = PresentationMailRelay { [unowned self] in
         for id in presentationHub.subscribedSessions { localStore(forSession: id)?.publishPresentationMail(forSession: id) }
-        for catalog in catalogs.values { catalog.publisher.markDirty() }
+        for catalog in catalogs.values { catalog.markDirty() }
     }
     private var presentationWired = false
     private var openWorkTracking = 0
@@ -38,10 +38,16 @@ final class NativeOrigin: CatalogStreamHost {
     private var evidence = CatalogPaneEvidence()
     private var evidenceLoop: Task<Void, Never>?
     private let epoch = Foundation.UUID().uuidString
+    /// heldBook holds agent questions for the phone list across every local window (NativeOrigin+HeldQuestions).
+    let heldBook = HeldQuestions()
+    lazy var phonePush: PhonePush = makePhonePush()
+    var heldSweep: Task<Void, Never>?
+    /// servedWindows is the list all-windows viewers were last sent; nil until the first such hello.
+    private var servedWindows: [CatalogWindowEntry]?
 
     var versions: CatalogVersions {
         CatalogVersions(server: NativeApp.version, protocolVersion: PresentationCodec.version, catalog: CatalogCodec.version,
-                        live: NativeApp.zmx.decision.active == .live)
+                        live: NativeApp.zmx.decision.active == .live, statusSince: true, windows: true)
     }
 
     private var hostName: String { ProcessInfo.processInfo.hostName }
@@ -52,14 +58,48 @@ final class NativeOrigin: CatalogStreamHost {
         }
     }
 
+    private var originWindows: [CatalogWindowEntry] {
+        NativeApp.book.originWindowEntries { id in NativeApp.shells.contains { $0.windowID == id && $0.serverName == nil } }
+    }
+
+    func catalogWindows(for hello: CatalogHello) -> CatalogWindowsSubscription {
+        guard versions.live == true else { return .refuse(reason: OriginCatalogRefusal.notLive.message(host: hostName), final: true) }
+        let entries = originWindows
+        servedWindows = entries
+        return .serve(versions, entries)
+    }
+
+    /// windowsMayHaveChanged sends every all-windows viewer the window list when a window opened, closed or was renamed.
+    func windowsMayHaveChanged() {
+        guard let served = servedWindows else { return }
+        let entries = originWindows
+        guard entries != served else { return }
+        servedWindows = entries
+        for stream in catalogStreams { stream.windowsChanged(entries) }
+    }
+
     func catalogSubscription(for hello: CatalogHello) -> CatalogSubscription {
         switch origin(hello.window) {
-        case .failure(let refusal): .refuse(reason: refusal.message(host: hostName), final: refusal.final)
-        case .success(let origin): .serve(catalog(origin.id, store: origin.store).hub, versions)
+        case .failure(let refusal): return .refuse(reason: refusal.message(host: hostName), final: refusal.final)
+        case .success(let origin):
+            let catalog = catalog(origin.id, store: origin.store)
+            return .serve(hello.activity == true ? catalog.activityHub : catalog.hub, versions)
         }
     }
 
+    /// catalogServes is whether a viewer's hello naming `window` is served.
+    func catalogServes(window: Foundation.UUID) -> Bool {
+        if case .success = origin(window.uuidString) { return true }
+        return false
+    }
+
+    /// markActivityDirty republishes every window's activity catalog, for a hold Observation cannot see.
+    func markActivityDirty() {
+        for catalog in catalogs.values { catalog.activityPublisher.markDirty() }
+    }
+
     func catalogViewersChanged() {
+        for catalog in catalogs.values { catalog.activityPublisher.publish() }
         guard !catalogStreams.isEmpty, evidenceLoop == nil else { return }
         // the pane evidence follows daemons that start or end outside any operation, as the Linux host's heartbeat refreshes it
         evidenceLoop = Task { [weak self] in
@@ -74,10 +114,11 @@ final class NativeOrigin: CatalogStreamHost {
 
     private func catalog(_ id: Foundation.UUID, store: AppStore) -> OriginCatalog {
         let catalog = catalogs[id] ?? {
-            let shape = CatalogProjection(endpoint: NativeApp.zmxClient.endpoint) { pane in
+            var shape = CatalogProjection(endpoint: NativeApp.zmxClient.endpoint) { pane in
                 let count = MessageBus.shared.pending(for: pane)
                 return count > 0 ? count : nil
             }
+            shape.question = { [weak self] session in self?.heldBook.catalogQuestion(forSession: session) }
             let options = OriginCatalog.Options(epoch: epoch, staleTimeout: 30, shape: shape, versions: versions,
                                                 recent: { window in
                 (NativeApp.shells.first { $0.windowID == window }?.localRecent.list ?? []).map(ControlRecentItem.init)
@@ -95,7 +136,7 @@ final class NativeOrigin: CatalogStreamHost {
     func windowClosed(_ id: Foundation.UUID) {
         guard let catalog = catalogs[id] else { return }
         catalog.bind(nil)
-        for stream in catalogStreams where stream.serves(catalog.hub) { stream.refuse(reason: "the origin window is closed", final: false) }
+        for stream in catalogStreams where catalog.hubs.contains(where: stream.serves) { stream.refuse(reason: "the origin window is closed", final: false) }
     }
 
     /// refreshEvidence joins `zmx list` with every window's claims, on the main actor as agterm-win's other `zmx list` reads.
@@ -304,7 +345,7 @@ extension NativeOrigin: PresentationStreamHost {
         NativeApp.shells.first { $0.serverName == nil && $0.localStore.session(withID: id) != nil }
     }
 
-    private func localStore(forSession id: Foundation.UUID) -> AppStore? {
+    func localStore(forSession id: Foundation.UUID) -> AppStore? {
         localStores.first { $0.session(withID: id) != nil || $0.pendingCloseSession(withID: id) != nil }
     }
 

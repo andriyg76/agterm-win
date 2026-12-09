@@ -5,7 +5,11 @@ import agtermCore
 /// slots, as upstream's `ControlServer+Pick` and `ControlServer+Ask` do for a Mac window. A pick or ask belongs to the
 /// window the request was routed to, `host.windowID`.
 extension NativeStructure {
-    public static let interactionCommands: Set<Command> = [.pickOpen, .pickResult, .pickCancel, .askOpen, .askResult, .askCancel]
+    public static let interactionCommands: Set<Command> = [.pickOpen, .pickResult, .pickCancel, .askOpen, .askResult, .askCancel,
+                                                           .askAgent, .questionAnswer, .questionPresence]
+
+    /// heldQuestions is the app's book of agent questions held for the phone list, which every local store carries.
+    public var heldQuestions: HeldQuestions? { (interactions?.localStore ?? store).heldQuestions }
 
     /// wireOwners lets AskRegistry read a pending ask back from the slot that holds it, as both upstream hosts wire it.
     public static func wireOwners(_ host: NativeControlHost) {
@@ -173,9 +177,32 @@ extension NativeStructure {
         return ControlResponse(ok: true, result: ControlResult(id: ask.id, pane: anchor?.pane?.rawValue))
     }
 
+    /// openAgentAsk holds an agent's own question for the phone list while nobody views its pane, as a Mac's
+    /// `ControlServer+Ask` does; a hold ends at the ask's deadline.
+    public func openAgentAsk(_ ask: PendingAsk, target: String?, window: String?, placement: ControlAskPlacement,
+                             token: String?) -> ControlResponse {
+        guard let host = interactions else { return refusal("ask is not served here") }
+        if let refusal = windowRefusal(window, host: host) { return refusal }
+        switch NativeControl.resolve(target, host: host) {
+        case .failure(let failed): return refusal(failed.message)
+        case .success(let id):
+            let store = host.localStore
+            guard let session = store.session(withID: id) else { return refusal("not presented") }
+            switch session.panePlacement(placement.pane, paneID: placement.paneID, requireVisible: false,
+                                         invalidPaneError: "ask pane must be left or right") {
+            case .rejected(let response): return response
+            case let .resolved(identity, pane):
+                let response = store.openAgentAsk(ask, in: session, pane: identity ?? session.paneIdentity, token: token,
+                                                  window: host.windowID).response(ask, pane: pane)
+                return timed(response, deadline: ask.deadline) { _ = store.heldQuestions?.cancel(ask.id) }
+            }
+        }
+    }
+
     public func askResult(_ target: String, window: String?) -> ControlResponse {
         guard let host = interactions else { return refusal("ask is not served here") }
         if let refusal = windowRefusal(window, host: host) { return refusal }
+        if let held = heldQuestions?.result(target) { return ControlResponse(ok: true, result: ControlResult(ask: held.result)) }
         guard let retained = AskRegistry.shared.result(for: target) else { return refusal("unknown ask: \(target)") }
         return ControlResponse(ok: true, result: ControlResult(ask: retained.result))
     }
@@ -183,6 +210,10 @@ extension NativeStructure {
     public func cancelAsk(_ target: String, window: String?) -> ControlResponse {
         guard let host = interactions else { return refusal("ask is not served here") }
         if let refusal = windowRefusal(window, host: host) { return refusal }
+        if let held = heldQuestions, held.question(target) != nil {
+            _ = held.cancel(target)
+            return ControlResponse(ok: true)
+        }
         guard let retained = AskRegistry.shared.result(for: target) else { return refusal("unknown ask: \(target)") }
         guard retained.result.result == .pending else { return ControlResponse(ok: true) }
         switch AskRegistry.shared.owner(for: target) {

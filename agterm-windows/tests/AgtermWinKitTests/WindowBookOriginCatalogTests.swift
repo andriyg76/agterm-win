@@ -30,4 +30,11 @@ struct WindowBookOriginCatalogTests {
         #expect(resolve(shut.uuidString) == .failure(.closed("later")))
         #expect(resolve(NativeControl.remoteWindowID("ubuntu").uuidString) == .failure(.remote("ubuntu")))
     }
+
+    @Test func anAllWindowsViewerGetsTheOpenLocalWindowsInOrder() {
+        let third = UUID()
+        let book = WindowBook(entries: [WindowEntry(id: third, name: "c", isOpen: true), WindowEntry(id: open, name: "work", isOpen: true),
+                                        WindowEntry(id: shut, name: "later", isOpen: false)], servers: ["ubuntu"])
+        #expect(book.originWindowEntries { $0 != shut } == [CatalogWindowEntry(id: third, name: "c"), CatalogWindowEntry(id: open, name: "work")])
+    }
 }

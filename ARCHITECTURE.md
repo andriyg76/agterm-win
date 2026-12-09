@@ -62,6 +62,14 @@ See `CLAUDE.md` for the socket lifecycle, addressing, command catalog, and the k
 - **Add affordances.** A bottom bar (SwiftUI, in `WindowContentView`) holds a workspace-add button and a session-add menu — **New Session** (home directory) and **Open Directory…** (`NSOpenPanel`); the same two session actions are also on each workspace row's context menu.
 - **Accessibility identifiers** (`session-row`, `workspace-row`, `edit-field`, `add-session`) back the `agtermUITests` XCUITests, which drive the real app for rename, move, close, drag, and add.
 
+### iPhone app hosts
+
+The agterm iPhone app lives upstream (`umputun/agterm`, `ios/`); this repository neither builds nor ships it.
+Hosts here (agterm-win and agterm-server) serve it as one more viewer of their catalog and presentation streams,
+over direct ssh with the phone's own key, so a host runs no new listener.
+Pairing goes through `agtermctl phone pair|redeem` and `AuthorizedPhones`; alerts go through `PhonePush`, which posts one
+alert per waiting episode to upstream's stateless relay at `push.agterm.com` with a registration the phone sealed there.
+
 ## libghostty integration
 
 `agterm` links `GhosttyKit.xcframework`, which `scripts/setup.sh` builds from a pinned [ghostty-org/ghostty](https://github.com/ghostty-org/ghostty) checkout after applying `scripts/ghostty-patches/*.patch`, using the Zig 0.16 line ghostty pins. Building from source keeps the libghostty toolchain self-owned, with no third-party fork and no prunable daily-build download. The xcframework and accompanying resources are gitignored; `.ghostty-build-stamp` invalidates them when the revision or patch digest changes.

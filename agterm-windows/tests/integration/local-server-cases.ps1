@@ -24,7 +24,8 @@ function LocalServerHome([string]$state) { Join-Path (Split-Path $state) "server
 # Start-LocalServer unpacks the zip where `agtermctl server install` would and runs its `install`, which starts the
 # server detached; the test home keeps it off the user's logon task, Run value and agent hooks. The remote and the
 # version policy are seeded so the window connects to this server instead of replacing it with SERVER_RELEASE's.
-function Start-LocalServer([string]$state, [hashtable]$Settings = @{}) {
+# `$Environment` is set for the install too, so the server it starts inherits it.
+function Start-LocalServer([string]$state, [hashtable]$Settings = @{}, [hashtable]$Environment = @{}) {
     try {
         $serverHome = LocalServerHome $state
         $localServer.Home = $serverHome
@@ -35,9 +36,11 @@ function Start-LocalServer([string]$state, [hashtable]$Settings = @{}) {
         Expand-Archive -LiteralPath (LocalServerZip) -DestinationPath $new -Force
 
         $ErrorActionPreference = "Continue"
-        $env:AGTERM_SERVER_HOME = $serverHome
+        $variables = @{ AGTERM_SERVER_HOME = $serverHome } + $Environment
+        $saved = @{}
+        foreach ($key in $variables.Keys) { $saved[$key] = [Environment]::GetEnvironmentVariable($key); [Environment]::SetEnvironmentVariable($key, $variables[$key]) }
         try { $install = (& (Join-Path $new "agterm-server-win.exe") install 2>&1 | Out-String).Trim(); $code = $LASTEXITCODE }
-        finally { Remove-Item Env:AGTERM_SERVER_HOME }
+        finally { foreach ($key in $saved.Keys) { [Environment]::SetEnvironmentVariable($key, $saved[$key]) } }
         Set-Content (Join-Path (Split-Path $state) "server-install.txt") $install
         Note "local server install exited $code"
         if ($code -ne 0) { throw "agterm-server-win install exited $code`: $install" }

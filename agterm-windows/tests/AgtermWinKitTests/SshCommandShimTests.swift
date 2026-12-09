@@ -27,6 +27,31 @@ struct SshCommandShimTests {
             assignments: ["ZMX_SESSION=", "ZMX_SESSION_PREFIX=", "ZMX_NO_DETACH_KEY=1", #"ZMX_DIR=C:\Users\a\zmx"#]))
     }
 
+    @Test func thePhoneLinesRunTheSiblingAgtermctl() throws {
+        let pane = UUID().uuidString
+        #expect(SshCommandShim.plan(try remote(RemoteSession.phonePushCommand(host: "h", key: "ecdsa-sha2-nistp256 AAAA", clear: true)))
+            == .agtermctl(["phone", "push", "--key", "ecdsa-sha2-nistp256 AAAA", "--clear"]))
+        #expect(SshCommandShim.plan(try remote(RemoteSession.catalogCommand(host: "h"))) == .agtermctl(["catalog", "subscribe"]))
+        let lead = ["session", "lead"] + RemoteSession.optionArgument("--pane-id", pane) + RemoteSession.optionArgument("--target", "S1")
+        #expect(SshCommandShim.plan(try remote(RemoteSession.controlCommand(host: "h", arguments: lead))) == .agtermctl(lead + ["--json"]))
+        let presence = ["question", "presence", "--pane-id", pane, "--viewer", "iphone 1", "--close"]
+        #expect(SshCommandShim.plan(try remote(RemoteSession.controlCommand(host: "h", arguments: presence))) == .agtermctl(presence + ["--json"]))
+    }
+
+    @Test func aLeadAttachKeepsItsVariables() throws {
+        let pane = UUID()
+        let endpoint = ControlZmxEndpoint(executable: #"C:\agterm\zmx.exe"#, socketDirectory: #"C:\Users\a\zmx"#)
+        let lead = ZmxLeadAttachment(nonce: "n1", claim: true)
+        let line = try remote(RemoteSession.attachCommand(host: "h", endpoint: endpoint, daemon: ZmxSupport.daemonName(for: pane), lead: lead))
+        guard case let .program(executable, arguments, assignments) = SshCommandShim.plan(line) else {
+            Issue.record("not an attach: \(line)")
+            return
+        }
+        #expect(executable == endpoint.executable)
+        #expect(arguments.prefix(2) == ["attach", ZmxSupport.localDaemonName(for: pane)])
+        #expect(assignments.suffix(2) == ["ZMX_MANAGED=n1", "ZMX_MANAGED_CLAIM=1"])
+    }
+
     @Test func theProbeExitsZero() throws {
         #expect(SshCommandShim.plan(try remote(RemoteSession.probeCommand(host: "h"))) == .exit(0))
     }

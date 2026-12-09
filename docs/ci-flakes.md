@@ -76,6 +76,19 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
   continuously it exited in 0.32 to 0.34 s.
 - **Fix.** The test drains the pty on every poll of its wait loop and prints what it read in the stall report.
 
+### `SessionHostServerTests.fastSideEffectingClientIsNotRunAgain` and `lostReplyAfterFastCommandDoesNotRunItsPayloadAgain`
+
+- **Symptom.** `Caught error: ... The file "count" couldn't be opened because there is no such file`, both tests
+  in one run.
+- **Runs.** One local full-suite `swift test` under load (2026-12-05); both passed in five runs of the suite alone.
+- **Cause, demonstrated.** The two tests are the only ones whose fixture runs the host on the real clock, and it
+  gave `ensureTimeout` 0.3 s. When `/bin/sh` had not run its `printf` within 0.3 s, `awaitLeader` gave up and the
+  0.05 s termination grace killed the child, so the side effect the test asserts never happened.
+- **Evidence.** With `ensureTimeout` set to 0.001 s for the real clock, both tests failed with the same message
+  every run.
+- **Fix.** The real-clock fixture takes a 30 s ceiling; the fake-clock tests keep 0.3 s. A child that exits ends
+  the wait, so both tests still finish in about a second.
+
 ### `ServerStreamsTests.anAskPastItsDeadlineIsNotOfferedAndAnAnswerPastItEndsIt`
 
 - **Symptom.** `askOutcome(late.id)` is nil (`unknown ask`) where `.cancelled` was expected.
@@ -157,6 +170,29 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
   also waiting for the main actor, cleared the line.
 - **Fix.** The test awaits the armed expiry task itself (`infoAutoHide[id]?.task.value`) instead of the clock.
 
+### `ServerActionsHeldQuestionsTests.theSweepRunsOnlyWhileAQuestionIsHeld`
+
+- **Symptom.** `await eventually { harness.actions.heldSweep == nil }` failed at line 123 after 96.6 s on macOS. In a
+  local run of the full Linux suite the second question opened against a listing 16.4 s old and was refused
+  `not presented`, so `heldSweep` stayed nil.
+- **Runs.** Job 146494372973 (Unit tests, run 47779352059), PR #1179's first run of the test.
+- **Cause.** The main-actor saturation of the entry above. On macOS, inferred from CI timing: the test polled for the
+  2 s sweep loop to end against a 30 s wall-clock deadline. On Linux, demonstrated by a diagnostic print: the wait
+  also aged the daemon listing past `ServerActions.listingLife`.
+- **Fix.** The test awaits each sweep task (`heldSweep.value`) and refreshes the listing before the second question.
+  The Mac twin, `ControlServerAskTests.testTheHoldSweepRunsOnlyWhileAQuestionIsHeld`, awaits `heldQuestionSweep`.
+  The phone tests' other 30 s polls (`theQuestionHooksSequenceAlertsAPaneNoMacShowsOnce`, `PhonePushTests`'
+  `Settled`, `Gate` and in-flight loop) count attempts, as in the next entry.
+
+### `ServerActionsHeldQuestionsTests.theQuestionHooksSequenceAlertsAPaneNoMacShowsOnce`
+
+- **Symptom.** `(sent.count → 1) == (alerts → 0)` at line 226 for the case clients 1, viewed true, after 55.4 s,
+  in a local run of the full Linux suite; tests in the same batch also took 55 s.
+- **Runs.** None on CI; PR #1179's local Linux parity run.
+- **Cause, inferred from timing.** A view report counts for `PresentationHub.viewLife`, 15 s, and the server's hub read
+  the wall clock. The push checked the pane after the stalled main actor let the report expire, so it found no viewer.
+- **Fix.** The server's hub reads `ServerStreams.now`, which the harness freezes to `jobClock`.
+
 ### `RemoteCatalogActionsTests.anUndoIDLeavesByItselfWhenItsGraceEnds`
 
 - **Symptom.** `(actions.undoIDs → ["u1"]).isEmpty → false` at line 180 after 60 s, macOS only.
@@ -180,6 +216,9 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
   where it still passed.
 - **Fix.** Every reconnect wait in the file polls up to 3000 attempts of 10 ms, and the case requires the second
   link before it delivers to it.
+- **Seen again after the fix.** Job 148176868960 (run 48263226953, #528, which changes no core code): the same
+  expectation, now at line 365, after 101.8 s of a 116 s run; the same core code passed on 2d37a985. Open: the
+  30 s of polling may not cover a suite that stalls the reconnect's worker threads that long.
 ### `AppStoreProgressTests.aQueuedPercentPublishesWithoutAnotherReport`
 
 - **Symptom.** `(f.store.shownProgress(of: f.session)?.progress.percent → nil) == 60` at line 78 after 124.6 s,
@@ -590,6 +629,12 @@ Causes not found, left as backlog items with their capture steps:
 - **Consistent with the evidence, not demonstrated:** the runner's antivirus or indexer holding the just-written
   file while the next atomic replace runs.
 - **Fix:** none yet; a rerun passes. A persistent failure would make it a product defect in Windows saves.
+- **Also seen as:** `softClosingAPageRootRecordsItsWholeGroup` failing `#require(g.recentClosed.load().first)`. The same
+  run logged `save recent closed failed: ... Code=513` with `Win32Error(code: 32)`, a sharing violation, on the
+  fixture's `recent-closed.json` (job 148299453662, PR #528).
+- **Also seen as:** in the next run of PR #528 (job 148313622594), `aHardCloseReturnsTheEntryItRecorded` read another entry
+  first, and `CodexInstallationTests.missingDefaultRootSkipsCodexWithoutCreatingIt` failed writing its fixture `.bashrc`
+  with the same `Code=513`/`Win32Error(code: 32)`. Two runs in a row hit it, each time in different tests.
 
 ### `PasteBundleTests.theReaderRefusesWhatItCannotPlaceSafely(raw:failure:)`
 
@@ -620,3 +665,11 @@ Causes not found, left as backlog items with their capture steps:
   nothing left. Seen once, on `app (arm64)` for `windows-port` at 8a047654 (run 46258575862); the same job on the
   PR's own head passed.
 - **Fix:** they soft-close with `grace: 60`, as `AppStoreCloseReselectionTests` does, and finalize explicitly.
+
+### `PhonePushTests.aHoldAlertsTheEnrolledPhonesOnceWithTheQuestion`
+
+- **Log:** `(170...180).contains(alert.expiresIn) → false`; every suite in the run reports about 100 s.
+- **Demonstrated cause:** the question's 180 s deadline is set before the hold, and `expiresIn` is read from the wall
+  clock when the alert is sent; on a saturated runner more than 10 s passed between them. Seen once, on `app (x64)`
+  job 147413551971 (run 48047809172, PR #490).
+- **Fix:** the lower bound is the time left on the deadline once the alert has settled.

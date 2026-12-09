@@ -69,6 +69,7 @@ extension NativeShell {
             if session.agentIndicator != before { setNeedsRebuild() }
         }
         terminal.onLink = { [unowned self] raw, shift in openServerLink(raw, shift: shift, pane: pane, of: id) }
+        terminal.onHeldKey = { [unowned self] in pane.map { handBackServerHeld(id, pane: $0) } ?? false }
         if let pane, let named = CommandContext.Pane(rawValue: pane.rawValue) {
             terminal.onNaming = { [unowned self, unowned terminal] in serverNaming(id, terminal, pane: named) }
             terminal.onFocus = { [unowned self, unowned terminal] in serverPaneFocused(terminal, of: id) }

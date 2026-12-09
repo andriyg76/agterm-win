@@ -155,11 +155,12 @@ public struct AgentHooksFiles {
         try DirectoryCopy.copy(source, to: destination)
     }
 
-    // the Claude adapter never calls agtermctl, it execs the generic wrapper, which carries the baked path; Cursor's
+    // the Claude status adapter never calls agtermctl, it execs the generic wrapper, which carries the baked path; Cursor's
     // renames and sets the info line itself
     private func bakeToolPath() throws {
         guard let toolPath else { return }
-        for name in [AgentHooksInstall.wrapperName, AgentHooksInstall.codexWrapperName, AgentHooksSetup.cursorPosixScript] {
+        for name in [AgentHooksInstall.wrapperName, AgentHooksInstall.codexWrapperName, AgentHooksSetup.cursorPosixScript,
+                     AgentHooksInstall.claudeQuestionName] {
             let wrapper = destination.appendingPathComponent(name)
             if name == AgentHooksSetup.cursorPosixScript, !FileManager.default.fileExists(atPath: wrapper.path) { continue }
             let original = try String(contentsOf: wrapper, encoding: .utf8)
