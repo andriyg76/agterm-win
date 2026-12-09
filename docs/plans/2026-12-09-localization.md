@@ -85,62 +85,65 @@ Coverage is computed by the checker, never stored.
 3. Site i18n with `uk`; Store and winget `uk-UA`.
 4. `fr` and `de` first (largest audiences, and German length tests the layout), then `es`, `es-MX`, `et`, `ca`, `eu`,
    `en-GB` across app, site and store.
-5. User locales, New/Edit/Share, `en-x-keys`, in-app check, the `locale` commands, `en.meta.json`, glossaries and
-   the skill's Localization section, before the community opens.
-6. Weblate project for app and site strings; agent draft and review scripts; dialect overlays and `en-emodeng` as contributors write them;
+5. User locales, the `locale` commands, pseudo-locales, `en.meta.json`, glossaries, the bundled skill's pointer
+   and the `translate-agterm` recipe with its review page, before the community opens.
+6. Weblate project for app and site strings; repository fill and review workflows; dialect overlays and `en-emodeng` as contributors write them;
    `CONTRIBUTING` section on adding a locale; Get Latest Translations.
 
-## Community
+## Translating: the agent is the interface
 
-Anyone can make a dialect or fix a translation for themselves, use it at once, and send it upstream.
+The app gets no translation editor, dialogs or Share button.
+Translation work is a cookbook recipe with a skill (`cookbook/translate-agterm/`, `SKILL.md` plus `scripts/`),
+run by the user's own agent (Claude Code, Codex) in a session; agterm itself calls no model.
+Someone without an agent can still edit the JSON by hand: the app side below is all files and commands.
 
-- User locales: `%USERPROFILE%\.config\agterm\locales\<tag>.json`, the same format as the bundled ones.
-  A user file with a bundled tag overlays it key by key; a new tag needs `parent` and `endonym` in the file.
-  The app reloads a changed file as it reloads the keymap, and lists its source (bundled, user, downloaded).
-- New dialect: Settings ▸ General ▸ Language ▸ New… asks for the parent and an endonym, builds the tag
-  (subdivision picker, or `x-<name>`), writes an empty overlay and opens it in the editor.
-- Edit: Language ▸ Edit… writes the user file if missing (an empty overlay of the bundled locale, never a copy, so
-  later releases still fill untranslated keys) and opens it, like Edit Keymap.
-- Finding a key: pseudo-locale `en-x-keys` shows every key instead of its text; `qps-ploc` (the Windows pseudo-locale)
-  shows lengthened accented English to find clipping. No extra setting.
-- Check: the CI checker's code lives in `AgtermWinKit`, so the app runs it on user files: missing keys, keys the
-  base no longer has, placeholder and plural mismatches. A broken entry falls back to the parent, never blanks the UI.
-- Download: every merged community locale ships in each release. Language ▸ Get Latest Translations fetches the
-  repository's merged catalogs from GitHub between releases, only when chosen; `PRIVACY.md` gains that line.
-- Send upstream: Language ▸ Share… exports the user file (only the keys it changes) and opens the community page.
-  The hub is Hosted Weblate (free for open source): it takes the JSON, keeps per-locale reviewers, marks
-  translations stale when the English changes, and opens pull requests here. A GitHub pull request or an issue
-  with the file attached is the fallback. The app sends nothing itself and needs no account.
-- Strings are plain text: no markup, links or format specifiers beyond named placeholders, so a catalog cannot
-  restyle the UI. Review still rejects misleading text (a string asking for a password), user files included
-  only by the user's own choice.
-- Merging: a locale needs a maintainer in the manifest and a clean check; an overlay has no coverage minimum.
-  Key ids are stable; a renamed key keeps its old id as an alias for one release.
-- Control API: `agtermctl locale list` (source, parent, coverage), `locale new --parent <tag> --name <endonym>
-  [--tag <tag>]`, `locale edit <tag>`, `locale check [<tag>]`, `locale export <tag>`, `locale fetch`.
+App side, the surface the skill drives:
 
-## Agents
-
-Agents draft, extend and check translations; people decide what ships.
-agterm itself calls no model: the agent is the user's own (Claude Code, Codex) running in a session.
-
-- Context every translator needs, agent or person: `Resources/locales/en.meta.json` gives each key a one-line
-  description, where it shows (menu, button, sidebar, notice), its placeholders and a length budget.
-  Per-language glossaries (`glossary/<tag>.json`) fix product terms: session, companion, workspace, pane, page.
-- Commands an agent drives, all with `--json`:
+- User locales: `%USERPROFILE%\.config\agterm\locales\<tag>.json`, the bundled format.
+  A user file with a bundled tag overlays it key by key; a new tag carries `parent` and `endonym`.
+  The app reloads a changed file as it reloads the keymap, and the picker in Settings lists it.
+- Commands, all with `--json`:
+  - `locale list`: tag, parent, source (bundled, user, downloaded), computed coverage;
   - `locale keys [--missing <tag>]`: key, English text, description, placeholders, plural forms the language needs;
-  - `locale get <tag> <key>` and `locale set <tag> <key> <text>` (user locales only, validated, reloaded at once);
-  - `locale new`, `locale check`, `locale export` as in Community.
-  So "make me a Hutsul dialect" or "fix how the tint menu reads in Ukrainian" is a conversation in the terminal:
-  the agent writes the user file, the app shows the result, `locale check` confirms it.
-- Agent skill (`plugins/agterm/skills/agterm/`): a Localization section and triggers in SKILL.md's `description`
-  (translate agterm, dialect, locale, language), so agents find it unprompted. The skill itself stays English.
-- Repository side:
-  - Draft: a maintainer script has an agent fill a locale's missing keys from `en.meta.json` and the glossary;
-    the result goes to Weblate as suggestions (its "add as suggestion" upload), never as accepted translations.
-  - Review: on a community pull request an agent checks glossary consistency, tone across the locale and misleading
-    text, and comments; the mechanical checker stays the CI gate. Merging stays with the locale's reviewer.
-  - Fun and dialect locales may start as agent drafts; the manifest names who reviewed them.
+  - `locale get <tag> <key>`, `locale set <tag> <key> <text>`: user locales only, validated, reloaded at once;
+  - `locale new --parent <tag> --name <endonym> [--tag <tag>]`, `locale check [<tag>]`, `locale export <tag>`,
+    `locale fetch` (merged catalogs from GitHub, only when run; `PRIVACY.md` gains that line).
+- Pseudo-locales: `en-x-keys` shows every key instead of its text; `qps-ploc` shows lengthened accented English.
+- The checker's code lives in `AgtermWinKit`, shared by `locale check` and CI. A broken entry falls back to its
+  parent, never blanks the UI.
+- Strings are plain text with named placeholders only: a catalog cannot restyle the UI or add links.
+
+Context, for agents and people alike:
+
+- `Resources/locales/en.meta.json`: per key a one-line description, where it shows (menu, button, sidebar, notice),
+  placeholders and a length budget.
+- `glossary/<tag>.json` fixes product terms per language: session, companion, workspace, pane, page.
+
+The recipe (`translate-agterm`):
+
+- New dialect: asks parent and endonym, picks the tag (subdivision or `x-<name>`), `locale new`, then fills keys.
+- Fix: "the tint menu reads wrong in Ukrainian" finds the key through `locale keys` or `en-x-keys`, `locale set`,
+  and the user sees it at once.
+- Fill: drafts a locale's missing keys from `en.meta.json` and the glossary.
+- Review page: an HTML overlay over the session, the webrev pattern (`annotate-document`): key, English, parent,
+  yours, with notes per row handed back to the agent, which applies them and reopens the page until it is clean.
+- Share: `locale export` (only the keys the user changed), then, with the user's go-ahead, a pull request through
+  `gh` or an upload to Weblate as suggestions. Nothing leaves the machine before that go-ahead.
+- Its README follows `cookbook/CONTRIBUTING.md`: Author line, minimum agterm version, Python standard library.
+- The bundled agterm skill gets the `locale` commands in `reference.md` and triggers in SKILL.md's `description`
+  (translate agterm, dialect, locale, language) that point to the recipe, so agents find it unprompted.
+
+Upstream:
+
+- Every merged locale ships in each release. Hub: Hosted Weblate (free for open source): per-locale reviewers,
+  stale marks when English changes, pull requests here; plain pull requests are the fallback.
+- A repository workflow runs the recipe's fill on new keys and uploads the result to Weblate as suggestions, never
+  as accepted translations. On a community pull request an agent checks glossary consistency, tone and misleading
+  text (a string asking for a password) and comments; the mechanical checker stays the CI gate.
+  Merging stays with the locale's reviewer.
+- A locale needs a maintainer in the manifest and a clean check; an overlay has no coverage minimum.
+  Agent-drafted dialect and fun locales name who reviewed them. Key ids are stable; a renamed key keeps its old id
+  as an alias for one release.
 
 ## Choosing a language
 
