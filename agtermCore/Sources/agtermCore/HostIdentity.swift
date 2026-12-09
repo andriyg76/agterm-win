@@ -80,10 +80,10 @@ public struct HostIdentity: Sendable {
     public static func current() -> HostIdentity {
         #if os(Windows)
         // Win32-OpenSSH keeps its config and host keys under ProgramData and finds the user's home in the profile
-        let environment = ProcessInfo.processInfo.environment
-        let user = environment["USERNAME"] ?? NSUserName()
+        // the token's account: USERNAME named SYSTEM in an agterm-server-win pane on a CI runner
+        let user = NSUserName()
         #if DEBUG
-        if let fixture = environment["AGTERM_SSH_FIXTURE"], fixture.dropFirst().hasPrefix(":\\") {
+        if let fixture = ProcessInfo.processInfo.environment["AGTERM_SSH_FIXTURE"], fixture.dropFirst().hasPrefix(":\\") {
             return HostIdentity(user: user, home: fixture, keyDirectory: fixture,
                                 sshdConfig: (fixture as NSString).appendingPathComponent("sshd_config"))
         }
@@ -191,7 +191,7 @@ public struct HostIdentity: Sendable {
     private func scan(address: String, port: Int) -> Set<Data>? {
         guard PairingCode.isDialable(address),
               let output = run(["ssh-keyscan", "-T", "3", "-p", String(port), address]) else { return nil }
-        let presented = String(decoding: output.stdout, as: UTF8.self).split(separator: "\n")
+        let presented = String(decoding: output.stdout, as: UTF8.self).split(whereSeparator: \.isNewline)
             .map { $0.split(separator: " ").map(String.init) }
             .filter { $0.count >= 3 && !$0[0].hasPrefix("#") }
         guard !presented.isEmpty else { return nil }
@@ -254,7 +254,7 @@ public struct HostIdentity: Sendable {
     static func parseConfig(_ data: Data) -> Config? {
         var config = Config(ports: [], hostKeys: [], authorizedKeysFiles: [])
         var seen = false
-        for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
+        for line in String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline) {
             let fields = line.split(separator: " ").map(String.init)
             guard let keyword = fields.first?.lowercased(), fields.count > 1 else { continue }
             switch keyword {

@@ -85,6 +85,13 @@ import Testing
         #expect(config.permitTunnel == expected)
     }
 
+    @Test func win32OpenSSHsCRLFLinesAreReadOneByOne() throws {
+        let config = try #require(HostIdentity.parseConfig(Data("port 22\r\npermittunnel no\r\nhostkey __PROGRAMDATA__/ssh/ssh_host_ed25519_key\r\n".utf8)))
+        #expect(config.ports == [22])
+        #expect(!config.permitTunnel)
+        #expect(config.hostKeys == ["__PROGRAMDATA__/ssh/ssh_host_ed25519_key"])
+    }
+
     @Test func aCodeNamesOnlyTheHostKeysTheListenerPresented() {
         let pairing = identity(scanned: [Self.ed25519, Self.other]).pairing(address: "100.64.1.2", port: 2222, config: nil)
         #expect(pairing == .code(PairingCode(host: "100.64.1.2", port: 2222, user: "me", fingerprints: ["SHA256:ssh_host_ed25519_key.pub"])))

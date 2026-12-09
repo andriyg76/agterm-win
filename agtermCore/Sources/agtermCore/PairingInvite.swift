@@ -14,7 +14,7 @@ public struct PairingInvite: Equatable, Sendable {
 
     /// seed(openSSHPrivateKey:) reads the ed25519 seed out of an unencrypted `openssh-key-v1` file, as ssh-keygen writes it.
     static func seed(openSSHPrivateKey text: String) -> (seed: Data, publicKey: Data)? {
-        let body = text.split(separator: "\n").filter { !$0.hasPrefix("-----") }.joined()
+        let body = text.split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("-----") }.joined()
         guard let data = Data(base64Encoded: body) else { return nil }
         let magic = Data("openssh-key-v1\0".utf8)
         guard data.starts(with: magic) else { return nil }
