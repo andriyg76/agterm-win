@@ -216,6 +216,9 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
   where it still passed.
 - **Fix.** Every reconnect wait in the file polls up to 3000 attempts of 10 ms, and the case requires the second
   link before it delivers to it.
+- **Seen again after the fix.** Job 148176868960 (run 48263226953, #528, which changes no core code): the same
+  expectation, now at line 365, after 101.8 s of a 116 s run; the same tree passed on the job before. Open: the
+  30 s of polling may not cover a suite that stalls the reconnect's worker threads that long.
 ### `AppStoreProgressTests.aQueuedPercentPublishesWithoutAnotherReport`
 
 - **Symptom.** `(f.store.shownProgress(of: f.session)?.progress.percent → nil) == 60` at line 78 after 124.6 s,
