@@ -7,6 +7,8 @@ import agtermCore
 @MainActor
 final class RemoteWindow: RemoteCatalogEffects {
     let host: RemoteHost
+    /// key is the window's `NativeControl.serverKey`: the remote's name, with the origin window for a Live sessions host.
+    let key: String
     let store: AppStore
     private(set) var mirror: RemoteCatalogMirror!
     private var client: RemoteCatalogClient!
@@ -48,12 +50,15 @@ final class RemoteWindow: RemoteCatalogEffects {
     /// of a Mac's remote view state (fonts, ratios, folds) is not kept on Windows.
     private let viewStateFile: URL
 
-    init(host: RemoteHost, stateDirectory: URL, controlEventSink: ((ControlEventDraft) -> Void)? = nil) {
+    init(key: String, stateDirectory: URL, controlEventSink: ((ControlEventDraft) -> Void)? = nil) {
+        let parts = NativeControl.serverParts(key)
+        let host = RemoteHost(name: parts.name)
         self.host = host
+        self.key = key
         transport = RemoteTransport(host: host)
         let windows = stateDirectory.appendingPathComponent("windows")
         try? FileManager.default.createDirectory(at: windows, withIntermediateDirectories: true)
-        let id = NativeControl.remoteWindowID(host.name).uuidString
+        let id = NativeControl.remoteWindowID(key).uuidString
         store = AppStore(persistence: PersistenceStore(directory: windows, fileName: "remote-\(id).json"),
                          controlEventSink: controlEventSink, paneFinalizer: nil)
         viewStateFile = windows.appendingPathComponent("remote-\(id)-view.json")
@@ -61,7 +66,8 @@ final class RemoteWindow: RemoteCatalogEffects {
         mirror = RemoteCatalogMirror(host: host.name, store: store, effects: self,
                                      viewState: RemoteWindowViewState(detachedSessions: saved?.detachedSessions ?? [],
                                                                       detachedWorkspaces: saved?.detachedWorkspaces ?? [],
-                                                                      workspaceDirectories: saved?.workspaceDirectories ?? [:]))
+                                                                      workspaceDirectories: saved?.workspaceDirectories ?? [:]),
+                                     originWindow: parts.origin)
         client = RemoteCatalogClient(mirror: mirror, transport: transport, runner: transport.runner)
         actions = RemoteCatalogActions(mirror: mirror, runner: transport.runner)
         store.remoteActions = actions
