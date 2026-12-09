@@ -36,6 +36,9 @@ extension NativeShell {
         view.fullscreen = fullscreen
         view.zoomed = zoomed
         view.canZoom = activeZoomTarget.map(zoomAvailable) == true
+        // a pending picker holds the selection, as on a Mac
+        view.canGoBack = pickPalette == nil && historyTarget(forward: false) != nil
+        view.canGoForward = pickPalette == nil && historyTarget(forward: true) != nil
         return view
     }
 
@@ -50,6 +53,9 @@ extension NativeShell {
         // the runner ignores a command picked with no session, so every row would do nothing
         case .customCommands: !Keys.keymap.keymap.commands.isEmpty && selected != nil
         case .recent: !recentMenuSessions.isEmpty && pickPalette == nil
+        // the dashboard takes no session step
+        case .back: dashboard == nil && viewState.canGoBack
+        case .forward: dashboard == nil && viewState.canGoForward
         default: true
         }
     }
@@ -148,7 +154,7 @@ extension NativeShell {
         case .reveal(let url):
             revealFile(url)
         case .selectSession(let id):
-            if local(id) != nil || server(of: id) != nil { select(id) }
+            if local(id) != nil || server(of: id) != nil { select(id, records: true) }
         case .forwardRemote, .ignore:
             break
         }
@@ -645,7 +651,7 @@ extension NativeShell {
     /// jump closes the grid into `member`'s session with that pane focused.
     private func jump(to member: DashboardMember) {
         closeDashboard(refocus: false)
-        select(member.session)
+        select(member.session, records: true)
         if let session = local(member.session), session.stored.hasSplit {
             session.stored.splitFocused = member.surface == .split
             panesChanged(member.session)

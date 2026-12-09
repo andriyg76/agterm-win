@@ -77,6 +77,22 @@ struct TitleBarTests {
         #expect(TitleBar.Button.allCases.filter(\.isCaption) == [.minimize, .maximize, .close])
     }
 
+    @Test func backAndForwardFollowTheSidebarToggleOnceInterfaceShowsThem() {
+        let plain = TitleBar(width: 1300, sidebarWidth: 240, dpi: 96)
+        #expect(!plain.shows(.back) && !plain.shows(.forward))
+        for sidebarWidth: Int32 in [240, 0] {
+            let shown = TitleBar(width: 1300, sidebarWidth: sidebarWidth, dpi: 96, elements: [.customCommands])
+            let back = shown.span(of: .back), forward = shown.span(of: .forward)
+            #expect(shown.shows(.back) && shown.shows(.forward))
+            #expect(back.left == max(sidebarWidth, shown.span(of: .sidebar).right) && forward.left == back.right && !forward.isEmpty)
+            #expect(forward.right <= shown.menuSpans[0].span.left)
+            #expect(shown.hit(x: (back.left + back.right) / 2, y: 20, topBorder: 6) == .button(.back))
+            #expect(shown.hit(x: (forward.left + forward.right) / 2, y: 20, topBorder: 6) == .button(.forward))
+        }
+        #expect(TitleBar.Button.back.command == .sessionBack && TitleBar.Button.forward.element == .backForward)
+        #expect(TitleBar.Button.back.tip() == "Back (Alt+Left)")
+    }
+
     @Test func customCommandsCloseTheWindowWideGroupOnceShown() {
         let shown = TitleBar(width: 1300, sidebarWidth: 240, dpi: 96, elements: [])
         #expect(shown.trailing.last == .customCommands && shown.span(of: .customCommands).right == shown.span(of: .minimize).left)

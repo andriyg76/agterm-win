@@ -74,9 +74,11 @@ extension NativeShell {
               let origin = AttachedOrigin(row) else { return false }
         let hud = NativeRemoteAttachHud(host: self, session: id, action: action) { [weak self] in self?.present(.notice($0)) }
         hud.progress("asking \(origin.host)…")
+        let before = selected, records = userMoves > 0
         Task { @MainActor [weak self] in
             guard let self else { return }
             let reply = await NativeControl.attachedForward(request, host: self) ?? ControlResponse(ok: false, error: "\(action) is not available here")
+            recordVisit(from: before, records: records)
             log("native shell: \(action) on attached [\(id)]: \(reply.ok ? "ok" : reply.error ?? "failed")")
             if reply.ok { hud.close() } else { hud.fail(reply.error ?? "\(action) did not reach \(origin.host)") }
         }

@@ -258,7 +258,11 @@ final class NativeShell {
     var sessionAskPanel: AskPanel?
     private var profiles: [LaunchProfile] { NativeApp.profiles }
     var selected: Foundation.UUID?
-    private var pendingCreatedSession: (server: Foundation.UUID, session: Foundation.UUID)?
+    private var pendingCreatedSession: (server: Foundation.UUID, session: Foundation.UUID, records: Bool)?
+    /// navigationHistory is Back/Forward over the window's local and server sessions; userMoves is above 0 while a
+    /// user's menu or key command runs, whose selection records a visit, as a Mac records by the initiating action.
+    var navigationHistory = NavigationHistory()
+    private(set) var userMoves = 0
     /// running is the server session the remote terminals show.
     var running: Foundation.UUID?
     /// serverDeck is every server session's terminals, by session; idleDeck shows while none is in view.
@@ -1560,7 +1564,7 @@ final class NativeShell {
     func reveal(_ id: Foundation.UUID) -> Bool {
         guard tagged.contains(id) else { return false }
         NativeApp.raise(self)
-        select(id)
+        select(id, records: true)
         focus()
         return true
     }
@@ -1589,7 +1593,7 @@ final class NativeShell {
         }
         let response = await server.remote.perform(.newSession(workspace: workspace))
         if response.ok, let created = response.result?.id.flatMap(Foundation.UUID.init(uuidString:)) {
-            pendingCreatedSession = (server.group, created)
+            pendingCreatedSession = (server.group, created, true)
             selectCreatedSession()
         }
         return response
@@ -1600,7 +1604,7 @@ final class NativeShell {
         guard let pendingCreatedSession,
               sidebarServer(pendingCreatedSession.server)?.remote.session(pendingCreatedSession.session) != nil else { return false }
         self.pendingCreatedSession = nil
-        select(pendingCreatedSession.session)
+        select(pendingCreatedSession.session, records: pendingCreatedSession.records)
         focus()
         return true
     }
@@ -2046,6 +2050,8 @@ final class NativeShell {
 
     func windowCommand(_ command: NativeMenu.Command) {
         log("native shell: \(command)")
+        userMoves += 1
+        defer { userMoves -= 1 }
         if [.attentionPalette, .editFlaggedSessions, .editFocusedWorkspaces].contains(command), pickPalette != nil { return }
         if dashboard != nil, ![.dashboard, .quickTerminal, .settings, .selectTheme, .about, .quit, .editKeymap, .editProfiles, .editRemotes, .reloadKeymap, .editGhosttyConfig, .reloadConfig, .editHooks, .reloadHooks, .commandPalette, .toggleSidebar,
               .toggleFullscreen, .checkForUpdates].contains(command) {
@@ -2081,6 +2087,8 @@ final class NativeShell {
                 select(next)
                 focus()
             }
+        case .sessionBack, .sessionForward:
+            if stepHistory(forward: command == .sessionForward) != nil { focus() }
         case .find: if !zoomed { showFindBar() }
         case .sessionPalette: openPalette(.sessions)
         case .commandPalette: openPalette(.commands)
@@ -3337,6 +3345,9 @@ final class NativeShell {
         syncEvents()
         applyBackgrounds()
         guard let tree else { return false }
+        let known = Set(([localStore] + servers.map(\.remote.store)).flatMap { $0.workspaces.flatMap(\.sessions).map(\.id) })
+        let gone = Set(navigationHistory.entries).subtracting(known)
+        if !gone.isEmpty { navigationHistory.remove(gone) }
         // the layout is app-wide; every tree, a server's included, lists and navigates its flagged sessions by it
         let layout = settings.general.flaggedLayout
         ([localStore] + servers.map(\.remote.store)).forEach { $0.useFlaggedLayout(layout) }
@@ -3544,11 +3555,20 @@ final class NativeShell {
                    done: ((Foundation.UUID?) -> Void)? = nil) {
         let request = ControlRequest(cmd: cmd, target: target?.uuidString, args: args)
         if let target, forwardAttached(request, row: target, action: NativeShell.attachedActionName(cmd)) { return }
+        let origin = selected, records = userMoves > 0
         Task { @MainActor in
             let response = await NativeControl.structure(request, host: self)
+            recordVisit(from: origin, records: records)
             log("native shell: \(cmd.rawValue) \(target?.uuidString ?? "-"): \(response.ok ? "ok" : response.error ?? "failed")")
             if response.ok { done?(response.result?.id.flatMap(Foundation.UUID.init(uuidString:))) }
         }
+    }
+
+    /// recordVisit records one move from `origin` to the selection once a user's asynchronous command has settled, as a
+    /// Mac's `recordingVisit` does; a selection the command made on its way records nothing itself.
+    func recordVisit(from origin: Foundation.UUID?, records: Bool) {
+        guard records, let now = selected, now != origin else { return }
+        navigationHistory.record(to: now, from: origin)
     }
 
     private func syncSidebarSelection() {
@@ -3613,11 +3633,12 @@ final class NativeShell {
     fileprivate func userSelected(_ tag: Int64) {
         guard requestedSidebarRename == nil else { return }
         guard tag > 0, Int(tag) <= tagged.count else { return }
-        select(tagged[Int(tag) - 1])
+        select(tagged[Int(tag) - 1], records: true)
         focus()
     }
 
-    func select(_ id: Foundation.UUID) {
+    /// select shows session `id`; `records` (by default, whether a user's command is running) records the move as a visit.
+    func select(_ id: Foundation.UUID, records: Bool? = nil) {
         if dashboard != nil { closeDashboard(refocus: false) }
         if zoomed, zoomSurface(of: id) == nil {
             zoom.clear()
@@ -3625,7 +3646,8 @@ final class NativeShell {
         }
         let previous = selected
         selected = id
-        if localStore.session(withID: id) != nil, localStore.selectedSessionID != id { _ = localStore.selectSession(id) }
+        if records ?? (userMoves > 0) { navigationHistory.record(to: id, from: previous) }
+        if localStore.session(withID: id) != nil, localStore.selectedSessionID != id { _ = localStore.selectSession(id, recordsHistory: false) }
         // an --auto-reset status ends on the session entered and the one left, as a Mac's selection does
         for visited in Set([previous, id].compactMap { $0 }) { statusVisited(visited) }
         recentSessions.removeAll { $0 == id }
@@ -3986,6 +4008,8 @@ final class NativeShell {
     private func runSidebarPick(_ pick: NativeMenu.Pick?, destination: SidebarDestination, names: [String],
                                 session: Foundation.UUID? = nil, targets: [Workspace] = [], parents: [Foundation.UUID] = []) {
         focus()
+        userMoves += 1
+        defer { userMoves -= 1 }
         switch pick {
         case .sidebarSession?: launchInSidebar(destination)
         case .profile(let index)? where profiles.indices.contains(index) && destination.isLocal:
@@ -4030,6 +4054,8 @@ final class NativeShell {
     private func run(_ pick: NativeMenu.Pick?) {
         log("native shell: menu picked \(pick.map { "\($0)" } ?? "nothing")")
         focus()
+        userMoves += 1
+        defer { userMoves -= 1 }
         switch pick {
         case .command(let command)?: windowCommand(command)
         case .profile(let index)? where profiles.indices.contains(index): newSession(profiles[index])
@@ -4217,7 +4243,7 @@ final class NativeShell {
         case .flag, .focus: break
         case .session(let id):
             let indicator = mode == .attention ? agentIndicator(of: id) : nil
-            select(id)
+            select(id, records: true)
             revealStatusPane(id, indicator)
             focus()
         case .pick(let pick):
@@ -4515,7 +4541,7 @@ final class NativeShell {
         case .maximize: ShowWindow(window, IsZoomed(window) ? SW_RESTORE : SW_MAXIMIZE)
         case .close: PostMessageW(window, UINT(WM_CLOSE), 0, 0)
         case .split: if enabled(button) { splitKey(nil) }
-        case .sidebar, .quick, .dashboard, .scratch, .overlays, .zoom, .attention, .update:
+        case .sidebar, .quick, .dashboard, .scratch, .overlays, .zoom, .attention, .update, .back, .forward:
             if enabled(button), let command = button.command { windowCommand(command) }
         case .customCommands: if enabled(button) { showCustomCommands(under: button) }
         case .recent: if enabled(button) { showRecentSessions(under: button) }
@@ -4671,6 +4697,8 @@ private extension TitleBar.Button {
         case .update: 0xE896
         case .customCommands: 0xE712
         case .recent: 0xE81C
+        case .back: 0xE72B
+        case .forward: 0xE72A
         case .minimize: 0xE921
         case .maximize: maximized ? 0xE923 : 0xE922
         case .close: 0xE8BB
@@ -5022,7 +5050,7 @@ extension NativeShell: NativeControlHost {
         let response = await server.remote.perform(operation)
         log("native shell: \(operation) on \(server.label): \(response.ok ? "ok" : response.error ?? "failed")")
         if select, response.ok, let created = response.result?.id.flatMap(Foundation.UUID.init(uuidString:)) {
-            pendingCreatedSession = (server.group, created)
+            pendingCreatedSession = (server.group, created, false)
             selectCreatedSession()
         }
         return response
@@ -5087,7 +5115,7 @@ extension NativeShell: NativeControlHost {
         return await perform(.restart(id, pane: .left, command: nil), on: id)
     }
 
-    func selectSession(_ id: Foundation.UUID) { select(id) }
+    func selectSession(_ id: Foundation.UUID) { select(id, records: false) }
 
     /// terminal is the terminal showing `id`'s pane: a local session's own, or the server session's, in view or not.
     private func terminal(of id: Foundation.UUID, pane: NativePane?) -> NativeTerminal? {
@@ -5299,7 +5327,7 @@ extension NativeShell: NativeControlHost {
             return ControlResponse(ok: false, error: "\(name): \(error)")
         case .success(let response):
             if response.ok, let created = response.result?.id.flatMap(Foundation.UUID.init(uuidString:)) {
-                pendingCreatedSession = (server.group, created)
+                pendingCreatedSession = (server.group, created, false)
                 selectCreatedSession()
             }
             return response

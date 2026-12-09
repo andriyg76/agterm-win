@@ -39,6 +39,8 @@ public protocol NativeControlHost: AnyObject {
     func performRemote(_ operation: RemoteOperation, window: UUID, select: Bool) async -> ControlResponse
     /// navigationOrder is the session rows the sidebar shows, in order, which `session.go` steps through.
     var navigationOrder: [UUID] { get }
+    /// navigationHistory is the window's Back/Forward history over every session its sidebar shows, local or a server's.
+    var navigationHistory: NavigationHistory { get set }
     /// agentStatus is a session's status glyph: a local session's own, a server row's from its catalog.
     func agentStatus(of id: UUID) -> AgentStatus?
     /// closeSession closes a session; `undoable` keeps a local one's terminals for the grace period when Settings ▸
@@ -693,6 +695,12 @@ public enum NativeControl {
         case .first: next = order.first
         case .last: next = order.last
         case .position(let place): next = order.indices.contains(place - 1) ? order[place - 1] : nil
+        case .back, .forward:
+            let forward = direction == .forward
+            guard let target = host.stepHistory(forward: forward) else {
+                return failure("no session to go \(forward ? "forward" : "back") to")
+            }
+            return ControlResponse(ok: true, result: ControlResult(id: target.uuidString))
         }
         guard let next else { return failure("no session to navigate to") }
         host.selectSession(next)
@@ -797,7 +805,8 @@ public enum NativeControl {
                            pickPending: host.pickController.pending?.id, askPending: host.pickController.pendingAsk?.id,
                            liveReset: host.zmxContext.liveReset, linkOpenMode: host.linkOpenMode.rawValue,
                            sidebarDensity: host.sidebarDensity.rawValue, dialogStyle: host.dialogStyle.rawValue,
-                           appIcon: host.appIcon.rawValue, serverUpdates: host.serverUpdates.rawValue)
+                           appIcon: host.appIcon.rawValue, serverUpdates: host.serverUpdates.rawValue,
+                           canGoBack: host.historyTarget(forward: false) != nil, canGoForward: host.historyTarget(forward: true) != nil)
     }
 
     /// sessionNode is a local session as it runs here, with the store's flag, tint and companion fields.
@@ -838,4 +847,26 @@ extension NativeControlHost {
     public var windowID: UUID { LocalWindow.id }
     public func openRemoteOverlay(_ id: UUID, _ open: NativeOverlay.Open) -> ControlResponse? { nil }
     public func openRemotePage(_ id: UUID, _ overlay: HtmlOverlay, sizePercent: Int?, color: String?, follow: Bool) -> ControlResponse? { nil }
+}
+
+@MainActor
+extension NativeControlHost {
+    /// historyTarget is the window's Back (`forward` false) or Forward target in `navigationOrder`, nil with none.
+    public func historyTarget(forward: Bool) -> UUID? { historyPlace(forward: forward)?.id }
+
+    /// stepHistory selects the Back or Forward target as control selects, recording no visit, then moves the history
+    /// onto it; nil with none.
+    @discardableResult
+    public func stepHistory(forward: Bool) -> UUID? {
+        guard let place = historyPlace(forward: forward) else { return nil }
+        selectSession(place.id)
+        navigationHistory.move(to: place.position)
+        return place.id
+    }
+
+    private func historyPlace(forward: Bool) -> (id: UUID, position: Int)? {
+        let valid = Set(navigationOrder)
+        return forward ? navigationHistory.forwardTarget(current: selectedSession, valid: valid)
+            : navigationHistory.backTarget(current: selectedSession, valid: valid)
+    }
 }

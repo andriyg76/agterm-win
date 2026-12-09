@@ -100,7 +100,7 @@ extension NativeShell {
                 MessageBeep(UINT(MB_OK))
             }
         case .selectSession(let session):
-            if local(session) != nil || server(of: session) != nil { select(session) }
+            if local(session) != nil || server(of: session) != nil { select(session, records: true) }
         default:
             break
         }

@@ -114,6 +114,7 @@ private final class FakeHost: NativeControlHost {
     }
 
     var navigationOrder: [UUID] { localSessions.map(\.id) }
+    var navigationHistory = NavigationHistory()
     var statuses: [UUID: AgentStatus] = [:]
     func agentStatus(of id: UUID) -> AgentStatus? { statuses[id] }
 
@@ -1062,6 +1063,25 @@ struct NativeControlTests {
         #expect(await handle(ControlRequest(cmd: .sessionGo, args: ControlArgs(to: "next")), host).result?.id == a.uuidString)
         #expect(await handle(ControlRequest(cmd: .sessionGo, args: ControlArgs(to: "2")), host).result?.id == b.uuidString)
         #expect(!(await handle(ControlRequest(cmd: .sessionGo, args: ControlArgs(to: "sideways")), host).ok))
+    }
+
+    @Test func backAndForwardStepTheWindowsHistoryAndTheTreeReportsThem() async throws {
+        let host = FakeHost()
+        let a = host.add("a"), b = host.add("b"), c = host.add("c")
+        host.navigationHistory.record(to: b, from: a)
+        host.navigationHistory.record(to: c, from: b)
+        host.selectedSession = c
+        let go = { (to: String) in await handle(ControlRequest(cmd: .sessionGo, args: ControlArgs(to: to)), host) }
+        #expect(await go("back").result?.id == b.uuidString)
+        #expect(await go("back").result?.id == a.uuidString && host.selectedSession == a)
+        #expect(await go("back").error == "no session to go back to")
+        let tree = try #require(await handle(ControlRequest(cmd: .tree), host).result?.tree)
+        #expect(tree.canGoBack == false && tree.canGoForward == true)
+        #expect(await go("forward").result?.id == b.uuidString)
+        // a control selection records no visit, so Forward still leads to c
+        host.selectedSession = a
+        #expect(await go("forward").result?.id == c.uuidString)
+        #expect(await go("forward").error == "no session to go forward to")
     }
 
     @Test func attentionNavigationStopsOnlyOnBlockedAndCompletedSessions() async {
