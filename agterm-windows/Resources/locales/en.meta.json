@@ -357,7 +357,15 @@
     "quitTitle": "Title of the quit confirmation; agterm is the product name.",
     "closeWindowTitle": "Title of the close-window confirmation; {{name}} is the window's name. Use your language's quotation marks.",
     "confirmationBackOn": "Second paragraph of the quit confirmation. Settings ▸ General names the Settings tab.",
-    "sessionsEnding": "Detail of the quit and close-window confirmation; {{count}} is the number of running local sessions."
+    "sessionsEnding": "Detail of the quit and close-window confirmation; {{count}} is the number of running local sessions.",
+    "detach": {
+      "title": "Question when closing a server session; {{name}} is the session, {{host}} the server.",
+      "message": "First sentence of the close-server-session question. File > Detached Sessions names a menu item.",
+      "terminateUndoable": "Second sentence when the close can be undone; Reopen Closed Item names a menu item.",
+      "terminateFinal": "Second sentence when the close cannot be undone.",
+      "detach": "Button: hide the server session here and keep it running.",
+      "terminate": "Button: end the server session on the server."
+    }
   },
   "shim": {
     "ok": "Button of a message card.",
@@ -365,5 +373,83 @@
     "yes": "Button of a message card.",
     "no": "Button of a message card.",
     "find": "Grey hint in an empty search field, such as the terminal's Find bar."
+  },
+  "palette": {
+    "cue": {
+      "sessions": "Grey hint in the empty search field of a palette.",
+      "commands": "Grey hint in the empty search field of a palette.",
+      "attention": "Grey hint in the empty search field of a palette.",
+      "flagEditor": "Grey hint in the empty search field of a palette.",
+      "focusEditor": "Grey hint in the empty search field of a palette.",
+      "customCommands": "Grey hint in the empty search field of a palette."
+    },
+    "sessionCount": "Subtitle of a workspace row in Edit Focused Workspaces; {{count}} is its number of sessions."
+  },
+  "notice": {
+    "action": {
+      "retry": "Button on the notice bar at the top or bottom of a window.",
+      "install": "Button on the notice bar at the top or bottom of a window.",
+      "restartDistribution": "Button on the notice bar at the top or bottom of a window.",
+      "openLog": "Button on the notice bar at the top or bottom of a window."
+    },
+    "moveToTop": "Notice bar menu item moving the bar to the window's top.",
+    "moveToBottom": "Notice bar menu item moving the bar to the window's bottom.",
+    "dismiss": "Notice bar menu item closing the shown notice.",
+    "more": "Notice bar label counting the notices waiting behind the shown one."
+  },
+  "page": {
+    "button": {
+      "back": "Button or menu item on the strip above a page shown over a session.",
+      "forward": "Button or menu item on the strip above a page shown over a session.",
+      "reload": "Button or menu item on the strip above a page shown over a session.",
+      "browser": "Button or menu item on the strip above a page shown over a session.",
+      "reveal": "Button or menu item on the strip above a page shown over a session.",
+      "copyLink": "Button or menu item on the strip above a page shown over a session.",
+      "hide": "Button or menu item on the strip above a page shown over a session.",
+      "close": "Button or menu item on the strip above a page shown over a session."
+    }
+  },
+  "titleBar": {
+    "updateAvailable": "Tooltip of the title bar button shown while an update waits.",
+    "recentSessions": "Tooltip of the title bar's recent-sessions button; Ctrl+Tab is a key chord.",
+    "customCommands": "Tooltip of the title bar's custom-commands button.",
+    "withChord": "Tooltip of a title bar button: {{title}} is its command, {{chord}} its key chord, such as Ctrl+Shift+O."
+  },
+  "tint": {
+    "none": "Tint menu row removing the color.",
+    "color": {
+      "red": "Tint color name in the Tint menu and palette.",
+      "orange": "Tint color name in the Tint menu and palette.",
+      "yellow": "Tint color name in the Tint menu and palette.",
+      "green": "Tint color name in the Tint menu and palette.",
+      "blue": "Tint color name in the Tint menu and palette.",
+      "purple": "Tint color name in the Tint menu and palette.",
+      "gray": "Tint color name in the Tint menu and palette.",
+      "teal": "Tint color name in the Tint menu and palette.",
+      "pink": "Tint color name in the Tint menu and palette.",
+      "brown": "Tint color name in the Tint menu and palette.",
+      "indigo": "Tint color name in the Tint menu and palette.",
+      "mint": "Tint color name in the Tint menu and palette."
+    },
+    "custom": "Tint menu row for a color set by a script; {{hex}} is a color code such as #FF8800.",
+    "icon": "Tint ▸ Show On choice: color the row's icon.",
+    "name": "Tint ▸ Show On choice: color the row's name.",
+    "iconAndName": "Tint ▸ Show On choice: color both.",
+    "showOn": "Disabled heading above the Icon / Name choices in the Tint menu.",
+    "title": "Submenu coloring a session, workspace or window.",
+    "window": "Command palette row; {{color}} is a tint color name or None.",
+    "windowShowOn": "Command palette row; {{part}} is Icon, Name or Icon and Name.",
+    "session": "Command palette row; {{color}} is a tint color name or None."
+  },
+  "skill": {
+    "failedTitle": "Title of the Help ▸ Install Agent Skill result.",
+    "notBundled": "Install Agent Skill result.",
+    "notInstalled": "Install Agent Skill result.",
+    "installedFor": "Install Agent Skill result, followed by a list of agents and folders.",
+    "usage": "Install Agent Skill result; agterm and agtermctl are product names.",
+    "skipped": "Install Agent Skill result, followed by a list of agents and reasons.",
+    "restartAgents": "Install Agent Skill result.",
+    "notInstalledTitle": "Title of the Install Agent Skill result.",
+    "installedTitle": "Title of the Install Agent Skill result."
   }
 }

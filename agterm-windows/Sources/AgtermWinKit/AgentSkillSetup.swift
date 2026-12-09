@@ -12,24 +12,24 @@ public enum AgentSkillSetup {
 
     public static func install(source: URL, home: URL, codexHome: URL?) -> Outcome {
         guard let report = try? SkillInstall.install(source: source, home: home, codexHome: codexHome) else {
-            return Outcome(title: "Install Failed", text: "The agent skill is not bundled in this build.", warning: true)
+            return Outcome(title: L10n.t("skill.failedTitle"), text: L10n.t("skill.notBundled"), warning: true)
         }
         var lines: [String] = []
         if report.installed.isEmpty {
-            lines.append("The skill was not installed.")
+            lines.append(L10n.t("skill.notInstalled"))
         } else {
-            lines.append("Installed for:")
+            lines.append(L10n.t("skill.installedFor"))
             lines += report.installed.map { "  • \($0.agent): \(windowsPath($0.skillDirectory))" }
-            lines += ["", "The agent uses it when you ask it to control agterm, through the agtermctl that ships with agterm."]
+            lines += ["", L10n.t("skill.usage")]
         }
         if !report.skipped.isEmpty {
-            lines += ["", "Skipped:"]
+            lines += ["", L10n.t("skill.skipped")]
             lines += report.skipped.map { "  • \($0.agent): \(windowsPath($0.reason))" }
         }
         if report.freshSkillsDir {
-            lines += ["", "A skills folder was created for the first time; restart any running agent so it picks up the skill."]
+            lines += ["", L10n.t("skill.restartAgents")]
         }
-        return Outcome(title: report.installed.isEmpty ? "Skill Not Installed" : "Agent Skill Installed",
+        return Outcome(title: report.installed.isEmpty ? L10n.t("skill.notInstalledTitle") : L10n.t("skill.installedTitle"),
                        text: lines.joined(separator: "\n"), warning: report.installed.isEmpty || !report.skipped.isEmpty)
     }
 

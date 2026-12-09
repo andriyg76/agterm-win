@@ -53,9 +53,9 @@ public struct AppDialog: Equatable, Sendable {
     }
 
     /// confirm is a destructive OK/Cancel question: Cancel is the default and what Esc picks, as `MB_DEFBUTTON2` was.
-    public static func confirm(_ question: String, action: String = "OK", caption: String = "agterm") -> AppDialog {
+    public static func confirm(_ question: String, action: String = L10n.t("shim.ok"), caption: String = "agterm") -> AppDialog {
         var dialog = AppDialog(caption: caption, title: question,
-                               buttons: [ControlAskButton(id: "ok", label: action), ControlAskButton(id: "cancel", label: "Cancel")],
+                               buttons: [ControlAskButton(id: "ok", label: action), ControlAskButton(id: "cancel", label: L10n.t("shim.cancel"))],
                                defaultID: "cancel", cancelID: "cancel", destructiveID: "ok")
         dialog.messageBoxIDs = true
         return dialog
@@ -65,20 +65,19 @@ public struct AppDialog: Equatable, Sendable {
     /// keeps it running, Terminate ends it there, and a non-nil `terminateBlocked` says why Terminate is not offered.
     public static func detachOrTerminate(_ name: String, host: String, terminateBlocked: String?, undoable: Bool) -> AppDialog {
         let terminate = terminateBlocked ?? (undoable
-            ? "Terminate ends it on \(host) for every computer showing it; Reopen Closed Item brings it back for a few seconds."
-            : "Terminate ends it on \(host) for every computer showing it, with no undo.")
-        var buttons = [ControlAskButton(id: "detach", label: "Detach")]
-        if terminateBlocked == nil { buttons.append(ControlAskButton(id: "terminate", label: "Terminate")) }
-        buttons.append(ControlAskButton(id: "cancel", label: "Cancel"))
-        return AppDialog(title: "Close \(name) on \(host)?",
-                         message: "Detach hides it on this computer and leaves it running on \(host); File > Detached Sessions brings it back. "
-                             + terminate,
+            ? L10n.t("dialog.detach.terminateUndoable", ["host": host])
+            : L10n.t("dialog.detach.terminateFinal", ["host": host]))
+        var buttons = [ControlAskButton(id: "detach", label: L10n.t("dialog.detach.detach"))]
+        if terminateBlocked == nil { buttons.append(ControlAskButton(id: "terminate", label: L10n.t("dialog.detach.terminate"))) }
+        buttons.append(ControlAskButton(id: "cancel", label: L10n.t("shim.cancel")))
+        return AppDialog(title: L10n.t("dialog.detach.title", ["name": name, "host": host]),
+                         message: L10n.t("dialog.detach.message", ["host": host]) + " " + terminate,
                          buttons: buttons, defaultID: "detach", cancelID: "cancel", destructiveID: terminateBlocked == nil ? "terminate" : nil)
     }
 
     /// notice is an OK-only message; Enter and Esc both close it.
     public static func notice(_ text: String, caption: String = "agterm") -> AppDialog {
-        var dialog = AppDialog(caption: caption, title: text, buttons: [ControlAskButton(id: "ok", label: "OK")], defaultID: "ok", cancelID: "ok")
+        var dialog = AppDialog(caption: caption, title: text, buttons: [ControlAskButton(id: "ok", label: L10n.t("shim.ok"))], defaultID: "ok", cancelID: "ok")
         dialog.messageBoxIDs = true
         return dialog
     }
@@ -86,7 +85,7 @@ public struct AppDialog: Equatable, Sendable {
     /// prompt asks for one line of text, starting from `initial`; OK is the default, Esc cancels.
     public static func prompt(caption: String, label: String, initial: String) -> AppDialog {
         var dialog = AppDialog(caption: caption, title: label,
-                               buttons: [ControlAskButton(id: "ok", label: "OK"), ControlAskButton(id: "cancel", label: "Cancel")],
+                               buttons: [ControlAskButton(id: "ok", label: L10n.t("shim.ok")), ControlAskButton(id: "cancel", label: L10n.t("shim.cancel"))],
                                defaultID: "ok", cancelID: "cancel", field: AskInputForm(mode: .line, value: initial))
         dialog.messageBoxIDs = true
         return dialog

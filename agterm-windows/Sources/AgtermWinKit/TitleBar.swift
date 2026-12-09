@@ -51,15 +51,15 @@ public struct TitleBar: Equatable, Sendable {
 
         /// tip is the tooltip of an action button, with the keymap's chord for its command.
         public func tip(_ shortcuts: NativeMenu.Shortcuts = [:]) -> String? {
-            if self == .update { return "Update Available" }
-            if self == .recent { return "Recent sessions (Ctrl+Tab)" }
+            if self == .update { return L10n.t("titleBar.updateAvailable") }
+            if self == .recent { return L10n.t("titleBar.recentSessions") }
             if self == .customCommands {
                 let chord = shortcuts[.customCommandPalette] ?? NativeMenu.Command.customCommandPalette.shortcut
-                return chord.isEmpty ? "Custom commands" : "Custom commands (\(chord))"
+                return chord.isEmpty ? L10n.t("titleBar.customCommands") : L10n.t("titleBar.withChord", ["title": L10n.t("titleBar.customCommands"), "chord": chord])
             }
             guard let command else { return nil }
             let chord = shortcuts[command] ?? command.shortcut
-            return chord.isEmpty ? command.title : "\(command.title) (\(chord))"
+            return chord.isEmpty ? command.title : L10n.t("titleBar.withChord", ["title": command.title, "chord": chord])
         }
     }
 

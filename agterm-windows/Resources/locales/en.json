@@ -358,7 +358,15 @@
     "closeWindowTitle": "Close “{{name}}”?",
     "sessionsEnding_one": "A local session is still running and will end.",
     "sessionsEnding_other": "{{count}} local sessions are still running and will end.",
-    "confirmationBackOn": "You can turn this confirmation back on in Settings ▸ General."
+    "confirmationBackOn": "You can turn this confirmation back on in Settings ▸ General.",
+    "detach": {
+      "title": "Close {{name}} on {{host}}?",
+      "message": "Detach hides it on this computer and leaves it running on {{host}}; File > Detached Sessions brings it back.",
+      "terminateUndoable": "Terminate ends it on {{host}} for every computer showing it; Reopen Closed Item brings it back for a few seconds.",
+      "terminateFinal": "Terminate ends it on {{host}} for every computer showing it, with no undo.",
+      "detach": "Detach",
+      "terminate": "Terminate"
+    }
   },
   "shim": {
     "ok": "OK",
@@ -366,5 +374,84 @@
     "yes": "Yes",
     "no": "No",
     "find": "Find"
+  },
+  "palette": {
+    "cue": {
+      "sessions": "Go to session",
+      "commands": "Run a command",
+      "attention": "Go to attention",
+      "flagEditor": "Flag or unflag sessions",
+      "focusEditor": "Focus or unfocus workspaces",
+      "customCommands": "Run a custom command…"
+    },
+    "sessionCount_one": "1 session",
+    "sessionCount_other": "{{count}} sessions"
+  },
+  "notice": {
+    "action": {
+      "retry": "Retry",
+      "install": "Install",
+      "restartDistribution": "Restart WSL",
+      "openLog": "Open Log"
+    },
+    "moveToTop": "Move to Top",
+    "moveToBottom": "Move to Bottom",
+    "dismiss": "Dismiss",
+    "more": "+{{count}} more"
+  },
+  "page": {
+    "button": {
+      "back": "Back",
+      "forward": "Forward",
+      "reload": "Reload",
+      "browser": "Open in Browser",
+      "reveal": "Show in Explorer",
+      "copyLink": "Copy Link",
+      "hide": "Hide",
+      "close": "Close"
+    }
+  },
+  "titleBar": {
+    "updateAvailable": "Update Available",
+    "recentSessions": "Recent sessions (Ctrl+Tab)",
+    "customCommands": "Custom commands",
+    "withChord": "{{title}} ({{chord}})"
+  },
+  "tint": {
+    "none": "None",
+    "color": {
+      "red": "Red",
+      "orange": "Orange",
+      "yellow": "Yellow",
+      "green": "Green",
+      "blue": "Blue",
+      "purple": "Purple",
+      "gray": "Gray",
+      "teal": "Teal",
+      "pink": "Pink",
+      "brown": "Brown",
+      "indigo": "Indigo",
+      "mint": "Mint"
+    },
+    "custom": "Custom {{hex}}",
+    "icon": "Icon",
+    "name": "Name",
+    "iconAndName": "Icon and Name",
+    "showOn": "Show On",
+    "title": "Tint",
+    "window": "Tint Window: {{color}}",
+    "windowShowOn": "Tint Window: Show On {{part}}",
+    "session": "Tint Session: {{color}}"
+  },
+  "skill": {
+    "failedTitle": "Install Failed",
+    "notBundled": "The agent skill is not bundled in this build.",
+    "notInstalled": "The skill was not installed.",
+    "installedFor": "Installed for:",
+    "usage": "The agent uses it when you ask it to control agterm, through the agtermctl that ships with agterm.",
+    "skipped": "Skipped:",
+    "restartAgents": "A skills folder was created for the first time; restart any running agent so it picks up the skill.",
+    "notInstalledTitle": "Skill Not Installed",
+    "installedTitle": "Agent Skill Installed"
   }
 }

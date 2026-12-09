@@ -55,36 +55,36 @@ extension NativeMenu {
             return entry
         }
         let colors = Set(current.map { $0?.color })
-        var entries = [choice("None", .color(nil), checked: colors == [nil])]
-        entries += TintColor.allCases.map { choice($0.rawValue.capitalized, .color($0), checked: colors == [.named($0)], swatch: .named($0)) }
+        var entries = [choice(L10n.t("tint.none"), .color(nil), checked: colors == [nil])]
+        entries += TintColor.allCases.map { choice(L10n.t("tint.color.\($0.rawValue)"), .color($0), checked: colors == [.named($0)], swatch: .named($0)) }
         if colors.count == 1, case let .hex(hex)?? = colors.first {
-            entries.append(choice("Custom \(hex)", .custom, checked: true, swatch: .hex(hex)))
+            entries.append(choice(L10n.t("tint.custom", ["hex": hex]), .custom, checked: true, swatch: .hex(hex)))
         }
         let tinted = current.allSatisfy { $0 != nil }
         let placements = Set(current.map { $0.map { Set($0.parts) } ?? placement })
-        let options: [(String, Set<TintPart>)] = [("Icon", [.icon]), ("Name", [.name]), ("Icon and Name", [.icon, .name])]
-        entries += [.separator, Entry(title: "Show On", shortcut: "", pick: nil, enabled: false, children: [])]
+        let options: [(String, Set<TintPart>)] = [(L10n.t("tint.icon"), [.icon]), (L10n.t("tint.name"), [.name]), (L10n.t("tint.iconAndName"), [.icon, .name])]
+        entries += [.separator, Entry(title: L10n.t("tint.showOn"), shortcut: "", pick: nil, enabled: false, children: [])]
             + options.map { choice($0.0, .parts($0.1), checked: placements == [$0.1], enabled: tinted) }
-        return [Entry(title: "Tint", shortcut: "", pick: nil, enabled: enabled, children: entries)]
+        return [Entry(title: L10n.t("tint.title"), shortcut: "", pick: nil, enabled: enabled, children: entries)]
     }
 
     /// windowTints are "Tint Window: <color>", None and the Show On picks, the palette's twin of the window's Tint submenu;
     /// Show On acts only on a tinted window, as the submenu's does.
     public static func windowTints(_ tint: SidebarTint? = nil, enabled: Bool = true) -> [Entry] {
         let colors = ([TintColor?](TintColor.allCases) + [nil]).map { color in
-            Entry(title: "Tint Window: \(color?.rawValue.capitalized ?? "None")", shortcut: "", pick: .windowTint(.color(color)), enabled: enabled,
+            Entry(title: L10n.t("tint.window", ["color": color.map { L10n.t("tint.color.\($0.rawValue)") } ?? L10n.t("tint.none")]), shortcut: "", pick: .windowTint(.color(color)), enabled: enabled,
                   children: [])
         }
-        let parts: [(String, Set<TintPart>)] = [("Icon", [.icon]), ("Name", [.name]), ("Icon and Name", [.icon, .name])]
+        let parts: [(String, Set<TintPart>)] = [(L10n.t("tint.icon"), [.icon]), (L10n.t("tint.name"), [.name]), (L10n.t("tint.iconAndName"), [.icon, .name])]
         return colors + parts.map { title, parts in
-            Entry(title: "Tint Window: Show On \(title)", shortcut: "", pick: .windowTint(.parts(parts)), enabled: enabled && tint != nil, children: [])
+            Entry(title: L10n.t("tint.windowShowOn", ["part": title]), shortcut: "", pick: .windowTint(.parts(parts)), enabled: enabled && tint != nil, children: [])
         }
     }
 
     /// sessionTints are the Mac palette's "Tint Session: <color>" entries and None, for the selected session.
     public static func sessionTints(enabled: Bool) -> [Entry] {
         ([TintColor?](TintColor.allCases) + [nil]).map { color in
-            Entry(title: "Tint Session: \(color?.rawValue.capitalized ?? "None")", shortcut: "", pick: .tint(.color(color)), enabled: enabled,
+            Entry(title: L10n.t("tint.session", ["color": color.map { L10n.t("tint.color.\($0.rawValue)") } ?? L10n.t("tint.none")]), shortcut: "", pick: .tint(.color(color)), enabled: enabled,
                   children: [])
         }
     }
