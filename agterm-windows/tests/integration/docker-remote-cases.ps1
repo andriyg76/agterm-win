@@ -47,7 +47,7 @@ function Wait-ContainerBooted {
 
 # Start-DockerRemote builds the image, starts the container and installs agterm-server before the window starts, as a
 # user would; a failure is the case's first finding. The container lives until Stop-DockerRemote, which runs either way.
-function Start-DockerRemote([string]$state, [switch]$Ssh) {
+function Start-DockerRemote([string]$state, [switch]$Ssh, [switch]$NoInstall) {
     try {
         $dir = Split-Path $state
         $tty = Join-Path $dir "docker-tty.exe"
@@ -82,6 +82,7 @@ function Start-DockerRemote([string]$state, [switch]$Ssh) {
             "-e XDG_RUNTIME_DIR=/run/user/$dockerRemoteUid $($dockerRemote.Container)"
         [IO.File]::WriteAllText((Join-Path $config "remote.properties"), "# seeded by the docker-remote case`n$line`n")
 
+        if ($NoInstall) { return }
         $ErrorActionPreference = "Continue"
         $env:AGTERM_STATE_DIR = $state
         try { $install = (& $ctl server install $dockerRemoteName --if-different replace 2>&1 | Out-String).Trim(); $code = $LASTEXITCODE } finally { Remove-Item Env:AGTERM_STATE_DIR }

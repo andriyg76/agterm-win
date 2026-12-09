@@ -56,7 +56,8 @@ extension Server {
             discussion: """
             Runs `server install`'s first step through the remote's command and changes nothing there: prints the shell \
             family (posix or cmd), the system and architecture, and the agterm-server release it takes, or why there is \
-            none. Exits 0 when the remote answered, whether or not a release exists, and 1 when it could not be asked.
+            none. For a host that takes a release it adds what runs and is installed there and `setup`: each setup step's \
+            state and the one action to take next. Exits 0 when the remote answered, whether or not a release exists, and 1 when it could not be asked.
             """)
         @Argument(help: "The remote's name in remote.properties.") var destination: String
         @Flag(name: .long, help: "Print the result as JSON.") var json = false
@@ -77,7 +78,8 @@ extension Server {
                 state = (facts, RemoteHostState.action(facts, host: destination, target: target,
                                                        shipped: try? RemoteServerInstaller.release().version, policy: .ask))
             }
-            print(ServerProbe.report(host: destination, platform: platform, state: state, json: json))
+            let setup = ServerProbe.setup(connection, platform: platform, state: state, capture: RemoteServerInstaller.capture)
+            print(ServerProbe.report(host: destination, platform: platform, state: state, setup: setup, json: json))
         }
     }
 

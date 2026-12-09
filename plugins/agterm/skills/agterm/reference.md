@@ -3088,7 +3088,12 @@ there and what is installed: `running` (`terminal`, a Mac in Live sessions, agte
 windows; `server`; `cannot-serve`, an agterm too old or not in Live sessions; `nothing`), the installed server's version,
 whether the host's own terminal is installed, and the step an attach takes (`attach`, `install`, `start-server`,
 `ask-version`, `start-terminal`, `start-server-or-wait`, `refuse`); in JSON `running {kind, version}`,
-`installedServer`, `terminalInstalled` and `action {step, …}`. Exit 0 when the host answered, 1 when it could not be asked.
+`installedServer`, `terminalInstalled` and `action {step, …}`. It adds `setup`, the host's setup as steps for a
+wizard or an agent to check again after acting: `next` (`none`, `install`, `update`, `start`, `askVersion`, `askTerminal`,
+`startTerminal`, `refuse`) and `steps`, each `{id, state, reason?, detail?}` for `reachable`, `release`, `server`, `running`
+and `userManager` (a POSIX host's systemd user manager), `state` being `done`, `action`, `needsRoot`, `failed` or
+`skipped`; a `needsRoot` step is reported, never worked around. Exit 0 when the host answered, 1 when it could not be
+asked.
 
 `agtermctl server start DESTINATION [--start-server | --wait-terminal SECONDS] [--start] [-p PORT] [-i FILE ...] [-J HOST] [-F FILE]`
 — start what serves a host's sessions, the step `server probe` names: nothing when its terminal or agterm-server already

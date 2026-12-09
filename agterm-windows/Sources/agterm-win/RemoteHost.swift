@@ -79,15 +79,7 @@ struct RemoteHost {
     /// registered, 1 when WSL itself is missing).
     func userManager() -> UserManagerState {
         if windows != nil { return .ready }
-        // where systemd is not pid 1 (a container) there is no manager to wait for: the start runs the server detached
-        let probe = runLine("[ \"$(cat /proc/1/comm 2>/dev/null)\" = systemd ] || exit 0; "
-            + "systemctl --user show-environment >/dev/null 2>&1 && exit 0; pgrep -u \"$(id -u)\" -x systemd >/dev/null && exit 4; exit 3")
-        switch probe.status {
-        case 0: return .ready
-        case 4: return .busHidden
-        case 3: return .notRunning
-        default: return .unreachable
-        }
+        return UserManagerState(probeExit: runLine(UserManagerState.probeLine).status)
     }
 
     /// healUserManager asks the installed agterm-server to get the sockets a mount over the runtime dir hides back.
