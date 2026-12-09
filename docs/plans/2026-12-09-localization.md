@@ -1,6 +1,8 @@
 # Localization (agterm-win app, site, store listings)
 
-Status: plan, nothing implemented. Tracked in #538; #539 comes first and blocks the integrations wizard (#531).
+Status: #539's first part (loader, `L10n.t`, `en.json` + `en.meta.json`, checker, CONTRIBUTING) in review; tracked in #538.
+The integrations wizard (#531) waits only for that part and owns the `welcome.*`, `integrations.*` and `remoteSetup.*`
+keys and their files, which #540 does not migrate.
 Today every user-visible string is an English literal: about 225 in the Swift UI (`AgtermWinKit`, `agterm-win`),
 about 30 user-visible `L"..."` in `NativeShim`, the site's HTML, `store/listing-en-US.md`, and the en-US winget locale manifest.
 
@@ -60,10 +62,10 @@ Coverage is computed by the checker, never stored.
   The app layer maps core catalog ids (commands, settings) to keys; core error text that reaches the UI stays
   English in the first pass and gets listed.
 - Palette search matches the localized title and the English one, so docs and muscle memory keep working.
-- Settings ▸ General ▸ Language: `System` (from `GetUserPreferredUILanguages`) or any manifest tag; applies on next
+- Settings ▸ Language (its own tab; General and Interface are full): `System` (from `GetUserPreferredUILanguages`) or any manifest tag; applies on next
   window open, no live re-layout in the first pass.
-- Control API: `agtermctl settings language [tag]`, read back in `settings` output; `agtermctl locale list` with tier,
-  parent and computed coverage. Tests: fallback chain, plural selection per language, placeholder substitution.
+- Control API: `agtermctl app language <tag|system>` (beside `app icon`; there is no `settings` group), read back as
+  `tree`'s `language`; `agtermctl locale list` with tier, parent and computed coverage. Tests: fallback chain, plural selection per language, placeholder substitution.
 - Remote: the language is the viewer's own chrome and works the same in a remote window.
   Text produced on agterm-server (refusals, errors) arrives in English; known error codes can be mapped client-side
   later. That gap needs an explicit decision (see Open).
@@ -87,12 +89,13 @@ Coverage is computed by the checker, never stored.
 
 ## Phases
 
-1. Manifest, loader, checker, language setting and CLI with `en` only; move Settings window strings to keys.
+1. a. Manifest, loader, checker with `en.meta.json`, `en` loaded at start, CONTRIBUTING (unblocks #531).
+   b. Language setting, system detection, `app language` and `locale list`; Settings window strings to keys.
 2. Every other app string, including `NativeShim`; `uk` translation complete.
 3. Site i18n with `uk`; Store and winget `uk-UA`.
 4. `fr` and `de` first (largest audiences, and German length tests the layout), then `es`, `es-MX`, `et`, `ca`, `eu`,
    `en-GB` across app, site and store.
-5. User locales, the `locale` commands, pseudo-locales, `en.meta.json`, glossaries, the bundled skill's pointer
+5. User locales, the remaining `locale` commands, pseudo-locales, glossaries, the bundled skill's pointer
    and the `translate-agterm` recipe with its review page, before the community opens.
 6. RTL: mirrored chrome, isolated placeholders, `qps-plocm`, then `he`.
 7. Self-hosted Weblate instance and project for app, site and store strings; repository fill and review workflows; dialect overlays and `en-emodeng` as contributors write them;
@@ -189,7 +192,7 @@ The app picks its language with no network access; `PRIVACY.md` promises it conn
   `es-MX` over `es`, `fr-CA` over `fr`, `de-CH` over `de`. Only country-level tags, never a subdivision.
 - A dialect is the user's choice: when their language has dialect overlays, the first start asks once
   ("Your language has regional variants. Choose one?" with Choose… / No thanks) and remembers the answer.
-  The same choice stays in Settings and `agtermctl settings language`.
+  The same choice stays in Settings and `agtermctl app language`.
 - The site picks from the browser's `Accept-Language`; dialects only through the switcher.
 
 Rejected: GeoIP, even with consent. A lookup service sends the IP to a third party against `PRIVACY.md` and the

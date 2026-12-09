@@ -1,0 +1,58 @@
+import Foundation
+
+/// Localizer answers a key in one locale: from its own catalog, then each parent's, then the base's, then the key
+/// itself, so a missing string never blanks the interface.
+public struct Localizer: Sendable {
+    public let tag: String
+    private let layers: [LocaleCatalog]
+
+    public init(tag: String, layers: [LocaleCatalog]) {
+        self.tag = tag
+        self.layers = layers
+    }
+
+    /// load builds `tag`'s chain from `manifest`, reading each catalog from `directory`; an unreadable one is skipped.
+    public static func load(tag: String, manifest: LocaleManifest, directory: URL) -> Localizer {
+        let chain = manifest.chain(tag)
+        let layers = chain.compactMap { try? LocaleCatalog.load(directory.appendingPathComponent($0.file)) }
+        return Localizer(tag: chain.first?.tag ?? LocaleManifest.base, layers: layers)
+    }
+
+    public static let empty = Localizer(tag: LocaleManifest.base, layers: [])
+
+    public func string(_ key: String, _ arguments: [String: String] = [:]) -> String {
+        interpolate(lookup(key) ?? key, arguments)
+    }
+
+    /// plural picks `key`'s form for `count` by the locale's CLDR rules, falling back to `key_other`, then `key`;
+    /// `{{count}}` is filled with it.
+    public func plural(_ key: String, count: Int, _ arguments: [String: String] = [:]) -> String {
+        let category = PluralRules.category(count, language: tag)
+        let text = lookup("\(key)_\(category.rawValue)") ?? lookup("\(key)_other") ?? lookup(key) ?? key
+        return interpolate(text, arguments.merging(["count": String(count)]) { given, _ in given })
+    }
+
+    func lookup(_ key: String) -> String? {
+        for layer in layers { if let text = layer.strings[key] { return text } }
+        return nil
+    }
+
+    func interpolate(_ text: String, _ arguments: [String: String]) -> String {
+        guard !arguments.isEmpty, text.contains("{{") else { return text }
+        var result = text
+        for (name, value) in arguments { result = result.replacingOccurrences(of: "{{\(name)}}", with: value) }
+        return result
+    }
+}
+
+/// L10n is the interface's current locale. The app sets it at launch and when Settings ▸ Language changes, on the
+/// main thread; windows opened after that read the new strings.
+public enum L10n {
+    nonisolated(unsafe) public static var current = Localizer.empty
+
+    public static func t(_ key: String, _ arguments: [String: String] = [:]) -> String { current.string(key, arguments) }
+
+    public static func plural(_ key: String, count: Int, _ arguments: [String: String] = [:]) -> String {
+        current.plural(key, count: count, arguments)
+    }
+}

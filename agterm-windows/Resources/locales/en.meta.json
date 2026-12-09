@@ -1,0 +1,8 @@
+{
+  "common": {
+    "ok": "Button that accepts a dialog.",
+    "cancel": "Button that closes a dialog without applying it.",
+    "save": "Button that saves a dialog's changes and closes it.",
+    "close": "Button that closes a window that has nothing to apply."
+  }
+}

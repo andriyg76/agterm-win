@@ -149,6 +149,12 @@ MainActor.assumeIsolated {
     log("agterm-win starting on \(UpdateCheck.hostName)")
     migrated.forEach(log)
     let saved = NativeSettings.load(from: stateDirectory.appendingPathComponent("native.json"))
+    let locales = bundled("locales", source: "Resources/locales")
+    if let manifest = try? LocaleManifest.load(locales.appendingPathComponent("manifest.json")) {
+        L10n.current = Localizer.load(tag: LocaleManifest.base, manifest: manifest, directory: locales)
+    } else {
+        log("locales: no manifest in \(locales.path); the interface shows string keys")
+    }
     // Settings ▸ Key Mapping can move keymap.conf and its neighbours; migration still fills the default folder
     Keys.isolatedState = isolatedState?.path
     if let isolatedState { Keys.home = isolatedState.appendingPathComponent("agent-home") }
