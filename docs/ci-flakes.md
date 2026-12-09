@@ -632,6 +632,9 @@ Causes not found, left as backlog items with their capture steps:
 - **Also seen as:** `softClosingAPageRootRecordsItsWholeGroup` failing `#require(g.recentClosed.load().first)`. The same
   run logged `save recent closed failed: ... Code=513` with `Win32Error(code: 32)`, a sharing violation, on the
   fixture's `recent-closed.json` (job 148299453662, PR #528).
+- **Also seen as:** in the next run of PR #528 (job 148313622594), `aHardCloseReturnsTheEntryItRecorded` read another entry
+  first, and `CodexInstallationTests.missingDefaultRootSkipsCodexWithoutCreatingIt` failed writing its fixture `.bashrc`
+  with the same `Code=513`/`Win32Error(code: 32)`. Two runs in a row hit it, each time in different tests.
 
 ### `PasteBundleTests.theReaderRefusesWhatItCannotPlaceSafely(raw:failure:)`
 
