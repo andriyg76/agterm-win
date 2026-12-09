@@ -13,6 +13,8 @@ Tags are BCP 47, so the same tag works in the app, the site's URLs and `hreflang
 |---|---|---|---|---|---|
 | base | `en` | full, source of keys | yes | yes | en-US |
 | core | `uk`, `es`, `et`, `ca`, `eu`, `fr`, `de`, `en-GB` | full (`en-GB` overlay of `en`) | yes | yes | uk-UA, es-ES, et-EE, ca-ES, eu-ES, fr-FR, de-DE, en-GB |
+| core, RTL | `he` | full, right-to-left | yes, after the RTL phase | yes | he-IL |
+| community | `pcm` (Nigerian Pidgin), `tpi` (Tok Pisin) | overlay of `en` (English-lexified, so untranslated keys read naturally) | yes | maybe | no |
 | regional | `es-419`, `es-MX`, `es-AR` | overlay of `es` | yes | yes | es-MX (Store); others no |
 | regional | `ca-ES-valencia` (IANA variant), `ca-AD`, `ca-FR`, `ca-IT` (Alghero) | overlay of `ca` | yes | yes | Valencian if Partner Center lists it; others no |
 | regional | `eu-FR` (Iparralde) | overlay of `eu` | yes | maybe | no |
@@ -24,6 +26,7 @@ Tags are BCP 47, so the same tag works in the app, the site's URLs and `hreflang
 | dialect | `ca-ES-u-sd-espm` (Balearic) | overlay of `ca` | yes | maybe | no |
 | dialect | `et-EE-u-sd-ee74` (Saaremaa), `vro` (Võro, own ISO 639-3 code), `et-x-seto` | overlay of `et` | yes | maybe | no |
 | dialect | `en-GB-u-sd-gbsct`, `-gbwls`, `-gbnir`, `en-GB-scouse` (IANA variant) | overlay of `en-GB` | yes | maybe | no |
+| fun | `es-US-x-spanglish` (no ISO code; private use) | overlay of `es-US`, itself an overlay of `es-419` | opt-in only | no | no |
 | fun | `en-emodeng` (IANA variant: Early Modern English, the Shakespeare one) | overlay of `en-GB` | opt-in only | no | no |
 
 - Region dialects use the Unicode `-u-sd-` subdivision extension (ISO 3166-2 codes; verify each code at implementation).
@@ -42,7 +45,7 @@ Coverage is computed by the checker, never stored.
 
 - Catalog: `Resources/locales/<tag>.json`, flat `key -> string`, `{name}` placeholders, plural forms as
   `{ "one": …, "few": …, "many": …, "other": … }` chosen by CLDR rules (`uk` one/few/many/other, `es` one/many/other,
-  `ca` and `fr` one/many/other, `et`, `eu`, `de` and `en` one/other).
+  `ca` and `fr` one/many/other, `he` one/two/other, `et`, `eu`, `de`, `pcm`, `tpi` and `en` one/other).
   German strings run about a third longer than English: menus, buttons and the sidebar must not clip them.
   Own small loader in `AgtermWinKit` (host-free, `swift test` covers it); no Foundation `.lproj`, which the static
   Windows build does not bundle reliably.
@@ -65,7 +68,7 @@ Coverage is computed by the checker, never stored.
 
 ## Site (agterm-win-marketing)
 
-- `/` stays English; `/uk/`, `/es/`, `/et/`, `/ca/`, `/eu/`, `/fr/`, `/de/`, `/en-gb/` with `hreflang` alternates and a language switcher.
+- `/` stays English; `/uk/`, `/es/`, `/et/`, `/ca/`, `/eu/`, `/fr/`, `/de/`, `/he/` (`dir="rtl"`), `/en-gb/` with `hreflang` alternates and a language switcher.
 - Small node script (no new dependencies) renders `site/*.html` templates with `site/locales/<tag>.json` into the
   deploy folder; dialect pages only if someone writes them.
 - Screenshots stay English in the first pass.
@@ -74,7 +77,7 @@ Coverage is computed by the checker, never stored.
 
 - MSIX: `DisplayName` and `Description` through `ms-resource:` and `resources.pri` (`makepri` in `scripts/msix.ps1`),
   `<Resource Language=…>` for each core tag. Partner Center then requires a listing per declared language.
-- `store/listing-<tag>.md` and `whats-new-<tag>.md` for uk-UA, es-ES, es-MX, et-EE, ca-ES, eu-ES, fr-FR, fr-CA, de-DE, en-GB.
+- `store/listing-<tag>.md` and `whats-new-<tag>.md` for uk-UA, es-ES, es-MX, et-EE, ca-ES, eu-ES, fr-FR, fr-CA, de-DE, he-IL, en-GB.
 - winget: `andriyg76.agterm-win.locale.<tag>.yaml` for the core tags.
 - Chocolatey: the nuspec has no localization; it stays English.
 
@@ -87,7 +90,8 @@ Coverage is computed by the checker, never stored.
    `en-GB` across app, site and store.
 5. User locales, the `locale` commands, pseudo-locales, `en.meta.json`, glossaries, the bundled skill's pointer
    and the `translate-agterm` recipe with its review page, before the community opens.
-6. Weblate project for app and site strings; repository fill and review workflows; dialect overlays and `en-emodeng` as contributors write them;
+6. RTL: mirrored chrome, isolated placeholders, `qps-plocm`, then `he`.
+7. Weblate project for app and site strings; repository fill and review workflows; dialect overlays and `en-emodeng` as contributors write them;
    `CONTRIBUTING` section on adding a locale; Get Latest Translations.
 
 ## Translating: the agent is the interface
@@ -145,6 +149,19 @@ Upstream:
   Agent-drafted dialect and fun locales name who reviewed them. Key ids are stable; a renamed key keeps its old id
   as an alias for one release.
 
+## Right-to-left (Hebrew)
+
+Hebrew is the first RTL locale and costs a phase of its own, not a catalog.
+
+- Chrome mirrors: `WS_EX_LAYOUTRTL` on the windows, the sidebar and caption buttons swap sides, and every
+  Direct2D layout in `NativeShim` (title bar, sidebar, page strip, notice bar, palette, cards) takes a reading
+  direction instead of assuming left-to-right; icons that point (back, disclosure) flip, logos and shortcuts do not.
+- Mixed text: session names, paths and commands inside Hebrew strings are isolated (`U+2068`…`U+2069` around each
+  placeholder) so they keep their own direction.
+- The terminal grid stays left-to-right; libghostty does no bidi, and that is the terminal's, not the chrome's.
+- `qps-plocm` (the Windows mirrored pseudo-locale) tests mirroring before a translation exists.
+- Screenshots of every chrome surface under `qps-plocm` go in the PR.
+
 ## Choosing a language
 
 The app picks its language with no network access; `PRIVACY.md` promises it connects only when asked.
@@ -163,6 +180,8 @@ VPNs, mobile carriers and corporate networks place users in the capital, so it g
 oblast; and where someone is is not their dialect.
 
 ## Open
+
+- Pidgin: Nigerian `pcm` and Tok Pisin `tpi` assumed; Cameroonian (`wes`) or Hawaiian (`hwc`) too?
 
 - Community hub: Hosted Weblate (proposed) or GitHub pull requests only?
 - Who translates and reviews `es`, `et`, `ca`, `eu`, `fr` and `de` (machine draft plus a native reviewer?), and who owns each dialect.
