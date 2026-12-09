@@ -295,6 +295,9 @@ final class NativeShell {
         var tintLight: UInt32
         var tintDark: UInt32
         var tintParts: Int32
+        /// icon is the row's Segoe MDL2 Assets glyph, 0 for none; iconStyle is nt_tree_decorate's.
+        var icon: UInt16 = 0
+        var iconStyle: Int32 = 0
         var progress: ShownProgress?
 
         /// state is the row's bar as nt_tree_progress takes it, 0 for none.
@@ -3370,6 +3373,8 @@ final class NativeShell {
             deferSidebarSync()
             return false
         }
+        let hidden = settings.interface.hidden
+        nt_tree_set_icons(tree, hidden.contains(.workspaceIcons) && hidden.contains(.sessionIcons) ? 0 : 1)
         switch plan {
         case .update(let changed):
             guard let rendered = renderedRows else { break }
@@ -3434,7 +3439,7 @@ final class NativeShell {
         if after.progress != before.progress { showProgress(node, after) }
         guard !after.sameButProgress(before) else { return }
         let title = after.title != before.title ? Array(after.title.utf16) + [0] : nil
-        nt_tree_update(tree, node, title, after.glyph.map { Array($0.utf16) + [0] }, after.rgb, after.blink ? 1 : 0,
+        nt_tree_update(tree, node, title, after.icon, after.iconStyle, after.glyph.map { Array($0.utf16) + [0] }, after.rgb, after.blink ? 1 : 0,
                        after.info.map { Array($0.utf16) + [0] }, after.tintLight, after.tintDark, after.tintParts)
     }
 
@@ -3551,20 +3556,23 @@ final class NativeShell {
         nt_tree_select(tree, selected.flatMap { items[$0] })
     }
 
-    /// drawn is what `item`'s row shows: an agent's status glyph and info line, as a Mac's sidebar shows them, and its tint.
-    /// `info` false leaves the info line out, as Settings ▸ Interface's Session info picks.
+    /// drawn is what `item`'s row shows: its icon, an agent's status glyph and info line, as a Mac's sidebar shows them, and
+    /// its tint. `info` false leaves the info line out, as Settings ▸ Interface's Session info picks; a hidden icon takes
+    /// its tint with it, as on a Mac.
     private func drawn(_ item: SessionSidebar.Item, info shown: Bool) -> SidebarDrawn {
         let glyph = settings.agentStatus.glyph(item.status)
-        let parts = item.tint.map { ($0.shows(.icon) ? 1 : 0) | ($0.shows(.name) ? 2 : 0) } ?? 0
+        let icon = item.icon.flatMap { settings.interface.hidden.contains(item.isWorkspace ? .workspaceIcons : .sessionIcons) ? nil : $0 }
+        let parts = item.tint.map { ($0.shows(.icon) && icon != nil ? 1 : 0) | ($0.shows(.name) ? 2 : 0) } ?? 0
+        let style = (icon?.filled == true ? 1 : 0) | (icon?.shape == .remoteDisconnected ? 2 : 0)
         return SidebarDrawn(title: item.title, ended: item.ended, glyph: glyph?.character, rgb: glyph?.rgb ?? 0,
                             blink: glyph != nil && item.status.blink && item.status.status != .idle, info: shown ? item.info : nil,
                             tintLight: item.tint?.color.rgb(dark: false) ?? 0, tintDark: item.tint?.color.rgb(dark: true) ?? 0,
-                            tintParts: Int32(parts))
+                            tintParts: Int32(parts), icon: icon?.glyph ?? 0, iconStyle: Int32(style))
     }
 
     private func decorate(_ node: UnsafeMutableRawPointer, _ drawn: SidebarDrawn) {
-        guard drawn.glyph != nil || drawn.info != nil || drawn.tintParts != 0, let tree else { return }
-        nt_tree_decorate(tree, node, drawn.glyph.map { Array($0.utf16) + [0] }, drawn.rgb, drawn.blink ? 1 : 0,
+        guard drawn.icon != 0 || drawn.glyph != nil || drawn.info != nil || drawn.tintParts != 0, let tree else { return }
+        nt_tree_decorate(tree, node, drawn.icon, drawn.iconStyle, drawn.glyph.map { Array($0.utf16) + [0] }, drawn.rgb, drawn.blink ? 1 : 0,
                          drawn.info.map { Array($0.utf16) + [0] }, drawn.tintLight, drawn.tintDark, drawn.tintParts)
     }
 
