@@ -1,7 +1,9 @@
 # Builds, signs and packages an agterm-win release locally, and with -Publish uploads it to this fork's GitHub
 # releases. VERSION is <AGTERM_VERSION's major.minor>.<patch>; release-version.ps1 -Kind picks the next one and owns the rules.
-#   scripts\release.ps1 -Version 0.44.1012 [-Arch x64|arm64] [-Publish]
+#   scripts\release.ps1 -Version 0.44.1012 [-Arch x64|arm64] [-Step all|stage|package [-Stage <folder>]] [-Publish]
 # -Arch is what the binaries are built for; Swift builds natively, so it is the host's architecture.
+# -Step stage stops at build\release\stage; -Step package builds the installer and portable zip from a stage on any
+# host, so windows-release.yml can have SignPath sign both architectures' stages between the two. -Publish needs all.
 # Signing, one of:
 #   AGTERM_SIGN_THUMBPRINT                         a code-signing certificate in the user's store (Certum SimplySign etc.)
 #   AGTERM_SIGN_DLIB + AGTERM_SIGN_METADATA        Azure Trusted Signing's dlib and its metadata.json
@@ -12,6 +14,8 @@
 param(
     [Parameter(Mandatory)][string]$Version,
     [ValidateSet("x64", "arm64")][string]$Arch = "x64",
+    [ValidateSet("all", "stage", "package")][string]$Step = "all",
+    [string]$Stage,
     [switch]$Publish,
     [switch]$SkipDmgCheck
 )
@@ -20,8 +24,10 @@ $root = Split-Path -Parent $PSScriptRoot
 $agterm = Get-Content (Join-Path $root "AGTERM_VERSION") -TotalCount 1
 $releaseVersion = Join-Path $PSScriptRoot "release-version.ps1"
 if ($Publish) { & $releaseVersion -Version $Version } elseif ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "VERSION must be a.b.c, got $Version" }
+if ($Publish -and $Step -ne "all") { throw "-Publish needs -Step all" }
+if ($Stage -and $Step -ne "package") { throw "-Stage is for -Step package" }
 $out = Join-Path $root "build\release"
-$stage = Join-Path $out "stage"
+$stage = if ($Stage) { (Get-Item $Stage).FullName } else { Join-Path $out "stage" }
 
 function Find-Tool($override, $pattern, $name) {
     if ($override) { return $override }
@@ -49,58 +55,62 @@ if ($signArguments) {
     $signtool = Find-Tool $env:AGTERM_SIGNTOOL "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" "signtool"
     $sign = @("sign", "/fd", "sha256", "/tr", $timestamp, "/td", "sha256") + $signArguments
 }
-$iscc = Find-Tool $env:AGTERM_ISCC "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" "ISCC"
+if ($Step -ne "stage") { $iscc = Find-Tool $env:AGTERM_ISCC "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" "ISCC" }
 
 # ── dependencies and build ───────────────────────────────────────────────────
-foreach ($fetch in "fetch-server", "fetch-zmx", "fetch-ghostty-vt", "fetch-webview2") {
-    if ($fetch -eq "fetch-server") { & (Join-Path $PSScriptRoot "$fetch.ps1") } else { & (Join-Path $PSScriptRoot "$fetch.ps1") -Arch $Arch }
-}
-
-# the sha256 the Mac app of the same release seals in, so a tarball replaced on GitHub since cannot pass; a server of
-# agterm-win's own release was built and hashed in the same workflow, so there is no DMG to compare with
-$serverRepository = ((Get-Content (Join-Path $root "SERVER_RELEASE") -TotalCount 1).Trim() -split '\s+')[0]
-if (-not $SkipDmgCheck -and $serverRepository -eq "umputun/agterm") {
-    $sevenZip = Find-Tool $env:AGTERM_7Z "$env:ProgramFiles\7-Zip\7z.exe" "7z"
-    $dmgDir = Join-Path $env:TEMP "agterm-dmg-$agterm"
-    if (Test-Path $dmgDir) { Remove-Item -Recurse -Force $dmgDir }
-    New-Item -ItemType Directory $dmgDir | Out-Null
-    $dmg = Join-Path $dmgDir "agterm.dmg"
-    Invoke-WebRequest -UseBasicParsing "https://github.com/umputun/agterm/releases/download/v$agterm/agterm-$agterm.dmg" -OutFile $dmg
-    & $sevenZip x -y -r "-o$dmgDir\x" $dmg "agterm-server.sha256" | Out-Null
-    $sealed = Get-ChildItem "$dmgDir\x" -Recurse -Filter "agterm-server.sha256" | Select-Object -First 1
-    if (-not $sealed) { throw "no agterm-server.sha256 in agterm-$agterm.dmg; -SkipDmgCheck to release without the check" }
-    $recorded = Join-Path $root "vendor\server\agterm-server.sha256"
-    if (((Get-Content $sealed.FullName) -join "`n") -ne ((Get-Content $recorded) -join "`n")) {
-        throw "vendor\server\agterm-server.sha256 differs from the one agterm $agterm's DMG seals"
+if ($Step -ne "package") {
+    foreach ($fetch in "fetch-server", "fetch-zmx", "fetch-ghostty-vt", "fetch-webview2") {
+        if ($fetch -eq "fetch-server") { & (Join-Path $PSScriptRoot "$fetch.ps1") } else { & (Join-Path $PSScriptRoot "$fetch.ps1") -Arch $Arch }
     }
-    Remove-Item -Recurse -Force $dmgDir
+
+    # the sha256 the Mac app of the same release seals in, so a tarball replaced on GitHub since cannot pass; a server of
+    # agterm-win's own release was built and hashed in the same workflow, so there is no DMG to compare with
+    $serverRepository = ((Get-Content (Join-Path $root "SERVER_RELEASE") -TotalCount 1).Trim() -split '\s+')[0]
+    if (-not $SkipDmgCheck -and $serverRepository -eq "umputun/agterm") {
+        $sevenZip = Find-Tool $env:AGTERM_7Z "$env:ProgramFiles\7-Zip\7z.exe" "7z"
+        $dmgDir = Join-Path $env:TEMP "agterm-dmg-$agterm"
+        if (Test-Path $dmgDir) { Remove-Item -Recurse -Force $dmgDir }
+        New-Item -ItemType Directory $dmgDir | Out-Null
+        $dmg = Join-Path $dmgDir "agterm.dmg"
+        Invoke-WebRequest -UseBasicParsing "https://github.com/umputun/agterm/releases/download/v$agterm/agterm-$agterm.dmg" -OutFile $dmg
+        & $sevenZip x -y -r "-o$dmgDir\x" $dmg "agterm-server.sha256" | Out-Null
+        $sealed = Get-ChildItem "$dmgDir\x" -Recurse -Filter "agterm-server.sha256" | Select-Object -First 1
+        if (-not $sealed) { throw "no agterm-server.sha256 in agterm-$agterm.dmg; -SkipDmgCheck to release without the check" }
+        $recorded = Join-Path $root "vendor\server\agterm-server.sha256"
+        if (((Get-Content $sealed.FullName) -join "`n") -ne ((Get-Content $recorded) -join "`n")) {
+            throw "vendor\server\agterm-server.sha256 differs from the one agterm $agterm's DMG seals"
+        }
+        Remove-Item -Recurse -Force $dmgDir
+    }
+
+    $env:AGTERM_WEBVIEW2_ARCH = $Arch
+    Push-Location $root
+    try {
+        & (Join-Path $PSScriptRoot "swift-build-static.ps1")
+        if ($LASTEXITCODE) { throw "swift build failed" }
+        # agtermctl is agtermCore's product, which a root build does not build
+        & (Join-Path $PSScriptRoot "swift-build-static.ps1") --product agtermctl
+        if ($LASTEXITCODE) { throw "swift build --product agtermctl failed" }
+    } finally {
+        Pop-Location
+        Remove-Item Env:AGTERM_WEBVIEW2_ARCH -ErrorAction SilentlyContinue
+    }
+    if (Test-Path $out) { Remove-Item -Recurse -Force $out }
+    & (Join-Path $PSScriptRoot "stage.ps1") -Configuration release -Output $stage -Version $Version
+    if ($signArguments) {
+        $unsigned = Get-ChildItem $stage -Recurse -Include *.exe, *.dll | Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -eq "NotSigned" }
+        foreach ($file in $unsigned) {
+            & $signtool @sign $file.FullName
+            if ($LASTEXITCODE) { throw "signing $($file.Name) failed" }
+        }
+    }
+    if ($Step -eq "stage") { "staged $stage"; exit 0 }
 }
 
-$env:AGTERM_WEBVIEW2_ARCH = $Arch
-Push-Location $root
-try {
-    & (Join-Path $PSScriptRoot "swift-build-static.ps1")
-    if ($LASTEXITCODE) { throw "swift build failed" }
-    # agtermctl is agtermCore's product, which a root build does not build
-    & (Join-Path $PSScriptRoot "swift-build-static.ps1") --product agtermctl
-    if ($LASTEXITCODE) { throw "swift build --product agtermctl failed" }
-} finally {
-    Pop-Location
-    Remove-Item Env:AGTERM_WEBVIEW2_ARCH -ErrorAction SilentlyContinue
-}
-if (Test-Path $out) { Remove-Item -Recurse -Force $out }
-& (Join-Path $PSScriptRoot "stage.ps1") -Configuration release -Output $stage -Version $Version
+# ── package ──────────────────────────────────────────────────────────────────
 $zmxRev = Get-Content (Join-Path $stage "zmx\current") -TotalCount 1 -ErrorAction SilentlyContinue
 if (-not $zmxRev) { throw "the stage has no zmx" }
-
-# ── sign, package ────────────────────────────────────────────────────────────
-if ($signArguments) {
-    $unsigned = Get-ChildItem $stage -Recurse -Include *.exe, *.dll | Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -eq "NotSigned" }
-    foreach ($file in $unsigned) {
-        & $signtool @sign $file.FullName
-        if ($LASTEXITCODE) { throw "signing $($file.Name) failed" }
-    }
-}
+New-Item -ItemType Directory -Force $out | Out-Null
 $defines = @("/DAppVersion=$Version", "/DAgtermVersion=$agterm", "/DArch=$Arch", "/DStage=$stage", "/DOutput=$out", "/DZmxRev=$zmxRev")
 if ($signArguments) {
     $quoted = ($sign | ForEach-Object { if ($_ -match '\s') { "`$q$_`$q" } else { $_ } }) -join " "
