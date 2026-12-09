@@ -47,6 +47,33 @@ Manifest (`agterm-windows/Resources/locales/manifest.json`), one entry per tag:
 `tag`, `parent`, `endonym` (shown in the picker), `tier`, `surfaces` (`app`/`site`/`store`), `maintainer`.
 Coverage is computed by the checker, never stored.
 
+## Distribution: the large languages ship, the rest on choice
+
+A language's tier says what it is; distribution says how it arrives. The two are separate:
+Estonian is a first-level language, a full catalog with no parent, yet it is installed on choice.
+
+- Bundled in the installer, MSIX and package managers: `en`, `uk`, `es`, `fr`, `de`.
+  The bundled `manifest.json` lists only these.
+- On choice: every other language, first-level ones (`et`, `ca`, `eu`, `he`) included, with every regional, dialect,
+  community and fun overlay (`en-GB`, `es-MX`, `uk-UA-u-sd-ua46`, `pcm`, `en-emodeng`…).
+- The list of what can be installed is an index the agterm-win site publishes, `locales/index.json`, beside the
+  catalogs: per entry `tag`, `parent`, `endonym`, `tier`, catalog `version`, the app versions whose keys it matches,
+  `url`, `sha256` and `size`. A new dialect or community language goes live by publishing it, with no app release.
+- agterm connects only on an explicit action: Settings ▸ Language ▸ **More languages…**, or
+  `agtermctl locale available` / `locale install <tag>`. Opening Settings or starting never fetches.
+- Install verifies the sha256, runs the checker against the bundled `en.json` (a key or placeholder mismatch refuses
+  the install and says why), and fetches the parent chain the bundle lacks: `es-MX` brings nothing more, `ca-ES-valencia`
+  brings `ca`. Installed catalogs live in `<state>/locales/`, the same place #543's user locales use.
+- `locale list` marks each entry `bundled`, `installed` or `user`; `locale remove <tag>` deletes an installed one,
+  and a removed choice falls back to its nearest installed parent, then Windows', then `en`.
+- An app update reads installed catalogs as before; the checker flags keys the new `en.json` gained, the fallback
+  shows English for them, and `locale update` (or Settings) fetches newer versions on request.
+- Same as Windows picks only among installed languages. When Windows' language or region matches one that is not
+  installed (Estonian Windows, or `es` with a Mexican home region), Settings ▸ Language names it with **Install**,
+  and the first start shows that offer once; nothing downloads until the user accepts.
+- The bundle stays small: five full catalogs. Weblate keeps translating every language; the site build publishes the
+  non-bundled ones from the same repository.
+
 ## App
 
 - Catalog: `Resources/locales/<file>.json` in i18next v4 JSON, the format Weblate edits with plurals: nested keys,
@@ -98,7 +125,9 @@ Coverage is computed by the checker, never stored.
 5. User locales, the remaining `locale` commands, pseudo-locales, glossaries, the bundled skill's pointer
    and the `translate-agterm` recipe with its review page, before the community opens.
 6. RTL: mirrored chrome, isolated placeholders, `qps-plocm`, then `he`.
-7. Self-hosted Weblate instance and project for app, site and store strings; repository fill and review workflows; dialect overlays and `en-emodeng` as contributors write them;
+7. Downloadable languages: the site's `locales/index.json` and catalogs, `locale available|install|update|remove`,
+   Settings ▸ Language ▸ More languages…, and the one-time offer for a matching language not installed.
+8. Self-hosted Weblate instance and project for app, site and store strings; repository fill and review workflows; dialect overlays and `en-emodeng` as contributors write them;
    `CONTRIBUTING` section on adding a locale; Get Latest Translations.
 
 ## Translating: the agent is the interface
@@ -187,7 +216,7 @@ Hebrew is the first RTL locale and costs a phase of its own, not a catalog.
 
 The app picks its language with no network access; `PRIVACY.md` promises it connects only when asked.
 
-- The base language comes from `GetUserPreferredUILanguages`.
+- The base language comes from `GetUserPreferredUILanguages`, among installed languages (see Distribution).
 - The regional variant comes from the Windows home region the user set (`GetUserDefaultGeoName`):
   `es-MX` over `es`, `fr-CA` over `fr`, `de-CH` over `de`. Only country-level tags, never a subdivision.
 - A dialect is the user's choice: when their language has dialect overlays, the first start asks once
