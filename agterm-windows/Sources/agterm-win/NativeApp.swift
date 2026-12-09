@@ -260,7 +260,9 @@ enum NativeApp {
 
     @discardableResult
     private static func openLocal(_ id: Foundation.UUID, store: AppStore? = nil, starting: Bool = true) -> NativeShell {
-        let shell = NativeShell(windowID: id, serverName: nil, store: store ?? loadWindow(id).store)
+        let store = store ?? loadWindow(id).store
+        NativeOrigin.shared.attachHeldQuestions(to: store)
+        let shell = NativeShell(windowID: id, serverName: nil, store: store)
         open(shell, starting: starting)
         return shell
     }

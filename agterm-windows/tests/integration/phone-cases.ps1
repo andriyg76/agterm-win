@@ -202,6 +202,125 @@ $shellCases["server-phone-held"] = {
     Invoke-ServerHeldQuestions $Shell $localServerBackend $write
 }
 
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class AgtermPhoneInput {
+    [StructLayout(LayoutKind.Sequential)] struct MouseInput { public int Dx, Dy; public uint Data, Flags, Time; public IntPtr Extra; }
+    [StructLayout(LayoutKind.Sequential)] struct Input { public uint Type; public MouseInput Mouse; public long Pad; }
+    [DllImport("user32.dll")] static extern uint SendInput(uint count, Input[] inputs, int size);
+    // Nudge is a zero-length relative mouse move: input the session counts, which leaves the pointer where it was
+    public static bool Nudge() {
+        var input = new Input { Type = 0, Mouse = new MouseInput { Flags = 0x0001 } };
+        return SendInput(1, new[] { input }, Marshal.SizeOf(typeof(Input))) == 1;
+    }
+}
+'@
+
+# Invoke-TerminalAgentAsk asks agterm-win as Claude's question hook does; the reply is the held id, or the refusal.
+function Invoke-TerminalAgentAsk([string]$State, [string]$Id) {
+    $reply = Invoke-Ctl $State @("ask", "open", "deploy?", "--agent-question", "--pane", "left", "--target", $Id, "--button", "yes=Yes",
+        "--timeout", "300", "--no-block")
+    # --no-block --json prints the held id object alone
+    [pscustomobject]@{ Held = [bool]$reply.id; Id = $reply.id; Out = ($reply | ConvertTo-Json -Compress -Depth 6) }
+}
+
+function Get-TerminalAskResult([string]$State, [string]$AskId) {
+    $out = Invoke-Ctl $State @("ask", "result", $AskId) | ConvertTo-Json -Compress -Depth 6
+    if ($out -match '"result"\s*:\s*"(\w+)"') { $Matches[1] } else { $out }
+}
+
+# phone-held: agterm-win holds an agent's question for a paired phone while nobody views its pane, as a Mac does: refused
+# unpaired and while the window shows the pane on a PC in use, held while the window is minimized, listed in the phone's
+# activity catalog, answered or cancelled there, and handed back when the window shows the pane again or a key lands in it
+$shellPreparations["phone-held"] = {
+    param($state)
+    Save-PhoneKeys
+    Set-Content (Join-Path $state "native.json") '{"general": {"restoreMode": "live"}}'
+}
+$shellCaseLimits["phone-held"] = 300
+$shellTeardowns["phone-held"] = { param($Shell) Stop-LiveDaemons $Shell; Restore-PhoneKeys }
+$shellCases["phone-held"] = {
+    param($Shell)
+    $state = $Shell.State
+    $refused = Start-LiveCase $Shell
+    if ($refused) { return @($refused) }
+    $id = New-ReadySession $state
+    if (-not $id) { return @("the session showed no prompt") }
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no agterm window") }
+    $pane = [AgtermWin32]::VisibleChildren($window, "agterm-native") | Select-Object -First 1
+    $failures = @()
+    $write = {
+        param([string]$Text)
+        New-Item -ItemType Directory -Force (Split-Path $phoneKeys.File) | Out-Null
+        [IO.File]::WriteAllText($phoneKeys.File, $Text)
+    }
+    $minimize = { [AgtermWin32]::ShowWindow($window, 6) | Out-Null }
+    $restore = { [AgtermWin32]::ShowWindow($window, 9) | Out-Null; [AgtermPhoneInput]::Nudge() | Out-Null }
+
+    Note "no phone"
+    & $write $foreignLine
+    & $minimize
+    $unpaired = Invoke-TerminalAgentAsk $state $id
+    if ($unpaired.Held -or $unpaired.Out -notmatch "not presented") { $failures += "with no phone paired ask --agent-question replied $($unpaired.Out)" }
+
+    Note "phone paired, pane shown"
+    & $write "$foreignLine`n$phoneLine`n"
+    & $restore
+    if (-not ([AgtermPhoneInput]::Nudge())) { $failures += "SendInput was refused, so this desktop never reads as in use" }
+    $shown = Invoke-TerminalAgentAsk $state $id
+    if ($shown.Held) { $failures += "a question on a pane the window shows on a PC in use was held: $($shown.Out)" }
+
+    Note "minimized"
+    & $minimize
+    $held = Wait-Until { $ask = Invoke-TerminalAgentAsk $state $id; if ($ask.Held) { $ask } } 15
+    if (-not $held) { return $failures + "a question on a pane in a minimized window was never held" }
+    if ((Get-TerminalAskResult $state $held.Id) -ne "pending") { $failures += "the hook's poll does not read the held question as pending" }
+    $served = (Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.open } | Select-Object -First 1
+    $listed = Get-StreamSnapshot $state "agtermctl catalog subscribe" @{ version = 1; window = $served.id; activity = $true }
+    $session = @($listed.workspaces.sessions) | ? { $_.id -eq $id } | Select-Object -First 1
+    if ($session.question.ask.id -ne $held.Id) { $failures += "the phone's activity catalog does not list the held question: $($session | ConvertTo-Json -Compress -Depth 8)" }
+    $answer = @{ id = $held.Id; button = "yes" } | ConvertTo-Json -Compress
+    $answered = Invoke-PhoneCtl $state $null @("question", "answer", "--pane-id", "$($session.question.pane)") $answer
+    if ($answered.Code -ne 0) { $failures += "question answer replied $($answered.Code): $($answered.Out)" }
+    elseif ((Get-TerminalAskResult $state $held.Id) -ne "answered") { $failures += "the answered question reads $(Get-TerminalAskResult $state $held.Id)" }
+
+    Note "cancel"
+    $second = Invoke-TerminalAgentAsk $state $id
+    if (-not $second.Held) { return $failures + "a second question on the minimized window was not held: $($second.Out)" }
+    $cancelled = Invoke-Ctl $state @("ask", "cancel", $second.Id)
+    if (-not $cancelled.ok -or (Get-TerminalAskResult $state $second.Id) -ne "cancelled") {
+        $failures += "ask cancel of a held question replied $($cancelled | ConvertTo-Json -Compress)"
+    }
+
+    Note "a key hands back"
+    $third = Invoke-TerminalAgentAsk $state $id
+    if (-not $third.Held) { return $failures + "a third question was not held: $($third.Out)" }
+    [AgtermWin32]::PostMessageW($pane, 0x0100, [IntPtr]0x41, [IntPtr]::Zero) | Out-Null  # WM_KEYDOWN A
+    [AgtermWin32]::PostMessageW($pane, 0x0101, [IntPtr]0x41, [IntPtr]0xC0000001) | Out-Null  # WM_KEYUP
+    if (-not (Wait-Until { (Get-TerminalAskResult $state $third.Id) -eq "cancelled" } 10)) {
+        $failures += "a key in the pane did not hand the held question back: $(Get-TerminalAskResult $state $third.Id)"
+    }
+
+    Note "shown hands back"
+    $fourth = Invoke-TerminalAgentAsk $state $id
+    if (-not $fourth.Held) { return $failures + "a fourth question was not held: $($fourth.Out)" }
+    & $restore
+    if (-not (Wait-Until { [AgtermPhoneInput]::Nudge() | Out-Null; (Get-TerminalAskResult $state $fourth.Id) -eq "cancelled" } 15)) {
+        $failures += "the held question was not handed back once the window showed the pane: $(Get-TerminalAskResult $state $fourth.Id)"
+    }
+    Save-Snapshot $Shell "phone-held"
+
+    Note "phone removed"
+    & $write $foreignLine
+    & $minimize
+    $gone = Invoke-TerminalAgentAsk $state $id
+    if ($gone.Held) { $failures += "a question was held with no phone paired any more: $($gone.Out)" }
+    & $restore
+    $failures
+}
+
 # The docker cases reach the server the way a phone and a remote terminal do: its sshd, published on loopback. The window
 # is `$dockerSshName`, so detaching ends a real ssh client; the container's own docker exec only seeds files.
 $dockerSshServerBackend = [pscustomobject]@{ Name = $dockerSshName; Prompt = $dockerPrompt; Ctl = $dockerServerBackend.Ctl }
