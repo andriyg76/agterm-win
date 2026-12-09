@@ -482,7 +482,43 @@
     "serviceDidNotStart": "Service did not start ({{reason}}). Installing…",
     "linuxDidNotStart": "{{label}}: agterm-linux did not start within {{seconds}} s",
     "newSessionFailed": "New session on {{server}} failed: {{reason}}",
-    "restartingDistribution": "{{label}}: restarting the distribution…"
+    "restartingDistribution": "{{label}}: restarting the distribution…",
+    "linuxNotRunning": {
+      "title": "agterm-linux is not running on {{label}}",
+      "message": "agterm-linux is installed on {{label}} but not running. Start agterm-server, or wait for the terminal?",
+      "start": "Start agterm-server",
+      "wait": "Wait"
+    },
+    "waitingForLinux": "{{label}}: waiting for agterm-linux… {{seconds}} s",
+    "version": {
+      "older": "The installed server is older.",
+      "newer": "The installed server is newer.",
+      "differentBuilds": "They are different builds ({{installed}} and {{expected}}).",
+      "noSuffix": "no suffix",
+      "title": "Update agterm-server on {{label}}?",
+      "message": "{{label}} has agterm-server {{installed}} installed; this agterm-win ships {{expected}}.",
+      "fromNowOn": "From now on, when a remote's agterm-server version differs:",
+      "update": "Update",
+      "keep": "Keep installed",
+      "policy": {
+        "ask": "Keep asking",
+        "replace": "Always replace",
+        "older": "Update older"
+      }
+    },
+    "healing": "{{label}}: WSLg hides the systemd user bus; restoring it…",
+    "waitingForUserManager": "{{label}}: waiting for the systemd user manager… {{seconds}} s",
+    "retrying": "agterm-server did not install; retrying ({{attempt}}/{{attempts}})…",
+    "checking": "Checking {{label}}…",
+    "installing": "{{label}}: {{reason}}. Installing…",
+    "refused": "{{label}}: {{reason}}",
+    "versionDiffers": "{{label}}: agterm-server {{installed}} is installed; this build ships {{expected}}",
+    "linuxInstalledNotRunning": "{{label}}: agterm-linux is installed but not running",
+    "installFailed": "{{label}}: install failed — {{error}}",
+    "installed": "{{label}}: agterm-server installed.",
+    "installedHooksIncomplete": "{{label}}: agterm-server installed; agent hooks are incomplete (run agterm-server install-hooks in WSL).",
+    "installedBusHidden": "{{label}}: agterm-server installed, but WSLg hides the systemd user bus; restart the distribution to start it.",
+    "installExited": "{{label}}: install exited {{code}}. See agterm-win.log."
   },
   "remote": {
     "reattachWhich": "Reattach which?",

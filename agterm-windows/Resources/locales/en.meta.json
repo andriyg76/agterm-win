@@ -478,7 +478,43 @@
     "serviceDidNotStart": "Progress line before reinstalling agterm-server; {{reason}} is technical.",
     "linuxDidNotStart": "Notice bar error; agterm-linux is a product name, s means seconds.",
     "newSessionFailed": "Notice; {{reason}} comes from the server, usually in English.",
-    "restartingDistribution": "Notice bar progress while a WSL distribution restarts."
+    "restartingDistribution": "Notice bar progress while a WSL distribution restarts.",
+    "linuxNotRunning": {
+      "title": "Question title. {{label}} is a WSL distribution or remote host. agterm-server and agterm-linux are product names.",
+      "message": "Question text. {{label}} is a WSL distribution or remote host. agterm-server and agterm-linux are product names.",
+      "start": "Button.",
+      "wait": "Button: wait for agterm-linux to start."
+    },
+    "waitingForLinux": "Notice bar progress; s means seconds. {{label}} is a WSL distribution or remote host. agterm-server and agterm-linux are product names.",
+    "version": {
+      "older": "Sentence in the server version question.",
+      "newer": "Sentence in the server version question.",
+      "differentBuilds": "Sentence in the server version question; the placeholders are build suffixes such as -agw.3.",
+      "noSuffix": "Stands in for a missing build suffix in They are different builds.",
+      "title": "Question title. {{label}} is a WSL distribution or remote host. agterm-server and agterm-linux are product names.",
+      "message": "Question text; the other placeholders are version numbers. {{label}} is a WSL distribution or remote host. agterm-server and agterm-linux are product names.",
+      "fromNowOn": "Heading above the radio choices Keep asking / Always replace / Update older.",
+      "update": "Button: replace the installed server.",
+      "keep": "Button: keep the installed server.",
+      "policy": {
+        "ask": "Radio choice; also in Settings ▸ General.",
+        "replace": "Radio choice.",
+        "older": "Radio choice: replace only an older server."
+      }
+    },
+    "healing": "Notice bar progress. WSLg and systemd are names. {{label}} is a WSL distribution or remote host. agterm-server and agterm-linux are product names.",
+    "waitingForUserManager": "Notice bar progress. {{label}} is a WSL distribution or remote host. agterm-server and agterm-linux are product names.",
+    "retrying": "Notice bar progress.",
+    "checking": "Notice bar progress. {{label}} is a WSL distribution or remote host. agterm-server and agterm-linux are product names.",
+    "installing": "Notice bar progress; {{reason}} is in English. {{label}} is a WSL distribution or remote host. agterm-server and agterm-linux are product names.",
+    "refused": "Notice bar error; {{reason}} is in English. {{label}} is a WSL distribution or remote host. agterm-server and agterm-linux are product names.",
+    "versionDiffers": "Notice bar line. {{label}} is a WSL distribution or remote host. agterm-server and agterm-linux are product names.",
+    "linuxInstalledNotRunning": "Notice bar line. {{label}} is a WSL distribution or remote host. agterm-server and agterm-linux are product names.",
+    "installFailed": "Notice bar error. {{label}} is a WSL distribution or remote host. agterm-server and agterm-linux are product names.",
+    "installed": "Notice bar result. {{label}} is a WSL distribution or remote host. agterm-server and agterm-linux are product names.",
+    "installedHooksIncomplete": "Notice bar result; agterm-server install-hooks is a command. {{label}} is a WSL distribution or remote host. agterm-server and agterm-linux are product names.",
+    "installedBusHidden": "Notice bar result. {{label}} is a WSL distribution or remote host. agterm-server and agterm-linux are product names.",
+    "installExited": "Notice bar error; {{code}} is an exit code, agterm-win.log a file name."
   },
   "remote": {
     "reattachWhich": "Prompt of File ▸ Detached Sessions' list.",
