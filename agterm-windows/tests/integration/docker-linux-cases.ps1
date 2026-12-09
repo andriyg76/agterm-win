@@ -189,9 +189,24 @@ $shellCases["docker-linux-terminal"] = {
     $server = Get-ServerShellWindow $Shell
     if ($server) { Save-Snapshot $Shell "linux-terminal-window" $server }
 
-    $linuxBefore = (Invoke-InLinuxBox "agtermctl tree --json").Out
+    $linuxIds = { param($json) @(([regex]::Matches($json, '"id"\s*:\s*"([0-9A-Fa-f-]{36})"')) | % { $_.Groups[1].Value }) }
+    $before = & $linuxIds (Invoke-InLinuxBox "agtermctl tree --json").Out
     $local = ((Invoke-Ctl $state @("window", "list")).result.windows | ? { -not $_.remote } | Select-Object -First 1).id
-    $created = Invoke-Ctl $state @("session", "new", "--remote", $linuxRemoteName, "--origin-window", $connected.remote.originWindow, "--window", $local)
+    # session new --remote waits for the new session's pane in agterm-linux's zmx tree, and agterm-linux starts no pane
+    # for a --no-select session until it is shown there, so the case selects it on the host, as a user there would
+    $info = New-Object Diagnostics.ProcessStartInfo $ctl
+    $info.Arguments = (@("session", "new", "--remote", $linuxRemoteName, "--origin-window", $connected.remote.originWindow, "--window", $local, "--json") | % { '"' + $_ + '"' }) -join " "
+    $info.UseShellExecute = $false
+    $info.RedirectStandardOutput = $true
+    $info.CreateNoWindow = $true
+    $info.EnvironmentVariables["AGTERM_STATE_DIR"] = $state
+    $creating = [Diagnostics.Process]::Start($info)
+    $replyText = $creating.StandardOutput.ReadToEndAsync()
+    # a new workspace's id is listed too; selecting it is refused, so every new id is tried
+    $hostNew = Wait-Until { $n = @(& $linuxIds (Invoke-InLinuxBox "agtermctl tree --json").Out | ? { $before -notcontains $_ }); if ($n.Count) { ,$n } } 15
+    foreach ($new in @($hostNew)) { if ((Invoke-InLinuxBox "agtermctl session select $new").Code -eq 0) { Note "selected $new on agterm-linux" } }
+    if (-not $creating.WaitForExit(40000)) { $creating.Kill(); return $failures + "session new --remote did not answer in 40 s" }
+    try { $created = $replyText.Result | ConvertFrom-Json } catch { $created = [pscustomobject]@{ ok = $false; error = $replyText.Result } }
     if (-not $created.ok) { return $failures + "session new --remote replied $($created | ConvertTo-Json -Compress)" }
     $id = $created.result.id
     $nonce = [guid]::NewGuid().ToString("N").Substring(0, 8)
@@ -204,8 +219,6 @@ $shellCases["docker-linux-terminal"] = {
     if ($server) { Save-Snapshot $Shell "linux-terminal-session" $server }
 
     # the session is created on agterm-linux and attached here, as agterm-linux's own session new --remote does
-    $linuxIds = { param($json) @(([regex]::Matches($json, '"id"\s*:\s*"([0-9A-Fa-f-]{36})"')) | % { $_.Groups[1].Value }) }
-    $before = & $linuxIds $linuxBefore
     $added = @(& $linuxIds (Invoke-InLinuxBox "agtermctl tree --json").Out | ? { $before -notcontains $_ })
     if ($added.Count -eq 0) { $failures += "agterm-linux's own tree lists no new session" }
     if ((Invoke-InLinuxBox "test -e `$HOME/.local/lib/agterm-server/agterm-server").Code -eq 0) { $failures += "an agterm-server got installed" }
