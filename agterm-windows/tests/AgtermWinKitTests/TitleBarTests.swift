@@ -33,9 +33,9 @@ struct TitleBarTests {
         #expect(bar.span(of: .sidebar) == .init(left: 200, right: 240) && bar.menuSpans[0].span.left == 250)
         let hidden = TitleBar(width: 1300, sidebarWidth: 0, dpi: 96)
         #expect(hidden.span(of: .sidebar) == .init(left: 40, right: 80) && hidden.menuSpans[0].span.left == 90)
-        let noToggle = TitleBar(width: 1300, sidebarWidth: 0, dpi: 96, elements: [.sidebarToggle])
+        let noToggle = TitleBar(width: 1300, sidebarWidth: 0, dpi: 96, elements: [.sidebarToggle, .backForward])
         #expect(noToggle.span(of: .sidebar).isEmpty && noToggle.menuSpans[0].span.left == 50)
-        #expect(TitleBar(width: 1300, sidebarWidth: 240, dpi: 96, elements: [.sidebarToggle]).menuSpans[0].span.left == 250)
+        #expect(TitleBar(width: 1300, sidebarWidth: 240, dpi: 96, elements: [.sidebarToggle, .backForward]).menuSpans[0].span.left == 250)
     }
 
     @Test func spansScaleWithTheMonitor() {
@@ -75,6 +75,22 @@ struct TitleBarTests {
         #expect(TitleBar.Button.dashboard.tip() == "Dashboard (Ctrl+Shift+G)")
         #expect(TitleBar.Button.split.command == .toggleSplit && TitleBar.Button.quick.command == .quickTerminal)
         #expect(TitleBar.Button.allCases.filter(\.isCaption) == [.minimize, .maximize, .close])
+    }
+
+    @Test func backAndForwardFollowTheSidebarToggleOnceInterfaceShowsThem() {
+        let plain = TitleBar(width: 1300, sidebarWidth: 240, dpi: 96)
+        #expect(!plain.shows(.back) && !plain.shows(.forward))
+        for sidebarWidth: Int32 in [240, 0] {
+            let shown = TitleBar(width: 1300, sidebarWidth: sidebarWidth, dpi: 96, elements: [.customCommands])
+            let back = shown.span(of: .back), forward = shown.span(of: .forward)
+            #expect(shown.shows(.back) && shown.shows(.forward))
+            #expect(back.left == max(sidebarWidth, shown.span(of: .sidebar).right) && forward.left == back.right && !forward.isEmpty)
+            #expect(forward.right <= shown.menuSpans[0].span.left)
+            #expect(shown.hit(x: (back.left + back.right) / 2, y: 20, topBorder: 6) == .button(.back))
+            #expect(shown.hit(x: (forward.left + forward.right) / 2, y: 20, topBorder: 6) == .button(.forward))
+        }
+        #expect(TitleBar.Button.back.command == .sessionBack && TitleBar.Button.forward.element == .backForward)
+        #expect(TitleBar.Button.back.tip() == "Back (Ctrl+Shift+[)")
     }
 
     @Test func customCommandsCloseTheWindowWideGroupOnceShown() {

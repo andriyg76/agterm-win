@@ -14,7 +14,8 @@ public enum NativeMenu {
              reopenRecent, undoClose, clearRecent, duplicateSession, duplicateCompanion, previousAttention, nextAttention,
              markForAttention, editRemotes, resetLiveSessions, editGhosttyConfig, reloadConfig, newWindow, renameWindow, deleteWindow,
              previousWindow, nextWindow, editHooks, reloadHooks, checkForUpdates, closeWindow, clearStatus, detachedSessions, customCommandPalette,
-             newRemoteSession, openRemoteWindow, attachRemote, attachRemoteAttention, chooseDefaultFolder, clearDefaultFolder, setDefaultFolder
+             newRemoteSession, openRemoteWindow, attachRemote, attachRemoteAttention, chooseDefaultFolder, clearDefaultFolder, setDefaultFolder,
+             sessionBack, sessionForward
 
         public var title: String {
             switch self {
@@ -93,6 +94,8 @@ public enum NativeMenu {
             case .setDefaultFolder: "Use This Session's Folder"
             case .previousWindow: "Previous Window"
             case .nextWindow: "Next Window"
+            case .sessionBack: "Back"
+            case .sessionForward: "Forward"
             case .newRootSession: "New Top-Level Session"
             case .reopenRecent: "Reopen Last Closed Item"
             case .undoClose: "Reopen Closed Item"
@@ -485,6 +488,9 @@ public enum NativeMenu {
         /// canZoom is a surface to zoom in view; zoomed is a zoom up.
         public var canZoom = false
         public var zoomed = false
+        /// canGoBack and canGoForward are whether the window's history has a session to step to.
+        public var canGoBack = false
+        public var canGoForward = false
 
         public init(canSplit: Bool = false, hasSplit: Bool = false, scratchShown: Bool = false, quickShown: Bool = false,
                     canDashboard: Bool = false, dashboardOpen: Bool = false, canToggleOverlay: Bool = false, overlayShown: Bool = false,
@@ -612,6 +618,7 @@ public enum NativeMenu {
                 .command(.attentionPalette, shortcuts), dashboard,
                 .separator, .command(.previousSession, enabled: sessionCount > 1, shortcuts),
                 .command(.nextSession, enabled: sessionCount > 1, shortcuts),
+                .command(.sessionBack, enabled: view.canGoBack, shortcuts), .command(.sessionForward, enabled: view.canGoForward, shortcuts),
                 .command(.previousAttention, enabled: sessionCount > 0, shortcuts),
                 .command(.nextAttention, enabled: sessionCount > 0, shortcuts), .separator,
                 .command(.previousWorkspace, shortcuts), .command(.nextWorkspace, shortcuts),

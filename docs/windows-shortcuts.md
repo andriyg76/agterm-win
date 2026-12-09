@@ -15,6 +15,7 @@ These defaults are applied by this change. Existing menu/control actions stay av
 | New Session | Command+N | Ctrl+N | In the selected session's workspace: Local, or that session's server workspace. With no selected session, use the local default profile. |
 | Close Session | Command+W | Ctrl+W; Ctrl+F4 | Dismiss a visible overlay first; otherwise close the session. Ctrl+F4 is available when it is free in the keymap. |
 | Previous / next session | Command+Option+Up / Down | Ctrl+Alt+Left / Right | Sidebar order, wrapping; distinct from the recent-session switcher. |
+| Back / forward | Command+[ / Command+] | Ctrl+Shift+[ / Ctrl+Shift+] | The sessions this window showed, as a browser's history (`session_back` / `session_forward`). Ctrl+[ is Esc in a terminal, and Alt+Left/Right stay the shell's. |
 | Find | Command+F | Ctrl+F | Search terminal output. |
 | Increase font size | Command++ | Ctrl++ | The plus key is Ctrl+Shift+= (`ctrl+shift+=` in keymap.conf); Ctrl+= is not an alias. |
 | Decrease / reset font size | Command+- / Command+0 | Ctrl+- / Ctrl+0 | Focused terminal. |
