@@ -1,68 +1,97 @@
 #if os(Windows)
 import Foundation
 import Testing
+import WinSDK
 @testable import agtermCore
 
-/// The Windows relay transport runs the real curl.exe against a one-shot loopback listener in PowerShell.
+/// The Windows relay transport runs the real curl.exe against a one-shot loopback listener in this process. A PowerShell
+/// listener here coincided with other suites' temp files failing with sharing violations, so none is started.
 @Suite(.serialized)
 struct PhonePushRelayWindowsTests {
-    struct Relay {
+    /// Relay is a listener on 127.0.0.1 that answers its first request and records it.
+    final class Relay: @unchecked Sendable {
         let url: URL
-        let request: URL
-        let process: Process
+        private let lock = NSLock()
+        private var request: (headers: [String], body: Data)?
 
-        /// request reads what the listener received: its header lines, then the body after a blank line.
+        private init(port: UInt16) { url = URL(string: "http://127.0.0.1:\(port)/push")! }
+
+        static func start(status: Int, body: String) throws -> Relay {
+            var data = WSADATA()
+            guard WSAStartup(0x0202, &data) == 0 else { throw CocoaError(.featureUnsupported) }
+            let listener = socket(AF_INET, SOCK_STREAM, 0)
+            guard listener != INVALID_SOCKET else { throw CocoaError(.featureUnsupported) }
+            var address = sockaddr_in()
+            address.sin_family = ADDRESS_FAMILY(AF_INET)
+            address.sin_addr.S_un.S_addr = UInt32(0x7F00_0001).bigEndian
+            var length = Int32(MemoryLayout<sockaddr_in>.size)
+            let bound = withUnsafeMutablePointer(to: &address) { pointer in
+                pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    bind(listener, $0, length) == 0 && listen(listener, 1) == 0 && getsockname(listener, $0, &length) == 0
+                }
+            }
+            guard bound else {
+                closesocket(listener)
+                throw CocoaError(.featureUnsupported)
+            }
+            let relay = Relay(port: UInt16(bigEndian: address.sin_port))
+            let response = Array(("HTTP/1.1 \(status) X\r\nContent-Type: application/json\r\nContent-Length: \(body.utf8.count)\r\n"
+                + "Connection: close\r\n\r\n" + body).utf8)
+            // accept and recv block, so they run on a plain thread
+            let serve: @Sendable () -> Void = { relay.serve(listener, response: response) }
+            Thread(block: serve).start()
+            return relay
+        }
+
+        private func serve(_ listener: SOCKET, response: [UInt8]) {
+            defer { closesocket(listener) }
+            let client = accept(listener, nil, nil)
+            guard client != INVALID_SOCKET else { return }
+            defer { closesocket(client) }
+            var received = Data()
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while true {
+                if let end = received.range(of: Data("\r\n\r\n".utf8)) {
+                    let head = String(decoding: received[..<end.lowerBound], as: UTF8.self).components(separatedBy: "\r\n")
+                    let length = head.lazy.compactMap { line -> Int? in
+                        let parts = line.split(separator: ":", maxSplits: 1)
+                        guard parts.count == 2, parts[0].lowercased() == "content-length" else { return nil }
+                        return Int(parts[1].trimmingCharacters(in: .whitespaces))
+                    }.first ?? 0
+                    if received.count - end.upperBound >= length {
+                        lock.lock()
+                        request = (head, Data(received[end.upperBound..<(end.upperBound + length)]))
+                        lock.unlock()
+                        break
+                    }
+                }
+                let count = buffer.withUnsafeMutableBytes {
+                    recv(client, $0.baseAddress?.assumingMemoryBound(to: CChar.self), Int32($0.count), 0)
+                }
+                guard count > 0 else { return }
+                received.append(contentsOf: buffer[..<Int(count)])
+            }
+            _ = response.withUnsafeBufferPointer { pointer in
+                pointer.withMemoryRebound(to: CChar.self) { send(client, $0.baseAddress, Int32($0.count), 0) }
+            }
+        }
+
+        /// received is what the listener read: its header lines and its body.
         func received() async throws -> (headers: [String], body: Data) {
             let deadline = Date().addingTimeInterval(30)
-            while process.isRunning, Date() < deadline { try await Task.sleep(nanoseconds: 100_000_000) }
-            let text = try String(contentsOf: request, encoding: .utf8)
-            let parts = text.components(separatedBy: "\n\n")
-            return (parts[0].components(separatedBy: "\n"), Data(parts.dropFirst().joined(separator: "\n\n").utf8))
-        }
-    }
-
-    /// native is the backslash path PowerShell reads; `URL.path` gives `/C:/...`.
-    static func native(_ url: URL) -> String { url.withUnsafeFileSystemRepresentation { String(cString: $0!) } }
-
-    /// relay starts a listener that answers its first request with `status` and `body`, and records the request.
-    static func relay(status: Int, body: String) async throws -> Relay {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("agterm-relay-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let portFile = directory.appendingPathComponent("port")
-        let requestFile = directory.appendingPathComponent("request")
-        let response = Data(("HTTP/1.1 \(status) X\r\nContent-Type: application/json\r\nContent-Length: \(body.utf8.count)\r\n" +
-            "Connection: close\r\n\r\n" + body).utf8).base64EncodedString()
-        let script = """
-        $l = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0); $l.Start()
-        [IO.File]::WriteAllText('\(Self.native(portFile))', [string]$l.LocalEndpoint.Port)
-        $c = $l.AcceptTcpClient(); $s = $c.GetStream(); $r = New-Object IO.StreamReader($s)
-        $h = ''; $len = 0
-        while (($line = $r.ReadLine()) -ne '') { $h += $line + "`n"; if ($line -match '^Content-Length:\\s*(\\d+)') { $len = [int]$Matches[1] } }
-        $buf = New-Object char[] $len; $n = 0; while ($n -lt $len) { $n += $r.Read($buf, $n, $len - $n) }
-        [IO.File]::WriteAllText('\(Self.native(requestFile))', $h + "`n" + (-join $buf))
-        $b = [Convert]::FromBase64String('\(response)'); $s.Write($b, 0, $b.Length); $s.Flush(); $c.Close(); $l.Stop()
-        """
-        let encoded = Data(script.utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }).base64EncodedString()
-        let process = Process()
-        let system = ProcessInfo.processInfo.environment["SystemRoot"] ?? "C:\\Windows"
-        process.executableURL = URL(fileURLWithPath: system + "\\System32\\WindowsPowerShell\\v1.0\\powershell.exe")
-        process.arguments = ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded]
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-        let deadline = Date().addingTimeInterval(30)
-        while Date() < deadline {
-            if let text = try? String(contentsOf: portFile, encoding: .utf8), let port = Int(text) {
-                return Relay(url: URL(string: "http://127.0.0.1:\(port)/push")!, request: requestFile, process: process)
+            while Date() < deadline {
+                lock.lock()
+                let read = request
+                lock.unlock()
+                if let read { return read }
+                try await Task.sleep(nanoseconds: 50_000_000)
             }
-            try await Task.sleep(nanoseconds: 100_000_000)
+            throw CocoaError(.fileReadNoSuchFile)
         }
-        process.terminate()
-        throw CocoaError(.fileReadNoSuchFile)
     }
 
     @Test func curlPostsTheAlertAsJSONAndReadsTheStatus() async throws {
-        let relay = try await Self.relay(status: 200, body: #"{"ok":true}"#)
+        let relay = try Relay.start(status: 200, body: #"{"ok":true}"#)
         let reply = try await PhonePushRelay.curl(relay.url, Data(#"{"registration":"reg_1"}"#.utf8)).get()
         #expect(reply.status == 200)
         #expect(reply.body == Data(#"{"ok":true}"#.utf8))
@@ -73,7 +102,7 @@ struct PhonePushRelayWindowsTests {
     }
 
     @Test func aRefusedRegistrationReadsAsUnregistered() async throws {
-        let relay = try await Self.relay(status: 403, body: #"{"error":"bad registration"}"#)
+        let relay = try Relay.start(status: 403, body: #"{"error":"bad registration"}"#)
         let alert = PhonePush.Alert(registration: "reg_1", hostName: "pc", sessionName: "build", window: "w", session: "s",
                                     pane: "p", question: "deploy?", expiresIn: 600)
         #expect(await PhonePushRelay.sender(url: relay.url, transport: PhonePushRelay.curl)(alert) == .unregistered)
