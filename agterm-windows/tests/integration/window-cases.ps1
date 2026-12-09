@@ -316,7 +316,8 @@ $shellCases["window-tint"] = {
     $renamed = Invoke-Ctl $state @("window", "rename", "active", "prod")
     if (-not $renamed.ok) { return @("window rename replied $($renamed | ConvertTo-Json -Compress)") }
     $steps = @(
-        @{ Args = @("teal"); Tint = "teal"; On = @("icon") },
+        @{ Args = @("teal"); Tint = "teal"; On = @("name") },
+        @{ Args = @("teal", "--on", "icon"); Tint = "teal"; On = @("icon") },
         @{ Args = @("teal", "--on", "name"); Tint = "teal"; On = @("name") },
         @{ Args = @("yellow", "--on", "icon,name"); Tint = "yellow"; On = @("icon", "name") },
         @{ Args = @("indigo"); Tint = "indigo"; On = @("icon", "name") },
@@ -350,5 +351,11 @@ $shellCases["window-tint"] = {
         if ($node.tint -ne "green" -or (@($node.tintOn) -join ",") -ne "name") { $failures += "window new --tint read $($node | ConvertTo-Json -Compress)" }
         Invoke-Ctl $state @("window", "close", $made.result.id) | Out-Null
     }
+    $plain = Invoke-Ctl $state @("window", "new", "qa", "--tint", "green")
+    if ($plain.ok) {
+        $node = (Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.id -eq $plain.result.id } | Select-Object -First 1
+        if ((@($node.tintOn) -join ",") -ne "name") { $failures += "window new --tint without --tint-on read $($node | ConvertTo-Json -Compress)" }
+        Invoke-Ctl $state @("window", "close", $plain.result.id) | Out-Null
+    } else { $failures += "window new --tint green replied $($plain | ConvertTo-Json -Compress)" }
     $failures
 }
