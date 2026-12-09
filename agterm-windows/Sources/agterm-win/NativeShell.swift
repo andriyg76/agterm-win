@@ -151,8 +151,10 @@ final class NativeShell {
 
         init(_ remote: RemoteWindow) { self.remote = remote }
 
-        var name: String { remote.host.name }
-        var label: String { name }
+        /// name is the window's `NativeControl.serverKey`; `remote.host` reaches the remote.
+        var name: String { remote.key }
+        var label: String { NativeApp.serverLabel(name) }
+        var isOrigin: Bool { remote.mirror.originWindow != nil }
     }
 
     /// windowID is the window's library id, or a server window's `NativeControl.remoteWindowID`.
@@ -471,20 +473,54 @@ final class NativeShell {
         }
     }
 
-    /// startServer opens `name`'s server window, as Start agterm-server in does.
+    /// startServer opens `name`'s server window, as Start agterm-server in does; a Live sessions host opens the window
+    /// mirroring the one of its windows picked.
     private func startServer(_ name: String) {
-        NativeApp.openServerWindow(name)
+        Task { @MainActor [weak self] in
+            guard let self, let key = await serverKey(name, action: "Open Remote Window") else { return }
+            if let refusal = NativeApp.openServerWindow(key) { present(.notice("Open Remote Window: \(refusal)")) }
+        }
+    }
+
+    /// serverKey is the server window the UI opens for `name`: the remote's own, or for a Live sessions host the one
+    /// mirroring its window, the picker asking which when it has several, as a Mac's picker does. nil when cancelled.
+    private func serverKey(_ name: String, action: String) async -> String? {
+        switch await NativeApp.liveWindows(name, requested: nil) {
+        case .failure(let refusal):
+            present(.notice("\(action): \(refusal.message)"))
+            return nil
+        case .success(nil):
+            return name
+        case .success(let windows?):
+            let offered = RemoteOriginWindow.offered(windows)
+            var requested: String?
+            if offered.count > 1 {
+                let items = offered.map { ControlPickItem(id: $0.id, label: $0.name) }
+                guard let picked = await pick(items, prompt: "Which window of \(name)?", action: action) else { return nil }
+                requested = picked.id
+            }
+            switch RemoteOriginWindow.choose(host: name, windows: windows, requested: requested) {
+            case .failure(let refusal):
+                present(.notice("\(action): \(refusal.message)"))
+                return nil
+            case .success(let origin):
+                let key = NativeControl.serverKey(name, origin: UUID(uuidString: origin.id))
+                NativeApp.nameOrigin(key, origin.name)
+                return key
+            }
+        }
     }
 
     /// connect starts a server window's agterm-server, installing it first when `installing`; while nothing is chosen
     /// for the name, a start that is `asking` first asks whether the server starts at launch.
     func connect(installing: Bool, asking ask: Bool) {
         guard let name = serverName, server(name) == nil, !NativeApp.asking.contains(name) else { return }
-        if ask, ServerLaunch.asks(settings.serverLaunch[name]) {
+        let origin = NativeControl.serverParts(name).origin != nil
+        if !origin, ask, ServerLaunch.asks(settings.serverLaunch[name]) {
             NativeApp.asking.insert(name)
             askServerLaunch(name)
         }
-        let started = Server(RemoteWindow(host: RemoteHost(name: name), stateDirectory: stateDirectory,
+        let started = Server(RemoteWindow(key: name, stateDirectory: stateDirectory,
                                           controlEventSink: events.sink(window: NativeControl.remoteWindowID(name))))
         started.remote.changed = { [weak self] in self?.setNeedsCatalogChanged() }
         started.remote.onNotification = { [weak self] id, notification in
@@ -565,13 +601,14 @@ final class NativeShell {
         log("native shell: starting agterm-server in \(started.label)")
         if running == nil { idleDeck.primary.show(notice: serverName == nil ? NativeShell.noSessionNotice : "") }
         catalogChanged()
-        prepareAndConnect(started, forceInstall: installing)
+        // a Live sessions host runs agterm itself: nothing to install or start there
+        if origin { started.remote.start() } else { prepareAndConnect(started, forceInstall: installing) }
     }
 
     /// reconnect probes a server window's server again while it is not connected.
     func reconnect() {
         guard let server = servers.first, !server.remote.connected else { return }
-        prepareAndConnect(server, forceInstall: false)
+        if server.isOrigin { server.remote.start() } else { prepareAndConnect(server, forceInstall: false) }
     }
 
     private func showAbout() {
@@ -1088,7 +1125,7 @@ final class NativeShell {
         guard settings.general.asksBeforeQuit, zmx.decision.active != .live else { return then(true) }
         let ending = locals.filter { !$0.exited && !$0.allPanesBackedByZmx }.count
         let question = quitting ? NativeMenu.quitQuestion(runningLocalSessions: ending)
-            : NativeMenu.windowCloseQuestion(window: serverName ?? NativeApp.book.entry(windowID)?.name ?? "window", runningLocalSessions: ending)
+            : NativeMenu.windowCloseQuestion(window: serverName.map(NativeApp.serverLabel) ?? NativeApp.book.entry(windowID)?.name ?? "window", runningLocalSessions: ending)
         guard let question else { return then(true) }
         closeWaiters.append(then)
         guard closeWaiters.count == 1 else { return }
@@ -1790,8 +1827,11 @@ final class NativeShell {
     /// already showing it comes forward, through `window.remote.open`.
     private func openRemoteWindowFromUI() {
         Task { @MainActor [weak self] in
-            guard let self, let name = await pickRemote(prompt: "Open a window for which host?", action: "Open Remote Window") else { return }
-            let reply = await NativeControl.handle(ControlRequest(cmd: .windowRemoteOpen, args: ControlArgs(host: name)), host: self, version: "")
+            guard let self, let name = await pickRemote(prompt: "Open a window for which host?", action: "Open Remote Window"),
+                  let key = await serverKey(name, action: "Open Remote Window") else { return }
+            var args = ControlArgs(host: name)
+            args.originWindow = NativeControl.serverParts(key).origin?.uuidString
+            let reply = await NativeControl.handle(ControlRequest(cmd: .windowRemoteOpen, args: args), host: self, version: "")
             log("native shell: open remote window \(name): \(reply.ok ? "ok" : reply.error ?? "failed")")
             if !reply.ok { present(.notice("Open Remote Window: \(reply.error ?? "\(name) did not open")")) }
         }
@@ -1803,13 +1843,22 @@ final class NativeShell {
     private func newRemoteSessionFromUI() {
         let workspace = localStore.workspaces.first { $0.id == localStore.currentWorkspaceID && !$0.isRoot }?.name
         Task { @MainActor [weak self] in
-            guard let self, let name = await pickRemote(prompt: "New session on which host?", action: "New Remote Session") else { return }
-            if let refusal = NativeApp.openServerWindow(name) { return present(.notice("New Remote Session: \(refusal)")) }
-            guard let owner = await Self.connectedServerShell(name) else {
-                return present(.notice("New Remote Session: no connection to \(name)"))
-            }
+            guard let self, let name = await pickRemote(prompt: "New session on which host?", action: "New Remote Session"),
+                  let key = await serverKey(name, action: "New Remote Session") else { return }
             var args = ControlArgs(host: name)
             args.workspaceName = workspace
+            // a Live sessions host's session is attached here, as on agterm-linux; agterm-server's lands in its window
+            if let origin = NativeControl.serverParts(key).origin {
+                args.originWindow = origin.uuidString
+                let reply = await NativeControl.handle(ControlRequest(cmd: .sessionRemoteNew, args: args), host: self, version: "")
+                log("native shell: new remote session on \(name): \(reply.ok ? "ok" : reply.error ?? "failed")")
+                if !reply.ok { present(.notice("New Remote Session: \(reply.error ?? "no session on \(name)")")) }
+                return
+            }
+            if let refusal = NativeApp.openServerWindow(key) { return present(.notice("New Remote Session: \(refusal)")) }
+            guard let owner = await Self.connectedServerShell(key) else {
+                return present(.notice("New Remote Session: no connection to \(name)"))
+            }
             let reply = await NativeControl.handle(ControlRequest(cmd: .sessionRemoteNew, args: args), host: owner, version: "")
             log("native shell: new remote session on \(name): \(reply.ok ? "ok" : reply.error ?? "failed")")
             if !reply.ok { owner.present(.notice("New Remote Session: \(reply.error ?? "no session on \(name)")")) }
@@ -2753,7 +2802,7 @@ final class NativeShell {
         guard serverOverlays[sessionID] == nil, serverPageOverlays[sessionID] == nil else { return false }
         let command: String
         do {
-            command = RemoteHost.commandLine(try RemoteSession.runJobCommand(host: server.name, job: overlay.job, token: overlay.token))
+            command = RemoteHost.commandLine(try RemoteSession.runJobCommand(host: server.remote.host.name, job: overlay.job, token: overlay.token))
         } catch {
             log("native shell: replica overlay for [\(sessionID)]: \(error)")
             return false
@@ -3895,7 +3944,7 @@ final class NativeShell {
     /// openWindows names Navigate's window items in `NativeApp.windowOrder`, a server window after its server.
     private var openWindows: (names: [String], current: Int?) {
         let order = NativeApp.windowOrder
-        return (order.map { $0.serverName ?? NativeApp.book.entry($0.windowID)?.name ?? "" }, order.firstIndex { $0 === self })
+        return (order.map { $0.serverName.map(NativeApp.serverLabel) ?? NativeApp.book.entry($0.windowID)?.name ?? "" }, order.firstIndex { $0 === self })
     }
 
     /// windowMenu is File's window section; a server window is named after its server and kept by it, not the library.
@@ -4306,7 +4355,7 @@ final class NativeShell {
     /// customWindowName is the name the user gave this local window, as a Mac's title bar shows it, or a server window's
     /// server, which names the host its sessions run on.
     private var customWindowName: String? {
-        if let serverName { return serverName }
+        if let serverName { return NativeApp.serverLabel(serverName) }
         guard let name = NativeApp.book.entry(windowID)?.name, !WindowInfo.isAutoName(name) else { return nil }
         return name
     }
@@ -5278,9 +5327,11 @@ extension NativeShell: NativeControlHost {
 
     /// remoteServers are a server window's own server, and in a local window every remote, started in its window or not.
     var remoteServers: [NativeControl.RemoteServer] {
-        (serverName.map { [$0] } ?? menuServers).map { name in
+        (serverName.map { [$0] } ?? NativeApp.serverKeys).map { name in
             let started = startedServer(name)
-            return NativeControl.RemoteServer(name: name, started: started != nil, state: started?.remote.mirror.state)
+            let origin = NativeControl.serverParts(name).origin != nil
+            return NativeControl.RemoteServer(name: name, started: started != nil, state: started?.remote.mirror.state,
+                                              label: origin ? NativeApp.serverLabel(name) : nil)
         }
     }
 
@@ -5288,6 +5339,15 @@ extension NativeShell: NativeControlHost {
 
     func startRemoteServer(_ name: String) -> String? {
         NativeApp.openServerWindow(name, asking: false)
+    }
+
+    func startOriginWindow(_ key: String, originName: String) -> String? {
+        NativeApp.nameOrigin(key, originName)
+        return NativeApp.openServerWindow(key, asking: false)
+    }
+
+    func remoteOrigin(_ name: String, requested: String?) async -> Result<ControlWindowNode?, NativeControl.Refusal> {
+        await NativeApp.remoteOrigin(name, requested: requested)
     }
 
     /// serverState is a server window's catalog stream.

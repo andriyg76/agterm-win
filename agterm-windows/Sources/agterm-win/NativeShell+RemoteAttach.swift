@@ -66,6 +66,32 @@ extension NativeShell {
                                                 parentRemains: localStore.session(withID: parent) != nil)
     }
 
+    func newOriginSession(_ name: String, _ create: RemoteSessionCreate, origin: ControlWindowNode) async -> ControlResponse {
+        guard serverName == nil, let workspace = localStore.currentWorkspaceID,
+              let target = localStore.workspaces.first(where: { $0.id == workspace }) else {
+            return ControlResponse(ok: false, error: "no local workspace to attach into")
+        }
+        let arguments = create.arguments(origin: .mac(window: origin.id), workspaceName: create.workspaceName ?? (target.isRoot ? nil : target.name))
+        let host = RemoteHost(name: name)
+        let reply = await Task.detached { () -> ControlResponse? in
+            guard let argv = try? RemoteSession.controlCommand(host: name, arguments: arguments), let ran = try? host.run(argv) else { return nil }
+            return try? JSONDecoder().decode(ControlResponse.self, from: Data(ran.stdout.utf8))
+        }.value
+        guard let reply else { return ControlResponse(ok: false, error: "\(name) gave no answer; whether the session was created is unknown") }
+        guard reply.ok, let id = reply.result?.id else { return reply }
+        let deadline = Date().addingTimeInterval(20)
+        repeat {
+            if let tree = await remoteTree(name).result?.remote, tree.sessions.contains(where: { $0.id == id }) {
+                guard localStore.workspaces.contains(where: { $0.id == workspace }) else {
+                    return ControlResponse(ok: false, error: "the destination workspace closed; the session remains on \(name)")
+                }
+                return await attachRemote(name, session: id, group: false, workspace: .id(workspace.uuidString))
+            }
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        } while Date() < deadline
+        return ControlResponse(ok: false, error: "session \(id) was created on \(name), but could not be attached")
+    }
+
     /// forwardAttached sends a GUI action on a row attached from another host to its origin, as macOS
     /// `AppActions.forwardAttached` does, with the wait and a failure in a HUD over the row; false when `id` is not such a
     /// row, which then runs here as before.
