@@ -119,6 +119,8 @@ struct SidebarTintTests {
         let named = SidebarTint(color: .green, parts: [.name])
         #expect(ControlTintUpdate.set(.red, parts: nil).resolved(over: named) == SidebarTint(color: .red, parts: [.name]))
         #expect(ControlTintUpdate.set(.red, parts: nil).resolved(over: nil) == SidebarTint(color: .red))
+        #expect(ControlTintUpdate.set(.red, parts: nil).resolved(over: nil, startingOn: SidebarTint.windowPlacement)
+            == SidebarTint(color: .red, parts: [.name]))
         #expect(ControlTintUpdate.set(.red, parts: [.icon, .name]).resolved(over: named)
             == SidebarTint(color: .red, parts: [.icon, .name]))
         #expect(ControlTintUpdate.clear.resolved(over: named) == nil)

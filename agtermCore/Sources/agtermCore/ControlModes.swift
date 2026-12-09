@@ -316,12 +316,12 @@ public enum ControlTintUpdate: Equatable, Sendable {
     }
 
     /// resolved is the tint this update leaves on a row that has `current`: a set without parts keeps the
-    /// row's own parts, starting at the icon.
-    public func resolved(over current: SidebarTint?) -> SidebarTint? {
+    /// row's own parts, an untinted row starting on `placement`.
+    public func resolved(over current: SidebarTint?, startingOn placement: Set<TintPart> = [.icon]) -> SidebarTint? {
         switch self {
         case .clear: nil
         case let .set(color, parts?): SidebarTint(color: color, parts: parts)
-        case let .set(color, nil): SidebarTint.recolor(current, to: color)
+        case let .set(color, nil): SidebarTint.recolor(current, to: color, startingOn: placement)
         }
     }
 }
