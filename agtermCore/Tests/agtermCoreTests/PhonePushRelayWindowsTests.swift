@@ -76,14 +76,17 @@ struct PhonePushRelayWindowsTests {
             }
         }
 
+        private func stored() -> (headers: [String], body: Data)? {
+            lock.lock()
+            defer { lock.unlock() }
+            return request
+        }
+
         /// received is what the listener read: its header lines and its body.
         func received() async throws -> (headers: [String], body: Data) {
             let deadline = Date().addingTimeInterval(30)
             while Date() < deadline {
-                lock.lock()
-                let read = request
-                lock.unlock()
-                if let read { return read }
+                if let read = stored() { return read }
                 try await Task.sleep(nanoseconds: 50_000_000)
             }
             throw CocoaError(.fileReadNoSuchFile)
