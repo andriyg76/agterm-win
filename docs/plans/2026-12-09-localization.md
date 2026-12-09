@@ -85,7 +85,38 @@ Coverage is computed by the checker, never stored.
 3. Site i18n with `uk`; Store and winget `uk-UA`.
 4. `fr` and `de` first (largest audiences, and German length tests the layout), then `es`, `es-MX`, `et`, `ca`, `eu`,
    `en-GB` across app, site and store.
-5. Dialect overlays and `en-emodeng`, as contributors write them; `CONTRIBUTING` section on adding a locale.
+5. User locales, New/Edit/Share, `en-x-keys`, in-app check and the `locale` commands, before the community opens.
+6. Weblate project for app and site strings; dialect overlays and `en-emodeng` as contributors write them;
+   `CONTRIBUTING` section on adding a locale; Get Latest Translations.
+
+## Community
+
+Anyone can make a dialect or fix a translation for themselves, use it at once, and send it upstream.
+
+- User locales: `%USERPROFILE%\.config\agterm\locales\<tag>.json`, the same format as the bundled ones.
+  A user file with a bundled tag overlays it key by key; a new tag needs `parent` and `endonym` in the file.
+  The app reloads a changed file as it reloads the keymap, and lists its source (bundled, user, downloaded).
+- New dialect: Settings ▸ General ▸ Language ▸ New… asks for the parent and an endonym, builds the tag
+  (subdivision picker, or `x-<name>`), writes an empty overlay and opens it in the editor.
+- Edit: Language ▸ Edit… writes the user file if missing (an empty overlay of the bundled locale, never a copy, so
+  later releases still fill untranslated keys) and opens it, like Edit Keymap.
+- Finding a key: pseudo-locale `en-x-keys` shows every key instead of its text; `qps-ploc` (the Windows pseudo-locale)
+  shows lengthened accented English to find clipping. No extra setting.
+- Check: the CI checker's code lives in `AgtermWinKit`, so the app runs it on user files: missing keys, keys the
+  base no longer has, placeholder and plural mismatches. A broken entry falls back to the parent, never blanks the UI.
+- Download: every merged community locale ships in each release. Language ▸ Get Latest Translations fetches the
+  repository's merged catalogs from GitHub between releases, only when chosen; `PRIVACY.md` gains that line.
+- Send upstream: Language ▸ Share… exports the user file (only the keys it changes) and opens the community page.
+  The hub is Hosted Weblate (free for open source): it takes the JSON, keeps per-locale reviewers, marks
+  translations stale when the English changes, and opens pull requests here. A GitHub pull request or an issue
+  with the file attached is the fallback. The app sends nothing itself and needs no account.
+- Strings are plain text: no markup, links or format specifiers beyond named placeholders, so a catalog cannot
+  restyle the UI. Review still rejects misleading text (a string asking for a password), user files included
+  only by the user's own choice.
+- Merging: a locale needs a maintainer in the manifest and a clean check; an overlay has no coverage minimum.
+  Key ids are stable; a renamed key keeps its old id as an alias for one release.
+- Control API: `agtermctl locale list` (source, parent, coverage), `locale new --parent <tag> --name <endonym>
+  [--tag <tag>]`, `locale edit <tag>`, `locale check [<tag>]`, `locale export <tag>`, `locale fetch`.
 
 ## Choosing a language
 
@@ -106,6 +137,7 @@ oblast; and where someone is is not their dialect.
 
 ## Open
 
+- Community hub: Hosted Weblate (proposed) or GitHub pull requests only?
 - Who translates and reviews `es`, `et`, `ca`, `eu`, `fr` and `de` (machine draft plus a native reviewer?), and who owns each dialect.
 - Remote windows: accept English server-side text for now, or map server error codes before phase 2 ships?
 - Live language switch without restart: worth the re-layout work?
