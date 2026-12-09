@@ -4125,6 +4125,7 @@ final class NativeShell {
             Task { @MainActor in
                 let response = await NativeApp.setWindowTint(id, choice.applied(to: NativeApp.tint(id), startingOn: SidebarTint.windowPlacement))
                 log("native shell: window tint: \(response.ok ? "ok" : response.error ?? "failed")")
+                if !response.ok { self.present(.notice("The window could not be tinted: \(response.error ?? "")")) }
             }
         case .recent(let index)?: reopenRecent(index)
         case .recentRemote(let index)?:
