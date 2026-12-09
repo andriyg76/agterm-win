@@ -127,6 +127,12 @@ public protocol NativeControlHost: AnyObject {
     /// appIcon is Settings ▸ Interface ▸ App icon, every window's.
     var appIcon: AppIconColor { get }
     func setAppIcon(_ color: AppIconColor)
+    /// language is Settings ▸ Language's tag, nil to follow Windows; it applies at the next start.
+    var language: String? { get }
+    func setLanguage(_ tag: String?)
+    /// localeManifest is the bundled languages; activeLocale is the one this run shows.
+    var localeManifest: LocaleManifest { get }
+    var activeLocale: String { get }
     /// updateStatus is the update schedule `version` reports, nil for a build with no install channel.
     var updateStatus: ControlUpdateStatus? { get }
     func checkForUpdates() async -> ControlResponse
@@ -342,13 +348,13 @@ public enum NativeControl {
             case .success(nil): return ControlResponse(ok: true, result: ControlResult(tree: tree(host)))
             case .success(let remote?):
                 guard let store = host.remoteStore(remote) else { return failure("remote window is not connected") }
-                // the density, dialog style, app icon and server updates are the app's, so a server window's tree reports them as the local one does
-                return ControlResponse(ok: true, result: ControlResult(tree: store.controlTree(paneForeground: { _ in nil },
-                                                                                           flaggedLayout: host.flaggedLayout,
-                                                                                           sidebarDensity: host.sidebarDensity,
-                                                                                           dialogStyle: host.dialogStyle,
-                                                                                           appIcon: host.appIcon,
-                                                                                           serverUpdates: host.serverUpdates)))
+                // the density, dialog style, app icon, language and server updates are the app's, so a server window's tree
+                // reports them as the local one does
+                var tree = store.controlTree(paneForeground: { _ in nil }, flaggedLayout: host.flaggedLayout,
+                                             sidebarDensity: host.sidebarDensity, dialogStyle: host.dialogStyle,
+                                             appIcon: host.appIcon, serverUpdates: host.serverUpdates)
+                tree.language = host.language ?? "system"
+                return ControlResponse(ok: true, result: ControlResult(tree: tree))
             }
         case .version:
             var result = ControlResult(app: AppIdentity(version: version), updates: host.updateStatus)
@@ -607,6 +613,17 @@ public enum NativeControl {
             }
             host.setAppIcon(color)
             return ControlResponse(ok: true, result: ControlResult(text: color.rawValue))
+        case .appLanguage:
+            switch LocaleControl.choice(request.args?.mode, manifest: host.localeManifest) {
+            case .invalid(let message): return failure(message)
+            case .system: host.setLanguage(nil)
+            case .tag(let tag): host.setLanguage(tag)
+            }
+            return ControlResponse(ok: true, result: ControlResult(text: host.language ?? "system"))
+        case .localeList:
+            var result = ControlResult()
+            result.locales = LocaleControl.list(host.localeManifest, active: host.activeLocale)
+            return ControlResponse(ok: true, result: result)
         case .sidebarFlaggedLayout:
             let layout: FlaggedViewLayout
             switch ControlFlaggedLayoutMode.parse(request.args?.mode) {
@@ -839,7 +856,7 @@ public enum NativeControl {
                                  defaultDir: workspace.defaultDir, sessions: workspace.sessions.map { node in locals[node.id].map { sessionNode($0, shape: node, host: host) } ?? node })
         }
         let dashboard = host.dashboard
-        return ControlTree(workspaces: workspaces, sidebarVisible: host.sidebarVisible, sidebarMode: shape.sidebarMode,
+        var tree = ControlTree(workspaces: workspaces, sidebarVisible: host.sidebarVisible, sidebarMode: shape.sidebarMode,
                            sidebarFlaggedLayout: shape.sidebarFlaggedLayout, flaggedOrder: shape.flaggedOrder, sidebarWidth: host.sidebarWidthPoints, workspaceFilter: shape.workspaceFilter, quickVisible: host.quickShown,
                            zoomedSurface: host.zoom.target?.controlID,
                            dashboardMembers: dashboard?.members.map(\.controlRef), dashboardHighlighted: dashboard?.highlighted?.controlRef,
@@ -849,6 +866,8 @@ public enum NativeControl {
                            sidebarDensity: host.sidebarDensity.rawValue, dialogStyle: host.dialogStyle.rawValue,
                            appIcon: host.appIcon.rawValue, serverUpdates: host.serverUpdates.rawValue,
                            canGoBack: host.historyTarget(forward: false) != nil, canGoForward: host.historyTarget(forward: true) != nil)
+        tree.language = host.language ?? "system"
+        return tree
     }
 
     /// sessionNode is a local session as it runs here, with the store's flag, tint and companion fields.

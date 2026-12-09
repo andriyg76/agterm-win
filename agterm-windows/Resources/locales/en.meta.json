@@ -4,5 +4,22 @@
     "cancel": "Button that closes a dialog without applying it.",
     "save": "Button that saves a dialog's changes and closes it.",
     "close": "Button that closes a window that has nothing to apply."
+  },
+  "settings": {
+    "title": "Title bar of the Settings window. agterm is the product name and stays as is.",
+    "restartHint": "Note beside a Settings choice that takes effect only at the next start.",
+    "tab": {
+      "general": "Settings navigation entry and the heading of its page: new sessions, closing, restore, links.",
+      "appearance": "Settings navigation entry and the heading of its page: theme, font, sidebar density.",
+      "interface": "Settings navigation entry and the heading of its page: which title bar and sidebar controls show, dialogs, app icon.",
+      "language": "Settings navigation entry and the heading of its page: the interface language.",
+      "notifications": "Settings navigation entry and the heading of its page: banners, sounds, taskbar flash.",
+      "agentStatus": "Settings navigation entry and the heading of its page: agent status colors and shapes.",
+      "keyMapping": "Settings navigation entry and the heading of its page: keymap.conf, hooks, input layout."
+    },
+    "language": {
+      "label": "Label over the interface language drop-down list.",
+      "system": "First row of the language list: follow the Windows display language. {{language}} is that language's own name, e.g. Українська."
+    }
   }
 }

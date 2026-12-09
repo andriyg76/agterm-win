@@ -54,7 +54,7 @@ extension SettingsWindow {
         add("STATIC", "Restore sessions", 0, 28, 226, 300, 18)
         let restore = add("COMBOBOX", "", Self.dropList, 28, 246, 220, 200, id: Control.restoreMode.rawValue)
         fill(restore, Self.restoreModes.map(\.displayName), selected: Self.restoreModes.firstIndex(of: general.restoreMode))
-        let restoreHint = ["Changes apply after restarting agterm.", original.liveUnavailable].compactMap { $0 }.joined(separator: " ")
+        let restoreHint = [L10n.t("settings.restartHint"), original.liveUnavailable].compactMap { $0 }.joined(separator: " ")
         add("STATIC", restoreHint, 0, 260, 242, 232, 40)
         check(add("BUTTON", "Ask before closing a session", Self.toggle, 28, 286, 232, 22, id: Control.confirmClose.rawValue),
               general.confirmCloseSession)
@@ -107,6 +107,7 @@ extension SettingsWindow {
         let serverRow = row(.serverUpdates)
         let policy = Self.serverUpdatePolicies.indices.contains(serverRow) ? Self.serverUpdatePolicies[serverRow].0 : .ask
         general.serverUpdates = policy == .ask ? nil : policy
+        general.language = language
         general.confirmCloseSession = checked(.confirmClose)
         general.confirmQuit = checked(.confirmQuit) ? nil : false
         general.undoClose = checked(.undoClose)

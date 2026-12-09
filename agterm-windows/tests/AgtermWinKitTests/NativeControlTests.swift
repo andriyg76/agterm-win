@@ -256,6 +256,13 @@ private final class FakeHost: NativeControlHost {
     func setDialogStyle(_ style: DialogStyle) { dialogStyle = style }
     var appIcon = AppIconColor.indigo
     func setAppIcon(_ color: AppIconColor) { appIcon = color }
+    var language: String?
+    func setLanguage(_ tag: String?) { language = tag }
+    var localeManifest = LocaleManifest(locales: [
+        .init(tag: "en", parent: nil, endonym: "English", tier: .base, file: "en.json"),
+        .init(tag: "en-GB", parent: "en", endonym: "English (UK)", tier: .regional, file: "en-GB.json", overlay: true),
+    ])
+    var activeLocale = "en"
     var updateStatus: ControlUpdateStatus?
     var updateReply = ControlResponse(ok: false, error: UpdateCheck.noFeed)
     func checkForUpdates() async -> ControlResponse { updateReply }
@@ -2092,6 +2099,31 @@ struct NativeControlAppIconTests {
         #expect(await NativeControl.handle(ControlRequest(cmd: .tree), host: host, version: "1").result?.tree?.appIcon == "emerald")
         let refused = await NativeControl.handle(ControlRequest(cmd: .appIcon, args: ControlArgs(mode: "violet")), host: host, version: "1")
         #expect(refused.error == "invalid app icon: violet" && host.appIcon == .emerald)
+    }
+}
+
+@MainActor
+struct NativeControlLanguageTests {
+    private func run(_ host: FakeHost, _ cmd: Command, _ mode: String? = nil) async -> ControlResponse {
+        await NativeControl.handle(ControlRequest(cmd: cmd, args: mode.map { ControlArgs(mode: $0) }), host: host, version: "1")
+    }
+
+    @Test func aTagIsStoredAsTheManifestSpellsItAndSystemClearsIt() async {
+        let host = FakeHost()
+        #expect(await run(host, .tree).result?.tree?.language == "system")
+        #expect(await run(host, .appLanguage, "EN-gb").result?.text == "en-GB" && host.language == "en-GB")
+        #expect(await run(host, .tree).result?.tree?.language == "en-GB")
+        #expect(await run(host, .appLanguage, "uk").error?.hasPrefix("unknown language: uk") == true && host.language == "en-GB")
+        #expect(await run(host, .appLanguage, "system").result?.text == "system" && host.language == nil)
+    }
+
+    @Test func theListMarksTheRunningLanguageNotTheChosenOne() async {
+        let host = FakeHost()
+        host.language = "en-GB"
+        let locales = await run(host, .localeList).result?.locales
+        #expect(locales?.map(\.tag) == ["en", "en-GB"])
+        #expect(locales?.map(\.active) == [true, false])
+        #expect(locales?.last?.overlay == true && locales?.last?.parent == "en")
     }
 }
 

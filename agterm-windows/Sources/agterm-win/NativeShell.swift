@@ -5335,6 +5335,18 @@ extension NativeShell: NativeControlHost {
         nt_set_app_icon(color.group)
     }
 
+    var language: String? { settings.general.language }
+
+    /// setLanguage is Settings ▸ Language; the next start shows it.
+    func setLanguage(_ tag: String?) {
+        settings.general.language = tag
+        saveSettings()
+    }
+
+    var localeManifest: LocaleManifest { L10n.manifest }
+
+    var activeLocale: String { L10n.current.tag }
+
     /// setSidebarDensity is the Settings picker's choice for every window, as macOS's `sidebar.density` is app-wide.
     func setSidebarDensity(_ density: SidebarDensity) {
         settings.interface.density = density
