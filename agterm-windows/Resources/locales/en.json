@@ -349,7 +349,8 @@
     "removeLabelFromFocus": "Remove {{label}} from Focus",
     "expandWorkspace": "Expand Workspace",
     "exitFullScreen": "Exit Full Screen",
-    "view": "View"
+    "view": "View",
+    "topLevel": "Top Level"
   },
   "dialog": {
     "closeLocal": "Close {{name}}? Its program ends.",
@@ -365,8 +366,19 @@
       "terminateUndoable": "Terminate ends it on {{host}} for every computer showing it; Reopen Closed Item brings it back for a few seconds.",
       "terminateFinal": "Terminate ends it on {{host}} for every computer showing it, with no undo.",
       "detach": "Detach",
-      "terminate": "Terminate"
-    }
+      "terminate": "Terminate",
+      "needsConnection": "Terminate needs a connection to {{host}}.",
+      "lastWorkspace": "{{host}} keeps at least one workspace, so its only one cannot be terminated."
+    },
+    "deleteWorkspace_one": "Delete workspace {{name}} and close its session?",
+    "deleteWorkspace_other": "Delete workspace {{name}} and close its {{count}} sessions?",
+    "clearFlagged_one": "Clear flagged sessions? This unflags 1 session. The session itself is not closed.",
+    "clearFlagged_other": "Clear flagged sessions? This unflags {{count}} sessions. The sessions themselves are not closed.",
+    "renameWindow": {
+      "caption": "Rename Window",
+      "label": "Window name:"
+    },
+    "deleteWindow": "Delete {{name}}? Its sessions end and the window leaves Open Window."
   },
   "shim": {
     "ok": "OK",
@@ -397,7 +409,8 @@
     "moveToTop": "Move to Top",
     "moveToBottom": "Move to Bottom",
     "dismiss": "Dismiss",
-    "more": "+{{count}} more"
+    "more": "+{{count}} more",
+    "actionFailed": "{{action}}: {{reason}}"
   },
   "page": {
     "button": {
@@ -415,7 +428,8 @@
     "updateAvailable": "Update Available",
     "recentSessions": "Recent sessions (Ctrl+Tab)",
     "customCommands": "Custom commands",
-    "withChord": "{{title}} ({{chord}})"
+    "withChord": "{{title}} ({{chord}})",
+    "systemMenu": "System menu"
   },
   "tint": {
     "none": "None",
@@ -453,5 +467,40 @@
     "restartAgents": "A skills folder was created for the first time; restart any running agent so it picks up the skill.",
     "notInstalledTitle": "Skill Not Installed",
     "installedTitle": "Agent Skill Installed"
+  },
+  "shell": {
+    "noSession": "No session selected",
+    "restoring": "Restoring sessions…",
+    "chooseDirectory": "Choose a directory for the new session"
+  },
+  "about": {
+    "caption": "About agterm"
+  },
+  "server": {
+    "cannotDownload": "{{label}}: this build cannot download agterm-server ({{error}}). Install from a release build or run install.sh there.",
+    "starting": "{{label}}: starting agterm-server…",
+    "serviceDidNotStart": "Service did not start ({{reason}}). Installing…",
+    "linuxDidNotStart": "{{label}}: agterm-linux did not start within {{seconds}} s",
+    "newSessionFailed": "New session on {{server}} failed: {{reason}}",
+    "restartingDistribution": "{{label}}: restarting the distribution…"
+  },
+  "remote": {
+    "reattachWhich": "Reattach which?",
+    "noLongerDetached": "{{name}} is no longer detached.",
+    "notConnected": "{{host}} is not connected.",
+    "openWindowWhich": "Open a window for which host?",
+    "openWindowAction": "Open Remote Window",
+    "newSessionWhich": "New session on which host?",
+    "newSessionAction": "New Remote Session",
+    "didNotOpen": "{{host}} did not open",
+    "noConnection": "no connection to {{host}}",
+    "noSession": "no session on {{host}}",
+    "itNoLongerDetached": "It is no longer detached."
+  },
+  "defaultFolder": {
+    "serverPromptTopLevel": "Folder on the server for new top-level sessions:",
+    "serverPrompt": "Folder on the server for new sessions in {{name}}:",
+    "pickTitle": "Choose the default folder for {{name}}",
+    "notSet": "The default folder could not be set."
   }
 }

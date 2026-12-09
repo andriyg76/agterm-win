@@ -429,11 +429,11 @@ final class NativeShell {
     }
 
     /// noSessionNotice is what a local window shows with no session in view, as upstream's detail pane does.
-    static let noSessionNotice = "No session selected"
+    static var noSessionNotice: String { L10n.t("shell.noSession") }
 
     /// showRestoring is what a launch's window shows between its first paint and `started()`.
     func showRestoring() {
-        idleDeck.primary.show(notice: "Restoring sessions\u{2026}")
+        idleDeck.primary.show(notice: L10n.t("shell.restoring"))
     }
 
     // MARK: agterm-server
@@ -627,9 +627,9 @@ final class NativeShell {
         let picked = withWideStrings(labels) { labels in
             withWideStrings(targets) { targets in
                 (action ?? []).withUnsafeBufferPointer { action in
-                    nt_about_card(UnsafeMutableRawPointer(window), Array("About agterm".utf16) + [0], Array(info.aboutTitle.utf16) + [0],
+                    nt_about_card(UnsafeMutableRawPointer(window), Array(L10n.t("about.caption").utf16) + [0], Array(info.aboutTitle.utf16) + [0],
                                   Array(details.utf16) + [0], labels, targets, Int32(links.count), update == nil ? nil : action.baseAddress,
-                                  Array("Close".utf16) + [0])
+                                  Array(L10n.t("page.button.close").utf16) + [0])
                 }
             }
         }
@@ -679,8 +679,7 @@ final class NativeShell {
                 release = try serverRelease()
             } catch {
                 log("server release info unavailable: \(error)")
-                finish(NoticeBar.Message(source: host.name, text: "\(label): this build cannot download agterm-server (\(error)). "
-                                         + "Install from a release build or run install.sh there.", severity: .error, actions: [.openLog]))
+                finish(NoticeBar.Message(source: host.name, text: L10n.t("server.cannotDownload", ["label": label, "error": "\(error)"]), severity: .error, actions: [.openLog]))
                 return
             }
             if forceInstall {
@@ -703,14 +702,14 @@ final class NativeShell {
             finish(nil)
         case .startServiceThenConnect:
             Self.awaitUserManager(host, label: label)
-            Self.dispatchNotice(host.name, "\(label): starting agterm-server…", .progress)
+            Self.dispatchNotice(host.name, L10n.t("server.starting", ["label": label]), .progress)
             let start = host.startService()
             if start.ok {
                 finish(nil)
             } else {
                 log("remote start service failed: \(start.message)")
                 finish(Self.installWithRetries(host: host, label: label, shipped: shipped,
-                                               preamble: "Service did not start (\(start.message)). Installing…"))
+                                               preamble: L10n.t("server.serviceDidNotStart", ["reason": start.message])))
             }
         case .install(let reason):
             finish(Self.installWithRetries(host: host, label: label, shipped: shipped, preamble: reason))
@@ -770,7 +769,7 @@ final class NativeShell {
             dispatchNotice(host.name, TerminalQuestion.waitingText(label: label, seconds: Int(Date().timeIntervalSince(started))), .progress)
             Thread.sleep(forTimeInterval: 1)
         }
-        return NoticeBar.Message(source: host.name, text: "\(label): agterm-linux did not start within \(Int(TerminalQuestion.wait)) s",
+        return NoticeBar.Message(source: host.name, text: L10n.t("server.linuxDidNotStart", ["label": label, "seconds": "\(Int(TerminalQuestion.wait))"]),
                                  severity: .error, actions: [.retry, .openLog])
     }
 
@@ -1617,7 +1616,7 @@ final class NativeShell {
             let response = await newSession(on: server, workspace: workspace)
             log("native shell: new session on \(server.label): \(response.ok ? "ok" : response.error ?? "failed")")
             if !response.ok {
-                present(.notice("New session on \(server.label) failed: \(response.error ?? "")"))
+                present(.notice(L10n.t("server.newSessionFailed", ["server": server.label, "reason": response.error ?? ""])))
             }
         }
     }
@@ -1709,7 +1708,7 @@ final class NativeShell {
         let workspace = structureWorkspace(destination) ?? localStore.currentWorkspaceID
         let start = revealDirectory(selected) ?? ""
         var path = [UInt16](repeating: 0, count: 32768)
-        let title = Array("Choose a directory for the new session".utf16) + [0]
+        let title = Array(L10n.t("shell.chooseDirectory").utf16) + [0]
         guard nt_pick_folder(UnsafeMutableRawPointer(window), title, Array(start.utf16) + [0], &path, Int32(path.count)) == 1 else {
             log("native shell: open directory cancelled")
             return
@@ -1752,7 +1751,7 @@ final class NativeShell {
         let terminate: () -> Void = { [self] in Task { @MainActor in _ = await perform(.closeSession(id, undoable: true), on: id) } }
         let connected = server.remote.connected
         if connected, server.remote.mirror.closeScope(session: id)?.live == false { return terminate() }
-        let blocked = connected ? nil : "Terminate needs a connection to \(server.label)."
+        let blocked = connected ? nil : L10n.t("dialog.detach.needsConnection", ["host": server.label])
         present(.detachOrTerminate("“\(session.displayName)”", host: server.label, terminateBlocked: blocked, undoable: true)) { [self] in
             switch $0.buttonID {
             case "detach": detachServerRow(.sessionDetach, id)
@@ -1780,7 +1779,7 @@ final class NativeShell {
             ControlPickItem(id: item.id.uuidString, label: item.name,
                             subtitle: item.kind == .workspace ? "Workspace" : item.ended ? "Ended" : nil)
         }
-        let pick = PendingPick(id: UUID().uuidString, items: items, prompt: "Reattach which?")
+        let pick = PendingPick(id: UUID().uuidString, items: items, prompt: L10n.t("remote.reattachWhich"))
         Task { @MainActor [weak self] in
             guard let self else { return }
             // pick() opens the slot before it suspends; the palette is drawn once the slot holds it
@@ -1789,10 +1788,10 @@ final class NativeShell {
             interactionsChanged(follow: false)
             guard let picked = await waiting.value, picked.result == .picked else { return }
             guard let item = server.remote.mirror.detachedItems.first(where: { $0.id.uuidString == picked.id }) else {
-                return present(.notice("\(picked.label ?? "It") is no longer detached."))
+                return present(.notice(picked.label.map { L10n.t("remote.noLongerDetached", ["name": $0]) } ?? L10n.t("remote.itNoLongerDetached")))
             }
             if item.kind == .session, item.ended {
-                guard server.remote.connected else { return present(.notice("\(server.label) is not connected.")) }
+                guard server.remote.connected else { return present(.notice(L10n.t("remote.notConnected", ["host": server.label]))) }
                 _ = await perform(.closeSession(item.id), on: item.id)
                 return
             }
@@ -1829,13 +1828,13 @@ final class NativeShell {
     /// already showing it comes forward, through `window.remote.open`.
     private func openRemoteWindowFromUI() {
         Task { @MainActor [weak self] in
-            guard let self, let name = await pickRemote(prompt: "Open a window for which host?", action: "Open Remote Window"),
-                  let key = await serverKey(name, action: "Open Remote Window") else { return }
+            guard let self, let name = await pickRemote(prompt: L10n.t("remote.openWindowWhich"), action: L10n.t("remote.openWindowAction")),
+                  let key = await serverKey(name, action: L10n.t("remote.openWindowAction")) else { return }
             var args = ControlArgs(host: name)
             args.originWindow = NativeControl.serverParts(key).origin?.uuidString
             let reply = await NativeControl.handle(ControlRequest(cmd: .windowRemoteOpen, args: args), host: self, version: "")
             log("native shell: open remote window \(name): \(reply.ok ? "ok" : reply.error ?? "failed")")
-            if !reply.ok { present(.notice("Open Remote Window: \(reply.error ?? "\(name) did not open")")) }
+            if !reply.ok { present(.notice(L10n.t("notice.actionFailed", ["action": L10n.t("remote.openWindowAction"), "reason": reply.error ?? L10n.t("remote.didNotOpen", ["host": name])]))) }
         }
     }
 
@@ -1845,8 +1844,8 @@ final class NativeShell {
     private func newRemoteSessionFromUI() {
         let workspace = localStore.workspaces.first { $0.id == localStore.currentWorkspaceID && !$0.isRoot }?.name
         Task { @MainActor [weak self] in
-            guard let self, let name = await pickRemote(prompt: "New session on which host?", action: "New Remote Session"),
-                  let key = await serverKey(name, action: "New Remote Session") else { return }
+            guard let self, let name = await pickRemote(prompt: L10n.t("remote.newSessionWhich"), action: L10n.t("remote.newSessionAction")),
+                  let key = await serverKey(name, action: L10n.t("remote.newSessionAction")) else { return }
             var args = ControlArgs(host: name)
             args.workspaceName = workspace
             // a Live sessions host's session is attached here, as on agterm-linux; agterm-server's lands in its window
@@ -1863,7 +1862,7 @@ final class NativeShell {
             }
             let reply = await NativeControl.handle(ControlRequest(cmd: .sessionRemoteNew, args: args), host: owner, version: "")
             log("native shell: new remote session on \(name): \(reply.ok ? "ok" : reply.error ?? "failed")")
-            if !reply.ok { owner.present(.notice("New Remote Session: \(reply.error ?? "no session on \(name)")")) }
+            if !reply.ok { owner.present(.notice(L10n.t("notice.actionFailed", ["action": L10n.t("remote.newSessionAction"), "reason": reply.error ?? L10n.t("remote.noSession", ["host": name])]))) }
         }
     }
 
@@ -2230,7 +2229,7 @@ final class NativeShell {
                 return deleteServerWorkspace(workspace, name: named.name, on: server)
             }
             guard !named.sessions.isEmpty else { return deleteWorkspace(workspace) }
-            let question = "Delete workspace \(named.name) and close its \(named.sessions.count) session(s)?"
+            let question = L10n.plural("dialog.deleteWorkspace", count: named.sessions.count, ["name": named.name])
             present(.confirm(question)) { [self] in if $0.buttonID == "ok" { deleteWorkspace(workspace) } }
         case .focusWorkspace:
             guard let target = focusTarget(workspace, session: session, destination: destination) else { return }
@@ -2245,8 +2244,7 @@ final class NativeShell {
         case .clearFlagged:
             let count = storeOf(destination).clearableFlagCount
             guard count > 0 else { return }
-            let question = count == 1 ? "Clear flagged sessions? This unflags 1 session. The session itself is not closed."
-                : "Clear flagged sessions? This unflags \(count) sessions. The sessions themselves are not closed."
+            let question = L10n.plural("dialog.clearFlagged", count: count)
             args.mode = "clear"
             present(.confirm(question)) { [self, args] in if $0.buttonID == "ok" { structure(.sessionFlag, target: nil, args) } }
         case .addToFocus:
@@ -2312,10 +2310,10 @@ final class NativeShell {
     /// server one, which this PC cannot browse.
     private func chooseDefaultFolder(for workspace: Workspace, destination: SidebarDestination) {
         let name = workspace.isRoot ? ControlWorkspaceNode.rootLabel.lowercased() : workspace.name
-        let sessions = workspace.isRoot ? "new top-level sessions" : "new sessions in \(name)"
+        let label = workspace.isRoot ? L10n.t("defaultFolder.serverPromptTopLevel") : L10n.t("defaultFolder.serverPrompt", ["name": name])
         guard destination.isLocal else {
             let initial = workspace.defaultDirectory ?? selected.flatMap { sessionFolder($0, in: storeOf(destination)) } ?? ""
-            present(.prompt(caption: "Default Folder", label: "Folder on the server for \(sessions):", initial: initial)) {
+            present(.prompt(caption: L10n.t("menu.defaultFolder"), label: label, initial: initial)) {
                 [self] answer in
                 guard answer.buttonID == "ok", let text = answer.text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return }
                 confirmDefaultFolder(text, for: workspace, destination: destination)
@@ -2324,7 +2322,7 @@ final class NativeShell {
         }
         let start = workspace.defaultDirectory ?? revealDirectory(selected) ?? ""
         var path = [UInt16](repeating: 0, count: 32768)
-        let title = Array("Choose the default folder for \(name)".utf16) + [0]
+        let title = Array(L10n.t("defaultFolder.pickTitle", ["name": name]).utf16) + [0]
         guard nt_pick_folder(UnsafeMutableRawPointer(window), title, Array(start.utf16) + [0], &path, Int32(path.count)) == 1 else { return }
         confirmDefaultFolder(String(decoding: path.prefix { $0 != 0 }, as: UTF16.self), for: workspace, destination: destination)
     }
@@ -2348,7 +2346,7 @@ final class NativeShell {
         Task { @MainActor in
             let response = await NativeControl.structure(request, host: self)
             log("native shell: workspace.default-dir \(workspace): \(response.ok ? "ok" : response.error ?? "failed")")
-            if !response.ok { present(.notice(response.error ?? "The default folder could not be set.")) }
+            if !response.ok { present(.notice(response.error ?? L10n.t("defaultFolder.notSet"))) }
         }
     }
 
@@ -2408,11 +2406,11 @@ final class NativeShell {
                 }
                 guard !candidates.isEmpty else { return nil }
                 parents += candidates.map(\.id)
-                return NativeMenu.ParentGroup(workspace: workspace.isRoot ? "Top Level" : workspace.name, sessions: candidates.map(\.displayName))
+                return NativeMenu.ParentGroup(workspace: workspace.isRoot ? L10n.t("menu.topLevel") : workspace.name, sessions: candidates.map(\.displayName))
             }
         }
         if session != nil { state.workspace = nil }
-        state.moveTargets = targets.map { $0.isRoot ? "Top Level" : $0.name }
+        state.moveTargets = targets.map { $0.isRoot ? L10n.t("menu.topLevel") : $0.name }
         if let session {
             state.tints = [store.session(withID: session)?.tint]
         } else if state.workspace == true, let id = structureWorkspace(destination) {
@@ -3316,7 +3314,7 @@ final class NativeShell {
             if let server = server(message.source) { prepareAndConnect(server, forceInstall: action == .install) }
         case .restartDistribution:
             guard let server = server(message.source) else { return }
-            server.bootstrapNotice = NoticeBar.Message(source: server.name, text: "\(server.label): restarting the distribution…", severity: .progress)
+            server.bootstrapNotice = NoticeBar.Message(source: server.name, text: L10n.t("server.restartingDistribution", ["label": server.label]), severity: .progress)
             layout()
             let command = RemoteCommands.current.command(for: server.name).map(RemoteHost.commandLine) ?? ""
             let distribution = NativeOverlay.distribution(of: command) ?? server.name
@@ -3962,7 +3960,7 @@ final class NativeShell {
 
     private func renameWindowFromUI() {
         guard let entry = NativeApp.book.entry(windowID) else { return }
-        present(.prompt(caption: "Rename Window", label: "Window name:", initial: entry.name)) { [self] answer in
+        present(.prompt(caption: L10n.t("dialog.renameWindow.caption"), label: L10n.t("dialog.renameWindow.label"), initial: entry.name)) { [self] answer in
             guard answer.buttonID == "ok", let name = answer.text else { return }
             if !NativeApp.renameWindow(windowID, to: name) { MessageBeep(UINT(MB_ICONWARNING)) }
         }
@@ -3973,9 +3971,9 @@ final class NativeShell {
     /// server with every session in it.
     private func deleteServerWorkspace(_ workspace: Foundation.UUID, name: String, on server: Server) {
         let blocked: String? = if !server.remote.connected {
-            "Terminate needs a connection to \(server.label)."
+            L10n.t("dialog.detach.needsConnection", ["host": server.label])
         } else if !server.remote.mirror.canTerminateWorkspace {
-            "\(server.label) keeps at least one workspace, so its only one cannot be terminated."
+            L10n.t("dialog.detach.lastWorkspace", ["host": server.label])
         } else {
             nil
         }
@@ -3998,7 +3996,7 @@ final class NativeShell {
 
     private func deleteWindowFromUI() {
         guard let entry = NativeApp.book.entry(windowID), NativeApp.book.canRemove else { return }
-        let question = "Delete \(entry.name)? Its sessions end and the window leaves Open Window."
+        let question = L10n.t("dialog.deleteWindow", ["name": entry.name])
         present(.confirm(question)) { [self] in if $0.buttonID == "ok" { _ = NativeApp.deleteWindow(windowID) } }
     }
 
@@ -4406,7 +4404,7 @@ final class NativeShell {
     func updateTips() {
         let bar = titleBar
         let icon = bar.appIcon
-        let systemMenuTip = Array("System menu".utf16) + [0]
+        let systemMenuTip = Array(L10n.t("titleBar.systemMenu").utf16) + [0]
         systemMenuTip.withUnsafeBufferPointer { tip in
             nt_tooltip_set(tooltip, UnsafeMutableRawPointer(window), 100, icon.left, 0, icon.right, bar.height, tip.baseAddress)
         }

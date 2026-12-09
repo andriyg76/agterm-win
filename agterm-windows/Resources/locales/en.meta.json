@@ -349,7 +349,8 @@
     "removeLabelFromFocus": "Menu item; {{label}} is the top-level sessions' label.",
     "expandWorkspace": "Sidebar menu item, the opposite of Collapse Workspace.",
     "exitFullScreen": "View menu item, the opposite of Enter Full Screen.",
-    "view": "Submenu of the terminal's context menu."
+    "view": "Submenu of the terminal's context menu.",
+    "topLevel": "Name for sessions outside any workspace, in Move to and Move Under menus."
   },
   "dialog": {
     "closeLocal": "Confirmation before closing a local session; {{name}} is the session's name.",
@@ -364,8 +365,17 @@
       "terminateUndoable": "Second sentence when the close can be undone; Reopen Closed Item names a menu item.",
       "terminateFinal": "Second sentence when the close cannot be undone.",
       "detach": "Button: hide the server session here and keep it running.",
-      "terminate": "Button: end the server session on the server."
-    }
+      "terminate": "Button: end the server session on the server.",
+      "needsConnection": "Why Terminate is not offered when closing a server session or workspace.",
+      "lastWorkspace": "Why Terminate is not offered for a server's last workspace."
+    },
+    "deleteWorkspace": "Confirmation; {{name}} is the workspace, {{count}} its number of sessions.",
+    "clearFlagged": "Confirmation of Clear Flagged; {{count}} is the number of flagged sessions.",
+    "renameWindow": {
+      "caption": "Caption of the rename-window prompt.",
+      "label": "Label of the rename-window prompt's field."
+    },
+    "deleteWindow": "Confirmation; {{name}} is the window. Open Window names a submenu."
   },
   "shim": {
     "ok": "Button of a message card.",
@@ -395,7 +405,8 @@
     "moveToTop": "Notice bar menu item moving the bar to the window's top.",
     "moveToBottom": "Notice bar menu item moving the bar to the window's bottom.",
     "dismiss": "Notice bar menu item closing the shown notice.",
-    "more": "Notice bar label counting the notices waiting behind the shown one."
+    "more": "Notice bar label counting the notices waiting behind the shown one.",
+    "actionFailed": "A failure notice: {{action}} names what failed, {{reason}} why, sometimes in English from a server."
   },
   "page": {
     "button": {
@@ -413,7 +424,8 @@
     "updateAvailable": "Tooltip of the title bar button shown while an update waits.",
     "recentSessions": "Tooltip of the title bar's recent-sessions button; Ctrl+Tab is a key chord.",
     "customCommands": "Tooltip of the title bar's custom-commands button.",
-    "withChord": "Tooltip of a title bar button: {{title}} is its command, {{chord}} its key chord, such as Ctrl+Shift+O."
+    "withChord": "Tooltip of a title bar button: {{title}} is its command, {{chord}} its key chord, such as Ctrl+Shift+O.",
+    "systemMenu": "Tooltip of the app icon at the title bar's left."
   },
   "tint": {
     "none": "Tint menu row removing the color.",
@@ -451,5 +463,40 @@
     "restartAgents": "Install Agent Skill result.",
     "notInstalledTitle": "Title of the Install Agent Skill result.",
     "installedTitle": "Title of the Install Agent Skill result."
+  },
+  "shell": {
+    "noSession": "Shown in a window's terminal area when no session is selected.",
+    "restoring": "Shown in a window while saved sessions come back at launch.",
+    "chooseDirectory": "Title of the folder picker of File ▸ Open Directory."
+  },
+  "about": {
+    "caption": "Caption of the About card; agterm is the product name."
+  },
+  "server": {
+    "cannotDownload": "Notice bar error; {{label}} is a remote's name, {{error}} a technical reason. agterm-server and install.sh are names.",
+    "starting": "Notice bar progress; {{label}} is a remote's name.",
+    "serviceDidNotStart": "Progress line before reinstalling agterm-server; {{reason}} is technical.",
+    "linuxDidNotStart": "Notice bar error; agterm-linux is a product name, s means seconds.",
+    "newSessionFailed": "Notice; {{reason}} comes from the server, usually in English.",
+    "restartingDistribution": "Notice bar progress while a WSL distribution restarts."
+  },
+  "remote": {
+    "reattachWhich": "Prompt of File ▸ Detached Sessions' list.",
+    "noLongerDetached": "Notice; {{name}} is a session or workspace name.",
+    "notConnected": "Notice; {{host}} is a remote's name.",
+    "openWindowWhich": "Prompt of File ▸ Open Remote Window's list of remotes.",
+    "openWindowAction": "Action name that prefixes its failure notices.",
+    "newSessionWhich": "Prompt of File ▸ New Remote Session's list of remotes.",
+    "newSessionAction": "Action name that prefixes its failure notices.",
+    "didNotOpen": "Failure reason; {{host}} is a remote's name.",
+    "noConnection": "Failure reason, shown after the action name and a colon.",
+    "noSession": "Failure reason, shown after the action name and a colon.",
+    "itNoLongerDetached": "Notice when a picked detached item has no name."
+  },
+  "defaultFolder": {
+    "serverPromptTopLevel": "Label of the Default Folder prompt for a server window's top-level sessions.",
+    "serverPrompt": "Label of the Default Folder prompt; {{name}} is the workspace.",
+    "pickTitle": "Title of the folder picker; {{name}} is a workspace or the top-level sessions' label.",
+    "notSet": "Notice."
   }
 }
