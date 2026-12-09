@@ -33,9 +33,9 @@ struct TitleBarTests {
         #expect(bar.span(of: .sidebar) == .init(left: 200, right: 240) && bar.menuSpans[0].span.left == 250)
         let hidden = TitleBar(width: 1300, sidebarWidth: 0, dpi: 96)
         #expect(hidden.span(of: .sidebar) == .init(left: 40, right: 80) && hidden.menuSpans[0].span.left == 90)
-        let noToggle = TitleBar(width: 1300, sidebarWidth: 0, dpi: 96, elements: [.sidebarToggle])
+        let noToggle = TitleBar(width: 1300, sidebarWidth: 0, dpi: 96, elements: [.sidebarToggle, .backForward])
         #expect(noToggle.span(of: .sidebar).isEmpty && noToggle.menuSpans[0].span.left == 50)
-        #expect(TitleBar(width: 1300, sidebarWidth: 240, dpi: 96, elements: [.sidebarToggle]).menuSpans[0].span.left == 250)
+        #expect(TitleBar(width: 1300, sidebarWidth: 240, dpi: 96, elements: [.sidebarToggle, .backForward]).menuSpans[0].span.left == 250)
     }
 
     @Test func spansScaleWithTheMonitor() {
@@ -90,7 +90,7 @@ struct TitleBarTests {
             #expect(shown.hit(x: (forward.left + forward.right) / 2, y: 20, topBorder: 6) == .button(.forward))
         }
         #expect(TitleBar.Button.back.command == .sessionBack && TitleBar.Button.forward.element == .backForward)
-        #expect(TitleBar.Button.back.tip() == "Back (Alt+Left)")
+        #expect(TitleBar.Button.back.tip() == "Back (Ctrl+Shift+[)")
     }
 
     @Test func customCommandsCloseTheWindowWideGroupOnceShown() {

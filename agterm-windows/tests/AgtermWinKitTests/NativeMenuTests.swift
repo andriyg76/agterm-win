@@ -584,7 +584,7 @@ struct NativeMenuTests {
         guard let next = nav.firstIndex(where: { $0.pick == .command(.nextSession) }) else { Issue.record("no Next Session"); return }
         #expect(nav[next + 1].pick == .command(.sessionBack) && nav[next + 2].pick == .command(.sessionForward))
         #expect(nav[next + 1].enabled && !nav[next + 2].enabled)
-        #expect(NativeMenu.Command.sessionBack.shortcut == "Alt+Left" && NativeMenu.Command.sessionForward.shortcut == "Alt+Right")
+        #expect(NativeMenu.Command.sessionBack.shortcut == "Ctrl+Shift+[" && NativeMenu.Command.sessionForward.shortcut == "Ctrl+Shift+]")
     }
 
     @Test func windowSteppingNeedsAnotherOpenWindow() {

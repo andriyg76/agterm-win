@@ -53,9 +53,9 @@ public enum BuiltinAction: String, CaseIterable, Sendable {
         case .closeSession: Chord(mods: [.control], key: "w")
         case .nextSession: Chord(mods: [.control, .option], key: "right")
         case .previousSession: Chord(mods: [.control, .option], key: "left")
-        // Windows' browser and Explorer Back/Forward; Ctrl+[ is Esc in a terminal
-        case .sessionBack: Chord(mods: [.option], key: "left")
-        case .sessionForward: Chord(mods: [.option], key: "right")
+        // macOS's Cmd-[ / Cmd-] as agterm-win's Cmd chords go: Ctrl+[ is Esc in a terminal, and Alt+Left/Right stay the shell's
+        case .sessionBack: Chord(mods: [.control, .shift], key: "[")
+        case .sessionForward: Chord(mods: [.control, .shift], key: "]")
         case .toggleSearch: Chord(mods: [.control], key: "f")
         case .increaseFontSize: Chord(mods: [.control, .shift], key: "=")
         case .decreaseFontSize: Chord(mods: [.control], key: "-")

@@ -81,7 +81,7 @@ struct InterfaceSettingsTests {
 
     @Test func hiddenButtonsCloseUpAndTheCaptionDropsItsParts() {
         let full = TitleBar(width: 1300, sidebarWidth: 240, dpi: 96)
-        let bar = TitleBar(width: 1300, sidebarWidth: 240, dpi: 96, elements: [.scratch, .sidebarToggle, .dashboard, .quickTerminal])
+        let bar = TitleBar(width: 1300, sidebarWidth: 240, dpi: 96, elements: [.scratch, .sidebarToggle, .dashboard, .quickTerminal, .backForward])
         #expect(bar.trailing == [.recent, .split, .overlays, .zoom, .customCommands] && !bar.shows(.scratch) && !bar.shows(.sidebar) && bar.shows(.close))
         #expect(bar.span(of: .customCommands).right == bar.span(of: .minimize).left && bar.title.right > full.title.right)
         #expect(bar.span(of: .sidebar).isEmpty && bar.menuSpans.first!.span.left == full.menuSpans.first!.span.left)
