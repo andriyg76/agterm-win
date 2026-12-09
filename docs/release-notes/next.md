@@ -15,14 +15,19 @@
 - **Recent-session switcher** (#388). Hold Ctrl and press Tab or Shift+Tab to cycle through the window's recent
   sessions; release Ctrl to switch, Esc to cancel. A title-bar button lists the other recent sessions; Settings ▸
   Interface can hide it.
-- **Remote sessions from the File menu** (#389, #417, #381, #437, #474). File ▸ New Remote Session…, Open Remote
-  Window… and Attach Remote… (Ctrl+Shift+R) pick a remote from remote.properties; an attached remote session sits in
-  the sidebar like a local one and shows the remote's status, HUD and asks; splitting, duplicating or closing it
-  acts on the remote. Closing a server session or deleting a server workspace asks Detach, Terminate or Cancel, and
+- **Remote sessions from the File menu** (#389, #417, #381, #437, #474, #523). File ▸ New Remote Session…, Open
+  Remote Window… and Attach Remote… (Ctrl+Shift+R) pick a remote from remote.properties; an attached remote session
+  sits in the sidebar like a local one and shows the remote's status, HUD and asks; splitting, duplicating or
+  closing it acts on the remote, it picks up companions and pages the remote adds later, and Open Recent brings a
+  closed one back. Closing a server session or deleting a server workspace asks Detach, Terminate or Cancel, and
   File ▸ Detached Sessions… brings it back.
-- **Window name and tint** (#465). The title bar shows a window's own name beside the app icon (Settings ▸ Interface
-  ▸ Window name), and the taskbar leads with it. `agtermctl window tint` colors it with a dot or a capsule, as
-  session and workspace tints do.
+- **Sidebar icons** (#526). Workspaces, sessions, splits, pages and remote sessions get their own icons, as on
+  macOS; a tint colors the icon, and a flagged session or focused workspace sits on a rounded backing. Settings ▸
+  Interface ▸ Workspace icons and Session icons hide them.
+- **Window name and tint** (#465, #524). The title bar shows a window's own name beside the app icon (Settings ▸
+  Interface ▸ Window name), and the taskbar leads with it. `agtermctl window tint` colors it with a dot or a
+  capsule, as session and workspace tints do; a new tint starts on the name. A right-click on the title bar opens
+  the window's menu.
 - **Default folder per workspace** (#477). A workspace, or a window for its top-level sessions, can name the folder
   its new sessions start in, ahead of Settings ▸ General; `agtermctl workspace default-dir` sets or clears it.
 - **A Mac can attach to this PC** (#349, #356, #364, #368, #379, #383). agterm on a Mac attaches to agterm-win's
@@ -125,6 +130,9 @@ agterm-win now follows agterm 0.46.0; these of its changes work on Windows. The 
 - Integration cases cover server asks and picks, the default folder, attach and sidebar churn against a local
   Windows server, and agterm-server beside agterm-linux (#509, #482, #479, #484, #486); the Windows CI job may run
   90 minutes (#497); the agent skill covers launch profiles (#460).
+- Release executables and agterm-server zips are ready for SignPath Foundation code signing, and the README and
+  release notes link the code signing policy (#529, #553); interface strings come from translation catalogs, English
+  only for now (#548); arm64 test runs are no longer cancelled or crowded out by skipped ones (#530, 30a305d).
 - The Azure test machine runs heavy jobs one at a time and starts Docker before the gate (#361, #348); a known CI
   flake is recorded (#307); clones on the test machine live under the user's src folder (#478); the 0.45.5 Store
   entry covers everything since 0.45.1 (#330).
@@ -139,7 +147,7 @@ New
 - Ctrl+click a file to open it over the session, PDFs included.
 - Progress bars in the sidebar.
 - Reach ssh hosts through OpenSSH, WSL or plink.
-- Name and tint windows; the title bar shows the window's name.
+- Sidebar icons; name and tint windows.
 - A default folder for each workspace's new sessions.
 - New Remote Session, Open Remote Window and Attach Remote in the File menu; detach and reattach server sessions.
 - A Mac running agterm can attach to this PC's sessions.
