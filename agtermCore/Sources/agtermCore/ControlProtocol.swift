@@ -103,6 +103,10 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case dialogStyle = "dialog.style"
     /// appIcon sets the app icon's color; fork delta, served only by agterm-win.
     case appIcon = "app.icon"
+    /// appLanguage sets the interface language applied at the next launch; fork delta, served only by agterm-win.
+    case appLanguage = "app.language"
+    /// localeList lists the bundled interface languages; fork delta, served only by agterm-win.
+    case localeList = "locale.list"
     case notify
     case fontInc = "font.inc"
     case fontDec = "font.dec"
@@ -828,6 +832,8 @@ public struct ControlResult: Codable, Sendable, Equatable {
     public var recentOpen: ControlRecentOpen?
     /// Whether `session.close --undoable` left the close undoable; absent for a plain close.
     public var undoable: Bool?
+    /// The bundled interface languages for `locale.list`, in manifest order.
+    public var locales: [ControlLocale]?
     /// The new companion's parent id, the receipt a companion creation answers with.
     public var parent: String?
     /// Every session id `session.close` closed, a parent's companions included.
@@ -923,5 +929,28 @@ public struct ControlResult: Codable, Sendable, Equatable {
         self.ask = ask
         self.cursor = cursor
         self.app = app
+    }
+}
+
+/// ControlLocale is one interface language a host bundles, for `locale.list`; fork delta, served only by agterm-win.
+public struct ControlLocale: Codable, Sendable, Equatable {
+    public let tag: String
+    /// parent is the language whose strings fill this one's gaps; nil for the base, which ends every chain.
+    public let parent: String?
+    public let endonym: String
+    /// tier is one of base, core, regional, dialect, community or fun; only the first three follow the system language.
+    public let tier: String
+    /// overlay is true for a language that carries only the strings it changes.
+    public let overlay: Bool
+    /// active is true for the language the running app shows.
+    public let active: Bool
+
+    public init(tag: String, parent: String?, endonym: String, tier: String, overlay: Bool, active: Bool) {
+        self.tag = tag
+        self.parent = parent
+        self.endonym = endonym
+        self.tier = tier
+        self.overlay = overlay
+        self.active = active
     }
 }
