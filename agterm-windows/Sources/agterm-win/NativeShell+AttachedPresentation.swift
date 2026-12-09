@@ -148,6 +148,11 @@ extension NativeShell {
                 guard TerminalAppearance.config.progressStyle else { return }
                 store.applyRemoteProgress(progress, forSession: id)
             },
+            leadDevices: { [weak self] devices in
+                store.applyRemoteLeadDevices(devices, forSession: id)
+                self?.syncLeadCovers(of: id)
+            },
+            viewed: { [weak self] in self?.viewedAttachedPanes(id) ?? [] },
             ended: { [weak self] in
                 log("native shell: the origin of attached [\(id)] ended")
                 _ = store.remoteSessionEnded(forSession: id)

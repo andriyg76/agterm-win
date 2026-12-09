@@ -39,6 +39,8 @@ final class RemoteWindow: RemoteCatalogEffects {
     var onLinkRefused: (@MainActor (UUID, RemoteLinkRefusal) -> Void)?
     /// onPaneNeedsAttach runs with a pane identity and its row when the row's pane must attach again.
     var onPaneNeedsAttach: (UUID, UUID) -> Void = { _, _ in }
+    /// onViewed is the server's panes of session `id` this PC shows while in use, which its view report carries.
+    var onViewed: (@MainActor (UUID) -> Set<UUID>)?
     /// onPresentationStopped runs when a session's `zmx present` stream is torn down.
     var onPresentationStopped: (UUID) -> Void = { _ in }
     // a presentation stream per server session, as a Mac's remote window keeps them
@@ -229,6 +231,11 @@ final class RemoteWindow: RemoteCatalogEffects {
                 guard TerminalAppearance.config.progressStyle else { return }
                 self?.store.applyRemoteJobProgress(progress, forSession: id)
             },
+            leadDevices: { [weak self] devices in
+                self?.store.applyRemoteLeadDevices(devices, forSession: id)
+                self?.changed()
+            },
+            viewed: { [weak self] in self?.onViewed?(id) ?? [] },
             warn: { log("presentation for \(id): \($0)") })
         let client = RemotePresentationClient(argv: argv, presentationVersion: binding.presentationVersion, transport: transport,
                                               effects: effects, presents: true, acceptsFiles: true,
@@ -237,6 +244,9 @@ final class RemoteWindow: RemoteCatalogEffects {
         client.start()
         startTicking()
     }
+
+    /// handBack returns the question the server holds for its `pane` of session `id` to the agent; false when it holds none.
+    func handBack(session id: UUID, pane: UUID) -> Bool { presenters[id]?.handBack(pane: pane) == true }
 
     /// forwardLinkClick sends a path clicked in one of `click.session`'s panes to the server, which opens its page and
     /// hands it back as a Mac's remote pane click does; the answer is why it did not go, nil once sent.

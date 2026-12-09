@@ -494,6 +494,7 @@ final class NativeShell {
             StatusSoundPlayer.shared.play(name, source: "server")
         }
         started.remote.onPaneNeedsAttach = { [weak self] identity, id in self?.serverPaneNeedsAttach(identity, session: id) }
+        started.remote.onViewed = { [weak self] id in self?.viewedServerPanes(id) ?? [] }
         started.remote.onPresentationStopped = { [weak self] id in
             self?.clearServerReplicaOverlay(id, notifyOrigin: false)
             self?.clearServerPageOverlay(id, notifyOrigin: false)

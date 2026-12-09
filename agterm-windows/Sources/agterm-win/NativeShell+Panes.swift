@@ -187,9 +187,9 @@ extension NativeShell {
         terminal.onLink = { [unowned self, weak terminal] in openLink($0, session: id, browser: $1, from: terminal) }
         terminal.onLeadReport = { [unowned self, weak terminal] in if let terminal { reportPaneLead($0, from: terminal) } }
         terminal.onTakeLead = { [unowned self, weak terminal] in if let terminal { takePaneLead(terminal) } }
-        terminal.onHeldKey = { [weak terminal] in
-            guard let pane = terminal.flatMap({ UUID(uuidString: $0.paneToken) }) else { return false }
-            return NativeOrigin.shared.handBackHeld(pane: pane)
+        terminal.onHeldKey = { [weak self, weak terminal] in
+            guard let self, let pane = terminal.flatMap({ UUID(uuidString: $0.paneToken) }) else { return false }
+            return NativeOrigin.shared.handBackHeld(pane: pane) || handBackAttachedHeld(id, pane: pane)
         }
     }
 
