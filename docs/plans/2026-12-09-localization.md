@@ -1,6 +1,6 @@
 # Localization (agterm-win app, site, store listings)
 
-Status: plan, nothing implemented.
+Status: plan, nothing implemented. Tracked in #538; #539 comes first and blocks the integrations wizard (#531).
 Today every user-visible string is an English literal: about 225 in the Swift UI (`AgtermWinKit`, `agterm-win`),
 about 30 user-visible `L"..."` in `NativeShim`, the site's HTML, `store/listing-en-US.md`, and the en-US winget locale manifest.
 
