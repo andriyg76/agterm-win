@@ -604,7 +604,6 @@ $shellCases["settings-language-switch"] = {
     }
     $failures
 }
-$shellCaseLimits["settings-language-switch"] = 420
 
 # Get-SoundLines are the log's played status sounds.
 function Get-SoundLines([string]$State) {
