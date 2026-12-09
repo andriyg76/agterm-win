@@ -602,5 +602,12 @@
     "ended": "{{name}} (ended)",
     "exited": "{{name}} (exited)",
     "endedOn": "Ended on {{host}}"
+  },
+  "menuBar": {
+    "file": "File",
+    "edit": "Edit",
+    "view": "View",
+    "navigate": "Navigate",
+    "help": "Help"
   }
 }

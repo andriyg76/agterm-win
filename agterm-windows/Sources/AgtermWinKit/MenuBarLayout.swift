@@ -1,6 +1,6 @@
 /// MenuBarLayout is the agwinterm-style menu row in the title bar: File, Edit, View, Navigate, Help.
 public enum MenuBarLayout: Sendable {
-    public static let titles = ["File", "Edit", "View", "Navigate", "Help"]
+    public static var titles: [String] { ["file", "edit", "view", "navigate", "help"].map { L10n.t("menuBar.\($0)") } }
 
     /// Each label's width in unscaled client pixels, including padding (agwinterm: text + 20).
     public static func labelWidth(_ title: String, dpi: UInt32) -> Int32 {

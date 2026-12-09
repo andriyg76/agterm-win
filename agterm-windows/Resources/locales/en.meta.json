@@ -598,5 +598,12 @@
     "ended": "Sidebar row of a session whose program ended; {{name}} is the session.",
     "exited": "Sidebar row of a session whose shell exited.",
     "endedOn": "Shown in the terminal area for a remote session that ended on its host."
+  },
+  "menuBar": {
+    "file": "Title bar menu.",
+    "edit": "Title bar menu.",
+    "view": "Title bar menu.",
+    "navigate": "Title bar menu.",
+    "help": "Title bar menu."
   }
 }
