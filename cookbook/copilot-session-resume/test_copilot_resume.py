@@ -15,6 +15,9 @@ HERE = Path(__file__).parent
 RECIPE = Path(
     os.environ.get("COPILOT_RESUME_SCRIPT", HERE / "copilot-resume.zsh")
 ).resolve()
+BASH_RECIPE = Path(
+    os.environ.get("COPILOT_RESUME_BASH_SCRIPT", HERE / "copilot-resume.sh")
+).resolve()
 HOOK = Path(
     os.environ.get("COPILOT_RESUME_HOOK", HERE / "copilot-resume-hook.sh")
 ).resolve()
@@ -34,6 +37,10 @@ FAKE_COPILOT = textwrap.dedent(
 
 
 class CopilotResumeFunctionTest(unittest.TestCase):
+    recipe = RECIPE
+    shell = ("zsh", "-f")
+    shell_prelude = ""
+
     def setUp(self):
         temp_dir = tempfile.TemporaryDirectory()
         self.addCleanup(temp_dir.cleanup)
@@ -55,7 +62,7 @@ class CopilotResumeFunctionTest(unittest.TestCase):
                 "FAKE_COPILOT_LOG": str(self.log),
                 "HOME": str(self.home),
                 "PATH": f"{self.bin_dir}{os.pathsep}{env['PATH']}",
-                "RECIPE": str(RECIPE),
+                "RECIPE": str(self.recipe),
             }
         )
         if pane is not None:
@@ -68,7 +75,7 @@ class CopilotResumeFunctionTest(unittest.TestCase):
             self.addCleanup(os.close, master)
             self.addCleanup(os.close, stdin_fd)
         return subprocess.run(
-            ["zsh", "-fc", prelude + 'source "$RECIPE"\ncopilot "$@"', "test-harness", *args],
+            [*self.shell, "-c", self.shell_prelude + prelude + 'source "$RECIPE"\ncopilot "$@"', "test-harness", *args],
             env=env,
             stdin=stdin_fd,
             input="question\n" if piped else None,
@@ -222,6 +229,23 @@ class CopilotResumeFunctionTest(unittest.TestCase):
                 self.assertEqual(3, result.returncode, result.stderr)
         result = self.run_copilot(pane=None, extra_env={"FAKE_COPILOT_EXIT": "4"})
         self.assertEqual(4, result.returncode, result.stderr)
+
+
+class CopilotResumeBashFunctionTest(CopilotResumeFunctionTest):
+    recipe = BASH_RECIPE
+    shell = ("bash", "--norc", "--noprofile")
+    shell_prelude = "shopt -s expand_aliases\n"
+
+    def test_existing_alias_does_not_block_the_function(self):
+        # bash expands the alias at the call too, so its flag reaches the function
+        result = self.run_copilot(prelude="alias copilot='copilot --model y'\n")
+        self.assertEqual("", result.stderr)
+        self.assertEqual([[OWN, "--model", "y"]], self.calls())
+
+    def test_crlf_mapping_resumes(self):
+        self.map_to(OLD_ID + "\r")
+        self.run_copilot()
+        self.assertEqual([[OWN, "--session-id", OLD_ID]], self.calls())
 
 
 class CopilotResumeHookTest(unittest.TestCase):

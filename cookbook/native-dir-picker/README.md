@@ -34,7 +34,11 @@ command "Pick Directory" ctrl+a>d zsh -lc "$HOME/bin/pick-dir.sh"
 
 Apply it with File ▸ Reload Keymap or `agtermctl keymap reload`. `ctrl+a>d` is a leader sequence: press ⌃A, release, then press D. Any chord with a modifier works, and leaving the chord out makes the entry palette-only.
 
-`zsh -lc` is there for `PATH`. A custom command inherits the app's environment, which is the launchd default and has no `/opt/homebrew/bin` in it, so a bare `fd` or `jq` inside the script fails. A login shell sources your profile first and gives the script the `PATH` you normally have.
+`zsh -lc` is there for `PATH`. A custom command inherits the app's environment, which is the launchd default and has no `/opt/homebrew/bin` in it, so a bare `fd` or `jq` inside the script fails. A login shell sources your profile first and gives the script the `PATH` you normally have. With a bash profile write `bash -lc` instead. On agterm-win a custom command runs under `cmd.exe` with your Windows `PATH`; for bash, name Git Bash by full path, since a bare `bash` can find System32's WSL launcher first:
+
+```
+command "Pick Directory" ctrl+a>d "C:\Program Files\Git\bin\bash.exe" -lc "$HOME/bin/pick-dir.sh"
+```
 
 The script searches the session's own directory by default, which needs no configuration and answers "somewhere below where I already am". To search fixed trees instead, set `AGT_PICK_ROOTS` to a colon-separated list, and `AGT_PICK_DEPTH` to how deep to go below each root (4 by default):
 
@@ -43,7 +47,7 @@ export AGT_PICK_ROOTS="$HOME/src:$HOME/work"
 export AGT_PICK_DEPTH=3
 ```
 
-Put that export in `.zshenv` or `.zprofile`. The keymap entry runs the script under `zsh -lc`, a non-interactive login shell, which reads those two and skips `.zshrc` entirely. Setting the variables in the keymap entry itself works too, and keeps them out of your shell:
+Put that export in `.zshenv` or `.zprofile` (`.bash_profile` or `.profile` under `bash -lc`). The keymap entry runs the script in a non-interactive login shell, which reads those and skips `.zshrc` and `.bashrc`. Setting the variables in the keymap entry itself works too, and keeps them out of your shell:
 
 ```
 command "Pick Directory" ctrl+a>d zsh -lc "AGT_PICK_ROOTS=$HOME/src:$HOME/work $HOME/bin/pick-dir.sh"

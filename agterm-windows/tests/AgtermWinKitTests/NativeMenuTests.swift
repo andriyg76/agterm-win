@@ -126,7 +126,8 @@ struct NativeMenuTests {
                                                                                       .newWindow, .renameWindow, .deleteWindow, .previousWindow, .nextWindow,
                                                                                       .editHooks, .reloadHooks, .checkForUpdates, .clearStatus, .detachedSessions,
                                                                                       .newRemoteSession, .openRemoteWindow,
-                                                                                      .chooseDefaultFolder, .clearDefaultFolder, .setDefaultFolder])
+                                                                                      .chooseDefaultFolder, .clearDefaultFolder, .setDefaultFolder,
+                                                                                      .recreateContainer])
     }
 
     @Test func everyRowHasOneDefaultFolderSubmenuShowingTheFolderSet() {
@@ -190,6 +191,18 @@ struct NativeMenuTests {
         #expect(Palette.commandRows(palette).first { $0.target == .pick(.command(.clearStatus)) }?.enabled == true)
         #expect(WindowsKeymap.actions.contains { $0.command == .clearStatus && $0.action == .clearStatus })
         #expect(NativeMenu.Command.clearStatus.rawValue == NativeMenu.Command.closeWindow.rawValue + 1)
+    }
+
+    @Test func thePaletteEnablesTheRemoteAndLiveItemsTheFileMenuEnables() {
+        let commands: [NativeMenu.Command] = [.newRemoteSession, .openRemoteWindow, .attachRemote, .resetLiveSessions]
+        let enabled = { (on: Bool) in
+            let palette = NativeMenu.window(profiles: [], canCloseSession: false, sessionCount: 1, hasSelection: false, canPaste: false,
+                                            canNewRemoteSession: on, canOpenRemoteWindow: on, canAttachRemote: on, canResetLive: on)
+            let rows = Palette.commandRows(palette)
+            return commands.map { command in rows.first { $0.target == .pick(.command(command)) }?.enabled }
+        }
+        #expect(enabled(true) == [true, true, true, true])
+        #expect(enabled(false) == [false, false, false, false])
     }
 
     @Test func openRecentListsClosedSessionsThenWorkspacesAndReopensByIndex() {
@@ -468,15 +481,16 @@ struct NativeMenuTests {
         let picks = NativeMenu.sessions(profiles: profiles, canCloseSession: true).compactMap(\.pick)
         let detached = try! #require(picks.firstIndex(of: .command(.detachedSessions)))
         let remote: [NativeMenu.Pick?] = [.command(.attachRemote), .command(.attachRemoteAttention), .command(.newRemoteSession),
-                                          .command(.openRemoteWindow)]
-        #expect(Array(picks[(detached - 4)..<detached]) == remote)
+                                          .command(.openRemoteWindow), .command(.recreateContainer)]
+        #expect(Array(picks[(detached - 5)..<detached]) == remote)
         let on = NativeMenu.file(profiles: profiles, canCloseSession: true, canNewRemoteSession: true, canOpenRemoteWindow: true,
-                                 canAttachRemote: true)
+                                 canAttachRemote: true, canRecreateContainer: true)
         let first = try! #require(on.firstIndex { $0.pick == .command(.attachRemote) })
-        #expect(on[first - 1].pick == nil && on[first - 1].children.isEmpty && on[first + 4].pick == nil && on[first + 4].children.isEmpty)
+        #expect(on[first - 1].pick == nil && on[first - 1].children.isEmpty && on[first + 5].pick == nil && on[first + 5].children.isEmpty)
         let items = on.filter { remote.contains($0.pick) }
-        #expect(items.map(\.title) == ["Attach Remote…", "Attach Remote Attention…", "New Remote Session…", "Open Remote Window…"]
-            && items.allSatisfy(\.enabled))
+        #expect(items.map(\.title) == ["Attach Remote…", "Attach Remote Attention…", "New Remote Session…", "Open Remote Window…",
+                                       "Recreate Container…"] && items.allSatisfy(\.enabled))
+        #expect(NativeMenu.sessions(profiles: profiles, canCloseSession: true).first { $0.pick == .command(.recreateContainer) }?.enabled == false)
         #expect(items.prefix(2).map(\.shortcut) == ["Ctrl+Shift+R", "Ctrl+Alt+Shift+R"])
         #expect(WindowsKeymap.actions.contains { $0.command == .attachRemoteAttention && $0.action == .attachRemoteAttention })
         #expect(NativeMenu.sessions(profiles: profiles, canCloseSession: true).first { $0.pick == .command(.openRemoteWindow) }?.enabled == false)

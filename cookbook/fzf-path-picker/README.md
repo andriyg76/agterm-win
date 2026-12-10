@@ -14,7 +14,7 @@ Two entries: one over files, one over directories. It is the terminal-side answe
 
 - agterm 0.8.0 or later. The commands are older, but floating overlays settled into their current behavior in that release: an overlay opens on its target session in the background, and switches to it only with `--follow`.
 - `fzf` and `fd`
-- `zsh`, which the script's shebang names
+- bash 4.4+ or zsh, or Windows PowerShell 5.1: `fzf-insert.sh`, `fzf-insert.zsh` or `fzf-insert.ps1`
 
 ## Setup
 
@@ -43,9 +43,26 @@ command "FZF Files" ctrl+a>f agtermctl session overlay open 'zsh -lc "$HOME/bin/
 command "FZF Dirs" ctrl+a>shift+f agtermctl session overlay open 'zsh -lc "$HOME/bin/fzf-insert.zsh dirs {AGT_SESSION_ID}"' --size-percent 80 --target {AGT_SESSION_ID}
 ```
 
-Apply the file with File ▸ Reload Keymap or `agtermctl keymap reload`. `ctrl+a>f` is a leader sequence: press ⌃A, release, then press F. Any chord with a modifier works, and leaving the chord out makes the entry palette-only.
-
 If `agtermctl` is not on your `PATH`, set `AGTERMCTL` to its full path in the environment the script runs in.
+
+### agterm-win
+
+Keymap and overlay commands run under `cmd.exe`, which splits on double quotes only.
+With Git Bash, copy `fzf-insert.sh`, export the roots in `~/.bash_profile` in `/c/Users/...` form (a `C:` path would split at its colon), and name `bash.exe` by its full path:
+
+```
+command "FZF Files" ctrl+a>f agtermctl session overlay open "\"C:\Program Files\Git\bin\bash.exe\" -lc \"$HOME/bin/fzf-insert.sh files {AGT_SESSION_ID}\"" --size-percent 80 --target {AGT_SESSION_ID}
+```
+
+With PowerShell, copy `fzf-insert.ps1` and set `AGT_FZF_ROOTS` as a user environment variable, semicolon-separated (`setx AGT_FZF_ROOTS "%USERPROFILE%\src;%USERPROFILE%\work"`), since `-NoProfile` skips `$PROFILE`:
+
+```
+command "FZF Files" ctrl+a>f agtermctl session overlay open "powershell -NoProfile -ExecutionPolicy Bypass -File \"%USERPROFILE%\bin\fzf-insert.ps1\" files {AGT_SESSION_ID}" --size-percent 80 --target {AGT_SESSION_ID}
+```
+
+The directories entry is the same with `dirs`.
+
+Apply the file with File ▸ Reload Keymap or `agtermctl keymap reload`. `ctrl+a>f` is a leader sequence: press ⌃A, release, then press F. Any chord with a modifier works, and leaving the chord out makes the entry palette-only.
 
 ## Usage
 

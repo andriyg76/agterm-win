@@ -10,7 +10,7 @@ import agtermCore
 //   agterm-win.exe --local [<name>]
 //   agterm-win.exe -- <command line>
 //
-// A remote.properties remote's agterm-server starts only on `--wsl`, `--install-server`, the menu, or the choice to start it at launch.
+// A remotes.conf remote's agterm-server starts only on `--wsl`, `--install-server`, the menu, or the choice to start it at launch.
 // Unless `--install-server` is set, agterm-win probes the remote first and installs or starts agterm-server when needed.
 // `--native` is accepted as a compatibility no-op for commands written while the implementation was introduced.
 // A custom AGTERM_STATE_DIR isolates a test or second instance, as upstream; AGTERM_WIN_TEST_SCREEN makes a command window write its
@@ -110,9 +110,19 @@ private func installAgentHooks(version: String) {
     let source = bundled("agent-status", source: "Resources/agent-status")
     let codexHome = environment["CODEX_HOME"].map { URL(fileURLWithPath: $0) }
     let copilotHome = environment["COPILOT_HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
+    let exists = { (path: String) in FileManager.default.fileExists(atPath: path) }
+    // Foundation resolves Documents as the known folder, where OneDrive redirection puts the PowerShell profiles
+    let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+    let gitBash = LaunchProfiles.gitBash(environment: environment, fileExists: exists) != nil
+    let powerShell7 = LaunchProfiles.powerShell7(environment: environment, fileExists: exists) != nil
+    let shellSource = bundled("agent-status/shell", source: "../agterm/Resources/agent-status/shell")
     DispatchQueue.global(qos: .utility).async {
+        let policy = AgentHooksSetup.windowsPowerShellPolicy()
+        let shells = AgentHooksSetup.Shells(documents: documents, gitBash: gitBash, powerShell7: powerShell7,
+                                            windowsPowerShellRunsProfiles: AgentHooksSetup.runsProfiles(executionPolicy: policy))
         let report = AgentHooksSetup.install(home: home, codexHome: codexHome, copilotHome: copilotHome, source: source,
-                                             version: version, tool: tool, claudeVersion: AgentHooksSetup.claudeVersion())
+                                             version: version, tool: tool, claudeVersion: AgentHooksSetup.claudeVersion(),
+                                             shells: shells, shellSource: shellSource)
         log("agent hooks: \(report.installed ? "installed" : "incomplete") for \(version) with \(tool): \(report.lines.joined(separator: " "))")
     }
 }

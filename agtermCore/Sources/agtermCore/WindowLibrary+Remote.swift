@@ -238,6 +238,20 @@ public struct DetachedResolutionError: Error, Equatable, Sendable {
     public let message: String
 }
 
+/// ControlRemoteForward is a remote's tunnels: its `LOCAL:REMOTE` pairs, and `running` or `stopped` with the exit
+/// `reason` the tunnel process last gave.
+public struct ControlRemoteForward: Codable, Sendable, Equatable {
+    public let pairs: [String]
+    public let state: String
+    public let reason: String?
+
+    public init(pairs: [String], running: Bool, reason: String? = nil) {
+        self.pairs = pairs
+        self.state = running ? "running" : "stopped"
+        self.reason = running ? nil : reason
+    }
+}
+
 /// ControlRemoteWindow is a remote window's read-back: the server it mirrors, the catalog it is bound to, and
 /// its connection, `state` being connecting, connected, disconnected or refused with `reason` for the last two.
 /// `detachedSessions` and `detachedWorkspaces` are what it hides and leaves running, and `operations` the actions
@@ -254,11 +268,14 @@ public struct ControlRemoteWindow: Codable, Sendable, Equatable {
     public let origin: String?
     /// originWindow is the Mac window this window shows, omitted for agterm-server.
     public let originWindow: String?
+    /// forward is agterm-win's tunnel process for the host's `forward` pairs, omitted when it has none.
+    public let forward: ControlRemoteForward?
 
     public init(host: String, catalogID: UUID?, state: RemoteCatalogMirror.State?, detachedSessions: Set<UUID> = [],
                 detachedWorkspaces: Set<UUID> = [], operations: [RemoteOperationMark] = [], origin: String? = nil,
-                originWindow: UUID? = nil) {
+                originWindow: UUID? = nil, forward: ControlRemoteForward? = nil) {
         self.host = host
+        self.forward = forward
         self.origin = origin
         self.originWindow = originWindow?.uuidString
         self.catalogID = catalogID?.uuidString

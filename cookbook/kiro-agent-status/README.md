@@ -17,13 +17,13 @@ So this recipe drives the glyph from the shell instead. It defines `kiro-cli` (a
 - agterm 0.7.1 or later, with the hooks package installed via Help ▸ Install Agent Status Hooks… (that provides `~/.config/agterm/agent-status/agterm-agent-status.sh`, which this recipe calls). 0.7.1 is where `AGTERM_PANE` starts being injected into the session environment (#130); the poller forwards it verbatim, so on anything earlier it falls back to `left` and cannot read a kiro running in a right split. `--pane scratch` is part of that too — a kiro started in a scratch terminal sends it, and it needs 0.7.0 (#117).
 - `agtermctl` reachable for the *read* side. The hooks package covers the status writes on its own — the installer bakes an absolute CLI path into the script it writes — but it does not export that path, and this recipe also reads the pane. So either run Help ▸ Install Command Line Tool…, or `export AGTERMCTL=/path/to/agterm.app/Contents/MacOS/agtermctl`. Failing both, the recipe looks for agterm.app in `~/Applications` and `/Applications` before giving up.
 - Kiro CLI (tested on kiro-cli 2.16.1). No kiro-side setup: nothing is written to any kiro config.
-- zsh, bash, or fish.
+- zsh, bash 4.4 or later, or fish. There is no Windows PowerShell version: the poller is a bash script.
 
 ## Setup
 
 Run Help ▸ Install Agent Status Hooks… once if you have not already (it is idempotent). Nothing else in that package is involved — this recipe owns kiro's whole lifecycle and only borrows `agterm-agent-status.sh`. Also run Help ▸ Install Command Line Tool… unless `agtermctl` is already on your `PATH`, since the read side needs it by name; see Requirements for the `AGTERMCTL` alternative.
 
-### zsh or bash
+### zsh
 
 ```sh
 mkdir -p ~/.config/agterm/kiro-agent-status
@@ -31,11 +31,27 @@ cp kiro-agent-status.zsh kiro-status-detector.sh ~/.config/agterm/kiro-agent-sta
 chmod +x ~/.config/agterm/kiro-agent-status/kiro-status-detector.sh
 ```
 
-then add to `~/.zshrc` or `~/.bashrc`:
+then add to `~/.zshrc`:
 
 ```sh
 source ~/.config/agterm/kiro-agent-status/kiro-agent-status.zsh
 ```
+
+### bash
+
+```sh
+mkdir -p ~/.config/agterm/kiro-agent-status
+cp kiro-agent-status.sh kiro-status-detector.sh kiro-status-ps1.sh ~/.config/agterm/kiro-agent-status/
+chmod +x ~/.config/agterm/kiro-agent-status/kiro-status-detector.sh ~/.config/agterm/kiro-agent-status/kiro-status-ps1.sh
+```
+
+then add to `~/.bashrc`:
+
+```sh
+source ~/.config/agterm/kiro-agent-status/kiro-agent-status.sh
+```
+
+Under Git Bash on agterm-win, whose hooks package installs `agterm-agent-status.ps1` rather than the `.sh`, the statuses go through `kiro-status-ps1.sh`, which runs that script with `powershell.exe`; elsewhere it is unused. A local WSL pane gets no `AGTERM_*` variables from agterm-win unless you forward them with the `setx WSLENV` line in the [WSL guide](https://agterm-win.gushuley.com/wsl), so the recipe stays off there until then; agterm-server sessions in WSL have them.
 
 ### fish
 
@@ -109,7 +125,7 @@ A state counts as reported only once the write *succeeded*, so a failed one is r
 
 That flip is also **debounced** over `KIRO_STATUS_DONE_FRAMES` frames (3 by default), because a single marker-free frame does not mean the turn ended. Kiro's screen goes briefly clear of both markers *within* a turn — between two tool calls, and in the frame after you answer an approval but before the working footer returns — and treating either as the end would fire the finish sound and drop the blink mid-turn, then start pulsing again a moment later. Any working or approval frame resets the counter, so only a screen that stays quiet ends the turn. So does a *failed* read: the screen it would have shown may well have held the working footer, and counting an unseen frame toward the streak would let interleaved failures fake a finished turn.
 
-Statuses go through the stock `agterm-agent-status.sh`, which forwards `AGTERM_PANE` and, on 0.13.0 and later, `AGTERM_PANE_ID` from the environment for us.
+Statuses go through the stock `agterm-agent-status.sh` (on agterm-win, `agterm-agent-status.ps1`), which forwards `AGTERM_PANE` and, on 0.13.0 and later, `AGTERM_PANE_ID` from the environment for us.
 
 It passes `--pane "$AGTERM_PANE"` on the read: `session text` with no `--pane` reads whatever is currently on screen (the focused pane, or an open scratch terminal covering it), which is not necessarily the pane kiro-cli is running in. It passes no `--pane` on the write, because the stock status script already forwards both the role and — from 0.13.0 (#213) — `AGTERM_PANE_ID`, the token that lets agterm correct a stale role after a pane is promoted. Before 0.13.0 the write carries the role alone, so a promoted pane's status lands on the role it started with.
 

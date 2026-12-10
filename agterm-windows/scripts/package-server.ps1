@@ -41,6 +41,8 @@ Copy-Item (Join-Path $build "agterm-server-win.exe"), (Join-Path $build "agtermc
 Get-ChildItem $build -Directory -Filter "*.resources" | % { Copy-Item -Recurse $_.FullName $stage }
 "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll" | % { Copy-Item (Join-Path $env:SystemRoot "System32\$_") $stage }
 Copy-Item -Recurse (Join-Path $root "Resources\agent-status") (Join-Path $stage "resources\agent-status")
+New-Item -ItemType Directory (Join-Path $stage "resources\agent-status\shell") | Out-Null
+Copy-Item (Join-Path $root "..\agterm\Resources\agent-status\shell\integration.sh") (Join-Path $stage "resources\agent-status\shell")
 Copy-Item -Recurse (Join-Path $root "..\plugins\agterm\skills\agterm") (Join-Path $stage "resources\skill\agterm")
 Copy-Item (Join-Path $zmx "LICENSE") (Join-Path $stage "licenses\zmx")
 

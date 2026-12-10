@@ -26,6 +26,8 @@ while `-Case` is set — PowerShell treats `$Case` and `$case` as the same varia
 CI runs the same cases on the runner desktop through `ci-run.ps1`: `windows.yml` against its x64 build, and the
 informational `arm64.yml` against the arm64 portable zip of the latest `windows-port` build, with that build's cases.
 `arm64.yml` also runs the latest aarch64 agterm-server tarball on `ubuntu-24.04-arm` (`scripts/server-smoke.sh`).
+`ci-run.ps1` turns on WER LocalDumps into the results' `dumps\agterm-server-win` (full) and `dumps\agtermctl` (mini),
+after a fail-fast probe whose log line says whether the runner's job lets a dump through (#511).
 
 `-Case sidebar-resize` reproduces #62 with real mouse input through Windows hit testing. It grabs the divider
 from the sidebar and terminal sides, enlarges and shrinks it, checks the minimum clamp and the actual child-window
@@ -123,7 +125,7 @@ installing its client. Each case leaves `screen.txt`, its state directory (`agte
 `wsl-cases.ps1` start a distribution no machine has, so they need no WSL and run in Sandbox and on CI too: they read
 back what was started, asked and saved, and how WSL auto-ensure probes and reports failures. Cases `wsl-ensure-probe`,
 `wsl-ensure-reprobe`, and `wsl-install-unreachable` pin that behaviour; only a live install connects. Each seeds
-`config\remote.properties` with `agterm-test-absent = wsl.exe -d agterm-test-absent -e`, except `wsl-not-at-launch`
+`config\remotes.conf` with `[remote.agterm-test-absent] wsl = 'agterm-test-absent'`, except `wsl-not-at-launch`
 and `wsl-at-launch-unseeded`, which check the file agterm writes from `wsl -l -q`, the second before a start at launch
 resolves its name (the first listed distribution, `agterm-test-absent` with none). They read a remote through `window list` as its remote window,
 open it with `window remote open`, try `session new --remote`, and change its start at launch in Settings ▸ General;
@@ -135,7 +137,7 @@ press Retry, and close it, reading the bar's text, position and pixels.
 
 `docker-remote-cases.ps1` builds `docker-remote\Dockerfile` (Ubuntu LTS, systemd as pid 1, a lingering user, since
 agterm-server runs only as a systemd user unit), starts it under a unique name with no published port, and defines it in
-`remote.properties` as `agterm-docker`, reached by `docker exec` through `docker-tty.exe`, which the case compiles from
+`remotes.conf` as `agterm-docker`, reached by `docker exec` through `docker-tty.exe`, which the case compiles from
 `DockerTty.cs` and which adds `-t` only when stdin is a console. With the window minimized it runs `agtermctl server
 install`, opens the remote window, makes a session and reads its prompt, types a command and reads it back with the
 pane's pty and size, closes the session and checks its daemons ended, stops the container and checks the remote

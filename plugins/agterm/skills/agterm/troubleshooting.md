@@ -57,6 +57,8 @@ it returns immediately, so the overlay flashes shut. Fix: `export EDITOR='code -
 flag) in the shell rc. `$EDITOR`/`$VISUAL` must be **exported** (`export EDITOR=…`, or fish `set -gx
 EDITOR …`) so it resolves regardless of your login shell — a non-exported value falls back to `vi`. It
 also no-ops with no session selected or an overlay already open.
+On agterm-win Edit Keymap ignores `$EDITOR`: it opens `keymap.conf` with the app Windows associates with `.conf`,
+or the Open with dialog when none is set, so change that association instead.
 
 ### "Custom action does nothing"
 
@@ -66,7 +68,7 @@ chord (`ctrl+tab`, `ctrl+1`/`ctrl+2`); a first chord without a modifier or funct
 (`f1` through `f20`); it does not fire while a text field (inline rename, a palette, Settings)
 has keyboard focus,
 though it DOES fire from a terminal pane or an empty window (every session closed); it runs in a non-interactive
-`/bin/sh -c` (no aliases/functions, a smaller `PATH` — use absolute paths or `$SHELL -lc '…'`); a
+`/bin/sh -c` (`cmd.exe /d /s /c` on agterm-win; no aliases/functions, a smaller `PATH` — use absolute paths or `$SHELL -lc '…'`); a
 non-zero exit posts a failure banner (meaning it DID fire and failed). Reload after edits:
 `agtermctl keymap reload`.
 
@@ -76,7 +78,7 @@ The program exited immediately. Check `agtermctl session overlay result --json` 
 "command not found": `session overlay open`, `session scratch --command`, and `session new --command`
 run the program with the app's GUI `PATH` (the launchd default — no `/opt/homebrew/bin`), NOT your login
 shell's PATH, so a bare Homebrew or other non-default binary isn't found. Fix: give an absolute path
-(`/opt/homebrew/bin/htop`) or wrap in a login shell (`zsh -lc 'htop'`). Any OTHER exit code just means
+(`/opt/homebrew/bin/htop`) or wrap in a login shell (`zsh -lc 'htop'`, `bash -lc 'htop'`). Any OTHER exit code just means
 the program ran and exited on its own — the overlay/session closes when its command finishes, by design.
 
 ⌘C/⌘V/⌘A copy/paste/select-all on any layout by default, via two layers.
@@ -117,6 +119,7 @@ Check these in order:
   absolute path in the ghostty `command` agterm loads, including an inherited global config and
   `config-file` includes, last value winning, read only at launch) and the bundled zmx and shell-integration resources (`ZDOTDIR` for zsh, `XDG_DATA_DIRS` for fish). If the launch
   cannot use live mode, every pane starts as an ordinary shell.
+  agterm-win has no login-shell requirement: it wraps every profile (PowerShell, cmd, Git Bash, WSL).
 - **Inspect actual backing with `tree --json`.** Primary and split surfaces report `backedByZmx`; the session
   field is true only when every existing primary or split is backed. The sidebar deliberately has no zmx
   indicator.

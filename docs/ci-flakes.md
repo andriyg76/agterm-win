@@ -460,11 +460,11 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
 - **Fix.** The page holds the counts it reports during setup and sends them after `ready`.
   `TextPageRenderingTests` pins the message order for a diff with changes, one without, and a seeded search.
 
-### `ControlServerPasteTransferTests.testARunnerFailureInsertsNothingAndSaysWhy`
+### `ControlServerPasteTransferTests.testARunnerFailureInsertsNothingAndSaysWhy`, `testAPaneCoveredDuringTheCopyInsertsNothing`
 
 - **Symptom.** `XCTAssertEqual failed: ("Optional("Last login: Mon Nov 23 17:22:29 on ttys001")") is not equal to
   ("Optional("")")`.
-- **Runs.** 45225768061 (PR #1097, job 137871811443).
+- **Runs.** 45225768061 (PR #1097, job 137871811443). The covered-pane sibling failed the same way in a local `make test-app` on agterm-win windows-port (#573).
 - **Cause, demonstrated.** The pane runs `/bin/cat` through `login`, which prints `Last login` on a runner with
   no `~/.hushlogin`. The test took its screen baseline before that line arrived and compared it after the paste.
   Reproduced locally with a pane command that prints a line late while the stub runner holds the copy.

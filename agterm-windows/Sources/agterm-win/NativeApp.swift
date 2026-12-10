@@ -92,10 +92,10 @@ enum NativeApp {
         Startup.phase("Reading windows")
         book = WindowBook.load(stateDirectory: directory, legacySessions: !settings.localSessions.isEmpty)
         let starting = serversAtLaunch(requested: requestedServer)
-        // remote.properties defines the names a server window starts, so without it (a first launch) they wait for
+        // remotes.conf defines the names a server window starts, so without it (a first launch) they wait for
         // discovery to write it and a local window holds the launch meanwhile, as it does for requested profiles
         let serversNow = requested.isEmpty && remoteCommandsExist ? starting.all : []
-        // a remote dropped from remote.properties leaves the library; the rest stay until their windows open, so a launch
+        // a remote dropped from remotes.conf leaves the library; the rest stay until their windows open, so a launch
         // that ends before discovery keeps them for the next one
         if remoteCommandsExist {
             let defined = RemoteCommands.current.names
@@ -233,7 +233,7 @@ enum NativeApp {
     }
 
     /// serversAtLaunch are the server windows a launch opens: `--wsl`'s, those chosen to start at launch, then those open
-    /// at the last quit that `remote.properties` still defines. `saved` are the last, which reopen without asking.
+    /// at the last quit that `remotes.conf` still defines. `saved` are the last, which reopen without asking.
     private static func serversAtLaunch(requested: String?) -> (all: [String], saved: Set<String>) {
         var all = (requested.map { [$0] } ?? []) + ServerLaunch.atLaunch(settings.serverLaunch).filter { $0 != requested }
         let defined = RemoteCommands.current.names
@@ -411,6 +411,10 @@ enum NativeApp {
             NativeOrigin.shared.windowClosed(shell.windowID)
             NativeOrigin.shared.windowsMayHaveChanged()
         }
+        if let key = shell.serverName {
+            let name = NativeControl.serverParts(key).name
+            if !shells.contains(where: { $0.serverName.map { NativeControl.serverParts($0).name } == name }) { RemoteForwards.stop(name) }
+        }
         if active === shell { active = shells.last }
         // the last window stays open in the library, as every window does on File ▸ Quit, so the next launch has it back
         if !quitting, !shells.isEmpty {
@@ -418,6 +422,7 @@ enum NativeApp {
             saveBook()
         }
         guard shells.isEmpty else { return }
+        RemoteForwards.stopAll()
         WinKeyHook.remove()
         UnregisterHotKey(messageWindow, NativeShell.quickHotkey)
         saveBook()
@@ -474,6 +479,7 @@ enum NativeApp {
     static func openServerWindow(_ name: String, installing: Bool = false, asking ask: Bool = true, raising: Bool = true) -> String? {
         if let open = serverShell(name) {
             if asking.contains(name) { return "agterm-server on \(name) is asking whether it starts at launch" }
+            RemoteForwards.start(NativeControl.serverParts(name).name)
             open.reconnect()
             if raising { raise(open) }
             return nil
@@ -482,6 +488,7 @@ enum NativeApp {
         open(shell)
         book.setServerOpen(name, true)
         saveBook()
+        RemoteForwards.start(NativeControl.serverParts(name).name)
         shell.connect(installing: installing, asking: ask)
         return nil
     }
@@ -495,7 +502,7 @@ enum NativeApp {
         return store
     }
 
-    /// remoteServers are the `remote.properties` remotes, then any started that it no longer defines.
+    /// remoteServers are the `remotes.conf` remotes, then any started that it no longer defines.
     static var remoteNames: [String] {
         let defined = RemoteCommands.current.names
         return defined + shells.compactMap(\.serverName).filter { !defined.contains($0) && NativeControl.serverParts($0).origin == nil }
@@ -570,7 +577,9 @@ enum NativeApp {
         let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
         let (overrides, diagnostics) = LaunchProfiles.overrides(fromProperties: text)
         for diagnostic in diagnostics { log("profiles: line \(diagnostic.line): \(diagnostic.message)") }
-        profiles = LaunchProfiles.applying(overrides, to: detectedProfiles)
+        let resolved = LaunchProfiles.resolvingRemotes(LaunchProfiles.applying(overrides, to: detectedProfiles), conf: RemoteCommands.current.conf)
+        for problem in resolved.problems { log("profiles: \(problem)") }
+        profiles = resolved.profiles
         log("native shell: \(profiles.count) launch profile(s): \(profiles.map(\.name).joined(separator: ", "))")
         shells.forEach { $0.profilesChanged() }
     }
@@ -600,13 +609,16 @@ enum NativeApp {
         }
     }
 
-    /// seedRemoteCommands writes `remote.properties` with a line per WSL distribution when the file does not exist; an
-    /// existing file is the user's and is never rewritten.
+    /// remotesNotice says what this launch's move into remotes.conf did, until dismissed.
+    static var remotesNotice: NoticeBar.Message?
+
+    /// seedRemoteCommands writes `remotes.conf` with a `wsl` record per WSL distribution when the file does not exist;
+    /// an existing file is the user's and is never rewritten.
     static func seedRemoteCommands(_ distributions: [String]) {
         let configDirectory = Keys.configDirectory
         let url = RemoteCommands.path(configDirectory: configDirectory)
         guard !FileManager.default.fileExists(atPath: url.path) else { return }
-        let text = RemoteCommands.template(distributions.map { (name: $0, command: "wsl.exe -d \($0) -e") })
+        let text = RemotesConf.template(distributions.map { RemotesConf.Record(name: $0, kind: .wsl, target: $0) })
         do {
             try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
             try Data(text.utf8).write(to: url, options: .withoutOverwriting)
@@ -773,7 +785,8 @@ enum NativeApp {
             node.remote = ControlRemoteWindow(host: parts.name, catalogID: nil, state: open?.serverState,
                                               detachedSessions: store?.catalogDetachedSessions ?? [],
                                               detachedWorkspaces: store?.catalogDetachedWorkspaces ?? [],
-                                              origin: parts.origin == nil ? nil : "mac", originWindow: parts.origin)
+                                              origin: parts.origin == nil ? nil : "mac", originWindow: parts.origin,
+                                              forward: RemoteForwards.readback(parts.name))
             return node
         }
         return locals + servers

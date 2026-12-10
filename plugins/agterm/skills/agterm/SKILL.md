@@ -180,6 +180,7 @@ background session that id can be another session's (see "Am I inside agterm?").
   zsh or fish as the macOS login shell, or as the absolute path in the ghostty `command` agterm loads
   (ghostty.conf, an inherited global config, or their includes), which then replaces the login shell in
   Live panes. The scratch runs in a daemon of its own and comes back hidden; overlay and quick terminals stay temporary.
+  On agterm-win it wraps every profile (PowerShell, cmd, Git Bash, WSL) with no login-shell requirement.
 
 Upgrading: a release build updates itself (agterm ▸ Check for Updates…, the title-bar arrow, or
 `agtermctl update check`) and offers a restart; with Live sessions already active, local primary and split
@@ -212,8 +213,14 @@ process, so no shell line is involved:
 
 ```bash
 agtermctl session new --cwd ~/proj --name worker \
-  --command "zsh -lc 'claude \"\$(cat ~/brief.md)\"'"   # GUI PATH: wrap a non-default binary
+  --command "zsh -lc 'claude \"\$(cat ~/brief.md)\"'"   # GUI PATH: wrap a non-default binary (bash -lc for bash users)
 ```
+
+On agterm-win `--command` is a Win32 command line with no shell, so a bash snippet goes through
+`"C:\Program Files\Git\bin\bash.exe" -lc '…'` (Git Bash; a bare `bash` resolves System32's WSL launcher first)
+or `wsl.exe -e bash -lc "…"` (Win32 splitting honors only double quotes there), and a PowerShell 5.1 line through
+`powershell -NoProfile -Command "…"` (or `-File script.ps1`). Keymap custom commands and
+`session overlay open` run under `cmd.exe /d /s /c` there (an overlay on a WSL session under `sh -c` in that distro).
 
 The session closes when this command exits unless `--wait` holds the final output. In Live sessions mode the
 command is a create-only zmx payload, which bypasses the 1,024-byte PTY input cap. A surviving daemon ignores
@@ -379,7 +386,7 @@ omitted when expanded).
   [agterm-win: launch profiles](#agterm-win-launch-profiles) below. `--command` runs that program as the session process instead of a login shell
   (outside Live sessions bash runs it as `exec <line>`, so wrap a `;` or `&&` list in `sh -c`, and it gets the
   app's GUI `PATH` — a Homebrew/non-default binary needs an absolute path or a
-  `zsh -lc '…'` wrapper, else exit 127; same caveat for `session scratch --command` and `session overlay
+  `zsh -lc '…'`/`bash -lc '…'` wrapper, else exit 127 (agterm-win: see [Launching a program](#launching-a-program-in-a-session)); same caveat for `session scratch --command` and `session overlay
   open` below);
   `--wait` (with `--command`, else an error) HOLDS the session open after the command exits, showing the
   press-any-key prompt with the final output intact instead of closing (persists across restart, unlike an
@@ -1189,8 +1196,8 @@ the read-back and what the server refuses. `session overlay open --page|--compan
 from a file on the host or a URL, which a Mac's remote window shows as a page row.
 `agtermctl server install HOST`, run on the Mac, installs or upgrades the server release matching that app's own
 bundle (reference.md "server"). A host reached by a command instead of ssh (a WSL distribution, a container) is
-named in `remote.properties` (reference.md "remote.properties"). On agterm for Windows an ssh host is a line there too,
-through the client the user picks (cookbook `windows-remote-hosts`).
+named in `remote.properties` (reference.md "remote.properties"); agterm for Windows keeps them, ssh hosts included,
+as `[remote.NAME]` records in TOML `remotes.conf` (same section; the cookbook `windows-remote-hosts` skill edits it).
 The agterm iPhone app is one more viewer of the same streams: paired with `phone pair`, it lists a host's sessions
 and leads one pane at a time; Claude's own questions in a pane nobody views wait on its list (`ask open --agent-question`).
 A session that turns `blocked` or holds a question for the phone, while nobody views its pane, alerts the phone once per

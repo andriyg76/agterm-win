@@ -5,7 +5,7 @@ on:
     branches: [windows-port, upstream-master, feature/agwinterm-chrome]
   pull_request:
     branches: [windows-port, upstream-master, feature/presentation-ui, feature/agwinterm-chrome, feature/msix-virtualized-test]
-    paths: ["agterm-windows/**", "agtermCore/**", ".github/workflows/windows.yml"]
+    paths: ["agterm-windows/**", "agtermCore/**", "agterm/Resources/agent-status/shell/**", ".github/workflows/windows.yml"]
   workflow_dispatch:
 
 concurrency:

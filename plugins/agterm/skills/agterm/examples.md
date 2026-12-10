@@ -221,6 +221,9 @@ Run a command AS the session's process (closes when it exits, no echoed command 
 agtermctl session new --command "ssh host -p 22"     # a default-PATH binary, no echoed command line; wrap a ; or && list in sh -c
 agtermctl session new --command "zsh -lc 'htop'"     # Homebrew/non-default binary: --command has the app's GUI PATH, so wrap in a login shell (or use an absolute path); bare "htop" exits 127
 agtermctl session new --command "zsh -lc 'make test'" --wait   # HOLD the row open after the command exits (press any key to close) so its final output stays readable; --wait needs --command
+agtermctl session new --command "bash -lc 'make test'" --wait  # the same for a bash login profile
+agtermctl session new --command '"C:\Program Files\Git\bin\bash.exe" -lc "make test"' --wait   # agterm-win: a Win32 command line, no shell, so name Git Bash (or wsl.exe -e bash -lc "make test")
+agtermctl session new --command 'powershell -NoProfile -Command "npm test"' --wait   # agterm-win: a PowerShell 5.1 line (-File script.ps1 for a script)
 ```
 
 Create a session pre-named (label set at creation, no follow-up rename):
@@ -353,7 +356,7 @@ Floating panel variant (session stays visible behind it). Like a full overlay it
 without switching the user; add `--follow` when you want the user pulled to the overlay:
 
 ```bash
-agtermctl session overlay open "zsh -lc 'htop'" --target "$AGTERM_SESSION_ID" --size-percent 70   # login shell so Homebrew's htop is on PATH; bare "htop" flashes open then vanishes (exit 127)
+agtermctl session overlay open "zsh -lc 'htop'" --target "$AGTERM_SESSION_ID" --size-percent 70   # login shell (bash -lc for bash) so Homebrew's htop is on PATH; bare "htop" flashes open then vanishes (exit 127)
 # tint the overlay pane so it stands out from the session behind it:
 agtermctl session overlay open "revdiff HEAD~3" --target "$AGTERM_SESSION_ID" --size-percent 80 --background-color "#2a1a3a"
 # switch the user to the target as it opens:
@@ -529,7 +532,7 @@ agtermctl session scratch on        # show; a --target that is not on screen sta
 agtermctl session scratch on --target "$AGTERM_SESSION_ID" --follow   # show and switch to it
 agtermctl session scratch off       # hide, shell stays alive
 agtermctl session scratch toggle
-agtermctl session scratch on --command "zsh -lc 'lazygit'"   # run a program instead of a shell (run-once); login-shell wrap so Homebrew's PATH is found (bare "lazygit" exits 127)
+agtermctl session scratch on --command "zsh -lc 'lazygit'"   # run a program instead of a shell (run-once); login-shell wrap (bash -lc for bash) so Homebrew's PATH is found (bare "lazygit" exits 127)
 ```
 
 ## Drive the quick terminal

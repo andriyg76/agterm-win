@@ -102,6 +102,10 @@ function Set-ReplaceServerUpdates([string]$State) {
 # Start-Shell launches the window on a fresh state directory, after `$Prepare` seeds it, with `$Launch`'s arguments, and
 # waits for its socket unless `$Launch` says the case does: a modal dialog at launch holds every control request.
 # `$Launch.Environment` maps the state directory to variables set for the launch only.
+# Format-Remote is one remotes.conf record, `cmd` (a whole command) unless `$Kind` names another type; the value is a
+# TOML literal string, which keeps its backslashes as written.
+function Format-Remote([string]$Name, [string]$Value, [string]$Kind = "cmd") { "`n[remote.$Name]`n$Kind = '$Value'" }
+
 function Start-Shell([string]$Name, [scriptblock]$Prepare, $Launch) {
     $dir = Join-Path $Results $Name
     $state = Join-Path $dir "state"
@@ -286,7 +290,6 @@ $shellCases = [ordered]@{
 . (Join-Path $PSScriptRoot "duplicate-cases.ps1")
 . (Join-Path $PSScriptRoot "attention-cases.ps1")
 . (Join-Path $PSScriptRoot "clear-status-cases.ps1")
-. (Join-Path $PSScriptRoot "edit-remotes-cases.ps1")
 . (Join-Path $PSScriptRoot "pick-ask-cases.ps1")
 . (Join-Path $PSScriptRoot "settings-cases.ps1")
 . (Join-Path $PSScriptRoot "clipboard-cases.ps1")
@@ -316,6 +319,8 @@ $shellTeardowns = @{}
 . (Join-Path $PSScriptRoot "wsl-cases.ps1")
 . (Join-Path $PSScriptRoot "docker-remote-cases.ps1")
 . (Join-Path $PSScriptRoot "docker-linux-cases.ps1")
+. (Join-Path $PSScriptRoot "edit-remotes-cases.ps1")
+. (Join-Path $PSScriptRoot "remotes-conf-cases.ps1")
 . (Join-Path $PSScriptRoot "remote-setup-cases.ps1")
 . (Join-Path $PSScriptRoot "server-version-cases.ps1")
 . (Join-Path $PSScriptRoot "wsl-sim-cases.ps1")

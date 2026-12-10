@@ -1,5 +1,5 @@
 #!/usr/bin/env pwsh
-# box-up.ps1 (agterm for Windows): bring the container up, name it in remote.properties as a docker exec remote,
+# box-up.ps1 (agterm for Windows): bring the container up, name it in remotes.conf as a docker exec remote,
 # install agterm-server in it, and open its remote window with a session.
 # native commands are checked by exit code: under Stop, Windows PowerShell turns their redirected stderr into an error
 
@@ -23,20 +23,12 @@ while ($true) {
     Start-Sleep 1
 }
 
-# a pane's attach runs in a ConPTY and needs docker exec -t; every other remote call runs on pipes, where -t fails
-$tty = Join-Path $here 'docker-tty.exe'
-if (-not (Test-Path $tty)) {
-    $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-    & $csc /nologo "/out:$tty" (Join-Path $here 'docker-tty.cs')
-    if ($LASTEXITCODE) { throw "csc docker-tty.cs exited $LASTEXITCODE" }
-}
-
-# docker exec starts no login session, so the line passes the XDG_RUNTIME_DIR that ssh gets from PAM
+# docker exec starts no login session, so the record passes the XDG_RUNTIME_DIR that ssh gets from PAM
 $config = if ($env:AGTERM_STATE_DIR) { Join-Path $env:AGTERM_STATE_DIR 'config' } else { Join-Path $HOME '.config\agterm' }
-$file = Join-Path $config 'remote.properties'
-$line = "$box = `"$($tty -replace '\\', '\\')`" exec -i -u agterm -w /home/agterm -e XDG_RUNTIME_DIR=/run/user/2000 $box"
+$file = Join-Path $config 'remotes.conf'
+$line = "`n[remote.$box]`ndocker = '$box'`nargs = '-u agterm -w /home/agterm -e XDG_RUNTIME_DIR=/run/user/2000'"
 $lines = @(if (Test-Path $file) { Get-Content $file })
-if (-not ($lines | Where-Object { $_ -match "^\s*$([regex]::Escape($box))\s*[=: ]" })) {
+if (-not ($lines | Where-Object { $_ -match "^\s*\[\s*remote\.['`"]?$([regex]::Escape($box))['`"]?\s*\]" })) {
     New-Item -ItemType Directory -Force $config -ErrorAction Stop | Out-Null
     Add-Content $file $line -Encoding ascii -ErrorAction Stop
 }

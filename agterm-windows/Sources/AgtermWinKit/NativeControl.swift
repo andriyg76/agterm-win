@@ -135,7 +135,7 @@ public protocol NativeControlHost: AnyObject {
     var systemIsDark: Bool { get }
     /// setAppearance saves `appearance` and draws every terminal with it.
     func setAppearance(_ appearance: Appearance)
-    /// remoteServers are the `remote.properties` remotes, each with whether its server is started and its stream's state.
+    /// remoteServers are the `remotes.conf` remotes, each with whether its server is started and its stream's state.
     var remoteServers: [NativeControl.RemoteServer] { get }
     /// remoteNames are every remote's name, whichever window answers: a server window's remoteServers hold only its own
     /// server, while `window.remote.open` is app-wide, as on macOS (#390).
@@ -303,7 +303,7 @@ public enum NativeControl {
         }
     }
 
-    /// RemoteServer is one `remote.properties` remote, which `window.list` reports as a remote window.
+    /// RemoteServer is one `remotes.conf` remote, which `window.list` reports as a remote window.
     public struct RemoteServer: Equatable {
         /// name is the window's `serverKey`.
         public let name: String
@@ -312,12 +312,16 @@ public enum NativeControl {
         public let state: RemoteCatalogMirror.State?
         /// label is a Live sessions host's window as shown, nil to show the name.
         public let label: String?
+        /// forward is the remote's tunnel process, nil when it has none.
+        public let forward: ControlRemoteForward?
 
-        public init(name: String, started: Bool, state: RemoteCatalogMirror.State?, label: String? = nil) {
+        public init(name: String, started: Bool, state: RemoteCatalogMirror.State?, label: String? = nil,
+                    forward: ControlRemoteForward? = nil) {
             self.name = name
             self.started = started
             self.state = state
             self.label = label
+            self.forward = forward
         }
     }
 
@@ -721,7 +725,7 @@ public enum NativeControl {
         return ControlResponse(ok: true, result: ControlResult(id: next.uuidString))
     }
 
-    /// remoteWindows are agterm-win's own window, then the `remote.properties` remotes as remote windows: open while the
+    /// remoteWindows are agterm-win's own window, then the `remotes.conf` remotes as remote windows: open while the
     /// server is started, with its stream's state, under an id derived from the name.
     static func remoteWindows(_ host: NativeControlHost) -> [ControlWindowNode] {
         // a remote window is a section of this one window, so it shares its full screen
@@ -735,7 +739,8 @@ public enum NativeControl {
             node.remote = ControlRemoteWindow(host: parts.name, catalogID: nil, state: server.state,
                                               detachedSessions: store?.catalogDetachedSessions ?? [],
                                               detachedWorkspaces: store?.catalogDetachedWorkspaces ?? [],
-                                              origin: parts.origin == nil ? nil : "mac", originWindow: parts.origin)
+                                              origin: parts.origin == nil ? nil : "mac", originWindow: parts.origin,
+                                              forward: server.forward)
             return node
         }
     }
@@ -777,7 +782,7 @@ public enum NativeControl {
         return RemoteCommands.defineTransient(name: name, line: line)
     }
 
-    /// remoteServer resolves a destination to a `remote.properties` remote, or says why it names none: agterm-win reaches
+    /// remoteServer resolves a destination to a `remotes.conf` remote, or says why it names none: agterm-win reaches
     /// no ssh host.
     private static func remoteServer(_ destination: String?, command: String, host: NativeControlHost) -> Result<String, Refusal> {
         guard let destination, !destination.isEmpty else { return .failure(Refusal(message: "\(command) requires a host")) }

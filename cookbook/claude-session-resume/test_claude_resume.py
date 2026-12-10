@@ -20,6 +20,7 @@ RECIPES = {
     "fish": Path(
         os.environ.get("CLAUDE_RESUME_FISH_SCRIPT", HERE / "claude-resume.fish")
     ),
+    "bash": Path(os.environ.get("CLAUDE_RESUME_BASH_SCRIPT", HERE / "claude-resume.sh")),
 }
 
 
@@ -167,6 +168,16 @@ class ClaudeResumeTest(unittest.TestCase):
             command = [
                 "zsh",
                 "-fic",
+                'source "$RECIPE"; claude "$@"',
+                "test-harness",
+                *args,
+            ]
+        elif self.shell == "bash":
+            command = [
+                "bash",
+                "--norc",
+                "--noprofile",
+                "-c",
                 'source "$RECIPE"; claude "$@"',
                 "test-harness",
                 *args,

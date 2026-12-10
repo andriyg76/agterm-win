@@ -1,4 +1,4 @@
-﻿# remote.properties agterm-server cases. They need no WSL: a remote defined on a distribution no machine has stands in,
+﻿# remotes.conf agterm-server cases. They need no WSL: a remote defined on a distribution no machine has stands in,
 # so a start runs wsl.exe and its server stays unconnected, which is all these read back. Dot-sourced by shell-cases.ps1
 # after settings-cases.ps1, whose helpers they use.
 
@@ -6,13 +6,13 @@ $absent = "agterm-test-absent"
 # TDM_CLICK_BUTTON and the first-start question's button ids (NativeDialog.cpp): 100 + ServerLaunch.Answer's index
 $clickButton = 0x0466; $neverAskButton = 102
 
-# Set-RemoteProperties seeds the case's config with `remote.properties` defining the remotes `$Names` as WSL
+# Set-RemoteProperties seeds the case's config with `remotes.conf` defining the remotes `$Names` as WSL
 # distributions, and `$Launch` as native.json's serverLaunch choices when given.
 function Set-RemoteProperties([string]$State, [string[]]$Names, [hashtable]$Launch) {
     $config = Join-Path $State "config"
     New-Item -ItemType Directory -Force -Path $config | Out-Null
-    $lines = @("# seeded by the integration case") + @($Names | % { "$_ = wsl.exe -d $_ -e" })
-    [IO.File]::WriteAllText((Join-Path $config "remote.properties"), ($lines -join "`n") + "`n")
+    $lines = @("# seeded by the integration case") + @($Names | % { Format-Remote $_ $_ "wsl" })
+    [IO.File]::WriteAllText((Join-Path $config "remotes.conf"), ($lines -join "`n") + "`n")
     if ($Launch) {
         $choices = ($Launch.Keys | % { "`"$($_ -replace '"','\"')`": `"$($Launch[$_])`"" }) -join ", "
         Set-Content (Join-Path $State "native.json") "{`"serverLaunch`": {$choices}}"
@@ -56,7 +56,7 @@ function Get-AgtermWinLog([string]$State) {
     Get-Content $path -Raw -Encoding UTF8
 }
 
-# with nothing chosen, agterm opens without starting any server or asking, and writes remote.properties from what WSL
+# with nothing chosen, agterm opens without starting any server or asking, and writes remotes.conf from what WSL
 # lists, whose remotes window list then reports
 $shellCases["wsl-not-at-launch"] = {
     param($Shell)
@@ -66,18 +66,18 @@ $shellCases["wsl-not-at-launch"] = {
     $log = Get-Content (Join-Path $state "agterm-win.log") -Raw
     if (-not $log.Contains("no agterm-server starts at launch")) { $failures += "the log does not say no server starts" }
     if ([AgtermWin32]::Visible($Shell.Process.Id, "#32770")) { $failures += "a dialog opened at launch" }
-    $file = Join-Path $state "config\remote.properties"
+    $file = Join-Path $state "config\remotes.conf"
     $written = Wait-Until { if (Test-Path $file) { Get-Content $file -Raw -Encoding UTF8 } } 30
     if (-not $written) { return $failures + @("agterm did not write $file") }
-    if (-not $written.Contains("# remote.properties:")) { $failures += "the written remote.properties has no header: $written" }
-    $defined = @($written -split "`n" | ? { $_ -match '^\s*[^#!\s]' } | % { ($_ -split '\s*=\s*', 2)[0].Trim() })
+    if (-not $written.Contains("# remotes.conf:")) { $failures += "the written remotes.conf has no header: $written" }
+    $defined = @($written -split "`n" | Select-String '^\s*\[remote\.(.+)\]' | % { $_.Matches[0].Groups[1].Value })
     $list = Invoke-Ctl $state @("window", "list")
     if (-not $list.ok) { return $failures + @("window list replied $($list | ConvertTo-Json -Compress)") }
     $servers = @($list.result.windows | ? { $_.remote })
     $running = @($servers | ? { $_.open })
     if ($running) { $failures += "servers started at launch: $(($running.remote.host) -join ', ')" }
     $listed = @($servers | % { $_.remote.host })
-    if (($listed -join ",") -ne ($defined -join ",")) { $failures += "window list reports '$($listed -join ',')', remote.properties defines '$($defined -join ',')'" }
+    if (($listed -join ",") -ne ($defined -join ",")) { $failures += "window list reports '$($listed -join ',')', remotes.conf defines '$($defined -join ',')'" }
     $tree = (Invoke-Ctl $state @("tree")).result.tree
     $remote = @($tree.workspaces.sessions | ? { $_.remoteHost })
     if ($remote) { $failures += "tree has server sessions with no server started: $(($remote.remoteHost) -join ', ')" }
@@ -87,7 +87,7 @@ $shellCases["wsl-not-at-launch"] = {
 }
 
 # a remote chosen to start at launch starts without asking; Settings ▸ General changes the choice, and agterm leaves the
-# seeded remote.properties as it was
+# seeded remotes.conf as it was
 $shellPreparations["wsl-at-launch"] = {
     param($state) Set-RemoteProperties $state @($absent) @{ $absent = "atLaunch" }
 }
@@ -115,10 +115,10 @@ $shellCases["wsl-at-launch"] = {
     if (-not $notice) { $failures += "the sidebar notice did not show the probe outcome" }
     Save-Snapshot $Shell "started"
 
-    $seeded = Get-Content (Join-Path $state "config\remote.properties") -Raw
-    if (-not $seeded.StartsWith("# seeded by the integration case")) { $failures += "agterm rewrote the seeded remote.properties: $seeded" }
+    $seeded = Get-Content (Join-Path $state "config\remotes.conf") -Raw
+    if (-not $seeded.StartsWith("# seeded by the integration case")) { $failures += "agterm rewrote the seeded remotes.conf: $seeded" }
     $unknown = Invoke-Ctl $state @("window", "remote", "open", "agterm-test-nowhere")
-    if ($unknown.ok -or $unknown.error -ne "window.remote.open: agterm-test-nowhere is not defined in remote.properties") {
+    if ($unknown.ok -or $unknown.error -ne "window.remote.open: agterm-test-nowhere is not defined in remotes.conf") {
         $failures += "an undefined remote replied $($unknown | ConvertTo-Json -Compress)"
     }
     $again = Invoke-Ctl $state @("window", "remote", "open", $absent)
@@ -150,7 +150,7 @@ function Get-ListedDistribution {
     if ($LASTEXITCODE -eq 0) { $listed | Select-Object -First 1 }
 }
 
-# a first launch with a start-at-launch choice and no remote.properties writes the file before the start resolves the
+# a first launch with a start-at-launch choice and no remotes.conf writes the file before the start resolves the
 # name; on a machine with a distribution the start then finds it defined. The gate names its own distribution, so the
 # case never starts a server in one someone works in
 $atLaunchUnseeded = if ($env:AGTERM_WIN_GATE_WSL) { $env:AGTERM_WIN_GATE_WSL } else { Get-ListedDistribution }
@@ -166,11 +166,11 @@ $shellCases["wsl-at-launch-unseeded"] = {
     if (-not $started) { return @("$atLaunchUnseeded did not start") }
     $wrote = $started.IndexOf("native shell: wrote ")
     if ($wrote -lt 0 -or $wrote -gt $started.IndexOf("starting agterm-server in $atLaunchUnseeded")) {
-        $failures += "the start ran before remote.properties was written"
+        $failures += "the start ran before remotes.conf was written"
     }
     if ($atLaunchUnseeded -ne $absent) {
         $null = Wait-Until { (Get-AgtermWinLog $state).Contains("remote ensure $atLaunchUnseeded") } 30
-        if ((Get-AgtermWinLog $state).Contains("not defined in remote.properties")) { $failures += "the start found $atLaunchUnseeded undefined" }
+        if ((Get-AgtermWinLog $state).Contains("not defined in remotes.conf")) { $failures += "the start found $atLaunchUnseeded undefined" }
         $notice = (Get-WSLBootstrapNotices $Shell) -join "`n"
         if ($notice -match "not reachable|refuse|failed") { $failures += "the notice bar shows '$notice'" }
     }
@@ -249,7 +249,7 @@ $shellCases["wsl-ensure-reprobe"] = {
         $failures += "a session on a disconnected server replied $($session | ConvertTo-Json -Compress)"
     }
     $ssh = Invoke-Ctl $state @("window", "remote", "open", "buildbox")
-    if ($ssh.ok -or $ssh.error -ne "window.remote.open: buildbox is not defined in remote.properties") {
+    if ($ssh.ok -or $ssh.error -ne "window.remote.open: buildbox is not defined in remotes.conf") {
         $failures += "an ssh host replied $($ssh | ConvertTo-Json -Compress)"
     }
     $failures

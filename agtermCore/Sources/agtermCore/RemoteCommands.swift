@@ -1,6 +1,7 @@
 import Foundation
 
-/// RemoteCommands is `remote.properties`: each name is a remote reached by its own command in place of `ssh <host>`.
+/// RemoteCommands is agterm-win's remotes: each name is a remote reached by its own command in place of `ssh <host>`.
+/// On Windows they live in the TOML `remotes.conf` (`RemotesConf`); elsewhere in `remote.properties`.
 /// Every remote invocation runs that command followed by `/bin/sh -c SCRIPT` as three more arguments, so the command
 /// must run its arguments as one program (`wsl.exe -d NAME -e`, `docker exec -i NAME`). A name the file does not
 /// define is an ssh destination.
@@ -10,13 +11,34 @@ public struct RemoteCommands: Equatable, Sendable {
         /// argv is the command split into words: whitespace separates them, and double or single quotes keep one.
         public let argv: [String]
         public let line: Int
+        /// value is a `remote.properties` entry's command as written.
+        public var value = ""
+        /// record is the `remotes.conf` record the entry was built from.
+        public var record: RemotesConf.Record?
+        /// forwardArgv is the command that holds the record's `forward` tunnels, nil when it has none.
+        public var forwardArgv: [String]?
     }
 
+    #if os(Windows)
+    public static let fileName = "remotes.conf"
+    #else
     public static let fileName = "remote.properties"
+    #endif
+    public static let propertiesFileName = "remote.properties"
     public let entries: [Entry]
+    /// conf is the `remotes.conf` the entries were built from, nil for the properties format and transient lines.
+    public let conf: RemotesConf?
 
-    public init(entries: [Entry] = []) {
+    public init(entries: [Entry] = [], conf: RemotesConf? = nil) {
         self.entries = entries
+        self.conf = conf
+    }
+
+    /// ensureContainer makes `name`'s container run when its record has `create` (see `RemotesConf.ensureContainer`);
+    /// nil for any other remote.
+    public func ensureContainer(_ name: String, recreate: Bool = false, run: RemotesConf.Run) throws -> RemotesConf.ContainerOutcome? {
+        guard let conf, let record = conf.record(named: name) else { return nil }
+        return try conf.ensureContainer(record, recreate: recreate, run: run)
     }
 
     public func command(for name: String) -> [String]? {
@@ -65,7 +87,14 @@ public struct RemoteCommands: Equatable, Sendable {
     public static func load(at url: URL) -> (commands: RemoteCommands, diagnostics: [KeymapDiagnostic]) {
         guard FileManager.default.fileExists(atPath: url.path) else { return (RemoteCommands(), []) }
         do {
-            return parse(try String(contentsOf: url, encoding: .utf8))
+            let text = try String(contentsOf: url, encoding: .utf8)
+            #if os(Windows)
+            let (conf, diagnostics) = RemotesConf.parse(text)
+            let built = conf.commands()
+            return (built.commands, diagnostics + built.diagnostics)
+            #else
+            return parse(text)
+            #endif
         } catch {
             return (RemoteCommands(), [KeymapDiagnostic(line: 0, message: "could not read \(fileName): \(error.localizedDescription)")])
         }
@@ -73,6 +102,14 @@ public struct RemoteCommands: Equatable, Sendable {
 
     /// template is a new file: the format in a comment header, then one `name = command` line per entry.
     public static func template(_ entries: [(name: String, command: String)]) -> String {
+        #if os(Windows)
+        return RemotesConf.template(entries.map { RemotesConf.Record(name: $0.name, kind: .cmd, target: $0.command) })
+        #else
+        return propertiesTemplate(entries)
+        #endif
+    }
+
+    static func propertiesTemplate(_ entries: [(name: String, command: String)]) -> String {
         let header = """
         # remote.properties: remotes agterm reaches by a command of their own instead of ssh.
         # One `name = command` per line; `#` and `!` start a comment line. A name used as a host
@@ -117,7 +154,7 @@ public struct RemoteCommands: Equatable, Sendable {
                 diagnostics.append(KeymapDiagnostic(line: number, message: "remote '\(key)' is already defined; line skipped"))
                 continue
             }
-            entries.append(Entry(name: key, argv: argv, line: number))
+            entries.append(Entry(name: key, argv: argv, line: number, value: value))
         }
         return (RemoteCommands(entries: entries), diagnostics)
     }
@@ -294,7 +331,7 @@ extension RemoteCommands {
 
         /// merging puts the transient remotes after the file's, a name the file defines keeping the file's command.
         private func merging(_ file: RemoteCommands) -> RemoteCommands {
-            RemoteCommands(entries: file.entries + transient.filter { entry in !file.entries.contains { $0.name == entry.name } })
+            RemoteCommands(entries: file.entries + transient.filter { entry in !file.entries.contains { $0.name == entry.name } }, conf: file.conf)
         }
     }
 }

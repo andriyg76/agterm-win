@@ -125,7 +125,7 @@ struct Catalog: ParsableCommand {
 
         func run() throws {
             let socket = try SocketClient(path: options.socketPath()).connect()
-            defer { close(socket) }
+            defer { UnixSocket.closeSocket(socket) }
             let bridge = StreamBridge(socket: socket, input: STDIN_FILENO, output: STDOUT_FILENO)
             try bridge.open(makeRequest())
             bridge.pump()
