@@ -15,6 +15,8 @@ public struct RemoteCommands: Equatable, Sendable {
         public var value = ""
         /// record is the `remotes.conf` record the entry was built from.
         public var record: RemotesConf.Record?
+        /// forwardArgv is the command that holds the record's `forward` tunnels, nil when it has none.
+        public var forwardArgv: [String]?
     }
 
     #if os(Windows)

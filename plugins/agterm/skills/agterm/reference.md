@@ -3043,7 +3043,9 @@ agterm for Windows reads these from `<config dir>/remotes.conf` instead: strict 
 menu order with one type key, `ssh = 'HOST'`, `putty = 'SESSION'`, `wsl = 'DISTRO'`, `docker = 'CONTAINER'` or
 `cmd = 'COMMAND'`. A type's command is `program base args TARGET args_after`, then agterm's command (`{cmd}` for ssh and
 putty); `program`, `base`, `args` and `args_after` can be set on a record or in `[defaults.TYPE]`, and `on = 'NAME'` runs a
-docker record through another ssh or putty record. At launch it moves an old `remote.properties` in as `cmd` records (kept
+docker record through another ssh or putty record. `forward = ['LOCAL:REMOTE' | 'LOCAL:HOST:REMOTE']` keeps one
+`ssh -N -L` (or `plink -N -L`) bound to this PC's loopback while the remote's window is open, read back as `window list`'s
+`remote.forward` (`pairs`, `state` running|stopped, `reason`). At launch it moves an old `remote.properties` in as `cmd` records (kept
 as `remote.properties.migrated`) and converts a macOS-format `remotes.conf` to `ssh` records (kept as `remotes.conf.mac`).
 The cookbook's `windows-remote-hosts` skill edits the file.
 

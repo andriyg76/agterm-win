@@ -512,6 +512,14 @@ struct NativeControlTests {
         #expect(after?.open == true && after?.remote?.state == "connected")
     }
 
+    @Test func windowListReportsARemotesTunnel() async {
+        let host = FakeHost()
+        let stopped = ControlRemoteForward(pairs: ["8080:3000"], running: false, reason: "bind: Address already in use")
+        host.remoteServers = [NativeControl.RemoteServer(name: "work", started: true, state: .connected, forward: stopped)]
+        let remote = await handle(ControlRequest(cmd: .windowList), host).result?.windows?.first { $0.remote != nil }?.remote
+        #expect(remote?.forward == stopped && remote?.forward?.state == "stopped")
+    }
+
     @Test func aRemoteWindowRefusesAnUndefinedNameAndPassesAStartRefusalOn() async {
         let host = FakeHost()
         let open = { (destination: String) in await self.handle(ControlRequest(cmd: .windowRemoteOpen, args: ControlArgs(host: destination)), host) }

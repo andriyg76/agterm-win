@@ -80,14 +80,47 @@ struct RemotesConfTests {
         create.env = ['XDG_RUNTIME_DIR=/run/user/2000']
         create.mounts = ['C:\\src:/src']
         create.ports = ['8080:3000']
-        forward = ['9000:9000']
         """
         let (conf, diagnostics) = RemotesConf.parse(text)
         #expect(diagnostics.isEmpty)
         let record = try #require(conf.record(named: "agbox"))
-        #expect(record.create?.mounts == ["C:\\src:/src"] && record.create?.ports == ["8080:3000"] && record.forward == ["9000:9000"])
+        #expect(record.create?.mounts == ["C:\\src:/src"] && record.create?.ports == ["8080:3000"])
         #expect(try conf.argv(record).get() == ["docker", "exec", "-i", "{tty}", "-u", "agterm", "-w", "/home/agterm",
                                                 "-e", "XDG_RUNTIME_DIR=/run/user/2000", "agbox"])
+    }
+
+    @Test func forwardHoldsTheTunnelsOnTheRecordsTransport() throws {
+        let text = """
+        [defaults.putty]
+        program = 'C:\\PuTTY\\plink.exe'
+
+        [remote.work]
+        ssh = 'work'
+        args = '-p 2222'
+        forward = ['8080:3000', '5433:db:5432']
+
+        [remote.app]
+        docker = 'app'
+        on = 'winbox'
+        forward = ['18080:18080']
+
+        [remote.winbox]
+        putty = 'winbox'
+        """
+        let (conf, diagnostics) = RemotesConf.parse(text)
+        #expect(diagnostics.isEmpty)
+        let work = try #require(conf.record(named: "work")), app = try #require(conf.record(named: "app"))
+        #expect(try conf.forwardArgv(work)?.get() == ["ssh", "-N", "-o", "ExitOnForwardFailure=yes", "-p", "2222",
+                                                      "-L", "127.0.0.1:8080:localhost:3000", "-L", "127.0.0.1:5433:db:5432", "work"])
+        #expect(try conf.forwardArgv(app)?.get() == ["C:\\PuTTY\\plink.exe", "-batch", "-N", "-L", "127.0.0.1:18080:localhost:18080",
+                                                     "-load", "winbox"])
+        #expect(conf.forwardArgv(try #require(conf.record(named: "winbox"))) == nil)
+    }
+
+    @Test(arguments: ["wsl = 'Ubuntu'", "docker = 'box'", "cmd = 'x {cmd}'"])
+    func forwardWithoutAnSshOrPuttyTransportIsRefused(record: String) {
+        let (conf, diagnostics) = RemotesConf.parse("[remote.r]\n\(record)\nforward = ['8080:3000']\n")
+        #expect(conf.records.isEmpty && diagnostics.count == 1)
     }
 
     @Test func recordsKeepFileOrderAndABadRecordIsSkippedAlone() {

@@ -404,6 +404,10 @@ enum NativeApp {
     static func closed(_ shell: NativeShell) {
         shells.removeAll { $0 === shell }
         if shell.serverName == nil { NativeOrigin.shared.windowClosed(shell.windowID) }
+        if let key = shell.serverName {
+            let name = NativeControl.serverParts(key).name
+            if !shells.contains(where: { $0.serverName.map { NativeControl.serverParts($0).name } == name }) { RemoteForwards.stop(name) }
+        }
         if active === shell { active = shells.last }
         // the last window stays open in the library, as every window does on File ▸ Quit, so the next launch has it back
         if !quitting, !shells.isEmpty {
@@ -411,6 +415,7 @@ enum NativeApp {
             saveBook()
         }
         guard shells.isEmpty else { return }
+        RemoteForwards.stopAll()
         WinKeyHook.remove()
         UnregisterHotKey(messageWindow, NativeShell.quickHotkey)
         saveBook()
@@ -466,6 +471,7 @@ enum NativeApp {
     static func openServerWindow(_ name: String, installing: Bool = false, asking ask: Bool = true, raising: Bool = true) -> String? {
         if let open = serverShell(name) {
             if asking.contains(name) { return "agterm-server on \(name) is asking whether it starts at launch" }
+            RemoteForwards.start(NativeControl.serverParts(name).name)
             open.reconnect()
             if raising { raise(open) }
             return nil
@@ -474,6 +480,7 @@ enum NativeApp {
         open(shell)
         book.setServerOpen(name, true)
         saveBook()
+        RemoteForwards.start(NativeControl.serverParts(name).name)
         shell.connect(installing: installing, asking: ask)
         return nil
     }

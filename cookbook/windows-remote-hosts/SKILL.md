@@ -60,6 +60,12 @@ cmd = 'C:\tools\mytool.exe connect lab {cmd}'
 `on = 'NAME'` runs a docker record on the host of another `ssh` or `putty` record, through that record's transport:
 `ssh {tty} work docker exec -i {tty} app {cmd}`.
 
+`forward = ['8080:3000']` on an ssh, putty or docker-`on` record makes `127.0.0.1:8080` on this PC reach port 3000 on
+that host (`'5433:db:5432'` reaches another machine from there). agterm keeps one `ssh -N` or `plink -N` for them while
+the remote's window is open, so use it instead of `LocalForward` in `~/.ssh/config`, which Windows OpenSSH would bind
+again on every remote command. For a container on that host, publish its port on the host and forward to that:
+the record's `forward` is the second hop. `agtermctl window list --json` reports the tunnel as `remote.forward`.
+
 ## Edit it
 
 1. Read the file first, and keep every record and comment you did not write. Ask before changing or removing one.

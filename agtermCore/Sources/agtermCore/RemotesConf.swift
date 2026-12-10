@@ -132,7 +132,7 @@ public struct RemotesConf: Equatable, Sendable {
     }
 
     public enum Refusal: Error, Equatable, CustomStringConvertible {
-        case unclosedQuote, noTarget, onNeedsDocker, onNeedsTransport(String)
+        case unclosedQuote, noTarget, onNeedsDocker, onNeedsTransport(String), noForwardTransport(Kind)
 
         public var description: String {
             switch self {
@@ -140,8 +140,38 @@ public struct RemotesConf: Equatable, Sendable {
             case .noTarget: "has an empty target"
             case .onNeedsDocker: "uses 'on', which only a docker record takes"
             case .onNeedsTransport(let name): "has on = '\(name)', which names no ssh or putty record"
+            case .noForwardTransport(let kind):
+                kind == .docker ? "sets forward without on; a container on this PC publishes ports with create.ports"
+                    : "sets forward, which only ssh, putty and docker-on records take"
             }
         }
+    }
+
+    /// forwardArgv is the long-lived command that holds `record`'s `forward` tunnels: its ssh or putty transport (an `on`
+    /// record's host) with `-N` and a `-L` per pair bound to this PC's loopback; nil when it has none.
+    public func forwardArgv(_ record: Record) -> Result<[String], Refusal>? {
+        guard !record.forward.isEmpty else { return nil }
+        var transport = record
+        if record.kind == .docker, let on = record.on {
+            guard let host = self.record(named: on), host.on == nil, host.kind == .ssh || host.kind == .putty else {
+                return .failure(.onNeedsTransport(on))
+            }
+            transport = host
+        }
+        guard transport.kind == .ssh || transport.kind == .putty else { return .failure(.noForwardTransport(record.kind)) }
+        let parts = transport.parts.over(resolved(transport.kind))
+        let tunnels = record.forward.flatMap { ["-L", Self.loopbackForward($0)] }
+        let program = parts.program ?? transport.kind.rawValue
+        if transport.kind == .ssh {
+            return .success([program, "-N", "-o", "ExitOnForwardFailure=yes"] + (parts.args ?? []) + tunnels + [transport.target])
+        }
+        return .success([program, "-batch", "-N"] + (parts.args ?? []) + tunnels + ["-load", transport.target])
+    }
+
+    /// loopbackForward is a `LOCAL:REMOTE` or `LOCAL:HOST:REMOTE` pair as `-L`'s argument, listening on this PC's loopback.
+    static func loopbackForward(_ pair: String) -> String {
+        let fields = pair.split(separator: ":", omittingEmptySubsequences: false)
+        return fields.count == 2 ? "127.0.0.1:\(fields[0]):localhost:\(fields[1])" : "127.0.0.1:\(pair)"
     }
 
     /// commands are the records as `RemoteCommands` entries, skipping and diagnosing any whose command cannot be built.
@@ -149,9 +179,12 @@ public struct RemotesConf: Equatable, Sendable {
         var entries: [RemoteCommands.Entry] = []
         var diagnostics: [KeymapDiagnostic] = []
         for record in records {
-            switch argv(record) {
-            case .success(let argv): entries.append(RemoteCommands.Entry(name: record.name, argv: argv, line: record.line, record: record))
-            case .failure(let refusal): diagnostics.append(KeymapDiagnostic(line: record.line, message: "remote '\(record.name)' \(refusal); skipped"))
+            switch (argv(record), forwardArgv(record)) {
+            case (.failure(let refusal), _), (_, .failure(let refusal)?):
+                diagnostics.append(KeymapDiagnostic(line: record.line, message: "remote '\(record.name)' \(refusal); skipped"))
+            case (.success(let argv), let forward):
+                entries.append(RemoteCommands.Entry(name: record.name, argv: argv, line: record.line, record: record,
+                                                    forwardArgv: try? forward?.get()))
             }
         }
         return (RemoteCommands(entries: entries), diagnostics)
@@ -235,6 +268,9 @@ extension RemotesConf {
         let on = table.contains(key: "on") ? try string(table, "on") : nil
         let forward = try list(table, "forward") ?? []
         for pair in forward where !isForward(pair) { throw Problem("has forward '\(pair)', which is not LOCAL:REMOTE ports") }
+        if !forward.isEmpty, !(kind == .ssh || kind == .putty || (kind == .docker && table.contains(key: "on"))) {
+            throw Problem(Refusal.noForwardTransport(kind).description)
+        }
         var create: Create?
         if table.contains(key: "create") {
             guard kind == .docker else { throw Problem("sets create, which only a docker record takes") }

@@ -312,12 +312,16 @@ public enum NativeControl {
         public let state: RemoteCatalogMirror.State?
         /// label is a Live sessions host's window as shown, nil to show the name.
         public let label: String?
+        /// forward is the remote's tunnel process, nil when it has none.
+        public let forward: ControlRemoteForward?
 
-        public init(name: String, started: Bool, state: RemoteCatalogMirror.State?, label: String? = nil) {
+        public init(name: String, started: Bool, state: RemoteCatalogMirror.State?, label: String? = nil,
+                    forward: ControlRemoteForward? = nil) {
             self.name = name
             self.started = started
             self.state = state
             self.label = label
+            self.forward = forward
         }
     }
 
@@ -735,7 +739,8 @@ public enum NativeControl {
             node.remote = ControlRemoteWindow(host: parts.name, catalogID: nil, state: server.state,
                                               detachedSessions: store?.catalogDetachedSessions ?? [],
                                               detachedWorkspaces: store?.catalogDetachedWorkspaces ?? [],
-                                              origin: parts.origin == nil ? nil : "mac", originWindow: parts.origin)
+                                              origin: parts.origin == nil ? nil : "mac", originWindow: parts.origin,
+                                              forward: server.forward)
             return node
         }
     }

@@ -3286,7 +3286,8 @@ final class NativeShell {
 
     /// noticeMessages are each server's notice: its bootstrap step while one runs, else its catalog connection's.
     private var noticeMessages: [NoticeBar.Message] {
-        [NativeApp.liveResetNotice, NativeApp.remotesNotice, NativeUpdates.shared.notice].compactMap { $0 } + servers.compactMap { server in
+        [NativeApp.liveResetNotice, NativeApp.remotesNotice, NativeUpdates.shared.notice,
+         serverName.flatMap { RemoteForwards.notice(NativeControl.serverParts($0).name) }].compactMap { $0 } + servers.compactMap { server in
             if let bootstrap = server.bootstrapNotice { return bootstrap }
             let state = server.remote.mirror.state
             guard let text = state.windowNotice(host: server.label) else { return nil }
@@ -3327,6 +3328,11 @@ final class NativeShell {
                 DispatchQueue.main.async { MainActor.assumeIsolated { NativeApp.serverShell(server.name)?.prepareAndConnect(server, forceInstall: false) } }
             }
         }
+    }
+
+    /// noticesChanged lays the window out again when what its notice bar shows changed.
+    func noticesChanged() {
+        if noticeMessages != laidOutNotices { layout() }
     }
 
     private func catalogChanged() {
@@ -5350,7 +5356,8 @@ extension NativeShell: NativeControlHost {
             let started = startedServer(name)
             let origin = NativeControl.serverParts(name).origin != nil
             return NativeControl.RemoteServer(name: name, started: started != nil, state: started?.remote.mirror.state,
-                                              label: origin ? NativeApp.serverLabel(name) : nil)
+                                              label: origin ? NativeApp.serverLabel(name) : nil,
+                                              forward: RemoteForwards.readback(NativeControl.serverParts(name).name))
         }
     }
 
