@@ -22,11 +22,11 @@ Tags are BCP 47, so the same tag works in the app, the site's URLs and `hreflang
 | regional | `eu-FR` (Iparralde) | overlay of `eu` | yes | maybe | no |
 | regional | `fr-CA`, `fr-BE`, `fr-CH` | overlay of `fr` | yes | yes | fr-CA (Store, winget); others no |
 | regional | `de-AT`, `de-CH` (no `ß`) | overlay of `de` | yes | yes | de-AT, de-CH (Store); others no |
-| dialect | `uk-x-hutsul`, `uk-x-pokuttia`, `uk-x-bukovyna`… (see `2026-12-10-ukrainian-dialects.md`) | overlay of `uk` | yes | maybe | no |
+| dialect | `uk-x-polissia`, `uk-x-boyko`, `uk-x-hutsul`, `uk-x-pokuttia`, `uk-x-bukovyna`, `uk-x-podillia`, `uk-x-balak`, `uk-x-poltava`, `uk-x-slobozh`, `uk-x-steppe`… (see `2026-12-10-ukrainian-dialects.md`) | overlay of `uk` | yes | maybe | no |
 | dialect | `es-ES-u-sd-esan` (Andalusia), `-escn` (Canarias) | overlay of `es` | yes | maybe | no |
 | dialect | `eu-ES-u-sd-esbi` (Bizkaia), `-esss` (Gipuzkoa), `-esna` (Navarre) | overlay of `eu` | yes | maybe | no |
 | dialect | `ca-ES-u-sd-espm` (Balearic) | overlay of `ca` | yes | maybe | no |
-| dialect | `et-EE-u-sd-ee74` (Saaremaa), `vro` (Võro, own ISO 639-3 code), `et-x-seto` | overlay of `et` | yes | maybe | no |
+| dialect | `et-x-saaremaa` (Saaremaa), `et-x-seto` (Seto), `vro` (Võro, own ISO 639-3 code) | overlay of `et` | yes | maybe | no |
 | dialect | `en-GB-u-sd-gbsct`, `-gbwls`, `-gbnir`, `en-GB-scouse` (IANA variant) | overlay of `en-GB` | yes | maybe | no |
 | fun | `es-US-x-spanglish` (no ISO code; private use) | overlay of `es-US`, itself an overlay of `es-419` | opt-in only | no | no |
 | fun | `en-emodeng` (IANA variant: Early Modern English, the Shakespeare one) | overlay of `en-GB` | opt-in only | no | no |
