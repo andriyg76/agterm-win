@@ -258,9 +258,12 @@ private final class FakeHost: NativeControlHost {
     func setAppIcon(_ color: AppIconColor) { appIcon = color }
     var language: String?
     func setLanguage(_ tag: String?) { language = tag }
+    var dialect: String?
+    func setDialect(_ tag: String?) { dialect = tag }
     var localeManifest = LocaleManifest(locales: [
         .init(tag: "en", parent: nil, endonym: "English", tier: .base, file: "en.json"),
         .init(tag: "en-GB", parent: "en", endonym: "English (UK)", tier: .regional, file: "en-GB.json", overlay: true),
+        .init(tag: "en-emodeng", parent: "en-GB", endonym: "Early Modern English", tier: .fun, file: "en-emodeng.json", overlay: true),
     ])
     var activeLocale = "en"
     var updateStatus: ControlUpdateStatus?
@@ -2121,9 +2124,19 @@ struct NativeControlLanguageTests {
         let host = FakeHost()
         host.language = "en-GB"
         let locales = await run(host, .localeList).result?.locales
-        #expect(locales?.map(\.tag) == ["en", "en-GB"])
-        #expect(locales?.map(\.active) == [true, false])
-        #expect(locales?.last?.overlay == true && locales?.last?.parent == "en")
+        #expect(locales?.map(\.tag) == ["en", "en-GB", "en-emodeng"])
+        #expect(locales?.map(\.active) == [true, false, false])
+        #expect(locales?[1].overlay == true && locales?[1].parent == "en")
+    }
+
+    @Test func aDialectIsSetApartFromTheLanguageAndNoneClearsIt() async {
+        let host = FakeHost()
+        #expect(await run(host, .tree).result?.tree?.dialect == "none")
+        #expect(await run(host, .appDialect, "EN-emodeng").result?.text == "en-emodeng" && host.dialect == "en-emodeng")
+        #expect(await run(host, .tree).result?.tree?.dialect == "en-emodeng" && host.language == nil)
+        #expect(await run(host, .appDialect, "en-GB").error?.hasPrefix("unknown dialect: en-GB") == true && host.dialect == "en-emodeng")
+        #expect(await run(host, .appLanguage, "en-emodeng").error?.hasPrefix("en-emodeng is a dialect") == true && host.language == nil)
+        #expect(await run(host, .appDialect, "none").result?.text == "none" && host.dialect == nil)
     }
 }
 

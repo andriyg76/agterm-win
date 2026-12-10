@@ -105,6 +105,8 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case appIcon = "app.icon"
     /// appLanguage sets the interface language, applied at once; fork delta, served only by agterm-win.
     case appLanguage = "app.language"
+    /// appDialect sets the interface dialect, shown only while it matches the interface language; fork delta, served only by agterm-win.
+    case appDialect = "app.dialect"
     /// localeList lists the bundled interface languages; fork delta, served only by agterm-win.
     case localeList = "locale.list"
     case notify

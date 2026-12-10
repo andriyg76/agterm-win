@@ -19,7 +19,10 @@
     },
     "language": {
       "label": "Anzeigesprache",
-      "system": "Wie Windows ({{language}})"
+      "system": "Wie Windows ({{language}})",
+      "dialect": "Dialekt",
+      "dialectNone": "Keiner",
+      "dialectHint": "Gilt, solange die Anzeigesprache die des Dialekts ist."
     },
     "general": {
       "directory": {

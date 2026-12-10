@@ -109,6 +109,7 @@ extension SettingsWindow {
         let policy = Self.serverUpdatePolicies.indices.contains(serverRow) ? Self.serverUpdatePolicies[serverRow].0 : .ask
         general.serverUpdates = policy == .ask ? nil : policy
         general.language = language
+        general.dialect = dialect
         general.confirmCloseSession = checked(.confirmClose)
         general.confirmQuit = checked(.confirmQuit) ? nil : false
         general.undoClose = checked(.undoClose)

@@ -1,0 +1,198 @@
+{
+  "common": {
+    "save": "Зберечи"
+  },
+  "settings": {
+    "restartHint": "Зміни діют після перезапуску agterm.",
+    "language": {
+      "system": "Ги у Windows ({{language}})"
+    },
+    "general": {
+      "placement": {
+        "end": "У кунець списку"
+      },
+      "rightClickPastes": "Правий клік вставлят (Shift+правий клік одкриват меню)",
+      "linksLabel": "Одкриття посилань",
+      "noRemotes": "У remote.properties нема віддалених хостів."
+    },
+    "agentStatus": {
+      "skillHint": "Навчат Claude Code, Codex, Grok Build і Cursor керувати agterm через agtermctl; ставит ся в теку скілів кожного агента, ваш власний скіл з такою самою назвою ся не чіпат."
+    },
+    "keyMapping": {
+      "readOnSave": "Розкладка клавіш із цієї теки читат ся під час збереження.",
+      "noIssues": "Проблем нема."
+    }
+  },
+  "value": {
+    "agentStatus": {
+      "idle": "Чекат"
+    }
+  },
+  "menu": {
+    "command": {
+      "openDirectory": "Одкрити теку…",
+      "openRemoteWindow": "Одкрити віддалене вікно…",
+      "attachRemote": "Пудключити віддалену…",
+      "attachRemoteAttention": "Пудключити віддалені, што потребуют уваги…",
+      "reopenRecent": "Одкрити останнє закрите",
+      "undoClose": "Одкрити закрите",
+      "previousAttention": "Попередня сесія, што потребує уваги",
+      "nextAttention": "Наступна сесія, што потребує уваги",
+      "detachedSessions": "Од'єднані сесії…"
+    },
+    "openWindow": "Одкрити вікно"
+  },
+  "dialog": {
+    "closeLocal": "Закрити {{name}}? Її програма ся завершит.",
+    "sessionsEnding_one": "Ще працює {{count}} локальна сесія, она ся завершит.",
+    "sessionsEnding_few": "Ще працюют {{count}} локальні сесії, они ся завершат.",
+    "sessionsEnding_many": "Ще працюют {{count}} локальних сесій, они ся завершат.",
+    "sessionsEnding_other": "Ще працює {{count}} локальної сесії, они ся завершат.",
+    "detach": {
+      "message": "«Од'єднати» ховат її на цьому комп'ютері й лишат працювати на {{host}}; Файл > Од'єднані сесії вертат її.",
+      "terminateUndoable": "«Завершити» зупинят її на {{host}} для всіх комп'ютерів, што її показуют; «Одкрити закрите» вертат її за кілька секунд.",
+      "terminateFinal": "«Завершити» зупинят її на {{host}} для всіх комп'ютерів, што її показуют, без можности скасувати.",
+      "detach": "Од'єднати",
+      "lastWorkspace": "{{host}} завжди мат хоч один воркспейс, тож єдиний завершити не можна."
+    },
+    "clearFlagged_one": "Зняти позначки? Позначку буде знято з {{count}} сесії. Сама сесія ся не закриват.",
+    "clearFlagged_few": "Зняти позначки? Позначку буде знято з {{count}} сесій. Самі сесії ся не закривают.",
+    "clearFlagged_many": "Зняти позначки? Позначку буде знято з {{count}} сесій. Самі сесії ся не закривают.",
+    "clearFlagged_other": "Зняти позначки? Позначку буде знято з {{count}} сесії. Самі сесії ся не закривают.",
+    "deleteWindow": "Видалити {{name}}? Його сесії ся завершат, а вікно щезне з «Одкрити вікно»."
+  },
+  "shim": {
+    "error": {
+      "direct2d": "Direct2D або DirectWrite ся не запустили",
+      "terminal": "libghostty-vt не вдало ся створити термінал",
+      "renderState": "libghostty-vt не вдало ся створити стан рендерингу"
+    }
+  },
+  "notice": {
+    "pickerBusy": "у тому вікні уже одкрито інший список вибору або діалог"
+  },
+  "page": {
+    "button": {
+      "browser": "Одкрити в браузері"
+    }
+  },
+  "tint": {
+    "windowFailed": "Не вдало ся підфарбувати вікно: {{reason}}"
+  },
+  "skill": {
+    "failedTitle": "Не вдало ся встановити",
+    "usage": "Агент використовує го, коли ви просите го керувати agterm, через agtermctl, што ся постачат з agterm."
+  },
+  "server": {
+    "starting": "{{label}}: запускаме agterm-server…",
+    "serviceDidNotStart": "Служба ся не запустила ({{reason}}). Встановлюєме…",
+    "linuxDidNotStart": "{{label}}: agterm-linux ся не запустив за {{seconds}} с",
+    "newSessionFailed": "Не вдало ся створити сесію на {{server}}: {{reason}}",
+    "restartingDistribution": "{{label}}: перезапускаме дистрибутив…",
+    "waitingForLinux": "{{label}}: чекаме на agterm-linux… {{seconds}} с",
+    "version": {
+      "older": "Встановлений сервер май старий.",
+      "newer": "Встановлений сервер май новий.",
+      "message": "На {{label}} встановлено agterm-server {{installed}}; цей agterm-win постачат {{expected}}."
+    },
+    "healing": "{{label}}: WSLg ховат користувацьку шину systemd; одновлюєме…",
+    "waitingForUserManager": "{{label}}: чекаме на користувацький менеджер systemd… {{seconds}} с",
+    "retrying": "agterm-server ся не встановив; пробуєме ще раз ({{attempt}}/{{attempts}})…",
+    "checking": "Перевіряме {{label}}…",
+    "installing": "{{label}}: {{reason}}. Встановлюєме…",
+    "versionDiffers": "{{label}}: встановлено agterm-server {{installed}}; ця збірка постачат {{expected}}",
+    "installFailed": "{{label}}: встановлення ся не вдало — {{error}}",
+    "installedBusHidden": "{{label}}: agterm-server встановлено, але WSLg ховат користувацьку шину systemd; перезапустіть дистрибутив, щоб він ся запустив.",
+    "installExited": "{{label}}: встановлення ся скінчило з кодом {{code}}. Див. agterm-win.log.",
+    "reason": {
+      "noAnswer": "agterm-server не одповів ({{detail}})",
+      "updating": "встановлено agterm-server {{installed}}; оновлюєме до {{expected}}"
+    }
+  },
+  "remote": {
+    "reattachWhich": "Што пуд'єднати знову?",
+    "noLongerDetached": "{{name}} уже не од'єднано.",
+    "notConnected": "{{host}} не пуд'єднано.",
+    "openWindowWhich": "Одкрити вікно для якого хоста?",
+    "openWindowAction": "Одкрити віддалене вікно",
+    "didNotOpen": "{{host}} ся не одкрив",
+    "noConnection": "нема з'єднання з {{host}}",
+    "noSession": "нема сесії на {{host}}",
+    "itNoLongerDetached": "Її уже не од'єднано.",
+    "asking": "питаме {{host}}…",
+    "attachWhich": "Пудключити з якого хоста?",
+    "listing": "береме сесії з {{host}}…",
+    "attaching": "пудключаме {{name}}…",
+    "reopening": "одкриваме знову…",
+    "notReopened": "не одкрито знову",
+    "noAnswer": "{{host}}: нема одповіді",
+    "attachFailed": "не вдало ся пудключити",
+    "copyingTo": "копіюєме на {{host}}",
+    "noSessionOn": "нема сесії на {{host}}"
+  },
+  "defaultFolder": {
+    "notSet": "Не вдало ся задати типову теку."
+  },
+  "updates": {
+    "channel": {
+      "store": "Встановлено з бовту Microsoft Store"
+    },
+    "openReleasePage": "Одкрити сторінку релізу",
+    "upToDate": "У вас майновіша версія!",
+    "newest": "agterm-win {{version}} — майновіша доступна версія.",
+    "permissionText": "Чи мат agterm-win сам перевіряти оновлення? Перевірити вручну завжди можна з меню Довідка.",
+    "checkFailed": "Перевірка оновлень ся не вдала: {{reason}}",
+    "downloading": "Завантажуєме agterm-win {{version}}…"
+  },
+  "liveReset": {
+    "listingFailed": "Не вдало ся прочитати список живих сесій. Нічого не скинуто.",
+    "inventoryIncomplete": "Не вдало ся перевірити збережені сесії. Нічого не скинуто.",
+    "dialog": {
+      "willReset_one": "Скинеме {{count}} живу сесію.",
+      "willReset_few": "Скинеме {{count}} живі сесії.",
+      "willReset_many": "Скинеме {{count}} живих сесій.",
+      "willReset_other": "Скинеме {{count}} живої сесії.",
+      "relaunch": "agterm зараз ся закриє й знову ся одкриє з вашими сесіями та їхнім розташуванням. Команди, што ся виконували в тих сесіях, за можности запустиме знову; інша робота в них ся зупинит, а розмови з агентами, може, треба буде одновити вручну."
+    },
+    "notice": {
+      "notRead": "Живі сесії не скинуто: не вдало ся прочитати список сесій.",
+      "partial_one": "Скинули-сме {{reset}} з {{count}} живої сесії. Виконайте Файл ▸ Скинути живі сесії… ще раз, щоб скинути решту.",
+      "partial_few": "Скинули-сме {{reset}} з {{count}} живих сесій. Виконайте Файл ▸ Скинути живі сесії… ще раз, щоб скинути решту.",
+      "partial_many": "Скинули-сме {{reset}} з {{count}} живих сесій. Виконайте Файл ▸ Скинути живі сесії… ще раз, щоб скинути решту.",
+      "partial_other": "Скинули-сме {{reset}} з {{count}} живої сесії. Виконайте Файл ▸ Скинути живі сесії… ще раз, щоб скинути решту.",
+      "unconfirmed_one": "Деякі попередні процеси в {{count}} сесії ще можут працювати; тих команд не перезапустили-сме.",
+      "unconfirmed_few": "Деякі попередні процеси в {{count}} сесіях ще можут працювати; тих команд не перезапустили-сме.",
+      "unconfirmed_many": "Деякі попередні процеси в {{count}} сесіях ще можут працювати; тих команд не перезапустили-сме.",
+      "unconfirmed_other": "Деякі попередні процеси в {{count}} сесії ще можут працювати; тих команд не перезапустили-сме."
+    }
+  },
+  "lead": {
+    "takingOver": "Перехоплюєме…",
+    "reconnecting": "Знову ся з'єднуєме…",
+    "inUse": "Використовує ся з іншого комп'ютера"
+  },
+  "clipboard": {
+    "message": "Програма в терміналі намагат ся замінити вміст вашого буфера обміну."
+  },
+  "customCommand": {
+    "failed": "Команда ся не вдала"
+  },
+  "startup": {
+    "starting": "Запускаме…",
+    "waitingForPrevious": "Чекаме, доки ся закриє попередній agterm…",
+    "readingSettings": "Читаме налаштування…",
+    "loadingKeys": "Завантажуєме клавіші й конфігурацію термінала…",
+    "readingWindows": "Читаме вікна…",
+    "preparingHooks": "Готуєме хуки й сповіщення…",
+    "openingWindows": "Одкриваме вікна…",
+    "checkingLiveSessions": "Перевіряме живі сесії…",
+    "startingSessions": "Запускаме сесії…"
+  },
+  "paste": {
+    "stillCopying": "вставлення ще ся копіює",
+    "paneChanged": "панель ся змінила під час копіювання вставлення",
+    "nothing": "нема што вставити",
+    "notCopied": "не вдало ся скопіювати вставлене",
+    "wrongAnswer": "машина сесії одповіла на інше вставлення"
+  }
+}

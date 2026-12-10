@@ -9,6 +9,9 @@ public struct LocaleManifest: Codable, Equatable, Sendable {
         case base, core, regional, dialect, community, fun
 
         public var followsSystem: Bool { self == .base || self == .core || self == .regional }
+
+        /// isDialect is Settings ▸ Language's second list: a dialect or fun locale rides on a language, never replaces it.
+        public var isDialect: Bool { self == .dialect || self == .fun }
     }
 
     public struct Entry: Codable, Equatable, Sendable {
@@ -56,6 +59,18 @@ public struct LocaleManifest: Codable, Equatable, Sendable {
         }
         if chain.last?.tag != Self.base, let base = entry(Self.base) { chain.append(base) }
         return chain
+    }
+
+    /// languages are Settings ▸ Language's first list: every locale but a dialect.
+    public var languages: [Entry] { locales.filter { !$0.tier.isDialect } }
+
+    /// language is the locale `tag` is a dialect of: the first of its chain that is not a dialect itself.
+    public func language(of tag: String) -> Entry? { chain(tag).first { !$0.tier.isDialect } }
+
+    /// dialects are those of `language`'s own language, matched by primary subtag, so `es-MX` lists the ones of `es`.
+    public func dialects(of language: String) -> [Entry] {
+        let primary = PluralRules.primary(language)
+        return locales.filter { $0.tier.isDialect && self.language(of: $0.tag).map { PluralRules.primary($0.tag) } == primary }
     }
 
     public static func load(_ url: URL) throws -> LocaleManifest {

@@ -19,7 +19,10 @@
     },
     "language": {
       "label": "Мова інтерфейсу",
-      "system": "Як у Windows ({{language}})"
+      "system": "Як у Windows ({{language}})",
+      "dialect": "Діалект",
+      "dialectNone": "Немає",
+      "dialectHint": "Діє, поки мова інтерфейсу — мова цього діалекту."
     },
     "general": {
       "directory": {

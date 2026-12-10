@@ -130,6 +130,9 @@ public protocol NativeControlHost: AnyObject {
     /// language is Settings ▸ Language's tag, nil to follow Windows; every window shows it at once.
     var language: String? { get }
     func setLanguage(_ tag: String?)
+    /// dialect is Settings ▸ Language ▸ Dialect's tag, nil for none; shown only while it matches the language.
+    var dialect: String? { get }
+    func setDialect(_ tag: String?)
     /// localeManifest is the bundled languages; activeLocale is the one this run shows.
     var localeManifest: LocaleManifest { get }
     var activeLocale: String { get }
@@ -354,6 +357,7 @@ public enum NativeControl {
                                              sidebarDensity: host.sidebarDensity, dialogStyle: host.dialogStyle,
                                              appIcon: host.appIcon, serverUpdates: host.serverUpdates)
                 tree.language = host.language ?? "system"
+                tree.dialect = host.dialect ?? "none"
                 return ControlResponse(ok: true, result: ControlResult(tree: tree))
             }
         case .version:
@@ -620,6 +624,13 @@ public enum NativeControl {
             case .tag(let tag): host.setLanguage(tag)
             }
             return ControlResponse(ok: true, result: ControlResult(text: host.language ?? "system"))
+        case .appDialect:
+            switch LocaleControl.dialectChoice(request.args?.mode, manifest: host.localeManifest) {
+            case .invalid(let message): return failure(message)
+            case .system: host.setDialect(nil)
+            case .tag(let tag): host.setDialect(tag)
+            }
+            return ControlResponse(ok: true, result: ControlResult(text: host.dialect ?? "none"))
         case .localeList:
             var result = ControlResult()
             result.locales = LocaleControl.list(host.localeManifest, active: host.activeLocale)
@@ -867,6 +878,7 @@ public enum NativeControl {
                            appIcon: host.appIcon.rawValue, serverUpdates: host.serverUpdates.rawValue,
                            canGoBack: host.historyTarget(forward: false) != nil, canGoForward: host.historyTarget(forward: true) != nil)
         tree.language = host.language ?? "system"
+        tree.dialect = host.dialect ?? "none"
         return tree
     }
 

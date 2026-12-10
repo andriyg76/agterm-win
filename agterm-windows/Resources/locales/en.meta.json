@@ -19,7 +19,10 @@
     },
     "language": {
       "label": "Label over the interface language drop-down list.",
-      "system": "First row of the language list: follow the Windows display language. {{language}} is that language's own name, e.g. Українська."
+      "system": "First row of the language list: follow the Windows display language. {{language}} is that language's own name, e.g. Українська.",
+      "dialect": "Label over the dialect drop-down list under the interface language.",
+      "dialectNone": "First row of the dialect list: the interface language without a dialect.",
+      "dialectHint": "Note under the dialect list: a dialect shows only over its own language, else the plain language shows."
     },
     "general": {
       "directory": {

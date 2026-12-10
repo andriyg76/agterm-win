@@ -1,0 +1,296 @@
+{
+  "common": {
+    "cancel": "Скасувать",
+    "close": "Закрить"
+  },
+  "settings": {
+    "tab": {
+      "notifications": "Спувіщення"
+    },
+    "general": {
+      "clipboard": {
+        "ask": "Спитать спершу"
+      },
+      "serverUpdates": {
+        "ask": "Спитать",
+        "replace": "Завжди замінювать",
+        "older": "Оновлювать старіший"
+      },
+      "choose": "Вибрать…",
+      "placementLabel": "Куди додаються нови сесії",
+      "confirmClose": "Питать перед закриттям сесії",
+      "undoClose": "Дозволять скасувать закриття сесій і воркспейсів",
+      "inheritGhostty": "Використовувать мій глобальний конфіг Ghostty (~/.config/ghostty/config)",
+      "scrollLines": "Один крок коліщатка миші прукручує стільки рядків",
+      "clipboardLabel": "Програмім можна змінювать буфер обміну",
+      "linksLabel": "Відкриття пусилань",
+      "serverAtLaunch": "Запускать agterm-server під час старту в:"
+    },
+    "appearance": {
+      "follows": "Слідувать світлому й темному режиму Windows"
+    },
+    "notifications": {
+      "banners": "Показувать спувіщення Windows",
+      "sound": "Відтворювать звук спувіщення",
+      "unseenCount": "Рахувать спувіщення біля ● сесії",
+      "attentionIndicator": "Показувать індикатор уваги",
+      "flash": "Блимать кнопкой на панелі завдань"
+    },
+    "agentStatus": {
+      "skillHint": "Навчає Claude Code, Codex, Grok Build і Cursor керувать agterm через agtermctl; ставиться в теку скілів кожного агента, ваш власний скіл з такою самою назвою не чіпається.",
+      "installSkill": "Встановить скіл для агентів…",
+      "includesActive": "Перехід за увагой включає активни сесії",
+      "resetDefaults": "Скинуть до типових"
+    },
+    "keyMapping": {
+      "choose": "Вибрать…",
+      "configHint": "Тека з keymap.conf, hooks.conf, profiles.properties, remote.properties і restore-denylist.conf. Збереження перечитує з йейі клавіші, хуки й віддалени команди.",
+      "reload": "Перечитать"
+    }
+  },
+  "value": {
+    "restoreMode": {
+      "none": "Нови оболонки",
+      "live": "Живи сесії"
+    },
+    "inputSourceMode": {
+      "lock": "Фіксувать",
+      "switchOnFocus": "Перемикать під час фокусу"
+    },
+    "interfaceElement": {
+      "flaggedView": "Позначени сесії",
+      "customCommands": "Власни команди",
+      "updates": "Дуступне оновлення",
+      "overlayToggle": "Сховать оверлеї",
+      "workspaceAddSession": "Додать сесію у воркспейс"
+    },
+    "statusShape": {
+      "triangle-down": "Трикутник дунизу"
+    }
+  },
+  "menu": {
+    "command": {
+      "copy": "Копіювать",
+      "paste": "Вставить",
+      "selectAll": "Виділить все",
+      "clearScrollback": "Очистить прукрутку",
+      "fontBigger": "Збільшить шрифт",
+      "fontSmaller": "Зменшить шрифт",
+      "renameSession": "Перейменувать сесію",
+      "restartSession": "Перезапустить сесію",
+      "closeSession": "Закрить сесію",
+      "editKeymap": "Редагувать клавіші…",
+      "editProfiles": "Редагувать профілі запуску…",
+      "reloadKeymap": "Перечитать клавіші",
+      "selectTheme": "Вибрать тему…",
+      "toggleSidebar": "Показать або сховать бічну панель",
+      "toggleSplit": "Розділить поруч",
+      "toggleHorizontalSplit": "Розділить згори й знизу",
+      "closeSplit": "Закрить розділення",
+      "renameWorkspace": "Перейменувать воркспейс",
+      "deleteWorkspace": "Видалить воркспейс",
+      "toggleFlag": "Позначить сесію",
+      "toggleFlaggedView": "Показать позначени сесії",
+      "clearFlagged": "Знять позначки",
+      "editFlaggedSessions": "Редагувать позначени сесії…",
+      "flagAllSessions": "Позначить всі сесії",
+      "addToFocus": "Додать до фокусу",
+      "clearFocus": "Очистить фокус",
+      "editFocusedWorkspaces": "Редагувать воркспейси у фокусі…",
+      "toggleWorkspaceFilter": "Перемкнуть фільтр воркспейсів",
+      "convertCompanion": "Перетворить на компаньйона",
+      "copyName": "Копіювать назву",
+      "revealSession": "Показать в Провіднику",
+      "expandWorkspaces": "Розгурнуть воркспейси",
+      "collapseWorkspaces": "Згурнуть воркспейси",
+      "toggleWorkspaceCollapse": "Згурнуть воркспейс",
+      "toggleTerminalZoom": "Збільшить термінал",
+      "openDirectory": "Відкрить теку…",
+      "renameWindow": "Перейменувать вікно…",
+      "deleteWindow": "Видалить вікно",
+      "closeWindow": "Закрить вікно",
+      "customCommandPalette": "Власни команди",
+      "openRemoteWindow": "Відкрить віддалене вікно…",
+      "attachRemote": "Підключить віддалену…",
+      "attachRemoteAttention": "Підключить віддалени, що потребують уваги…",
+      "chooseDefaultFolder": "Вибрать…",
+      "clearDefaultFolder": "Очистить типову теку",
+      "reopenRecent": "Відкрить останнє закрите",
+      "undoClose": "Відкрить закрите",
+      "clearRecent": "Очистить меню",
+      "duplicateSession": "Дублювать сесію",
+      "duplicateCompanion": "Дублювать як компаньйона",
+      "markForAttention": "Позначить для уваги",
+      "clearStatus": "Скинуть статус",
+      "editRemotes": "Редагувать віддалени хости…",
+      "editGhosttyConfig": "Редагувать ghostty.conf…",
+      "reloadConfig": "Перечитать конфігурацію",
+      "editHooks": "Редагувать хуки…",
+      "reloadHooks": "Перечитать хуки",
+      "checkForUpdates": "Перевірить оновлення…",
+      "resetLiveSessions": "Скинуть живи сесії…"
+    },
+    "openWindow": "Відкрить вікно",
+    "startWslServer": "Запустить сервер WSL",
+    "startServerIn": "Запустить agterm-server в",
+    "addToFocus": "Додать {{label}} до фокусу",
+    "hideSidebar": "Сховать бічну панель",
+    "showSidebar": "Показать бічну панель",
+    "removeFromFocus": "Прибрать з фокусу",
+    "unflagAll": "Знять позначки з усіх сесій",
+    "moveTo": "Перемістить до",
+    "moveUnder": "Перемістить під",
+    "clear": "Очистить",
+    "removeLabelFromFocus": "Прибрать {{label}} з фокусу",
+    "expandWorkspace": "Розгурнуть воркспейс"
+  },
+  "dialog": {
+    "closeLocal": "Закрить {{name}}? Її програма завершиться.",
+    "dontAskAgain": "Більше не питать",
+    "closeWindowTitle": "Закрить «{{name}}»?",
+    "confirmationBackOn": "Це підтвердження можна знову ввімкнуть в Налаштування ▸ Загальні.",
+    "detach": {
+      "title": "Закрить {{name}} на {{host}}?",
+      "message": "«Від'єднати» ховає йейу на цьому комп'ютері й лишає працювать на {{host}}; Файл > Від'єднані сесії повертає йейу.",
+      "terminateUndoable": "«Завершити» зупиняє йейу на {{host}} для всіх комп'ютерів, що йейу показують; «Відкрить закрите» повертає йейу протягом кількох секунд.",
+      "terminateFinal": "«Завершити» зупиняє йейу на {{host}} для всіх комп'ютерів, що йейу показують, без можливості скасувать.",
+      "needsConnection": "Щоб завершить, потрібне з'єднання з {{host}}.",
+      "lastWorkspace": "{{host}} завжди має хоча б один воркспейс, тож єдиний завершить не можна."
+    },
+    "deleteWorkspace_one": "Видалить воркспейс {{name}} і закрить {{count}} його сесію?",
+    "deleteWorkspace_few": "Видалить воркспейс {{name}} і закрить {{count}} його сесії?",
+    "deleteWorkspace_many": "Видалить воркспейс {{name}} і закрить {{count}} його сесій?",
+    "deleteWorkspace_other": "Видалить воркспейс {{name}} і закрить {{count}} його сесії?",
+    "clearFlagged_one": "Знять позначки? Позначку буде знято з {{count}} сесії. Сама сесія не закривається.",
+    "clearFlagged_few": "Знять позначки? Позначку буде знято з {{count}} сесій. Самі сесії не закриваються.",
+    "clearFlagged_many": "Знять позначки? Позначку буде знято з {{count}} сесій. Самі сесії не закриваються.",
+    "clearFlagged_other": "Знять позначки? Позначку буде знято з {{count}} сесії. Самі сесії не закриваються.",
+    "renameWindow": {
+      "caption": "Перейменувать вікно"
+    },
+    "deleteWindow": "Видалить {{name}}? Його сесії завершаться, а вікно зникне з «Відкрить вікно»."
+  },
+  "palette": {
+    "cue": {
+      "commands": "Виконать команду",
+      "flagEditor": "Позначить або знять позначку з сесій",
+      "focusEditor": "Додать або прибрать воркспейси з фокусу",
+      "customCommands": "Виконать власну команду…"
+    }
+  },
+  "notice": {
+    "action": {
+      "retry": "Повтурить",
+      "install": "Встановить",
+      "restartDistribution": "Перезапустить WSL",
+      "openLog": "Відкрить лог"
+    },
+    "moveToTop": "Перемістить вгору",
+    "moveToBottom": "Перемістить вниз",
+    "dismiss": "Закрить"
+  },
+  "page": {
+    "button": {
+      "reload": "Оновить",
+      "browser": "Відкрить в браузері",
+      "reveal": "Показать в Провіднику",
+      "copyLink": "Копіювать пусилання",
+      "hide": "Сховать",
+      "close": "Закрить"
+    }
+  },
+  "titleBar": {
+    "updateAvailable": "Дуступне оновлення",
+    "customCommands": "Власни команди"
+  },
+  "tint": {
+    "color": {
+      "brown": "Куричневий",
+      "mint": "Мнятний"
+    },
+    "windowFailed": "Не вдалося підфарбувать вікно: {{reason}}"
+  },
+  "skill": {
+    "failedTitle": "Не вдалося встановить"
+  },
+  "server": {
+    "cannotDownload": "{{label}}: ця збірка не може завантажить agterm-server ({{error}}). Встановіть з релізної збірки або запустіть там install.sh.",
+    "linuxNotRunning": {
+      "message": "agterm-linux встановлено на {{label}}, але він не працює. Запустить agterm-server чи зачекать на термінал?",
+      "start": "Запустить agterm-server",
+      "wait": "Зачекать"
+    },
+    "version": {
+      "title": "Оновить agterm-server на {{label}}?",
+      "update": "Оновить",
+      "keep": "Залишить встановлений",
+      "policy": {
+        "ask": "Питать щоразу",
+        "replace": "Завжди замінювать",
+        "older": "Оновлювать старіший"
+      }
+    },
+    "installedHooksIncomplete": "{{label}}: agterm-server встановлено; хуки агентів неповни (запустіть agterm-server install-hooks у WSL)."
+  },
+  "remote": {
+    "reattachWhich": "Що під'єднать знову?",
+    "openWindowWhich": "Відкрить вікно для якого хоста?",
+    "openWindowAction": "Відкрить віддалене вікно",
+    "itNoLongerDetached": "Йейу вже не від'єднано.",
+    "moveCompanion": "Перемістить компаньйона",
+    "makeTopLevel": "Зробить верхнього рівня",
+    "attachWhich": "Підключить з якого хоста?",
+    "attachFailed": "не вдалося підключить"
+  },
+  "updates": {
+    "installUpdate": "Встановить оновлення",
+    "copyCommand": "Копіювать команду",
+    "openReleasePage": "Відкрить сторінку релізу",
+    "remindLater": "Нагадать пізніше",
+    "skipVersion": "Пропустить цю версію",
+    "available": "Дуступний agterm-win {{version}}",
+    "updateTo": "Оновить до {{version}}…",
+    "fromShell": "Оновіть його з оболонки командой:",
+    "newest": "agterm-win {{version}} — найновіша дуступна версія.",
+    "checkAutomatically": "Перевірять автоматично",
+    "dontCheck": "Не перевірять",
+    "permissionTitle": "Перевірять оновлення автоматично?",
+    "permissionText": "Чи має agterm-win автоматично перевірять оновлення? Перевірить вручну завжди можна з меню Довідка.",
+    "errorTitle": "Пумилка оновлення"
+  },
+  "liveReset": {
+    "notLive": "«Скинуть живи сесії» потребує режиму «Живи сесії» для цього запуску й наступного.",
+    "dialog": {
+      "title": "Скинуть живи сесії?",
+      "relaunch": "agterm одразу завершить роботу й знову відкриється з вашими сесіями та їхнім розташуванням. Команди, що виконувалися в цих сесіїх, за можливості буде запущено знову; інша робота в йіх зупиниться, а розмови з агентами, можливо, доведеться відновлювать вручну.",
+      "reset": "Скинуть"
+    },
+    "notice": {
+      "partial_one": "Скинуто {{reset}} з {{count}} живої сесії. Виконайте Файл ▸ Скинуть живи сесії… ще раз, щоб скинуть решту.",
+      "partial_few": "Скинуто {{reset}} з {{count}} живих сесій. Виконайте Файл ▸ Скинуть живи сесії… ще раз, щоб скинуть решту.",
+      "partial_many": "Скинуто {{reset}} з {{count}} живих сесій. Виконайте Файл ▸ Скинуть живи сесії… ще раз, щоб скинуть решту.",
+      "partial_other": "Скинуто {{reset}} з {{count}} живої сесії. Виконайте Файл ▸ Скинуть живи сесії… ще раз, щоб скинуть решту.",
+      "unconfirmed_one": "Деякі попередні процеси в {{count}} сесії можуть досі працювать; ці команди не перезапущено.",
+      "unconfirmed_few": "Деякі попередні процеси в {{count}} сесіїх можуть досі працювать; ці команди не перезапущено.",
+      "unconfirmed_many": "Деякі попередні процеси в {{count}} сесіїх можуть досі працювать; ці команди не перезапущено.",
+      "unconfirmed_other": "Деякі попередні процеси в {{count}} сесії можуть досі працювать; ці команди не перезапущено."
+    }
+  },
+  "lead": {
+    "takeHint": "Натисніть будь-яку клавішу або клацніть, щоб працювать тут"
+  },
+  "clipboard": {
+    "message": "Програма в терміналі намагається замінить вміст вашого буфера обміну.",
+    "allow": "Дозволить",
+    "deny": "Заборонить",
+    "dontAsk": "Більше не питать в цій сесії"
+  },
+  "startup": {
+    "preparingHooks": "Підготовка хуків і спувіщень…"
+  },
+  "paste": {
+    "nothing": "немає що вставить",
+    "notCopied": "не вдалося скопіювать вставлене",
+    "pageNotReady": "сторінка ще не готова приймать файли"
+  }
+}

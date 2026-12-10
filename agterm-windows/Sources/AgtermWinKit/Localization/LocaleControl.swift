@@ -16,6 +16,18 @@ public enum LocaleControl {
         guard let entry = manifest.entry(mode) else {
             return .invalid("unknown language: \(mode) (agtermctl locale list names the bundled ones)")
         }
+        if entry.tier.isDialect { return .invalid("\(entry.tag) is a dialect: set it with agtermctl app dialect \(entry.tag)") }
+        return .tag(entry.tag)
+    }
+
+    /// dialectChoice reads `app.dialect`'s argument: `none` (`.system`), or a dialect or fun tag in any case. A dialect of
+    /// another language than the one shown is kept, and shows once that language does.
+    public static func dialectChoice(_ mode: String?, manifest: LocaleManifest) -> Choice {
+        let mode = mode ?? ""
+        if mode.lowercased() == "none" { return .system }
+        guard let entry = manifest.entry(mode), entry.tier.isDialect else {
+            return .invalid("unknown dialect: \(mode) (agtermctl locale list names them with tier dialect or fun)")
+        }
         return .tag(entry.tag)
     }
 

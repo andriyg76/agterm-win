@@ -65,7 +65,7 @@ final class SettingsWindow {
         case activeColor, blockedColor, completedColor, activeShape, blockedShape, completedShape, statusReset, includesActive, resetStatus
         case inputLayout, configDirectory, chooseConfig, defaultConfig, keymapDiagnostics, reloadKeymap, inheritGhostty, linkOpenMode
         case confirmQuit, sidebarDensity, sidebarFontSize, sidebarFontArrows, interfaceFontSize, interfaceFontArrows
-        case hooksDiagnostics, reloadHooks, alwaysDark, dialogStyle, serverUpdates, appIcon, inputLayoutMode, language
+        case hooksDiagnostics, reloadHooks, alwaysDark, dialogStyle, serverUpdates, appIcon, inputLayoutMode, language, dialect
     }
 
     static let tabStop = Int32(WS_TABSTOP)
@@ -317,7 +317,8 @@ final class SettingsWindow {
         case Int32(IDCANCEL): close(keeping: nil)
         default:
             if generalCommand(id, notification: notification) || appearanceCommand(id, notification: notification)
-                || notificationsCommand(id, notification: notification) || agentStatusCommand(id, notification: notification) {
+                || notificationsCommand(id, notification: notification) || agentStatusCommand(id, notification: notification)
+                || languageCommand(id, notification: notification) {
                 return
             }
             _ = keyMappingCommand(id, notification: notification)

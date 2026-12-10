@@ -22,17 +22,20 @@ Tags are BCP 47, so the same tag works in the app, the site's URLs and `hreflang
 | regional | `eu-FR` (Iparralde) | overlay of `eu` | yes | maybe | no |
 | regional | `fr-CA`, `fr-BE`, `fr-CH` | overlay of `fr` | yes | yes | fr-CA (Store, winget); others no |
 | regional | `de-AT`, `de-CH` (no `ß`) | overlay of `de` | yes | yes | de-AT, de-CH (Store); others no |
-| dialect | `uk-UA-u-sd-ua46` (Lviv), `-ua26` (Ivano-Frankivsk), `-ua21` (Zakarpattia), `-ua63` (Kharkiv), `-ua53` (Poltava)… | overlay of `uk` | yes | maybe | no |
+| dialect | `uk-x-polissia`, `uk-x-poltava`, `uk-x-slobozh`, `uk-x-steppe`, `uk-x-volyn`, `uk-x-podillia`, `uk-x-opillia`, `uk-x-pokuttia`, `uk-x-hutsul`, `uk-x-boyko`, `uk-x-zakarpat`, `uk-x-lviv`, `uk-x-canada`… (see `2026-12-10-ukrainian-dialects.md`) | overlay of `uk` | yes | maybe | no |
 | dialect | `es-ES-u-sd-esan` (Andalusia), `-escn` (Canarias) | overlay of `es` | yes | maybe | no |
 | dialect | `eu-ES-u-sd-esbi` (Bizkaia), `-esss` (Gipuzkoa), `-esna` (Navarre) | overlay of `eu` | yes | maybe | no |
 | dialect | `ca-ES-u-sd-espm` (Balearic) | overlay of `ca` | yes | maybe | no |
-| dialect | `et-EE-u-sd-ee74` (Saaremaa), `vro` (Võro, own ISO 639-3 code), `et-x-seto` | overlay of `et` | yes | maybe | no |
+| dialect | `et-x-saaremaa` (Saaremaa), `et-x-seto` (Seto), `vro` (Võro, own ISO 639-3 code) | overlay of `et` | yes | maybe | no |
 | dialect | `en-GB-u-sd-gbsct`, `-gbwls`, `-gbnir`, `en-GB-scouse` (IANA variant) | overlay of `en-GB` | yes | maybe | no |
 | fun | `es-US-x-spanglish` (no ISO code; private use) | overlay of `es-US`, itself an overlay of `es-419` | opt-in only | no | no |
 | fun | `en-emodeng` (IANA variant: Early Modern English, the Shakespeare one) | overlay of `en-GB` | opt-in only | no | no |
+| fun | `uk-x-eneida` (Kotliarevsky's 1798 burlesque Ukrainian) | overlay of `uk` | opt-in only | no | no |
 
 - Region dialects use the Unicode `-u-sd-` subdivision extension (ISO 3166-2 codes; verify each code at implementation).
   A dialect with no subdivision of its own (Hutsul, Boyko, Polissian) uses a private-use tag: `uk-x-hutsul`.
+  Ukrainian has no geographic (oblast) dialects: dialect boundaries do not follow oblasts, so every `uk` dialect is
+  a named one with a private-use tag.
 - Fallback: walk the manifest's `parent` chain, then `en`. A missing key in a dialect is never an error.
 - The system language picks only base, core and regional tags; dialect and fun tags are chosen in Settings.
 - Catalan and Basque are languages of their own with Spain as one region, not overlays of `es`.
@@ -55,7 +58,7 @@ Catalan, Basque and Hebrew are first-level languages, full catalogs with no pare
 - Bundled in the installer, MSIX and package managers: `en`, `uk`, `es`, `fr`, `de`, `et`.
   The bundled `manifest.json` lists only these.
 - On choice: every other language, first-level ones (`ca`, `eu`, `he`) included, with every regional, dialect,
-  community and fun overlay (`en-GB`, `es-MX`, `uk-UA-u-sd-ua46`, `pcm`, `en-emodeng`…).
+  community and fun overlay (`en-GB`, `es-MX`, `uk-x-hutsul`, `pcm`, `en-emodeng`…).
 - The list of what can be installed is an index the agterm-win site publishes, `locales/index.json`, beside the
   catalogs: per entry `tag`, `parent`, `endonym`, `tier`, catalog `version`, the app versions whose keys it matches,
   `url`, `sha256` and `size`. A new dialect or community language goes live by publishing it, with no app release.
@@ -221,7 +224,9 @@ The app picks its language with no network access; `PRIVACY.md` promises it conn
   `es-MX` over `es`, `fr-CA` over `fr`, `de-CH` over `de`. Only country-level tags, never a subdivision.
 - A dialect is the user's choice: when their language has dialect overlays, the first start asks once
   ("Your language has regional variants. Choose one?" with Choose… / No thanks) and remembers the answer.
-  The same choice stays in Settings and `agtermctl app language`.
+  The same choice stays in Settings ▸ Language ▸ Dialect and `agtermctl app dialect`, stored apart from the language.
+  A dialect shows only while the language shown is its own (same primary subtag); otherwise that language shows plain,
+  and the dialect comes back with its language.
 - The site picks from the browser's `Accept-Language`; dialects only through the switcher.
 
 Rejected: GeoIP, even with consent. A lookup service sends the IP to a third party against `PRIVACY.md` and the

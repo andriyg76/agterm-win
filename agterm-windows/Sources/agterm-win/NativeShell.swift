@@ -1032,8 +1032,9 @@ final class NativeShell {
                                 settings.notifications = kept.notifications
                                 settings.blockedStatusSound = kept.blockedStatusSound
                                 let relanguage = kept.general.language != settings.general.language
+                                    || kept.general.dialect != settings.general.dialect
                                 settings.general = kept.general
-                                if relanguage { useLocale(settings.general.language) }
+                                if relanguage { useLocale(settings.general.language, dialect: settings.general.dialect) }
                                 settings.interface = kept.interface
                                 nt_set_app_icon(appIcon.group)
                                 settings.agentStatus = kept.agentStatus
@@ -5349,7 +5350,18 @@ extension NativeShell: NativeControlHost {
     func setLanguage(_ tag: String?) {
         settings.general.language = tag
         saveSettings()
-        useLocale(tag)
+        useLocale(tag, dialect: settings.general.dialect)
+        settingsApplied()
+        NativeApp.settingsChanged(from: self)
+    }
+
+    var dialect: String? { settings.general.dialect }
+
+    /// setDialect is Settings ▸ Language ▸ Dialect; every window shows it at once while it matches the language.
+    func setDialect(_ tag: String?) {
+        settings.general.dialect = tag
+        saveSettings()
+        useLocale(settings.general.language, dialect: tag)
         settingsApplied()
         NativeApp.settingsChanged(from: self)
     }

@@ -368,7 +368,7 @@ omitted by an agterm-server host), `linkOpenMode` (`browser`, `overlay`, `overla
 `sidebarFlaggedLayout` (`flat`, `plain` or `tree` — how the flagged view is arranged, the read side
 of `sidebar flagged-layout`; app-wide, so every window reports the same value, under the ordinary tree
 too), `sidebarDensity` (`default` or `compact` — the sidebar row spacing, the read side of `sidebar density`;
-app-wide), `dialogStyle` (`classic` or `terminal`, agterm for Windows only, the read side of `dialog style`), `appIcon` (`indigo`, `emerald`, `blue`, `terracotta`, `red`, `crimson`, `navy`, `ocean` or `lime`, agterm for Windows only, the read side of `app icon`), `language` (a `locale list` tag or `system`, agterm for Windows only, the read side of `app language`), `serverUpdates` (`ask`, `replace` or `older`, agterm for Windows only, the read side of `server updates`), `flaggedOrder` (the window's flagged session ids in the flat list's saved order, the read side of
+app-wide), `dialogStyle` (`classic` or `terminal`, agterm for Windows only, the read side of `dialog style`), `appIcon` (`indigo`, `emerald`, `blue`, `terracotta`, `red`, `crimson`, `navy`, `ocean` or `lime`, agterm for Windows only, the read side of `app icon`), `language` (a `locale list` tag or `system`, agterm for Windows only, the read side of `app language`), `dialect` (a dialect tag or `none`, agterm for Windows only, the read side of `app dialect`), `serverUpdates` (`ask`, `replace` or `older`, agterm for Windows only, the read side of `server updates`), `flaggedOrder` (the window's flagged session ids in the flat list's saved order, the read side of
 `session flag move`; omitted when nothing is flagged), `sidebarWidth` (the sidebar divider position in points, the read side of
 `sidebar width`, reported here and nowhere else), `workspaceFilter` (whether the window's workspace focus filter is currently APPLIED —
 the flag half of the focus set, whose member half is each workspace node's `focused`; the read side of
@@ -2149,7 +2149,12 @@ from it, keep the installer's color; the exe's own file icon is always indigo. R
 `agtermctl app language <tag|system>` — agterm for Windows only: the interface language, which every window shows at once, a tag from
 `locale list` in any case or `system` to follow the Windows display language; an unknown tag is an error. APP-WIDE, the
 same setting as Settings ▸ Language, no `--window`. Returns the stored tag (as the list spells it) or `system` in
-`result.text`; read back as the tree's top-level `language`.
+`result.text`; read back as the tree's top-level `language`. A dialect or fun tag is refused: it goes to `app dialect`.
+
+`agtermctl app dialect <tag|none>` — agterm for Windows only: the interface dialect, a `locale list` tag of tier `dialect` or `fun`
+in any case, or `none`; any other tag is an error. It shows only while the interface language is its own, else that language
+shows plain (`active` in `locale list` says which). APP-WIDE, Settings ▸ Language ▸ Dialect, no `--window`. Returns the
+stored tag or `none` in `result.text`; read back as the tree's top-level `dialect`.
 
 `agtermctl locale list` — agterm for Windows only: the bundled interface languages in `result.locales`, each with `tag`,
 `parent`, `endonym`, `tier` (`base`, `core`, `regional`, `dialect`, `community`, `fun`), `overlay` and `active` (the

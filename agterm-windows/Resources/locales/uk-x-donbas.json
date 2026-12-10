@@ -1,0 +1,80 @@
+{
+  "settings": {
+    "tab": {
+      "notifications": "Спувіщення"
+    },
+    "general": {
+      "scrollLines": "Один крок коліщатка миші прукручує стільки рядків",
+      "clipboardLabel": "Програмім можна міняти те, шо в буфері обміну",
+      "linksLabel": "Відкриття пусилань"
+    },
+    "notifications": {
+      "banners": "Показувати спувіщення Windows",
+      "sound": "Відтворювати звук спувіщення",
+      "unseenCount": "Рахувати спувіщення біля ● сесії"
+    },
+    "agentStatus": {
+      "colors": "Кольури й форми"
+    }
+  },
+  "value": {
+    "interfaceElement": {
+      "updates": "Дуступне оновлення"
+    },
+    "statusShape": {
+      "triangle-down": "Трикутник дунизу"
+    }
+  },
+  "menu": {
+    "command": {
+      "clearScrollback": "Очистити прукрутку",
+      "expandWorkspaces": "Розгурнути воркспейси",
+      "collapseWorkspaces": "Згурнути воркспейси",
+      "toggleWorkspaceCollapse": "Згурнути воркспейс"
+    },
+    "expandWorkspace": "Розгурнути воркспейс"
+  },
+  "notice": {
+    "action": {
+      "retry": "Повтурити"
+    }
+  },
+  "page": {
+    "button": {
+      "copyLink": "Копіювати пусилання"
+    }
+  },
+  "titleBar": {
+    "updateAvailable": "Дуступне оновлення"
+  },
+  "tint": {
+    "color": {
+      "brown": "Куричневий",
+      "mint": "Мнятний"
+    }
+  },
+  "server": {
+    "linuxNotRunning": {
+      "message": "agterm-linux встановлено на {{label}}, та він не робе. Запустити agterm-server чи підождати, поки буде термінал?"
+    },
+    "linuxInstalledNotRunning": "{{label}}: agterm-linux встановлено, та він не робе"
+  },
+  "updates": {
+    "available": "Дуступний agterm-win {{version}}",
+    "newest": "agterm-win {{version}} — найновіша дуступна версія."
+  },
+  "liveReset": {
+    "dialog": {
+      "relaunch": "agterm зразу заверше роботу й знову відкриється з вашими сесіями та їхнім розташуванням. Команди, шо виконувалися в цих сесіїх, як можна буде запущено знову; інша робота в йіх зупинеться, а розмови з агентами, може, доведеться відновлювати вручну."
+    },
+    "notice": {
+      "unconfirmed_one": "Деякі попередні процеси в {{count}} сесії можуть досі працювати; ці команди не перезапущено.",
+      "unconfirmed_few": "Деякі попередні процеси в {{count}} сесіїх можуть досі працювати; ці команди не перезапущено.",
+      "unconfirmed_many": "Деякі попередні процеси в {{count}} сесіїх можуть досі працювати; ці команди не перезапущено.",
+      "unconfirmed_other": "Деякі попередні процеси в {{count}} сесії можуть досі працювати; ці команди не перезапущено."
+    }
+  },
+  "startup": {
+    "preparingHooks": "Підготовка хуків і спувіщень…"
+  }
+}

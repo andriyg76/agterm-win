@@ -58,9 +58,12 @@ struct SidebarCommandsTests {
         #expect(throws: (any Error).self) { try Agtermctl.parseAsRoot(["app", "icon", "violet"]) }
     }
 
-    @Test func appLanguageTakesATagOrSystemAndLocaleListTakesNone() throws {
+    @Test func appLanguageAndDialectTakeATagAndLocaleListTakesNone() throws {
         #expect(try request(["app", "language", "uk"]) == ControlRequest(cmd: .appLanguage, args: ControlArgs(mode: "uk")))
         #expect(try request(["app", "language", "system"]) == ControlRequest(cmd: .appLanguage, args: ControlArgs(mode: "system")))
+        #expect(try request(["app", "dialect", "uk-x-hutsul"]) == ControlRequest(cmd: .appDialect, args: ControlArgs(mode: "uk-x-hutsul")))
+        #expect(try request(["app", "dialect", "none"]) == ControlRequest(cmd: .appDialect, args: ControlArgs(mode: "none")))
+        #expect(throws: (any Error).self) { try request(["app", "dialect", "uk x"]) }
         #expect(try request(["locale", "list"]) == ControlRequest(cmd: .localeList))
         #expect(try request(["locale"]) == ControlRequest(cmd: .localeList))
         #expect(throws: (any Error).self) { try Agtermctl.parseAsRoot(["app", "language"]) }
