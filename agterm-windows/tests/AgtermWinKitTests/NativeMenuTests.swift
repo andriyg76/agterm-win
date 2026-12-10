@@ -192,6 +192,18 @@ struct NativeMenuTests {
         #expect(NativeMenu.Command.clearStatus.rawValue == NativeMenu.Command.closeWindow.rawValue + 1)
     }
 
+    @Test func thePaletteEnablesTheRemoteAndLiveItemsTheFileMenuEnables() {
+        let commands: [NativeMenu.Command] = [.newRemoteSession, .openRemoteWindow, .attachRemote, .resetLiveSessions]
+        let enabled = { (on: Bool) in
+            let palette = NativeMenu.window(profiles: [], canCloseSession: false, sessionCount: 1, hasSelection: false, canPaste: false,
+                                            canNewRemoteSession: on, canOpenRemoteWindow: on, canAttachRemote: on, canResetLive: on)
+            let rows = Palette.commandRows(palette)
+            return commands.map { command in rows.first { $0.target == .pick(.command(command)) }?.enabled }
+        }
+        #expect(enabled(true) == [true, true, true, true])
+        #expect(enabled(false) == [false, false, false, false])
+    }
+
     @Test func openRecentListsClosedSessionsThenWorkspacesAndReopensByIndex() {
         let items = [RecentClosedItem(kind: .workspace, title: "dev", subtitle: nil),
                      RecentClosedItem(kind: .session, title: "build", subtitle: "dev"),

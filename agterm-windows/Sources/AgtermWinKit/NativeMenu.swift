@@ -793,12 +793,16 @@ public enum NativeMenu {
                               canPaste: Bool, view: View = View(), canNewRootSession: Bool = false, structure: Structure = Structure(),
                               recent: [RecentClosedItem] = [], remoteRecent: [RemoteRecentClosedItem] = [], canUndoClose: Bool = false,
                               canClearStatus: Bool = false, canOpenDetached: Bool = false,
-                              localDefaultShortcut: Bool = true, windows: [Entry] = [], canStepWindows: Bool = false, openWindows: [String] = [],
+                              canNewRemoteSession: Bool = false, canOpenRemoteWindow: Bool = false, canAttachRemote: Bool = false,
+                              localDefaultShortcut: Bool = true, windows: [Entry] = [], canResetLive: Bool = false,
+                              canStepWindows: Bool = false, openWindows: [String] = [],
                               currentWindow: Int? = nil, canCheckForUpdates: Bool = false, shortcuts: Shortcuts = [:]) -> [Entry] {
         file(profiles: profiles, defaultProfile: defaultProfile, servers: servers, canCloseSession: canCloseSession,
              canRenameSession: canRenameSession, canRestartSession: canRestartSession, canRevealSession: canRevealSession,
              canNewRootSession: canNewRootSession, structure: structure, recent: recent, remoteRecent: remoteRecent, canUndoClose: canUndoClose,
-             canClearStatus: canClearStatus, canOpenDetached: canOpenDetached, localDefaultShortcut: localDefaultShortcut, windows: windows, shortcuts: shortcuts)
+             canClearStatus: canClearStatus, canOpenDetached: canOpenDetached, canNewRemoteSession: canNewRemoteSession,
+             canOpenRemoteWindow: canOpenRemoteWindow, canAttachRemote: canAttachRemote, localDefaultShortcut: localDefaultShortcut,
+             windows: windows, canResetLive: canResetLive, shortcuts: shortcuts)
             + edit(hasSelection: hasSelection, canPaste: canPaste)
             + [Entry(title: "View", shortcut: "", pick: nil, enabled: true, children: Self.view(view, structure: structure, shortcuts: shortcuts))]
             + navigate(view, sessionCount: sessionCount, canStepWindows: canStepWindows, openWindows: openWindows,
