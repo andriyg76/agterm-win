@@ -286,7 +286,7 @@ directory, or the directory a top-level page was created in),
 process — what it is running — omitted when the pane sits at its shell prompt, and also for a
 setuid/setgid foreground process like `top` or `sudo`, whose argv macOS refuses to expose),
 `foregroundShell`/`splitForegroundShell` (the shell HOLDING each pane's foreground as a basename — `zsh`,
-`fish` — present exactly when that pane's `foreground` is omitted because a shell holds it. For a pane that
+`bash`, `fish` — present exactly when that pane's `foreground` is omitted because a shell holds it. For a pane that
 EXISTS, both omitted together means agterm could not read the process, or that the pane's program is still held
 until its terminal attaches, which is how you tell "a shell has it" from "cannot tell"; check `hasSplit` before reading the split pair, since a session with no split omits both
 simply because there is no pane. It is NOT a claim the pane is at a prompt and NEVER permission to type: a
@@ -857,7 +857,7 @@ error keeps those names for compatibility.
   (nested shell, ssh, an agent). Answers ok on a session with no split.
 - `session restart [--command LINE] (--pane-id ID | --pane left|right) [--target] [--window W]`: replace one
   pane's shell. Ends the shell and its foreground program, then starts a new login shell in the same pane
-  that runs LINE using that login shell's syntax (zsh or fish) and stays interactive. Without `--command` it runs the pane's current foreground program
+  that runs LINE using that login shell's syntax (zsh, bash or fish) and stays interactive. Without `--command` it runs the pane's current foreground program
   again: the argv `tree` reports as `foreground`/`splitForeground`, in the directory that program is running in, and
   the reply carries the requested argv as `restart.replayedArgv`. That is the program as it runs now, not the line that
   started it, so environment assignments, redirections and the rest of a pipeline are not reconstructed.
@@ -2579,7 +2579,8 @@ started with, so a change applies after restarting agterm.
 - **Fresh shells** restores the structural snapshot with new shells.
 - **Re-run commands** starts captured commands again. The old processes are not attached.
 - **Live sessions** wraps primary and split panes with zmx and reattaches to their running processes. Zsh or
-  fish must be the macOS login shell. Scratch, overlay, and quick terminals remain temporary.
+  fish must be the macOS login shell; agterm-win has no login-shell requirement and wraps every profile
+  (PowerShell, cmd, Git Bash, WSL). Scratch, overlay, and quick terminals remain temporary.
 
 Closing agterm or sending it SIGTERM ends the attach clients and leaves live daemons running. A clean quit
 also captures each live pane's foreground command, so a daemon missing after an orderly machine restart is
