@@ -41,7 +41,7 @@ extension ServerActions {
         var replay: RestartReplay.Launch?
         if options.command == nil {
             let shell = (panes.shellPath as NSString).lastPathComponent
-            switch RestartReplay.resolve(replayObservation(oldPid, shell), shell: shell, denylist: CommandRestore.defaultDenylist) {
+            switch RestartReplay.resolve(replayObservation(oldPid, shell), shell: shell, denylist: panes.restoreDenylist()) {
             case .failure(let refusal): return Self.restartFailure(refusal.message)
             case .success(let launch): replay = launch
             }
@@ -93,24 +93,35 @@ extension ServerActions {
         return Self.restarted(session, pane: pane, oldPid: oldPid, newPid: newPid, replayed: replay?.argv)
     }
 
-    /// restartEnded starts an ended row's primary pane again with the caller's line; the row stays ended when it cannot.
+    /// restartEnded starts an ended row's primary pane again with the caller's line, else with its restore program
+    /// (`ServerRestore`), and its split with the split's restore program; the row stays ended when the primary cannot.
     private func restartEnded(_ session: Session, pane: (identity: UUID, role: StatusPane), command: String?) async -> ControlResponse {
         guard pane.role == .left else { return Self.restartFailure("an ended session restarts its primary pane") }
-        guard let command else { return Self.restartFailure("an ended session has no program to replay; pass --command") }
         let workspace = store.sessionLocation(ofSession: session.id)?.workspace
         let target = launchTarget(panes.zmxName(for: pane.identity))
+        let program = command.map { .returning($0) } ?? restoreProgram(session, pane: .left)
         if let refusal = panes.start(.init(identity: pane.identity, session: session, workspace: workspace, pane: .left,
-                                           program: .returning(command), directory: session.effectiveCwd)) {
+                                           program: program, directory: session.effectiveCwd)) {
             return Self.restartFailure(refusal)
         }
         // what the ended program left (status, ask, HUD, pane overlay) would otherwise sit over the new one
         store.clearPaneOwnedState(session.id, pane: .left)
+        // a split that cannot start is collapsed by the next listing, as a lost split is
+        if session.hasSplit, let split = session.splitPaneIdentity {
+            if let refusal = panes.start(.init(identity: split, session: session, workspace: workspace, pane: .right,
+                                               program: restoreProgram(session, pane: .right), directory: session.cwd(for: .right))) {
+                ServerLog.report("could not restart the split of \(session.id.uuidString): \(refusal)")
+            } else {
+                store.clearPaneOwnedState(session.id, pane: .right)
+            }
+        }
         store.resumeEndedSession(session.id)
         panes.holdRestart(pane.identity)
         guard let newPid = await follow(session, identity: pane.identity, target: target, oldPid: nil) else {
             return Self.restartFailure("the pane was started but its shell could not be verified in time")
         }
-        return Self.restarted(session, pane: pane, oldPid: nil, newPid: newPid, replayed: nil)
+        let replayed: [String]? = if case .replay(let argv) = program { argv } else { nil }
+        return Self.restarted(session, pane: pane, oldPid: nil, newPid: newPid, replayed: replayed)
     }
 
     /// restartPane is the pane a restart addresses: a live `paneID` token first, which is refused when unknown even
