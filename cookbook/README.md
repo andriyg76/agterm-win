@@ -69,7 +69,7 @@ its *needs* column, so searching this page for `claude` or `kiro` finds those di
 | [truthful-agent-lights](truthful-agent-lights/) | the row reports what is still running after the turn ends, and stops claiming work that is gone | 0.17.0, jq, Claude Code | [@x9x9x9x9x9x91](https://github.com/x9x9x9x9x9x91) |
 | [two-agent-chat](two-agent-chat/) | let Claude Code and Codex talk to each other in one split by typing into each other's composer | 0.24.0, python3, Claude Code, Codex | [@umputun](https://github.com/umputun) |
 | [two-agent-mailbox-chat](two-agent-mailbox-chat/) | let two agents in one split talk through pane mailboxes and agent hooks, never typing into a composer; replaces two-agent-chat | 0.40.0, python3, any two of Claude Code, Codex and agy, optional Copilot CLI | [@umputun](https://github.com/umputun) |
-| [windows-remote-hosts](windows-remote-hosts/) | reach ssh hosts from agterm for Windows through Windows OpenSSH, WSL ssh or plink, as `remote.properties` lines an agent writes | 0.46.0 (agterm for Windows), an ssh client | [@andriyg76](https://github.com/andriyg76) |
+| [windows-remote-hosts](windows-remote-hosts/) | let an agent edit agterm for Windows' `remotes.conf`: ssh, plink, WSL, docker and container-on-host records | 0.46.0 (agterm for Windows) | [@andriyg76](https://github.com/andriyg76) |
 
 ### Panes, pickers and input
 

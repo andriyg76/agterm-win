@@ -7,7 +7,7 @@ import agtermCore
 
 /// NativeShell is one application window: a Win32 sidebar beside the selected native terminal. A local window holds
 /// local sessions started from launch profiles, each with a terminal of its own; a server window holds the catalog of the
-/// agterm-server on one `remote.properties` remote, whose sessions share one terminal that attaches whichever is selected.
+/// agterm-server on one `remotes.conf` remote, whose sessions share one terminal that attaches whichever is selected.
 /// What the windows share is NativeApp's.
 @MainActor
 final class NativeShell {
@@ -164,7 +164,7 @@ final class NativeShell {
     /// servers is a server window's started agterm-server, empty in a local window and until it starts, so nothing runs
     /// its command before then.
     private(set) var servers: [Server] = []
-    /// remotes are the names `remote.properties` defines, each a remote that can hold a server, read again on each use.
+    /// remotes are the names `remotes.conf` defines, each a remote that can hold a server, read again on each use.
     private var remotes: [String] { RemoteCommands.current.names }
     private var settingsURL: URL { NativeApp.settingsURL }
     var settings: NativeSettings {
@@ -444,6 +444,7 @@ final class NativeShell {
     // attaching and new remote sessions go into this window's own sidebar, which a server window does not have
     private var canNewRemoteSession: Bool { serverName == nil && !menuServers.isEmpty }
     private var canOpenRemoteWindow: Bool { !menuServers.isEmpty }
+    private var canRecreateContainer: Bool { !(RemoteCommands.current.conf?.containerNames.isEmpty ?? true) }
 
     /// startedServer is `name`'s started server, in whichever window holds it.
     private func startedServer(_ name: String) -> Server? { server(name) ?? NativeApp.serverShell(name)?.server(name) }
@@ -829,7 +830,7 @@ final class NativeShell {
     }
 
     /// runServerInstall runs `agtermctl server install <name>`, the one install, showing each line it prints in the notice
-    /// bar. agtermctl finds the same `remote.properties` through the `AGTERM_STATE_DIR` main.swift exports.
+    /// bar. agtermctl finds the same `remotes.conf` through the `AGTERM_STATE_DIR` main.swift exports.
     nonisolated private static func runServerInstall(host: RemoteHost, label: String, preamble: String? = nil) -> NoticeBar.Message? {
         if let preamble { dispatchNotice(host.name, "\(label): \(preamble)", .progress) }
         let ctl = (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).deletingLastPathComponent()
@@ -1240,7 +1241,7 @@ final class NativeShell {
         Self.openInEditor(LaunchProfiles.path(configDirectory: Keys.configDirectory), owner: window)
     }
 
-    /// editRemotes opens remote.properties, first writing the commented starter when it is missing; the menus read it
+    /// editRemotes opens remotes.conf, first writing the commented starter when it is missing; the menus read it
     /// again on each open, so there is no reload.
     private func editRemotes() {
         NativeApp.seedRemoteCommands([])
@@ -1806,7 +1807,7 @@ final class NativeShell {
         }
     }
 
-    /// pickRemote asks which `remote.properties` remote in the window picker, as macOS asks which `remotes.conf` host; a
+    /// pickRemote asks which `remotes.conf` remote in the window picker, as macOS does; a
     /// single one needs no question.
     func pickRemote(prompt: String, action: String) async -> String? {
         let names = menuServers
@@ -1840,6 +1841,31 @@ final class NativeShell {
             let reply = await NativeControl.handle(ControlRequest(cmd: .windowRemoteOpen, args: args), host: self, version: "")
             log("native shell: open remote window \(name): \(reply.ok ? "ok" : reply.error ?? "failed")")
             if !reply.ok { present(.notice("Open Remote Window: \(reply.error ?? "\(name) did not open")")) }
+        }
+    }
+
+    /// recreateContainerFromUI is File ▸ Recreate Container…: after a confirmation, the picked docker record's container is
+    /// removed and created again from its `create` table, as `agtermctl server recreate` does, and its open server window
+    /// connects again, installing agterm-server into the new container.
+    private func recreateContainerFromUI() {
+        let names = RemoteCommands.current.conf?.containerNames ?? []
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            var name = names.first
+            if names.count > 1 {
+                name = await pick(names.map { ControlPickItem(id: $0, label: $0) }, prompt: "Recreate which container?",
+                                  action: "Recreate Container")?.id
+            }
+            guard let name else { return }
+            present(.confirm("Remove the container of \(name) and create it again? What it holds outside its mounts is lost.",
+                             action: "Recreate")) { [weak self] answer in
+                guard answer.buttonID == "ok" else { return }
+                Task { @MainActor [weak self] in
+                    let refusal = await Task.detached { RemoteHost(name: name).ensureContainer(recreate: true) }.value
+                    guard let refusal else { return NativeApp.serverShell(name)?.reconnect() ?? () }
+                    self?.present(.notice("Recreate Container: \(refusal)"))
+                }
+            }
         }
     }
 
@@ -2193,6 +2219,7 @@ final class NativeShell {
         case .attachRemoteAttention: attachRemoteFromUI(scope: .attention)
         case .newRemoteSession: newRemoteSessionFromUI()
         case .openRemoteWindow: openRemoteWindowFromUI()
+        case .recreateContainer: recreateContainerFromUI()
         case .undoClose: undoClose()
         case .clearStatus: clearStatus(selected)
         case .clearRecent: _ = localRecent.clear()
@@ -3290,7 +3317,8 @@ final class NativeShell {
 
     /// noticeMessages are each server's notice: its bootstrap step while one runs, else its catalog connection's.
     private var noticeMessages: [NoticeBar.Message] {
-        [NativeApp.liveResetNotice, NativeUpdates.shared.notice].compactMap { $0 } + servers.compactMap { server in
+        [NativeApp.liveResetNotice, NativeApp.remotesNotice, NativeUpdates.shared.notice,
+         serverName.flatMap { RemoteForwards.notice(NativeControl.serverParts($0).name) }].compactMap { $0 } + servers.compactMap { server in
             if let bootstrap = server.bootstrapNotice { return bootstrap }
             let state = server.remote.mirror.state
             guard let text = state.windowNotice(host: server.label) else { return nil }
@@ -3331,6 +3359,11 @@ final class NativeShell {
                 DispatchQueue.main.async { MainActor.assumeIsolated { NativeApp.serverShell(server.name)?.prepareAndConnect(server, forceInstall: false) } }
             }
         }
+    }
+
+    /// noticesChanged lays the window out again when what its notice bar shows changed.
+    func noticesChanged() {
+        if noticeMessages != laidOutNotices { layout() }
     }
 
     private func catalogChanged() {
@@ -3901,7 +3934,7 @@ final class NativeShell {
                                    canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
                                    canOpenDetached: canOpenDetached,
                                    canNewRemoteSession: canNewRemoteSession, canOpenRemoteWindow: canOpenRemoteWindow,
-                                   canAttachRemote: canNewRemoteSession,
+                                   canAttachRemote: canNewRemoteSession, canRecreateContainer: canRecreateContainer,
                                    localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu, canResetLive: canResetLive,
                                    shortcuts: shortcuts)
         case 1:
@@ -3943,7 +3976,7 @@ final class NativeShell {
                                  canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
                                  canOpenDetached: canOpenDetached,
                                  canNewRemoteSession: canNewRemoteSession, canOpenRemoteWindow: canOpenRemoteWindow,
-                                 canAttachRemote: canNewRemoteSession,
+                                 canAttachRemote: canNewRemoteSession, canRecreateContainer: canRecreateContainer,
                                  localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu, canResetLive: canResetLive,
                                  canStepWindows: NativeApp.shells.count > 1, openWindows: open.names, currentWindow: open.current,
                                  canCheckForUpdates: NativeUpdates.shared.available,
@@ -5356,7 +5389,8 @@ extension NativeShell: NativeControlHost {
             let started = startedServer(name)
             let origin = NativeControl.serverParts(name).origin != nil
             return NativeControl.RemoteServer(name: name, started: started != nil, state: started?.remote.mirror.state,
-                                              label: origin ? NativeApp.serverLabel(name) : nil)
+                                              label: origin ? NativeApp.serverLabel(name) : nil,
+                                              forward: RemoteForwards.readback(NativeControl.serverParts(name).name))
         }
     }
 

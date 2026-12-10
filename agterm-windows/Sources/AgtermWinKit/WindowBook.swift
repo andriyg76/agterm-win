@@ -4,7 +4,7 @@ import agtermCore
 /// WindowBook is agterm-win's library of local windows, `windows.json` in a Mac's index format: the windows in order with
 /// their names and whether each is open, and the frontmost one. Each window's tree is `windows/<id>.json`. A state
 /// directory from before named windows has no index, and its one window, `LocalWindow.id`, becomes "window 1".
-/// A server's window is one per `remote.properties` remote; `servers` are those open at the last quit, kept as Mac remote
+/// A server's window is one per `remotes.conf` remote; `servers` are those open at the last quit, kept as Mac remote
 /// entries so a launch reopens them as a Mac reopens its remote windows.
 public struct WindowBook: Equatable, Sendable {
     public private(set) var entries: [WindowEntry]
@@ -111,7 +111,7 @@ public struct WindowBook: Equatable, Sendable {
         if open { servers.append(name) } else if NativeControl.serverParts(name).origin != nil { closedServers.append(name) }
     }
 
-    /// forgetServer drops server window `name`, open or closed, as for a remote `remote.properties` no longer defines.
+    /// forgetServer drops server window `name`, open or closed, as for a remote `remotes.conf` no longer defines.
     public mutating func forgetServer(_ name: String) {
         servers.removeAll { $0 == name }
         closedServers.removeAll { $0 == name }

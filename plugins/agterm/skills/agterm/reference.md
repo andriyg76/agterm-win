@@ -3048,13 +3048,23 @@ works unchanged in `window remote open`, `session new --remote`, `server install
 gets no ssh connection sharing, keepalive or `-L` forward: a loopback page opens at its own port. agterm on Windows
 writes the file from `wsl -l -q` when it is absent and never rewrites it.
 
-agterm for Windows has no `remotes.conf` and no ssh client of its own: an ssh host is a `remote.properties` line
-running the client the user picks, set up by the cookbook's `windows-remote-hosts` recipe and its skill.
+agterm for Windows reads these from `<config dir>/remotes.conf` instead: strict TOML, a `[remote.NAME]` table per host in
+menu order with one type key, `ssh = 'HOST'`, `putty = 'SESSION'`, `wsl = 'DISTRO'`, `docker = 'CONTAINER'` or
+`cmd = 'COMMAND'`. A type's command is `program base args TARGET args_after`, then agterm's command (`{cmd}` for ssh and
+putty); `program`, `base`, `args` and `args_after` can be set on a record or in `[defaults.TYPE]`, and `on = 'NAME'` runs a
+docker record through another ssh or putty record. `forward = ['LOCAL:REMOTE' | 'LOCAL:HOST:REMOTE']` keeps one
+`ssh -N -L` (or `plink -N -L`) bound to this PC's loopback while the remote's window is open, read back as `window list`'s
+`remote.forward` (`pairs`, `state` running|stopped, `reason`). A docker record's `create.image` (with `create.user`,
+`workdir`, `mounts`, `ports`, `env`, `args`) creates a missing container (`docker run -dit`) and starts a stopped one before
+the window connects; `agtermctl server recreate NAME` removes and recreates it, opening no socket. A `profiles.properties` line `Work = remote:work` is a launch profile opening a
+login shell on that record. At launch it moves an old `remote.properties` in as `cmd` records (kept
+as `remote.properties.migrated`) and converts a macOS-format `remotes.conf` to `ssh` records (kept as `remotes.conf.mac`).
+The cookbook's `windows-remote-hosts` skill edits the file.
 
 ## server
 
 `agtermctl server install DESTINATION [--from FILE] [-p PORT] [-i FILE ...] [-J HOST] [-F FILE]` — install or
-upgrade agterm-server on a Linux or Windows host. On Windows it takes only a `remote.properties` name. Local-only like `terminfo install`, with the same `DESTINATION`, the
+upgrade agterm-server on a Linux or Windows host. On Windows it takes only a `remotes.conf` name. Local-only like `terminfo install`, with the same `DESTINATION`, the
 same four ssh options, the same installer-owned execution settings and the same interactive connection.
 
 - It first runs `server probe`'s check (below): Linux on `aarch64` or `x86_64` takes a tarball and Windows on AMD64 or
@@ -3090,7 +3100,7 @@ back as the tree's top-level `serverUpdates`.
 
 `agtermctl server probe DESTINATION [--json] [-p PORT] [-i FILE ...] [-J HOST] [-F FILE]` — ask a host what it is,
 changing nothing there: the shell family it runs commands in (`posix`, `cmd` or `powershell`), its system and
-architecture, and the agterm-server release it takes or why there is none. A `remote.properties` remote, such as a
+architecture, and the agterm-server release it takes or why there is none. A `remote.properties` (Windows: `remotes.conf`) remote, such as a
 container, is tried with `/bin/sh` and then `cmd`. `--json` prints `host`, `shell`, `system`, `architecture` and
 `server` (`{available, asset}` or `{available, reason}`). For a host that takes a release it also asks what runs
 there and what is installed: `running` (`terminal`, a Mac in Live sessions, agterm-linux or agterm-win serving its
@@ -3111,7 +3121,7 @@ Windows). Where agterm-linux is installed but not running, `--start-server` star
 waits for agterm-linux; where agterm-win is installed on a Windows host, `--start` starts it in the logged-on user's
 session. It asks nothing: a step needing one of these, or an installed server of another version, exits 5 naming it.
 Exit 0 when the host serves, 1 on failure or when nothing is installed (`server install` installs). On Windows it takes
-only a `remote.properties` name and has no `--start`.
+only a `remotes.conf` name and has no `--start`.
 
 ## update
 

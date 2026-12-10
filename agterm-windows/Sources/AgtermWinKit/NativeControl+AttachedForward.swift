@@ -1,7 +1,7 @@
 import Foundation
 import agtermCore
 
-/// A request on a local row attached from a `remote.properties` host runs on its origin through that host's `agtermctl`,
+/// A request on a local row attached from a `remotes.conf` host runs on its origin through that host's `agtermctl`,
 /// as macOS `ControlServer+AttachedForward` and agterm-linux `LinuxAttachedForward` send it (#380); the viewer then
 /// applies only the effects the origin acknowledged.
 extension NativeControl {

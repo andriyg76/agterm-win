@@ -9,7 +9,7 @@ struct WSLServerInspection: Equatable {
     var detail: String
 }
 
-/// An agterm-server on a `remote.properties` remote, such as a WSL distribution. Every command is agtermCore's own argv
+/// An agterm-server on a `remotes.conf` remote, such as a WSL distribution. Every command is agtermCore's own argv
 /// for the name, its defined command first, run here as one Windows command line.
 struct RemoteHost {
     let name: String
@@ -30,6 +30,7 @@ struct RemoteHost {
     /// answering, and which server is installed. The Mac has no such step, since a Mac user installs and starts the server
     /// once and agterm-win does it on demand.
     func inspect() -> WSLServerInspection {
+        if let refusal = ensureContainer() { return WSLServerInspection(health: .cannotServe(refusal), detail: refusal) }
         let ping = runLine(":")
         guard ping.status == 0 else {
             if let windows = inspectWindows() { return windows }
@@ -41,6 +42,22 @@ struct RemoteHost {
         guard RemoteHostState.answered(Data(answer.stdout.utf8)) else { return unanswered(answer.stderr) }
         let facts = RemoteHostState.facts(output: Data(answer.stdout.utf8), target: .linux(architecture: ""), definedRemote: true)
         return WSLServerInspection(health: WSLServerHealth(facts: facts, label: name), detail: "\(facts)")
+    }
+
+    /// ensureContainer creates or starts a docker record's container from its `create` before anything runs in it, or
+    /// with `recreate` replaces it; nil once it runs or the remote has no `create`, else why not.
+    func ensureContainer(recreate: Bool = false) -> String? {
+        do {
+            let outcome = try RemoteCommands.current.ensureContainer(name, recreate: recreate) { argv in
+                let result = try run(argv)
+                return (result.status == 0, Data((result.stdout + result.stderr).utf8))
+            }
+            if let outcome { log("remote \(name): container \(outcome)") }
+            return nil
+        } catch {
+            log("remote \(name): container: \(error)")
+            return "\(error)"
+        }
     }
 
     /// inspectWindows probes a remote that runs no `/bin/sh`: on Windows it registers the cmd transport for the name, whose

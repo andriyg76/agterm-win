@@ -5172,6 +5172,14 @@
                 agterm for Windows only. Set or read what agterm-win does when it starts a remote's agterm-server of another version: <span style="font-family: &quot;Fragment Mono&quot;, monospace">ask</span> (the default) asks, with Update as the default answer only for an older server with the same suffix; <span style="font-family: &quot;Fragment Mono&quot;, monospace">replace</span> always installs this build's server; <span style="font-family: &quot;Fragment Mono&quot;, monospace">older</span> replaces only an older one with the same suffix and keeps any other. App-wide, the same setting as Settings ▸ General: it takes no <span style="font-family: &quot;Fragment Mono&quot;, monospace">--window</span>. <strong style="color: #b5bbc6">Returns</strong> the resulting mode in <span style="font-family: &quot;Fragment Mono&quot;, monospace">result.text</span>. Read back via the tree's <span style="font-family: &quot;Fragment Mono&quot;, monospace">serverUpdates</span>.
               </p>
             </div>
+            <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
+                agtermctl server recreate NAME
+              </div>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                agterm for Windows only. Remove a docker record's container and create it again from its <span style="font-family: &quot;Fragment Mono&quot;, monospace">create</span> table in <span style="font-family: &quot;Fragment Mono&quot;, monospace">remotes.conf</span>, through the record's own docker (on this PC, or on its <span style="font-family: &quot;Fragment Mono&quot;, monospace">on</span> record's host), as File ▸ Recreate Container… does. Anything the container held outside its mounts is lost. Opens no socket. Exits 0 once the new container runs, and 1 when the record has no <span style="font-family: &quot;Fragment Mono&quot;, monospace">create</span> table or docker failed.
+              </p>
+            </div>
             <div id="server-probe" style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
                 agtermctl server probe DESTINATION [--json] [-p PORT] [-i FILE ...] [-J HOST] [-F FILE]
