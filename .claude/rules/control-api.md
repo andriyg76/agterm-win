@@ -2238,8 +2238,8 @@ Only agterm-win's ensure records a host today (`RemoteHost.inspect`); a Mac stil
   `ControlServer.attachedRoute`: `session.terminate` (`session close --terminate`; a local or server window row
   closes as `session.close` does), `session.restart`, a pinned `zmx.kill` (`zmx.kill.pane` on the origin's pane
   token), Convert to Companion, Duplicate, `session.split` and `.split.close`, `session.scratch`, and
-  `session.restore` (refused for an agterm-server origin with `agterm-server keeps every pane running`, as on a
-  server window's row). `AttachedForward` owns each origin argv, run once through `RemoteSession.controlCommand`
+  `session.restore` (an agterm-server origin replays the pin itself; a server window's row sends it through
+  `RemoteCatalogActions.restore`). `AttachedForward` owns each origin argv, run once through `RemoteSession.controlCommand`
   from a worker: never retried, never done locally instead, and an answer that does not decode is reported as
   unknown. An origin refusing the command or a field is `the agterm on <host> is too old for this`. The GUI
   paths share the route through `AppActions.forwardAttached`. A request the dispatcher's own argument checks
@@ -2764,6 +2764,19 @@ Only agterm-win's ensure records a host today (`RemoteHost.inspect`); a Mac stil
   Every pane is a zmx daemon in a systemd user scope of its own, so a server restart or crash keeps it.
   The scope is chosen per pane (`ServerPlacement.detect`): WSL can mount its own `/run/user/<uid>` over the
   user manager's after the server started, and a pane started then runs unscoped rather than failing.
+- agterm-server's restore (`ServerRestore`) is Live mode's fallback with no mode gate: `PaneObserver` captures
+  each live pane's foreground (`ProcReplay.observation`, the daemon's own shell counting as none) at most every
+  `captureInterval` of listings and saves on a change, and `stop` captures once more, since a host restart gives no
+  quit. `AgtermServer.start` puts the snapshot's captures back, which `AppStore.restore(from:)` leaves to a Mac's
+  launch arming. A lost daemon still ends its session, by the user's decision never replayed on its own; the ended
+  session keeps its captures, pins, cwds and split, and only `session.restart` without `--command` on it replays,
+  every pane through `CommandRestore.restorePlan`'s choice: pin `.returning`, capture `.replay`, creation `.command`.
+  The captures are not in `tree`, by the local rule in Restore commands.
+  An exit record older than the host's boot (`PaneObserver.bootTime`, `/proc/stat` `btime`; none on Windows) was
+  written by a shell ending with its daemon at shutdown, so it is removed and its pane counts as lost, not exited.
+  `stop` stops the observer first, a listing in flight included; a running server that settles a shell exiting
+  during the host's shutdown before its own SIGTERM still closes that session.
+  `restore-denylist.conf` is read from `ConfigPaths` with the server's `AGTERM_STATE_DIR`, else the default set.
 - `ServerCommandPolicy.served` is default-deny: a protocol command reaches the server's store only once it
   is listed there, and `HeadlessCommandPolicy` gives the physical-window reason for the rest.
 - The Linux rendezvous is `ControlResolve.defaultStateDirectory`: `$XDG_STATE_HOME/agterm` (absolute only)

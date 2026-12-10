@@ -10,21 +10,35 @@ final class PaneObserver {
     let store: AppStore
     let panes: ServerPanes
     let cwd: (Int32) -> String?
+    /// observe reads, for a capture, the process holding the terminal of the shell with the given pid.
+    let observe: (_ leader: Int32, _ shell: String?) -> RestartReplay.Observation
+    /// captureInterval spaces the captures an ended session's restart replays, counted between listings' `listedAt`.
+    var captureInterval: TimeInterval = 10
+    private var capturedAt: Date?
+    /// bootTime is when the host booted: an exit record older than it was written as the host shut down, by a shell
+    /// that ended with its daemon, so its pane was lost rather than exited. Nil reads every record as an exit.
+    let bootTime: Date?
+    private var stopped = false
     /// onRespawn hears that a parent's pane runs a fresh shell under the same daemon name.
     var onRespawn: ((_ session: UUID, _ daemon: String) -> Void)?
     /// onApplied runs after each listing is settled, which is when pane lifecycle and cwd change.
     var onApplied: (() -> Void)?
     private var loop: Task<Void, Never>?
 
-    init(store: AppStore, panes: ServerPanes, cwd: @escaping (Int32) -> String? = ProcCwd.foreground) {
+    init(store: AppStore, panes: ServerPanes, cwd: @escaping (Int32) -> String? = ProcCwd.foreground,
+         observe: @escaping (_ leader: Int32, _ shell: String?) -> RestartReplay.Observation = ProcReplay.observation,
+         bootTime: Date? = ProcBoot.time()) {
         self.store = store
         self.panes = panes
         self.cwd = cwd
+        self.observe = observe
+        self.bootTime = bootTime
     }
 
     /// start ticks until `stop`.
     func start() {
         guard loop == nil else { return }
+        stopped = false
         loop = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.tick()
@@ -38,11 +52,13 @@ final class PaneObserver {
     func tick() async {
         let runner = panes.runner
         let began = Date()
-        guard let records = await Task.detached(operation: { try? runner.list() }).value else { return }
+        guard let records = await Task.detached(operation: { try? runner.list() }).value, !stopped else { return }
         apply(records, listedAt: began)
     }
 
+    /// stop ends the ticks, a listing still in flight included, so a server stopping with the host settles nothing.
     func stop() {
+        stopped = true
         loop?.cancel()
         loop = nil
     }
@@ -71,7 +87,16 @@ final class PaneObserver {
         for (session, gone) in missing { gone.forEach { session.daemonBackedPanes.remove($0) } }
         for (session, gone) in missing { settle(session, gone: gone) }
         settleScratches(listed, listedAt: listedAt)
+        captureIfDue(records, listedAt: listedAt)
         onApplied?()
+    }
+
+    /// captureIfDue records each listed pane's foreground program, saving when one changed, at most once per interval.
+    private func captureIfDue(_ records: [ZmxSessionRecord], listedAt: Date) {
+        if let capturedAt, listedAt.timeIntervalSince(capturedAt) < captureInterval { return }
+        capturedAt = listedAt
+        let leaders = Dictionary(records.compactMap { record in record.leaderPID.map { (record.name, $0) } }) { first, _ in first }
+        if ServerRestore.captureAll(store: store, panes: panes, leaders: leaders, observe: observe).changed { store.save() }
     }
 
     /// settleScratches refreshes the directory of every session's listed scratch, an ended session's included, and
@@ -134,12 +159,13 @@ final class PaneObserver {
         onApplied?()
     }
 
-    /// consumeExitRecord reports whether `identity`'s shell exited, removing the record it read.
+    /// consumeExitRecord reports whether `identity`'s shell exited, removing the record it read; a record from before
+    /// the host booted is removed and answers no.
     private func consumeExitRecord(_ identity: UUID) -> Bool {
         let path = panes.exitRecord(identity)
-        guard FileManager.default.fileExists(atPath: path) else { return false }
+        guard let written = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date else { return false }
         try? FileManager.default.removeItem(atPath: path)
-        return true
+        return bootTime.map { written >= $0 } ?? true
     }
 
     private func updateCwd(of session: Session, role: StatusPane, leader: Int32?) {

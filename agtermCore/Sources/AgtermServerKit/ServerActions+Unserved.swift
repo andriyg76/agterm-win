@@ -11,7 +11,6 @@ extension ServerActions {
     public func focusWorkspace(_ target: String?, window: String?, mode: ControlWorkspaceFocusMode) -> ControlResponse { unserved("focusWorkspace") }
     public func setWorkspaceFilter(window: String?, mode: ControlToggleMode) -> ControlResponse { unserved("setWorkspaceFilter") }
     public func setWorkspaceExpansion(_ target: String?, window: String?, expanded: Bool) -> ControlResponse { unserved("setWorkspaceExpansion") }
-    public func setSessionRestore(_ target: String?, window: String?, update: ControlSessionRestoreUpdate) -> ControlResponse { unserved("setSessionRestore") }
     public func focusSessionPane(_ target: String?, window: String?, pane: String?) -> ControlResponse { unserved("focusSessionPane") }
     public func resizeSplit(_ target: String?, window: String?, resize: ControlSplitResize) -> ControlResponse { unserved("resizeSplit") }
     public func setSurfaceZoom(_ target: String?, window: String?, mode: ControlToggleMode) -> ControlResponse { unserved("setSurfaceZoom") }
@@ -46,8 +45,6 @@ extension ServerActions {
     public func windowZoom(_ target: String?) -> ControlResponse { unserved("windowZoom") }
     public func windowFullscreen(_ target: String?) -> ControlResponse { unserved("windowFullscreen") }
     public func windowMinimize(_ target: String?, mode: ControlToggleMode) async -> ControlResponse { unserved("windowMinimize") }
-    public func clearRestoreCommands() -> ControlResponse { unserved("clearRestoreCommands") }
-    public func captureRestoreCommands() -> ControlResponse { unserved("captureRestoreCommands") }
 
     private func unserved(_ name: String) -> ControlResponse {
         ControlResponse(ok: false, error: "\(name) is not available on agterm-server")

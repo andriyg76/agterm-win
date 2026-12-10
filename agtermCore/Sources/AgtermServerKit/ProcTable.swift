@@ -70,6 +70,19 @@ enum ProcFile {
     }
 }
 
+/// ProcBoot is when the host booted, from `/proc/stat`'s `btime`; nil elsewhere, Windows included.
+enum ProcBoot {
+    static func time() -> Date? {
+        #if os(Linux)
+        guard let stat = try? String(contentsOfFile: "/proc/stat", encoding: .utf8),
+              let seconds = ProcProcessTable.bootTime(stat) else { return nil }
+        return Date(timeIntervalSince1970: TimeInterval(seconds))
+        #else
+        return nil
+        #endif
+    }
+}
+
 /// ProcProcessTable reads `/proc` on Linux and a Toolhelp32 snapshot on Windows; elsewhere the table cannot be read.
 public struct ProcProcessTable: ProcessTable {
     public init() {}
