@@ -28,11 +28,11 @@ its *needs* column, so searching this page for `claude` or `kiro` finds those di
 | recipe | what it does | needs | author |
 |---|---|---|---|
 | [antigravity-session-resume](antigravity-session-resume/) | each tab reopens its own Antigravity CLI conversation after a restart | 0.16.0, zsh, bash or Windows PowerShell 5.1, Antigravity CLI | [@stn1slv](https://github.com/stn1slv) |
-| [claude-session-resume](claude-session-resume/) | each tab reopens its own Claude Code conversation after a restart | 0.3.1, zsh or fish, Claude Code | [@ssgreg](https://github.com/ssgreg) |
-| [codex-session-resume](codex-session-resume/) | each tab reopens its own codex conversation after a restart | 0.3.1, zsh, Codex CLI | [@brusnigin](https://github.com/brusnigin) |
+| [claude-session-resume](claude-session-resume/) | each tab reopens its own Claude Code conversation after a restart | 0.3.1, zsh, fish, bash or Windows PowerShell 5.1, Claude Code | [@ssgreg](https://github.com/ssgreg) |
+| [codex-session-resume](codex-session-resume/) | each tab reopens its own codex conversation after a restart | 0.3.1, zsh, bash or Windows PowerShell 5.1, Codex CLI | [@brusnigin](https://github.com/brusnigin) |
 | [copilot-session-resume](copilot-session-resume/) | each pane reopens its own Copilot CLI conversation after a restart | 0.26.0, zsh or bash, Copilot CLI | [@stn1slv](https://github.com/stn1slv) |
 | [kimi-session-resume](kimi-session-resume/) | each tab reopens its own Kimi Code conversation after a restart | 0.16.0, Kimi Code, python3 | [@x9x9x9x9x9x91](https://github.com/x9x9x9x9x9x91) |
-| [opencode-session-resume](opencode-session-resume/) | each tab reopens its own opencode conversation after a restart | 0.3.1, zsh, opencode | [@cherkale](https://github.com/cherkale) |
+| [opencode-session-resume](opencode-session-resume/) | each tab reopens its own opencode conversation after a restart | 0.3.1, zsh, bash or Windows PowerShell 5.1, opencode | [@cherkale](https://github.com/cherkale) |
 
 ### Agent status and workflows
 
@@ -87,7 +87,7 @@ its *needs* column, so searching this page for `claude` or `kiro` finds those di
 | [same-dir](same-dir/) | sync working directory to target split pane | 0.10.0, zsh or bash with jq, or Windows PowerShell 5.1 | [@vladislav-yevtushenko](https://github.com/vladislav-yevtushenko) |
 | [sqlite-browser](sqlite-browser/) | pick one of the repo's SQLite databases and browse it in an overlay | 0.22.0, python3, tabiew | [@umputun](https://github.com/umputun) |
 
-Most recipes need `agtermctl` on your PATH; **Help ▸ Install Command Line Tool…** puts it there. Four of the six session-resume recipes are shell functions that read the environment agterm gives a session and never call the CLI; the Kimi and Antigravity ones use lifecycle hooks that pin the pane's restore command through `agtermctl`. Some recipes also need `jq`, `fzf`, or a particular shell, and each recipe's *Requirements* section says which, along with the minimum agterm version it needs. Recipes are snapshots rather than a maintained surface: the control API grows by addition, so they rarely break. Who fixes one that does depends on its author; see [Bugs and improvements](CONTRIBUTING.md#bugs-and-improvements).
+Most recipes need `agtermctl` on your PATH; **Help ▸ Install Command Line Tool…** puts it there. Four of the six session-resume recipes are shell functions that read the environment agterm gives a session and never call the CLI on macOS; the Kimi and Antigravity ones use lifecycle hooks that pin the pane's restore command through `agtermctl`. On agterm-win, which replays a program by its full path and so past a shell function, the Claude, Codex and opencode functions pin the restore command through `agtermctl` too. Some recipes also need `jq`, `fzf`, or a particular shell, and each recipe's *Requirements* section says which, along with the minimum agterm version it needs. Recipes are snapshots rather than a maintained surface: the control API grows by addition, so they rarely break. Who fixes one that does depends on its author; see [Bugs and improvements](CONTRIBUTING.md#bugs-and-improvements).
 
 ## Contributing a recipe
 
