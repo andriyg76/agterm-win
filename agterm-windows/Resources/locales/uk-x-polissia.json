@@ -1,13 +1,13 @@
 {
   "settings": {
-    "restartHint": "Змєни діють після перезапуску agterm.",
+    "restartHint": "Ізмєнєнія діють після перезапуску agterm.",
     "language": {
       "dialect": "Говір",
       "dialectHint": "Діє, поки мова інтерфейсу — мова цього говору."
     },
     "general": {
       "serverUpdates": {
-        "older": "Оновлювати старєший"
+        "older": "Оновлювати старєйший"
       },
       "inheritGhostty": "Використовувати мой глобальний конфіг Ghostty (~/.config/ghostty/config)",
       "scrollLines": "Один крок коліщатка миші прокручує стольки радків"
@@ -29,14 +29,14 @@
   },
   "value": {
     "interfaceElement": {
-      "split": "Роздєлення",
+      "split": "Раздєлєніє",
       "sidebarToggle": "Перемикач бочної панелі"
     }
   },
   "menu": {
     "command": {
       "toggleSidebar": "Показати або сховати бочну панель",
-      "closeSplit": "Закрити роздєлення",
+      "closeSplit": "Закрити раздєлєніє",
       "focusLeftPane": "Фокус на лєву або верхню панель",
       "newRootSession": "Нова сесія верхнього ровня",
       "checkForUpdates": "Провєрити оновлення…"
@@ -64,18 +64,18 @@
       "message": "agterm-linux встановлено на {{label}}, але вон не працює. Запустити agterm-server чи зачекати на термінал?"
     },
     "version": {
-      "older": "Встановлений сервер старєший.",
-      "newer": "Встановлений сервер новєший.",
+      "older": "Встановлений сервер старєйший.",
+      "newer": "Встановлений сервер новєйший.",
       "differentBuilds": "Це різні зборки ({{installed}} і {{expected}}).",
       "policy": {
-        "older": "Оновлювати старєший"
+        "older": "Оновлювати старєйший"
       }
     },
     "checking": "Провєрка {{label}}…",
     "versionDiffers": "{{label}}: встановлено agterm-server {{installed}}; ця зборка постачає {{expected}}",
     "linuxInstalledNotRunning": "{{label}}: agterm-linux встановлено, але вон не працює",
     "reason": {
-      "noAnswer": "agterm-server не відповєв ({{detail}})"
+      "noAnswer": "agterm-server не одповів ({{detail}})"
     }
   },
   "remote": {
@@ -86,7 +86,7 @@
     "pickTitleTopLevel": "Виберіть типову теку для сесій верхнього ровня"
   },
   "updates": {
-    "remindLater": "Нагадати пізнєше",
+    "remindLater": "Нагадати позже",
     "upToDate": "У вас найновєша версія!",
     "newest": "agterm-win {{version}} — найновєша доступна версія.",
     "checkAutomatically": "Перевірати автоматично",
@@ -99,7 +99,7 @@
     "inventoryIncomplete": "Не вдалося провєрити збережені сесії. Нічого не скинуто."
   },
   "clipboard": {
-    "message": "Програма в терміналі намагається замінити вмєст вашого буфера обміну.",
+    "message": "Програма в терміналі намагається замінити вмєстє вашого буфера обміну.",
     "dontAsk": "Больше не питати в цій сесії"
   },
   "startup": {
