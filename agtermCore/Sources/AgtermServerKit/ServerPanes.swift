@@ -31,8 +31,6 @@ final class ServerPanes {
     private var startedAt: [UUID: Date] = [:]
     /// scratches are the identities this run started under a scratch daemon name, which `end` kills by that name.
     private var scratches: Set<UUID> = []
-    /// configStateDirectory is the `AGTERM_STATE_DIR` the server was started with, which moves its config as on a Mac.
-    private let configStateDirectory: String?
 
     init(configuration: ServerConfiguration, runner: any ZmxRunner, shellPath: String, catalogID: UUID,
          programVersion: String, environment: [String: String]) {
@@ -45,21 +43,6 @@ final class ServerPanes {
         baseEnvironment = environment.filter { key, _ in
             !["AGTERM_", "ZMX_", "GHOSTTY_"].contains { key.hasPrefix($0) } && key != "TERMINFO"
         }
-        configStateDirectory = environment["AGTERM_STATE_DIR"]
-    }
-
-    /// restoreDenylistPath is `restore-denylist.conf` where the Mac keeps it: `<AGTERM_STATE_DIR>/config`, else
-    /// `~/.config/agterm`.
-    var restoreDenylistPath: String {
-        let config = ConfigPaths.configDirectory(setting: nil, stateDir: configStateDirectory, home: URL(fileURLWithPath: homeDirectory))
-        return ConfigPaths.restoreDenylistPath(configDirectory: config).path
-    }
-
-    /// restoreDenylist is the program basenames a replay never re-runs: the file's entries, or the starter file's
-    /// multiplexers while there is none.
-    func restoreDenylist() -> Set<String> {
-        guard let text = try? String(contentsOfFile: restoreDenylistPath, encoding: .utf8) else { return CommandRestore.defaultDenylist }
-        return CommandRestore.parseDenylist(text)
     }
 
     /// exitRecord is where a pane's daemon writes that its shell exited.

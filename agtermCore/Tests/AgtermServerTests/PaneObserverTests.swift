@@ -12,7 +12,7 @@ struct PaneObserverTests {
     init() throws {
         harness = try ServerHarness()
         let directories = directories
-        observer = PaneObserver(store: harness.store, panes: harness.panes, cwd: { directories.value[$0] }, bootTime: nil)
+        observer = PaneObserver(store: harness.store, panes: harness.panes, cwd: { directories.value[$0] })
     }
 
     final class DirectoryBox: @unchecked Sendable {

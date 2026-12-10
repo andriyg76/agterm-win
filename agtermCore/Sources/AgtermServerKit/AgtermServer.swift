@@ -72,9 +72,7 @@ public final class AgtermServer {
         let fresh = !FileManager.default.fileExists(atPath: directory.appendingPathComponent("workspaces.json").path)
         if !fresh {
             do {
-                let snapshot = try persistence.loadChecked()
-                store.restore(from: snapshot)
-                ServerRestore.adoptCaptures(snapshot, into: store)
+                store.restore(from: try persistence.loadChecked())
             } catch {
                 throw Failure.unreadableCatalog("\(error)")
             }
@@ -139,7 +137,6 @@ public final class AgtermServer {
         actions.streams.shutdown()
         socket = nil
         store.finalizeAllPendingCloses()
-        actions.captureForegrounds()
         store.save()
         actions.pendingCloses?.record(store)
         lock = nil

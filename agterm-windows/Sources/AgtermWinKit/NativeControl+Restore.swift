@@ -3,17 +3,12 @@ import agtermCore
 
 /// `session.restore` and `window.remote.dismiss`, which act on what a launch restores and on a server window's marks.
 extension NativeControl {
-    /// restore pins a local pane's next launch, and a server window's pane on its server, which replays it when the
-    /// pane's daemon is gone.
+    /// restore pins a local pane's next launch; a server window's row is refused as on a Mac, whose server keeps it running.
     static func restore(_ request: ControlRequest, host: NativeControlHost) async -> ControlResponse {
         var routed = request
         switch destination(&routed, host: host) {
         case .failure(let refusal): return failure(refusal.message)
-        case .success(.remote(_, let store)):
-            guard let id = routed.target.flatMap(UUID.init(uuidString:)), let actions = store.remoteActions else {
-                return failure("remote window is not connected")
-            }
-            return await actions.restore(id, args: routed.args)
+        case .success(.remote): return failure("agterm-server keeps every pane running")
         case .success(.local): return await NativeZmx.dispatch(routed, context: host.zmxContext)
         }
     }

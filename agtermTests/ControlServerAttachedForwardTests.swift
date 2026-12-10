@@ -479,8 +479,8 @@ final class ControlServerAttachedForwardTests: XCTestCase {
         XCTAssertEqual(reply.result?.closed, [parent.id.uuidString])
     }
 
-    func testRestoreRunsOnTheOriginMacOrServer() async throws {
-        let runner = ScriptedRunner([ok(), ok()])
+    func testRestoreRunsOnAMacOriginAndIsRefusedForAServer() async throws {
+        let runner = ScriptedRunner([ok()])
         let (server, store) = try makeServer(runner)
         let mac = try attachedRow(in: store)
         let headless = try attachedRow(in: store, headless: true)
@@ -489,15 +489,14 @@ final class ControlServerAttachedForwardTests: XCTestCase {
         }
 
         let pinned = try await run(server, pin(mac))
-        let served = try await run(server, pin(headless))
+        let refused = try await run(server, pin(headless))
 
         XCTAssertTrue(pinned.ok, pinned.error ?? "")
         XCTAssertTrue(line(runner, 0).lowercased().contains(
             "session restore --target origin-1 --pane-id \(originLeft.uuidString.lowercased())"), line(runner, 0))
         XCTAssertTrue(line(runner, 0).contains("-- -make test"), line(runner, 0))
-        XCTAssertTrue(served.ok, served.error ?? "")
-        XCTAssertTrue(line(runner, 1).contains("session restore --target"), line(runner, 1))
-        XCTAssertEqual(runner.invocations.count, 2)
+        XCTAssertEqual(refused.error, "agterm-server keeps every pane running")
+        XCTAssertEqual(runner.invocations.count, 1)
     }
 
     func testALayoutAddingASplitAndAScratchAttachesTheirOriginDaemonsHere() async throws {

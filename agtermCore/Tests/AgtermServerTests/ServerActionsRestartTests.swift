@@ -232,28 +232,15 @@ struct ServerActionsRestartTests {
         #expect(harness.runner.launches.last?.argv.last == returning("make"))
     }
 
-    @Test func anEndedRowWithoutACommandStartsItsRestorePin() async throws {
-        let session = try newSession()
-        harness.store.markSessionEnded(session.id)
-        harness.store.setRestoreCommand("claude --continue", pane: .left, forSession: session.id)
-        let runner = harness.runner
-        let daemon = ZmxSupport.daemonName(for: session.paneIdentity)
-        runner.onCreate = { _ in runner.records = [ZmxSessionRecord(name: daemon, clients: 0, leaderPID: 500)] }
-
-        let reply = await restart(session)
-
-        #expect(reply.ok)
-        #expect(!session.ended)
-        #expect(harness.runner.launches.last?.argv.last == returning("claude --continue"))
-    }
-
-    @Test func anEndedRowRefusesItsSplitPane() async throws {
+    @Test(arguments: [(nil as String?, StatusPane.left, "an ended session has no program to replay; pass --command"),
+                      ("make", .right, "an ended session restarts its primary pane")])
+    func anEndedRowRefusesWhatItCannotRun(command: String?, pane: StatusPane, message: String) async throws {
         let session = try newSession(split: true)
         harness.store.markSessionEnded(session.id)
 
-        let reply = await restart(session, command: "make", pane: .right)
+        let reply = await restart(session, command: command, pane: pane)
 
-        #expect(reply.error == "an ended session restarts its primary pane")
+        #expect(reply.error == message)
         #expect(session.ended)
     }
 

@@ -64,7 +64,7 @@ final class ControlServerRemoteActionsTests: XCTestCase {
                     return RemoteCommandResult(status: 0, stdout: results.isEmpty ? "" : results.removeFirst(), stderr: "")
                 }
             }
-            if line.contains("recent list") || line.contains("recent clear") || line.contains("session restore") {
+            if line.contains("recent list") || line.contains("recent clear") {
                 return lock.withLock {
                     plainRequests.append(line)
                     return RemoteCommandResult(status: 0, stdout: Self.json(ControlResponse(ok: true, result: ControlResult(recent: []))), stderr: "")
@@ -464,7 +464,7 @@ final class ControlServerRemoteActionsTests: XCTestCase {
         XCTAssertNil(remoteStore.session(withID: entry.id)?.parentID)
     }
 
-    func testTerminateOfACatalogRowClosesItOnTheServerAndRestoreIsPinnedThere() async throws {
+    func testTerminateOfACatalogRowClosesItOnTheServerAndRestoreIsRefused() async throws {
         let entry = catalogSession()
         try open([entry])
         let id = entry.id.uuidString
@@ -472,9 +472,7 @@ final class ControlServerRemoteActionsTests: XCTestCase {
         let restore = try await send(.sessionRestore, target: id, args: ControlArgs(mode: "set", command: "make"))
         let terminate = try await send(.sessionTerminate, target: id)
 
-        XCTAssertTrue(restore.ok, restore.error ?? "")
-        XCTAssertTrue(runner.requests.contains { $0.contains("session restore --target \(id) --pane left") && $0.contains("-- make") },
-                      runner.requests.joined(separator: "\n"))
+        XCTAssertEqual(restore.error, "agterm-server keeps every pane running")
         XCTAssertTrue(terminate.ok, terminate.error ?? "")
         XCTAssertEqual(runner.operations.count, 1)
         XCTAssertTrue(runner.operations.first?.contains("session close --target \(id)") == true, runner.operations.first ?? "")
