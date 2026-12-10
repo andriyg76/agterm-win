@@ -42,6 +42,7 @@ struct Server: ParsableCommand {
         func run() throws {
             RemoteCommands.useConfigured()
             if let line, let refusal = RemoteCommands.defineTransient(name: destination, line: line) { throw SocketClientError(refusal) }
+            _ = try RemoteCommands.current.ensureContainer(destination, run: Server.docker)
             let code = try RemoteServerInstaller.install(destination: destination, source: source,
                                                          ifDifferent: ifDifferent.flatMap(ServerInstall.IfDifferent.init(rawValue:)))
             if code != 0 { throw ExitCode(code) }
@@ -65,11 +66,7 @@ extension Server {
             guard RemoteCommands.current.command(for: destination) != nil else {
                 throw SocketClientError("\(destination) is not defined in \(RemoteCommands.fileName)")
             }
-            let docker: RemotesConf.Run = { argv in
-                let answer = try Server.run(argv)
-                return (answer.status == 0, answer.output + Data(answer.errors.utf8))
-            }
-            guard try RemoteCommands.current.ensureContainer(destination, recreate: true, run: docker) != nil else {
+            guard try RemoteCommands.current.ensureContainer(destination, recreate: true, run: Server.docker) != nil else {
                 throw SocketClientError("\(destination) is not a docker record with a create table")
             }
             print("\(destination): container recreated")
@@ -225,6 +222,12 @@ enum RemoteServerInstaller {
     static func capture(_ argv: [String]) throws -> (succeeded: Bool, output: Data) {
         let answer = try run(argv)
         return (answer.status == 0, answer.output)
+    }
+
+    /// docker runs a container step, keeping docker's stderr for the failure message.
+    static func docker(_ argv: [String]) throws -> (succeeded: Bool, output: Data) {
+        let answer = try run(argv)
+        return (answer.status == 0, answer.output + Data(answer.errors.utf8))
     }
 
     static func release() throws -> (repository: String, version: String, checksums: String) {

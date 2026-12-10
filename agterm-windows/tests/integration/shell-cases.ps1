@@ -320,6 +320,7 @@ $shellTeardowns = @{}
 . (Join-Path $PSScriptRoot "wsl-cases.ps1")
 . (Join-Path $PSScriptRoot "docker-remote-cases.ps1")
 . (Join-Path $PSScriptRoot "docker-linux-cases.ps1")
+. (Join-Path $PSScriptRoot "remotes-conf-cases.ps1")
 . (Join-Path $PSScriptRoot "remote-setup-cases.ps1")
 . (Join-Path $PSScriptRoot "server-version-cases.ps1")
 . (Join-Path $PSScriptRoot "wsl-sim-cases.ps1")
