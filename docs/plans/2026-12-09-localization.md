@@ -22,7 +22,7 @@ Tags are BCP 47, so the same tag works in the app, the site's URLs and `hreflang
 | regional | `eu-FR` (Iparralde) | overlay of `eu` | yes | maybe | no |
 | regional | `fr-CA`, `fr-BE`, `fr-CH` | overlay of `fr` | yes | yes | fr-CA (Store, winget); others no |
 | regional | `de-AT`, `de-CH` (no `ß`) | overlay of `de` | yes | yes | de-AT, de-CH (Store); others no |
-| dialect | `uk-x-polissia`, `uk-x-boyko`, `uk-x-hutsul`, `uk-x-pokuttia`, `uk-x-bukovyna`, `uk-x-podillia`, `uk-x-balak`, `uk-x-poltava`, `uk-x-slobozh`, `uk-x-steppe`… (see `2026-12-10-ukrainian-dialects.md`) | overlay of `uk` | yes | maybe | no |
+| dialect | `uk-x-polissia`, `uk-x-poltava`, `uk-x-slobozh`, `uk-x-steppe`, `uk-x-volyn`, `uk-x-podillia`, `uk-x-opillia`, `uk-x-pokuttia`, `uk-x-hutsul`, `uk-x-boyko`, `uk-x-zakarpat`, `uk-x-lviv`… (see `2026-12-10-ukrainian-dialects.md`) | overlay of `uk` | yes | maybe | no |
 | dialect | `es-ES-u-sd-esan` (Andalusia), `-escn` (Canarias) | overlay of `es` | yes | maybe | no |
 | dialect | `eu-ES-u-sd-esbi` (Bizkaia), `-esss` (Gipuzkoa), `-esna` (Navarre) | overlay of `eu` | yes | maybe | no |
 | dialect | `ca-ES-u-sd-espm` (Balearic) | overlay of `ca` | yes | maybe | no |

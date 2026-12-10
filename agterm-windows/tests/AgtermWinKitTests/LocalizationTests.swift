@@ -6,7 +6,7 @@ struct LocalizationTests {
     static let manifest = LocaleManifest(locales: [
         .init(tag: "en", parent: nil, endonym: "English", tier: .base, file: "en.json"),
         .init(tag: "uk", parent: nil, endonym: "Українська", tier: .core, file: "uk.json"),
-        .init(tag: "uk-x-balak", parent: "uk", endonym: "По-львівськи", tier: .dialect, file: "uk-x-balak.json", overlay: true),
+        .init(tag: "uk-x-lviv", parent: "uk", endonym: "По-львівськи", tier: .dialect, file: "uk-x-lviv.json", overlay: true),
         .init(tag: "es", parent: nil, endonym: "Español", tier: .core, file: "es.json"),
         .init(tag: "es-MX", parent: "es", endonym: "Español (México)", tier: .regional, file: "es-MX.json", overlay: true),
         .init(tag: "en-emodeng", parent: "en", endonym: "Early Modern English", tier: .fun, file: "en-emodeng.json", overlay: true),
@@ -24,14 +24,14 @@ struct LocalizationTests {
     }
 
     @Test func aChainWalksParentsAndEndsInTheBase() {
-        #expect(Self.manifest.chain("uk-x-balak").map(\.tag) == ["uk-x-balak", "uk", "en"])
+        #expect(Self.manifest.chain("uk-x-lviv").map(\.tag) == ["uk-x-lviv", "uk", "en"])
         #expect(Self.manifest.chain("ES-mx").map(\.tag) == ["es-MX", "es", "en"])
         #expect(Self.manifest.chain("en").map(\.tag) == ["en"])
         #expect(Self.manifest.chain("xx").map(\.tag) == ["en"])
     }
 
     @Test func aMissingKeyFallsBackThroughParentsThenToTheKeyItself() throws {
-        let localizer = try Localizer(tag: "uk-x-balak", layers: [
+        let localizer = try Localizer(tag: "uk-x-lviv", layers: [
             Self.catalog(#"{"companion": "кумпель"}"#),
             Self.catalog(#"{"companion": "супутник", "cancel": "Скасувати"}"#),
             Self.catalog(#"{"companion": "companion", "cancel": "Cancel", "save": "Save"}"#),
@@ -117,13 +117,13 @@ struct LocalizationTests {
         let resolve = { (preferred: [String]) in
             LanguageChoice.resolve(chosen: nil, preferred: preferred, homeRegion: nil, manifest: Self.manifest)
         }
-        #expect(resolve(["uk-x-balak"]) == "uk")
+        #expect(resolve(["uk-x-lviv"]) == "uk")
         #expect(resolve(["en-emodeng"]) == "en")
     }
 
     @Test func aLanguageListsTheDialectsOfItsOwnLanguageWhereverTheyHang() {
         #expect(Self.manifest.languages.map(\.tag) == ["en", "uk", "es", "es-MX"])
-        #expect(Self.manifest.dialects(of: "uk").map(\.tag) == ["uk-x-balak", "uk-x-hutsul", "uk-x-bukovyna", "uk-x-pokuttia"])
+        #expect(Self.manifest.dialects(of: "uk").map(\.tag) == ["uk-x-lviv", "uk-x-hutsul", "uk-x-bukovyna", "uk-x-pokuttia"])
         #expect(Self.manifest.dialects(of: "en").map(\.tag) == ["en-emodeng"])
         #expect(Self.manifest.dialects(of: "es-MX").isEmpty)
         #expect(Self.manifest.language(of: "uk-x-bukovyna")?.tag == "uk")

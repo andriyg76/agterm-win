@@ -1,117 +1,86 @@
 # Ukrainian dialect and fun locales
 
 Status: design draft for the dialect rows of `2026-12-09-localization.md`, on top of #566's `uk` catalog.
-None is bundled: every one installs on choice from the site's `locales/index.json` (the plan's Distribution section).
+Settings ▸ Language ▸ Dialect and `agtermctl app dialect` choose one; Hutsul, Pokuttia, Bukovyna and Eneida ship as
+drafts awaiting native review, the rest are planned.
 Every locale here is an overlay: a key it lacks falls back through its parent to `uk`, then `en`.
+Classification, territories and every dialect word below follow Ukrainian Wikipedia; the per-говір notes, with
+sources, are in `2026-12-10-ukrainian-dialects-sources.md`.
 
 ## Tags
 
-Grouped by the three dialect groups (наріччя); a group is not a locale of its own unless noted.
+The three наріччя and their groups as Wikipedia's «Діалекти української мови» gives them.
+Tags are private use (`uk-x-<name>`, each subtag at most 8 letters), never an oblast: one говір crosses oblasts,
+and one oblast holds several говори.
 
-| Group | Locale | Tag | Parent | Tier | Endonym |
+| Наріччя / group | Locale (говір) | Tag | Parent | Tier | State |
 |---|---|---|---|---|---|
-| Northern | Polissia | `uk-x-polissia` | `uk` | dialect | Поліська |
-| Southwestern | Boyko | `uk-x-boyko` | `uk` | dialect | Бойківська |
-| Southwestern | Hutsul | `uk-x-hutsul` | `uk` | dialect | Гуцульська бесіда |
-| Southwestern | Pokuttia | `uk-x-pokuttia` | `uk` | dialect | Покутська бесіда |
-| Southwestern | Bukovyna | `uk-x-bukovyna` | `uk-x-pokuttia` | dialect | Буковинська бесіда |
-| Southwestern | Podillia (Vinnychyna) | `uk-x-podillia` | `uk` | dialect | Подільська (Вінниччина) |
-| Southwestern | Lviv balak | `uk-x-balak` | `uk` | dialect | По-львівськи |
-| Southeastern | Poltava (Middle Dnieper) | `uk-x-poltava` | `uk` | dialect | Полтавська |
-| Southeastern | Yahotyn | `uk-x-yahotyn` | `uk-x-poltava` | dialect | Яготинська |
-| Southeastern | Slobozhanshchyna (Kharkivshchyna) | `uk-x-slobozh` | `uk` | dialect | Слобожанська (Харківщина) |
-| Southeastern | Steppe | `uk-x-steppe` | `uk` | dialect | Степова |
-| Southeastern | Pryazovia | `uk-x-pryazov` | `uk-x-steppe` | dialect | Приазовська |
-| Southeastern | Donbas | `uk-x-donbas` | `uk-x-steppe` | dialect | Донбаська |
-| Southeastern | Bessarabia | `uk-x-bessarab` | `uk-x-steppe` | dialect | Бессарабська |
-| Literary | Eneida (Kotliarevsky) | `uk-x-eneida` | `uk` | fun, opt-in only | Енеїда (Котляревський) |
+| Northern | Polissia | `uk-x-polissia` | `uk` | dialect | planned |
+| Northern | West Polissia | `uk-x-polissia-west` | `uk-x-polissia` | dialect | planned |
+| Northern | Middle Polissia | `uk-x-polissia-mid` | `uk-x-polissia` | dialect | planned |
+| Northern | East Polissia (Chernihiv) | `uk-x-polissia-east` | `uk-x-polissia` | dialect | planned |
+| South-eastern | Middle Dnieper (Poltava) | `uk-x-poltava` | `uk` | dialect | planned |
+| South-eastern | Yahotyn | `uk-x-yahotyn` | `uk-x-poltava` | dialect | open |
+| South-eastern | Slobozhan (Kharkivshchyna) | `uk-x-slobozh` | `uk` | dialect | planned |
+| South-eastern | Steppe | `uk-x-steppe` | `uk` | dialect | planned |
+| South-eastern | Steppe, eastern: Donbas | `uk-x-donbas` | `uk-x-steppe` | dialect | planned |
+| South-eastern | Steppe, central: Zaporizhzhia and Pryazovia | `uk-x-pryazov` | `uk-x-steppe` | dialect | planned |
+| South-eastern | Steppe, western: Bessarabia | `uk-x-bessarab` | `uk-x-steppe` | dialect | planned |
+| South-western, Volhynian-Podillian | Volhynia | `uk-x-volyn` | `uk` | dialect | planned |
+| South-western, Volhynian-Podillian | Podillia (Vinnychyna) | `uk-x-podillia` | `uk` | dialect | planned |
+| South-western, Galician-Bukovinian | Opillia (Наддністрянський) | `uk-x-opillia` | `uk` | dialect | planned |
+| South-western, Galician-Bukovinian | Nadsiannia | `uk-x-nadsian` | `uk` | dialect | planned |
+| South-western, Galician-Bukovinian | Pokuttia | `uk-x-pokuttia` | `uk` | dialect | draft |
+| South-western, Galician-Bukovinian | Bukovyna | `uk-x-bukovyna` | `uk-x-pokuttia` | dialect | draft |
+| South-western, Galician-Bukovinian | Hutsul | `uk-x-hutsul` | `uk` | dialect | draft |
+| South-western, Carpathian | Boyko | `uk-x-boyko` | `uk` | dialect | planned |
+| South-western, Carpathian | Transcarpathia | `uk-x-zakarpat` | `uk` | dialect | planned |
+| Urban | Lviv (львівська говірка) | `uk-x-lviv` | `uk` | dialect | planned |
+| Literary | Eneida (Kotliarevsky) | `uk-x-eneida` | `uk` | fun, opt-in only | draft |
 
-Every dialect is offered by the first-start prompt; Eneida never is.
-
-- No geographic tags: Ukrainian dialects are named (`uk-x-<name>`), never an oblast's `-u-sd-` subdivision.
-  Hutsul alone spans three oblasts, and one oblast holds several dialects.
-- Pokuttia and Bukovyna are one dialect in Ukrainian dialectology (покутсько-буковинський говір).
-  Bukovyna is therefore an overlay of Pokuttia: the shared phonetics and words live once in Pokuttia, and Bukovyna adds
-  only its own (Romanian loans).
-- Private-use subtags are at most 8 letters, hence `slobozh`, `pryazov`, `bessarab`.
-- The east splits by dialect, not by oblast: Kharkivshchyna is the core of the Slobozhan dialect, which also covers
-  southern Sumy and northern Luhansk; southern Donbas and Pryazovia speak the Steppe dialect.
-  Steppe is a thin parent (Cossack and chumak words: `степ`, `балка`, `байрак`), so Pryazovia, Donbas and Bessarabia
-  share it and add their own.
-- Poltava is the Middle Dnieper dialect, the base of standard Ukrainian, so its overlay is thin by nature;
-  Yahotyn sits on the Kyiv–Poltava border of the same dialect and is an overlay of Poltava.
-- Lviv balak is the city's urban speech (the batiar one), not a rural dialect; it stays in the dialect tier.
+- Polissia is three говори; the parent holds what they share (diphthongs, hard `р`), each child what is its own.
+- Pokuttia and Bukovyna are one говір (покутсько-буковинські говори), two masses of it; Bukovyna is an overlay of Pokuttia.
+- The Steppe говір's own three groups carry the east: eastern («донецька») is Donbas, central («дніпропетровсько-запорізька»)
+  holds Zaporizhzhia and Pryazovia, western («південно-басарабська») is Bessarabia.
+  The sources name neither Mariupol nor Pryazovia as a group of their own: Pryazovia is the central group's coast.
+- Kharkivshchyna is Slobozhan, which also covers south-eastern Sumy and northern Luhansk oblasts.
+- Opillia is the other name of the whole Наддністрянський (Galician) говір, not a part of it.
+- Lviv's town speech is «львівська говірка» (ґвара): a mix of south-western говори with Polish, German and Yiddish.
+  It is not балак, which Wikipedia calls a variety of Polish.
 - Surzhyk is not a locale: as a Ukrainian–Russian mix it falls under the plan's rule that declines Russian varieties.
-- Eneida is literary, not regional: the 1798 burlesque Ukrainian of Kotliarevsky's poem, the counterpart of `en-emodeng`.
-  It sits in the fun tier, so system language never picks it and the dialect prompt never offers it.
+- Eneida is literary: the 1798 burlesque Ukrainian of Kotliarevsky's poem, which used the Poltava–Kyiv говірки of the
+  Middle Dnieper; the counterpart of `en-emodeng`. The fun tier keeps it out of system choice and the dialect prompt.
 
 ## Style per locale
 
-Each locale keeps the glossary's product terms recognizable and gets its flavor from verbs, phonetics and common words.
-The notes below are what the `translate-agterm` fill reads, so an agent's drafts stay consistent.
+A word the sources lack stays standard Ukrainian: none of them gives yes, no, OK, save or close, so buttons mostly
+keep `uk`'s words and a dialect shows in notices, through its phonetics and particles.
+Product terms stay `uk`'s (see Open).
 
-### Hutsul (`uk-x-hutsul`)
+- Polissia: diphthongs for `і` from old `о`/`е`, hard `р`, `-ть` kept in the third person; details per говір in the sources.
+- Middle Dnieper (Poltava): `од` for `від`, the half-soft «полтавський» `л`, third person with or without `-т` (`ходе`), infinitive in `-т` (`ходит`).
+- Slobozhan: moderate `у` for unstressed `о` (`бо^улит'`), `мн'` for old `м'` (`сімн'а`), soft `ч`.
+- Steppe: third person without `-т'` (`робе`, `носе`), `де` for `куди` (`де йдеш?`), pronouns without `н` (`на йому`).
+  Donbas, Pryazovia and Bessarabia take their own words only where the sources give them.
+- Volhynia: close to the standard language; the sources give few features of its own.
+- Podillia: hard `р` (`радок`), hard `т` in the third person (`робит`), comparative in `-ішч` (`добрішчий`),
+  `почекати`/`підождати` for wait, `най` for let.
+- Opillia: `дєкувати` (thank), `зачекати` (wait), `файний` (fine), particle `сі`, past with `-смо`/`-сте`.
+- Nadsiannia: `гнет` (soon), `варцаби` (window frames).
+- Pokuttia: `а` → `е`/`и` after soft consonants (`пор'идок`), `т'` → `к'` and `д'` → `ґ'` (`ґ'іт` for дід),
+  past with clitics (`булисмо`, `ходилисте`), comparative `май` (`май старший`), particle `-ко` (`ходи-ко`), `ади`, `бавно` (slowly), `ґазда`.
+- Bukovyna: Pokuttia's features plus the third person without `-т` (`він ходе`), the північнобессарабські говірки of
+  eastern Chernivtsi oblast, Romanian loans (`дзестри`, `клака`).
+- Hutsul: stressed `а`/`я` → `є` (`єк`, `кєшко` for тяжко), `д` → `ґ` and `т` → `к` (`ґєкую` for дякую),
+  `ци` for чи, particle `си`/`сі` (`як сі маєте`), past `сме ходили`, future `меш робити`, comparative `май`.
+- Boyko: first person plural in `-ме` (`робиме`), particle `ся`, `дякувати`, `іти домів`.
+- Transcarpathia: `узір` (window); see the sources for its four sub-groups.
+- Lviv: `сі`/`си` (`Я сі ни хвалю`), `жи`/`жиби` for що/щоб, `ше`, `шо`, `тре`, `йно`, unstressed `о` → `у`;
+  words `хавіра` (house), `капувати` (understand), `фалювати` (go), greeting `Моє шанування`.
+- Eneida: Poltava vernacular of 1798, burlesque; `од-` for `від-` (`одкрити`), `сей`/`сія`/`сеє`, `пане-брате`,
+  `мосьпане`, `цур йому`, `к бісу`. Notices may rhyme when the length budget allows; buttons stay short.
 
-- Phonetics: `я` → `є` after soft consonants (`дєкую`, `тєжко`), `як` → `єк`, `чи` → `ци`.
-- Words: `ґазда`, `файно`/`файний`, `ади` (look!), `кедь` (if, when), `тот`/`тота`/`тото` (this), `нині`, `відай`, `тра` (need), `бесіда`.
-- Grammar: the past-tense clitic `-м` for the first person (`я-м зберіг`).
-- Glossary candidates: workspace `ґражда` (the Hutsul enclosed homestead), session `хата`, pane `вікно`.
-
-### Pokuttia (`uk-x-pokuttia`)
-
-- Phonetics shared with Bukovyna: `я` → `є` (`дєкую`), `ци`, `єк`.
-- Words: `фест` (very), `файно`, `ади`, Galician German loans (`шпайза`, `фірана`).
-- Tone: plain and friendly, less ornate than Hutsul.
-
-### Bukovyna (`uk-x-bukovyna`, overlay of Pokuttia)
-
-- Adds Romanian loans where a string allows them (`фаїн`, `мамалиґа`, `пуйка`) and the Chernivtsi urban register
-  of the Austrian years (`шпацирувати`, `фриштик`).
-- A key Bukovyna leaves out reads as Pokuttia, then `uk`.
-
-### Eneida (`uk-x-eneida`)
-
-- The voice of the poem: Poltava vernacular of 1798, burlesque, heroic-comic.
-- Prefix `од-` for `від-` (`одкрити`, `оддати`), `сей`/`сія`/`сеє` (this), free `ся` before the verb (`що ся стало`).
-- Address and swears: `пане-брате`, `мосьпане`, `цур йому`, `к бісу`, `хоч куди`.
-- Glossary candidates: workspace `курінь`, session `ватага`, companion `побратим`, pane `вікно`.
-- Notices may rhyme in the poem's iambic tetrameter when the length budget allows; buttons stay short.
-
-### Polissia (`uk-x-polissia`)
-
-- Diphthongs in place of `і` from old `о`/`е` (`куонь`, `піеч`), hard `р`, `-ть` kept in the third person.
-- Could split later into West, Middle and East Polissia, each an overlay of this one.
-
-### Boyko (`uk-x-boyko`)
-
-- Carpathian like Hutsul, but north of it; features to set with a native reviewer before drafting.
-
-### Podillia (`uk-x-podillia`)
-
-- Vinnychyna's speech; features to set with a native reviewer before drafting.
-
-### Lviv balak (`uk-x-balak`)
-
-- `сі` before the verb (`я сі думаю`), Polish, German and Yiddish loans: `кобіта`, `мешти`, `шпацер`, `фест`, `файно`, `вар'ят`, `батяр`.
-- Tone: jaunty and ironic; buttons stay plain.
-
-### Poltava (`uk-x-poltava`) and Yahotyn (`uk-x-yahotyn`)
-
-- Third person without `-ть` (`робе`, `ходе`), `шо`, `ото`, `отакої`.
-- Yahotyn: what sets it apart from Poltava is the maintainer's to name.
-
-### Slobozhanshchyna (`uk-x-slobozh`)
-
-- Close to the standard language; flavor from words, not phonetics. Features to set with a native reviewer.
-
-### Steppe (`uk-x-steppe`), Pryazovia, Donbas, Bessarabia
-
-- Steppe: `степ`, `балка`, `байрак`, `кіш`, `чумак`.
-- Pryazovia: the sea and the fishery (`коса`, `лиман`, `бичок`, `тюлька`).
-- Donbas: the mine (`шахта`, `лава`, `забій`, `терикон`, `копанка`).
-- Bessarabia: Romanian, Bulgarian and Gagauz loans (`каруца`, `бринза`, `мамалиґа`).
-
-## Sample: the four keys that exist today
+## Sample: the drafts that ship
 
 | Key | `uk` | Hutsul | Pokuttia | Bukovyna | Eneida |
 |---|---|---|---|---|---|
@@ -120,8 +89,16 @@ The notes below are what the `translate-agterm` fill reads, so an agent's drafts
 | `common.save` | Зберегти | Сховати | Зберечи | — (Pokuttia) | Сховать у скриню |
 | `common.close` | Закрити | Зачинити | Зачинити | — (Pokuttia) | Зачинить ворота |
 
+The drafts predate the sources and use words the articles lack (`Файно` for Hutsul); the reviewer reworks them
+against the style above.
+
 ## Open
 
-- Other dialects to consider: Volhynian, Opillia, Nadsiannia, Middle Transcarpathian (Lemko is Rusyn, out of scope).
+- Yahotyn: the sources do not name it; it lies in the Middle Dnieper говір's Kyiv part. Keep it as an overlay of
+  Poltava with features its maintainer names, or drop it?
+- Beyond Ukraine's borders, Ukrainian говори the sources treat as such: Lemko (western Zakarpattia, Slovakia, Poland;
+  the plan counted it as Rusyn, the article as a Carpathian говір), Pidliashshia, Kholm and Berestia (northern
+  наріччя, in Poland and Belarus), Kuban «балачка» (a Steppe variety), and Canadian Ukrainian (`uk-x-canada`,
+  from Galician, Bukovinian and Nadsiannia speech with English loans: `файно`, `шузи`, `ґара`). Which of them get a locale?
 - Who reviews each locale: every agent-drafted dialect and fun locale names its reviewer in the manifest.
 - Glossary product terms: dialect words (`ґражда`, `курінь`) or `uk`'s terms everywhere so docs and screenshots match?
