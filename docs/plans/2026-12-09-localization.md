@@ -22,7 +22,7 @@ Tags are BCP 47, so the same tag works in the app, the site's URLs and `hreflang
 | regional | `eu-FR` (Iparralde) | overlay of `eu` | yes | maybe | no |
 | regional | `fr-CA`, `fr-BE`, `fr-CH` | overlay of `fr` | yes | yes | fr-CA (Store, winget); others no |
 | regional | `de-AT`, `de-CH` (no `ß`) | overlay of `de` | yes | yes | de-AT, de-CH (Store); others no |
-| dialect | `uk-UA-u-sd-ua46` (Lviv), `-ua21` (Zakarpattia), `-ua63` (Kharkiv), `-ua53` (Poltava), `-ua77` (Bukovyna), `uk-x-hutsul`, `uk-x-pokuttia`… (see `2026-12-10-ukrainian-dialects.md`) | overlay of `uk` | yes | maybe | no |
+| dialect | `uk-x-hutsul`, `uk-x-pokuttia`, `uk-x-bukovyna`… (see `2026-12-10-ukrainian-dialects.md`) | overlay of `uk` | yes | maybe | no |
 | dialect | `es-ES-u-sd-esan` (Andalusia), `-escn` (Canarias) | overlay of `es` | yes | maybe | no |
 | dialect | `eu-ES-u-sd-esbi` (Bizkaia), `-esss` (Gipuzkoa), `-esna` (Navarre) | overlay of `eu` | yes | maybe | no |
 | dialect | `ca-ES-u-sd-espm` (Balearic) | overlay of `ca` | yes | maybe | no |
@@ -34,6 +34,8 @@ Tags are BCP 47, so the same tag works in the app, the site's URLs and `hreflang
 
 - Region dialects use the Unicode `-u-sd-` subdivision extension (ISO 3166-2 codes; verify each code at implementation).
   A dialect with no subdivision of its own (Hutsul, Boyko, Polissian) uses a private-use tag: `uk-x-hutsul`.
+  Ukrainian has no geographic (oblast) dialects: dialect boundaries do not follow oblasts, so every `uk` dialect is
+  a named one with a private-use tag.
 - Fallback: walk the manifest's `parent` chain, then `en`. A missing key in a dialect is never an error.
 - The system language picks only base, core and regional tags; dialect and fun tags are chosen in Settings.
 - Catalan and Basque are languages of their own with Spain as one region, not overlays of `es`.
@@ -56,7 +58,7 @@ Catalan, Basque and Hebrew are first-level languages, full catalogs with no pare
 - Bundled in the installer, MSIX and package managers: `en`, `uk`, `es`, `fr`, `de`, `et`.
   The bundled `manifest.json` lists only these.
 - On choice: every other language, first-level ones (`ca`, `eu`, `he`) included, with every regional, dialect,
-  community and fun overlay (`en-GB`, `es-MX`, `uk-UA-u-sd-ua46`, `pcm`, `en-emodeng`…).
+  community and fun overlay (`en-GB`, `es-MX`, `uk-x-hutsul`, `pcm`, `en-emodeng`…).
 - The list of what can be installed is an index the agterm-win site publishes, `locales/index.json`, beside the
   catalogs: per entry `tag`, `parent`, `endonym`, `tier`, catalog `version`, the app versions whose keys it matches,
   `url`, `sha256` and `size`. A new dialect or community language goes live by publishing it, with no app release.

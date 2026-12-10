@@ -10,12 +10,11 @@ Every locale here is an overlay: a key it lacks falls back through its parent to
 |---|---|---|---|---|---|
 | Hutsul | `uk-x-hutsul` | `uk` | dialect | Гуцульська бесіда | yes |
 | Pokuttia | `uk-x-pokuttia` | `uk` | dialect | Покутська бесіда | yes |
-| Bukovyna | `uk-UA-u-sd-ua77` | `uk-x-pokuttia` | dialect | Буковинська бесіда | yes |
+| Bukovyna | `uk-x-bukovyna` | `uk-x-pokuttia` | dialect | Буковинська бесіда | yes |
 | Eneida (Kotliarevsky) | `uk-x-eneida` | `uk` | fun | Енеїда (Котляревський) | no, opt-in only |
 
-- Hutsul spans three oblasts (UA-26, UA-77, UA-21) and Pokuttia is only part of UA-26, so both take private-use tags,
-  as the plan's rule for a dialect with no subdivision of its own says.
-- Bukovyna takes Chernivtsi oblast's subdivision `ua77`: the oblast is northern Bukovyna in all but its edges.
+- No geographic tags: Ukrainian dialects are named (`uk-x-<name>`), never an oblast's `-u-sd-` subdivision.
+  Hutsul alone spans three oblasts, and one oblast holds several dialects.
 - Pokuttia and Bukovyna are one dialect in Ukrainian dialectology (покутсько-буковинський говір).
   Bukovyna is therefore an overlay of Pokuttia: the shared phonetics and words live once in Pokuttia, and Bukovyna adds
   only its own (Romanian loans).
@@ -40,7 +39,7 @@ The notes below are what the `translate-agterm` fill reads, so an agent's drafts
 - Words: `фест` (very), `файно`, `ади`, Galician German loans (`шпайза`, `фірана`).
 - Tone: plain and friendly, less ornate than Hutsul.
 
-### Bukovyna (`uk-UA-u-sd-ua77`, overlay of Pokuttia)
+### Bukovyna (`uk-x-bukovyna`, overlay of Pokuttia)
 
 - Adds Romanian loans where a string allows them (`фаїн`, `мамалиґа`, `пуйка`) and the Chernivtsi urban register
   of the Austrian years (`шпацирувати`, `фриштик`).
@@ -66,7 +65,4 @@ The notes below are what the `translate-agterm` fill reads, so an agent's drafts
 ## Open
 
 - Who reviews each locale: every agent-drafted dialect and fun locale names its reviewer in the manifest.
-- Does the plan's `uk-UA-u-sd-ua26` (Ivano-Frankivsk) stay?
-  The oblast holds Hutsul, Pokuttia, Opillia and Boyko speech, so one oblast locale would pick one of them arbitrarily;
-  proposed: drop it in favor of the ethnographic tags.
 - Glossary product terms: dialect words (`ґражда`, `курінь`) or `uk`'s terms everywhere so docs and screenshots match?
