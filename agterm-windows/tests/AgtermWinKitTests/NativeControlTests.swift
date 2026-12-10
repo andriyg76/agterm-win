@@ -2029,7 +2029,7 @@ struct NativeControlRestoreTests {
         #expect(await restore(host, wsl, mode: "none").ok)
     }
 
-    @Test func aServerWindowsRowIsRefusedAsOnAMac() async {
+    @Test func aServerWindowsRowGoesToItsServer() async {
         let host = FakeHost()
         let served = scratchStore()
         served.ensureRoot()
@@ -2037,7 +2037,7 @@ struct NativeControlRestoreTests {
         _ = host.startRemoteServer("Ubuntu", timeout: nil)
         host.remotes[NativeControl.remoteWindowID("Ubuntu")] = served
         host.serverWorkspaces = served.controlTree(paneForeground: { _ in nil }, flaggedLayout: .tree).workspaces
-        #expect(await restore(host, row.id, mode: "set", command: "htop").error == "agterm-server keeps every pane running")
+        #expect(await restore(host, row.id, mode: "set", command: "htop").error == "remote window is not connected")
     }
 
     @Test func dismissActsOnlyOnARemoteWindow() async {
