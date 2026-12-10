@@ -594,29 +594,6 @@ public final class RemoteCatalogActions {
         await request(["session", "status", update.status.rawValue] + update.words + ["--target", id.uuidString])
     }
 
-    /// restore pins one pane of row `id` where the session runs, with `session.restore`'s own checks, the pane named by role
-    /// since the server knows only its own pane tokens. A plain request: a repeated pin is harmless.
-    public func restore(_ id: UUID, args: ControlArgs?) async -> ControlResponse {
-        let update: ControlSessionRestoreUpdate
-        switch ControlDispatcher.restoreUpdate(args) {
-        case .failure(let rejection): return ControlResponse(ok: false, error: rejection.message)
-        case .success(let parsed): update = parsed
-        }
-        guard let row = mirror.store?.session(withID: id) else { return ControlResponse(ok: false, error: "no such session") }
-        let pane: StatusPane
-        switch row.paneAddress(token: update.paneID, pane: update.pane) {
-        case .unknownToken(let token): return ControlResponse(ok: false, error: "unknown pane id: \(token)")
-        case .pane(let resolved): pane = resolved ?? .left
-        }
-        guard pane != .scratch else { return ControlResponse(ok: false, error: "the scratch terminal is never restored") }
-        let words = ["session", "restore", "--target", id.uuidString, "--pane", pane.rawValue]
-        switch update.pin {
-        case .pin(let command): return await request(words, operands: [command])
-        case .pinNone: return await request(words + ["--none"])
-        case .unpin: return await request(words + ["--clear"])
-        }
-    }
-
     /// setWindowTint tints the server's window as a plain request: agterm-server takes no operation id for
     /// `window tint`, and a repeated tint is harmless. The catalog brings the tint back to every viewer.
     public func setWindowTint(_ update: ControlTintUpdate) async -> ControlResponse {
@@ -637,8 +614,8 @@ public final class RemoteCatalogActions {
 
     /// request sends a command that changes no catalog row and answers the server's reply. It carries no operation
     /// id: repeating it after a lost reply is harmless.
-    func request(_ words: [String], operands: [String] = []) async -> ControlResponse {
-        switch await run(words, operands: operands) {
+    func request(_ words: [String]) async -> ControlResponse {
+        switch await run(words, operands: []) {
         case .notSent: return ControlResponse(ok: false, error: "no connection to \(host)")
         case .lost, .refusedArguments: return ControlResponse(ok: false, error: "\(host) did not answer")
         case .reply(let reply): return reply

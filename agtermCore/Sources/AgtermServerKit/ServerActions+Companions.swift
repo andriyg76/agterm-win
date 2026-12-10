@@ -54,7 +54,7 @@ extension ServerActions {
         }
         let shell = (panes.shellPath as NSString).lastPathComponent
         return DuplicateReplay.resolve(replayObservation(leader, shell), pane: pane.rawValue, fallbackDirectory: source.cwd(for: pane),
-                                       shell: shell, denylist: panes.restoreDenylist())
+                                       shell: shell, denylist: CommandRestore.defaultDenylist)
             .mapError { ActionRefusal(response: ControlResponse(ok: false, error: $0.message)) }
     }
 

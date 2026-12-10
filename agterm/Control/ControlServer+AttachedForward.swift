@@ -156,6 +156,7 @@ extension ControlServer {
     }
 
     private func restoreForward(_ args: ControlArgs?, row: Session, origin: AttachedOrigin) -> Result<AttachedForward, AttachedRefusal> {
+        if origin.headless { return .failure(AttachedRefusal(message: "agterm-server keeps every pane running")) }
         let pin: ControlRestoreOverride
         switch args?.mode {
         case "set": pin = .pin(args?.command ?? "")

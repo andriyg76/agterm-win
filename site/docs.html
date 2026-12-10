@@ -972,7 +972,7 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <ul>
 <li>Duplicate Session, a new split and Close Split, Convert to Companion, moving a companion under another session;</li>
 <li>the scratch terminal, refused while the row is not connected or when the other Mac's agterm is too old to show its scratch;</li>
-<li><code>agtermctl session restart</code>, <code>zmx kill</code> and <code>session restore</code>; on a session from agterm-server, <code>session restore</code> pins the server's pane.</li>
+<li><code>agtermctl session restart</code>, <code>zmx kill</code> and <code>session restore</code>; a session from agterm-server refuses <code>session restore</code>, since the server keeps every pane running.</li>
 </ul>
 <p>When the other Mac gives no answer, the request is reported as unknown and is never sent again or done here.</p>
 <p>Commands that only inherit the session's directory run here: a custom command, an overlay opened without <code>--cwd</code>, the quick terminal, and New Session set to open in the current directory. They start in the other Mac's reported directory when that path exists here, else in your home. A custom command still sees the reported path in <code>$AGT_SESSION_PWD</code> and the host in <code>$AGT_SESSION_HOST</code> (empty for a local session).</p>
@@ -1038,7 +1038,6 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <li>Ends with <code>agterm-server install-hooks</code>, which installs the agent status hooks and the agterm skill for the host's user. Run it again on the host after installing an agent there.</li>
 </ul>
 <p>An upgrade is the same command; the service restarts and every shell keeps running.</p>
-<p>A host restart (a reboot, <code>wsl --shutdown</code>) ends every shell, and each session shows as Ended. Restart it (the sidebar's Restart, or <code>agtermctl session restart</code> without <code>--command</code>) and each pane comes back in its directory running its <code>session restore</code> pin, else the program it was running (captured every 10 seconds and when the server stops), else the command it was created with; a pin or a captured program runs in a login shell that stays after it exits. Programs listed in <code>~/.config/agterm/restore-denylist.conf</code> on the host (tmux, screen and zellij when there is no file) come back as a plain shell. <code>agtermctl restore capture</code> captures now; <code>restore clear</code> forgets the captured programs until the next capture.</p>
 <p><code>agtermctl server start HOST</code> starts an installed server that is not running. Where agterm-linux is installed on the host but not running, it asks for <code>--start-server</code> or <code>--wait-terminal SECONDS</code>, and where agterm-win is installed on a Windows host, for <code>--start</code>, which starts it in the logged-on user's session.</p>
 <table>
 <thead>
