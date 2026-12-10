@@ -74,7 +74,8 @@ struct ServerRestoreTests {
     init() throws {
         harness = try ServerHarness()
         let foregrounds = foregrounds
-        observer = PaneObserver(store: harness.store, panes: harness.panes, cwd: { _ in nil }, observe: foregrounds.observation)
+        observer = PaneObserver(store: harness.store, panes: harness.panes, cwd: { _ in nil }, observe: foregrounds.observation,
+                                bootTime: Self.boot)
         harness.actions.replayObservation = foregrounds.observation
     }
 
@@ -91,6 +92,46 @@ struct ServerRestoreTests {
     }
 
     private var later: Date { Date().addingTimeInterval(1) }
+    private static let boot = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private func exitRecord(_ identity: UUID, writtenAt date: Date) throws {
+        let path = harness.panes.exitRecord(identity)
+        try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: path, contents: Data("exited\n".utf8))
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: path)
+    }
+
+    @Test func anExitRecordFromBeforeTheBootEndsTheSessionWithItsContext() throws {
+        let session = try session()
+        session.foregroundCommand = ["claude", "--continue"]
+        try exitRecord(session.paneIdentity, writtenAt: Self.boot.addingTimeInterval(-60))
+
+        observer.apply([], listedAt: later)
+
+        #expect(harness.store.session(withID: session.id) === session)
+        #expect(session.ended)
+        #expect(saved(session)?.foregroundCommand == ["claude", "--continue"])
+        #expect(!FileManager.default.fileExists(atPath: harness.panes.exitRecord(session.paneIdentity)))
+    }
+
+    @Test func anExitRecordFromAfterTheBootStillClosesTheSession() throws {
+        let session = try session()
+        try exitRecord(session.paneIdentity, writtenAt: Self.boot.addingTimeInterval(60))
+
+        observer.apply([], listedAt: later)
+
+        #expect(harness.store.session(withID: session.id) == nil)
+    }
+
+    @Test func aStoppedObserverSettlesNoListingStillInFlight() async throws {
+        let session = try session()
+        harness.runner.records = []
+        observer.stop()
+
+        await observer.tick()
+
+        #expect(!session.ended)
+    }
 
     private func replay(_ argv: [String]) -> String {
         ZmxReplayScript.render(argv: argv, integrationDirectory: harness.panes.configuration.resourcesDirectory + "/shell-integration/zsh",

@@ -2766,7 +2766,11 @@ Only agterm-win's ensure records a host today (`RemoteHost.inspect`); a Mac stil
   launch arming. A lost daemon still ends its session, by the user's decision never replayed on its own; the ended
   session keeps its captures, pins, cwds and split, and only `session.restart` without `--command` on it replays,
   every pane through `CommandRestore.restorePlan`'s choice: pin `.returning`, capture `.replay`, creation `.command`.
-  The captures are not in `tree` (see Restore commands); a read-back of what Restart runs is an open question.
+  The captures are not in `tree`, by the local rule in Restore commands.
+  An exit record older than the host's boot (`PaneObserver.bootTime`, `/proc/stat` `btime`; none on Windows) was
+  written by a shell ending with its daemon at shutdown, so it is removed and its pane counts as lost, not exited.
+  `stop` stops the observer first, a listing in flight included; a running server that settles a shell exiting
+  during the host's shutdown before its own SIGTERM still closes that session.
   `restore-denylist.conf` is read from `ConfigPaths` with the server's `AGTERM_STATE_DIR`, else the default set.
 - `ServerCommandPolicy.served` is default-deny: a protocol command reaches the server's store only once it
   is listed there, and `HeadlessCommandPolicy` gives the physical-window reason for the rest.

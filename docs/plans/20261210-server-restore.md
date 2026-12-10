@@ -11,4 +11,7 @@ Goal: a host restart ends every zmx daemon; the server brings each pane back as 
 - Commands: `session.restore`, `restore.capture`, `restore.clear` served (`ServerActions+Restore`).
 - Viewers: `RemoteCatalogActions.restore` forwards a server window's row; attached-row forwards drop the headless refusal.
 - Tests: `ServerRestoreTests` (precedence, capture, ended context, restart replay, denylist, commands, stop/start).
-- Open: `tree` read-back of the captured command (no node field exists); exit records written at host shutdown.
+- Read-back: none, as for local sessions, whose captured slots `tree` deliberately does not expose.
+- Shutdown: an exit record older than the host's boot (`btime`) counts as a lost pane, so the session ends instead of
+  closing; Windows keeps reading every record as an exit. Known gap: a server still running while the host shuts
+  down can settle a shell's exit record before its own SIGTERM and close that session.

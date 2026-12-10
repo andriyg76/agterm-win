@@ -205,6 +205,7 @@ daemon died, else its `--command`.
 A program started less than 10 s before the host went down, a denylisted one, or one whose argv has control
 characters or invalid UTF-8 comes back as a plain shell.
 Pin the exact line with `session restore "cmd"` when the capture is not what should run.
+A session whose shell the host's own shutdown ended can still close instead, when the server saw it before stopping.
 
 ### "My session restore override didn't fire"
 
