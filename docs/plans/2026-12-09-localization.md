@@ -22,7 +22,7 @@ Tags are BCP 47, so the same tag works in the app, the site's URLs and `hreflang
 | regional | `eu-FR` (Iparralde) | overlay of `eu` | yes | maybe | no |
 | regional | `fr-CA`, `fr-BE`, `fr-CH` | overlay of `fr` | yes | yes | fr-CA (Store, winget); others no |
 | regional | `de-AT`, `de-CH` (no `ß`) | overlay of `de` | yes | yes | de-AT, de-CH (Store); others no |
-| dialect | `uk-UA-u-sd-ua46` (Lviv), `-ua26` (Ivano-Frankivsk), `-ua21` (Zakarpattia), `-ua63` (Kharkiv), `-ua53` (Poltava)… | overlay of `uk` | yes | maybe | no |
+| dialect | `uk-UA-u-sd-ua46` (Lviv), `-ua21` (Zakarpattia), `-ua63` (Kharkiv), `-ua53` (Poltava), `-ua77` (Bukovyna), `uk-x-hutsul`, `uk-x-pokuttia`… (see `2026-12-10-ukrainian-dialects.md`) | overlay of `uk` | yes | maybe | no |
 | dialect | `es-ES-u-sd-esan` (Andalusia), `-escn` (Canarias) | overlay of `es` | yes | maybe | no |
 | dialect | `eu-ES-u-sd-esbi` (Bizkaia), `-esss` (Gipuzkoa), `-esna` (Navarre) | overlay of `eu` | yes | maybe | no |
 | dialect | `ca-ES-u-sd-espm` (Balearic) | overlay of `ca` | yes | maybe | no |
@@ -30,6 +30,7 @@ Tags are BCP 47, so the same tag works in the app, the site's URLs and `hreflang
 | dialect | `en-GB-u-sd-gbsct`, `-gbwls`, `-gbnir`, `en-GB-scouse` (IANA variant) | overlay of `en-GB` | yes | maybe | no |
 | fun | `es-US-x-spanglish` (no ISO code; private use) | overlay of `es-US`, itself an overlay of `es-419` | opt-in only | no | no |
 | fun | `en-emodeng` (IANA variant: Early Modern English, the Shakespeare one) | overlay of `en-GB` | opt-in only | no | no |
+| fun | `uk-x-eneida` (Kotliarevsky's 1798 burlesque Ukrainian) | overlay of `uk` | opt-in only | no | no |
 
 - Region dialects use the Unicode `-u-sd-` subdivision extension (ISO 3166-2 codes; verify each code at implementation).
   A dialect with no subdivision of its own (Hutsul, Boyko, Polissian) uses a private-use tag: `uk-x-hutsul`.
