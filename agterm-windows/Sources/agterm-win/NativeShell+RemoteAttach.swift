@@ -3,7 +3,7 @@ import Foundation
 import agtermCore
 
 /// File ▸ Attach Remote… and `zmx tree|attach HOST`, as macOS `AppActions+RemoteAttach` and agterm-linux
-/// `attachRemoteSession` do them. The host is a `remotes.conf` remote; an attached row is a local row whose panes
+/// `attachRemoteSession` do them. The host is a `remote.properties` remote; an attached row is a local row whose panes
 /// run the remote's `zmx attach` through that remote's command, the same command line a server window's panes run.
 /// agterm-win has no POSIX shell for upstream's `attachPaneCommand` wrapper, so the pane runs the attach itself.
 extension NativeShell {

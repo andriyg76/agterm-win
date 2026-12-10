@@ -33,7 +33,7 @@ struct Server: ParsableCommand {
             and 1 on installation failure, with the reason on stderr. A development build \
             has no release to install; scripts/install-server.sh installs from a source tree.
             """)
-        @Argument(help: "The host, as ssh would take it: host, user@host, or an alias from ~/.ssh/config; or a \(RemoteCommands.fileName) name.")
+        @Argument(help: "The host, as ssh would take it: host, user@host, or an alias from ~/.ssh/config; or a remote.properties name.")
         var destination: String
         @Option(name: .short, help: ArgumentHelp("Port to connect to on the remote host.", valueName: "port"))
         var port: Int?
@@ -74,7 +74,7 @@ extension Server {
             state and the one action to take next. Exits 0 when the host answered, whether or not a release exists, and 1 when it could not be \
             asked or its answer did not parse.
             """)
-        @Argument(help: "The host, as ssh would take it: host, user@host, or an alias from ~/.ssh/config; or a \(RemoteCommands.fileName) name.")
+        @Argument(help: "The host, as ssh would take it: host, user@host, or an alias from ~/.ssh/config; or a remote.properties name.")
         var destination: String
         @Option(name: .short, help: ArgumentHelp("Port to connect to on the remote host.", valueName: "port"))
         var port: Int?
@@ -128,7 +128,7 @@ extension Server {
             Asks nothing: a step that needs one of these flags, or an installed server of another version, exits 5 naming \
             it. Exits 0 when the host serves, and 1 on failure or when nothing is installed (`server install` installs).
             """)
-        @Argument(help: "The host, as ssh would take it: host, user@host, or an alias from ~/.ssh/config; or a \(RemoteCommands.fileName) name.")
+        @Argument(help: "The host, as ssh would take it: host, user@host, or an alias from ~/.ssh/config; or a remote.properties name.")
         var destination: String
         @Option(name: .short, help: ArgumentHelp("Port to connect to on the remote host.", valueName: "port"))
         var port: Int?

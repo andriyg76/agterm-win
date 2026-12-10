@@ -92,10 +92,10 @@ enum NativeApp {
         Startup.phase("Reading windows")
         book = WindowBook.load(stateDirectory: directory, legacySessions: !settings.localSessions.isEmpty)
         let starting = serversAtLaunch(requested: requestedServer)
-        // remotes.conf defines the names a server window starts, so without it (a first launch) they wait for
+        // remote.properties defines the names a server window starts, so without it (a first launch) they wait for
         // discovery to write it and a local window holds the launch meanwhile, as it does for requested profiles
         let serversNow = requested.isEmpty && remoteCommandsExist ? starting.all : []
-        // a remote dropped from remotes.conf leaves the library; the rest stay until their windows open, so a launch
+        // a remote dropped from remote.properties leaves the library; the rest stay until their windows open, so a launch
         // that ends before discovery keeps them for the next one
         if remoteCommandsExist {
             let defined = RemoteCommands.current.names
@@ -233,7 +233,7 @@ enum NativeApp {
     }
 
     /// serversAtLaunch are the server windows a launch opens: `--wsl`'s, those chosen to start at launch, then those open
-    /// at the last quit that `remotes.conf` still defines. `saved` are the last, which reopen without asking.
+    /// at the last quit that `remote.properties` still defines. `saved` are the last, which reopen without asking.
     private static func serversAtLaunch(requested: String?) -> (all: [String], saved: Set<String>) {
         var all = (requested.map { [$0] } ?? []) + ServerLaunch.atLaunch(settings.serverLaunch).filter { $0 != requested }
         let defined = RemoteCommands.current.names
@@ -487,7 +487,7 @@ enum NativeApp {
         return store
     }
 
-    /// remoteServers are the `remotes.conf` remotes, then any started that it no longer defines.
+    /// remoteServers are the `remote.properties` remotes, then any started that it no longer defines.
     static var remoteNames: [String] {
         let defined = RemoteCommands.current.names
         return defined + shells.compactMap(\.serverName).filter { !defined.contains($0) && NativeControl.serverParts($0).origin == nil }
@@ -592,16 +592,13 @@ enum NativeApp {
         }
     }
 
-    /// remotesNotice says what this launch's move into remotes.conf did, until dismissed.
-    static var remotesNotice: NoticeBar.Message?
-
-    /// seedRemoteCommands writes `remotes.conf` with a `wsl:` remote per WSL distribution when the file does not exist;
-    /// an existing file is the user's and is never rewritten.
+    /// seedRemoteCommands writes `remote.properties` with a line per WSL distribution when the file does not exist; an
+    /// existing file is the user's and is never rewritten.
     static func seedRemoteCommands(_ distributions: [String]) {
         let configDirectory = Keys.configDirectory
         let url = RemoteCommands.path(configDirectory: configDirectory)
         guard !FileManager.default.fileExists(atPath: url.path) else { return }
-        let text = RemoteCommands.tomlTemplate(distributions.map { (name: $0, value: "wsl:\($0)") })
+        let text = RemoteCommands.template(distributions.map { (name: $0, command: "wsl.exe -d \($0) -e") })
         do {
             try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
             try Data(text.utf8).write(to: url, options: .withoutOverwriting)

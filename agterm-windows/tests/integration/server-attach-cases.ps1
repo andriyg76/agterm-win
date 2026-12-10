@@ -2,7 +2,7 @@
 # runs against a local agterm-server-win in hosted CI, the docker- twin against the Linux agterm-server in the gate.
 # Dot-sourced by shell-cases.ps1 after server-twin-cases.ps1.
 
-# attach-remote (#380): `zmx attach --companions` attaches a remotes.conf remote's session and its companion as local
+# attach-remote (#380): `zmx attach --companions` attaches a remote.properties remote's session and its companion as local
 # rows whose panes run zmx attach on the server; closing a row leaves the session running there. File > Attach Remote...
 # shows the remote's sessions in the picker, File > Attach Remote Attention... only those reporting a status (#404);
 # a companion created after the attach follows in, a page companion as a page, and a closed row reopens from Recent Closed (#492)

@@ -6,7 +6,7 @@ struct RemoteCommandsTests {
     @Test func aLineDefinesANameAndItsCommandWords() {
         let (commands, diagnostics) = RemoteCommands.parse("Ubuntu = wsl.exe -d Ubuntu -e\n")
         #expect(diagnostics.isEmpty)
-        #expect(commands.entries == [RemoteCommands.Entry(name: "Ubuntu", argv: ["wsl.exe", "-d", "Ubuntu", "-e"], line: 1, value: "wsl.exe -d Ubuntu -e")])
+        #expect(commands.entries == [RemoteCommands.Entry(name: "Ubuntu", argv: ["wsl.exe", "-d", "Ubuntu", "-e"], line: 1)])
     }
 
     @Test(arguments: ["box=docker exec -i box", "box:docker exec -i box", "box docker exec -i box", "  box \t =   docker exec -i box"])

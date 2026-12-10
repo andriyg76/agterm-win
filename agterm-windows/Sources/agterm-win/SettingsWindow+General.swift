@@ -84,7 +84,7 @@ extension SettingsWindow {
                           id: Self.distributionBase + Int32(index))
             check(box, original.serverAtLaunch.contains(distribution))
         }
-        if distributions.isEmpty { add("STATIC", "remotes.conf defines no remotes.", 0, 28, 514, 464, 18) }
+        if distributions.isEmpty { add("STATIC", "remote.properties defines no remotes.", 0, 28, 514, 464, 18) }
     }
 
     var general: GeneralSettings {

@@ -3,7 +3,7 @@ import agtermCore
 
 /// NativeRemoteAttach is the host-free part of File ▸ Attach Remote… and `zmx attach`, ported from macOS
 /// `AppActions+RemoteAttach` and agterm-linux `attachRemoteSession`/`attachRemoteGroup`. agterm-win reaches only
-/// `remotes.conf` remotes, so a host is one of those names.
+/// `remote.properties` remotes so far, so a host is one of those names; `remotes.conf` ssh hosts follow with #352.
 public enum NativeRemoteAttach {
     /// Pane commands of one remote session: the daemon each local pane attaches to.
     /// Failure is a refusal worded for the caller, as the control reply carries it.

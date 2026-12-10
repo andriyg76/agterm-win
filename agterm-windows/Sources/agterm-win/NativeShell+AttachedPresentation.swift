@@ -10,7 +10,7 @@ final class AttachedPresentations {
 }
 
 /// The presentation streams of attached rows, as agterm-linux `syncRemotePresentations` keeps them: each row bound to a
-/// `remotes.conf` host reads its origin session's stream through that host's command, the same client a server
+/// `remote.properties` host reads its origin session's stream through that host's command, the same client a server
 /// window's rows use. Program overlays and pages stay on the origin (`WindowsPresentation.attachedKinds`).
 extension NativeShell {
     /// syncAttachedPresentations opens a stream for every attached row that has none and ends the streams of rows gone.

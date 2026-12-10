@@ -27,7 +27,7 @@ New-Item -ItemType Directory -Force $Results | Out-Null
 $Results = (Resolve-Path $Results).Path
 . (Join-Path $PSScriptRoot "shell-cases.ps1")
 
-# no remotes.conf: the first launch writes it from wsl -l -q before the start at launch resolves the name
+# no remote.properties: the first launch writes it from wsl -l -q before the start at launch resolves the name
 $shellPreparations["wsl-ensure-live"] = {
     param($state) Set-Content (Join-Path $state "native.json") "{`"serverLaunch`": {`"$Distribution`": `"atLaunch`"}}"
 }
@@ -42,7 +42,7 @@ $shellCases["wsl-ensure-live"] = {
     }
     $log = Get-AgtermWinLog $state
     if (-not $log.Contains("remote inspect $Distribution")) { $failures += "log lacks remote inspect" }
-    if ($log.Contains("not defined in remotes.conf")) { $failures += "the start found $Distribution undefined" }
+    if ($log.Contains("not defined in remote.properties")) { $failures += "the start found $Distribution undefined" }
     $notice = (Get-WSLBootstrapNotices $Shell) -join "`n"
     if ($notice -match "not reachable|failed") { $failures += "the notice bar shows '$notice'" }
     if ($log -match "downloading https://github\.com/[^/]+/[^/]+/releases" -and $log -notmatch "needs ") {

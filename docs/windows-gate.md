@@ -87,6 +87,6 @@ Remove the clone when the session's work is merged.
 
 ## When a run is needed
 
-A PR or issue whose change reaches WSL, the agterm-server install or start, `remotes.conf` remotes, Docker remotes,
+A PR or issue whose change reaches WSL, the agterm-server install or start, `remote.properties` remotes, Docker remotes,
 server panes, or server overlays and presentation needs a gate run before merge or close; `AGENTS.md` says how its result
 is recorded.

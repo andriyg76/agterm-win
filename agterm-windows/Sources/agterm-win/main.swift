@@ -10,7 +10,7 @@ import agtermCore
 //   agterm-win.exe --local [<name>]
 //   agterm-win.exe -- <command line>
 //
-// A remotes.conf remote's agterm-server starts only on `--wsl`, `--install-server`, the menu, or the choice to start it at launch.
+// A remote.properties remote's agterm-server starts only on `--wsl`, `--install-server`, the menu, or the choice to start it at launch.
 // Unless `--install-server` is set, agterm-win probes the remote first and installs or starts agterm-server when needed.
 // `--native` is accepted as a compatibility no-op for commands written while the implementation was introduced.
 // A custom AGTERM_STATE_DIR isolates a test or second instance, as upstream; AGTERM_WIN_TEST_SCREEN makes a command window write its

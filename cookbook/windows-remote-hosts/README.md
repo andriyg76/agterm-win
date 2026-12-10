@@ -1,27 +1,27 @@
 # Windows remote hosts
 
-Reach ssh hosts from agterm for Windows through the ssh client you choose (Windows OpenSSH, ssh inside a WSL distribution, or PuTTY's plink), each as a `remotes.conf` line an agent can write for you.
+Reach ssh hosts from agterm for Windows through the ssh client you choose (Windows OpenSSH, ssh inside a WSL distribution, or PuTTY's plink), each as a `remote.properties` line an agent can write for you.
 
 Author: [@andriyg76](https://github.com/andriyg76)
 
 ## What it does
 
-agterm for Windows reaches remotes through `remotes.conf` lines, TOML `NAME = 'VALUE'` pairs, and has no ssh client of its own. This recipe makes an ssh host one of those lines. Its `SKILL.md` teaches a coding agent to ask which client you use, write the line, and check it with `agtermctl`.
+agterm for Windows reaches remotes through `remote.properties` lines, `NAME = COMMAND`, and has no ssh client or `remotes.conf` of its own. This recipe makes an ssh host one of those lines. Its `SKILL.md` teaches a coding agent to ask which client you use, write the line, and check it with `agtermctl`.
 
 A host defined this way works wherever a remote name does: File ▸ Attach Remote…, Open Remote Window…, New Remote Session…, `agtermctl zmx tree|attach`, `window remote open`, `server install`.
 
 ## Requirements
 
-- agterm for Windows 0.46.0 or later, which reads `{tty}` and `{cmd}` in a `remotes.conf` line.
+- agterm for Windows 0.46.0 or later, which reads `{tty}` and `{cmd}` in a `remote.properties` line.
 - One ssh client: Windows OpenSSH (`ssh.exe`), ssh inside a WSL distribution, or PuTTY's `plink.exe`.
 - Key authentication to the host (an agent, a key file, Pageant or a saved PuTTY session): agterm's calls run without a console, so a password prompt cannot be answered.
 
 ## Setup
 
-Install the skill by copying `SKILL.md` into your agent's skills directory, for example `%USERPROFILE%\.claude\skills\windows-remote-hosts\SKILL.md`. Or add a line to `%USERPROFILE%\.config\agterm\remotes.conf` by hand:
+Install the skill by copying `SKILL.md` into your agent's skills directory, for example `%USERPROFILE%\.claude\skills\windows-remote-hosts\SKILL.md`. Or add a line to `%USERPROFILE%\.config\agterm\remote.properties` by hand:
 
 ```
-box = 'ssh {tty} agterm@box.lan {cmd}'
+box = ssh {tty} agterm@box.lan {cmd}
 ```
 
 ## Usage

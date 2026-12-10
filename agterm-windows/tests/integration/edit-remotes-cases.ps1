@@ -1,5 +1,5 @@
-# File > Settings > Edit Remotes... writes remotes.conf's commented starter when it is missing and opens it with the
-# program Windows associates with .conf, else the Open with dialog. Dot-sourced by shell-cases.ps1; it posts the
+# File > Settings > Edit Remotes... writes remote.properties' commented starter when it is missing and opens it with the
+# program Windows associates with .properties, else the Open with dialog. Dot-sourced by shell-cases.ps1; it posts the
 # menu command as settings-cases.ps1 does, with its $commandMessage.
 
 $editRemotesCommand = 71  # NativeMenu.Command.editRemotes
@@ -88,7 +88,7 @@ $shellCases["edit-remotes"] = {
     if (-not $window) { return @("no visible agterm-shell window") }
     # a session settles the launch, and the launch's own seed writes the file first, so it cannot race the command's
     if (-not (New-PowerShellSession $state)) { return @("session new failed") }
-    $file = Join-Path $state "config\remotes.conf"
+    $file = Join-Path $state "config\remote.properties"
     if (-not (Wait-Until { Test-Path $file } 10)) { return @("the launch wrote no $file") }
     Remove-Item $file
     $started = Get-Date
@@ -99,41 +99,8 @@ $shellCases["edit-remotes"] = {
     $text = Get-Content $file
     $entries = @($text | ? { $_.Trim() -and $_.TrimStart()[0] -notin @('#', '!') })
     if ($entries.Count) { $failures += "the starter holds entries: $($entries -join ' | ')" }
-    if (-not ($text | ? { $_ -like "# remotes.conf:*" })) { $failures += "the starter lacks its header comment" }
-    $editor = Close-OpenedEditor $Shell "remotes.conf" "edit-remotes" $started $before
+    if (-not ($text | ? { $_ -like "# remote.properties:*" })) { $failures += "the starter lacks its header comment" }
+    $editor = Close-OpenedEditor $Shell "remote.properties" "edit-remotes" $started $before
     if ($editor) { $failures += "Edit Remotes... $editor" }
-    $failures
-}
-
-# remotes-migration (#568): a launch moves a macOS-format remotes.conf and remote.properties into the TOML remotes.conf
-# once, keeps both originals, says so in the notice bar, and lists every remote
-$shellPreparations["remotes-migration"] = {
-    param($state)
-    $config = Join-Path $state "config"
-    New-Item -ItemType Directory -Force $config | Out-Null
-    [IO.File]::WriteAllText((Join-Path $config "remotes.conf"), "# from a Mac`nagterm-mac-host Mac host`n")
-    [IO.File]::WriteAllText((Join-Path $config "remote.properties"),
-        "agterm-props-wsl = wsl.exe -d agterm-props-wsl -e`nagterm-props-box = docker exec -i {tty} agterm-props-box`n")
-}
-$shellCases["remotes-migration"] = {
-    param($Shell)
-    $state = $Shell.State
-    $config = Join-Path $state "config"
-    $failures = @()
-    if (-not (New-PowerShellSession $state)) { return @("session new failed") }
-    $text = Get-Content (Join-Path $config "remotes.conf") -Raw
-    foreach ($line in @("agterm-mac-host = 'agterm-mac-host'", "agterm-props-wsl = 'wsl.exe -d agterm-props-wsl -e'", "agterm-props-box = 'docker exec -i {tty} agterm-props-box'")) {
-        if (-not $text.Contains($line)) { $failures += "remotes.conf lacks $line`: $text" }
-    }
-    if (Test-Path (Join-Path $config "remote.properties")) { $failures += "remote.properties is still there" }
-    foreach ($kept in @("remotes.conf.mac", "remote.properties.migrated")) {
-        if (-not (Test-Path (Join-Path $config $kept))) { $failures += "$kept was not kept" }
-    }
-    $hosts = @((Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.remote } | % { $_.remote.host })
-    if (($hosts -join ",") -ne "agterm-mac-host,agterm-props-wsl,agterm-props-box") { $failures += "window list reports remotes '$($hosts -join ',')'" }
-    $window = Get-ShellWindow $Shell
-    $notice = Wait-Until { $bar = if ($window) { Get-NoticeBar $window }; if ($bar) { (@([AgtermWin32]::TextOf($bar)) -join " ") } } 10
-    if ($notice -notmatch "remote\.properties\.migrated") { $failures += "the notice bar shows '$notice'" }
-    Save-Snapshot $Shell "remotes-migration"
     $failures
 }

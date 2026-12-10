@@ -1184,8 +1184,8 @@ the read-back and what the server refuses. `session overlay open --page|--compan
 from a file on the host or a URL, which a Mac's remote window shows as a page row.
 `agtermctl server install HOST`, run on the Mac, installs or upgrades the server release matching that app's own
 bundle (reference.md "server"). A host reached by a command instead of ssh (a WSL distribution, a container) is
-named in `remote.properties` (reference.md "remote.properties"); agterm for Windows keeps them, ssh hosts included,
-in TOML `remotes.conf` (same section; cookbook `windows-remote-hosts`).
+named in `remote.properties` (reference.md "remote.properties"). On agterm for Windows an ssh host is a line there too,
+through the client the user picks (cookbook `windows-remote-hosts`).
 The same `window remote open` also opens one window of another Mac in Live sessions mode (`--origin-window W`
 picks it when that Mac has several); reference.md "remote server" says what differs from agterm-server.
 

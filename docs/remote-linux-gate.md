@@ -120,8 +120,8 @@ multiplexing, so the pool now removes it before starting one.
 CI integration case `overlay-server-disconnected` always runs the disconnected smoke (`agterm-test-absent` started,
 `session.overlay.open` on an unknown id returns `no such session`, `tree` still answers). Cases `overlay-server-program` and `overlay-server-html` are skipped
 without `AGTERM_WIN_GATE_WSL`. For the full ctl overlay gate on a catalog row, set `AGTERM_WIN_GATE_WSL` to a
-distribution that starts agterm-server and connects (the case seeds it in `remotes.conf` as
-`wsl:<name>`), then run
+distribution that starts agterm-server and connects (the case seeds it in `remote.properties` as
+`wsl.exe -d <name> -e`), then run
 `agterm-windows/tests/integration/run.ps1` on a staged build, or run `gate.ps1`, which does this on a fresh
 distribution of its own (`docs/windows-gate.md`):
 
