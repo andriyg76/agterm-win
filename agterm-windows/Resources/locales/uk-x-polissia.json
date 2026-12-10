@@ -1,0 +1,150 @@
+{
+  "settings": {
+    "restartHint": "Зміени діють після перезапуску agterm.",
+    "tab": {
+      "notifications": "Сповіещення"
+    },
+    "language": {
+      "dialect": "Говуор",
+      "dialectHint": "Діє, поки мова інтерфейсу — мова цього говору."
+    },
+    "general": {
+      "placement": {
+        "end": "У куонець списку"
+      },
+      "serverUpdates": {
+        "older": "Оновлювати старіеший"
+      },
+      "confirmQuit": "Підтверджувати вихуод",
+      "inheritGhostty": "Використовувати муой глобальний конфіг Ghostty (~/.config/ghostty/config)",
+      "scrollLines": "Один крок коліщатка миші прокручує стуольки радків",
+      "clipboardLabel": "Програмам можна змінювати буфер обміену",
+      "quickSizeLabel": "Розміер швидкого термінала"
+    },
+    "appearance": {
+      "follows": "Слідувати свіетлому й темному режиму Windows",
+      "size": "Розміер",
+      "sidebarDensity": "Щільність буочної панелі",
+      "sidebarFontSize": "Розміер шрифту буочної панелі",
+      "interfaceFontSize": "Розміер шрифту палітр і перемикача"
+    },
+    "interface": {
+      "sidebar": "Буочна панель",
+      "appIconColor": "Колуор"
+    },
+    "notifications": {
+      "banners": "Показувати сповіещення Windows",
+      "sound": "Відтворювати звук сповіещення",
+      "unseenCount": "Рахувати сповіещення біля ● сесії"
+    },
+    "agentStatus": {
+      "includesActive": "Перехуод за увагою включає активні сесії"
+    },
+    "keyMapping": {
+      "diagnosticLine": "радок {{line}}: {{message}}"
+    }
+  },
+  "value": {
+    "interfaceElement": {
+      "workspaceChevrons": "Стріелки воркспейсів",
+      "split": "Роздіелення",
+      "sidebarToggle": "Перемикач буочної панелі"
+    },
+    "statusShape": {
+      "star": "Зіерка"
+    }
+  },
+  "menu": {
+    "command": {
+      "selectAll": "Видіелити все",
+      "fontReset": "Типовий розміер шрифту",
+      "toggleSidebar": "Показати або сховати буочну панель",
+      "toggleSplit": "Роздіелити поруч",
+      "toggleHorizontalSplit": "Роздіелити згори й знизу",
+      "closeSplit": "Закрити роздіелення",
+      "swapPanes": "Поміеняти панелі",
+      "focusLeftPane": "Фокус на ліеву або верхню панель",
+      "newRootSession": "Нова сесія верхнього руовня",
+      "checkForUpdates": "Перевіерити оновлення…"
+    },
+    "hideSidebar": "Сховати буочну панель",
+    "showSidebar": "Показати буочну панель",
+    "moveTo": "Переміестити до",
+    "moveUnder": "Переміестити під",
+    "topLevel": "Верхній руовень",
+    "topLevelSessions": "Сесії верхнього руовня"
+  },
+  "dialog": {
+    "dontAskAgain": "Буольше не питати"
+  },
+  "notice": {
+    "moveToTop": "Переміестити вгору",
+    "moveToBottom": "Переміестити вниз"
+  },
+  "tint": {
+    "color": {
+      "gray": "Сіерий",
+      "teal": "Бірузовий"
+    },
+    "title": "Колуор",
+    "window": "Колуор вікна: {{color}}",
+    "windowShowOn": "Колуор вікна: показувати на {{part}}",
+    "session": "Колуор сесії: {{color}}"
+  },
+  "skill": {
+    "notBundled": "Скіл для агентів не входить у цю збуорку."
+  },
+  "server": {
+    "cannotDownload": "{{label}}: ця збуорка не може завантажити agterm-server ({{error}}). Встановіть з релізної збуорки або запустіть там install.sh.",
+    "linuxNotRunning": {
+      "message": "agterm-linux встановлено на {{label}}, але вуон не працює. Запустити agterm-server чи зачекати на термінал?"
+    },
+    "version": {
+      "older": "Встановлений сервер старіеший.",
+      "newer": "Встановлений сервер новіеший.",
+      "differentBuilds": "Це різні збуорки ({{installed}} і {{expected}}).",
+      "policy": {
+        "older": "Оновлювати старіеший"
+      }
+    },
+    "checking": "Перевіерка {{label}}…",
+    "versionDiffers": "{{label}}: встановлено agterm-server {{installed}}; ця збуорка постачає {{expected}}",
+    "linuxInstalledNotRunning": "{{label}}: agterm-linux встановлено, але вуон не працює",
+    "reason": {
+      "noAnswer": "agterm-server не відповіев ({{detail}})"
+    }
+  },
+  "remote": {
+    "moveCompanion": "Переміестити компаньйона",
+    "makeTopLevel": "Зробити верхнього руовня",
+    "noAnswer": "{{host}}: немає відповіеді"
+  },
+  "defaultFolder": {
+    "serverPromptTopLevel": "Тека на сервері для нових сесій верхнього руовня:",
+    "pickTitleTopLevel": "Виберіть типову теку для сесій верхнього руовня"
+  },
+  "updates": {
+    "remindLater": "Нагадати пізніеше",
+    "upToDate": "У вас найновіеша версія!",
+    "newest": "agterm-win {{version}} — найновіеша доступна версія.",
+    "checkAutomatically": "Перевірати автоматично",
+    "dontCheck": "Не перевірати",
+    "permissionTitle": "Перевірати оновлення автоматично?",
+    "permissionText": "Чи має agterm-win автоматично перевірати оновлення? Перевіерити вручну завжди можна з меню Довіедка.",
+    "checkFailed": "Перевіерка оновлень не вдалася: {{reason}}"
+  },
+  "liveReset": {
+    "inventoryIncomplete": "Не вдалося перевіерити збережені сесії. Нічого не скинуто."
+  },
+  "clipboard": {
+    "message": "Програма в терміналі намагається заміенити вміест вашого буфера обміену.",
+    "dontAsk": "Буольше не питати в цій сесії"
+  },
+  "menuBar": {
+    "help": "Довіедка"
+  },
+  "startup": {
+    "preparingHooks": "Підготовка хуків і сповіещень…",
+    "checkingLiveSessions": "Перевіерка живих сесій…"
+  }
+}
