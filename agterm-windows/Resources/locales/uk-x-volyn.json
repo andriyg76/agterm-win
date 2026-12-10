@@ -1,35 +1,63 @@
 {
+  "common": {
+    "save": "Зберегчи"
+  },
   "settings": {
     "language": {
-      "dialectHint": "Діє, поки мова інтерфейсу — то мова цього діалекту."
+      "system": "Єк у Windows ({{language}})",
+      "dialectHint": "Діє, покі мова інтерфейсу — мова цього говору."
     },
     "general": {
-      "scrollLines": "Один крок коліщатка миші прокручує стільки радків",
+      "scrollLines": "Один крок коліщатка миші прокручує стуолькі радків",
       "clipboardLabel": "Чи можна програмам міняти буфер обміну",
       "serverUpdatesLabel": "Як agterm-server на віддаленому хості гіншої версії",
       "noRemotes": "У remote.properties нема віддалених хостів."
+    },
+    "interface": {
+      "dialogs": "Діалогі"
+    },
+    "notifications": {
+      "attentionIndicator": "Показувати індикатор увагі"
     },
     "agentStatus": {
       "skillHint": "Навчає Claude Code, Codex, Grok Build і Cursor керувати agterm через agtermctl; ставиться в теку скілів кожного агента, а ваш власний скіл з такою самою назвою не чіпається."
     },
     "keyMapping": {
-      "readOnSave": "Розкладку клавіш з цієї теки читає, як збережете.",
-      "configHint": "Тека з keymap.conf, hooks.conf, profiles.properties, remote.properties і restore-denylist.conf. Як збережете, з неї наново читає клавіші, хуки й віддалені команди.",
+      "readOnSave": "Розкладка клавіш із цієї текі читається під чес збереження.",
+      "configHint": "Тека з keymap.conf, hooks.conf, profiles.properties, remote.properties і restore-denylist.conf. Збереження перечитує з неї клавіші, хукі й віддалені команди.",
+      "hooks": "Хукі",
       "noIssues": "Проблем нема.",
       "diagnosticLine": "радок {{line}}: {{message}}"
     }
   },
   "value": {
+    "restoreMode": {
+      "none": "Нові оболонкі"
+    },
+    "inputSourceMode": {
+      "switchOnFocus": "Перемикати під чес фокусу"
+    },
+    "interfaceElement": {
+      "workspaceChevrons": "Стріелкі воркспейсів",
+      "sessionIcons": "Значкі сесій",
+      "workspaceIcons": "Значкі воркспейсів"
+    },
     "taskbarFlash": {
-      "untilFocused": "Поки agterm не спереду"
+      "untilFocused": "Докі agterm не на передньому плані"
     }
   },
   "menu": {
     "command": {
-      "attachRemoteAttention": "Підключити віддалені, шо потребують уваги…",
-      "previousAttention": "Попередня сесія, шо потребує уваги",
-      "nextAttention": "Наступна сесія, шо потребує уваги"
-    }
+      "attentionPalette": "Перейти до увагі…",
+      "clearFlagged": "Знєти позначкі",
+      "attachRemoteAttention": "Підключити віддалені, що потребують увагі…",
+      "previousAttention": "Попередня сесія, що потребує увагі",
+      "nextAttention": "Наступна сесія, що потребує увагі",
+      "markForAttention": "Позначити для увагі",
+      "editHooks": "Редагувати хукі…",
+      "reloadHooks": "Перечитати хукі"
+    },
+    "unflagAll": "Знєти позначкі з усіх сесій"
   },
   "dialog": {
     "closeLocal": "Закрити {{name}}? Її програма скінчиться.",
@@ -46,11 +74,17 @@
       "needsConnection": "Шоб завершити, тре з'єднання з {{host}}.",
       "lastWorkspace": "{{host}} завжди має хоч один воркспейс, тож єдиного завершити не можна."
     },
-    "clearFlagged_one": "Зняти позначки? Позначку знімуть з {{count}} сесії. Сама сесія не закривається.",
-    "clearFlagged_few": "Зняти позначки? Позначку знімуть з {{count}} сесій. Самі сесії не закриваються.",
-    "clearFlagged_many": "Зняти позначки? Позначку знімуть з {{count}} сесій. Самі сесії не закриваються.",
-    "clearFlagged_other": "Зняти позначки? Позначку знімуть з {{count}} сесії. Самі сесії не закриваються.",
+    "clearFlagged_one": "Знєти позначкі? Позначку буде знєто з {{count}} сесії. Сама сесія не закривається.",
+    "clearFlagged_few": "Знєти позначкі? Позначку буде знєто з {{count}} сесій. Самі сесії не закриваються.",
+    "clearFlagged_many": "Знєти позначкі? Позначку буде знєто з {{count}} сесій. Самі сесії не закриваються.",
+    "clearFlagged_other": "Знєти позначкі? Позначку буде знєто з {{count}} сесії. Самі сесії не закриваються.",
     "deleteWindow": "Видалити {{name}}? Його сесії скінчаться, а вікно пропаде з «Відкрити вікно»."
+  },
+  "palette": {
+    "cue": {
+      "attention": "Перейти до увагі",
+      "flagEditor": "Позначити або знєти позначку з сесій"
+    }
   },
   "notice": {
     "pickerBusy": "у цьому вікні вже відкрито гінший список вибору чи діалог",
@@ -65,7 +99,7 @@
     "noSession": "Сесії не вибрано"
   },
   "server": {
-    "cannotDownload": "{{label}}: ця збірка не може завантажити agterm-server ({{error}}). Встановіть з релізної збірки або запустіть там install.sh, шоб було.",
+    "cannotDownload": "{{label}}: ця збуорка не може завантажити agterm-server ({{error}}). Встановіть з релізної збуоркі або запустіть там install.sh.",
     "linuxDidNotStart": "{{label}}: agterm-linux не запустився за {{seconds}} с, шось не те",
     "linuxNotRunning": {
       "message": "agterm-linux встановлено на {{label}}, але він не працює. Запустити agterm-server чи почекати на термінал?",
@@ -73,6 +107,7 @@
     },
     "waitingForLinux": "{{label}}: чекаємо agterm-linux… {{seconds}} с",
     "version": {
+      "differentBuilds": "Це різні збуоркі ({{installed}} і {{expected}}).",
       "message": "На {{label}} стоїть agterm-server {{installed}}; а цей agterm-win постачає {{expected}}.",
       "fromNowOn": "Надалі, як версія agterm-server на віддаленому хості гінша:",
       "keep": "Лишити встановлений"
@@ -80,7 +115,7 @@
     "healing": "{{label}}: WSLg ховає користувацьку шину systemd; лагодимо…",
     "waitingForUserManager": "{{label}}: чекаємо користувацького менеджера systemd… {{seconds}} с",
     "retrying": "agterm-server не встановився; пробуємо ше раз ({{attempt}}/{{attempts}})…",
-    "installedHooksIncomplete": "{{label}}: agterm-server встановлено, але хуки агентів неповні (запустіть agterm-server install-hooks у WSL).",
+    "installedHooksIncomplete": "{{label}}: agterm-server встановлено; хукі агентів неповні (запустіть agterm-server install-hooks у WSL).",
     "installedBusHidden": "{{label}}: agterm-server встановлено, але WSLg ховає користувацьку шину systemd; перезапустіть дистрибутив, шоб запустити його.",
     "installExited": "{{label}}: встановлення скінчилося з кодом {{code}}. Гляньте agterm-win.log.",
     "reason": {
@@ -99,6 +134,7 @@
     "notSet": "Не вийшло задати типову теку."
   },
   "updates": {
+    "fromShell": "Оновіть його з оболонкі командою:",
     "upToDate": "У вас найновіша версія, шо є!",
     "permissionText": "Чи має agterm-win сам перевіряти оновлення? Перевірити руками завжди можна з меню Довідка."
   },

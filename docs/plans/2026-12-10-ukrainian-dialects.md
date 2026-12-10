@@ -16,16 +16,13 @@ and one oblast holds several говори.
 | Наріччя / group | Locale (говір) | Tag | Parent | Tier | State |
 |---|---|---|---|---|---|
 | Northern | Polissia | `uk-x-polissia` | `uk` | dialect | draft |
-| Northern | West Polissia | `uk-x-polissia-west` | `uk-x-polissia` | dialect | draft |
-| Northern | Middle Polissia | `uk-x-polissia-mid` | `uk-x-polissia` | dialect | draft |
-| Northern | East Polissia (Chernihiv) | `uk-x-polissia-east` | `uk-x-polissia` | dialect | draft |
 | South-eastern | Middle Dnieper (Poltava) | `uk-x-poltava` | `uk` | dialect | draft |
 | South-eastern | Slobozhan (Kharkivshchyna) | `uk-x-slobozh` | `uk` | dialect | draft |
 | South-eastern | Steppe | `uk-x-steppe` | `uk` | dialect | draft |
 | South-eastern | Steppe, eastern: Donbas | `uk-x-donbas` | `uk-x-steppe` | dialect | draft |
 | South-eastern | Steppe, central: Zaporizhzhia and Pryazovia | `uk-x-pryazov` | `uk-x-steppe` | dialect | draft |
 | South-eastern | Steppe, western: Bessarabia | `uk-x-bessarab` | `uk-x-steppe` | dialect | draft |
-| South-western, Volhynian-Podillian | Volhynia | `uk-x-volyn` | `uk` | dialect | draft |
+| South-western, Volhynian-Podillian, and Northern | Volhynia, with West Polissia | `uk-x-volyn` | `uk` | dialect | draft |
 | South-western, Volhynian-Podillian | Podillia (Vinnychyna) | `uk-x-podillia` | `uk` | dialect | draft |
 | South-western, Galician-Bukovinian | Opillia (Наддністрянський) | `uk-x-opillia` | `uk` | dialect | draft |
 | South-western, Galician-Bukovinian | Pokuttia | `uk-x-pokuttia` | `uk` | dialect | draft |
@@ -37,7 +34,9 @@ and one oblast holds several говори.
 | Diaspora | Canadian Ukrainian | `uk-x-canada` | `uk` | dialect | draft |
 | Literary | Eneida (Kotliarevsky) | `uk-x-eneida` | `uk` | fun, opt-in only | draft |
 
-- Polissia is three говори; the parent holds what they share (diphthongs, hard `р`), each child what is its own.
+- Polissia is three говори; one locale holds what they share (diphthongs, hard `р`) for now.
+  West Polissia (волинсько-поліський) is part of Volhynia: one Volyn locale carries both the southern Volhynian
+  and the West Polissian features.
 - Pokuttia and Bukovyna are one говір (покутсько-буковинські говори), two masses of it; Bukovyna is an overlay of Pokuttia.
 - The Steppe говір's own three groups carry the east: eastern («донецька») is Donbas, central («дніпропетровсько-запорізька»)
   holds Zaporizhzhia and Pryazovia, western («південно-басарабська») is Bessarabia.
@@ -64,7 +63,8 @@ Product terms stay `uk`'s (see Open).
 - Slobozhan: moderate `у` for unstressed `о` (`бо^улит'`), `мн'` for old `м'` (`сімн'а`), soft `ч`.
 - Steppe: third person without `-т'` (`робе`, `носе`), `де` for `куди` (`де йдеш?`), pronouns without `н` (`на йому`).
   Donbas, Pryazovia and Bessarabia take their own words only where the sources give them.
-- Volhynia: close to the standard language; the sources give few features of its own.
+- Volhynia: close to the standard language (`шо`, `нема`); from West Polissia `гі`/`кі`/`хі` endings (`увагі`), `я` → `є`
+  after soft consonants (`єк`, `знєти`), infinitive in `-чи` (`Зберегчи`).
 - Podillia: hard `р` (`радок`), hard `т` in the third person (`робит`), comparative in `-ішч` (`добрішчий`),
   `почекати`/`підождати` for wait, `най` for let.
 - Opillia: `дєкувати` (thank), `зачекати` (wait), `файний` (fine), particle `сі`, past with `-смо`/`-сте`.
@@ -91,16 +91,13 @@ Each locale as it resolves through its parents:
 |---|---|---|---|---|---|
 | `uk` | Скасувати | Зберегти | У вас найновіша версія! | Команда не вдалася | Вийти з agterm? |
 | Поліська | Скасувати | Зберегти | У вас найновіеша версія! | Команда не вдалася | Вийти з agterm? |
-| Західнополіська | Скасувати | Зберегчи | У вас найновіеша версія! | Команда не вдалася | Вийти з agterm? |
-| Середньополіська | Скасувати | Зберегти | У вас найновіеша версія! | Команда не вдалася | Вуйти з agterm? |
-| Східнополіська | Скасувать | Зберегти | У вас найновіеша версія! | Команда не вдалася | Вийти з agterm? |
 | Полтавська (наддніпрянська) | Скасуват | Зберегти | У вас найновіша версія! | Команда не вдалася | Вийти з agterm? |
 | Слобожанська | Скасувать | Зберегти | У вас найновіша версія! | Команда не вдалася | Вийти з agterm? |
 | Степова | Скасувати | Зберегти | У вас найновіша версія! | Команда не вдалася | Вийти з agterm? |
 | Донбаська | Скасувати | Зберегти | У вас найновіша версія! | Команда не вдалася | Вийти з agterm? |
 | Приазовська | Скасувати | Зберегти | У вас найновіша версія! | Команда не вдалася | Вийти з agterm? |
 | Бессарабська | Скасувати | Зберегти | У вас найновішча версія! | Команда не вдалася | Вийти з agterm? |
-| Волинська | Скасувати | Зберегти | У вас найновіша версія, шо є! | Команда не вийшла | Вийти з agterm? |
+| Волинська | Скасувати | Зберегчи | У вас найновіша версія, шо є! | Команда не вийшла | Вийти з agterm? |
 | Подільська | Скасувати | Зберегти | У вас найновішча версія! | Команда не вийшла | Вийти з agterm, чи як? |
 | Опільська (наддністрянська) | Скасувати | Зберечи | Маєте найновшу версію, файно! | Команда не вдала сі | Вийти з agterm? |
 | Покутська бесіда | Скасувати | Зберечи | Ади, у вас найновіша версія! | Команда си не вдала | Війти з agterm? |
