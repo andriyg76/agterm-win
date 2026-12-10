@@ -20,7 +20,6 @@ and one oblast holds several говори.
 | Northern | Middle Polissia | `uk-x-polissia-mid` | `uk-x-polissia` | dialect | planned |
 | Northern | East Polissia (Chernihiv) | `uk-x-polissia-east` | `uk-x-polissia` | dialect | planned |
 | South-eastern | Middle Dnieper (Poltava) | `uk-x-poltava` | `uk` | dialect | planned |
-| South-eastern | Yahotyn | `uk-x-yahotyn` | `uk-x-poltava` | dialect | open |
 | South-eastern | Slobozhan (Kharkivshchyna) | `uk-x-slobozh` | `uk` | dialect | planned |
 | South-eastern | Steppe | `uk-x-steppe` | `uk` | dialect | planned |
 | South-eastern | Steppe, eastern: Donbas | `uk-x-donbas` | `uk-x-steppe` | dialect | planned |
@@ -29,13 +28,13 @@ and one oblast holds several говори.
 | South-western, Volhynian-Podillian | Volhynia | `uk-x-volyn` | `uk` | dialect | planned |
 | South-western, Volhynian-Podillian | Podillia (Vinnychyna) | `uk-x-podillia` | `uk` | dialect | planned |
 | South-western, Galician-Bukovinian | Opillia (Наддністрянський) | `uk-x-opillia` | `uk` | dialect | planned |
-| South-western, Galician-Bukovinian | Nadsiannia | `uk-x-nadsian` | `uk` | dialect | planned |
 | South-western, Galician-Bukovinian | Pokuttia | `uk-x-pokuttia` | `uk` | dialect | draft |
 | South-western, Galician-Bukovinian | Bukovyna | `uk-x-bukovyna` | `uk-x-pokuttia` | dialect | draft |
 | South-western, Galician-Bukovinian | Hutsul | `uk-x-hutsul` | `uk` | dialect | draft |
 | South-western, Carpathian | Boyko | `uk-x-boyko` | `uk` | dialect | planned |
 | South-western, Carpathian | Transcarpathia | `uk-x-zakarpat` | `uk` | dialect | planned |
 | Urban | Lviv (львівська говірка) | `uk-x-lviv` | `uk` | dialect | planned |
+| Diaspora | Canadian Ukrainian | `uk-x-canada` | `uk` | dialect | planned |
 | Literary | Eneida (Kotliarevsky) | `uk-x-eneida` | `uk` | fun, opt-in only | draft |
 
 - Polissia is three говори; the parent holds what they share (diphthongs, hard `р`), each child what is its own.
@@ -47,6 +46,9 @@ and one oblast holds several говори.
 - Opillia is the other name of the whole Наддністрянський (Galician) говір, not a part of it.
 - Lviv's town speech is «львівська говірка» (ґвара): a mix of south-western говори with Polish, German and Yiddish.
   It is not балак, which Wikipedia calls a variety of Polish.
+- Canadian Ukrainian grew from the Galician, Bukovinian, Pokuttian and Nadsiannia speech of the 1891–1939 immigrants,
+  with English loans; its наріччя is open in the classification. A private tag, not `uk-CA`, keeps it a choice:
+  a region tag would follow every Ukrainian Windows set to Canada.
 - Surzhyk is not a locale: as a Ukrainian–Russian mix it falls under the plan's rule that declines Russian varieties.
 - Eneida is literary: the 1798 burlesque Ukrainian of Kotliarevsky's poem, which used the Poltava–Kyiv говірки of the
   Middle Dnieper; the counterpart of `en-emodeng`. The fun tier keeps it out of system choice and the dialect prompt.
@@ -66,7 +68,6 @@ Product terms stay `uk`'s (see Open).
 - Podillia: hard `р` (`радок`), hard `т` in the third person (`робит`), comparative in `-ішч` (`добрішчий`),
   `почекати`/`підождати` for wait, `най` for let.
 - Opillia: `дєкувати` (thank), `зачекати` (wait), `файний` (fine), particle `сі`, past with `-смо`/`-сте`.
-- Nadsiannia: `гнет` (soon), `варцаби` (window frames).
 - Pokuttia: `а` → `е`/`и` after soft consonants (`пор'идок`), `т'` → `к'` and `д'` → `ґ'` (`ґ'іт` for дід),
   past with clitics (`булисмо`, `ходилисте`), comparative `май` (`май старший`), particle `-ко` (`ходи-ко`), `ади`, `бавно` (slowly), `ґазда`.
 - Bukovyna: Pokuttia's features plus the third person without `-т` (`він ходе`), the північнобессарабські говірки of
@@ -75,6 +76,8 @@ Product terms stay `uk`'s (see Open).
   `ци` for чи, particle `си`/`сі` (`як сі маєте`), past `сме ходили`, future `меш робити`, comparative `май`.
 - Boyko: first person plural in `-ме` (`робиме`), particle `ся`, `дякувати`, `іти домів`.
 - Transcarpathia: `узір` (window); see the sources for its four sub-groups.
+- Canadian Ukrainian: English loans (`шузи` for взуття, `ґара` for машина, `айскрім`, `пресідник` for голова),
+  `файно` (good), `дев'ятдесят`; otherwise the Galician-Bukovinian features above.
 - Lviv: `сі`/`си` (`Я сі ни хвалю`), `жи`/`жиби` for що/щоб, `ше`, `шо`, `тре`, `йно`, unstressed `о` → `у`;
   words `хавіра` (house), `капувати` (understand), `фалювати` (go), greeting `Моє шанування`.
 - Eneida: Poltava vernacular of 1798, burlesque; `од-` for `від-` (`одкрити`), `сей`/`сія`/`сеє`, `пане-брате`,
@@ -94,11 +97,8 @@ against the style above.
 
 ## Open
 
-- Yahotyn: the sources do not name it; it lies in the Middle Dnieper говір's Kyiv part. Keep it as an overlay of
-  Poltava with features its maintainer names, or drop it?
 - Beyond Ukraine's borders, Ukrainian говори the sources treat as such: Lemko (western Zakarpattia, Slovakia, Poland;
   the plan counted it as Rusyn, the article as a Carpathian говір), Pidliashshia, Kholm and Berestia (northern
-  наріччя, in Poland and Belarus), Kuban «балачка» (a Steppe variety), and Canadian Ukrainian (`uk-x-canada`,
-  from Galician, Bukovinian and Nadsiannia speech with English loans: `файно`, `шузи`, `ґара`). Which of them get a locale?
+  наріччя, in Poland and Belarus) and Kuban «балачка» (a Steppe variety). Which of them get a locale?
 - Who reviews each locale: every agent-drafted dialect and fun locale names its reviewer in the manifest.
 - Glossary product terms: dialect words (`ґражда`, `курінь`) or `uk`'s terms everywhere so docs and screenshots match?
