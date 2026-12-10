@@ -116,7 +116,7 @@ installing its client. Each case leaves `screen.txt`, its state directory (`agte
 `wsl-cases.ps1` start a distribution no machine has, so they need no WSL and run in Sandbox and on CI too: they read
 back what was started, asked and saved, and how WSL auto-ensure probes and reports failures. Cases `wsl-ensure-probe`,
 `wsl-ensure-reprobe`, and `wsl-install-unreachable` pin that behaviour; only a live install connects. Each seeds
-`config\remotes.conf` with `agterm-test-absent = 'wsl:agterm-test-absent'`, except `wsl-not-at-launch`
+`config\remotes.conf` with `[remote.agterm-test-absent] wsl = 'agterm-test-absent'`, except `wsl-not-at-launch`
 and `wsl-at-launch-unseeded`, which check the file agterm writes from `wsl -l -q`, the second before a start at launch
 resolves its name (the first listed distribution, `agterm-test-absent` with none). They read a remote through `window list` as its remote window,
 open it with `window remote open`, try `session new --remote`, and change its start at launch in Settings ▸ General;

@@ -97,7 +97,7 @@ $shellCases["edit-remotes"] = {
     if (-not (Wait-Until { Test-Path $file } 10)) { return @("Edit Remotes... wrote no $file") }
     $failures = @()
     $text = Get-Content $file
-    $entries = @($text | ? { $_.Trim() -and $_.TrimStart()[0] -notin @('#', '!') })
+    $entries = @($text | ? { $_.Trim() -and $_.TrimStart()[0] -ne '#' })
     if ($entries.Count) { $failures += "the starter holds entries: $($entries -join ' | ')" }
     if (-not ($text | ? { $_ -like "# remotes.conf:*" })) { $failures += "the starter lacks its header comment" }
     $editor = Close-OpenedEditor $Shell "remotes.conf" "edit-remotes" $started $before
@@ -122,8 +122,9 @@ $shellCases["remotes-migration"] = {
     $failures = @()
     if (-not (New-PowerShellSession $state)) { return @("session new failed") }
     $text = Get-Content (Join-Path $config "remotes.conf") -Raw
-    foreach ($line in @("agterm-mac-host = 'agterm-mac-host'", "agterm-props-wsl = 'wsl.exe -d agterm-props-wsl -e'", "agterm-props-box = 'docker exec -i {tty} agterm-props-box'")) {
-        if (-not $text.Contains($line)) { $failures += "remotes.conf lacks $line`: $text" }
+    foreach ($line in @("[remote.agterm-mac-host]`nssh = 'agterm-mac-host'", "[remote.agterm-props-wsl]`ncmd = 'wsl.exe -d agterm-props-wsl -e'",
+                        "[remote.agterm-props-box]`ncmd = 'docker exec -i {tty} agterm-props-box'")) {
+        if (-not $text.Replace("`r`n", "`n").Contains($line)) { $failures += "remotes.conf lacks $line`: $text" }
     }
     if (Test-Path (Join-Path $config "remote.properties")) { $failures += "remote.properties is still there" }
     foreach ($kept in @("remotes.conf.mac", "remote.properties.migrated")) {

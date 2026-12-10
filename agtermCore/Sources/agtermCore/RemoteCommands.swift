@@ -1,7 +1,7 @@
 import Foundation
 
 /// RemoteCommands is agterm-win's remotes: each name is a remote reached by its own command in place of `ssh <host>`.
-/// On Windows they live in the TOML `remotes.conf` (`RemoteCommands+Toml.swift`); elsewhere in `remote.properties`.
+/// On Windows they live in the TOML `remotes.conf` (`RemotesConf`); elsewhere in `remote.properties`.
 /// Every remote invocation runs that command followed by `/bin/sh -c SCRIPT` as three more arguments, so the command
 /// must run its arguments as one program (`wsl.exe -d NAME -e`, `docker exec -i NAME`). A name the file does not
 /// define is an ssh destination.
@@ -11,8 +11,10 @@ public struct RemoteCommands: Equatable, Sendable {
         /// argv is the command split into words: whitespace separates them, and double or single quotes keep one.
         public let argv: [String]
         public let line: Int
-        /// value is the entry's text as written: a command, a `kind:target` or an ssh destination.
+        /// value is a `remote.properties` entry's command as written.
         public var value = ""
+        /// record is the `remotes.conf` record the entry was built from.
+        public var record: RemotesConf.Record?
     }
 
     #if os(Windows)
@@ -75,7 +77,9 @@ public struct RemoteCommands: Equatable, Sendable {
         do {
             let text = try String(contentsOf: url, encoding: .utf8)
             #if os(Windows)
-            return parseToml(text)
+            let (conf, diagnostics) = RemotesConf.parse(text)
+            let built = conf.commands()
+            return (built.commands, diagnostics + built.diagnostics)
             #else
             return parse(text)
             #endif
@@ -87,7 +91,7 @@ public struct RemoteCommands: Equatable, Sendable {
     /// template is a new file: the format in a comment header, then one `name = command` line per entry.
     public static func template(_ entries: [(name: String, command: String)]) -> String {
         #if os(Windows)
-        return tomlTemplate(entries.map { (name: $0.name, value: $0.command) })
+        return RemotesConf.template(entries.map { RemotesConf.Record(name: $0.name, kind: .cmd, target: $0.command) })
         #else
         return propertiesTemplate(entries)
         #endif

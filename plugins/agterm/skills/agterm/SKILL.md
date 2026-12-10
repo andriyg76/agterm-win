@@ -1185,7 +1185,7 @@ from a file on the host or a URL, which a Mac's remote window shows as a page ro
 `agtermctl server install HOST`, run on the Mac, installs or upgrades the server release matching that app's own
 bundle (reference.md "server"). A host reached by a command instead of ssh (a WSL distribution, a container) is
 named in `remote.properties` (reference.md "remote.properties"); agterm for Windows keeps them, ssh hosts included,
-in TOML `remotes.conf` (same section; cookbook `windows-remote-hosts`).
+as `[remote.NAME]` records in TOML `remotes.conf` (same section; the cookbook `windows-remote-hosts` skill edits it).
 The same `window remote open` also opens one window of another Mac in Live sessions mode (`--origin-window W`
 picks it when that Mac has several); reference.md "remote server" says what differs from agterm-server.
 

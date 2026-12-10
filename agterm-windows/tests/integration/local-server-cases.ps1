@@ -1,5 +1,5 @@
 # local-server (#428): agterm-server-win from the zip windows.yml packs from the same commit, installed into a home the
-# case owns (AGTERM_SERVER_HOME) and reached as the remotes.conf remote `local-server = 'cmd /d /c'`, so a server
+# case owns (AGTERM_SERVER_HOME) and reached as the remotes.conf record `[remote.local-server] cmd = 'cmd /d /c'`, so a server
 # window's path runs on any Windows runner, arm64 included, without WSL or Docker. Dot-sourced by shell-cases.ps1.
 # AGTERM_WIN_SERVER_ZIP names the zip, or the folder package-server.ps1 wrote it to; the cases skip without it.
 

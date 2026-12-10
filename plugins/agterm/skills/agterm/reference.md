@@ -3039,12 +3039,13 @@ works unchanged in `window remote open`, `session new --remote`, `server install
 gets no ssh connection sharing, keepalive or `-L` forward: a loopback page opens at its own port. agterm on Windows
 writes the file from `wsl -l -q` when it is absent and never rewrites it.
 
-agterm for Windows reads these from `<config dir>/remotes.conf` instead, strict TOML `name = 'value'` pairs in menu
-order: a value with whitespace is a command as above; `wsl:DISTRO`, `docker:CONTAINER`, `ssh:DEST`, `plink:SESSION` and
-`docker-ssh:HOST/CONTAINER` name a known way in; anything else (`host:port` included) is an ssh destination. Use single
-quotes so Windows backslashes stay as written. At launch it moves an old `remote.properties` in (kept as
-`remote.properties.migrated`) and converts a macOS-format `remotes.conf` (kept as `remotes.conf.mac`). It has no ssh
-client of its own: the cookbook's `windows-remote-hosts` recipe sets up the client the user picks.
+agterm for Windows reads these from `<config dir>/remotes.conf` instead: strict TOML, a `[remote.NAME]` table per host in
+menu order with one type key, `ssh = 'HOST'`, `putty = 'SESSION'`, `wsl = 'DISTRO'`, `docker = 'CONTAINER'` or
+`cmd = 'COMMAND'`. A type's command is `program base args TARGET args_after`, then agterm's command (`{cmd}` for ssh and
+putty); `program`, `base`, `args` and `args_after` can be set on a record or in `[defaults.TYPE]`, and `on = 'NAME'` runs a
+docker record through another ssh or putty record. At launch it moves an old `remote.properties` in as `cmd` records (kept
+as `remote.properties.migrated`) and converts a macOS-format `remotes.conf` to `ssh` records (kept as `remotes.conf.mac`).
+The cookbook's `windows-remote-hosts` skill edits the file.
 
 ## server
 

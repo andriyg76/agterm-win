@@ -67,11 +67,11 @@ agterm-server runs only as a systemd user unit, and its installer needs `systemc
 
 On macOS the way in is ssh, so the container runs sshd on a loopback port. `box-up.sh` copies the public key in on each run. The container gets new host keys each time it is recreated, so the Host block keeps them in a file of their own, which the script empties first.
 
-agterm for Windows reaches the box without ssh, through a `remotes.conf` line: every remote command becomes `docker exec … /bin/sh -c SCRIPT`. The line runs as `agterm` and passes `XDG_RUNTIME_DIR`, since `docker exec` opens no login session, and without it `systemctl --user` fails with "No medium found". A pane's attach runs in a ConPTY and needs `docker exec -t`, while every other call runs on pipes, where `-t` fails. `docker-tty.exe` makes that choice per call, as `wsl.exe` does for itself.
+agterm for Windows reaches the box without ssh, through a `remotes.conf` record: every remote command becomes `docker exec … /bin/sh -c SCRIPT`. The line runs as `agterm` and passes `XDG_RUNTIME_DIR`, since `docker exec` opens no login session, and without it `systemctl --user` fails with "No medium found". A pane's attach runs in a ConPTY and needs `docker exec -t`, while every other call runs on pipes, where `-t` fails. `docker-tty.exe` makes that choice per call, as `wsl.exe` does for itself.
 
 ## Limits
 
 - The container runs privileged, so a process in it can reach the host's devices. Run only what you would run on the host.
 - `docker compose down` deletes the container, and with it every running session, the installed server and everything outside the `work` folder. A recreated container starts empty: run `box-up` again.
-- `box-up.ps1` adds the box's line to `remotes.conf` and never changes a line it did not write. If it creates the file, agterm for Windows does not add its line per WSL distribution, since it writes that only when the file is missing.
+- `box-up.ps1` adds the box's record to `remotes.conf` and never changes a record it did not write. If it creates the file, agterm for Windows does not add its line per WSL distribution, since it writes that only when the file is missing.
 - Windows containers do not work as remote hosts yet: they need agterm-server for Windows.

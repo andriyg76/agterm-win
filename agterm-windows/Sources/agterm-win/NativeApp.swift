@@ -595,13 +595,13 @@ enum NativeApp {
     /// remotesNotice says what this launch's move into remotes.conf did, until dismissed.
     static var remotesNotice: NoticeBar.Message?
 
-    /// seedRemoteCommands writes `remotes.conf` with a `wsl:` remote per WSL distribution when the file does not exist;
+    /// seedRemoteCommands writes `remotes.conf` with a `wsl` record per WSL distribution when the file does not exist;
     /// an existing file is the user's and is never rewritten.
     static func seedRemoteCommands(_ distributions: [String]) {
         let configDirectory = Keys.configDirectory
         let url = RemoteCommands.path(configDirectory: configDirectory)
         guard !FileManager.default.fileExists(atPath: url.path) else { return }
-        let text = RemoteCommands.tomlTemplate(distributions.map { (name: $0, value: "wsl:\($0)") })
+        let text = RemotesConf.template(distributions.map { RemotesConf.Record(name: $0, kind: .wsl, target: $0) })
         do {
             try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
             try Data(text.utf8).write(to: url, options: .withoutOverwriting)

@@ -1,9 +1,10 @@
 import Foundation
 import TOMLDecoder
 
-/// RemotesMigration moves agterm-win's remotes into the TOML `remotes.conf` once: a macOS-format `remotes.conf` is
-/// rewritten as TOML (the original kept as `remotes.conf.mac`), then `remote.properties` lines are appended verbatim
-/// and the file renamed `remote.properties.migrated`. A step that cannot write leaves its source untouched.
+/// RemotesMigration moves agterm-win's remotes into the TOML `remotes.conf` once: a macOS-format `remotes.conf` becomes
+/// `ssh` records (the original kept as `remotes.conf.mac`), then each `remote.properties` line becomes a `cmd` record
+/// with its command as written, and the file is renamed `remote.properties.migrated`. A step that cannot write leaves
+/// its source untouched.
 public enum RemotesMigration {
     /// run migrates what `configDirectory` holds and says what it did, one sentence per step; nothing when there was
     /// nothing to move.
@@ -31,19 +32,18 @@ public enum RemotesMigration {
         guard let source = try? String(contentsOf: properties, encoding: .utf8) else {
             return notes + ["\(RemoteCommands.propertiesFileName) could not be read, so it was not moved into remotes.conf"]
         }
-        guard text.isEmpty || (try? TOMLDecoder().decode([String: String].self, from: text)) != nil else {
+        guard text.isEmpty || (try? TOMLTable(source: text)) != nil else {
             return notes + ["\(RemoteCommands.propertiesFileName) was not moved: remotes.conf is not valid TOML; fix it and restart"]
         }
         let parsed = RemoteCommands.parse(source)
-        let defined = Set(RemoteCommands.parseToml(text).commands.names)
+        let defined = Set(RemotesConf.parse(text).conf.records.map(\.name))
         let moving = parsed.commands.entries.filter { !defined.contains($0.name) }
-        let base = text.isEmpty ? RemoteCommands.tomlHeader : text.hasSuffix("\n") ? text : text + "\n"
         let migrated = vacant(configDirectory.appendingPathComponent(RemoteCommands.propertiesFileName + ".migrated"))
         do {
             if !moving.isEmpty {
-                let lines = moving.map { RemoteCommands.tomlEntry(name: $0.name, value: $0.value) }.joined()
+                let records = moving.map { RemotesConf.Record(name: $0.name, kind: .cmd, target: $0.value) }
                 try manager.createDirectory(at: configDirectory, withIntermediateDirectories: true)
-                try Data((base + lines).utf8).write(to: conf, options: .atomic)
+                try Data(RemotesConf.appending(records, to: text).utf8).write(to: conf, options: .atomic)
             }
             try manager.moveItem(at: properties, to: migrated)
         } catch {
@@ -57,24 +57,24 @@ public enum RemotesMigration {
         return notes
     }
 
-    /// macFormat is `text` as TOML when it is a macOS `remotes.conf`: not TOML, no `=` on any line, and at least one
-    /// `destination [label]` entry. The label becomes the name when it is a usable one, else the destination does.
+    /// macFormat is `text` as `ssh` records when it is a macOS `remotes.conf`: not TOML, no `=` on any line, and at least
+    /// one `destination [label]` entry. The label becomes the name when it is a usable one, else the destination does.
     static func macFormat(_ text: String) -> (text: String, count: Int)? {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              (try? TOMLDecoder().decode([String: String].self, from: text)) == nil else { return nil }
+              (try? TOMLTable(source: text)) == nil else { return nil }
         let lines = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
         guard !lines.contains(where: { !$0.hasPrefix("#") && $0.contains("=") }) else { return nil }
         let entries = parseRemotesConf(text).remotes.entries
         guard !entries.isEmpty else { return nil }
         let destinations = Set(entries.map(\.destination))
         var names: Set<String> = []
-        let pairs = entries.map { entry -> (name: String, value: String) in
+        let records = entries.map { entry -> RemotesConf.Record in
             let free = !names.contains(entry.label) && (entry.label == entry.destination || !destinations.contains(entry.label))
             let name = RemoteSession.isHost(entry.label) && free ? entry.label : entry.destination
             names.insert(name)
-            return (name, entry.destination)
+            return RemotesConf.Record(name: name, kind: .ssh, target: entry.destination)
         }
-        return (RemoteCommands.tomlTemplate(pairs), entries.count)
+        return (RemotesConf.template(records), entries.count)
     }
 
     /// vacant is `url`, or the first `url.N` nothing occupies, so a kept original never overwrites an earlier one.

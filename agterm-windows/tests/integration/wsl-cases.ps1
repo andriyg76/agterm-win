@@ -11,7 +11,7 @@ $clickButton = 0x0466; $neverAskButton = 102
 function Set-RemoteProperties([string]$State, [string[]]$Names, [hashtable]$Launch) {
     $config = Join-Path $State "config"
     New-Item -ItemType Directory -Force -Path $config | Out-Null
-    $lines = @("# seeded by the integration case") + @($Names | % { Format-Remote $_ "wsl:$_" })
+    $lines = @("# seeded by the integration case") + @($Names | % { Format-Remote $_ $_ "wsl" })
     [IO.File]::WriteAllText((Join-Path $config "remotes.conf"), ($lines -join "`n") + "`n")
     if ($Launch) {
         $choices = ($Launch.Keys | % { "`"$($_ -replace '"','\"')`": `"$($Launch[$_])`"" }) -join ", "
@@ -70,7 +70,7 @@ $shellCases["wsl-not-at-launch"] = {
     $written = Wait-Until { if (Test-Path $file) { Get-Content $file -Raw -Encoding UTF8 } } 30
     if (-not $written) { return $failures + @("agterm did not write $file") }
     if (-not $written.Contains("# remotes.conf:")) { $failures += "the written remotes.conf has no header: $written" }
-    $defined = @($written -split "`n" | ? { $_ -match '^\s*[^#!\s]' } | % { ($_ -split '\s*=\s*', 2)[0].Trim() })
+    $defined = @($written -split "`n" | Select-String '^\s*\[remote\.(.+)\]' | % { $_.Matches[0].Groups[1].Value })
     $list = Invoke-Ctl $state @("window", "list")
     if (-not $list.ok) { return $failures + @("window list replied $($list | ConvertTo-Json -Compress)") }
     $servers = @($list.result.windows | ? { $_.remote })

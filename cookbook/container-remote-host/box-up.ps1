@@ -35,9 +35,9 @@ if (-not (Test-Path $tty)) {
 $config = if ($env:AGTERM_STATE_DIR) { Join-Path $env:AGTERM_STATE_DIR 'config' } else { Join-Path $HOME '.config\agterm' }
 $file = Join-Path $config 'remotes.conf'
 # a TOML literal string keeps the path's backslashes as written
-$line = "$box = '`"$tty`" exec -i -u agterm -w /home/agterm -e XDG_RUNTIME_DIR=/run/user/2000 $box'"
+$line = "`n[remote.$box]`ncmd = '`"$tty`" exec -i -u agterm -w /home/agterm -e XDG_RUNTIME_DIR=/run/user/2000 $box'"
 $lines = @(if (Test-Path $file) { Get-Content $file })
-if (-not ($lines | Where-Object { $_ -match "^\s*['`"]?$([regex]::Escape($box))['`"]?\s*=" })) {
+if (-not ($lines | Where-Object { $_ -match "^\s*\[\s*remote\.['`"]?$([regex]::Escape($box))['`"]?\s*\]" })) {
     New-Item -ItemType Directory -Force $config -ErrorAction Stop | Out-Null
     Add-Content $file $line -Encoding ascii -ErrorAction Stop
 }

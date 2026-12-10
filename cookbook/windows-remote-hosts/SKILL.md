@@ -1,68 +1,104 @@
 ---
 name: windows-remote-hosts
-description: Add an ssh host to agterm for Windows as a remotes.conf line, through the ssh client the user picks (Windows OpenSSH, ssh inside a WSL distribution, or PuTTY's plink). Use when the user on Windows says "add an ssh host to agterm", "connect agterm to my server", "attach a session from host X", "use plink with agterm", "open a remote window for user@host", or names an ssh destination agterm says is not defined in remotes.conf.
+description: Edit agterm for Windows' remotes.conf - add, change or remove a server host reached over Windows OpenSSH, PuTTY's plink, WSL, docker, a container on an ssh host, or a command of the user's own, and set defaults for a type. Use when the user on Windows says "add an ssh host to agterm", "connect agterm to my server", "add my WSL distribution / container to agterm", "use plink with agterm", "run docker as user X for agterm", "change how agterm reaches host X", "remove remote X", or names a host agterm says is not defined in remotes.conf.
 ---
 
-# Remote hosts for agterm for Windows
+# Edit remotes.conf for agterm for Windows
 
-agterm for Windows reaches every remote through a `remotes.conf` line, `NAME = 'VALUE'`; it has no ssh client of
-its own, so the user picks the transport. A VALUE with spaces is a command: agterm runs its words with the remote
-command it needs at that moment (a listing script, a pane's attach): a line without `{cmd}` gets that command's words
-appended, which suits `wsl.exe -e` and `docker exec`. ssh and plink hand their arguments to the remote login shell as
-one line, so their lines end with `{cmd}`, where agterm puts the command as one quoted word.
+`remotes.conf` lists the server hosts agterm for Windows reaches: hosts running agterm-server, or a Mac in Live sessions
+mode. Each one appears in File ▸ Open Remote Window…, New Remote Session… and Attach Remote…, and in
+`agtermctl window remote open|zmx tree|server install NAME`. agterm has no ssh client of its own, so the user picks the
+transport. A plain terminal to a host is not a remote; it belongs in a launch profile.
 
 ## Find the file
 
-`%USERPROFILE%\.config\agterm\remotes.conf`, or `<AGTERM_STATE_DIR>\config\remotes.conf` when agterm
-runs on a state directory of its own. It is strict TOML: one `NAME = 'VALUE'` per line, `#` starts a comment. Single
-quotes keep a backslash as written; quote a word holding spaces inside the value with double quotes. agterm rereads it on the next remote command and never rewrites a line.
-Add lines; never change one you did not write without asking.
+`%USERPROFILE%\.config\agterm\remotes.conf`, or `<AGTERM_STATE_DIR>\config\remotes.conf` when agterm runs on a state
+directory of its own. File ▸ Settings ▸ Edit Remotes… opens it. agterm reads it again on the next remote command.
 
-## Pick the transport
+## Format
 
-Ask which client the user wants; check it is there first:
+Strict TOML. Each host is a `[remote.NAME]` table, listed in menu order, with exactly one type key whose value is
+the target:
 
-| client | check | line |
+| type key | target | command agterm runs |
 | --- | --- | --- |
-| Windows OpenSSH | `where ssh` | `box = 'ssh {tty} agterm@box.lan {cmd}'` |
-| ssh in WSL | `wsl -l -q` | `box = 'wsl.exe -d Ubuntu -e ssh {tty} agterm@box.lan {cmd}'` |
-| PuTTY plink | `where plink` | `box = 'plink -batch {tty} -load box {cmd}'` |
+| `ssh` | destination or `~/.ssh/config` Host | `ssh {tty} [args] TARGET [args_after] {cmd}` |
+| `putty` | saved PuTTY session | `plink -batch {tty} -load [args] TARGET [args_after] {cmd}` |
+| `wsl` | distribution | `wsl.exe -d [args] TARGET -e` |
+| `docker` | container on this PC | `docker exec -i {tty} [args] TARGET [args_after]` |
+| `cmd` | whole command | as written |
 
-- Short forms write the same lines: `box = 'agterm@box.lan'` (or `'agterm@box.lan:2222'`) is the OpenSSH line,
-  `box = 'plink:box'` the plink one with a saved session, `box = 'wsl:Ubuntu'` a WSL distribution and
-  `box = 'docker:box'` a local container. Use a full command when the host needs other options.
-- End an ssh or plink line with `{cmd}`; without it the remote shell splits agterm's scripts apart.
-- `{tty}` becomes `-t` only for a pane's attach, which needs a pty; every other call runs on pipes. Write `{tty}`,
-  never a bare `-t` or `-tt`: plink's forces a pty even on pipes.
-- Calls run without a console, so a password or host-key prompt cannot be answered. Use a key: ssh's agent or
-  `-i FILE` (or the host's block in `~/.ssh/config`), plink's Pageant or a saved PuTTY session (`-load`). Accept the
-  host key once from a terminal first, or pin it: plink `-hostkey SHA256:…`.
-- Port, identity and jump options go into the line (`ssh {tty} -p 2222 -i C:\keys\box agterm@127.0.0.1 {cmd}`),
-  not into `agtermctl`'s `-p`/`-i`/`-J`, which a defined name refuses.
-- A Linux account's login shell must be POSIX; a Windows host answers in cmd or PowerShell.
+- **Overrides.** Any of `program`, `base` (the fixed flags after the program), `args` and `args_after` can be set on
+  a record, or on every record of a type in `[defaults.TYPE]`. A record wins over defaults; `''` clears a value.
+- **Values.** A value is a string split into words at spaces, with double quotes keeping one word, or a list of words.
+- **Quoting.** Write strings in single quotes so Windows backslashes stay as written.
+- **Placeholders.** `{tty}` becomes `-t` only for a pane's attach. `{cmd}` is agterm's command as one quoted word,
+  needed by clients that join their arguments into a line (ssh, plink).
+
+```toml
+[defaults.putty]
+program = 'C:\Program Files\PuTTY\plink.exe'
+
+[remote.work]
+ssh = 'work'
+
+[remote.Ubuntu]
+wsl = 'Ubuntu'
+
+[remote.agbox]
+docker = 'agbox'
+args = '-u agterm -w /home/agterm -e XDG_RUNTIME_DIR=/run/user/2000'
+
+[remote.work-app]
+docker = 'app'
+on = 'work'
+
+[remote.lab]
+cmd = 'C:\tools\mytool.exe connect lab {cmd}'
+```
+
+`on = 'NAME'` runs a docker record on the host of another `ssh` or `putty` record, through that record's transport:
+`ssh {tty} work docker exec -i {tty} app {cmd}`.
+
+## Edit it
+
+1. Read the file first, and keep every record and comment you did not write. Ask before changing or removing one.
+2. Ask which transport the user wants, and check it is installed:
+   - Windows OpenSSH: `where ssh`;
+   - PuTTY: `where plink`, or ask for the path and set `program`;
+   - WSL: `wsl -l -q` lists the distributions;
+   - docker: `docker ps -a` lists the containers.
+3. Choose NAME: letters, digits, `-`, `_` or `.`, unique in the file. It is what the menus show.
+4. Put ssh ports, keys, users and jump hosts in `~/.ssh/config` (`Host work`, `Port`, `IdentityFile`, `ProxyJump`)
+   rather than in `args`. For putty, put them in the saved session.
+5. Append the record at the end of the file, or where the user wants it in the menu.
+
+Calls run without a console, so a password or host-key prompt cannot be answered: use a key (ssh agent, `IdentityFile`,
+Pageant or the saved session), and accept the host key once from a terminal first.
+
+A Linux account's login shell must be POSIX; a Windows host answers in cmd or PowerShell.
 
 ## Check it
 
 ```powershell
-agtermctl server install box   # agterm-server on the host, if it has none
-agtermctl zmx tree box         # its sessions
-agtermctl window remote open box
+agtermctl server probe work        # what the host is and what an attach would do
+agtermctl server install work      # agterm-server on the host, if it has none
+agtermctl zmx tree work            # its sessions
+agtermctl window remote open work
 ```
 
-A failure prints the client's own message (`Permission denied`, `Host key verification failed`,
-`Cannot confirm a host key in batch mode`): fix the key or host key, not the line.
+agterm reports a record it cannot read in its log (`agterm-win.log`, "remotes.conf line N"). A failure prints the
+client's own message (`Permission denied`, `Host key verification failed`): fix the key or host key, not the record.
 
 ## A one-off host
 
-For a host the user wants once, write nothing: pass the same line with the request, and HOST becomes that remote
-until agterm exits. Nothing reopens it after a restart.
+For a host the user wants once, write nothing: pass the command with the request, and NAME becomes that remote until
+agterm exits.
 
 ```powershell
 agtermctl window remote open box --line "ssh {tty} agterm@box.lan {cmd}"
-agtermctl zmx tree box --line "plink -batch {tty} -load box {cmd}"
-agtermctl session new --remote box --remote-line "ssh {tty} agterm@box.lan {cmd}"
-agtermctl server install box --line "ssh {tty} agterm@box.lan {cmd}"
+agtermctl session new --remote box --remote-line "plink -batch {tty} -load box {cmd}"
 ```
 
-`zmx attach` takes `--line` too. The line is the value the table above shows, without the TOML quotes. Once passed, later commands use HOST alone. A name the file already defines with another
-command is refused.
+`zmx tree|attach` and `server install|probe` take `--line` too. A name the file already defines with another command
+is refused.
