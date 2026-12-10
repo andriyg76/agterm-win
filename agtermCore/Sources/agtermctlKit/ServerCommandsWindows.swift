@@ -42,7 +42,7 @@ struct Server: ParsableCommand {
         func run() throws {
             RemoteCommands.useConfigured()
             if let line, let refusal = RemoteCommands.defineTransient(name: destination, line: line) { throw SocketClientError(refusal) }
-            _ = try RemoteCommands.current.ensureContainer(destination, run: Server.docker)
+            _ = try RemoteCommands.current.ensureContainer(destination, run: RemoteServerInstaller.docker)
             let code = try RemoteServerInstaller.install(destination: destination, source: source,
                                                          ifDifferent: ifDifferent.flatMap(ServerInstall.IfDifferent.init(rawValue:)))
             if code != 0 { throw ExitCode(code) }
@@ -66,7 +66,7 @@ extension Server {
             guard RemoteCommands.current.command(for: destination) != nil else {
                 throw SocketClientError("\(destination) is not defined in \(RemoteCommands.fileName)")
             }
-            guard try RemoteCommands.current.ensureContainer(destination, recreate: true, run: Server.docker) != nil else {
+            guard try RemoteCommands.current.ensureContainer(destination, recreate: true, run: RemoteServerInstaller.docker) != nil else {
                 throw SocketClientError("\(destination) is not a docker record with a create table")
             }
             print("\(destination): container recreated")
