@@ -1,0 +1,70 @@
+name: cookbook-windows
+
+# upstream's ci.yml runs its cookbook checks only for master; this gates the fork's windows-port, where the
+# recipes gain bash (.sh) and Windows PowerShell 5.1 (.ps1) variants for agterm-win
+on:
+  push:
+    branches: [windows-port]
+    paths: ["cookbook/**", ".github/workflows/cookbook-windows.yml"]
+  pull_request:
+    branches: [windows-port]
+    paths: ["cookbook/**", ".github/workflows/cookbook-windows.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: cookbook-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bash:
+    name: bash recipes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: shebang, bash parse and shellcheck
+        # bash explicitly, for pipefail: xargs -0 -r exits 0 on empty input
+        shell: bash
+        run: |
+          fail=0
+          while IFS= read -r -d '' f; do
+            head -c 2 "$f" | grep -q '#!' || { echo "::error::$f has no shebang"; fail=1; }
+            bash -n "$f" || fail=1
+          done < <(find cookbook -type f -name '*.sh' -print0)
+          find cookbook -type f -name '*.sh' -print0 | xargs -0 -r shellcheck || fail=1
+          exit $fail
+      - name: Python recipe tests
+        shell: bash
+        run: find cookbook -type f -name 'test_*.py' -print0 | xargs -0 -r -n1 python3
+
+  powershell:
+    name: Windows PowerShell 5.1 recipes
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: parse, encoding and PSScriptAnalyzer
+        # `shell: powershell` is Windows PowerShell 5.1, the version the .ps1 recipes target; pwsh would accept
+        # 7-only syntax (??, ternary, &&) that 5.1 rejects
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Install-Module PSScriptAnalyzer -RequiredVersion 1.23.0 -Scope CurrentUser -Force -SkipPublisherCheck
+          $fail = $false
+          foreach ($f in Get-ChildItem cookbook -Recurse -Filter *.ps1) {
+            $tokens = $null; $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$tokens, [ref]$errors)
+            foreach ($e in $errors) {
+              Write-Output "::error file=$($f.FullName),line=$($e.Extent.StartLineNumber)::$($e.Message)"; $fail = $true
+            }
+            $bytes = [System.IO.File]::ReadAllBytes($f.FullName)
+            $bom = $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF
+            if (-not $bom -and ($bytes | Where-Object { $_ -gt 127 } | Select-Object -First 1)) {
+              Write-Output "::error file=$($f.FullName)::non-ASCII without a UTF-8 BOM, which Windows PowerShell 5.1 misreads"
+              $fail = $true
+            }
+            foreach ($d in Invoke-ScriptAnalyzer -Path $f.FullName -Severity Warning,Error) {
+              Write-Output "::error file=$($f.FullName),line=$($d.Line)::$($d.RuleName): $($d.Message)"; $fail = $true
+            }
+          }
+          if ($fail) { exit 1 }
