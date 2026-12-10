@@ -1,0 +1,16 @@
+{
+  "common": {
+    "ok": "Добре",
+    "cancel": "Лишити",
+    "save": "Зберечи",
+    "close": "Зачинити"
+  },
+  "settings": {
+    "language": {
+      "dialect": "Бесіда"
+    }
+  },
+  "updates": {
+    "upToDate": "Все фест нове!"
+  }
+}

@@ -4,8 +4,8 @@ import agtermCore
 /// `agtermctl app` — the app's own look; fork delta, served only by agterm-win.
 struct App: ParsableCommand {
     static let configuration = CommandConfiguration(
-        abstract: "App icon and interface language.",
-        subcommands: [Icon.self, Language.self],
+        abstract: "App icon, interface language and dialect.",
+        subcommands: [Icon.self, Language.self, Dialect.self],
         defaultSubcommand: Icon.self
     )
 
@@ -42,6 +42,24 @@ struct App: ParsableCommand {
 
         func makeRequest() throws -> ControlRequest {
             ControlRequest(cmd: .appLanguage, args: ControlArgs(mode: tag))
+        }
+    }
+
+    /// Sets Settings ▸ Language ▸ Dialect; `tree` reads it back as `dialect`, `locale list` marks the one shown.
+    struct Dialect: RequestCommand {
+        static let configuration = CommandConfiguration(
+            commandName: "dialect", abstract: "Interface dialect (a dialect or fun tag from `locale list`, or none).")
+        @Argument(help: "A dialect tag from `agtermctl locale list`, or none for the standard language.") var tag: String
+        @OptionGroup var options: BasicOptions
+
+        func validate() throws {
+            guard !tag.isEmpty, tag.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }) else {
+                throw ValidationError("dialect must be a tag such as uk-x-hutsul, or none")
+            }
+        }
+
+        func makeRequest() throws -> ControlRequest {
+            ControlRequest(cmd: .appDialect, args: ControlArgs(mode: tag))
         }
     }
 }

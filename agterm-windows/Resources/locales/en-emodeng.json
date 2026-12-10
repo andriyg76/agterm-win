@@ -1,0 +1,76 @@
+{
+  "common": {
+    "ok": "So be it",
+    "cancel": "Forbear",
+    "save": "Keep It",
+    "close": "Shut"
+  },
+  "menu": {
+    "openWindow": "Open a Casement",
+    "command": {
+      "previousWindow": "The Casement Before",
+      "convertCompanion": "Make It a Companion"
+    },
+    "addToFocus": "Add {{label}} to the Focus"
+  },
+  "tint": {
+    "window": "Dye the Casement: {{color}}",
+    "none": "None at All"
+  },
+  "value": {
+    "statusShape": {
+      "diamond": "Lozenge"
+    }
+  },
+  "settings": {
+    "language": {
+      "label": "Tongue of the interface"
+    },
+    "general": {
+      "directory": {
+        "home": "Thine own home folder"
+      }
+    }
+  },
+  "updates": {
+    "permissionTitle": "Shall I seek new tidings of mine own accord?",
+    "upToDate": "Thou art abreast of the times!",
+    "dontCheck": "Seek Not",
+    "errorTitle": "Ill Tidings in the Updating",
+    "fromShell": "Mend it from a shell thus:"
+  },
+  "paste": {
+    "pageNotReady": "the page is not yet fit to receive thy files",
+    "paneChanged": "the pane did alter whilst the paste was a-copying"
+  },
+  "dialog": {
+    "detach": {
+      "terminate": "Make an End"
+    }
+  },
+  "server": {
+    "linuxNotRunning": {
+      "wait": "Tarry"
+    },
+    "starting": "{{label}}: agterm-server doth awake…",
+    "version": {
+      "older": "The server here installed is elder than thine."
+    },
+    "reason": {
+      "notInstalled": "agterm-server is nowhere to be found herein"
+    },
+    "newSessionFailed": "A new session upon {{server}} hath miscarried: {{reason}}"
+  },
+  "remote": {
+    "noLongerDetached": "{{name}} is no more detach'd.",
+    "reopening": "reopening anon…"
+  },
+  "customCommand": {
+    "failed": "The command hath faltered"
+  },
+  "liveReset": {
+    "notice": {
+      "notRead": "The living sessions were not reset: the roll of sessions could not be read."
+    }
+  }
+}

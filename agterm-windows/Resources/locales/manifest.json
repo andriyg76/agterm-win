@@ -5,6 +5,11 @@
     {"tag": "es", "endonym": "Español", "tier": "core", "file": "es.json"},
     {"tag": "fr", "endonym": "Français", "tier": "core", "file": "fr.json"},
     {"tag": "de", "endonym": "Deutsch", "tier": "core", "file": "de.json"},
-    {"tag": "et", "endonym": "Eesti", "tier": "core", "file": "et.json"}
+    {"tag": "et", "endonym": "Eesti", "tier": "core", "file": "et.json"},
+    {"tag": "uk-x-hutsul", "parent": "uk", "endonym": "Гуцульська бесіда", "tier": "dialect", "file": "uk-x-hutsul.json", "overlay": true},
+    {"tag": "uk-x-pokuttia", "parent": "uk", "endonym": "Покутська бесіда", "tier": "dialect", "file": "uk-x-pokuttia.json", "overlay": true},
+    {"tag": "uk-x-bukovyna", "parent": "uk-x-pokuttia", "endonym": "Буковинська бесіда", "tier": "dialect", "file": "uk-x-bukovyna.json", "overlay": true},
+    {"tag": "uk-x-eneida", "parent": "uk", "endonym": "Енеїда (Котляревський)", "tier": "fun", "file": "uk-x-eneida.json", "overlay": true},
+    {"tag": "en-emodeng", "parent": "en", "endonym": "Early Modern English", "tier": "fun", "file": "en-emodeng.json", "overlay": true}
   ]
 }

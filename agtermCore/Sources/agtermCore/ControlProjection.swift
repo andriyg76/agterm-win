@@ -816,6 +816,8 @@ public struct ControlTree: Codable, Sendable, Equatable {
     /// language is agterm-win's chosen interface language tag, or `system`, the read side of `app.language`.
     /// Omitted by a host without one.
     public var language: String?
+    /// dialect is agterm-win's chosen dialect tag, or `none`, the read side of `app.dialect`; omitted by a host without one.
+    public var dialect: String?
     /// flaggedOrder is the window's saved flagged order as session ids, the flat and plain rows' order and the
     /// read side of `session.flag move`; omitted when nothing is flagged.
     public let flaggedOrder: [String]?

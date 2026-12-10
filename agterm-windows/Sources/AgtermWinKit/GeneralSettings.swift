@@ -37,6 +37,8 @@ public struct GeneralSettings: Codable, Equatable, Sendable {
     public var serverUpdates: ServerUpdatePolicy?
     /// language is Settings ▸ Language's manifest tag, read at start; nil follows Windows.
     public var language: String?
+    /// dialect is Settings ▸ Language ▸ Dialect's manifest tag, shown only while it is a dialect of the language shown.
+    public var dialect: String?
 
     public var inheritsGlobalGhosttyConfig: Bool { inheritGlobalGhosttyConfig ?? false }
 
@@ -69,6 +71,7 @@ public struct GeneralSettings: Codable, Equatable, Sendable {
         linkOpenMode = try container.decodeIfPresent(String.self, forKey: .linkOpenMode)
         serverUpdates = (try? container.decodeIfPresent(ServerUpdatePolicy.self, forKey: .serverUpdates)).flatMap { $0 }
         language = try? container.decodeIfPresent(String.self, forKey: .language)
+        dialect = try? container.decodeIfPresent(String.self, forKey: .dialect)
     }
 
     public var flaggedLayout: FlaggedViewLayout {

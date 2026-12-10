@@ -128,20 +128,20 @@ func installAgentSkill() -> AgentSkillSetup.Outcome {
     return outcome
 }
 
-/// useLocale picks the UI language from Settings ▸ Language and Windows: at launch, before the banner names its first
-/// step, and again whenever Settings changes it.
+/// useLocale picks the UI language from Settings ▸ Language (its language and dialect) and Windows: at launch, before
+/// the banner names its first step, and again whenever Settings changes it.
 @MainActor
-func useLocale(_ chosen: String?) {
+func useLocale(_ chosen: String?, dialect: String?) {
     let locales = bundled("locales", source: "Resources/locales")
     guard let manifest = try? LocaleManifest.load(locales.appendingPathComponent("manifest.json")) else {
         log("locales: no manifest in \(locales.path); the interface shows string keys")
         return
     }
-    let tag = LanguageChoice.resolve(chosen: chosen, preferred: SystemLanguage.preferred, homeRegion: SystemLanguage.homeRegion,
-                                     manifest: manifest)
+    let tag = LanguageChoice.resolve(chosen: chosen, dialect: dialect, preferred: SystemLanguage.preferred,
+                                     homeRegion: SystemLanguage.homeRegion, manifest: manifest)
     L10n.manifest = manifest
     L10n.current = Localizer.load(tag: tag, manifest: manifest, directory: locales)
-    log("locale: \(L10n.current.tag) (chosen \(chosen ?? "system"))")
+    log("locale: \(L10n.current.tag) (chosen \(chosen ?? "system"), dialect \(dialect ?? "none"))")
     for (key, text) in L10n.current.strings(prefix: "shim.") { nt_set_text(key, Array(text.utf16) + [0]) }
 }
 
@@ -151,7 +151,7 @@ MainActor.assumeIsolated {
     // read ahead of the banner, which shows the icon and names its steps in the UI language
     let early = NativeSettings.load(from: stateDirectory.appendingPathComponent("native.json"))
     nt_set_app_icon(early.interface.icon(installed: NativeApp.installedIcon).group)
-    useLocale(early.general.language)
+    useLocale(early.general.language, dialect: early.general.dialect)
     MenuBarLayout.measure = { title, dpi in nt_title_bar_text_width(dpi, Array(title.utf16) + [0]) }
     Startup.showBanner()
     // a Live sessions reset's relaunch starts before the quitting window exits, and must not share its state
@@ -168,7 +168,7 @@ MainActor.assumeIsolated {
     log("agterm-win starting on \(UpdateCheck.hostName)")
     migrated.forEach(log)
     let saved = NativeSettings.load(from: stateDirectory.appendingPathComponent("native.json"))
-    if !migrated.isEmpty { useLocale(saved.general.language) }
+    if !migrated.isEmpty { useLocale(saved.general.language, dialect: saved.general.dialect) }
     // Settings ▸ Key Mapping can move keymap.conf and its neighbours; migration still fills the default folder
     Keys.isolatedState = isolatedState?.path
     if let isolatedState { Keys.home = isolatedState.appendingPathComponent("agent-home") }

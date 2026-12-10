@@ -224,7 +224,9 @@ The app picks its language with no network access; `PRIVACY.md` promises it conn
   `es-MX` over `es`, `fr-CA` over `fr`, `de-CH` over `de`. Only country-level tags, never a subdivision.
 - A dialect is the user's choice: when their language has dialect overlays, the first start asks once
   ("Your language has regional variants. Choose one?" with Choose… / No thanks) and remembers the answer.
-  The same choice stays in Settings and `agtermctl app language`.
+  The same choice stays in Settings ▸ Language ▸ Dialect and `agtermctl app dialect`, stored apart from the language.
+  A dialect shows only while the language shown is its own (same primary subtag); otherwise that language shows plain,
+  and the dialect comes back with its language.
 - The site picks from the browser's `Accept-Language`; dialects only through the switcher.
 
 Rejected: GeoIP, even with consent. A lookup service sends the IP to a third party against `PRIVACY.md` and the

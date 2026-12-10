@@ -19,7 +19,10 @@
     },
     "language": {
       "label": "Langue de l'interface",
-      "system": "Comme Windows ({{language}})"
+      "system": "Comme Windows ({{language}})",
+      "dialect": "Dialecte",
+      "dialectNone": "Aucun",
+      "dialectHint": "S'affiche tant que la langue de l'interface est celle du dialecte."
     },
     "general": {
       "directory": {

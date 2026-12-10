@@ -19,7 +19,10 @@
     },
     "language": {
       "label": "Idioma de la interfaz",
-      "system": "Igual que Windows ({{language}})"
+      "system": "Igual que Windows ({{language}})",
+      "dialect": "Dialecto",
+      "dialectNone": "Ninguno",
+      "dialectHint": "Se muestra mientras el idioma de la interfaz sea el del dialecto."
     },
     "general": {
       "directory": {

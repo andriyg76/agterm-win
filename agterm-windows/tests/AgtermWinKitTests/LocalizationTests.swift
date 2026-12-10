@@ -6,10 +6,14 @@ struct LocalizationTests {
     static let manifest = LocaleManifest(locales: [
         .init(tag: "en", parent: nil, endonym: "English", tier: .base, file: "en.json"),
         .init(tag: "uk", parent: nil, endonym: "Українська", tier: .core, file: "uk.json"),
-        .init(tag: "uk-UA-u-sd-ua46", parent: "uk", endonym: "Українська (Львівщина)", tier: .dialect, file: "uk-lviv.json", overlay: true),
+        .init(tag: "uk-x-balak", parent: "uk", endonym: "По-львівськи", tier: .dialect, file: "uk-x-balak.json", overlay: true),
         .init(tag: "es", parent: nil, endonym: "Español", tier: .core, file: "es.json"),
         .init(tag: "es-MX", parent: "es", endonym: "Español (México)", tier: .regional, file: "es-MX.json", overlay: true),
         .init(tag: "en-emodeng", parent: "en", endonym: "Early Modern English", tier: .fun, file: "en-emodeng.json", overlay: true),
+        .init(tag: "uk-x-hutsul", parent: "uk", endonym: "Гуцульська бесіда", tier: .dialect, file: "uk-x-hutsul.json", overlay: true),
+        .init(tag: "uk-x-bukovyna", parent: "uk-x-pokuttia", endonym: "Буковинська бесіда", tier: .dialect, file: "uk-x-bukovyna.json",
+              overlay: true),
+        .init(tag: "uk-x-pokuttia", parent: "uk", endonym: "Покутська бесіда", tier: .dialect, file: "uk-x-pokuttia.json", overlay: true),
     ])
 
     static func catalog(_ json: String) throws -> LocaleCatalog { try LocaleCatalog(json: Data(json.utf8)) }
@@ -20,14 +24,14 @@ struct LocalizationTests {
     }
 
     @Test func aChainWalksParentsAndEndsInTheBase() {
-        #expect(Self.manifest.chain("uk-UA-u-sd-ua46").map(\.tag) == ["uk-UA-u-sd-ua46", "uk", "en"])
+        #expect(Self.manifest.chain("uk-x-balak").map(\.tag) == ["uk-x-balak", "uk", "en"])
         #expect(Self.manifest.chain("ES-mx").map(\.tag) == ["es-MX", "es", "en"])
         #expect(Self.manifest.chain("en").map(\.tag) == ["en"])
         #expect(Self.manifest.chain("xx").map(\.tag) == ["en"])
     }
 
     @Test func aMissingKeyFallsBackThroughParentsThenToTheKeyItself() throws {
-        let localizer = try Localizer(tag: "uk-UA-u-sd-ua46", layers: [
+        let localizer = try Localizer(tag: "uk-x-balak", layers: [
             Self.catalog(#"{"companion": "кумпель"}"#),
             Self.catalog(#"{"companion": "супутник", "cancel": "Скасувати"}"#),
             Self.catalog(#"{"companion": "companion", "cancel": "Cancel", "save": "Save"}"#),
@@ -113,8 +117,28 @@ struct LocalizationTests {
         let resolve = { (preferred: [String]) in
             LanguageChoice.resolve(chosen: nil, preferred: preferred, homeRegion: nil, manifest: Self.manifest)
         }
-        #expect(resolve(["uk-UA-u-sd-ua46"]) == "uk")
+        #expect(resolve(["uk-x-balak"]) == "uk")
         #expect(resolve(["en-emodeng"]) == "en")
+    }
+
+    @Test func aLanguageListsTheDialectsOfItsOwnLanguageWhereverTheyHang() {
+        #expect(Self.manifest.languages.map(\.tag) == ["en", "uk", "es", "es-MX"])
+        #expect(Self.manifest.dialects(of: "uk").map(\.tag) == ["uk-x-balak", "uk-x-hutsul", "uk-x-bukovyna", "uk-x-pokuttia"])
+        #expect(Self.manifest.dialects(of: "en").map(\.tag) == ["en-emodeng"])
+        #expect(Self.manifest.dialects(of: "es-MX").isEmpty)
+        #expect(Self.manifest.language(of: "uk-x-bukovyna")?.tag == "uk")
+    }
+
+    @Test func aDialectShowsOnlyOverItsOwnLanguageAndOtherwiseTheLanguageShowsPlain() {
+        let resolve = { (chosen: String?, dialect: String?, preferred: [String]) in
+            LanguageChoice.resolve(chosen: chosen, dialect: dialect, preferred: preferred, homeRegion: nil, manifest: Self.manifest)
+        }
+        #expect(resolve(nil, "uk-x-hutsul", ["uk-UA"]) == "uk-x-hutsul")
+        #expect(resolve("uk", "UK-X-Bukovyna", ["en-US"]) == "uk-x-bukovyna")
+        #expect(resolve(nil, "uk-x-hutsul", ["en-US"]) == "en")
+        #expect(resolve("es", "uk-x-hutsul", ["uk-UA"]) == "es")
+        #expect(resolve(nil, "uk-x-gone", ["uk-UA"]) == "uk")
+        #expect(resolve(nil, "es-MX", ["es-ES"]) == "es")
     }
 
     @Test func metaNamesUndescribedAndStaleKeysAndDescribesAPluralOnce() throws {

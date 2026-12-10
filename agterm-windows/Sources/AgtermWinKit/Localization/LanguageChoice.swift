@@ -3,7 +3,17 @@
 public enum LanguageChoice {
     /// resolve picks from `manifest`. `chosen` is Settings ▸ Language (nil follows Windows), `preferred` the user's
     /// display languages in order (`GetUserPreferredUILanguages`), `homeRegion` their Windows region (`GetUserDefaultGeoName`).
-    public static func resolve(chosen: String?, preferred: [String], homeRegion: String?, manifest: LocaleManifest) -> String {
+    /// `dialect` (Settings ▸ Language ▸ Dialect) replaces the language only when it is one of that language's dialects;
+    /// otherwise the language shows plain, so a dialect never outlives a change of Windows language.
+    public static func resolve(chosen: String?, dialect: String? = nil, preferred: [String], homeRegion: String?,
+                               manifest: LocaleManifest) -> String {
+        let language = resolve(chosen: chosen, preferred: preferred, homeRegion: homeRegion, manifest: manifest)
+        guard let dialect, let entry = manifest.dialects(of: language).first(where: { $0.tag.caseInsensitiveCompare(dialect) == .orderedSame })
+        else { return language }
+        return entry.tag
+    }
+
+    private static func resolve(chosen: String?, preferred: [String], homeRegion: String?, manifest: LocaleManifest) -> String {
         if let chosen, let entry = manifest.entry(chosen) { return entry.tag }
         let automatic = manifest.locales.filter(\.tier.followsSystem)
         func match(_ tag: String) -> String? {

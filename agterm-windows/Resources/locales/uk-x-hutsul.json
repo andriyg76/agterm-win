@@ -1,0 +1,24 @@
+{
+  "common": {
+    "ok": "Файно",
+    "cancel": "Лишити",
+    "save": "Сховати",
+    "close": "Зачинити"
+  },
+  "settings": {
+    "language": {
+      "dialect": "Бесіда"
+    }
+  },
+  "updates": {
+    "upToDate": "Ади, все нове!"
+  },
+  "server": {
+    "linuxNotRunning": {
+      "wait": "Почекайте"
+    }
+  },
+  "customCommand": {
+    "failed": "Команда не пішла"
+  }
+}

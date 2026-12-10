@@ -19,7 +19,10 @@
     },
     "language": {
       "label": "Liidese keel",
-      "system": "Sama mis Windowsis ({{language}})"
+      "system": "Sama mis Windowsis ({{language}})",
+      "dialect": "Murre",
+      "dialectNone": "Puudub",
+      "dialectHint": "Kehtib, kui liidese keel on murde keel."
     },
     "general": {
       "directory": {
