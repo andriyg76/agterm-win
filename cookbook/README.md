@@ -27,10 +27,10 @@ its *needs* column, so searching this page for `claude` or `kiro` finds those di
 
 | recipe | what it does | needs | author |
 |---|---|---|---|
-| [antigravity-session-resume](antigravity-session-resume/) | each tab reopens its own Antigravity CLI conversation after a restart | 0.16.0, zsh, Antigravity CLI | [@stn1slv](https://github.com/stn1slv) |
+| [antigravity-session-resume](antigravity-session-resume/) | each tab reopens its own Antigravity CLI conversation after a restart | 0.16.0, zsh, bash or Windows PowerShell 5.1, Antigravity CLI | [@stn1slv](https://github.com/stn1slv) |
 | [claude-session-resume](claude-session-resume/) | each tab reopens its own Claude Code conversation after a restart | 0.3.1, zsh or fish, Claude Code | [@ssgreg](https://github.com/ssgreg) |
 | [codex-session-resume](codex-session-resume/) | each tab reopens its own codex conversation after a restart | 0.3.1, zsh, Codex CLI | [@brusnigin](https://github.com/brusnigin) |
-| [copilot-session-resume](copilot-session-resume/) | each pane reopens its own Copilot CLI conversation after a restart | 0.26.0, zsh, Copilot CLI | [@stn1slv](https://github.com/stn1slv) |
+| [copilot-session-resume](copilot-session-resume/) | each pane reopens its own Copilot CLI conversation after a restart | 0.26.0, zsh or bash, Copilot CLI | [@stn1slv](https://github.com/stn1slv) |
 | [kimi-session-resume](kimi-session-resume/) | each tab reopens its own Kimi Code conversation after a restart | 0.16.0, Kimi Code, python3 | [@x9x9x9x9x9x91](https://github.com/x9x9x9x9x9x91) |
 | [opencode-session-resume](opencode-session-resume/) | each tab reopens its own opencode conversation after a restart | 0.3.1, zsh, opencode | [@cherkale](https://github.com/cherkale) |
 
