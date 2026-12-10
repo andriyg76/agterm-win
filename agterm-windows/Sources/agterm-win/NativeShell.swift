@@ -1028,7 +1028,9 @@ final class NativeShell {
                                 let inherits = settings.general.inheritsGlobalGhosttyConfig
                                 settings.notifications = kept.notifications
                                 settings.blockedStatusSound = kept.blockedStatusSound
+                                let relanguage = kept.general.language != settings.general.language
                                 settings.general = kept.general
+                                if relanguage { useLocale(settings.general.language) }
                                 settings.interface = kept.interface
                                 nt_set_app_icon(appIcon.group)
                                 settings.agentStatus = kept.agentStatus
@@ -4404,6 +4406,9 @@ final class NativeShell {
     func updateTips() {
         let bar = titleBar
         let icon = bar.appIcon
+        // the find bar's cue is the shim's, given at creation; a language change gives it again
+        let cue = Array(L10n.t("shim.find").utf16) + [0]
+        _ = cue.withUnsafeBufferPointer { SendMessageW(findBar, 0x1501, 1, LPARAM(Int(bitPattern: $0.baseAddress))) } // EM_SETCUEBANNER
         let systemMenuTip = Array(L10n.t("titleBar.systemMenu").utf16) + [0]
         systemMenuTip.withUnsafeBufferPointer { tip in
             nt_tooltip_set(tooltip, UnsafeMutableRawPointer(window), 100, icon.left, 0, icon.right, bar.height, tip.baseAddress)
@@ -5335,10 +5340,13 @@ extension NativeShell: NativeControlHost {
 
     var language: String? { settings.general.language }
 
-    /// setLanguage is Settings ▸ Language; the next start shows it.
+    /// setLanguage is Settings ▸ Language; every window shows it at once.
     func setLanguage(_ tag: String?) {
         settings.general.language = tag
         saveSettings()
+        useLocale(tag)
+        settingsApplied()
+        NativeApp.settingsChanged(from: self)
     }
 
     var localeManifest: LocaleManifest { L10n.manifest }

@@ -311,7 +311,7 @@ $shellPreparations = @{
 $shellLaunches = @{}
 # a case's own time limit, when not $ShellCaseSeconds, and what it removes after its window stops, whether it ran or not
 $shellCaseLimits = @{}
-# a relaunch per bundled language
+# a Settings round trip per bundled language and one relaunch
 $shellCaseLimits["settings-language-switch"] = 420
 $shellTeardowns = @{}
 

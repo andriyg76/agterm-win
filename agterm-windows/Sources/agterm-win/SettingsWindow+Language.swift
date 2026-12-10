@@ -14,7 +14,6 @@ extension SettingsWindow {
         let followsWindows = L10n.t("settings.language.system", ["language": manifest.entry(system)?.endonym ?? system])
         let chosen = original.general.language.flatMap(manifest.entry)?.tag
         fill(combo, [followsWindows] + manifest.locales.map(\.endonym), selected: Self.languageTags.firstIndex(of: chosen) ?? 0)
-        add("STATIC", L10n.t("settings.restartHint"), 0, 260, 64, 232, 40)
     }
 
     /// language is the Language list's choice, nil to follow Windows.

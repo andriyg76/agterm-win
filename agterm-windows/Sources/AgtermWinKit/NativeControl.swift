@@ -127,7 +127,7 @@ public protocol NativeControlHost: AnyObject {
     /// appIcon is Settings ▸ Interface ▸ App icon, every window's.
     var appIcon: AppIconColor { get }
     func setAppIcon(_ color: AppIconColor)
-    /// language is Settings ▸ Language's tag, nil to follow Windows; it applies at the next start.
+    /// language is Settings ▸ Language's tag, nil to follow Windows; every window shows it at once.
     var language: String? { get }
     func setLanguage(_ tag: String?)
     /// localeManifest is the bundled languages; activeLocale is the one this run shows.

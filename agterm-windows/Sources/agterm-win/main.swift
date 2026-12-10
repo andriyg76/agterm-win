@@ -128,7 +128,8 @@ func installAgentSkill() -> AgentSkillSetup.Outcome {
     return outcome
 }
 
-/// useLocale picks the UI language from Settings ▸ Language and Windows, before the banner names its first step.
+/// useLocale picks the UI language from Settings ▸ Language and Windows: at launch, before the banner names its first
+/// step, and again whenever Settings changes it.
 @MainActor
 func useLocale(_ chosen: String?) {
     let locales = bundled("locales", source: "Resources/locales")

@@ -27,10 +27,10 @@ struct App: ParsableCommand {
         }
     }
 
-    /// Sets Settings ▸ Language for the next launch; `tree` reads it back as `language`, `locale list` lists the tags.
+    /// Sets Settings ▸ Language, applied at once; `tree` reads it back as `language`, `locale list` lists the tags.
     struct Language: RequestCommand {
         static let configuration = CommandConfiguration(
-            commandName: "language", abstract: "Interface language for the next launch (a tag from `locale list`, or system).")
+            commandName: "language", abstract: "Interface language (a tag from `locale list`, or system).")
         @Argument(help: "A language tag from `agtermctl locale list`, or system to follow Windows.") var tag: String
         @OptionGroup var options: BasicOptions
 

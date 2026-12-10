@@ -103,7 +103,7 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case dialogStyle = "dialog.style"
     /// appIcon sets the app icon's color; fork delta, served only by agterm-win.
     case appIcon = "app.icon"
-    /// appLanguage sets the interface language applied at the next launch; fork delta, served only by agterm-win.
+    /// appLanguage sets the interface language, applied at once; fork delta, served only by agterm-win.
     case appLanguage = "app.language"
     /// localeList lists the bundled interface languages; fork delta, served only by agterm-win.
     case localeList = "locale.list"

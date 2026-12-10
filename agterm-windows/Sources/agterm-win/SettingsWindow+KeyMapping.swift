@@ -7,7 +7,7 @@ import agtermCore
 /// Settings ▸ Key Mapping: the keyboard layout selected while agterm is active and its mode, the config folder (kept on Save), and the
 /// keymap's and hooks' problems with their Reload buttons, which act at once.
 extension SettingsWindow {
-    static let readOnSave = L10n.t("settings.keyMapping.readOnSave")
+    static var readOnSave: String { L10n.t("settings.keyMapping.readOnSave") }
 
     func addKeyMapping() {
         addCaption(L10n.t("settings.keyMapping.keyboardLayout"), 28, 48, 464)

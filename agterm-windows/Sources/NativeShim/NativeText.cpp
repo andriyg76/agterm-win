@@ -6,8 +6,8 @@
 #include <wchar.h>
 
 namespace {
-// written at launch before any window opens and only read after, so the pointers text hands out stay valid;
-// plain C storage, as MSVC's STL headers refuse the Swift toolchain's clang
+// written and read on the main thread; a replaced text is never freed, as an open card may still draw its pointer.
+// Plain C storage, as MSVC's STL headers refuse the Swift toolchain's clang
 struct Entry {
     char *key;
     wchar_t *text;
@@ -21,7 +21,6 @@ void nt_set_text(const char *key, const uint16_t *text) {
     const wchar_t *wide = reinterpret_cast<const wchar_t *>(text);
     for (size_t index = 0; index < count; index++) {
         if (strcmp(entries[index].key, key) != 0) continue;
-        free(entries[index].text);
         entries[index].text = _wcsdup(wide);
         return;
     }

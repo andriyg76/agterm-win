@@ -65,10 +65,21 @@ public struct Localizer: Sendable {
     }
 }
 
-/// L10n is the interface's locale and the bundled manifest, set once at launch before any window opens.
+/// L10n is the interface's locale and the bundled manifest, set at launch and again when Settings ▸ Language changes.
 public enum L10n {
-    nonisolated(unsafe) public static var current = Localizer.sourceBase
-    nonisolated(unsafe) public static var manifest = LocaleManifest(locales: [])
+    // Settings swaps the locale on the main thread while install and probe threads read it
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var shared = (current: Localizer.sourceBase, manifest: LocaleManifest(locales: []))
+
+    public static var current: Localizer {
+        get { lock.withLock { shared.current } }
+        set { lock.withLock { shared.current = newValue } }
+    }
+
+    public static var manifest: LocaleManifest {
+        get { lock.withLock { shared.manifest } }
+        set { lock.withLock { shared.manifest = newValue } }
+    }
 
     public static func t(_ key: String, _ arguments: [String: String] = [:]) -> String { current.string(key, arguments) }
 

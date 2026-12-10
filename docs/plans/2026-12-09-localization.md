@@ -236,4 +236,3 @@ oblast; and where someone is is not their dialect.
 - Dialect overlays in Weblate as well, once a parent-aware view exists there?
 - Who translates and reviews `es`, `et`, `ca`, `eu`, `fr` and `de` (machine draft plus a native reviewer?), and who owns each dialect.
 - Remote windows: accept English server-side text for now, or map server error codes before phase 2 ships?
-- Live language switch without restart: worth the re-layout work?
