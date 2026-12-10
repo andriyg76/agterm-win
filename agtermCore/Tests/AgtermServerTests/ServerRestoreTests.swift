@@ -130,72 +130,78 @@ struct ServerRestoreTests {
         #expect(session.foregroundCommand == ["htop"])
     }
 
-    @Test func aLostPaneAtStartReplaysItsCaptureInALoginShell() throws {
-        let session = try session()
-        session.foregroundCommand = ["claude", "--continue"]
-        session.daemonBackedPanes.removeAll()
-        let launches = harness.runner.launches.count
-
-        observer.apply([], listedAt: later, replayingLost: true)
-
-        #expect(!session.ended)
-        #expect(session.daemonBackedPanes == [session.paneIdentity])
-        #expect(harness.runner.launches.count == launches + 1)
-        #expect(harness.runner.launches.last?.argv.last == replay(["claude", "--continue"]))
-        #expect(harness.runner.launches.last?.directory == "/tmp")
+    private func restartEnded(_ session: Session, command: String? = nil) async -> ControlResponse {
+        await harness.actions.restartSessionPane(session.id.uuidString, window: nil,
+                                                 options: ControlSessionRestartOptions(command: command, pane: .left))
     }
 
-    @Test func aLostSplitAtStartReplaysItsPinAndKeepsTheSplit() throws {
+    /// answersLaunches lists each launched daemon under its own shell pid, so a restart's follow sees it run.
+    private func answersLaunches() {
+        let runner = harness.runner
+        runner.onCreate = { launch in
+            let pid = Int32(500 + (runner.records ?? []).count)
+            runner.records = (runner.records ?? []) + [ZmxSessionRecord(name: launch.name, clients: 0, leaderPID: pid)]
+        }
+    }
+
+    @Test func aLostPaneEndsItsSessionAndKeepsItsRestoreContext() throws {
         let session = try session(split: true)
         let split = try #require(session.splitPaneIdentity)
+        foregrounds.value = [100: .program(["claude", "--continue"]), 101: .program(["htop"])]
+        observer.apply([record(session.paneIdentity, pid: 100), record(split, pid: 101)], listedAt: later)
         harness.store.setRestoreCommand("npm run dev", pane: .right, forSession: session.id)
-        session.splitForegroundCommand = ["htop"]
-
-        observer.apply([record(session.paneIdentity, pid: 100)], listedAt: later, replayingLost: true)
-
-        #expect(session.hasSplit)
-        #expect(session.daemonBackedPanes.contains(split))
-        let script = ZmxReplayScript.render(commandLine: "npm run dev", integrationDirectory: harness.panes.configuration.resourcesDirectory
-                                                + "/shell-integration/zsh", inheritedZdotdir: nil, shell: "/bin/zsh")
-        #expect(harness.runner.launches.last?.argv.last == script)
-    }
-
-    @Test func anExitedPaneAtStartClosesAsBefore() throws {
-        let session = try session()
-        session.foregroundCommand = ["htop"]
-        FileManager.default.createFile(atPath: harness.panes.exitRecord(session.paneIdentity), contents: nil)
         let launches = harness.runner.launches.count
 
-        observer.apply([], listedAt: later, replayingLost: true)
-
-        #expect(harness.store.session(withID: session.id) == nil)
-        #expect(harness.runner.launches.count == launches)
-    }
-
-    @Test func aLostPaneAfterStartStillEndsItsSession() throws {
-        let session = try session()
-        session.foregroundCommand = ["htop"]
-
-        observer.apply([], listedAt: later)
+        observer.apply([], listedAt: later.addingTimeInterval(observer.captureInterval))
 
         #expect(session.ended)
+        #expect(harness.runner.launches.count == launches)
+        let snapshot = try #require(saved(session))
+        #expect(snapshot.ended == true)
+        #expect(snapshot.foregroundCommand == ["claude", "--continue"])
+        #expect(snapshot.splitForegroundCommand == ["htop"])
+        #expect(snapshot.splitRestoreCommand == "npm run dev")
+        #expect(snapshot.hasSplit == true)
     }
 
-    @Test func theDenylistFileReplacesTheDefault() throws {
+    @Test func restartingAnEndedSessionRunsEachPanesRestoreProgram() async throws {
+        let session = try session(split: true)
+        session.foregroundCommand = ["claude", "--continue"]
+        session.splitForegroundCommand = ["htop"]
+        harness.store.setRestoreCommand("npm run dev", pane: .right, forSession: session.id)
+        observer.apply([], listedAt: later)
+        #expect(session.ended)
+        answersLaunches()
+        let launches = harness.runner.launches.count
+
+        let reply = await restartEnded(session)
+
+        #expect(reply.ok, "\(reply.error ?? "")")
+        #expect(!session.ended)
+        #expect(reply.result?.restart?.replayedArgv == ["claude", "--continue"])
+        let pin = ZmxReplayScript.render(commandLine: "npm run dev", integrationDirectory: harness.panes.configuration.resourcesDirectory
+                                             + "/shell-integration/zsh", inheritedZdotdir: nil, shell: "/bin/zsh")
+        #expect(harness.runner.launches.dropFirst(launches).map { $0.argv.last } == [replay(["claude", "--continue"]), pin])
+        #expect(session.daemonBackedPanes == Set([session.paneIdentity, try #require(session.splitPaneIdentity)]))
+    }
+
+    @Test func restartingAnEndedSessionHonoursTheDenylistFile() async throws {
         let config = harness.scratch.root + "/.config/agterm"
         try FileManager.default.createDirectory(atPath: config, withIntermediateDirectories: true)
         try "# mine\nhtop\n".write(toFile: config + "/restore-denylist.conf", atomically: true, encoding: .utf8)
-        let denied = try session(), allowed = try session()
+        let denied = try session(command: "make"), allowed = try session()
         denied.foregroundCommand = ["htop"]
         allowed.foregroundCommand = ["tmux", "attach"]
-        denied.daemonBackedPanes.removeAll()
-        allowed.daemonBackedPanes.removeAll()
+        observer.apply([], listedAt: later)
+        answersLaunches()
 
-        observer.apply([], listedAt: later, replayingLost: true)
+        let deniedReply = await restartEnded(denied)
+        let allowedReply = await restartEnded(allowed)
 
-        let scripts = harness.runner.launches.suffix(2).map { $0.argv.last }
-        #expect(scripts.contains(replay(["tmux", "attach"])))
-        #expect(!scripts.contains(replay(["htop"])))
+        #expect(deniedReply.ok && allowedReply.ok)
+        #expect(deniedReply.result?.restart?.replayedArgv == nil)
+        #expect(allowedReply.result?.restart?.replayedArgv == ["tmux", "attach"])
+        #expect(harness.runner.launches.suffix(2).first?.argv == [], "a refused capture preempts the creation command")
     }
 
     @Test func sessionRestorePinsAPaneAndTreeReadsItBack() async throws {
@@ -271,29 +277,34 @@ struct ServerRestoreLifecycleTests {
         return runner
     }
 
-    @Test func aCaptureOutlivesTheServerAndReplaysWhenTheHostLostTheDaemon() throws {
+    @Test func anEndedSessionKeepsItsContextAcrossAServerRestart() throws {
         let scratch = try ServerScratch()
         defer { scratch.remove() }
         let identity = AppIdentity(version: "1.2.3")
         let first = try AgtermServer.start(configuration: scratch.configuration(), identity: identity, environment: scratch.environment,
                                            runner: listingRunner())
         let reply = first.actions.createSession(ControlSessionCreateOptions(
-            window: nil, cwd: nil, workspace: nil, workspaceName: nil, createWorkspace: nil, command: nil, wait: nil,
+            window: nil, cwd: scratch.root, workspace: nil, workspaceName: nil, createWorkspace: nil, command: nil, wait: nil,
             name: nil, after: nil, before: nil, noSelect: false))
         let id = try #require(reply.result?.id.flatMap(UUID.init(uuidString:)))
         try #require(first.store.session(withID: id)).foregroundCommand = ["claude", "--continue"]
         first.stop()
 
-        let runner = listingRunner()
+        let runner = FakeZmxRunner()
         let second = try AgtermServer.start(configuration: scratch.configuration(), identity: identity, environment: scratch.environment,
                                             runner: runner)
-        defer { second.stop() }
+        let ended = try #require(second.store.session(withID: id))
+        #expect(ended.ended)
+        #expect(runner.launches.isEmpty)
+        second.stop()
 
-        let session = try #require(second.store.session(withID: id))
-        #expect(!session.ended)
+        let third = try AgtermServer.start(configuration: scratch.configuration(), identity: identity, environment: scratch.environment,
+                                           runner: FakeZmxRunner())
+        defer { third.stop() }
+        let session = try #require(third.store.session(withID: id))
+        #expect(session.ended)
         #expect(session.foregroundCommand == ["claude", "--continue"])
-        let script = ZmxReplayScript.render(argv: ["claude", "--continue"], integrationDirectory: second.configuration.resourcesDirectory
-                                                + "/shell-integration/zsh", inheritedZdotdir: nil, shell: "/bin/zsh")
-        #expect(runner.launches.map { $0.argv.last } == [script])
+        #expect(session.effectiveCwd == scratch.root)
+        #expect(third.actions.restoreProgram(session, pane: .left) == .replay(["claude", "--continue"]))
     }
 }

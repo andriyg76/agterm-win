@@ -1841,8 +1841,8 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">tree</span> as
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">foreground</span> or
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">splitForeground</span>. Requires Live sessions
-                mode and a local pane, or a row of an agterm-server window, which its server restarts; there an Ended row restarts its left pane with
-                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--command</span>, else its restore pin or captured program. A row attached from another host is restarted there and this pane follows
+                mode and a local pane, or a row of an agterm-server window, which its server restarts; there an Ended row restarts both panes from the left pane:
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--command</span> for the left, else each pane's restore pin, captured program or creation command. A row attached from another host is restarted there and this pane follows
                 the new shell; an agterm there too old for it refuses. The scratch terminal is refused. A pane id that does not resolve is an error even beside
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--pane</span>.
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">LINE</span> is one shell line of at most 4096
@@ -2280,8 +2280,8 @@
                 auto-capture. Read back as the session node's
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">restoreCommand</span> (main pane) or
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">splitRestoreCommand</span> (split pane). On a session attached from another Mac or agterm-server, or in a
-                server's window, the pin is set on the origin's pane. agterm-server applies it when it starts a pane whose daemon is gone
-                (a host reboot), before the pane's captured program and its creation command.
+                server's window, the pin is set on the origin's pane. On agterm-server, restarting a session Ended by a host reboot runs the pin,
+                else the pane's captured program, else its creation command.
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
                 The override is written now and consumed on the <em>next</em> launch — it never touches the running session — and it is

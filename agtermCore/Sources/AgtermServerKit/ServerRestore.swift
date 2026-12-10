@@ -1,9 +1,9 @@
 import Foundation
 import agtermCore
 
-/// ServerRestore is agterm-server's Live-mode fallback for a pane whose daemon is gone: it captures each pane's foreground
-/// program while the daemon runs, and picks what a replacement daemon runs from the pin, the capture and the creation
-/// command, through `CommandRestore.restorePlan`. `.claude/rules/control-api.md` owns the contract.
+/// ServerRestore is what restarting a session ended by a lost daemon brings back: each pane's foreground program,
+/// captured while the daemon ran, or its pin or creation command, chosen by `CommandRestore.restorePlan`.
+/// `.claude/rules/control-api.md` owns the contract.
 enum ServerRestore {
     /// Capture is what one read of a pane records.
     enum Capture: Equatable {
@@ -23,7 +23,7 @@ enum ServerRestore {
         return .program(argv)
     }
 
-    /// program is what a replacement daemon runs: the pin typed into a login shell, else the capture replayed before
+    /// program is what a restarted pane runs: the pin typed into a login shell, else the capture replayed before
     /// one, else the creation command as it was created. A capture the denylist or the replay rules refuse still
     /// preempts the creation command, as on a Mac, and leaves a plain shell.
     static func program(pin: String?, captured: [String]?, initial: String?, wait: Bool, shell: String,

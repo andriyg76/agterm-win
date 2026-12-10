@@ -114,14 +114,14 @@ public final class AgtermServer {
     }
 
     /// adopt applies one listing before the socket serves anything: a restarted server takes its surviving
-    /// daemons back and starts the lost ones again with their restore program, and settles the exited ones. A listing that fails is retried; the observer keeps
+    /// daemons back and settles the ones gone meanwhile. A listing that fails is retried; the observer keeps
     /// trying after that, and nothing is settled from a failed one.
     private func adopt(_ runner: any ZmxRunner) {
         for attempt in 0..<3 {
             if attempt > 0 { Thread.sleep(forTimeInterval: 0.5) }
             let began = Date()
             guard let records = try? runner.list() else { continue }
-            observer.apply(records, listedAt: began, replayingLost: true)
+            observer.apply(records, listedAt: began)
             return
         }
     }

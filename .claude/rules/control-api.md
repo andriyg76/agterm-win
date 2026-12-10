@@ -2763,9 +2763,10 @@ Only agterm-win's ensure records a host today (`RemoteHost.inspect`); a Mac stil
   each live pane's foreground (`ProcReplay.observation`, the daemon's own shell counting as none) at most every
   `captureInterval` of listings and saves on a change, and `stop` captures once more, since a host restart gives no
   quit. `AgtermServer.start` puts the snapshot's captures back, which `AppStore.restore(from:)` leaves to a Mac's
-  launch arming, and its first listing (`replayingLost`) starts each lost, not exited, pane with
-  `CommandRestore.restorePlan`'s choice: pin `.returning`, capture `.replay`, creation `.command`.
-  A daemon lost later still ends its session; `session.restart` without `--command` on it uses the same choice.
+  launch arming. A lost daemon still ends its session, by the user's decision never replayed on its own; the ended
+  session keeps its captures, pins, cwds and split, and only `session.restart` without `--command` on it replays,
+  every pane through `CommandRestore.restorePlan`'s choice: pin `.returning`, capture `.replay`, creation `.command`.
+  The captures are not in `tree` (see Restore commands); a read-back of what Restart runs is an open question.
   `restore-denylist.conf` is read from `ConfigPaths` with the server's `AGTERM_STATE_DIR`, else the default set.
 - `ServerCommandPolicy.served` is default-deny: a protocol command reaches the server's store only once it
   is listed there, and `HeadlessCommandPolicy` gives the physical-window reason for the rest.

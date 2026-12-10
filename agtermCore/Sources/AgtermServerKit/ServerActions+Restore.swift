@@ -1,8 +1,8 @@
 import Foundation
 import agtermCore
 
-/// `session.restore`, `restore.capture` and `restore.clear` on agterm-server, which replays them when a pane's daemon is
-/// gone at start or an ended session restarts (`ServerRestore`). There is no launch mode: the server is always Live.
+/// `session.restore`, `restore.capture` and `restore.clear` on agterm-server, whose restart of an ended session replays
+/// them (`ServerRestore`). There is no launch mode: the server is always Live.
 extension ServerActions {
     public func setSessionRestore(_ target: String?, window: String?, update: ControlSessionRestoreUpdate) -> ControlResponse {
         withSession(target, window: window) { session in
@@ -52,7 +52,7 @@ extension ServerActions {
         return ServerRestore.captureAll(store: store, panes: panes, leaders: leaders, observe: replayObservation).programs
     }
 
-    /// restoreProgram is what `pane` of `session` runs when its daemon is started again.
+    /// restoreProgram is what `pane` of an ended `session` runs when it restarts.
     func restoreProgram(_ session: Session, pane: StatusPane) -> ServerShell.Program {
         ServerRestore.program(for: session, pane: pane, shell: (panes.shellPath as NSString).lastPathComponent, denylist: panes.restoreDenylist())
     }

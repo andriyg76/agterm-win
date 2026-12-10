@@ -197,13 +197,13 @@ Selecting it, or a command that must act on it (`session type`, `session search`
 `session copy` answer `session not realized` and leave it queued. A main pane still `(not realized)` long
 after its neighbours came up is a different fault, not pacing.
 
-### "An agterm-server session came back as a plain shell after a reboot"
+### "agterm-server sessions are Ended after a reboot" / "Restart gave a plain shell"
 
-agterm-server replays a lost pane only at its own start: its pin, else the program captured up to 10 s before the
+A host restart ends every daemon, so each session is Ended; nothing restarts on its own.
+Restart (`session restart` without `--command`) runs each pane's pin, else the program captured up to 10 s before the
 daemon died, else its `--command`.
 A program started less than 10 s before the host went down, a denylisted one, or one whose argv has control
 characters or invalid UTF-8 comes back as a plain shell.
-A session marked ended stays ended until `session restart` (no `--command`) replays it the same way.
 Pin the exact line with `session restore "cmd"` when the capture is not what should run.
 
 ### "My session restore override didn't fire"

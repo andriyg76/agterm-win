@@ -869,7 +869,7 @@ error keeps those names for compatibility.
   hidden since a Live relaunch on the Mac running it answers `session not realized` until its surface exists. Reply after the new
   shell exists: `restart.oldPid`, `restart.newPid`, `restart.paneID`, `pane`. Those are the pane's shells;
   read the program from `tree`'s `foreground`/`splitForeground`. Live sessions mode, a local pane or a row of
-  an agterm-server window (its server restarts it; an Ended row there restarts its left pane with `--command`, else its `session restore` pin or captured program), or a
+  an agterm-server window (its server restarts it; an Ended row there restarts both panes from the left: `--command` for the left, else each pane's pin, capture or creation command), or a
   session attached from another host (that host restarts it, and this pane follows the new shell; an agterm there too
   old for it refuses), no scratch. An unresolved `--pane-id` is an error even beside `--pane`. LINE is one shell line, at most
   4096 bytes. Clears that pane's status, ask, HUD and pane overlay; keeps its restore pin. A
@@ -1110,10 +1110,10 @@ error keeps those names for compatibility.
   A split hidden at quit keeps its identity and pin; showing it after restart creates the pane and applies
   the saved rerun policy. On a session attached from another Mac or agterm-server, or in a server's window, the
   pin is set on the origin's pane.
-  agterm-server replays it, else the pane's captured program (taken every 10 s and at a clean stop), else its
-  `--command`, inside a login shell when the pane's daemon is gone at server start (a host reboot,
-  `wsl --shutdown`), and when `session restart` without `--command` brings back an ended session; it honours
-  `~/.config/agterm/restore-denylist.conf` (`$AGTERM_STATE_DIR/config` when set), defaulting to tmux/screen/zellij.
+  On agterm-server a lost daemon (a host reboot, `wsl --shutdown`) leaves the session Ended with its context kept;
+  `session restart` without `--command` (the sidebar's Restart) brings back each pane in its directory running its
+  pin, else its captured program (taken every 10 s and at a clean stop), else its `--command`, inside a login shell.
+  It honours `~/.config/agterm/restore-denylist.conf` (`$AGTERM_STATE_DIR/config` when set), default tmux/screen/zellij.
   `restore capture` and `restore clear` work there too, with no mode gate; a cleared capture is taken again at the
   next 10 s capture while its program runs.
   It exists for NON-IDEMPOTENT commands — `claude --resume <id> --fork-session` mints a NEW session on every
