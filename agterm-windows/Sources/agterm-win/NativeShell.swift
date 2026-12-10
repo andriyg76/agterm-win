@@ -599,7 +599,10 @@ final class NativeShell {
         }
         servers.append(started)
         log("native shell: starting agterm-server in \(started.label)")
-        if running == nil { idleDeck.primary.show(notice: serverName == nil ? NativeShell.noSessionNotice : "") }
+        if running == nil {
+            let local = serverName == nil
+            idleDeck.primary.show(notice: local ? NativeShell.noSessionNotice : "")
+        }
         catalogChanged()
         // a Live sessions host runs agterm itself: nothing to install or start there
         if origin { started.remote.start() } else { prepareAndConnect(started, forceInstall: installing) }
