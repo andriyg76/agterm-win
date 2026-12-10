@@ -11,6 +11,8 @@ enum RemoteRoute: Sendable {
     case attached(AttachedPlan)
     /// reopenAttached reopens a Recent Closed entry of a row attached from another host.
     case reopenAttached(UUID, window: String?)
+    /// restore pins a pane of a remote window's row on its server.
+    case restore(RemoteCatalogActions, UUID, ControlArgs?)
     case refused(ControlResponse)
 }
 
@@ -24,8 +26,9 @@ extension ControlServer {
         if let route = attachedRoute(request) { return route }
         if let route = historyRoute(request) { return route }
         if let route = attachedRecentRoute(request) { return route }
-        if request.cmd == .sessionRestore, routedStore(request)?.remoteActions != nil {
-            return .refused(ControlResponse(ok: false, error: "agterm-server keeps every pane running"))
+        if request.cmd == .sessionRestore, case .success(let (store, id)) = resolver.resolveSessionTarget(request.target, window: request.args?.window),
+           let actions = store.remoteActions {
+            return .restore(actions, id, request.args)
         }
         if request.cmd == .sessionClose || request.cmd == .sessionTerminate, let target = request.args?.targets?.first ?? request.target, target.lowercased() != "active" {
             return closeRoute(request, target: target)
@@ -125,6 +128,8 @@ extension ControlServer {
             return await serverPageResult(page, host: host)
         case .attached(let plan):
             return await runAttached(plan, recordsHistory: recordsHistory)
+        case .restore(let actions, let id, let args):
+            return await actions.restore(id, args: args)
         case .reopenAttached(let id, let window):
             defer { refreshWindowCache() }
             return await reopenAttached(id, window: window, recordsHistory: recordsHistory)
