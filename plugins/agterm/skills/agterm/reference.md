@@ -3045,7 +3045,9 @@ menu order with one type key, `ssh = 'HOST'`, `putty = 'SESSION'`, `wsl = 'DISTR
 putty); `program`, `base`, `args` and `args_after` can be set on a record or in `[defaults.TYPE]`, and `on = 'NAME'` runs a
 docker record through another ssh or putty record. `forward = ['LOCAL:REMOTE' | 'LOCAL:HOST:REMOTE']` keeps one
 `ssh -N -L` (or `plink -N -L`) bound to this PC's loopback while the remote's window is open, read back as `window list`'s
-`remote.forward` (`pairs`, `state` running|stopped, `reason`). At launch it moves an old `remote.properties` in as `cmd` records (kept
+`remote.forward` (`pairs`, `state` running|stopped, `reason`). A docker record's `create.image` (with `create.user`,
+`workdir`, `mounts`, `ports`, `env`, `args`) creates a missing container (`docker run -dit`) and starts a stopped one before
+the window connects; `agtermctl server recreate NAME` removes and recreates it, opening no socket. At launch it moves an old `remote.properties` in as `cmd` records (kept
 as `remote.properties.migrated`) and converts a macOS-format `remotes.conf` to `ssh` records (kept as `remotes.conf.mac`).
 The cookbook's `windows-remote-hosts` skill edits the file.
 

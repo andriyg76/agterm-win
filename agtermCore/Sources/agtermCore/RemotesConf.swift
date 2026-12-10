@@ -187,7 +187,7 @@ public struct RemotesConf: Equatable, Sendable {
                                                     forwardArgv: try? forward?.get()))
             }
         }
-        return (RemoteCommands(entries: entries), diagnostics)
+        return (RemoteCommands(entries: entries, conf: self), diagnostics)
     }
 }
 

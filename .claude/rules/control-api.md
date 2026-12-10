@@ -336,7 +336,9 @@ the config directory by `SettingsModel` (a notification on bad lines) or agterm-
 a remote window, refuses an undefined one, and writes the file from `wsl -l -q` only while none exists.
 On Windows `RemoteCommands.fileName` is `remotes.conf`: `RemotesConf` reads its `[remote.NAME]` records and builds each
 entry's argv (`Entry.record` keeps the record), and `RemotesMigration` folds `remote.properties` and a macOS
-`remotes.conf` in once at launch, keeping both originals.
+`remotes.conf` in once at launch, keeping both originals. `RemoteForwards` (agterm-win) holds a record's `forward`
+tunnels while its window is open (`window.list` `remote.forward`); a docker record's `create` is ensured in
+`RemoteHost.inspect` through `RemotesConf.ensureContainer`, and `server recreate` is a local-only CLI like `server install`.
 A name whose probe finds Windows is recorded in `RemoteWindowsHosts`, and every `RemoteSession` builder then sends one cmd line:
 the server's or the terminal's `agtermctl.exe --argv-base64 WORDS` (`RemoteWindowsLine`), since cmd carries no quote, `%`
 or operator safely through ssh and PowerShell and stdin belongs to the streams; the attach runs zmx through the hidden

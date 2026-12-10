@@ -6,7 +6,7 @@ import agtermCore
 
 /// Server is `server install` on agterm-win, where a host is a `remote.properties` remote, such as a WSL distribution.
 struct Server: ParsableCommand {
-    static let configuration = CommandConfiguration(abstract: "agterm-server on remote.properties remotes.", subcommands: [Install.self, Probe.self, Start.self, ServerUpdates.self])
+    static let configuration = CommandConfiguration(abstract: "agterm-server on remote.properties remotes.", subcommands: [Install.self, Probe.self, Start.self, Recreate.self, ServerUpdates.self])
 
     struct Install: ParsableCommand {
         static let configuration = CommandConfiguration(
@@ -45,6 +45,34 @@ struct Server: ParsableCommand {
             let code = try RemoteServerInstaller.install(destination: destination, source: source,
                                                          ifDifferent: ifDifferent.flatMap(ServerInstall.IfDifferent.init(rawValue:)))
             if code != 0 { throw ExitCode(code) }
+        }
+    }
+}
+
+extension Server {
+    struct Recreate: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Remove a docker remote's container and create it again from its create settings.",
+            discussion: """
+            Runs `docker rm -f` and then `docker run` with the record's create.image, mounts, ports, env and args, through \
+            the record's docker (on this PC, or on its `on` record's host). Whatever the container held outside its mounts \
+            is lost. Exits 0 once the new container runs, and 1 when the record has no create table or docker failed.
+            """)
+        @Argument(help: "The docker record's name in remotes.conf.") var destination: String
+
+        func run() throws {
+            RemoteCommands.useConfigured()
+            guard RemoteCommands.current.command(for: destination) != nil else {
+                throw SocketClientError("\(destination) is not defined in \(RemoteCommands.fileName)")
+            }
+            let docker: RemotesConf.Run = { argv in
+                let answer = try Server.run(argv)
+                return (answer.status == 0, answer.output + Data(answer.errors.utf8))
+            }
+            guard try RemoteCommands.current.ensureContainer(destination, recreate: true, run: docker) != nil else {
+                throw SocketClientError("\(destination) is not a docker record with a create table")
+            }
+            print("\(destination): container recreated")
         }
     }
 }

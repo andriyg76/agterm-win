@@ -66,6 +66,26 @@ the remote's window is open, so use it instead of `LocalForward` in `~/.ssh/conf
 again on every remote command. For a container on that host, publish its port on the host and forward to that:
 the record's `forward` is the second hop. `agtermctl window list --json` reports the tunnel as `remote.forward`.
 
+A docker record can say how its container is made, so agterm creates it when missing and starts it when stopped:
+
+```toml
+[remote.dev]
+docker = 'dev'
+on = 'work'
+create.image = 'ubuntu:24.04'
+create.user = 'agterm'
+create.workdir = '/home/agterm'
+create.mounts = ['/srv/dev:/home/agterm/src']
+create.ports = ['18080:3000']
+create.env = ['TZ=UTC']
+forward = ['8080:18080']
+```
+
+`create.user`, `workdir` and `env` also apply to every command agterm runs there. With `on`, the mounts and the
+`create.ports` HOST side name the ssh host's paths and ports; `forward` then brings a host port to this PC.
+File ▸ Recreate Container… or `agtermctl server recreate dev` replaces the container; ask before running it, since
+anything outside the mounts is lost.
+
 ## Edit it
 
 1. Read the file first, and keep every record and comment you did not write. Ask before changing or removing one.

@@ -1839,6 +1839,31 @@ final class NativeShell {
         }
     }
 
+    /// recreateContainerFromUI is File ▸ Recreate Container…: after a confirmation, the picked docker record's container is
+    /// removed and created again from its `create` table, as `agtermctl server recreate` does, and its open server window
+    /// connects again, installing agterm-server into the new container.
+    private func recreateContainerFromUI() {
+        let names = RemoteCommands.current.conf?.containerNames ?? []
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            var name = names.first
+            if names.count > 1 {
+                name = await pick(names.map { ControlPickItem(id: $0, label: $0) }, prompt: "Recreate which container?",
+                                  action: "Recreate Container")?.id
+            }
+            guard let name else { return }
+            present(.confirm("Remove the container of \(name) and create it again? What it holds outside its mounts is lost.",
+                             action: "Recreate")) { [weak self] answer in
+                guard answer.buttonID == "ok" else { return }
+                Task { @MainActor [weak self] in
+                    let refusal = await Task.detached { RemoteHost(name: name).ensureContainer(recreate: true) }.value
+                    guard let refusal else { return NativeApp.serverShell(name)?.reconnect() ?? () }
+                    self?.present(.notice("Recreate Container: \(refusal)"))
+                }
+            }
+        }
+    }
+
     /// newRemoteSessionFromUI is File ▸ New Remote Session…: a session on the picked remote, through `session.remote.new` in
     /// its server window. The destination is captured when the item is chosen, as on macOS: the session goes into the
     /// server workspace named like this window's current one, else where the server's sidebar is.
@@ -2189,6 +2214,7 @@ final class NativeShell {
         case .attachRemoteAttention: attachRemoteFromUI(scope: .attention)
         case .newRemoteSession: newRemoteSessionFromUI()
         case .openRemoteWindow: openRemoteWindowFromUI()
+        case .recreateContainer: recreateContainerFromUI()
         case .undoClose: undoClose()
         case .clearStatus: clearStatus(selected)
         case .clearRecent: _ = localRecent.clear()
@@ -3904,6 +3930,7 @@ final class NativeShell {
                                    canOpenDetached: canOpenDetached,
                                    canNewRemoteSession: serverName == nil && !menuServers.isEmpty, canOpenRemoteWindow: !menuServers.isEmpty,
                                    canAttachRemote: serverName == nil && !menuServers.isEmpty,
+                                   canRecreateContainer: !(RemoteCommands.current.conf?.containerNames.isEmpty ?? true),
                                    localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu, canResetLive: canResetLive,
                                    shortcuts: shortcuts)
         case 1:

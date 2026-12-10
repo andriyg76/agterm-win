@@ -26,9 +26,19 @@ public struct RemoteCommands: Equatable, Sendable {
     #endif
     public static let propertiesFileName = "remote.properties"
     public let entries: [Entry]
+    /// conf is the `remotes.conf` the entries were built from, nil for the properties format and transient lines.
+    public let conf: RemotesConf?
 
-    public init(entries: [Entry] = []) {
+    public init(entries: [Entry] = [], conf: RemotesConf? = nil) {
         self.entries = entries
+        self.conf = conf
+    }
+
+    /// ensureContainer makes `name`'s container run when its record has `create` (see `RemotesConf.ensureContainer`);
+    /// nil for any other remote.
+    public func ensureContainer(_ name: String, recreate: Bool = false, run: RemotesConf.Run) throws -> RemotesConf.ContainerOutcome? {
+        guard let conf, let record = conf.record(named: name) else { return nil }
+        return try conf.ensureContainer(record, recreate: recreate, run: run)
     }
 
     public func command(for name: String) -> [String]? {
@@ -321,7 +331,7 @@ extension RemoteCommands {
 
         /// merging puts the transient remotes after the file's, a name the file defines keeping the file's command.
         private func merging(_ file: RemoteCommands) -> RemoteCommands {
-            RemoteCommands(entries: file.entries + transient.filter { entry in !file.entries.contains { $0.name == entry.name } })
+            RemoteCommands(entries: file.entries + transient.filter { entry in !file.entries.contains { $0.name == entry.name } }, conf: file.conf)
         }
     }
 }
