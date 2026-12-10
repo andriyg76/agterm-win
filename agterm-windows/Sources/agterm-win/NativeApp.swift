@@ -777,7 +777,8 @@ enum NativeApp {
             node.remote = ControlRemoteWindow(host: parts.name, catalogID: nil, state: open?.serverState,
                                               detachedSessions: store?.catalogDetachedSessions ?? [],
                                               detachedWorkspaces: store?.catalogDetachedWorkspaces ?? [],
-                                              origin: parts.origin == nil ? nil : "mac", originWindow: parts.origin)
+                                              origin: parts.origin == nil ? nil : "mac", originWindow: parts.origin,
+                                              forward: RemoteForwards.readback(parts.name))
             return node
         }
         return locals + servers

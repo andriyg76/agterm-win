@@ -27,6 +27,12 @@ function Get-RemoteWindow([string]$State, [string]$Name) {
     (Invoke-Ctl $State @("window", "list")).result.windows | ? { $_.remote.host -eq $Name } | Select-Object -First 1
 }
 
+# Get-LocalWindowId is the local window: a remote:NAME profile opens there, and an open server window, the active one,
+# has no launch profiles.
+function Get-LocalWindowId([string]$State) {
+    ((Invoke-Ctl $State @("window", "list")).result.windows | ? { -not $_.remote } | Select-Object -First 1).id
+}
+
 function Get-ContainerId([string]$Name) {
     $inspect = Invoke-Docker @("inspect", "-f", "{{.Id}} {{.State.Running}}", $Name)
     if ($inspect.Code -eq 0) { $inspect.Out }
@@ -93,13 +99,13 @@ $shellCases["docker-remotes-forward"] = {
     if ($body -ne "forward-570") { $failures += "$url answered '$body' through the tunnel" }
 
     Note "a remote:NAME profile opens a login shell on the record"
-    $made = Invoke-Ctl $state @("session", "new", "--profile", "Typed ssh")
+    $made = Invoke-Ctl $state @("session", "new", "--window", (Get-LocalWindowId $state), "--profile", "Typed ssh")
     if (-not $made.ok) { $failures += "session new --profile 'Typed ssh' replied $($made | ConvertTo-Json -Compress)" }
     elseif (-not (Wait-SessionText $state $made.result.id $dockerPrompt)) {
         $failures += "the profile's session shows no remote prompt: $((Invoke-Ctl $state @("session", "text", "--target", $made.result.id)).result.text)"
     }
     else { Invoke-Ctl $state @("session", "close", "--target", $made.result.id) | Out-Null }
-    $missing = Invoke-Ctl $state @("session", "new", "--profile", "Missing")
+    $missing = Invoke-Ctl $state @("session", "new", "--window", (Get-LocalWindowId $state), "--profile", "Missing")
     if ($missing.ok) { $failures += "a profile naming no record started a session" }
     Save-Snapshot $Shell "docker-remotes-forward"
 
@@ -156,7 +162,7 @@ $shellCases["docker-remotes-create"] = {
     $name = $dockerRemote.Created
 
     Note "a remote:NAME profile on a docker record"
-    $made = Invoke-Ctl $state @("session", "new", "--profile", "Typed box")
+    $made = Invoke-Ctl $state @("session", "new", "--window", (Get-LocalWindowId $state), "--profile", "Typed box")
     if (-not $made.ok) { $failures += "session new --profile 'Typed box' replied $($made | ConvertTo-Json -Compress)" }
     elseif (-not (Wait-SessionText $state $made.result.id $dockerPrompt)) {
         $failures += "the profile's session shows no remote prompt: $((Invoke-Ctl $state @("session", "text", "--target", $made.result.id)).result.text)"
