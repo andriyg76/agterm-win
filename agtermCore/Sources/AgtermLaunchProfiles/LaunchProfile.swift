@@ -90,13 +90,37 @@ public enum LaunchProfiles {
         return kept + added
     }
 
+    /// remotePrefix starts a profile command that names a `remotes.conf` record: `Work = remote:work`.
+    public static let remotePrefix = "remote:"
+
+    /// resolvingRemotes gives each `remote:NAME` profile its record's terminal command (`RemotesConf.terminalArgv`); a
+    /// profile naming no usable record is dropped with a message.
+    public static func resolvingRemotes(_ profiles: [LaunchProfile], conf: RemotesConf?) -> (profiles: [LaunchProfile], problems: [String]) {
+        var problems: [String] = []
+        let resolved = profiles.compactMap { profile -> LaunchProfile? in
+            guard profile.commandLine.hasPrefix(remotePrefix) else { return profile }
+            let name = String(profile.commandLine.dropFirst(remotePrefix.count)).trimmingCharacters(in: .whitespaces)
+            guard let record = conf?.record(named: name) else {
+                problems.append("profile '\(profile.name)' names remote '\(name)', which remotes.conf does not define; skipped")
+                return nil
+            }
+            guard let argv = conf?.terminalArgv(record) else {
+                problems.append("profile '\(profile.name)' names remote '\(name)', which is not an ssh, putty, wsl or docker record; skipped")
+                return nil
+            }
+            return LaunchProfile(name: profile.name, commandLine: argv.map(WindowsCommandLine.quoted).joined(separator: " "))
+        }
+        return (resolved, problems)
+    }
+
     /// template is a new file: the format, then what this launch detected, commented out.
     public static func template(detected: [LaunchProfile]) -> String {
         let header = """
         # profiles.properties: agterm-win's launch profiles, one `name = command line` per line.
         # agterm-win detects Windows PowerShell, PowerShell 7, Command Prompt, Git Bash and each WSL distribution at
         # every launch. A line here adds a profile, gives a detected one another command line, or hides it with an
-        # empty command (`Command Prompt =`). Detected now:
+        # empty command (`Command Prompt =`). `Work = remote:work` opens a terminal on remotes.conf's record work.
+        # Detected now:
 
         """
         return header + detected.map { "# \($0.name) = \($0.commandLine)\n" }.joined()

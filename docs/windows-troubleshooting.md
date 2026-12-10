@@ -12,7 +12,7 @@ Every install type, the Microsoft Store app included, uses the same two folders:
   from the state folder's path, and Live sessions' zmx sockets and logs in `z\<id>`.
 - **Config**, `%USERPROFILE%\.config\agterm`, upstream agterm's config folder:
   - **Keymap**: `keymap.conf`. **File ▸ Settings ▸ Edit Keymap…** opens it.
-  - **Launch profiles**: `profiles.properties`. **File ▸ Settings ▸ Edit Launch Profiles…** opens it, and Reload Keymap applies it.
+  - **Launch profiles**: `profiles.properties`. **File ▸ Settings ▸ Edit Launch Profiles…** opens it, and Reload Keymap applies it. `Work = remote:work` opens a plain terminal on the `remotes.conf` record `work` (ssh, putty, wsl or docker), with a login shell; a name the file lacks is skipped with a log line.
   - **WSL and remote hosts**: `remotes.conf`. **File ▸ Settings ▸ Edit Remotes…** opens it, writing a commented
     starter first when it is missing; menus read it again on each open.
   - **Themes**: `themes`.

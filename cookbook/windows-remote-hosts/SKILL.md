@@ -8,7 +8,8 @@ description: Edit agterm for Windows' remotes.conf - add, change or remove a ser
 `remotes.conf` lists the server hosts agterm for Windows reaches: hosts running agterm-server, or a Mac in Live sessions
 mode. Each one appears in File ▸ Open Remote Window…, New Remote Session… and Attach Remote…, and in
 `agtermctl window remote open|zmx tree|server install NAME`. agterm has no ssh client of its own, so the user picks the
-transport. A plain terminal to a host is not a remote; it belongs in a launch profile.
+transport. A plain terminal to a host is not a remote; it belongs in a launch profile, which can reuse a record:
+`Work = remote:work` in `profiles.properties` beside this file.
 
 ## Find the file
 

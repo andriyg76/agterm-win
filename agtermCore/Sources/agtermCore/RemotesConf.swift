@@ -131,6 +131,25 @@ public struct RemotesConf: Equatable, Sendable {
         return .success(argv)
     }
 
+    /// loginShell starts the account's login shell inside a container, which `docker exec` does not.
+    static let loginShell = ["/bin/sh", "-c", #"s=$(getent passwd "$(id -u)" | cut -d: -f7); exec "${s:-/bin/sh}" -l"#]
+
+    /// terminalArgv is a plain terminal on `record`'s target, what a launch profile's `remote:NAME` starts: its command with
+    /// a tty and a login shell. nil for a `cmd` record, whose command agterm cannot read, or one that does not build.
+    public func terminalArgv(_ record: Record) -> [String]? {
+        if record.kind == .wsl {
+            let parts = record.parts.over(resolved(.wsl))
+            return [parts.program ?? "wsl.exe"] + (parts.base ?? []) + (parts.args ?? []) + [record.target]
+        }
+        guard record.kind != .cmd, case .success(let argv) = argv(record) else { return nil }
+        let tty = argv.map { $0 == "{tty}" ? "-t" : $0 }
+        switch record.kind {
+        case .docker where record.on != nil: return tty.dropLast() + [CommandRestore.shellQuotedLine(Self.loginShell)]
+        case .docker: return tty + Self.loginShell
+        default: return tty.filter { $0 != "{cmd}" }
+        }
+    }
+
     public enum Refusal: Error, Equatable, CustomStringConvertible {
         case unclosedQuote, noTarget, onNeedsDocker, onNeedsTransport(String), noForwardTransport(Kind)
 

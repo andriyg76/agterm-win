@@ -569,7 +569,9 @@ enum NativeApp {
         let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
         let (overrides, diagnostics) = LaunchProfiles.overrides(fromProperties: text)
         for diagnostic in diagnostics { log("profiles: line \(diagnostic.line): \(diagnostic.message)") }
-        profiles = LaunchProfiles.applying(overrides, to: detectedProfiles)
+        let resolved = LaunchProfiles.resolvingRemotes(LaunchProfiles.applying(overrides, to: detectedProfiles), conf: RemoteCommands.current.conf)
+        for problem in resolved.problems { log("profiles: \(problem)") }
+        profiles = resolved.profiles
         log("native shell: \(profiles.count) launch profile(s): \(profiles.map(\.name).joined(separator: ", "))")
         shells.forEach { $0.profilesChanged() }
     }

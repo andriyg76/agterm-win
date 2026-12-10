@@ -3047,7 +3047,8 @@ docker record through another ssh or putty record. `forward = ['LOCAL:REMOTE' | 
 `ssh -N -L` (or `plink -N -L`) bound to this PC's loopback while the remote's window is open, read back as `window list`'s
 `remote.forward` (`pairs`, `state` running|stopped, `reason`). A docker record's `create.image` (with `create.user`,
 `workdir`, `mounts`, `ports`, `env`, `args`) creates a missing container (`docker run -dit`) and starts a stopped one before
-the window connects; `agtermctl server recreate NAME` removes and recreates it, opening no socket. At launch it moves an old `remote.properties` in as `cmd` records (kept
+the window connects; `agtermctl server recreate NAME` removes and recreates it, opening no socket. A `profiles.properties` line `Work = remote:work` is a launch profile opening a
+login shell on that record. At launch it moves an old `remote.properties` in as `cmd` records (kept
 as `remote.properties.migrated`) and converts a macOS-format `remotes.conf` to `ssh` records (kept as `remotes.conf.mac`).
 The cookbook's `windows-remote-hosts` skill edits the file.
 
