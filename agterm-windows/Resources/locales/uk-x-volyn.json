@@ -98,7 +98,7 @@
     "noSession": "Сесії не вибрано"
   },
   "server": {
-    "cannotDownload": "{{label}}: ця збірка не може завантажити agterm-server ({{error}}). Встановіть з релізної збіркі або запустіть там install.sh.",
+    "cannotDownload": "{{label}}: ця зборка не може завантажити agterm-server ({{error}}). Встановіть з релізної зборкі або запустіть там install.sh.",
     "linuxDidNotStart": "{{label}}: agterm-linux не запустився за {{seconds}} с, шось не те",
     "linuxNotRunning": {
       "message": "agterm-linux встановлено на {{label}}, але він не працює. Запустити agterm-server чи почекати на термінал?",
@@ -106,7 +106,7 @@
     },
     "waitingForLinux": "{{label}}: чекаємо agterm-linux… {{seconds}} с",
     "version": {
-      "differentBuilds": "Це різні збіркі ({{installed}} і {{expected}}).",
+      "differentBuilds": "Це різні зборкі ({{installed}} і {{expected}}).",
       "message": "На {{label}} стоїть agterm-server {{installed}}; а цей agterm-win постачає {{expected}}.",
       "fromNowOn": "Надалі, як версія agterm-server на віддаленому хості гінша:",
       "keep": "Лишити встановлений"
