@@ -91,6 +91,8 @@ C-boundary concurrency before changing the bridge.
 - A check that needs another app in front when an open event reaches a Debug instance (a URL or a Finder
   open) runs from a companion of this session in the live agterm, typed with `session type` and read with
   `session text`, never handed to Eugene.
+- With the phone leading a pane, run `agtermctl session lead --target <id> --socket <isolated>` on the Mac to show the
+  phone's take-back card; `session type` sends input without taking the lead.
 - Put nontrivial work in an isolated worktree and remove it after merge. See the build section for artifact
   links and cleanup.
 - Comments and docs are liabilities kept short. Keep only non-obvious constraints, rejected alternatives,
