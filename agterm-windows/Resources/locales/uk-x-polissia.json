@@ -1,9 +1,6 @@
 {
   "settings": {
     "restartHint": "Змєни діють після перезапуску agterm.",
-    "tab": {
-      "notifications": "Сповіещення"
-    },
     "language": {
       "dialect": "Говір",
       "dialectHint": "Діє, поки мова інтерфейсу — мова цього говору."
@@ -23,11 +20,6 @@
     "interface": {
       "sidebar": "Бочна панель"
     },
-    "notifications": {
-      "banners": "Показувати сповіещення Windows",
-      "sound": "Відтворювати звук сповіещення",
-      "unseenCount": "Рахувати сповіещення біля ● сесії"
-    },
     "agentStatus": {
       "includesActive": "Переход за увагою включає активні сесії"
     },
@@ -39,9 +31,6 @@
     "interfaceElement": {
       "split": "Роздєлення",
       "sidebarToggle": "Перемикач бочної панелі"
-    },
-    "statusShape": {
-      "star": "Зірка"
     }
   },
   "menu": {
@@ -58,7 +47,7 @@
     "topLevelSessions": "Сесії верхнього ровня"
   },
   "dialog": {
-    "dontAskAgain": "Буольше не питати"
+    "dontAskAgain": "Больше не питати"
   },
   "tint": {
     "color": {
@@ -111,10 +100,9 @@
   },
   "clipboard": {
     "message": "Програма в терміналі намагається замінити вмєст вашого буфера обміну.",
-    "dontAsk": "Буольше не питати в цій сесії"
+    "dontAsk": "Больше не питати в цій сесії"
   },
   "startup": {
-    "preparingHooks": "Підготовка хуків і сповіещень…",
     "checkingLiveSessions": "Провєрка живих сесій…"
   }
 }
