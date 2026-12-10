@@ -1433,6 +1433,18 @@ struct SocketClientTests {
         defer { close(owner) }
         #expect(flock(owner, LOCK_EX | LOCK_NB) == 0)
     }
+
+    @Test func localeListMarksTheRunningLanguageAndNamesParents() {
+        var result = ControlResult()
+        result.locales = [ControlLocale(tag: "en", parent: nil, endonym: "English", tier: "base", overlay: false, active: false),
+                          ControlLocale(tag: "uk", parent: nil, endonym: "Українська", tier: "core", overlay: false, active: true),
+                          ControlLocale(tag: "uk-u-sd-ua46", parent: "uk", endonym: "Львівська", tier: "dialect", overlay: true, active: false)]
+        #expect(SocketClient.formatResponse(ControlResponse(ok: true, result: result)) == """
+              en  English  base
+            * uk  Українська  core
+              uk-u-sd-ua46  Львівська  dialect (over uk)
+            """)
+    }
 }
 
 private final class RefusedSocket {

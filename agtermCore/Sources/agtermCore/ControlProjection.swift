@@ -813,6 +813,9 @@ public struct ControlTree: Codable, Sendable, Equatable {
     /// serverUpdates is agterm-win's `ServerUpdatePolicy.rawValue`, the read side of `server.updates`; omitted by a host
     /// that installs no agterm-server.
     public let serverUpdates: String?
+    /// language is agterm-win's chosen interface language tag, or `system`, the read side of `app.language`.
+    /// Omitted by a host without one.
+    public var language: String?
     /// flaggedOrder is the window's saved flagged order as session ids, the flat and plain rows' order and the
     /// read side of `session.flag move`; omitted when nothing is flagged.
     public let flaggedOrder: [String]?

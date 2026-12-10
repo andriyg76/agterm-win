@@ -70,9 +70,9 @@ final class NativeUpdates {
     }
 
     private func askPermission() {
-        let titles = ["Check Automatically", "Don't Check"]
-        ask(caption: "agterm", instruction: "Check for updates automatically?",
-            content: "Should agterm-win automatically check for updates? You can always check for updates manually from the Help menu.",
+        let titles = [L10n.t("updates.checkAutomatically"), L10n.t("updates.dontCheck")]
+        ask(caption: "agterm", instruction: L10n.t("updates.permissionTitle"),
+            content: L10n.t("updates.permissionText"),
             buttons: titles) { [self] picked in
             NativeApp.settings.updates.automaticChecks = picked == 0
             NativeApp.saveSettings()
@@ -128,7 +128,7 @@ final class NativeUpdates {
                     message(WindowsUpdates.upToDate, WindowsUpdates.upToDateText(current: current), icon: MB_ICONINFORMATION)
                 case .failure(let error):
                     flow.updateCycleEnded()
-                    message("Update Error", "The update check failed: \(error.text)", icon: MB_ICONWARNING)
+                    message(L10n.t("updates.errorTitle"), L10n.t("updates.checkFailed", ["reason": error.text]), icon: MB_ICONWARNING)
                 }
             }
         }
@@ -219,7 +219,7 @@ final class NativeUpdates {
         dialogShown = true
         let text = WindowsUpdates.dialogText(version: offer.version, current: current, action: offer.action)
         // Esc and the close box remind later, the dialog's second button
-        ask(caption: "Software Update", instruction: text.instruction, content: text.content,
+        ask(caption: L10n.t("updates.caption"), instruction: text.instruction, content: text.content,
             buttons: WindowsUpdates.dialogButtons(offer.action), cancel: 1) { [self] picked in
             dialogShown = false
             let answer = WindowsUpdates.answer(button: picked)
@@ -250,7 +250,7 @@ final class NativeUpdates {
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
                         log("updates: Store install of \(version) ended \(outcome)")
-                        if outcome < 0 { self.message("Update Error", "The Store could not install agterm-win \(version).", icon: MB_ICONWARNING) }
+                        if outcome < 0 { self.message(L10n.t("updates.errorTitle"), L10n.t("updates.storeFailed", ["version": version]), icon: MB_ICONWARNING) }
                     }
                 }
             }
@@ -262,7 +262,7 @@ final class NativeUpdates {
     /// install downloads the setup.exe beside its `.sha256`, checks it and runs its wizard, which closes agterm-win; the
     /// notice bar says what is happening meanwhile.
     private func install(_ installer: URL, name: String, checksum: URL, version: String) {
-        notice = NoticeBar.Message(source: "updates", text: "Downloading agterm-win \(version)…", severity: .progress)
+        notice = NoticeBar.Message(source: "updates", text: L10n.t("updates.downloading", ["version": version]), severity: .progress)
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("agterm-win-update")
         DispatchQueue.global().async {
             var failure: String?
@@ -284,7 +284,7 @@ final class NativeUpdates {
                 MainActor.assumeIsolated {
                     log("updates: install of \(version) \(failure.map { "failed: \($0)" } ?? "started \(file.path)")")
                     self.notice = failure.map {
-                        NoticeBar.Message(source: "updates", text: "agterm-win \(version) was not installed: \($0)", severity: .error, actions: [.openLog])
+                        NoticeBar.Message(source: "updates", text: L10n.t("updates.notInstalled", ["version": version, "reason": $0]), severity: .error, actions: [.openLog])
                     }
                 }
             }
@@ -319,7 +319,7 @@ final class NativeUpdates {
     }
 
     private func message(_ title: String, _ text: String, icon: Int32) {
-        AppDialogs.present(AppDialog.notice("\(title)\n\n\(text)", caption: "Software Update"), owner: NativeApp.front?.window)
+        AppDialogs.present(AppDialog.notice("\(title)\n\n\(text)", caption: L10n.t("updates.caption")), owner: NativeApp.front?.window)
     }
 
     nonisolated private static let system32 = (ProcessInfo.processInfo.environment["SystemRoot"] ?? "C:\\Windows") + "\\System32\\"

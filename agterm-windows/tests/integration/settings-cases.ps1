@@ -34,7 +34,7 @@ $settingsIds = @{
     inputLayout = 137; configDirectory = 138; chooseConfig = 139; defaultConfig = 140; keymapDiagnostics = 141; reloadKeymap = 142
     inheritGhostty = 143; linkOpenMode = 144; confirmQuit = 145; sidebarDensity = 146
     sidebarFontSize = 147; sidebarFontArrows = 148; interfaceFontSize = 149; interfaceFontArrows = 150
-    hooksDiagnostics = 151; reloadHooks = 152; alwaysDark = 153; dialogStyle = 154; serverUpdates = 155; appIcon = 156; inputLayoutMode = 157
+    hooksDiagnostics = 151; reloadHooks = 152; alwaysDark = 153; dialogStyle = 154; serverUpdates = 155; appIcon = 156; inputLayoutMode = 157; language = 158
     # SettingsWindow.elementBase plus the element's index in InterfaceElement.allCases
     sessionName = 403; scratch = 408; overlayToggle = 410; newSession = 416; backForward = 401
 }
@@ -51,7 +51,7 @@ function Open-Settings($Shell, [IntPtr]$Window, [string]$Tab) {
     if (-not $settings) { return $null }
     # the menu item shows General first, also on an open Settings; wait for that before moving on
     if (-not (Wait-Until { [AgtermWin32]::IsWindowVisible((Get-Control $settings "directory")) } 5)) { return $null }
-    $steps = [array]::IndexOf(@("general", "appearance", "interface", "notifications", "agentStatus", "keyMapping"), $(if ($Tab) { $Tab } else { "general" }))
+    $steps = [array]::IndexOf(@("general", "appearance", "interface", "language", "notifications", "agentStatus", "keyMapping"), $(if ($Tab) { $Tab } else { "general" }))
     for ($i = 0; $i -lt $steps; $i++) { Next-Tab $settings }
     $settings
 }
@@ -531,6 +531,87 @@ $shellCases["agent-skill"] = {
     $failures
 }
 
+# Settings ▸ Language lists Same as Windows then the bundled languages; a choice reaches native.json, and Same as Windows clears it
+$shellCases["settings-language"] = {
+    param($Shell)
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no visible agterm-shell window") }
+    $settings = Open-Settings $Shell $window "language"
+    if (-not $settings) { return @("Settings did not open on Language") }
+    if (-not [AgtermWin32]::IsWindowVisible((Get-Control $settings "language"))) { return @("the Language tab shows no language list") }
+    Save-Snapshot $Shell "settings-language" $settings
+    $failures = @()
+    $english = Find-ComboRow $settings "language" "English"
+    if ($english -ne 1) { $failures += "English is row $english of the language list, not row 1 after Same as Windows" }
+    Set-Row $settings "language" 1
+    if (-not (Close-Settings $settings $true)) { return $failures + @("Save did not close Settings") }
+    $language = (Get-Saved $Shell.State).general.language
+    if ($language -ne "en") { $failures += "native.json keeps language '$language' after choosing English, not 'en'" }
+    $settings = Open-Settings $Shell $window "language"
+    if (-not $settings) { return $failures + @("Settings did not open on Language again") }
+    Set-Row $settings "language" 0
+    if (-not (Close-Settings $settings $true)) { return $failures + @("Save did not close Settings the second time") }
+    $language = (Get-Saved $Shell.State).general.language
+    if ($null -ne $language) { $failures += "native.json keeps language '$language' after Same as Windows" }
+    $failures
+}
+
+# Each bundled language chosen in Settings ▸ Language is the interface's as soon as Save closes Settings: the log names
+# it and Settings reopens titled from that catalog. The first one also survives a relaunch; Same as Windows ends it.
+$shellCases["settings-language-switch"] = {
+    param($Shell)
+    $locales = Join-Path (Split-Path $exe) "locales"
+    $manifest = Get-Content (Join-Path $locales "manifest.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    $current = $Shell
+    $failures = @()
+    $relaunched = $false
+    function LastLocale($State) {
+        Get-Content (Join-Path $State "agterm-win.log") -Encoding UTF8 | ? { $_ -match "locale: " } | Select-Object -Last 1
+    }
+    try {
+        foreach ($entry in @($manifest.locales | ? { $_.tag -ne "en" }) + @($manifest.locales | ? { $_.tag -eq "en" })) {
+            $window = Get-ShellWindow $current
+            if (-not $window) { return $failures + @("no visible agterm-shell window before choosing $($entry.tag)") }
+            $settings = Open-Settings $current $window "language"
+            if (-not $settings) { return $failures + @("Settings did not open on Language before choosing $($entry.tag)") }
+            $row = Find-ComboRow $settings "language" $entry.endonym
+            if ($row -lt 1) { $failures += "the language list has no $($entry.endonym)"; Close-Settings $settings $false | Out-Null; continue }
+            Set-Row $settings "language" $row
+            if (-not (Close-Settings $settings $true)) { return $failures + @("Save did not close Settings after choosing $($entry.tag)") }
+            $saved = (Get-Saved $current.State).general.language
+            if ($saved -ne $entry.tag) { $failures += "native.json keeps language '$saved' after choosing $($entry.endonym)" }
+            if (-not $relaunched) {
+                Note "relaunch in $($entry.tag)"
+                Stop-Shell $current
+                $current = Start-Shell (Split-Path $Shell.Dir -Leaf) $null @{}
+                if (-not $current.Ready) { return $failures + @("the relaunch in $($entry.tag) did not answer") }
+                $relaunched = $true
+            }
+            $log = LastLocale $current.State
+            if ($log -notmatch "locale: $([regex]::Escape($entry.tag)) ") { $failures += "after choosing $($entry.tag) the log reads '$log'" }
+            $window = Get-ShellWindow $current
+            if (-not $window) { return $failures + @("no visible agterm-shell window in $($entry.tag)") }
+            Save-Snapshot $current "window-$($entry.tag)"
+            $settings = Open-Settings $current $window "language"
+            if (-not $settings) { return $failures + @("Settings did not open again in $($entry.tag)") }
+            Save-Snapshot $current "language-$($entry.tag)" $settings
+            $catalog = Get-Content (Join-Path $locales $entry.file) -Raw -Encoding UTF8 | ConvertFrom-Json
+            $title = [AgtermSettings]::Text($settings)
+            if ($title -ne $catalog.settings.title) { $failures += "Settings in $($entry.tag) is titled '$title', not '$($catalog.settings.title)'" }
+            Close-Settings $settings $false | Out-Null
+        }
+        $settings = Open-Settings $current (Get-ShellWindow $current) "language"
+        if (-not $settings) { return $failures + @("Settings did not open to go back to Same as Windows") }
+        Set-Row $settings "language" 0
+        if (-not (Close-Settings $settings $true)) { return $failures + @("Save did not close Settings on Same as Windows") }
+        $saved = (Get-Saved $current.State).general.language
+        if ($null -ne $saved) { $failures += "native.json keeps language '$saved' after Same as Windows" }
+    } finally {
+        if (-not [object]::ReferenceEquals($current, $Shell)) { Stop-Shell $current }
+    }
+    $failures
+}
+
 # Get-SoundLines are the log's played status sounds.
 function Get-SoundLines([string]$State) {
     @(Get-Content (Join-Path $State "agterm-win.log") -Encoding UTF8 -ErrorAction SilentlyContinue | ? { $_ -match " status sound " })
@@ -658,8 +739,8 @@ $shellCases["settings-navigation"] = {
     $scaled = { param($value) [int][Math]::Round($value * $scale) }
     # NativeSkin's rowsTop and rowHeight
     $rowTop = { param($row) (& $scaled 4) + $row * (& $scaled 36) }
-    $titles = @("General", "Appearance", "Interface", "Notifications", "Agent Status", "Key Mapping")
-    $markers = @("directory", "theme", "scratch", "banners", "activeShape", "inputLayout")
+    $titles = @("General", "Appearance", "Interface", "Language", "Notifications", "Agent Status", "Key Mapping")
+    $markers = @("directory", "theme", "scratch", "language", "banners", "activeShape", "inputLayout")
     $aside = Get-ScreenPoint $settings (& $scaled 400) (& $scaled 20)
 
     $check = {
@@ -694,7 +775,7 @@ $shellCases["settings-navigation"] = {
 
     $failures = @()
     if (-not [AgtermInput]::Front($settings, $aside.X, $aside.Y)) { $failures += "Settings did not come to the front" }
-    foreach ($row in 3, 1, 5, 0, 4, 2) {
+    foreach ($row in 3, 1, 6, 0, 5, 4, 2) {
         $at = Get-ScreenPoint $tabs (& $scaled 60) ((& $rowTop $row) + (& $scaled 16))
         [AgtermInput]::Click($at.X, $at.Y)
         $how = "click on $($titles[$row])".ToLower()

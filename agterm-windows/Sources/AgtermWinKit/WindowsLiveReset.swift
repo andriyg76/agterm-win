@@ -17,14 +17,7 @@ public enum WindowsLiveReset {
             }
         }
 
-        public var userMessage: String {
-            switch self {
-            case .notLive: "Reset Live Sessions needs Live sessions mode for this launch and the next."
-            case .listingFailed: "The live session list could not be read. Nothing was reset."
-            case .inventoryIncomplete: "The saved sessions could not be verified. Nothing was reset."
-            case .nothingToReset: "No live sessions could be selected for reset."
-            }
-        }
+        public var userMessage: String { L10n.t("liveReset.\(self)") }
     }
 
     public enum Request: Equatable, Sendable {
@@ -48,7 +41,8 @@ public enum WindowsLiveReset {
         case .refused(let refusal): return ControlResponse(ok: false, error: refusal.message)
         case .cancelled: return ControlResponse(ok: false, error: "zmx.reset was cancelled")
         case .confirmed(let selection):
-            var result = ControlResult(text: dialogText(selection).body)
+            let english = LiveReset.dialogText(sessionCount: selection.sessionCount, outdatedSessions: selection.outdatedSessionCount)
+            var result = ControlResult(text: english.body.replacingOccurrences(of: "Agterm quits", with: "agterm quits"))
             let outdated = selection.outdatedSessionCount
             result.liveReset = ControlLiveResetStatus(sessions: selection.sessionCount, panes: selection.targets.count, pending: true,
                                                       outdated: outdated > 0 ? outdated : nil)
@@ -56,9 +50,16 @@ public enum WindowsLiveReset {
         }
     }
 
+    /// dialogText is the confirmation in the UI language; `zmx.reset`'s reply keeps agtermCore's English.
     public static func dialogText(_ selection: LiveReset.Selection) -> (title: String, body: String) {
-        let text = LiveReset.dialogText(sessionCount: selection.sessionCount, outdatedSessions: selection.outdatedSessionCount)
-        return (text.title, text.body.replacingOccurrences(of: "Agterm quits", with: "agterm quits"))
+        let total = selection.sessionCount, outdated = selection.outdatedSessionCount
+        var body = [L10n.plural("liveReset.dialog.willReset", count: total)]
+        if outdated > 0 {
+            body.append(outdated == total ? L10n.plural("liveReset.dialog.allOutdated", count: total)
+                                          : L10n.plural("liveReset.dialog.someOutdated", count: outdated))
+        }
+        body.append(L10n.t("liveReset.dialog.relaunch"))
+        return (L10n.t("liveReset.dialog.title"), body.joined(separator: " "))
     }
 
     public static func select(claims: ZmxClaimWalk, records: [ZmxSessionRecord], outdatedBefore: Date?) -> LiveReset.Selection {
@@ -74,8 +75,12 @@ public enum WindowsLiveReset {
     }
 
     public static func notificationText(_ outcome: LiveReset.Outcome) -> String? {
-        LiveReset.notificationText(outcome: outcome)?
-            .replacingOccurrences(of: "Agterm ▸ Reset Live Sessions…", with: "File ▸ Reset Live Sessions…")
+        if outcome.inventoryFailed { return L10n.t("liveReset.notice.notRead") }
+        let sessions = outcome.sessions
+        guard sessions.partial > 0 else { return nil }
+        var text = L10n.plural("liveReset.notice.partial", count: sessions.affected, ["reset": String(sessions.reset)])
+        if sessions.unconfirmed > 0 { text += " " + L10n.plural("liveReset.notice.unconfirmed", count: sessions.unconfirmed) }
+        return text
     }
 
     /// consume is the launch half, before the reap: a Live launch consumes the marker, narrows it against this launch's

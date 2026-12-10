@@ -363,3 +363,15 @@ extern "C" void nt_window_icons(void *window) {
     if (HICON big = appIcon(GetSystemMetricsForDpi(SM_CXICON, dpi))) SendMessageW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(big));
     if (HICON little = appIcon(GetSystemMetricsForDpi(SM_CXSMICON, dpi))) SendMessageW(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(little));
 }
+
+extern "C" int32_t nt_title_bar_text_width(uint32_t dpi, const uint16_t *text) {
+    if (!text || !*text) return 0;
+    loadFonts(dpi);
+    HDC dc = GetDC(nullptr);
+    HGDIOBJ previous = SelectObject(dc, fonts.text);
+    SIZE size{};
+    GetTextExtentPoint32W(dc, reinterpret_cast<const wchar_t *>(text), lstrlenW(reinterpret_cast<const wchar_t *>(text)), &size);
+    SelectObject(dc, previous);
+    ReleaseDC(nullptr, dc);
+    return size.cx;
+}

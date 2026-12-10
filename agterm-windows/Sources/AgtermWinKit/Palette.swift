@@ -7,16 +7,7 @@ public enum Palette {
     public enum Mode: Equatable, Sendable {
         case sessions, commands, attention, flagEditor, focusEditor, customCommands
 
-        public var cue: String {
-            switch self {
-            case .sessions: "Go to session"
-            case .commands: "Run a command"
-            case .attention: "Go to attention"
-            case .flagEditor: "Flag or unflag sessions"
-            case .focusEditor: "Focus or unfocus workspaces"
-            case .customCommands: "Run a custom command…"
-            }
-        }
+        public var cue: String { L10n.t("palette.cue.\(self)") }
     }
 
     public enum Target: Equatable, Sendable {
@@ -123,7 +114,7 @@ public enum Palette {
             if lhs.status != rhs.status { return lhs.status.attentionRank < rhs.status.attentionRank }
             return (lhs.changedAt ?? .distantPast) > (rhs.changedAt ?? .distantPast)
         }.map { session in
-            Row(title: session.title, subtitle: session.subtitle, detail: session.status.rawValue.capitalized, target: .session(session.id))
+            Row(title: session.title, subtitle: session.subtitle, detail: L10n.t("value.agentStatus.\(session.status.rawValue)"), target: .session(session.id))
         }
     }
 
@@ -155,7 +146,7 @@ public enum Palette {
         groups.flatMap { group in
             group.store.displayWorkspaces.map { workspace in
                 let count = workspace.sessions.count
-                let subtitle = [group.label, count == 1 ? "1 session" : "\(count) sessions"].compactMap { $0 }.joined(separator: " · ")
+                let subtitle = [group.label, L10n.plural("palette.sessionCount", count: count)].compactMap { $0 }.joined(separator: " · ")
                 return Row(title: workspace.label, subtitle: subtitle, detail: group.store.focusedWorkspaceIDs.contains(workspace.id) ? "\u{2713}" : "",
                            enabled: group.editable, target: .focus(workspace.id))
             }

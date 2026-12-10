@@ -25,6 +25,6 @@ public struct KeyMappingSettings: Codable, Equatable, Sendable {
 
     /// diagnosticLine is one keymap problem as the tab lists it; a whole-file one (line 0) shows only its message.
     public static func diagnosticLine(_ diagnostic: KeymapDiagnostic) -> String {
-        diagnostic.line > 0 ? "line \(diagnostic.line): \(diagnostic.message)" : diagnostic.message
+        diagnostic.line > 0 ? L10n.t("settings.keyMapping.diagnosticLine", ["line": String(diagnostic.line), "message": diagnostic.message]) : diagnostic.message
     }
 }

@@ -8,18 +8,7 @@ public enum PageStrip {
     public enum Button: Equatable, Hashable, Sendable {
         case back, forward, reload, browser, reveal, copyLink, hide, close
 
-        public var label: String {
-            switch self {
-            case .back: "Back"
-            case .forward: "Forward"
-            case .reload: "Reload"
-            case .browser: "Open in Browser"
-            case .reveal: "Show in Explorer"
-            case .copyLink: "Copy Link"
-            case .hide: "Hide"
-            case .close: "Close"
-            }
-        }
+        public var label: String { L10n.t("page.button.\(self)") }
 
         /// glyph is the button's Segoe MDL2 Assets code point.
         public var glyph: UInt16 {

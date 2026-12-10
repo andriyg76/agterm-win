@@ -20,6 +20,14 @@ public struct Localizer: Sendable {
 
     public static let empty = Localizer(tag: LocaleManifest.base, layers: [])
 
+    /// sourceBase is the checkout's `en.json`, so tests and tools read English rather than keys; a shipped app has no
+    /// checkout and sets `L10n.current` from its bundled catalogs at launch.
+    static let sourceBase: Localizer = {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Resources/locales/en.json")
+        return Localizer(tag: LocaleManifest.base, layers: [(try? LocaleCatalog.load(file))].compactMap { $0 })
+    }()
+
     public func string(_ key: String, _ arguments: [String: String] = [:]) -> String {
         interpolate(lookup(key) ?? key, arguments)
     }
@@ -30,6 +38,18 @@ public struct Localizer: Sendable {
         let category = PluralRules.category(count, language: tag)
         let text = lookup("\(key)_\(category.rawValue)") ?? lookup("\(key)_other") ?? lookup(key) ?? key
         return interpolate(text, arguments.merging(["count": String(count)]) { given, _ in given })
+    }
+
+    /// strings is every key under `prefix` with the text this locale shows for it, for the C++ shim's table.
+    public func strings(prefix: String) -> [String: String] {
+        var found: [String: String] = [:]
+        for layer in layers.reversed() { for (key, text) in layer.strings where key.hasPrefix(prefix) { found[key] = text } }
+        return found
+    }
+
+    /// english is `key` in the base catalog, the last layer of every chain, for text that leaves the interface.
+    public func english(_ key: String, _ arguments: [String: String] = [:]) -> String {
+        interpolate(layers.last?.strings[key] ?? key, arguments)
     }
 
     func lookup(_ key: String) -> String? {
@@ -45,12 +65,25 @@ public struct Localizer: Sendable {
     }
 }
 
-/// L10n is the interface's current locale. The app sets it at launch and when Settings ▸ Language changes, on the
-/// main thread; windows opened after that read the new strings.
+/// L10n is the interface's locale and the bundled manifest, set at launch and again when Settings ▸ Language changes.
 public enum L10n {
-    nonisolated(unsafe) public static var current = Localizer.empty
+    // Settings swaps the locale on the main thread while install and probe threads read it
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var shared = (current: Localizer.sourceBase, manifest: LocaleManifest(locales: []))
+
+    public static var current: Localizer {
+        get { lock.withLock { shared.current } }
+        set { lock.withLock { shared.current = newValue } }
+    }
+
+    public static var manifest: LocaleManifest {
+        get { lock.withLock { shared.manifest } }
+        set { lock.withLock { shared.manifest = newValue } }
+    }
 
     public static func t(_ key: String, _ arguments: [String: String] = [:]) -> String { current.string(key, arguments) }
+
+    public static func english(_ key: String, _ arguments: [String: String] = [:]) -> String { current.english(key, arguments) }
 
     public static func plural(_ key: String, count: Int, _ arguments: [String: String] = [:]) -> String {
         current.plural(key, count: count, arguments)

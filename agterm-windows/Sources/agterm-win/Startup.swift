@@ -1,3 +1,4 @@
+import AgtermWinKit
 import Foundation
 import NativeShim
 import WinSDK
@@ -8,20 +9,27 @@ import WinSDK
 enum Startup {
     /// began is set by showBanner, the launch's first call; a static `let` would start at its first read instead.
     private static var began = Date()
-    private static var step: (name: String, since: Date)?
+    private static var step: (step: Step, since: Date)?
+
+    /// Step is a launch step the banner names, `startup.<case>` in the catalog; the log keeps the case name.
+    enum Step: String {
+        case waitingForPrevious, readingSettings, loadingKeys, readingWindows, preparingHooks, openingWindows, checkingLiveSessions,
+             startingSessions
+    }
     private static var bannerShown = false
 
     static func showBanner() {
         began = Date()
         bannerShown = true
+        nt_splash_status(Array(L10n.t("startup.starting").utf16) + [0])
         nt_splash_show()
     }
 
     /// phase ends the running step in the log and names the next one on the banner.
-    static func phase(_ name: String) {
+    static func phase(_ next: Step) {
         finishStep()
-        step = (name, Date())
-        if bannerShown { nt_splash_status(Array("\(name)\u{2026}".utf16) + [0]) }
+        step = (next, Date())
+        if bannerShown { nt_splash_status(Array(L10n.t("startup.\(next.rawValue)").utf16) + [0]) }
     }
 
     /// windowShown closes the banner once a window has painted; later calls only log.
@@ -43,7 +51,7 @@ enum Startup {
 
     private static func finishStep() {
         guard let step else { return }
-        log("startup: \(step.name) took \(milliseconds(since: step.since)) ms")
+        log("startup: \(step.step.rawValue) took \(milliseconds(since: step.since)) ms")
     }
 
     private static func milliseconds(since date: Date) -> Int { Int(Date().timeIntervalSince(date) * 1000) }

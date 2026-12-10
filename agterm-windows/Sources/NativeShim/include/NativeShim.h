@@ -73,6 +73,8 @@ void nt_set_app_dark(int32_t dark);
 void nt_window_icons(void *window);
 // nt_set_app_icon shows icon group `group` (1-based, AppIconColor's order) in every window and from then on.
 void nt_set_app_icon(int32_t group);
+// nt_set_text gives the shim the app's translation of one `shim.*` catalog key; call it at launch, before any window.
+void nt_set_text(const char *key, const uint16_t *text);
 // nt_app_icon_group is the group nt_set_app_icon chose, for a window that loads the icon itself.
 int32_t nt_app_icon_group(void);
 // nt_show_title puts the program's title on the terminal's top-level window.
@@ -327,6 +329,8 @@ void nt_title_bar_paint(void *window, uint32_t dpi, int32_t height, int32_t menu
                         const uint16_t *title, int32_t title_left, int32_t title_right, const nt_title_button *buttons,
                         int32_t count, int32_t active, const nt_menu_tab *tabs, int32_t tab_count, int32_t mark_left,
                         int32_t mark_right, uint32_t mark_light, uint32_t mark_dark, int32_t mark_parts, const uint16_t *mark_label);
+// nt_title_bar_text_width is `text`'s width in the menu strip's font at `dpi`, in pixels.
+int32_t nt_title_bar_text_width(uint32_t dpi, const uint16_t *text);
 // A tooltip over rectangles of `parent`'s client; nt_tooltip_set with an empty text removes the tool `id`.
 void *nt_tooltip_create(void *parent);
 void nt_tooltip_for_control(void *tip, void *parent, void *control, const uint16_t *text);

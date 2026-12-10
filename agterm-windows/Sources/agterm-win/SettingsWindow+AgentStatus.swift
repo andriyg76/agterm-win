@@ -7,41 +7,42 @@ import agtermCore
 /// Settings ▸ Agent Status: the agent skill, each status's color and shape, the blocked sound, when typing clears a
 /// status, and attention navigation.
 extension SettingsWindow {
-    static let statusResets: [(StatusReset, String)] = [(.firstKey, "On first key"), (.enter, "On Enter"), (.never, "Disabled")]
+    static let statusResets: [(StatusReset, String)] = [StatusReset.firstKey, .enter, .never].map {
+        ($0, L10n.t("settings.agentStatus.reset.\($0.rawValue)"))
+    }
     static let statusControls: [(AgentStatus, color: Control, shape: Control)] = [
         (.active, .activeColor, .activeShape), (.blocked, .blockedColor, .blockedShape), (.completed, .completedColor, .completedShape),
     ]
 
     func addAgentStatus() {
         let settings = original.agentStatus
-        addCaption("Agent skill", 28, 48, 464)
-        add("STATIC", "Teaches Claude Code, Codex, Grok Build and Cursor to drive agterm with agtermctl, in each agent's skills "
-            + "folder; a same-named skill of your own is left alone.", 0, 28, 70, 464, 36)
-        add("BUTTON", "Install Agent Skill\u{2026}", Self.push, 28, 112, 180, 28, id: Control.installSkill.rawValue)
-        addCaption("Colors and Shapes", 28, 158, 464)
+        addCaption(L10n.t("settings.agentStatus.skill"), 28, 48, 464)
+        add("STATIC", L10n.t("settings.agentStatus.skillHint"), 0, 28, 70, 464, 36)
+        add("BUTTON", L10n.t("settings.agentStatus.installSkill"), Self.push, 28, 112, 180, 28, id: Control.installSkill.rawValue)
+        addCaption(L10n.t("settings.agentStatus.colors"), 28, 158, 464)
         for (index, (status, color, shape)) in Self.statusControls.enumerated() {
             let top = 184 + Int32(index) * 30
-            add("STATIC", status.rawValue.capitalized, 0, 28, top + 4, 120, 18)
+            add("STATIC", L10n.t("value.agentStatus.\(status.rawValue)"), 0, 28, top + 4, 120, 18)
             add("BUTTON", "", Self.push, 152, top, 100, 26, id: color.rawValue)
             let shapes = add("COMBOBOX", "", Self.dropList, 264, top + 1, 160, 300, id: shape.rawValue)
-            fill(shapes, StatusShape.allCases.map { "\(StatusGlyph.character($0))  \($0.displayName)" },
+            fill(shapes, StatusShape.allCases.map { "\(StatusGlyph.character($0))  \(L10n.t("value.statusShape.\($0.rawValue)"))" },
                  selected: StatusShape.allCases.firstIndex(of: settings.shape(status)))
             if settings.hasColor(status) { statusColors[status] = settings.rgb(status) }
             showColor(status)
         }
-        addCaption("Sound", 28, 282, 464)
-        add("STATIC", "Blocked sound", 0, 28, 310, 120, 18)
+        addCaption(L10n.t("settings.agentStatus.sound"), 28, 282, 464)
+        add("STATIC", L10n.t("settings.agentStatus.blockedSound"), 0, 28, 310, 120, 18)
         let blockedSound = add("COMBOBOX", "", Self.dropList, 152, 306, 220, 300, id: Control.blockedSound.rawValue)
-        fill(blockedSound, ["None"] + StatusSound.names.map(\.name),
+        fill(blockedSound, [L10n.t("settings.agentStatus.noSound")] + StatusSound.names.map(\.name),
              selected: original.blockedStatusSound.flatMap { name in StatusSound.names.firstIndex { $0.name == name } }.map { $0 + 1 })
-        addCaption("Typing", 28, 348, 464)
-        add("STATIC", "Status reset", 0, 28, 376, 120, 18)
+        addCaption(L10n.t("settings.agentStatus.typing"), 28, 348, 464)
+        add("STATIC", L10n.t("settings.agentStatus.statusReset"), 0, 28, 376, 120, 18)
         let statusReset = add("COMBOBOX", "", Self.dropList, 152, 372, 220, 200, id: Control.statusReset.rawValue)
         fill(statusReset, Self.statusResets.map(\.1), selected: Self.statusResets.firstIndex { $0.0 == settings.reset })
-        addCaption("Navigation", 28, 414, 464)
-        check(add("BUTTON", "Attention navigation includes active sessions", Self.toggle, 28, 440, 464, 22, id: Control.includesActive.rawValue),
+        addCaption(L10n.t("settings.agentStatus.navigation"), 28, 414, 464)
+        check(add("BUTTON", L10n.t("settings.agentStatus.includesActive"), Self.toggle, 28, 440, 464, 22, id: Control.includesActive.rawValue),
               settings.includesActive)
-        add("BUTTON", "Reset to defaults", Self.push, 28, 478, 140, 28, id: Control.resetStatus.rawValue)
+        add("BUTTON", L10n.t("settings.agentStatus.resetDefaults"), Self.push, 28, 478, 140, 28, id: Control.resetStatus.rawValue)
     }
 
     /// agentStatus reads the Agent Status section's glyph, typing and navigation controls.

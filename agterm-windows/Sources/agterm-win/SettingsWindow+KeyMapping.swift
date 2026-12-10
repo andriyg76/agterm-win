@@ -7,34 +7,33 @@ import agtermCore
 /// Settings ▸ Key Mapping: the keyboard layout selected while agterm is active and its mode, the config folder (kept on Save), and the
 /// keymap's and hooks' problems with their Reload buttons, which act at once.
 extension SettingsWindow {
-    static let readOnSave = "The keymap in this folder is read on Save."
+    static var readOnSave: String { L10n.t("settings.keyMapping.readOnSave") }
 
     func addKeyMapping() {
-        addCaption("Keyboard Layout", 28, 48, 464)
-        add("STATIC", "Layout in agterm", 0, 28, 76, 120, 18)
+        addCaption(L10n.t("settings.keyMapping.keyboardLayout"), 28, 48, 464)
+        add("STATIC", L10n.t("settings.keyMapping.layout"), 0, 28, 76, 120, 18)
         let inputLayout = add("COMBOBOX", "", Self.dropList, 152, 72, 340, 300, id: Control.inputLayout.rawValue)
-        fill(inputLayout, ["Off"] + layoutRows.map(\.name),
+        fill(inputLayout, [L10n.t("settings.keyMapping.layoutOff")] + layoutRows.map(\.name),
              selected: original.keyMapping.terminalInputSource.flatMap { id in layoutRows.firstIndex { $0.id == id } }.map { $0 + 1 })
-        add("STATIC", "Mode", 0, 28, 108, 120, 18)
+        add("STATIC", L10n.t("settings.keyMapping.mode"), 0, 28, 108, 120, 18)
         let mode = add("COMBOBOX", "", Self.dropList, 152, 104, 340, 200, id: Control.inputLayoutMode.rawValue)
-        fill(mode, InputSourceMode.allCases.map(\.displayName),
+        fill(mode, InputSourceMode.allCases.map { L10n.t("value.inputSourceMode.\($0.rawValue)") },
              selected: InputSourceMode.allCases.firstIndex(of: original.keyMapping.effectiveInputSourceMode))
         enableLayoutMode()
-        addCaption("Config Directory", 28, 146, 464)
+        addCaption(L10n.t("settings.keyMapping.configDirectory"), 28, 146, 464)
         add("EDIT", "", Int32(ES_AUTOHSCROLL) | Int32(ES_READONLY) | Self.tabStop, 28, 170, 464, 24, id: Control.configDirectory.rawValue,
             exStyle: Int32(WS_EX_CLIENTEDGE))
-        add("BUTTON", "Choose\u{2026}", Self.push, 28, 202, 92, 26, id: Control.chooseConfig.rawValue)
-        add("BUTTON", "Use Default", Self.push, 128, 202, 100, 26, id: Control.defaultConfig.rawValue)
-        add("STATIC", "The folder holding keymap.conf, hooks.conf, profiles.properties, remote.properties and "
-            + "restore-denylist.conf. Save reloads the keymap, hooks and remote commands from it.", 0, 28, 236, 464, 36)
-        addCaption("Diagnostics", 28, 278, 464)
+        add("BUTTON", L10n.t("settings.keyMapping.choose"), Self.push, 28, 202, 92, 26, id: Control.chooseConfig.rawValue)
+        add("BUTTON", L10n.t("settings.keyMapping.useDefault"), Self.push, 128, 202, 100, 26, id: Control.defaultConfig.rawValue)
+        add("STATIC", L10n.t("settings.keyMapping.configHint"), 0, 28, 236, 464, 36)
+        addCaption(L10n.t("settings.keyMapping.diagnostics"), 28, 278, 464)
         add("EDIT", "", Int32(ES_MULTILINE) | Int32(ES_READONLY) | Int32(WS_VSCROLL) | Self.tabStop, 28, 302, 464, 76,
             id: Control.keymapDiagnostics.rawValue, exStyle: Int32(WS_EX_CLIENTEDGE))
-        add("BUTTON", "Reload", Self.push, 28, 384, 92, 28, id: Control.reloadKeymap.rawValue)
-        addCaption("Hooks", 28, 422, 464)
+        add("BUTTON", L10n.t("settings.keyMapping.reload"), Self.push, 28, 384, 92, 28, id: Control.reloadKeymap.rawValue)
+        addCaption(L10n.t("settings.keyMapping.hooks"), 28, 422, 464)
         add("EDIT", "", Int32(ES_MULTILINE) | Int32(ES_READONLY) | Int32(WS_VSCROLL) | Self.tabStop, 28, 446, 464, 56,
             id: Control.hooksDiagnostics.rawValue, exStyle: Int32(WS_EX_CLIENTEDGE))
-        add("BUTTON", "Reload", Self.push, 28, 508, 92, 28, id: Control.reloadHooks.rawValue)
+        add("BUTTON", L10n.t("settings.keyMapping.reload"), Self.push, 28, 508, 92, 28, id: Control.reloadHooks.rawValue)
     }
 
     /// enableLayoutMode offers Mode only while a layout is chosen, as macOS disables its picker for Off.
@@ -66,10 +65,10 @@ extension SettingsWindow {
         EnableWindow(item(.defaultConfig), configDirectory == nil ? false : true)
         let diagnostics = Keys.keymap.diagnostics.map(KeyMappingSettings.diagnosticLine)
         let problems = configDirectory != original.keyMapping.configDirectory ? Self.readOnSave
-            : diagnostics.isEmpty ? "No issues." : diagnostics.joined(separator: "\r\n")
+            : diagnostics.isEmpty ? L10n.t("settings.keyMapping.noIssues") : diagnostics.joined(separator: "\r\n")
         SetWindowTextW(item(.keymapDiagnostics), Array(problems.utf16) + [0])
         let hooks = NativeApp.hooks.diagnostics.map(KeyMappingSettings.diagnosticLine)
-        SetWindowTextW(item(.hooksDiagnostics), Array((hooks.isEmpty ? "No issues." : hooks.joined(separator: "\r\n")).utf16) + [0])
+        SetWindowTextW(item(.hooksDiagnostics), Array((hooks.isEmpty ? L10n.t("settings.keyMapping.noIssues") : hooks.joined(separator: "\r\n")).utf16) + [0])
     }
 
     /// configPath is the chosen folder as Windows writes paths.
@@ -90,7 +89,7 @@ extension SettingsWindow {
         switch id {
         case Control.inputLayout.rawValue where notification == CBN_SELCHANGE: enableLayoutMode()
         case Control.chooseConfig.rawValue where notification == BN_CLICKED:
-            if let path = pickFolder("Choose the folder holding keymap.conf", start: configPath) { useConfig(path) }
+            if let path = pickFolder(L10n.t("settings.keyMapping.chooseTitle"), start: configPath) { useConfig(path) }
         case Control.defaultConfig.rawValue where notification == BN_CLICKED: useConfig(nil)
         case Control.reloadKeymap.rawValue where notification == BN_CLICKED:
             Keys.reload(owner: window, quiet: true)

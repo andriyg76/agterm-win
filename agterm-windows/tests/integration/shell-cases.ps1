@@ -311,6 +311,8 @@ $shellPreparations = @{
 $shellLaunches = @{}
 # a case's own time limit, when not $ShellCaseSeconds, and what it removes after its window stops, whether it ran or not
 $shellCaseLimits = @{}
+# a Settings round trip per bundled language and one relaunch
+$shellCaseLimits["settings-language-switch"] = 420
 $shellTeardowns = @{}
 
 . (Join-Path $PSScriptRoot "wsl-cases.ps1")

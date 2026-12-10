@@ -32,14 +32,7 @@ public enum NoticeBar {
     public enum Action: String, Sendable, CaseIterable {
         case retry, install, restartDistribution, openLog
 
-        public var title: String {
-            switch self {
-            case .retry: "Retry"
-            case .install: "Install"
-            case .restartDistribution: "Restart WSL"
-            case .openLog: "Open Log"
-            }
-        }
+        public var title: String { L10n.t("notice.action.\(self)") }
     }
 
     /// Message is one notice; `source` names what produced it (a WSL distribution), which its actions act on.
@@ -100,9 +93,9 @@ public enum NoticeBar {
         public var title: String {
             switch self {
             case .action(let action): action.title
-            case .moveTo(.top): "Move to Top"
-            case .moveTo(.bottom): "Move to Bottom"
-            case .dismiss: "Dismiss"
+            case .moveTo(.top): L10n.t("notice.moveToTop")
+            case .moveTo(.bottom): L10n.t("notice.moveToBottom")
+            case .dismiss: L10n.t("notice.dismiss")
             case .separator: ""
             }
         }
@@ -118,7 +111,7 @@ public enum NoticeBar {
     }
 
     /// countText is how the bar names the other notices waiting behind the shown one.
-    public static func countText(_ waiting: Int) -> String { waiting > 0 ? "+\(waiting) more" : "" }
+    public static func countText(_ waiting: Int) -> String { waiting > 0 ? L10n.t("notice.more", ["count": "\(waiting)"]) : "" }
 
     /// height is the bar's height in pixels at `dpi`.
     public static func height(dpi: UInt32) -> Int32 { scaled(34, dpi) }

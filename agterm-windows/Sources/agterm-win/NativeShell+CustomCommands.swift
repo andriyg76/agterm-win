@@ -72,7 +72,7 @@ extension NativeShell {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     NativeApp.shells.first { $0.windowID == windowID }?
-                        .reportCommandFailure(command, reason: "exit \(status)", detail: detail, sessionID: sessionText)
+                        .reportCommandFailure(command, reason: L10n.t("customCommand.exit", ["status": String(status)]), detail: detail, sessionID: sessionText)
                 }
             }
         }.start()
@@ -83,7 +83,7 @@ extension NativeShell {
     /// also shows the panel, session-wide when its pane cannot take it.
     func reportCommandFailure(_ command: CustomCommand, reason: String, detail: String?, sessionID: String) {
         if toastsReady, settings.notifications.banners {
-            let xml = NotificationRules.toast(title: "Command failed", body: "\(command.name) (\(reason))", session: "agterm", sound: false)
+            let xml = NotificationRules.toast(title: L10n.t("customCommand.failed"), body: "\(command.name) (\(reason))", session: "agterm", sound: false)
             _ = nt_toast_show(Array(xml.utf16) + [0], Array(String("command-\(command.name)".prefix(64)).utf16) + [0],
                               Array("agterm-commands".utf16) + [0])
         }

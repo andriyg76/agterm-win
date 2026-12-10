@@ -23,9 +23,9 @@ final class ClipboardWrites {
                 let owner = terminal?.window.flatMap { GetAncestor($0, UINT(GA_ROOT)) }
                 // Deny is no cancel button: a cancel answers without its check box, and "Don't ask again" counts on Deny too
                 let dialog = AppDialog(title: "Allow a program to set the clipboard?",
-                                       message: "A program running in the terminal is trying to replace your clipboard contents.",
-                                       buttons: [ControlAskButton(id: "allow", label: "Allow"), ControlAskButton(id: "deny", label: "Deny")],
-                                       defaultID: "allow", check: "Don't ask again this session")
+                                       message: L10n.t("clipboard.message"),
+                                       buttons: [ControlAskButton(id: "allow", label: L10n.t("clipboard.allow")), ControlAskButton(id: "deny", label: L10n.t("clipboard.deny"))],
+                                       defaultID: "allow", check: L10n.t("clipboard.dontAsk"))
                 AppDialogs.present(dialog, owner: owner) { answer in
                     let allow = answer.buttonID == "allow"
                     if let text = self.gate.answer(for: pane, allow: allow, remember: answer.buttonID != nil && answer.checked) {

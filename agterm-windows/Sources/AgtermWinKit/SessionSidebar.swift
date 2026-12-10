@@ -90,7 +90,7 @@ public enum SessionSidebar {
     private static func catalogTitle(_ session: Session, unseen: [UUID: Int]) -> String {
         let count = unseen[session.id] ?? 0
         let marker = count > 0 ? "● \(NotificationRules.countLabel(count)) " : ""
-        return marker + (session.ended ? "\(session.displayName) (ended)" : session.displayName)
+        return marker + (session.ended ? L10n.t("sidebar.ended", ["name": session.displayName]) : session.displayName)
     }
 
     public enum Launch: Equatable, Sendable {
@@ -102,7 +102,7 @@ public enum SessionSidebar {
     /// last shown), with how many notifications when `unseen` counts them, and marked once its program exits.
     public nonisolated static func localTitle(_ name: String, exited: Bool, attention: Bool, unseen: Int = 0) -> String {
         let marker = unseen > 0 ? "● \(NotificationRules.countLabel(unseen)) " : attention ? "● " : ""
-        return marker + name + (exited ? " (exited)" : "")
+        return exited ? marker + L10n.t("sidebar.exited", ["name": name]) : marker + name
     }
 
     /// selection keeps `current` while the catalog still has it, else falls to the first live session, else the first
@@ -141,6 +141,6 @@ public enum SessionSidebar {
     public static func launch(for session: Session, hostLabel: String) -> Launch {
         let placeholder = session.remoteHost.map(RemoteSession.endedCommand(host:))
         guard let command = session.initialCommand else { return .notice("no pane to attach") }
-        return command == placeholder ? .notice("Ended on \(hostLabel)") : .command(command)
+        return command == placeholder ? .notice(L10n.t("sidebar.endedOn", ["host": hostLabel])) : .command(command)
     }
 }

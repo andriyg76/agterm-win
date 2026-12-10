@@ -24,7 +24,7 @@ public enum WindowsPageFiles {
     static let replyFunction = "__agtermFilesReply"
     /// changed retires a wait a newer one replaced; the page arms again on it.
     public static let changed = "document changed"
-    public static let notReady = "the page isn't ready to receive files"
+    public static var notReady: String { L10n.t("paste.pageNotReady") }
 
     // the first wait arms at DOMContentLoaded, once deferred and module scripts have registered their listeners, in the
     // capture phase so a page stopping that event cannot suppress it; a page back from the history cache arms a fresh

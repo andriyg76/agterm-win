@@ -53,9 +53,9 @@ public enum TerminalQuestion {
     public static let wait: TimeInterval = 120
 
     public static func dialog(label: String) -> AppDialog {
-        AppDialog(caption: "agterm-server", title: "agterm-linux is not running on \(label)",
-                  message: "agterm-linux is installed on \(label) but not running. Start agterm-server, or wait for the terminal?",
-                  buttons: [ControlAskButton(id: startID, label: "Start agterm-server"), ControlAskButton(id: waitID, label: "Wait")],
+        AppDialog(caption: "agterm-server", title: L10n.t("server.linuxNotRunning.title", ["label": label]),
+                  message: L10n.t("server.linuxNotRunning.message", ["label": label]),
+                  buttons: [ControlAskButton(id: startID, label: L10n.t("server.linuxNotRunning.start")), ControlAskButton(id: waitID, label: L10n.t("server.linuxNotRunning.wait"))],
                   defaultID: startID)
     }
 
@@ -65,7 +65,7 @@ public enum TerminalQuestion {
     }
 
     public static func waitingText(label: String, seconds: Int) -> String {
-        "\(label): waiting for agterm-linux… \(seconds) s"
+        L10n.t("server.waitingForLinux", ["label": label, "seconds": "\(seconds)"])
     }
 }
 
@@ -86,7 +86,7 @@ public struct ServerVersionQuestion: Equatable, Sendable {
     }
 
     public var update: WSLServerEnsureAction {
-        .install(reason: "agterm-server \(installed) is installed; updating to \(expected)")
+        .install(reason: L10n.t("server.reason.updating", ["installed": installed, "expected": expected]))
     }
 
     public var keep: WSLServerEnsureAction { running ? .connect : .startServiceThenConnect }
@@ -101,17 +101,18 @@ public struct ServerVersionQuestion: Equatable, Sendable {
     public func dialog(label: String) -> AppDialog {
         let installedSuffix = ServerVersionDifference.suffix(installed), expectedSuffix = ServerVersionDifference.suffix(expected)
         let why = if defaultUpdate == true {
-            "The installed server is older."
+            L10n.t("server.version.older")
         } else if installedSuffix == expectedSuffix {
-            "The installed server is newer."
+            L10n.t("server.version.newer")
         } else {
-            "They are different builds (\(installedSuffix.map { "-" + $0 } ?? "no suffix") and \(expectedSuffix.map { "-" + $0 } ?? "no suffix"))."
+            L10n.t("server.version.differentBuilds", ["installed": installedSuffix.map { "-" + $0 } ?? L10n.t("server.version.noSuffix"),
+                                                     "expected": expectedSuffix.map { "-" + $0 } ?? L10n.t("server.version.noSuffix")])
         }
-        var dialog = AppDialog(caption: "agterm-server", title: "Update agterm-server on \(label)?",
-                               message: "\(label) has agterm-server \(installed) installed; this agterm-win ships \(expected). \(why)\n\n"
-                                   + "From now on, when a remote's agterm-server version differs:",
-                               buttons: [ControlAskButton(id: Self.updateID, label: "Update"),
-                                         ControlAskButton(id: Self.keepID, label: "Keep installed")],
+        var dialog = AppDialog(caption: "agterm-server", title: L10n.t("server.version.title", ["label": label]),
+                               message: L10n.t("server.version.message", ["label": label, "installed": installed, "expected": expected]) + " \(why)\n\n"
+                                   + L10n.t("server.version.fromNowOn"),
+                               buttons: [ControlAskButton(id: Self.updateID, label: L10n.t("server.version.update")),
+                                         ControlAskButton(id: Self.keepID, label: L10n.t("server.version.keep"))],
                                defaultID: defaultUpdate == true ? Self.updateID : nil, cancelID: Self.keepID)
         dialog.hasDefault = defaultUpdate == true
         dialog.choices = AskChoiceForm(choices: ServerUpdatePolicy.allCases.map { ControlAskChoice(id: $0.rawValue, label: Self.choiceTitle($0)) },
@@ -120,11 +121,7 @@ public struct ServerVersionQuestion: Equatable, Sendable {
     }
 
     static func choiceTitle(_ policy: ServerUpdatePolicy) -> String {
-        switch policy {
-        case .ask: "Keep asking"
-        case .replace: "Always replace"
-        case .older: "Update older"
-        }
+        L10n.t("server.version.policy.\(policy.rawValue)")
     }
 
     /// answer reads the dialog: update or keep, and the setting from now on; nil when it closed with no answer, which
@@ -163,15 +160,15 @@ public enum WSLServerEnsure {
     }
 
     public static func healingText(label: String) -> String {
-        "\(label): WSLg hides the systemd user bus; restoring it…"
+        L10n.t("server.healing", ["label": label])
     }
 
     public static func waitingText(label: String, seconds: Int) -> String {
-        "\(label): waiting for the systemd user manager… \(seconds) s"
+        L10n.t("server.waitingForUserManager", ["label": label, "seconds": "\(seconds)"])
     }
 
     public static func retryText(attempt: Int) -> String {
-        "agterm-server did not install; retrying (\(attempt)/\(installAttempts))…"
+        L10n.t("server.retrying", ["attempt": "\(attempt)", "attempts": "\(installAttempts)"])
     }
 
     /// retriesInstall is whether an install that ended with `notice` gets another attempt: a failure offering the install
@@ -193,9 +190,9 @@ public enum WSLServerEnsure {
         let facts: RemoteHostState.Facts
         switch health {
         case .distributionUnreachable(let detail):
-            return .refuse("WSL distribution is not reachable: \(detail)")
+            return .refuse(L10n.t("server.reason.distributionUnreachable", ["detail": detail]))
         case .versionUnknown(let detail):
-            return .install(reason: "agterm-server did not answer (\(detail))")
+            return .install(reason: L10n.t("server.reason.noAnswer", ["detail": detail]))
         case .cannotServe(let reason):
             return .refuse(reason)
         case .missingInstall:
@@ -213,7 +210,7 @@ public enum WSLServerEnsure {
         case .attach:
             return .connect
         case .install(let reason):
-            return .install(reason: facts.installedServer == nil ? "agterm-server is not installed in this distribution" : reason)
+            return .install(reason: facts.installedServer == nil ? L10n.t("server.reason.notInstalledHere") : reason)
         case .startServer:
             return .startServiceThenConnect
         case .askVersion(let installed, let shipped, let defaultUpdate, let running):
@@ -229,30 +226,30 @@ public enum WSLServerEnsure {
     public static func summarize(action: WSLServerEnsureAction, label: String) -> String {
         switch action {
         case .connect:
-            return "Checking \(label)…"
+            return L10n.t("server.checking", ["label": label])
         case .startServiceThenConnect:
-            return "\(label): starting agterm-server…"
+            return L10n.t("server.starting", ["label": label])
         case .install(let reason):
-            return "\(label): \(reason). Installing…"
+            return L10n.t("server.installing", ["label": label, "reason": reason])
         case .refuse(let reason):
-            return "\(label): \(reason)"
+            return L10n.t("server.refused", ["label": label, "reason": reason])
         case .askVersion(let question):
-            return "\(label): agterm-server \(question.installed) is installed; this build ships \(question.expected)"
+            return L10n.t("server.versionDiffers", ["label": label, "installed": question.installed, "expected": question.expected])
         case .askTerminal:
-            return "\(label): agterm-linux is installed but not running"
+            return L10n.t("server.linuxInstalledNotRunning", ["label": label])
         }
     }
 
     /// installOutcome maps `install.sh`'s exit to a user-visible result line.
     public static func installOutcome(exitCode: Int32, error: String?, label: String) -> String {
         if let error, !error.isEmpty {
-            return "\(label): install failed — \(error)"
+            return L10n.t("server.installFailed", ["label": label, "error": error])
         }
         switch exitCode {
-        case 0: return "\(label): agterm-server installed."
-        case 3: return "\(label): agterm-server installed; agent hooks are incomplete (run agterm-server install-hooks in WSL)."
-        case 4: return "\(label): agterm-server installed, but WSLg hides the systemd user bus; restart the distribution to start it."
-        default: return "\(label): install exited \(exitCode). See agterm-win.log."
+        case 0: return L10n.t("server.installed", ["label": label])
+        case 3: return L10n.t("server.installedHooksIncomplete", ["label": label])
+        case 4: return L10n.t("server.installedBusHidden", ["label": label])
+        default: return L10n.t("server.installExited", ["label": label, "code": "\(exitCode)"])
         }
     }
 

@@ -28,6 +28,7 @@ final class NativeTerminal {
     private var generation = 0
     private var lastMatch: ScrollbackSearch.Match?
     private let pendingLock = NSLock()
+    private var shownNotice: (() -> String)?
     nonisolated(unsafe) private var pending = Data()
     nonisolated(unsafe) private var acceptedGeneration = 0
     private let testScreen = ProcessInfo.processInfo.environment["AGTERM_WIN_TEST_SCREEN"]
@@ -210,13 +211,20 @@ final class NativeTerminal {
         }
     }
 
-    /// show replaces whatever ran in the terminal with a dimmed line and no program.
-    func show(notice: String) {
+    /// show replaces whatever ran in the terminal with a dimmed line and no program; relocalize writes it again, so
+    /// a catalog string passed here follows a language change.
+    func show(notice: @autoclosure @escaping () -> String) {
         reset()
-        feed(Data("\u{1b}[2m\(notice)\u{1b}[0m\r\n".utf8))
+        shownNotice = notice
+        feed(Data("\u{1b}[2m\(notice())\u{1b}[0m\r\n".utf8))
+    }
+
+    func relocalize() {
+        if let shownNotice { show(notice: shownNotice()) }
     }
 
     private func reset() {
+        shownNotice = nil
         console?.close()
         console = nil
         generation += 1

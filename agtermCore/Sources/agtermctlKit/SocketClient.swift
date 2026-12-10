@@ -276,6 +276,9 @@ struct SocketClient {
             return formatThemes(themes, current: response.result?.theme, sync: response.result?.sync ?? false,
                                 light: response.result?.light, dark: response.result?.dark, alwaysDark: response.result?.alwaysDark)
         }
+        if let locales = response.result?.locales {
+            return formatLocales(locales)
+        }
         if let keymap = response.result?.keymap {
             return formatKeymap(keymap)
         }
@@ -487,6 +490,14 @@ struct SocketClient {
         guard sync else { return body }
         let header = "syncing with macOS appearance — light: \(light ?? "default ghostty"), dark: \(dark ?? "default ghostty")"
         return header + "\n" + body
+    }
+
+    /// Render `locale.list` one language per row, the running one marked `* `, an overlay's parent after it.
+    static func formatLocales(_ locales: [ControlLocale]) -> String {
+        locales.map { locale in
+            let parent = locale.parent.map { locale.overlay ? " (over \($0))" : " (falls back to \($0))" } ?? ""
+            return (locale.active ? "* " : "  ") + "\(locale.tag)  \(locale.endonym)  \(locale.tier)\(parent)"
+        }.joined(separator: "\n")
     }
 
     /// Render `recent.list` one entry per row with its full id, which `recent open` takes as is.

@@ -43,6 +43,13 @@ struct LocalizationTests {
         #expect(localizer.string("rename", ["name": "build"]) == "Rename “build” in {{where}}")
     }
 
+    @Test func englishReadsTheBaseLayerWhateverTheLocale() throws {
+        let localizer = try Localizer(tag: "uk", layers: [Self.catalog(#"{"busy": "{{what}} ще копіюється"}"#),
+                                                          Self.catalog(#"{"busy": "{{what}} is still copying"}"#)])
+        #expect(localizer.string("busy", ["what": "a"]) == "a ще копіюється")
+        #expect(localizer.english("busy", ["what": "a"]) == "a is still copying")
+    }
+
     @Test func ukrainianPluralsUseOneFewMany() throws {
         let localizer = try Localizer(tag: "uk", layers: [Self.catalog(
             #"{"sessions_one": "{{count}} сесія", "sessions_few": "{{count}} сесії", "sessions_many": "{{count}} сесій", "sessions_other": "{{count}} сесії"}"#)])
@@ -122,10 +129,12 @@ struct LocalizationTests {
         let base = try LocaleCatalog.load(sources.deletingLastPathComponent().appendingPathComponent("Resources/locales/en.json"))
         let prefixes = Set(base.strings.keys.map { $0.split(separator: ".").dropLast().joined(separator: ".") + "." })
         let call = try Regex(#"L10n\.(?:t|plural)\("([A-Za-z0-9_.]+)(\\\()?"#)
+        var named = 0
         for case let file as URL in FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil) ?? .init()
         where file.pathExtension == "swift" {
             for match in try String(contentsOf: file, encoding: .utf8).matches(of: call) {
                 let key = String(match.output[1].substring ?? "")
+                named += 1
                 if match.output[2].substring != nil {
                     #expect(prefixes.contains(key), "\(file.lastPathComponent): no en.json keys start with \(key)")
                 } else {
@@ -133,6 +142,35 @@ struct LocalizationTests {
                 }
             }
         }
+        #expect(named > 0)
+    }
+
+    @Test func everyKeyTheShimNamesIsInTheBaseCatalogUnderShim() throws {
+        let root = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let base = try LocaleCatalog.load(root.appendingPathComponent("Resources/locales/en.json"))
+        let call = try Regex(#"nt::text\("([A-Za-z0-9_.]+)""#)
+        var named = 0
+        for case let file as URL in FileManager.default.enumerator(at: root.appendingPathComponent("Sources/NativeShim"), includingPropertiesForKeys: nil) ?? .init()
+        where file.pathExtension == "cpp" {
+            for match in try String(contentsOf: file, encoding: .utf8).matches(of: call) {
+                let key = String(match.output[1].substring ?? "")
+                named += 1
+                #expect(key.hasPrefix("shim.") && base.strings[key] != nil, "\(file.lastPathComponent): \(key) is not a shim. key in en.json")
+            }
+        }
+        #expect(named > 0)
+    }
+
+    @Test func noBaseStringIsLeftoverSwiftSource() throws {
+        let root = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let base = try LocaleCatalog.load(root.appendingPathComponent("Resources/locales/en.json"))
+        let source = try Regex(#"^\.\w+, ""#)
+        for (key, text) in base.strings { #expect(text.firstMatch(of: source) == nil, "\(key): \(text)") }
+    }
+
+    @Test func everyMenuCommandHasAnEnglishTitle() {
+        for command in NativeMenu.Command.allCases { #expect(command.title != "menu.command.\(command)", "\(command) has no title") }
+        #expect(NativeMenu.Command.copy.title == "Copy")
     }
 
     @Test func everyBundledCatalogPassesTheChecker() throws {
