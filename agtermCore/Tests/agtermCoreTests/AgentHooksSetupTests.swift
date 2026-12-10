@@ -73,7 +73,9 @@ struct AgentHooksSetupTests {
         let source = root.appendingPathComponent("bundle")
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
         for name in ["agterm-agent-status.ps1", AgentHooksSetup.claudeScript, AgentHooksSetup.codexScript, AgentHooksSetup.copilotScript,
-                     AgentHooksSetup.agyScript, AgentHooksSetup.grokScript, AgentHooksSetup.cursorScript] {
+                     AgentHooksSetup.agyScript, AgentHooksSetup.grokScript, AgentHooksSetup.cursorScript, AgentHooksSetup.shellIntegrationScript,
+                     "shell/integration.sh"] {
+            try FileManager.default.createDirectory(at: source.appendingPathComponent(name).deletingLastPathComponent(), withIntermediateDirectories: true)
             try "# \(name)\n".write(to: source.appendingPathComponent(name), atomically: true, encoding: .utf8)
         }
         try "$AgtermCtl = 'agtermctl' # agterm-win installs its agtermctl path here\n"

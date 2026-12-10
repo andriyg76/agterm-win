@@ -13,6 +13,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PIN_SCRIPT = HERE / "agy-pin-resume.sh"
 ZSH_WRAPPER = HERE / "agy-resume.zsh"
+BASH_WRAPPER = HERE / "agy-resume.sh"
 
 SESSION_ID = "11111111-2222-4333-8444-555555555555"
 PANE_ID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
@@ -20,6 +21,9 @@ CONV_ID = "c8f6256e-53da-4513-b9c2-c72b1e3f142c"
 
 
 class AgyPinResumeTest(unittest.TestCase):
+    wrapper = ZSH_WRAPPER
+    wrapper_shell = ("zsh", "-fic")
+
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp_dir.cleanup)
@@ -207,9 +211,10 @@ class AgyPinResumeTest(unittest.TestCase):
         socket_path="/tmp/fake-agterm.sock",
         claude_code="",
         claude_session_id="",
+        agtermctl=None,
     ):
-        if not shutil.which("zsh"):
-            self.skipTest("zsh is not installed")
+        if not shutil.which(self.wrapper_shell[0]):
+            self.skipTest(f"{self.wrapper_shell[0]} is not installed")
         self.ctl_log.unlink(missing_ok=True)
         self.agy_log.unlink(missing_ok=True)
 
@@ -223,10 +228,13 @@ class AgyPinResumeTest(unittest.TestCase):
                 "AGTERMCTL": str(self.fake_ctl),
                 "HOME": str(self.root),
                 "PATH": f"{self.bin_dir}{os.pathsep}{env.get('PATH', '')}",
-                "WRAPPER": str(ZSH_WRAPPER),
+                "WRAPPER": str(self.wrapper),
                 "TERM": "xterm-256color",
             }
         )
+        if agtermctl == "":
+            env.pop("AGTERMCTL", None)
+
         if session_id:
             env["AGTERM_SESSION_ID"] = session_id
         else:
@@ -253,7 +261,7 @@ class AgyPinResumeTest(unittest.TestCase):
             env.pop("CLAUDE_CODE_SESSION_ID", None)
 
         result = subprocess.run(
-            ["zsh", "-fic", 'source "$WRAPPER"; agy "$@"', "test-harness", *args],
+            [*self.wrapper_shell, 'source "$WRAPPER"; agy "$@"', "test-harness", *args],
             env=env,
             cwd=self.root,
             capture_output=True,
@@ -363,6 +371,17 @@ class AgyPinResumeTest(unittest.TestCase):
         self.assertIn("agterm-session-resume", data)
         cmd = data["agterm-session-resume"]["SessionStart"][0]["command"]
         self.assertEqual('"$HOME/.config/agterm/hooks/agy/agy-pin-resume.sh"', cmd)
+
+
+class AgyBashWrapperTest(AgyPinResumeTest):
+    wrapper = BASH_WRAPPER
+    wrapper_shell = ("bash", "--norc", "--noprofile", "-c")
+
+    def test_wsl_falls_back_to_agtermctl_exe(self):
+        self.fake_ctl.rename(self.bin_dir / "agtermctl.exe")
+        rc, _, ctl_calls = self.run_zsh_wrapper(agtermctl="")
+        self.assertEqual(0, rc)
+        self.assertEqual(1, len(ctl_calls))
 
 
 if __name__ == "__main__":

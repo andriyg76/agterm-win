@@ -286,7 +286,7 @@ directory, or the directory a top-level page was created in),
 process — what it is running — omitted when the pane sits at its shell prompt, and also for a
 setuid/setgid foreground process like `top` or `sudo`, whose argv macOS refuses to expose),
 `foregroundShell`/`splitForegroundShell` (the shell HOLDING each pane's foreground as a basename — `zsh`,
-`fish` — present exactly when that pane's `foreground` is omitted because a shell holds it. For a pane that
+`bash`, `fish` — present exactly when that pane's `foreground` is omitted because a shell holds it. For a pane that
 EXISTS, both omitted together means agterm could not read the process, or that the pane's program is still held
 until its terminal attaches, which is how you tell "a shell has it" from "cannot tell"; check `hasSplit` before reading the split pair, since a session with no split omits both
 simply because there is no pane. It is NOT a claim the pane is at a prompt and NEVER permission to type: a
@@ -529,10 +529,12 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
   work; wrap a `;` or `&&` list in `sh -c`. It inherits the
   app's GUI `PATH` (the launchd default — no `/opt/homebrew/bin`), so a bare Homebrew or other
   non-default binary fails with exit 127.
-  Wrap in a login shell for both — `--command "zsh -lc 'htop'"` — or give an absolute path
-  (`/opt/homebrew/bin/htop`). All of that describes Fresh shells and Re-run commands. In Live sessions
+  Wrap in a login shell for both — `--command "zsh -lc 'htop'"` (or `bash -lc`) — or give an absolute path
+  (`/opt/homebrew/bin/htop`). On agterm-win the value is a Win32 command line run with no shell: write a bash
+  snippet as `"C:\Program Files\Git\bin\bash.exe" -lc '…'` (a bare `bash` finds System32's WSL launcher first)
+  or `wsl.exe -e bash -lc "…"`, and a PowerShell line as `powershell -NoProfile -Command "…"`. All of that describes Fresh shells and Re-run commands. In Live sessions
   mode the command is instead a create-only zmx payload the pane's Live shell runs, so
-  the line uses that shell's syntax (zsh or fish), shell operators are interpreted, and the `PATH` is that shell's rather than the launchd default.
+  the line uses that shell's syntax (zsh or fish on a Mac), shell operators are interpreted, and the `PATH` is that shell's rather than the launchd default.
   `--wait` (only with `--command`, else an error) HOLDS the session open after the command exits —
   showing libghostty's press-any-key prompt with the final output intact instead of closing immediately —
   so you can read a build/test/deploy's final output or an early failure that would otherwise flash and
@@ -855,7 +857,7 @@ error keeps those names for compatibility.
   (nested shell, ssh, an agent). Answers ok on a session with no split.
 - `session restart [--command LINE] (--pane-id ID | --pane left|right) [--target] [--window W]`: replace one
   pane's shell. Ends the shell and its foreground program, then starts a new login shell in the same pane
-  that runs LINE using that login shell's syntax (zsh or fish) and stays interactive. Without `--command` it runs the pane's current foreground program
+  that runs LINE using that login shell's syntax (zsh, bash or fish) and stays interactive. Without `--command` it runs the pane's current foreground program
   again: the argv `tree` reports as `foreground`/`splitForeground`, in the directory that program is running in, and
   the reply carries the requested argv as `restart.replayedArgv`. That is the program as it runs now, not the line that
   started it, so environment assignments, redirections and the rest of a pipeline are not reconstructed.
@@ -894,7 +896,7 @@ error keeps those names for compatibility.
   `--command` (only when showing) runs that program as the
   scratch's process instead of a login shell — run as `session new --command` runs it (wrap a `;` or `&&`
   list in `sh -c`, and it inherits the app's GUI
-  `PATH`, so the same exit-127 caveat as `session new --command`: wrap in `"zsh -lc '…'"` or use an
+  `PATH`, so the same exit-127 caveat as `session new --command`: wrap in `"zsh -lc '…'"` or `"bash -lc '…'"` or use an
   absolute path) and RUN-ONCE like `session new --command` (after it exits, the next `on` is a plain
   shell). A scratch is expendable, so passing `--command` while one is already open respawns it. In Live
   sessions mode it runs in its own daemon and comes back hidden after a relaunch; otherwise it is not persisted.
@@ -1165,7 +1167,7 @@ error keeps those names for compatibility.
   `command` runs through `sh -c` (so shell operators DO work here) but with the app's GUI `PATH` (no
   `/opt/homebrew/bin`), so a bare Homebrew or other non-default binary fails with exit 127 — the overlay
   flashes open then vanishes and `session overlay result` reports 127; give an absolute path or wrap in
-  `"zsh -lc '…'"`.
+  `"zsh -lc '…'"` or `"bash -lc '…'"`.
   Full-size by default (hides the session); `--size-percent N` (1–100) makes it a floating framed panel
   with the session visible behind, and a percent outside that range is an error. **By default the
   overlay does NOT switch the active session** — full and floating both open on `--target` and run
@@ -2577,7 +2579,8 @@ started with, so a change applies after restarting agterm.
 - **Fresh shells** restores the structural snapshot with new shells.
 - **Re-run commands** starts captured commands again. The old processes are not attached.
 - **Live sessions** wraps primary and split panes with zmx and reattaches to their running processes. Zsh or
-  fish must be the macOS login shell. Scratch, overlay, and quick terminals remain temporary.
+  fish must be the macOS login shell; agterm-win has no login-shell requirement and wraps every profile
+  (PowerShell, cmd, Git Bash, WSL). Scratch, overlay, and quick terminals remain temporary.
 
 Closing agterm or sending it SIGTERM ends the attach clients and leaves live daemons running. A clean quit
 also captures each live pane's foreground command, so a daemon missing after an orderly machine restart is

@@ -14,6 +14,14 @@ set -eu
 AGTERMCTL=${AGTERMCTL:-agtermctl}
 ROOTS=${AGT_PROJECT_ROOTS:-$HOME/src}
 CMD=${AGT_PROJECT_COMMAND:-}
+# the login shell that runs CMD: AGT_PROJECT_SHELL, else your $SHELL, else bash. Under Git Bash
+# it is the Windows path, since a bare "bash" in a Win32 command line finds WSL's launcher first.
+LOGIN_SHELL=${AGT_PROJECT_SHELL:-}
+if [ -z "$LOGIN_SHELL" ] && [ -n "${SHELL:-}" ] && command -v cygpath >/dev/null 2>&1; then
+    LOGIN_SHELL="\"$(cygpath -w "$SHELL")\""
+fi
+LOGIN_SHELL=${LOGIN_SHELL:-${SHELL##*/}}
+LOGIN_SHELL=${LOGIN_SHELL:-bash}
 LIMIT=1000
 tilde='~'  # shortens $HOME in a row subtitle; a display string, never expanded as a path
 
@@ -146,9 +154,9 @@ if [ -n "$CMD" ]; then
     if [ -n "$PROMPT" ]; then
         PF=$(mktemp "${TMPDIR:-/tmp}/agt-launch-prompt.XXXXXX") || fail "mktemp failed"
         printf '%s' "$PROMPT" > "$PF"
-        launch="zsh -lc 'p=\$(cat \"$PF\"); rm -f \"$PF\"; $CMD \"\$p\"'"
+        launch="$LOGIN_SHELL -lc 'p=\$(cat \"$PF\"); rm -f \"$PF\"; $CMD \"\$p\"'"
     else
-        launch="zsh -lc '$CMD'"
+        launch="$LOGIN_SHELL -lc '$CMD'"
     fi
 fi
 

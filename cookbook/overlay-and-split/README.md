@@ -53,7 +53,7 @@ Custom commands run through `/bin/sh -c`, so the `if ... then ... else ... fi` a
 
 The overlay entries need the `zsh -lc` wrapper for a reason worth stating in full. An overlay command runs under the app's `PATH`, which is the launchd default and does not include `/opt/homebrew/bin` or any other directory your shell adds. A bare `lazygit` there fails with exit 127, and all you see is an overlay that flashes open and disappears. A login shell sources your profile first, so `PATH` becomes the one you normally have. Absolute paths work too: `agtermctl session overlay open /opt/homebrew/bin/lazygit --size-percent 95`.
 
-`zsh -lc` is a non-interactive login shell, so it reads `.zshenv`, `.zprofile` and `.zlogin` and skips `.zshrc`. If your `PATH` is set in `.zshrc` only, move it or use `zsh -ilc` instead.
+`zsh -lc` is a non-interactive login shell, so it reads `.zshenv`, `.zprofile` and `.zlogin` and skips `.zshrc`. If your `PATH` is set in `.zshrc` only, move it or use `zsh -ilc` instead. With a bash profile write `bash -lc lazygit`, which reads `.bash_profile` and skips `.bashrc`. On agterm-win an overlay runs under `cmd.exe` (under `sh -c` inside the distro for a WSL session) with your Windows `PATH`, so a bare `lazygit` works there; for a bash login name Git Bash by full path, `"C:\Program Files\Git\bin\bash.exe" -lc lazygit`, since a bare `bash` can find System32's WSL launcher first.
 
 `--size-percent 95` makes the overlay a floating framed panel at 95% of the pane with the session visible around it. Drop the option for a full-pane overlay that hides the session behind it.
 

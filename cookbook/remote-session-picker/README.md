@@ -41,7 +41,7 @@ Exiting silently means agterm can reach the host. A password or host-key prompt 
 agterm will fail the same way.
 
 One difference the check cannot show: agterm runs ssh from the app, which inherits the launch environment
-rather than your shell's. An agent exported in `.zshrc` passes the check above and still fails here, so
+rather than your shell's. An agent exported in `.bashrc` or `.zshrc` passes the check above and still fails here, so
 put `IdentityAgent` and key settings in `~/.ssh/config`, which both paths read.
 
 ## Setup

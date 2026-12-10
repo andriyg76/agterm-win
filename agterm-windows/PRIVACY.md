@@ -58,7 +58,13 @@ status scripts to `%USERPROFILE%\.config\agterm\agent-status`. It adds hook entr
 else `%USERPROFILE%\.codex`); when Copilot CLI is installed, to `hooks\agterm-status.json` in its folder
 (`COPILOT_HOME`, else `%USERPROFILE%\.copilot`); and when Antigravity CLI is installed, to
 `%USERPROFILE%\.gemini\config\hooks.json`. Each file it changes is first saved beside itself as `.bak`, and
-everything else in it is kept. The scripts only report a status to agterm-win's own control socket.
+everything else in it is kept. So that agents without hooks (gemini, aider, cursor-agent, crush, goose) show as working
+while they run, it also adds a line between `agterm agent-status` markers that loads its shell integration to
+`%USERPROFILE%\.bashrc` when that file exists or Git Bash is installed, to Windows PowerShell's
+`Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1` when you have a profile there or its execution policy
+runs one (RemoteSigned, Unrestricted or Bypass), and to
+PowerShell 7's `Documents\PowerShell\Microsoft.PowerShell_profile.ps1` when PowerShell 7 is installed; a signed
+profile is left alone. The scripts only report a status to agterm-win's own control socket.
 
 Sessions served by agterm-server keep their state inside your WSL distribution, under the Linux account's
 `~/.local/state/agterm`, where they keep running after agterm-win closes.
@@ -74,7 +80,8 @@ any `%LOCALAPPDATA%\agterm-win` an older version left, and on an install outside
 these folders in place, since they are outside the package, so delete them yourself if you want nothing left behind. agterm-server's data in WSL is removed
 with `~/.local/state/agterm` there, or with the distribution. The status hooks are removed by deleting
 `%USERPROFILE%\.config\agterm\agent-status`, agterm-win's entries in `%USERPROFILE%\.claude\settings.json`, and the
-block between the `agterm-win agent-status` markers in Codex's `config.toml`.
+block between the `agterm-win agent-status` markers in Codex's `config.toml`, and the blocks between the
+`agterm agent-status` markers in `.bashrc` and the PowerShell profiles.
 
 ## Children
 

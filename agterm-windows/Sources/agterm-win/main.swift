@@ -110,9 +110,19 @@ private func installAgentHooks(version: String) {
     let source = bundled("agent-status", source: "Resources/agent-status")
     let codexHome = environment["CODEX_HOME"].map { URL(fileURLWithPath: $0) }
     let copilotHome = environment["COPILOT_HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
+    let exists = { (path: String) in FileManager.default.fileExists(atPath: path) }
+    // Foundation resolves Documents as the known folder, where OneDrive redirection puts the PowerShell profiles
+    let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+    let gitBash = LaunchProfiles.gitBash(environment: environment, fileExists: exists) != nil
+    let powerShell7 = LaunchProfiles.powerShell7(environment: environment, fileExists: exists) != nil
+    let shellSource = bundled("agent-status/shell", source: "../agterm/Resources/agent-status/shell")
     DispatchQueue.global(qos: .utility).async {
+        let policy = AgentHooksSetup.windowsPowerShellPolicy()
+        let shells = AgentHooksSetup.Shells(documents: documents, gitBash: gitBash, powerShell7: powerShell7,
+                                            windowsPowerShellRunsProfiles: AgentHooksSetup.runsProfiles(executionPolicy: policy))
         let report = AgentHooksSetup.install(home: home, codexHome: codexHome, copilotHome: copilotHome, source: source,
-                                             version: version, tool: tool, claudeVersion: AgentHooksSetup.claudeVersion())
+                                             version: version, tool: tool, claudeVersion: AgentHooksSetup.claudeVersion(),
+                                             shells: shells, shellSource: shellSource)
         log("agent hooks: \(report.installed ? "installed" : "incomplete") for \(version) with \(tool): \(report.lines.joined(separator: " "))")
     }
 }
