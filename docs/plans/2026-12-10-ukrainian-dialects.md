@@ -1,8 +1,8 @@
 # Ukrainian dialect and fun locales
 
 Status: design draft for the dialect rows of `2026-12-09-localization.md`, on top of #566's `uk` catalog.
-Settings ▸ Language ▸ Dialect and `agtermctl app dialect` choose one; Hutsul, Pokuttia, Bukovyna and Eneida ship as
-drafts awaiting native review, the rest are planned.
+Settings ▸ Language ▸ Dialect and `agtermctl app dialect` choose one; every locale below ships as an agent-drafted
+overlay awaiting native review.
 Every locale here is an overlay: a key it lacks falls back through its parent to `uk`, then `en`.
 Classification, territories and every dialect word below follow Ukrainian Wikipedia; the per-говір notes, with
 sources, are in `2026-12-10-ukrainian-dialects-sources.md`.
@@ -15,26 +15,26 @@ and one oblast holds several говори.
 
 | Наріччя / group | Locale (говір) | Tag | Parent | Tier | State |
 |---|---|---|---|---|---|
-| Northern | Polissia | `uk-x-polissia` | `uk` | dialect | planned |
-| Northern | West Polissia | `uk-x-polissia-west` | `uk-x-polissia` | dialect | planned |
-| Northern | Middle Polissia | `uk-x-polissia-mid` | `uk-x-polissia` | dialect | planned |
-| Northern | East Polissia (Chernihiv) | `uk-x-polissia-east` | `uk-x-polissia` | dialect | planned |
-| South-eastern | Middle Dnieper (Poltava) | `uk-x-poltava` | `uk` | dialect | planned |
-| South-eastern | Slobozhan (Kharkivshchyna) | `uk-x-slobozh` | `uk` | dialect | planned |
-| South-eastern | Steppe | `uk-x-steppe` | `uk` | dialect | planned |
-| South-eastern | Steppe, eastern: Donbas | `uk-x-donbas` | `uk-x-steppe` | dialect | planned |
-| South-eastern | Steppe, central: Zaporizhzhia and Pryazovia | `uk-x-pryazov` | `uk-x-steppe` | dialect | planned |
-| South-eastern | Steppe, western: Bessarabia | `uk-x-bessarab` | `uk-x-steppe` | dialect | planned |
-| South-western, Volhynian-Podillian | Volhynia | `uk-x-volyn` | `uk` | dialect | planned |
-| South-western, Volhynian-Podillian | Podillia (Vinnychyna) | `uk-x-podillia` | `uk` | dialect | planned |
-| South-western, Galician-Bukovinian | Opillia (Наддністрянський) | `uk-x-opillia` | `uk` | dialect | planned |
+| Northern | Polissia | `uk-x-polissia` | `uk` | dialect | draft |
+| Northern | West Polissia | `uk-x-polissia-west` | `uk-x-polissia` | dialect | draft |
+| Northern | Middle Polissia | `uk-x-polissia-mid` | `uk-x-polissia` | dialect | draft |
+| Northern | East Polissia (Chernihiv) | `uk-x-polissia-east` | `uk-x-polissia` | dialect | draft |
+| South-eastern | Middle Dnieper (Poltava) | `uk-x-poltava` | `uk` | dialect | draft |
+| South-eastern | Slobozhan (Kharkivshchyna) | `uk-x-slobozh` | `uk` | dialect | draft |
+| South-eastern | Steppe | `uk-x-steppe` | `uk` | dialect | draft |
+| South-eastern | Steppe, eastern: Donbas | `uk-x-donbas` | `uk-x-steppe` | dialect | draft |
+| South-eastern | Steppe, central: Zaporizhzhia and Pryazovia | `uk-x-pryazov` | `uk-x-steppe` | dialect | draft |
+| South-eastern | Steppe, western: Bessarabia | `uk-x-bessarab` | `uk-x-steppe` | dialect | draft |
+| South-western, Volhynian-Podillian | Volhynia | `uk-x-volyn` | `uk` | dialect | draft |
+| South-western, Volhynian-Podillian | Podillia (Vinnychyna) | `uk-x-podillia` | `uk` | dialect | draft |
+| South-western, Galician-Bukovinian | Opillia (Наддністрянський) | `uk-x-opillia` | `uk` | dialect | draft |
 | South-western, Galician-Bukovinian | Pokuttia | `uk-x-pokuttia` | `uk` | dialect | draft |
 | South-western, Galician-Bukovinian | Bukovyna | `uk-x-bukovyna` | `uk-x-pokuttia` | dialect | draft |
 | South-western, Galician-Bukovinian | Hutsul | `uk-x-hutsul` | `uk` | dialect | draft |
-| South-western, Carpathian | Boyko | `uk-x-boyko` | `uk` | dialect | planned |
-| South-western, Carpathian | Transcarpathia | `uk-x-zakarpat` | `uk` | dialect | planned |
-| Urban | Lviv (львівська говірка) | `uk-x-lviv` | `uk` | dialect | planned |
-| Diaspora | Canadian Ukrainian | `uk-x-canada` | `uk` | dialect | planned |
+| South-western, Carpathian | Boyko | `uk-x-boyko` | `uk` | dialect | draft |
+| South-western, Carpathian | Transcarpathia | `uk-x-zakarpat` | `uk` | dialect | draft |
+| Urban | Lviv (львівська говірка) | `uk-x-lviv` | `uk` | dialect | draft |
+| Diaspora | Canadian Ukrainian | `uk-x-canada` | `uk` | dialect | draft |
 | Literary | Eneida (Kotliarevsky) | `uk-x-eneida` | `uk` | fun, opt-in only | draft |
 
 - Polissia is three говори; the parent holds what they share (diphthongs, hard `р`), each child what is its own.
@@ -85,15 +85,35 @@ Product terms stay `uk`'s (see Open).
 
 ## Sample: the drafts that ship
 
-| Key | `uk` | Hutsul | Pokuttia | Bukovyna | Eneida |
-|---|---|---|---|---|---|
-| `common.ok` | OK | Файно | Добре | — (Pokuttia) | Нехай так буде! |
-| `common.cancel` | Скасувати | Лишити | Лишити | — (Pokuttia) | Цур йому! |
-| `common.save` | Зберегти | Сховати | Зберечи | — (Pokuttia) | Сховать у скриню |
-| `common.close` | Закрити | Зачинити | Зачинити | — (Pokuttia) | Зачинить ворота |
+Each locale as it resolves through its parents:
 
-The drafts predate the sources and use words the articles lack (`Файно` for Hutsul); the reviewer reworks them
-against the style above.
+| Locale | `common.cancel` | `common.save` | `updates.upToDate` | `customCommand.failed` | `dialog.quitTitle` |
+|---|---|---|---|---|---|
+| `uk` | Скасувати | Зберегти | У вас найновіша версія! | Команда не вдалася | Вийти з agterm? |
+| Поліська | Скасувати | Зберегти | У вас найновіеша версія! | Команда не вдалася | Вийти з agterm? |
+| Західнополіська | Скасувати | Зберегчи | У вас найновіеша версія! | Команда не вдалася | Вийти з agterm? |
+| Середньополіська | Скасувати | Зберегти | У вас найновіеша версія! | Команда не вдалася | Вуйти з agterm? |
+| Східнополіська | Скасувать | Зберегти | У вас найновіеша версія! | Команда не вдалася | Вийти з agterm? |
+| Полтавська (наддніпрянська) | Скасуват | Зберегти | У вас найновіша версія! | Команда не вдалася | Вийти з agterm? |
+| Слобожанська | Скасувать | Зберегти | У вас найновіша версія! | Команда не вдалася | Вийти з agterm? |
+| Степова | Скасувати | Зберегти | У вас найновіша версія! | Команда не вдалася | Вийти з agterm? |
+| Донбаська | Скасувати | Зберегти | У вас найновіша версія! | Команда не вдалася | Вийти з agterm? |
+| Приазовська | Скасувати | Зберегти | У вас найновіша версія! | Команда не вдалася | Вийти з agterm? |
+| Бессарабська | Скасувати | Зберегти | У вас найновішча версія! | Команда не вдалася | Вийти з agterm? |
+| Волинська | Скасувати | Зберегти | У вас найновіша версія, шо є! | Команда не вийшла | Вийти з agterm? |
+| Подільська | Скасувати | Зберегти | У вас найновішча версія! | Команда не вийшла | Вийти з agterm, чи як? |
+| Опільська (наддністрянська) | Скасувати | Зберечи | Маєте найновшу версію, файно! | Команда не вдала сі | Вийти з agterm? |
+| Покутська бесіда | Скасувати | Зберечи | Ади, у вас найновіша версія! | Команда си не вдала | Війти з agterm? |
+| Буковинська бесіда | Скасувати | Зберечи | Ади, у вас найновіша версія! | Команда си не вдала | Війти з agterm? |
+| Гуцульська бесіда | Скасуват | Зберегти | Нічьо оновлюват, у вас найновіша версія! | Команда си не вдала | Війти з agterm? |
+| Бойківська | Скасувати | Зберегти | У вас найновіша версія! | Команда ся не вдала | Вийти з agterm? |
+| Закарпатська | Скасувати | Зберечи | У вас майновіша версія! | Команда ся не вдала | Вийти з agterm? |
+| Львівська говірка | Скасувати | Зберегти | Маєте найновшу версію, направду! | Команда ни вдала сі | Вже фалюєте з agterm? |
+| Канадська українська | Скасувати | Зберечи | Маєте найновішу версію. Файно! | Команда сі не вдала | Вийти з agterm? |
+| Енеїда (Котляревський) | Цур йому! | Сховать у скриню | Усе в тебе, пане-брате, новеньке! | Команда к бісу пішла | Покинуть agterm, пане-брате? |
+
+The drafts follow the style above; where they stretch the sources (a word derived by rule, a feature of one
+говірка applied to the whole locale), the reviewer decides.
 
 ## Open
 

@@ -1,0 +1,116 @@
+{
+  "settings": {
+    "general": {
+      "restoreLabel": "Одновлення сесій",
+      "rightClickPastes": "Правий клік вставля (Shift+правий клік одкрива меню)",
+      "linksLabel": "Одкриття посилань",
+      "serverUpdatesLabel": "Якщо agterm-server на оддаленому хості іншої версії",
+      "noRemotes": "У remote.properties нема оддалених хостів."
+    },
+    "interface": {
+      "dialogStyleClassic": "Класишний"
+    },
+    "notifications": {
+      "sound": "Одтворювати звук сповіщення"
+    },
+    "agentStatus": {
+      "skillHint": "Навча Claude Code, Codex, Grok Build і Cursor керувати agterm через agtermctl; ставеться в теку скілів кожного агента, а ваш власний скіл, шо має таку саму назву, не чіпається."
+    },
+    "keyMapping": {
+      "configHint": "Тека, де лежать keymap.conf, hooks.conf, profiles.properties, remote.properties і restore-denylist.conf. Збереження перечитує з йейі клавіші, хуки й оддалені команди."
+    }
+  },
+  "value": {
+    "interfaceElement": {
+      "remoteHost": "Оддалений хост"
+    },
+    "statusShape": {
+      "bell": "Звіночок",
+      "play": "Одтворення"
+    }
+  },
+  "menu": {
+    "command": {
+      "openDirectory": "Одкрити теку…",
+      "newRemoteSession": "Нова оддалена сесія…",
+      "openRemoteWindow": "Одкрити оддалене вікно…",
+      "attachRemote": "Підключити оддалену…",
+      "attachRemoteAttention": "Підключити оддалені, шо потребують уваги…",
+      "reopenRecent": "Одкрити останнє закрите",
+      "undoClose": "Одкрити закрите",
+      "editRemotes": "Редагувати оддалені хости…",
+      "detachedSessions": "Од'єднані сесії…"
+    },
+    "openWindow": "Одкрити вікно"
+  },
+  "dialog": {
+    "detach": {
+      "message": "«Од'єднати» хова йейі на цьому комп'ютері й лиша працювати на {{host}}; Файл > Од'єднані сесії верта йейі.",
+      "terminateUndoable": "«Завершити» зупиня йейі на {{host}} для всіх комп'ютерів, шо йейі показують; «Одкрити закрите» верта йейі за кілька секунд.",
+      "terminateFinal": "«Завершити» зупиня йейі на {{host}} для всіх комп'ютерів, шо йейі показують, і скасувати вже не можна.",
+      "detach": "Од'єднати"
+    },
+    "deleteWindow": "Видалити {{name}}? Його сесії завершаться, а вікно зникне з «Одкрити вікно»."
+  },
+  "notice": {
+    "action": {
+      "openLog": "Одкрити лог"
+    },
+    "pickerBusy": "у цьому вікні вже одкрито інший список вибору або діалог"
+  },
+  "page": {
+    "button": {
+      "browser": "Одкрити в браузері"
+    }
+  },
+  "tint": {
+    "color": {
+      "purple": "Хвіолетовий"
+    },
+    "windowFailed": "Не вдалося підхварбувати вікно: {{reason}}"
+  },
+  "shell": {
+    "restoring": "Одновлення сесій…"
+  },
+  "server": {
+    "version": {
+      "fromNowOn": "Надалі, коли версія agterm-server на оддаленому хості одрізняється:"
+    },
+    "healing": "{{label}}: WSLg хова користувацьку шину systemd; одновлення…",
+    "installedBusHidden": "{{label}}: agterm-server встановлено, та WSLg хова користувацьку шину systemd; перезапустіть дистрибутив, шоб запустити його.",
+    "reason": {
+      "noAnswer": "agterm-server не одповів ({{detail}})"
+    }
+  },
+  "remote": {
+    "noLongerDetached": "{{name}} уже не од'єднано.",
+    "openWindowWhich": "Одкрити вікно для якого хоста?",
+    "openWindowAction": "Одкрити оддалене вікно",
+    "newSessionAction": "Нова оддалена сесія",
+    "didNotOpen": "{{host}} не одкрився",
+    "itNoLongerDetached": "Йейі вже не од'єднано.",
+    "reopening": "повторне одкриття…",
+    "notReopened": "не одкрито знову",
+    "noAnswer": "{{host}}: нема одповіді"
+  },
+  "updates": {
+    "openReleasePage": "Одкрити сторінку релізу"
+  },
+  "liveReset": {
+    "dialog": {
+      "relaunch": "agterm зразу заверше роботу й знову одкриється з вашими сесіями та їхнім розташуванням. Команди, шо виконувалися в цих сесіїх, як можна буде запущено знову; інша робота в йіх зупинеться, а розмови з агентами, може, доведеться одновлювати вручну."
+    },
+    "notice": {
+      "unconfirmed_one": "Деякі попередні процеси в {{count}} сесії можуть досі працювати; ці команди не перезапущено.",
+      "unconfirmed_few": "Деякі попередні процеси в {{count}} сесіїх можуть досі працювати; ці команди не перезапущено.",
+      "unconfirmed_many": "Деякі попередні процеси в {{count}} сесіїх можуть досі працювати; ці команди не перезапущено.",
+      "unconfirmed_other": "Деякі попередні процеси в {{count}} сесії можуть досі працювати; ці команди не перезапущено."
+    }
+  },
+  "startup": {
+    "openingWindows": "Одкриття вікон…"
+  },
+  "paste": {
+    "wrongAnswer": "машина сесії одповіла на інше вставлення"
+  }
+}
