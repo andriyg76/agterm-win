@@ -37,6 +37,20 @@ struct AgentHooksSetupTests {
         #expect(root["hooks"]?["Stop"]?.count == 1)
     }
 
+    @Test func claudeMergeAddsTheQuestionHookOnceAndRepointsIt() throws {
+        let user = #"{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"lint"}]}]}}"#
+        let merged = try AgentHooksSetup.claudeSettings(existing: user, folder: folder).get()
+        let root = try #require(try JSONSerialization.jsonObject(with: Data(merged.text.utf8)) as? [String: [String: [[String: Any]]]])
+        let question = try #require(root["hooks"]?["PreToolUse"]?.first { $0["matcher"] as? String == "AskUserQuestion" })
+        let hook = try #require((question["hooks"] as? [[String: Any]])?.first)
+        #expect(hook["command"] as? String == prefix + #"C:/Users/me/.config/agterm/agent-status/agterm-claude-question.ps1""#)
+        #expect(hook["timeout"] as? Int == AgentHooksInstall.questionHookTimeout)
+        #expect(root["hooks"]?["PreToolUse"]?.contains { $0["matcher"] as? String == "Bash" } == true)
+        #expect(try AgentHooksSetup.claudeSettings(existing: merged.text, folder: folder).get().changed == false)
+        let moved = try AgentHooksSetup.claudeSettings(existing: merged.text, folder: #"D:\status"#).get().text
+        #expect(moved.components(separatedBy: "agterm-claude-question.ps1").count == 2 && moved.contains("D:/status/agterm-claude-question.ps1"))
+    }
+
     @Test func claudeMergeRefusesWhatItCannotRead() {
         #expect(throws: AgentHooksSetup.Refusal.self) { try AgentHooksSetup.claudeSettings(existing: "{oops", folder: folder).get() }
         #expect(throws: AgentHooksSetup.Refusal.self) { try AgentHooksSetup.claudeSettings(existing: #"{"hooks":[]}"#, folder: folder).get() }
@@ -72,7 +86,7 @@ struct AgentHooksSetupTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let source = root.appendingPathComponent("bundle")
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
-        for name in ["agterm-agent-status.ps1", AgentHooksSetup.claudeScript, AgentHooksSetup.codexScript, AgentHooksSetup.copilotScript,
+        for name in ["agterm-agent-status.ps1", AgentHooksSetup.claudeScript, AgentHooksSetup.claudeQuestionScript, AgentHooksSetup.codexScript, AgentHooksSetup.copilotScript,
                      AgentHooksSetup.agyScript, AgentHooksSetup.grokScript, AgentHooksSetup.cursorScript, AgentHooksSetup.shellIntegrationScript,
                      "shell/integration.sh"] {
             try FileManager.default.createDirectory(at: source.appendingPathComponent(name).deletingLastPathComponent(), withIntermediateDirectories: true)

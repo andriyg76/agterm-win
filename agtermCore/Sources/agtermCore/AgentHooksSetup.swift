@@ -14,8 +14,10 @@ public enum AgentHooksSetup {
     public static let libraryScript = "agterm-status-lib.ps1"
     public static let copilotScript = "agterm-copilot-status.ps1"
     public static let agyScript = "agterm-agy-status.ps1"
+    /// claudeQuestionScript is agterm-claude-question.sh's twin behind Claude's AskUserQuestion hook.
+    public static let claudeQuestionScript = "agterm-claude-question.ps1"
     static let scripts = ["agterm-agent-status.ps1", claudeScript, codexScript, copilotScript, agyScript, grokScript, cursorScript,
-                          libraryScript, shellIntegrationScript]
+                          claudeQuestionScript, libraryScript, shellIntegrationScript]
     /// timeout is the seconds an agent gives one status hook, upstream's, in place of Claude Code's and Codex's 600.
     static let timeout = AgentHooksInstall.statusHookTimeout
     // the line in the library whose path the install replaces with this build's agtermctl
@@ -88,11 +90,45 @@ public enum AgentHooksSetup {
             }
             hooks[hook.event] = entries
         }
+        switch mergeClaudeQuestion(hooks["PreToolUse"], folder: folder) {
+        case .none: return .failure(refusal)
+        case .some(let merged):
+            hooks["PreToolUse"] = merged.entries
+            changed = changed || merged.changed
+        }
         guard changed else { return .success((existing ?? "", false)) }
         root["hooks"] = hooks
         guard let data = try? JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]),
               let text = String(data: data, encoding: .utf8) else { return .failure(Refusal(message: "settings.json could not be written")) }
         return .success((text + "\n", true))
+    }
+
+    /// mergeClaudeQuestion adds the AskUserQuestion entry, found by its script's path wherever it sits, or points it at
+    /// `folder`; nil for a `PreToolUse` value that is not a list.
+    private static func mergeClaudeQuestion(_ value: Any?, folder: String) -> (entries: [[String: Any]], changed: Bool)? {
+        var entries: [[String: Any]] = []
+        if let value {
+            guard let list = value as? [[String: Any]] else { return nil }
+            entries = list
+        }
+        let wanted = command(folder: folder, script: claudeQuestionScript, arguments: "").trimmingCharacters(in: .whitespaces)
+        var found = false, changed = false
+        for index in entries.indices {
+            guard var commands = entries[index]["hooks"] as? [[String: Any]] else { continue }
+            for slot in commands.indices {
+                guard let line = commands[slot]["command"] as? String, line.contains(claudeQuestionScript) else { continue }
+                found = true
+                if line != wanted {
+                    commands[slot]["command"] = wanted
+                    changed = true
+                }
+            }
+            entries[index]["hooks"] = commands
+        }
+        guard !found else { return (entries, changed) }
+        entries.append(["matcher": "AskUserQuestion",
+                        "hooks": [["type": "command", "command": wanted, "timeout": AgentHooksInstall.questionHookTimeout]]])
+        return (entries, true)
     }
 
     /// claudeSettingsHoldInterrupt is whether `text` has an `Interrupt` entry running the adapter.

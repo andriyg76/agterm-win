@@ -1,0 +1,267 @@
+import Foundation
+import QRCodeGenerator
+import agtermCore
+
+/// PhonesModel is Settings ▸ Phones' state, as macOS agterm's `PhonesSettings` has it: the phones in `authorized_keys`,
+/// whether an ssh server answers here, pairing codes and removal. File edits and ssh probes run off the main actor;
+/// `changed` runs on it after each update.
+@MainActor
+public final class PhonesModel {
+    public private(set) var phones: [AuthorizedPhone] = []
+    /// unansweredPort is sshd's port when no ssh server answered on it at 127.0.0.1, nil when one did.
+    public private(set) var unansweredPort: Int?
+    /// note is the last failure or warning the tab shows, nil when there is none.
+    public var note: String? { didSet { changed() } }
+    public var changed: () -> Void = {}
+
+    public let store: AuthorizedPhones
+    public let identity: HostIdentity
+    /// redeemer is the agtermctl a pairing login runs; nil when agterm-win cannot find one.
+    public let redeemer: String?
+    public let invites: LiveInvites
+
+    public init(store: AuthorizedPhones, identity: HostIdentity, redeemer: String?, invites: LiveInvites = .shared) {
+        self.store = store
+        self.identity = identity
+        self.redeemer = redeemer
+        self.invites = invites
+    }
+
+    public static func live(redeemer: String?) -> PhonesModel {
+        let identity = HostIdentity.current()
+        return PhonesModel(store: AuthorizedPhones(file: identity.defaultKeysFile), identity: identity, redeemer: redeemer)
+    }
+
+    public func refresh() async {
+        let (store, identity) = (store, identity)
+        let (listed, unanswered) = await Self.offMain {
+            let listed = Result { try store.list() }
+            let port = identity.config()?.ports.first ?? 22
+            return (listed, identity.answers(address: "127.0.0.1", port: port) ? nil : Optional(port))
+        }
+        unansweredPort = unanswered
+        switch listed {
+        case .success(let list):
+            phones = list
+            changed()
+        case .failure(let error): note = Self.message(error)
+        }
+    }
+
+    public func remove(_ phone: AuthorizedPhone) async {
+        let store = store
+        let result = await Self.offMain { Result { try store.remove(phone.id) } }
+        await refresh()
+        switch result {
+        case .success(let removal?) where removal.keyRemainsElsewhere:
+            note = "\(phone.name)'s key is still in \(store.file.path) on a line agterm did not write, so it can still log in."
+        case .success: note = nil
+        case .failure(let error): note = Self.message(error)
+        }
+    }
+
+    /// endpointChoices are the addresses a phone could dial and sshd's own port, which the code view starts from.
+    public func endpointChoices() async -> (addresses: [String], port: Int) {
+        let identity = identity
+        return await Self.offMain { (identity.addresses(), identity.config()?.ports.first ?? 22) }
+    }
+
+    public func invite(address: String, port: Int) async -> HostIdentity.Invitation {
+        guard let redeemer else { return .refused("agtermctl.exe was not found beside agterm-win") }
+        let (store, identity) = (store, identity)
+        let invitation = await Self.offMain { identity.invite(address: address, port: port, store: store, redeemer: redeemer) }
+        if case .issued(_, let invite) = invitation { invites.hold(invite.id, in: store) }
+        return invitation
+    }
+
+    /// cancelInvite removes `invite`'s login. When that fails it returns why and how long the code stays valid, and
+    /// leaves the same as the tab's note, which outlives the dialog.
+    public func cancelInvite(_ invite: PairingInvite) async -> String? {
+        let store = store
+        let result = await Self.offMain { Result { try store.removeInvite(invite.id) } }
+        guard case .failure(let error) = result else {
+            invites.release(invite.id)
+            return nil
+        }
+        let until = invite.expires.formatted(date: .omitted, time: .shortened)
+        let failure = "a pairing code could not be removed (\(Self.message(error))), so it stays valid until \(until)"
+        note = "A" + failure.dropFirst() + "."
+        return failure
+    }
+
+    /// dropInvite removes an expired invite's line; sshd and redeem already refuse it, so a failure leaves only a dead line.
+    public func dropInvite(_ id: UUID) async {
+        let store = store
+        await Self.offMain { _ = try? store.removeInvite(id) }
+        invites.release(id)
+    }
+
+    /// inviteState is what became of invite `id`; nil when the keys file cannot be read.
+    public func inviteState(_ id: UUID) async -> AuthorizedPhones.InviteState? {
+        let store = store
+        return await Self.offMain { try? store.inviteState(id) }
+    }
+
+    // a probe holds its thread for seconds, too long for the shared pool
+    private nonisolated static func offMain<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
+        await withCheckedContinuation { continuation in
+            let worker: @Sendable () -> Void = { continuation.resume(returning: work()) }
+            Thread.detachNewThread(worker)
+        }
+    }
+
+    private static func message(_ error: any Error) -> String {
+        switch error {
+        case let failure as AuthorizedPhones.Failure: failure.message
+        default: error.localizedDescription
+        }
+    }
+
+    /// pairedText shows an entry's `yyyy-mm-dd` as a date without moving it across a time zone.
+    public nonisolated static func pairedText(_ day: String) -> String {
+        let utc = TimeZone(identifier: "UTC") ?? .current
+        let parse = Date.ISO8601FormatStyle(timeZone: utc).year().month().day()
+        guard let date = try? parse.parse(day) else { return day }
+        var style = Date.FormatStyle(date: .abbreviated, time: .omitted)
+        style.timeZone = utc
+        return date.formatted(style)
+    }
+}
+
+/// LiveInvites holds the pairing invites agterm-win issued until it sees them used, ended or removed, so quitting can
+/// revoke a code still on screen or one whose removal is still running or failed.
+@MainActor
+public final class LiveInvites {
+    public static let shared = LiveInvites()
+
+    private var held: [UUID: AuthorizedPhones] = [:]
+
+    public init() {}
+
+    public var ids: Set<UUID> { Set(held.keys) }
+
+    public func hold(_ id: UUID, in store: AuthorizedPhones) { held[id] = store }
+
+    public func release(_ id: UUID) { held[id] = nil }
+
+    /// revokeAll removes every held invite's line before it returns; one that cannot be removed stays held.
+    public func revokeAll() {
+        for (id, store) in held where (try? store.removeInvite(id)) != nil {
+            held[id] = nil
+        }
+    }
+}
+
+/// AddPhoneModel runs the Add Phone dialog's code, as macOS agterm's does: one live invite at a time, replaced when the
+/// address changes and removed when the dialog closes. Each show or close starts a new attempt; a result an older
+/// attempt receives is dropped, and an invite it was issued is removed.
+@MainActor
+public final class AddPhoneModel {
+    public enum Step: Equatable {
+        case preparing
+        case issued(PairingCode, PairingInvite)
+        case refused(String)
+        case expired
+        /// closed is a code that ended without adding a phone: used by a phone already added, or removed elsewhere.
+        case closed
+        case added(String)
+    }
+
+    public private(set) var step = Step.preparing { didSet { changed() } }
+    public var changed: () -> Void = {}
+    private var live: PairingInvite?
+    private var attempt = 0
+    private let settings: PhonesModel
+    private let now: () -> Date
+    private let poll: Duration
+
+    public init(settings: PhonesModel, now: @escaping () -> Date = Date.init, poll: Duration = .seconds(1)) {
+        self.settings = settings
+        self.now = now
+        self.poll = poll
+    }
+
+    /// show replaces the code on screen with a new one for `address` and follows it until a phone uses it or it expires.
+    /// A previous code that cannot be removed stops it, since two codes would then be valid.
+    public func show(address: String, port: Int) async {
+        attempt += 1
+        let mine = attempt
+        step = .preparing
+        if let previous = live {
+            if let failure = await settings.cancelInvite(previous) {
+                if mine == attempt { step = .refused(failure) }
+                return
+            }
+            if live?.id == previous.id { live = nil }
+        }
+        guard mine == attempt else { return }
+        switch await settings.invite(address: address, port: port) {
+        case let .issued(code, invite):
+            guard mine == attempt else {
+                _ = await settings.cancelInvite(invite)
+                return
+            }
+            live = invite
+            step = .issued(code, invite)
+            await watch(invite, mine)
+        case .refused(let reason):
+            if mine == attempt { step = .refused(reason) }
+        }
+    }
+
+    /// close voids every attempt in flight and removes the live invite.
+    public func close() async {
+        attempt += 1
+        guard let invite = live else { return }
+        live = nil
+        _ = await settings.cancelInvite(invite)
+    }
+
+    // past the deadline the invite is removed under the file lock before its state is read, so a redeem that committed
+    // first shows as added and none lands after
+    private func watch(_ invite: PairingInvite, _ mine: Int) async {
+        while mine == attempt, !Task.isCancelled {
+            let expired = now() >= invite.expires
+            if expired { await settings.dropInvite(invite.id) }
+            let state = await settings.inviteState(invite.id)
+            guard mine == attempt else { return }
+            if case .added(let phone)? = state {
+                settings.invites.release(invite.id)
+                finish(.added(phone.name))
+                await settings.refresh()
+                return
+            }
+            if expired {
+                finish(.expired)
+                return
+            }
+            if state == .gone {
+                settings.invites.release(invite.id)
+                finish(.closed)
+                return
+            }
+            try? await Task.sleep(for: poll)
+        }
+    }
+
+    private func finish(_ step: Step) {
+        live = nil
+        self.step = step
+    }
+
+    /// remaining is the time left until `deadline` as `m:ss`.
+    public nonisolated static func remaining(until deadline: Date, now: Date) -> String {
+        let seconds = max(0, Int(deadline.timeIntervalSince(now).rounded(.up)))
+        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+}
+
+/// PairingQR is a pairing code's QR modules, dark as true, with the four-module quiet zone; nil when the text does
+/// not fit a QR code.
+public enum PairingQR {
+    public static func modules(_ text: String) -> [[Bool]]? {
+        guard let qr = try? QRCode.encode(text: text, ecl: .medium) else { return nil }
+        let range = -4..<(qr.size + 4)
+        return range.map { y in range.map { x in (0..<qr.size).contains(x) && (0..<qr.size).contains(y) && qr.getModule(x: x, y: y) } }
+    }
+}

@@ -12,6 +12,8 @@ let package = Package(
     name: "agterm-win",
     dependencies: [
         .package(path: "../agtermCore"),
+        // the same pin as agtermCore's, for Settings ▸ Phones' QR code
+        .package(url: "https://github.com/fwcd/swift-qrcode-generator", from: "2.0.2"),
     ],
     targets: [
         // scripts/fetch-ghostty-vt.ps1 lays out the pinned libghostty-vt release here
@@ -28,7 +30,8 @@ let package = Package(
         ),
         // the Win32-free logic the native window runs, so `swift test` covers it on any host
         .target(name: "AgtermWinKit", dependencies: [.product(name: "agtermCore", package: "agtermCore"),
-                                                     .product(name: "AgtermLaunchProfiles", package: "agtermCore")]),
+                                                     .product(name: "AgtermLaunchProfiles", package: "agtermCore"),
+                                                     .product(name: "QRCodeGenerator", package: "swift-qrcode-generator")]),
         // the ssh forced command that runs an upstream client's POSIX lines here (#331)
         .executableTarget(name: "agterm-ssh", dependencies: ["AgtermWinKit"], linkerSettings: [.linkedLibrary("kernel32")]),
         .testTarget(name: "AgtermWinKitTests", dependencies: ["AgtermWinKit"], path: "tests/AgtermWinKitTests"),

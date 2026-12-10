@@ -35,6 +35,7 @@ $settingsIds = @{
     inheritGhostty = 143; linkOpenMode = 144; confirmQuit = 145; sidebarDensity = 146
     sidebarFontSize = 147; sidebarFontArrows = 148; interfaceFontSize = 149; interfaceFontArrows = 150
     hooksDiagnostics = 151; reloadHooks = 152; alwaysDark = 153; dialogStyle = 154; serverUpdates = 155; appIcon = 156; inputLayoutMode = 157
+    phonesSshd = 158; openSshSettings = 159; phonesList = 160; addPhone = 161; removePhone = 162; phonesNote = 163
     # SettingsWindow.elementBase plus the element's index in InterfaceElement.allCases
     sessionName = 403; scratch = 408; overlayToggle = 410; newSession = 416; backForward = 401
 }
@@ -51,7 +52,7 @@ function Open-Settings($Shell, [IntPtr]$Window, [string]$Tab) {
     if (-not $settings) { return $null }
     # the menu item shows General first, also on an open Settings; wait for that before moving on
     if (-not (Wait-Until { [AgtermWin32]::IsWindowVisible((Get-Control $settings "directory")) } 5)) { return $null }
-    $steps = [array]::IndexOf(@("general", "appearance", "interface", "notifications", "agentStatus", "keyMapping"), $(if ($Tab) { $Tab } else { "general" }))
+    $steps = [array]::IndexOf(@("general", "appearance", "interface", "notifications", "agentStatus", "keyMapping", "phones"), $(if ($Tab) { $Tab } else { "general" }))
     for ($i = 0; $i -lt $steps; $i++) { Next-Tab $settings }
     $settings
 }

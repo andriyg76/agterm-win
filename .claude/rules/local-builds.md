@@ -79,3 +79,18 @@ paths:
 - `lsof -p <pid> | grep agterm.sock` showing an fd on a socket path `ls` cannot find means an orphaned
   socket; a window scene that never bound one is a different fault. Reaching it now takes a build
   predating the lock, or the socket file being deleted by hand.
+- The phone pairs with a Debug instance through a private sshd: a `/tmp` fixture with its own host key and
+  `AuthorizedKeysFile`, `SetEnv AGTERM_STATE_DIR=<state> AGTERM_SSH_FIXTURE=<fixture>`, listening on loopback
+  and the LAN address on port 2422 (Docker holds 2222).
+- Launch that instance with both variables (`open -n --env AGTERM_STATE_DIR=... --env AGTERM_SSH_FIXTURE=...`):
+  without the fixture it looks for paired phones in the real `~/.ssh/authorized_keys` and sends no alerts.
+- A Claude Code driving that instance uses hook copies under the state dir passed with `--settings`, never
+  Help ▸ Install.
+  The copied `agterm-claude-question.sh` looks for a paired phone in the real `~/.ssh/authorized_keys`; point it
+  at `$AGTERM_SSH_FIXTURE/.ssh/authorized_keys`, and set `AGTERMCTL` to the Debug bundle's `agtermctl` on each hook
+  command, since `agent-question` checks pairing again; otherwise every Claude question stays in the terminal.
+- `AGTERM_SSH_FIXTURE` exists only in Debug builds, and the `agtermctl` on PATH is Release.
+  Run `phone pair --address <LAN IP> --port 2422` with the Debug bundle's `agtermctl` by full path and both
+  variables; the Release one ignores the fixture and edits the real keys file.
+- Before creating the sessions the phone should open, run the Debug `agtermctl restore mode live --socket
+  <state>/agterm.sock` and relaunch: a Mac host must be in Live mode, and a pane joins zmx only when it is created.

@@ -282,7 +282,7 @@ public final class RemoteCatalogMirror {
                 onCatalogMoved?(false)
             }
         case .ping: return .ack
-        case .ack: break
+        case .ack, .windows, .window: break
         }
         return nil
     }
