@@ -25,7 +25,7 @@ extension SettingsWindow {
             exStyle: Int32(WS_EX_CLIENTEDGE))
         add("BUTTON", "Choose\u{2026}", Self.push, 28, 202, 92, 26, id: Control.chooseConfig.rawValue)
         add("BUTTON", "Use Default", Self.push, 128, 202, 100, 26, id: Control.defaultConfig.rawValue)
-        add("STATIC", "The folder holding keymap.conf, hooks.conf, profiles.properties, remote.properties and "
+        add("STATIC", "The folder holding keymap.conf, hooks.conf, profiles.properties, remotes.conf and "
             + "restore-denylist.conf. Save reloads the keymap, hooks and remote commands from it.", 0, 28, 236, 464, 36)
         addCaption("Diagnostics", 28, 278, 464)
         add("EDIT", "", Int32(ES_MULTILINE) | Int32(ES_READONLY) | Int32(WS_VSCROLL) | Self.tabStop, 28, 302, 464, 76,

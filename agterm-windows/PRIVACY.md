@@ -36,7 +36,7 @@ the Live sessions an older version started, removing their `zmx` folder.
 | File | What it holds |
 |---|---|
 | `native.json` | Settings: theme, font and size, notification choices, window position and size, the default launch profile, whether each WSL distribution's agterm-server starts at launch, and the local sessions open at quit. Each session keeps its name, the command line it started with and the folder it was last in, so it can start there again. |
-| `keymap.conf`, `profiles.properties`, `remote.properties`, `themes\` (config) | Your key bindings, launch profiles, WSL and remote hosts, and themes. agterm-win writes the keymap only when you choose Edit Keymap. |
+| `keymap.conf`, `profiles.properties`, `remotes.conf`, `themes\` (config) | Your key bindings, launch profiles, WSL and remote hosts, and themes. agterm-win writes the keymap only when you choose Edit Keymap. |
 | `windows\wsl-<distribution>.json` | How agterm-win last showed an agterm-server's sessions, so the sidebar fills at once on the next start. |
 | `agterm-win.log` | A diagnostic log: start and stop, sessions opened and closed, the commands that started them, the title and text of notifications posted to a session, errors. It does not record what you type or what programs print. |
 | `crash.log` | Written only when agterm-win crashes: the error and where it happened. |

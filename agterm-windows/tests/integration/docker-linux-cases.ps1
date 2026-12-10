@@ -1,4 +1,4 @@
-# A headless agterm-linux host (linux-desktop\Dockerfile) as a remote.properties remote reached by docker exec (#396).
+# A headless agterm-linux host (linux-desktop\Dockerfile) as a remotes.conf remote reached by docker exec (#396).
 # Linux's agtermctl has no `server` commands, so agterm-win's own agtermctl drives server probe/start here.
 #   docker-linux-probe     server probe/start: installed and stopped, then running with and without Live sessions
 #   docker-linux-terminal  with Live sessions the server window connects with no dialog and installs no agterm-server
@@ -59,9 +59,9 @@ function Start-LinuxRemote([string]$state, [bool]$Terminal, [string]$ServerVersi
 
         $stateConfig = Join-Path $state "config"
         New-Item -ItemType Directory -Force $stateConfig | Out-Null
-        $line = "$linuxRemoteName = `"$($tty -replace '\\', '\\')`" exec -i -u agterm -w /home/agterm " +
-            "$($linuxRemote.Runtime -join ' ') $($linuxRemote.Container)"
-        [IO.File]::WriteAllText((Join-Path $stateConfig "remote.properties"), "# seeded by the docker-linux-terminal case`n$line`n")
+        $line = Format-Remote $linuxRemoteName ("`"$tty`" exec -i -u agterm -w /home/agterm " +
+            "$($linuxRemote.Runtime -join ' ') $($linuxRemote.Container)")
+        [IO.File]::WriteAllText((Join-Path $stateConfig "remotes.conf"), "# seeded by the docker-linux-terminal case`n$line`n")
 
         # $ServerVersion installs agterm-server and stops it: "" the shipped release, any other value the release
         # answering `agterm-server --version` with it
@@ -113,7 +113,7 @@ $shellPreparations["docker-linux-server-other"] = { param($state) Start-LinuxRem
 $shellCaseLimits["docker-linux-server-other"] = 600
 $shellTeardowns["docker-linux-server-other"] = { param($Shell) Stop-LinuxRemote $Shell }
 
-# Invoke-Server runs agtermctl server ARGS against the case's remote.properties, returning its exit code and output.
+# Invoke-Server runs agtermctl server ARGS against the case's remotes.conf, returning its exit code and output.
 function Invoke-Server([string]$State, [string[]]$Arguments) {
     $ErrorActionPreference = "Continue"
     $env:AGTERM_STATE_DIR = $State

@@ -3039,13 +3039,17 @@ works unchanged in `window remote open`, `session new --remote`, `server install
 gets no ssh connection sharing, keepalive or `-L` forward: a loopback page opens at its own port. agterm on Windows
 writes the file from `wsl -l -q` when it is absent and never rewrites it.
 
-agterm for Windows has no `remotes.conf` and no ssh client of its own: an ssh host is a `remote.properties` line
-running the client the user picks, set up by the cookbook's `windows-remote-hosts` recipe and its skill.
+agterm for Windows reads these from `<config dir>/remotes.conf` instead, strict TOML `name = 'value'` pairs in menu
+order: a value with whitespace is a command as above; `wsl:DISTRO`, `docker:CONTAINER`, `ssh:DEST`, `plink:SESSION` and
+`docker-ssh:HOST/CONTAINER` name a known way in; anything else (`host:port` included) is an ssh destination. Use single
+quotes so Windows backslashes stay as written. At launch it moves an old `remote.properties` in (kept as
+`remote.properties.migrated`) and converts a macOS-format `remotes.conf` (kept as `remotes.conf.mac`). It has no ssh
+client of its own: the cookbook's `windows-remote-hosts` recipe sets up the client the user picks.
 
 ## server
 
 `agtermctl server install DESTINATION [--from FILE] [-p PORT] [-i FILE ...] [-J HOST] [-F FILE]` — install or
-upgrade agterm-server on a Linux or Windows host. On Windows it takes only a `remote.properties` name. Local-only like `terminfo install`, with the same `DESTINATION`, the
+upgrade agterm-server on a Linux or Windows host. On Windows it takes only a `remotes.conf` name. Local-only like `terminfo install`, with the same `DESTINATION`, the
 same four ssh options, the same installer-owned execution settings and the same interactive connection.
 
 - It first runs `server probe`'s check (below): Linux on `aarch64` or `x86_64` takes a tarball and Windows on AMD64 or
@@ -3081,7 +3085,7 @@ back as the tree's top-level `serverUpdates`.
 
 `agtermctl server probe DESTINATION [--json] [-p PORT] [-i FILE ...] [-J HOST] [-F FILE]` — ask a host what it is,
 changing nothing there: the shell family it runs commands in (`posix`, `cmd` or `powershell`), its system and
-architecture, and the agterm-server release it takes or why there is none. A `remote.properties` remote, such as a
+architecture, and the agterm-server release it takes or why there is none. A `remote.properties` (Windows: `remotes.conf`) remote, such as a
 container, is tried with `/bin/sh` and then `cmd`. `--json` prints `host`, `shell`, `system`, `architecture` and
 `server` (`{available, asset}` or `{available, reason}`). For a host that takes a release it also asks what runs
 there and what is installed: `running` (`terminal`, a Mac in Live sessions, agterm-linux or agterm-win serving its
@@ -3102,7 +3106,7 @@ Windows). Where agterm-linux is installed but not running, `--start-server` star
 waits for agterm-linux; where agterm-win is installed on a Windows host, `--start` starts it in the logged-on user's
 session. It asks nothing: a step needing one of these, or an installed server of another version, exits 5 naming it.
 Exit 0 when the host serves, 1 on failure or when nothing is installed (`server install` installs). On Windows it takes
-only a `remote.properties` name and has no `--start`.
+only a `remotes.conf` name and has no `--start`.
 
 ## update
 
