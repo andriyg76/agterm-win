@@ -97,6 +97,26 @@ struct AgentHooksSetupShellTests {
         #expect(try String(contentsOf: bashrc, encoding: .utf8).components(separatedBy: begin).count == 2)
     }
 
+    @Test func onlyAPolicyThatRunsLocalScriptsCreatesAWindowsPowerShellProfile() throws {
+        for policy in ["RemoteSigned\r\n", "Unrestricted", "bypass"] { #expect(AgentHooksSetup.runsProfiles(executionPolicy: policy)) }
+        for policy in ["Restricted\r\n", "AllSigned", "Undefined", "", nil] { #expect(!AgentHooksSetup.runsProfiles(executionPolicy: policy)) }
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fileManager.removeItem(at: root) }
+        try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+        try "# integration\n".write(to: root.appendingPathComponent("integration.sh"), atomically: true, encoding: .utf8)
+        let documents = root.appendingPathComponent("Documents")
+        var complete = true
+        let lines = AgentHooksSetup.shellIntegration(home: root.appendingPathComponent("home"), target: root.appendingPathComponent("target"),
+                                                     shellSource: root,
+                                                     shells: AgentHooksSetup.Shells(documents: documents, gitBash: false, powerShell7: false,
+                                                                                    windowsPowerShellRunsProfiles: true),
+                                                     complete: &complete)
+        let profile = documents.appendingPathComponent("WindowsPowerShell/Microsoft.PowerShell_profile.ps1")
+        #expect(complete && lines.contains("Windows PowerShell: shell integration added to \(profile.path)."))
+        #expect(try Data(contentsOf: profile) == Data(block("\r\n").utf8))
+    }
+
     @Test func aMissingIntegrationSkipsTheBashrcAndAProfileNeedsItsShell() throws {
         let fileManager = FileManager.default
         let root = fileManager.temporaryDirectory.appendingPathComponent(UUID().uuidString)

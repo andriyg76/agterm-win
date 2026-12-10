@@ -37,7 +37,9 @@ func windowsHookInstall(resources: String, tool: String) -> (lines: [String], co
     let exists = { (path: String) in FileManager.default.fileExists(atPath: path) }
     let shells = AgentHooksSetup.Shells(documents: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first,
                                         gitBash: LaunchProfiles.gitBash(environment: environment, fileExists: exists) != nil,
-                                        powerShell7: LaunchProfiles.powerShell7(environment: environment, fileExists: exists) != nil)
+                                        powerShell7: LaunchProfiles.powerShell7(environment: environment, fileExists: exists) != nil,
+                                        windowsPowerShellRunsProfiles: AgentHooksSetup.runsProfiles(
+                                            executionPolicy: AgentHooksSetup.windowsPowerShellPolicy()))
     let hooks = AgentHooksSetup.install(home: home, codexHome: codexHome, copilotHome: copilotHome,
                                         source: source.appendingPathComponent("agent-status"), version: ServerVersion.current, tool: tool,
                                         shells: shells)

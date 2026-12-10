@@ -107,9 +107,15 @@ public enum AgentHooksSetup {
     /// claudeVersion is `claude --version`'s output through cmd, which finds claude.exe and npm's claude.cmd alike; nil
     /// when it fails or takes over `seconds`.
     public static func claudeVersion(seconds: Double = 10) -> String? {
+        output(of: ProcessInfo.processInfo.environment["ComSpec"] ?? #"C:\Windows\System32\cmd.exe"#, arguments: ["/d", "/c", "claude --version"],
+               seconds: seconds)
+    }
+
+    /// output is the program at `executable`'s stdout when it exits 0 within `seconds`.
+    static func output(of executable: String, arguments: [String], seconds: Double) -> String? {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: ProcessInfo.processInfo.environment["ComSpec"] ?? #"C:\Windows\System32\cmd.exe"#)
-        process.arguments = ["/d", "/c", "claude --version"]
+        process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = arguments
         let output = Pipe()
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice

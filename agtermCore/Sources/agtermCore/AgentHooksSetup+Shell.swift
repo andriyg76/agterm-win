@@ -12,14 +12,31 @@ extension AgentHooksSetup {
         public var documents: URL?
         public var gitBash: Bool
         public var powerShell7: Bool
+        /// Windows PowerShell's execution policy runs a local unsigned profile, so `install` may create one
+        public var windowsPowerShellRunsProfiles: Bool
 
-        public init(documents: URL?, gitBash: Bool, powerShell7: Bool) {
+        public init(documents: URL?, gitBash: Bool, powerShell7: Bool, windowsPowerShellRunsProfiles: Bool = false) {
             self.documents = documents
             self.gitBash = gitBash
             self.powerShell7 = powerShell7
+            self.windowsPowerShellRunsProfiles = windowsPowerShellRunsProfiles
         }
 
         public static let none = Shells(documents: nil, gitBash: false, powerShell7: false)
+    }
+
+    /// runsProfiles says whether `Get-ExecutionPolicy`'s answer runs an unsigned local profile: Restricted, a client's
+    /// default, and AllSigned would print an error at every start instead.
+    public static func runsProfiles(executionPolicy: String?) -> Bool {
+        ["remotesigned", "unrestricted", "bypass"].contains(executionPolicy?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? "")
+    }
+
+    /// windowsPowerShellPolicy is Windows PowerShell's effective `Get-ExecutionPolicy`, nil when it fails or takes over
+    /// `seconds`.
+    public static func windowsPowerShellPolicy(seconds: Double = 10) -> String? {
+        let root = ProcessInfo.processInfo.environment["SystemRoot"] ?? #"C:\Windows"#
+        return output(of: root + #"\System32\WindowsPowerShell\v1.0\powershell.exe"#, arguments: ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "Get-ExecutionPolicy"],
+                      seconds: seconds)
     }
 
     /// bashShim stands in for upstream's `agterm-agent-status.sh`, which integration.sh runs from the folder above it.
@@ -67,9 +84,8 @@ extension AgentHooksSetup {
     }
 
     /// shellIntegration copies integration.sh from `shellSource` with the shim it runs, then adds the integration to
-    /// `~/.bashrc` where it exists or Git Bash is installed, to Windows PowerShell's profile only where it already has one,
-    /// since a new profile on a client's default Restricted policy prints an error at every start, and to PowerShell 7's
-    /// where it has one or PowerShell 7 is installed.
+    /// `~/.bashrc` where it exists or Git Bash is installed, to Windows PowerShell's profile where it has one or its
+    /// execution policy runs one, and to PowerShell 7's where it has one or PowerShell 7 is installed.
     static func shellIntegration(home: URL, target: URL, shellSource: URL, shells: Shells, complete: inout Bool) -> [String] {
         var lines: [String] = []
         let fileManager = FileManager.default
@@ -105,7 +121,8 @@ extension AgentHooksSetup {
             let profile = profileFolder.appendingPathComponent("Microsoft.PowerShell_profile.ps1")
             let hasProfile = fileManager.fileExists(atPath: profile.path)
             let runsProfiles = hasProfile || fileManager.fileExists(atPath: profileFolder.appendingPathComponent("profile.ps1").path)
-            let creates = subfolder == "PowerShell" && (shells.powerShell7 || fileManager.fileExists(atPath: profileFolder.path))
+            let creates = subfolder == "PowerShell" ? shells.powerShell7 || fileManager.fileExists(atPath: profileFolder.path)
+                : shells.windowsPowerShellRunsProfiles
             guard runsProfiles || creates else {
                 lines.append("\(name): no profile (\(profile.path)), left alone.")
                 continue

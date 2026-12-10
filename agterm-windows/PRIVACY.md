@@ -61,7 +61,8 @@ else `%USERPROFILE%\.codex`); when Copilot CLI is installed, to `hooks\agterm-st
 everything else in it is kept. So that agents without hooks (gemini, aider, cursor-agent, crush, goose) show as working
 while they run, it also adds a line between `agterm agent-status` markers that loads its shell integration to
 `%USERPROFILE%\.bashrc` when that file exists or Git Bash is installed, to Windows PowerShell's
-`Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1` when you already have a profile there, and to
+`Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1` when you have a profile there or its execution policy
+runs one (RemoteSigned, Unrestricted or Bypass), and to
 PowerShell 7's `Documents\PowerShell\Microsoft.PowerShell_profile.ps1` when PowerShell 7 is installed; a signed
 profile is left alone. The scripts only report a status to agterm-win's own control socket.
 
