@@ -13,8 +13,8 @@ Each item is a relative age, an eight-word title, a one-sentence detail, and a s
 ## Requirements
 
 - agterm 0.10.0 or later, which shipped the `{AGT_PANE}` keymap token and `session overlay open --background-color`. The overlay itself works from 0.8.0.
-- `zsh`, for the script
-- `jq`, for reading the transcript
+- bash 4.4+ or zsh, or Windows PowerShell 5.1: `claude-recap.sh`, `claude-recap.zsh` or `claude-recap.ps1`
+- `jq`, for reading the transcript, except with `claude-recap.ps1`
 - Claude Code CLI, for the summary. Tested with 2.1.220. The flags it depends on (`--safe-mode`, `--json-schema`, `--tools`, `--no-session-persistence`) are less stable than agterm's own API, so a much newer or older CLI may need the invocation adjusted.
 
 ## Setup
@@ -36,6 +36,14 @@ Add the line to `~/.config/agterm/keymap.conf` and apply it with File ▸ Reload
 # zsh -c so the login shell puts jq and claude on PATH.
 command "Claude Recap" ctrl+a>c agtermctl session overlay open 'zsh -c "$HOME/.config/agterm/scripts/claude-recap.zsh {AGT_SESSION_ID} {AGT_PANE}"' --size-percent 60 --background-color "#2e3a2e" --target {AGT_SESSION_ID}
 ```
+
+On agterm-win the keymap line runs under `cmd.exe`, which splits on double quotes only. With PowerShell, install `claude-recap.ps1`:
+
+```
+command "Claude Recap" ctrl+a>c agtermctl session overlay open "powershell -NoProfile -ExecutionPolicy Bypass -File \"%USERPROFILE%\.config\agterm\scripts\claude-recap.ps1\" {AGT_SESSION_ID} {AGT_PANE}" --size-percent 60 --background-color "#2e3a2e" --target {AGT_SESSION_ID}
+```
+
+With Git Bash, install `claude-recap.sh` and make the overlay command `"\"C:\Program Files\Git\bin\bash.exe\" -lc \"$HOME/.config/agterm/scripts/claude-recap.sh {AGT_SESSION_ID} {AGT_PANE}\""`.
 
 ### The pane map
 
@@ -75,7 +83,7 @@ All optional:
 - `CLAUDE_BIN`, the Claude Code binary, default `claude`
 - `RECAP_MODEL`, the summarizing model, default `claude-haiku-4-5-20251001`
 - `CLAUDE_DIRS`, space-separated Claude Code config dirs to search, default `$HOME/.claude`. Set it if you run more than one config dir.
-- `PANE_MAP_DIR`, where the status line records each pane's transcript path, default `/tmp/claude/panes`. Change it in both places or neither.
+- `PANE_MAP_DIR`, where the status line records each pane's transcript path, default `/tmp/claude/panes` (`%TEMP%\claude\panes` in `claude-recap.ps1`, the same folder as Git Bash's `/tmp`). Change it in both places or neither.
 
 ## Usage
 
