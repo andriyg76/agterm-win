@@ -152,6 +152,7 @@ MainActor.assumeIsolated {
     let early = NativeSettings.load(from: stateDirectory.appendingPathComponent("native.json"))
     nt_set_app_icon(early.interface.icon(installed: NativeApp.installedIcon).group)
     useLocale(early.general.language)
+    MenuBarLayout.measure = { title, dpi in nt_title_bar_text_width(dpi, Array(title.utf16) + [0]) }
     Startup.showBanner()
     // a Live sessions reset's relaunch starts before the quitting window exits, and must not share its state
     if let flag = CommandLine.arguments.firstIndex(of: "--after-reset"), flag + 1 < CommandLine.arguments.count,

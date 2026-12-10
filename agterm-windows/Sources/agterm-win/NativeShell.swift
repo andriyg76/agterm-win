@@ -1056,6 +1056,7 @@ final class NativeShell {
                                 updateTips()
                                 titleChanged()
                                 invalidateTitleBar()
+                                if relanguage { idleDeck.primary.relocalize() }
                                 NativeApp.settingsChanged(from: self)
                             })
     }
@@ -1071,6 +1072,7 @@ final class NativeShell {
         updateTips()
         titleChanged()
         invalidateTitleBar()
+        idleDeck.primary.relocalize()
     }
 
     /// applySidebarDensity sizes the sidebar's rows for Settings ▸ Appearance ▸ Sidebar density.
