@@ -72,7 +72,9 @@ public final class AgtermServer {
         let fresh = !FileManager.default.fileExists(atPath: directory.appendingPathComponent("workspaces.json").path)
         if !fresh {
             do {
-                store.restore(from: try persistence.loadChecked())
+                let snapshot = try persistence.loadChecked()
+                store.restore(from: snapshot)
+                ServerRestore.adoptCaptures(snapshot, into: store)
             } catch {
                 throw Failure.unreadableCatalog("\(error)")
             }
@@ -112,14 +114,14 @@ public final class AgtermServer {
     }
 
     /// adopt applies one listing before the socket serves anything: a restarted server takes its surviving
-    /// daemons back and settles the ones gone meanwhile. A listing that fails is retried; the observer keeps
+    /// daemons back and starts the lost ones again with their restore program, and settles the exited ones. A listing that fails is retried; the observer keeps
     /// trying after that, and nothing is settled from a failed one.
     private func adopt(_ runner: any ZmxRunner) {
         for attempt in 0..<3 {
             if attempt > 0 { Thread.sleep(forTimeInterval: 0.5) }
             let began = Date()
             guard let records = try? runner.list() else { continue }
-            observer.apply(records, listedAt: began)
+            observer.apply(records, listedAt: began, replayingLost: true)
             return
         }
     }
@@ -137,6 +139,7 @@ public final class AgtermServer {
         actions.streams.shutdown()
         socket = nil
         store.finalizeAllPendingCloses()
+        actions.captureForegrounds()
         store.save()
         actions.pendingCloses?.record(store)
         lock = nil

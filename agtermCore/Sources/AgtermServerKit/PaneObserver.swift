@@ -10,16 +10,23 @@ final class PaneObserver {
     let store: AppStore
     let panes: ServerPanes
     let cwd: (Int32) -> String?
+    /// observe reads, for a capture, the process holding the terminal of the shell with the given pid.
+    let observe: (_ leader: Int32, _ shell: String?) -> RestartReplay.Observation
+    /// captureInterval spaces the captures a host restart replays, counted between listings' `listedAt`.
+    var captureInterval: TimeInterval = 10
+    private var capturedAt: Date?
     /// onRespawn hears that a parent's pane runs a fresh shell under the same daemon name.
     var onRespawn: ((_ session: UUID, _ daemon: String) -> Void)?
     /// onApplied runs after each listing is settled, which is when pane lifecycle and cwd change.
     var onApplied: (() -> Void)?
     private var loop: Task<Void, Never>?
 
-    init(store: AppStore, panes: ServerPanes, cwd: @escaping (Int32) -> String? = ProcCwd.foreground) {
+    init(store: AppStore, panes: ServerPanes, cwd: @escaping (Int32) -> String? = ProcCwd.foreground,
+         observe: @escaping (_ leader: Int32, _ shell: String?) -> RestartReplay.Observation = ProcReplay.observation) {
         self.store = store
         self.panes = panes
         self.cwd = cwd
+        self.observe = observe
     }
 
     /// start ticks until `stop`.
@@ -50,8 +57,9 @@ final class PaneObserver {
     /// apply settles one complete listing taken at `listedAt`. First every listed pane is marked daemon-backed, which
     /// is how a restarted server adopts its survivors; then every missing pane leaves the set at once, and only
     /// then is each session settled, so a promotion never picks a pane that is gone too. A pane started after the
-    /// listing began is skipped: it cannot be in it.
-    func apply(_ records: [ZmxSessionRecord], listedAt: Date) {
+    /// listing began is skipped: it cannot be in it. `replayingLost` starts a lost pane again with its restore program
+    /// instead (`ServerRestore`), which the start's first listing does, since a host restart ends every daemon.
+    func apply(_ records: [ZmxSessionRecord], listedAt: Date, replayingLost: Bool = false) {
         let records = panes.endUnownedScratches(records)
         let listed = Dictionary(records.map { ($0.name, $0) }) { first, _ in first }
         var missing: [(session: Session, identities: [UUID])] = []
@@ -69,9 +77,40 @@ final class PaneObserver {
             if !gone.isEmpty { missing.append((session, gone)) }
         }
         for (session, gone) in missing { gone.forEach { session.daemonBackedPanes.remove($0) } }
-        for (session, gone) in missing { settle(session, gone: gone) }
+        for (session, gone) in missing {
+            let left = replayingLost ? replayLost(session, gone: gone) : gone
+            if !left.isEmpty { settle(session, gone: left) }
+        }
         settleScratches(listed, listedAt: listedAt)
+        captureIfDue(records, listedAt: listedAt)
         onApplied?()
+    }
+
+    /// replayLost starts each lost pane of `session` again, answering the panes still to settle: an exited one and
+    /// one that could not start.
+    private func replayLost(_ session: Session, gone: [UUID]) -> [UUID] {
+        let workspace = store.sessionLocation(ofSession: session.id)?.workspace
+        let shell = (panes.shellPath as NSString).lastPathComponent
+        let denylist = panes.restoreDenylist()
+        return gone.filter { identity in
+            guard !FileManager.default.fileExists(atPath: panes.exitRecord(identity)),
+                  let role = session.paneRole(forIdentity: identity) else { return true }
+            let pane: StatusPane = role == .right ? .right : .left
+            let start = ServerPanes.Start(identity: identity, session: session, workspace: workspace, pane: pane,
+                                          program: ServerRestore.program(for: session, pane: pane, shell: shell, denylist: denylist),
+                                          directory: session.cwd(for: pane == .right ? .right : .left))
+            guard let refusal = panes.start(start) else { return false }
+            ServerLog.report("could not replay pane \(identity.uuidString): \(refusal)")
+            return true
+        }
+    }
+
+    /// captureIfDue records each listed pane's foreground program, saving when one changed, at most once per interval.
+    private func captureIfDue(_ records: [ZmxSessionRecord], listedAt: Date) {
+        if let capturedAt, listedAt.timeIntervalSince(capturedAt) < captureInterval { return }
+        capturedAt = listedAt
+        let leaders = Dictionary(records.compactMap { record in record.leaderPID.map { (record.name, $0) } }) { first, _ in first }
+        if ServerRestore.captureAll(store: store, panes: panes, leaders: leaders, observe: observe).changed { store.save() }
     }
 
     /// settleScratches refreshes the directory of every session's listed scratch, an ended session's included, and
