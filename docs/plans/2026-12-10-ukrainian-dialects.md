@@ -1,6 +1,7 @@
 # Ukrainian dialect and fun locales: Hutsul, Pokuttia, Bukovyna, Eneida
 
-Status: design draft for the dialect rows of `2026-12-09-localization.md`; nothing ships before `uk` is complete (phase 2).
+Status: design draft for the dialect rows of `2026-12-09-localization.md`, on top of #566's `uk` catalog.
+None is bundled: all four install on choice from the site's `locales/index.json` (the plan's Distribution section).
 Every locale here is an overlay: a key it lacks falls back through its parent to `uk`, then `en`.
 
 ## Tags
@@ -55,9 +56,9 @@ The notes below are what the `translate-agterm` fill reads, so an agent's drafts
 
 ## Sample: the four keys that exist today
 
-| Key | `uk` (expected) | Hutsul | Pokuttia | Bukovyna | Eneida |
+| Key | `uk` | Hutsul | Pokuttia | Bukovyna | Eneida |
 |---|---|---|---|---|---|
-| `common.ok` | Гаразд | Файно | Добре | — (Pokuttia) | Нехай так буде! |
+| `common.ok` | OK | Файно | Добре | — (Pokuttia) | Нехай так буде! |
 | `common.cancel` | Скасувати | Лишити | Лишити | — (Pokuttia) | Цур йому! |
 | `common.save` | Зберегти | Сховати | Зберечи | — (Pokuttia) | Сховать у скриню |
 | `common.close` | Закрити | Зачинити | Зачинити | — (Pokuttia) | Зачинить ворота |
