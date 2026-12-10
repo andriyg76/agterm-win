@@ -441,6 +441,10 @@ final class NativeShell {
     /// menuServers are the servers the menus offer: every remote the file defines, then any started that it no longer does.
     private var menuServers: [String] { NativeApp.remoteNames }
 
+    // attaching and new remote sessions go into this window's own sidebar, which a server window does not have
+    private var canNewRemoteSession: Bool { serverName == nil && !menuServers.isEmpty }
+    private var canOpenRemoteWindow: Bool { !menuServers.isEmpty }
+
     /// startedServer is `name`'s started server, in whichever window holds it.
     private func startedServer(_ name: String) -> Server? { server(name) ?? NativeApp.serverShell(name)?.server(name) }
 
@@ -3894,8 +3898,8 @@ final class NativeShell {
                                    recent: localRecent.list, remoteRecent: localRecent.remote, canUndoClose: localStore.pendingCloseSummary != nil,
                                    canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
                                    canOpenDetached: canOpenDetached,
-                                   canNewRemoteSession: serverName == nil && !menuServers.isEmpty, canOpenRemoteWindow: !menuServers.isEmpty,
-                                   canAttachRemote: serverName == nil && !menuServers.isEmpty,
+                                   canNewRemoteSession: canNewRemoteSession, canOpenRemoteWindow: canOpenRemoteWindow,
+                                   canAttachRemote: canNewRemoteSession,
                                    localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu, canResetLive: canResetLive,
                                    shortcuts: shortcuts)
         case 1:
@@ -3936,7 +3940,9 @@ final class NativeShell {
                                  recent: localRecent.list, remoteRecent: localRecent.remote, canUndoClose: localStore.pendingCloseSummary != nil,
                                  canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
                                  canOpenDetached: canOpenDetached,
-                                 localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu,
+                                 canNewRemoteSession: canNewRemoteSession, canOpenRemoteWindow: canOpenRemoteWindow,
+                                 canAttachRemote: canNewRemoteSession,
+                                 localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu, canResetLive: canResetLive,
                                  canStepWindows: NativeApp.shells.count > 1, openWindows: open.names, currentWindow: open.current,
                                  canCheckForUpdates: NativeUpdates.shared.available,
                                  shortcuts: menuShortcuts)
