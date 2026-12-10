@@ -23,19 +23,10 @@ while ($true) {
     Start-Sleep 1
 }
 
-# a pane's attach runs in a ConPTY and needs docker exec -t; every other remote call runs on pipes, where -t fails
-$tty = Join-Path $here 'docker-tty.exe'
-if (-not (Test-Path $tty)) {
-    $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-    & $csc /nologo "/out:$tty" (Join-Path $here 'docker-tty.cs')
-    if ($LASTEXITCODE) { throw "csc docker-tty.cs exited $LASTEXITCODE" }
-}
-
-# docker exec starts no login session, so the line passes the XDG_RUNTIME_DIR that ssh gets from PAM
+# docker exec starts no login session, so the record passes the XDG_RUNTIME_DIR that ssh gets from PAM
 $config = if ($env:AGTERM_STATE_DIR) { Join-Path $env:AGTERM_STATE_DIR 'config' } else { Join-Path $HOME '.config\agterm' }
 $file = Join-Path $config 'remotes.conf'
-# a TOML literal string keeps the path's backslashes as written
-$line = "`n[remote.$box]`ncmd = '`"$tty`" exec -i -u agterm -w /home/agterm -e XDG_RUNTIME_DIR=/run/user/2000 $box'"
+$line = "`n[remote.$box]`ndocker = '$box'`nargs = '-u agterm -w /home/agterm -e XDG_RUNTIME_DIR=/run/user/2000'"
 $lines = @(if (Test-Path $file) { Get-Content $file })
 if (-not ($lines | Where-Object { $_ -match "^\s*\[\s*remote\.['`"]?$([regex]::Escape($box))['`"]?\s*\]" })) {
     New-Item -ItemType Directory -Force $config -ErrorAction Stop | Out-Null

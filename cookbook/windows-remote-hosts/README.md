@@ -12,7 +12,7 @@ A host defined this way works wherever a remote name does: File ▸ Attach Remot
 
 ## Requirements
 
-- agterm for Windows 0.46.0 or later, which reads `[remote.NAME]` records.
+- agterm for Windows 0.46.2 or later, which reads `[remote.NAME]` records.
 - The client for the transport: Windows OpenSSH (`ssh.exe`), PuTTY's `plink.exe`, WSL, or docker.
 - For ssh and plink, key authentication to the host (an agent, a key file, Pageant or a saved PuTTY session): agterm's calls run without a console, so a password prompt cannot be answered.
 

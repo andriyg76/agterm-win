@@ -17,10 +17,9 @@ Run it again and it reuses everything: the running container, the installed serv
 ## Requirements
 
 - macOS: agterm 0.42.0 or later, which shipped agterm-server and `server install`.
-- Windows: agterm for Windows 0.46.0 or later, which reads remotes from `remotes.conf`.
+- Windows: agterm for Windows 0.46.2 or later, which reads typed `docker` records from `remotes.conf`.
 - Docker Desktop running Linux containers, with `docker compose`.
 - macOS: an ssh key pair (`~/.ssh/id_ed25519.pub` by default).
-- Windows: the .NET Framework 4 `csc.exe` that ships with Windows, to build `docker-tty.exe` once.
 
 ## Setup
 
@@ -63,15 +62,15 @@ Each prints the remote window's id. To add the box to File ▸ Open Remote Windo
 
 ## How it works
 
-agterm-server runs only as a systemd user unit, and its installer needs `systemctl --user` and `loginctl`. A plain `ubuntu` image has neither, so the installer fails with "lingering is off". The image therefore boots systemd as pid 1 and marks `agterm` as lingering, which makes systemd start that user's manager at boot. systemd as pid 1 needs `privileged`, a private cgroup namespace and a tmpfs `/run`, which `compose.yaml` sets. Each script waits for the user manager's socket before installing.
+agterm-server keeps running and restarts only as a systemd user unit. In a plain `ubuntu` image, whose pid 1 is not systemd, the installer starts it as a detached process instead, which nothing restarts after it dies or the container restarts. The image therefore boots systemd as pid 1 and marks `agterm` as lingering, which makes systemd start that user's manager at boot. systemd as pid 1 needs `privileged`, a private cgroup namespace and a tmpfs `/run`, which `compose.yaml` sets. Each script waits for the user manager's socket before installing.
 
 On macOS the way in is ssh, so the container runs sshd on a loopback port. `box-up.sh` copies the public key in on each run. The container gets new host keys each time it is recreated, so the Host block keeps them in a file of their own, which the script empties first.
 
-agterm for Windows reaches the box without ssh, through a `remotes.conf` record: every remote command becomes `docker exec … /bin/sh -c SCRIPT`. The line runs as `agterm` and passes `XDG_RUNTIME_DIR`, since `docker exec` opens no login session, and without it `systemctl --user` fails with "No medium found". A pane's attach runs in a ConPTY and needs `docker exec -t`, while every other call runs on pipes, where `-t` fails. `docker-tty.exe` makes that choice per call, as `wsl.exe` does for itself.
+agterm for Windows reaches the box without ssh, through a `docker` record in `remotes.conf`: every remote command becomes `docker exec -i … /bin/sh -c SCRIPT`, and a pane's attach gets `-t` as well, since it runs in a ConPTY while every other call runs on pipes, where `-t` fails. The record's `args` run it as `agterm` and pass `XDG_RUNTIME_DIR`, since `docker exec` opens no login session, and without it `systemctl --user` fails with "No medium found".
 
 ## Limits
 
 - The container runs privileged, so a process in it can reach the host's devices. Run only what you would run on the host.
 - `docker compose down` deletes the container, and with it every running session, the installed server and everything outside the `work` folder. A recreated container starts empty: run `box-up` again.
-- `box-up.ps1` adds the box's record to `remotes.conf` and never changes a record it did not write. If it creates the file, agterm for Windows does not add its line per WSL distribution, since it writes that only when the file is missing.
+- `box-up.ps1` adds the box's record to `remotes.conf` and never changes a record that is already there, one an earlier version wrote through `docker-tty.exe` included: replace that one with the `docker` record by hand. If it creates the file, agterm for Windows does not add its line per WSL distribution, since it writes that only when the file is missing.
 - Windows containers do not work as remote hosts yet: they need agterm-server for Windows.

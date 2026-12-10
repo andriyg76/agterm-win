@@ -15,6 +15,8 @@ transport. A plain terminal to a host is not a remote; it belongs in a launch pr
 
 `%USERPROFILE%\.config\agterm\remotes.conf`, or `<AGTERM_STATE_DIR>\config\remotes.conf` when agterm runs on a state
 directory of its own. File ▸ Settings ▸ Edit Remotes… opens it. agterm reads it again on the next remote command.
+Edit only this file: at launch agterm moves an old `remote.properties` in and keeps it as `remote.properties.migrated`,
+and converts a macOS-format `remotes.conf` the same way, kept as `remotes.conf.mac`; it reads neither afterwards.
 
 ## Format
 
@@ -67,25 +69,55 @@ the remote's window is open, so use it instead of `LocalForward` in `~/.ssh/conf
 again on every remote command. For a container on that host, publish its port on the host and forward to that:
 the record's `forward` is the second hop. `agtermctl window list --json` reports the tunnel as `remote.forward`.
 
-A docker record can say how its container is made, so agterm creates it when missing and starts it when stopped:
+A docker record can say how its container is made, so agterm creates it with `docker run -dit` when missing and
+starts it when stopped. The image must already be prepared (see Prepare the host): `create` makes no user and installs
+nothing.
 
 ```toml
 [remote.dev]
 docker = 'dev'
 on = 'work'
-create.image = 'ubuntu:24.04'
+create.image = 'agterm-box'
 create.user = 'agterm'
 create.workdir = '/home/agterm'
 create.mounts = ['/srv/dev:/home/agterm/src']
 create.ports = ['18080:3000']
-create.env = ['TZ=UTC']
+create.env = ['XDG_RUNTIME_DIR=/run/user/2000']
+create.args = ['--privileged', '--cgroupns=private', '--tmpfs', '/run', '--tmpfs', '/run/lock']
 forward = ['8080:18080']
 ```
 
-`create.user`, `workdir` and `env` also apply to every command agterm runs there. With `on`, the mounts and the
-`create.ports` HOST side name the ssh host's paths and ports; `forward` then brings a host port to this PC.
+`create.user`, `workdir` and `env` become `docker exec`'s `-u`, `-w` and `-e` on every command agterm runs there;
+`create.args` go to `docker run` only, before the image. With `on`, the mounts and the `create.ports` HOST side name
+the ssh host's paths and ports; `forward` then brings a host port to this PC.
 File ▸ Recreate Container… or `agtermctl server recreate dev` replaces the container; ask before running it, since
 anything outside the mounts is lost.
+
+## Prepare the host
+
+agterm-win downloads the agterm-server release from GitHub on this PC and sends it to the host, so the host needs no
+network access. Every Linux host needs bash and tar, and its account bash, zsh or fish as the login shell. The server
+keeps running across restarts only as a systemd user unit with lingering, which the install enables; where pid 1 is not
+systemd it runs as a detached process, which nothing restarts until the next connection starts it again.
+A Windows host answers in cmd or PowerShell and needs none of this.
+
+**WSL.** `wsl -d NAME -e` runs as the distribution's default user, whose server and sessions they become; a fresh
+distribution asks for that user at its first start, so open it once from a terminal first. For a lasting server, check `/etc/wsl.conf` has
+`[boot]` `systemd=true`; if the user agrees to add it, it takes effect after `wsl --terminate NAME`. WSLg sometimes
+mounts its folder over `/run/user/<uid>` and hides the systemd user bus: agterm-win repairs that itself, except on
+systemd 249 or older (Ubuntu 22.04), where its notice offers Restart WSL.
+
+**Docker.** `docker exec` opens no login session, so the image must already have everything a login would set up:
+- the account `create.user` or `-u` names, with a fixed uid (`useradd -m -u 2000 -s /bin/bash agterm`); a stock image
+  has none, and every command then fails with `unable to find user`;
+- for a lasting server, systemd as pid 1 (`systemd systemd-sysv dbus libpam-systemd`), the account marked lingering
+  (`touch /var/lib/systemd/linger/agterm`), and on Docker Desktop `systemd-binfmt.service` masked, since that kernel is
+  shared with WSL;
+- that container then runs with `--privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock`, and every command
+  needs `XDG_RUNTIME_DIR=/run/user/<uid>`, without which `systemctl --user` fails with "No medium found".
+The cookbook's `container-remote-host` Dockerfile is such an image: `docker build -t agterm-box <its folder>`.
+For a container started by hand, put `-u`, `-w` and `-e XDG_RUNTIME_DIR=…` in the record's `args`; for one agterm
+creates, in `create.user`, `create.workdir`, `create.env` and `create.args` as in the example above.
 
 ## Edit it
 
@@ -102,8 +134,6 @@ anything outside the mounts is lost.
 
 Calls run without a console, so a password or host-key prompt cannot be answered: use a key (ssh agent, `IdentityFile`,
 Pageant or the saved session), and accept the host key once from a terminal first.
-
-A Linux account's login shell must be POSIX; a Windows host answers in cmd or PowerShell.
 
 ## Check it
 
