@@ -5,72 +5,582 @@
     "save": "Keep It",
     "close": "Shut"
   },
-  "menu": {
-    "openWindow": "Open a Casement",
-    "command": {
-      "previousWindow": "The Casement Before",
-      "convertCompanion": "Make It a Companion"
-    },
-    "addToFocus": "Add {{label}} to the Focus"
-  },
-  "tint": {
-    "window": "Dye the Casement: {{color}}",
-    "none": "None at All"
-  },
-  "value": {
-    "statusShape": {
-      "diamond": "Lozenge"
-    }
-  },
   "settings": {
+    "title": "agterm Ordinances",
+    "restartHint": "These changes take hold once agterm be begun anew.",
+    "tab": {
+      "general": "Sundry",
+      "appearance": "Semblance",
+      "interface": "Countenance",
+      "language": "Tongue",
+      "notifications": "Tidings",
+      "agentStatus": "Agents' Estate",
+      "keyMapping": "Keys"
+    },
     "language": {
-      "label": "Tongue of the interface"
+      "label": "Tongue of the interface",
+      "system": "As Windows speaketh ({{language}})",
+      "dialectNone": "None at All",
+      "dialectHint": "Shown whilst the interface speaketh the dialect's own tongue."
     },
     "general": {
       "directory": {
-        "home": "Thine own home folder"
-      }
+        "home": "Thine own home folder",
+        "currentSession": "The chosen session's folder",
+        "custom": "This folder here"
+      },
+      "placement": {
+        "end": "At the list's tail",
+        "afterCurrent": "Hard upon the chosen session"
+      },
+      "flaggedLayout": {
+        "flat": "A plain roll",
+        "plain": "A plain roll, names alone",
+        "tree": "The workspace tree"
+      },
+      "clipboard": {
+        "allow": "Suffer it",
+        "ask": "Ask me first"
+      },
+      "links": {
+        "browser": "The browser",
+        "overlay": "Overlay upon the session",
+        "overlay95": "Overlay upon the session at 95%",
+        "overlay75": "Overlay upon the session at 75%",
+        "overlay50": "Overlay upon the session at 50%"
+      },
+      "serverUpdates": {
+        "replace": "Ever replace",
+        "older": "Mend the elder"
+      },
+      "directoryLabel": "New sessions do open in",
+      "flaggedLayoutLabel": "Fashion of the flagged view",
+      "restoreLabel": "Restore sessions thus",
+      "confirmClose": "Ask ere a session be shut",
+      "confirmQuit": "Ask ere I depart",
+      "undoClose": "Suffer undoing after sessions and workspaces be shut",
+      "rightClickPastes": "Right-click pasteth (Shift+right-click openeth the menu)",
+      "inheritGhostty": "Use mine own global Ghostty config (~/.config/ghostty/config)",
+      "scrollLines": "One notch of the mouse wheel scrolleth this many lines",
+      "serverUpdatesLabel": "When a remote's agterm-server doth differ",
+      "serverAtLaunch": "Wake agterm-server at launch in",
+      "noRemotes": "remote.properties nameth no remotes at all.",
+      "chooseTitle": "Choose thou a directory for new sessions",
+      "quickSizeLabel": "Bigness of the quick terminal",
+      "quickSizeDefault": "As is customary",
+      "quickSizePercent": "{{percent}}% of the screen"
+    },
+    "appearance": {
+      "darkTheme": "Theme for the night",
+      "defaultTheme": "As is customary",
+      "follows": "Follow Windows in light and dark",
+      "alwaysDark": "Terminal and title bar ever dark as night",
+      "font": "Letter",
+      "defaultFont": "As is customary (Cascadia Mono)",
+      "size": "Bigness",
+      "sidebarDensity": "Thickness of the sidebar",
+      "sidebarFontSize": "Letter size of the sidebar",
+      "interfaceFontSize": "Letter size of palette and switcher"
+    },
+    "interface": {
+      "sessionInfo": "Session particulars",
+      "dialogs": "Discourses",
+      "dialogStyle": "Fashion",
+      "appIcon": "Device of the App",
+      "appIconColor": "Hue",
+      "dialogStyleClassic": "Of the old fashion",
+      "dialogStyleTerminal": "Of the terminal"
+    },
+    "notifications": {
+      "banners": "Show Windows tidings",
+      "sound": "Sound the tidings bell",
+      "unseenCount": "Tally tidings beside a session's ●",
+      "attentionIndicator": "Show a token of needful heed",
+      "flash": "Make the taskbar button to flash"
+    },
+    "agentStatus": {
+      "reset": {
+        "firstKey": "Upon the first key",
+        "enter": "Upon Enter",
+        "never": "Never"
+      },
+      "skill": "Agent's craft",
+      "skillHint": "Teacheth Claude Code, Codex, Grok Build and Cursor to govern agterm with agtermctl, in each agent's skills folder; a like-named skill of thine own is left untouch'd.",
+      "installSkill": "Install the Agent's Craft…",
+      "colors": "Hues and Shapes",
+      "blockedSound": "Sound when stay'd",
+      "typing": "Writing",
+      "statusReset": "Clearing of the estate",
+      "navigation": "Wayfaring",
+      "includesActive": "Heed-faring includeth sessions at their labours",
+      "resetDefaults": "Restore as it was"
+    },
+    "keyMapping": {
+      "readOnSave": "The keymap in this folder is read when thou keepest.",
+      "keyboardLayout": "Ordering of the Keyboard",
+      "layout": "Ordering in agterm",
+      "layoutOff": "None",
+      "mode": "Manner",
+      "configDirectory": "Folder of Ordinances",
+      "useDefault": "As Is Customary",
+      "configHint": "The folder that holdeth keymap.conf, hooks.conf, profiles.properties, remote.properties and restore-denylist.conf. Keeping it readeth anew the keymap, hooks and remote commands therefrom.",
+      "diagnostics": "Physic",
+      "noIssues": "All is well.",
+      "chooseTitle": "Choose the folder that holdeth keymap.conf",
+      "reload": "Read Anew"
     }
   },
-  "updates": {
-    "permissionTitle": "Shall I seek new tidings of mine own accord?",
-    "upToDate": "Thou art abreast of the times!",
-    "dontCheck": "Seek Not",
-    "errorTitle": "Ill Tidings in the Updating",
-    "fromShell": "Mend it from a shell thus:"
+  "value": {
+    "restoreMode": {
+      "live": "Living sessions",
+      "rerun": "Run the commands anew"
+    },
+    "sidebarDensity": {
+      "default": "Customary",
+      "compact": "Close-pack'd"
+    },
+    "sessionInfo": {
+      "flagged": "The flagged",
+      "always": "Ever",
+      "off": "Never"
+    },
+    "inputSourceMode": {
+      "lock": "Hold fast",
+      "switchOnFocus": "Change upon focus"
+    },
+    "interfaceElement": {
+      "remoteHost": "Distant host",
+      "sessionIcons": "Session devices",
+      "windowName": "Casement name",
+      "sessionProgress": "Session's progress",
+      "workspaceIcons": "Workspace devices",
+      "sessionContext": "Session's matter",
+      "customCommands": "Commands of thine own",
+      "focusFilter": "Workspace sieve",
+      "updates": "New tidings at hand",
+      "split": "Cloven view",
+      "recentSessions": "Late sessions"
+    },
+    "appIcon": {
+      "blue": "Blue (as first made)",
+      "ocean": "The Main",
+      "terracotta": "Earthenware"
+    },
+    "statusShape": {
+      "circle": "Ring",
+      "triangle-down": "Triangle Downward",
+      "diamond": "Lozenge",
+      "capsule": "Pill",
+      "checkmark": "Tick",
+      "bolt": "Thunderbolt"
+    },
+    "taskbarFlash": {
+      "untilFocused": "Till agterm stand foremost",
+      "off": "Never"
+    },
+    "agentStatus": {
+      "blocked": "Stay'd",
+      "active": "At labour",
+      "completed": "Done"
+    }
   },
-  "paste": {
-    "pageNotReady": "the page is not yet fit to receive thy files",
-    "paneChanged": "the pane did alter whilst the paste was a-copying"
+  "menu": {
+    "command": {
+      "clearScrollback": "Sweep the Scrollback",
+      "fontBigger": "Greater Letters",
+      "fontSmaller": "Lesser Letters",
+      "fontReset": "Customary Letter Size",
+      "newServerSession": "New Session upon the Server",
+      "renameSession": "Rechristen Session",
+      "restartSession": "Begin Session Anew",
+      "closeSession": "Shut Session",
+      "nextSession": "The Session After",
+      "previousSession": "The Session Before",
+      "find": "Seek…",
+      "quit": "Depart",
+      "editKeymap": "Amend the Keymap…",
+      "editProfiles": "Amend Launch Profiles…",
+      "reloadKeymap": "Read the Keymap Anew",
+      "settings": "Ordinances…",
+      "selectTheme": "Choose a Theme…",
+      "about": "Concerning",
+      "toggleSidebar": "Show or Hide the Sidebar",
+      "sessionPalette": "Hie to Session…",
+      "commandPalette": "Palette of Commands…",
+      "attentionPalette": "Hie to What Needeth Heed…",
+      "toggleSplit": "Cleave Side by Side",
+      "toggleHorizontalSplit": "Cleave Top and Bottom",
+      "closeSplit": "Shut the Cleft",
+      "swapPanes": "Exchange Panes",
+      "focusLeftPane": "Turn to the Left or Upper Pane",
+      "focusRightPane": "Turn to the Right or Nether Pane",
+      "renameWorkspace": "Rechristen Workspace",
+      "deleteWorkspace": "Unmake Workspace",
+      "toggleFlag": "Flag the Session",
+      "toggleFlaggedView": "Show the Flagged",
+      "clearFlagged": "Strike the Flags",
+      "editFlaggedSessions": "Amend the Flagged…",
+      "flagAllSessions": "Flag Every Session",
+      "addToFocus": "Add to the Focus",
+      "clearFocus": "Sweep the Focus",
+      "editFocusedWorkspaces": "Amend Focused Workspaces…",
+      "toggleWorkspaceFilter": "Toggle the Workspace Sieve",
+      "previousWorkspace": "The Workspace Before",
+      "nextWorkspace": "The Workspace After",
+      "convertCompanion": "Make It a Companion",
+      "copyName": "Copy the Name",
+      "revealSession": "Discover in Explorer",
+      "expandWorkspaces": "Unfold Workspaces",
+      "collapseWorkspaces": "Fold Workspaces",
+      "toggleWorkspaceCollapse": "Fold Workspace",
+      "toggleFullscreen": "Fill the Whole Screen",
+      "toggleTerminalZoom": "Magnify the Terminal",
+      "openDirectory": "Open a Directory…",
+      "newWindow": "New Casement",
+      "renameWindow": "Rechristen Casement…",
+      "deleteWindow": "Unmake Casement",
+      "closeWindow": "Shut Casement",
+      "customCommandPalette": "Commands of Thine Own",
+      "newRemoteSession": "New Distant Session…",
+      "openRemoteWindow": "Open a Distant Casement…",
+      "attachRemote": "Join a Distant One…",
+      "attachRemoteAttention": "Join Distant Ones Needing Heed…",
+      "clearDefaultFolder": "Sweep the Wonted Folder",
+      "previousWindow": "The Casement Before",
+      "nextWindow": "The Casement After",
+      "newRootSession": "New Session of the Highest Rank",
+      "reopenRecent": "Reopen What Was Last Shut",
+      "undoClose": "Reopen What Was Shut",
+      "clearRecent": "Sweep the Menu",
+      "duplicateSession": "Twin the Session",
+      "duplicateCompanion": "Twin as Companion",
+      "previousAttention": "Session Before That Needeth Heed",
+      "nextAttention": "Session After That Needeth Heed",
+      "markForAttention": "Mark for Heed",
+      "clearStatus": "Clear the Estate",
+      "editRemotes": "Amend the Remotes…",
+      "editGhosttyConfig": "Amend ghostty.conf…",
+      "reloadConfig": "Read the Config Anew",
+      "editHooks": "Amend the Hooks…",
+      "reloadHooks": "Read the Hooks Anew",
+      "checkForUpdates": "Seek New Tidings…",
+      "resetLiveSessions": "Reset Living Sessions…",
+      "detachedSessions": "Sessions Set Apart…",
+      "sessionForward": "Forth"
+    },
+    "openWindow": "Open a Casement",
+    "localProfiles": "Profiles of This House",
+    "newLocalSession": "New Session Hereabouts",
+    "defaultLocalProfile": "Wonted Profile of This House",
+    "startWslServer": "Wake the WSL Server",
+    "startServerIn": "Wake agterm-server in",
+    "defaultProfile": "Wonted Profile",
+    "addToFocus": "Add {{label}} to the Focus",
+    "hideSidebar": "Hide the Sidebar",
+    "showSidebar": "Show the Sidebar",
+    "settings": "Ordinances",
+    "openRecent": "Lately Shut",
+    "paletteWindow": "Casement: {{name}}",
+    "removeFromFocus": "Take from the Focus",
+    "unflagAll": "Unflag Every Session",
+    "moveTo": "Remove to",
+    "moveUnder": "Remove Beneath",
+    "notSet": "Not Appointed",
+    "clear": "Sweep",
+    "windowDefaultFolder": "Casement's Wonted Folder",
+    "defaultFolder": "Wonted Folder",
+    "focusLabel": "Focus upon {{label}}",
+    "removeLabelFromFocus": "Take {{label}} from the Focus",
+    "expandWorkspace": "Unfold Workspace",
+    "exitFullScreen": "Quit the Whole Screen",
+    "view": "Prospect",
+    "topLevel": "Highest Rank",
+    "topLevelSessions": "Sessions of the Highest Rank"
   },
   "dialog": {
+    "closeLocal": "Shut {{name}}? Its program shall perish.",
+    "dontAskAgain": "Ask me no more",
+    "quitTitle": "Wilt thou depart agterm?",
+    "closeWindowTitle": "Shut “{{name}}”?",
+    "sessionsEnding_one": "A session hereabouts yet runneth, and shall perish.",
+    "sessionsEnding_other": "{{count}} sessions hereabouts yet run, and shall perish.",
+    "confirmationBackOn": "Thou mayst restore this question in Ordinances ▸ Sundry.",
     "detach": {
-      "terminate": "Make an End"
+      "title": "Shut {{name}} upon {{host}}?",
+      "message": "Set Apart hideth it on this computer and leaveth it running upon {{host}}; File > Sessions Set Apart bringeth it back.",
+      "terminateUndoable": "Make an End endeth it upon {{host}} for every computer that showeth it; Reopen What Was Shut bringeth it back for some few seconds.",
+      "terminateFinal": "Make an End endeth it upon {{host}} for every computer that showeth it, past all undoing.",
+      "detach": "Set Apart",
+      "terminate": "Make an End",
+      "needsConnection": "To make an end, thou needest a link to {{host}}.",
+      "lastWorkspace": "{{host}} keepeth at least one workspace, wherefore its only one may not be ended."
+    },
+    "deleteWorkspace_one": "Unmake workspace {{name}} and shut its session?",
+    "deleteWorkspace_other": "Unmake workspace {{name}} and shut its {{count}} sessions?",
+    "clearFlagged_one": "Strike the flags? This unflaggeth 1 session. The session itself is not shut.",
+    "clearFlagged_other": "Strike the flags? This unflaggeth {{count}} sessions. The sessions themselves are not shut.",
+    "renameWindow": {
+      "caption": "Rechristen Casement",
+      "label": "Name of the casement:"
+    },
+    "deleteWindow": "Unmake {{name}}? Its sessions perish and the casement quitteth Open a Casement."
+  },
+  "shim": {
+    "ok": "So be it",
+    "cancel": "Forbear",
+    "yes": "Ay",
+    "no": "Nay",
+    "find": "Seek",
+    "error": {
+      "direct2d": "Direct2D or DirectWrite would not awake",
+      "noFont": "no monospace letter is to be found",
+      "terminal": "libghostty-vt could not beget a terminal",
+      "renderState": "libghostty-vt could not beget render state"
     }
+  },
+  "palette": {
+    "cue": {
+      "sessions": "Hie to a session",
+      "attention": "Hie to what needeth heed",
+      "customCommands": "Run a command of thine own…"
+    }
+  },
+  "notice": {
+    "action": {
+      "retry": "Essay Again",
+      "restartDistribution": "Begin WSL Anew",
+      "openLog": "Open the Chronicle"
+    },
+    "moveToTop": "Raise to the Top",
+    "moveToBottom": "Lower to the Bottom",
+    "dismiss": "Begone",
+    "more": "+{{count}} more besides",
+    "pickerBusy": "another chooser or discourse is open in this casement",
+    "hookFailed": "Hook {{hook}} hath faltered"
+  },
+  "page": {
+    "button": {
+      "forward": "Forth",
+      "reload": "Read Anew",
+      "browser": "Open in the Browser",
+      "reveal": "Discover in Explorer",
+      "copyLink": "Copy the Link",
+      "close": "Shut"
+    }
+  },
+  "titleBar": {
+    "updateAvailable": "New Tidings at Hand",
+    "recentSessions": "Late sessions",
+    "customCommands": "Commands of thine own",
+    "systemMenu": "Menu of the system"
+  },
+  "tint": {
+    "none": "None at All",
+    "color": {
+      "gray": "Grey",
+      "brown": "Russet"
+    },
+    "custom": "Of Thy Making {{hex}}",
+    "icon": "Device",
+    "iconAndName": "Device and Name",
+    "showOn": "Show Upon",
+    "title": "Dye",
+    "window": "Dye the Casement: {{color}}",
+    "windowShowOn": "Dye the Casement: Show Upon {{part}}",
+    "session": "Dye the Session: {{color}}",
+    "windowFailed": "The casement would not take the dye: {{reason}}"
+  },
+  "skill": {
+    "failedTitle": "The Installing Miscarried",
+    "notBundled": "The agent's craft is not bundled in this build.",
+    "notInstalled": "The craft was not installed.",
+    "usage": "The agent useth it when thou biddest it govern agterm, by the agtermctl that cometh with agterm.",
+    "skipped": "Pass'd over:",
+    "restartAgents": "A skills folder was made for the first time; begin anew any agent that runneth, that it may take up the craft.",
+    "notInstalledTitle": "Craft Not Installed",
+    "installedTitle": "The Agent's Craft Is Installed"
+  },
+  "shell": {
+    "noSession": "No session chosen",
+    "restoring": "Restoring sessions anon…"
+  },
+  "about": {
+    "caption": "Concerning agterm"
   },
   "server": {
+    "cannotDownload": "{{label}}: this build cannot fetch agterm-server ({{error}}). Install from a release build or run install.sh yonder.",
+    "starting": "{{label}}: agterm-server doth awake…",
+    "serviceDidNotStart": "The service would not awake ({{reason}}). Installing…",
+    "linuxDidNotStart": "{{label}}: agterm-linux awoke not within {{seconds}} s",
+    "newSessionFailed": "A new session upon {{server}} hath miscarried: {{reason}}",
+    "restartingDistribution": "{{label}}: the distribution is begun anew…",
     "linuxNotRunning": {
+      "title": "agterm-linux sleepeth upon {{label}}",
+      "message": "agterm-linux is installed upon {{label}} but sleepeth. Shall I wake agterm-server, or tarry for the terminal?",
+      "start": "Wake agterm-server",
       "wait": "Tarry"
     },
-    "starting": "{{label}}: agterm-server doth awake…",
+    "waitingForLinux": "{{label}}: tarrying for agterm-linux… {{seconds}} s",
     "version": {
-      "older": "The server here installed is elder than thine."
+      "older": "The server here installed is elder than thine.",
+      "newer": "The server here installed is younger than thine.",
+      "differentBuilds": "They be builds of divers making ({{installed}} and {{expected}}).",
+      "title": "Mend agterm-server upon {{label}}?",
+      "message": "{{label}} hath agterm-server {{installed}} installed; this agterm-win beareth {{expected}}.",
+      "fromNowOn": "Henceforth, when a remote's agterm-server doth differ:",
+      "update": "Mend It",
+      "keep": "Let It Bide",
+      "policy": {
+        "ask": "Ask me ever",
+        "replace": "Ever replace",
+        "older": "Mend the elder"
+      }
     },
+    "healing": "{{label}}: WSLg hideth the systemd user bus; restoring it…",
+    "waitingForUserManager": "{{label}}: tarrying for the systemd user manager… {{seconds}} s",
+    "retrying": "agterm-server would not install; essaying again ({{attempt}}/{{attempts}})…",
+    "checking": "Examining {{label}}…",
+    "versionDiffers": "{{label}}: agterm-server {{installed}} is installed; this build beareth {{expected}}",
+    "linuxInstalledNotRunning": "{{label}}: agterm-linux is installed but sleepeth",
+    "installFailed": "{{label}}: the installing miscarried — {{error}}",
+    "installed": "{{label}}: agterm-server is installed.",
+    "installedHooksIncomplete": "{{label}}: agterm-server is installed; the agent hooks are wanting (run agterm-server install-hooks in WSL).",
+    "installedBusHidden": "{{label}}: agterm-server is installed, but WSLg hideth the systemd user bus; begin the distribution anew to wake it.",
+    "installExited": "{{label}}: the install departed with {{code}}. Look thou in agterm-win.log.",
     "reason": {
-      "notInstalled": "agterm-server is nowhere to be found herein"
-    },
-    "newSessionFailed": "A new session upon {{server}} hath miscarried: {{reason}}"
+      "notInstalled": "agterm-server is nowhere to be found herein",
+      "noAnswer": "agterm-server answered not ({{detail}})",
+      "updating": "agterm-server {{installed}} is installed; mending it to {{expected}}",
+      "distributionUnreachable": "the WSL distribution is past reaching: {{detail}}"
+    }
   },
   "remote": {
+    "reattachWhich": "Which shall I join again?",
     "noLongerDetached": "{{name}} is no more detach'd.",
-    "reopening": "reopening anon…"
+    "notConnected": "{{host}} is not join'd.",
+    "openWindowWhich": "For which host shall I open a casement?",
+    "openWindowAction": "Open a Distant Casement",
+    "newSessionWhich": "A new session upon which host?",
+    "newSessionAction": "New Distant Session",
+    "didNotOpen": "{{host}} would not open",
+    "noConnection": "no link to {{host}}",
+    "noSession": "no session upon {{host}}",
+    "itNoLongerDetached": "It is no more detach'd.",
+    "asking": "inquiring of {{host}}…",
+    "didNotReach": "{{action}} reach'd not {{host}}",
+    "moveCompanion": "Remove the Companion",
+    "makeTopLevel": "Raise to the Highest Rank",
+    "attachWhich": "Join from which host?",
+    "listing": "numbering the sessions upon {{host}}…",
+    "tooMany": "{{host}} proffereth sessions beyond number",
+    "attaching": "joining {{name}}…",
+    "reopening": "reopening anon…",
+    "notReopened": "not reopen'd",
+    "noAnswer": "{{host}}: answereth not",
+    "attachFailed": "the joining miscarried",
+    "copyingTo": "copying unto {{host}}",
+    "noSessionOn": "no session upon {{host}}",
+    "whichWindow": "Which casement of {{host}}?"
   },
-  "customCommand": {
-    "failed": "The command hath faltered"
+  "defaultFolder": {
+    "serverPromptTopLevel": "Folder upon the server for new sessions of the highest rank:",
+    "serverPrompt": "Folder upon the server for new sessions in {{name}}:",
+    "pickTitle": "Choose the wonted folder for {{name}}",
+    "notSet": "The wonted folder could not be appointed.",
+    "pickTitleTopLevel": "Choose the wonted folder for sessions of the highest rank"
+  },
+  "updates": {
+    "channel": {
+      "store": "Got from the Microsoft Store",
+      "winget": "Got by winget",
+      "choco": "Got by Chocolatey",
+      "github": "Got by the GitHub installer",
+      "zip": "A zip for the wayfarer"
+    },
+    "installUpdate": "Install the Mending",
+    "copyCommand": "Copy the Command",
+    "openReleasePage": "Open the Page of Release",
+    "remindLater": "Remind Me Anon",
+    "skipVersion": "Pass This Version By",
+    "available": "agterm-win {{version}} is come",
+    "updateTo": "Mend to {{version}}…",
+    "youHave": "Thou hast agterm-win {{version}}.",
+    "fromShell": "Mend it from a shell thus:",
+    "upToDate": "Thou art abreast of the times!",
+    "newest": "agterm-win {{version}} is the newest yet to be had.",
+    "checkAutomatically": "Seek of Mine Own Accord",
+    "dontCheck": "Seek Not",
+    "permissionTitle": "Shall I seek new tidings of mine own accord?",
+    "permissionText": "Shall agterm-win seek new tidings of its own accord? Thou mayst ever seek them by hand from the Succour menu.",
+    "errorTitle": "Ill Tidings in the Updating",
+    "checkFailed": "The seeking of tidings miscarried: {{reason}}",
+    "caption": "Mending of the Software",
+    "downloading": "Fetching agterm-win {{version}}…"
   },
   "liveReset": {
+    "notLive": "Reset Living Sessions requireth Living sessions for this launch and the next.",
+    "listingFailed": "The roll of living sessions could not be read. Naught was reset.",
+    "inventoryIncomplete": "The kept sessions could not be verified. Naught was reset.",
+    "nothingToReset": "No living session could be chosen for resetting.",
+    "dialog": {
+      "title": "Reset Living Sessions?",
+      "willReset_one": "{{count}} living session shall be reset.",
+      "willReset_other": "{{count}} living sessions shall be reset.",
+      "allOutdated_one": "It was begot ere the last mending of Living sessions, and shall be made anew upon the present one.",
+      "allOutdated_other": "They were all begot ere the last mending of Living sessions, and shall be made anew upon the present one.",
+      "someOutdated_one": "{{count}} of them was begot ere the last mending of Living sessions, and shall be made anew upon the present one.",
+      "someOutdated_other": "{{count}} of them were begot ere the last mending of Living sessions, and shall be made anew upon the present one.",
+      "relaunch": "agterm departeth and straightway openeth itself anew with thy sessions and their ordering. Commands that ran in those sessions are begun again where it may be; other labours therein cease, and agent discourses may need be resumed by hand."
+    },
     "notice": {
-      "notRead": "The living sessions were not reset: the roll of sessions could not be read."
+      "notRead": "The living sessions were not reset: the roll of sessions could not be read.",
+      "partial_one": "The reset compass'd {{reset}} of {{count}} living session. Run File ▸ Reset Living Sessions… once more for the rest.",
+      "partial_other": "The reset compass'd {{reset}} of {{count}} living sessions. Run File ▸ Reset Living Sessions… once more for the rest.",
+      "unconfirmed_one": "Some former processes in {{count}} session may yet be running; those commands were not begun anew.",
+      "unconfirmed_other": "Some former processes in {{count}} sessions may yet be running; those commands were not begun anew."
     }
+  },
+  "lead": {
+    "takingOver": "Taking command…",
+    "reconnecting": "Joining anew…"
+  },
+  "clipboard": {
+    "message": "A program within the terminal would supplant what thy clipboard holdeth.",
+    "allow": "Suffer It",
+    "deny": "Forbid It",
+    "dontAsk": "Ask me no more this session"
+  },
+  "customCommand": {
+    "failed": "The command hath faltered",
+    "exit": "departed {{status}}"
+  },
+  "sidebar": {
+    "ended": "{{name}} (perish'd)",
+    "exited": "{{name}} (departed)",
+    "endedOn": "Perish'd upon {{host}}"
+  },
+  "menuBar": {
+    "view": "Prospect",
+    "navigate": "Wayfaring",
+    "help": "Succour"
+  },
+  "startup": {
+    "starting": "Awaking…",
+    "waitingForPrevious": "Tarrying whilst the former agterm departeth…",
+    "readingSettings": "Reading the ordinances…",
+    "loadingKeys": "Gathering the keys and terminal config…",
+    "readingWindows": "Reading the casements…",
+    "preparingHooks": "Making ready hooks and tidings…",
+    "openingWindows": "Opening the casements…",
+    "checkingLiveSessions": "Examining living sessions…",
+    "startingSessions": "Waking the sessions…"
+  },
+  "paste": {
+    "stillCopying": "a paste is yet a-copying",
+    "notRunning": "no program runneth in this pane",
+    "paneChanged": "the pane did alter whilst the paste was a-copying",
+    "nothing": "naught to paste",
+    "wrongAnswer": "the origin answered for another paste",
+    "pageNotReady": "the page is not yet fit to receive thy files"
   }
 }
