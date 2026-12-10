@@ -8,7 +8,7 @@
       "dialectHint": "Діє, покі мова інтерфейсу — мова цього говору."
     },
     "general": {
-      "scrollLines": "Один крок коліщатка миші прокручує стуолькі радків",
+      "scrollLines": "Один крок коліщатка миші прокручує столькі радків",
       "clipboardLabel": "Чи можна програмам міняти буфер обміну",
       "serverUpdatesLabel": "Як agterm-server на віддаленому хості гіншої версії",
       "noRemotes": "У remote.properties нема віддалених хостів."
@@ -38,7 +38,7 @@
       "switchOnFocus": "Перемикати під чес фокусу"
     },
     "interfaceElement": {
-      "workspaceChevrons": "Стріелкі воркспейсів",
+      "workspaceChevrons": "Стрілкі воркспейсів",
       "sessionIcons": "Значкі сесій",
       "workspaceIcons": "Значкі воркспейсів"
     },
@@ -99,7 +99,7 @@
     "noSession": "Сесії не вибрано"
   },
   "server": {
-    "cannotDownload": "{{label}}: ця збуорка не може завантажити agterm-server ({{error}}). Встановіть з релізної збуоркі або запустіть там install.sh.",
+    "cannotDownload": "{{label}}: ця збірка не може завантажити agterm-server ({{error}}). Встановіть з релізної збіркі або запустіть там install.sh.",
     "linuxDidNotStart": "{{label}}: agterm-linux не запустився за {{seconds}} с, шось не те",
     "linuxNotRunning": {
       "message": "agterm-linux встановлено на {{label}}, але він не працює. Запустити agterm-server чи почекати на термінал?",
@@ -107,7 +107,7 @@
     },
     "waitingForLinux": "{{label}}: чекаємо agterm-linux… {{seconds}} с",
     "version": {
-      "differentBuilds": "Це різні збуоркі ({{installed}} і {{expected}}).",
+      "differentBuilds": "Це різні збіркі ({{installed}} і {{expected}}).",
       "message": "На {{label}} стоїть agterm-server {{installed}}; а цей agterm-win постачає {{expected}}.",
       "fromNowOn": "Надалі, як версія agterm-server на віддаленому хості гінша:",
       "keep": "Лишити встановлений"
