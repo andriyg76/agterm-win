@@ -178,6 +178,19 @@ refuses a connection as stale.
   `gen-*.json` (`binary`, `pid`).
 - Switching from zmx to agmux needs a reset for Live sessions on 0.8.1 daemons.
 
+## Prior art
+
+`isachivka/agterm-remote` (Apache-2.0, Android app plus a Go bridge; no iOS or Swift client) has a Go zmx client,
+`bridge/internal/zmxhold`, and a recording fake daemon, `zmxholdtest`. It is a size-holding client of upstream
+zmx, not of agterm's patched leadership, but it pins wire facts agmux needs:
+
+- zmx 1.x header, 8 bytes: tag (u8), protocol version (u8, `1`), two zero bytes, payload length (u32 LE).
+  A 1.x daemon that reads any other version byte silently clears its whole receive buffer.
+- Tags: Input 0, Output 1, Resize 2, Detach 3, Init 7.
+- Init and Resize carry the size twice: the 8-byte form (rows, cols, xpixel, ypixel as u16 LE), then the 4-byte
+  legacy form; the daemon applies the length it expects and drops the other.
+- A Resize with an empty payload from the daemon asks its new leader for its size.
+
 ## Verification
 
 Debug runs against real binaries rather than unit tests: an agmux daemon under a real `zmx`/`zmx-win` client
