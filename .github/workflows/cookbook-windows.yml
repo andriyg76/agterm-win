@@ -33,6 +33,9 @@ jobs:
           done < <(find cookbook -type f -name '*.sh' -print0)
           find cookbook -type f -name '*.sh' -print0 | xargs -0 -r shellcheck || fail=1
           exit $fail
+      - name: Install recipe shells
+        # the regression tests run each recipe's zsh and fish originals beside the bash port
+        run: sudo apt-get update && sudo apt-get install -y zsh fish
       - name: Python recipe tests
         shell: bash
         run: find cookbook -type f -name 'test_*.py' -print0 | xargs -0 -r -n1 python3
