@@ -13,7 +13,7 @@ Every install type, the Microsoft Store app included, uses the same two folders:
 - **Config**, `%USERPROFILE%\.config\agterm`, upstream agterm's config folder:
   - **Keymap**: `keymap.conf`. **File ▸ Settings ▸ Edit Keymap…** opens it.
   - **Launch profiles**: `profiles.properties`. **File ▸ Settings ▸ Edit Launch Profiles…** opens it, and Reload Keymap applies it.
-  - **WSL and remote hosts**: `remote.properties`. **File ▸ Settings ▸ Edit Remotes…** opens it, writing a commented
+  - **WSL and remote hosts**: `remotes.conf`. **File ▸ Settings ▸ Edit Remotes…** opens it, writing a commented
     starter first when it is missing; menus read it again on each open.
   - **Themes**: `themes`.
   - **Agent status scripts**: `agent-status`.

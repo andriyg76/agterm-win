@@ -9,7 +9,7 @@ struct WSLServerInspection: Equatable {
     var detail: String
 }
 
-/// An agterm-server on a `remote.properties` remote, such as a WSL distribution. Every command is agtermCore's own argv
+/// An agterm-server on a `remotes.conf` remote, such as a WSL distribution. Every command is agtermCore's own argv
 /// for the name, its defined command first, run here as one Windows command line.
 struct RemoteHost {
     let name: String

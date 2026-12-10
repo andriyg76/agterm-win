@@ -7,7 +7,7 @@ import agtermCore
 
 /// NativeShell is one application window: a Win32 sidebar beside the selected native terminal. A local window holds
 /// local sessions started from launch profiles, each with a terminal of its own; a server window holds the catalog of the
-/// agterm-server on one `remote.properties` remote, whose sessions share one terminal that attaches whichever is selected.
+/// agterm-server on one `remotes.conf` remote, whose sessions share one terminal that attaches whichever is selected.
 /// What the windows share is NativeApp's.
 @MainActor
 final class NativeShell {
@@ -164,7 +164,7 @@ final class NativeShell {
     /// servers is a server window's started agterm-server, empty in a local window and until it starts, so nothing runs
     /// its command before then.
     private(set) var servers: [Server] = []
-    /// remotes are the names `remote.properties` defines, each a remote that can hold a server, read again on each use.
+    /// remotes are the names `remotes.conf` defines, each a remote that can hold a server, read again on each use.
     private var remotes: [String] { RemoteCommands.current.names }
     private var settingsURL: URL { NativeApp.settingsURL }
     var settings: NativeSettings {
@@ -829,7 +829,7 @@ final class NativeShell {
     }
 
     /// runServerInstall runs `agtermctl server install <name>`, the one install, showing each line it prints in the notice
-    /// bar. agtermctl finds the same `remote.properties` through the `AGTERM_STATE_DIR` main.swift exports.
+    /// bar. agtermctl finds the same `remotes.conf` through the `AGTERM_STATE_DIR` main.swift exports.
     nonisolated private static func runServerInstall(host: RemoteHost, label: String, preamble: String? = nil) -> NoticeBar.Message? {
         if let preamble { dispatchNotice(host.name, "\(label): \(preamble)", .progress) }
         let ctl = (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).deletingLastPathComponent()
@@ -1240,7 +1240,7 @@ final class NativeShell {
         Self.openInEditor(LaunchProfiles.path(configDirectory: Keys.configDirectory), owner: window)
     }
 
-    /// editRemotes opens remote.properties, first writing the commented starter when it is missing; the menus read it
+    /// editRemotes opens remotes.conf, first writing the commented starter when it is missing; the menus read it
     /// again on each open, so there is no reload.
     private func editRemotes() {
         NativeApp.seedRemoteCommands([])
@@ -1804,7 +1804,7 @@ final class NativeShell {
         }
     }
 
-    /// pickRemote asks which `remote.properties` remote in the window picker, as macOS asks which `remotes.conf` host; a
+    /// pickRemote asks which `remotes.conf` remote in the window picker, as macOS does; a
     /// single one needs no question.
     func pickRemote(prompt: String, action: String) async -> String? {
         let names = menuServers
@@ -3288,7 +3288,7 @@ final class NativeShell {
 
     /// noticeMessages are each server's notice: its bootstrap step while one runs, else its catalog connection's.
     private var noticeMessages: [NoticeBar.Message] {
-        [NativeApp.liveResetNotice, NativeUpdates.shared.notice].compactMap { $0 } + servers.compactMap { server in
+        [NativeApp.liveResetNotice, NativeApp.remotesNotice, NativeUpdates.shared.notice].compactMap { $0 } + servers.compactMap { server in
             if let bootstrap = server.bootstrapNotice { return bootstrap }
             let state = server.remote.mirror.state
             guard let text = state.windowNotice(host: server.label) else { return nil }

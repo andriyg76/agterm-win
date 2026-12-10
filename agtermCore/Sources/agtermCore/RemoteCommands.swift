@@ -1,6 +1,7 @@
 import Foundation
 
-/// RemoteCommands is `remote.properties`: each name is a remote reached by its own command in place of `ssh <host>`.
+/// RemoteCommands is agterm-win's remotes: each name is a remote reached by its own command in place of `ssh <host>`.
+/// On Windows they live in the TOML `remotes.conf` (`RemoteCommands+Toml.swift`); elsewhere in `remote.properties`.
 /// Every remote invocation runs that command followed by `/bin/sh -c SCRIPT` as three more arguments, so the command
 /// must run its arguments as one program (`wsl.exe -d NAME -e`, `docker exec -i NAME`). A name the file does not
 /// define is an ssh destination.
@@ -10,9 +11,16 @@ public struct RemoteCommands: Equatable, Sendable {
         /// argv is the command split into words: whitespace separates them, and double or single quotes keep one.
         public let argv: [String]
         public let line: Int
+        /// value is the entry's text as written: a command, a `kind:target` or an ssh destination.
+        public var value = ""
     }
 
+    #if os(Windows)
+    public static let fileName = "remotes.conf"
+    #else
     public static let fileName = "remote.properties"
+    #endif
+    public static let propertiesFileName = "remote.properties"
     public let entries: [Entry]
 
     public init(entries: [Entry] = []) {
@@ -65,7 +73,12 @@ public struct RemoteCommands: Equatable, Sendable {
     public static func load(at url: URL) -> (commands: RemoteCommands, diagnostics: [KeymapDiagnostic]) {
         guard FileManager.default.fileExists(atPath: url.path) else { return (RemoteCommands(), []) }
         do {
-            return parse(try String(contentsOf: url, encoding: .utf8))
+            let text = try String(contentsOf: url, encoding: .utf8)
+            #if os(Windows)
+            return parseToml(text)
+            #else
+            return parse(text)
+            #endif
         } catch {
             return (RemoteCommands(), [KeymapDiagnostic(line: 0, message: "could not read \(fileName): \(error.localizedDescription)")])
         }
@@ -73,6 +86,14 @@ public struct RemoteCommands: Equatable, Sendable {
 
     /// template is a new file: the format in a comment header, then one `name = command` line per entry.
     public static func template(_ entries: [(name: String, command: String)]) -> String {
+        #if os(Windows)
+        return tomlTemplate(entries.map { (name: $0.name, value: $0.command) })
+        #else
+        return propertiesTemplate(entries)
+        #endif
+    }
+
+    static func propertiesTemplate(_ entries: [(name: String, command: String)]) -> String {
         let header = """
         # remote.properties: remotes agterm reaches by a command of their own instead of ssh.
         # One `name = command` per line; `#` and `!` start a comment line. A name used as a host
@@ -117,7 +138,7 @@ public struct RemoteCommands: Equatable, Sendable {
                 diagnostics.append(KeymapDiagnostic(line: number, message: "remote '\(key)' is already defined; line skipped"))
                 continue
             }
-            entries.append(Entry(name: key, argv: argv, line: number))
+            entries.append(Entry(name: key, argv: argv, line: number, value: value))
         }
         return (RemoteCommands(entries: entries), diagnostics)
     }

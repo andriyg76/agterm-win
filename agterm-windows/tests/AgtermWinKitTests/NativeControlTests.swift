@@ -515,7 +515,7 @@ struct NativeControlTests {
     @Test func aRemoteWindowRefusesAnUndefinedNameAndPassesAStartRefusalOn() async {
         let host = FakeHost()
         let open = { (destination: String) in await self.handle(ControlRequest(cmd: .windowRemoteOpen, args: ControlArgs(host: destination)), host) }
-        #expect(await open("buildbox").error == "window.remote.open: buildbox is not defined in remote.properties")
+        #expect(await open("buildbox").error == "window.remote.open: buildbox is not defined in remotes.conf")
         host.startRefusal = "asking"
         #expect(await open("Ubuntu").error == "asking")
     }

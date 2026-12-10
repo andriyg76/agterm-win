@@ -98,7 +98,7 @@ if (-not $booted) { throw "$New did not boot systemd with agterm's user manager 
 # the install the app itself runs, through a throwaway state directory that defines only this distribution
 $state = Join-Path $Cache "install-$New"
 New-Item -ItemType Directory -Force (Join-Path $state "config") | Out-Null
-[IO.File]::WriteAllText((Join-Path $state "config\remote.properties"), "$New = wsl.exe -d $New -e`n")
+[IO.File]::WriteAllText((Join-Path $state "config\remotes.conf"), "$New = 'wsl:$New'`n")
 $env:AGTERM_STATE_DIR = $state
 $ErrorActionPreference = "Continue"
 try { $install = (& $ctl server install $New --if-different replace 2>&1 | Out-String).Trim(); $code = $LASTEXITCODE }
