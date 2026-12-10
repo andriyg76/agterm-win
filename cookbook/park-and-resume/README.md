@@ -18,7 +18,7 @@ The snapshot is plain JSON, so it can be edited by hand into the launch configur
 
 - agterm 0.16.0 or later. `workspace new --collapsed` shipped in that release; the rest is older.
 - `jq`
-- `zsh`, whose login shell the replayed command runs under. *How it works* has the one-word change if your `PATH` comes from a bash profile instead.
+- bash or zsh: the replayed command runs under your `$SHELL` as a login shell. *How it works* says how to pick another.
 - workspace names carrying a per-project prefix, for example `A / frontend` and `A / backend`
 
 ## Setup
@@ -31,7 +31,7 @@ cp agt-park.sh agt-resume.sh ~/bin/
 chmod +x ~/bin/agt-park.sh ~/bin/agt-resume.sh
 ```
 
-Snapshots go to `~/.agterm-projects` by default. Set `AGT_PARK_DIR` to put them elsewhere; both scripts read the same variable, so they must agree. That variable reaches the scripts only when you run them from a shell: agterm never read your shell config, so an export in `.zshrc` or `.zprofile` does not carry into a run started from a key chord or the palette. Change the fallback in both scripts if you want a different directory there.
+Snapshots go to `~/.agterm-projects` by default. Set `AGT_PARK_DIR` to put them elsewhere; both scripts read the same variable, so they must agree. That variable reaches the scripts only when you run them from a shell: agterm never read your shell config, so an export in `.bashrc`, `.zshrc` or a profile does not carry into a run started from a key chord or the palette. Change the fallback in both scripts if you want a different directory there.
 
 Add one pair of entries per project to `~/.config/agterm/keymap.conf`:
 
@@ -67,9 +67,9 @@ Resume replays the file. Each workspace is created with `workspace new <name> --
 
 agterm runs a `--command` value as `/bin/bash --noprofile --norc -c 'exec -l <command>'`, so the value passes through a shell and ordinary shell quote removal applies to it. That shell reads no profile, so it inherits the app's `PATH`: the launchd default, with no `/opt/homebrew/bin`.
 
-What comes back from `foreground` is the argv as it was typed. A Homebrew-installed tool is recorded as `nvim`, not as `/opt/homebrew/bin/nvim`, and run straight under that `PATH` it would fail with exit 127. So the replay goes through a login shell instead: `jq` quotes each argument with `@sh`, joins them into one line, quotes that whole line again, and prefixes `zsh -lc`, which makes the `--command` value `zsh -lc '<the original line>'`. The login shell sources your profile, so the command resolves against the `PATH` you normally have. The second round of quoting is what keeps the line intact: an argument holding a space, a single quote or a glob survives both rounds of quote removal and replays as one argument rather than several.
+What comes back from `foreground` is the argv as it was typed. A Homebrew-installed tool is recorded as `nvim`, not as `/opt/homebrew/bin/nvim`, and run straight under that `PATH` it would fail with exit 127. So the replay goes through a login shell instead: `jq` quotes each argument with `@sh`, joins them into one line, quotes that whole line again, and prefixes the shell, which makes the `--command` value `bash -lc '<the original line>'` (or `zsh -lc`, after your `$SHELL`). The login shell sources your profile, so the command resolves against the `PATH` you normally have. The second round of quoting is what keeps the line intact: an argument holding a space, a single quote or a glob survives both rounds of quote removal and replays as one argument rather than several.
 
-`zsh -lc` is a non-interactive login shell, so it reads `.zshenv`, `.zprofile` and `.zlogin` and skips `.zshrc`. Use `zsh -ilc` if your `PATH` is set there, or `bash -lc` if it comes from a bash profile; either is a one-word change to the `"zsh -lc "` prefix in `agt-park.sh`. A hand-edited snapshot takes the same shape, so write `zsh -lc 'make watch'` rather than a bare `make watch`.
+`-lc` is a non-interactive login shell: bash reads `.bash_profile` (or `.profile`) and zsh `.zshenv`, `.zprofile` and `.zlogin`, and neither reads its rc file. Set `AGT_PARK_SHELL` to another shell name or a quoted full path to override. On agterm-win `--command` is a Win32 command line with no shell, so under Git Bash the script writes Git Bash's full Windows path, since a bare `bash` there finds System32's WSL launcher first. A hand-edited snapshot takes the same shape, so write `bash -lc 'make watch'` rather than a bare `make watch`.
 
 ## Limits
 

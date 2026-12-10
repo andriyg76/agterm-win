@@ -14,7 +14,7 @@ its *needs* column, so searching this page for `claude` or `kiro` finds those di
 | recipe | what it does | needs | author |
 |---|---|---|---|
 | [new-session-in-workspace](new-session-in-workspace/) | pick a workspace with fzf and start a session in it | 0.8.0, jq, fzf | [@skripalschikov](https://github.com/skripalschikov) |
-| [park-and-resume](park-and-resume/) | close a project's workspaces, bring them back later | 0.16.0, jq, zsh | [@umputun](https://github.com/umputun) |
+| [park-and-resume](park-and-resume/) | close a project's workspaces, bring them back later | 0.16.0, jq, bash or zsh | [@umputun](https://github.com/umputun) |
 | [project-launcher](project-launcher/) | pick a project anywhere — or type "project + prompt" — and get a session in its workspace | 0.19.0, jq | [@x9x9x9x9x9x91](https://github.com/x9x9x9x9x9x91) |
 | [project-session-picker](project-session-picker/) | pick an agterm session or zoxide folder with Television, reusing the folder's session | 0.39.0, zsh, jq, zoxide, Television | [@sysradium](https://github.com/sysradium) |
 | [project-switcher](project-switcher/) | show only one project's workspaces in the sidebar | 0.18.0, jq | [@umputun](https://github.com/umputun) |

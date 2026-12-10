@@ -65,7 +65,7 @@ jobs:
 `name` is optional and shows on the dashboard.
 
 - **Commands run under `sh -c` with the PATH the LaunchAgent sets**, never a login shell: no
-  `.zshrc`, aliases or functions. Spell binaries absolutely, or confirm they sit in that PATH
+  `.zshrc` or `.bashrc`, aliases or functions. Spell binaries absolutely, or confirm they sit in that PATH
   (`plutil -p ~/Library/LaunchAgents/$CRONN_LABEL.plist`).
 - **`{{.YYYYMMDD}}` and the other templates are expanded by cronn** before the command runs, so a
   command cannot contain a literal `{{`.
