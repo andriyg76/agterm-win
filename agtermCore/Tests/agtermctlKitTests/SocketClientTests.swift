@@ -430,7 +430,6 @@ struct SocketClientTests {
         #expect(throws: ExitCode.failure) { try command.run() }
     }
 
-    // drives the real run() against a scripted multi-connection server: open, poll, exit with the status.
     @Test func checkedCloseDoesNotFallBackAfterAnUnknownCommandError() throws {
         let server = ScriptedStubServer { request in
             #expect(request.cmd == .sessionCloseChecked)
@@ -444,6 +443,7 @@ struct SocketClientTests {
         #expect(throws: ExitCode.failure) { try command.run() }
     }
 
+    // drives the real run() against a scripted multi-connection server: open, poll, exit with the status.
     @Test func blockPollsResultThenExitsWithStatus() throws {
         let script = OverlayResultScript(stillRunningTimes: 1,
                                          finalResult: ControlResponse(ok: true, result: ControlResult(id: "abc", exitCode: 7)))
