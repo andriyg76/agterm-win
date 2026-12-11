@@ -346,8 +346,7 @@ server's own rule. `SocketClient` has no receive timeout and `runBlocking` waits
 deadline check in the poll loop alone cannot.
 
 `debug.appearance` is a private `Command` case, absent from the list above, read by `RestoreCommandUITests`.
-It accepts light/dark, sets `NSApp.appearance`, posts `.agtermSystemAppearanceChanged`, echoes the effective
-side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provide no CLI or skill entry.
+It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skill entry.
 
 `remote.properties` (`RemoteCommands`, beside `keymap.conf` in the config directory) names remotes reached by a
 command of their own instead of `ssh <host>`, in the Java properties format, parsed once per change with
