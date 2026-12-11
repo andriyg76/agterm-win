@@ -194,7 +194,8 @@ extern "C" void nt_title_bar_paint(void *window, uint32_t dpi, int32_t height, i
                 FillRect(memory, &iconRect, brush);
                 DeleteObject(brush);
             }
-            int iconSize = MulDiv(16, static_cast<int>(dpi), 96);
+            // about 80% of the 40 DIP bar, larger than the 16 DIP system caption icon
+            int iconSize = MulDiv(32, static_cast<int>(dpi), 96);
             HICON icon = appIcon(iconSize);
             if (icon) {
                 int x = icon_width > iconSize ? (icon_width - iconSize) / 2 : 0;
