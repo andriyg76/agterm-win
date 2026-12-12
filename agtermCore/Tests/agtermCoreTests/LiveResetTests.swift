@@ -361,7 +361,7 @@ struct LiveResetTests {
         let dir = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
         let store = LiveResetMarkerStore(directory: dir)
-        try contents.write(to: dir.appendingPathComponent(LiveReset.markerFilename), atomically: true, encoding: .utf8)
+        try contents.writeAtomically(to: dir.appendingPathComponent(LiveReset.markerFilename))
 
         #expect(throws: LiveResetMarkerStore.Failure.invalid) { try store.consume() }
         #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent(LiveReset.markerFilename).path))
@@ -376,7 +376,7 @@ struct LiveResetTests {
         {"version":1,"createdAt":0,"targets":[{"paneIdentity":"\(Self.paneA.uuidString)",\
         "sessionID":"\(Self.sessionA.uuidString)","daemon":"\(ZmxSupport.localDaemonName(for: Self.paneA))","leaderPID":10}]}
         """
-        try v1.write(to: dir.appendingPathComponent(LiveReset.markerFilename), atomically: true, encoding: .utf8)
+        try v1.writeAtomically(to: dir.appendingPathComponent(LiveReset.markerFilename))
 
         let consumed = try #require(try store.consume())
 
@@ -407,7 +407,7 @@ struct LiveResetTests {
         "sessionID":"\(Self.sessionA.uuidString)","daemon":"\(ZmxSupport.localDaemonName(for: Self.paneA))","leaderPID":10,\
         "reason":"outdated"}]}
         """
-        try v2.write(to: dir.appendingPathComponent(LiveReset.markerFilename), atomically: true, encoding: .utf8)
+        try v2.writeAtomically(to: dir.appendingPathComponent(LiveReset.markerFilename))
 
         let consumed = try #require(try store.consume())
 

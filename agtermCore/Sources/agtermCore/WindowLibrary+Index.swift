@@ -46,7 +46,7 @@ extension WindowLibrary {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            try encoder.encode(index).write(to: indexURL, options: .atomic)
+            try encoder.encode(index).writeAtomically(to: indexURL)
             indexUnsaved = false
             return true
         } catch {

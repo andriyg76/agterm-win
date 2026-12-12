@@ -167,7 +167,7 @@ struct AgentStatusWrapperTests {
         let script = dir.appendingPathComponent(AgentHooksInstall.wrapperName)
         let shipped = try String(contentsOfFile: Self.wrapper, encoding: .utf8)
         try AgentHooksInstall.bakeAgtermctlPath(into: shipped, toolPath: baked.path)
-            .write(to: script, atomically: true, encoding: .utf8)
+            .writeAtomically(to: script)
 
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/bin/bash")

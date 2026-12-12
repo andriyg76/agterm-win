@@ -65,7 +65,7 @@ public struct CustomCommandUsageStore: Sendable {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            try encoder.encode(usage).write(to: fileURL, options: .atomic)
+            try encoder.encode(usage).writeAtomically(to: fileURL)
         } catch {
             NSLog("agterm: save custom command usage failed: %@", String(describing: error))
         }

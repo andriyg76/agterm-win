@@ -118,10 +118,10 @@ struct GhosttyConfigTextTests {
         let scoped = root.appending(path: "scoped"), dotfiles = root.appending(path: "dotfiles")
         try FileManager.default.createDirectory(at: scoped, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: dotfiles, withIntermediateDirectories: true)
-        try "config-file = shell.conf".write(to: scoped.appending(path: "ghostty.conf"), atomically: true, encoding: .utf8)
-        try "config-file = fish.conf".write(to: dotfiles.appending(path: "shell.conf"), atomically: true, encoding: .utf8)
-        try "command = target".write(to: dotfiles.appending(path: "fish.conf"), atomically: true, encoding: .utf8)
-        try "command = alias".write(to: scoped.appending(path: "fish.conf"), atomically: true, encoding: .utf8)
+        try "config-file = shell.conf".writeAtomically(to: scoped.appending(path: "ghostty.conf"))
+        try "config-file = fish.conf".writeAtomically(to: dotfiles.appending(path: "shell.conf"))
+        try "command = target".writeAtomically(to: dotfiles.appending(path: "fish.conf"))
+        try "command = alias".writeAtomically(to: scoped.appending(path: "fish.conf"))
         try FileManager.default.createSymbolicLink(at: scoped.appending(path: "shell.conf"),
                                                    withDestinationURL: dotfiles.appending(path: "shell.conf"))
 

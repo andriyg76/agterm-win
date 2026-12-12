@@ -57,10 +57,10 @@ struct AgentHooksSetupShellTests {
         let bundle = root.appendingPathComponent("bundle")
         try fileManager.createDirectory(at: bundle.appendingPathComponent("shell"), withIntermediateDirectories: true)
         for name in AgentHooksSetup.scripts {
-            try "# \(name)\n".write(to: bundle.appendingPathComponent(name), atomically: true, encoding: .utf8)
+            try "# \(name)\n".writeAtomically(to: bundle.appendingPathComponent(name))
         }
         try "# integration\r\n[ -n \"$AGTERM_SESSION_ID\" ] || return 0\r\n"
-            .write(to: bundle.appendingPathComponent("shell/integration.sh"), atomically: true, encoding: .utf8)
+            .writeAtomically(to: bundle.appendingPathComponent("shell/integration.sh"))
         let home = root.appendingPathComponent("home")
         let documents = root.appendingPathComponent("Documents")
         let windowsPowerShell = documents.appendingPathComponent("WindowsPowerShell/Microsoft.PowerShell_profile.ps1")
@@ -104,7 +104,7 @@ struct AgentHooksSetupShellTests {
         let root = fileManager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? fileManager.removeItem(at: root) }
         try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
-        try "# integration\n".write(to: root.appendingPathComponent("integration.sh"), atomically: true, encoding: .utf8)
+        try "# integration\n".writeAtomically(to: root.appendingPathComponent("integration.sh"))
         let documents = root.appendingPathComponent("Documents")
         var complete = true
         let lines = AgentHooksSetup.shellIntegration(home: root.appendingPathComponent("home"), target: root.appendingPathComponent("target"),

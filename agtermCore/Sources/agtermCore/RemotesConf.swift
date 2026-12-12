@@ -458,7 +458,7 @@ extension RemoteCommands {
         conf.records.append(record)
         if case .failure(let refusal) = conf.argv(record) { throw AddRefusal("'\(record.name)' \(refusal)") }
         try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
-        try Data(RemotesConf.appending([record], to: existing).utf8).write(to: url, options: .atomic)
+        try Data(RemotesConf.appending([record], to: existing).utf8).writeAtomically(to: url)
     }
 
     public struct AddRefusal: Error, CustomStringConvertible {
