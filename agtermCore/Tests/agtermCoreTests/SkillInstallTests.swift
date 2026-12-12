@@ -216,7 +216,7 @@ struct SkillInstallTests {
         defer { try? FileManager.default.removeItem(at: home) }
         let foreign = home.appendingPathComponent(".claude/skills/agterm")
         try FileManager.default.createDirectory(at: foreign, withIntermediateDirectories: true)
-        try "mine".write(to: foreign.appendingPathComponent("SKILL.md"), atomically: true, encoding: .utf8)
+        try "mine".writeAtomically(to: foreign.appendingPathComponent("SKILL.md"))
 
         let report = try SkillInstall.install(source: repository.appendingPathComponent("plugins/agterm/skills/agterm"), home: home)
 

@@ -97,8 +97,8 @@ extension AgentHooksSetup {
             try fileManager.createDirectory(at: shell, withIntermediateDirectories: true)
             // a CRLF checkout's carriage returns would reach bash as part of each command
             try script.replacingOccurrences(of: "\r\n", with: "\n")
-                .write(to: shell.appendingPathComponent("integration.sh"), atomically: true, encoding: .utf8)
-            try bashShim(folder: folder).write(to: target.appendingPathComponent(bashShimScript), atomically: true, encoding: .utf8)
+                .writeAtomically(to: shell.appendingPathComponent("integration.sh"))
+            try bashShim(folder: folder).writeAtomically(to: target.appendingPathComponent(bashShimScript))
             if !shells.gitBash, !fileManager.fileExists(atPath: bashrc.path) {
                 lines.append("Git Bash: not installed (no \(bashrc.path)).")
             } else if let existing = fileManager.fileExists(atPath: bashrc.path) ? (try? String(contentsOf: bashrc, encoding: .utf8)) : "" {
@@ -152,7 +152,7 @@ extension AgentHooksSetup {
         guard let contents else { return "\(name): shell integration already in \(url.path)." }
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try contents.write(to: url, options: .atomic)
+            try contents.writeAtomically(to: url)
             return "\(name): shell integration added to \(url.path)."
         } catch {
             complete = false
