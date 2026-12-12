@@ -148,6 +148,10 @@ final class NativeShell {
         let group = Foundation.UUID()
         /// bootstrapNotice is shown in the notice bar until the catalog connects or install refuses.
         var bootstrapNotice: NoticeBar.Message?
+        /// attempt is the running connect, which Stop, Retry and the window closing end.
+        var attempt: ConnectAttempt?
+        /// retryAfterStop starts a connect again once the one Retry ended has finished.
+        var retryAfterStop = false
 
         init(_ remote: RemoteWindow) { self.remote = remote }
 
@@ -663,6 +667,8 @@ final class NativeShell {
         }
     }
 
+    nonisolated static let inspectDeadline: Double = 30
+
     /// prepareAndConnect probes agterm-server on the remote, installs or starts it when needed, then opens the catalog
     /// stream. A call while one runs for the same remote is dropped; its source line is logged.
     private func prepareAndConnect(_ server: Server, forceInstall: Bool, line: Int = #line) {
@@ -671,7 +677,9 @@ final class NativeShell {
         }
         server.bootstrapNotice = NoticeBar.Message(source: server.name, text: "Checking \(server.label)…", severity: .progress)
         layout()
-        let host = server.remote.host
+        let attempt = ConnectAttempt()
+        server.attempt = attempt
+        let host = { var host = server.remote.host; host.attempt = attempt; return host }()
         let label = server.label
         let policy = settings.general.serverUpdatePolicy
         DispatchQueue.global().async {
@@ -679,8 +687,20 @@ final class NativeShell {
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
                         NativeApp.ensuring.remove(host.name)
-                        server.bootstrapNotice = notice
+                        if server.attempt === attempt { server.attempt = nil }
                         let owner = NativeApp.serverShell(host.name)
+                        if let ended = attempt.reason {
+                            log("remote ensure \(host.name): ended, \(ended)")
+                            server.bootstrapNotice = NoticeBar.Message(source: host.name, text: "\(label): \(ended)", severity: .error,
+                                                                       actions: [.retry, .openLog])
+                            owner?.layout()
+                            if server.retryAfterStop {
+                                server.retryAfterStop = false
+                                owner?.prepareAndConnect(server, forceInstall: false)
+                            }
+                            return
+                        }
+                        server.bootstrapNotice = notice
                         owner?.layout()
                         owner?.catalogChanged()
                         server.remote.start()
@@ -700,8 +720,12 @@ final class NativeShell {
                 finish(Self.installWithRetries(host: host, label: label, shipped: release.version))
                 return
             }
-            let inspection = host.inspect()
+            // upstream has no such step (a Mac user starts the server); the deadline keeps a hung ssh from spinning forever
+            let deadline = DispatchWorkItem { attempt.end("did not answer within \(Int(Self.inspectDeadline)) s") }
+            let inspection = host.inspect { DispatchQueue.global().asyncAfter(deadline: .now() + Self.inspectDeadline, execute: deadline) }
+            deadline.cancel()
             log("remote inspect \(host.name): \(inspection.health) — \(inspection.detail)")
+            if attempt.reason != nil { return finish(nil) }
             let action = WSLServerEnsure.plan(health: inspection.health, expectedVersion: release.version, policy: policy)
             log("remote ensure \(host.name): \(action)")
             Self.carryOut(action, host: host, label: label, shipped: release.version, finish: finish)
@@ -852,6 +876,8 @@ final class NativeShell {
             log("server install failed: \(error)")
             return WSLServerEnsure.installNotice(exitCode: 1, error: String(describing: error), label: label, source: host.name)
         }
+        if let attempt = host.attempt, !attempt.add(install) { install.terminate() }
+        defer { host.attempt?.remove(install) }
         install.closeInput()
         var pending = Data()
         while case let chunk = install.read(), !chunk.isEmpty {
@@ -1173,7 +1199,10 @@ final class NativeShell {
             _ = server(of: id)?.remote.store.closeBridgedHud(forSession: id)
             dropHudPanel(id)
         }
-        servers.forEach { $0.remote.stop() }
+        servers.forEach {
+            $0.attempt?.end("the window closed")
+            $0.remote.stop()
+        }
         attachedPresentations.clients.values.forEach { $0.stop() }
         attachedPresentations.clients.removeAll()
         attachedPresentations.ticking?.cancel()
@@ -3326,7 +3355,10 @@ final class NativeShell {
     private var noticeMessages: [NoticeBar.Message] {
         [NativeApp.liveResetNotice, NativeApp.remotesNotice, NativeUpdates.shared.notice,
          serverName.flatMap { RemoteForwards.notice(NativeControl.serverParts($0).name) }].compactMap { $0 } + servers.compactMap { server in
-            if let bootstrap = server.bootstrapNotice { return bootstrap }
+            if let bootstrap = server.bootstrapNotice {
+                guard server.attempt != nil, bootstrap.severity == .progress else { return bootstrap }
+                return NoticeBar.Message(source: bootstrap.source, text: bootstrap.text, severity: .progress, actions: bootstrap.actions + [.stop])
+            }
             let state = server.remote.mirror.state
             guard let text = state.windowNotice(host: server.label) else { return nil }
             let connecting = state == .connecting
@@ -3351,8 +3383,15 @@ final class NativeShell {
         log("native shell: notice action \(action.rawValue) for \(message.source)")
         switch action {
         case .openLog: openLog()
+        case .stop: server(message.source)?.attempt?.end("stopped")
         case .retry, .install:
-            if let server = server(message.source) { prepareAndConnect(server, forceInstall: action == .install) }
+            guard let server = server(message.source) else { return }
+            if let running = server.attempt, action == .retry {
+                server.retryAfterStop = true
+                running.end("restarted")
+                return
+            }
+            prepareAndConnect(server, forceInstall: action == .install)
         case .restartDistribution:
             guard let server = server(message.source) else { return }
             server.bootstrapNotice = NoticeBar.Message(source: server.name, text: "\(server.label): restarting the distribution…", severity: .progress)

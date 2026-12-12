@@ -30,10 +30,11 @@ public enum NoticeBar {
     }
 
     public enum Action: String, Sendable, CaseIterable {
-        case retry, install, restartDistribution, openLog
+        case retry, install, restartDistribution, openLog, stop
 
         public var title: String {
             switch self {
+            case .stop: "Stop"
             case .retry: "Retry"
             case .install: "Install"
             case .restartDistribution: "Restart WSL"

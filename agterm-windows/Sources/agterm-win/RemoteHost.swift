@@ -13,6 +13,8 @@ struct WSLServerInspection: Equatable {
 /// for the name, its defined command first, run here as one Windows command line.
 struct RemoteHost {
     let name: String
+    /// attempt is the connection attempt this host's commands belong to; ending it ends them.
+    var attempt: ConnectAttempt?
 
     enum Failure: Error, CustomStringConvertible {
         case command(String, Int32, String)
@@ -29,8 +31,11 @@ struct RemoteHost {
     /// inspect asks the remote what runs and what is installed there (`RemoteHostState`): its terminal or agterm-server
     /// answering, and which server is installed. The Mac has no such step, since a Mac user installs and starts the server
     /// once and agterm-win does it on demand.
-    func inspect() -> WSLServerInspection {
+    /// `afterContainer` runs once a docker record's container is up, which can take an image pull; the probe's deadline
+    /// starts there.
+    func inspect(afterContainer: () -> Void = {}) -> WSLServerInspection {
         if let refusal = ensureContainer() { return WSLServerInspection(health: .cannotServe(refusal), detail: refusal) }
+        afterContainer()
         let ping = runLine(":")
         guard ping.status == 0 else {
             if let windows = inspectWindows() { return windows }
@@ -144,7 +149,9 @@ struct RemoteHost {
 
     /// start runs `argv`, with `input` on its stdin when given.
     func start(_ argv: [String], input: URL? = nil, captureErrors: Bool) throws -> HiddenProcess {
-        try HiddenProcess(commandLine: Self.commandLine(argv), input: input, captureErrors: captureErrors)
+        let process = try HiddenProcess(commandLine: Self.commandLine(argv), input: input, captureErrors: captureErrors, endsWithApp: true)
+        if let attempt, !attempt.add(process) { process.terminate() }
+        return process
     }
 
     /// runLine runs one shell line through the remote's command without throwing; probe steps use this so every failure
@@ -160,11 +167,13 @@ struct RemoteHost {
     /// process is terminated and the run fails, as upstream's `remoteRunner.run(_:deadline:)` does.
     func run(_ argv: [String], input: URL? = nil, deadline: Double? = nil) throws -> (status: Int32, stdout: String, stderr: String) {
         let process = try start(argv, input: input, captureErrors: true)
+        defer { attempt?.remove(process) }
         process.closeInput()
         guard let deadline else {
             let data = process.readToEnd()
             let stderr = process.readErrorsToEnd()
             process.waitUntilExit()
+            if let ended = attempt?.reason { return (-1, "", ended) }
             return (process.terminationStatus, String(decoding: data, as: UTF8.self), RemoteCommands.outputText(stderr))
         }
         let output = Captured()
@@ -176,6 +185,7 @@ struct RemoteHost {
         // a grandchild that inherited a pipe keeps it open past the termination; the run returns anyway
         _ = readers.wait(timeout: .now() + 2)
         let stderr = RemoteCommands.outputText(output.stderr)
+        if let ended = attempt?.reason { return (-1, "", ended) }
         guard finished else { return (-1, "", "\(name) did not answer within \(Int(deadline)) s" + (stderr.isEmpty ? "" : ": \(stderr)")) }
         return (process.terminationStatus, String(decoding: output.stdout, as: UTF8.self), stderr)
     }
@@ -183,5 +193,37 @@ struct RemoteHost {
     private final class Captured: @unchecked Sendable {
         var stdout = Data()
         var stderr = Data()
+    }
+}
+
+/// ConnectAttempt is one server window's connect: the remote commands it runs, so Stop, the probe's deadline, Retry or the
+/// window closing ends them, and `reason` says which.
+final class ConnectAttempt: @unchecked Sendable {
+    private let lock = NSLock()
+    private var running: [HiddenProcess] = []
+    private var ended: String?
+
+    var reason: String? { lock.withLock { ended } }
+
+    /// add tracks `process`; false once the attempt ended, so the caller ends it too.
+    func add(_ process: HiddenProcess) -> Bool {
+        lock.withLock {
+            guard ended == nil else { return false }
+            running.append(process)
+            return true
+        }
+    }
+
+    func remove(_ process: HiddenProcess) {
+        lock.withLock { running.removeAll { $0 === process } }
+    }
+
+    func end(_ reason: String) {
+        let stopping: [HiddenProcess] = lock.withLock {
+            guard ended == nil else { return [] }
+            ended = reason
+            return running
+        }
+        stopping.forEach { $0.terminate() }
     }
 }
