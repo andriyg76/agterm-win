@@ -156,13 +156,32 @@ struct RemoteHost {
         return (try? run(argv)) ?? (status: -1, stdout: "", stderr: "\(argv[0]) did not start")
     }
 
-    /// run runs `argv` to completion, with `input` on its stdin, and returns what it printed.
-    func run(_ argv: [String], input: URL? = nil) throws -> (status: Int32, stdout: String, stderr: String) {
+    /// run runs `argv` to completion, with `input` on its stdin, and returns what it printed. Past `deadline` seconds the
+    /// process is terminated and the run fails, as upstream's `remoteRunner.run(_:deadline:)` does.
+    func run(_ argv: [String], input: URL? = nil, deadline: Double? = nil) throws -> (status: Int32, stdout: String, stderr: String) {
         let process = try start(argv, input: input, captureErrors: true)
         process.closeInput()
-        let data = process.readToEnd()
-        let stderr = process.readErrorsToEnd()
-        process.waitUntilExit()
-        return (process.terminationStatus, String(decoding: data, as: UTF8.self), RemoteCommands.outputText(stderr))
+        guard let deadline else {
+            let data = process.readToEnd()
+            let stderr = process.readErrorsToEnd()
+            process.waitUntilExit()
+            return (process.terminationStatus, String(decoding: data, as: UTF8.self), RemoteCommands.outputText(stderr))
+        }
+        let output = Captured()
+        let readers = DispatchGroup()
+        DispatchQueue.global().async(group: readers) { output.stdout = process.readToEnd() }
+        DispatchQueue.global().async(group: readers) { output.stderr = process.readErrorsToEnd() }
+        let finished = process.waitUntilExit(timeout: deadline)
+        if !finished { process.terminate() }
+        // a grandchild that inherited a pipe keeps it open past the termination; the run returns anyway
+        _ = readers.wait(timeout: .now() + 2)
+        let stderr = RemoteCommands.outputText(output.stderr)
+        guard finished else { return (-1, "", "\(name) did not answer within \(Int(deadline)) s" + (stderr.isEmpty ? "" : ": \(stderr)")) }
+        return (process.terminationStatus, String(decoding: output.stdout, as: UTF8.self), stderr)
+    }
+
+    private final class Captured: @unchecked Sendable {
+        var stdout = Data()
+        var stderr = Data()
     }
 }

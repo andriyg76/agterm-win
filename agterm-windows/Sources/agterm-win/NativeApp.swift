@@ -535,10 +535,13 @@ enum NativeApp {
     /// liveWindows asks `name` (`agtermctl version`) whether it is a Mac or agterm-linux in Live sessions and, if so, lists
     /// its windows, as agterm-linux's `remoteOrigin` does; nil for agterm-server or a host that does not answer, which the
     /// agterm-server path then probes and installs.
+    static let probeDeadline: Double = 15
+
     static func liveWindows(_ name: String, requested: String?) async -> Result<[ControlWindowNode]?, NativeControl.Refusal> {
         let ask: @Sendable ([String]) -> ControlResponse? = { arguments in
             guard let argv = try? RemoteSession.controlCommand(host: name, arguments: arguments),
-                  let ran = try? RemoteHost(name: name).run(argv) else { return nil }
+                  let ran = try? RemoteHost(name: name).run(argv, deadline: probeDeadline) else { return nil }
+            if ran.status != 0 { log("remote probe \(arguments.joined(separator: " ")) on \(name) exited \(ran.status): \(RemoteLink.lastLines(ran.stderr))") }
             return try? JSONDecoder().decode(ControlResponse.self, from: Data(ran.stdout.utf8))
         }
         let version = await Task.detached { ask(["version"]) }.value

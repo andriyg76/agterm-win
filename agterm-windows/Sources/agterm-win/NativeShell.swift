@@ -490,13 +490,20 @@ final class NativeShell {
     /// serverKey is the server window the UI opens for `name`: the remote's own, or for a Live sessions host the one
     /// mirroring its window, the picker asking which when it has several, as a Mac's picker does. nil when cancelled.
     private func serverKey(_ name: String, action: String) async -> String? {
-        switch await NativeApp.liveWindows(name, requested: nil) {
+        let hud = NativeRemoteAttachHud(host: self, session: localStore.selectedSessionID, action: action) { [weak self] in
+            self?.present(.notice($0))
+        }
+        hud.progress("asking \(name) for its windows…")
+        let listed = await NativeApp.liveWindows(name, requested: nil)
+        switch listed {
         case .failure(let refusal):
-            present(.notice("\(action): \(refusal.message)"))
+            hud.fail(refusal.message)
             return nil
         case .success(nil):
+            hud.close()
             return name
         case .success(let windows?):
+            hud.close()
             let offered = RemoteOriginWindow.offered(windows)
             var requested: String?
             if offered.count > 1 {
@@ -1831,17 +1838,16 @@ final class NativeShell {
         return picked.result == .picked ? picked : nil
     }
 
-    /// openRemoteWindowFromUI is File ▸ Open Remote Window…: the picked remote's agterm-server window opens, or the one
-    /// already showing it comes forward, through `window.remote.open`.
+    /// openRemoteWindowFromUI is File ▸ Open Remote Window…: the picked remote's window opens, or the one already showing it
+    /// comes forward. It opens the window `serverKey` probed, as upstream's `openRemoteWindow(_:in:)` does, so a host that
+    /// does not answer is waited for once.
     private func openRemoteWindowFromUI() {
         Task { @MainActor [weak self] in
             guard let self, let name = await pickRemote(prompt: "Open a window for which host?", action: "Open Remote Window"),
                   let key = await serverKey(name, action: "Open Remote Window") else { return }
-            var args = ControlArgs(host: name)
-            args.originWindow = NativeControl.serverParts(key).origin?.uuidString
-            let reply = await NativeControl.handle(ControlRequest(cmd: .windowRemoteOpen, args: args), host: self, version: "")
-            log("native shell: open remote window \(name): \(reply.ok ? "ok" : reply.error ?? "failed")")
-            if !reply.ok { present(.notice("Open Remote Window: \(reply.error ?? "\(name) did not open")")) }
+            let refusal = NativeApp.openServerWindow(key, asking: false)
+            log("native shell: open remote window \(name): \(refusal ?? "ok")")
+            if let refusal { present(.notice("Open Remote Window: \(refusal)")) }
         }
     }
 

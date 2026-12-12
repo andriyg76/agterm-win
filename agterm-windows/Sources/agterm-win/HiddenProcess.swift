@@ -177,6 +177,11 @@ final class HiddenProcess {
         WaitForSingleObject(process, INFINITE)
     }
 
+    /// waitUntilExit(timeout:) answers whether the child exited within `seconds`.
+    func waitUntilExit(timeout seconds: Double) -> Bool {
+        WaitForSingleObject(process, DWORD(max(0, seconds) * 1000)) == WAIT_OBJECT_0
+    }
+
     var terminationStatus: Int32 {
         var code: DWORD = 0
         GetExitCodeProcess(process, &code)
