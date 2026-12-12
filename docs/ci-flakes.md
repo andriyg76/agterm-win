@@ -645,6 +645,8 @@ Causes not found, left as backlog items with their capture steps:
 - **Also seen as:** in the next run of PR #528 (job 148313622594), `aHardCloseReturnsTheEntryItRecorded` read another entry
   first, and `CodexInstallationTests.missingDefaultRootSkipsCodexWithoutCreatingIt` failed writing its fixture `.bashrc`
   with the same `Code=513`/`Win32Error(code: 32)`. Two runs in a row hit it, each time in different tests.
+- **Also seen as:** `closingAParentReturnsTheGroupsOneEntry` failing `entries.count == 1` after a
+  `save recent closed failed: ... Code=513` (job 150663942493, PR #591, which changes only `fetch-zmx.ps1`).
 
 ### `PasteBundleTests.theReaderRefusesWhatItCannotPlaceSafely(raw:failure:)`
 
