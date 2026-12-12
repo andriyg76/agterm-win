@@ -275,7 +275,9 @@ private final class FakeHost: NativeControlHost {
     var otherRemotes: [String] = []
     var remoteNames: [String] { remoteServers.map(\.name) + otherRemotes }
     var startRefusal: String?
-    func startRemoteServer(_ name: String) -> String? {
+    var startTimeouts: [Double?] = []
+    func startRemoteServer(_ name: String, timeout: Double?) -> String? {
+        startTimeouts.append(timeout)
         guard startRefusal == nil else { return startRefusal }
         remoteServers = remoteServers.map { $0.name == name ? NativeControl.RemoteServer(name: name, started: true, state: .connected) : $0 }
         return nil
@@ -285,7 +287,7 @@ private final class FakeHost: NativeControlHost {
         return ControlResponse(ok: true, result: ControlResult(id: origin.id))
     }
     var originAnswer: Result<ControlWindowNode?, NativeControl.Refusal> = .success(nil)
-    func remoteOrigin(_ name: String, requested: String?) async -> Result<ControlWindowNode?, NativeControl.Refusal> { originAnswer }
+    func remoteOrigin(_ name: String, requested: String?, timeout: Double?) async -> Result<ControlWindowNode?, NativeControl.Refusal> { originAnswer }
     func startOriginWindow(_ key: String, originName: String) -> String? {
         remoteServers.append(NativeControl.RemoteServer(name: key, started: true, state: .connecting, label: originName))
         return nil
@@ -512,6 +514,18 @@ struct NativeControlTests {
         #expect(after?.open == true && after?.remote?.state == "connected")
     }
 
+    @Test func windowRemoteOpenPassesItsTimeoutAndRefusesOneOutOfRange() async {
+        let host = FakeHost()
+        var args = ControlArgs(host: "Ubuntu")
+        args.timeout = 20
+        #expect(await handle(ControlRequest(cmd: .windowRemoteOpen, args: args), host).ok)
+        args.timeout = 0
+        let refused = await handle(ControlRequest(cmd: .windowRemoteOpen, args: args), host)
+        #expect(!refused.ok && refused.error?.contains("timeout") == true)
+        #expect(await handle(ControlRequest(cmd: .windowRemoteOpen, args: ControlArgs(host: "Ubuntu")), host).ok)
+        #expect(host.startTimeouts == [20, nil])
+    }
+
     @Test func windowListReportsARemotesTunnel() async {
         let host = FakeHost()
         let stopped = ControlRemoteForward(pairs: ["8080:3000"], running: false, reason: "bind: Address already in use")
@@ -612,7 +626,7 @@ struct NativeControlTests {
         let host = FakeHost()
         let request = ControlRequest(cmd: .sessionRemoteNew, args: ControlArgs(cwd: "/tmp", host: "Ubuntu"))
         #expect(await handle(request, host).error == "no connection to Ubuntu")
-        _ = host.startRemoteServer("Ubuntu")
+        _ = host.startRemoteServer("Ubuntu", timeout: nil)
         #expect(await handle(request, host).result?.id == "S1")
         #expect(host.created.first?.name == "Ubuntu" && host.created.first?.create.cwd == "/tmp")
     }
@@ -2020,7 +2034,7 @@ struct NativeControlRestoreTests {
         let served = scratchStore()
         served.ensureRoot()
         let row = served.addSession(toWorkspace: served.rootWorkspace!.id, cwd: "", command: "zsh", select: false)!
-        _ = host.startRemoteServer("Ubuntu")
+        _ = host.startRemoteServer("Ubuntu", timeout: nil)
         host.remotes[NativeControl.remoteWindowID("Ubuntu")] = served
         host.serverWorkspaces = served.controlTree(paneForeground: { _ in nil }, flaggedLayout: .tree).workspaces
         #expect(await restore(host, row.id, mode: "set", command: "htop").error == "agterm-server keeps every pane running")
@@ -2033,7 +2047,7 @@ struct NativeControlRestoreTests {
         }
         #expect(await dismiss(nil).error == "window.remote.dismiss acts only on a remote window")
         let remote = NativeControl.remoteWindowID("Ubuntu")
-        _ = host.startRemoteServer("Ubuntu")
+        _ = host.startRemoteServer("Ubuntu", timeout: nil)
         #expect(await dismiss(remote.uuidString).error == "remote window is not connected")
     }
 }

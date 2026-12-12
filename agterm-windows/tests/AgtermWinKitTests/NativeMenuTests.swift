@@ -53,9 +53,9 @@ struct NativeMenuTests {
     @Test func editAndHelpOwnTheirActions() {
         let edit = NativeMenu.edit(hasSelection: true, canPaste: true)
         #expect(edit.compactMap(\.pick) == [.command(.copy), .command(.paste), .command(.selectAll), .command(.clearScrollback)])
-        #expect(NativeMenu.help().map(\.title) == ["Check for Updates…", "About"])
-        #expect(NativeMenu.help().compactMap(\.pick) == [.command(.checkForUpdates), .command(.about)])
-        #expect(NativeMenu.help().map(\.enabled) == [false, true] && NativeMenu.help(canCheckForUpdates: true)[0].enabled)
+        #expect(NativeMenu.help().map(\.title) == ["Check for Updates…", "Open Log", "About"])
+        #expect(NativeMenu.help().compactMap(\.pick) == [.command(.checkForUpdates), .command(.openLog), .command(.about)])
+        #expect(NativeMenu.help().map(\.enabled) == [false, true, true] && NativeMenu.help(canCheckForUpdates: true)[0].enabled)
     }
 
     @Test func picksRoundTripThroughMenuIDs() {
@@ -127,7 +127,7 @@ struct NativeMenuTests {
                                                                                       .editHooks, .reloadHooks, .checkForUpdates, .clearStatus, .detachedSessions,
                                                                                       .newRemoteSession, .openRemoteWindow,
                                                                                       .chooseDefaultFolder, .clearDefaultFolder, .setDefaultFolder,
-                                                                                      .recreateContainer])
+                                                                                      .recreateContainer, .openLog])
     }
 
     @Test func everyRowHasOneDefaultFolderSubmenuShowingTheFolderSet() {

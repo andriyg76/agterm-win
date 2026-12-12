@@ -19,11 +19,27 @@ final class HiddenProcess {
     }
 
     /// `input` is a file for the child's stdin, else a pipe `write` feeds. `captureErrors` false sends its stderr to NUL;
-    /// true leaves it for `readErrorsToEnd`. A nil `environment` passes this process's own.
-    convenience init(commandLine: String, input file: URL? = nil, captureErrors: Bool, environment: [String: String]? = nil) throws {
+    /// true leaves it for `readErrorsToEnd`. A nil `environment` passes this process's own. `endsWithApp` puts the child in
+    /// a job the app's exit closes, so a hung remote command does not outlive it; what it starts breaks away, so a server
+    /// it launches keeps running.
+    convenience init(commandLine: String, input file: URL? = nil, captureErrors: Bool, environment: [String: String]? = nil,
+                     endsWithApp: Bool = false) throws {
         try self.init(commandLine: commandLine, input: file.map { .file($0.path) } ?? .pipe, output: .pipe,
                       errors: captureErrors ? .pipe : .file("NUL"), environment: environment, directory: nil)
+        if endsWithApp, let job = Self.appJob { AssignProcessToJobObject(job, process) }
     }
+
+    private static let appJob: HANDLE? = {
+        guard let job = CreateJobObjectW(nil, nil) else { return nil }
+        var limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION()
+        limits.BasicLimitInformation.LimitFlags = DWORD(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK)
+        guard SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits,
+                                      DWORD(MemoryLayout<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>.size)) else {
+            CloseHandle(job)
+            return nil
+        }
+        return job
+    }()
 
     /// detached starts a child no pipe ties to this process, so it outlives the app: stdin and stdout are NUL, and stderr
     /// goes to `errors`, an existing file, or NUL.
@@ -175,6 +191,11 @@ final class HiddenProcess {
 
     func waitUntilExit() {
         WaitForSingleObject(process, INFINITE)
+    }
+
+    /// waitUntilExit(timeout:) answers whether the child exited within `seconds`.
+    func waitUntilExit(timeout seconds: Double) -> Bool {
+        WaitForSingleObject(process, DWORD(max(0, seconds) * 1000)) == WAIT_OBJECT_0
     }
 
     var terminationStatus: Int32 {

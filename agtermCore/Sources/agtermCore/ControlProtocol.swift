@@ -223,7 +223,8 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// attachPending says the caller attaches a pane this command creates, so agterm-server holds its command until
     /// that attach; a Mac ignores it, its own surfaces attaching at once.
     public var attachPending: Bool?
-    /// timeout is how many seconds an `ask.open` or `pick.open` waits for an answer before its origin cancels it.
+    /// timeout is how many seconds an `ask.open` or `pick.open` waits for an answer before its origin cancels it, and on
+    /// agterm for Windows how long `window.remote.open` waits for the host before it gives up.
     public var timeout: Double?
     /// token is the offer token a `session.overlay.job.run` helper claims its job with, or the token an earlier
     /// `ask.agent` reply returned for the same call.

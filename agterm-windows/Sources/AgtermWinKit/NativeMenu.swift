@@ -15,7 +15,7 @@ public enum NativeMenu {
              markForAttention, editRemotes, resetLiveSessions, editGhosttyConfig, reloadConfig, newWindow, renameWindow, deleteWindow,
              previousWindow, nextWindow, editHooks, reloadHooks, checkForUpdates, closeWindow, clearStatus, detachedSessions, customCommandPalette,
              newRemoteSession, openRemoteWindow, attachRemote, attachRemoteAttention, chooseDefaultFolder, clearDefaultFolder, setDefaultFolder,
-             sessionBack, sessionForward, recreateContainer
+             sessionBack, sessionForward, recreateContainer, openLog
 
         public var title: String {
             switch self {
@@ -97,6 +97,7 @@ public enum NativeMenu {
             case .sessionBack: "Back"
             case .sessionForward: "Forward"
             case .recreateContainer: "Recreate Container…"
+            case .openLog: "Open Log"
             case .newRootSession: "New Top-Level Session"
             case .reopenRecent: "Reopen Last Closed Item"
             case .undoClose: "Reopen Closed Item"
@@ -783,9 +784,10 @@ public enum NativeMenu {
         toggle(.toggleWorkspaceFilter, checked: structure.filtered, enabled: structure.canFilter, shortcuts)
     }
 
-    /// help is Check for Updates… beside About; a build with no install channel has no updater, so the item is disabled.
+    /// help is Check for Updates… and Open Log beside About; a build with no install channel has no updater, so that item is
+    /// disabled. Open Log is Windows-only: agterm-win logs to a file where macOS uses the unified log.
     public static func help(canCheckForUpdates: Bool = false) -> [Entry] {
-        [.command(.checkForUpdates, enabled: canCheckForUpdates), .command(.about)]
+        [.command(.checkForUpdates, enabled: canCheckForUpdates), .command(.openLog), .command(.about)]
     }
 
     /// The command palette lists the same actions as the menu bar, plus native Quit.
