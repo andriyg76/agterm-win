@@ -1,3 +1,4 @@
+import Foundation
 import ArgumentParser
 import agtermCore
 
@@ -180,10 +181,62 @@ struct Window: ParsableCommand {
             var originWindow: String?
             @Option(name: .long, help: "agterm for Windows: a remote.properties command line defining HOST for this run only, never written.")
             var line: String?
-            @Option(name: .long, help: "agterm for Windows: give up on HOST after this many seconds without an answer, and ask nothing (at most 86400).")
+            @Option(name: .long, help: """
+                agterm for Windows: give up on HOST after this many seconds without an answer and ask nothing (at most 86400); \
+                waits for the outcome, printing the window id once connected, or why not and exiting 1.
+                """)
             var timeout: Double?
             @OptionGroup var options: BasicOptions
             var echoesResultID: Bool { true }
+
+            static let pollDelay: TimeInterval = 0.5
+
+            func run() throws {
+                guard let timeout else { return try defaultRun() }
+                let path = options.socketPath()
+                let reply = try SocketClient(path: path).send(try makeRequest())
+                guard reply.response.ok, let id = reply.response.result?.id else {
+                    SocketClient.printResponse(reply, json: options.json, echoID: true)
+                    throw ExitCode.failure
+                }
+                let outcome = try Self.awaitConnect(id: id, limit: 2 * timeout + 120,
+                                                    send: { try SocketClient(path: path).send($0).response },
+                                                    sleep: Thread.sleep(forTimeInterval:),
+                                                    now: { TimeInterval(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000 })
+                switch outcome {
+                case .connected:
+                    SocketClient.printResponse(reply, json: options.json, echoID: true)
+                case .failed(let reason):
+                    FileHandle.standardError.write(Data("\(host): \(reason)\n".utf8))
+                    throw ExitCode.failure
+                }
+            }
+
+            enum Outcome: Equatable {
+                case connected
+                case failed(String)
+            }
+
+            /// awaitConnect polls `window.list` until the window `id` leaves connecting: connected, or disconnected or refused
+            /// with the app's reason, which carries the remote command's last output lines. Past `limit` it gives up.
+            static func awaitConnect(id: String, limit: TimeInterval, send: (ControlRequest) throws -> ControlResponse,
+                                     sleep: (TimeInterval) -> Void, now: () -> TimeInterval) throws -> Outcome {
+                let deadline = now() + limit
+                while true {
+                    let list = try send(ControlRequest(cmd: .windowList))
+                    guard list.ok, let windows = list.result?.windows else {
+                        throw SocketClientError(list.error ?? "window.list response missing windows")
+                    }
+                    guard let remote = windows.first(where: { $0.id == id })?.remote else { return .failed("the window closed") }
+                    switch remote.state {
+                    case "connected": return .connected
+                    case "disconnected", "refused": return .failed(remote.reason ?? remote.state ?? "")
+                    default: break
+                    }
+                    if now() >= deadline { return .failed("still connecting after \(Int(limit)) s") }
+                    sleep(pollDelay)
+                }
+            }
 
             func makeRequest() throws -> ControlRequest {
                 var args = ControlArgs(host: host)

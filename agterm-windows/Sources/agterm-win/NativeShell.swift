@@ -708,9 +708,9 @@ final class NativeShell {
                         }
                         let owner = NativeApp.serverShell(host.name)
                         if let ended = attempt.reason {
-                            log("remote ensure \(host.name): ended, \(ended)")
-                            server.bootstrapNotice = NoticeBar.Message(source: host.name, text: "\(label): \(ended)", severity: .error,
-                                                                       actions: [.retry, .openLog])
+                            log("remote ensure \(host.name): ended, \(ended)\(attempt.details)")
+                            server.bootstrapNotice = NoticeBar.Message(source: host.name, text: "\(label): \(ended)\(attempt.details)",
+                                                                       severity: .error, actions: [.retry, .openLog])
                             owner?.layout()
                             if server.retryAfterStop {
                                 server.retryAfterStop = false
@@ -928,7 +928,7 @@ final class NativeShell {
             log("server install failed: \(error)")
             return WSLServerEnsure.installNotice(exitCode: 1, error: String(describing: error), label: label, source: host.name)
         }
-        if let attempt = host.attempt, !attempt.add(install) { install.terminate() }
+        if let attempt = host.attempt, !attempt.add(install, command: "agtermctl server install \(host.name)") { install.terminate() }
         defer { host.attempt?.remove(install) }
         install.closeInput()
         var pending = Data()
@@ -943,6 +943,7 @@ final class NativeShell {
             }
         }
         let errors = String(decoding: install.readErrorsToEnd(), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        host.attempt?.note(errors)
         install.waitUntilExit()
         let code = install.terminationStatus
         let installed = code == 0 || code == 3 || code == 4

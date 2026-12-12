@@ -149,8 +149,9 @@ struct RemoteHost {
 
     /// start runs `argv`, with `input` on its stdin when given.
     func start(_ argv: [String], input: URL? = nil, captureErrors: Bool) throws -> HiddenProcess {
-        let process = try HiddenProcess(commandLine: Self.commandLine(argv), input: input, captureErrors: captureErrors, endsWithApp: true)
-        if let attempt, !attempt.add(process) { process.terminate() }
+        let line = Self.commandLine(argv)
+        let process = try HiddenProcess(commandLine: line, input: input, captureErrors: captureErrors, endsWithApp: true)
+        if let attempt, !attempt.add(process, command: line) { process.terminate() }
         return process
     }
 
@@ -173,7 +174,10 @@ struct RemoteHost {
             let data = process.readToEnd()
             let stderr = process.readErrorsToEnd()
             process.waitUntilExit()
-            if let ended = attempt?.reason { return (-1, "", ended) }
+            if let ended = attempt?.reason {
+                attempt?.note(RemoteCommands.outputText(stderr))
+                return (-1, "", ended)
+            }
             return (process.terminationStatus, String(decoding: data, as: UTF8.self), RemoteCommands.outputText(stderr))
         }
         let output = Captured()
@@ -185,7 +189,10 @@ struct RemoteHost {
         // a grandchild that inherited a pipe keeps it open past the termination; the run returns anyway
         _ = readers.wait(timeout: .now() + 2)
         let stderr = RemoteCommands.outputText(output.stderr)
-        if let ended = attempt?.reason { return (-1, "", ended) }
+        if let ended = attempt?.reason {
+            attempt?.note(stderr)
+            return (-1, "", ended)
+        }
         guard finished else { return (-1, "", "\(name) did not answer within \(Int(deadline)) s" + (stderr.isEmpty ? "" : ": \(stderr)")) }
         return (process.terminationStatus, String(decoding: output.stdout, as: UTF8.self), stderr)
     }
@@ -200,29 +207,47 @@ struct RemoteHost {
 /// window closing ends them, and `reason` says which.
 final class ConnectAttempt: @unchecked Sendable {
     private let lock = NSLock()
-    private var running: [HiddenProcess] = []
+    private var running: [(process: HiddenProcess, command: String)] = []
     private var ended: String?
+    private var stalled: String?
+    private var output = ""
 
     var reason: String? { lock.withLock { ended } }
 
+    /// details are what the ended attempt was running and the last lines it printed on stderr, for the notice, the log
+    /// and `window list`'s reason.
+    var details: String {
+        lock.withLock {
+            // a probe's command line carries its whole script
+            (stalled.map { "; running " + ($0.count > 160 ? String($0.prefix(160)) + "…" : $0) } ?? "") + "; stderr: " + RemoteLink.lastLines(output)
+        }
+    }
+
     /// add tracks `process`; false once the attempt ended, so the caller ends it too.
-    func add(_ process: HiddenProcess) -> Bool {
+    func add(_ process: HiddenProcess, command: String) -> Bool {
         lock.withLock {
             guard ended == nil else { return false }
-            running.append(process)
+            running.append((process, command))
             return true
         }
     }
 
     func remove(_ process: HiddenProcess) {
-        lock.withLock { running.removeAll { $0 === process } }
+        lock.withLock { running.removeAll { $0.process === process } }
+    }
+
+    /// note keeps the stderr of a command the end terminated.
+    func note(_ stderr: String) {
+        guard !stderr.isEmpty else { return }
+        lock.withLock { output = stderr }
     }
 
     func end(_ reason: String) {
         let stopping: [HiddenProcess] = lock.withLock {
             guard ended == nil else { return [] }
             ended = reason
-            return running
+            stalled = running.last?.command
+            return running.map(\.process)
         }
         stopping.forEach { $0.terminate() }
     }

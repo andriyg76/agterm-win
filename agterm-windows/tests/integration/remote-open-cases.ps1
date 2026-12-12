@@ -59,12 +59,25 @@ $shellCases["remote-open-unanswered"] = {
         else { Save-Snapshot $Shell "stopped" $window }
     }
 
-    Note "agtermctl window remote open --timeout gives up without asking"
-    $opened = Invoke-Ctl $state @("window", "remote", "open", $remoteOpenName, "--timeout", "5")
-    if (-not $opened.ok) { return $failures + "window remote open --timeout replied $($opened | ConvertTo-Json -Compress)" }
-    $remote = Wait-Until { $r = (Get-RemoteWindow $state $remoteOpenName).remote; if ($r.reason -match "did not answer within 5 s") { $r } } 45
-    if (-not $remote -or $remote.state -ne "disconnected") {
-        $failures += "window list reads $((Get-RemoteWindow $state $remoteOpenName).remote | ConvertTo-Json -Compress), not the timeout"
+    Note "agtermctl window remote open --timeout gives up without asking and says why"
+    $info = New-Object Diagnostics.ProcessStartInfo $ctl
+    $info.Arguments = "window remote open $remoteOpenName --timeout 5"
+    $info.UseShellExecute = $false
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $info.CreateNoWindow = $true
+    $info.EnvironmentVariables["AGTERM_STATE_DIR"] = $state
+    $process = [Diagnostics.Process]::Start($info)
+    $errors = $process.StandardError.ReadToEndAsync()
+    if (-not $process.WaitForExit(60000)) { $process.Kill(); return $failures + "window remote open --timeout 5 did not end within 60 s" }
+    $said = $errors.Result.Trim()
+    Note "agtermctl: $said"
+    if ($process.ExitCode -ne 1 -or $said -notmatch "did not answer within 5 s; running .*; stderr: ") {
+        $failures += "window remote open --timeout 5 exited $($process.ExitCode) saying '$said'"
+    }
+    $remote = (Get-RemoteWindow $state $remoteOpenName).remote
+    if ($remote.state -ne "disconnected" -or $remote.reason -notmatch "did not answer within 5 s") {
+        $failures += "window list reads $($remote | ConvertTo-Json -Compress), not the timeout"
     }
     Save-Snapshot $Shell "ctl-timeout" $window
     $failures
