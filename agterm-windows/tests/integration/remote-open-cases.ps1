@@ -45,6 +45,10 @@ $shellCases["remote-open-unanswered"] = {
     $bar = Wait-Until { $b = Get-NoticeBar $window; if ($b -and [AgtermWin32]::TextOf($b) -match "did not answer within") { $b } } 45
     if (-not $bar) { return $failures + "the 'Checking ...' notice never turned into an error" }
     if (@(Get-BarButtons $window $bar).Count -ne 2) { $failures += "the error does not offer Retry and Open Log" }
+    $remote = (Get-RemoteWindow $state $remoteOpenName).remote
+    if ($remote.state -ne "disconnected" -or $remote.reason -notmatch "did not answer within") {
+        $failures += "window list reads $($remote | ConvertTo-Json -Compress), not the error"
+    }
     Save-Snapshot $Shell "probe-deadline-error" $window
     $failures
 }

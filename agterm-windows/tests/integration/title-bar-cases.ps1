@@ -479,7 +479,7 @@ $shellCases["title-bar-menus"] = {
         $result = Test-MenuTab $label
         if ($result[0].Count -gt 0) { $failures += $result[0] }
         elseif ($result[1] -notcontains $expected[1]) { $failures += "$label lacks $($expected[1]): $($result[1] -join ',')" }
-        elseif ($label -eq "help" -and (@($result[1]) -join ",") -ne "Check for Updates…,About") { $failures += "Help holds $($result[1] -join ',')" }
+        elseif ($label -eq "help" -and (@($result[1]) -join ",") -ne "Check for Updates…,Open Log,About") { $failures += "Help holds $($result[1] -join ',')" }
         elseif ($label -eq "navigate" -and $result[1] -contains "Find…") { $failures += "Find is still in Navigate" }
     }
 

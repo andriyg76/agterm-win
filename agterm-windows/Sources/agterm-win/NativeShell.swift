@@ -155,6 +155,14 @@ final class NativeShell {
 
         init(_ remote: RemoteWindow) { self.remote = remote }
 
+        /// state is what `window list` reads: a running connect is connecting, one that ended in an error notice is
+        /// disconnected with that notice as its reason, else the catalog's own.
+        var state: RemoteCatalogMirror.State {
+            if attempt != nil { return .connecting }
+            if let notice = bootstrapNotice, notice.severity == .error { return .disconnected(notice.text) }
+            return remote.mirror.state
+        }
+
         /// name is the window's `NativeControl.serverKey`; `remote.host` reaches the remote.
         var name: String { remote.key }
         var label: String { NativeApp.serverLabel(name) }
@@ -2170,7 +2178,7 @@ final class NativeShell {
         userMoves += 1
         defer { userMoves -= 1 }
         if [.attentionPalette, .editFlaggedSessions, .editFocusedWorkspaces].contains(command), pickPalette != nil { return }
-        if dashboard != nil, ![.dashboard, .quickTerminal, .settings, .selectTheme, .about, .quit, .editKeymap, .editProfiles, .editRemotes, .reloadKeymap, .editGhosttyConfig, .reloadConfig, .editHooks, .reloadHooks, .commandPalette, .toggleSidebar,
+        if dashboard != nil, ![.dashboard, .quickTerminal, .settings, .selectTheme, .about, .quit, .editKeymap, .editProfiles, .editRemotes, .reloadKeymap, .editGhosttyConfig, .reloadConfig, .editHooks, .reloadHooks, .openLog, .commandPalette, .toggleSidebar,
               .toggleFullscreen, .checkForUpdates].contains(command) {
             closeDashboard()
         }
@@ -2256,6 +2264,7 @@ final class NativeShell {
         case .newRemoteSession: newRemoteSessionFromUI()
         case .openRemoteWindow: openRemoteWindowFromUI()
         case .recreateContainer: recreateContainerFromUI()
+        case .openLog: openLog()
         case .undoClose: undoClose()
         case .clearStatus: clearStatus(selected)
         case .clearRecent: _ = localRecent.clear()
@@ -5434,7 +5443,7 @@ extension NativeShell: NativeControlHost {
         (serverName.map { [$0] } ?? NativeApp.serverKeys).map { name in
             let started = startedServer(name)
             let origin = NativeControl.serverParts(name).origin != nil
-            return NativeControl.RemoteServer(name: name, started: started != nil, state: started?.remote.mirror.state,
+            return NativeControl.RemoteServer(name: name, started: started != nil, state: started?.state,
                                               label: origin ? NativeApp.serverLabel(name) : nil,
                                               forward: RemoteForwards.readback(NativeControl.serverParts(name).name))
         }
@@ -5456,7 +5465,7 @@ extension NativeShell: NativeControlHost {
     }
 
     /// serverState is a server window's catalog stream.
-    var serverState: RemoteCatalogMirror.State? { servers.first?.remote.mirror.state }
+    var serverState: RemoteCatalogMirror.State? { servers.first?.state }
     var serverStore: AppStore? { servers.first?.remote.store }
     var serverOriginIsMac: Bool { servers.first?.remote.mirror.originIsMac ?? false }
     /// canTintWindow is false for a server window its server cannot tint now: not connected, or a Mac's window.
