@@ -867,7 +867,7 @@ struct AgentHooksInstallTests {
         let dir = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
         let path = dir.appendingPathComponent("settings.json").path
-        try "old contents".write(toFile: path, atomically: true, encoding: .utf8)
+        try "old contents".writeAtomically(to: URL(fileURLWithPath: path))
         try FileManager.default.setAttributes([.posixPermissions: NSNumber(value: 0o600)], ofItemAtPath: path)
         let mode = AgentHooksInstall.posixMode(ofFile: path)
         try AgentHooksInstall.writeFile("new contents", toPath: path, posixMode: mode)
@@ -889,7 +889,7 @@ struct AgentHooksInstallTests {
         let dir = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
         let path = dir.appendingPathComponent("secret").path
-        try "x".write(toFile: path, atomically: true, encoding: .utf8)
+        try "x".writeAtomically(to: URL(fileURLWithPath: path))
         try FileManager.default.setAttributes([.posixPermissions: NSNumber(value: 0o600)], ofItemAtPath: path)
         #expect(AgentHooksInstall.posixMode(ofFile: path)?.intValue == 0o600)
         #expect(AgentHooksInstall.posixMode(ofFile: dir.appendingPathComponent("nope").path) == nil)

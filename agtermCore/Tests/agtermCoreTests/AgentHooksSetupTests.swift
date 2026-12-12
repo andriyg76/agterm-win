@@ -90,10 +90,10 @@ struct AgentHooksSetupTests {
                      AgentHooksSetup.agyScript, AgentHooksSetup.grokScript, AgentHooksSetup.cursorScript, AgentHooksSetup.shellIntegrationScript,
                      "shell/integration.sh"] {
             try FileManager.default.createDirectory(at: source.appendingPathComponent(name).deletingLastPathComponent(), withIntermediateDirectories: true)
-            try "# \(name)\n".write(to: source.appendingPathComponent(name), atomically: true, encoding: .utf8)
+            try "# \(name)\n".writeAtomically(to: source.appendingPathComponent(name))
         }
         try "$AgtermCtl = 'agtermctl' # agterm-win installs its agtermctl path here\n"
-            .write(to: source.appendingPathComponent(AgentHooksSetup.libraryScript), atomically: true, encoding: .utf8)
+            .writeAtomically(to: source.appendingPathComponent(AgentHooksSetup.libraryScript))
         let home = root.appendingPathComponent("home")
         let tool = #"C:\agterm\agtermctl.exe"#
         #expect(AgentHooksSetup.needsInstall(home: home, version: "1.0", tool: tool))

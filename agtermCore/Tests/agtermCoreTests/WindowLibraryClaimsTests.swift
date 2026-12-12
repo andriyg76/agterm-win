@@ -344,7 +344,7 @@ final class WindowLibraryClaimsTests {
         let text = try String(contentsOf: file, encoding: .utf8)
         #expect(text.contains(#""file" : "PLACEHOLDER""#))
         try text.replacingOccurrences(of: #""file" : "PLACEHOLDER""#, with: #""url" : "ftp://example.com""#)
-            .write(to: file, atomically: true, encoding: .utf8)
+            .writeAtomically(to: file)
 
         let walk = WindowLibrary(directory: directory).paneClaims()
 

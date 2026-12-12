@@ -65,7 +65,7 @@ struct ZmxReplayScriptTests {
         alias export='false'
         alias exec='false'
         printf loaded > "$ALIAS_MARKER"
-        """.write(to: zshrc, atomically: true, encoding: .utf8)
+        """.writeAtomically(to: zshrc)
 
         let aliasMarker = fixture.appending(path: "aliases-loaded")
         let result = fixture.appending(path: "result")
@@ -460,7 +460,7 @@ struct ZmxReplayScriptTests {
         let config = fixture.appending(path: "config/fish")
         try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
         try "if status is-interactive\n  function greet; printf 'greeted\\n'; end\nend\n"
-            .write(to: config.appending(path: "config.fish"), atomically: true, encoding: .utf8)
+            .writeAtomically(to: config.appending(path: "config.fish"))
 
         let held = try runHeld([fish, "-lic", ZmxReplayScript.renderFishHolding(commandLine: "greet", shell: fish)], fixture: fixture)
 
@@ -675,7 +675,7 @@ struct ZmxReplayScriptTests {
                                  environment overrides: [String: String]) throws -> (Process, URL) {
         let home = fixture.appending(path: "home")
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
-        try "".write(to: home.appending(path: ".zshrc"), atomically: true, encoding: .utf8)
+        try "".writeAtomically(to: home.appending(path: ".zshrc"))
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/script")
         process.arguments = Self.scriptArguments(argv)

@@ -37,7 +37,7 @@ public struct CatalogRoot: Sendable, Equatable {
         } catch CocoaError.fileReadNoSuchFile {
             let id = UUID()
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try Data("\(id.uuidString)\n".utf8).write(to: file, options: .atomic)
+            try Data("\(id.uuidString)\n".utf8).writeAtomically(to: file)
             return CatalogRoot(id: id, name: name)
         } catch {
             throw Failure.unreadable(file.path)
