@@ -690,10 +690,10 @@ final class NativeShell {
             return log("remote ensure \(server.name): one is running, skipped the one from NativeShell.swift:\(line)")
         }
         server.bootstrapNotice = NoticeBar.Message(source: server.name, text: "Checking \(server.label)…", severity: .progress)
-        layout()
         server.waited = 0
         let attempt = ConnectAttempt()
         server.attempt = attempt
+        layout()
         let host = { var host = server.remote.host; host.attempt = attempt; return host }()
         let label = server.label
         let policy = settings.general.serverUpdatePolicy

@@ -207,7 +207,9 @@ struct Window: ParsableCommand {
                 case .connected:
                     SocketClient.printResponse(reply, json: options.json, echoID: true)
                 case .failed(let reason):
-                    FileHandle.standardError.write(Data("\(host): \(reason)\n".utf8))
+                    // the app's reason already names the window
+                    let line = reason.hasPrefix("\(host):") ? reason : "\(host): \(reason)"
+                    FileHandle.standardError.write(Data((line + "\n").utf8))
                     throw ExitCode.failure
                 }
             }
