@@ -718,7 +718,7 @@ public enum AgentHooksInstall {
     /// fresh 0644 temp over the target, which would otherwise widen a restrictive mode (e.g. a chmod-600
     /// secret). A nil `posixMode` leaves the new file's default permissions.
     public static func writeFile(_ text: String, toPath path: String, posixMode: NSNumber?) throws {
-        try text.write(toFile: path, atomically: true, encoding: .utf8)
+        try text.writeAtomically(to: URL(fileURLWithPath: path))
         if let posixMode {
             try FileManager.default.setAttributes([.posixPermissions: posixMode], ofItemAtPath: path)
         }

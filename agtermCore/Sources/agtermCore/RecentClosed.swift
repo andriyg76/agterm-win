@@ -273,7 +273,7 @@ public struct RecentClosedStore: Sendable {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             let state = RecentClosedState(items: items, remoteItems: remote.isEmpty ? nil : remote)
-            try encoder.encode(state).write(to: fileURL, options: .atomic)
+            try encoder.encode(state).writeAtomically(to: fileURL)
         } catch {
             NSLog("agterm: save recent closed failed: %@", String(describing: error))
         }

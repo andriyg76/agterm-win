@@ -17,9 +17,9 @@ struct DirectoryCopyTests {
         let root = try makeRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let source = root.appendingPathComponent("src")
-        try "run".write(to: source.appendingPathComponent("sub/tool.sh"), atomically: true, encoding: .utf8)
+        try "run".writeAtomically(to: source.appendingPathComponent("sub/tool.sh"))
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: source.appendingPathComponent("sub/tool.sh").path)
-        try "data".write(to: source.appendingPathComponent("plain.txt"), atomically: true, encoding: .utf8)
+        try "data".writeAtomically(to: source.appendingPathComponent("plain.txt"))
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: source.appendingPathComponent("plain.txt").path)
         let destination = root.appendingPathComponent("dst")
 

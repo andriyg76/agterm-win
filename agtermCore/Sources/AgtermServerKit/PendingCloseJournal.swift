@@ -48,7 +48,7 @@ final class PendingCloseJournal {
     private func write(_ entries: [Entry]) -> Bool {
         guard entries != written else { return true }
         do {
-            try JSONEncoder().encode(entries).write(to: url, options: .atomic)
+            try JSONEncoder().encode(entries).writeAtomically(to: url)
             written = entries
             return true
         } catch {

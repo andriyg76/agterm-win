@@ -19,7 +19,7 @@ public enum RemotesMigration {
             let kept = vacant(configDirectory.appendingPathComponent("remotes.conf.mac"))
             do {
                 try manager.copyItem(at: conf, to: kept)
-                try Data(converted.text.utf8).write(to: conf, options: .atomic)
+                try Data(converted.text.utf8).writeAtomically(to: conf)
                 text = converted.text
                 notes.append("remotes.conf was converted from the macOS format to TOML (\(converted.count) remote(s)); "
                              + "the original is \(kept.lastPathComponent)")
@@ -43,7 +43,7 @@ public enum RemotesMigration {
             if !moving.isEmpty {
                 let records = moving.map { RemotesConf.Record(name: $0.name, kind: .cmd, target: $0.value) }
                 try manager.createDirectory(at: configDirectory, withIntermediateDirectories: true)
-                try Data(RemotesConf.appending(records, to: text).utf8).write(to: conf, options: .atomic)
+                try Data(RemotesConf.appending(records, to: text).utf8).writeAtomically(to: conf)
             }
             try manager.moveItem(at: properties, to: migrated)
         } catch {
