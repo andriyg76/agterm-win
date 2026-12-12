@@ -648,7 +648,8 @@ Causes not found, left as backlog items with their capture steps:
 - **Also seen as:** PR #589 at d85ce802, two runs in a row, in agent hooks fixtures the PR does not touch:
   `AgentHooksSetupShellTests.installAddsTheIntegrationWhereEachShellRunsIt` (job 150546272516), then
   `AgentHooksFilesTests.copilotHooksNeedItsConfigDirectory` and `unreadVersionKeepsAnInterruptHookAnEarlierInstallAdded`
-  (job 150553537967), each with `Code=513`/`Win32Error(code: 32)` on a fixture file under the temp folder.
+  (job 150553537967), each with `Code=513`/`Win32Error(code: 32)` on a fixture file under the temp folder; at c3d5fa0d,
+  `AgentHooksSetupTests.installCopiesAdaptersStampsOnceAndSkipsAMissingCodex` (job 150575028775), a third run in a row.
 
 ### `PasteBundleTests.theReaderRefusesWhatItCannotPlaceSafely(raw:failure:)`
 
