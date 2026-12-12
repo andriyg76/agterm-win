@@ -1,7 +1,7 @@
 # remote-open-unanswered (#588): File > Open Remote Window... on a remote whose command never ends shows the probe in a HUD
 # over the selected session, gives up after upstream's 15 s deadline, and opens the remote's window anyway, as upstream
-# opens a host that does not answer; its "Checking ..." notice offers Stop and turns into an error after the server probe's
-# own deadline.
+# opens a host that does not answer; its "Checking ..." notice offers Stop, asks after 30 s whether to keep waiting, and
+# agtermctl's --timeout gives up without asking.
 $remoteOpenName = "agterm-hang"
 $shellPreparations["remote-open-unanswered"] = {
     param($state)
@@ -41,14 +41,31 @@ $shellCases["remote-open-unanswered"] = {
     if (@(Get-BarButtons $window $bar).Count -ne 1) { $failures += "the progress notice does not offer Stop alone" }
     Save-Snapshot $Shell "checking-with-stop" $window
 
-    Note "the server probe gives up after its deadline"
-    $bar = Wait-Until { $b = Get-NoticeBar $window; if ($b -and [AgtermWin32]::TextOf($b) -match "did not answer within") { $b } } 45
-    if (-not $bar) { return $failures + "the 'Checking ...' notice never turned into an error" }
-    if (@(Get-BarButtons $window $bar).Count -ne 2) { $failures += "the error does not offer Retry and Open Log" }
-    $remote = (Get-RemoteWindow $state $remoteOpenName).remote
-    if ($remote.state -ne "disconnected" -or $remote.reason -notmatch "did not answer within") {
-        $failures += "window list reads $($remote | ConvertTo-Json -Compress), not the error"
+    Note "the unanswered server probe asks whether to keep waiting"
+    $bar = Wait-Until { $b = Get-NoticeBar $window; if ($b -and [AgtermWin32]::TextOf($b) -match "has not answered for") { $b } } 45
+    if (-not $bar) { return $failures + "the 'Checking ...' notice never asked whether to keep waiting" }
+    $buttons = @(Get-BarButtons $window $bar)
+    if ($buttons.Count -ne 3) { $failures += "the question offers $($buttons.Count) button(s), not Keep Waiting, Stop and Open Log" }
+    if ((Get-RemoteWindow $state $remoteOpenName).remote.state -ne "connecting") { $failures += "window list does not read the waiting window connecting" }
+    Save-Snapshot $Shell "keep-waiting" $window
+
+    Note "Stop"
+    if ($buttons.Count -eq 3) {
+        $height = (Get-ScreenRect $bar).Bottom - (Get-ScreenRect $bar).Top
+        Click-Bar $bar ([int](($buttons[1].Left + $buttons[1].Right) / 2)) ([int]($height / 2))
+        $bar = Wait-Until { $b = Get-NoticeBar $window; if ($b -and [AgtermWin32]::TextOf($b) -match "stopped") { $b } } 15
+        if (-not $bar) { $failures += "Stop did not end the connect" }
+        elseif (@(Get-BarButtons $window $bar).Count -ne 2) { $failures += "the stopped connect does not offer Retry and Open Log" }
+        else { Save-Snapshot $Shell "stopped" $window }
     }
-    Save-Snapshot $Shell "probe-deadline-error" $window
+
+    Note "agtermctl window remote open --timeout gives up without asking"
+    $opened = Invoke-Ctl $state @("window", "remote", "open", $remoteOpenName, "--timeout", "5")
+    if (-not $opened.ok) { return $failures + "window remote open --timeout replied $($opened | ConvertTo-Json -Compress)" }
+    $remote = Wait-Until { $r = (Get-RemoteWindow $state $remoteOpenName).remote; if ($r.reason -match "did not answer within 5 s") { $r } } 45
+    if (-not $remote -or $remote.state -ne "disconnected") {
+        $failures += "window list reads $((Get-RemoteWindow $state $remoteOpenName).remote | ConvertTo-Json -Compress), not the timeout"
+    }
+    Save-Snapshot $Shell "ctl-timeout" $window
     $failures
 }

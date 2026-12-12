@@ -323,7 +323,7 @@ function Get-BarButtons([IntPtr]$Window, [IntPtr]$Bar) {
         $spans = @(); $right = $null
         $x = ($rect.Right - $rect.Left) - [int][Math]::Floor((40 * $dpi + 48) / 96) - 1
         $stop = [int][Math]::Floor((173 * $dpi + 48) / 96)
-        for (; $x -ge $stop -and $spans.Count -lt 2; $x--) {
+        for (; $x -ge $stop -and $spans.Count -lt 3; $x--) {
             $c = $shot.Bitmap.GetPixel($dx + $x, $dy + $y)
             $button = ([Math]::Abs($c.R - $background.R) + [Math]::Abs($c.G - $background.G) + [Math]::Abs($c.B - $background.B)) -gt 15
             if ($button -and $null -eq $right) { $right = $x }

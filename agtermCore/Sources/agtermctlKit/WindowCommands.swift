@@ -180,6 +180,8 @@ struct Window: ParsableCommand {
             var originWindow: String?
             @Option(name: .long, help: "agterm for Windows: a remote.properties command line defining HOST for this run only, never written.")
             var line: String?
+            @Option(name: .long, help: "agterm for Windows: give up on HOST after this many seconds without an answer, and ask nothing (at most 86400).")
+            var timeout: Double?
             @OptionGroup var options: BasicOptions
             var echoesResultID: Bool { true }
 
@@ -187,6 +189,7 @@ struct Window: ParsableCommand {
                 var args = ControlArgs(host: host)
                 args.originWindow = originWindow
                 args.remoteLine = line
+                args.timeout = timeout
                 return ControlRequest(cmd: .windowRemoteOpen, args: args)
             }
         }

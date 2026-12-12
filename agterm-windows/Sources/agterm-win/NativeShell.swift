@@ -152,6 +152,10 @@ final class NativeShell {
         var attempt: ConnectAttempt?
         /// retryAfterStop starts a connect again once the one Retry ended has finished.
         var retryAfterStop = false
+        /// overdue fires when the running probe has gone `inspectDeadline` seconds without an answer.
+        var overdue: DispatchWorkItem?
+        /// waited is how long the running probe has gone unanswered, in whole deadlines.
+        var waited: Double = 0
 
         init(_ remote: RemoteWindow) { self.remote = remote }
 
@@ -537,7 +541,7 @@ final class NativeShell {
 
     /// connect starts a server window's agterm-server, installing it first when `installing`; while nothing is chosen
     /// for the name, a start that is `asking` first asks whether the server starts at launch.
-    func connect(installing: Bool, asking ask: Bool) {
+    func connect(installing: Bool, asking ask: Bool, timeout: Double? = nil) {
         guard let name = serverName, server(name) == nil, !NativeApp.asking.contains(name) else { return }
         let origin = NativeControl.serverParts(name).origin != nil
         if !origin, ask, ServerLaunch.asks(settings.serverLaunch[name]) {
@@ -627,13 +631,13 @@ final class NativeShell {
         if running == nil { idleDeck.primary.show(notice: serverName == nil ? NativeShell.noSessionNotice : "") }
         catalogChanged()
         // a Live sessions host runs agterm itself: nothing to install or start there
-        if origin { started.remote.start() } else { prepareAndConnect(started, forceInstall: installing) }
+        if origin { started.remote.start() } else { prepareAndConnect(started, forceInstall: installing, giveUpAfter: timeout) }
     }
 
     /// reconnect probes a server window's server again while it is not connected.
-    func reconnect() {
+    func reconnect(timeout: Double? = nil) {
         guard let server = servers.first, !server.remote.connected else { return }
-        if server.isOrigin { server.remote.start() } else { prepareAndConnect(server, forceInstall: false) }
+        if server.isOrigin { server.remote.start() } else { prepareAndConnect(server, forceInstall: false, giveUpAfter: timeout) }
     }
 
     private func showAbout() {
@@ -678,13 +682,16 @@ final class NativeShell {
     nonisolated static let inspectDeadline: Double = 30
 
     /// prepareAndConnect probes agterm-server on the remote, installs or starts it when needed, then opens the catalog
-    /// stream. A call while one runs for the same remote is dropped; its source line is logged.
-    private func prepareAndConnect(_ server: Server, forceInstall: Bool, line: Int = #line) {
+    /// stream. A call while one runs for the same remote is dropped; its source line is logged. A probe unanswered for
+    /// `giveUpAfter` seconds ends the connect, as agtermctl asks; without one it asks whether to keep waiting, since ssh
+    /// may be waiting on a passphrase prompt the user has yet to answer.
+    private func prepareAndConnect(_ server: Server, forceInstall: Bool, giveUpAfter: Double? = nil, line: Int = #line) {
         guard NativeApp.ensuring.insert(server.name).inserted else {
             return log("remote ensure \(server.name): one is running, skipped the one from NativeShell.swift:\(line)")
         }
         server.bootstrapNotice = NoticeBar.Message(source: server.name, text: "Checking \(server.label)…", severity: .progress)
         layout()
+        server.waited = 0
         let attempt = ConnectAttempt()
         server.attempt = attempt
         let host = { var host = server.remote.host; host.attempt = attempt; return host }()
@@ -695,7 +702,10 @@ final class NativeShell {
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
                         NativeApp.ensuring.remove(host.name)
-                        if server.attempt === attempt { server.attempt = nil }
+                        if server.attempt === attempt {
+                            server.attempt = nil
+                            server.overdue?.cancel()
+                        }
                         let owner = NativeApp.serverShell(host.name)
                         if let ended = attempt.reason {
                             log("remote ensure \(host.name): ended, \(ended)")
@@ -728,16 +738,50 @@ final class NativeShell {
                 finish(Self.installWithRetries(host: host, label: label, shipped: release.version))
                 return
             }
-            // upstream has no such step (a Mac user starts the server); the deadline keeps a hung ssh from spinning forever
-            let deadline = DispatchWorkItem { attempt.end("did not answer within \(Int(Self.inspectDeadline)) s") }
-            let inspection = host.inspect { DispatchQueue.global().asyncAfter(deadline: .now() + Self.inspectDeadline, execute: deadline) }
-            deadline.cancel()
+            // upstream has no such step (a Mac user starts the server); the deadline keeps a hung ssh from spinning unseen
+            let inspection = host.inspect {
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated { NativeApp.serverShell(host.name)?.armOverdue(server, attempt, giveUpAfter: giveUpAfter) }
+                }
+            }
+            DispatchQueue.main.async { MainActor.assumeIsolated { NativeApp.serverShell(host.name)?.probeAnswered(server, attempt) } }
             log("remote inspect \(host.name): \(inspection.health) — \(inspection.detail)")
             if attempt.reason != nil { return finish(nil) }
             let action = WSLServerEnsure.plan(health: inspection.health, expectedVersion: release.version, policy: policy)
             log("remote ensure \(host.name): \(action)")
             Self.carryOut(action, host: host, label: label, shipped: release.version, finish: finish)
         }
+    }
+
+    /// armOverdue starts the probe's deadline: past `giveUpAfter` the connect ends; without it, past `inspectDeadline` the
+    /// notice asks whether to keep waiting.
+    private func armOverdue(_ server: Server, _ attempt: ConnectAttempt, giveUpAfter: Double?) {
+        guard server.attempt === attempt else { return }
+        let seconds = giveUpAfter ?? Self.inspectDeadline
+        let check = DispatchWorkItem { [weak server] in
+            MainActor.assumeIsolated {
+                guard let server, server.attempt === attempt, attempt.reason == nil else { return }
+                guard giveUpAfter == nil else { return attempt.end("did not answer within \(Int(seconds)) s") }
+                server.waited += seconds
+                log("remote ensure \(server.name): no answer for \(Int(server.waited)) s")
+                server.bootstrapNotice = NoticeBar.Message(source: server.name, text: "\(server.label) has not answered for \(Int(server.waited)) s",
+                                                           severity: .progress, actions: [.keepWaiting, .stop, .openLog])
+                NativeApp.serverShell(server.name)?.layout()
+            }
+        }
+        server.overdue?.cancel()
+        server.overdue = check
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: check)
+    }
+
+    /// probeAnswered stops the probe's deadline and takes back a keep-waiting question it no longer needs.
+    private func probeAnswered(_ server: Server, _ attempt: ConnectAttempt) {
+        guard server.attempt === attempt else { return }
+        server.overdue?.cancel()
+        server.waited = 0
+        guard server.bootstrapNotice?.actions.contains(.keepWaiting) == true else { return }
+        server.bootstrapNotice = NoticeBar.Message(source: server.name, text: "Checking \(server.label)…", severity: .progress)
+        layout()
     }
 
     /// carryOut runs the step `WSLServerEnsure.plan` chose; a version question asks in the server's window first.
@@ -3365,7 +3409,7 @@ final class NativeShell {
         [NativeApp.liveResetNotice, NativeApp.remotesNotice, NativeUpdates.shared.notice,
          serverName.flatMap { RemoteForwards.notice(NativeControl.serverParts($0).name) }].compactMap { $0 } + servers.compactMap { server in
             if let bootstrap = server.bootstrapNotice {
-                guard server.attempt != nil, bootstrap.severity == .progress else { return bootstrap }
+                guard server.attempt != nil, bootstrap.severity == .progress, !bootstrap.actions.contains(.stop) else { return bootstrap }
                 return NoticeBar.Message(source: bootstrap.source, text: bootstrap.text, severity: .progress, actions: bootstrap.actions + [.stop])
             }
             let state = server.remote.mirror.state
@@ -3393,6 +3437,11 @@ final class NativeShell {
         switch action {
         case .openLog: openLog()
         case .stop: server(message.source)?.attempt?.end("stopped")
+        case .keepWaiting:
+            guard let server = server(message.source), let attempt = server.attempt else { return }
+            server.bootstrapNotice = NoticeBar.Message(source: server.name, text: "Checking \(server.label)…", severity: .progress)
+            layout()
+            armOverdue(server, attempt, giveUpAfter: nil)
         case .retry, .install:
             guard let server = server(message.source) else { return }
             if let running = server.attempt, action == .retry {
@@ -5451,8 +5500,8 @@ extension NativeShell: NativeControlHost {
 
     var remoteNames: [String] { NativeApp.remoteNames }
 
-    func startRemoteServer(_ name: String) -> String? {
-        NativeApp.openServerWindow(name, asking: false)
+    func startRemoteServer(_ name: String, timeout: Double?) -> String? {
+        NativeApp.openServerWindow(name, asking: false, timeout: timeout)
     }
 
     func startOriginWindow(_ key: String, originName: String) -> String? {
@@ -5460,8 +5509,8 @@ extension NativeShell: NativeControlHost {
         return NativeApp.openServerWindow(key, asking: false)
     }
 
-    func remoteOrigin(_ name: String, requested: String?) async -> Result<ControlWindowNode?, NativeControl.Refusal> {
-        await NativeApp.remoteOrigin(name, requested: requested)
+    func remoteOrigin(_ name: String, requested: String?, timeout: Double?) async -> Result<ControlWindowNode?, NativeControl.Refusal> {
+        await NativeApp.remoteOrigin(name, requested: requested, timeout: timeout)
     }
 
     /// serverState is a server window's catalog stream.

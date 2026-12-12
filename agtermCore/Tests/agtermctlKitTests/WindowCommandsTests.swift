@@ -118,6 +118,13 @@ struct WindowCommandsTests {
             == ControlRequest(cmd: .windowRemoteOpen, args: args))
     }
 
+    @Test func windowRemoteOpenSendsTheTimeout() throws {
+        var args = ControlArgs(host: "buildbox")
+        args.timeout = 20
+
+        #expect(try request(["window", "remote", "open", "buildbox", "--timeout", "20"]) == ControlRequest(cmd: .windowRemoteOpen, args: args))
+    }
+
     @Test func windowRemoteOpenSendsTheHost() throws {
         #expect(try request(["window", "remote", "open", "buildbox"])
             == ControlRequest(cmd: .windowRemoteOpen, args: ControlArgs(host: "buildbox")))

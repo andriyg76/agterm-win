@@ -3048,7 +3048,9 @@ words are placeholders: `{cmd}` takes that remote command as one quoted word ins
 arguments to a login shell as one line (`box = ssh {tty} agterm@box.lan {cmd}`), and `{tty}` becomes `-t` for a
 pane's attach only, whose pty the client must carry. On agterm for Windows `window remote open`, `zmx tree|attach` and `server install|probe`
 take `--line "COMMAND"` (`session new --remote` takes `--remote-line`), which makes HOST that remote until the app exits
-without writing the file; a name the file defines with another command is refused. The name
+without writing the file; a name the file defines with another command is refused. Its `window remote open` also takes
+`--timeout N`: give up on HOST after N seconds without an answer, where the app would ask whether to keep waiting,
+and read the outcome from `window list` (`disconnected` with `reason`). The name
 works unchanged in `window remote open`, `session new --remote`, `server install` and `window list`. A defined remote
 gets no ssh connection sharing, keepalive or `-L` forward: a loopback page opens at its own port. agterm on Windows
 writes the file from `wsl -l -q` when it is absent and never rewrites it.

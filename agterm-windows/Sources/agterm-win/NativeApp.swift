@@ -476,11 +476,12 @@ enum NativeApp {
     /// raises an open one and probes it again while it is not connected; nil once open, else why not. While nothing is
     /// chosen for the name, a first start that is `asking` first asks whether the server starts at launch.
     @discardableResult
-    static func openServerWindow(_ name: String, installing: Bool = false, asking ask: Bool = true, raising: Bool = true) -> String? {
+    static func openServerWindow(_ name: String, installing: Bool = false, asking ask: Bool = true, raising: Bool = true,
+                                 timeout: Double? = nil) -> String? {
         if let open = serverShell(name) {
             if asking.contains(name) { return "agterm-server on \(name) is asking whether it starts at launch" }
             RemoteForwards.start(NativeControl.serverParts(name).name)
-            open.reconnect()
+            open.reconnect(timeout: timeout)
             if raising { raise(open) }
             return nil
         }
@@ -489,7 +490,7 @@ enum NativeApp {
         book.setServerOpen(name, true)
         saveBook()
         RemoteForwards.start(NativeControl.serverParts(name).name)
-        shell.connect(installing: installing, asking: ask)
+        shell.connect(installing: installing, asking: ask, timeout: timeout)
         return nil
     }
 
@@ -537,10 +538,10 @@ enum NativeApp {
     /// agterm-server path then probes and installs.
     static let probeDeadline: Double = 15
 
-    static func liveWindows(_ name: String, requested: String?) async -> Result<[ControlWindowNode]?, NativeControl.Refusal> {
+    static func liveWindows(_ name: String, requested: String?, timeout: Double? = nil) async -> Result<[ControlWindowNode]?, NativeControl.Refusal> {
         let ask: @Sendable ([String]) -> ControlResponse? = { arguments in
             guard let argv = try? RemoteSession.controlCommand(host: name, arguments: arguments),
-                  let ran = try? RemoteHost(name: name).run(argv, deadline: probeDeadline) else { return nil }
+                  let ran = try? RemoteHost(name: name).run(argv, deadline: timeout ?? probeDeadline) else { return nil }
             if ran.status != 0 { log("remote probe \(arguments.joined(separator: " ")) on \(name) exited \(ran.status): \(RemoteLink.lastLines(ran.stderr))") }
             return try? JSONDecoder().decode(ControlResponse.self, from: Data(ran.stdout.utf8))
         }
@@ -558,8 +559,8 @@ enum NativeApp {
     }
 
     /// remoteOrigin is the window of `name` to mirror, through `RemoteOriginWindow.choose`; nil for agterm-server.
-    static func remoteOrigin(_ name: String, requested: String?) async -> Result<ControlWindowNode?, NativeControl.Refusal> {
-        switch await liveWindows(name, requested: requested) {
+    static func remoteOrigin(_ name: String, requested: String?, timeout: Double?) async -> Result<ControlWindowNode?, NativeControl.Refusal> {
+        switch await liveWindows(name, requested: requested, timeout: timeout) {
         case .failure(let refusal): return .failure(refusal)
         case .success(nil): return .success(nil)
         case .success(let windows?):
