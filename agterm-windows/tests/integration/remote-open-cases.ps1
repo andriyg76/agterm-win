@@ -17,8 +17,10 @@ $shellCases["remote-open-unanswered"] = {
     $openRemoteWindowCommand = 88  # NativeMenu.Command
     $local = [AgtermWin32]::Owned($Shell.Process.Id, "agterm-shell", $false) | Select-Object -First 1
     if (-not $local) { return @("no local window") }
-    $selected = @((Invoke-Ctl $state @("tree")).result.tree.workspaces | % { $_.sessions } | ? { $_.active }) | Select-Object -First 1
-    if (-not $selected) { return @("no selected session") }
+    # the HUD goes over the selected session, which a fresh state has none of
+    $made = Invoke-Ctl $state @("session", "new", "--name", "hud-host", "--command", "cmd.exe /d /k")
+    if (-not $made.ok) { return @("session new replied $($made | ConvertTo-Json -Compress)") }
+    $selected = [pscustomobject]@{ id = $made.result.id }
     $failures = @()
 
     Note "Open Remote Window on $remoteOpenName"
