@@ -519,7 +519,7 @@ $shellCases["title-bar-menus"] = {
     Send-Click $window (Get-Centre $bar "help") $bar.MenuMiddle
     $helpMenu = Wait-Until { [AgtermWin32]::Visible($processId, "#32768") | Select-Object -First 1 } 5
     if ($helpMenu) {
-        if (-not (Click-MenuItem $helpMenu 1)) { $failures += "could not click Help → About" }
+        if (-not (Click-MenuItem $helpMenu 2)) { $failures += "could not click Help → About" }
         $about = Wait-Until {
             [AgtermWin32]::Visible($processId, "#32770") | Where-Object { [AgtermWin32]::TextOf($_) -eq "About agterm" } | Select-Object -First 1
         } 5
