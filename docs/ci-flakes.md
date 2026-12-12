@@ -645,6 +645,10 @@ Causes not found, left as backlog items with their capture steps:
 - **Also seen as:** in the next run of PR #528 (job 148313622594), `aHardCloseReturnsTheEntryItRecorded` read another entry
   first, and `CodexInstallationTests.missingDefaultRootSkipsCodexWithoutCreatingIt` failed writing its fixture `.bashrc`
   with the same `Code=513`/`Win32Error(code: 32)`. Two runs in a row hit it, each time in different tests.
+- **Also seen as:** PR #589 at d85ce802, two runs in a row, in agent hooks fixtures the PR does not touch:
+  `AgentHooksSetupShellTests.installAddsTheIntegrationWhereEachShellRunsIt` (job 150546272516), then
+  `AgentHooksFilesTests.copilotHooksNeedItsConfigDirectory` and `unreadVersionKeepsAnInterruptHookAnEarlierInstallAdded`
+  (job 150553537967), each with `Code=513`/`Win32Error(code: 32)` on a fixture file under the temp folder.
 
 ### `PasteBundleTests.theReaderRefusesWhatItCannotPlaceSafely(raw:failure:)`
 
