@@ -73,7 +73,7 @@ struct TerminfoInstallTests {
           SessionType none
           ForkAfterAuthentication yes
           RemoteCommand tmux attach
-        """.write(to: hostile, atomically: true, encoding: .utf8)
+        """.writeAtomically(to: hostile)
         let argv = try TerminfoInstall.installCommand(TerminfoInstall.Connection(destination: "example.invalid", config: hostile.path),
                                                       ssh: "/usr/bin/ssh")
 

@@ -247,7 +247,7 @@ extension AgentHooksSetup {
             for name in scripts {
                 var text = try String(contentsOf: source.appendingPathComponent(name), encoding: .utf8)
                 if name == libraryScript { text = library(text, tool: tool) }
-                try text.write(to: target.appendingPathComponent(name), atomically: true, encoding: .utf8)
+                try text.writeAtomically(to: target.appendingPathComponent(name))
             }
             lines.append("adapters installed in \(target.path).")
         } catch {
@@ -303,7 +303,7 @@ extension AgentHooksSetup {
                            complete: &complete) { agyHooks(existing: $0, folder: scriptFolder) })
         lines += grokBuildHooks(home: home, scriptFolder: scriptFolder, posix: false, complete: &complete)
         if complete {
-            complete = (try? stamp(version: version, tool: tool).write(to: stampPath(home: home), atomically: true, encoding: .utf8)) != nil
+            complete = (try? stamp(version: version, tool: tool).writeAtomically(to: stampPath(home: home))) != nil
         }
         return Report(lines: lines, installed: complete)
     }
@@ -332,8 +332,8 @@ extension AgentHooksSetup {
         guard merged.changed else { return "\(name): hooks already installed." }
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if let existing { try existing.write(to: url.appendingPathExtension("bak"), atomically: true, encoding: .utf8) }
-            try merged.text.write(to: url, atomically: true, encoding: .utf8)
+            if let existing { try existing.writeAtomically(to: url.appendingPathExtension("bak")) }
+            try merged.text.writeAtomically(to: url)
             return "\(name): hooks installed in \(url.path)."
         } catch {
             complete = false

@@ -268,7 +268,7 @@ struct ConfigPathsTests {
         let tmp = try makeTmp(); defer { try? FileManager.default.removeItem(at: tmp) }
         let (editor, got) = try makeRecorder(in: tmp, named: "rc-editor")
         // zsh -i sources $ZDOTDIR/.zshrc
-        try "export EDITOR='\(editor)'\n".write(to: tmp.appendingPathComponent(".zshrc"), atomically: true, encoding: .utf8)
+        try "export EDITOR='\(editor)'\n".writeAtomically(to: tmp.appendingPathComponent(".zshrc"))
         let path = tmp.appendingPathComponent("k.conf").path
         let status = try runEditorCommand(forPath: path, tmp: tmp, env: ["SHELL": "/bin/zsh"])
         #expect(status == 0)

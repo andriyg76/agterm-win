@@ -636,20 +636,19 @@ Causes not found, left as backlog items with their capture steps:
   `agterm: save recent closed failed: Error Domain=NSCocoaErrorDomain Code=512` naming an `agterm-recent-*` temp folder.
 - **Demonstrated cause:** one of the 25 `record` calls lost its write: Foundation's `.atomic` write on Windows
   failed once, `RecentClosedStore.save` logged it, and that item was never stored. Seen once, on `app (x64)` in PR #178.
-- **Consistent with the evidence, not demonstrated:** the runner's antivirus or indexer holding the just-written
-  file while the next atomic replace runs.
-- **Fix:** none yet; a rerun passes. A persistent failure would make it a product defect in Windows saves.
+- **Demonstrated cause (#590):** Windows refuses an atomic replace of a file that was itself replaced a moment ago
+  (`Win32Error` 5 or 32) until the old handle closes. On winx64 every full core run logged such failed saves, also
+  with TEMP in a Defender-excluded folder, so antivirus is not required for it.
+- **Fix:** PR #592: every atomic write in core and its fixtures goes through `writeAtomically`, which retries that
+  refusal on Windows. After it, the only `Win32Error` lines left are the tests that block a save on purpose.
 - **Also seen as:** `softClosingAPageRootRecordsItsWholeGroup` failing `#require(g.recentClosed.load().first)`. The same
   run logged `save recent closed failed: ... Code=513` with `Win32Error(code: 32)`, a sharing violation, on the
   fixture's `recent-closed.json` (job 148299453662, PR #528).
 - **Also seen as:** in the next run of PR #528 (job 148313622594), `aHardCloseReturnsTheEntryItRecorded` read another entry
   first, and `CodexInstallationTests.missingDefaultRootSkipsCodexWithoutCreatingIt` failed writing its fixture `.bashrc`
   with the same `Code=513`/`Win32Error(code: 32)`. Two runs in a row hit it, each time in different tests.
-- **Also seen as:** PR #589 at d85ce802, two runs in a row, in agent hooks fixtures the PR does not touch:
-  `AgentHooksSetupShellTests.installAddsTheIntegrationWhereEachShellRunsIt` (job 150546272516), then
-  `AgentHooksFilesTests.copilotHooksNeedItsConfigDirectory` and `unreadVersionKeepsAnInterruptHookAnEarlierInstallAdded`
-  (job 150553537967), each with `Code=513`/`Win32Error(code: 32)` on a fixture file under the temp folder; at c3d5fa0d,
-  `AgentHooksSetupTests.installCopiesAdaptersStampsOnceAndSkipsAMissingCodex` (job 150575028775), a third run in a row.
+- **Also seen as:** three PR #589 runs in a row (jobs 150546272516, 150553537967, 150575028775), each in a different
+  agent hooks test, once on the test's own fixture write.
 
 ### `PasteBundleTests.theReaderRefusesWhatItCannotPlaceSafely(raw:failure:)`
 
