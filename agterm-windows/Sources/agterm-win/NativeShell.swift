@@ -148,8 +148,24 @@ final class NativeShell {
         let group = Foundation.UUID()
         /// bootstrapNotice is shown in the notice bar until the catalog connects or install refuses.
         var bootstrapNotice: NoticeBar.Message?
+        /// attempt is the running connect, which Stop, Retry and the window closing end.
+        var attempt: ConnectAttempt?
+        /// retryAfterStop starts a connect again once the one Retry ended has finished.
+        var retryAfterStop = false
+        /// overdue fires when the running probe has gone `inspectDeadline` seconds without an answer.
+        var overdue: DispatchWorkItem?
+        /// waited is how long the running probe has gone unanswered, in whole deadlines.
+        var waited: Double = 0
 
         init(_ remote: RemoteWindow) { self.remote = remote }
+
+        /// state is what `window list` reads: a running connect is connecting, one that ended in an error notice is
+        /// disconnected with that notice as its reason, else the catalog's own.
+        var state: RemoteCatalogMirror.State {
+            if attempt != nil { return .connecting }
+            if let notice = bootstrapNotice, notice.severity == .error { return .disconnected(notice.text) }
+            return remote.mirror.state
+        }
 
         /// name is the window's `NativeControl.serverKey`; `remote.host` reaches the remote.
         var name: String { remote.key }
@@ -490,13 +506,20 @@ final class NativeShell {
     /// serverKey is the server window the UI opens for `name`: the remote's own, or for a Live sessions host the one
     /// mirroring its window, the picker asking which when it has several, as a Mac's picker does. nil when cancelled.
     private func serverKey(_ name: String, action: String) async -> String? {
-        switch await NativeApp.liveWindows(name, requested: nil) {
+        let hud = NativeRemoteAttachHud(host: self, session: localStore.selectedSessionID, action: action) { [weak self] in
+            self?.present(.notice($0))
+        }
+        hud.progress("asking \(name) for its windows…")
+        let listed = await NativeApp.liveWindows(name, requested: nil)
+        switch listed {
         case .failure(let refusal):
-            present(.notice("\(action): \(refusal.message)"))
+            hud.fail(refusal.message)
             return nil
         case .success(nil):
+            hud.close()
             return name
         case .success(let windows?):
+            hud.close()
             let offered = RemoteOriginWindow.offered(windows)
             var requested: String?
             if offered.count > 1 {
@@ -518,7 +541,7 @@ final class NativeShell {
 
     /// connect starts a server window's agterm-server, installing it first when `installing`; while nothing is chosen
     /// for the name, a start that is `asking` first asks whether the server starts at launch.
-    func connect(installing: Bool, asking ask: Bool) {
+    func connect(installing: Bool, asking ask: Bool, timeout: Double? = nil) {
         guard let name = serverName, server(name) == nil, !NativeApp.asking.contains(name) else { return }
         let origin = NativeControl.serverParts(name).origin != nil
         if !origin, ask, ServerLaunch.asks(settings.serverLaunch[name]) {
@@ -608,13 +631,13 @@ final class NativeShell {
         if running == nil { idleDeck.primary.show(notice: serverName == nil ? NativeShell.noSessionNotice : "") }
         catalogChanged()
         // a Live sessions host runs agterm itself: nothing to install or start there
-        if origin { started.remote.start() } else { prepareAndConnect(started, forceInstall: installing) }
+        if origin { started.remote.start() } else { prepareAndConnect(started, forceInstall: installing, giveUpAfter: timeout) }
     }
 
     /// reconnect probes a server window's server again while it is not connected.
-    func reconnect() {
+    func reconnect(timeout: Double? = nil) {
         guard let server = servers.first, !server.remote.connected else { return }
-        if server.isOrigin { server.remote.start() } else { prepareAndConnect(server, forceInstall: false) }
+        if server.isOrigin { server.remote.start() } else { prepareAndConnect(server, forceInstall: false, giveUpAfter: timeout) }
     }
 
     private func showAbout() {
@@ -656,15 +679,22 @@ final class NativeShell {
         }
     }
 
+    nonisolated static let inspectDeadline: Double = 30
+
     /// prepareAndConnect probes agterm-server on the remote, installs or starts it when needed, then opens the catalog
-    /// stream. A call while one runs for the same remote is dropped; its source line is logged.
-    private func prepareAndConnect(_ server: Server, forceInstall: Bool, line: Int = #line) {
+    /// stream. A call while one runs for the same remote is dropped; its source line is logged. A probe unanswered for
+    /// `giveUpAfter` seconds ends the connect, as agtermctl asks; without one it asks whether to keep waiting, since ssh
+    /// may be waiting on a passphrase prompt the user has yet to answer.
+    private func prepareAndConnect(_ server: Server, forceInstall: Bool, giveUpAfter: Double? = nil, line: Int = #line) {
         guard NativeApp.ensuring.insert(server.name).inserted else {
             return log("remote ensure \(server.name): one is running, skipped the one from NativeShell.swift:\(line)")
         }
         server.bootstrapNotice = NoticeBar.Message(source: server.name, text: "Checking \(server.label)…", severity: .progress)
+        server.waited = 0
+        let attempt = ConnectAttempt()
+        server.attempt = attempt
         layout()
-        let host = server.remote.host
+        let host = { var host = server.remote.host; host.attempt = attempt; return host }()
         let label = server.label
         let policy = settings.general.serverUpdatePolicy
         DispatchQueue.global().async {
@@ -672,8 +702,23 @@ final class NativeShell {
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
                         NativeApp.ensuring.remove(host.name)
-                        server.bootstrapNotice = notice
+                        if server.attempt === attempt {
+                            server.attempt = nil
+                            server.overdue?.cancel()
+                        }
                         let owner = NativeApp.serverShell(host.name)
+                        if let ended = attempt.reason {
+                            log("remote ensure \(host.name): ended, \(ended)\(attempt.details)")
+                            server.bootstrapNotice = NoticeBar.Message(source: host.name, text: "\(label): \(ended)\(attempt.details)",
+                                                                       severity: .error, actions: [.retry, .openLog])
+                            owner?.layout()
+                            if server.retryAfterStop {
+                                server.retryAfterStop = false
+                                owner?.prepareAndConnect(server, forceInstall: false)
+                            }
+                            return
+                        }
+                        server.bootstrapNotice = notice
                         owner?.layout()
                         owner?.catalogChanged()
                         server.remote.start()
@@ -693,12 +738,50 @@ final class NativeShell {
                 finish(Self.installWithRetries(host: host, label: label, shipped: release.version))
                 return
             }
-            let inspection = host.inspect()
+            // upstream has no such step (a Mac user starts the server); the deadline keeps a hung ssh from spinning unseen
+            let inspection = host.inspect {
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated { NativeApp.serverShell(host.name)?.armOverdue(server, attempt, giveUpAfter: giveUpAfter) }
+                }
+            }
+            DispatchQueue.main.async { MainActor.assumeIsolated { NativeApp.serverShell(host.name)?.probeAnswered(server, attempt) } }
             log("remote inspect \(host.name): \(inspection.health) — \(inspection.detail)")
+            if attempt.reason != nil { return finish(nil) }
             let action = WSLServerEnsure.plan(health: inspection.health, expectedVersion: release.version, policy: policy)
             log("remote ensure \(host.name): \(action)")
             Self.carryOut(action, host: host, label: label, shipped: release.version, finish: finish)
         }
+    }
+
+    /// armOverdue starts the probe's deadline: past `giveUpAfter` the connect ends; without it, past `inspectDeadline` the
+    /// notice asks whether to keep waiting.
+    private func armOverdue(_ server: Server, _ attempt: ConnectAttempt, giveUpAfter: Double?) {
+        guard server.attempt === attempt else { return }
+        let seconds = giveUpAfter ?? Self.inspectDeadline
+        let check = DispatchWorkItem { [weak server] in
+            MainActor.assumeIsolated {
+                guard let server, server.attempt === attempt, attempt.reason == nil else { return }
+                guard giveUpAfter == nil else { return attempt.end("did not answer within \(Int(seconds)) s") }
+                server.waited += seconds
+                log("remote ensure \(server.name): no answer for \(Int(server.waited)) s")
+                server.bootstrapNotice = NoticeBar.Message(source: server.name, text: "\(server.label) has not answered for \(Int(server.waited)) s",
+                                                           severity: .progress, actions: [.keepWaiting, .stop, .openLog])
+                NativeApp.serverShell(server.name)?.layout()
+            }
+        }
+        server.overdue?.cancel()
+        server.overdue = check
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: check)
+    }
+
+    /// probeAnswered stops the probe's deadline and takes back a keep-waiting question it no longer needs.
+    private func probeAnswered(_ server: Server, _ attempt: ConnectAttempt) {
+        guard server.attempt === attempt else { return }
+        server.overdue?.cancel()
+        server.waited = 0
+        guard server.bootstrapNotice?.actions.contains(.keepWaiting) == true else { return }
+        server.bootstrapNotice = NoticeBar.Message(source: server.name, text: "Checking \(server.label)…", severity: .progress)
+        layout()
     }
 
     /// carryOut runs the step `WSLServerEnsure.plan` chose; a version question asks in the server's window first.
@@ -845,6 +928,8 @@ final class NativeShell {
             log("server install failed: \(error)")
             return WSLServerEnsure.installNotice(exitCode: 1, error: String(describing: error), label: label, source: host.name)
         }
+        if let attempt = host.attempt, !attempt.add(install, command: "agtermctl server install \(host.name)") { install.terminate() }
+        defer { host.attempt?.remove(install) }
         install.closeInput()
         var pending = Data()
         while case let chunk = install.read(), !chunk.isEmpty {
@@ -858,6 +943,7 @@ final class NativeShell {
             }
         }
         let errors = String(decoding: install.readErrorsToEnd(), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        host.attempt?.note(errors)
         install.waitUntilExit()
         let code = install.terminationStatus
         let installed = code == 0 || code == 3 || code == 4
@@ -1166,7 +1252,10 @@ final class NativeShell {
             _ = server(of: id)?.remote.store.closeBridgedHud(forSession: id)
             dropHudPanel(id)
         }
-        servers.forEach { $0.remote.stop() }
+        servers.forEach {
+            $0.attempt?.end("the window closed")
+            $0.remote.stop()
+        }
         attachedPresentations.clients.values.forEach { $0.stop() }
         attachedPresentations.clients.removeAll()
         attachedPresentations.ticking?.cancel()
@@ -1831,17 +1920,16 @@ final class NativeShell {
         return picked.result == .picked ? picked : nil
     }
 
-    /// openRemoteWindowFromUI is File ▸ Open Remote Window…: the picked remote's agterm-server window opens, or the one
-    /// already showing it comes forward, through `window.remote.open`.
+    /// openRemoteWindowFromUI is File ▸ Open Remote Window…: the picked remote's window opens, or the one already showing it
+    /// comes forward. It opens the window `serverKey` probed, as upstream's `openRemoteWindow(_:in:)` does, so a host that
+    /// does not answer is waited for once.
     private func openRemoteWindowFromUI() {
         Task { @MainActor [weak self] in
             guard let self, let name = await pickRemote(prompt: "Open a window for which host?", action: "Open Remote Window"),
                   let key = await serverKey(name, action: "Open Remote Window") else { return }
-            var args = ControlArgs(host: name)
-            args.originWindow = NativeControl.serverParts(key).origin?.uuidString
-            let reply = await NativeControl.handle(ControlRequest(cmd: .windowRemoteOpen, args: args), host: self, version: "")
-            log("native shell: open remote window \(name): \(reply.ok ? "ok" : reply.error ?? "failed")")
-            if !reply.ok { present(.notice("Open Remote Window: \(reply.error ?? "\(name) did not open")")) }
+            let refusal = NativeApp.openServerWindow(key, asking: false)
+            log("native shell: open remote window \(name): \(refusal ?? "ok")")
+            if let refusal { present(.notice("Open Remote Window: \(refusal)")) }
         }
     }
 
@@ -2135,7 +2223,7 @@ final class NativeShell {
         userMoves += 1
         defer { userMoves -= 1 }
         if [.attentionPalette, .editFlaggedSessions, .editFocusedWorkspaces].contains(command), pickPalette != nil { return }
-        if dashboard != nil, ![.dashboard, .quickTerminal, .settings, .selectTheme, .about, .quit, .editKeymap, .editProfiles, .editRemotes, .reloadKeymap, .editGhosttyConfig, .reloadConfig, .editHooks, .reloadHooks, .commandPalette, .toggleSidebar,
+        if dashboard != nil, ![.dashboard, .quickTerminal, .settings, .selectTheme, .about, .quit, .editKeymap, .editProfiles, .editRemotes, .reloadKeymap, .editGhosttyConfig, .reloadConfig, .editHooks, .reloadHooks, .openLog, .commandPalette, .toggleSidebar,
               .toggleFullscreen, .checkForUpdates].contains(command) {
             closeDashboard()
         }
@@ -2221,6 +2309,7 @@ final class NativeShell {
         case .newRemoteSession: newRemoteSessionFromUI()
         case .openRemoteWindow: openRemoteWindowFromUI()
         case .recreateContainer: recreateContainerFromUI()
+        case .openLog: openLog()
         case .undoClose: undoClose()
         case .clearStatus: clearStatus(selected)
         case .clearRecent: _ = localRecent.clear()
@@ -3320,7 +3409,10 @@ final class NativeShell {
     private var noticeMessages: [NoticeBar.Message] {
         [NativeApp.liveResetNotice, NativeApp.remotesNotice, NativeUpdates.shared.notice,
          serverName.flatMap { RemoteForwards.notice(NativeControl.serverParts($0).name) }].compactMap { $0 } + servers.compactMap { server in
-            if let bootstrap = server.bootstrapNotice { return bootstrap }
+            if let bootstrap = server.bootstrapNotice {
+                guard server.attempt != nil, bootstrap.severity == .progress, !bootstrap.actions.contains(.stop) else { return bootstrap }
+                return NoticeBar.Message(source: bootstrap.source, text: bootstrap.text, severity: .progress, actions: bootstrap.actions + [.stop])
+            }
             let state = server.remote.mirror.state
             guard let text = state.windowNotice(host: server.label) else { return nil }
             let connecting = state == .connecting
@@ -3345,8 +3437,20 @@ final class NativeShell {
         log("native shell: notice action \(action.rawValue) for \(message.source)")
         switch action {
         case .openLog: openLog()
+        case .stop: server(message.source)?.attempt?.end("stopped")
+        case .keepWaiting:
+            guard let server = server(message.source), let attempt = server.attempt else { return }
+            server.bootstrapNotice = NoticeBar.Message(source: server.name, text: "Checking \(server.label)…", severity: .progress)
+            layout()
+            armOverdue(server, attempt, giveUpAfter: nil)
         case .retry, .install:
-            if let server = server(message.source) { prepareAndConnect(server, forceInstall: action == .install) }
+            guard let server = server(message.source) else { return }
+            if let running = server.attempt, action == .retry {
+                server.retryAfterStop = true
+                running.end("restarted")
+                return
+            }
+            prepareAndConnect(server, forceInstall: action == .install)
         case .restartDistribution:
             guard let server = server(message.source) else { return }
             server.bootstrapNotice = NoticeBar.Message(source: server.name, text: "\(server.label): restarting the distribution…", severity: .progress)
@@ -5389,7 +5493,7 @@ extension NativeShell: NativeControlHost {
         (serverName.map { [$0] } ?? NativeApp.serverKeys).map { name in
             let started = startedServer(name)
             let origin = NativeControl.serverParts(name).origin != nil
-            return NativeControl.RemoteServer(name: name, started: started != nil, state: started?.remote.mirror.state,
+            return NativeControl.RemoteServer(name: name, started: started != nil, state: started?.state,
                                               label: origin ? NativeApp.serverLabel(name) : nil,
                                               forward: RemoteForwards.readback(NativeControl.serverParts(name).name))
         }
@@ -5397,8 +5501,8 @@ extension NativeShell: NativeControlHost {
 
     var remoteNames: [String] { NativeApp.remoteNames }
 
-    func startRemoteServer(_ name: String) -> String? {
-        NativeApp.openServerWindow(name, asking: false)
+    func startRemoteServer(_ name: String, timeout: Double?) -> String? {
+        NativeApp.openServerWindow(name, asking: false, timeout: timeout)
     }
 
     func startOriginWindow(_ key: String, originName: String) -> String? {
@@ -5406,12 +5510,12 @@ extension NativeShell: NativeControlHost {
         return NativeApp.openServerWindow(key, asking: false)
     }
 
-    func remoteOrigin(_ name: String, requested: String?) async -> Result<ControlWindowNode?, NativeControl.Refusal> {
-        await NativeApp.remoteOrigin(name, requested: requested)
+    func remoteOrigin(_ name: String, requested: String?, timeout: Double?) async -> Result<ControlWindowNode?, NativeControl.Refusal> {
+        await NativeApp.remoteOrigin(name, requested: requested, timeout: timeout)
     }
 
     /// serverState is a server window's catalog stream.
-    var serverState: RemoteCatalogMirror.State? { servers.first?.remote.mirror.state }
+    var serverState: RemoteCatalogMirror.State? { servers.first?.state }
     var serverStore: AppStore? { servers.first?.remote.store }
     var serverOriginIsMac: Bool { servers.first?.remote.mirror.originIsMac ?? false }
     /// canTintWindow is false for a server window its server cannot tint now: not connected, or a Mac's window.
