@@ -30,7 +30,7 @@ struct AgentHooksFilesTests {
         let outcome = try files.install()
 
         #expect(outcome == AgentHooksFiles.Outcome(settingsSkipped: false, codex: .merged, pi: .noPi, agy: .noAgy,
-                                                    copilot: .noCopilot, interruptSkipped: true))
+                                                    copilot: .noCopilot, interruptSkipped: true, rcSkipped: []))
         for wrapper in [AgentHooksInstall.wrapperName, AgentHooksInstall.codexWrapperName, AgentHooksInstall.claudeQuestionName] {
             #expect(try read(home, ".config/agterm/agent-status/\(wrapper)").contains(toolPath))
         }
