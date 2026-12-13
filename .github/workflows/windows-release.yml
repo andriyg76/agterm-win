@@ -1,7 +1,8 @@
 name: windows-release
 
-# Run by hand with a release kind (scripts/release-version.ps1 owns the rules): major, minor or incremental bumps that part
-# of the last release reachable from the branch; version/v<major>.<minor> takes only incremental. Builds the x64 and arm64
+# Run by hand with a release kind (scripts/release-version.ps1 owns the rules): windows-port releases a minor or major,
+# which opens a line and creates its release/v<major>.<minor> branch at the release commit; that branch releases only the
+# line's incremental patches. Builds the x64 and arm64
 # installers and MSIX packages on GitHub-hosted runners (as SignPath Foundation requires of every job before a signing request), has SignPath sign
 # the exes and the installers once SIGNPATH_ORGANIZATION_ID is set (see the package job), and publishes the release, which creates the tag on the
 # built commit.
@@ -12,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       kind:
-        description: "which part to bump; version/v* branches take only incremental"
+        description: "which part to bump; windows-port takes minor or major, release/v* only incremental"
         required: true
         type: choice
         options: [incremental, minor, major]
@@ -468,7 +469,7 @@ jobs:
           } else {
             Add-Content $notesPath "`nUnsigned: SmartScreen warns on first run. agterm-win uses the [SignPath Foundation](https://signpath.org) for code signing; see the [code signing policy](https://github.com/andriyg76/agterm-win/blob/windows-port/agterm-windows/packaging/README.md#code-signing-policy)."
           }
-          # a version/v* release is an older line than windows-port's, so it must not take GitHub's Latest
+          # a patch of a line older than the newest released one must not take GitHub's Latest
           $latest = if ($env:LATEST -eq 'true') { '--latest' } else { '--latest=false' }
           gh release create "v$env:VERSION" --target $env:SHA @assets --title "agterm-win $env:VERSION (agterm $agterm)" `
             --notes-file $notesPath $latest
@@ -476,31 +477,39 @@ jobs:
           # development and CI builds install the server this release shipped from now on
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git fetch origin $env:BRANCH
-          git switch -C server-release "origin/$env:BRANCH"
-          [IO.File]::WriteAllText("$PWD/agterm-windows/SERVER_RELEASE", "$env:GITHUB_REPOSITORY $env:SERVER_VERSION`n")
-          git add agterm-windows/SERVER_RELEASE
-          # the notes written as next.md become this release's numbered file, as release-notes.ps1 published them
-          $next = "docs/release-notes/next.md"; $named = "docs/release-notes/v$env:VERSION.md"
-          if ((Test-Path $next) -and -not (Test-Path $named)) {
-            $text = "agterm-win $env:VERSION (agterm $agterm)`n`n" + (Get-Content $next -Raw -Encoding utf8).Trim() + "`n"
-            git rm -q $next
-            [IO.File]::WriteAllText("$PWD/$named", $text, [Text.UTF8Encoding]::new($false))
-            git add $named
-          }
-          git diff --cached --quiet
-          if ($LASTEXITCODE) {
-            git commit -m "agterm-windows: Install the agterm-server of the $env:VERSION release, and file its release notes"
-            git push origin "HEAD:$env:BRANCH"
-            if ($LASTEXITCODE) { throw "pushing SERVER_RELEASE and the release notes to $env:BRANCH failed; commit them by hand" }
-          }
-          # a minor or major supersedes the previous line; its maintenance branch starts at that line's last release
+          $branches = @($env:BRANCH)
+          # a minor or major opens a new line: release/v<major>.<minor> starts at its first release's commit, and the
+          # line's patches are released from there
           if ($env:KIND -ne 'incremental') {
-            $branch = "version/v$env:BASE_LINE"
-            if (git ls-remote --heads origin $branch) { "$branch exists" } else {
-              gh api "repos/$env:GITHUB_REPOSITORY/git/refs" -f "ref=refs/heads/$branch" -f "sha=$(git rev-list -n 1 $env:BASE)"
-              if ($LASTEXITCODE) { throw "creating $branch failed" }
-              "created $branch at $env:BASE"
+            $line = ($env:VERSION -split '\.')[0..1] -join '.'
+            $lineBranch = "release/v$line"
+            # release-version.ps1 refused the release if the branch existed; one made since is left as it is
+            if (git ls-remote --heads origin $lineBranch) { "::warning::$lineBranch appeared during the release; left as it is" } else {
+              gh api "repos/$env:GITHUB_REPOSITORY/git/refs" -f "ref=refs/heads/$lineBranch" -f "sha=$env:SHA"
+              if ($LASTEXITCODE) { throw "creating $lineBranch at $env:SHA failed; create it at $env:SHA by hand" }
+              "created $lineBranch at $env:SHA"
+              $branches += $lineBranch
+            }
+          }
+          foreach ($branch in $branches) {
+            git fetch origin $branch
+            git switch -C server-release "origin/$branch"
+            [IO.File]::WriteAllText("$PWD/agterm-windows/SERVER_RELEASE", "$env:GITHUB_REPOSITORY $env:SERVER_VERSION`n")
+            git add agterm-windows/SERVER_RELEASE
+            # the notes written as next.md become this release's numbered file, as release-notes.ps1 published them, so the
+            # line's next patch needs notes of its own
+            $next = "docs/release-notes/next.md"; $named = "docs/release-notes/v$env:VERSION.md"
+            if ((Test-Path $next) -and -not (Test-Path $named)) {
+              $text = "agterm-win $env:VERSION (agterm $agterm)`n`n" + (Get-Content $next -Raw -Encoding utf8).Trim() + "`n"
+              git rm -q $next
+              [IO.File]::WriteAllText("$PWD/$named", $text, [Text.UTF8Encoding]::new($false))
+              git add $named
+            }
+            git diff --cached --quiet
+            if ($LASTEXITCODE) {
+              git commit -m "agterm-windows: Install the agterm-server of the $env:VERSION release, and file its release notes"
+              git push origin "HEAD:$branch"
+              if ($LASTEXITCODE) { throw "pushing SERVER_RELEASE and the release notes to $branch failed; commit them by hand" }
             }
           }
 
