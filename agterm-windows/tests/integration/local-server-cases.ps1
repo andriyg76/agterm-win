@@ -49,7 +49,8 @@ function Start-LocalServer([string]$state, [hashtable]$Settings = @{}, [hashtabl
         $config = Join-Path $state "config"
         New-Item -ItemType Directory -Force $config | Out-Null
         $shim = Join-Path $serverHome ".local\lib\agterm-server\agterm-ssh.exe"
-        [IO.File]::WriteAllText((Join-Path $config "remotes.conf"), "# seeded by the local-server cases`n$(Format-Remote $localServerName "`"$shim`" -c {cmd}")`n")
+        $command = '"' + $shim + '" -c {cmd}'
+        [IO.File]::WriteAllText((Join-Path $config "remotes.conf"), "# seeded by the local-server cases`n$(Format-Remote -Name $localServerName -Value $command)`n")
         $native = @{ general = @{ serverUpdates = "older" } } + $Settings
         [IO.File]::WriteAllText((Join-Path $state "native.json"), ($native | ConvertTo-Json -Depth 8))
     } catch {
