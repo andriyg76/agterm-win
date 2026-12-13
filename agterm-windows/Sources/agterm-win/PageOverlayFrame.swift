@@ -114,6 +114,12 @@ final class PageOverlayFrame {
         if let page { nt_page_focus(page) }
     }
 
+    /// keysOff is upstream #1176's failed page: while the page's model reads failed, the app's chords work over it, a
+    /// bare Esc or Ctrl+. closes it as `PageEscape`, and its document under the error gets no keys.
+    func keysOff(_ off: Bool) {
+        if let page { nt_page_keys_off(page, off ? 1 : 0) }
+    }
+
     var hasFocus: Bool {
         guard let window, let focused = GetFocus() else { return false }
         return focused == window || IsChild(window, focused)
