@@ -1,9 +1,9 @@
 ---
 name: agterm
 description: >
-  Drive agterm via agtermctl:
-  manage/move sessions, companions, workspaces, top-level sessions; split panes; toggle scratch; run/hide/show overlays;
-  read exit status; show HTML pages (taking dropped files), URLs or dev servers in an overlay/page row;
+  Drive the agterm terminal via agtermctl:
+  manage/move sessions, companions, workspaces, top-level sessions; checked close; split panes; toggle scratch; run/hide/show overlays;
+  read exit status; show HTML/file drops, URLs or dev servers in overlays/page rows;
   post a HUD/caption/notification/sidebar activity line/progress bar; message panes; show a picker/question/input dialog; show images/markdown/code/JSONL/PDF; type
   into or restart a pane by id, copy selection, set clipboard, paste files/images, search scrollback; manage windows, font size,
   theme; reload/edit the keymap, event hooks, agterm-scoped ghostty config; run a custom command/file renderer; read
@@ -11,7 +11,7 @@ description: >
   pane, tree and launch events; wait on agent status.
   Covers window/workspace/session addressing, session links, AGTERM_* variables,
   other Macs' sessions/windows, agterm-server hosts, iPhone pairing, cookbook recipes, version/upgrades, troubleshooting,
-  filing bugs/feature requests.
+  bug/feature reports.
 when_to_use: >
   Trigger on: agterm, agtermctl, AGTERM_SESSION_ID, and, from inside a session, plain requests such as
   split the pane, print a link that jumps to a session, use my own renderer or viewer for clicked files, close the overlay, hide the overlay for a moment, show a message over the session, show a question dialog, agtermctl ask,
@@ -308,8 +308,8 @@ session; an attached row is saved and attached again at relaunch, while a remote
 `unsupported` (also a page row from another Mac, which reads `followsCompanions`), or `failed` with `error` - not the ssh connection's - plus `mode`, `presenter` while its stream holds that role, else `mirror`),
 `presenters` (origin session: `viewers`, the attached streams showing it, `mirrors`, those without the
 presenter role, and `presenter: true` when one holds it), `followsCompanions` (an attached top-level row that
-attaches its origin's new companions under itself) and `remoteOverlays` (origin session: overlay slots a presenting Mac holds, a page's
-`pageID` included; HTML pages follow the same placement, see reference.md Remote sessions),
+attaches its origin's new companions under itself) and `remoteOverlays` (origin session: overlay slots a presenting Mac or a phone holds, a page's
+`pageID` and a phone's `device: iphone` included; HTML pages follow the same placement, see reference.md Remote sessions),
 `hasSplit` (whether a second pane exists at all, shown or hidden; omitted when there is none — read this
 rather than `split`, which is false for a split hidden with ⌘D even though its pane is still alive),
 `splitAxis` (`vertical` for left/right or `horizontal` for top/bottom; omitted without a split),
@@ -434,7 +434,11 @@ omitted when expanded).
   A single close answers `result.recentID`, the Recent Closed entry `recent open` takes. Closing a session attached
   from another host only detaches it; `--terminate` ends it on that host too. Restart, `zmx kill`, Convert, Duplicate,
   split, scratch and `session restore` on such a session run on its host and the result attaches here.
-- `session select` · `session rename <name>` · `session reveal` (select the focused pane's cwd in Finder).
+- `session close --window W --target UUID --expect-companions UUIDS` — close a session and its companions only
+  if its companion IDs still match the set read from `tree`. Pass full UUIDs, including page
+  companions, or `''` for none. A changed set or a companion pending undo leaves the group open.
+  Use the same full local window UUID in `--window` for the tree reads and the close.
+- `session select` · `session rename <name>` ([attached terminal sessions](reference.md#restore)) · `session reveal` (select the focused pane's cwd in Finder).
 - `session go --to next|prev|first|last|next-attention|prev-attention|back|forward|N` — move the selection between sessions; `N` is the 1-based place in sidebar order.
 - `session move <workspace>` (relocate) or `session move --to up|down|top|bottom` (reorder within the
   workspace) or `session move --after SID | --before SID` (place after/before an anchor session; the anchor carries its own
@@ -771,9 +775,9 @@ the batch in one step. Mail is in memory only and is dropped when the pane close
 Custom commands opt into a failure panel with `command "Build" [chord] --error-hud ./build.sh`, placed
 with `--error-position POS` and `--error-pane left|right`; see
 [keymap.conf format](reference.md#keymapconf-format) for the parsing rules and defaults.
-An `open *.md,Makefile <shell...>` line runs the user's own program, with the file in `$AGT_PATH`, when such a
-file is ⌘-clicked, a remote session's file copied here first; the same section owns its gate and limits, and
-each run emits `opener.run`.
+An `open *.md,Makefile <shell...>` line runs the user's own program, with the file in `$AGT_PATH` and
+the clicked line in `$AGT_LINE`, when such a file is ⌘-clicked, a remote session's file copied here first;
+the same section owns its gate and limits, and each run emits `opener.run`.
 
 **hooks** — `hooks reload` — re-read `hooks.conf` (prints the parse-diagnostic count); `hooks list` — every `on <kind> <shell...>` line with its running pid and elapsed seconds, pending and dropped counts, last failure, and a retired marker for a removed line whose script still runs. A hook gets the event JSON on stdin plus `AGT_EVENT_KIND`, `AGT_EVENT_STATUS`, `AGT_EVENT_HOST`, `AGT_SESSION_ID`, `AGT_WORKSPACE_ID`, `AGT_WINDOW_ID` and `AGT_SOCKET`; one process per line at a time with a 256-deep queue behind it. Both commands are app-global and refuse a target or `--window`.
 
@@ -1199,7 +1203,7 @@ bundle (reference.md "server"). A host reached by a command instead of ssh (a WS
 named in `remote.properties` (reference.md "remote.properties"); agterm for Windows keeps them, ssh hosts included,
 as `[remote.NAME]` records in TOML `remotes.conf` (same section; the cookbook `windows-remote-hosts` skill edits it).
 The agterm iPhone app is one more viewer of the same streams: paired with `phone pair`, it lists a host's sessions
-and leads one pane at a time; Claude's own questions in a pane nobody views wait on its list (`ask open --agent-question`).
+and leads one pane at a time; Claude's own questions wait on its list while no Mac is in use and, on agterm-server, nothing is attached to the pane (`ask open --agent-question`).
 A session that turns `blocked` or holds a question for the phone, while nobody views its pane, alerts the phone once per
 wait, held back while the host or an attached Mac is in use (`HOST: SESSION needs you`) through agterm's push relay; `phone list --json` shows `push` per phone.
 The same `window remote open` also opens one window of another Mac in Live sessions mode (`--origin-window W`

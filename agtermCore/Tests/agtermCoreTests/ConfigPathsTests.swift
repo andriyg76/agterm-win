@@ -152,7 +152,7 @@ struct ConfigPathsTests {
                   !text.contains("<") else { return nil }
             return String(text)
         }
-        #expect(examples.count == 12)
+        #expect(examples.count == 13)
         var bound = 0
         for example in examples {
             let (keymap, diagnostics) = parseKeymap(example)
@@ -162,7 +162,7 @@ struct ConfigPathsTests {
                 + keymap.builtinSequences.values.reduce(0) { $0 + $1.count }
                 + (keymap.globalHotkey == nil ? 0 : 1) + keymap.openers.count
         }
-        #expect(bound == 12)
+        #expect(bound == 13)
     }
 
     @Test func ghosttyConfigPathIsGhosttyConfInDir() {

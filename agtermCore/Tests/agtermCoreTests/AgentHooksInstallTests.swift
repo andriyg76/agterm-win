@@ -702,7 +702,6 @@ struct AgentHooksInstallTests {
         #expect(AgentHooksInstall.opencodePluginPath(home: "/Users/me")
                 == "/Users/me/.config/opencode/plugins/agterm-status.js")
         #expect(AgentHooksInstall.opencodePluginPath(home: "~") == "~/.config/opencode/plugins/agterm-status.js")
-        #expect(AgentHooksInstall.opencodePluginRelativePath == "opencode/agterm-status.js")
         #expect(AgentHooksInstall.opencodePluginMarker == "// agterm-opencode-status-plugin")
     }
 

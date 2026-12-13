@@ -30,7 +30,7 @@ struct AgentHooksFilesTests {
         let outcome = try files.install()
 
         #expect(outcome == AgentHooksFiles.Outcome(settingsSkipped: false, codex: .merged, pi: .noPi, agy: .noAgy,
-                                                    copilot: .noCopilot, interruptSkipped: true))
+                                                    copilot: .noCopilot, interruptSkipped: true, rcSkipped: []))
         for wrapper in [AgentHooksInstall.wrapperName, AgentHooksInstall.codexWrapperName, AgentHooksInstall.claudeQuestionName] {
             #expect(try read(home, ".config/agterm/agent-status/\(wrapper)").contains(toolPath))
         }
@@ -109,6 +109,22 @@ struct AgentHooksFilesTests {
 
         #expect(outcome.codex == .alreadyConfigured)
         #expect(try [".zshrc", ".bashrc", ".claude/settings.json", ".codex/config.toml"].map { try read(home, $0) } == before)
+    }
+
+    @Test func anUnreadableShellRCIsLeftAloneAndReported() throws {
+        let home = try makeHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let zshrc = home.appendingPathComponent(".zshrc")
+        let latin1 = Data("alias caf\u{e9}=ls\n".unicodeScalars.map { UInt8($0.value) })
+        try latin1.write(to: zshrc)
+
+        let outcome = try AgentHooksFiles(source: scripts, home: home, toolPath: toolPath).install()
+
+        #expect(try Data(contentsOf: zshrc) == latin1)
+        #expect(try read(home, ".bashrc").contains(AgentHooksInstall.rcMarkerBegin))
+        #expect(outcome.isWarning)
+        #expect(outcome.rcSkipped == [".zshrc"])
+        #expect(outcome.rcText.contains("~/.zshrc") && !outcome.rcText.contains("~/.bashrc"))
     }
 
     @Test func appendingKeepsShellRCMode() throws {
