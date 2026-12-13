@@ -71,7 +71,8 @@ function Invoke-ServerPanes($Shell, $Backend) {
     if ($scratchLead.error -ne "the scratch terminal has no lead") { $failures += "session lead --pane scratch replied $($scratchLead | ConvertTo-Json -Compress)" }
 
     Note "a restarted server pane leads its new shell (#594)"
-    $restart = Invoke-Ctl $state @("session", "restart", "--target", $id)
+    # a pane at its shell prompt has nothing to replay, so the restart names a line; the shell comes back after it
+    $restart = Invoke-Ctl $state @("session", "restart", "--pane", "left", "--command", "echo restarted-left", "--target", $id)
     if ($restart.error -match "too old") { Note "the server predates session.restart: $($restart.error)" }
     elseif (-not $restart.ok) { $failures += "session restart on the server row replied $($restart | ConvertTo-Json -Compress -Depth 4)" }
     elseif (-not (Wait-Until { (& $lead "left") -eq "leader" -and (Get-PaneText $state $id "left") -match $Backend.Prompt } 30)) {
