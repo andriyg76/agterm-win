@@ -48,6 +48,10 @@ on:
         description: "run the server tests; a release only packages, the branch's CI having tested its commit"
         type: boolean
         default: true
+      reuse:
+        description: "take a cached package built from the same server inputs, with the version it was stamped with"
+        type: boolean
+        default: false
     # the release renders SERVER_RELEASE and agterm-server.sha256 from these and checks its assets against them
     outputs:
       version:
@@ -191,14 +195,31 @@ jobs:
     env:
       VERSION: ${{ needs.changes.outputs.version }}
     outputs:
-      version: ${{ needs.changes.outputs.version }}
-      sha256-aarch64: ${{ steps.package.outputs.sha256-aarch64 }}
-      sha256-x86_64: ${{ steps.package.outputs.sha256-x86_64 }}
+      version: ${{ steps.result.outputs.version }}
+      sha256-aarch64: ${{ steps.result.outputs.sha256-aarch64 }}
+      sha256-x86_64: ${{ steps.result.outputs.sha256-x86_64 }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
+      # the content of every file the package is built from, not a commit: ported commits carry other SHAs on each branch
+      - name: Hash the server's inputs
+        id: inputs
+        if: inputs.reuse
+        run: |
+          hash=$(git ls-tree -r HEAD -- agtermCore/Sources agtermCore/Package.swift agtermCore/Package.resolved \
+            agterm/Resources/agent-status plugins/agterm/skills scripts/server-*.sh scripts/setup.sh scripts/setup-zmx-linux.sh \
+            scripts/zmx-patches scripts/terminfo .github/workflows/server.yml agterm-windows/VERSION | sha256sum | cut -c1-32)
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+      - name: Reuse a package of the same inputs
+        id: reuse
+        if: inputs.reuse
+        uses: actions/cache/restore@v6
+        with:
+          path: build/server/reuse
+          key: server-package-v1-${{ steps.inputs.outputs.hash }}
       - name: Read the pinned Zig, zmx and static SDK
+        if: steps.reuse.outputs.cache-hit != 'true'
         id: zig
         run: |
           echo "version=$(sed -nE 's/^ZIG_LINUX_VERSION="([^"]+)".*/\1/p' scripts/setup.sh)" >> "$GITHUB_OUTPUT"
@@ -209,28 +230,33 @@ jobs:
       # zmx fetches a dependency from codeberg.org, which does not always answer GitHub's runners: a staged zmx whose stamp
       # matches the pin skips the build, so only a zmx, Zig or patch change fetches. Both keys are Server tests' own.
       - name: Cache the aarch64 zmx
+        if: steps.reuse.outputs.cache-hit != 'true'
         uses: actions/cache@v6
         with:
           path: build/linux/aarch64
           key: zmx-linux-v2-${{ steps.zig.outputs.zmx }}-aarch64-${{ steps.zig.outputs.version }}-${{ hashFiles('scripts/zmx-patches/*.patch') }}
       - name: Cache the x86_64 zmx
+        if: steps.reuse.outputs.cache-hit != 'true'
         uses: actions/cache@v6
         with:
           path: build/linux/x86_64
           key: zmx-linux-v2-${{ steps.zig.outputs.zmx }}-x86_64-${{ steps.zig.outputs.version }}-${{ hashFiles('scripts/zmx-patches/*.patch') }}
       # server-build.sh downloads the bundle only when it is absent and checks its sha256 either way
       - name: Cache the static Linux SDK
+        if: steps.reuse.outputs.cache-hit != 'true'
         uses: actions/cache@v6
         with:
           path: build/server/${{ steps.zig.outputs.sdk }}.artifactbundle.tar.gz
           key: swift-static-sdk-${{ steps.zig.outputs.sdk_sha256 }}
       - name: Cache zmx's Zig packages
+        if: steps.reuse.outputs.cache-hit != 'true'
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/zig-pkg
           key: zig-pkg-${{ steps.zig.outputs.version }}-${{ steps.zig.outputs.zmx }}
           restore-keys: zig-pkg-${{ steps.zig.outputs.version }}-
       - name: Stage zmx, the shell integration and terminfo
+        if: steps.reuse.outputs.cache-hit != 'true'
         env:
           AGTERM_ZIG_PKG_DIR: ${{ runner.temp }}/zig-pkg
         run: |
@@ -242,6 +268,7 @@ jobs:
           scripts/setup-zmx-linux.sh --shell-integration
           scripts/setup-zmx-linux.sh --terminfo
       - name: Build and package agterm-server
+        if: steps.reuse.outputs.cache-hit != 'true'
         id: package
         run: |
           for arch in aarch64 x86_64; do
@@ -251,10 +278,33 @@ jobs:
           cat build/server/agterm-server-"$VERSION"-linux-*.tar.gz.sha256 > build/server/agterm-server.sha256
           cat build/server/agterm-server.sha256
           [[ "$(wc -l < build/server/agterm-server.sha256)" == 2 ]]
+      - name: Keep the package for the same inputs
+        if: inputs.reuse && steps.reuse.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p build/server/reuse
+          cp build/server/agterm-server-"$VERSION"-linux-*.tar.gz build/server/agterm-server.sha256 build/server/reuse/
+          echo "$VERSION" > build/server/reuse/version
+      - if: inputs.reuse && steps.reuse.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: build/server/reuse
+          key: server-package-v1-${{ steps.inputs.outputs.hash }}
+      - name: Report the package
+        id: result
+        run: |
+          if [[ "${{ steps.reuse.outputs.cache-hit }}" == "true" ]]; then
+            VERSION=$(cat build/server/reuse/version)
+            cp build/server/reuse/agterm-server-"$VERSION"-linux-*.tar.gz build/server/reuse/agterm-server.sha256 build/server/
+            echo "reused agterm-server $VERSION built from the same inputs"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          for arch in aarch64 x86_64; do
+            echo "sha256-$arch=$(sha256sum "build/server/agterm-server-$VERSION-linux-$arch.tar.gz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: server
           path: |
-            build/server/agterm-server-${{ env.VERSION }}-linux-*.tar.gz
+            build/server/agterm-server-${{ steps.result.outputs.version }}-linux-*.tar.gz
             build/server/agterm-server.sha256
           if-no-files-found: error
