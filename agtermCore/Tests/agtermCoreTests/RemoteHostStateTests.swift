@@ -3,8 +3,6 @@ import Testing
 @testable import agtermCore
 
 struct RemoteHostStateTests {
-    private let linux = ServerInstall.Target.linux(architecture: "x86_64")
-    private let windows = ServerInstall.Target.windows(architecture: "x86_64")
     private let serverReply = #"{"ok":true,"result":{"versions":{"server":"0.45.6-agw","protocol":1,"catalog":1}}}"#
     private let terminalReply = #"{"ok":true,"result":{"app":{"version":"0.45.6"},"macCatalog":{"server":"0.45.6","protocol":1,"catalog":1}}}"#
     private let oldReply = #"{"ok":true,"result":{"app":{"version":"0.40.0"}}}"#
@@ -24,9 +22,7 @@ struct RemoteHostStateTests {
         """.utf8)
     }
 
-    private func facts(_ data: Data, target: ServerInstall.Target? = nil, defined: Bool = false) -> RemoteHostState.Facts {
-        RemoteHostState.facts(output: data, target: target ?? linux, definedRemote: defined)
-    }
+    private func facts(_ data: Data) -> RemoteHostState.Facts { RemoteHostState.facts(output: data) }
 
     @Test func theFactsNameWhatRunsAndWhatIsInstalled() {
         #expect(facts(output()) == .init(running: .nothing, installedServer: nil, terminalInstalled: false))
@@ -35,7 +31,6 @@ struct RemoteHostStateTests {
         #expect(facts(output(reply: terminalReply, serverReply: serverReply)).running == .terminal(version: "0.45.6"))
         #expect(facts(output(reply: oldReply)).running == .cannotServe(version: "0.40.0"))
         #expect(facts(output(reply: oldReply, serverReply: serverReply)).running == .server(version: "0.45.6-agw"))
-        #expect(facts(output(server: "'agterm-server-win.exe' is not recognized")).installedServer == nil)
     }
 
     @Test func onlyAWholeAnswerCounts() {
@@ -44,22 +39,9 @@ struct RemoteHostStateTests {
         #expect(!RemoteHostState.answered(Data("agterm-probe-terminal\r\nagterm-probe-server\r\n".utf8)))
     }
 
-    @Test func aServerWindowReadsOnlyTheServer() {
-        let data = output(reply: terminalReply, serverReply: serverReply)
-        #expect(RemoteHostState.facts(output: data, target: windows, definedRemote: true, serverOnly: true).running == .server(version: "0.45.6-agw"))
-        #expect(RemoteHostState.facts(output: output(reply: terminalReply), target: windows, definedRemote: true, serverOnly: true).running == .nothing)
-    }
-
-    @Test func aWindowsContainerOffersNoTerminalStart() {
-        let data = output(terminal: #"C:\Program Files\agterm\agterm-win.exe"#)
-        #expect(facts(data, target: windows).terminalInstalled)
-        #expect(!facts(data, target: windows, defined: true).terminalInstalled)
-        #expect(facts(data, defined: true).terminalInstalled)
-    }
-
-    private func action(_ facts: RemoteHostState.Facts, target: ServerInstall.Target? = nil, shipped: String? = "0.45.6-agw",
-                        policy: ServerUpdatePolicy = .ask) -> RemoteHostState.Action {
-        RemoteHostState.action(facts, host: "box", target: target ?? linux, shipped: shipped, policy: policy)
+    private func action(_ facts: RemoteHostState.Facts, shipped: String? = "0.45.6-agw", policy: ServerUpdatePolicy = .ask)
+        -> RemoteHostState.Action {
+        RemoteHostState.action(facts, host: "box", shipped: shipped, policy: policy)
     }
 
     @Test func theActionFollowsTheTable() {
@@ -74,7 +56,6 @@ struct RemoteHostStateTests {
             == .install(reason: "agterm-server is not installed on box"))
         #expect(action(.init(running: .nothing, installedServer: "0.45.6-agw", terminalInstalled: false)) == .startServer)
         #expect(action(.init(running: .nothing, installedServer: nil, terminalInstalled: true)) == .startServerOrWait)
-        #expect(action(.init(running: .nothing, installedServer: "0.45.6-agw", terminalInstalled: true), target: windows) == .startTerminal)
     }
 
     @Test func anotherServerVersionFollowsThePolicy() {
@@ -93,16 +74,11 @@ struct RemoteHostStateTests {
         #expect(action(running, shipped: nil) == .attach)
     }
 
-    @Test func theFactsCommandRunsInTheProbedShell() throws {
+    @Test func theFactsCommandIsOneQuotedShLine() throws {
         let connection = TerminfoInstall.Connection(destination: "me@box")
         let prefix = try TerminfoInstall.sshCommand(connection, ssh: "ssh")
-        #expect(try RemoteHostState.factsCommand(connection, target: linux, shell: .posix, remotes: .init())
-            == prefix + ["sh -c '\(RemoteHostState.posixScript)'"])
+        #expect(try RemoteHostState.factsCommand(connection, remotes: .init()) == prefix + ["sh -c '\(RemoteHostState.posixScript)'"])
         #expect(!RemoteHostState.posixScript.contains("'"))
-        let line = RemoteHostState.windowsLine
-        #expect(!line.contains("\"") && !line.contains("'"))
-        #expect(try RemoteHostState.factsCommand(connection, target: windows, shell: .powershell, remotes: .init())
-            == prefix + ["cmd /d /c '\(line)'"])
     }
 
     #if !os(Windows)

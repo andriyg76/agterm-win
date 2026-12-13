@@ -4,27 +4,24 @@ import agtermCore
 /// ServerProbe is `server install`'s first step on every platform: `RemoteHostProbe` through the caller's own spawn,
 /// with each refusal worded as the command's error.
 enum ServerProbe {
-    /// target is the release asset a host takes and the shell its install lines run in, or the reason it takes none.
-    static func target(_ connection: TerminfoInstall.Connection, capture: RemoteHostProbe.Capture) throws
-        -> (target: ServerInstall.Target, shell: RemoteHostProbe.Shell) {
+    /// architecture is the release asset a host takes, or the reason it takes none.
+    static func architecture(_ connection: TerminfoInstall.Connection, capture: RemoteHostProbe.Capture) throws -> String {
         let platform = try self.platform(connection, capture: capture)
         let server = RemoteHostProbe.server(for: platform, host: connection.destination)
-        guard let target = server.target else {
+        guard let architecture = server.architecture else {
             if case .unavailable(let reason) = server { throw SocketClientError(reason) }
             throw SocketClientError("no agterm-server release for \(connection.destination)")
         }
-        return (target, platform.shell)
+        return architecture
     }
 
-    /// facts asks the host what runs and what is installed there, in its probed shell.
-    static func facts(_ connection: TerminfoInstall.Connection, target: ServerInstall.Target, shell: RemoteHostProbe.Shell,
-                      capture: RemoteHostProbe.Capture) throws -> RemoteHostState.Facts {
-        let answer = try capture(try RemoteHostState.factsCommand(connection, target: target, shell: shell))
+    /// facts asks the host what runs and what is installed there.
+    static func facts(_ connection: TerminfoInstall.Connection, capture: RemoteHostProbe.Capture) throws -> RemoteHostState.Facts {
+        let answer = try capture(try RemoteHostState.factsCommand(connection))
         guard RemoteHostState.answered(answer.output) else {
             throw SocketClientError("\(connection.destination) did not say what runs there")
         }
-        return RemoteHostState.facts(output: answer.output, target: target,
-                                     definedRemote: RemoteCommands.current.command(for: connection.destination) != nil)
+        return RemoteHostState.facts(output: answer.output)
     }
 }
 
@@ -35,11 +32,9 @@ extension ServerProbe {
                        setup: RemoteSetup.Report? = nil, json: Bool) -> String {
         let server = RemoteHostProbe.server(for: platform, host: host)
         if json {
-            var object: [String: Any] = ["host": host, "shell": platform.shell.rawValue, "system": platform.system,
-                                         "architecture": platform.architecture]
+            var object: [String: Any] = ["host": host, "system": platform.system, "architecture": platform.architecture]
             switch server {
             case .linux(let architecture): object["server"] = ["available": true, "asset": "linux-\(architecture)"]
-            case .windows(let architecture): object["server"] = ["available": true, "asset": "windows-\(architecture)"]
             case .unavailable(let reason): object["server"] = ["available": false, "reason": reason]
             }
             if let state {
@@ -56,10 +51,9 @@ extension ServerProbe {
         }
         let verdict = switch server {
         case .linux(let architecture): "agterm-server: linux-\(architecture)"
-        case .windows(let architecture): "agterm-server: windows-\(architecture)"
         case .unavailable(let reason): "agterm-server: none: \(reason)"
         }
-        var lines = ["shell: \(platform.shell.rawValue)", "system: \(platform.system)", "architecture: \(platform.architecture)", verdict]
+        var lines = ["system: \(platform.system)", "architecture: \(platform.architecture)", verdict]
         if let state {
             lines.append("running: " + kind(state.facts.running) + (version(state.facts.running).map { " \($0)" } ?? ""))
             lines.append("installed server: \(state.facts.installedServer ?? "none")")
@@ -99,7 +93,6 @@ extension ServerProbe {
             ["step": "ask-version", "installed": installed, "shipped": shipped, "running": running]
         case .install(let reason): ["step": "install", "reason": reason]
         case .startServer: ["step": "start-server"]
-        case .startTerminal: ["step": "start-terminal"]
         case .startServerOrWait: ["step": "start-server-or-wait"]
         case .refuse(let reason): ["step": "refuse", "reason": reason]
         }
@@ -111,7 +104,6 @@ extension ServerProbe {
         case .askVersion(let installed, let shipped, _, _): "ask: agterm-server \(installed) is installed, this build ships \(shipped)"
         case .install(let reason): "install: \(reason)"
         case .startServer: "start agterm-server"
-        case .startTerminal: "ask: start agterm-win"
         case .startServerOrWait: "ask: start agterm-server, or wait for agterm-linux"
         case .refuse(let reason): "refuse: \(reason)"
         }
@@ -122,7 +114,7 @@ extension ServerProbe {
                       state: (facts: RemoteHostState.Facts, action: RemoteHostState.Action)?, capture: RemoteHostProbe.Capture) -> RemoteSetup.Report {
         let server = RemoteHostProbe.server(for: platform, host: connection.destination)
         var manager: UserManagerState?
-        if case .linux? = server.target, state != nil {
+        if server.architecture != nil, state != nil {
             manager = (try? capture(try UserManagerState.probeCommand(connection))).map { UserManagerState(probeOutput: $0.output) } ?? .unreachable
         }
         return RemoteSetup.report(server: server, facts: state?.facts, action: state?.action, userManager: manager)
@@ -133,9 +125,6 @@ extension ServerProbe {
         let host = connection.destination
         do {
             return try RemoteHostProbe.run(connection, capture: capture)
-        } catch RemoteHostProbe.Failure.unknownShell(let printed) {
-            throw SocketClientError("could not tell which shell \(host) runs commands in; agterm speaks sh and cmd"
-                + (printed.isEmpty ? "" : ": \(printed)"))
         } catch RemoteHostProbe.Failure.unreadablePlatform(let printed) {
             throw SocketClientError("could not read \(host)'s system and architecture" + (printed.isEmpty ? "" : ": \(printed)"))
         }

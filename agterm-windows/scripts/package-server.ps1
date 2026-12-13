@@ -1,10 +1,11 @@
 # agterm-server's zip for one Windows architecture, as scripts/server-package.sh packs the Linux tarball: agterm-server-win,
-# agtermctl, zmx, msvcp140.dll and the vcruntime DLLs it imports, the agent hooks, the skill and zmx's license, at the archive root.
+# agtermctl, agterm-ssh (sshd's DefaultShell for this server, #608), zmx, msvcp140.dll and the vcruntime DLLs it imports, the agent
+# hooks, the skill and zmx's license, at the archive root.
 # The exes link the Swift runtime and vcruntime statically (scripts\swift-build-static.ps1); msvcp140.dll and its vcruntime DLLs ship app-local for
 # hosts without the VC++ runtime.
 # usage: scripts\package-server.ps1 -Arch x64|arm64 -Version VERSION -Output DIR
 #   -> DIR\agterm-server-VERSION-windows-x86_64|aarch64.zip and its .sha256
-# needs scripts\fetch-zmx.ps1 -Arch ARCH; builds agtermCore's release products itself.
+# needs scripts\fetch-zmx.ps1 -Arch ARCH; builds agtermCore's release products and agterm-ssh itself.
 param(
     [ValidateSet("x64", "arm64")][string]$Arch = "x64",
     [Parameter(Mandatory)][string]$Version,
@@ -31,13 +32,19 @@ try {
     if ($LASTEXITCODE) { throw "swift build agtermctl failed" }
     $build = (& $static --show-bin-path | Select-Object -Last 1).Trim()
 } finally { Pop-Location; [IO.File]::WriteAllText($stamp, $original) }
+Push-Location $root
+try {
+    & $static --product agterm-ssh
+    if ($LASTEXITCODE) { throw "swift build agterm-ssh failed" }
+    $shim = Join-Path (& $static --show-bin-path | Select-Object -Last 1).Trim() "agterm-ssh.exe"
+} finally { Pop-Location }
 $reported = (& (Join-Path $build "agterm-server-win.exe") --version | Select-Object -First 1).Trim()
 if ($reported -ne $Version) { throw "agterm-server-win reports version $reported, not $Version" }
 
 $stage = Join-Path $env:TEMP "agterm-server-stage-$Arch"
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 New-Item -ItemType Directory (Join-Path $stage "resources\skill"), (Join-Path $stage "licenses\zmx") | Out-Null
-Copy-Item (Join-Path $build "agterm-server-win.exe"), (Join-Path $build "agtermctl.exe"), (Join-Path $zmx "zmx.exe") $stage
+Copy-Item (Join-Path $build "agterm-server-win.exe"), (Join-Path $build "agtermctl.exe"), $shim, (Join-Path $zmx "zmx.exe") $stage
 Get-ChildItem $build -Directory -Filter "*.resources" | % { Copy-Item -Recurse $_.FullName $stage }
 "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll" | % { Copy-Item (Join-Path $env:SystemRoot "System32\$_") $stage }
 Copy-Item -Recurse (Join-Path $root "Resources\agent-status") (Join-Path $stage "resources\agent-status")

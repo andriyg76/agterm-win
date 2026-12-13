@@ -1,6 +1,7 @@
 # local-server (#428): agterm-server-win from the zip windows.yml packs from the same commit, installed into a home the
-# case owns (AGTERM_SERVER_HOME) and reached as the remotes.conf record `[remote.local-server] cmd = 'cmd /d /c'`, so a server
-# window's path runs on any Windows runner, arm64 included, without WSL or Docker. Dot-sourced by shell-cases.ps1.
+# case owns (AGTERM_SERVER_HOME) and reached through the server's own agterm-ssh.exe as the remotes.conf record
+# `[remote.local-server] cmd = '"…\agterm-ssh.exe" -c {cmd}'`, as sshd runs its DefaultShell (#608), so a server window's
+# path runs on any Windows runner, arm64 included, without WSL, Docker or sshd. Dot-sourced by shell-cases.ps1.
 # AGTERM_WIN_SERVER_ZIP names the zip, or the folder package-server.ps1 wrote it to; the cases skip without it.
 
 $localServerName = "local-server"
@@ -47,7 +48,8 @@ function Start-LocalServer([string]$state, [hashtable]$Settings = @{}, [hashtabl
 
         $config = Join-Path $state "config"
         New-Item -ItemType Directory -Force $config | Out-Null
-        [IO.File]::WriteAllText((Join-Path $config "remotes.conf"), "# seeded by the local-server cases`n$(Format-Remote $localServerName 'cmd /d /c')`n")
+        $shim = Join-Path $serverHome ".local\lib\agterm-server\agterm-ssh.exe"
+        [IO.File]::WriteAllText((Join-Path $config "remotes.conf"), "# seeded by the local-server cases`n$(Format-Remote $localServerName "`"$shim`" -c {cmd}")`n")
         $native = @{ general = @{ serverUpdates = "older" } } + $Settings
         [IO.File]::WriteAllText((Join-Path $state "native.json"), ($native | ConvertTo-Json -Depth 8))
     } catch {

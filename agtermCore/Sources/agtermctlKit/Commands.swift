@@ -93,10 +93,8 @@ public struct Agtermctl: ParsableCommand {
                       Recent.self, Zmx.self, Catalog.self, Terminfo.self, Paste.self] + hostSubcommands + [Clipboard.self, Update.self, Version.self]
     )
 
-    #if os(macOS)
+    #if os(macOS) || os(Windows)
     private static let hostSubcommands: [ParsableCommand.Type] = [Server.self]
-    #elseif os(Windows)
-    private static let hostSubcommands: [ParsableCommand.Type] = [Server.self, RemoteExec.self]
     #else
     private static let hostSubcommands: [ParsableCommand.Type] = []
     #endif

@@ -116,7 +116,7 @@ extension NativeTerminal {
         }
         return NativePasteTransfer.send(offer, to: origin).map { paths in
             // a Windows origin's shell reads Windows quoting; any other's, a POSIX shell's
-            if RemoteWindowsHosts.current.reach(for: origin) != nil { return TerminalInput.droppedPaths(paths, wsl: false) }
+            if paths.contains(where: NativePasteTransfer.isDrivePath) { return TerminalInput.droppedPaths(paths, wsl: false) }
             if case .image = offer.action { return ShellEscape.path(paths[0]) }
             return offer.insertText(filePaths: paths) ?? ""
         }
@@ -135,7 +135,7 @@ enum NativePasteTransfer {
     }
 
     /// send copies the offer's files or image to `origin` through its `agtermctl paste receive` and answers the paths
-    /// there, one per file or one for the image; a Windows origin's with backslashes.
+    /// there, one per file or one for the image; a Windows origin's, which name a drive, with backslashes.
     static func send(_ offer: PasteOffer, to origin: String) -> Result<[String], NativePasteFailure> {
         let image: Data? = if case .image(let data) = offer.action { data } else { nil }
         do {
@@ -148,11 +148,17 @@ enum NativePasteTransfer {
             guard paths.count == (image == nil ? offer.fileURLs.count : 1) else {
                 return .failure(NativePasteFailure(reason: "the origin answered for a different paste"))
             }
-            guard RemoteWindowsHosts.current.reach(for: origin) != nil else { return .success(paths) }
+            guard paths.contains(where: isDrivePath) else { return .success(paths) }
             return .success(paths.map { $0.replacingOccurrences(of: "/", with: "\\") })
         } catch {
             return .failure(NativePasteFailure(reason: PasteStaging.reason(for: error)))
         }
+    }
+
+    /// isDrivePath is whether `path` names a Windows drive (`C:/x`, `C:\x`), which only a Windows origin answers.
+    static func isDrivePath(_ path: String) -> Bool {
+        let characters = Array(path.prefix(3))
+        return characters.count == 3 && characters[0].isASCII && characters[0].isLetter && characters[1] == ":" && "/\\".contains(characters[2])
     }
 
     /// receive runs `origin`'s `agtermctl paste receive` with `bundle` on its stdin, ended after 15 seconds plus one per

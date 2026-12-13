@@ -8,7 +8,7 @@ struct RemoteSetupTests {
     private func report(_ running: RemoteHostState.Running, installed: String? = nil, terminal: Bool = false, shipped: String? = "0.46.0-agw",
                         manager: UserManagerState? = .ready) -> RemoteSetup.Report {
         let facts = RemoteHostState.Facts(running: running, installedServer: installed, terminalInstalled: terminal)
-        let action = RemoteHostState.action(facts, host: "box", target: .linux(architecture: "x86_64"), shipped: shipped, policy: .ask)
+        let action = RemoteHostState.action(facts, host: "box", shipped: shipped, policy: .ask)
         return RemoteSetup.report(server: linux, facts: facts, action: action, userManager: manager)
     }
 

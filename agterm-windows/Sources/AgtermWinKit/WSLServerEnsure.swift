@@ -14,6 +14,9 @@ public enum WSLServerHealth: Equatable, Sendable {
     /// terminalStopped: agterm-linux is installed and not running; the user starts agterm-server or waits for it
     case terminalStopped(installedServer: String?)
     case cannotServe(String)
+    /// answered: a Windows host's agterm-win or agterm-server-win answered `version` through `agterm-ssh.exe`; the connect
+    /// checks the versions, since agterm-win installs, starts and replaces nothing there
+    case answered
 
     /// init reads `RemoteHostState`'s facts for a distribution or a Linux container.
     public init(facts: RemoteHostState.Facts, label: String) {
@@ -198,6 +201,8 @@ public enum WSLServerEnsure {
             return .install(reason: "agterm-server did not answer (\(detail))")
         case .cannotServe(let reason):
             return .refuse(reason)
+        case .answered:
+            return .connect
         case .missingInstall:
             facts = .init(running: .nothing, installedServer: nil, terminalInstalled: false)
         case .versionMismatch(let installed, _), .ready(let installed):
@@ -209,7 +214,7 @@ public enum WSLServerEnsure {
         case .terminalStopped(let installed):
             facts = .init(running: .nothing, installedServer: installed, terminalInstalled: true)
         }
-        switch RemoteHostState.action(facts, host: "", target: .linux(architecture: ""), shipped: expectedVersion, policy: policy) {
+        switch RemoteHostState.action(facts, host: "", shipped: expectedVersion, policy: policy) {
         case .attach:
             return .connect
         case .install(let reason):
@@ -218,7 +223,7 @@ public enum WSLServerEnsure {
             return .startServiceThenConnect
         case .askVersion(let installed, let shipped, let defaultUpdate, let running):
             return .askVersion(ServerVersionQuestion(installed: installed, expected: shipped, defaultUpdate: defaultUpdate, running: running))
-        case .startServerOrWait, .startTerminal:
+        case .startServerOrWait:
             return .askTerminal(serverInstalled: facts.installedServer != nil)
         case .refuse(let reason):
             return .refuse(reason)
