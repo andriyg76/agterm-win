@@ -116,7 +116,8 @@ function Invoke-ServerAttach($Shell, $Backend) {
         Save-Snapshot $Shell "attached-split" $local
     }
     Note "a restart of the attached row's split runs on the server, keeps the split and leads the new shell (#606, #594)"
-    $restart = Invoke-Ctl $state @("session", "restart", "--pane", "right", "--target", $row)
+    # the split sits at its shell prompt, which upstream refuses to replay, so the restart names a line
+    $restart = Invoke-Ctl $state @("session", "restart", "--pane", "right", "--command", "echo restarted-split", "--target", $row)
     if ($restart.error -match "too old to restart") { Note "the server predates restart.respawn: $($restart.error)" }
     elseif (-not $restart.ok) { $failures += "session restart on the attached row replied $($restart | ConvertTo-Json -Compress -Depth 4)" }
     else {
