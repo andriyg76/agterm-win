@@ -36,7 +36,7 @@ public enum SshCommandShim {
     }
 
     /// attach reads `ZMX_…= … <zmx> attach <daemon> /bin/sh -c <guard>`, with the daemon by its portable name, which
-    /// is mapped back to agterm-win's local one, and the POSIX guard swapped for a cmd one.
+    /// is mapped back to this host's local one (a pane's or a server scratch's), and the POSIX guard swapped for a cmd one.
     static func attach(_ words: [String]) -> Plan {
         let assignments = Array(words.prefix(while: isAssignment))
         let rest = Array(words.dropFirst(assignments.count))
@@ -45,7 +45,7 @@ public enum SshCommandShim {
     }
 
     static func localDaemon(_ name: String) -> String {
-        ZmxSupport.paneIdentity(fromDaemonName: name).map(ZmxSupport.localDaemonName) ?? name
+        ZmxSupport.hostDaemonName(name)
     }
 
     static func isAssignment(_ word: String) -> Bool {
