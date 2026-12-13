@@ -7,8 +7,6 @@ import agtermCore
 /// `ControlServer+HeldQuestions` does: the window must be one the phone's catalog serves, and the pane is in view while
 /// it is drawn in a window that is not minimized on a PC in use, or reported shown by a Mac attached to it.
 extension NativeOrigin {
-    /// idleLimit is how long without keyboard or mouse input the PC stops counting as watched, a Mac's `macIdleLimit`.
-    static let idleLimit: TimeInterval = 120
     static let heldSweepInterval: UInt64 = 2_000_000_000
 
     /// attachHeldQuestions gives a local window's store the app's book, its hold check and the phone push.
@@ -31,6 +29,8 @@ extension NativeOrigin {
                              hostName: ProcessInfo.processInfo.hostName,
                              send: PhonePushRelay.sender { message in Task { @MainActor in log("phone: alert not sent: \(message)") } })
         push.held = heldBook
+        // nothing goes out while this PC or a Mac attached to its sessions is in use
+        push.away = { [weak self] in !Self.pcInUse() && self?.presentationHub.viewerInUse() != true }
         push.windowOf = { id in NativeApp.shells.first { $0.serverName == nil && $0.localStore.session(withID: id) != nil }?.windowID }
         push.paneQuiet = { [weak self] id, pane in
             guard let self, let store = localStore(forSession: id), let session = store.session(withID: id),
@@ -103,15 +103,49 @@ extension NativeOrigin {
         return !ZmxLeadBook.shared.covered(pane: pane)
     }
 
-    /// pcInUse is an unlocked session with keyboard or mouse input within `idleLimit`. A locked workstation has another
-    /// input desktop, which this process cannot open.
+    /// pcInUse is this PC's activity judged with Settings ▸ Phones' inactivity timer, read on every call.
     static func pcInUse() -> Bool {
-        guard let desktop = OpenInputDesktop(0, false, DWORD(DESKTOP_SWITCHDESKTOP)) else { return false }
-        CloseDesktop(desktop)
+        pcActivity().inUse(idleMinutes: NativeApp.settings.effectivePhoneIdleMinutes)
+    }
+
+    /// pcActivity reads the display, the lock and the last input. A locked workstation has another input desktop, which
+    /// this process cannot open; the display state comes from the power notification `PCDisplay` keeps.
+    static func pcActivity() -> MacActivity {
+        let desktop = OpenInputDesktop(0, false, DWORD(DESKTOP_SWITCHDESKTOP))
+        if let desktop { CloseDesktop(desktop) }
         var input = LASTINPUTINFO()
         input.cbSize = UINT(MemoryLayout<LASTINPUTINFO>.size)
-        guard GetLastInputInfo(&input) else { return true }
-        let idle = DWORD(truncatingIfNeeded: GetTickCount64()) &- input.dwTime
-        return TimeInterval(idle) / 1000 < idleLimit
+        let idle = GetLastInputInfo(&input)
+            ? TimeInterval(DWORD(truncatingIfNeeded: GetTickCount64()) &- input.dwTime) / 1000 : nil
+        return MacActivity(displayAsleep: PCDisplay.asleep, screenLocked: desktop == nil, idleSeconds: idle)
+    }
+}
+
+/// PCDisplay follows the console display's power state (`GUID_CONSOLE_DISPLAY_STATE`), which Windows reports to a window
+/// that registers for it, at once and on each change; a dimmed display still counts as awake.
+@MainActor
+enum PCDisplay {
+    private(set) static var asleep = false
+    // GUID_CONSOLE_DISPLAY_STATE, spelled out: the SDK only declares it, and no import library defines it
+    private static let displayState = GUID(Data1: 0x6FE6_9556, Data2: 0x704A, Data3: 0x47A0,
+                                           Data4: (0x8F, 0x24, 0xC2, 0x8D, 0x93, 0x6F, 0xDA, 0x47))
+
+    /// register asks for the notification on each shell window, so it outlives any one of them; it ends with its window.
+    static func register(_ window: HWND) {
+        var guid = displayState
+        _ = RegisterPowerSettingNotification(UnsafeMutableRawPointer(window), &guid, DWORD(DEVICE_NOTIFY_WINDOW_HANDLE))
+    }
+
+    /// powerBroadcast takes a window's WM_POWERBROADCAST; true when it was the display state.
+    static func powerBroadcast(_ wParam: WPARAM, _ lParam: LPARAM) -> Bool {
+        guard wParam == WPARAM(PBT_POWERSETTINGCHANGE),
+              let setting = UnsafePointer<POWERBROADCAST_SETTING>(bitPattern: Int(lParam)) else { return false }
+        var guid = displayState
+        guard withUnsafeBytes(of: &guid, { mine in withUnsafeBytes(of: setting.pointee.PowerSetting) { mine.elementsEqual($0) } }),
+              setting.pointee.DataLength >= DWORD(MemoryLayout<DWORD>.size) else { return false }
+        let state = UnsafeRawPointer(setting).advanced(by: MemoryLayout<POWERBROADCAST_SETTING>.offset(of: \.Data)!)
+            .loadUnaligned(as: DWORD.self)
+        asleep = state == 0
+        return true
     }
 }

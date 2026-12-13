@@ -21,6 +21,8 @@ final class SettingsWindow {
         var blockedStatusSound: String?
         /// serverAtLaunch are the remotes ticked to start their agterm-server at launch.
         var serverAtLaunch: Set<String> = []
+        /// phoneIdleMinutes is Settings ▸ Phones' inactivity timer, nil for Off.
+        var phoneIdleMinutes: Int?
         /// liveUnavailable is why this launch could not use Live sessions; shown, never edited.
         var liveUnavailable: String?
     }
@@ -68,7 +70,7 @@ final class SettingsWindow {
         case inputLayout, configDirectory, chooseConfig, defaultConfig, keymapDiagnostics, reloadKeymap, inheritGhostty, linkOpenMode
         case confirmQuit, sidebarDensity, sidebarFontSize, sidebarFontArrows, interfaceFontSize, interfaceFontArrows
         case hooksDiagnostics, reloadHooks, alwaysDark, dialogStyle, serverUpdates, appIcon, inputLayoutMode
-        case phonesSshd, openSshSettings, phonesList, addPhone, removePhone, phonesNote
+        case phonesSshd, openSshSettings, phonesList, addPhone, removePhone, phonesNote, phoneIdle
     }
 
     static let tabStop = Int32(WS_TABSTOP)
@@ -311,7 +313,8 @@ final class SettingsWindow {
     /// values reads every section's controls.
     private var values: Values {
         Values(appearance: appearance, points: points, notifications: notifications, general: general, interface: interface,
-               agentStatus: agentStatus, keyMapping: keyMapping, blockedStatusSound: blockedSoundName, serverAtLaunch: serverAtLaunch)
+               agentStatus: agentStatus, keyMapping: keyMapping, blockedStatusSound: blockedSoundName, serverAtLaunch: serverAtLaunch,
+               phoneIdleMinutes: phoneIdleMinutes)
     }
 
     fileprivate func command(_ id: Int32, notification: Int32) {

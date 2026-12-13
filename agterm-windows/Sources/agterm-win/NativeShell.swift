@@ -415,6 +415,7 @@ final class NativeShell {
             exit(1)
         }
         self.window = window
+        PCDisplay.register(window)
         nt_dark_title_bar(UnsafeMutableRawPointer(window), ChromePalette.recompute(theme: NativeTerminal.theme).isDark ? 1 : 0)
         nt_window_icons(UnsafeMutableRawPointer(window))
         dpi = GetDpiForWindow(window)
@@ -1108,6 +1109,7 @@ final class NativeShell {
                                                          interface: settings.interface, agentStatus: settings.agentStatus, keyMapping: settings.keyMapping,
                                                          blockedStatusSound: settings.blockedStatusSound,
                                                          serverAtLaunch: Set(ServerLaunch.atLaunch(settings.serverLaunch)),
+                                                         phoneIdleMinutes: settings.effectivePhoneIdleMinutes,
                                                          liveUnavailable: zmx.decision.requested == .live ? zmx.decision.liveUnavailableReason : nil),
                             themes: TerminalAppearance.themes.catalog.names, fonts: TerminalAppearance.monospaceFonts,
                             distributions: listed, tab: tab,
@@ -1121,6 +1123,7 @@ final class NativeShell {
                                 let inherits = settings.general.inheritsGlobalGhosttyConfig
                                 settings.notifications = kept.notifications
                                 settings.blockedStatusSound = kept.blockedStatusSound
+                                settings.phoneIdleMinutes = kept.phoneIdleMinutes
                                 settings.general = kept.general
                                 settings.interface = kept.interface
                                 nt_set_app_icon(appIcon.group)
@@ -5064,6 +5067,8 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
         case UINT(WM_CLOSE):
             NativeApp.closeWindow(shell)
             return 0
+        case UINT(WM_POWERBROADCAST) where PCDisplay.powerBroadcast(wParam, lParam):
+            return 1
         case UINT(WM_SETTINGCHANGE):
             if let area = UnsafePointer<UInt16>(bitPattern: Int(lParam)), String(decodingCString: area, as: UTF16.self) == "ImmersiveColorSet" {
                 shell.systemAppearanceChanged()

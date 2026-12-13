@@ -242,6 +242,8 @@ final class RemoteWindow: RemoteCatalogEffects {
                 self?.changed()
             },
             viewed: { [weak self] in self?.onViewed?(id) ?? [] },
+            // a PC in use defers the server's phone alerts, as an attached Mac's report does
+            inUse: { NativeOrigin.pcInUse() },
             warn: { log("presentation for \(id): \($0)") })
         let client = RemotePresentationClient(argv: argv, presentationVersion: binding.presentationVersion, transport: transport,
                                               effects: effects, presents: true, acceptsFiles: true,
