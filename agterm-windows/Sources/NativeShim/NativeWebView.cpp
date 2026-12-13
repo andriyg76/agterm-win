@@ -4,6 +4,7 @@
 #include <wrl.h>
 
 #include <shlwapi.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,6 +17,8 @@ namespace {
 
 constexpr UINT kPageSetup = WM_APP + 40;
 constexpr int kMaxPages = 32;
+// PageNewWindow.token in AgtermWinKit: beyond every nt_page_execute token, so no page message can pose as one
+constexpr int64_t kNewWindowToken = INT64_MAX;
 
 struct PageMessage {
   PageMessage *next = nullptr;
@@ -117,6 +120,23 @@ struct WideText {
   void add(const wchar_t *more) { add(more, wcslen(more)); }
 };
 
+void addJSONString(WideText &out, const wchar_t *text) {
+  out.add(L"\"");
+  for (const wchar_t *c = text; *c; c++) {
+    if (*c == L'"' || *c == L'\\') {
+      out.add(L"\\");
+      out.add(c, 1);
+    } else if (*c < 0x20) {
+      wchar_t escaped[8];
+      swprintf(escaped, 8, L"\\u%04x", static_cast<unsigned>(*c));
+      out.add(escaped);
+    } else {
+      out.add(c, 1);
+    }
+  }
+  out.add(L"\"");
+}
+
 // filePaths appends to `out` a JSON array of the paths of the files a page posted with postMessageWithAdditionalObjects
 // (an accepting page's drop); false when it posted none
 bool filePaths(ICoreWebView2WebMessageReceivedEventArgs *args, WideText &out) {
@@ -136,20 +156,7 @@ bool filePaths(ICoreWebView2WebMessageReceivedEventArgs *args, WideText &out) {
     if (FAILED(objects->GetValueAtIndex(index, &object)) || !object || FAILED(object.As(&file)) || FAILED(file->get_Path(&path)) || !path) continue;
     if (!first) out.add(L",");
     first = false;
-    out.add(L"\"");
-    for (const wchar_t *c = path; *c; c++) {
-      if (*c == L'"' || *c == L'\\') {
-        out.add(L"\\");
-        out.add(c, 1);
-      } else if (*c < 0x20) {
-        wchar_t escaped[8];
-        swprintf(escaped, 8, L"\\u%04x", static_cast<unsigned>(*c));
-        out.add(escaped);
-      } else {
-        out.add(c, 1);
-      }
-    }
-    out.add(L"\"");
+    addJSONString(out, path);
     CoTaskMemFree(path);
   }
   out.add(L"]");
@@ -403,6 +410,26 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                             })
                             .Get(),
                         &messageToken);
+                    // no WebView2 popup window, ever: the app decides the address as a Mac does (#600)
+                    EventRegistrationToken windowToken{};
+                    web->add_NewWindowRequested(
+                        Callback<ICoreWebView2NewWindowRequestedEventHandler>(
+                            [view](ICoreWebView2 *, ICoreWebView2NewWindowRequestedEventArgs *args) -> HRESULT {
+                              args->put_Handled(TRUE);
+                              LPWSTR uri = nullptr;
+                              BOOL user = FALSE;
+                              args->get_IsUserInitiated(&user);
+                              if (FAILED(args->get_Uri(&uri)) || !uri) return S_OK;
+                              WideText request;
+                              request.add(L"{\"url\":");
+                              addJSONString(request, uri);
+                              request.add(user ? L",\"user\":true}" : L",\"user\":false}");
+                              enqueue(view, kNewWindowToken, request.text);
+                              CoTaskMemFree(uri);
+                              return S_OK;
+                            })
+                            .Get(),
+                        &windowToken);
                     ComPtr<ICoreWebView2_2> web2;
                     if (SUCCEEDED(web.As(&web2))) {
                       EventRegistrationToken loadedToken{};
