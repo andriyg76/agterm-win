@@ -139,6 +139,10 @@ jobs:
           [IO.File]::WriteAllText("$PWD/vendor/server/agterm-server.sha256", ($sums -join "`n") + "`n")
           Set-Content vendor/server/.version $line
           Get-Content vendor/server/agterm-server.sha256
+          # no release carries this version, so the packages carry its assets and server install takes them from there
+          Remove-Item -Recurse -Force vendor/server/assets -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force vendor/server/assets | Out-Null
+          Copy-Item "$env:RUNNER_TEMP/ci-server-linux/agterm-server-$env:SERVER_VERSION-linux-*.tar.gz", $zip.FullName vendor/server/assets
       - name: Package unsigned installer, portable zip and MSIX
         run: |
           $version = (Get-Content VERSION -TotalCount 1).Trim()
