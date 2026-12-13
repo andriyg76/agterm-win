@@ -42,7 +42,7 @@ public enum WindowsUpdates {
         public var asksStore: Bool { self == .store }
     }
 
-    /// feed is GitHub's latest release of this fork, which leaves out the `version/v*` maintenance lines.
+    /// feed is GitHub's latest release of this fork, which leaves out patches of an older `release/v*` line.
     public static let feed = URL(string: "https://api.github.com/repos/andriyg76/agterm-win/releases/latest")!
     public static let wingetCommand = "winget upgrade andriyg76.agterm-win"
     public static let chocoCommand = "choco upgrade agterm-win"
