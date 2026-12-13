@@ -122,6 +122,8 @@ private final class FakeHost: NativeControlHost {
     /// originKinds is each attached row's origin frame kinds; a row missing from it has no stream up.
     var originKinds: [UUID: Set<String>] = [:]
     func attachedOriginSupports(_ id: UUID, kind: String) -> Bool? { originKinds[id].map { $0.contains(kind) } }
+    var ledRestarts: [(UUID, UUID)] = []
+    func leadRestartedPane(_ identity: UUID, session id: UUID) { ledRestarts.append((identity, id)) }
     var followHolds: [String] = []
     func holdCompanionFollow(_ host: String) { followHolds.append("hold \(host)") }
     func releaseCompanionFollow(_ host: String) { followHolds.append("release \(host)") }
@@ -312,11 +314,12 @@ private final class FakeHost: NativeControlHost {
     }
     var forwarded: [[String]] = []
     var forwardedAttaching: [Bool] = []
+    var attachedReply = ControlResponse(ok: true)
     func runAttached(_ action: AttachedForward, origin: AttachedOrigin, attaching: Bool) async -> AttachedOutcome {
         forwarded.append(action.words)
         forwardedAttaching.append(attaching)
         followHolds.append("run")
-        return .done(ControlResponse(ok: true))
+        return .done(attachedReply)
     }
 
     var opened: [NativeOverlay.Open] = []
@@ -608,10 +611,20 @@ struct NativeControlTests {
         #expect(restarted.ok)
         #expect(host.forwarded == [["session", "restart", "--target", "R1", "--pane-id", left.uuidString, "--command=htop"]])
         #expect(host.forwardedAttaching == [true])
+        #expect(host.ledRestarts.isEmpty)
+        var receipt = ControlResult()
+        receipt.restart = ControlRestartReceipt(paneID: left.uuidString, oldPid: 10, newPid: 11, replayedArgv: nil)
+        host.attachedReply = ControlResponse(ok: true, result: receipt)
+        let confirmed = await handle(request, host)
+        #expect(confirmed.result?.restart?.paneID == local.uuidString)
+        #expect(host.ledRestarts.map(\.0) == [local] && host.ledRestarts.map(\.1) == [attached])
+        let tree = try #require(await handle(ControlRequest(cmd: .tree), host).result?.tree)
+        let node = tree.workspaces.flatMap(\.sessions).first { $0.id == attached.uuidString }
+        #expect(node?.surfaces?.first { $0.kind == "left" }?.originPaneID == left.uuidString)
         var stale = ControlArgs(pane: "left")
         stale.paneID = UUID().uuidString
         let refused = await handle(ControlRequest(cmd: .sessionRestart, target: attached.uuidString, args: stale), host)
-        #expect(refused.ok == false && host.forwarded.count == 1)
+        #expect(refused.ok == false && host.forwarded.count == 2)
     }
 
     @Test func zmxAttachRefusesARemoteWindow() async {

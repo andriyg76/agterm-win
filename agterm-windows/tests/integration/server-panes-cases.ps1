@@ -70,6 +70,14 @@ function Invoke-ServerPanes($Shell, $Backend) {
     $scratchLead = Invoke-Ctl $state @("session", "lead", "--pane", "scratch", "--target", $id)
     if ($scratchLead.error -ne "the scratch terminal has no lead") { $failures += "session lead --pane scratch replied $($scratchLead | ConvertTo-Json -Compress)" }
 
+    Note "a restarted server pane leads its new shell (#594)"
+    $restart = Invoke-Ctl $state @("session", "restart", "--target", $id)
+    if ($restart.error -match "too old") { Note "the server predates session.restart: $($restart.error)" }
+    elseif (-not $restart.ok) { $failures += "session restart on the server row replied $($restart | ConvertTo-Json -Compress -Depth 4)" }
+    elseif (-not (Wait-Until { (& $lead "left") -eq "leader" -and (Get-PaneText $state $id "left") -match $Backend.Prompt } 30)) {
+        $failures += "the restarted server pane reads lead '$(& $lead "left")'"
+    }
+
     Note "ratio and focus"
     $resized = Invoke-Ctl $state @("session", "resize", "--target", $id, "--split-ratio", "0.3")
     if ($resized.result.ratio -ne 0.3) { $failures += "resize replied $($resized | ConvertTo-Json -Compress)" }

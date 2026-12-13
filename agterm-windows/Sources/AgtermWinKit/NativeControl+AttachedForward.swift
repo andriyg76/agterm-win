@@ -84,6 +84,7 @@ extension NativeControl {
                let local = store.session(withID: plan.row)?.remotePresentation?.binding.localPane(forRemote: pane) {
                 result.restart = ControlRestartReceipt(paneID: local.uuidString, oldPid: receipt.oldPid, newPid: receipt.newPid,
                                                       replayedArgv: receipt.replayedArgv)
+                if reply.ok { host.leadRestartedPane(local, session: plan.row) }
             }
             host.structureChanged(store, selectionMoved: false)
             return ControlResponse(ok: true, result: result)

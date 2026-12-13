@@ -5336,7 +5336,10 @@ extension NativeShell: NativeControlHost {
             rebuild()
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }
-        return await perform(.restart(id, pane: .left, command: nil), on: id)
+        let reply = await perform(.restart(id, pane: .left, command: nil), on: id)
+        // a catalog row's pane carries the server's own pane id, so the receipt names it as here
+        if reply.ok, let pane = reply.result?.restart.flatMap({ UUID(uuidString: $0.paneID) }) { leadRestartedPane(pane, session: id) }
+        return reply
     }
 
     func selectSession(_ id: Foundation.UUID) { select(id, records: false) }
