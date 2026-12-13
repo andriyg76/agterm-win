@@ -567,6 +567,38 @@ $shellCases["overlay-escape"] = {
     $failures
 }
 
+# a page that failed to load (upstream #1176): its host keeps the keyboard, so Ctrl+P still opens the palette over it,
+# and a bare Esc closes it
+$shellCases["overlay-failed-page-keys"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $window = Get-ShellWindow $Shell
+    $focus = { "(focus on '$([AgtermWin32]::ClassOf([AgtermInput]::FocusOf($window)))')" }
+    $open = Invoke-Ctl $state @("session", "overlay", "open", "--markdown", (Join-Path $Shell.Dir "absent.md"), "--target", $id)
+    $failed = Wait-Until { $n = Get-Node $state $id; if ($n.htmlOverlays -and $n.htmlOverlays[0].state -eq "failed") { $n.htmlOverlays[0] } } 20
+    if (-not $failed) { return @("the missing file did not fail its page: open $($open | ConvertTo-Json -Compress)") }
+    if (-not (Bring-Front $window)) { return @("could not bring the window forward for real key input") }
+    Start-Sleep -Milliseconds 500
+    $failures = @()
+    if ([AgtermWin32]::ClassOf([AgtermInput]::FocusOf($window)) -ne "agterm-page") { $failures += "the failed page's host does not hold the keyboard $(& $focus)" }
+    [AgtermInput]::Chord([byte]0x50, $false, $false)
+    $palette = Wait-Until { Get-Palette $window } 5
+    if (-not $palette) { return $failures + @("Ctrl+P over the failed page opened no palette $(& $focus)") }
+    Save-Snapshot $Shell "failed-page-palette"
+    [AgtermInput]::Stroke(0x1B, $false)
+    if (-not (Wait-Until { -not (Get-Palette $window) } 5)) { return $failures + @("Esc left the palette open") }
+    Start-Sleep -Milliseconds 300
+    if (-not (Get-Node $state $id).htmlOverlays) { return $failures + @("the palette's Esc also closed the failed page") }
+    [AgtermInput]::Stroke(0x1B, $false)
+    if (-not (Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10)) {
+        $failures += "Esc left the failed page open $(& $focus)"
+        Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+    }
+    $failures
+}
+
 # Stage B smoke: synthetic WSL, overlay ctl on unknown catalog id, tree stays up.
 $shellCases["overlay-server-disconnected"] = {
     param($Shell)

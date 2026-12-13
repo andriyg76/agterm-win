@@ -390,6 +390,11 @@ void nt_page_destroy(void *page);
 void nt_page_move(void *page, int32_t x, int32_t y, int32_t width, int32_t height);
 /// nt_page_focus gives the keyboard to the page's document.
 void nt_page_focus(void *page);
+/// nt_page_keys_off 1 keeps the keyboard on the page's host while its document gets none, for a page that failed to load:
+/// a bare Esc or Ctrl+. there queues PageEscape's message, and other keys are dropped. 0 gives the document its keys back.
+void nt_page_keys_off(void *page, int32_t off);
+/// nt_page_keys_are_off is whether `window` is the host of a page whose keys are off.
+int32_t nt_page_keys_are_off(void *window);
 void nt_page_navigate_file(void *page, const uint16_t *path);
 void nt_page_navigate_url(void *page, const uint16_t *url);
 /// nt_page_navigate_html loads UTF-16 document HTML in place (NavigateToString).

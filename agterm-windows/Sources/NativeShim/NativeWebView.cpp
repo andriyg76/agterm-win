@@ -60,7 +60,12 @@ struct PageView {
   int64_t nextResource = 0;
   bool closed = false;
   bool wantsFocus = false;
+  // a failed page's keys are the app's (nt_page_keys_off): the host keeps the focus and the document gets none
+  bool keysOff = false;
+  bool webFocused = false;
 };
+
+constexpr UINT kPageRefocus = WM_APP + 0x52;
 
 // a page that keeps no login runs InPrivate, so its cookies and storage end with it, as a Mac's non-persistent store does;
 // a persistent page takes the saved default profile that nt_browser_clear empties
@@ -316,7 +321,12 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                     controller->add_AcceleratorKeyPressed(
                         Callback<ICoreWebView2AcceleratorKeyPressedEventHandler>(
                             [view](ICoreWebView2Controller *, ICoreWebView2AcceleratorKeyPressedEventArgs *args) -> HRESULT {
-                              if (view->pageScripts) return S_OK;
+                              if (view->pageScripts && !view->keysOff) return S_OK;
+                              // a failed page whose document still has the focus hands it to the host on its next key
+                              if (view->keysOff) {
+                                args->put_Handled(TRUE);
+                                PostMessageW(view->host, kPageRefocus, 0, 0);
+                              }
                               COREWEBVIEW2_KEY_EVENT_KIND kind{};
                               UINT key = 0;
                               COREWEBVIEW2_PHYSICAL_KEY_STATUS status{};
@@ -333,6 +343,44 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                             })
                             .Get(),
                         &keyToken);
+                    EventRegistrationToken gotFocusToken{}, lostFocusToken{};
+                    controller->add_GotFocus(Callback<ICoreWebView2FocusChangedEventHandler>(
+                                                 [view](ICoreWebView2Controller *, IUnknown *) -> HRESULT {
+                                                   view->webFocused = true;
+                                                   // a click on a failed page gives its document the focus back
+                                                   if (view->keysOff) PostMessageW(view->host, kPageRefocus, 0, 0);
+                                                   return S_OK;
+                                                 })
+                                                 .Get(),
+                                             &gotFocusToken);
+                    controller->add_LostFocus(Callback<ICoreWebView2FocusChangedEventHandler>(
+                                                  [view](ICoreWebView2Controller *, IUnknown *) -> HRESULT {
+                                                    view->webFocused = false;
+                                                    return S_OK;
+                                                  })
+                                                  .Get(),
+                                              &lostFocusToken);
+                    // a page whose browser or renderer ended shows nothing live, and fails as a Mac page whose web
+                    // content process terminated does
+                    EventRegistrationToken processToken{};
+                    web->add_ProcessFailed(
+                        Callback<ICoreWebView2ProcessFailedEventHandler>(
+                            [view](ICoreWebView2 *, ICoreWebView2ProcessFailedEventArgs *args) -> HRESULT {
+                              COREWEBVIEW2_PROCESS_FAILED_KIND kind{};
+                              if (FAILED(args->get_ProcessFailedKind(&kind))) return S_OK;
+                              if (kind != COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED &&
+                                  kind != COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED) {
+                                return S_OK;
+                              }
+                              view->state = 2;
+                              wcscpy_s(view->error, kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED
+                                                        ? L"the page's browser process ended"
+                                                        : L"the page's renderer process ended");
+                              changed(view);
+                              return S_OK;
+                            })
+                            .Get(),
+                        &processToken);
                     EventRegistrationToken messageToken{};
                     web->add_WebMessageReceived(
                         Callback<ICoreWebView2WebMessageReceivedEventHandler>(
@@ -437,7 +485,9 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                     }
                     free(view->pendingHtml);
                     view->pendingHtml = nullptr;
-                    if (view->wantsFocus && GetFocus() == view->host) controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+                    if (view->wantsFocus && !view->keysOff && GetFocus() == view->host) {
+                      controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+                    }
                     return S_OK;
                   })
                   .Get());
@@ -462,8 +512,26 @@ LRESULT CALLBACK pageHostProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
   if (msg == WM_SETFOCUS) {
     // the document takes keys only through MoveFocus; a focus that comes before the controller waits for it
     PageView *view = pageOf(hwnd);
-    if (view && view->controller) view->controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+    if (view && view->keysOff) view->wantsFocus = false;
+    else if (view && view->controller) view->controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
     else if (view) view->wantsFocus = true;
+    return 0;
+  }
+  if (msg == kPageRefocus) {
+    PageView *view = pageOf(hwnd);
+    if (view && view->keysOff) SetFocus(hwnd);
+    return 0;
+  }
+  // with the keys off the host holds the focus: the app's loop has already taken its chords, a bare Esc or Ctrl+.
+  // closes as PageEscape does, and every other key goes nowhere; Alt chords keep their system meaning
+  if (msg == WM_KEYDOWN || msg == WM_KEYUP || msg == WM_CHAR || msg == WM_DEADCHAR) {
+    PageView *view = pageOf(hwnd);
+    if (!view || !view->keysOff) return DefWindowProcW(hwnd, msg, wParam, lParam);
+    bool repeat = (lParam & (1 << 30)) != 0;
+    bool ctrl = GetKeyState(VK_CONTROL) < 0, alt = GetKeyState(VK_MENU) < 0, shift = GetKeyState(VK_SHIFT) < 0;
+    bool escape = wParam == VK_ESCAPE && !ctrl && !alt && !shift;
+    bool period = wParam == VK_OEM_PERIOD && ctrl && !alt && !shift;
+    if (msg == WM_KEYDOWN && !repeat && (escape || period)) enqueue(view, 0, L"{\"agtermPageEscape\":true}");
     return 0;
   }
   return DefWindowProcW(hwnd, msg, wParam, lParam);
@@ -545,6 +613,23 @@ extern "C" void nt_page_move(void *page, int32_t x, int32_t y, int32_t width, in
 }
 
 extern "C" void nt_page_focus(void *page) { SetFocus(static_cast<HWND>(page)); }
+
+extern "C" void nt_page_keys_off(void *page, int32_t off) {
+  HWND host = static_cast<HWND>(page);
+  PageView *view = pageOf(host);
+  if (!view || view->keysOff == (off != 0)) return;
+  view->keysOff = off != 0;
+  HWND focused = GetFocus();
+  bool holds = view->webFocused || focused == host || (focused && IsChild(host, focused));
+  if (!holds) return;
+  if (view->keysOff) SetFocus(host);
+  else if (view->controller) view->controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+}
+
+extern "C" int32_t nt_page_keys_are_off(void *window) {
+  PageView *view = pageOf(static_cast<HWND>(window));
+  return view && view->keysOff ? 1 : 0;
+}
 
 extern "C" void nt_page_navigate_file(void *page, const uint16_t *path) {
   HWND host = static_cast<HWND>(page);
