@@ -86,7 +86,11 @@ extension NativeShell {
             return
         }
         let role: StatusPane = stored.splitPaneIdentity == pane ? .right : .left
-        let directory = local(id).flatMap { role == .right ? $0.splitDirectory : $0.directory }
+        // the row's directory is the origin's (a Linux host's /home/...), which CreateProcessW refuses when no such folder is here
+        var isFolder: ObjCBool = false
+        let saved = local(id).flatMap { role == .right ? $0.splitDirectory : $0.directory }
+        let directory = saved.flatMap { FileManager.default.fileExists(atPath: $0, isDirectory: &isFolder) && isFolder.boolValue ? $0 : nil }
+            ?? ProcessInfo.processInfo.environment["USERPROFILE"]
         ZmxLeadBook.shared.begin(lead, pane: pane, reattaching: true)
         RemoteRespawnBook.shared.attachStarted(pane: pane, session: id)
         localStore.remotePaneResumed(pane, forSession: id)
