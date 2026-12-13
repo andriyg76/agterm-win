@@ -20,3 +20,14 @@ The snapshot fields these add (`windowTint`, a workspace's `defaultDir`, a sessi
 with `decodeIfPresent`, so a snapshot without them still loads.
 
 Adding a feature to this list is the owner's decision; record the date and the reason in the row's PR.
+
+## Upstream proposals
+
+These live in the fork for now and are meant to go upstream as proposals (a PR in `agushuley/agterm`, never a post to
+`umputun/agterm`). Keep them close to upstream's code so the PR moves them as they are; issues labeled
+`upstream-backport` track the rest.
+
+| Feature | agterm-win | Where |
+|---|---|---|
+| User manager bus | agterm-server waits for the systemd user manager and heals a bus that WSLg's mount over the runtime directory hides (`heal-user-manager`) | `AgtermServerKit/UserManagerBus.swift` (#186), WSL simulation in Docker #435 |
+| Server without systemd | where systemd is not pid 1 (a container), the installer starts agterm-server as a detached `setsid` process logging to its state directory; `--start` starts an installed server | `scripts/server-host-install.sh`, `ServerInstall.posixStartLine` |
