@@ -618,6 +618,17 @@ above. That it follows the drag and paste tests releasing their named pasteboard
   that job passed, and the PR does not touch server windows.
 - **Fix:** none yet; rerun the failed job. A longer `--hide-after` in the step would remove the race.
 
+### `server-sidebar-churn`: the churned workspaces stayed in the tree
+
+- **Log:** `round 2: the churned workspaces stayed in the tree`; agterm-win's log has `the catalog stream from local-server
+  ended: the remote command exited 0`, then every remote command fails `connect(...agterm-<id>.sock) failed`, and
+  `agterm-server.log` holds only its `serving` line.
+- **Cause, not found:** agterm-server-win stops without a word in the middle of the server's own agtermctl creating and
+  deleting workspaces in quick succession; the client only reports the stream it lost. Seen once, on `app (x64)` for
+  PR #640 at 1572ea00 (run 49164790075), which touches no server or catalog code; the same case passed on that PR's
+  two earlier runs.
+- **Fix:** none yet; rerun the failed job. The server's exit code and a crash dump would name the cause.
+
 ## Still open
 
 Causes not found, left as backlog items with their capture steps:
