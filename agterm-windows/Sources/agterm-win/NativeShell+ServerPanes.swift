@@ -70,6 +70,12 @@ extension NativeShell {
         }
         terminal.onLink = { [unowned self] raw, shift in openServerLink(raw, shift: shift, pane: pane, of: id) }
         terminal.onHeldKey = { [unowned self] in pane.map { handBackServerHeld(id, pane: $0) } ?? false }
+        if pane == .left || pane == .right {
+            // the pane's zmx client reports its role, and taking the lead attaches the same daemon again
+            terminal.onLeadReport = { [unowned self, unowned terminal] in reportPaneLead($0, from: terminal) }
+            terminal.onTakeLead = { [unowned self, unowned terminal] in takePaneLead(terminal) }
+            terminal.reattach = { [unowned self, unowned terminal] lead in reattachServerPane(terminal, of: id, lead: lead) }
+        }
         if let pane, let named = CommandContext.Pane(rawValue: pane.rawValue) {
             terminal.onNaming = { [unowned self, unowned terminal] in serverNaming(id, terminal, pane: named) }
             terminal.onFocus = { [unowned self, unowned terminal] in serverPaneFocused(terminal, of: id) }

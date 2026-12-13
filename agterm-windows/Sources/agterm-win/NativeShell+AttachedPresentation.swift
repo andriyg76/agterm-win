@@ -155,6 +155,7 @@ extension NativeShell {
                 store.applyRemoteLeadDevices(devices, forSession: id)
                 self?.syncLeadCovers(of: id)
             },
+            leads: { store.session(withID: id).map(store.originLeads) ?? [] },
             viewed: { [weak self] in self?.viewedAttachedPanes(id) ?? [] },
             ended: { [weak self] in
                 log("native shell: the origin of attached [\(id)] ended")

@@ -541,14 +541,14 @@ final class NativeShell {
 
     /// connect starts a server window's agterm-server, installing it first when `installing`; while nothing is chosen
     /// for the name, a start that is `asking` first asks whether the server starts at launch.
-    func connect(installing: Bool, asking ask: Bool, timeout: Double? = nil) {
+    func connect(installing: Bool, asking ask: Bool, timeout: Double? = nil, claiming: Bool = false) {
         guard let name = serverName, server(name) == nil, !NativeApp.asking.contains(name) else { return }
         let origin = NativeControl.serverParts(name).origin != nil
         if !origin, ask, ServerLaunch.asks(settings.serverLaunch[name]) {
             NativeApp.asking.insert(name)
             askServerLaunch(name)
         }
-        let started = Server(RemoteWindow(key: name, stateDirectory: stateDirectory,
+        let started = Server(RemoteWindow(key: name, stateDirectory: stateDirectory, claimOnOpen: claiming,
                                           controlEventSink: events.sink(window: NativeControl.remoteWindowID(name))))
         started.remote.changed = { [weak self] in self?.setNeedsCatalogChanged() }
         started.remote.onNotification = { [weak self] id, notification in
@@ -570,6 +570,7 @@ final class NativeShell {
         }
         started.remote.onPaneNeedsAttach = { [weak self] identity, id in self?.serverPaneNeedsAttach(identity, session: id) }
         started.remote.onViewed = { [weak self] id in self?.viewedServerPanes(id) ?? [] }
+        started.remote.onLeadDevices = { [weak self] id in self?.syncLeadCovers(of: id) }
         started.remote.onPresentationStopped = { [weak self] id in
             self?.clearServerReplicaOverlay(id, notifyOrigin: false)
             self?.clearServerPageOverlay(id, notifyOrigin: false)

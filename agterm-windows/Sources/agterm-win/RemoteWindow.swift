@@ -43,6 +43,8 @@ final class RemoteWindow: RemoteCatalogEffects {
     var onPaneNeedsAttach: (UUID, UUID) -> Void = { _, _ in }
     /// onViewed is the server's panes of session `id` this PC shows while in use, which its view report carries.
     var onViewed: (@MainActor (UUID) -> Set<UUID>)?
+    /// onLeadDevices runs when the devices leading session `id`'s panes changed, which their covers name.
+    var onLeadDevices: (UUID) -> Void = { _ in }
     /// onPresentationStopped runs when a session's `zmx present` stream is torn down.
     var onPresentationStopped: (UUID) -> Void = { _ in }
     // a presentation stream per server session, as a Mac's remote window keeps them
@@ -52,7 +54,8 @@ final class RemoteWindow: RemoteCatalogEffects {
     /// of a Mac's remote view state (fonts, ratios, folds) is not kept on Windows.
     private let viewStateFile: URL
 
-    init(key: String, stateDirectory: URL, controlEventSink: ((ControlEventDraft) -> Void)? = nil) {
+    /// `claimOnOpen` is a user's open, whose first rows take the lead on a Mac origin; a relaunch or reconnect never claims.
+    init(key: String, stateDirectory: URL, claimOnOpen: Bool = false, controlEventSink: ((ControlEventDraft) -> Void)? = nil) {
         let parts = NativeControl.serverParts(key)
         let host = RemoteHost(name: parts.name)
         self.host = host
@@ -69,7 +72,7 @@ final class RemoteWindow: RemoteCatalogEffects {
                                      viewState: RemoteWindowViewState(detachedSessions: saved?.detachedSessions ?? [],
                                                                       detachedWorkspaces: saved?.detachedWorkspaces ?? [],
                                                                       workspaceDirectories: saved?.workspaceDirectories ?? [:]),
-                                     originWindow: parts.origin)
+                                     originWindow: parts.origin, claimOnOpen: claimOnOpen)
         client = RemoteCatalogClient(mirror: mirror, transport: transport, runner: transport.runner)
         actions = RemoteCatalogActions(mirror: mirror, runner: transport.runner)
         store.remoteActions = actions
@@ -115,13 +118,30 @@ final class RemoteWindow: RemoteCatalogEffects {
 
     // MARK: RemoteCatalogEffects
 
-    func attachCommand(host _: String, pane: CatalogPane, claim _: Bool) -> String {
+    func attachCommand(host _: String, pane: CatalogPane, claim: Bool) -> String {
+        let lead = ZmxLeadAttachment(claim: claim, reclaim: claim ? nil : ZmxLeadBook.shared.pendingReclaim(pane: pane.identity))
+        guard let line = attachLine(pane, lead: lead) else { return "cmd.exe /k echo agterm: cannot attach \(pane.daemon)" }
+        ZmxLeadBook.shared.begin(lead, pane: pane.identity)
+        return line
+    }
+
+    func scratchAttachCommand(host _: String, pane: CatalogPane) -> String {
+        attachLine(pane, lead: nil) ?? "cmd.exe /k echo agterm: cannot attach \(pane.daemon)"
+    }
+
+    /// attachLine attaches `pane` with explicit leadership when `lead` is set; nil when no command can name it.
+    func attachLine(_ pane: CatalogPane, lead: ZmxLeadAttachment?) -> String? {
         do {
-            return try host.attachCommandLine(endpoint: pane.endpoint, daemon: pane.daemon)
+            return try host.attachCommandLine(endpoint: pane.endpoint, daemon: pane.daemon, lead: lead)
         } catch {
             log("attach command for \(pane.daemon) failed: \(error)")
-            return "cmd.exe /k echo agterm: cannot attach \(pane.daemon)"
+            return nil
         }
+    }
+
+    /// listedPane is session `id`'s pane `identity` as the catalog lists it.
+    func listedPane(_ identity: UUID, of id: UUID) -> CatalogPane? {
+        mirror.catalog?.workspaces.lazy.flatMap(\.sessions).first { $0.id == id }?.panes.first { $0.identity == identity }
     }
 
     func catalogRowAdded(_ session: Session) {
@@ -239,7 +259,12 @@ final class RemoteWindow: RemoteCatalogEffects {
             },
             leadDevices: { [weak self] devices in
                 self?.store.applyRemoteLeadDevices(devices, forSession: id)
+                self?.onLeadDevices(id)
                 self?.changed()
+            },
+            leads: { [weak self] in
+                guard let store = self?.store, let session = store.session(withID: id) else { return [] }
+                return store.originLeads(of: session)
             },
             viewed: { [weak self] in self?.onViewed?(id) ?? [] },
             warn: { log("presentation for \(id): \($0)") })
