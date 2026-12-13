@@ -37,6 +37,6 @@ public struct ZmxBuildRecord: Codable, Equatable, Sendable {
     func save(to file: URL) throws {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .secondsSince1970
-        try encoder.encode(self).write(to: file, options: .atomic)
+        try encoder.encode(self).writeAtomically(to: file)
     }
 }

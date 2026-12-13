@@ -23,8 +23,8 @@ struct CodexInstallationTests {
         for folder in [home, custom, defaultCodex, source] {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         }
-        try "\(SkillInstall.marker)\nbundled skill".write(to: source.appendingPathComponent("SKILL.md"), atomically: true, encoding: .utf8)
-        try "default config".write(to: defaultCodex.appendingPathComponent("config.toml"), atomically: true, encoding: .utf8)
+        try "\(SkillInstall.marker)\nbundled skill".writeAtomically(to: source.appendingPathComponent("SKILL.md"))
+        try "default config".writeAtomically(to: defaultCodex.appendingPathComponent("config.toml"))
     }
 
     @Test func customSkillInstallationAndRefreshPreserveDefaultRoot() throws {
@@ -33,7 +33,7 @@ struct CodexInstallationTests {
         let installed = custom.appendingPathComponent("skills/agterm/SKILL.md")
         #expect(first.skipped.isEmpty)
         #expect(first.installed == [SkillInstall.Target(agent: "Codex", skillDirectory: custom.path + "/skills/agterm")])
-        try "\(SkillInstall.marker)\nupdated".write(to: source.appendingPathComponent("SKILL.md"), atomically: true, encoding: .utf8)
+        try "\(SkillInstall.marker)\nupdated".writeAtomically(to: source.appendingPathComponent("SKILL.md"))
         let repeated = try SkillInstall.install(source: source, home: home, codexHome: custom)
         #expect(repeated.installed == first.installed)
         #expect(repeated.skipped.isEmpty)
@@ -46,14 +46,14 @@ struct CodexInstallationTests {
         let destination = custom.appendingPathComponent("skills/agterm")
         try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
         let skill = destination.appendingPathComponent("SKILL.md")
-        try "user skill".write(to: skill, atomically: true, encoding: .utf8)
+        try "user skill".writeAtomically(to: skill)
         let owned = try SkillInstall.install(source: source, home: home, codexHome: custom)
         #expect(owned.installed.isEmpty)
         #expect(!owned.skipped.isEmpty)
         #expect(owned.skipped.first?.reason == "\(destination.path): a different 'agterm' skill is already there — left untouched")
         #expect(try String(contentsOf: skill, encoding: .utf8) == "user skill")
         try FileManager.default.removeItem(at: destination.deletingLastPathComponent())
-        try "not a directory".write(to: destination.deletingLastPathComponent(), atomically: true, encoding: .utf8)
+        try "not a directory".writeAtomically(to: destination.deletingLastPathComponent())
         let failed = try SkillInstall.install(source: source, home: home, codexHome: custom)
         #expect(failed.installed.isEmpty)
         #expect(!failed.skipped.isEmpty)
@@ -80,7 +80,7 @@ struct CodexInstallationTests {
         #expect(report.skipped.isEmpty)
         #expect(report.installed == [SkillInstall.Target(agent: "Codex", skillDirectory: defaultCodex.path + "/skills/agterm")])
         #expect(FileManager.default.fileExists(atPath: defaultCodex.appendingPathComponent("skills/agterm/SKILL.md").path))
-        try "user skill".write(to: defaultCodex.appendingPathComponent("skills/agterm/SKILL.md"), atomically: true, encoding: .utf8)
+        try "user skill".writeAtomically(to: defaultCodex.appendingPathComponent("skills/agterm/SKILL.md"))
         let skipped = try SkillInstall.install(source: source, home: home)
         #expect(skipped.installed.isEmpty)
         #expect(!skipped.skipped.isEmpty)
@@ -101,7 +101,7 @@ struct CodexInstallationTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let config = custom.appendingPathComponent("config.toml")
         let original = "model = \"test\"\n"
-        try original.write(to: config, atomically: true, encoding: .utf8)
+        try original.writeAtomically(to: config)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: config.path)
         #expect(try installHooks(codexHome: custom) == .merged)
         let backup = URL(fileURLWithPath: AgentHooksInstall.backupPath(for: config.path))
@@ -122,13 +122,13 @@ struct CodexInstallationTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let config = custom.appendingPathComponent("config.toml")
         let target = directory.appendingPathComponent("linked.toml")
-        try "model = \"test\"\n".write(to: target, atomically: true, encoding: .utf8)
+        try "model = \"test\"\n".writeAtomically(to: target)
         try FileManager.default.createSymbolicLink(at: config, withDestinationURL: target)
         #expect(try installHooks(codexHome: custom) == .merged)
         #expect(try FileManager.default.destinationOfSymbolicLink(atPath: config.path) == target.path)
         for (contents, expected) in [("[[hooks.Stop]]\ncommand = \"mine\"\n", AgentHooksFiles.CodexResult.hooksExist),
                                      ("invalid = [", .unparseable)] {
-            try contents.write(to: target, atomically: true, encoding: .utf8)
+            try contents.writeAtomically(to: target)
             #expect(try installHooks(codexHome: custom) == expected)
             #expect(try String(contentsOf: target, encoding: .utf8) == contents)
         }

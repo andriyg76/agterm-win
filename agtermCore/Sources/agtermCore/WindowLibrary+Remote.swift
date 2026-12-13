@@ -169,7 +169,7 @@ extension WindowLibrary {
             try FileManager.default.createDirectory(at: remoteDirectory, withIntermediateDirectories: true)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
-            try encoder.encode(RemoteWindowViewState.capture(from: store)).write(to: viewStateURL(for: id), options: .atomic)
+            try encoder.encode(RemoteWindowViewState.capture(from: store)).writeAtomically(to: viewStateURL(for: id))
             return true
         } catch {
             log("remote window view state for \(id) could not be saved: \(error)")

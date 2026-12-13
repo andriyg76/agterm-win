@@ -137,7 +137,7 @@ struct OpenCodeStatusHookTests {
 
         let eventsFile = dir.appendingPathComponent("events.json")
         try String(data: JSONSerialization.data(withJSONObject: events), encoding: .utf8)!
-            .write(to: eventsFile, atomically: true, encoding: .utf8)
+            .writeAtomically(to: eventsFile)
 
         // Harness stays out of Resources (would ship to users). The harness is .mjs; Node loads the
         // plugin's .js as ESM via dynamic import / module-syntax detection — no --experimental-* flag.
@@ -152,7 +152,7 @@ struct OpenCodeStatusHookTests {
         for (const event of events) {
           await hooks.event({ event });
         }
-        """.write(to: harness, atomically: true, encoding: .utf8)
+        """.writeAtomically(to: harness)
 
         var environment: [String: String] = [
             "HOME": home.path,
@@ -198,7 +198,7 @@ struct OpenCodeStatusHookTests {
         for (const [name, value] of Object.entries(mod)) {
           if (typeof value !== "function") process.exit(4);
         }
-        """.write(to: harness, atomically: true, encoding: .utf8)
+        """.writeAtomically(to: harness)
         #expect(try runNode(
             arguments: [harness.path],
             environment: [
@@ -464,7 +464,7 @@ struct OpenCodeStatusHookTests {
         ]
         let eventsFile = dir.appendingPathComponent("events.json")
         try String(data: JSONSerialization.data(withJSONObject: events), encoding: .utf8)!
-            .write(to: eventsFile, atomically: true, encoding: .utf8)
+            .writeAtomically(to: eventsFile)
 
         let harness = dir.appendingPathComponent("harness.mjs")
         try """
@@ -493,7 +493,7 @@ struct OpenCodeStatusHookTests {
         }
         writeFileSync(releasePath, "1");
         await pending;
-        """.write(to: harness, atomically: true, encoding: .utf8)
+        """.writeAtomically(to: harness)
 
         #expect(try runNode(
             arguments: [harness.path],

@@ -1552,7 +1552,7 @@ struct KeymapTests {
         #expect(store.load().keymap.commands.isEmpty)
         #expect(store.load().diagnostics.isEmpty)
 
-        try "command \"Greet\" ctrl+shift+y echo hi\n".write(to: store.path, atomically: true, encoding: .utf8)
+        try "command \"Greet\" ctrl+shift+y echo hi\n".writeAtomically(to: store.path)
         let loaded = store.load()
         #expect(loaded.keymap.commands.contains { $0.name == "Greet" })
         #expect(loaded.diagnostics.isEmpty)
@@ -1565,7 +1565,7 @@ struct KeymapTests {
         let store = KeymapStore(configDirectory: dir)
 
         try "map cmd+d not_an_action\ncommand \"Good\" ctrl+shift+y echo ok\n"
-            .write(to: store.path, atomically: true, encoding: .utf8)
+            .writeAtomically(to: store.path)
         let loaded = store.load()
 
         #expect(loaded.keymap.commands.contains { $0.name == "Good" })
