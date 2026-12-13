@@ -41,6 +41,13 @@ if ($Build) {
         if ($info.path -ne ".github/workflows/windows.yml") { throw "run $run is $($info.path), not windows.yml" }
         $sha = $info.head_sha
         gh run download $run -R $Repository -n ci-portable-x64 -D $download
+        if ($LASTEXITCODE) { throw "download of $Build failed" }
+        # the build vouches for the agterm-server its run built, which no release carries: the cases install these tarballs
+        $serverDir = Join-Path $work "server"
+        gh run download $run -R $Repository -n server -D $serverDir
+        if ($LASTEXITCODE) { Write-Host "run $run has no server artifact; the cases install SERVER_RELEASE's release" }
+        else { $env:AGTERM_WIN_SERVER_LINUX = $serverDir }
+        $global:LASTEXITCODE = 0
         $label = "windows.yml run $run ($($info.head_branch) $($sha.Substring(0, 7)))"
     } else {
         $sha = (gh api "repos/$Repository/commits/$Build" | ConvertFrom-Json).sha

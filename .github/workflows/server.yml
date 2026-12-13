@@ -57,8 +57,9 @@ on:
       sha256-x86_64:
         value: ${{ jobs.package.outputs.sha256-x86_64 }}
 
+# github.workflow is the caller's when windows.yml calls it, so a pull request's build and its own server run never cancel each other
 concurrency:
-  group: server-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: server-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
