@@ -79,6 +79,14 @@ paths:
 - `lsof -p <pid> | grep agterm.sock` showing an fd on a socket path `ls` cannot find means an orphaned
   socket; a window scene that never bound one is a different fault. Reaching it now takes a build
   predating the lock, or the socket file being deleted by hand.
+- A TestFlight upload (`-exportArchive` with method `app-store-connect`, destination `upload`) runs with
+  `PATH=/usr/bin:/bin:/usr/sbin:/sbin`: Homebrew's `rsync` earlier in PATH fails the export with `Copy failed`.
+  `Failed to Use Accounts` with Xcode ▸ Settings ▸ Accounts signed in means the command line sees no account
+  (`DVTDeveloperAccountManagerAppleIDLists` empty): `open -a Xcode <archive>` and Eugene uploads from
+  Organizer ▸ Distribute App ▸ App Store Connect.
+  An export with `testFlightInternalTestingOnly` true yields an `INTERNAL_ONLY` build that App Store Connect never lets
+  into an external group; an external-tester build exports with it false, and invites go out only after Test
+  Information is filled and the build passes Beta App Review.
 - The phone pairs with a Debug instance through a private sshd: a `/tmp` fixture with its own host key and
   `AuthorizedKeysFile`, `SetEnv AGTERM_STATE_DIR=<state> AGTERM_SSH_FIXTURE=<fixture>`, listening on loopback
   and the LAN address on port 2422 (Docker holds 2222).
