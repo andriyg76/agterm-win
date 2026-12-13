@@ -69,6 +69,8 @@ Hosts here (agterm-win and agterm-server) serve it as one more viewer of their c
 over direct ssh with the phone's own key, so a host runs no new listener.
 Pairing goes through `agtermctl phone pair|redeem` and `AuthorizedPhones`; alerts go through `PhonePush`, which posts one
 alert per waiting episode to upstream's stateless relay at `push.agterm.com` with a registration the phone sealed there.
+A waiting episode's alert is held while the host, or any host attached to its sessions, is in use (unlocked, display on,
+and with Settings ▸ Phones ▸ Inactivity timer on, recent input), and goes out once none is.
 
 ## libghostty integration
 

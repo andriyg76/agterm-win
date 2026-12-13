@@ -415,6 +415,7 @@ final class NativeShell {
             exit(1)
         }
         self.window = window
+        PCDisplay.register(window)
         nt_dark_title_bar(UnsafeMutableRawPointer(window), ChromePalette.recompute(theme: NativeTerminal.theme).isDark ? 1 : 0)
         nt_window_icons(UnsafeMutableRawPointer(window))
         dpi = GetDpiForWindow(window)
@@ -1108,6 +1109,7 @@ final class NativeShell {
                                                          interface: settings.interface, agentStatus: settings.agentStatus, keyMapping: settings.keyMapping,
                                                          blockedStatusSound: settings.blockedStatusSound,
                                                          serverAtLaunch: Set(ServerLaunch.atLaunch(settings.serverLaunch)),
+                                                         phoneIdleMinutes: settings.effectivePhoneIdleMinutes,
                                                          liveUnavailable: zmx.decision.requested == .live ? zmx.decision.liveUnavailableReason : nil),
                             themes: TerminalAppearance.themes.catalog.names, fonts: TerminalAppearance.monospaceFonts,
                             distributions: listed, tab: tab,
@@ -1121,6 +1123,7 @@ final class NativeShell {
                                 let inherits = settings.general.inheritsGlobalGhosttyConfig
                                 settings.notifications = kept.notifications
                                 settings.blockedStatusSound = kept.blockedStatusSound
+                                settings.phoneIdleMinutes = kept.phoneIdleMinutes
                                 settings.general = kept.general
                                 settings.interface = kept.interface
                                 nt_set_app_icon(appIcon.group)
@@ -2568,6 +2571,7 @@ final class NativeShell {
                 let floating = (page.sizePercent ?? 100) < 100
                 page.frame.place(NativeOverlay.panel(in: area, sizePercent: page.sizePercent), border: floating ? scaled(1) : 0, shown: shown,
                                  strip: pageStrip(page.page), colors: stripColors)
+                page.frame.keysOff(page.page.loadState == .failed)
                 session.terminals.forEach { EnableWindow($0.window, !shown && dashboard == nil) }
                 continue
             }
@@ -2595,6 +2599,7 @@ final class NativeShell {
             let floating = (page.sizePercent ?? 100) < 100
             page.frame.place(NativeOverlay.panel(in: area, sizePercent: page.sizePercent), border: floating ? scaled(1) : 0, shown: shown,
                              strip: pageStrip(serverPageOverlays[sessionID]?.page ?? page.page), colors: stripColors)
+            page.frame.keysOff((serverPageOverlays[sessionID]?.page ?? page.page).loadState == .failed)
             if shown { remoteEnabled = false }
         }
         for id in Array(huds.keys) where hudStore(id)?.session(withID: id)?.hudActive != true { dropHudPanel(id) }
@@ -3930,16 +3935,19 @@ final class NativeShell {
     }
 
     static func handleSidebarShortcut(_ message: MSG) -> Bool {
-        guard message.message == UINT(WM_KEYDOWN) || message.message == UINT(WM_SYSKEYDOWN),
-              let shell = NativeApp.shells.first(where: { $0.tree.map { message.hwnd == $0.assumingMemoryBound(to: HWND__.self) } ?? false }),
-              let chord = Keys.chord(virtualKey: Int32(truncatingIfNeeded: message.wParam)) else { return false }
+        guard message.message == UINT(WM_KEYDOWN) || message.message == UINT(WM_SYSKEYDOWN) else { return false }
+        // a failed page's host holds the keyboard for the page's session, whose chords it then runs
+        let failedPage = nt_page_keys_are_off(UnsafeMutableRawPointer(message.hwnd)) != 0
+        let shell = failedPage ? NativeApp.shell(for: GetAncestor(message.hwnd, UINT(GA_ROOT)))
+            : NativeApp.shells.first(where: { $0.tree.map { message.hwnd == $0.assumingMemoryBound(to: HWND__.self) } ?? false })
+        guard let shell, let chord = Keys.chord(virtualKey: Int32(truncatingIfNeeded: message.wParam)) else { return false }
         if let command = WindowsKeymap.fixedWindowCommand(for: chord) {
             shell.windowCommand(command)
             return true
         }
         switch Keys.keymap.press(chord) {
         case .command(let command): shell.windowCommand(command); return true
-        case .custom(let command): shell.runCustomCommand(command, sessionless: true); return true
+        case .custom(let command): shell.runCustomCommand(command, sessionless: !failedPage); return true
         case .consumed: return true
         case .pass: return false
         }
@@ -5059,6 +5067,8 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
         case UINT(WM_CLOSE):
             NativeApp.closeWindow(shell)
             return 0
+        case UINT(WM_POWERBROADCAST) where PCDisplay.powerBroadcast(wParam, lParam):
+            return 1
         case UINT(WM_SETTINGCHANGE):
             if let area = UnsafePointer<UInt16>(bitPattern: Int(lParam)), String(decodingCString: area, as: UTF16.self) == "ImmersiveColorSet" {
                 shell.systemAppearanceChanged()
