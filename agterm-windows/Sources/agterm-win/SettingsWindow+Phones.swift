@@ -5,7 +5,7 @@ import WinSDK
 import agtermCore
 
 /// Settings ▸ Phones: the phones allowed to reach this PC over ssh, Add Phone… and Remove, as on macOS. They act at once,
-/// as Reload and Install do; Save and Cancel keep no phone state.
+/// as Reload and Install do; Save and Cancel keep no phone state. The inactivity timer is a setting Save keeps.
 extension SettingsWindow {
     func addPhones() {
         let model = PhonesModel.live(redeemer: Self.phoneRedeemer)
@@ -20,9 +20,23 @@ extension SettingsWindow {
         add("STATIC", "", Int32(SS_NOPREFIX), 28, 378, 464, 36, id: Control.phonesNote.rawValue)
         add("STATIC", "Remove stops new logins with that phone's key; an open connection ends when the phone closes it.",
             Int32(SS_NOPREFIX), 28, 420, 464, 36)
+        addCaption("Alerts", 28, 466, 464)
+        add("STATIC", "Inactivity timer", Int32(SS_NOPREFIX), 28, 494, 120, 20)
+        let idle = add("COMBOBOX", "", Self.dropList, 152, 490, 180, 200, id: Control.phoneIdle.rawValue)
+        fill(idle, ["Off"] + MacActivity.idleChoices.map { "\($0) minutes" },
+             selected: original.phoneIdleMinutes.flatMap { MacActivity.idleChoices.firstIndex(of: $0) }.map { $0 + 1 })
+        add("STATIC", "Also count this PC as away after this long without keyboard or mouse input. Off leaves it to the lock and the display turning off.",
+            Int32(SS_NOPREFIX), 28, 524, 464, 36)
         model.changed = { [weak self] in self?.showPhones() }
         showPhones()
         Task { @MainActor in await model.refresh() }
+    }
+
+    /// phoneIdleMinutes is the picked inactivity timer; row 0 is Off.
+    var phoneIdleMinutes: Int? {
+        guard item(.phoneIdle) != nil else { return original.phoneIdleMinutes }
+        let picked = row(.phoneIdle)
+        return picked > 0 && picked <= MacActivity.idleChoices.count ? MacActivity.idleChoices[picked - 1] : nil
     }
 
     /// showPhones lists the model's phones and its warning and note.

@@ -89,6 +89,15 @@ public struct NativeSettings: Codable, Equatable, Sendable {
     /// blockedStatusSound is the `StatusSound` name a session going blocked plays with no sound of its own; nil is none.
     public var blockedStatusSound: String?
     public var updates = UpdateSettings()
+    /// phoneIdleMinutes is Settings ▸ Phones' inactivity timer, a Mac's `AppSettings.macIdleMinutes`: how long without
+    /// keyboard or mouse input this PC counts as away for the phone; nil for none.
+    public var phoneIdleMinutes: Int?
+
+    /// effectivePhoneIdleMinutes is the timer, nil for none, which a value outside `MacActivity.idleChoices` resolves to.
+    public var effectivePhoneIdleMinutes: Int? {
+        guard let phoneIdleMinutes, MacActivity.idleChoices.contains(phoneIdleMinutes) else { return nil }
+        return phoneIdleMinutes
+    }
 
     public init() {}
 
@@ -172,6 +181,7 @@ public struct NativeSettings: Codable, Equatable, Sendable {
         blockedStatusSound = try container.decodeIfPresent(String.self, forKey: .blockedStatusSound)
         updates = try container.decodeIfPresent(UpdateSettings.self, forKey: .updates) ?? UpdateSettings()
         sidebarWidthPoints = SidebarWidthLimits.clamp(sidebarWidthPoints)
+        phoneIdleMinutes = try container.decodeIfPresent(Int.self, forKey: .phoneIdleMinutes)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -195,11 +205,13 @@ public struct NativeSettings: Codable, Equatable, Sendable {
         try container.encode(noticeBarPosition, forKey: .noticeBarPosition)
         try container.encodeIfPresent(blockedStatusSound, forKey: .blockedStatusSound)
         try container.encode(updates, forKey: .updates)
+        try container.encodeIfPresent(phoneIdleMinutes, forKey: .phoneIdleMinutes)
     }
 
     private enum CodingKeys: String, CodingKey {
         case fontPoints, appearance, notifications, general, interface, agentStatus, keyMapping, frame, maximized, fullscreen, placements,
              localSessions, selectedLocal, defaultProfile,
-             serverLaunch, sidebarWidthPoints, sidebarVisible, sidebarTint, noticeBarPosition, blockedStatusSound, updates
+             serverLaunch, sidebarWidthPoints, sidebarVisible, sidebarTint, noticeBarPosition, blockedStatusSound, updates,
+             phoneIdleMinutes
     }
 }

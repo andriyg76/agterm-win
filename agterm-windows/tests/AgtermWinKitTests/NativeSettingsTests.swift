@@ -17,6 +17,7 @@ struct NativeSettingsTests {
         settings.defaultProfile = "WSL Ubuntu"
         settings.serverLaunch = ["Ubuntu": .atLaunch, "Debian": .manual]
         settings.blockedStatusSound = "Reminder"
+        settings.phoneIdleMinutes = 10
         try settings.save(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
         #expect(NativeSettings.load(from: url) == settings)
@@ -97,5 +98,14 @@ struct NativeSettingsTests {
         defer { try? FileManager.default.removeItem(at: url) }
         let loaded = NativeSettings.load(from: url)
         #expect(loaded.placement(LocalWindow.id) == first && loaded.placement(other) == second && loaded.placement(UUID()) == nil)
+    }
+
+    @Test func thePhoneInactivityTimerIsOffUnlessItIsOneOfTheChoices() {
+        var settings = NativeSettings()
+        #expect(settings.effectivePhoneIdleMinutes == nil)
+        settings.phoneIdleMinutes = 5
+        #expect(settings.effectivePhoneIdleMinutes == 5)
+        settings.phoneIdleMinutes = 7
+        #expect(settings.effectivePhoneIdleMinutes == nil)
     }
 }
