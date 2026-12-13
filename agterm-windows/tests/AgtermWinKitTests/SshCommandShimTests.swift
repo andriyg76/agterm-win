@@ -27,7 +27,10 @@ struct SshCommandShimTests {
             assignments: ["ZMX_SESSION=", "ZMX_SESSION_PREFIX=", "ZMX_NO_DETACH_KEY=1", #"ZMX_DIR=C:\Users\a\zmx"#]))
         let scratch = ZmxSupport.scratchDaemonName(for: pane)
         let scratchLine = try remote(RemoteSession.attachCommand(host: "h", endpoint: endpoint, daemon: scratch))
-        guard case let .program(_, arguments, _) = SshCommandShim.plan(scratchLine) else { return Issue.record("not an attach: \(scratchLine)") }
+        guard case let .program(_, arguments, _) = SshCommandShim.plan(scratchLine) else {
+            Issue.record("not an attach: \(scratchLine)")
+            return
+        }
         #expect(arguments.prefix(2) == ["attach", ZmxSupport.hostDaemonName(scratch)] && ZmxSupport.hostDaemonName(scratch) != scratch)
     }
 
