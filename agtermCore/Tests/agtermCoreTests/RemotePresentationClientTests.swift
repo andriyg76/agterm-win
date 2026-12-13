@@ -217,8 +217,10 @@ struct RemotePresentationClientTests {
         let pane = UUID()
         recorder.leads = [pane]
         client.start()
+        // page.accept goes out only with acceptsFiles
+        let sentKinds = PresentationHub.phoneKinds.filter { $0 != PresentationHub.pageAcceptKind }
         #expect(transport.links[0].sent.first?.body == .hello(PresentationHello(version: PresentationCodec.version,
-                                                                                kinds: PresentationHub.phoneKinds, mode: .mirror)))
+                                                                                kinds: sentKinds, mode: .mirror)))
         connect(client, mode: .presenter, kinds: PresentationHub.phoneKinds)
         transport.deliver(line(.presenterVacant, rev: 2))
         transport.deliver(line(.askRequest(Self.handedOver), rev: 3))
