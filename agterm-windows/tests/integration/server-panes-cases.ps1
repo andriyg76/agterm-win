@@ -60,6 +60,16 @@ function Invoke-ServerPanes($Shell, $Backend) {
     if ((Get-PaneText $state $id "left") -match "server-split-ok") { $failures += "typing into the server split reached the primary pane" }
     Save-Snapshot $Shell "server-split" $window
 
+    Note "lead (#607)"
+    $lead = { param([string]$Kind) ((Get-Node $state $id).surfaces | ? { $_.kind -eq $Kind }).lead }
+    foreach ($kind in "left", "right") {
+        if (-not (Wait-Until { (& $lead $kind) -eq "leader" } 15)) { $failures += "the server's $kind pane reads lead '$(& $lead $kind)', not leader" }
+    }
+    $taken = Invoke-Ctl $state @("session", "lead", "--pane", "right", "--target", $id)
+    if (-not $taken.ok) { $failures += "session lead on the leading split replied $($taken | ConvertTo-Json -Compress)" }
+    $scratchLead = Invoke-Ctl $state @("session", "lead", "--pane", "scratch", "--target", $id)
+    if ($scratchLead.error -ne "the scratch terminal has no lead") { $failures += "session lead --pane scratch replied $($scratchLead | ConvertTo-Json -Compress)" }
+
     Note "ratio and focus"
     $resized = Invoke-Ctl $state @("session", "resize", "--target", $id, "--split-ratio", "0.3")
     if ($resized.result.ratio -ne 0.3) { $failures += "resize replied $($resized | ConvertTo-Json -Compress)" }

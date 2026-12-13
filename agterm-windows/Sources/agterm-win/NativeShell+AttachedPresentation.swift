@@ -155,6 +155,7 @@ extension NativeShell {
                 store.applyRemoteLeadDevices(devices, forSession: id)
                 self?.syncLeadCovers(of: id)
             },
+            leads: { store.session(withID: id).map(store.originLeads) ?? [] },
             viewed: { [weak self] in self?.viewedAttachedPanes(id) ?? [] },
             // a PC in use defers the origin's phone alerts, as an attached Mac's report does
             inUse: { NativeOrigin.pcInUse() },

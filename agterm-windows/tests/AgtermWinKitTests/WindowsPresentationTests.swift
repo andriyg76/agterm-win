@@ -33,8 +33,9 @@ struct WindowsPresentationTests {
         #expect(kinds.contains(PresentationHub.progressKind))
     }
 
-    @Test func bothHellosTakeThePhonesViewReportsHeldQuestionsAndLeadDevices() {
-        let phone: Set<String> = [PresentationHub.viewReportKind, PresentationHub.heldQuestionKind, PresentationHub.leadDeviceKind]
+    @Test func bothHellosTakeThePhonesViewReportsHeldQuestionsLeadDevicesAndLeadReports() {
+        let phone: Set<String> = [PresentationHub.viewReportKind, PresentationHub.heldQuestionKind, PresentationHub.leadDeviceKind,
+                                  PresentationHub.leadReportKind]
         #expect(Set(WindowsPresentation.kinds).isSuperset(of: phone))
         #expect(Set(WindowsPresentation.attachedKinds).isSuperset(of: phone))
     }
