@@ -7,6 +7,13 @@ Before implementing or changing an agterm-win option, command, or user-facing fe
 - Include the upstream reference and parity result in the PR’s `Summary`. Request changes when the comparison is missing or a behavioral difference is unexplained. Resolve those findings before merging.
 - The features in [docs/upstream-divergences.md](docs/upstream-divergences.md) are deliberate divergences: keep them, and do not propose removing them for parity.
 
+# Paths in protocols
+
+The control, catalog and presentation protocols carry `/` paths only, so neither side guesses the other's platform.
+A drive path travels as `/C:/Users/x`, the form `file:///C:/Users/x` uses; a POSIX path travels unchanged.
+Windows code converts a path only at the protocol boundary: `/C:/x` to `C:\x` on receive, `C:\x` to `/C:/x` on send (#629).
+Host transports (how to reach a remote) stay local configuration and never travel in a request (#628).
+
 # Upstream version labels
 
 Every issue and PR for an upstream sync, a port of upstream behavior, a fix or a feature carries the label
