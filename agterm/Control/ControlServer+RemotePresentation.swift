@@ -120,6 +120,7 @@ extension ControlServer {
             status: { _ in }, snapshotStatus: { _ in }, hud: { _ in }, notify: { _ in },
             connection: { [weak self] connection in self?.companionStreamChanged(connection, forSession: id) },
             companions: { [weak self] companions in self?.applyOriginCompanions(companions, forSession: id) },
+            inUse: { [weak self] in self?.macInUse() },
             ended: { [weak self] in self?.forgetCompanionFollow(id) },
             warn: { reason in remoteLogger.info("membership stream for \(id, privacy: .public): \(reason, privacy: .public)") })
     }
@@ -151,6 +152,7 @@ extension ControlServer {
             context: { [weak self] context in
                 self?.library.store(forSession: id)?.applyRemoteContext(context, forSession: id)
             },
+            name: { [weak self] name in self?.library.store(forSession: id)?.applyRemoteName(name, forSession: id) },
             info: { [weak self] info in self?.library.store(forSession: id)?.applyRemoteInfo(info, forSession: id) },
             mode: { [weak self] mode in self?.library.store(forSession: id)?.setRemoteMode(mode, forSession: id) },
             askRequest: { [weak self] ask in self?.showReplicaAsk(ask, forSession: id) ?? false },
@@ -196,6 +198,7 @@ extension ControlServer {
                 let panes = [session.paneIdentity] + [session.splitPaneIdentity].compactMap { $0 }
                 return store.originPanes(panes.filter { paneViewed(session, pane: $0) }, of: session)
             },
+            inUse: { [weak self] in self?.macInUse() },
             ended: { [weak self] in
                 guard let self else { return }
                 stopRemotePresentation(id)
@@ -204,6 +207,7 @@ extension ControlServer {
                 agtermApp.closeEndedRemoteRow(store: store, sessionID: id, library: library)
             },
             acked: { [weak self] in self?.resolveRemoteEnd(id) },
+            renamed: { [weak self] name in self?.library.store(forSession: id)?.applyAcceptedRename(name, forSession: id) },
             warn: { reason in
                 remoteLogger.warning("presentation stream for \(id, privacy: .public): \(reason, privacy: .public)")
             })

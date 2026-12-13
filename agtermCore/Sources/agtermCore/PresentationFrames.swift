@@ -379,9 +379,12 @@ public struct PresentationLeadReport: Codable, Equatable, Sendable {
 /// replaces the last, and the origin forgets one older than `PresentationHub.viewLife`.
 public struct PresentationViewReport: Codable, Equatable, Sendable {
     public var panes: [UUID]
+    /// inUse is whether the viewer's Mac is in use at all, whatever it shows; nil from a viewer that does not say.
+    public var inUse: Bool?
 
-    public init(panes: [UUID]) {
+    public init(panes: [UUID], inUse: Bool? = nil) {
         self.panes = panes
+        self.inUse = inUse
     }
 }
 
@@ -474,11 +477,13 @@ public struct PresentationSnapshot: Codable, Equatable, Sendable {
     public var leadDevices: PresentationLeadDevices?
     /// heldPanes is nil when no question is held in the session, and for a viewer not listing the kind.
     public var heldPanes: PresentationHeldPanes?
+    /// name is the session's manual name, `""` when it has none; nil from an origin that predates mirrored names.
+    public var name: String?
 
     public init(status: PresentationStatus?, hud: PresentationHud?, context: String? = nil, layout: PresentationLayout? = nil,
                 respawns: PresentationRespawns? = nil, info: PresentationInfo? = nil, mail: PresentationMail? = nil,
                 companions: PresentationCompanions? = nil, progress: [PresentationProgress]? = nil,
-                leadDevices: PresentationLeadDevices? = nil, heldPanes: PresentationHeldPanes? = nil) {
+                leadDevices: PresentationLeadDevices? = nil, heldPanes: PresentationHeldPanes? = nil, name: String? = nil) {
         self.status = status
         self.hud = hud
         self.context = context
@@ -490,6 +495,41 @@ public struct PresentationSnapshot: Codable, Equatable, Sendable {
         self.progress = progress
         self.leadDevices = leadDevices
         self.heldPanes = heldPanes
+        self.name = name
+    }
+}
+
+/// PresentationRename is a viewer asking the origin to set the session's manual name; `""` clears it.
+public struct PresentationRename: Codable, Equatable, Sendable {
+    /// id is the viewer's own request number, echoed in the result.
+    public var id: Int
+    public var name: String
+
+    public init(id: Int, name: String) {
+        self.id = id
+        self.name = name
+    }
+
+    /// wireName is `name` as a frame carries it, `""` for none: cut to `maxNameScalars`, since the control socket takes a
+    /// name far past the frame cap and a frame that cannot be encoded drops the viewer.
+    static func wireName(_ name: String?) -> String {
+        String(String.UnicodeScalarView((name ?? "").unicodeScalars.prefix(maxNameScalars)))
+    }
+
+    static let maxNameScalars = 1024
+}
+
+/// PresentationRenameResult answers one rename to the viewer that sent it: the session's manual name after it, `""`
+/// for none, or why the origin did not apply it.
+public struct PresentationRenameResult: Codable, Equatable, Sendable {
+    public var id: Int
+    public var name: String?
+    public var error: String?
+
+    public init(id: Int, name: String? = nil, error: String? = nil) {
+        self.id = id
+        self.name = name
+        self.error = error
     }
 }
 
@@ -637,6 +677,10 @@ public struct PresentationFrame: Equatable, Sendable {
         case pendingChunk(PresentationPendingChunk)
         /// pendingCommit applies every chunk since the presenter was granted, in order.
         case pendingCommit
+        /// name replaces the session's manual name, `""` for none; sent only to a viewer listing the kind.
+        case name(String)
+        case rename(PresentationRename)
+        case renameResult(PresentationRenameResult)
         /// A kind this build does not speak. Kept, with its ordering, so a newer peer does not break the stream.
         case unknown(String)
 
@@ -696,6 +740,9 @@ public struct PresentationFrame: Equatable, Sendable {
             case .linkSnapshot: return "link.snapshot"
             case .pendingChunk: return "pending.chunk"
             case .pendingCommit: return "pending.commit"
+            case .name: return "name"
+            case .rename: return "rename"
+            case .renameResult: return "rename.result"
             case .unknown(let kind): return kind
             }
         }

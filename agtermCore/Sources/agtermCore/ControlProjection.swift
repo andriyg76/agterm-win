@@ -31,6 +31,9 @@ public struct ControlSurfaceNode: Codable, Sendable, Equatable {
     public let pendingMessages: Int?
     /// remote is true when this pane's next ask, overlay or page goes to an attached Mac, omitted otherwise.
     public let remote: Bool?
+    /// originPaneID is the origin's id for a left or right pane of a row attached from another host, the id its
+    /// daemon is named after there; omitted for a local pane and a server window's row.
+    public let originPaneID: String?
 
     public init(id: String, kind: String, active: Bool, visible: Bool) {
         self.init(id: id, kind: kind, active: active, visible: visible, backedByZmx: nil)
@@ -38,7 +41,7 @@ public struct ControlSurfaceNode: Codable, Sendable, Equatable {
 
     public init(id: String, kind: String, active: Bool, visible: Bool, backedByZmx: Bool?,
                 lead: ZmxLeadRole? = nil, device: String? = nil, reconnect: ControlReconnect? = nil, attachEnded: Bool? = nil,
-                paneID: String? = nil, pendingMessages: Int? = nil, remote: Bool? = nil) {
+                paneID: String? = nil, pendingMessages: Int? = nil, remote: Bool? = nil, originPaneID: String? = nil) {
         self.id = id
         self.kind = kind
         self.active = active
@@ -51,6 +54,7 @@ public struct ControlSurfaceNode: Codable, Sendable, Equatable {
         self.paneID = paneID
         self.pendingMessages = pendingMessages
         self.remote = remote
+        self.originPaneID = originPaneID
     }
 }
 
@@ -671,11 +675,14 @@ public struct ControlRemoteOverlayNode: Codable, Sendable, Equatable {
     public let sizePercent: Int?
     /// pageID names the page the slot holds, the id `htmlOverlays` reports; omitted for a program overlay.
     public let pageID: String?
+    /// device names the phone holding the slot (`iphone`); omitted for a Mac viewer or a slot nobody holds.
+    public let device: String?
 
-    public init(pane: String?, sizePercent: Int?, pageID: String? = nil) {
+    public init(pane: String?, sizePercent: Int?, pageID: String? = nil, device: String? = nil) {
         self.pane = pane
         self.sizePercent = sizePercent
         self.pageID = pageID
+        self.device = device
     }
 }
 
