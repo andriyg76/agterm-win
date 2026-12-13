@@ -2,6 +2,9 @@ import Foundation
 import Testing
 @testable import agtermCore
 
+// a pairing sshd is a POSIX path to an executable (the Mac's Remote Login alternative, #1204); agterm-win does not pair
+// through one yet (#612), and a Windows path is neither absolute by this rule nor executable without .exe
+#if !os(Windows)
 @Suite struct PairingSshdTests {
     let dir: URL
     let program: String
@@ -31,3 +34,4 @@ import Testing
         #expect(sshd.resolved == .invalid(problem))
     }
 }
+#endif
