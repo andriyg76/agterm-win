@@ -247,7 +247,7 @@ enum NativeApp {
     }
 
     private static func openStartingServer(_ name: String, saved: Set<String>, installing: Bool) {
-        _ = openServerWindow(name, installing: installing, asking: !saved.contains(name))
+        _ = openServerWindow(name, installing: installing, asking: !saved.contains(name), claiming: false)
     }
 
     /// loadWindow reads local window `id`'s tree; the first window imports the sessions a build before workspaces kept.
@@ -474,10 +474,11 @@ enum NativeApp {
 
     /// openServerWindow opens `name`'s server window and connects it, installing the server first when `installing`, or
     /// raises an open one and probes it again while it is not connected; nil once open, else why not. While nothing is
-    /// chosen for the name, a first start that is `asking` first asks whether the server starts at launch.
+    /// chosen for the name, a first start that is `asking` first asks whether the server starts at launch. A window
+    /// the user opens is `claiming`: on a Mac origin its first rows take the lead.
     @discardableResult
     static func openServerWindow(_ name: String, installing: Bool = false, asking ask: Bool = true, raising: Bool = true,
-                                 timeout: Double? = nil) -> String? {
+                                 timeout: Double? = nil, claiming: Bool = true) -> String? {
         if let open = serverShell(name) {
             if asking.contains(name) { return "agterm-server on \(name) is asking whether it starts at launch" }
             RemoteForwards.start(NativeControl.serverParts(name).name)
@@ -490,7 +491,7 @@ enum NativeApp {
         book.setServerOpen(name, true)
         saveBook()
         RemoteForwards.start(NativeControl.serverParts(name).name)
-        shell.connect(installing: installing, asking: ask, timeout: timeout)
+        shell.connect(installing: installing, asking: ask, timeout: timeout, claiming: claiming)
         return nil
     }
 
