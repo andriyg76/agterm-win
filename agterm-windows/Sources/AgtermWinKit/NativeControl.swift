@@ -52,6 +52,9 @@ public protocol NativeControlHost: AnyObject {
     func reopenAttached(_ id: UUID) async -> ControlResponse
     /// attachedOriginSupports is whether attached row `id`'s origin takes frame `kind`, nil while its stream is not up.
     func attachedOriginSupports(_ id: UUID, kind: String) -> Bool?
+    /// leadRestartedPane takes the lead of pane `identity` of row `id` with a fresh claiming attach, once its origin
+    /// confirmed restarting it: the old attachment's role says nothing about the new shell. Only a pane the row lays out.
+    func leadRestartedPane(_ identity: UUID, session id: UUID)
     /// holdCompanionFollow keeps `host`'s attached rows from following its new companions until the matching release.
     func holdCompanionFollow(_ host: String)
     func releaseCompanionFollow(_ host: String)

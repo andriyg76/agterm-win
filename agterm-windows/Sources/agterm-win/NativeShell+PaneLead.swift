@@ -96,6 +96,15 @@ extension NativeShell {
         store.leadRoleChanged()
     }
 
+    /// leadRestartedPane is the shell side of the host requirement, for an attached row and a server session alike.
+    func leadRestartedPane(_ identity: Foundation.UUID, session id: Foundation.UUID) {
+        guard let row = local(id)?.stored ?? serverRow(id)?.row, let role = row.paneRole(forIdentity: identity),
+              row.rendersPane(role) else { return }
+        let terminal = leadTerminal(id, pane: role == .left ? .left : .right)
+        log("native shell: leading restarted pane \(identity) of [\(id)]")
+        terminal?.reattach?(ZmxLeadAttachment(claim: true))
+    }
+
     /// leadTerminal is the terminal `pane` names in session `id`: the focused one when nil.
     private func leadTerminal(_ id: Foundation.UUID, pane: StatusPane?) -> NativeTerminal? {
         if local(id) == nil, let entry = serverDeck[id] {
