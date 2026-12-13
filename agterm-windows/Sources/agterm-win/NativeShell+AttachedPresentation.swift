@@ -156,6 +156,8 @@ extension NativeShell {
                 self?.syncLeadCovers(of: id)
             },
             viewed: { [weak self] in self?.viewedAttachedPanes(id) ?? [] },
+            // a PC in use defers the origin's phone alerts, as an attached Mac's report does
+            inUse: { NativeOrigin.pcInUse() },
             ended: { [weak self] in
                 log("native shell: the origin of attached [\(id)] ended")
                 _ = store.remoteSessionEnded(forSession: id)
