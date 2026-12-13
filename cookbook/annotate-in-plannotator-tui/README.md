@@ -86,7 +86,7 @@ Settings, read from the environment. Put them in front of the script in the keym
 
 Whether each chord submits its notes is the `SUBMIT` table at the top of `annotate.py` on the Mac you press it on, attached panes included.
 
-On an attached pane the replies chord's work happens in the copy on the other Mac, started by a non-interactive ssh command, so the keymap line here does not reach it. `AGTERM_ANNOTATE_DIR` and `CLAUDE_FG_MATCH` must be set where that Mac's login shell sets them for such a command (`~/.zshenv` for zsh, `~/.config/fish/config.fish` for fish), or a moved cache reads as "no transcript" and a wrapper's notes arrive unsent.
+On an attached pane the replies chord's work happens in the copy on the other Mac, started by a non-interactive ssh command, so the keymap line here does not reach it. `AGTERM_ANNOTATE_DIR` and `CLAUDE_FG_MATCH` must be set where that Mac's login shell sets them for such a command (`~/.bashrc` for bash, `~/.zshenv` for zsh, `~/.config/fish/config.fish` for fish), or a moved cache reads as "no transcript" and a wrapper's notes arrive unsent.
 
 ## Usage
 

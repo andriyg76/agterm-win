@@ -32,7 +32,7 @@ extension ServerProbe {
     /// report is `server probe`'s output: the platform, what agterm-server offers it, and for a host that takes one what
     /// runs and is installed there and the step before an attach, human or JSON.
     static func report(host: String, platform: RemoteHostProbe.Platform, state: (facts: RemoteHostState.Facts, action: RemoteHostState.Action)?,
-                       json: Bool) -> String {
+                       setup: RemoteSetup.Report? = nil, json: Bool) -> String {
         let server = RemoteHostProbe.server(for: platform, host: host)
         if json {
             var object: [String: Any] = ["host": host, "shell": platform.shell.rawValue, "system": platform.system,
@@ -50,6 +50,7 @@ extension ServerProbe {
                 object["terminalInstalled"] = state.facts.terminalInstalled
                 object["action"] = actionObject(state.action)
             }
+            if let setup { object["setup"] = setup.json }
             let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data()
             return String(decoding: data, as: UTF8.self)
         }
@@ -64,6 +65,12 @@ extension ServerProbe {
             lines.append("installed server: \(state.facts.installedServer ?? "none")")
             lines.append("terminal installed: \(state.facts.terminalInstalled ? "yes" : "no")")
             lines.append("action: \(describe(state.action))")
+        }
+        if let setup {
+            lines.append("setup: next \(setup.next.rawValue)")
+            lines += setup.steps.map { step in
+                "  \(step.id.rawValue): " + ([step.state.rawValue, step.reason, step.detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " "))
+            }
         }
         return lines.joined(separator: "\n")
     }
@@ -108,6 +115,17 @@ extension ServerProbe {
         case .startServerOrWait: "ask: start agterm-server, or wait for agterm-linux"
         case .refuse(let reason): "refuse: \(reason)"
         }
+    }
+
+    /// setup runs the rest of a host's setup check: its user manager on a POSIX host, then the steps.
+    static func setup(_ connection: TerminfoInstall.Connection, platform: RemoteHostProbe.Platform,
+                      state: (facts: RemoteHostState.Facts, action: RemoteHostState.Action)?, capture: RemoteHostProbe.Capture) -> RemoteSetup.Report {
+        let server = RemoteHostProbe.server(for: platform, host: connection.destination)
+        var manager: UserManagerState?
+        if case .linux? = server.target, state != nil {
+            manager = (try? capture(try UserManagerState.probeCommand(connection))).map { UserManagerState(probeOutput: $0.output) } ?? .unreachable
+        }
+        return RemoteSetup.report(server: server, facts: state?.facts, action: state?.action, userManager: manager)
     }
 
     /// platform runs the probe, with its failures worded as the command's errors.

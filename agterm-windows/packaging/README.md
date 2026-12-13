@@ -2,8 +2,9 @@
 
 Running `.github/workflows/windows-release.yml` (Actions ▸ windows-release ▸ Run workflow, or
 `gh workflow run windows-release.yml --ref windows-port -f kind=incremental`) tags the next version, builds the x64 and
-arm64 installers natively on `windows-2022` and `windows-11-arm` with `scripts\release.ps1`, has SignPath sign them once
-`SIGNPATH_ORGANIZATION_ID` is set (releases ship unsigned until then), and publishes the release. `scripts\release.ps1 -Version <version> [-Arch x64|arm64] [-Publish]` does the same locally for the
+arm64 stages natively on `windows-2022` and `windows-11-arm` with `scripts\release.ps1 -Step stage`, has SignPath sign both stages' exes
+in one request, builds the installers, portable zips and MSIX from them with `-Step package`, has SignPath sign the installers
+in a second request once `SIGNPATH_ORGANIZATION_ID` is set (releases ship unsigned until then), and publishes the release. `scripts\release.ps1 -Version <version> [-Arch x64|arm64] [-Publish]` does the same locally for the
 host's architecture; its header lists the tools and the signing variables.
 
 **Versions** are agterm-win's own `<major>.<minor>.<patch>`, independent of `AGTERM_VERSION`, the upstream release
@@ -30,8 +31,7 @@ Any other branch or kind/branch pairing fails before the build, and `windows-por
   `v<version>`, creating it for the first architecture and adding to it for the second.
 - **Portable zip**: `agterm-win-<version>-<arch>-portable.zip` is the stage `release.ps1` signs, unpacked into any
   folder and started with `agterm-win.exe`; it skips the installer's Start menu entry and PATH change, so add the folder
-  to PATH for `agtermctl`. `windows-release.yml` zips it before SignPath, which signs only the installer, so the
-  release's zips are unsigned.
+  to PATH for `agtermctl`. Its exes are signed whenever the installer is.
 - **winget / Chocolatey**: `scripts\package-managers.ps1 -Version <version>` renders `winget/` and `chocolatey/` for
   that release's two installers into `build\package-managers\<version>`. The winget folder goes to a `microsoft/winget-pkgs` PR as
   `manifests/a/andriyg76/agterm-win/<version>`; the `winget.yml` workflow submits it with `wingetcreate submit` and
@@ -62,6 +62,8 @@ the server tests and builds the aarch64 and x86_64 tarballs on Linux (`scripts/s
 `xterm-ghostty` terminfo compiled from `scripts/terminfo`) stamped `<version>-agw`, so it is told apart from upstream's, and the release carries both tarballs and
 `agterm-server.sha256`. The installers are built with that file and `SERVER_RELEASE` naming this repository and
 version, so `--install-server` and `agtermctl server install` download from this release and check against it.
+The release's Windows server zips (`agterm-server-<version>-agw-windows-*.zip`) are signed in the stages' SignPath request,
+and `agterm-server.sha256` names the signed zips; `server-release.yml`'s intermediate servers stay unsigned.
 A development build uses the committed `agterm-windows/SERVER_RELEASE` (`<owner>/<repo> <version>`), whose tarballs
 `scripts\fetch-server.ps1` hashes. `server-release.yml`, run by hand on a branch, publishes an intermediate server
 without the terminal: the pre-release `server-v<next patch>-agw.pre<N>` holding only the tarballs and `agterm-server.sha256`,
@@ -80,7 +82,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 - Committers and reviewers: [andriyg76](https://github.com/andriyg76)
 - Approvers: [andriyg76](https://github.com/andriyg76)
 
-Only the installer built by `windows-release.yml` on a GitHub-hosted runner from a tag in this repository is signed,
+Only the exes and installers built by `windows-release.yml` on GitHub-hosted runners in this repository are signed,
 and every signing request is approved by hand.
 
 Privacy: this program will not transfer any information to other networked systems unless specifically requested by
@@ -91,10 +93,10 @@ for the Store listing's privacy policy URL, is [PRIVACY.md](../PRIVACY.md).
 
 1. Publish one unsigned release first (run the workflow with no SignPath variables set): SignPath signs only projects
    already released in the form to be signed. Link this section from the repository's home page and its releases.
-2. Apply at https://signpath.org/apply. Ask there whether the Swift runtime and MSVC runtime DLLs the installer
-   carries count as system libraries.
-3. In SignPath: project `agterm-win`, signing policy `release-signing`, artifact configuration `installer`
-   (the one in the workflow's comment), GitHub as the trusted build system.
+2. Apply at https://signpath.org/apply. A release build links the Swift runtime statically, so the installer carries only
+   Microsoft's `msvcp140.dll` and `vcruntime140*.dll` from System32; ask whether those count as system libraries.
+3. In SignPath: project `agterm-win`, signing policy `release-signing`, artifact configurations `stages` and `installers`
+   (the workflow's `package` job comment has both), GitHub as the trusted build system.
 4. In this repository: secret `SIGNPATH_API_TOKEN`, variable `SIGNPATH_ORGANIZATION_ID`. MFA on GitHub and SignPath
    for every member.
 

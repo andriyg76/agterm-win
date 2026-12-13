@@ -38,7 +38,7 @@ let package = Package(
         .target(name: "AgtermServerKit", dependencies: ["agtermCore", "AgtermLaunchProfiles"]),
         .executableTarget(
             name: "agterm-server",
-            dependencies: ["AgtermServerKit", "agtermCore", .product(name: "ArgumentParser", package: "swift-argument-parser")]
+            dependencies: ["AgtermServerKit", "AgtermLaunchProfiles", "agtermCore", .product(name: "ArgumentParser", package: "swift-argument-parser")]
         ),
         .testTarget(name: "AgtermServerTests", dependencies: ["AgtermServerKit", "agterm-server"]),
     ],

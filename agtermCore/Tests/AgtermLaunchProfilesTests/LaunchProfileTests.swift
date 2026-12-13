@@ -63,6 +63,26 @@ struct LaunchProfileTests {
         #expect(LaunchProfiles.overrides(fromProperties: template).overrides.isEmpty)
     }
 
+    @Test func aRemoteProfileOpensATerminalOnItsRecord() {
+        let (conf, _) = RemotesConf.parse("""
+        [remote.work]
+        ssh = 'work'
+        [remote.Ubuntu]
+        wsl = 'Ubuntu'
+        [remote.app]
+        docker = 'app'
+        on = 'work'
+        [remote.lab]
+        cmd = 'lab {cmd}'
+        """)
+        let profiles = ["work", "Ubuntu", "app", "lab", "gone"].map { LaunchProfile(name: $0, commandLine: "remote:\($0)") }
+            + [LaunchProfile(name: "cmd", commandLine: "cmd.exe")]
+        let (resolved, problems) = LaunchProfiles.resolvingRemotes(profiles, conf: conf)
+        #expect(resolved.map(\.name) == ["work", "Ubuntu", "app", "cmd"] && problems.count == 2)
+        #expect(resolved[0].commandLine == "ssh -t work" && resolved[1].commandLine == "wsl.exe -d Ubuntu")
+        #expect(resolved[2].commandLine.hasPrefix("ssh -t work 'docker' 'exec' '-i' -t 'app' ") && resolved[3].commandLine == "cmd.exe")
+    }
+
     @Test func gitBashIsFoundBesideTheGitOnPathBeforeAnInstall() {
         let files: Set = [#"C:\Git\cmd\git.exe"#, #"C:\Git\bin\bash.exe"#, #"C:\Program Files\Git\bin\bash.exe"#]
         let environment = ["PATH": #"C:\Windows;C:\Git\cmd"#, "ProgramFiles": #"C:\Program Files"#]

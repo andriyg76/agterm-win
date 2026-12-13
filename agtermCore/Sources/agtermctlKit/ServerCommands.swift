@@ -33,7 +33,7 @@ struct Server: ParsableCommand {
             and 1 on installation failure, with the reason on stderr. A development build \
             has no release to install; scripts/install-server.sh installs from a source tree.
             """)
-        @Argument(help: "The host, as ssh would take it: host, user@host, or an alias from ~/.ssh/config; or a remote.properties name.")
+        @Argument(help: "The host, as ssh would take it: host, user@host, or an alias from ~/.ssh/config; or a \(RemoteCommands.fileName) name.")
         var destination: String
         @Option(name: .short, help: ArgumentHelp("Port to connect to on the remote host.", valueName: "port"))
         var port: Int?
@@ -70,10 +70,11 @@ extension Server {
             discussion: """
             Runs `server install`'s first step and changes nothing on the host: prints the shell family it runs commands \
             in (posix, cmd or powershell), its system and architecture, and the agterm-server release it takes, or why \
-            there is none. Exits 0 when the host answered, whether or not a release exists, and 1 when it could not be \
+            there is none. For a host that takes a release it adds what runs and is installed there and `setup`: each setup step's \
+            state and the one action to take next. Exits 0 when the host answered, whether or not a release exists, and 1 when it could not be \
             asked or its answer did not parse.
             """)
-        @Argument(help: "The host, as ssh would take it: host, user@host, or an alias from ~/.ssh/config; or a remote.properties name.")
+        @Argument(help: "The host, as ssh would take it: host, user@host, or an alias from ~/.ssh/config; or a \(RemoteCommands.fileName) name.")
         var destination: String
         @Option(name: .short, help: ArgumentHelp("Port to connect to on the remote host.", valueName: "port"))
         var port: Int?
@@ -98,7 +99,8 @@ extension Server {
                 let shipped = try? ServerInstaller(effects: .live).releaseInfo().version
                 state = (facts, RemoteHostState.action(facts, host: destination, target: target, shipped: shipped, policy: .ask))
             }
-            print(ServerProbe.report(host: destination, platform: platform, state: state, json: json))
+            let setup = ServerProbe.setup(connection, platform: platform, state: state, capture: Server.capture)
+            print(ServerProbe.report(host: destination, platform: platform, state: state, setup: setup, json: json))
         }
     }
 
@@ -126,7 +128,7 @@ extension Server {
             Asks nothing: a step that needs one of these flags, or an installed server of another version, exits 5 naming \
             it. Exits 0 when the host serves, and 1 on failure or when nothing is installed (`server install` installs).
             """)
-        @Argument(help: "The host, as ssh would take it: host, user@host, or an alias from ~/.ssh/config; or a remote.properties name.")
+        @Argument(help: "The host, as ssh would take it: host, user@host, or an alias from ~/.ssh/config; or a \(RemoteCommands.fileName) name.")
         var destination: String
         @Option(name: .short, help: ArgumentHelp("Port to connect to on the remote host.", valueName: "port"))
         var port: Int?

@@ -71,7 +71,7 @@ extension NativeShell {
         defer { cancelSessionSwitch() }
         guard canSwitchSessions, let target = switcher.commitTarget(open: Set(tagged)) else { return }
         log("native shell: session switch to \(target)")
-        select(target)
+        select(target, records: true)
         focus()
     }
 
@@ -92,7 +92,7 @@ extension NativeShell {
         })
         guard case .recentSession(let index)? = showMenu(entries, owner: window, at: point), ids.indices.contains(index),
               tagged.contains(ids[index]) else { return }
-        select(ids[index])
+        select(ids[index], records: true)
         focus()
     }
 

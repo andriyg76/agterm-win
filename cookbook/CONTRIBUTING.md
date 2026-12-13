@@ -23,6 +23,7 @@ Name scripts by their language, because the extension decides what CI does with 
 - `.sh` is POSIX or bash. CI runs `shellcheck` over every one, and it has to be clean.
 - `.zsh` is zsh. CI parses every one with `zsh -n`, so a syntax error is caught, but shellcheck cannot read zsh and nothing lints these. A parse is not a lint, so run `zsh -n` yourself and read the script over before sending.
 - `.fish` is fish. CI parses every one with `fish --no-execute`, the fish analogue of the `zsh -n` gate above. Nothing lints these either, so run it yourself and read the script over before sending.
+- `.ps1` is Windows PowerShell 5.1, for agterm-win. CI parses every one with Windows PowerShell 5.1 itself, so syntax only PowerShell 7 accepts (`??`, the ternary, `&&`) fails, and runs PSScriptAnalyzer at warning level, which has to be clean. Save it as ASCII or UTF-8 with a BOM. A `.ps1` carries no shebang; a profile script is dot-sourced from `$PROFILE`, an invoked one runs as `powershell -NoProfile -File`.
 - `.py` is Python 3. CI runs `ruff check` over every one, and it has to be clean. A regression script named `test_*.py` is also run through `python3` by CI. Say which Python version the recipe needs in *Requirements*, the same as any other external tool, and depend on the standard library unless the recipe genuinely cannot.
 
 A recipe in another language is welcome, but say so in the pull request: nothing lints an extension CI does not know, and a recipe that arrives ungated is one the reader has to trust entirely on review.

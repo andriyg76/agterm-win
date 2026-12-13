@@ -255,7 +255,7 @@ final class ControlServerPasteTransferTests: XCTestCase {
         let session = try remoteSession().session
         let view = realizedView(session: session, paneToken: session.paneIdentity)
         session.surface = view
-        let shown = view.readScreenText(all: false, lines: nil)
+        let shown = await settledScreen(view)
         runner.hold = true
         runner.reply = RemoteCommandResult(status: 0, stdout: #"{"paths":["/o/p/0/a.txt"]}"#, stderr: "")
         var refusals: [String] = []

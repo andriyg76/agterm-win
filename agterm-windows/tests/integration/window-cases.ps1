@@ -359,3 +359,49 @@ $shellCases["window-tint"] = {
     } else { $failures += "window new --tint green replied $($plain | ConvertTo-Json -Compress)" }
     $failures
 }
+
+# Invoke-WindowTintUi tints window `Id` as a user does: a real right click on its drag area opens the window's own menu,
+# whose Tint starts on the name, and the palette's Show On rows move it. Real input, since Windows answers a caption's
+# right click itself and a posted WM_CONTEXTMENU skips that.
+function Invoke-WindowTintUi($Shell, [IntPtr]$Window, [string]$Id) {
+    [AgtermWin32]::SetThreadDpiAwarenessContext([IntPtr](-4)) | Out-Null
+    $state = $Shell.State
+    $node = { (Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.id -eq $Id } | Select-Object -First 1 }
+    $tinted = { param($Color, $On) $read = & $node; $read.tint -eq $Color -and (@($read.tintOn) -join ",") -eq $On }
+    Invoke-Ctl $state @("window", "tint", $Id, "clear") | Out-Null
+    if (-not (Bring-Front $Window)) { return @("could not bring the window forward") }
+    $failures = @()
+
+    Note "right click on the drag area"
+    $bar = Get-Bar $Window
+    $drag = Get-ScreenPoint $Window ([int](($bar.Title[0] + $bar.Title[1]) / 2)) $bar.Middle
+    [AgtermInput]::RightClick($drag.X, $drag.Y)
+    $menu = Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32768") | Select-Object -First 1 } 5
+    if (-not $menu) { return @("a right click on the drag area opened no menu") }
+    $titles = @([AgtermWin32]::MenuTitles($menu))
+    Save-ScreenSnapshot $Shell "window-menu-real"
+    if ($titles -notcontains "Tint") { Send-Escape $menu; return @("the drag area's menu is not the window's: $($titles -join ',')") }
+    $submenu = Open-Submenu $Shell $menu "Tint"
+    if (-not $submenu) { Send-Escape $menu; return @("Tint opened no submenu") }
+    if (-not (Choose-MenuItem $Shell $submenu "Teal")) { return @("the Tint submenu has no Teal: $(@([AgtermWin32]::MenuTitles($submenu)) -join ',')") }
+    if (-not (Wait-Until { & $tinted "teal" "name" } 15)) { $failures += "Tint > Teal read $(& $node | ConvertTo-Json -Compress -Depth 4)" }
+
+    foreach ($step in @(@{ Title = "Tint Window: Show On Icon"; On = "icon" }, @{ Title = "Tint Window: Show On Icon and Name"; On = "icon,name" },
+                        @{ Title = "Tint Window: Show On Name"; On = "name" })) {
+        Note $step.Title
+        if (-not (Run-Command $Window $step.Title $step.Title)) { $failures += "the palette did not offer $($step.Title)"; continue }
+        if (-not (Wait-Until { & $tinted "teal" $step.On } 15)) { $failures += "$($step.Title) read $(& $node | ConvertTo-Json -Compress -Depth 4)" }
+    }
+    Save-Snapshot $Shell "window-tint-ui" $Window
+    Invoke-Ctl $state @("window", "tint", $Id, "clear") | Out-Null
+    $failures
+}
+
+$shellCases["window-tint-ui"] = {
+    param($Shell)
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no visible agterm-shell window") }
+    if (-not (Invoke-Ctl $Shell.State @("window", "rename", "active", "prod")).ok) { return @("window rename failed") }
+    $id = ((Invoke-Ctl $Shell.State @("window", "list")).result.windows | ? { $_.active } | Select-Object -First 1).id
+    Invoke-WindowTintUi $Shell $window $id
+}

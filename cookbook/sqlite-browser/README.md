@@ -52,7 +52,7 @@ To use a viewer other than tabiew, set the two variables on the same line. `SQLI
 command "SQLite ›" ctrl+a>d SQLITE_VIEWER=litecli SQLITE_VIEWER_ARGS= ~/bin/sqlite-browser.py
 ```
 
-`SQLITE_OVERLAY_PERCENT` sizes the overlay, default `90`. `SQLITE_HUD_BG`, `SQLITE_HUD_FG`, `SQLITE_HUD_WIDTH` and `SQLITE_HUD_SECONDS` style the panel that reports an empty-handed run, and `SQLITE_BROWSER_LOG` moves the run log off `/tmp/sqlite-browser.log`.
+`SQLITE_OVERLAY_PERCENT` sizes the overlay, default `90`. `SQLITE_OVERLAY_SHELL` is the shell that runs the viewer in the overlay, default `zsh`; set it to `bash` where zsh is not installed, such as a WSL distribution under agterm-win. `SQLITE_HUD_BG`, `SQLITE_HUD_FG`, `SQLITE_HUD_WIDTH` and `SQLITE_HUD_SECONDS` style the panel that reports an empty-handed run, and `SQLITE_BROWSER_LOG` moves the run log off `/tmp/sqlite-browser.log`.
 
 ## Usage
 
@@ -82,7 +82,7 @@ What the scan skips matters more than what it keeps. `node_modules`, `vendor`, `
 
 Rows are sorted by mtime, newest first, on the assumption that the database just written is the one being debugged. That order is handed to `agtermctl pick` on stdin as JSON and shown as-is.
 
-The file name is treated as hostile, because in a repo you cloned it is someone else's. The viewer's command line is quoted with `shlex`, so `a"; id; :"b.db` reaches `zsh -c` as one argument rather than as a second statement, and a name carrying a control character is refused outright and logged.
+The file name is treated as hostile, because in a repo you cloned it is someone else's. The viewer's command line is quoted with `shlex`, so `a"; id; :"b.db` reaches the overlay shell's `-c` as one argument rather than as a second statement, and a name carrying a control character is refused outright and logged.
 
 PATH is the gotcha, and the two halves of it are not the same. A custom command's own PATH is widened by the runner from 0.22.0 on, with the CLI install directory and Homebrew's prefix, so a bare `agtermctl` resolves from the chord. The overlay it opens is a different matter: nothing widens that one, it is the app's own, and a bare viewer name exits 127 there with the overlay flashing open and vanishing. So the viewer is resolved to an absolute path here and passed as one — which is also why the recipe reports "not installed" up front rather than letting the overlay fail silently.
 

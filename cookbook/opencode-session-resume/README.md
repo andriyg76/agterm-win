@@ -15,10 +15,13 @@ Subcommands, `--continue`, and any launch outside agterm pass through untouched,
 ## Requirements
 
 - agterm 0.3.1 or later, with **Restore running commands on restart** turned on under Settings ▸ General ▸ Sessions. Both `AGTERM_SESSION_ID` and that setting predate the repository's earliest tagged release, so 0.3.1 is the first version that can be named, not the version the behavior arrived in.
-- `zsh`
+- `zsh`, bash 4.4 or later (Git Bash on Windows), or Windows PowerShell 5.1.
+- On agterm-win under Git Bash or PowerShell, agterm 0.16.0 or later and `agtermctl` on your PATH: the function pins the pane's restore line with `session restore --pane-id`, which shipped in 0.16.0.
 - opencode 1.18.10 or later, the version its `session list --format json` output shape and `--session` validation were checked against. The function creates `~/.local/state/opencode/agterm/` for its own mapping files, next to opencode's own state directory (`$XDG_STATE_HOME` is honored if you set it).
 
 ## Setup
+
+### zsh
 
 The functions have to be defined in `~/.zshrc`, the config your interactive login zsh reads. That matters: agterm feeds the restored command into that shell, so `.zshenv` and `.zprofile` are too early to intercept it.
 
@@ -43,6 +46,32 @@ New tabs and shells pick the functions up on their own. In an already-open shell
 
 To remove it, delete the two function blocks, or the `source` line, from `~/.zshrc`, and `${XDG_STATE_HOME:-~/.local/state}/opencode/agterm/` with it.
 
+### bash
+
+Source `opencode-resume.sh` from `~/.bashrc`:
+
+```sh
+mkdir -p ~/.bash
+cp opencode-resume.sh ~/.bash/
+echo 'source ~/.bash/opencode-resume.sh' >> ~/.bashrc
+```
+
+agterm restores into a login shell, so `~/.bash_profile` must source `~/.bashrc` (Git for Windows' default one does), and the `source` line must come before any early `return` for non-interactive shells.
+
+### PowerShell
+
+Dot-source `opencode-resume.ps1` from your profile:
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\agterm" | Out-Null
+Copy-Item opencode-resume.ps1 "$HOME\agterm\"
+Add-Content $PROFILE '. "$HOME\agterm\opencode-resume.ps1"'
+```
+
+The execution policy must allow local scripts (`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`).
+
+In either shell, turn on **Restore running commands on restart** as for zsh. To remove it, delete the `source` or dot-source line and the mapping directory.
+
 ## Usage
 
 Run `opencode` the way you always do. Start it, send at least one message, quit it, then start it again in the same tab — `ps` shows `opencode --session ses_…`. Restart agterm and the tab comes back to that conversation.
@@ -65,6 +94,8 @@ The restored command line is `opencode --session <id>`, which the function recog
 
 On the agterm side the replay is a foreground-process capture. At quit agterm records the argv of whatever the pane was running, and on relaunch it types that line back into the tab's fresh login shell with each argument single-quoted. Quoting suppresses alias expansion but not function lookup, which is why a shell function named `opencode` still catches the replayed line and an alias would not.
 
+agterm-win records the argv Windows holds for the process, whose first word is the program's full path, and a path is never looked up as a function. So under Git Bash and PowerShell the function pins the pane's restore line to `opencode` plus your arguments with `agtermctl session restore` before it starts opencode, and clears the pin when opencode exits. A restart while it runs replays the pinned line through the function.
+
 ## Limits
 
 - **agterm-specific.** It needs a stable per-tab identifier and relies on agterm feeding the restored command back through the login shell, which is how the function intercepts it. It will not work as-is in another terminal; you would adapt it to that terminal's equivalent.
@@ -78,5 +109,8 @@ On the agterm side the replay is a foreground-process capture. At quit agterm re
 - **It costs a `session list` call per launch**, the better part of a second, plus a second one after a run that created a conversation. The TUI appears that much later.
 - **`opencode <path>` is not mapped.** The session list is taken in the shell's own directory, so a conversation started in another project is never seen there and that tab stays unmapped. A tab that already owns a conversation keeps it, since the path is simply passed along with the `--session` it resumes.
 - **The binding follows the project.** The "does it still exist" check is project-scoped, so running `opencode` from the same tab in a different repository starts a fresh conversation there and the mapping moves to it. The tab owns one conversation at a time, not one per project.
-- **zsh only** (`${:l}`, `${(f)}`, the `(Ie)` subscript flag, `emulate`). Bash needs a rewrite.
+- **One file per shell.** zsh, bash and PowerShell each have their own; the zsh one uses `${:l}`, `${(f)}`, the `(Ie)` subscript flag and `emulate` and runs nowhere else.
+- **The Git Bash and PowerShell versions replace a restore pin of yours.** While `opencode` runs they pin the pane's restore line and clear it on exit, overwriting a `session restore` you set for that pane. If the shell is killed rather than opencode exiting, the pin stays until the next `opencode` there exits.
+- **On agterm-win a restart while opencode runs** replays the pinned `opencode` line, not `--session <id>`, so a tab that has never exited opencode cleanly comes back to a fresh conversation, as the mapping limit above describes.
+- **A WSL pane is not restored** by agterm-win, so the bash function has nothing to intercept there.
 - **Existing conversations are not bound to tabs.** After you install this, the first run in a tab adopts the conversation that run creates; it does not adopt an arbitrary earlier one.

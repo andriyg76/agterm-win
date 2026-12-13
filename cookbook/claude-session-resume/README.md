@@ -13,16 +13,17 @@ Keep several Claude Code sessions open at once, and after the terminal restarts 
 - Idempotent: the first launch pins the conversation to the tab (`--session-id`); later launches continue it (`--resume`).
 - Non-destructive recovery: a metadata-only transcript is left in place and the tab advances to its next deterministic conversation id.
 - Stays out of the way: `claude mcp`, `-p`, an explicit `claude --resume <other-id>`, and any launch outside agterm pass through untouched.
-- Small, dependency-free, pure shell; options are function-local (zsh's `emulate -L`, fish's implicit function scoping), so nothing leaks into your interactive shell.
+- Small, dependency-free, pure shell; options are function-local (zsh's `emulate -L`, fish's implicit function scoping, bash's glob options saved and restored), so nothing leaks into your interactive shell.
 
 ## Requirements
 
 - agterm 0.3.1 or later, with **Restore running commands on restart** turned on under Settings ▸ General ▸ Sessions. Both `AGTERM_SESSION_ID` and that setting predate the repository's earliest tagged release, so 0.3.1 is the first version that can be named, not the version the behavior arrived in.
-- `zsh`, or `fish`
+- `zsh`, `fish`, bash 4.4 or later (Git Bash on Windows), or Windows PowerShell 5.1.
+- On agterm-win under Git Bash or PowerShell, agterm 0.16.0 or later and `agtermctl` on your PATH: the function pins the pane's restore line with `session restore --pane-id`, which shipped in 0.16.0.
 - Claude Code, with its conversations in `~/.claude/projects/` (or wherever `CLAUDE_CONFIG_DIR` points).
   The passthrough list matches the subcommands of Claude Code 2.1.319; a newer CLI can add one the
   function does not know, which then gets a session flag prepended and ignores it.
-- Python 3.8 or later, plus both `zsh` and `fish`, only to run the bundled `test_claude_resume.py`. Using the recipe needs no Python.
+- Python 3.8 or later, plus `zsh`, `fish` and `bash`, only to run the bundled `test_claude_resume.py`. Using the recipe needs no Python.
 
 ## Setup
 
@@ -50,6 +51,32 @@ Turn on **Restore running commands on restart** in Settings ▸ General, under S
 New tabs and shells pick the function up on their own. In an already-open shell, run `source ~/.zshrc`.
 
 To remove it, delete the function block, or the `source` line, from `~/.zshrc`.
+
+### bash
+
+Source `claude-resume.sh` from `~/.bashrc`:
+
+```sh
+mkdir -p ~/.bash
+cp claude-resume.sh ~/.bash/
+echo 'source ~/.bash/claude-resume.sh' >> ~/.bashrc
+```
+
+agterm restores into a login shell, so `~/.bash_profile` must source `~/.bashrc` (Git for Windows' default one does), and the `source` line must come before any early `return` for non-interactive shells. The file is sourced, never run, so it is committed without the executable bit.
+
+Turn on **Restore running commands on restart** as for zsh. To remove it, delete the `source` line.
+
+### PowerShell
+
+Dot-source `claude-resume.ps1` from your profile:
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\agterm" | Out-Null
+Copy-Item claude-resume.ps1 "$HOME\agterm\"
+Add-Content $PROFILE '. "$HOME\agterm\claude-resume.ps1"'
+```
+
+The execution policy must allow local scripts (`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`). Turn on **Restore running commands on restart** as for zsh. To remove it, delete the line from `$PROFILE`.
 
 ### fish
 
@@ -88,7 +115,9 @@ On restart agterm replays the remembered command, the function recognizes "its o
 
 Which account the tab belongs to is remembered separately, because the capture carries argv and not the environment. `CLAUDE_CONFIG_DIR` names the account on a launch you typed, and Claude Code has no flag that could carry it in argv instead, so a restored launch arrives without it. When the variable is set to something other than `~/.claude`, the function records that directory in `${XDG_STATE_HOME:-~/.local/state}/agterm-claude-resume/<tab-id>`, following the path the `opencode-session-resume` recipe already uses for its own state. A launch with the variable absent looks under the default account first and falls back to the recorded directory only when the default holds nothing for this tab, so a tab that really belongs to the default account is never redirected. The variable is passed to Claude Code only when that recorded account is the one picked: Claude Code reads a set `CLAUDE_CONFIG_DIR` as a separate account even when it names `~/.claude`, so a default-account launch keeps it unset.
 
-On the agterm side that replay is a foreground-process capture. At quit agterm records the argv of whatever the pane was running, and on relaunch it types that line back into the tab's fresh login shell with each argument single-quoted. Quoting suppresses alias expansion but not function lookup, which is why a shell function named `claude` still catches the replayed line; in zsh an alias would not. fish has no such distinction, since its `alias` defines a function.
+On the agterm side that replay is a foreground-process capture. At quit agterm records the argv of whatever the pane was running, and on relaunch it types that line back into the tab's fresh login shell with each argument single-quoted. Quoting suppresses alias expansion but not function lookup, which is why a shell function named `claude` still catches the replayed line; in zsh or bash an alias would not. fish has no such distinction, since its `alias` defines a function.
+
+agterm-win records the argv Windows holds for the process, whose first word is the program's full path, and a path is never looked up as a function. So under Git Bash and PowerShell the function pins the pane's restore line to `claude` plus your arguments with `agtermctl session restore` before it starts Claude Code, and clears the pin when Claude Code exits. A restart while it runs replays the pinned line through the function.
 
 ## Limits
 
@@ -99,7 +128,10 @@ On the agterm side that replay is a foreground-process capture. At quit agterm r
 - **It knows Claude Code's on-disk layout** (`~/.claude/projects/*/<id>.jsonl`, or the same tree under `CLAUDE_CONFIG_DIR`). A Claude Code storage change can require a recipe update.
 - **A second account leaves one small file behind.** Running under a non-default `CLAUDE_CONFIG_DIR` writes that directory's path to `${XDG_STATE_HOME:-~/.local/state}/agterm-claude-resume/<tab-id>`, and nothing removes it when the tab is closed. It holds a path and no credentials. A tab that only ever uses the default account writes nothing.
 - **The tab owns one conversation wherever it is used.** The lookup is by id across every project directory, deliberately, so the recipe does not have to reproduce Claude's project-path encoding. `claude --resume` reopens a conversation from the directory it was created in, so running `claude` in a tab you have since moved to another directory returns to the first directory's conversation rather than starting one for the new directory. Pin a different line with `agtermctl session restore` if you want a tab to come back to something else.
-- **zsh or fish only** (the zsh version uses `${:l}`, the `(N)` glob qualifier, and `emulate`; the fish version uses fish-only syntax throughout). Bash needs a rewrite.
+- **One file per shell.** zsh, fish, bash and PowerShell each have their own; the zsh one uses `${:l}`, the `(N)` glob qualifier and `emulate` and runs nowhere else.
+- **The Git Bash and PowerShell versions replace a restore pin of yours.** While `claude` runs they pin the pane's restore line and clear it on exit, overwriting a `session restore` you set for that pane. If the shell is killed rather than Claude Code exiting, the pin stays until the next `claude` there exits.
+- **A WSL pane is not restored** by agterm-win, so the bash function has nothing to intercept there.
+- **In PowerShell a bare `--` is consumed by PowerShell** before the function sees it, and Windows PowerShell 5.1 drops empty arguments and unescaped `"` from what it passes to `claude.exe`.
 - **Existing conversations are not bound to tabs.** After installation, the first launch starts a conversation pinned to that tab. Conversations created by an older copy of this recipe are adopted by their matching tab id, but arbitrary earlier conversations are not.
 - **Claude's `/resume` picker does not rebind the tab.** It switches the running process, but the next launch returns to the conversation owned by the tab id. To make agterm capture another conversation, exit and run `claude --resume <id>` from the shell.
 - **Metadata-only transcripts remain on disk.** They are small, remain available for inspection and are skipped on later launches.

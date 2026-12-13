@@ -53,7 +53,7 @@ claude() {
 }
 ```
 
-Set `AGTERM_REMOTE_HOST` once in the shell that runs this function (e.g. in `~/.zshrc`, above the function) rather than hardcoding it here, so the same function keeps working if the receiver's port ever changes. The same `-e NAME="${NAME:-}"` shape works for any container runtime with an env-passthrough flag (Docker's and Podman's `-e NAME=$NAME` do the same thing).
+Set `AGTERM_REMOTE_HOST` once in the shell that runs this function (e.g. in `~/.bashrc` or `~/.zshrc`, above the function) rather than hardcoding it here, so the same function keeps working if the receiver's port ever changes. The same `-e NAME="${NAME:-}"` shape works for any container runtime with an env-passthrough flag (Docker's and Podman's `-e NAME=$NAME` do the same thing).
 
 #### A note on Apple's `container` runtime
 

@@ -135,16 +135,6 @@ public struct ServerVersionQuestion: Equatable, Sendable {
     }
 }
 
-/// UserManagerState is what a just-booted distribution's systemd user manager answers, which a start or install needs.
-public enum UserManagerState: Equatable, Sendable {
-    case ready
-    /// the manager runs but its bus is unreachable, as under WSLg's mount over /run/user/<uid>; waiting does not help
-    case busHidden
-    case notRunning
-    /// wsl.exe could not run the distribution at all; neither a wait nor another install reaches it
-    case unreachable
-}
-
 public enum WSLServerEnsure {
     /// The first wsl.exe call boots a stopped distribution, and its systemd user manager comes up after it, so a start or
     /// install that runs at once fails on the missing bus (#143). These bound the wait for it and the install's retries.
@@ -198,36 +188,40 @@ public enum WSLServerEnsure {
         health == .ready(installedVersion: version)
     }
     /// plan chooses the next step from a probe, the agterm release this agterm-win build ships for, and what the user chose
-    /// for a server whose version differs.
+    /// for a server whose version differs. The decision is `RemoteHostState.action`'s, which `server probe` reports too.
     public static func plan(health: WSLServerHealth, expectedVersion: String, policy: ServerUpdatePolicy = .ask) -> WSLServerEnsureAction {
+        let facts: RemoteHostState.Facts
         switch health {
         case .distributionUnreachable(let detail):
             return .refuse("WSL distribution is not reachable: \(detail)")
-        case .missingInstall:
-            return .install(reason: "agterm-server is not installed in this distribution")
         case .versionUnknown(let detail):
             return .install(reason: "agterm-server did not answer (\(detail))")
-        case .versionMismatch(let installed, _), .ready(let installed):
-            return differing(installed: installed, expected: expectedVersion, running: true, policy: policy) ?? .connect
-        case .serviceStopped(let installed):
-            return differing(installed: installed, expected: expectedVersion, running: false, policy: policy) ?? .startServiceThenConnect
-        case .terminalRunning:
-            return .connect
-        case .terminalStopped(let installed):
-            return .askTerminal(serverInstalled: installed != nil)
         case .cannotServe(let reason):
             return .refuse(reason)
+        case .missingInstall:
+            facts = .init(running: .nothing, installedServer: nil, terminalInstalled: false)
+        case .versionMismatch(let installed, _), .ready(let installed):
+            facts = .init(running: .server(version: installed), installedServer: installed, terminalInstalled: false)
+        case .serviceStopped(let installed):
+            facts = .init(running: .nothing, installedServer: installed, terminalInstalled: false)
+        case .terminalRunning:
+            facts = .init(running: .terminal(version: ""), installedServer: nil, terminalInstalled: true)
+        case .terminalStopped(let installed):
+            facts = .init(running: .nothing, installedServer: installed, terminalInstalled: true)
         }
-    }
-
-    private static func differing(installed: String, expected: String, running: Bool, policy: ServerUpdatePolicy) -> WSLServerEnsureAction? {
-        let question = ServerVersionQuestion(installed: installed, expected: expected, defaultUpdate: nil, running: running)
-        switch ServerVersionDifference.resolve(installed: installed, shipped: expected, policy: policy) {
-        case .same: return nil
-        case .replace: return question.update
-        case .keep: return question.keep
-        case .ask(let defaultUpdate):
-            return .askVersion(ServerVersionQuestion(installed: installed, expected: expected, defaultUpdate: defaultUpdate, running: running))
+        switch RemoteHostState.action(facts, host: "", target: .linux(architecture: ""), shipped: expectedVersion, policy: policy) {
+        case .attach:
+            return .connect
+        case .install(let reason):
+            return .install(reason: facts.installedServer == nil ? "agterm-server is not installed in this distribution" : reason)
+        case .startServer:
+            return .startServiceThenConnect
+        case .askVersion(let installed, let shipped, let defaultUpdate, let running):
+            return .askVersion(ServerVersionQuestion(installed: installed, expected: shipped, defaultUpdate: defaultUpdate, running: running))
+        case .startServerOrWait, .startTerminal:
+            return .askTerminal(serverInstalled: facts.installedServer != nil)
+        case .refuse(let reason):
+            return .refuse(reason)
         }
     }
 

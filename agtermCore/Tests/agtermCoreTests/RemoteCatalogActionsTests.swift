@@ -951,6 +951,17 @@ final class RemoteCatalogActionsTests {
         #expect(line.contains("--pane=right --pane-id=-token --target \(sessionID.uuidString)"))
     }
 
+    @Test func aWindowTintGoesToTheServerAsAPlainRequest() async throws {
+        install(snapshot())
+        script.commands.append { _ in #"{"ok":true}"# }
+
+        let response = await actions.setWindowTint(.set(.named(.teal), parts: [.icon, .name]))
+
+        let line = Script.plain(try #require(script.calls.last))
+        #expect(response.ok && !line.contains("--op-id"))
+        #expect(line.contains("window tint active teal --on icon,name"))
+    }
+
     // agterm-win's server rows have no surface, so their session.progress runs on the server (#402)
     @Test(arguments: [
         (ControlProgressWrite(report: .update(PaneProgress(state: .set, percent: 42))), "session progress set 42 --pane=left --target"),

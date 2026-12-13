@@ -126,7 +126,8 @@ read-only top-level fields — `idleMs` (ms since the last user input in the win
 navigation also stops on active sessions), `attentionNavigationAcrossWindows` (whether GUI attention
 navigation walks every open window; `session go` stays in its window), `sidebarVisible` (whether the window's
 sidebar is currently shown — the read side of the write-only `sidebar` command), `sidebarMode`
-(`tree` or `flagged` — the read side of `sidebar mode`), `linkOpenMode` (`browser`, `overlay`, `overlay95`, `overlay75` or `overlay50`, app-wide —
+(`tree` or `flagged` — the read side of `sidebar mode`), `canGoBack`/`canGoForward` (whether
+`session go --to back|forward` has a target in the user's Back/Forward history), `linkOpenMode` (`browser`, `overlay`, `overlay95`, `overlay75` or `overlay50`, app-wide —
 the read side of `browser links`), `sidebarFlaggedLayout` (`flat`, `plain` or `tree`, app-wide —
 the read side of `sidebar flagged-layout`), `sidebarDensity` (`default` or `compact`, app-wide — the read side of
 `sidebar density`), `flaggedOrder` (the window's flagged session ids in the flat list's
@@ -179,6 +180,7 @@ background session that id can be another session's (see "Am I inside agterm?").
   zsh or fish as the macOS login shell, or as the absolute path in the ghostty `command` agterm loads
   (ghostty.conf, an inherited global config, or their includes), which then replaces the login shell in
   Live panes. The scratch runs in a daemon of its own and comes back hidden; overlay and quick terminals stay temporary.
+  On agterm-win it wraps every profile (PowerShell, cmd, Git Bash, WSL) with no login-shell requirement.
 
 Upgrading: a release build updates itself (agterm ▸ Check for Updates…, the title-bar arrow, or
 `agtermctl update check`) and offers a restart; with Live sessions already active, local primary and split
@@ -211,8 +213,14 @@ process, so no shell line is involved:
 
 ```bash
 agtermctl session new --cwd ~/proj --name worker \
-  --command "zsh -lc 'claude \"\$(cat ~/brief.md)\"'"   # GUI PATH: wrap a non-default binary
+  --command "zsh -lc 'claude \"\$(cat ~/brief.md)\"'"   # GUI PATH: wrap a non-default binary (bash -lc for bash users)
 ```
+
+On agterm-win `--command` is a Win32 command line with no shell, so a bash snippet goes through
+`"C:\Program Files\Git\bin\bash.exe" -lc '…'` (Git Bash; a bare `bash` resolves System32's WSL launcher first)
+or `wsl.exe -e bash -lc "…"` (Win32 splitting honors only double quotes there), and a PowerShell 5.1 line through
+`powershell -NoProfile -Command "…"` (or `-File script.ps1`). Keymap custom commands and
+`session overlay open` run under `cmd.exe /d /s /c` there (an overlay on a WSL session under `sh -c` in that distro).
 
 The session closes when this command exits unless `--wait` holds the final output. In Live sessions mode the
 command is a create-only zmx payload, which bypasses the 1,024-byte PTY input cap. A surviving daemon ignores
@@ -378,7 +386,7 @@ omitted when expanded).
   [agterm-win: launch profiles](#agterm-win-launch-profiles) below. `--command` runs that program as the session process instead of a login shell
   (outside Live sessions bash runs it as `exec <line>`, so wrap a `;` or `&&` list in `sh -c`, and it gets the
   app's GUI `PATH` — a Homebrew/non-default binary needs an absolute path or a
-  `zsh -lc '…'` wrapper, else exit 127; same caveat for `session scratch --command` and `session overlay
+  `zsh -lc '…'`/`bash -lc '…'` wrapper, else exit 127 (agterm-win: see [Launching a program](#launching-a-program-in-a-session)); same caveat for `session scratch --command` and `session overlay
   open` below);
   `--wait` (with `--command`, else an error) HOLDS the session open after the command exits, showing the
   press-any-key prompt with the final output intact instead of closing (persists across restart, unlike an
@@ -427,7 +435,7 @@ omitted when expanded).
   from another host only detaches it; `--terminate` ends it on that host too. Restart, `zmx kill`, Convert, Duplicate,
   split, scratch and `session restore` on such a session run on its host and the result attaches here.
 - `session select` · `session rename <name>` · `session reveal` (select the focused pane's cwd in Finder).
-- `session go --to next|prev|first|last|next-attention|prev-attention|N` — move the selection between sessions; `N` is the 1-based place in sidebar order.
+- `session go --to next|prev|first|last|next-attention|prev-attention|back|forward|N` — move the selection between sessions; `N` is the 1-based place in sidebar order.
 - `session move <workspace>` (relocate) or `session move --to up|down|top|bottom` (reorder within the
   workspace) or `session move --after SID | --before SID` (place after/before an anchor session; the anchor carries its own
   workspace, so this relocates + positions in one shot, even cross-workspace). For workspace and
@@ -1188,12 +1196,12 @@ the read-back and what the server refuses. `session overlay open --page|--compan
 from a file on the host or a URL, which a Mac's remote window shows as a page row.
 `agtermctl server install HOST`, run on the Mac, installs or upgrades the server release matching that app's own
 bundle (reference.md "server"). A host reached by a command instead of ssh (a WSL distribution, a container) is
-named in `remote.properties` (reference.md "remote.properties"). On agterm for Windows an ssh host is a line there too,
-through the client the user picks (cookbook `windows-remote-hosts`).
+named in `remote.properties` (reference.md "remote.properties"); agterm for Windows keeps them, ssh hosts included,
+as `[remote.NAME]` records in TOML `remotes.conf` (same section; the cookbook `windows-remote-hosts` skill edits it).
 The agterm iPhone app is one more viewer of the same streams: paired with `phone pair`, it lists a host's sessions
 and leads one pane at a time; Claude's own questions in a pane nobody views wait on its list (`ask open --agent-question`).
 A session that turns `blocked` or holds a question for the phone, while nobody views its pane, alerts the phone once per
-wait (`HOST: SESSION needs you`) through agterm's push relay; `phone list --json` shows `push` per phone.
+wait, held back while the host or an attached Mac is in use (`HOST: SESSION needs you`) through agterm's push relay; `phone list --json` shows `push` per phone.
 The same `window remote open` also opens one window of another Mac in Live sessions mode (`--origin-window W`
 picks it when that Mac has several); reference.md "remote server" says what differs from agterm-server.
 

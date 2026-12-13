@@ -9,7 +9,7 @@ struct ThemeCatalogTests {
         defer { try? FileManager.default.removeItem(at: dir) }
 
         for name in ["Nord", "alabaster", "Zenburn"] {
-            try "".write(to: dir.appendingPathComponent(name), atomically: true, encoding: .utf8)
+            try "".writeAtomically(to: dir.appendingPathComponent(name))
         }
 
         #expect(ThemeCatalog.names(in: dir.path) == ["alabaster", "Nord", "Zenburn"])

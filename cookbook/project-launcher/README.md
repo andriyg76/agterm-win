@@ -40,14 +40,18 @@ command "Launch Project" cmd+shift+g zsh -lc "$HOME/bin/project-launcher.sh"
 
 Apply it with File ▸ Reload Keymap or `agtermctl keymap reload`. ⌘⇧G is free in agterm's shipped defaults, so nothing is shadowed by taking it; any chord with a modifier works, and leaving the chord out makes the entry palette-only.
 
-`zsh -lc` is there for `PATH`. A custom command inherits the app's environment, which is the launchd default and has no `/opt/homebrew/bin` in it, so a bare `jq` inside the script fails. A login shell sources your profile first and gives the script the `PATH` you normally have.
+`zsh -lc` is there for `PATH`. A custom command inherits the app's environment, which is the launchd default and has no `/opt/homebrew/bin` in it, so a bare `jq` inside the script fails. A login shell sources your profile first and gives the script the `PATH` you normally have. With a bash profile write `bash -lc` instead. On agterm-win a custom command runs under `cmd.exe` with your Windows `PATH`; for bash, name Git Bash by full path, since a bare `bash` can find System32's WSL launcher first:
+
+```
+command "Launch Project" cmd+shift+g "C:\Program Files\Git\bin\bash.exe" -lc "$HOME/bin/project-launcher.sh"
+```
 
 Two variables configure it, both read from the environment the script runs in:
 
 - `AGT_PROJECT_ROOTS` — colon-separated directories whose direct children are your projects, defaulting to `$HOME/src`. This is the one you almost certainly need to set.
-- `AGT_PROJECT_COMMAND` — a command to run as the new session's process instead of your login shell, and the receiver of a typed prompt. Leave it unset for a plain shell. The script wraps it in a login shell itself, so a bare `claude` resolves from your normal `PATH`.
+- `AGT_PROJECT_COMMAND` — a command to run as the new session's process instead of your login shell, and the receiver of a typed prompt. Leave it unset for a plain shell. The script wraps it in a login shell itself, your `$SHELL` unless `AGT_PROJECT_SHELL` names another, so a bare `claude` resolves from your normal `PATH`.
 
-Put the exports in `.zshenv` or `.zprofile` — the keymap entry runs the script under `zsh -lc`, a non-interactive login shell, which reads those two and skips `.zshrc` entirely. Setting them on the keymap line itself works too, and keeps them out of your shell:
+Put the exports in `.zshenv` or `.zprofile` (`.bash_profile` or `.profile` under `bash -lc`) — the keymap entry runs the script in a non-interactive login shell, which reads those and skips `.zshrc` and `.bashrc`. Setting them on the keymap line itself works too, and keeps them out of your shell:
 
 ```
 command "Launch Project" cmd+shift+g zsh -lc "AGT_PROJECT_ROOTS=$HOME/src:$HOME/work AGT_PROJECT_COMMAND=claude $HOME/bin/project-launcher.sh"
@@ -77,7 +81,7 @@ Choices go to `pick` as JSON objects rather than plain lines because id, label, 
 
 The prompt flow is one picker doing two jobs, and it leans on how the free-text row behaves. `--allow-custom` adds a "Use …" row only while the query matches **no** project row, and the palette's filter is fuzzy: every whitespace-separated word of the query has to match a row, but a scattered subsequence counts as matching. A line therefore usually stops matching everything the moment a real prompt word follows the project, and arrives back whole as `{"result":"custom","query":...}` — usually, not always; the case where a row keeps matching is in Limits. The script splits a custom result on the first space: the first word resolves against the project names (exact match first, then unique prefix, then unique substring, case-insensitive), the rest is the prompt. Picking a row the ordinary way still means "no prompt", so the plain flow is untouched.
 
-The prompt reaches the command by temp file, not by splicing. `--command` is tokenized argv-style with no shell in between, and quoting arbitrary text into a shell line inside a JSON argument is exactly the kind of construction that breaks on the first apostrophe. The script writes the prompt to a `mktemp` file instead and builds `zsh -lc 'p=$(cat <file>); rm -f <file>; <command> "$p"'` — the session's own shell reads the file, deletes it, and passes the text as one argument, whatever is in it. This is also why `AGT_PROJECT_COMMAND` itself may not contain a single quote: the command line is spliced into that single-quoted token, and the script refuses at startup rather than truncating it silently.
+The prompt reaches the command by temp file, not by splicing. `--command` is tokenized argv-style with no shell in between, and quoting arbitrary text into a shell line inside a JSON argument is exactly the kind of construction that breaks on the first apostrophe. The script writes the prompt to a `mktemp` file instead and builds `bash -lc 'p=$(cat <file>); rm -f <file>; <command> "$p"'` — the session's own shell reads the file, deletes it, and passes the text as one argument, whatever is in it. This is also why `AGT_PROJECT_COMMAND` itself may not contain a single quote: the command line is spliced into that single-quoted token, and the script refuses at startup rather than truncating it silently.
 
 `--workspace-name` plus `--create-workspace` is the pair that makes the workspace half automatic: the name is looked up first, created only when missing, reused otherwise. Reuse-not-duplicate is `--create-workspace`'s documented behavior, and it is what turns the recipe from "session factory" into "take me to that project".
 

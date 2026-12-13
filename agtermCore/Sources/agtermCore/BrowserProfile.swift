@@ -51,7 +51,7 @@ public struct BrowserProfile: Sendable {
         if let id = try existingIdentifier() { return id }
         let id = UUID()
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data("\(id.uuidString)\n".utf8).write(to: file, options: .atomic)
+        try Data("\(id.uuidString)\n".utf8).writeAtomically(to: file)
         return id
     }
 }

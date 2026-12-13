@@ -78,6 +78,8 @@ surface's — so a recipe preflight cannot use it.
 
 Check the recipe's other requirements too (`jq`, `fzf`, `python3`, a particular shell, a named agent)
 and report what is missing before installing rather than after.
+On agterm-win the shells are Git Bash, WSL bash, PowerShell and cmd: install a recipe's bash (`.sh`) variant
+where it has one, and treat "zsh" in its needs as "bash or zsh" only when the recipe says so.
 
 ## Installing
 

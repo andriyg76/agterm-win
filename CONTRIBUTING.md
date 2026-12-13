@@ -108,6 +108,18 @@ Two documents mirror the control API and move with it: the bundled agent skill u
 
 The one exemption is chrome with nothing to drive, meaning pure rendering or visual polish. Say so in the PR description when you claim it.
 
+## Adding a UI string
+
+agterm-win's interface text lives in `agterm-windows/Resources/locales/`, not in Swift: the code names a key and the user's language answers it.
+
+1. Add the English text to `en.json` under the key's namespace, with `{{name}}` for each placeholder. A count gets plural keys (`files_one`, `files_other`) and is read with `L10n.plural`.
+2. Describe it for translators in `en.meta.json` under the same key, once per plural: where it shows and what each placeholder holds.
+3. Read it with `L10n.t("settings.general.title")` or `L10n.t("key", ["name": value])`.
+
+Never translate a key by hand in another catalog: the other languages come back through the translation hub. `AgtermWinKitTests`' bundled-catalog test fails on a key without a description, a description without a key, or a catalog whose placeholders or plural forms do not match `en.json`.
+
+`agtermCore` stays English: control API text, CLI output and log lines are not localized.
+
 ## Issues and PRs
 
 Every issue and pull request has to answer two questions:

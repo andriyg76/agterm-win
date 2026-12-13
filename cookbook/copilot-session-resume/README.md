@@ -6,7 +6,7 @@ Author: [@stn1slv](https://github.com/stn1slv), based on [@rychkov](https://gith
 
 ## What it does
 
-Pairs a `zsh` wrapper function with a Copilot `sessionStart` hook so each agterm pane remembers the Copilot conversation it shows and reopens it when agterm brings the pane back:
+Pairs a `zsh` or `bash` wrapper function with a Copilot `sessionStart` hook so each agterm pane remembers the Copilot conversation it shows and reopens it when agterm brings the pane back:
 
 - The hook records the conversation's session id for the pane, at its first prompt and again whenever `/clear` or `/resume` switches the pane to another conversation.
 - The `copilot` function resumes the recorded conversation, both when you start `copilot` in the pane and when agterm replays it after a restart.
@@ -15,8 +15,8 @@ Pairs a `zsh` wrapper function with a Copilot `sessionStart` hook so each agterm
 
 - agterm 0.26.0 or later (pane identities that survive a restart shipped in it), with **Re-run commands** or **Live sessions** under **Settings ▸ General ▸ Restore sessions**.
 - GitHub Copilot CLI with hook support, installed as the native binary: the Homebrew cask or GitHub's install script (tested on 1.0.117). An npm install runs as typed; see *Limits*.
-- `zsh` as the pane's shell.
-- Python 3.8 or later, plus `zsh`, only to run the bundled `test_copilot_resume.py`. Using the recipe needs no Python.
+- `zsh`, or `bash` 4.4 or later, as the pane's shell.
+- Python 3.8 or later, plus `zsh` and `bash`, only to run the bundled `test_copilot_resume.py`. Using the recipe needs no Python.
 
 ## Setup
 
@@ -40,9 +40,17 @@ cp copilot-resume.zsh ~/.config/agterm/copilot/
 echo 'source ~/.config/agterm/copilot/copilot-resume.zsh' >> ~/.zshrc
 ```
 
-`copilot-resume.zsh` is sourced, never run, so it is committed without the executable bit. Copilot loads hooks when it starts, so restart a running `copilot` after copying them, and open a new shell or run `source ~/.zshrc`.
+In bash, source `copilot-resume.sh` from `~/.bashrc` instead:
 
-To remove the recipe, delete `agterm-resume.json` and `copilot-resume-hook.sh` from the hooks folder, remove the `source` line from `~/.zshrc`, and delete `agterm/` in `${COPILOT_HOME:-$HOME/.copilot}`.
+```sh
+mkdir -p ~/.config/agterm/copilot
+cp copilot-resume.sh ~/.config/agterm/copilot/
+echo 'source ~/.config/agterm/copilot/copilot-resume.sh' >> ~/.bashrc
+```
+
+`copilot-resume.zsh` and `copilot-resume.sh` are sourced, never run, so they are committed without the executable bit. Copilot loads hooks when it starts, so restart a running `copilot` after copying them, and open a new shell or source your rc file again.
+
+To remove the recipe, delete `agterm-resume.json` and `copilot-resume-hook.sh` from the hooks folder, remove the `source` line from `~/.zshrc` or `~/.bashrc`, and delete `agterm/` in `${COPILOT_HOME:-$HOME/.copilot}`.
 
 ## Usage
 
@@ -61,7 +69,7 @@ The function reads that file and runs `copilot --session-id <id>`, which resumes
 - **Replay.** A replayed line starts with the marker and the `--session-id` of the original launch. The function drops both and decides again from the file, because `/clear` or `/resume` may have moved the pane since then. It also drops `-i`/`--interactive` and its prompt, so a restart never sends that prompt again.
 - **Which copilot may move the mapping.** Other copilots inherit `AGTERM_PANE_ID` too: a `copilot -p` typed in the pane, or a worker an agent starts. The hook finds the copilot that fired it, its nearest ancestor that is not a shell, and records only when that command line starts with `copilot` and the marker, the way the function launches it. After `/restart` Copilot runs again from its full path with the same arguments, so a path before `copilot` is accepted too. A worker is that nearest copilot itself and has no marker, whether a tool shell sits between it and the pane's copilot or not. A variable cannot do this job: it would reach the worker through the tool shell, and `--secret-env-vars` hides a variable from hooks as well.
 
-The function also leaves `copilot` alone in a Copilot tool shell, which Copilot marks with `COPILOT_CLI` and `COPILOT_AGENT_SESSION_ID`, so a worker never gets the marker even when that shell loads `~/.zshrc`. It does the same when stdin is not a terminal (`echo question | copilot`), because Copilot treats piped input as a headless run, like `-p`. A replay in a pane with no mapping of its own starts a new conversation rather than reuse the session in the replayed line.
+The function also leaves `copilot` alone in a Copilot tool shell, which Copilot marks with `COPILOT_CLI` and `COPILOT_AGENT_SESSION_ID`, so a worker never gets the marker even when that shell loads your rc file. It does the same when stdin is not a terminal (`echo question | copilot`), because Copilot treats piped input as a headless run, like `-p`. A replay in a pane with no mapping of its own starts a new conversation rather than reuse the session in the replayed line.
 
 agterm types the replayed line with each argument single-quoted. Quoting suppresses alias expansion but not function lookup, which is why a function named `copilot` catches the replayed line and an alias would not.
 
@@ -73,11 +81,12 @@ Nothing destructive: the recipe writes one small file per pane under `~/.copilot
 - **Explicit session choices pass through untouched.** `--resume`, `--continue`, `--session-id`, `--new-session-id`, `--connect`, `--name`, `--worktree`, `--cloud`, `-p`/`--prompt`, `--acp`, `--server`, `--headless`, `--help`, `--version` and every subcommand (`mcp`, `sessions`, `plugin`, and so on) run exactly as typed, without the marker, so they never change what the pane resumes. A replayed `copilot --resume <id>` still reopens that id.
 - **`/restart` inside Copilot breaks the next restore.** Copilot keeps the original process as a supervisor whose command line is only the binary's path, and that is what agterm records for the pane. A restart after that opens a new conversation. The mapping still follows the pane, so the next `copilot` typed there reopens the right conversation, and from then on restores work again.
 - **An npm install is left as typed.** Its `copilot` is a `node` script, so agterm records `node …/copilot` as the pane's command and a restart would replay it without the function. The function therefore runs an npm-installed `copilot` unchanged, which restores a new conversation as before.
-- **A launcher script bypasses the function.** The function exists only in an interactive zsh, so a script that runs `copilot` itself, such as a `#!/bin/sh` wrapper that adds your usual flags, starts it without the marker. The hook then records nothing, so a restart never resumes the conversation the script started: a script that `exec`s a bare `copilot` reopens an older recorded one or starts a new one, and any other script starts a new one every time. Define the wrapper as a zsh function or alias in `~/.zshrc` instead, for example `cop() { copilot --add-dir .. "$@"; }`.
+- **A launcher script bypasses the function.** The function exists only in an interactive shell, so a script that runs `copilot` itself, such as a `#!/bin/sh` wrapper that adds your usual flags, starts it without the marker. The hook then records nothing, so a restart never resumes the conversation the script started: a script that `exec`s a bare `copilot` reopens an older recorded one or starts a new one, and any other script starts a new one every time. Define the wrapper as a shell function or alias in your rc file instead, for example `cop() { copilot --add-dir .. "$@"; }`.
 - **One conversation per pane, kept until you change it.** Leaving Copilot does not clear the mapping, so the next `copilot` in that pane resumes the same conversation. Run `/clear` inside Copilot to start a new one, or `command copilot` to bypass the function once.
 - **The scratch pane is not restored** by agterm, so its mapping is never used after a restart.
-- **zsh only.** The function is `zsh`; a bash or fish pane runs `copilot` without it.
+- **zsh and bash only.** A fish pane runs `copilot` without the function.
+- **agterm-win records nothing.** Under Git Bash the hook cannot identify its copilot, because it reads the command line with `ps -o`, which Git Bash's `ps` lacks, and a local WSL pane gets no `AGTERM_PANE_ID` unless `WSLENV` forwards it (see the [WSL guide](https://agterm-win.gushuley.com/wsl)). Re-run commands also replays the captured program by its full path, which bypasses a shell function. The bash function is for bash on a Mac or a Linux host, and there is no PowerShell version for the same reasons.
 - **Flags are replayed as typed.** Apart from `-i`, the flags of the original launch, such as `--model`, are replayed with it.
 - **Future Copilot releases** may rename events, flags or subcommands. The passthrough list follows `copilot --help` of 1.0.117. An option that accepts several values, such as `--allow-tool a b`, is read as taking one, so a subcommand typed after its second value gets the marker. When that second value is the first word that is not an option and has a subcommand's name, such as `skill` in `--excluded-tools task skill`, it is read as the subcommand, and the launch runs without the marker and is not resumed.
 - **Duplicate as Companion copies the source pane's launch line.** agterm starts the copy by the program's full path, so the line runs without the function. When the source pane was resumed, its line holds `--session-id <id>`, and the copy reopens that launch conversation. If the source pane still shows it, two copilots share one session, and the copy's pane records that id too. Every later restore of the copy repeats the same line, so `/clear` or `/resume` in the copy does not carry over a restart. When the source pane was a first launch, its line has no `--session-id`, and the copy starts a new conversation.
-- **Set `COPILOT_HOME` in `~/.zshrc`, not for one command or one pane.** agterm replays the command line, not the environment, and a restored pane starts a new shell. A restore of `COPILOT_HOME=~/x copilot`, or of a `copilot` run after an `export` typed in the pane, runs Copilot with the default home: it reopens the default home's mapping for that pane, or starts a new conversation there if it has none.
+- **Set `COPILOT_HOME` in your rc file, not for one command or one pane.** agterm replays the command line, not the environment, and a restored pane starts a new shell. A restore of `COPILOT_HOME=~/x copilot`, or of a `copilot` run after an `export` typed in the pane, runs Copilot with the default home: it reopens the default home's mapping for that pane, or starts a new conversation there if it has none.

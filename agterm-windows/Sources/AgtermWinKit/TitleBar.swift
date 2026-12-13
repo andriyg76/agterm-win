@@ -3,7 +3,7 @@ import agtermCore
 /// Application menu, sidebar toggle and caption controls sharing one title row in client pixels.
 public struct TitleBar: Equatable, Sendable {
     public enum Button: Int, CaseIterable, Sendable {
-        case minimize, maximize, close, scratch, split, overlays, zoom, dashboard, quick, sidebar, attention, update, customCommands, recent
+        case minimize, maximize, close, scratch, split, overlays, zoom, dashboard, quick, sidebar, attention, update, customCommands, recent, back, forward
 
         /// trailing are the action buttons before the caption buttons, left to right; the recent-sessions button and the
         /// attention indicator lead them, as macOS's first group, and one announcing an update puts its button last, as macOS's sits at the far right.
@@ -21,6 +21,7 @@ public struct TitleBar: Equatable, Sendable {
             case .update: .updates
             case .customCommands: .customCommands
             case .recent: .recentSessions
+            case .back, .forward: .backForward
             default: nil
             }
         }
@@ -42,6 +43,8 @@ public struct TitleBar: Equatable, Sendable {
             case .attention: .attentionPalette
             case .update: .checkForUpdates
             case .customCommands: .customCommandPalette
+            case .back: .sessionBack
+            case .forward: .sessionForward
             default: nil
             }
         }
@@ -95,13 +98,15 @@ public struct TitleBar: Equatable, Sendable {
     /// trailing are the bar's action buttons: `Button.trailing` less the hidden ones, after the attention indicator when it is shown.
     public let trailing: [Button]
     private let sidebarToggle: Bool
+    private let backForward: Bool
     private let windowMark: WindowMark?
 
     /// A `hidden` bar, the full-screen window's, has no height, so nothing in it is drawn or hit. `elements` are the
     /// Settings ▸ Interface elements hidden; the buttons left close up. `update` is an update waiting on the user, the
-    /// one button shown by state. The default leaves out the Custom Commands button, off until Settings shows it, as on macOS.
+    /// one button shown by state. The default leaves out the Custom Commands and Back/Forward buttons, off until Settings shows
+    /// them, as on macOS.
     public init(width: Int32, sidebarWidth: Int32, dpi: UInt32, hidden: Bool = false, attention: Bool = false,
-                elements: Set<InterfaceElement> = [.customCommands], update: Bool = false, windowMark: WindowMark? = nil) {
+                elements: Set<InterfaceElement> = [.customCommands, .backForward], update: Bool = false, windowMark: WindowMark? = nil) {
         func scaled(_ value: Int32) -> Int32 { Int32((Int64(value) * Int64(dpi) + 48) / 96) }
         self.width = width
         self.sidebarWidth = sidebarWidth
@@ -114,6 +119,7 @@ public struct TitleBar: Equatable, Sendable {
         trailing = (elements.contains(.recentSessions) ? [] : [.recent]) + (attention ? [.attention] : []) + Button.trailing.filter { $0.element.map { !elements.contains($0) } ?? true }
             + (update && !elements.contains(.updates) ? [.update] : [])
         sidebarToggle = !elements.contains(.sidebarToggle)
+        backForward = !elements.contains(.backForward)
     }
 
     /// appIcon is the strip on the bar's left edge for the application icon and system menu.
@@ -121,7 +127,7 @@ public struct TitleBar: Equatable, Sendable {
 
     /// shows is whether the bar draws `button`.
     public func shows(_ button: Button) -> Bool {
-        button.isCaption || trailing.contains(button) || (button == .sidebar && sidebarToggle)
+        button.isCaption || trailing.contains(button) || (button == .sidebar && sidebarToggle) || ((button == .back || button == .forward) && backForward)
     }
 
     public func span(of button: Button) -> Span {
@@ -138,6 +144,12 @@ public struct TitleBar: Equatable, Sendable {
             let anchor = chromeAnchor(windowMark)
             let left = sidebarWidth > 0 ? max(anchor, sidebarWidth - actionWidth) : anchor
             return Span(left: left, right: left + (sidebarToggle ? actionWidth : 0))
+        case .back, .forward:
+            // macOS's pair right after the sidebar toggle, before the menu, over the terminal when the sidebar shows
+            let start = max(sidebarWidth, span(of: .sidebar).right)
+            let width = backForward ? actionWidth : 0
+            let left = start + (button == .forward ? width : 0)
+            return Span(left: left, right: left + width)
         case .minimize: return Span(left: width - 3 * captionWidth, right: width - 2 * captionWidth)
         case .maximize: return Span(left: width - 2 * captionWidth, right: width - captionWidth)
         case .attention, .update, .recent: return Span(left: 0, right: 0)
@@ -148,14 +160,17 @@ public struct TitleBar: Equatable, Sendable {
     /// The session name follows the menu, which starts over the terminal.
     public var title: Span {
         let gap = actionWidth / 4
-        let menuEnd = menuSpans.last?.span.right ?? max(sidebarWidth, span(of: .sidebar).right)
+        let menuEnd = menuSpans.last?.span.right ?? leadingEnd
         return Span(left: menuEnd + gap, right: actionsLeft - gap)
     }
 
     public var menuSpans: [(index: Int, span: Span)] {
-        MenuBarLayout.menuSpans(origin: max(sidebarWidth, span(of: .sidebar).right) + actionWidth / 4,
+        MenuBarLayout.menuSpans(origin: leadingEnd + actionWidth / 4,
                                 limit: actionsLeft - actionWidth / 4, dpi: dpi)
     }
+
+    /// leadingEnd is where the buttons left of the menu end: the sidebar toggle's, then Back and Forward.
+    private var leadingEnd: Int32 { max(sidebarWidth, span(of: .sidebar).right, span(of: .forward).right) }
 
     /// actionsLeft is where the action buttons start, the caption buttons' edge when every one is hidden.
     private var actionsLeft: Int32 { trailing.first.map { span(of: $0).left } ?? width - 3 * captionWidth }
@@ -174,6 +189,7 @@ public struct TitleBar: Equatable, Sendable {
         if x < appIcon.right { return .appIcon }
         let sidebar = span(of: .sidebar)
         if x >= sidebar.left, x < sidebar.right { return .button(.sidebar) }
+        if let step = [Button.back, .forward].first(where: { x >= span(of: $0).left && x < span(of: $0).right }) { return .button(step) }
         if let index = menuTab(x: x, y: y) { return .menuTab(index) }
         if let button = trailing.first(where: { x >= span(of: $0).left && x < span(of: $0).right }) { return .button(button) }
         return .caption

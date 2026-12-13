@@ -36,7 +36,7 @@ the Live sessions an older version started, removing their `zmx` folder.
 | File | What it holds |
 |---|---|
 | `native.json` | Settings: theme, font and size, notification choices, window position and size, the default launch profile, whether each WSL distribution's agterm-server starts at launch, and the local sessions open at quit. Each session keeps its name, the command line it started with and the folder it was last in, so it can start there again. |
-| `keymap.conf`, `profiles.properties`, `remote.properties`, `themes\` (config) | Your key bindings, launch profiles, WSL and remote hosts, and themes. agterm-win writes the keymap only when you choose Edit Keymap. |
+| `keymap.conf`, `profiles.properties`, `remotes.conf`, `themes\` (config) | Your key bindings, launch profiles, WSL and remote hosts, and themes. agterm-win writes the keymap only when you choose Edit Keymap. |
 | `windows\wsl-<distribution>.json` | How agterm-win last showed an agterm-server's sessions, so the sidebar fills at once on the next start. |
 | `agterm-win.log` | A diagnostic log: start and stop, sessions opened and closed, the commands that started them, the title and text of notifications posted to a session, errors. It does not record what you type or what programs print. |
 | `crash.log` | Written only when agterm-win crashes: the error and where it happened. |
@@ -58,7 +58,13 @@ status scripts to `%USERPROFILE%\.config\agterm\agent-status`. It adds hook entr
 else `%USERPROFILE%\.codex`); when Copilot CLI is installed, to `hooks\agterm-status.json` in its folder
 (`COPILOT_HOME`, else `%USERPROFILE%\.copilot`); and when Antigravity CLI is installed, to
 `%USERPROFILE%\.gemini\config\hooks.json`. Each file it changes is first saved beside itself as `.bak`, and
-everything else in it is kept. The scripts only report a status to agterm-win's own control socket.
+everything else in it is kept. So that agents without hooks (gemini, aider, cursor-agent, crush, goose) show as working
+while they run, it also adds a line between `agterm agent-status` markers that loads its shell integration to
+`%USERPROFILE%\.bashrc` when that file exists or Git Bash is installed, to Windows PowerShell's
+`Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1` when you have a profile there or its execution policy
+runs one (RemoteSigned, Unrestricted or Bypass), and to
+PowerShell 7's `Documents\PowerShell\Microsoft.PowerShell_profile.ps1` when PowerShell 7 is installed; a signed
+profile is left alone. The scripts only report a status to agterm-win's own control socket.
 
 Sessions served by agterm-server keep their state inside your WSL distribution, under the Linux account's
 `~/.local/state/agterm`, where they keep running after agterm-win closes.
@@ -74,7 +80,8 @@ any `%LOCALAPPDATA%\agterm-win` an older version left, and on an install outside
 these folders in place, since they are outside the package, so delete them yourself if you want nothing left behind. agterm-server's data in WSL is removed
 with `~/.local/state/agterm` there, or with the distribution. The status hooks are removed by deleting
 `%USERPROFILE%\.config\agterm\agent-status`, agterm-win's entries in `%USERPROFILE%\.claude\settings.json`, and the
-block between the `agterm-win agent-status` markers in Codex's `config.toml`.
+block between the `agterm-win agent-status` markers in Codex's `config.toml`, and the blocks between the
+`agterm agent-status` markers in `.bashrc` and the PowerShell profiles.
 
 ## Children
 

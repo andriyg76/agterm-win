@@ -669,7 +669,7 @@ private let sessionHostFixtureReady = Responsibility.system.isAvailable
         let fixture = try Fixture()
         defer { fixture.cleanup() }
         let command = fixture.directory.appendingPathComponent("failed-client")
-        try "#!/bin/sh\nprintf 'fixture failure' >&2\n\(termination)\n".write(to: command, atomically: true, encoding: .utf8)
+        try "#!/bin/sh\nprintf 'fixture failure' >&2\n\(termination)\n".writeAtomically(to: command)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: command.path)
 
         let error = try #require(throws: FixtureCommandError.self) { try fixture.raw(Data(), command: command) }

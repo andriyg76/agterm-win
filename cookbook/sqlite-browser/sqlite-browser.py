@@ -45,6 +45,7 @@ MAX_ROWS = 1000
 VIEWER = os.environ.get("SQLITE_VIEWER", "tw")
 VIEWER_ARGS = shlex.split(os.environ.get("SQLITE_VIEWER_ARGS", "-f sqlite"))
 OVERLAY_PERCENT = os.environ.get("SQLITE_OVERLAY_PERCENT", "90")
+OVERLAY_SHELL = os.environ.get("SQLITE_OVERLAY_SHELL", "zsh")
 LOG = Path(os.environ.get("SQLITE_BROWSER_LOG", "/tmp/sqlite-browser.log"))
 HUD_SECONDS = float(os.environ.get("SQLITE_HUD_SECONDS", "3"))
 HUD_BG = os.environ.get("SQLITE_HUD_BG", "#4a3c12")
@@ -205,7 +206,7 @@ class Agt:
         No --follow: the overlay belongs to this session, and pulling the user to it would move the
         selection out from under whatever he is doing elsewhere.
         """
-        return self.run("session", "overlay", "open", f"zsh -c {shlex.quote(command)}",
+        return self.run("session", "overlay", "open", f"{OVERLAY_SHELL} -c {shlex.quote(command)}",
                         "--size-percent", OVERLAY_PERCENT, "--target", self.sid or "active")
 
     def notify(self, message: str) -> None:
@@ -426,7 +427,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(rows, [{"id": "app.db", "label": "app.db", "subtitle": "1.5K · 10m ago"}])
 
     def test_viewer_command_quotes_a_hostile_path(self) -> None:
-        # a checked-out file name is attacker-authored; zsh -c must see one argument
+        # a checked-out file name is attacker-authored; the overlay shell's -c must see one argument
         for name in ['a"; id; :"b.db', "x$(id).db", "y`id`.db", "z'q.db"]:
             with self.subTest(name):
                 line = viewer_command(Path("/r") / name, "/opt/homebrew/bin/tw")

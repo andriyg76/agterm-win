@@ -497,8 +497,9 @@ public final class RemoteCatalogActions {
     /// send runs a prepared operation on the server and answers with the server's reply, the created ids and errors
     /// included. It is refused, sending nothing, while the window is not connected or the same action on the same row
     /// is still pending. `selectingCreated` selects the row it created once the window shows it, unless the selection
-    /// moved after the operation was asked for.
-    public func send(_ prepared: PreparedRemoteOperation, selectingCreated: Bool = false) async -> ControlResponse {
+    /// moved after the operation was asked for; `recordsHistory` says whether that select is a user move.
+    public func send(_ prepared: PreparedRemoteOperation, selectingCreated: Bool = false,
+                     recordsHistory: Bool = true) async -> ControlResponse {
         let operation = prepared.operation
         guard !stopped, mirror.state == .connected else { return ControlResponse(ok: false, error: "\(host) is not connected") }
         if entries.values.contains(where: { $0.operation.key == operation.key && $0.holdsRepeat }) {
@@ -532,7 +533,7 @@ public final class RemoteCatalogActions {
             settle(opID, reply.result?.receipt)
             if reply.ok { claimLead(operation.claimedRows(reply.result) + undone, newSplit: newSplit) }
             if selectingCreated, reply.ok, let id = reply.result?.id.flatMap(UUID.init(uuidString:)) {
-                mirror.selectWhenShown(id, from: prepared.selection)
+                mirror.selectWhenShown(id, from: prepared.selection, recordsHistory: recordsHistory)
             }
             if case .newWorkspace(_, true, _) = operation, reply.ok, let id = reply.result?.id.flatMap(UUID.init(uuidString:)) {
                 mirror.collapseWhenShown(id)
@@ -591,6 +592,12 @@ public final class RemoteCatalogActions {
     /// It goes as a plain request: a repeated status is harmless, and every server serves `session status`.
     public func setStatus(_ id: UUID, _ update: ControlSessionStatusUpdate) async -> ControlResponse {
         await request(["session", "status", update.status.rawValue] + update.words + ["--target", id.uuidString])
+    }
+
+    /// setWindowTint tints the server's window as a plain request: agterm-server takes no operation id for
+    /// `window tint`, and a repeated tint is harmless. The catalog brings the tint back to every viewer.
+    public func setWindowTint(_ update: ControlTintUpdate) async -> ControlResponse {
+        await request(RemoteOperation.setWindowTint(update).words)
     }
 
     /// setProgress writes session `id`'s progress bar where the session runs; the server's presentation stream mirrors

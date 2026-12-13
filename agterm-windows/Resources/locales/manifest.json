@@ -1,0 +1,5 @@
+{
+  "locales": [
+    {"tag": "en", "endonym": "English", "tier": "base", "file": "en.json"}
+  ]
+}

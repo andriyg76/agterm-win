@@ -20,7 +20,7 @@ extension ServerActions {
         let creation = creation(options)
         guard let session = store.addSession(toWorkspace: destination.workspace, cwd: cwd, command: creation.command,
                                              name: options.name, wait: options.wait == true, at: destination.index, select: false,
-                                             tint: tint) else {
+                                             tint: tint, recordsHistory: false) else {
             return ControlResponse(ok: false, error: "could not create session")
         }
         session.launchProfile = creation.profile
@@ -138,7 +138,7 @@ extension ServerActions {
             guard !parent.ended else { return ControlResponse(ok: false, error: "session has ended") }
             var options = options
             options.select = false
-            guard case .success(let companion) = store.addCompanion(to: parent.id, options: options) else {
+            guard case .success(let companion) = store.addCompanion(to: parent.id, options: options, recordsHistory: false) else {
                 return ControlResponse(ok: false, error: "could not create companion")
             }
             let workspace = store.sessionLocation(ofSession: companion.id)?.workspace

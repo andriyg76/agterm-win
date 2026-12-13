@@ -44,8 +44,14 @@ if ($env:GITHUB_ACTIONS -eq "true") {
 # the bundled terminal themes, agterm's macOS names from iTerm2-Color-Schemes at the commit ghostty's themes pin, with its LICENSE,
 # and the Nordic themes adapted from coltondick/nordic-theme-main, whose license goes to licenses\nordic-theme
 Copy-Item -Recurse (Join-Path $root "Resources\themes") (Join-Path $Output "themes")
-# the agents' status adapters agterm-win installs into ~\.config\agterm\agent-status
+# the interface strings: manifest.json and each language's i18next catalog (en.meta.json is for translators and stays out)
+New-Item -ItemType Directory -Force (Join-Path $Output "locales") | Out-Null
+Get-ChildItem (Join-Path $root "Resources\locales") -File -Filter "*.json" | ? Name -notlike "*.meta.json" |
+    Copy-Item -Destination (Join-Path $Output "locales")
+# the agents' status adapters agterm-win installs into ~\.config\agterm\agent-status, with the Mac's bash shell integration
 Copy-Item -Recurse (Join-Path $root "Resources\agent-status") (Join-Path $Output "agent-status")
+New-Item -ItemType Directory (Join-Path $Output "agent-status\shell") | Out-Null
+Copy-Item (Join-Path $root "..\agterm\Resources\agent-status\shell\integration.sh") (Join-Path $Output "agent-status\shell")
 # the markdown and text page renderers, the Mac's own files with their licenses
 Copy-Item -Recurse (Join-Path $root "..\agterm\Resources\markdown") (Join-Path $Output "markdown")
 # the agent skill Settings > Agent Status installs, from the one source every installed copy comes from

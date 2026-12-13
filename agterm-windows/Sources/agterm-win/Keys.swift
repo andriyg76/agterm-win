@@ -28,10 +28,14 @@ enum Keys {
         settings.directory(stateDir: isolatedState, home: FileManager.default.homeDirectoryForCurrentUser)
     }
 
-    /// useRemoteCommands points the remote commands at this folder's remote.properties.
+    /// useRemoteCommands points the remote commands at this folder's remotes.conf, first moving an old remote.properties
+    /// or macOS-format remotes.conf into it once.
     static func useRemoteCommands() {
+        let notes = RemotesMigration.run(configDirectory: configDirectory)
+        for note in notes { log("remotes: \(note)") }
+        if !notes.isEmpty { NativeApp.remotesNotice = NoticeBar.Message(source: "remotes", text: notes.joined(separator: "; "), severity: .info) }
         RemoteCommands.use(configDirectory: configDirectory) { diagnostics in
-            for diagnostic in diagnostics { log("remote.properties line \(diagnostic.line): \(diagnostic.message)") }
+            for diagnostic in diagnostics { log("\(RemoteCommands.fileName) line \(diagnostic.line): \(diagnostic.message)") }
         }
     }
 

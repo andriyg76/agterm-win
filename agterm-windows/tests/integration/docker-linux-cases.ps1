@@ -1,4 +1,4 @@
-# A headless agterm-linux host (linux-desktop\Dockerfile) as a remote.properties remote reached by docker exec (#396).
+# A headless agterm-linux host (linux-desktop\Dockerfile) as a remotes.conf remote reached by docker exec (#396).
 # Linux's agtermctl has no `server` commands, so agterm-win's own agtermctl drives server probe/start here.
 #   docker-linux-probe     server probe/start: installed and stopped, then running with and without Live sessions
 #   docker-linux-terminal  with Live sessions the server window connects with no dialog and installs no agterm-server
@@ -59,9 +59,9 @@ function Start-LinuxRemote([string]$state, [bool]$Terminal, [string]$ServerVersi
 
         $stateConfig = Join-Path $state "config"
         New-Item -ItemType Directory -Force $stateConfig | Out-Null
-        $line = "$linuxRemoteName = `"$($tty -replace '\\', '\\')`" exec -i -u agterm -w /home/agterm " +
-            "$($linuxRemote.Runtime -join ' ') $($linuxRemote.Container)"
-        [IO.File]::WriteAllText((Join-Path $stateConfig "remote.properties"), "# seeded by the docker-linux-terminal case`n$line`n")
+        $line = Format-Remote $linuxRemoteName ("`"$tty`" exec -i -u agterm -w /home/agterm " +
+            "$($linuxRemote.Runtime -join ' ') $($linuxRemote.Container)")
+        [IO.File]::WriteAllText((Join-Path $stateConfig "remotes.conf"), "# seeded by the docker-linux-terminal case`n$line`n")
 
         # $ServerVersion installs agterm-server and stops it: "" the shipped release, any other value the release
         # answering `agterm-server --version` with it
@@ -113,7 +113,7 @@ $shellPreparations["docker-linux-server-other"] = { param($state) Start-LinuxRem
 $shellCaseLimits["docker-linux-server-other"] = 600
 $shellTeardowns["docker-linux-server-other"] = { param($Shell) Stop-LinuxRemote $Shell }
 
-# Invoke-Server runs agtermctl server ARGS against the case's remote.properties, returning its exit code and output.
+# Invoke-Server runs agtermctl server ARGS against the case's remotes.conf, returning its exit code and output.
 function Invoke-Server([string]$State, [string[]]$Arguments) {
     $ErrorActionPreference = "Continue"
     $env:AGTERM_STATE_DIR = $State
@@ -174,17 +174,39 @@ $shellCases["docker-linux-terminal"] = {
     $opened = Invoke-Ctl $state @("window", "remote", "open", $linuxRemoteName)
     if (-not $opened.ok) { return @("window remote open replied $($opened | ConvertTo-Json -Compress)") }
     $connected = Wait-Until {
-        $w = (Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.remote.host -eq $linuxRemoteName } | Select-Object -First 1
+        $w = (Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.id -eq $opened.result.id } | Select-Object -First 1
         if ($w.open -and $w.remote.state -eq "connected") { $w }
     } 90
     if (-not $connected) {
         return @("$linuxRemoteName did not connect: $((Invoke-Ctl $state @("window", "list")).result.windows | ConvertTo-Json -Compress -Depth 4)")
     }
     Note "connected"
+    if (-not $connected.remote.originWindow -or $connected.remote.host -ne $linuxRemoteName) {
+        $failures += "the window does not mirror an origin window: $($connected | ConvertTo-Json -Compress -Depth 4)"
+    }
+    $again = Invoke-Ctl $state @("window", "remote", "open", $linuxRemoteName, "--origin-window", $connected.remote.originWindow.Substring(0, 8))
+    if ($again.result.id -ne $opened.result.id) { $failures += "opening the same origin window again replied $($again | ConvertTo-Json -Compress)" }
     $server = Get-ServerShellWindow $Shell
     if ($server) { Save-Snapshot $Shell "linux-terminal-window" $server }
 
-    $created = Invoke-Ctl $state @("session", "new", "--remote", $linuxRemoteName)
+    $linuxIds = { param($json) @(([regex]::Matches($json, '"id"\s*:\s*"([0-9A-Fa-f-]{36})"')) | % { $_.Groups[1].Value }) }
+    $before = & $linuxIds (Invoke-InLinuxBox "agtermctl tree --json").Out
+    $local = ((Invoke-Ctl $state @("window", "list")).result.windows | ? { -not $_.remote } | Select-Object -First 1).id
+    # session new --remote waits for the new session's pane in agterm-linux's zmx tree, and agterm-linux starts no pane
+    # for a --no-select session until it is shown there, so the case selects it on the host, as a user there would
+    $info = New-Object Diagnostics.ProcessStartInfo $ctl
+    $info.Arguments = (@("session", "new", "--remote", $linuxRemoteName, "--origin-window", $connected.remote.originWindow, "--window", $local, "--json") | % { '"' + $_ + '"' }) -join " "
+    $info.UseShellExecute = $false
+    $info.RedirectStandardOutput = $true
+    $info.CreateNoWindow = $true
+    $info.EnvironmentVariables["AGTERM_STATE_DIR"] = $state
+    $creating = [Diagnostics.Process]::Start($info)
+    $replyText = $creating.StandardOutput.ReadToEndAsync()
+    # a new workspace's id is listed too; selecting it is refused, so every new id is tried
+    $hostNew = Wait-Until { $n = @(& $linuxIds (Invoke-InLinuxBox "agtermctl tree --json").Out | ? { $before -notcontains $_ }); if ($n.Count) { ,$n } } 15
+    foreach ($new in @($hostNew)) { if ((Invoke-InLinuxBox "agtermctl session select --target $new").Code -eq 0) { Note "selected $new on agterm-linux" } }
+    if (-not $creating.WaitForExit(40000)) { $creating.Kill(); return $failures + "session new --remote did not answer in 40 s" }
+    try { $created = $replyText.Result | ConvertFrom-Json } catch { $created = [pscustomobject]@{ ok = $false; error = $replyText.Result } }
     if (-not $created.ok) { return $failures + "session new --remote replied $($created | ConvertTo-Json -Compress)" }
     $id = $created.result.id
     $nonce = [guid]::NewGuid().ToString("N").Substring(0, 8)
@@ -196,10 +218,23 @@ $shellCases["docker-linux-terminal"] = {
     else { Note "typed and read back" }
     if ($server) { Save-Snapshot $Shell "linux-terminal-session" $server }
 
-    $linuxTree = Invoke-InLinuxBox "agtermctl tree --json"
-    if ($linuxTree.Out -notmatch [regex]::Escape($id)) { $failures += "agterm-linux's own tree does not list session $id" }
+    # the session is created on agterm-linux and attached here, as agterm-linux's own session new --remote does
+    $added = @(& $linuxIds (Invoke-InLinuxBox "agtermctl tree --json").Out | ? { $before -notcontains $_ })
+    if ($added.Count -eq 0) { $failures += "agterm-linux's own tree lists no new session" }
     if ((Invoke-InLinuxBox "test -e `$HOME/.local/lib/agterm-server/agterm-server").Code -eq 0) { $failures += "an agterm-server got installed" }
     Invoke-Ctl $state @("session", "close", "--target", $id) | Out-Null
+
+    # a closed mirror stays listed, as a Mac's library keeps it, and window select opens it again; agterm-linux is
+    # listed by its own windows only, never as an agterm-server window
+    $window = $opened.result.id
+    Invoke-Ctl $state @("window", "close", $window) | Out-Null
+    $listed = Wait-Until { $w = (Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.id -eq $window }; if ($w -and -not $w.open) { $w } } 15
+    if (-not $listed) { $failures += "the closed mirror left window list: $((Invoke-Ctl $state @("window", "list")).result.windows | ConvertTo-Json -Compress -Depth 4)" }
+    $hosts = @((Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.remote.host -eq $linuxRemoteName })
+    if ($hosts.Count -ne 1) { $failures += "agterm-linux is listed as $($hosts.Count) windows: $($hosts | ConvertTo-Json -Compress -Depth 4)" }
+    Invoke-Ctl $state @("window", "select", $window) | Out-Null
+    $back = Wait-Until { $w = (Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.id -eq $window }; if ($w.open -and $w.remote.state -eq "connected") { $w } } 90
+    if (-not $back) { $failures += "window select did not reopen and connect the closed mirror" }
     $failures
 }
 

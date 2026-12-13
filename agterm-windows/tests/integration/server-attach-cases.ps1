@@ -2,7 +2,7 @@
 # runs against a local agterm-server-win in hosted CI, the docker- twin against the Linux agterm-server in the gate.
 # Dot-sourced by shell-cases.ps1 after server-twin-cases.ps1.
 
-# attach-remote (#380): `zmx attach --companions` attaches a remote.properties remote's session and its companion as local
+# attach-remote (#380): `zmx attach --companions` attaches a remotes.conf remote's session and its companion as local
 # rows whose panes run zmx attach on the server; closing a row leaves the session running there. File > Attach Remote...
 # shows the remote's sessions in the picker, File > Attach Remote Attention... only those reporting a status (#404);
 # a companion created after the attach follows in, a page companion as a page, and a closed row reopens from Recent Closed (#492)
@@ -206,6 +206,17 @@ function Invoke-ServerSidebarChurn($Shell, $Backend, [scriptblock]$Churn) {
     if (-not $tree) { return @("no sidebar tree in the server window") }
     $serverWindow = (Get-RemoteWindow $state $Backend.Name).id
     $failures = @()
+    Start-Sleep -Milliseconds 600
+    Save-Snapshot $Shell "server-window-sidebar" $window
+    # the title names the server, so its tree is the window's top level: one row per session and named workspace (#561)
+    $rows = { [int][AgtermWin32]::SendMessageW($tree, 0x1105, [IntPtr]::Zero, [IntPtr]::Zero) }   # TVM_GETCOUNT
+    $expected = {
+        $workspaces = @((Invoke-Ctl $state @("tree", "--window", $serverWindow)).result.tree.workspaces)
+        @($workspaces | % { $_.sessions } | ? { $_ }).Count + @($workspaces | ? { -not $_.root }).Count
+    }
+    if (-not (Wait-Until { (& $rows) -eq (& $expected) } 10)) {
+        $failures += "the server window's sidebar has $(& $rows) rows for $(& $expected) sessions and workspaces (server-window-sidebar.png)"
+    }
     for ($round = 0; $round -lt 3; $round++) {
         $churned = & $Churn $round
         if ($churned -notmatch "churned") { return $failures + @("round $($round): the server's churn did not finish: $churned") }

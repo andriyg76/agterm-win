@@ -11,7 +11,8 @@ A key opens Television in an agterm overlay. The list combines the current windo
 ## Requirements
 
 - agterm 0.39.0 or later. `tree` reports each session's `lastSelectedAt` and `content` from that release; the other commands the script uses predate it.
-- `zsh`, `jq`, [zoxide](https://github.com/ajeetdsouza/zoxide), and [Television](https://github.com/alexpasmantier/television) (`tv`).
+- bash 4.4+ or zsh with `jq`, or Windows PowerShell 5.1.
+- [zoxide](https://github.com/ajeetdsouza/zoxide) and [Television](https://github.com/alexpasmantier/television) (`tv`).
 - zoxide must be initialized in your interactive shell and have folders in its database.
 
 ## Setup
@@ -29,6 +30,16 @@ Add this line to `~/.config/agterm/keymap.conf` and reload the keymap. Change `c
 ```text
 command "Projects" cmd+k agtermctl session overlay open "zsh -lc '$HOME/.config/agterm/project-session-picker.zsh $AGT_WINDOW_ID'" --size-percent 90 --follow --target "$AGT_SESSION_ID" --window "$AGT_WINDOW_ID" --socket "$AGT_SOCKET"
 ```
+
+On agterm-win the keymap line runs under `cmd.exe`, which expands `%VAR%` and splits on double quotes only.
+With PowerShell, copy `project-session-picker.ps1`; it needs no `jq`, and its `AGT_BIN_PATH` is semicolon-separated with no default:
+
+```text
+command "Projects" ctrl+shift+k agtermctl session overlay open "powershell -NoProfile -ExecutionPolicy Bypass -File \"%USERPROFILE%\.config\agterm\project-session-picker.ps1\" %AGT_WINDOW_ID%" --size-percent 90 --follow --target %AGT_SESSION_ID% --window %AGT_WINDOW_ID% --socket %AGT_SOCKET%
+```
+
+With Git Bash, copy `project-session-picker.sh`, read `~/.bash_profile` wherever this section says `~/.zprofile`, and run it as `\"C:\Program Files\Git\bin\bash.exe\" -lc \"$HOME/.config/agterm/project-session-picker.sh %AGT_WINDOW_ID%\"` inside the same overlay line.
+Television runs its list command through `bash` there; if WSL's `bash.exe` answers instead of Git's, point Television's `shell_binaries` setting at Git's.
 
 The script prepends `AGT_BIN_PATH` to `PATH`, defaulting to `/opt/homebrew/bin:/usr/local/bin` for common macOS installations. If your tools are elsewhere, `export AGT_BIN_PATH` in `~/.zprofile` with their colon-separated directories. `export AGTERMCTL` there with the CLI's full path if it is not on `PATH`. `zsh -lc` loads that file, but the script runs as its child, so a variable set without `export` never reaches it. The keymap command itself also needs to find `agtermctl`, so use its full path on the keymap line if necessary.
 

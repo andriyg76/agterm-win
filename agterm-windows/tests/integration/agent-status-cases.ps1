@@ -266,6 +266,28 @@ $shellCases["agent-hooks-worker"] = {
     $failures
 }
 
+# agterm-shell-integration.ps1, which the profile block dot-sources: a command line naming an agent sets active, the next
+# prompt idle, and a repeat of the same line, which PSReadLine keeps out of its history, does it again
+$shellCases["agent-shell-integration"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $failures = @()
+    $status = { (Get-Node $state $id).status }
+    $script = Join-Path (Split-Path $exe) "agent-status\agterm-shell-integration.ps1"
+    $setup = "`$env:AGTERMCTL = '$ctl'; function goose { Start-Sleep 4 }; . '$script'; 'hooked=' + [bool]`$global:__agtermAgentStatus`r"
+    Invoke-Ctl $state @("session", "type", "--target", $id, $setup) | Out-Null
+    $hooked = Wait-Until { $text = Get-PaneText $state $id "left"; if ($text -match "hooked=(True|False)") { $Matches[1] } } 15
+    if ($hooked -ne "True") { return @("the integration did not hook the session's PSReadLine: '$hooked'") }
+    foreach ($run in 1, 2) {
+        Invoke-Ctl $state @("session", "type", "--target", $id, "goose`r") | Out-Null
+        if (-not (Wait-Until { (& $status) -eq "active" } 15)) { $failures += "goose run $run left '$(& $status)'" }
+        elseif (-not (Wait-Until { -not (& $status) } 30)) { $failures += "the prompt after goose run $run left '$(& $status)'" }
+    }
+    $failures
+}
+
 # events.read: a `session wait` started in another process returns once the status lands, and a running
 # `agtermctl events` prints it
 $shellCases["events-wait"] = {

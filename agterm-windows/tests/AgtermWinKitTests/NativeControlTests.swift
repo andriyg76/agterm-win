@@ -114,6 +114,7 @@ private final class FakeHost: NativeControlHost {
     }
 
     var navigationOrder: [UUID] { localSessions.map(\.id) }
+    var navigationHistory = NavigationHistory()
     var statuses: [UUID: AgentStatus] = [:]
     func agentStatus(of id: UUID) -> AgentStatus? { statuses[id] }
 
@@ -274,9 +275,21 @@ private final class FakeHost: NativeControlHost {
     var otherRemotes: [String] = []
     var remoteNames: [String] { remoteServers.map(\.name) + otherRemotes }
     var startRefusal: String?
-    func startRemoteServer(_ name: String) -> String? {
+    var startTimeouts: [Double?] = []
+    func startRemoteServer(_ name: String, timeout: Double?) -> String? {
+        startTimeouts.append(timeout)
         guard startRefusal == nil else { return startRefusal }
         remoteServers = remoteServers.map { $0.name == name ? NativeControl.RemoteServer(name: name, started: true, state: .connected) : $0 }
+        return nil
+    }
+    func newOriginSession(_ name: String, _ create: RemoteSessionCreate, origin: ControlWindowNode) async -> ControlResponse {
+        created.append((name, create))
+        return ControlResponse(ok: true, result: ControlResult(id: origin.id))
+    }
+    var originAnswer: Result<ControlWindowNode?, NativeControl.Refusal> = .success(nil)
+    func remoteOrigin(_ name: String, requested: String?, timeout: Double?) async -> Result<ControlWindowNode?, NativeControl.Refusal> { originAnswer }
+    func startOriginWindow(_ key: String, originName: String) -> String? {
+        remoteServers.append(NativeControl.RemoteServer(name: key, started: true, state: .connecting, label: originName))
         return nil
     }
     var created: [(name: String, create: RemoteSessionCreate)] = []
@@ -501,10 +514,30 @@ struct NativeControlTests {
         #expect(after?.open == true && after?.remote?.state == "connected")
     }
 
+    @Test func windowRemoteOpenPassesItsTimeoutAndRefusesOneOutOfRange() async {
+        let host = FakeHost()
+        var args = ControlArgs(host: "Ubuntu")
+        args.timeout = 20
+        #expect(await handle(ControlRequest(cmd: .windowRemoteOpen, args: args), host).ok)
+        args.timeout = 0
+        let refused = await handle(ControlRequest(cmd: .windowRemoteOpen, args: args), host)
+        #expect(!refused.ok && refused.error?.contains("timeout") == true)
+        #expect(await handle(ControlRequest(cmd: .windowRemoteOpen, args: ControlArgs(host: "Ubuntu")), host).ok)
+        #expect(host.startTimeouts == [20, nil])
+    }
+
+    @Test func windowListReportsARemotesTunnel() async {
+        let host = FakeHost()
+        let stopped = ControlRemoteForward(pairs: ["8080:3000"], running: false, reason: "bind: Address already in use")
+        host.remoteServers = [NativeControl.RemoteServer(name: "work", started: true, state: .connected, forward: stopped)]
+        let remote = await handle(ControlRequest(cmd: .windowList), host).result?.windows?.first { $0.remote != nil }?.remote
+        #expect(remote?.forward == stopped && remote?.forward?.state == "stopped")
+    }
+
     @Test func aRemoteWindowRefusesAnUndefinedNameAndPassesAStartRefusalOn() async {
         let host = FakeHost()
         let open = { (destination: String) in await self.handle(ControlRequest(cmd: .windowRemoteOpen, args: ControlArgs(host: destination)), host) }
-        #expect(await open("buildbox").error == "window.remote.open: buildbox is not defined in remote.properties")
+        #expect(await open("buildbox").error == "window.remote.open: buildbox is not defined in remotes.conf")
         host.startRefusal = "asking"
         #expect(await open("Ubuntu").error == "asking")
     }
@@ -571,11 +604,29 @@ struct NativeControlTests {
         #expect(opened.result?.id == NativeControl.remoteWindowID("box").uuidString)
     }
 
+    @Test func aLiveSessionsHostOpensAWindowPerOriginWindow() async {
+        let host = FakeHost()
+        host.otherRemotes = ["mac"]
+        let origin = UUID()
+        host.originAnswer = .success(ControlWindowNode(id: origin.uuidString, name: "work", open: true, active: true))
+        var args = ControlArgs(host: "mac")
+        args.originWindow = String(origin.uuidString.prefix(8))
+        let opened = await handle(ControlRequest(cmd: .windowRemoteOpen, args: args), host)
+        let key = NativeControl.serverKey("mac", origin: origin)
+        #expect(opened.result?.id == NativeControl.remoteWindowID(key).uuidString)
+        #expect(NativeControl.serverParts(key) == ("mac", origin) && NativeControl.serverParts("mac#x") == ("mac#x", nil))
+        let listed = await handle(ControlRequest(cmd: .windowList), host).result?.windows?.first { $0.id == opened.result?.id }
+        #expect(listed?.name == "work" && listed?.remote?.host == "mac" && listed?.remote?.originWindow == origin.uuidString)
+        host.originAnswer = .failure(NativeControl.Refusal(message: "mac has 2 open windows; name one with --origin-window"))
+        let refused = await handle(ControlRequest(cmd: .windowRemoteOpen, args: ControlArgs(host: "mac")), host)
+        #expect(refused.error?.contains("--origin-window") == true)
+    }
+
     @Test func aRemoteSessionNeedsAConnectedRemote() async {
         let host = FakeHost()
         let request = ControlRequest(cmd: .sessionRemoteNew, args: ControlArgs(cwd: "/tmp", host: "Ubuntu"))
         #expect(await handle(request, host).error == "no connection to Ubuntu")
-        _ = host.startRemoteServer("Ubuntu")
+        _ = host.startRemoteServer("Ubuntu", timeout: nil)
         #expect(await handle(request, host).result?.id == "S1")
         #expect(host.created.first?.name == "Ubuntu" && host.created.first?.create.cwd == "/tmp")
     }
@@ -1062,6 +1113,25 @@ struct NativeControlTests {
         #expect(await handle(ControlRequest(cmd: .sessionGo, args: ControlArgs(to: "next")), host).result?.id == a.uuidString)
         #expect(await handle(ControlRequest(cmd: .sessionGo, args: ControlArgs(to: "2")), host).result?.id == b.uuidString)
         #expect(!(await handle(ControlRequest(cmd: .sessionGo, args: ControlArgs(to: "sideways")), host).ok))
+    }
+
+    @Test func backAndForwardStepTheWindowsHistoryAndTheTreeReportsThem() async throws {
+        let host = FakeHost()
+        let a = host.add("a"), b = host.add("b"), c = host.add("c")
+        host.navigationHistory.record(to: b, from: a)
+        host.navigationHistory.record(to: c, from: b)
+        host.selectedSession = c
+        let go = { (to: String) in await handle(ControlRequest(cmd: .sessionGo, args: ControlArgs(to: to)), host) }
+        #expect(await go("back").result?.id == b.uuidString)
+        #expect(await go("back").result?.id == a.uuidString && host.selectedSession == a)
+        #expect(await go("back").error == "no session to go back to")
+        let tree = try #require(await handle(ControlRequest(cmd: .tree), host).result?.tree)
+        #expect(tree.canGoBack == false && tree.canGoForward == true)
+        #expect(await go("forward").result?.id == b.uuidString)
+        // a control selection records no visit, so Forward still leads to c
+        host.selectedSession = a
+        #expect(await go("forward").result?.id == c.uuidString)
+        #expect(await go("forward").error == "no session to go forward to")
     }
 
     @Test func attentionNavigationStopsOnlyOnBlockedAndCompletedSessions() async {
@@ -1964,7 +2034,7 @@ struct NativeControlRestoreTests {
         let served = scratchStore()
         served.ensureRoot()
         let row = served.addSession(toWorkspace: served.rootWorkspace!.id, cwd: "", command: "zsh", select: false)!
-        _ = host.startRemoteServer("Ubuntu")
+        _ = host.startRemoteServer("Ubuntu", timeout: nil)
         host.remotes[NativeControl.remoteWindowID("Ubuntu")] = served
         host.serverWorkspaces = served.controlTree(paneForeground: { _ in nil }, flaggedLayout: .tree).workspaces
         #expect(await restore(host, row.id, mode: "set", command: "htop").error == "agterm-server keeps every pane running")
@@ -1977,7 +2047,7 @@ struct NativeControlRestoreTests {
         }
         #expect(await dismiss(nil).error == "window.remote.dismiss acts only on a remote window")
         let remote = NativeControl.remoteWindowID("Ubuntu")
-        _ = host.startRemoteServer("Ubuntu")
+        _ = host.startRemoteServer("Ubuntu", timeout: nil)
         #expect(await dismiss(remote.uuidString).error == "remote window is not connected")
     }
 }

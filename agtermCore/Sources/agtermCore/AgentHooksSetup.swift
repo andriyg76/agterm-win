@@ -17,7 +17,7 @@ public enum AgentHooksSetup {
     /// claudeQuestionScript is agterm-claude-question.sh's twin behind Claude's AskUserQuestion hook.
     public static let claudeQuestionScript = "agterm-claude-question.ps1"
     static let scripts = ["agterm-agent-status.ps1", claudeScript, codexScript, copilotScript, agyScript, grokScript, cursorScript,
-                          claudeQuestionScript, libraryScript]
+                          claudeQuestionScript, libraryScript, shellIntegrationScript]
     /// timeout is the seconds an agent gives one status hook, upstream's, in place of Claude Code's and Codex's 600.
     static let timeout = AgentHooksInstall.statusHookTimeout
     // the line in the library whose path the install replaces with this build's agtermctl
@@ -143,9 +143,15 @@ public enum AgentHooksSetup {
     /// claudeVersion is `claude --version`'s output through cmd, which finds claude.exe and npm's claude.cmd alike; nil
     /// when it fails or takes over `seconds`.
     public static func claudeVersion(seconds: Double = 10) -> String? {
+        output(of: ProcessInfo.processInfo.environment["ComSpec"] ?? #"C:\Windows\System32\cmd.exe"#, arguments: ["/d", "/c", "claude --version"],
+               seconds: seconds)
+    }
+
+    /// output is the program at `executable`'s stdout when it exits 0 within `seconds`.
+    static func output(of executable: String, arguments: [String], seconds: Double) -> String? {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: ProcessInfo.processInfo.environment["ComSpec"] ?? #"C:\Windows\System32\cmd.exe"#)
-        process.arguments = ["/d", "/c", "claude --version"]
+        process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = arguments
         let output = Pipe()
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
@@ -230,8 +236,9 @@ extension AgentHooksSetup {
     /// Claude is installed yet, as a Mac's is; Codex's, Copilot's, agy's, Grok's and Cursor's only where their config
     /// folder exists. `claudeVersion` is `claude --version`'s output, nil when unread: the `Interrupt` hook is written
     /// only for 2.1.101 or later, and an install without it is retried at the next launch, so upgrading Claude Code adds it.
+    /// `shellSource` holds upstream's integration.sh, `source`'s `shell` folder by default; `shells` is `shellIntegration`'s.
     public static func install(home: URL, codexHome: URL?, copilotHome: URL? = nil, source: URL, version: String, tool: String,
-                               claudeVersion: String? = nil) -> Report {
+                               claudeVersion: String? = nil, shells: Shells = .none, shellSource: URL? = nil) -> Report {
         var lines: [String] = []
         var complete = true
         let target = folder(home: home)
@@ -240,13 +247,15 @@ extension AgentHooksSetup {
             for name in scripts {
                 var text = try String(contentsOf: source.appendingPathComponent(name), encoding: .utf8)
                 if name == libraryScript { text = library(text, tool: tool) }
-                try text.write(to: target.appendingPathComponent(name), atomically: true, encoding: .utf8)
+                try text.writeAtomically(to: target.appendingPathComponent(name))
             }
             lines.append("adapters installed in \(target.path).")
         } catch {
             return Report(lines: ["adapters: could not install from \(source.path): \(error.localizedDescription)"], installed: false)
         }
         let scriptFolder = target.path
+        lines += shellIntegration(home: home, target: target, shellSource: shellSource ?? source.appendingPathComponent("shell"), shells: shells,
+                                  complete: &complete)
         let claude = home.appendingPathComponent(".claude/settings.json")
         let existing = try? String(contentsOf: claude, encoding: .utf8)
         if existing == nil, FileManager.default.fileExists(atPath: claude.path) {
@@ -294,7 +303,7 @@ extension AgentHooksSetup {
                            complete: &complete) { agyHooks(existing: $0, folder: scriptFolder) })
         lines += grokBuildHooks(home: home, scriptFolder: scriptFolder, posix: false, complete: &complete)
         if complete {
-            complete = (try? stamp(version: version, tool: tool).write(to: stampPath(home: home), atomically: true, encoding: .utf8)) != nil
+            complete = (try? stamp(version: version, tool: tool).writeAtomically(to: stampPath(home: home))) != nil
         }
         return Report(lines: lines, installed: complete)
     }
@@ -323,8 +332,8 @@ extension AgentHooksSetup {
         guard merged.changed else { return "\(name): hooks already installed." }
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if let existing { try existing.write(to: url.appendingPathExtension("bak"), atomically: true, encoding: .utf8) }
-            try merged.text.write(to: url, atomically: true, encoding: .utf8)
+            if let existing { try existing.writeAtomically(to: url.appendingPathExtension("bak")) }
+            try merged.text.writeAtomically(to: url)
             return "\(name): hooks installed in \(url.path)."
         } catch {
             complete = false

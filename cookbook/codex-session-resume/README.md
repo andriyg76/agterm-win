@@ -8,16 +8,19 @@ Author: [@brusnigin](https://github.com/brusnigin), from [discussion #71](https:
 
 Same idea as the Claude Code recipe next door: each tab reopens its own codex conversation after a restart instead of the shared "most recent" one.
 
-The key difference is in the mechanism. Codex will not accept a session id at launch, so instead of tab id equals session id, the function maps tab id to codex session id in `~/.codex/agterm/<tab-id>` and resumes that. A Codex SessionStart hook writes the mapping, from the session id Codex hands it, and only for the codex the function started in that tab. Everything else matches: agterm-specific, zsh only, and subcommands, `exec` and an explicit `resume` pass through untouched.
+The key difference is in the mechanism. Codex will not accept a session id at launch, so instead of tab id equals session id, the function maps tab id to codex session id in `~/.codex/agterm/<tab-id>` and resumes that. A Codex SessionStart hook writes the mapping, from the session id Codex hands it, and only for the codex the function started in that tab. Everything else matches: agterm-specific, a file per shell (zsh, bash, Windows PowerShell), and subcommands, `exec` and an explicit `resume` pass through untouched.
 
 ## Requirements
 
 - agterm 0.3.1 or later, with **Restore running commands on restart** turned on under Settings ▸ General ▸ Sessions. Both `AGTERM_SESSION_ID` and that setting predate the repository's earliest tagged release, so 0.3.1 is the first version that can be named, not the version the behavior arrived in.
-- `zsh`
+- `zsh`, bash 4.4 or later (Git Bash on Windows), or Windows PowerShell 5.1.
+- On agterm-win under Git Bash or PowerShell, agterm 0.16.0 or later and `agtermctl` on your PATH: the function pins the pane's restore line with `session restore --pane-id`, which shipped in 0.16.0.
 - Codex CLI with lifecycle hooks and the `--no-daemon` flag, checked against codex-cli 0.167.0, with its conversations in the default `~/.codex/sessions/`. The hook creates `~/.codex/agterm/` for its mapping files.
-- Python 3.8 or later, only to run the bundled `test_codex_resume.py`. Using the recipe needs no Python.
+- Python 3.8 or later, plus `zsh` and `bash`, only to run the bundled `test_codex_resume.py`. Using the recipe needs no Python.
 
 ## Setup
+
+### zsh
 
 The functions have to be defined in `~/.zshrc`, the config your interactive login zsh reads. That matters: agterm feeds the restored command into that shell, so `.zshenv` and `.zprofile` are too early to intercept it.
 
@@ -59,6 +62,32 @@ New tabs and shells pick the functions up on their own. In an already-open shell
 
 To remove it, delete the two function blocks, or the `source` line, from `~/.zshrc`, the hook's block from `~/.codex/config.toml`, and `~/.codex/agterm/` with them.
 
+### bash
+
+Source `codex-resume.sh` from `~/.bashrc` and keep the hook, committed executable, beside it:
+
+```sh
+mkdir -p ~/.bash
+cp codex-resume.sh codex-resume-hook.sh ~/.bash/
+echo 'source ~/.bash/codex-resume.sh' >> ~/.bashrc
+```
+
+agterm restores into a login shell, so `~/.bash_profile` must source `~/.bashrc` (Git for Windows' default one does), and the `source` line must come before any early `return` for non-interactive shells. Register the hook as above with `command = "~/.bash/codex-resume-hook.sh"`; on Windows, where Codex may not start it through Git Bash, name bash and the script by full path, as in `command = '"C:\Program Files\Git\bin\bash.exe" C:/Users/<you>/.bash/codex-resume-hook.sh'`.
+
+### PowerShell
+
+Dot-source `codex-resume.ps1` from your profile and keep the hook beside it:
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\agterm" | Out-Null
+Copy-Item codex-resume.ps1, codex-resume-hook.ps1 "$HOME\agterm\"
+Add-Content $PROFILE '. "$HOME\agterm\codex-resume.ps1"'
+```
+
+Register the hook with its full path: `command = 'powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Users\<you>\agterm\codex-resume-hook.ps1"'`. The execution policy must allow local scripts for the profile (`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`).
+
+In either shell, approve the hook and turn on **Restore running commands on restart** as for zsh. To remove it, delete the `source` or dot-source line, the hook's block and `~/.codex/agterm/`.
+
 ## Usage
 
 Run `codex` the way you always do. Start codex, run a command, then restart agterm: the tab resumes that session.
@@ -89,6 +118,8 @@ agterm replays the argv the pane was running, so a replayed line starts with the
 
 On the agterm side the replay is a foreground-process capture. At quit agterm records the argv of whatever the pane was running, and on relaunch it types that line back into the tab's fresh login shell with each argument single-quoted. Quoting suppresses alias expansion but not function lookup, which is why a shell function named `codex` still catches the replayed line and an alias would not.
 
+agterm-win records the argv Windows holds for the process, whose first word is the program's full path, and a path is never looked up as a function. So under Git Bash and PowerShell the function pins the pane's restore line to `codex` plus your arguments with `agtermctl session restore` before it starts codex, and clears the pin when codex exits. A restart while it runs replays the pinned line through the function. The PowerShell version passes the blank value as TOML `''` rather than `""`, which Windows PowerShell 5.1 would strip.
+
 ## Limits
 
 - **agterm-specific.** It needs a stable per-tab identifier and relies on agterm feeding the restored command back through the login shell, which is how the function intercepts it. It will not work as-is in another terminal; you would adapt it to that terminal's equivalent.
@@ -99,4 +130,7 @@ On the agterm side the replay is a foreground-process capture. At quit agterm re
 - **Every codex the function launches in an agterm tab, other than the passthrough commands, runs with `--no-daemon`**, without the shared background server. The hook needs that to see the right tab. On those launches a `--no-daemon` you type yourself is dropped, because codex refuses the flag twice; a `--no-daemon` after `--` is prompt text and stays.
 - **An explicit `codex resume <id>` is not recorded.** It passes through without the tab variable, so the tab keeps its earlier mapping.
 - **It needs the hook approved.** Codex runs a new or changed hook definition only after you approve it. Until then the hook writes no mappings; the function still resumes a mapping a tab already has, and repairs a child mapping to its root.
-- **zsh only** (`${:l}`, the `(N)` glob qualifier, `emulate`, `setopt local_options`, `=~`). Bash needs a rewrite.
+- **One file per shell.** zsh, bash and PowerShell each have their own function and hook; the zsh ones use `${:l}`, the `(N)` glob qualifier, `emulate` and `setopt local_options` and run nowhere else.
+- **The Git Bash and PowerShell versions replace a restore pin of yours.** While `codex` runs they pin the pane's restore line and clear it on exit, overwriting a `session restore` you set for that pane. If the shell is killed rather than codex exiting, the pin stays until the next `codex` there exits.
+- **A WSL pane is not restored** by agterm-win, so the bash function has nothing to intercept there.
+- **In PowerShell a bare `--` is consumed by PowerShell** before the function sees it; quote it (`'--'`) to mark prompt text.

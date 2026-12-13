@@ -182,11 +182,11 @@ public func parseKeymap(_ text: String) -> (keymap: Keymap, diagnostics: [Keymap
         line.alternatives.contains { $0.keybind.first == newDashboardChord }
     }
     if !dashboardMapped, oldConfigUsesNewDashboardChord { compatibilityUnbound.insert(.dashboard) }
-    // Explicit bindings keep their chords when shipped defaults change.
+    // later defaults: explicit bindings keep these chords unless the new action is mapped.
     #if os(Windows)
     let newDefaults = BuiltinAction.allCases
     #else
-    let newDefaults = [BuiltinAction.attachRemote, .toggleOverlay, .attachRemoteAttention]
+    let newDefaults = [BuiltinAction.attachRemote, .toggleOverlay, .attachRemoteAttention, .sessionBack, .sessionForward]
     #endif
     for newAction in newDefaults {
         guard let newChord = newAction.defaultChord else { continue }

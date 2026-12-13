@@ -155,7 +155,7 @@ The sweeper's log records every change it made and why. It grows to two hundred 
 
 ## How it works
 
-Claude Code runs every tool command, foreground and background alike, under a recognizable wrapper: `zsh -c source …/shell-snapshots/snapshot-….sh && …`, a child of the agent process. MCP servers and harness helpers are direct children *without* that wrapper. So "is a tool still running" becomes a question about wrapper subtrees under the agent pid, and the helpers never pollute the answer. Answering it costs one `ps -axo pid=,ppid=,etime=,command=` pass and one `awk` program, with nothing watched or polled between calls; the sweeper is the part that runs on a timer.
+Claude Code runs every tool command, foreground and background alike, under a recognizable wrapper: `zsh -c source …/shell-snapshots/snapshot-….sh && …` (`bash -c` under bash; the match is on the snapshot path), a child of the agent process. MCP servers and harness helpers are direct children *without* that wrapper. So "is a tool still running" becomes a question about wrapper subtrees under the agent pid, and the helpers never pollute the answer. Answering it costs one `ps -axo pid=,ppid=,etime=,command=` pass and one `awk` program, with nothing watched or polled between calls; the sweeper is the part that runs on a timer.
 
 Each wrapper subtree is classified by its leaves, and the leaves decide by shape rather than by name:
 

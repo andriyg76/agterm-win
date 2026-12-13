@@ -6,7 +6,7 @@ import agtermCore
 
 /// Server is `server install` on agterm-win, where a host is a `remote.properties` remote, such as a WSL distribution.
 struct Server: ParsableCommand {
-    static let configuration = CommandConfiguration(abstract: "agterm-server on remote.properties remotes.", subcommands: [Install.self, Probe.self, Start.self, ServerUpdates.self])
+    static let configuration = CommandConfiguration(abstract: "agterm-server on remote.properties remotes.", subcommands: [Install.self, Probe.self, Start.self, Recreate.self, ServerUpdates.self])
 
     struct Install: ParsableCommand {
         static let configuration = CommandConfiguration(
@@ -42,9 +42,34 @@ struct Server: ParsableCommand {
         func run() throws {
             RemoteCommands.useConfigured()
             if let line, let refusal = RemoteCommands.defineTransient(name: destination, line: line) { throw SocketClientError(refusal) }
+            _ = try RemoteCommands.current.ensureContainer(destination, run: RemoteServerInstaller.docker)
             let code = try RemoteServerInstaller.install(destination: destination, source: source,
                                                          ifDifferent: ifDifferent.flatMap(ServerInstall.IfDifferent.init(rawValue:)))
             if code != 0 { throw ExitCode(code) }
+        }
+    }
+}
+
+extension Server {
+    struct Recreate: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Remove a docker remote's container and create it again from its create settings.",
+            discussion: """
+            Runs `docker rm -f` and then `docker run` with the record's create.image, mounts, ports, env and args, through \
+            the record's docker (on this PC, or on its `on` record's host). Whatever the container held outside its mounts \
+            is lost. Exits 0 once the new container runs, and 1 when the record has no create table or docker failed.
+            """)
+        @Argument(help: "The docker record's name in remotes.conf.") var destination: String
+
+        func run() throws {
+            RemoteCommands.useConfigured()
+            guard RemoteCommands.current.command(for: destination) != nil else {
+                throw SocketClientError("\(destination) is not defined in \(RemoteCommands.fileName)")
+            }
+            guard try RemoteCommands.current.ensureContainer(destination, recreate: true, run: RemoteServerInstaller.docker) != nil else {
+                throw SocketClientError("\(destination) is not a docker record with a create table")
+            }
+            print("\(destination): container recreated")
         }
     }
 }
@@ -56,7 +81,8 @@ extension Server {
             discussion: """
             Runs `server install`'s first step through the remote's command and changes nothing there: prints the shell \
             family (posix or cmd), the system and architecture, and the agterm-server release it takes, or why there is \
-            none. Exits 0 when the remote answered, whether or not a release exists, and 1 when it could not be asked.
+            none. For a host that takes a release it adds what runs and is installed there and `setup`: each setup step's \
+            state and the one action to take next. Exits 0 when the remote answered, whether or not a release exists, and 1 when it could not be asked.
             """)
         @Argument(help: "The remote's name in remote.properties.") var destination: String
         @Flag(name: .long, help: "Print the result as JSON.") var json = false
@@ -77,7 +103,8 @@ extension Server {
                 state = (facts, RemoteHostState.action(facts, host: destination, target: target,
                                                        shipped: try? RemoteServerInstaller.release().version, policy: .ask))
             }
-            print(ServerProbe.report(host: destination, platform: platform, state: state, json: json))
+            let setup = ServerProbe.setup(connection, platform: platform, state: state, capture: RemoteServerInstaller.capture)
+            print(ServerProbe.report(host: destination, platform: platform, state: state, setup: setup, json: json))
         }
     }
 
@@ -195,6 +222,12 @@ enum RemoteServerInstaller {
     static func capture(_ argv: [String]) throws -> (succeeded: Bool, output: Data) {
         let answer = try run(argv)
         return (answer.status == 0, answer.output)
+    }
+
+    /// docker runs a container step, keeping docker's stderr for the failure message.
+    static func docker(_ argv: [String]) throws -> (succeeded: Bool, output: Data) {
+        let answer = try run(argv)
+        return (answer.status == 0, answer.output + Data(answer.errors.utf8))
     }
 
     static func release() throws -> (repository: String, version: String, checksums: String) {

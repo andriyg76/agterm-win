@@ -39,6 +39,8 @@ public protocol NativeControlHost: AnyObject {
     func performRemote(_ operation: RemoteOperation, window: UUID, select: Bool) async -> ControlResponse
     /// navigationOrder is the session rows the sidebar shows, in order, which `session.go` steps through.
     var navigationOrder: [UUID] { get }
+    /// navigationHistory is the window's Back/Forward history over every session its sidebar shows, local or a server's.
+    var navigationHistory: NavigationHistory { get set }
     /// agentStatus is a session's status glyph: a local session's own, a server row's from its catalog.
     func agentStatus(of id: UUID) -> AgentStatus?
     /// closeSession closes a session; `undoable` keeps a local one's terminals for the grace period when Settings ▸
@@ -133,16 +135,25 @@ public protocol NativeControlHost: AnyObject {
     var systemIsDark: Bool { get }
     /// setAppearance saves `appearance` and draws every terminal with it.
     func setAppearance(_ appearance: Appearance)
-    /// remoteServers are the `remote.properties` remotes, each with whether its server is started and its stream's state.
+    /// remoteServers are the `remotes.conf` remotes, each with whether its server is started and its stream's state.
     var remoteServers: [NativeControl.RemoteServer] { get }
     /// remoteNames are every remote's name, whichever window answers: a server window's remoteServers hold only its own
     /// server, while `window.remote.open` is app-wide, as on macOS (#390).
     var remoteNames: [String] { get }
     /// startRemoteServer starts `name`'s server without asking about launch, or probes a started one that is not
-    /// connected again; nil once started, else why not.
-    func startRemoteServer(_ name: String) -> String?
+    /// connected again; nil once started, else why not. A `timeout` ends its probe after that many seconds without asking.
+    func startRemoteServer(_ name: String, timeout: Double?) -> String?
+    /// remoteOrigin asks `name` which window it serves: nil for agterm-server (or a host that does not answer, which the
+    /// server path then probes and installs), a Mac's or agterm-linux's window chosen through `RemoteOriginWindow.choose`,
+    /// else why none.
+    func remoteOrigin(_ name: String, requested: String?, timeout: Double?) async -> Result<ControlWindowNode?, NativeControl.Refusal>
+    /// startOriginWindow opens the window mirroring a Live sessions host's window, `key` from `serverKey`.
+    func startOriginWindow(_ key: String, originName: String) -> String?
     /// newRemoteSession creates `create` on `name`'s connected server and selects it once the catalog brings it.
     func newRemoteSession(_ name: String, _ create: RemoteSessionCreate) async -> ControlResponse
+    /// newOriginSession creates `create` in `origin`, a Live sessions host's window, and attaches it into this window's
+    /// current workspace, as agterm-linux's `createRemoteSession` does.
+    func newOriginSession(_ name: String, _ create: RemoteSessionCreate, origin: ControlWindowNode) async -> ControlResponse
     /// remoteTree is `zmx tree HOST`: the sessions `name` offers to attach.
     func remoteTree(_ name: String) async -> ControlResponse
     /// attachRemote attaches `session` of `name` as a row of the local window, with its companions when `group` (#380).
@@ -292,17 +303,25 @@ public enum NativeControl {
         }
     }
 
-    /// RemoteServer is one `remote.properties` remote, which `window.list` reports as a remote window.
+    /// RemoteServer is one `remotes.conf` remote, which `window.list` reports as a remote window.
     public struct RemoteServer: Equatable {
+        /// name is the window's `serverKey`.
         public let name: String
         public let started: Bool
         /// state is the started server's catalog stream, nil before it is started.
         public let state: RemoteCatalogMirror.State?
+        /// label is a Live sessions host's window as shown, nil to show the name.
+        public let label: String?
+        /// forward is the remote's tunnel process, nil when it has none.
+        public let forward: ControlRemoteForward?
 
-        public init(name: String, started: Bool, state: RemoteCatalogMirror.State?) {
+        public init(name: String, started: Bool, state: RemoteCatalogMirror.State?, label: String? = nil,
+                    forward: ControlRemoteForward? = nil) {
             self.name = name
             self.started = started
             self.state = state
+            self.label = label
+            self.forward = forward
         }
     }
 
@@ -540,7 +559,7 @@ public enum NativeControl {
         case .windowList:
             return ControlResponse(ok: true, result: ControlResult(windows: remoteWindows(host)))
         case .windowRemoteOpen:
-            return openRemoteWindow(request.args?.host, host: host)
+            return await openRemoteWindow(request.args?.host, originWindow: request.args?.originWindow, timeout: request.args?.timeout, host: host)
         case .windowRemoteDismiss:
             return dismissRemoteUnknown(request.target, host: host)
         case .sessionRestore:
@@ -630,8 +649,9 @@ public enum NativeControl {
     }
 
     /// resolve maps a target (id, unique prefix, or `active`/none for the selected session) to a session id.
-    struct Refusal: Error {
-        let message: String
+    public struct Refusal: Error {
+        public let message: String
+        public init(message: String) { self.message = message }
     }
 
     public static let coveredRefusal = "pane is covered while another host leads it; take the lead first (session lead)"
@@ -693,27 +713,48 @@ public enum NativeControl {
         case .first: next = order.first
         case .last: next = order.last
         case .position(let place): next = order.indices.contains(place - 1) ? order[place - 1] : nil
+        case .back, .forward:
+            let forward = direction == .forward
+            guard let target = host.stepHistory(forward: forward) else {
+                return failure("no session to go \(forward ? "forward" : "back") to")
+            }
+            return ControlResponse(ok: true, result: ControlResult(id: target.uuidString))
         }
         guard let next else { return failure("no session to navigate to") }
         host.selectSession(next)
         return ControlResponse(ok: true, result: ControlResult(id: next.uuidString))
     }
 
-    /// remoteWindows are agterm-win's own window, then the `remote.properties` remotes as remote windows: open while the
+    /// remoteWindows are agterm-win's own window, then the `remotes.conf` remotes as remote windows: open while the
     /// server is started, with its stream's state, under an id derived from the name.
     static func remoteWindows(_ host: NativeControlHost) -> [ControlWindowNode] {
         // a remote window is a section of this one window, so it shares its full screen
         [ControlWindowNode(id: host.windowID.uuidString, name: "agterm", open: true, active: true, fullscreen: host.fullscreen)]
             + host.remoteServers.map { server in
             let id = remoteWindowID(server.name)
-            var node = ControlWindowNode(id: id.uuidString, name: server.name, open: server.started,
+            let parts = serverParts(server.name)
+            var node = ControlWindowNode(id: id.uuidString, name: server.label ?? server.name, open: server.started,
                                          active: false, fullscreen: server.started ? host.fullscreen : nil)
             let store = host.remoteStore(id)
-            node.remote = ControlRemoteWindow(host: server.name, catalogID: nil, state: server.state,
+            node.remote = ControlRemoteWindow(host: parts.name, catalogID: nil, state: server.state,
                                               detachedSessions: store?.catalogDetachedSessions ?? [],
-                                              detachedWorkspaces: store?.catalogDetachedWorkspaces ?? [])
+                                              detachedWorkspaces: store?.catalogDetachedWorkspaces ?? [],
+                                              origin: parts.origin == nil ? nil : "mac", originWindow: parts.origin,
+                                              forward: server.forward)
             return node
         }
+    }
+
+    /// serverKey names a server window: the remote's name, or for a Live sessions host (a Mac, agterm-linux) the name and
+    /// the host's window it mirrors, one window each as on a Mac. Commands still reach the host by the name alone.
+    public nonisolated static func serverKey(_ name: String, origin: UUID?) -> String {
+        origin.map { "\(name)#\($0.uuidString)" } ?? name
+    }
+
+    /// serverParts splits a `serverKey` into the remote's name and the origin window.
+    public nonisolated static func serverParts(_ key: String) -> (name: String, origin: UUID?) {
+        guard let hash = key.lastIndex(of: "#"), let origin = UUID(uuidString: String(key[key.index(after: hash)...])) else { return (key, nil) }
+        return (String(key[..<hash]), origin)
     }
 
     /// remoteWindowID is the stable id of a remote's window: an FNV-1a hash of its name, the same every launch.
@@ -741,7 +782,7 @@ public enum NativeControl {
         return RemoteCommands.defineTransient(name: name, line: line)
     }
 
-    /// remoteServer resolves a destination to a `remote.properties` remote, or says why it names none: agterm-win reaches
+    /// remoteServer resolves a destination to a `remotes.conf` remote, or says why it names none: agterm-win reaches
     /// no ssh host.
     private static func remoteServer(_ destination: String?, command: String, host: NativeControlHost) -> Result<String, Refusal> {
         guard let destination, !destination.isEmpty else { return .failure(Refusal(message: "\(command) requires a host")) }
@@ -751,13 +792,23 @@ public enum NativeControl {
         return .success(destination)
     }
 
-    /// openRemoteWindow starts the remote's server, or probes a started one again, and answers its window's id.
-    private static func openRemoteWindow(_ destination: String?, host: NativeControlHost) -> ControlResponse {
+    /// openRemoteWindow starts the remote's server, or probes a started one again, and answers its window's id; a Live
+    /// sessions host opens the window mirroring its chosen window instead.
+    private static func openRemoteWindow(_ destination: String?, originWindow: String?, timeout: Double?, host: NativeControlHost) async -> ControlResponse {
+        if let timeout, !(timeout > 0 && timeout <= 86400) { return failure("window.remote.open: timeout must be 1 to 86400 seconds") }
         switch remoteServer(destination, command: "window.remote.open", host: host) {
         case .failure(let refusal): return failure(refusal.message)
         case .success(let name):
-            if let refusal = host.startRemoteServer(name) { return failure(refusal) }
-            return ControlResponse(ok: true, result: ControlResult(id: remoteWindowID(name).uuidString))
+            switch await host.remoteOrigin(name, requested: originWindow, timeout: timeout) {
+            case .failure(let refusal): return failure(refusal.message)
+            case .success(nil):
+                if let refusal = host.startRemoteServer(name, timeout: timeout) { return failure(refusal) }
+                return ControlResponse(ok: true, result: ControlResult(id: remoteWindowID(name).uuidString))
+            case .success(let origin?):
+                let key = serverKey(name, origin: UUID(uuidString: origin.id))
+                if let refusal = host.startOriginWindow(key, originName: origin.name) { return failure(refusal) }
+                return ControlResponse(ok: true, result: ControlResult(id: remoteWindowID(key).uuidString))
+            }
         }
     }
 
@@ -770,6 +821,11 @@ public enum NativeControl {
         switch remoteServer(create.host, command: "session.remote.new", host: host) {
         case .failure(let refusal): return failure(refusal.message)
         case .success(let name):
+            switch await host.remoteOrigin(name, requested: create.originWindow, timeout: nil) {
+            case .failure(let refusal): return failure(refusal.message)
+            case .success(let origin?): return await host.newOriginSession(name, create, origin: origin)
+            case .success(nil): break
+            }
             guard host.remoteServers.contains(where: { $0.name == name && $0.state == .connected }) else {
                 return failure("no connection to \(name)")
             }
@@ -797,7 +853,8 @@ public enum NativeControl {
                            pickPending: host.pickController.pending?.id, askPending: host.pickController.pendingAsk?.id,
                            liveReset: host.zmxContext.liveReset, linkOpenMode: host.linkOpenMode.rawValue,
                            sidebarDensity: host.sidebarDensity.rawValue, dialogStyle: host.dialogStyle.rawValue,
-                           appIcon: host.appIcon.rawValue, serverUpdates: host.serverUpdates.rawValue)
+                           appIcon: host.appIcon.rawValue, serverUpdates: host.serverUpdates.rawValue,
+                           canGoBack: host.historyTarget(forward: false) != nil, canGoForward: host.historyTarget(forward: true) != nil)
     }
 
     /// sessionNode is a local session as it runs here, with the store's flag, tint and companion fields.
@@ -838,4 +895,26 @@ extension NativeControlHost {
     public var windowID: UUID { LocalWindow.id }
     public func openRemoteOverlay(_ id: UUID, _ open: NativeOverlay.Open) -> ControlResponse? { nil }
     public func openRemotePage(_ id: UUID, _ overlay: HtmlOverlay, sizePercent: Int?, color: String?, follow: Bool) -> ControlResponse? { nil }
+}
+
+@MainActor
+extension NativeControlHost {
+    /// historyTarget is the window's Back (`forward` false) or Forward target in `navigationOrder`, nil with none.
+    public func historyTarget(forward: Bool) -> UUID? { historyPlace(forward: forward)?.id }
+
+    /// stepHistory selects the Back or Forward target as control selects, recording no visit, then moves the history
+    /// onto it; nil with none.
+    @discardableResult
+    public func stepHistory(forward: Bool) -> UUID? {
+        guard let place = historyPlace(forward: forward) else { return nil }
+        selectSession(place.id)
+        navigationHistory.move(to: place.position)
+        return place.id
+    }
+
+    private func historyPlace(forward: Bool) -> (id: UUID, position: Int)? {
+        let valid = Set(navigationOrder)
+        return forward ? navigationHistory.forwardTarget(current: selectedSession, valid: valid)
+            : navigationHistory.backTarget(current: selectedSession, valid: valid)
+    }
 }

@@ -394,6 +394,18 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
   failures and the summary. Read the raw job log first.
 - **Fix.** Already on master in 4ebd6e52 (#966), which shortened those lines.
 
+### `PasteCommandsTests.theInstalledCommandStagesUnderTheXDGCacheFolderAndPrintsTheReply` on Linux
+
+- **Symptom.** `Expectation failed: (reply.paths → nil).first → nil` at the `#require` on the reply's paths, with
+  no other issue: the spawned `agtermctl paste receive` exited inside the 30 s bound and printed an error reply.
+- **Runs.** Job 148073892048 (run 48236808799, aeac7e6b on master), 1 of 30 consecutive master runs.
+- **Cause, not found.** The test discarded the reply's error text. In CI's `swift:6.3.2-noble` image, as an
+  unprivileged user with CI's packages, the suite alone passed 20 of 20 runs and the whole package 15 of 15.
+  Source inspection found no Linux test that changes the umask, rlimits, working directory or environment of
+  the test process, or that touches the fixture.
+- **Change.** The test writes the child's stdout and stderr to fixture files. When a decoded reply has no
+  staged path, the assertion reports the exit status, the reply's error and stderr.
+
 ### Pre-merge runs of the `linux-remote-server` branch (#949)
 
 - **Runs.** Jobs 129484718181, 129507459737, 129526370375 and 129569809198 (runs 42712267063, 42718862438,
@@ -460,11 +472,11 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
 - **Fix.** The page holds the counts it reports during setup and sends them after `ready`.
   `TextPageRenderingTests` pins the message order for a diff with changes, one without, and a seeded search.
 
-### `ControlServerPasteTransferTests.testARunnerFailureInsertsNothingAndSaysWhy`
+### `ControlServerPasteTransferTests.testARunnerFailureInsertsNothingAndSaysWhy`, `testAPaneCoveredDuringTheCopyInsertsNothing`
 
 - **Symptom.** `XCTAssertEqual failed: ("Optional("Last login: Mon Nov 23 17:22:29 on ttys001")") is not equal to
   ("Optional("")")`.
-- **Runs.** 45225768061 (PR #1097, job 137871811443).
+- **Runs.** 45225768061 (PR #1097, job 137871811443). The covered-pane sibling failed the same way in a local `make test-app` on agterm-win windows-port (#573).
 - **Cause, demonstrated.** The pane runs `/bin/cat` through `login`, which prints `Last login` on a runner with
   no `~/.hushlogin`. The test took its screen baseline before that line arrived and compared it after the paste.
   Reproduced locally with a pane command that prints a line late while the stub runner holds the copy.
@@ -574,6 +586,16 @@ above. That it follows the drag and paste tests releasing their named pasteboard
   `windows-port` passes it. Run 46747614561 (PR #240, `362c0ceb`) repeated it, again on `app (x64)` alone.
 - **Fix.** Worked around, cause still unknown (#208): the case now drags to the minimum last, so no grab starts
   from the clamped width, and the restart check expects the clamped 160 pt. A repeat on another drag reopens this.
+
+### `WindowContentViewTitlebarTests.testTitlebarShowsMirroredContextWithoutALocalValue`
+
+- **Symptom.** `XCTAssertGreaterThan failed: ("0") is not greater than ("20")` at the context pixel check.
+- **Runs.** Job in run 48011867758, the master push of #1182 (24c96ae4); the next master push passed.
+- **Cause, reproduced locally.** The render shows every title-bar element at 640 pt, and in compact mode the
+  Back/Forward pill left the session context only an ellipsis, so the shown and hidden renders differed by 0 to 3
+  pixels from run to run. Run alone it failed on the first iteration; the bare chevrons it replaced left about 20.
+- **Fix.** The compact pill halves are 20 pt wide, and the test hides Back/Forward in both renders it compares.
+
 ## Cloudflare Pages preview
 
 ### `Cloudflare Pages` check: "Build failed" at 0 seconds
@@ -626,15 +648,19 @@ Causes not found, left as backlog items with their capture steps:
   `agterm: save recent closed failed: Error Domain=NSCocoaErrorDomain Code=512` naming an `agterm-recent-*` temp folder.
 - **Demonstrated cause:** one of the 25 `record` calls lost its write: Foundation's `.atomic` write on Windows
   failed once, `RecentClosedStore.save` logged it, and that item was never stored. Seen once, on `app (x64)` in PR #178.
-- **Consistent with the evidence, not demonstrated:** the runner's antivirus or indexer holding the just-written
-  file while the next atomic replace runs.
-- **Fix:** none yet; a rerun passes. A persistent failure would make it a product defect in Windows saves.
+- **Demonstrated cause (#590):** Windows refuses an atomic replace of a file that was itself replaced a moment ago
+  (`Win32Error` 5 or 32) until the old handle closes. On winx64 every full core run logged such failed saves, also
+  with TEMP in a Defender-excluded folder, so antivirus is not required for it.
+- **Fix:** PR #592: every atomic write in core and its fixtures goes through `writeAtomically`, which retries that
+  refusal on Windows. After it, the only `Win32Error` lines left are the tests that block a save on purpose.
 - **Also seen as:** `softClosingAPageRootRecordsItsWholeGroup` failing `#require(g.recentClosed.load().first)`. The same
   run logged `save recent closed failed: ... Code=513` with `Win32Error(code: 32)`, a sharing violation, on the
   fixture's `recent-closed.json` (job 148299453662, PR #528).
 - **Also seen as:** in the next run of PR #528 (job 148313622594), `aHardCloseReturnsTheEntryItRecorded` read another entry
   first, and `CodexInstallationTests.missingDefaultRootSkipsCodexWithoutCreatingIt` failed writing its fixture `.bashrc`
   with the same `Code=513`/`Win32Error(code: 32)`. Two runs in a row hit it, each time in different tests.
+- **Also seen as:** three PR #589 runs in a row (jobs 150546272516, 150553537967, 150575028775), each in a different
+  agent hooks test, once on the test's own fixture write.
 
 ### `PasteBundleTests.theReaderRefusesWhatItCannotPlaceSafely(raw:failure:)`
 
@@ -645,6 +671,15 @@ Causes not found, left as backlog items with their capture steps:
   reader never saw the input. Seen once, on `app (x64)` job 144238414259 (run 47102115873, PR #304); the rerun passed.
 - **Consistent with the evidence, not demonstrated:** the same Windows temp-file contention as
   `RecentClosedTests` above.
+- **Fix:** none yet; rerun the failed job.
+
+### `PasteBundleTests.aHeaderLineOverTheCapIsRefusedBeforeItIsParsed()`
+
+- **Log:** `expected error "paste entry header too long"` but `Error Domain=NSCocoaErrorDomain Code=256` with
+  `org.swift.Foundation.WindowsError Code=6` (invalid handle), after 11.6 s.
+- **Seen once,** on `app (x64)` job 148147982871 (run 48259057439, PR #548), whose diff does not touch agtermCore.
+- **Consistent with the evidence, not demonstrated:** the fixture's temp-file read lost its handle, the same contention as
+  `theReaderRefusesWhatItCannotPlaceSafely` above.
 - **Fix:** none yet; rerun the failed job.
 
 ### `app (x64)` cancelled at the 60-minute limit during `swift build`

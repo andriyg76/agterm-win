@@ -16,12 +16,15 @@ LEGACY_ID = "01900000-0004-7000-8000-000000000005"
 TAB_ID = "01900000-0005-7000-8000-000000000006"
 OTHER_ID = "01900000-0006-7000-8000-000000000007"
 HERE = Path(__file__).parent
+SHELL = os.environ.get("CODEX_RESUME_SHELLS", "zsh")
+EXT = {"zsh": "zsh", "bash": "sh"}
 RECIPE = Path(
-    os.environ.get("CODEX_RESUME_SCRIPT", HERE / "codex-resume.zsh")
+    os.environ.get("CODEX_RESUME_SCRIPT", HERE / f"codex-resume.{EXT.get(SHELL, SHELL)}")
 ).resolve()
 HOOK = Path(
-    os.environ.get("CODEX_RESUME_HOOK", HERE / "codex-resume-hook.zsh")
+    os.environ.get("CODEX_RESUME_HOOK", HERE / f"codex-resume-hook.{EXT.get(SHELL, SHELL)}")
 ).resolve()
+SHELL_ARGS = {"zsh": ["zsh", "-f"], "bash": ["bash", "--norc", "--noprofile"]}
 TRANSCRIPT = "/tmp/rollout-2026-08-30T00-00-00-01900000-0000-7000-8000-000000000001.jsonl"
 OWN = ["--no-daemon", "-c", 'shell_environment_policy.set.CODEX_AGTERM_TAB=""']
 
@@ -106,8 +109,8 @@ class CodexResumeTest(unittest.TestCase):
             env["FAKE_CODEX_FOREIGN_ROLLOUT"] = str(self.sessions)
         result = subprocess.run(
             [
-                "zsh",
-                "-fc",
+                *SHELL_ARGS[SHELL],
+                "-c",
                 'source "$RECIPE"; codex "$@"',
                 "test-harness",
                 *args,
@@ -133,7 +136,7 @@ class CodexResumeTest(unittest.TestCase):
         if tab is not None:
             env["CODEX_AGTERM_TAB"] = tab
         return subprocess.run(
-            ["zsh", "-f", str(HOOK)],
+            [*SHELL_ARGS[SHELL], str(HOOK)],
             input=event,
             env=env,
             capture_output=True,
@@ -378,4 +381,13 @@ class CodexResumeTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    if "CODEX_RESUME_SHELLS" in os.environ:
+        unittest.main()
+    else:
+        status = 0
+        for selected_shell in SHELL_ARGS:
+            env = os.environ.copy()
+            env["CODEX_RESUME_SHELLS"] = selected_shell
+            result = subprocess.run([os.sys.executable, __file__], env=env, check=False)
+            status = max(status, result.returncode)
+        raise SystemExit(status)

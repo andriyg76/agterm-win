@@ -102,6 +102,10 @@ function Set-ReplaceServerUpdates([string]$State) {
 # Start-Shell launches the window on a fresh state directory, after `$Prepare` seeds it, with `$Launch`'s arguments, and
 # waits for its socket unless `$Launch` says the case does: a modal dialog at launch holds every control request.
 # `$Launch.Environment` maps the state directory to variables set for the launch only.
+# Format-Remote is one remotes.conf record, `cmd` (a whole command) unless `$Kind` names another type; the value is a
+# TOML literal string, which keeps its backslashes as written.
+function Format-Remote([string]$Name, [string]$Value, [string]$Kind = "cmd") { "`n[remote.$Name]`n$Kind = '$Value'" }
+
 function Start-Shell([string]$Name, [scriptblock]$Prepare, $Launch) {
     $dir = Join-Path $Results $Name
     $state = Join-Path $dir "state"
@@ -279,13 +283,13 @@ $shellCases = [ordered]@{
 
 . (Join-Path $PSScriptRoot "title-bar-cases.ps1")
 . (Join-Path $PSScriptRoot "sidebar-menu-cases.ps1")
+. (Join-Path $PSScriptRoot "sidebar-icons-cases.ps1")
 . (Join-Path $PSScriptRoot "palette-cases.ps1")
 . (Join-Path $PSScriptRoot "recent-cases.ps1")
 . (Join-Path $PSScriptRoot "session-switcher-cases.ps1")
 . (Join-Path $PSScriptRoot "duplicate-cases.ps1")
 . (Join-Path $PSScriptRoot "attention-cases.ps1")
 . (Join-Path $PSScriptRoot "clear-status-cases.ps1")
-. (Join-Path $PSScriptRoot "edit-remotes-cases.ps1")
 . (Join-Path $PSScriptRoot "pick-ask-cases.ps1")
 . (Join-Path $PSScriptRoot "settings-cases.ps1")
 . (Join-Path $PSScriptRoot "clipboard-cases.ps1")
@@ -315,6 +319,9 @@ $shellTeardowns = @{}
 . (Join-Path $PSScriptRoot "wsl-cases.ps1")
 . (Join-Path $PSScriptRoot "docker-remote-cases.ps1")
 . (Join-Path $PSScriptRoot "docker-linux-cases.ps1")
+. (Join-Path $PSScriptRoot "edit-remotes-cases.ps1")
+. (Join-Path $PSScriptRoot "remotes-conf-cases.ps1")
+. (Join-Path $PSScriptRoot "remote-setup-cases.ps1")
 . (Join-Path $PSScriptRoot "server-version-cases.ps1")
 . (Join-Path $PSScriptRoot "wsl-sim-cases.ps1")
 . (Join-Path $PSScriptRoot "overlay-cases.ps1")
@@ -324,6 +331,9 @@ $shellTeardowns = @{}
 . (Join-Path $PSScriptRoot "session-lead-cases.ps1")
 # after palette-cases.ps1, whose helpers it uses, and after $shellPreparations, which it fills
 . (Join-Path $PSScriptRoot "custom-commands-cases.ps1")
+# after $shellPreparations, which they fill
+. (Join-Path $PSScriptRoot "sidebar-chevrons-cases.ps1")
+. (Join-Path $PSScriptRoot "session-history-cases.ps1")
 . (Join-Path $PSScriptRoot "updates-cases.ps1")
 . (Join-Path $PSScriptRoot "modal-cases.ps1")
 . (Join-Path $PSScriptRoot "restore-cases.ps1")
@@ -345,6 +355,7 @@ $shellTeardowns = @{}
 . (Join-Path $PSScriptRoot "server-click-cases.ps1")
 . (Join-Path $PSScriptRoot "default-folder-cases.ps1")
 . (Join-Path $PSScriptRoot "phone-cases.ps1")
+. (Join-Path $PSScriptRoot "remote-open-cases.ps1")
 
 # Note marks a step in the log, so a case that stops shows where.
 function Note([string]$Text) { Write-Host ("  {0:HH:mm:ss} {1}" -f (Get-Date), $Text) }

@@ -15,8 +15,8 @@ One key chord syncs your current working directory to the opposite split pane (`
 ## Requirements
 
 - agterm 0.10.0 or later, where custom commands began exporting `AGT_*` environment variables and `tree` gained `splitFocused`, `foreground`, and `splitForeground`.
-- `jq`, for parsing `agtermctl tree --json`.
-- `zsh`, the script's interpreter.
+- bash 4.4+ or zsh, or Windows PowerShell 5.1: `same-dir.sh`, `same-dir.zsh` or `same-dir.ps1`.
+- `jq`, except for `same-dir.ps1`, which parses the tree itself.
 
 ## Setup
 
@@ -29,6 +29,17 @@ command "Same Dir" ctrl+a>c ~/.agterm-cookbook-bin/same-dir.zsh
 ```
 
 Apply the keymap with File ▸ Reload Keymap or `agtermctl keymap reload`.
+
+### agterm-win
+
+A keymap line runs under `cmd.exe`, so name Git Bash by its full path, or run the PowerShell script with `-File`:
+
+```
+command "Same Dir" ctrl+a>c "C:\Program Files\Git\bin\bash.exe" -lc "~/.agterm-cookbook-bin/same-dir.sh"
+command "Same Dir" ctrl+a>c powershell -NoProfile -ExecutionPolicy Bypass -File "%USERPROFILE%\.agterm-cookbook-bin\same-dir.ps1"
+```
+
+`same-dir.ps1` types `cd '<cwd>'` followed by Enter, quoted for PowerShell and bash; a `cmd.exe` pane does not take single quotes.
 
 ## Usage
 

@@ -286,7 +286,7 @@ directory, or the directory a top-level page was created in),
 process — what it is running — omitted when the pane sits at its shell prompt, and also for a
 setuid/setgid foreground process like `top` or `sudo`, whose argv macOS refuses to expose),
 `foregroundShell`/`splitForegroundShell` (the shell HOLDING each pane's foreground as a basename — `zsh`,
-`fish` — present exactly when that pane's `foreground` is omitted because a shell holds it. For a pane that
+`bash`, `fish` — present exactly when that pane's `foreground` is omitted because a shell holds it. For a pane that
 EXISTS, both omitted together means agterm could not read the process, or that the pane's program is still held
 until its terminal attaches, which is how you tell "a shell has it" from "cannot tell"; check `hasSplit` before reading the split pair, since a session with no split omits both
 simply because there is no pane. It is NOT a claim the pane is at a prompt and NEVER permission to type: a
@@ -311,14 +311,16 @@ the read side of `font --pane`; each omitted when that pane isn't realized. `fon
 default/left target (the main pane, or the promoted split survivor once the primary exits — the same pane
 `font --pane left` writes); only the main pane's size survives a relaunch, so the split/scratch sizes and a
 promoted survivor are live-only — read them back here rather than from the snapshot), and `surfaces` (array
-of `{id, kind, active, visible, backedByZmx?, lead?, device?, reconnect?, attachEnded?, paneID?, pendingMessages?, remote?}` where `kind` is
+of `{id, kind, active, visible, backedByZmx?, lead?, device?, reconnect?, attachEnded?, paneID?, originPaneID?, pendingMessages?, remote?}` where `kind` is
 `left`|`right`|`scratch`|`overlay`|`overlay-left`|`overlay-right`).
 Primary/split surfaces report `backedByZmx`, a Live scratch reports `true`, and other scratches and overlays omit it.
 `device` is `iphone` while a phone leads the pane, omitted for a Mac and while this Mac leads it. `paneID` is the surface's
 stable token, the value `--pane-id` takes; it follows the terminal through a swap and is omitted for an
 overlay or a pane whose surface is not created yet. In Live mode a split hidden since a relaunch reports it
 while its program runs. That id names the pane even before its surface exists: `msg` and `zmx kill --pane-id` reach it,
-and a command that needs a surface refuses it until the surface exists. `pendingMessages` counts the messages waiting in the
+and a command that needs a surface refuses it until the surface exists. `originPaneID` is, on a left or right pane
+of a session attached from another host, that host's id for the pane: its daemon in `zmx tree` is `agterm-` and that
+id lowercased without hyphens; omitted otherwise, a server window's `paneID` already being the server's. `pendingMessages` counts the messages waiting in the
 pane's [msg](#msg) mailbox and is omitted at zero. `remote` is `true` on an origin's main or split pane whose
 next overlay goes to an attached Mac (see Remote sessions), omitted otherwise; an iPhone leading the pane
 takes its next ask without it. `lead` is `leader`, `follower`
@@ -365,7 +367,8 @@ Status; no command sets it, and `session go` stays in its window either way),
 window's sidebar is currently shown — the read side of the write-only `sidebar` command, so a script
 can restore it, e.g. a tmux-style zoom that hides the sidebar and must re-show it only when it was
 visible before), `sidebarMode` (`tree` or `flagged` — the sidebar view mode, the read side of
-`sidebar mode`), `linkOpenMode` (`browser`, `overlay`, `overlay95`, `overlay75` or `overlay50`, app-wide, the read side of `browser links`),
+`sidebar mode`), `canGoBack`/`canGoForward` (whether `session go --to back|forward` has a session to go to; live,
+omitted by an agterm-server host), `linkOpenMode` (`browser`, `overlay`, `overlay95`, `overlay75` or `overlay50`, app-wide, the read side of `browser links`),
 `sidebarFlaggedLayout` (`flat`, `plain` or `tree` — how the flagged view is arranged, the read side
 of `sidebar flagged-layout`; app-wide, so every window reports the same value, under the ordinary tree
 too), `sidebarDensity` (`default` or `compact` — the sidebar row spacing, the read side of `sidebar density`;
@@ -530,10 +533,12 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
   work; wrap a `;` or `&&` list in `sh -c`. It inherits the
   app's GUI `PATH` (the launchd default — no `/opt/homebrew/bin`), so a bare Homebrew or other
   non-default binary fails with exit 127.
-  Wrap in a login shell for both — `--command "zsh -lc 'htop'"` — or give an absolute path
-  (`/opt/homebrew/bin/htop`). All of that describes Fresh shells and Re-run commands. In Live sessions
+  Wrap in a login shell for both — `--command "zsh -lc 'htop'"` (or `bash -lc`) — or give an absolute path
+  (`/opt/homebrew/bin/htop`). On agterm-win the value is a Win32 command line run with no shell: write a bash
+  snippet as `"C:\Program Files\Git\bin\bash.exe" -lc '…'` (a bare `bash` finds System32's WSL launcher first)
+  or `wsl.exe -e bash -lc "…"`, and a PowerShell line as `powershell -NoProfile -Command "…"`. All of that describes Fresh shells and Re-run commands. In Live sessions
   mode the command is instead a create-only zmx payload the pane's Live shell runs, so
-  the line uses that shell's syntax (zsh or fish), shell operators are interpreted, and the `PATH` is that shell's rather than the launchd default.
+  the line uses that shell's syntax (zsh or fish on a Mac), shell operators are interpreted, and the `PATH` is that shell's rather than the launchd default.
   `--wait` (only with `--command`, else an error) HOLDS the session open after the command exits —
   showing libghostty's press-any-key prompt with the final output intact instead of closing immediately —
   so you can read a build/test/deploy's final output or an early failure that would otherwise flash and
@@ -717,13 +722,16 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
 - `session rename <name> [--target] [--window W]`.
 - `session reveal [--target] [--window W]` — select the target session's focused-pane working
   directory in Finder. Errors when that directory no longer exists.
-- `session go --to next|prev|first|last|next-attention|prev-attention|N [--window W]` — move the
+- `session go --to next|prev|first|last|next-attention|prev-attention|back|forward|N [--window W]` — move the
   selection relative to the CURRENT one (no `--target`). Operates over the VISIBLE/FILTERED set: the
   flagged sessions in flagged mode, the marked workspaces' sessions while the focus filter is applied,
   else all sessions (clearing the flag / suspending the filter restores the full set). next/prev wrap around at the ends (last→first,
   first→last); first/last jump to the ends of that set; next-attention/prev-attention step only through the filtered
   sessions needing attention (status blocked/completed, plus active when the tree reports
-  `attentionIncludesActive: true`), wrapping, always within the addressed window. A number `N` selects the
+  `attentionIncludesActive: true`), wrapping, always within the addressed window. back/forward step through the
+  window's Back/Forward history (Cmd-[ / Cmd-]), skipping closed and filtered-out ones, and error
+  `no session to go back to` / `no session to go forward to` at the end; a control select adds no step of its own,
+  but the user's next move records the session it leaves, wherever it came from, and clears Forward. A number `N` selects the
   Nth session of that set in sidebar order, 1-based, sessions in a collapsed workspace included; past the end it
   errors `no session at position N: M navigable` and leaves the selection alone. Returns the newly selected id.
 - `session move <workspace> [--target] [--window W]` — relocate the session to another workspace
@@ -853,7 +861,7 @@ error keeps those names for compatibility.
   (nested shell, ssh, an agent). Answers ok on a session with no split.
 - `session restart [--command LINE] (--pane-id ID | --pane left|right) [--target] [--window W]`: replace one
   pane's shell. Ends the shell and its foreground program, then starts a new login shell in the same pane
-  that runs LINE using that login shell's syntax (zsh or fish) and stays interactive. Without `--command` it runs the pane's current foreground program
+  that runs LINE using that login shell's syntax (zsh, bash or fish) and stays interactive. Without `--command` it runs the pane's current foreground program
   again: the argv `tree` reports as `foreground`/`splitForeground`, in the directory that program is running in, and
   the reply carries the requested argv as `restart.replayedArgv`. That is the program as it runs now, not the line that
   started it, so environment assignments, redirections and the rest of a pipeline are not reconstructed.
@@ -867,7 +875,7 @@ error keeps those names for compatibility.
   read the program from `tree`'s `foreground`/`splitForeground`. Live sessions mode, a local pane or a row of
   an agterm-server window (its server restarts it; an Ended row there takes `--command` on the left pane), or a
   session attached from another host (that host restarts it, and this pane follows the new shell; an agterm there too
-  old for it refuses), no scratch. An unresolved `--pane-id` is an error even beside `--pane`. LINE is one shell line, at most
+  old for it refuses), no scratch. A confirmed restart of a remote pane this window lays out makes this Mac its leader. An unresolved `--pane-id` is an error even beside `--pane`. LINE is one shell line, at most
   4096 bytes. Clears that pane's status, ask, HUD and pane overlay; keeps its restore pin. A
   background or disowned job of the old shell is not ended. An error naming the old shell's pid means its
   daemon kill was confirmed. If the old foreground job survives SIGKILL or the pane cannot be rebuilt, the
@@ -894,7 +902,7 @@ error keeps those names for compatibility.
   `--command` (only when showing) runs that program as the
   scratch's process instead of a login shell — run as `session new --command` runs it (wrap a `;` or `&&`
   list in `sh -c`, and it inherits the app's GUI
-  `PATH`, so the same exit-127 caveat as `session new --command`: wrap in `"zsh -lc '…'"` or use an
+  `PATH`, so the same exit-127 caveat as `session new --command`: wrap in `"zsh -lc '…'"` or `"bash -lc '…'"` or use an
   absolute path) and RUN-ONCE like `session new --command` (after it exits, the next `on` is a plain
   shell). A scratch is expendable, so passing `--command` while one is already open respawns it. In Live
   sessions mode it runs in its own daemon and comes back hidden after a relaunch; otherwise it is not persisted.
@@ -1165,7 +1173,7 @@ error keeps those names for compatibility.
   `command` runs through `sh -c` (so shell operators DO work here) but with the app's GUI `PATH` (no
   `/opt/homebrew/bin`), so a bare Homebrew or other non-default binary fails with exit 127 — the overlay
   flashes open then vanishes and `session overlay result` reports 127; give an absolute path or wrap in
-  `"zsh -lc '…'"`.
+  `"zsh -lc '…'"` or `"bash -lc '…'"`.
   Full-size by default (hides the session); `--size-percent N` (1–100) makes it a floating framed panel
   with the session visible behind, and a percent outside that range is an error. **By default the
   overlay does NOT switch the active session** — full and floating both open on `--target` and run
@@ -2086,7 +2094,7 @@ hiding under covers, and cancellation rules.
 ## quick
 
 `agtermctl quick [show|hide|toggle]` — the app's one quick terminal (a single scratch terminal in a
-floating panel at 90% of the focused screen up to 1100x700 unless Settings > Interface sets a share of its
+floating panel at 90% of the focused screen up to 1100x700 unless Settings > General sets a share of its
 own, not in the tree and owned by no window; its
 shell stays alive across hides). Errors with `no open window` when none is open, and with `pick pending`
 while a picker is up. Read its visibility back from the tree's top-level `quickVisible`.
@@ -2460,7 +2468,7 @@ Built-in action names for `map` include: `new_window`, `new_workspace`, `new_ses
 `decrease_font_size`, `reset_font_size`, `toggle_split`, `toggle_horizontal_split`, `toggle_scratch`, `toggle_sidebar`,
 `focus_workspace`, `toggle_workspace_filter`, `edit_flagged_sessions`, `edit_focused_workspaces`, `quick_terminal`,
 `session_palette`, `command_palette`, `custom_command_palette`, `dashboard`, `attach_remote`, `attach_remote_attention`, `new_remote_session`, and the navigation actions (`previous_session`, `next_session`,
-`first_session`, `last_session`, `previous_attention_session`, `next_attention_session`,
+`first_session`, `last_session`, `session_back`, `session_forward`, `previous_attention_session`, `next_attention_session`,
 `previous_window`, `next_window`, `focus_left_pane`, `focus_right_pane`, `select_theme`). Editing the keymap from a terminal: open
 `keymap.conf` in `$EDITOR`, then `agtermctl keymap reload`.
 
@@ -2584,7 +2592,8 @@ started with, so a change applies after restarting agterm.
 - **Fresh shells** restores the structural snapshot with new shells.
 - **Re-run commands** starts captured commands again. The old processes are not attached.
 - **Live sessions** wraps primary and split panes with zmx and reattaches to their running processes. Zsh or
-  fish must be the macOS login shell. Scratch, overlay, and quick terminals remain temporary.
+  fish must be the macOS login shell; agterm-win has no login-shell requirement and wraps every profile
+  (PowerShell, cmd, Git Bash, WSL). Scratch, overlay, and quick terminals remain temporary.
 
 Closing agterm or sending it SIGTERM ends the attach clients and leaves live daemons running. A clean quit
 also captures each live pane's foreground command, so a daemon missing after an orderly machine restart is
@@ -2911,7 +2920,8 @@ for this Mac, as a key press or click on the cover does.
 
 A pane or scratch that reconnects after its ssh dropped takes the lead back when this Mac led it at the drop and
 nobody has used it since: this Mac's lost connection still holds the lead, or another Mac took it only
-because the pane was free and nothing was typed, pasted or clicked there since. Otherwise it comes back
+because the pane was free and nothing was typed or pasted there, or clicked in a program that takes the mouse,
+since. Otherwise it comes back
 covered. A relaunch or a reopened window does the same for each pane this Mac led when it left: in an attached
 session, in a remote window, and in this Mac's own Live sessions while another Mac shows them; opening a
 window of another Mac takes the lead outright instead. Text a script
@@ -3041,18 +3051,31 @@ words are placeholders: `{cmd}` takes that remote command as one quoted word ins
 arguments to a login shell as one line (`box = ssh {tty} agterm@box.lan {cmd}`), and `{tty}` becomes `-t` for a
 pane's attach only, whose pty the client must carry. On agterm for Windows `window remote open`, `zmx tree|attach` and `server install|probe`
 take `--line "COMMAND"` (`session new --remote` takes `--remote-line`), which makes HOST that remote until the app exits
-without writing the file; a name the file defines with another command is refused. The name
+without writing the file; a name the file defines with another command is refused. Its `window remote open` also takes
+`--timeout N`: give up on HOST after N seconds without an answer, where the app would ask whether to keep waiting. It
+waits for the outcome: the window id once connected, else exit 1 with the reason on stderr (the command it was
+running and its last stderr lines), which `window list` keeps as `reason`. The name
 works unchanged in `window remote open`, `session new --remote`, `server install` and `window list`. A defined remote
 gets no ssh connection sharing, keepalive or `-L` forward: a loopback page opens at its own port. agterm on Windows
 writes the file from `wsl -l -q` when it is absent and never rewrites it.
 
-agterm for Windows has no `remotes.conf` and no ssh client of its own: an ssh host is a `remote.properties` line
-running the client the user picks, set up by the cookbook's `windows-remote-hosts` recipe and its skill.
+agterm for Windows reads these from `<config dir>/remotes.conf` instead: strict TOML, a `[remote.NAME]` table per host in
+menu order with one type key, `ssh = 'HOST'`, `putty = 'SESSION'`, `wsl = 'DISTRO'`, `docker = 'CONTAINER'` or
+`cmd = 'COMMAND'`. A type's command is `program base args TARGET args_after`, then agterm's command (`{cmd}` for ssh and
+putty); `program`, `base`, `args` and `args_after` can be set on a record or in `[defaults.TYPE]`, and `on = 'NAME'` runs a
+docker record through another ssh or putty record. `forward = ['LOCAL:REMOTE' | 'LOCAL:HOST:REMOTE']` keeps one
+`ssh -N -L` (or `plink -N -L`) bound to this PC's loopback while the remote's window is open, read back as `window list`'s
+`remote.forward` (`pairs`, `state` running|stopped, `reason`). A docker record's `create.image` (with `create.user`,
+`workdir`, `mounts`, `ports`, `env`, `args`) creates a missing container (`docker run -dit`) and starts a stopped one before
+the window connects; `agtermctl server recreate NAME` removes and recreates it, opening no socket. A `profiles.properties` line `Work = remote:work` is a launch profile opening a
+login shell on that record. At launch it moves an old `remote.properties` in as `cmd` records (kept
+as `remote.properties.migrated`) and converts a macOS-format `remotes.conf` to `ssh` records (kept as `remotes.conf.mac`).
+The cookbook's `windows-remote-hosts` skill edits the file.
 
 ## server
 
 `agtermctl server install DESTINATION [--from FILE] [-p PORT] [-i FILE ...] [-J HOST] [-F FILE]` — install or
-upgrade agterm-server on a Linux or Windows host. On Windows it takes only a `remote.properties` name. Local-only like `terminfo install`, with the same `DESTINATION`, the
+upgrade agterm-server on a Linux or Windows host. On Windows it takes only a `remotes.conf` name. Local-only like `terminfo install`, with the same `DESTINATION`, the
 same four ssh options, the same installer-owned execution settings and the same interactive connection.
 
 - It first runs `server probe`'s check (below): Linux on `aarch64` or `x86_64` takes a tarball and Windows on AMD64 or
@@ -3088,14 +3111,19 @@ back as the tree's top-level `serverUpdates`.
 
 `agtermctl server probe DESTINATION [--json] [-p PORT] [-i FILE ...] [-J HOST] [-F FILE]` — ask a host what it is,
 changing nothing there: the shell family it runs commands in (`posix`, `cmd` or `powershell`), its system and
-architecture, and the agterm-server release it takes or why there is none. A `remote.properties` remote, such as a
+architecture, and the agterm-server release it takes or why there is none. A `remote.properties` (Windows: `remotes.conf`) remote, such as a
 container, is tried with `/bin/sh` and then `cmd`. `--json` prints `host`, `shell`, `system`, `architecture` and
 `server` (`{available, asset}` or `{available, reason}`). For a host that takes a release it also asks what runs
 there and what is installed: `running` (`terminal`, a Mac in Live sessions, agterm-linux or agterm-win serving its
 windows; `server`; `cannot-serve`, an agterm too old or not in Live sessions; `nothing`), the installed server's version,
 whether the host's own terminal is installed, and the step an attach takes (`attach`, `install`, `start-server`,
 `ask-version`, `start-terminal`, `start-server-or-wait`, `refuse`); in JSON `running {kind, version}`,
-`installedServer`, `terminalInstalled` and `action {step, …}`. Exit 0 when the host answered, 1 when it could not be asked.
+`installedServer`, `terminalInstalled` and `action {step, …}`. It adds `setup`, the host's setup as steps for a
+wizard or an agent to check again after acting: `next` (`none`, `install`, `update`, `start`, `askVersion`, `askTerminal`,
+`startTerminal`, `refuse`) and `steps`, each `{id, state, reason?, detail?}` for `reachable`, `release`, `server`, `running`
+and `userManager` (a POSIX host's systemd user manager), `state` being `done`, `action`, `needsRoot`, `failed` or
+`skipped`; a `needsRoot` step is reported, never worked around. Exit 0 when the host answered, 1 when it could not be
+asked.
 
 `agtermctl server start DESTINATION [--start-server | --wait-terminal SECONDS] [--start] [-p PORT] [-i FILE ...] [-J HOST] [-F FILE]`
 — start what serves a host's sessions, the step `server probe` names: nothing when its terminal or agterm-server already
@@ -3104,7 +3132,7 @@ Windows). Where agterm-linux is installed but not running, `--start-server` star
 waits for agterm-linux; where agterm-win is installed on a Windows host, `--start` starts it in the logged-on user's
 session. It asks nothing: a step needing one of these, or an installed server of another version, exits 5 naming it.
 Exit 0 when the host serves, 1 on failure or when nothing is installed (`server install` installs). On Windows it takes
-only a `remote.properties` name and has no `--start`.
+only a `remotes.conf` name and has no `--start`.
 
 ## phone
 
@@ -3131,7 +3159,8 @@ agterm-server host. A Mac's Settings ▸ Phones does the same.
   on stdin for the paired phone whose key line is `KEY`, or drops it with `--clear`, and prints `{"push":true|false}`.
   An unknown key or a malformed registration is refused. With a registration filed, a session that turns `blocked` or
   holds a question for the phone, while no Mac views its pane and no phone has it open, sends one alert per wait,
-  `HOST: SESSION needs you`, through the relay at `push.agterm.com`; removing the phone stops its alerts.
+  `HOST: SESSION needs you`, through the relay at `push.agterm.com`, held until neither the host nor an attached Mac
+  is in use; removing the phone stops its alerts.
 - `phone remove PHONE` deletes agterm's entry, by id or by name when no other phone has it. An open connection keeps
   running until the phone closes it, and the reply warns when the same key remains on a line agterm did not write.
 

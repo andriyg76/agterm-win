@@ -70,8 +70,8 @@ function Start-WslSim([string]$state) {
 
         $config = Join-Path $state "config"
         New-Item -ItemType Directory -Force $config | Out-Null
-        $line = "$($wslSim.Name) = `"$($tty -replace '\\', '\\')`" exec -i $($wslSim.Container) /usr/local/sbin/wsl-enter -e"
-        [IO.File]::WriteAllText((Join-Path $config "remote.properties"), "# seeded by the wsl-sim-heal case`n$line`n")
+        $line = Format-Remote $wslSim.Name "`"$tty`" exec -i $($wslSim.Container) /usr/local/sbin/wsl-enter -e"
+        [IO.File]::WriteAllText((Join-Path $config "remotes.conf"), "# seeded by the wsl-sim-heal case`n$line`n")
 
         $ErrorActionPreference = "Continue"
         $env:AGTERM_STATE_DIR = $state
