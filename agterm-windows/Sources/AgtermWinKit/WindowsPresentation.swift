@@ -18,12 +18,13 @@ public enum WindowsPresentation {
     /// unhandled lists what an agterm-win viewer cannot show yet: a server window's companion following and pane layout
     /// (an attached row takes both), respawns and leads, link snapshots (an `open` rule for a
     /// server file), point-sized overlays, a markdown page's links,
-    /// and a page on the origin's own loopback (ports in #398).
+    /// a page on the origin's own loopback (ports in #398), and the session's manual name with `rename` back to the
+    /// origin (upstream #1196, port in #612).
     public static let unhandled: Set<String> = [
         "layout",
         PresentationHub.companionsKind, PresentationHub.restartRespawnKind, PresentationHub.leadReportKind,
         PresentationHub.linkSnapshotKind, PresentationHub.overlayPointsKind,
-        PresentationHub.pageLinksKind, PresentationHub.pageForwardKind,
+        PresentationHub.pageLinksKind, PresentationHub.pageForwardKind, PresentationHub.nameKind,
     ]
 
     /// kinds is the hello's list, in core's order.
