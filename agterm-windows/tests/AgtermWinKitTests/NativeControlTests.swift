@@ -119,6 +119,9 @@ private final class FakeHost: NativeControlHost {
     func agentStatus(of id: UUID) -> AgentStatus? { statuses[id] }
 
     var reopenedAttached: [UUID] = []
+    /// originKinds is each attached row's origin frame kinds; a row missing from it has no stream up.
+    var originKinds: [UUID: Set<String>] = [:]
+    func attachedOriginSupports(_ id: UUID, kind: String) -> Bool? { originKinds[id].map { $0.contains(kind) } }
     var followHolds: [String] = []
     func holdCompanionFollow(_ host: String) { followHolds.append("hold \(host)") }
     func releaseCompanionFollow(_ host: String) { followHolds.append("release \(host)") }
@@ -308,8 +311,10 @@ private final class FakeHost: NativeControlHost {
         return ControlResponse(ok: true, result: ControlResult(id: "A1"))
     }
     var forwarded: [[String]] = []
+    var forwardedAttaching: [Bool] = []
     func runAttached(_ action: AttachedForward, origin: AttachedOrigin, attaching: Bool) async -> AttachedOutcome {
         forwarded.append(action.words)
+        forwardedAttaching.append(attaching)
         followHolds.append("run")
         return .done(ControlResponse(ok: true))
     }
@@ -581,6 +586,32 @@ struct NativeControlTests {
         #expect(host.followHolds == ["hold box", "run", "release box"])
         _ = await handle(ControlRequest(cmd: .sessionSplit, target: local.uuidString, args: ControlArgs(mode: "on")), host)
         #expect(host.forwarded.count == 1)
+    }
+
+    @Test func anAttachedRowsRestartRunsOnItsOriginForTheNamedPane() async throws {
+        let host = FakeHost()
+        let attached = host.add("attached", remoteHost: "box")
+        let origin = RemoteBinding.Origin(host: "box", endpoint: ControlZmxEndpoint(executable: "zmx", socketDirectory: "/run/zmx"), sessionName: "attached")
+        let local = try #require(host.localStore.session(withID: attached)?.paneIdentity)
+        let left = UUID()
+        host.localStore.bindRemote(RemoteBinding(remoteSessionID: "R1", daemonsByLocalPane: [local: ZmxSupport.daemonName(for: left)],
+                                                 presentationVersion: nil, origin: origin), forSession: attached)
+        let request = ControlRequest(cmd: .sessionRestart, target: attached.uuidString, args: ControlArgs(pane: "left"))
+        #expect(await handle(request, host).error == "the session on box is not connected; nothing was restarted")
+        host.originKinds[attached] = ["layout"]
+        #expect(await handle(request, host).error == "the agterm on box is too old to restart a pane from here")
+        #expect(host.forwarded.isEmpty)
+        host.originKinds[attached] = ["layout", PresentationHub.restartRespawnKind]
+        var replay = ControlArgs(pane: "left")
+        replay.command = "htop"
+        let restarted = await handle(ControlRequest(cmd: .sessionRestart, target: attached.uuidString, args: replay), host)
+        #expect(restarted.ok)
+        #expect(host.forwarded == [["session", "restart", "--target", "R1", "--pane-id", left.uuidString, "--command=htop"]])
+        #expect(host.forwardedAttaching == [true])
+        var stale = ControlArgs(pane: "left")
+        stale.paneID = UUID().uuidString
+        let refused = await handle(ControlRequest(cmd: .sessionRestart, target: attached.uuidString, args: stale), host)
+        #expect(refused.ok == false && host.forwarded.count == 1)
     }
 
     @Test func zmxAttachRefusesARemoteWindow() async {
