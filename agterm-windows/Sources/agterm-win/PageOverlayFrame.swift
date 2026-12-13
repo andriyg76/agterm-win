@@ -42,6 +42,11 @@ final class PageOverlayFrame {
     private let styled: Bool
     private var theme: HtmlOverlayTheme?
     private var pressed: Int?
+    /// overlay is what the page was opened with, which bounds where its links may go (HtmlNavigationPolicy).
+    private let overlay: HtmlOverlay
+    /// prompting and promptsSilenced are the Mac's: one question at a time, and none after the user declined one.
+    private var prompting = false
+    private var promptsSilenced = false
 
     private static let borderColor: UInt32 = 0x808080
 
@@ -56,6 +61,7 @@ final class PageOverlayFrame {
         if overlay.persistent, case .url = overlay.source { usesSavedStore = true } else { usesSavedStore = false }
         self.tooltip = tooltip
         self.onClose = onClose
+        self.overlay = overlay
         styled = overlay.source.themed(linked: overlay.replicaOf != nil)
         let instance = GetModuleHandleW(nil)
         let className = Self.nullTerminatedUTF16("agterm-page-overlay")
@@ -353,10 +359,31 @@ final class PageOverlayFrame {
                 onEscape?()
             } else if token == 0 {
                 if fileDrop?.take(json) != true { onMessage?(json) }
+            } else if token == PageNewWindow.token {
+                newWindow(json)
             } else if token < 0 {
                 respond(-token, to: json)
             } else if let continuation = pending.removeValue(forKey: token) {
                 continuation.resume(returning: json == "null" ? nil : json)
+            }
+        }
+    }
+
+    /// newWindow decides a window the page asked for, which the shim never opens itself (#600).
+    private func newWindow(_ json: String) {
+        guard let request = PageNewWindow.parse(json) else { return }
+        let decision = request.decision(for: overlay)
+        log("page overlay: new window to \(HtmlSource.origin(of: request.url) ?? request.url.scheme ?? "?") "
+            + "(user: \(request.userActivated)): \(decision)")
+        guard decision == .openExternal, shown, !prompting, !promptsSilenced else { return }
+        prompting = true
+        AppDialogs.present(request.prompt, owner: window) { [weak self] answer in
+            guard let self else { return }
+            prompting = false
+            if answer.buttonID == PageNewWindow.open {
+                NativeTerminal.openInBrowser(request.url.absoluteString)
+            } else {
+                promptsSilenced = true
             }
         }
     }
