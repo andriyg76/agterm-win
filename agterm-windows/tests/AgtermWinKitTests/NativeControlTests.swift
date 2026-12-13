@@ -144,7 +144,7 @@ private final class FakeHost: NativeControlHost {
         return ControlResponse(ok: true)
     }
 
-    func restartSession(_ id: UUID) async -> ControlResponse { ControlResponse(ok: true) }
+    func restartSession(_ id: UUID, pane: ZmxPaneRole, command: String?) async -> ControlResponse { ControlResponse(ok: true) }
     var revealable: Set<UUID> = []
     var revealed: [UUID] = []
     func revealSession(_ id: UUID) -> Bool {
