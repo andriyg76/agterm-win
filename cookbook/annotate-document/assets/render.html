@@ -504,7 +504,7 @@ html, body { overflow: hidden; }
   });
   cap.addEventListener('mouseleave', () => { if (hover) setAttr(hover, 'data-webrev-hover', false); hover = null; });
   cap.addEventListener('click', (ev) => {
-    if (ev.metaKey) {
+    if (linkClick(ev)) {
       const url = linkAt(ev);
       if (url) openLink(url);
       return;

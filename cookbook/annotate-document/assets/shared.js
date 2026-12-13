@@ -10,7 +10,10 @@
 // call these from inside functions only: none is initialized while this code's top level runs
 const data = JSON.parse(document.getElementById('doc-data').textContent);
 // the save and submit chord as the platform spells it; the keys take Ctrl or ⌘ on every platform
-const SAVE_CHORD = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘↵' : 'Ctrl+↵';
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+const SAVE_CHORD = IS_MAC ? '⌘↵' : 'Ctrl+↵';
+// a link opens on ⌘-click on a Mac and on Ctrl-click elsewhere, where meta is the Windows key
+const linkClick = (ev) => (IS_MAC ? ev.metaKey : ev.ctrlKey);
 // match agterm's sidebar with an opaque page surface; the terminal look keeps the terminal's own background
 (() => {
   if (data.style === 'terminal') return;
