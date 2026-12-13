@@ -1245,7 +1245,7 @@ struct CommandsTests {
 
     @Test func sessionHudReadsTheMessageFromAFile() throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("hud-\(UUID().uuidString).md")
-        try "# Tasks\n\n- build  \n\n".write(to: file, atomically: true, encoding: .utf8)
+        try "# Tasks\n\n- build  \n\n".writeAtomically(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
 
         let open = try request(["session", "hud", "--file", file.path, "--markdown"])

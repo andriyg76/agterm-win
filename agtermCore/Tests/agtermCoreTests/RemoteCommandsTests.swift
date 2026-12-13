@@ -135,7 +135,7 @@ struct RemoteCommandsTests {
         #else
         let text = "filed = wsl.exe -d Ubuntu -e\n"
         #endif
-        try text.write(to: file, atomically: true, encoding: .utf8)
+        try text.writeAtomically(to: file)
         RemoteCommands.use(configDirectory: dir)
         defer { RemoteCommands.use(configDirectory: nil) }
         let name = "once-\(UUID().uuidString.prefix(8))"

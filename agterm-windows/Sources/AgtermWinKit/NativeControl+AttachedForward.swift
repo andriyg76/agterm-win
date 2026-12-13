@@ -220,7 +220,6 @@ extension NativeControl {
                     ? (layout?.primary.uuidString == pane.token ? .left : .right) : pane.role
                 plan = planned(.killPane(session: session, pane: role, paneID: pane.token))
             case .sessionRestore:
-                guard !origin.headless else { return .failure(Refusal(message: "agterm-server keeps every pane running")) }
                 let pin: ControlRestoreOverride
                 switch args?.mode {
                 case "set": pin = .pin(args?.command ?? "")

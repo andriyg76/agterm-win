@@ -76,7 +76,7 @@ struct AgentHooksFilesTests {
         defer { try? FileManager.default.removeItem(at: home) }
         try FileManager.default.createDirectory(at: home.appendingPathComponent(".claude"), withIntermediateDirectories: true)
         let own = #"{"hooks":{"Interrupt":[{"hooks":[{"type":"command","command":"/usr/local/bin/notify"}]}]}}"#
-        try own.write(to: home.appendingPathComponent(".claude/settings.json"), atomically: true, encoding: .utf8)
+        try own.writeAtomically(to: home.appendingPathComponent(".claude/settings.json"))
 
         let outcome = try AgentHooksFiles(source: scripts, home: home, toolPath: toolPath).install(claudeVersion: nil)
 
@@ -88,7 +88,7 @@ struct AgentHooksFilesTests {
         let home = try makeHome()
         defer { try? FileManager.default.removeItem(at: home) }
         try FileManager.default.createDirectory(at: home.appendingPathComponent(".claude"), withIntermediateDirectories: true)
-        try "not json".write(to: home.appendingPathComponent(".claude/settings.json"), atomically: true, encoding: .utf8)
+        try "not json".writeAtomically(to: home.appendingPathComponent(".claude/settings.json"))
 
         let outcome = try AgentHooksFiles(source: scripts, home: home, toolPath: toolPath).install()
 
@@ -168,7 +168,7 @@ struct AgentHooksFilesTests {
         defer { try? FileManager.default.removeItem(at: home) }
         let claude = home.appendingPathComponent(".claude")
         try FileManager.default.createDirectory(at: claude, withIntermediateDirectories: true)
-        try "{ not json".write(to: claude.appendingPathComponent("settings.json"), atomically: true, encoding: .utf8)
+        try "{ not json".writeAtomically(to: claude.appendingPathComponent("settings.json"))
 
         let outcome = try AgentHooksFiles(source: scripts, home: home, toolPath: toolPath).install()
 
@@ -217,7 +217,7 @@ struct AgentHooksFilesTests {
         try fm.createDirectory(at: dotfiles, withIntermediateDirectories: true)
         let target = dotfiles.appendingPathComponent("hooks.json")
         let original = #"{"chat": {"Stop": [{"type": "command", "command": "chat.py agy-hook"}]}}"#
-        try original.write(to: target, atomically: true, encoding: .utf8)
+        try original.writeAtomically(to: target)
         let link = config.appendingPathComponent("hooks.json")
         try fm.createSymbolicLink(at: link, withDestinationURL: target)
         let files = AgentHooksFiles(source: scripts, home: home, toolPath: toolPath)
@@ -255,7 +255,7 @@ struct AgentHooksFilesTests {
         try fm.createDirectory(at: home.appendingPathComponent(".gemini/config"), withIntermediateDirectories: true)
         try fm.createDirectory(at: locked, withIntermediateDirectories: true)
         let target = locked.appendingPathComponent("hooks.json")
-        try "{}".write(to: target, atomically: true, encoding: .utf8)
+        try "{}".writeAtomically(to: target)
         try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked.path)
         try fm.createSymbolicLink(at: home.appendingPathComponent(".gemini/config/hooks.json"), withDestinationURL: target)
 
@@ -304,7 +304,7 @@ struct AgentHooksFilesTests {
         let hooks = home.appendingPathComponent(".copilot/hooks")
         try fm.createDirectory(at: hooks, withIntermediateDirectories: true)
         let recipe = AgentHooksInstallTests.copilotCookbookFile
-        try recipe.write(to: hooks.appendingPathComponent("copilot-status-hooks.json"), atomically: true, encoding: .utf8)
+        try recipe.writeAtomically(to: hooks.appendingPathComponent("copilot-status-hooks.json"))
         let files = AgentHooksFiles(source: scripts, home: home, toolPath: toolPath)
 
         #expect(try files.install().copilot == .replacedCookbook)
@@ -330,7 +330,7 @@ struct AgentHooksFilesTests {
         let recipe = AgentHooksInstallTests.copilotCookbookFile
         let changed = recipe.replacingOccurrences(of: old, with: new)
         #expect(changed != recipe)
-        try changed.write(to: hooks.appendingPathComponent("copilot-status-hooks.json"), atomically: true, encoding: .utf8)
+        try changed.writeAtomically(to: hooks.appendingPathComponent("copilot-status-hooks.json"))
 
         let outcome = try AgentHooksFiles(source: scripts, home: home, toolPath: toolPath).install()
 
@@ -346,7 +346,7 @@ struct AgentHooksFilesTests {
         let hooks = home.appendingPathComponent(".copilot/hooks")
         try FileManager.default.createDirectory(at: hooks, withIntermediateDirectories: true)
         let own = #"{"version": 1, "hooks": {"agentStop": [{"bash": "say done"}]}}"#
-        try own.write(to: hooks.appendingPathComponent("copilot-status-hooks.json"), atomically: true, encoding: .utf8)
+        try own.writeAtomically(to: hooks.appendingPathComponent("copilot-status-hooks.json"))
 
         let outcome = try AgentHooksFiles(source: scripts, home: home, toolPath: toolPath).install()
 
@@ -360,7 +360,7 @@ struct AgentHooksFilesTests {
         let hooks = home.appendingPathComponent(".copilot/hooks")
         try FileManager.default.createDirectory(at: hooks, withIntermediateDirectories: true)
         let own = #"{"version": 1, "hooks": {"agentStop": [{"bash": "say done"}]}}"#
-        try own.write(to: hooks.appendingPathComponent("agterm-status.json"), atomically: true, encoding: .utf8)
+        try own.writeAtomically(to: hooks.appendingPathComponent("agterm-status.json"))
 
         #expect(try AgentHooksFiles(source: scripts, home: home, toolPath: toolPath).install().copilot == .userOwned)
         #expect(try read(home, ".copilot/hooks/agterm-status.json") == own)

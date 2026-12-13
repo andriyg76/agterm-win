@@ -72,7 +72,7 @@ struct HudHelperTests {
         }
 
         private static func write(_ body: String, header: String, to file: URL) throws {
-            try (header + body).write(to: file, atomically: true, encoding: .utf8)
+            try (header + body).writeAtomically(to: file)
         }
 
         var painted: String { (try? String(contentsOf: outFile, encoding: .utf8)) ?? "" }
@@ -259,7 +259,7 @@ struct HudHelperTests {
     // of arithmetic on garbage.
     @Test func aMalformedHeaderFallsBackToTheDefaultBox() async throws {
         try await Run("", cols: 21, rows: 5).use { run in
-            try "not a header\nvisible\n".write(to: run.bodyFile, atomically: true, encoding: .utf8)
+            try "not a header\nvisible\n".writeAtomically(to: run.bodyFile)
             // the default 40-column box leaves 16 to the left of a 7-character line, where 21 would leave 7
             #expect(await run.paints("\(Self.esc)[16Cvisible"))
         }
@@ -289,7 +289,7 @@ struct HudHelperTests {
         try await Run("hi\n", cols: 40, rows: 7).use { run in
             await run.wait { $0.contains("hi") }
             let owner = ProcessInfo.processInfo.processIdentifier
-            try "40 7 0 \(owner) 0.5 - x\nhey\n".write(to: run.bodyFile, atomically: true, encoding: .utf8)
+            try "40 7 0 \(owner) 0.5 - x\nhey\n".writeAtomically(to: run.bodyFile)
             #expect(await run.paints("\(Self.esc)[18Chey"))
         }
     }
@@ -455,7 +455,7 @@ struct HudHelperTests {
 
     @Test func keepsPaintingWhenTheHeaderNamesNoOwner() async throws {
         try await Run("", cols: 21, rows: 5).use { run in
-            try "40 7 0\nstill here\n".write(to: run.bodyFile, atomically: true, encoding: .utf8)
+            try "40 7 0\nstill here\n".writeAtomically(to: run.bodyFile)
 
             #expect(await run.paints("still here"))
             #expect(run.running)
@@ -466,7 +466,7 @@ struct HudHelperTests {
     // and take a live panel down on the next tick.
     @Test(arguments: ["", "0", "notapid"]) func keepsPaintingWhenTheOwnerFieldIsNotAPid(owner: String) async throws {
         try await Run("", cols: 21, rows: 5).use { run in
-            try "40 7 0 \(owner)\nstill here\n".write(to: run.bodyFile, atomically: true, encoding: .utf8)
+            try "40 7 0 \(owner)\nstill here\n".writeAtomically(to: run.bodyFile)
 
             #expect(await run.paints("still here"))
             #expect(run.running)

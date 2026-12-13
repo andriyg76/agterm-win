@@ -141,12 +141,12 @@ public protocol NativeControlHost: AnyObject {
     /// server, while `window.remote.open` is app-wide, as on macOS (#390).
     var remoteNames: [String] { get }
     /// startRemoteServer starts `name`'s server without asking about launch, or probes a started one that is not
-    /// connected again; nil once started, else why not.
-    func startRemoteServer(_ name: String) -> String?
+    /// connected again; nil once started, else why not. A `timeout` ends its probe after that many seconds without asking.
+    func startRemoteServer(_ name: String, timeout: Double?) -> String?
     /// remoteOrigin asks `name` which window it serves: nil for agterm-server (or a host that does not answer, which the
     /// server path then probes and installs), a Mac's or agterm-linux's window chosen through `RemoteOriginWindow.choose`,
     /// else why none.
-    func remoteOrigin(_ name: String, requested: String?) async -> Result<ControlWindowNode?, NativeControl.Refusal>
+    func remoteOrigin(_ name: String, requested: String?, timeout: Double?) async -> Result<ControlWindowNode?, NativeControl.Refusal>
     /// startOriginWindow opens the window mirroring a Live sessions host's window, `key` from `serverKey`.
     func startOriginWindow(_ key: String, originName: String) -> String?
     /// newRemoteSession creates `create` on `name`'s connected server and selects it once the catalog brings it.
@@ -559,7 +559,7 @@ public enum NativeControl {
         case .windowList:
             return ControlResponse(ok: true, result: ControlResult(windows: remoteWindows(host)))
         case .windowRemoteOpen:
-            return await openRemoteWindow(request.args?.host, originWindow: request.args?.originWindow, host: host)
+            return await openRemoteWindow(request.args?.host, originWindow: request.args?.originWindow, timeout: request.args?.timeout, host: host)
         case .windowRemoteDismiss:
             return dismissRemoteUnknown(request.target, host: host)
         case .sessionRestore:
@@ -794,14 +794,15 @@ public enum NativeControl {
 
     /// openRemoteWindow starts the remote's server, or probes a started one again, and answers its window's id; a Live
     /// sessions host opens the window mirroring its chosen window instead.
-    private static func openRemoteWindow(_ destination: String?, originWindow: String?, host: NativeControlHost) async -> ControlResponse {
+    private static func openRemoteWindow(_ destination: String?, originWindow: String?, timeout: Double?, host: NativeControlHost) async -> ControlResponse {
+        if let timeout, !(timeout > 0 && timeout <= 86400) { return failure("window.remote.open: timeout must be 1 to 86400 seconds") }
         switch remoteServer(destination, command: "window.remote.open", host: host) {
         case .failure(let refusal): return failure(refusal.message)
         case .success(let name):
-            switch await host.remoteOrigin(name, requested: originWindow) {
+            switch await host.remoteOrigin(name, requested: originWindow, timeout: timeout) {
             case .failure(let refusal): return failure(refusal.message)
             case .success(nil):
-                if let refusal = host.startRemoteServer(name) { return failure(refusal) }
+                if let refusal = host.startRemoteServer(name, timeout: timeout) { return failure(refusal) }
                 return ControlResponse(ok: true, result: ControlResult(id: remoteWindowID(name).uuidString))
             case .success(let origin?):
                 let key = serverKey(name, origin: UUID(uuidString: origin.id))
@@ -820,7 +821,7 @@ public enum NativeControl {
         switch remoteServer(create.host, command: "session.remote.new", host: host) {
         case .failure(let refusal): return failure(refusal.message)
         case .success(let name):
-            switch await host.remoteOrigin(name, requested: create.originWindow) {
+            switch await host.remoteOrigin(name, requested: create.originWindow, timeout: nil) {
             case .failure(let refusal): return failure(refusal.message)
             case .success(let origin?): return await host.newOriginSession(name, create, origin: origin)
             case .success(nil): break

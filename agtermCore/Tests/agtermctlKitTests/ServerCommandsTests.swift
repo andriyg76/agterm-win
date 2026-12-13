@@ -288,7 +288,7 @@ final class Fixture {
         let names = kind == .noEntryForTheAsset ? ["agterm-server-9.9.9-linux-x86_64.tar.gz"]
             : ["agterm-server-1.2.3-linux-aarch64.tar.gz", "agterm-server-1.2.3-linux-x86_64.tar.gz"]
         try names.map { "\(digest)  \($0)\n" }.joined()
-            .write(to: resources.appendingPathComponent(ServerInstall.checksumFile), atomically: true, encoding: .utf8)
+            .writeAtomically(to: resources.appendingPathComponent(ServerInstall.checksumFile))
         return app
     }
 

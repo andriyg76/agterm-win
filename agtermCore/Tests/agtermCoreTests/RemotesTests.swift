@@ -59,7 +59,7 @@ struct RemotesTests {
     @Test func anExistingFileLoadsItsEntries() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("remotes-\(UUID().uuidString).conf")
         defer { try? FileManager.default.removeItem(at: url) }
-        try "studio\n".write(to: url, atomically: true, encoding: .utf8)
+        try "studio\n".writeAtomically(to: url)
         #expect(try RemotesFile.load(at: url).remotes.entries.map(\.destination) == ["studio"])
     }
 

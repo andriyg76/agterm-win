@@ -315,7 +315,7 @@ public struct LiveResetMarkerStore {
     public func write(_ value: LiveReset.Marker) throws {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .secondsSince1970
-        try encoder.encode(value).write(to: marker, options: .atomic)
+        try encoder.encode(value).writeAtomically(to: marker)
     }
 
     /// Nil when no marker exists. Throws `.invalid`, after removing the file, for anything that does not

@@ -118,6 +118,32 @@ struct WindowCommandsTests {
             == ControlRequest(cmd: .windowRemoteOpen, args: args))
     }
 
+    @Test func windowRemoteOpenSendsTheTimeout() throws {
+        var args = ControlArgs(host: "buildbox")
+        args.timeout = 20
+
+        #expect(try request(["window", "remote", "open", "buildbox", "--timeout", "20"]) == ControlRequest(cmd: .windowRemoteOpen, args: args))
+    }
+
+    @Test func windowRemoteOpenTimeoutWaitsForTheOutcomeAndReportsTheReason() throws {
+        func node(_ state: String, reason: String? = nil) -> ControlResponse {
+            var window = ControlWindowNode(id: "W", name: "h2", open: true, active: false)
+            window.remote = ControlRemoteWindow(host: "h2", catalogID: nil, state: state == "connecting" ? .connecting
+                                                : state == "connected" ? .connected : .disconnected(reason ?? ""))
+            return ControlResponse(ok: true, result: ControlResult(windows: [window]))
+        }
+        var replies = [node("connecting"), node("connecting"), node("disconnected", reason: "h2: did not answer within 5 s: Enter passphrase")]
+        var clock: TimeInterval = 0
+        let failed = try Window.Remote.Open.awaitConnect(id: "W", limit: 60, send: { _ in replies.removeFirst() },
+                                                                sleep: { clock += $0 }, now: { clock })
+        #expect(failed == .failed("h2: did not answer within 5 s: Enter passphrase"))
+        #expect(try Window.Remote.Open.awaitConnect(id: "W", limit: 60, send: { _ in node("connected") }, sleep: { _ in }, now: { 0 })
+            == .connected)
+        clock = 0
+        #expect(try Window.Remote.Open.awaitConnect(id: "W", limit: 2, send: { _ in node("connecting") }, sleep: { clock += $0 },
+                                                           now: { clock }) == .failed("still connecting after 2 s"))
+    }
+
     @Test func windowRemoteOpenSendsTheHost() throws {
         #expect(try request(["window", "remote", "open", "buildbox"])
             == ControlRequest(cmd: .windowRemoteOpen, args: ControlArgs(host: "buildbox")))

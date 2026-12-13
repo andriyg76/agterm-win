@@ -53,9 +53,9 @@ struct CodexStatusHookTests {
         // last frame once exhausted, so a worker run can be driven through a sequence of screens.
         let frames = screens.isEmpty ? [screen] : screens
         for (i, frame) in frames.enumerated() {
-            try frame.write(to: dir.appendingPathComponent("screen.\(i)"), atomically: true, encoding: .utf8)
+            try frame.writeAtomically(to: dir.appendingPathComponent("screen.\(i)"))
         }
-        try "token\n".write(to: tokenFile, atomically: true, encoding: .utf8)
+        try "token\n".writeAtomically(to: tokenFile)
         try "#!/bin/bash\nprintf '%s\\n' \"$*\" >> '\(statuses.path)'\n".writeExecutable(to: statusWrapper)
         try """
         #!/bin/bash
@@ -278,8 +278,8 @@ struct CodexStatusHookTests {
         let prefix = "agterm-codex-watch-\(getuid())-sid-"
         let stable = dir.appendingPathComponent(prefix + "stable-token")
         let staleRole = dir.appendingPathComponent(prefix + "right")
-        try "watch\n".write(to: stable, atomically: true, encoding: .utf8)
-        try "watch\n".write(to: staleRole, atomically: true, encoding: .utf8)
+        try "watch\n".writeAtomically(to: stable)
+        try "watch\n".writeAtomically(to: staleRole)
 
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/bin/bash")
