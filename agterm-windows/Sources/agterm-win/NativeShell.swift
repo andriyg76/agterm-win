@@ -1485,6 +1485,7 @@ final class NativeShell {
         startPane(session.terminal, commandLine: session.commandLine, directory: last ?? ProcessInfo.processInfo.environment["USERPROFILE"],
                   environment: sessionEnvironment(session.id), paneIdentity: attached ? nil : session.stored.paneIdentity,
                   run: attached ? nil : paneRun(session.stored, pane: .left))
+        if attached { armAttachedPane(session.terminal, of: session.id) }
     }
 
     // MARK: Re-run commands
