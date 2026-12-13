@@ -103,7 +103,7 @@ passed and are recorded in `cases.json` under `skipped`.
 | `overlay-server-disconnected` | WSL smoke, overlay on unknown id | always |
 | `overlay-server-program` | WSL catalog program overlay | skip unless `AGTERM_WIN_GATE_WSL` |
 | `overlay-server-html` | WSL catalog `--html` | skip unless `AGTERM_WIN_GATE_WSL` |
-| `server-panes` | agterm-server split, both panes leading (#607), scratch, ratio and focus, mail, pages, HUD and sounds, on a local agterm-server-win (`local-server-cases.ps1`, #428) | skip without `AGTERM_WIN_SERVER_ZIP` |
+| `server-panes` | agterm-server split, both panes leading and a restarted pane leading again (#607, #594), scratch, ratio and focus, mail, pages, HUD and sounds, on a local agterm-server-win (`local-server-cases.ps1`, #428) | skip without `AGTERM_WIN_SERVER_ZIP` |
 | `docker-server-panes` | `server-panes` against the Linux agterm-server on the `docker-remote` container (gate) | skip without Docker running Linux containers |
 | `server-detach`, `server-pickers` | detach/reattach and the remote pickers on a local agterm-server-win (`server-twin-cases.ps1`, #428); their `docker-` twins run the same on the Linux server in the gate | skip without `AGTERM_WIN_SERVER_ZIP` / Docker |
 | `default-folder`, `server-default-folder` | a workspace's and the root's default folder start new sessions there, `--cwd` wins, clear and refusals; the server one on a local agterm-server-win, its `docker-` twin over ssh in the gate (`default-folder-cases.ps1`, #480) | `server-` skips without `AGTERM_WIN_SERVER_ZIP`, `docker-` without Docker |
@@ -117,7 +117,7 @@ passed and are recorded in `cases.json` under `skipped`.
 | `local-server-overlay-program`, `local-server-overlay-html`, `local-server-status` | the WSL gate's overlay and status cases on a local agterm-server-win session | skip without `AGTERM_WIN_SERVER_ZIP` |
 | `server-older-asks`, `server-suffix-asks` | a local agterm-server-win reporting an older or differently suffixed version asks before replacing it, and Keep installed leaves it (#498; `local-server-version-cases.ps1`, bodies shared with the `docker-` cases) | skip without `AGTERM_WIN_SERVER_ZIP` |
 | `server-presentation` | a server session's terminal and gui asks, a pending ask on an unselected session and picks show in the server window and answer the server (`server-presentation-cases.ps1`, #499); `docker-server-presentation` runs the same on the Linux server in the gate | skip without `AGTERM_WIN_SERVER_ZIP` / Docker |
-| `attach-remote`, `server-sidebar-churn` | `zmx attach --companions` and Attach Remote... (#380), and the server's agtermctl churning workspaces leaving the server sidebar as a full repaint draws it (#341), on a local agterm-server-win (`server-attach-cases.ps1`); their `docker-` twins run the same on the Linux server in the gate | skip without `AGTERM_WIN_SERVER_ZIP` / Docker |
+| `attach-remote`, `server-sidebar-churn` | `zmx attach --companions` and Attach Remote... (#380), a restarted split that stays and leads its new shell (#606, #594), and the server's agtermctl churning workspaces leaving the server sidebar as a full repaint draws it (#341), on a local agterm-server-win (`server-attach-cases.ps1`); their `docker-` twins run the same on the Linux server in the gate | skip without `AGTERM_WIN_SERVER_ZIP` / Docker |
 
 Sandbox needs the `Containers-DisposableClientVM` feature, a restart, and one manual start from Start to finish
 installing its client. Each case leaves `screen.txt`, its state directory (`agterm-win.log`, `crash.log`) and
