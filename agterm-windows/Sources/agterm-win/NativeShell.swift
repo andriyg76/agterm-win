@@ -5320,7 +5320,7 @@ extension NativeShell: NativeControlHost {
     }
 
     /// restartSession runs a local session's program again, ended or not, as `session.restart` replaces a live pane's.
-    func restartSession(_ id: Foundation.UUID) async -> ControlResponse {
+    func restartSession(_ id: Foundation.UUID, pane: ZmxPaneRole, command: String?) async -> ControlResponse {
         if let index = locals.firstIndex(where: { $0.id == id }) {
             // a running daemon would take the attach back to the same program
             if locals[index].terminal.backedByZmx, !locals[index].exited, let identity = localStore.session(withID: id)?.paneIdentity {
@@ -5336,7 +5336,7 @@ extension NativeShell: NativeControlHost {
             rebuild()
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }
-        let reply = await perform(.restart(id, pane: .left, command: nil), on: id)
+        let reply = await perform(.restart(id, pane: pane, command: command), on: id)
         // a catalog row's pane carries the server's own pane id, so the receipt names it as here
         if reply.ok, let pane = reply.result?.restart.flatMap({ UUID(uuidString: $0.paneID) }) { leadRestartedPane(pane, session: id) }
         return reply
