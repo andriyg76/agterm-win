@@ -1,0 +1,22 @@
+# Deliberate divergences from upstream agterm
+
+agterm-win follows [upstream agterm](https://github.com/umputun/agterm) in features and direction (see `AGENTS.md`).
+The features below are kept on purpose although upstream does not have them, or has them in another form. They are
+product decisions of agterm-win (owner, 2026-12-13): keep them, do not list them as cleanup in core reviews, and do not
+flag them as unexplained differences in parity checks. A change to one of them still compares with upstream where
+upstream has a related feature.
+
+| Feature | agterm-win | Upstream | Where |
+|---|---|---|---|
+| Remotes file format | `remotes.conf` holds typed TOML records: one `[remote.NAME]` table per host (`wsl`, `ssh`, `putty`, `docker`, `cmd`), `[defaults.TYPE]` overrides, a docker container's create table; an old `remote.properties` is migrated | one `destination [label]` line per host | `RemotesConf.swift`, `RemotesConf+Container.swift`, `RemotesMigration.swift` (#570) |
+| App icon color | `agtermctl app icon <color>` and Settings pick the app icon's color | one icon | `HostAdapters/AppIconColor.swift`, `AppCommands.swift`, `app.icon` (#454) |
+| Dialog style | app dialogs as terminal-style asks or classic cards: `agtermctl dialog style classic\|terminal\|toggle` | one style | `HostAdapters/DialogStyle.swift`, `DialogCommands.swift`, `dialog.style` (#311) |
+| Window name tint | a window's name in the title bar takes a color: `agtermctl window tint`, `window new --tint`, saved as `windowTint` | no window tint | `AppStore+Tint.swift`, `SidebarTint.windowPlacement`, `window.tint` |
+| Default directory | new sessions start in a per-workspace or per-window folder: `agtermctl workspace default-dir`, saved as the workspace's `defaultDir` | no per-workspace folder | `HostAdapters/WorkspaceDefaultDirectory.swift`, `Workspace.defaultDirectory`, `workspace.default-dir` (#477) |
+| Launch profiles | a Windows host lists the shells it starts (cmd, PowerShell, WSL, ...) in `version` and starts one by name: `session new --profile`, saved as the session's `profile` | the account's login shell only | `AgtermLaunchProfiles/`, `ServerProfiles.swift`, `ServerActions+Profiles.swift` (#382) |
+| Grok Build and Cursor hooks | the agent skill and status hooks are installed for Grok Build and Cursor as well | Claude Code, Codex and the agents upstream lists | `AgentHooksSetup+Grok.swift`, `AgentHooksSetup+Cursor.swift` (#395) |
+
+The snapshot fields these add (`windowTint`, a workspace's `defaultDir`, a session's `profile`) are optional and decoded
+with `decodeIfPresent`, so a snapshot without them still loads.
+
+Adding a feature to this list is the owner's decision; record the date and the reason in the row's PR.
