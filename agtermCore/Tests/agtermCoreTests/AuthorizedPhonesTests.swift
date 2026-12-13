@@ -169,7 +169,7 @@ import Testing
     @Test func aMissingFinalNewlineGetsOneAndLinesAreNotJoined() throws {
         try write("ssh-ed25519 AAAA last")
         let phone = try added(try AuthorizedPhones(file: file).add(try key(Self.blob1), name: "phone"))
-        #expect(try contents() == "ssh-ed25519 AAAA last\nrestrict,pty ecdsa-sha2-nistp256 \(Self.blob1) \(AuthorizedPhones.comment(phone))\n")
+        #expect(try contents() == "ssh-ed25519 AAAA last\n\(AuthorizedPhones.options) ecdsa-sha2-nistp256 \(Self.blob1) \(AuthorizedPhones.comment(phone))\n")
     }
 
     @Test(arguments: [
@@ -371,7 +371,7 @@ import Testing
         let lines = try contents().split(separator: "\n")
         #expect(lines.count == 3)
         #expect(lines[0] == "ssh-ed25519 AAAA first")
-        #expect(lines[1].hasPrefix("restrict,pty ecdsa-sha2-nistp256 \(Self.blob1) agterm-phone:\(id.uuidString.lowercased()):"))
+        #expect(lines[1].hasPrefix("\(AuthorizedPhones.options) ecdsa-sha2-nistp256 \(Self.blob1) agterm-phone:\(id.uuidString.lowercased()):"))
         #expect(lines[2] == "ssh-ed25519 BBBB last")
     }
 
@@ -538,7 +538,7 @@ import Testing
         _ = try pendingRequest(phones, id)
         let phone = try added(try phones.confirm(id, now: { Self.day.addingTimeInterval(30) }))
         #expect(phone.id == id)
-        #expect(try contents().hasPrefix("restrict,pty ecdsa-sha2-nistp256 \(Self.blob1) agterm-phone:\(id.uuidString.lowercased()):"))
+        #expect(try contents().hasPrefix("\(AuthorizedPhones.options) ecdsa-sha2-nistp256 \(Self.blob1) agterm-phone:\(id.uuidString.lowercased()):"))
         #expect(try phones.confirmation(id, key: try key(Self.blob1)) == .added(phone))
         #expect(try !phones.decline(id))
         #expect(try phones.list() == [phone])
