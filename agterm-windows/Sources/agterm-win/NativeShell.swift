@@ -542,14 +542,14 @@ final class NativeShell {
 
     /// connect starts a server window's agterm-server, installing it first when `installing`; while nothing is chosen
     /// for the name, a start that is `asking` first asks whether the server starts at launch.
-    func connect(installing: Bool, asking ask: Bool, timeout: Double? = nil) {
+    func connect(installing: Bool, asking ask: Bool, timeout: Double? = nil, claiming: Bool = false) {
         guard let name = serverName, server(name) == nil, !NativeApp.asking.contains(name) else { return }
         let origin = NativeControl.serverParts(name).origin != nil
         if !origin, ask, ServerLaunch.asks(settings.serverLaunch[name]) {
             NativeApp.asking.insert(name)
             askServerLaunch(name)
         }
-        let started = Server(RemoteWindow(key: name, stateDirectory: stateDirectory,
+        let started = Server(RemoteWindow(key: name, stateDirectory: stateDirectory, claimOnOpen: claiming,
                                           controlEventSink: events.sink(window: NativeControl.remoteWindowID(name))))
         started.remote.changed = { [weak self] in self?.setNeedsCatalogChanged() }
         started.remote.onNotification = { [weak self] id, notification in
@@ -571,6 +571,7 @@ final class NativeShell {
         }
         started.remote.onPaneNeedsAttach = { [weak self] identity, id in self?.serverPaneNeedsAttach(identity, session: id) }
         started.remote.onViewed = { [weak self] id in self?.viewedServerPanes(id) ?? [] }
+        started.remote.onLeadDevices = { [weak self] id in self?.syncLeadCovers(of: id) }
         started.remote.onPresentationStopped = { [weak self] id in
             self?.clearServerReplicaOverlay(id, notifyOrigin: false)
             self?.clearServerPageOverlay(id, notifyOrigin: false)
@@ -1487,6 +1488,7 @@ final class NativeShell {
         startPane(session.terminal, commandLine: session.commandLine, directory: last ?? ProcessInfo.processInfo.environment["USERPROFILE"],
                   environment: sessionEnvironment(session.id), paneIdentity: attached ? nil : session.stored.paneIdentity,
                   run: attached ? nil : paneRun(session.stored, pane: .left))
+        if attached { armAttachedPane(session.terminal, of: session.id) }
     }
 
     // MARK: Re-run commands
@@ -5318,7 +5320,7 @@ extension NativeShell: NativeControlHost {
     }
 
     /// restartSession runs a local session's program again, ended or not, as `session.restart` replaces a live pane's.
-    func restartSession(_ id: Foundation.UUID) async -> ControlResponse {
+    func restartSession(_ id: Foundation.UUID, pane: ZmxPaneRole, command: String?) async -> ControlResponse {
         if let index = locals.firstIndex(where: { $0.id == id }) {
             // a running daemon would take the attach back to the same program
             if locals[index].terminal.backedByZmx, !locals[index].exited, let identity = localStore.session(withID: id)?.paneIdentity {
@@ -5334,7 +5336,10 @@ extension NativeShell: NativeControlHost {
             rebuild()
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }
-        return await perform(.restart(id, pane: .left, command: nil), on: id)
+        let reply = await perform(.restart(id, pane: pane, command: command), on: id)
+        // a catalog row's pane carries the server's own pane id, so the receipt names it as here
+        if reply.ok, let pane = reply.result?.restart.flatMap({ UUID(uuidString: $0.paneID) }) { leadRestartedPane(pane, session: id) }
+        return reply
     }
 
     func selectSession(_ id: Foundation.UUID) { select(id, records: false) }

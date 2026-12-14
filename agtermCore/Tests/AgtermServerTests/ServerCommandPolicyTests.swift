@@ -13,7 +13,7 @@ struct ServerCommandPolicyTests {
         "needs the daemon to report bracketed paste mode": [.sessionPasteText],
         "moves what a Mac shows": [.sessionFocus, .sessionSelect, .sessionGo, .sessionLead, .sessionResize, .workspaceSelect, .workspaceGo],
         "Finder on the Mac": [.sessionReveal],
-        "Mac app relaunch": [.restoreMode, .restoreCapture, .restoreClear, .zmxReset, .sessionRestore],
+        "Mac app relaunch": [.restoreMode, .zmxReset],
         "the Mac app's own updater": [.updateCheck],
         "closes a local Mac session group": [.sessionCloseChecked],
         "makes a Mac viewer": [.zmxAttach, .zmxAttachGroup, .sessionRemoteNew],
