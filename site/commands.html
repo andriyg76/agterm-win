@@ -1363,8 +1363,8 @@
 
             <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
-                agtermctl session new --remote HOST [--origin-window W] [--workspace-name NAME] [--cwd DIR] [--command CMD]
-                [--window W]
+                agtermctl session new --remote HOST [--origin-window W] [--workspace-name NAME | --workspace ID|root]
+                [--cwd DIR] [--command CMD] [--no-select] [--window W]
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">session.remote.new</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
@@ -1374,7 +1374,9 @@
                 selects nothing there. When the current container here is the top-level sessions and no <span style="font-family: &quot;Fragment Mono&quot;, monospace">--workspace-name</span>
                 is given, it goes among HOST's top-level sessions, and a HOST predating them refuses before creating
                 anything; a <span style="font-family: &quot;Fragment Mono&quot;, monospace">--workspace-name</span> still names HOST's workspace
-                while the row here lands among the top-level sessions.
+                while the row here lands among the top-level sessions. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--workspace</span> names an existing workspace on HOST by
+                id, or <span style="font-family: &quot;Fragment Mono&quot;, monospace">root</span> for its top-level sessions, and creates nothing; it excludes <span style="font-family: &quot;Fragment Mono&quot;, monospace">--workspace-name</span>.
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--no-select</span> attaches the row here without selecting it.
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--origin-window</span> names the Mac's window by id or unique prefix; a Mac with one open window needs none,
                 one with several is refused with their names, and agterm-server refuses the flag. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--cwd</span> and
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--command</span> are HOST's. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--window</span> picks the window here.
@@ -1385,8 +1387,8 @@
                 A host that does not answer, or does not report Live sessions or agterm-server, is refused before anything is
                 created. The create is sent once and never resent: a session created but not attached is named in the error for
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">zmx attach HOST ID</span>, and a lost reply is reported as an unknown outcome. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--remote</span> refuses
-                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--parent</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">--workspace</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">--create-workspace</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">--after</span>,
-                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--before</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">--wait</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">--name</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">--no-select</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">--tint</span> and
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--parent</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">--create-workspace</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">--after</span>,
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--before</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">--wait</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">--name</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">--tint</span> and
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--op-id</span>, and a remote window refuses the command, since its new sessions come from its server. Against
                 an app too old for it the CLI prints <span style="font-family: &quot;Fragment Mono&quot;, monospace">error: the running app is too old for remote sessions</span> and exits 1.
                 The GUI twin is <strong style="color: #b5bbc6">File ▸ New Remote Session…</strong>, an action-palette row and the
@@ -4999,6 +5001,23 @@
               sessions mode (<a href="/docs#remote-window-mac" style="color: #b4cdf2">A window of another Mac</a>). The window
               commands below run on the Mac showing it; the catalog commands are served by agterm-server and by that other Mac.
             </p>
+
+            <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
+                agtermctl remote list
+              </div>
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">remote.list</div>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                List the hosts in <span style="font-family: &quot;Fragment Mono&quot;, monospace">remotes.conf</span> in file order, marking the one that is this Mac: its destination, as ssh
+                resolves it, names this Mac or one of its addresses and uses a port this Mac's ssh server listens on. A loopback
+                port forwarded to a container or VM is not this Mac. The human form prints one line per host, the label after the
+                destination when it differs, and <span style="font-family: &quot;Fragment Mono&quot;, monospace">(this Mac)</span> on that entry.
+                <strong style="color: #b5bbc6">Returns</strong>
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">result.remotes.entries</span>, each <span style="font-family: &quot;Fragment Mono&quot;, monospace">destination</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">label</span> and <span style="font-family: &quot;Fragment Mono&quot;, monospace">self: true</span> on this Mac's
+                entry, omitted otherwise. App-global, answered by this Mac even with a remote window in front; a target or
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--window</span> is refused. agterm-server refuses it: it has no <span style="font-family: &quot;Fragment Mono&quot;, monospace">remotes.conf</span>.
+              </p>
+            </div>
 
             <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
