@@ -284,6 +284,7 @@ enum NativeApp {
         } catch {
             log("native shell: saving \(settingsURL.path) failed: \(error)")
         }
+        NativeOrigin.shared.settingsChanged()
     }
 
     static func saveBook() {

@@ -37,4 +37,14 @@ struct AgentStatusSettingsTests {
         settings.attentionIncludesActive = true
         #expect(settings.stops(.active) && !settings.stops(.idle))
     }
+
+    @Test func theCatalogCarriesSettingsGlyphAndNothingForADefault() {
+        var settings = AgentStatusSettings()
+        #expect(settings.catalogStatus(.blocked) == (nil, nil))
+        settings.set(.blocked, rgb: 0xFF0000, shape: .bell)
+        settings.activeStatusColorHex = "not a color"
+        #expect(settings.catalogStatus(.blocked) == (.bell, "#FF0000"))
+        #expect(settings.catalogStatus(.active) == (nil, nil))
+        #expect(settings.catalogStatus(.idle) == (nil, nil))
+    }
 }
