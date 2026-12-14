@@ -110,9 +110,9 @@ public enum RemoteSelf {
     }
 }
 
-#if os(macOS)
+#if os(macOS) || os(Windows)
 extension RemoteSelf {
-    /// selfDestinations is the subset of `destinations` naming this Mac. It blocks for up to 5 s, so callers run it
+    /// selfDestinations is the subset of `destinations` naming this Mac (on Windows, this PC). It blocks for up to 5 s, so callers run it
     /// off the main actor; a destination not resolved by then counts as not self.
     public static func selfDestinations(_ destinations: [String]) -> Set<String> {
         guard !destinations.isEmpty else { return [] }
@@ -141,10 +141,15 @@ extension RemoteSelf {
 
     static func currentIdentity() -> Identity {
         var names = [HostIdentity.hostName()]
+        #if os(Windows)
+        // the NetBIOS name, which a LAN destination often is, besides the DNS host name
+        if let computer = ProcessInfo.processInfo.environment["COMPUTERNAME"], !computer.isEmpty { names.append(computer) }
+        #else
         if let output = HostIdentity.runBounded(["scutil", "--get", "LocalHostName"]), output.status == 0 {
             let local = String(decoding: output.stdout, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             if !local.isEmpty { names += [local, local + ".local"] }
         }
+        #endif
         let ports = HostIdentity.current().config()?.ports ?? []
         return Identity(names: names, addresses: HostIdentity.interfaceAddresses(), ports: ports.isEmpty ? [22] : ports)
     }
@@ -155,7 +160,7 @@ extension RemoteSelf {
               output.status == 0 else { return nil }
         var host: String?
         var port: Int?
-        for line in String(decoding: output.stdout, as: UTF8.self).split(separator: "\n") {
+        for line in String(decoding: output.stdout, as: UTF8.self).split(whereSeparator: \.isNewline) {
             let fields = line.split(separator: " ", maxSplits: 1).map(String.init)
             guard fields.count == 2 else { continue }
             if fields[0] == "hostname" { host = fields[1] }
@@ -180,6 +185,12 @@ extension RemoteSelf {
     }
 
     private static func resolve(_ host: String) -> [String] {
+        #if os(Windows)
+        // Foundation's Host resolves with getaddrinfo and numeric names, as the loop below does on a Mac
+        var found: [String] = []
+        for address in Host(name: host).addresses where !found.contains(address) { found.append(address) }
+        return found
+        #else
         var head: UnsafeMutablePointer<addrinfo>?
         guard getaddrinfo(host, nil, nil, &head) == 0, let first = head else { return [] }
         defer { freeaddrinfo(head) }
@@ -194,6 +205,7 @@ extension RemoteSelf {
             if !found.contains(value) { found.append(value) }
         }
         return found
+        #endif
     }
 }
 #endif

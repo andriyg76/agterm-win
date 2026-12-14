@@ -91,6 +91,7 @@ passed and are recorded in `cases.json` under `skipped`.
 | `overlay-page-keys` | a real Esc reaches a text page's own script and clears its search | always |
 | `overlay-escape` | with no click, Esc clears a text page's search then closes it; Ctrl+. closes a page with no search | always |
 | `overlay-failed-page-keys` | a page that failed to load keeps the keyboard on its host: Ctrl+P opens the palette over it, Esc closes it | always |
+| `remote-list` | `agtermctl remote list`: remotes.conf records in file order by name, `self` on an ssh record to this PC's sshd (loopback on 22) and on no other host, forwarded port or command record; `--window` refused (#660) | always |
 | `restore-rerun` | Re-run commands: `restore.capture`, relaunch replay in PowerShell and Git Bash, denylist | always |
 | `restore-live` | Live sessions: a clean quit captures, a daemon that did not survive re-runs the command | always |
 | `link-open` | `browser links` and its `tree` read-back, a Ctrl+clicked link as the session's page overlay at overlay75's size, Settings' Open links in | always |

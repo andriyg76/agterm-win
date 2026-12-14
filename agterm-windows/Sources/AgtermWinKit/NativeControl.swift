@@ -367,6 +367,8 @@ public enum NativeControl {
         case .updateCheck:
             if request.target != nil || request.args?.window != nil { return failure("update.check takes no target or --window") }
             return await host.checkForUpdates()
+        case .remoteList:
+            return await listRemotes(request)
         case _ where NativeStructure.interactionCommands.contains(request.cmd):
             return await ControlDispatcher(actions: NativeStructure(store: host.localStore, interactions: host)).dispatch(request)
                 ?? failure("\(request.cmd.rawValue) is not supported on Windows")
