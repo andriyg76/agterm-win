@@ -61,6 +61,7 @@ struct SshCommandShimTests {
 
     @Test func theProbeExitsZero() throws {
         #expect(SshCommandShim.plan(try remote(RemoteSession.probeCommand(host: "h"))) == .exit(0))
+        #expect(SshCommandShim.plan("/bin/sh -c true") == .exit(0))
     }
 
     @Test func otherLinesGoToCmdUnchanged() {
