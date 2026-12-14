@@ -5,7 +5,7 @@ on:
     branches: [windows-port, upstream-master, "release/**", feature/agwinterm-chrome]
   pull_request:
     branches: [windows-port, upstream-master, "release/**", feature/presentation-ui, feature/agwinterm-chrome, feature/msix-virtualized-test]
-    paths: ["agterm-windows/**", "agtermCore/**", "agterm/Resources/agent-status/shell/**", ".github/workflows/windows.yml"]
+    paths: ["agterm-windows/**", "agtermCore/**", "agterm/Resources/agent-status/shell/**", ".github/workflows/windows.yml", ".github/workflows/integration.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -50,7 +50,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # arm64 only builds and packages; the tests run on x64
+          # arm64 only builds and packages; the unit tests run on x64, the integration cases on both (integration.yml)
           - { arch: x64, runner: windows-2025, swift-arch: amd64, tests: true }
           - { arch: arm64, runner: windows-11-arm, swift-arch: arm64, tests: false }
     runs-on: ${{ matrix.runner }}
@@ -147,15 +147,6 @@ jobs:
         run: |
           $version = (Get-Content VERSION -TotalCount 1).Trim()
           ./scripts/package-ci.ps1 -Version $version -Arch ${{ matrix.arch }} -Output "$env:RUNNER_TEMP\ci-packages"
-      - if: matrix.tests
-        run: ./scripts/stage.ps1 -Output "$env:RUNNER_TEMP\agterm-win"
-      - name: Integration
-        if: matrix.tests
-        # ci-run.ps1 also keeps the hosted image's privacy settings screen off the desktop the cases snapshot; the
-        # local-server cases install the agterm-server zip packed above (#428)
-        env:
-          AGTERM_WIN_SERVER_ZIP: ${{ runner.temp }}\ci-server
-        run: ./tests/integration/ci-run.ps1 -App "$env:RUNNER_TEMP\agterm-win" -Results "$env:RUNNER_TEMP\results"
       - if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -186,12 +177,12 @@ jobs:
           name: ci-server-windows-${{ matrix.arch }}
           path: ${{ runner.temp }}/ci-server/agterm-server-*-windows-*.zip*
           if-no-files-found: error
-      - if: always() && matrix.tests
-        uses: actions/upload-artifact@v7
-        with:
-          name: integration-results-${{ matrix.arch }}
-          # a window's AF_UNIX socket cannot be read, and the upload stops at the first one
-          path: |
-            ${{ runner.temp }}/results
-            !${{ runner.temp }}/results/**/*.sock
-          if-no-files-found: ignore
+
+  # the cases run on the portable zip the app job packed, the build a release ships (#670)
+  integration:
+    name: integration (x64)
+    needs: app
+    uses: ./.github/workflows/integration.yml
+    with:
+      arch: x64
+      runner: windows-2025
