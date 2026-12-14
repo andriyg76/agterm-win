@@ -714,4 +714,20 @@ extension NativeShell {
                        environment: ShellIntegration.environment(for: commandLine, merging: environment))
         log("native shell: quick terminal started")
     }
+
+    /// armLaunchHud shows a progress panel over session `id` while `terminal`'s program takes longer than a glance to start,
+    /// and an error panel when it fails; one that starts at once shows nothing.
+    func armLaunchHud(_ id: Foundation.UUID, _ terminal: NativeTerminal, name: String) {
+        guard terminal.launching else { return }
+        let hud = NativeRemoteAttachHud(host: self, session: id, action: name) { [weak self] in self?.present(.notice($0)) }
+        let shown = Task { @MainActor [weak terminal] in
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            guard !Task.isCancelled, terminal?.launching == true else { return }
+            hud.progress("starting…")
+        }
+        terminal.onLaunched = { failure in
+            shown.cancel()
+            if let failure { hud.fail(failure) } else { hud.close() }
+        }
+    }
 }

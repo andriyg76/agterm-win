@@ -1488,6 +1488,7 @@ final class NativeShell {
         startPane(session.terminal, commandLine: session.commandLine, directory: last ?? ProcessInfo.processInfo.environment["USERPROFILE"],
                   environment: sessionEnvironment(session.id), paneIdentity: attached ? nil : session.stored.paneIdentity,
                   run: attached ? nil : paneRun(session.stored, pane: .left))
+        armLaunchHud(session.id, session.terminal, name: session.name)
         if attached { armAttachedPane(session.terminal, of: session.id) }
     }
 
@@ -3882,6 +3883,7 @@ final class NativeShell {
         case .command(let command):
             log("native shell: attaching \(session.displayName) [\(session.id)]")
             entry.primary.start(command)
+            armLaunchHud(session.id, entry.primary, name: session.displayName)
         case .notice(let text):
             entry.primary.show(notice: text)
         }
