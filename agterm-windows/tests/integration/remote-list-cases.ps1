@@ -1,7 +1,7 @@
 # remote-list (#660, umputun/agterm#1231): `agtermctl remote list` lists remotes.conf's records in file order by name,
 # marks an ssh record that reaches this PC's own sshd as `self` (loopback on port 22, which `ssh -G` resolves without
-# connecting), and leaves another host, a forwarded loopback port and a non-ssh record unmarked; a target or --window is
-# refused. Dot-sourced by shell-cases.ps1; needs ssh.exe, which Windows ships.
+# connecting), and leaves another host, a forwarded loopback port and a non-ssh record unmarked (agtermctl takes no target or --window for it;
+# the app's refusal of either is a unit test). Dot-sourced by shell-cases.ps1; needs ssh.exe, which Windows ships.
 $shellPreparations["remote-list"] = {
     param($state)
     $config = Join-Path $state "config"
@@ -33,9 +33,5 @@ $shellCases["remote-list"] = {
     $marked = ($entries | ? { $_.self } | % { $_.destination }) -join ","
     if ((Get-Command ssh.exe -ErrorAction SilentlyContinue) -and $marked -ne "this-pc") { $failures += "self marks '$marked', not this-pc" }
     if ($entries | ? { $_.label -ne $_.destination }) { $failures += "a label differs from its record's name" }
-    $refused = Invoke-Ctl $state @("remote", "list", "--window", "active")
-    if ($refused.ok -or $refused.error -ne "remote.list takes no target or --window") {
-        $failures += "remote list --window replied $($refused | ConvertTo-Json -Compress)"
-    }
     $failures
 }
