@@ -140,7 +140,15 @@ $shellCases["restore-autosave"] = {
 
     Note "kill the app, delete one pane's folder, relaunch"
     Stop-Shell $Shell
-    Remove-Item -Recurse -Force $gone
+    # A killed app leaves its panes' processes behind: the ping running in the folder, and the shell that started it,
+    # hold it open, so stop them before deleting it, as a reboot would.
+    Get-CimInstance Win32_Process -Filter "Name = 'PING.EXE'" | Where-Object { $_.CommandLine -match "-n 60[01] 127" } | ForEach-Object {
+        Stop-Process -Id $_.ParentProcessId -Force -ErrorAction SilentlyContinue
+        Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+    }
+    if (-not (Wait-Until { Remove-Item -Recurse -Force $gone -ErrorAction SilentlyContinue; -not (Test-Path $gone) } 15)) {
+        return @("the deleted pane's folder stayed in use after the app was killed")
+    }
     $failures = @()
     $again = Start-Shell (Split-Path $Shell.Dir -Leaf) $null (@{ CaseWaits = $true } + $shellLaunches["restore-autosave"])
     try {
