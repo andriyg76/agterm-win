@@ -177,8 +177,14 @@ enum RemoteServerInstaller {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let file = directory.appendingPathComponent(asset)
+        let bundled = URL(fileURLWithPath: Bundle.main.executablePath ?? "").deletingLastPathComponent()
+            .appendingPathComponent("server-assets").appendingPathComponent(asset)
         if let source {
             try snapshot(source, to: file)
+        } else if FileManager.default.fileExists(atPath: bundled.path) {
+            // a CI build's own agterm-server: no release carries it, so the package does (stage.ps1)
+            say("using \(asset) from this agterm-win")
+            try snapshot(bundled.path, to: file)
         } else {
             let url = ServerInstall.downloadURL(version: release.version, architecture: architecture, repository: release.repository)
             say("downloading \(url.absoluteString)")

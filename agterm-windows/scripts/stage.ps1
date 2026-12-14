@@ -29,6 +29,9 @@ Copy-Item (Join-Path $build "agterm.exe"), (Join-Path $build "agtermctl.exe"), (
 # the shim's name before #630, which an existing sshd DefaultShell still names; no installer may take it away (#630)
 Copy-Item (Join-Path $build "agterm-sh.exe") (Join-Path $Output "agterm-ssh.exe")
 Copy-Item (Join-Path $root "AGTERM_VERSION"), (Join-Path $root "SERVER_RELEASE"), (Join-Path $root "vendor\server\agterm-server.sha256") $Output
+# a CI build's own agterm-server, which no release carries (windows.yml puts it there)
+$assets = Join-Path $root "vendor\server\assets"
+if (Test-Path $assets) { Copy-Item -Recurse $assets (Join-Path $Output "server-assets") }
 $identity = [ordered]@{
     version = $Version
     agtermVersion = $agterm

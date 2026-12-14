@@ -65,7 +65,7 @@ final class ControlServerRemoteActionsTests: XCTestCase {
                     return RemoteCommandResult(status: 0, stdout: results.isEmpty ? "" : results.removeFirst(), stderr: "")
                 }
             }
-            if line.contains("recent list") || line.contains("recent clear") {
+            if line.contains("recent list") || line.contains("recent clear") || line.contains("session restore") {
                 return lock.withLock {
                     plainRequests.append(line)
                     return RemoteCommandResult(status: 0, stdout: Self.json(ControlResponse(ok: true, result: ControlResult(recent: []))), stderr: "")

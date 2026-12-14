@@ -101,7 +101,14 @@ New-Item -ItemType Directory -Force (Join-Path $state "config") | Out-Null
 [IO.File]::WriteAllText((Join-Path $state "config\remotes.conf"), "[remote.$New]`nwsl = '$New'`n")
 $env:AGTERM_STATE_DIR = $state
 $ErrorActionPreference = "Continue"
-try { $install = (& $ctl server install $New --if-different replace 2>&1 | Out-String).Trim(); $code = $LASTEXITCODE }
+# a windows.yml build's own agterm-server has no release to download: gate.ps1 hands its tarballs over in AGTERM_WIN_SERVER_LINUX
+$from = @()
+if ($env:AGTERM_WIN_SERVER_LINUX) {
+    $tarball = @(Get-ChildItem $env:AGTERM_WIN_SERVER_LINUX -Recurse -Filter "agterm-server-*-linux-x86_64.tar.gz")
+    if ($tarball.Count -ne 1) { throw "expected one x86_64 agterm-server tarball under $env:AGTERM_WIN_SERVER_LINUX, found $($tarball.Count)" }
+    $from = @("--from", $tarball[0].FullName)
+}
+try { $install = (& $ctl server install $New --if-different replace @from 2>&1 | Out-String).Trim(); $code = $LASTEXITCODE }
 finally { Remove-Item Env:AGTERM_STATE_DIR; Remove-Item -Recurse -Force $state -ErrorAction SilentlyContinue }
 $ErrorActionPreference = "Stop"
 Write-Host $install

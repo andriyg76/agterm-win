@@ -50,11 +50,17 @@ public protocol NativeControlHost: AnyObject {
     var localRecent: LocalRecent { get }
     /// reopenAttached shows an attached row's closed session again from its origin, as a Mac's `reopenAttached` does.
     func reopenAttached(_ id: UUID) async -> ControlResponse
+    /// attachedOriginSupports is whether attached row `id`'s origin takes frame `kind`, nil while its stream is not up.
+    func attachedOriginSupports(_ id: UUID, kind: String) -> Bool?
+    /// leadRestartedPane takes the lead of pane `identity` of row `id` with a fresh claiming attach, once its origin
+    /// confirmed restarting it: the old attachment's role says nothing about the new shell. Only a pane the row lays out.
+    func leadRestartedPane(_ identity: UUID, session id: UUID)
     /// holdCompanionFollow keeps `host`'s attached rows from following its new companions until the matching release.
     func holdCompanionFollow(_ host: String)
     func releaseCompanionFollow(_ host: String)
     func renameSession(_ id: UUID, to name: String) async -> ControlResponse
-    func restartSession(_ id: UUID) async -> ControlResponse
+    /// restartSession takes `pane` and `command` to a server row; a local session runs its own program again.
+    func restartSession(_ id: UUID, pane: ZmxPaneRole, command: String?) async -> ControlResponse
     /// revealSession shows a local session's focused-pane folder in Explorer; false when it has no existing one here.
     func revealSession(_ id: UUID) -> Bool
     func selectSession(_ id: UUID)
@@ -394,7 +400,13 @@ public enum NativeControl {
             guard let name = request.args?.name else { return failure("session.rename requires a name") }
             return await withSession(request.target, host: host) { await host.renameSession($0, to: name) }
         case .sessionRestart:
-            return await withSession(request.target, host: host) { await host.restartSession($0) }
+            var pane = ZmxPaneRole.left
+            if let raw = request.args?.pane {
+                guard let parsed = ZmxPaneRole(controlName: raw) else { return failure("invalid pane: \(raw)") }
+                pane = parsed
+            }
+            let command = request.args?.command
+            return await withSession(request.target, host: host) { await host.restartSession($0, pane: pane, command: command) }
         case .windowFullscreen:
             switch window(request.target, host: host) {
             case .failure(let refusal): return failure(refusal.message)
