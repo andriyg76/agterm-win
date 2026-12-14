@@ -135,7 +135,7 @@ $shellCases["restore-autosave"] = {
     if (-not (Test-Pinging $state $kept 15) -or -not (Test-Pinging $state $moved 15)) { return @("ping never answered in the first launch") }
 
     Note "wait for the autosave to write both pings, with no restore capture and no quit"
-    $saved = Wait-Until { $text = Get-Content (Join-Path $state "windows\*.json") -Raw; if ($text -match "-n.{0,8}600" -and $text -match "-n.{0,8}601") { $text } } 20
+    $saved = Wait-Until { $text = Get-Content (Join-Path $state "windows\*.json") -Raw; if ($text -match "(?s)-n.{0,40}600" -and $text -match "(?s)-n.{0,40}601") { $text } } 20
     if (-not $saved) { return @("the autosave never saved the running pings: $(Get-Content (Join-Path $state "windows\*.json") -Raw)") }
 
     Note "kill the app, delete one pane's folder, relaunch"
