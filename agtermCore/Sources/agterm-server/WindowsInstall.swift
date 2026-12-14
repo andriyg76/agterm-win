@@ -78,9 +78,6 @@ enum WindowsInstaller {
         do {
             try FileManager.default.createDirectory(atPath: layout.lib, withIntermediateDirectories: true)
             try place(source, at: layout.lib, stamp: stamp)
-            if FileManager.default.fileExists(atPath: layout.formerServer) {
-                try put(layout.formerServer, stamp: stamp) { _ in }
-            }
             try? FileManager.default.removeItem(atPath: source)
             try FileManager.default.createDirectory(atPath: layout.bin, withIntermediateDirectories: true)
             for name in ServerWindowsInstall.binFiles {
@@ -112,11 +109,11 @@ enum WindowsInstaller {
 
     // MARK: stop
 
-    /// stopServer ends the task's run, then every process running the installed server's image, under either name; the
+    /// stopServer ends the task's run, then every process running the installed server's image; the
     /// zmx daemons it started are separate processes and keep their sessions, as they do across `systemctl restart` on Linux.
     private static func stopServer(_ layout: ServerWindowsInstall.Layout, task: Bool) {
         if task { _ = execute(system32 + "schtasks.exe", ["/End", "/TN", ServerWindowsInstall.taskName]) }
-        for pid in processes(image: layout.server) + processes(image: layout.formerServer) {
+        for pid in processes(image: layout.server) {
             guard let process = OpenProcess(DWORD(PROCESS_TERMINATE) | DWORD(SYNCHRONIZE), false, pid) else { continue }
             TerminateProcess(process, 1)
             WaitForSingleObject(process, 5000)

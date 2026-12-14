@@ -2,8 +2,8 @@
 
 - **Upstream's executable names** (#630). The terminal is now `agterm.exe` and the server `agterm-server.exe`, without
   `-win`. The installer removes `agterm-win.exe` and points the Start menu entry at `agterm.exe`. **A taskbar pin to
-  the old exe has to be pinned again.** `agterm-server install` stops a running `agterm-server-win.exe`, takes it away,
-  and registers the logon start with the new name; the server's sessions keep running. Product, installer and package
+  the old exe has to be pinned again.** `agterm-server install` registers the logon start with the new name but leaves
+  `agterm-server-win.exe` alone: stop it in Task Manager before installing and delete it afterwards. Product, installer and package
   names stay `agterm-win`.
 - **`agterm-ssh.exe` is now `agterm-sh.exe`** (#630). sshd's DefaultShell and `remotes.conf` records run it as
   `agterm-sh.exe -c {cmd}`. `agterm-ssh.exe` still ships as the same program, so an existing DefaultShell keeps

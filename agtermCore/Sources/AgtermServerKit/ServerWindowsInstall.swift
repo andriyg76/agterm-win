@@ -17,8 +17,6 @@ public enum ServerWindowsInstall {
         }
 
         public var server: String { lib + #"\agterm-server.exe"# }
-        /// formerServer is the exe agterm-win releases before #630 installed; an upgrade stops it and takes it away.
-        public var formerServer: String { lib + #"\agterm-server-win.exe"# }
         public var agtermctl: String { lib + #"\agtermctl.exe"# }
     }
 
