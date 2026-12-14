@@ -98,6 +98,14 @@ import Testing
         #expect(output.status == 0)
         #expect(output.stderr.count == 70000 && output.stdout.count == 70000)
     }
+    #else
+    @Test func runBoundedKeepsStderrApartFromStdoutOnWindows() throws {
+        let output = try #require(HostIdentity.runBounded(["cmd", "/d", "/c", "echo out& echo sshd said no 1>&2& exit 3"]))
+        #expect(output.status == 3)
+        #expect(String(decoding: output.stdout, as: UTF8.self).contains("out"))
+        #expect(!String(decoding: output.stdout, as: UTF8.self).contains("sshd said no"))
+        #expect(HostIdentity.diagnostic(output.stderr)?.contains("sshd said no") == true)
+    }
     #endif
 
     @Test func aCodeNamesOnlyTheHostKeysTheListenerPresented() {
