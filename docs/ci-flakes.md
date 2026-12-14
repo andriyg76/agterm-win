@@ -629,6 +629,15 @@ above. That it follows the drag and paste tests releasing their named pasteboard
   two earlier runs.
 - **Fix:** none yet; rerun the failed job. The server's exit code and a crash dump would name the cause.
 
+### `page-accept-files`: the page never got the pasted image
+
+- **Log:** `page-accept-files` fails with `the page never got the pasted image` after 28 s (a pass takes 8–9 s); the
+  page is open and empty in `page-accept-image.png`.
+- **Cause, not found:** the image paste does not reach the page in time. Seen once, on `integration (x64)` for PR #671
+  at 3af3f822 (run 49386397337), the first x64 run on the release zip; the same case passed on PR #672's x64 run of the
+  same build kind, on both arm64 runs, and on the rerun of that job.
+- **Fix:** none yet; rerun the failed job.
+
 ## Still open
 
 Causes not found, left as backlog items with their capture steps:
