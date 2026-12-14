@@ -26,9 +26,9 @@
 - **Open Remote Window shows what it waits for** (#588). Asking a remote for its windows shows a HUD over the
   selected session and gives up after 15 s, opening the server's window with its notice instead of nothing. While
   that window connects its notice offers Stop, and after 30 s it asks whether to keep waiting.
-- **New Session no longer freezes the window.** A session's program starts in the background, and one that takes more
-  than a moment (an antivirus scan, a slow shell) shows a HUD over its session until it runs. Keys typed meanwhile reach
-  it once it starts.
+- **New Session no longer freezes the window.** A session's program starts in the background, and a HUD over the new
+  session counts the seconds until it runs (an antivirus scan, a slow shell); a restored session shows one only when its
+  start takes more than a moment. Keys typed meanwhile reach the program once it starts.
 - **Typed characters with no key on the layout** (#591). zmx-win 1.0.1.5 keeps characters such as ⌘ or an emoji that
   `agtermctl session type` sends to a Live pane; 1.0.1.4 dropped them.
 - **Saves no longer lost to a held file** (#590). A settings or state file Windows briefly refuses to replace is

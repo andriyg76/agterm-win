@@ -1374,7 +1374,9 @@ final class NativeShell {
               let session = localStore.addSession(toWorkspace: target, cwd: cwd ?? newSessionDirectory(in: destination), command: command,
                                                   at: newSessionIndex(destination, localStore.selectedSessionID)) else { return nil }
         session.launchProfile = profile
+        Self.userStarted.insert(session.id)
         syncLocals()
+        Self.userStarted.remove(session.id)
         rebuild()
         select(session.id)
         return session.id

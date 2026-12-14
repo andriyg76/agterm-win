@@ -715,15 +715,23 @@ extension NativeShell {
         log("native shell: quick terminal started")
     }
 
-    /// armLaunchHud shows a progress panel over session `id` while `terminal`'s program takes longer than a glance to start,
-    /// and an error panel when it fails; one that starts at once shows nothing.
+    /// userStarted holds the sessions New Session just made, whose launch HUD shows at once rather than after a glance.
+    static var userStarted: Set<Foundation.UUID> = []
+
+    /// armLaunchHud shows a progress panel over session `id` while `terminal`'s program starts, counting the seconds it
+    /// has waited, and an error panel when it fails. A restored or attached session's start shows it only past 0.2 s.
     func armLaunchHud(_ id: Foundation.UUID, _ terminal: NativeTerminal, name: String) {
+        let delay: UInt64 = Self.userStarted.remove(id) == nil ? 200_000_000 : 0
         guard terminal.launching else { return }
         let hud = NativeRemoteAttachHud(host: self, session: id, action: name) { [weak self] in self?.present(.notice($0)) }
+        let began = Date()
         let shown = Task { @MainActor [weak terminal] in
-            try? await Task.sleep(nanoseconds: 200_000_000)
-            guard !Task.isCancelled, terminal?.launching == true else { return }
-            hud.progress("starting…")
+            if delay > 0 { try? await Task.sleep(nanoseconds: delay) }
+            while !Task.isCancelled, terminal?.launching == true {
+                let waited = Int(Date().timeIntervalSince(began))
+                hud.progress(waited < 1 ? "starting…" : "starting… \(waited) s")
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
         }
         terminal.onLaunched = { failure in
             shown.cancel()
