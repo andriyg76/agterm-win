@@ -18,9 +18,10 @@ function Invoke-PhoneCtl([string]$State, [string]$Fixture, [string[]]$Arguments,
     $ErrorActionPreference = "Continue"
     $env:AGTERM_STATE_DIR = $State
     $env:AGTERM_SSH_FIXTURE = $Fixture
+    $env:AGTERM_TEST_HOOKS = "ssh-fixture"
     try {
         $out = if ($null -ne $Stdin) { ($Stdin | & $ctl @Arguments 2>&1 | Out-String).Trim() } else { (& $ctl @Arguments 2>&1 | Out-String).Trim() }
-    } finally { Remove-Item Env:AGTERM_STATE_DIR, Env:AGTERM_SSH_FIXTURE }
+    } finally { Remove-Item Env:AGTERM_STATE_DIR, Env:AGTERM_SSH_FIXTURE, Env:AGTERM_TEST_HOOKS }
     [pscustomobject]@{ Code = $LASTEXITCODE; Out = $out }
 }
 
@@ -37,6 +38,11 @@ $shellCases["phone-cli"] = {
     New-Item -ItemType Directory -Force (Split-Path $keys) | Out-Null
     $failures = @()
 
+    # every call below reads the fixture's keys file only through the ssh-fixture hook; without it they would read this
+    # user's own (#670)
+    $hooks = Invoke-PhoneCtl $state $fixture @("test-hooks")
+    if ($hooks.Code -ne 0 -or $hooks.Out -notmatch '"ssh-fixture"') { return @("agtermctl does not honor the ssh-fixture test hook: $($hooks.Out)") }
+
     Note "no phones"
     $empty = Invoke-PhoneCtl $state $fixture @("phone", "list", "--json")
     if ($empty.Code -ne 0 -or @(ConvertFrom-PhoneList $empty.Out).Count -ne 0) { return @("phone list on no keys file replied $($empty.Code): $($empty.Out)") }
@@ -44,8 +50,7 @@ $shellCases["phone-cli"] = {
     [IO.File]::WriteAllText($keys, "$foreignLine`n$phoneLine`n")
     $listed = Invoke-PhoneCtl $state $fixture @("phone", "list", "--json")
     $phone = ConvertFrom-PhoneList $listed.Out | ? { $_.id -eq $phoneId }
-    # the fixture is honored only by a debug build; a release one would read this user's own file, so stop before any write
-    if (-not $phone) { return @("phone list does not read the fixture's keys file (AGTERM_SSH_FIXTURE needs a debug build): $($listed.Out)") }
+    if (-not $phone) { return @("phone list does not read the fixture's keys file: $($listed.Out)") }
     if ($phone.name -ne $phoneName -or $phone.paired -ne "2026-12-08" -or $phone.push) { $failures += "phone list reads $($phone | ConvertTo-Json -Compress)" }
 
     Note "push"

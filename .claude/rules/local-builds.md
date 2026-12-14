@@ -97,7 +97,7 @@ paths:
   The copied `agterm-claude-question.sh` looks for a paired phone in the real `~/.ssh/authorized_keys`; point it
   at `$AGTERM_SSH_FIXTURE/.ssh/authorized_keys`, and set `AGTERMCTL` to the Debug bundle's `agtermctl` on each hook
   command, since `agent-question` checks pairing again; otherwise every Claude question stays in the terminal.
-- `AGTERM_SSH_FIXTURE` exists only in Debug builds, and the `agtermctl` on PATH is Release.
+- A Release build reads `AGTERM_SSH_FIXTURE` only with `AGTERM_TEST_HOOKS=ssh-fixture` (`TestHooks`), and the `agtermctl` on PATH is Release.
   Run `phone pair --address <LAN IP> --port 2422` with the Debug bundle's `agtermctl` by full path and both
   variables; the Release one ignores the fixture and edits the real keys file.
 - Before creating the sessions the phone should open, run the Debug `agtermctl restore mode live --socket

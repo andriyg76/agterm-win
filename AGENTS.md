@@ -60,3 +60,9 @@ Hosted CI skips the WSL and Docker cases. The agent working on a change runs the
 # Native Windows UI
 
 Native Win32 work in `agterm-windows/` follows `.claude/rules/windows-native.md`, starting with its HiDPI audit: every change that creates, sizes or paints a window, control, font or icon is checked at the window's own DPI and across a monitor-scale change, and the PR states the audit's result.
+
+# Test hooks
+
+A seam a test or demo instance needs (a fixture path, a stand-in for a system file) is a `TestHook` in agtermCore,
+turned on at run time by `AGTERM_TEST_HOOKS`, never `#if DEBUG`: CI tests the release portable zip (#670), which a
+debug-only seam is missing from. A case checks `agtermctl test-hooks` before it relies on one.
