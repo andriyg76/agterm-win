@@ -29,6 +29,13 @@
 - **annotate-document links** (#597, #602). A web link in a rendered review opens on Ctrl-click on Windows.
 - **Title-bar icon** (#587). The app icon on the title bar is drawn at 32 DIP, so it fills the bar instead of half of it.
 
+## Known issues
+
+- **No lead on a Linux agterm-server's panes** (#649). A server window's panes and attached sessions from a Linux
+  agterm-server show no lead (`tree` reads `lead: ''`), so `session lead` cannot take one. Windows ConPTY drops zmx's
+  role report when the session's title follows it in the same output. Panes of a Windows agterm-server are not
+  affected.
+
 ## From agterm 0.46.1 and later
 
 agterm-win now follows agterm `master` up to 689887e1 (2026-12-12).
