@@ -542,10 +542,12 @@ struct NativeControlTests {
         #expect(remote?.forward == stopped && remote?.forward?.state == "stopped")
     }
 
-    @Test func aRemoteWindowRefusesAnUndefinedNameAndPassesAStartRefusalOn() async {
+    @Test func aRemoteWindowTakesAnSshDestinationRefusesAnOptionAndPassesAStartRefusalOn() async {
         let host = FakeHost()
         let open = { (destination: String) in await self.handle(ControlRequest(cmd: .windowRemoteOpen, args: ControlArgs(host: destination)), host) }
-        #expect(await open("buildbox").error == "window.remote.open: buildbox is not defined in remotes.conf")
+        #expect(await open("agterm@buildbox").ok)
+        #expect(await open("-oProxyCommand=calc").error
+                == "window.remote.open: -oProxyCommand=calc is neither defined in remotes.conf nor an ssh destination")
         host.startRefusal = "asking"
         #expect(await open("Ubuntu").error == "asking")
     }

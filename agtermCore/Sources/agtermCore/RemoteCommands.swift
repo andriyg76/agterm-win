@@ -28,10 +28,14 @@ public struct RemoteCommands: Equatable, Sendable {
     public let entries: [Entry]
     /// conf is the `remotes.conf` the entries were built from, nil for the properties format.
     public let conf: RemotesConf?
+    /// takesDestinations answers a name the entries do not define with `sshDestination`: agterm-win's configured set, so
+    /// every remote there runs a command of its own, as upstream runs any other host with ssh.
+    public let takesDestinations: Bool
 
-    public init(entries: [Entry] = [], conf: RemotesConf? = nil) {
+    public init(entries: [Entry] = [], conf: RemotesConf? = nil, takesDestinations: Bool = false) {
         self.entries = entries
         self.conf = conf
+        self.takesDestinations = takesDestinations
     }
 
     /// ensureContainer makes `name`'s container run when its record has `create` (see `RemotesConf.ensureContainer`);
@@ -42,7 +46,14 @@ public struct RemoteCommands: Equatable, Sendable {
     }
 
     public func command(for name: String) -> [String]? {
-        entries.first { $0.name == name }?.argv
+        if let argv = entries.first(where: { $0.name == name })?.argv { return argv }
+        return takesDestinations ? Self.sshDestination(name) : nil
+    }
+
+    /// sshDestination runs `name` with Windows OpenSSH as upstream runs any host it is not told otherwise about; nil for
+    /// a name ssh would read as an option or that splits into several words.
+    public static func sshDestination(_ name: String) -> [String]? {
+        RemoteSession.isHost(name) ? ["ssh", "{tty}", name, "{cmd}"] : nil
     }
 
     /// invocation is `name`'s command running `words`. `{tty}` in the line becomes `-t` on an `interactive` call (a
@@ -296,14 +307,23 @@ extension RemoteCommands {
             let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
             let now: [FileAttributeKey: AnyHashable] = [.modificationDate: attributes?[.modificationDate] as? Date ?? .distantPast,
                                                         .size: attributes?[.size] as? Int ?? -1]
-            guard now != stamp else { let cached = commands; lock.unlock(); return cached }
+            guard now != stamp else { let cached = Self.configured(commands); lock.unlock(); return cached }
             let loaded = RemoteCommands.load(at: url)
             stamp = now
             commands = loaded.commands
             let report = diagnostics
             lock.unlock()
             if !loaded.diagnostics.isEmpty { report?(loaded.diagnostics) }
-            return loaded.commands
+            return Self.configured(loaded.commands)
+        }
+
+        /// configured is the file's set as a configured app or CLI reads it: on Windows it takes ssh destinations.
+        private static func configured(_ file: RemoteCommands) -> RemoteCommands {
+            #if os(Windows)
+            RemoteCommands(entries: file.entries, conf: file.conf, takesDestinations: true)
+            #else
+            file
+            #endif
         }
     }
 }

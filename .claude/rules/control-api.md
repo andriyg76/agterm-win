@@ -370,8 +370,13 @@ the `docker-remote` integration case's launcher adds only on a console. The comm
 environment ssh's PAM would: `docker exec` sets no `XDG_RUNTIME_DIR`, without which `systemctl --user` fails. No command or field is added: `window.remote.open`, `session.remote.new`,
 `server install` and `window.list` take and report the name. The app reads `RemoteCommands.current`, pointed at
 the config directory by `SettingsModel` (a notification on bad lines) or agterm-win's `main.swift`; the CLI calls
-`useConfigured`. agterm-win reaches nothing else: its `NativeControl` answers `window.list` with each defined name as
-a remote window, refuses an undefined one, and writes the file from `wsl -l -q` only while none exists.
+`useConfigured`. On Windows the configured set (`current` once a config directory is in use) answers a name the file
+does not define with `sshDestination` (`ssh {tty} NAME {cmd}`, `takesDestinations`), so every host is a defined remote
+there and none takes the ControlMaster path below; a bare `RemoteCommands()` never does, which keeps the core tests'
+ssh shape on every platform; a name
+`RemoteSession.isHost` refuses is no destination. A launch restores only server windows the file defines. agterm-win's
+`NativeControl` answers `window.list` with each defined name as a remote window, and writes the file from `wsl -l -q`
+only while none exists.
 On Windows `RemoteCommands.fileName` is `remotes.conf`: `RemotesConf` reads its `[remote.NAME]` records and builds each
 entry's argv (`Entry.record` keeps the record), and `RemotesMigration` folds `remote.properties` and a macOS
 `remotes.conf` in once at launch, keeping both originals. `RemoteForwards` (agterm-win) holds a record's `forward`

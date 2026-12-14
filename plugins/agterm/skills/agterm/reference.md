@@ -3083,8 +3083,8 @@ reached by a command instead of `ssh HOST`, one `name = command` per line in Jav
 words followed by `/bin/sh -c SCRIPT`, so the command must exec its arguments; any other destination stays ssh. Two
 words are placeholders: `{cmd}` takes that remote command as one quoted word instead, for a client that hands its
 arguments to a login shell as one line (`box = ssh {tty} agterm@box.lan {cmd}`), and `{tty}` becomes `-t` for a
-pane's attach only, whose pty the client must carry. On agterm for Windows a host must be a record in the file; an
-undefined name is refused. Its `window remote open` also takes
+pane's attach only, whose pty the client must carry. On agterm for Windows a name the file does not define is an ssh
+destination run with Windows OpenSSH (`ssh {tty} HOST {cmd}`), as upstream takes any host. Its `window remote open` also takes
 `--timeout N`: give up on HOST after N seconds without an answer, where the app would ask whether to keep waiting. It
 waits for the outcome: the window id once connected, else exit 1 with the reason on stderr (the command it was
 running and its last stderr lines), which `window list` keeps as `reason`. The name

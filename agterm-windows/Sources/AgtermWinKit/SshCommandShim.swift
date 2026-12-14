@@ -29,6 +29,8 @@ public enum SshCommandShim {
     /// assignment names Mac and Linux directories, so the shim's own `agtermctl.exe` replaces it.
     static func chain(_ script: String) -> Plan {
         guard var words = words(script) else { return .passthrough }
+        // a probe through a record or destination that carries its words as `{cmd}` (`RemoteCommands.invocation`)
+        if words == ["true"] { return .exit(0) }
         if let first = words.first, isAssignment(first), words.dropFirst().first == "&&" { words.removeFirst(2) }
         if words.first == "exec" { words.removeFirst() }
         guard words.first == "agtermctl", !words.dropFirst().contains(where: isOperator) else { return .passthrough }
