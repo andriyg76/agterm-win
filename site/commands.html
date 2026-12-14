@@ -1363,8 +1363,8 @@
 
             <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
-                agtermctl session new --remote HOST [--origin-window W] [--workspace-name NAME] [--cwd DIR] [--command CMD]
-                [--window W]
+                agtermctl session new --remote HOST [--origin-window W] [--workspace-name NAME | --workspace ID|root]
+                [--cwd DIR] [--command CMD] [--no-select] [--window W]
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">session.remote.new</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
@@ -1374,7 +1374,9 @@
                 selects nothing there. When the current container here is the top-level sessions and no <span style="font-family: &quot;Fragment Mono&quot;, monospace">--workspace-name</span>
                 is given, it goes among HOST's top-level sessions, and a HOST predating them refuses before creating
                 anything; a <span style="font-family: &quot;Fragment Mono&quot;, monospace">--workspace-name</span> still names HOST's workspace
-                while the row here lands among the top-level sessions.
+                while the row here lands among the top-level sessions. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--workspace</span> names an existing workspace on HOST by
+                id, or <span style="font-family: &quot;Fragment Mono&quot;, monospace">root</span> for its top-level sessions, and creates nothing; it excludes <span style="font-family: &quot;Fragment Mono&quot;, monospace">--workspace-name</span>.
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--no-select</span> attaches the row here without selecting it.
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--origin-window</span> names the Mac's window by id or unique prefix; a Mac with one open window needs none,
                 one with several is refused with their names, and agterm-server refuses the flag. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--cwd</span> and
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--command</span> are HOST's. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--window</span> picks the window here.
@@ -1385,8 +1387,8 @@
                 A host that does not answer, or does not report Live sessions or agterm-server, is refused before anything is
                 created. The create is sent once and never resent: a session created but not attached is named in the error for
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">zmx attach HOST ID</span>, and a lost reply is reported as an unknown outcome. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--remote</span> refuses
-                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--parent</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">--workspace</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">--create-workspace</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">--after</span>,
-                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--before</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">--wait</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">--name</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">--no-select</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">--tint</span> and
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--parent</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">--create-workspace</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">--after</span>,
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--before</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">--wait</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">--name</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">--tint</span> and
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--op-id</span>, and a remote window refuses the command, since its new sessions come from its server. Against
                 an app too old for it the CLI prints <span style="font-family: &quot;Fragment Mono&quot;, monospace">error: the running app is too old for remote sessions</span> and exits 1.
                 The GUI twin is <strong style="color: #b5bbc6">File ▸ New Remote Session…</strong>, an action-palette row and the
@@ -4624,9 +4626,9 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">count</span>, the number of panes captured.
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
-                For the exit that never reaches a clean quit: a force quit, a crash, a hard reset, a power loss. (A shutdown,
-                restart or logout quits the app normally and captures by itself.) Run it from a scheduled job or bind it, and an
-                exit nobody was there for restores like a deliberate quit. Consumption is unchanged, the next launch arms each
+                agterm already saves running commands every 5 minutes and when it quits. Run this when you need them saved now,
+                for example before a risky step. Unlike the 5-minute save, it also takes a program that changed to another
+                directory, and the next 5-minute save drops that one again. The next launch arms each
                 captured command once and clears it. It runs only when
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">rerun</span> is configured for the next launch;
                 configured fresh-shell and live modes refuse with
@@ -4642,14 +4644,14 @@
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">restore.clear</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
-                Clear every session's saved <em>captured</em> foreground command and persist, so the next restart restores plain
-                shells for those panes. App-global; prints
+                Clear every session's saved <em>captured</em> foreground command and persist. App-global; prints
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">ok</span>.
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
                 It does <em>not</em> clear a <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">session new --command</span>
                 session's own command. That is the durable creation identity and still re-runs in rerun mode.
-                This command works in fresh-shell, rerun, and live modes.
+                This command works in fresh-shell, rerun, and live modes. In rerun and live mode the next
+                capture, every 5 minutes or at quit, records again what is still running.
                 Like <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">restore capture</span>, it
                 acknowledges only a save that landed: if any window fails to save it returns an error saying so, and those
                 windows keep their captured commands until a later save succeeds.
@@ -4665,7 +4667,7 @@
                 Read the restore policy, or write it for the <em>next</em> launch. Bare, it reports what settings hold, what this launch requested, what it actually got, whether a restart is needed, and why live was refused when it was.
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
-                Setting it changes nothing in the running app, and no flag makes it: a pane is wrapped in a zmx daemon or not at the moment it is created, so a running shell cannot be retrofitted. A failed write is reported as a failure rather than acknowledged.
+                Setting it changes no running pane, and no flag makes it: a pane is wrapped in a zmx daemon or not at the moment it is created, so a running shell cannot be retrofitted. A failed write is reported as a failure rather than acknowledged.
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #949ba4; margin: 8px 0 0">
                 On Windows (agterm-win), <em>Live sessions</em> wraps primary and split panes of every profile (PowerShell, cmd, Git Bash, WSL) with no login-shell requirement, and the scratch stays temporary. Daemon sockets live under
@@ -4968,10 +4970,10 @@
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">session.companion.page.attach</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
-                The plumbing behind a page session shown on another Mac, run by that Mac over ssh and not meant to be typed. It
+                The plumbing behind a page session shown on another Mac or an iPhone, run by that device over ssh and not meant to be typed. It
                 hands out one view of the target page session: <span style="font-family: &quot;Fragment Mono&quot;, monospace">result.companionPage</span> carries the page and a
                 single-use token for <span style="font-family: &quot;Fragment Mono&quot;, monospace">page-serve</span>, claimable once within 30 seconds, and <span style="font-family: &quot;Fragment Mono&quot;, monospace">result.parent</span>
-                names a companion's parent. Each view has its own channel; a view ending ends nothing here, and closing the page here ends
+                names a companion's parent. Each view has its own channel, except an iPhone's view of a web address, which needs none; a view ending ends nothing here, and closing the page here ends
                 every view. A session that is not a page session and a loopback URL page are refused. A page refuses it. The asking Mac passes <span style="font-family: &quot;Fragment Mono&quot;, monospace">--accept-files</span> when it can show a page that takes dropped files; without it such a page is refused with <span style="font-family: &quot;Fragment Mono&quot;, monospace">this page takes dropped files, which needs a newer agterm on the Mac showing it</span>. agterm-server
                 serves it too, for the page rows a remote window shows.
               </p>
@@ -4999,6 +5001,23 @@
               sessions mode (<a href="/docs#remote-window-mac" style="color: #b4cdf2">A window of another Mac</a>). The window
               commands below run on the Mac showing it; the catalog commands are served by agterm-server and by that other Mac.
             </p>
+
+            <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
+                agtermctl remote list
+              </div>
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">remote.list</div>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                List the hosts in <span style="font-family: &quot;Fragment Mono&quot;, monospace">remotes.conf</span> in file order, marking the one that is this Mac: its destination, as ssh
+                resolves it, names this Mac or one of its addresses and uses a port this Mac's ssh server listens on. A loopback
+                port forwarded to a container or VM is not this Mac. The human form prints one line per host, the label after the
+                destination when it differs, and <span style="font-family: &quot;Fragment Mono&quot;, monospace">(this Mac)</span> on that entry.
+                <strong style="color: #b5bbc6">Returns</strong>
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">result.remotes.entries</span>, each <span style="font-family: &quot;Fragment Mono&quot;, monospace">destination</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">label</span> and <span style="font-family: &quot;Fragment Mono&quot;, monospace">self: true</span> on this Mac's
+                entry, omitted otherwise. App-global, answered by this Mac even with a remote window in front; a target or
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--window</span> is refused. agterm-server refuses it: it has no <span style="font-family: &quot;Fragment Mono&quot;, monospace">remotes.conf</span>.
+              </p>
+            </div>
 
             <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
@@ -5311,7 +5330,7 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--address</span> defaults to the Tailscale name, else this host's name, and <span style="font-family: &quot;Fragment Mono&quot;, monospace">--port</span> to the port sshd reports, else 22. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--sshd</span> names, by absolute path, an ssh server other than the system one, such as Homebrew's OpenSSH, and <span style="font-family: &quot;Fragment Mono&quot;, monospace">--sshd-config</span> the config it runs with, by default that server's own; pairing checks the settings in that config, so it must be the one the server runs, with no <span style="font-family: &quot;Fragment Mono&quot;, monospace">-o</span> option overriding them, and <span style="font-family: &quot;Fragment Mono&quot;, monospace">--port</span> is needed when the port comes from <span style="font-family: &quot;Fragment Mono&quot;, monospace">-p</span> or a <span style="font-family: &quot;Fragment Mono&quot;, monospace">ListenAddress</span>. Settings ▸ Phones keeps its own choice, which this command does not read. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--show-code</span> also prints the code as text, for a phone without a camera; it stays in the terminal's scrollback. A phone that already lists the host leaves the code unused. One that removed the host while this host kept its key pairs again with the same entry, and the reply says the code ended without adding a phone.
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
-                The code is a throwaway ssh key installed in <span style="font-family: &quot;Fragment Mono&quot;, monospace">~/.ssh/authorized_keys</span> that may run only <span style="font-family: &quot;Fragment Mono&quot;, monospace">agtermctl phone redeem</span>, which takes the phone's key and replaces the throwaway one with a request sshd ignores until you confirm it. No code is printed, and the reply gives the reason, when no ssh server answers with one of this host's ed25519 or ECDSA keys, when sshd is older than OpenSSH 9.3 and cannot report this account's settings, or when it runs a <span style="font-family: &quot;Fragment Mono&quot;, monospace">ForceCommand</span> for it, allows tunnel forwarding, or reads another authorized keys file. Only the ssh server on the code's port is checked: any other one reading the same authorized keys file must also keep the code to <span style="font-family: &quot;Fragment Mono&quot;, monospace">phone redeem</span> and refuse it tunnels. On a Mac with no ssh server answering, check that <strong>Remote Login</strong> is on in System Settings ▸ General ▸ Sharing, or name the server you run with <span style="font-family: &quot;Fragment Mono&quot;, monospace">--sshd</span>.
+                The code is a throwaway ssh key installed in <span style="font-family: &quot;Fragment Mono&quot;, monospace">~/.ssh/authorized_keys</span> that may run only <span style="font-family: &quot;Fragment Mono&quot;, monospace">agtermctl phone redeem</span>, which takes the phone's key and replaces the throwaway one with a request sshd ignores until you confirm it. No code is printed, and the reply gives the reason, when no ssh server answers with one of this host's ed25519 or ECDSA keys, when sshd is older than OpenSSH 9.3 or cannot read its config as this account, and so cannot report this account's settings, or when it runs a <span style="font-family: &quot;Fragment Mono&quot;, monospace">ForceCommand</span> for it, allows tunnel forwarding, or reads another authorized keys file. Only the ssh server on the code's port is checked: any other one reading the same authorized keys file must also keep the code to <span style="font-family: &quot;Fragment Mono&quot;, monospace">phone redeem</span> and refuse it tunnels. On a Mac with no ssh server answering, check that <strong>Remote Login</strong> is on in System Settings ▸ General ▸ Sharing, or name the server you run with <span style="font-family: &quot;Fragment Mono&quot;, monospace">--sshd</span>.
               </p>
             </div>
             <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">

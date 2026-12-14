@@ -1737,6 +1737,19 @@ struct NativeControlTests {
             == "dashboard: invalid session id 'x:up' — use <id>, <id>:left, or <id>:right")
     }
 
+    @Test func dashboardMRULeavesPageSessionsOutBeforeTheGridLimit() async throws {
+        let host = FakeHost()
+        let terminals = (0..<DashboardLayout.maxCells).map { host.add("t\($0)") }
+        let overlay = HtmlOverlay(source: .file(path: #"C:\work\report.html"#, grantRoot: nil))
+        let page = try host.localStore.addPageSession(after: terminals[0], overlay: overlay, select: false).get()
+        host.localSessions.append(NativeControl.Local(id: page.id, name: "page", commandLine: "", exited: false, attention: false))
+        host.recentSessions = [page.id] + terminals
+        _ = await handle(ControlRequest(cmd: .dashboard, args: ControlArgs(mru: true)), host)
+        #expect(host.dashboard?.members.map(\.session) == terminals)
+        host.recentSessions = [page.id]
+        #expect(await handle(ControlRequest(cmd: .dashboard, args: ControlArgs(mru: true)), host).error == "no recent sessions")
+    }
+
     @Test func surfaceZoomTogglesTheActivePaneAndReadsBack() async {
         let host = FakeHost()
         let a = host.add("a")
