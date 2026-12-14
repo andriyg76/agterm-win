@@ -3,6 +3,9 @@
 - **A Windows host only through `agterm-sh.exe`** (#608). agterm-win no longer works out that a remote is Windows and
   never installs, starts or updates anything there: install agterm-server on the Windows host yourself and reach it
   with a `cmd` record running `agterm-sh.exe -c {cmd}`. `agtermctl server install` refuses a Windows host and says why.
+- **A host is always a `remotes.conf` record** (#628). `--line` on `window remote open`, `zmx tree|attach` and
+  `server install|probe`, and `--remote-line` on `session new`, are gone: a request names a host and agterm-win reads
+  how to reach it from `remotes.conf`.
 - **Upstream's executable names** (#630). The terminal is now `agterm.exe` and the server `agterm-server.exe`, without
   `-win`. The installer removes `agterm-win.exe` and points the Start menu entry at `agterm.exe`. **A taskbar pin to
   the old exe has to be pinned again.** `agterm-server install` registers the logon start with the new name but leaves
