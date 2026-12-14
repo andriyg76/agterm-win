@@ -1,62 +1,66 @@
 ## New features
 
-- **One remotes.conf for every host** (#570, #571). Remotes now live in one TOML file, `remotes.conf`, as
-  `[remote.NAME]` records typed `ssh`, `putty`, `wsl`, `docker` or `cmd`. A record can override `program`, `base`,
-  `args` and `args_after`, and `[defaults.TYPE]` sets them for every record of a type. `on` puts a container on
-  another record's host, and a `Work = remote:NAME` launch profile opens a plain terminal there. At the first launch,
-  agterm-win converts `remote.properties` and a macOS `remotes.conf` once, keeps both originals and says so in the
-  notice bar.
-- **Tunnels and containers per remote** (#570, #571). A record's `forward` keeps its tunnels open in one `ssh -N` or
-  `plink -N` while its window is open, and `window list` reports them under `remote.forward`. `create.*` creates or
-  starts a docker record's container. File ▸ Recreate Container… and `agtermctl server recreate` build it afresh.
-- **Recipes for bash and PowerShell** (#575, #576). The cookbook recipes and the agent skill gain bash (Git Bash, WSL)
-  and Windows PowerShell 5.1 versions beside the zsh ones. The resume recipes pin a pane's restore line on Windows.
-  The agent-hook installer adds shell integration to `~/.bashrc` and the PowerShell profiles, so agents with no hooks
-  of their own show their status in Git Bash and PowerShell panes too.
-
-## From agterm 0.46.0
-
-- **iPhone app** (#528). agterm's iPhone app, in testing, now works with agterm-win and with agterm-server on
-  Windows, Linux and WSL: it lists the host's sessions with their agent status, opens one pane at a time to read and
-  type in, and answers Claude Code's questions as cards. Pair from Settings ▸ Phones ▸ Add Phone… in agterm-win,
-  which shows the code and its QR, or with `agtermctl phone pair` on an agterm-server host; `phone list` and
-  `phone remove` manage paired phones. The phone connects over ssh, so the PC needs OpenSSH Server, and Settings ▸
-  Phones warns when it is off. A question waits for the phone while its pane is out of view, and a key in the pane
-  takes it back. Rerun Help ▸ Install Agent Status Hooks, or `agterm-server install-hooks`, to send Claude's
-  questions to the phone. Push alerts come through agterm's relay. The app itself is upstream's; see the iPhone
-  guide on agterm.com.
+- **Phone alerts wait while the PC is in use** (#595, #604). An alert for a waiting agent is held while this PC, or
+  any PC or Mac attached to the session, is in use (unlocked, display on), and goes out once none is. The new
+  Settings ▸ Phones ▸ Inactivity timer also counts the PC as idle after 2, 5, 10 or 30 minutes without keyboard or
+  mouse input.
+- **A page's links that open a new window ask first** (#600, #601). A link or script on an HTML page that would open a
+  new window no longer opens WebView2's own popup. A web link the user clicked asks to open in your browser, as on a
+  Mac, and a page that opens windows by itself is refused.
+- **Remote windows show their probe** (#588, #589). Open Remote Window shows its check of the host in a HUD and gives
+  up after 15 seconds, opening the server window with its `Checking …` notice instead of nothing. While it connects
+  the notice offers Stop.
+- **Server sessions come back after their daemon is lost** (#577, #585). When a host restart ends an agterm-server
+  pane's daemon, Restart on that session starts it again with the command it was running instead of a plain shell.
+- **Restart and lead remote panes** (#606, #607, #594). `session restart` and Restart on a row attached from
+  another host now run on that host, take `--pane` or `--pane-id`, and show the new shell here. The panes of an
+  agterm-server window take the lead as a local Live pane does: a pane another device leads shows the lead cover, and
+  `session lead` takes it back. A restarted remote pane leads its new shell, and `tree` reports an attached pane's
+  `originPaneID`. On a Linux agterm-server the panes do not yet report their lead (see Known issues).
 
 ## Fixes
 
-- **Remote rows in the ☰ menu and the palette** (#568, #569). New Remote Session, Open Remote Window, Attach Remote
-  and Reset Live Sessions were always greyed out there. They now work as they do in the File menu.
-- **A server window's sidebar** (#561, #562). A server window lists the server's sessions and workspaces at its top
-  level, with no group row named after the server. New Top-Level Session and a right-click on the empty sidebar act
-  on the server.
-- **Title-bar right click** (#560, #563). A right click on the title bar opens the window's menu. A failed window
-  tint now shows a notice.
-- **agtermctl stream commands** (#511). `zmx present`, `catalog subscribe` and `overlay page serve` no longer crash
-  when their stream ends.
+- **Shortcuts over a page that failed to load** (#596, #603). A page whose file is missing, or whose browser process
+  ended, no longer swallows the palette and keymap chords.
+- **Characters typed through Alt key-up** (#591). zmx-win 1.0.1.5 keeps a character the keyboard layout has no key
+  for (⌘, emoji) when `agtermctl session type` sends it to a Live pane.
+- **Settings and session saves** (#590, #592). A save that replaces a file Windows still holds is retried instead of
+  being lost.
+- **annotate-document links** (#597, #602). A web link in a rendered review opens on Ctrl-click on Windows.
+- **Title-bar icon** (#587). The app icon on the title bar is drawn at 32 DIP, so it fills the bar instead of half of it.
 
-## Infrastructure
+## Known issues
 
-- CI keeps a crash dump of agterm-server-win or agtermctl (#511).
-- New CI workflow `cookbook-windows.yml` checks the bash and PowerShell recipes (#575).
-- The macOS app builds on windows-port again (#573, #574).
-- The roadmap adds the iPhone app, a return to unforked agterm-server, and localization (#551).
+- **No lead on a Linux agterm-server's panes** (#649). A server window's panes and attached sessions from a Linux
+  agterm-server show no lead (`tree` reads `lead: ''`), so `session lead` cannot take one. Windows ConPTY drops zmx's
+  role report when the session's title follows it in the same output. Panes of a Windows agterm-server are not
+  affected.
+
+## From agterm 0.46.1 and later
+
+agterm-win now follows agterm `master` up to 689887e1 (2026-12-12).
+
+- **Phones.** On an agterm-server host a Claude question is not held for the phone while a Mac or PC attached to the
+  session is in use, and coming back to it hands held questions back (agterm #1197). A phone can pair through an ssh
+  server on a non-standard port or binary (#1204).
+- **Agent hooks.** The installer leaves a `.zshrc`, `.bashrc` or `config.fish` it cannot read alone and names it,
+  instead of replacing it.
+- **Live mode.** A broken `settings.json` no longer ends the shells Live mode keeps (#1211).
+- **Companions.** A reopened companion goes back under its parent when the parent is still open (#1214).
+- **Cookbook.** annotate-document shows how many questions are unanswered, preselects checked options and fits
+  phones; plannotator-tui annotates Codex replies (#1198, #1200, #1216, #1220).
 
 ## Store
 
-What's new since 0.46.1
+What's new since 0.46.2
 
 New
-- Use agterm's iPhone app, in testing, with agterm-win and agterm-server: see sessions, read and type, answer
-  Claude Code's questions.
-- One remotes.conf file for all remote hosts, read from your old settings automatically.
-- Remotes can keep ssh tunnels open and create their docker container.
-- Cookbook recipes and agent status for Git Bash and PowerShell.
+- Phone alerts wait while you use the PC, with an optional inactivity timer.
+- Links that open a new window from a page ask before opening your browser.
+- Opening a remote window shows its progress and stops after 15 seconds.
+- Restart a remote session's pane and take the lead of a Windows server window's panes.
 
 Fixes
-- Remote items in the ☰ menu and the command palette work.
-- A server window's sidebar shows the server's sessions directly.
-- A right click on the title bar opens the window menu.
+- Keyboard shortcuts work over a page that failed to load.
+- Saves are no longer lost when Windows briefly holds the file.
+- The title-bar icon is drawn at full size.
