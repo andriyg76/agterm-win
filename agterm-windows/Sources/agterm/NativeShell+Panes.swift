@@ -183,7 +183,7 @@ extension NativeShell {
 
     /// wirePane hands a pane's program events to its session; they find the pane by its terminal, which a swap moves.
     func wirePane(_ terminal: NativeTerminal, of id: Foundation.UUID) {
-        terminal.onExit = { [unowned self, weak terminal] _ in if let terminal { paneExited(id, terminal) } }
+        terminal.onExit = { [unowned self, weak terminal] code in if let terminal { paneExited(id, terminal, code: code) } }
         terminal.onAttention = { [unowned self] in localAttention(id) }
         terminal.onNotification = { [unowned self] in deliver(id, title: $0, body: $1, source: .terminal) }
         terminal.onProgress = { [unowned self, weak terminal] in if let terminal { localProgress(id, terminal, $0) } }
@@ -316,6 +316,7 @@ extension NativeShell {
                   directory: existingFolder(stored.splitCwd ?? stored.initialSplitCwd ?? session.directory),
                   environment: sessionEnvironment(id, pane: .right), paneIdentity: attached ? nil : stored.splitPaneIdentity,
                   run: attached ? nil : paneRun(stored, pane: .right))
+        if attached { armAttachedPane(terminal, of: id) }
         log("native shell: split \(stored.splitAxis.rawValue) in [\(id)]")
         if dashboard != nil { dashboardSessionsChanged() }
     }
@@ -359,9 +360,17 @@ extension NativeShell {
         localStore.reportProgress(report, token: terminal.progressToken, session: session)
     }
 
-    private func paneExited(_ id: Foundation.UUID, _ terminal: NativeTerminal) {
+    private func paneExited(_ id: Foundation.UUID, _ terminal: NativeTerminal, code: Int) {
         guard let index = locals.firstIndex(where: { $0.id == id }) else { return }
         localStore.clearProgress(token: terminal.progressToken, reason: .exited)
+        // a clean attach exit is the origin's daemon ending, which a respawn there brings back
+        if code == 0, terminal !== locals[index].scratch, attachedPaneHeld(terminal, of: id) { return }
+        closeExitedPane(id, terminal)
+    }
+
+    /// closeExitedPane closes a pane whose program ended, as `paneExited` describes.
+    func closeExitedPane(_ id: Foundation.UUID, _ terminal: NativeTerminal) {
+        guard let index = locals.firstIndex(where: { $0.id == id }) else { return }
         if terminal === locals[index].scratch {
             dropScratch(index)
         } else if terminal === locals[index].splitTerminal {

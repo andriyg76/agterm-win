@@ -66,7 +66,7 @@ function Start-LinuxRemote([string]$state, [bool]$Terminal, [string]$ServerVersi
         # $ServerVersion installs agterm-server and stops it: "" the shipped release, any other value the release
         # answering `agterm-server --version` with it
         if ($PSBoundParameters.ContainsKey("ServerVersion")) {
-            $install = Invoke-Server $state @("install", $linuxRemoteName, "--if-different", "replace")
+            $install = Invoke-Server $state (@("install", $linuxRemoteName, "--if-different", "replace") + (ServerFrom))
             Set-Content (Join-Path $dir "server-install.txt") $install.Out
             if ($install.Code -ne 0 -and $install.Code -ne 3) { throw "agtermctl server install exited $($install.Code): $($install.Out)" }
             # the plain variant's server is a detached process: stop it by its executable, as the installer does
@@ -114,6 +114,15 @@ $shellCaseLimits["docker-linux-server-other"] = 600
 $shellTeardowns["docker-linux-server-other"] = { param($Shell) Stop-LinuxRemote $Shell }
 
 # Invoke-Server runs agtermctl server ARGS against the case's remotes.conf, returning its exit code and output.
+# ServerFrom is `--from <tarball>` for a build whose agterm-server has no release (a windows.yml run's own, which gate.ps1
+# downloads into AGTERM_WIN_SERVER_LINUX), and nothing for a release, whose server install downloads it
+function ServerFrom {
+    if (-not $env:AGTERM_WIN_SERVER_LINUX) { return @() }
+    $tarball = @(Get-ChildItem $env:AGTERM_WIN_SERVER_LINUX -Recurse -Filter "agterm-server-*-linux-x86_64.tar.gz")
+    if ($tarball.Count -ne 1) { throw "expected one x86_64 agterm-server tarball under $env:AGTERM_WIN_SERVER_LINUX, found $($tarball.Count)" }
+    @("--from", $tarball[0].FullName)
+}
+
 function Invoke-Server([string]$State, [string[]]$Arguments) {
     $ErrorActionPreference = "Continue"
     $env:AGTERM_STATE_DIR = $State

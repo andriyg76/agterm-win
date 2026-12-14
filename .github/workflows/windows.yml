@@ -2,9 +2,9 @@ name: windows
 
 on:
   push:
-    branches: [windows-port, upstream-master, feature/agwinterm-chrome]
+    branches: [windows-port, upstream-master, "release/**", feature/agwinterm-chrome]
   pull_request:
-    branches: [windows-port, upstream-master, feature/presentation-ui, feature/agwinterm-chrome, feature/msix-virtualized-test]
+    branches: [windows-port, upstream-master, "release/**", feature/presentation-ui, feature/agwinterm-chrome, feature/msix-virtualized-test]
     paths: ["agterm-windows/**", "agtermCore/**", "agterm/Resources/agent-status/shell/**", ".github/workflows/windows.yml"]
   workflow_dispatch:
 
@@ -20,9 +20,32 @@ env:
   SWIFT_BUILD: 6.4.3-RELEASE
 
 jobs:
+  # every build ships the agterm-server of its own commit: the app vouches for the tarballs built here, and the gate installs
+  # them with `server install --from`, since a build's server has no release to download
+  server-version:
+    name: Server version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: version
+        run: echo "version=$(tr -d '[:space:]' < agterm-windows/VERSION)-agw.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+  server:
+    needs: server-version
+    uses: ./.github/workflows/server.yml
+    with:
+      version: ${{ needs.server-version.outputs.version }}
+      ref: ${{ github.sha }}
+      # server.yml runs the server tests itself when the server or the core changed
+      tests: false
+
   # the real window on the runner's interactive desktop, as tests/integration/README.md runs it locally
   app:
     name: app (${{ matrix.arch }})
+    needs: server
     strategy:
       fail-fast: false
       matrix:
@@ -87,9 +110,39 @@ jobs:
       - name: Inno Setup
         run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
       - name: Package agterm-server for Windows
+        env:
+          SERVER_VERSION: ${{ needs.server.outputs.version }}
+        run: ./scripts/package-server.ps1 -Arch ${{ matrix.arch }} -Version $env:SERVER_VERSION -Output "$env:RUNNER_TEMP\ci-server"
+      - uses: actions/download-artifact@v7
+        with:
+          name: server
+          path: ${{ runner.temp }}/ci-server-linux
+      # the packages vouch for this build's servers instead of SERVER_RELEASE's release; the stamp makes fetch-server.ps1
+      # fetch the release's again on the next run, so a saved vendor cache never carries these sums
+      - name: Use this build's agterm-server
+        env:
+          SERVER_VERSION: ${{ needs.server.outputs.version }}
+          SHA256_AARCH64: ${{ needs.server.outputs.sha256-aarch64 }}
+          SHA256_X86_64: ${{ needs.server.outputs.sha256-x86_64 }}
         run: |
-          $version = (Get-Content VERSION -TotalCount 1).Trim()
-          ./scripts/package-server.ps1 -Arch ${{ matrix.arch }} -Version "$version-agw" -Output "$env:RUNNER_TEMP\ci-server"
+          $sums = foreach ($arch in "aarch64", "x86_64") {
+            $name = "agterm-server-$env:SERVER_VERSION-linux-$arch.tar.gz"
+            $sha = (Get-Item "env:SHA256_$($arch.ToUpperInvariant())").Value
+            if ((Get-FileHash -Algorithm SHA256 "$env:RUNNER_TEMP/ci-server-linux/$name").Hash.ToLowerInvariant() -ne $sha) { throw "$name is not the tarball the server job built" }
+            "$sha  $name"
+          }
+          $zip = Get-Item "$env:RUNNER_TEMP/ci-server/agterm-server-$env:SERVER_VERSION-windows-*.zip"
+          $sums += "$((Get-FileHash -Algorithm SHA256 $zip.FullName).Hash.ToLowerInvariant())  $($zip.Name)"
+          $line = "$env:GITHUB_REPOSITORY $env:SERVER_VERSION"
+          [IO.File]::WriteAllText("$PWD/SERVER_RELEASE", "$line`n")
+          New-Item -ItemType Directory -Force vendor/server | Out-Null
+          [IO.File]::WriteAllText("$PWD/vendor/server/agterm-server.sha256", ($sums -join "`n") + "`n")
+          Set-Content vendor/server/.version $line
+          Get-Content vendor/server/agterm-server.sha256
+          # no release carries this version, so the packages carry its assets and server install takes them from there
+          Remove-Item -Recurse -Force vendor/server/assets -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force vendor/server/assets | Out-Null
+          Copy-Item "$env:RUNNER_TEMP/ci-server-linux/agterm-server-$env:SERVER_VERSION-linux-*.tar.gz", $zip.FullName vendor/server/assets
       - name: Package unsigned installer, portable zip and MSIX
         run: |
           $version = (Get-Content VERSION -TotalCount 1).Trim()

@@ -37,8 +37,10 @@ extension NativeShell {
         return owner.remote.handBack(session: id, pane: origin)
     }
 
-    /// syncLeadCovers redraws the covers of attached row `id`'s panes, whose title names the device leading each.
+    /// syncLeadCovers redraws the covers of row `id`'s panes, attached or a server session's, whose title names the
+    /// device leading each.
     func syncLeadCovers(of id: Foundation.UUID) {
+        if local(id) == nil, let entry = serverDeck[id] { return [entry.primary, entry.split].forEach(syncLeadCover) }
         guard let session = local(id) else { return }
         for terminal in [session.terminal] + [session.splitTerminal, session.scratch].compactMap({ $0 }) { syncLeadCover(terminal) }
     }

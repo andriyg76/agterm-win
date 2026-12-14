@@ -1,5 +1,6 @@
 # agterm-win versions are its own major.minor.patch, independent of AGTERM_VERSION (the upstream pin the build is locked to).
-# windows-port releases any kind; version/v<major>.<minor> maintains a superseded line and releases only its patches.
+# windows-port releases a minor or major, which opens a line; the release workflow then creates release/v<major>.<minor>
+# at that release's commit, and the line's patches (incremental) are released only from there.
 # agterm-windows\VERSION holds the line as major.minor.0 for unreleased builds, so a line's first release is .1;
 # a minor or major release rewrites it.
 #   scripts\release-version.ps1 -Kind major|minor|incremental [-Branch <name>]   the next version and its base tag
@@ -24,12 +25,12 @@ $baseLine = "$major.$minor"
 $versionFile = Join-Path $root "VERSION"
 $stored = if (Test-Path $versionFile) { (Get-Content $versionFile -TotalCount 1).Trim() } else { "" }
 
-$maintenance = $Branch -match '^version/v(\d+\.\d+)$'
+$maintenance = $Branch -match '^release/v(\d+\.\d+)$'
 if ($maintenance) {
     $line = $Matches[1]
     if ($line -ne $baseLine) { throw "$Branch maintains $line, but its last release is $base" }
 } elseif ($Branch -ne "windows-port") {
-    throw "releases run from windows-port or version/v<major>.<minor>, not $Branch"
+    throw "releases run from windows-port or release/v<major>.<minor>, not $Branch"
 }
 
 if ($Version) {
@@ -43,9 +44,9 @@ if ($Version) {
 
 if ($stored -and $stored -ne "$baseLine.0") { throw "VERSION is $stored, but the last release $base is on the $baseLine line" }
 if ($maintenance -and $Kind -ne "incremental") { throw "$Branch releases only incremental; $Kind runs from windows-port" }
-# once a line has its maintenance branch, its patches come from there
-if (-not $maintenance -and $Kind -eq "incremental" -and (git -C $root ls-remote --heads origin "version/v$baseLine")) {
-    throw "version/v$baseLine maintains $baseLine; release its patch from there, or a minor or major from windows-port"
+# a line's patches come from its branch
+if (-not $maintenance -and $Kind -eq "incremental") {
+    throw "windows-port releases a minor or major; release a $baseLine patch from release/v$baseLine"
 }
 
 $next = switch ($Kind) {
@@ -54,4 +55,13 @@ $next = switch ($Kind) {
     "incremental" { "$major.$minor.$($patch + 1)" }
 }
 if (git -C $root tag --list "v$next") { throw "v$next is already tagged" }
-[pscustomobject]@{ Version = $next; Base = $base; BaseLine = $baseLine; Latest = -not $maintenance; NewLine = $Kind -ne "incremental" }
+# a new line's release creates its branch at the release commit, so the branch must not exist yet
+if ($Kind -ne "incremental") {
+    $nextLine = ($next -split '\.')[0..1] -join '.'
+    if (git -C $root ls-remote --heads origin "release/v$nextLine") { throw "release/v$nextLine exists; the $nextLine line has been released" }
+}
+# a patch takes GitHub's Latest only while its line is the newest released one
+$newest = git -C $root tag --list "v[0-9]*" | Where-Object { $_ -match '^v(\d+)\.(\d+)\.\d+(?:\.\d+)?$' } |
+    ForEach-Object { [version]"$($Matches[1]).$($Matches[2])" } | Sort-Object -Descending | Select-Object -First 1
+$latest = -not $maintenance -or -not $newest -or [version]$baseLine -ge $newest
+[pscustomobject]@{ Version = $next; Base = $base; BaseLine = $baseLine; Latest = $latest; NewLine = $Kind -ne "incremental" }
