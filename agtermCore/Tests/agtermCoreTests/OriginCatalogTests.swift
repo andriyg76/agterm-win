@@ -227,7 +227,7 @@ final class OriginCatalogTests {
         catalog.activityPublisher.publish()
 
         guard case .sessionChanged(let fields)? = activity.changes.last else { Issue.record("no session change"); return }
-        #expect(fields.status == CatalogStatus(state: .blocked, pane: .identity(session.paneIdentity)))
+        #expect(fields.status == CatalogStatus(state: .blocked, pane: .identity(session.paneIdentity), shape: "circle"))
         #expect(fields.context == "build")
         #expect(activity.changes.count == 1)
         #expect(plain.changes.isEmpty)
