@@ -16,7 +16,7 @@
   another host now run on that host, take `--pane` or `--pane-id`, and show the new shell here. The panes of an
   agterm-server window take the lead as a local Live pane does: a pane another device leads shows the lead cover, and
   `session lead` takes it back. A restarted remote pane leads its new shell, and `tree` reports an attached pane's
-  `originPaneID`.
+  `originPaneID`. On a Linux agterm-server the panes do not yet report their lead (see Known issues).
 
 ## Fixes
 
@@ -58,7 +58,7 @@ New
 - Phone alerts wait while you use the PC, with an optional inactivity timer.
 - Links that open a new window from a page ask before opening your browser.
 - Opening a remote window shows its progress and stops after 15 seconds.
-- Restart a remote session's pane and take the lead of a server window's panes.
+- Restart a remote session's pane and take the lead of a Windows server window's panes.
 
 Fixes
 - Keyboard shortcuts work over a page that failed to load.
