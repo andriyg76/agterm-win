@@ -41,8 +41,21 @@ public struct RemoteCommands: Equatable, Sendable {
         return try conf.ensureContainer(record, recreate: recreate, run: run)
     }
 
+    /// command is `name`'s record, and on Windows, for a name the file does not define, `sshDestination`: there every
+    /// remote runs a command of its own, so an ssh host is one too.
     public func command(for name: String) -> [String]? {
-        entries.first { $0.name == name }?.argv
+        if let argv = entries.first(where: { $0.name == name })?.argv { return argv }
+        #if os(Windows)
+        return Self.sshDestination(name)
+        #else
+        return nil
+        #endif
+    }
+
+    /// sshDestination runs `name` with Windows OpenSSH as upstream runs any host it is not told otherwise about; nil for
+    /// a name ssh would read as an option or that splits into several words.
+    public static func sshDestination(_ name: String) -> [String]? {
+        RemoteSession.isHost(name) ? ["ssh", "{tty}", name, "{cmd}"] : nil
     }
 
     /// invocation is `name`'s command running `words`. `{tty}` in the line becomes `-t` on an `interactive` call (a

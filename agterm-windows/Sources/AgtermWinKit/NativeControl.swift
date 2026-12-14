@@ -770,12 +770,11 @@ public enum NativeControl {
                            uuid[8], uuid[9], uuid[10], uuid[11], uuid[12], uuid[13], uuid[14], uuid[15]))
     }
 
-    /// remoteServer resolves a destination to a `remotes.conf` remote, or says why it names none: agterm-win reaches
-    /// no ssh host.
+    /// remoteServer resolves a destination to a `remotes.conf` remote or, as upstream does, an ssh destination.
     private static func remoteServer(_ destination: String?, command: String, host: NativeControlHost) -> Result<String, Refusal> {
         guard let destination, !destination.isEmpty else { return .failure(Refusal(message: "\(command) requires a host")) }
-        guard host.remoteNames.contains(destination) else {
-            return .failure(Refusal(message: "\(command): \(destination) is not defined in \(RemoteCommands.fileName)"))
+        guard host.remoteNames.contains(destination) || RemoteCommands.sshDestination(destination) != nil else {
+            return .failure(Refusal(message: "\(command): \(destination) is neither defined in \(RemoteCommands.fileName) nor an ssh destination"))
         }
         return .success(destination)
     }
