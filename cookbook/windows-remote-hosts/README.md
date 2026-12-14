@@ -55,11 +55,7 @@ args = '-u agterm'
 cmd = 'wsl.exe -d Ubuntu -e ssh {tty} agterm@box.lan {cmd}'
 ```
 
-For a host you need once, pass the command with the request instead of writing it:
-
-```powershell
-agtermctl window remote open box --line "ssh {tty} agterm@box.lan {cmd}"
-```
+A host used once is a record too: agterm refuses a name `remotes.conf` does not define.
 
 ## How it works
 

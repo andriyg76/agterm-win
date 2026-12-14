@@ -3077,9 +3077,8 @@ reached by a command instead of `ssh HOST`, one `name = command` per line in Jav
 words followed by `/bin/sh -c SCRIPT`, so the command must exec its arguments; any other destination stays ssh. Two
 words are placeholders: `{cmd}` takes that remote command as one quoted word instead, for a client that hands its
 arguments to a login shell as one line (`box = ssh {tty} agterm@box.lan {cmd}`), and `{tty}` becomes `-t` for a
-pane's attach only, whose pty the client must carry. On agterm for Windows `window remote open`, `zmx tree|attach` and `server install|probe`
-take `--line "COMMAND"` (`session new --remote` takes `--remote-line`), which makes HOST that remote until the app exits
-without writing the file; a name the file defines with another command is refused. Its `window remote open` also takes
+pane's attach only, whose pty the client must carry. On agterm for Windows a host must be a record in the file; an
+undefined name is refused. Its `window remote open` also takes
 `--timeout N`: give up on HOST after N seconds without an answer, where the app would ask whether to keep waiting. It
 waits for the outcome: the window id once connected, else exit 1 with the reason on stderr (the command it was
 running and its last stderr lines), which `window list` keeps as `reason`. The name

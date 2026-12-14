@@ -147,15 +147,4 @@ agtermctl window remote open work
 agterm reports a record it cannot read in its log (`agterm-win.log`, "remotes.conf line N"). A failure prints the
 client's own message (`Permission denied`, `Host key verification failed`): fix the key or host key, not the record.
 
-## A one-off host
-
-For a host the user wants once, write nothing: pass the command with the request, and NAME becomes that remote until
-agterm exits.
-
-```powershell
-agtermctl window remote open box --line "ssh {tty} agterm@box.lan {cmd}"
-agtermctl session new --remote box --remote-line "plink -batch {tty} -load box {cmd}"
-```
-
-`zmx tree|attach` and `server install|probe` take `--line` too. A name the file already defines with another command
-is refused.
+Every host, even one used once, is a record: agterm refuses a name `remotes.conf` does not define.
