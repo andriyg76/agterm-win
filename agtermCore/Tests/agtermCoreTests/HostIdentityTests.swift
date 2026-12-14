@@ -100,7 +100,7 @@ import Testing
     }
     #else
     @Test func runBoundedKeepsStderrApartFromStdoutOnWindows() throws {
-        let missing = try #require(HostIdentity.runBounded(["where", "agterm-no-such-program"]))
+        let missing = try #require(HostIdentity.runBounded(["whoami", "/agterm-no-such-option"]))
         #expect(missing.status != 0)
         #expect(missing.stdout.isEmpty)
         #expect(HostIdentity.diagnostic(missing.stderr) != nil)
