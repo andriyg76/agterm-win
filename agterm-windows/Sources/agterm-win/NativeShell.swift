@@ -441,6 +441,7 @@ final class NativeShell {
     /// started runs once the window is listed: a local window starts its saved sessions.
     func started() {
         restoreLocals()
+        startForegroundAutosave()
         catalogChanged()
         if serverName == nil { idleDeck.primary.show(notice: NativeShell.noSessionNotice) }
     }
@@ -1506,23 +1507,19 @@ final class NativeShell {
     func paneRun(_ stored: Session, pane: StatusPane) -> PaneRun? {
         let mode = zmx.decision.active
         guard [.rerun, .live].contains(mode) else { return nil }
-        let pin = stored.takePendingRestoreOverride(pane: pane), capture = stored.takePendingForegroundCommand(pane: pane)
+        let pin = stored.takePendingRestoreOverride(pane: pane)
+        // a pane whose folder is gone starts elsewhere, where a captured `rm -rf build` must not run (#659)
+        let capture = stored.takePendingForegroundCommand(pane: pane).flatMap {
+            WindowsRestore.directoryIsGone(stored.launchDirectory(of: pane)) ? nil : $0
+        }
         return WindowsRestore.paneRun(pin: mode == .rerun ? pin : nil, capture: capture, denylist: Self.restoreDenylist)
     }
 
     /// captureForegroundCommands fills each local pane's foreground slot from what its shell runs now, as macOS
     /// `captureForegroundCommands` does at quit and for `restore.capture`, and returns how many panes it read.
     @discardableResult func captureForegroundCommands() -> Int {
-        let snapshot = ForegroundCommand.snapshot()
-        // a Live pane's shell is its daemon's child, which `zmx list` names
-        let leaders = locals.contains { $0.terminals.contains(where: \.backedByZmx) }
-            ? Dictionary((zmxClient.listSessions() ?? []).compactMap { row in row.leaderPID.map { (row.name, UInt32($0)) } }) { first, _ in first }
-            : [:]
-        func read(_ terminal: NativeTerminal?, _ identity: Foundation.UUID?) -> [String]? {
-            guard let terminal else { return nil }
-            let shell = terminal.backedByZmx ? identity.flatMap { leaders[ZmxSupport.localDaemonName(for: $0)] } : terminal.shellProcessID
-            return shell.flatMap { ForegroundCommand.command(shell: $0, in: snapshot) }
-        }
+        let reader = foregroundReader()
+        func read(_ terminal: NativeTerminal?, _ identity: Foundation.UUID?) -> [String]? { reader(terminal, identity)?.argv }
         var captured = 0
         for session in locals {
             session.stored.foregroundCommand = read(session.terminal, session.stored.paneIdentity)
@@ -1531,6 +1528,24 @@ final class NativeShell {
         }
         log("native shell: captured \(captured) foreground command(s)")
         return captured
+    }
+
+    /// ForegroundRead is a pane's shell process and the program it runs, nil when the shell sits at its prompt.
+    typealias ForegroundRead = (shell: UInt32, argv: [String]?)
+
+    /// foregroundReader reads a pane's foreground from one process snapshot; nil when the pane's shell cannot be found,
+    /// which says nothing about what it runs.
+    func foregroundReader() -> (NativeTerminal?, Foundation.UUID?) -> ForegroundRead? {
+        let snapshot = ForegroundCommand.snapshot()
+        // a Live pane's shell is its daemon's child, which `zmx list` names
+        let leaders = locals.contains { $0.terminals.contains(where: \.backedByZmx) }
+            ? Dictionary((zmxClient.listSessions() ?? []).compactMap { row in row.leaderPID.map { (row.name, UInt32($0)) } }) { first, _ in first }
+            : [:]
+        return { terminal, identity in
+            guard let terminal else { return nil }
+            let shell = terminal.backedByZmx ? identity.flatMap { leaders[ZmxSupport.localDaemonName(for: $0)] } : terminal.shellProcessID
+            return shell.map { ($0, ForegroundCommand.command(shell: $0, in: snapshot)) }
+        }
     }
 
     /// startPane starts a primary or split pane's program, under its Live sessions daemon when this launch is Live, and

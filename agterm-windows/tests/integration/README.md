@@ -93,6 +93,7 @@ passed and are recorded in `cases.json` under `skipped`.
 | `overlay-failed-page-keys` | a page that failed to load keeps the keyboard on its host: Ctrl+P opens the palette over it, Esc closes it | always |
 | `restore-rerun` | Re-run commands: `restore.capture`, relaunch replay in PowerShell and Git Bash, denylist | always |
 | `restore-live` | Live sessions: a clean quit captures, a daemon that did not survive re-runs the command | always |
+| `restore-autosave` | Re-run commands with no quit or capture: the autosave (every 5 minutes, 3 s via `AGTERM_WIN_FOREGROUND_AUTOSAVE_SECONDS`) saves each pane's program, a killed app re-runs it, and a pane whose folder is gone comes back at a prompt (#659) | always |
 | `link-open` | `browser links` and its `tree` read-back, a Ctrl+clicked link as the session's page overlay at overlay75's size, Settings' Open links in | always |
 | `click-file-opener` | a keymap `open *.md` rule runs instead of the page for a Ctrl+clicked markdown path, with the file in `AGT_PATH` (#443) | always |
 | `docker-server-click-file` | a path Ctrl+clicked in a server pane opens the Linux server's page here through `link.click`, and a path the server lacks opens nothing (`server-click-cases.ps1`, #443) | skip without Docker |
