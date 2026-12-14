@@ -111,3 +111,40 @@ function Get-StreamSnapshot([string]$State, [string]$Command, [hashtable]$Hello,
 }
 
 $shellTeardowns["zmx-tree-origin"] = { param($Shell) Stop-LiveDaemons $Shell }
+
+# catalog-status-glyph (#663, umputun/agterm#1226): the catalog a phone or a Mac subscribes to carries each session's
+# status glyph as this PC's sidebar draws it: Settings' shape and color for the state, a per-call --color over it, and
+# --blink.
+$shellPreparations["catalog-status-glyph"] = {
+    param($state)
+    Set-Content (Join-Path $state "native.json") @'
+{"general": {"restoreMode": "live"}, "agentStatus": {"blockedStatusShape": "bell", "blockedStatusColorHex": "#FF0000"}}
+'@
+}
+$shellCases["catalog-status-glyph"] = {
+    param($Shell)
+    $state = $Shell.State
+    $plain = New-PowerShellSession $state
+    $tinted = New-PowerShellSession $state
+    if (-not $plain -or -not $tinted -or -not (Wait-Prompt $state $plain) -or -not (Wait-Prompt $state $tinted)) {
+        return @("the sessions never reached their prompts")
+    }
+    $Shell | Add-Member -Force -NotePropertyName ZmxEndpoint -NotePropertyValue (Invoke-Ctl $state @("zmx", "list")).result.zmx.endpoint
+    Invoke-Ctl $state @("session", "status", "blocked", "--blink", "--target", $plain) | Out-Null
+    Invoke-Ctl $state @("session", "status", "blocked", "--color", "#00FF00", "--target", $tinted) | Out-Null
+    $window = (Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.open } | Select-Object -First 1
+    $snapshot = Get-StreamSnapshot $state "agtermctl catalog subscribe" @{ version = 1; window = $window.id; pageRows = $true }
+    if (-not $snapshot) { return @("no catalog snapshot of window $($window.id)") }
+    $failures = @()
+    $sessions = @($snapshot.workspaces | % { $_.sessions })
+    $first = ($sessions | ? { $_.id -eq $plain }).status
+    if ($first.state -ne "blocked" -or $first.shape -ne "bell" -or $first.color -ne "#FF0000" -or $first.blink -ne $true) {
+        $failures += "the blinking blocked session's status reads $($first | ConvertTo-Json -Compress), not Settings' red bell, blinking"
+    }
+    $second = ($sessions | ? { $_.id -eq $tinted }).status
+    if ($second.shape -ne "bell" -or $second.color -ne "#00FF00" -or $second.blink) {
+        $failures += "the --color session's status reads $($second | ConvertTo-Json -Compress), not a green bell without blink"
+    }
+    $failures
+}
+$shellTeardowns["catalog-status-glyph"] = { param($Shell) Stop-LiveDaemons $Shell }
