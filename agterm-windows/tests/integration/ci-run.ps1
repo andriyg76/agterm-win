@@ -47,7 +47,7 @@ Set-ItemProperty (Split-Path $dumpsKey) DontShowUI 1 -Type DWord
 # DumpCount counts a folder, so each program gets its own and many relay dumps cannot push out the server's;
 # a relay's stacks suffice, a 160 MB full dump each would only swell the results
 $dumps = Join-Path $Results "dumps"
-@{ "agterm-server-win.exe" = 2; "agtermctl.exe" = 1 }.GetEnumerator() | % {
+@{ "agterm-server.exe" = 2; "agtermctl.exe" = 1 }.GetEnumerator() | % {
     $folder = Join-Path $dumps ($_.Key -replace '\.exe$')
     New-Item -ItemType Directory -Force $folder | Out-Null
     Set-LocalDumps $_.Key $folder $_.Value

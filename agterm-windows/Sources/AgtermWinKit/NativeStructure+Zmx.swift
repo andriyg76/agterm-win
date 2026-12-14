@@ -153,7 +153,7 @@ extension NativeStructure {
     /// `zmx tree HOST` runs here over ssh. With a host, the `attach` host reads that remote's tree (#380).
     ///
     /// Each daemon is listed by its portable `daemonName(for:)`, since a Mac's `attachCommand` refuses agterm-win's
-    /// opaque local names; `agterm-ssh.exe` maps it back when the attach arrives.
+    /// opaque local names; `agterm-sh.exe` maps it back when the attach arrives.
     public func remoteTree(host: String?) async -> ControlResponse {
         if let host {
             guard let attach else { return ControlResponse(ok: false, error: "zmx.tree with a host is not supported here") }

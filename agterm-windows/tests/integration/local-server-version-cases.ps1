@@ -1,8 +1,8 @@
-# server-other-version-connects on a local agterm-server-win (#608): a Windows host's server of another version is attached
+# server-other-version-connects on a local agterm-server (#608): a Windows host's server of another version is attached
 # as it is, with no question and no install, since agterm-win installs, starts and replaces nothing there; the connect checks
 # the protocol versions. Dot-sourced by shell-cases.ps1 after local-server-cases.ps1 and server-version-cases.ps1.
 
-# Set-LocalFakeServerVersion puts a stand-in at the agtermctl.exe beside the server's agterm-ssh.exe, the one it runs:
+# Set-LocalFakeServerVersion puts a stand-in at the agtermctl.exe beside the server's agterm-sh.exe, the one it runs:
 # `version` answers $Version with the launch profiles a Windows server lists, anything else runs the real one, moved beside
 # it, on the same console and pipes. Built with the .NET Framework compiler every Windows carries.
 function Set-LocalFakeServerVersion([string]$Version) {

@@ -1,6 +1,6 @@
-// agterm-ssh: Windows OpenSSH's DefaultShell, so any client reaches this host as a POSIX one: agterm-win's Live sessions
-// through agterm-win's copy, agterm-server-win's through the server's (#608); SshCommandShim says what it runs. sshd starts
-// it per session as `agterm-ssh.exe -c <command>`, as does a remotes.conf record naming it with `-c {cmd}`. A key's forced command
+// agterm-sh: Windows OpenSSH's DefaultShell, so any client reaches this host as a POSIX one: agterm-win's Live sessions
+// through agterm-win's copy, agterm-server's through the server's (#608); SshCommandShim says what it runs. sshd starts
+// it per session as `agterm-sh.exe -c <command>`, as does a remotes.conf record naming it with `-c {cmd}`. A key's forced command
 // gets SSH_ORIGINAL_COMMAND instead, but OpenSSH_for_Windows 9.5 hands every session multiplexed over one connection the
 // first session's command, and a Mac multiplexes its remote window's commands (#331).
 import AgtermWinKit
@@ -16,7 +16,7 @@ func run(_ application: String, _ line: String) -> Int32 {
     var info = PROCESS_INFORMATION()
     var commandLine = wide(line)
     guard CreateProcessW(wide(application), &commandLine, nil, nil, true, 0, nil, nil, &startup, &info) else {
-        FileHandle.standardError.write(Data("agterm-ssh: could not start \(application): error \(GetLastError())\n".utf8))
+        FileHandle.standardError.write(Data("agterm-sh: could not start \(application): error \(GetLastError())\n".utf8))
         return 127
     }
     CloseHandle(info.hThread)
@@ -36,8 +36,8 @@ func ownDirectory() -> URL {
 // the child takes Ctrl+C and Ctrl+Break; this process only waits for it
 SetConsoleCtrlHandler(nil, true)
 let own = ownDirectory()
-// the server's copy sits in its lib folder beside agterm-server-win.exe; outside a pane nothing else names its socket
-if FileManager.default.fileExists(atPath: own.appendingPathComponent("agterm-server-win.exe").path) {
+// the server's copy sits in its lib folder beside agterm-server.exe; outside a pane nothing else names its socket
+if FileManager.default.fileExists(atPath: own.appendingPathComponent("agterm-server.exe").path) {
     let state = own.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("state/agterm-server")
     let path = (state.withUnsafeFileSystemRepresentation { $0.map { String(cString: $0) } } ?? state.path).replacingOccurrences(of: "/", with: "\\")
     _ = SetEnvironmentVariableW(wide("AGTERM_STATE_DIR"), wide(path))

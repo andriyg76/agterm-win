@@ -30,7 +30,7 @@ Any other branch or kind/branch pairing fails before the build, and `windows-por
 - **GitHub**: `-Publish` uploads the installer, the portable zip and their `.sha256` files to this fork's release
   `v<version>`, creating it for the first architecture and adding to it for the second.
 - **Portable zip**: `agterm-win-<version>-<arch>-portable.zip` is the stage `release.ps1` signs, unpacked into any
-  folder and started with `agterm-win.exe`; it skips the installer's Start menu entry and PATH change, so add the folder
+  folder and started with `agterm.exe`; it skips the installer's Start menu entry and PATH change, so add the folder
   to PATH for `agtermctl`. Its exes are signed whenever the installer is.
 - **winget / Chocolatey**: `scripts\package-managers.ps1 -Version <version>` renders `winget/` and `chocolatey/` for
   that release's two installers into `build\package-managers\<version>`. The winget folder goes to a `microsoft/winget-pkgs` PR as

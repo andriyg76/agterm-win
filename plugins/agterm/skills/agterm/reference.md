@@ -3139,7 +3139,7 @@ back as the tree's top-level `serverUpdates`.
 
 `agtermctl server probe DESTINATION [--json] [-p PORT] [-i FILE ...] [-J HOST] [-F FILE]` — ask a host what it is,
 changing nothing there: its system and architecture (`uname -sm`), and the agterm-server release it takes or why there
-is none; a Windows host answers through its `agterm-ssh.exe` and takes none. `--json` prints `host`, `system`, `architecture` and
+is none; a Windows host answers through its `agterm-sh.exe` and takes none. `--json` prints `host`, `system`, `architecture` and
 `server` (`{available, asset}` or `{available, reason}`). For a host that takes a release it also asks what runs
 there and what is installed: `running` (`terminal`, a Mac in Live sessions, agterm-linux or agterm-win serving its
 windows; `server`; `cannot-serve`, an agterm too old or not in Live sessions; `nothing`), the installed server's version,

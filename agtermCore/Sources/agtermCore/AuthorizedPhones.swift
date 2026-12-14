@@ -401,7 +401,7 @@ public struct AuthorizedPhones: Sendable {
     }
 
     /// redeemerWord quotes the agtermctl path for the invite's command: a POSIX path in single quotes, or a Windows
-    /// drive path in escaped double quotes, which Win32-OpenSSH's cmd (or agterm-ssh, passing it to cmd) reads; cmd
+    /// drive path in escaped double quotes, which Win32-OpenSSH's cmd (or agterm-sh, passing it to cmd) reads; cmd
     /// expands `%` even inside quotes, so a path holding one is refused. Nil for a path neither form carries.
     static func redeemerWord(_ redeemer: String) -> String? {
         if redeemer.hasPrefix("/"), !redeemer.contains(where: { "'\"\\\n".contains($0) }) { return "'\(redeemer)'" }

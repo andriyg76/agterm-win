@@ -7,8 +7,8 @@ param(
     [ValidateRange(30, 600)][int]$CaseTimeoutSeconds = 180
 )
 $ErrorActionPreference = "Stop"
-$exe = Join-Path (Resolve-Path $App) "agterm-win.exe"
-if (-not (Test-Path $exe)) { throw "no agterm-win.exe in $App" }
+$exe = Join-Path (Resolve-Path $App) "agterm.exe"
+if (-not (Test-Path $exe)) { throw "no agterm.exe in $App" }
 # wsl.exe lists in UTF-16, which PowerShell 5.1 reads with a NUL after every character
 $list = (& wsl.exe -l -q 2>&1 | Out-String) -replace "`0", ""
 if ($list -notmatch [regex]::Escape($Distribution)) { throw "WSL distribution '$Distribution' is not installed" }

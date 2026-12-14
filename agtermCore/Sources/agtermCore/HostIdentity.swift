@@ -92,7 +92,7 @@ public struct HostIdentity: Sendable {
     public static func current() -> HostIdentity {
         #if os(Windows)
         // Win32-OpenSSH keeps its config and host keys under ProgramData and finds the user's home in the profile
-        // the token's account: USERNAME named SYSTEM in an agterm-server-win pane on a CI runner
+        // the token's account: USERNAME named SYSTEM in an agterm-server pane on a CI runner
         let user = NSUserName()
         #if DEBUG
         if let fixture = ProcessInfo.processInfo.environment["AGTERM_SSH_FIXTURE"], fixture.dropFirst().hasPrefix(":\\") {

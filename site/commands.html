@@ -5256,7 +5256,7 @@
                 agtermctl server probe DESTINATION [--json] [-p PORT] [-i FILE ...] [-J HOST] [-F FILE]
               </div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
-                Ask a host what it is without changing anything there: its system and architecture, and the agterm-server release it takes, or why there is none. A Windows host answers through its <span style="font-family: &quot;Fragment Mono&quot;, monospace">agterm-ssh.exe</span> and takes none.
+                Ask a host what it is without changing anything there: its system and architecture, and the agterm-server release it takes, or why there is none. A Windows host answers through its <span style="font-family: &quot;Fragment Mono&quot;, monospace">agterm-sh.exe</span> and takes none.
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--json</span> prints <span style="font-family: &quot;Fragment Mono&quot;, monospace">host</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">system</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">architecture</span> and <span style="font-family: &quot;Fragment Mono&quot;, monospace">server</span>: <span style="font-family: &quot;Fragment Mono&quot;, monospace">{available, asset}</span> or <span style="font-family: &quot;Fragment Mono&quot;, monospace">{available, reason}</span>. Exits 0 when the host answered, whether or not a release exists, and 1 when it could not be asked or its answer did not parse.

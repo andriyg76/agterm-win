@@ -14,7 +14,7 @@ public enum WSLServerHealth: Equatable, Sendable {
     /// terminalStopped: agterm-linux is installed and not running; the user starts agterm-server or waits for it
     case terminalStopped(installedServer: String?)
     case cannotServe(String)
-    /// answered: a Windows host's agterm-win or agterm-server-win answered `version` through `agterm-ssh.exe`; the connect
+    /// answered: a Windows host's agterm-win or agterm-server answered `version` through `agterm-sh.exe`; the connect
     /// checks the versions, since agterm-win installs, starts and replaces nothing there
     case answered
 

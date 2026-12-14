@@ -47,7 +47,7 @@ public struct RemoteCommands: Equatable, Sendable {
 
     /// invocation is `name`'s command running `words`. `{tty}` in the line becomes `-t` on an `interactive` call (a
     /// pane's attach) and is dropped on the others, which run on pipes. `{cmd}` takes `words` as one quoted word, for a
-    /// client that hands its arguments to a login shell as one line, such as plink or `agterm-ssh.exe -c`. A line without
+    /// client that hands its arguments to a login shell as one line, such as plink or `agterm-sh.exe -c`. A line without
     /// `{cmd}` gets `words` appended.
     public func invocation(for name: String, _ words: [String], interactive: Bool = false) -> [String]? {
         guard let line = command(for: name) else { return nil }

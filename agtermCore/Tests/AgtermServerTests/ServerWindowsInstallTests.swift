@@ -25,7 +25,7 @@ struct ServerWindowsInstallTests {
     @Test func theLogonTaskServesTheServersOwnStateWithEveryPathQuoted() {
         let arguments = ServerWindowsInstall.createTaskArguments(layout, user: "jo")
         #expect(arguments.prefix(10) == ["/Create", "/F", "/TN", "agterm-server", "/SC", "ONLOGON", "/RU", "jo", "/IT", "/TR"])
-        #expect(arguments.last == #""C:\Users\Jo Smith\.local\lib\agterm-server\agterm-server-win.exe" serve --state-dir "C:\Users\Jo Smith\.local\state\agterm-server""#)
+        #expect(arguments.last == #""C:\Users\Jo Smith\.local\lib\agterm-server\agterm-server.exe" serve --state-dir "C:\Users\Jo Smith\.local\state\agterm-server""#)
     }
 
     @Test func aUserWithoutTheTaskRightStartsFromTheRunKeyWithTheSameLine() {

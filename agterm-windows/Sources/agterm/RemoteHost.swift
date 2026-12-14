@@ -40,7 +40,7 @@ struct RemoteHost {
         let ping = runLine(":")
         guard ping.status == 0 else {
             let detail = (ping.stderr.isEmpty ? "exit \(ping.status)" : ping.stderr.trimmingCharacters(in: .whitespacesAndNewlines))
-                + "; a Windows host needs agterm-win or agterm-server-win running there and agterm-ssh.exe as sshd's DefaultShell"
+                + "; a Windows host needs agterm-win or agterm-server running there and agterm-sh.exe as sshd's DefaultShell"
             return WSLServerInspection(health: .distributionUnreachable(detail), detail: detail)
         }
         let answer = runLine(RemoteHostState.posixScript)

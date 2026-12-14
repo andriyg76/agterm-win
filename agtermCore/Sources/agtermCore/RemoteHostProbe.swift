@@ -1,7 +1,7 @@
 import Foundation
 
 /// RemoteHostProbe asks a POSIX host for its system and architecture before `server install` sends it anything, and
-/// from those whether an agterm-server release exists for it. A Windows host answers as one through `agterm-ssh.exe`.
+/// from those whether an agterm-server release exists for it. A Windows host answers as one through `agterm-sh.exe`.
 public enum RemoteHostProbe {
     public struct Platform: Equatable, Sendable {
         /// system and architecture are `uname -s` and `uname -m`.

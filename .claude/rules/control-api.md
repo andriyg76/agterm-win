@@ -359,7 +359,7 @@ command of their own instead of `ssh <host>`, in the Java properties format, par
 runs its command's words followed by the same `/bin/sh -c SCRIPT` ssh would carry as one line (the attach by
 `/usr/bin/env … zmx attach`), so the command must run its arguments as a program, and any other name stays an ssh
 destination. `RemoteCommands.invocation` owns the two placeholders: `{cmd}` puts those words there as one
-`shellQuotedLine` word, for ssh-style clients that join their arguments (plink, `agterm-ssh.exe -c`), and
+`shellQuotedLine` word, for ssh-style clients that join their arguments (plink, `agterm-sh.exe -c`), and
 `{tty}` becomes `-t` on the attach alone; core names no transport.
 `RemoteCommands.defineTransient` adds a name for the process's life, after the file's entries and never written;
 agterm-win defines one from a request's `remoteLine` (`window.remote.open`, `session.remote.new`, `zmx.tree`,
@@ -379,8 +379,8 @@ entry's argv (`Entry.record` keeps the record), and `RemotesMigration` folds `re
 `remotes.conf` in once at launch, keeping both originals. `RemoteForwards` (agterm-win) holds a record's `forward`
 tunnels while its window is open (`window.list` `remote.forward`); a docker record's `create` is ensured in
 `RemoteHost.inspect` through `RemotesConf.ensureContainer`, and `server recreate` is a local-only CLI like `server install`.
-Core never detects Windows (#608): a Windows host is POSIX to every client through its `agterm-ssh.exe`, whose copy
-beside `agterm-server-win.exe` points its `agtermctl` at that server's state. agterm-win's `RemoteHost.inspect` asks
+Core never detects Windows (#608): a Windows host is POSIX to every client through its `agterm-sh.exe`, whose copy
+beside `agterm-server.exe` points its `agtermctl` at that server's state. agterm-win's `RemoteHost.inspect` asks
 `version` first and takes a reply listing `profiles` (only Windows hosts list them) as an answered Windows host:
 no install, start or #333 question, only the connect's protocol check.
 

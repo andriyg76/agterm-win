@@ -3412,7 +3412,7 @@ final class NativeShell {
 
     /// noticeMessages are each server's notice: its bootstrap step while one runs, else its catalog connection's.
     private var noticeMessages: [NoticeBar.Message] {
-        [NativeApp.liveResetNotice, NativeApp.remotesNotice, NativeUpdates.shared.notice,
+        [NativeApp.liveResetNotice, NativeApp.remotesNotice, NativeApp.defaultShellNotice, NativeUpdates.shared.notice,
          serverName.flatMap { RemoteForwards.notice(NativeControl.serverParts($0).name) }].compactMap { $0 } + servers.compactMap { server in
             if let bootstrap = server.bootstrapNotice {
                 guard server.attempt != nil, bootstrap.severity == .progress, !bootstrap.actions.contains(.stop) else { return bootstrap }

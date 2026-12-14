@@ -17,7 +17,7 @@ enum NativeApp {
     static var book = WindowBook(entries: [])
     static private(set) var settingsURL = URL(fileURLWithPath: "native.json")
     static var settings = NativeSettings()
-    /// installedIcon is the app icon the installer chose, the icon file beside agterm-win.exe; nil for a portable copy.
+    /// installedIcon is the app icon the installer chose, the icon file beside agterm.exe; nil for a portable copy.
     static let installedIcon = AppIconColor.installed(try? String(
         contentsOf: (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).deletingLastPathComponent()
             .appendingPathComponent("icon"), encoding: .utf8))
@@ -615,6 +615,15 @@ enum NativeApp {
 
     /// remotesNotice says what this launch's move into remotes.conf did, until dismissed.
     static var remotesNotice: NoticeBar.Message?
+
+    static let defaultShellNotice: NoticeBar.Message? = {
+        var units = [UInt16](repeating: 0, count: 1024)
+        var size = DWORD(units.count * 2)
+        let read = RegGetValueW(HKEY(bitPattern: Int(Int32(bitPattern: 0x8000_0002))), Array(#"SOFTWARE\OpenSSH"#.utf16) + [0], Array("DefaultShell".utf16) + [0],
+                                DWORD(RRF_RT_REG_SZ), nil, &units, &size) == 0
+        let text = SshCommandShim.formerShellNotice(defaultShell: read ? String(decoding: units.prefix { $0 != 0 }, as: UTF16.self) : nil)
+        return text.map { NoticeBar.Message(source: "sshd", text: $0, severity: .info) }
+    }()
 
     /// seedRemoteCommands writes `remotes.conf` with a `wsl` record per WSL distribution when the file does not exist;
     /// an existing file is the user's and is never rewritten.

@@ -247,6 +247,33 @@ struct RemotesMigrationTests {
         #expect(text.hasPrefix("# remotes.conf") && RemotesConf.parse(text).conf.records.map(\.name) == ["Ubuntu"])
     }
 
+    @Test func windowsShellRecordsAreCommentedOutAndTheOldShimRenamedLeavingTheRestAsWritten() throws {
+        let conf = """
+        [remote.box]
+        cmd = 'docker exec -i {tty} box'
+
+        [remote.ps]
+        cmd = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -Command {cmd}'
+
+        [remote.server]
+        cmd = '"C:\\Users\\me\\.local\\lib\\agterm-server\\agterm-ssh.exe" -c {cmd}'
+
+        [remote.ubuntu]
+        cmd = 'wsl.exe -d Ubuntu -e'
+
+        """
+        let dir = try directory(["remotes.conf": conf, "remote.properties": "local = cmd /d /c\n"])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let notes = RemotesMigration.run(configDirectory: dir)
+        #expect(notes.count == 2 && notes[1].contains("server now run agterm-sh.exe") && notes[1].contains("ps, local commented out"))
+        let text = read(dir, "remotes.conf") ?? ""
+        let records = RemotesConf.parse(text).conf.records
+        #expect(records.map(\.name) == ["box", "server", "ubuntu"])
+        #expect(records[1].target == #""C:\Users\me\.local\lib\agterm-server\agterm-sh.exe" -c {cmd}"#)
+        #expect(text.contains("# cmd = 'cmd /d /c'") && read(dir, "remotes.conf.before-agterm-sh") != nil)
+        #expect(RemotesMigration.run(configDirectory: dir).isEmpty)
+    }
+
     @Test func aBrokenTomlFileIsNeitherConvertedNorAppendedTo() throws {
         let broken = "[remote.ubuntu]\nwsl = 'Ubuntu\n"
         let dir = try directory(["remotes.conf": broken, "remote.properties": "box = docker exec -i box\n"])

@@ -78,7 +78,7 @@ jobs:
       ref: ${{ needs.version.outputs.sha }}
       tests: false
 
-  # agterm-server-win per architecture, before the apps: each app vouches for both zips, as for the Linux tarballs
+  # agterm-server per architecture, before the apps: each app vouches for both zips, as for the Linux tarballs
   server-windows:
     needs: version
     strategy:
@@ -200,15 +200,16 @@ jobs:
           path: agterm-windows/build/release/stage
           if-no-files-found: error
 
-  # both architectures' stages and agterm-server-win zips go to SignPath in one request and the installers in a second, so a
+  # both architectures' stages and agterm-server zips go to SignPath in one request and the installers in a second, so a
   # release waits on two approvals; the installers, portable zips and MSIX are built from the signed stages, so every shipped
   # exe is signed. The signed zips' sha256 replace the unsigned ones in the stages' agterm-server.sha256 and the release's.
   # server-release.yml's intermediate servers stay unsigned.
   # Without SIGNPATH_ORGANIZATION_ID both requests are skipped and the release ships unsigned. The artifact configurations:
   #   stages:     <zip-file>
   #                 <pe-file-set>
-  #                   <include path="stage-*/agterm-win.exe" min-matches="2" max-matches="2"/>
+  #                   <include path="stage-*/agterm.exe" min-matches="2" max-matches="2"/>
   #                   <include path="stage-*/agtermctl.exe" min-matches="2" max-matches="2"/>
+  #                   <include path="stage-*/agterm-sh.exe" min-matches="2" max-matches="2"/>
   #                   <include path="stage-*/agterm-ssh.exe" min-matches="2" max-matches="2"/>
   #                   <include path="stage-*/zmx/*/zmx.exe" min-matches="2" max-matches="2"/>
   #                   <for-each><authenticode-sign/></for-each>
@@ -216,7 +217,8 @@ jobs:
   #                 <zip-file-set>
   #                   <include path="server/agterm-server-*-windows-*.zip" min-matches="2" max-matches="2"/>
   #                   <for-each><pe-file-set>
-  #                     <include path="agterm-server-win.exe"/><include path="agtermctl.exe"/><include path="zmx.exe"/>
+  #                     <include path="agterm-server.exe"/><include path="agtermctl.exe"/><include path="zmx.exe"/>
+  #                     <include path="agterm-sh.exe"/><include path="agterm-ssh.exe"/>
   #                     <for-each><authenticode-sign/></for-each>
   #                   </pe-file-set></for-each>
   #                 </zip-file-set>
@@ -272,7 +274,7 @@ jobs:
           output-artifact-directory: agterm-windows/build/stages-signed
       # an unsigned zip must be the one server-windows hashed; a signed one is hashed here, into the stages and the release
       - id: server
-        name: agterm-server-win sha256
+        name: agterm-server sha256
         env:
           SERVER_VERSION: ${{ needs.version.outputs.version }}-agw
           SHA256_X86_64: ${{ needs.server-windows.outputs.sha256-x86_64 }}
