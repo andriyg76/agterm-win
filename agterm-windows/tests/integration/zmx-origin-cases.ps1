@@ -112,7 +112,7 @@ function Get-StreamSnapshot([string]$State, [string]$Command, [hashtable]$Hello,
 
 $shellTeardowns["zmx-tree-origin"] = { param($Shell) Stop-LiveDaemons $Shell }
 
-# catalog-status-glyph (#663, umputun/agterm#1226): the catalog a phone or a Mac subscribes to carries each session's
+# catalog-status-glyph (#663, umputun/agterm#1226): the activity catalog a phone or a Mac subscribes to carries each session's
 # status glyph as this PC's sidebar draws it: Settings' shape and color for the state, a per-call --color over it, and
 # --blink.
 $shellPreparations["catalog-status-glyph"] = {
@@ -133,7 +133,7 @@ $shellCases["catalog-status-glyph"] = {
     Invoke-Ctl $state @("session", "status", "blocked", "--blink", "--target", $plain) | Out-Null
     Invoke-Ctl $state @("session", "status", "blocked", "--color", "#00FF00", "--target", $tinted) | Out-Null
     $window = (Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.open } | Select-Object -First 1
-    $snapshot = Get-StreamSnapshot $state "agtermctl catalog subscribe" @{ version = 1; window = $window.id; pageRows = $true }
+    $snapshot = Get-StreamSnapshot $state "agtermctl catalog subscribe" @{ version = 1; window = $window.id; pageRows = $true; activity = $true }
     if (-not $snapshot) { return @("no catalog snapshot of window $($window.id)") }
     $failures = @()
     $sessions = @($snapshot.workspaces | % { $_.sessions })
