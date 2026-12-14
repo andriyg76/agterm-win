@@ -12,7 +12,7 @@ $agterm = Get-Content (Join-Path $root "AGTERM_VERSION") -TotalCount 1
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "VERSION must be a.b.c, got $Version" }
 
 $build = Join-Path $root ".build\release"
-foreach ($exe in "agterm-win.exe", "agtermctl.exe", "agterm-ssh.exe") {
+foreach ($exe in "agterm.exe", "agtermctl.exe", "agterm-sh.exe") {
     if (-not (Test-Path (Join-Path $build $exe))) {
         throw "no $build\$exe; run scripts\swift-build-static.ps1 and scripts\swift-build-static.ps1 --product agtermctl"
     }

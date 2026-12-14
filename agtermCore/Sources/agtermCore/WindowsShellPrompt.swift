@@ -1,7 +1,7 @@
 import Foundation
 
 /// WindowsShellPrompt makes a Windows shell report its working directory with OSC 9;9, the sequence ConPTY passes
-/// through: agterm-win's profiles and agterm-server-win's panes start cmd and PowerShell with it.
+/// through: agterm-win's profiles and agterm-server's panes start cmd and PowerShell with it.
 public enum WindowsShellPrompt {
     /// cmd is a `prompt` command; it replaces a PROMPT of the user's own, which cmd offers no way to wrap.
     public static let cmd = #"prompt $e]9;9;$P$e\$P$G"#

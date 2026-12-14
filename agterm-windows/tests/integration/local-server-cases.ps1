@@ -1,6 +1,7 @@
-# local-server (#428): agterm-server-win from the zip windows.yml packs from the same commit, installed into a home the
-# case owns (AGTERM_SERVER_HOME) and reached as the remotes.conf record `[remote.local-server] cmd = 'cmd /d /c'`, so a server
-# window's path runs on any Windows runner, arm64 included, without WSL or Docker. Dot-sourced by shell-cases.ps1.
+# local-server (#428): agterm-server from the zip windows.yml packs from the same commit, installed into a home the
+# case owns (AGTERM_SERVER_HOME) and reached through the server's own agterm-sh.exe as the remotes.conf record
+# `[remote.local-server] cmd = '"…\agterm-sh.exe" -c {cmd}'`, as sshd runs its DefaultShell (#608), so a server window's
+# path runs on any Windows runner, arm64 included, without WSL, Docker or sshd. Dot-sourced by shell-cases.ps1.
 # AGTERM_WIN_SERVER_ZIP names the zip, or the folder package-server.ps1 wrote it to; the cases skip without it.
 
 $localServerName = "local-server"
@@ -39,15 +40,17 @@ function Start-LocalServer([string]$state, [hashtable]$Settings = @{}, [hashtabl
         $variables = @{ AGTERM_SERVER_HOME = $serverHome } + $Environment
         $saved = @{}
         foreach ($key in $variables.Keys) { $saved[$key] = [Environment]::GetEnvironmentVariable($key); [Environment]::SetEnvironmentVariable($key, $variables[$key]) }
-        try { $install = (& (Join-Path $new "agterm-server-win.exe") install 2>&1 | Out-String).Trim(); $code = $LASTEXITCODE }
+        try { $install = (& (Join-Path $new "agterm-server.exe") install 2>&1 | Out-String).Trim(); $code = $LASTEXITCODE }
         finally { foreach ($key in $saved.Keys) { [Environment]::SetEnvironmentVariable($key, $saved[$key]) } }
         Set-Content (Join-Path (Split-Path $state) "server-install.txt") $install
         Note "local server install exited $code"
-        if ($code -ne 0) { throw "agterm-server-win install exited $code`: $install" }
+        if ($code -ne 0) { throw "agterm-server install exited $code`: $install" }
 
         $config = Join-Path $state "config"
         New-Item -ItemType Directory -Force $config | Out-Null
-        [IO.File]::WriteAllText((Join-Path $config "remotes.conf"), "# seeded by the local-server cases`n$(Format-Remote $localServerName 'cmd /d /c')`n")
+        $shim = Join-Path $serverHome ".local\lib\agterm-server\agterm-sh.exe"
+        $command = '"' + $shim + '" -c {cmd}'
+        [IO.File]::WriteAllText((Join-Path $config "remotes.conf"), "# seeded by the local-server cases`n$(Format-Remote -Name $localServerName -Value $command)`n")
         $native = @{ general = @{ serverUpdates = "older" } } + $Settings
         [IO.File]::WriteAllText((Join-Path $state "native.json"), ($native | ConvertTo-Json -Depth 8))
     } catch {

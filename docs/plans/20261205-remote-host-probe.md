@@ -3,6 +3,9 @@
 Issue: #198 (Install and release, Transport). Before anything is downloaded or changed on a host, agterm asks it
 what it is and decides: attach, start, install, or say there is nothing for this platform.
 
+Superseded for Windows hosts by #608: the shell detection, the cmd/PowerShell lines and every install or start on a
+Windows host are gone; such a host answers through its `agterm-ssh.exe` and the probe is POSIX only.
+
 ## Stages (owner, 2026-12-05)
 
 1. **Probe** — done (8bb93de): `RemoteHostProbe` (sections 1, 2), `server install` runs it first, `server probe`.

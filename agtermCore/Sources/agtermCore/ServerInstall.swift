@@ -23,32 +23,14 @@ public enum ServerInstall {
     /// downloadLimit is the largest download accepted, in bytes.
     public static let downloadLimit = 256 << 20
 
-    /// Target is the release asset a host takes, from `RemoteHostProbe.server(for:host:)`.
-    public enum Target: Equatable, Sendable {
-        case linux(architecture: String)
-        /// windows is the zip `agterm-windows/scripts/package-server.ps1` packs, unpacked and installed through cmd.
-        case windows(architecture: String)
-    }
-
     public static func assetName(version: String, architecture: String) -> String {
-        assetName(version: version, target: .linux(architecture: architecture))
-    }
-
-    public static func assetName(version: String, target: Target) -> String {
-        switch target {
-        case .linux(let architecture): "agterm-server-\(version)-linux-\(architecture).tar.gz"
-        case .windows(let architecture): "agterm-server-\(version)-windows-\(architecture).zip"
-        }
+        "agterm-server-\(version)-linux-\(architecture).tar.gz"
     }
 
     /// repository is the GitHub repository whose releases carry the tarballs; agterm-win names its own in `SERVER_RELEASE`.
     public static func downloadURL(version: String, architecture: String, repository: String = "umputun/agterm") -> URL {
-        downloadURL(version: version, target: .linux(architecture: architecture), repository: repository)
-    }
-
-    public static func downloadURL(version: String, target: Target, repository: String = "umputun/agterm") -> URL {
         URL(string: "https://github.com/\(repository)/releases/download/\(releaseTag(version: version))/"
-            + assetName(version: version, target: target))!
+            + assetName(version: version, architecture: architecture))!
     }
 
     /// releaseTag is the tag whose release carries `version`'s tarballs: agterm-win's intermediate server release
@@ -153,93 +135,19 @@ public enum ServerInstall {
     /// installerCommand runs the tarball's installer from where the unpack put it.
     static let installerCommand = #"bash "$HOME/.local/lib/agterm-server/install.sh""#
 
-    /// windowsUnpackLine is the Windows unpack, with the zip on stdin, into `agterm-server.new` beside the live directory;
-    /// the new server's `install` moves it in. No quote anywhere: Process and Go quote an argument with `\"`, which cmd
-    /// does not read, and `cd /d` takes a profile path with spaces unquoted.
-    static var windowsUnpackLine: String {
-        "cd /d \(windowsHome)" + #" && (if exist .local\lib\agterm-server.new rmdir /s /q .local\lib\agterm-server.new) "#
-            + #"&& mkdir .local\lib\agterm-server.new && tar -xf - -C .local\lib\agterm-server.new"#
-    }
-
-    /// windowsInstallerLine runs the unpacked server's `install`, `install.sh`'s Windows counterpart.
-    static var windowsInstallerLine: String { "cd /d \(windowsHome)" + #" && .local\lib\agterm-server.new\agterm-server-win.exe install"# }
-
-    /// windowsVersionLine asks the installed server's agtermctl for its version: outside a pane nothing names the server's
-    /// state, so the line names it, with no space before `&&`, which `set` would keep in the value.
-    static var windowsVersionLine: String { windowsServerAgtermctl + " version --json" }
-
-    /// windowsServerAgtermctl is the installed server's agtermctl, pointed at the server's socket for the rest of the line.
-    static var windowsServerAgtermctl: String {
-        "set AGTERM_STATE_DIR=\(windowsHome)" + #"\.local\state\agterm-server&& "# + windowsHome + #"\.local\bin\agtermctl.exe"#
-    }
-
-    /// windowsHome holds the server's `.local`: agterm-win's own `AGTERM_SERVER_HOME`, which a test sets to reach a server
-    /// of its own (#428), else the host's profile, which cmd expands there.
-    static var windowsHome: String {
-        ProcessInfo.processInfo.environment["AGTERM_SERVER_HOME"].flatMap { $0.isEmpty ? nil : $0 } ?? "%USERPROFILE%"
-    }
-
-    /// versionCommand reads the installed server's version for `target` in the probed `shell`, as `installedVersion` reads it.
-    public static func versionCommand(_ connection: TerminfoInstall.Connection, target: Target, shell: RemoteHostProbe.Shell,
-                                      ssh: String = "ssh", remotes: RemoteCommands = .current) throws -> [String] {
-        guard case .windows = target else {
-            return try RemoteSession.controlCommand(host: connection.destination, arguments: ["version"], remotes: remotes)
-        }
-        return try windowsCommand(connection, shell: shell, ssh: ssh, remotes: remotes, line: windowsVersionLine)
+    /// versionCommand reads the installed server's version, as `installedVersion` reads it.
+    public static func versionCommand(_ connection: TerminfoInstall.Connection, remotes: RemoteCommands = .current) throws -> [String] {
+        try RemoteSession.controlCommand(host: connection.destination, arguments: ["version"], remotes: remotes)
     }
 
     /// posixStartLine starts the installed server through its own installer, which knows systemd from a detached start.
     public static let posixStartLine = installerCommand + " --start"
 
-    /// windowsStartLine starts the installed server: its logon task, else a detached process.
-    static var windowsStartLine: String { "cd /d \(windowsHome)" + #" && .local\lib\agterm-server\agterm-server-win.exe start"# }
-
     /// startCommand starts an installed server and waits for it to answer: `install.sh --start` (systemd, or a detached
-    /// process where systemd is not pid 1) or `agterm-server-win start`.
-    public static func startCommand(_ connection: TerminfoInstall.Connection, target: Target, shell: RemoteHostProbe.Shell,
-                                    ssh: String = "ssh", remotes: RemoteCommands = .current) throws -> [String] {
-        guard case .windows = target else {
-            return try command(connection, ssh: ssh, remotes: remotes, line: posixStartLine, script: posixStartLine)
-        }
-        return try windowsCommand(connection, shell: shell, ssh: ssh, remotes: remotes, line: windowsStartLine)
-    }
-
-    /// windowsTerminalStartLine starts agterm-win in the logged-on user's session through a one-off task: a child of the
-    /// ssh session would end with it. The task runs `agterm-win.exe` from the user's PATH, which the installer extends,
-    /// since a path with spaces would need the quotes this line cannot carry.
-    static let windowsTerminalStartLine = #"schtasks /Create /F /TN agterm-win-start /SC ONCE /ST 00:00 /RU %USERNAME% /IT "#
-        + #"/TR agterm-win.exe >nul && schtasks /Run /TN agterm-win-start"#
-
-    public static func terminalStartCommand(_ connection: TerminfoInstall.Connection, shell: RemoteHostProbe.Shell,
-                                            ssh: String = "ssh", remotes: RemoteCommands = .current) throws -> [String] {
-        try windowsCommand(connection, shell: shell, ssh: ssh, remotes: remotes, line: windowsTerminalStartLine)
-    }
-
-    /// unpackCommand is the unpack for `target` in the probed `shell`.
-    public static func unpackCommand(_ connection: TerminfoInstall.Connection, target: Target, shell: RemoteHostProbe.Shell,
-                                     ssh: String = "ssh", remotes: RemoteCommands = .current) throws -> [String] {
-        guard case .windows = target else { return try unpackCommand(connection, ssh: ssh, remotes: remotes) }
-        return try windowsCommand(connection, shell: shell, ssh: ssh, remotes: remotes, line: windowsUnpackLine)
-    }
-
-    /// installerCommand is the installer for `target` in the probed `shell`.
-    public static func installerCommand(_ connection: TerminfoInstall.Connection, target: Target, shell: RemoteHostProbe.Shell,
-                                        ssh: String = "ssh", remotes: RemoteCommands = .current) throws -> [String] {
-        guard case .windows = target else { return try installerCommand(connection, ssh: ssh, remotes: remotes) }
-        return try windowsCommand(connection, shell: shell, ssh: ssh, remotes: remotes, line: windowsInstallerLine)
-    }
-
-    /// windowsCommand is `line` for cmd: as it is for an ssh host whose login shell is cmd, inside `cmd /d /c '…'` for
-    /// PowerShell, whose single quotes keep it one word, and after `cmd /d /c` as words for a defined remote.
-    static func windowsCommand(_ connection: TerminfoInstall.Connection, shell: RemoteHostProbe.Shell, ssh: String,
-                                       remotes: RemoteCommands, line: String) throws -> [String] {
-        if let carried = remotes.invocation(for: connection.destination, ["cmd", "/d", "/c", line]) {
-            guard connection == TerminfoInstall.Connection(destination: connection.destination) else {
-                throw Failure.sshOptionsForDefinedRemote(connection.destination)
-            }
-            return carried
-        }
-        return try TerminfoInstall.sshCommand(connection, ssh: ssh) + [shell == .powershell ? "cmd /d /c '\(line)'" : line]
+    /// process where systemd is not pid 1).
+    public static func startCommand(_ connection: TerminfoInstall.Connection, ssh: String = "ssh",
+                                    remotes: RemoteCommands = .current) throws -> [String] {
+        try command(connection, ssh: ssh, remotes: remotes, line: posixStartLine, script: posixStartLine)
     }
 
     public static func probeCommand(_ connection: TerminfoInstall.Connection, ssh: String = "ssh",

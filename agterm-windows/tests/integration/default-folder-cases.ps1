@@ -1,5 +1,5 @@
 # Default folder (#480): a workspace's folder, and the root's for top-level sessions, is where a new session starts unless
-# it names its own. The local case runs on any runner; the server one runs against a local agterm-server-win in hosted CI
+# it names its own. The local case runs on any runner; the server one runs against a local agterm-server in hosted CI
 # and its docker- twin in the gate. Dot-sourced by shell-cases.ps1 after server-twin-cases.ps1, whose helpers it uses.
 
 function Get-WorkspaceNode([string]$State, [string]$Id, [string]$Window = "") {

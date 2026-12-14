@@ -7,9 +7,15 @@ $shellPreparations["remote-open-unanswered"] = {
     param($state)
     $config = Join-Path $state "config"
     New-Item -ItemType Directory -Force $config | Out-Null
-    # PowerShell joins every argument into one script, so the trailing # comments out the probe's own words
-    [IO.File]::WriteAllText((Join-Path $config "remotes.conf"),
-        "[remote.$remoteOpenName]`ncmd = 'powershell -NoProfile -Command Start-Sleep 60; exit 1 #'`n")
+    # a program that ignores the probe's words and never answers; a cmd or PowerShell record is commented out at launch (#630)
+    $csc = @("Framework64", "Framework") | % { Join-Path $env:WINDIR "Microsoft.NET\$_\v4.0.30319\csc.exe" } | ? { Test-Path $_ } | Select-Object -First 1
+    if (-not $csc) { throw "no csc.exe in the .NET Framework folders" }
+    $source = Join-Path $state "hang.cs"
+    $hang = Join-Path $state "hang.exe"
+    [IO.File]::WriteAllText($source, "static class Hang { static int Main() { System.Threading.Thread.Sleep(60000); return 1; } }")
+    $built = (& $csc /nologo /target:exe "/out:$hang" $source 2>&1 | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0) { throw "csc exited $LASTEXITCODE`: $built" }
+    [IO.File]::WriteAllText((Join-Path $config "remotes.conf"), "[remote.$remoteOpenName]`ncmd = '`"$hang`"'`n")
 }
 $shellCaseLimits["remote-open-unanswered"] = 240
 $shellCases["remote-open-unanswered"] = {

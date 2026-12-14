@@ -121,7 +121,6 @@ struct RemoteCommandsTests {
         #expect(Array(attach.prefix(5)) == ["plink", "-batch", "-t", "-load", "box"] && attach.count == 6)
         let words = ["/bin/sh", "-c", "zmx list --json"]
         #expect(remotes.invocation(for: "box", words) == ["plink", "-batch", "-load", "box", CommandRestore.shellQuotedLine(words)])
-        #expect(remotes.invocation(for: "box", ["cmd", "/d", "/c", "ver"]) == ["plink", "-batch", "-load", "box", "cmd /d /c \"ver\""])
         #expect(wsl.invocation(for: "Ubuntu", words) == ["wsl.exe", "-d", "Ubuntu", "-e"] + words)
     }
 

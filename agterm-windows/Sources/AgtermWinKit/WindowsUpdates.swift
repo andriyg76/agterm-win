@@ -9,7 +9,7 @@ public enum WindowsUpdates {
     public enum Channel: String, Sendable, CaseIterable {
         case github, winget, choco, zip, store
 
-        /// read is the channel file beside agterm-win.exe (`{app}\channel` from the installer, `channel` in the portable
+        /// read is the channel file beside agterm.exe (`{app}\channel` from the installer, `channel` in the portable
         /// zip); a packaged copy is the Store's whatever the file says.
         public static func read(_ text: String?, packaged: Bool) -> Channel? {
             if packaged { return .store }

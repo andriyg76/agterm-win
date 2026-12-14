@@ -5,10 +5,10 @@ import WinSDK
 import agtermCore
 
 // The native Win32 implementation is the only application path:
-//   agterm-win.exe [--wsl <remote>] [--profile <name>]...
-//   agterm-win.exe [--install-server] [--wsl <remote>]
-//   agterm-win.exe --local [<name>]
-//   agterm-win.exe -- <command line>
+//   agterm.exe [--wsl <remote>] [--profile <name>]...
+//   agterm.exe [--install-server] [--wsl <remote>]
+//   agterm.exe --local [<name>]
+//   agterm.exe -- <command line>
 //
 // A remotes.conf remote's agterm-server starts only on `--wsl`, `--install-server`, the menu, or the choice to start it at launch.
 // Unless `--install-server` is set, agterm-win probes the remote first and installs or starts agterm-server when needed.
@@ -42,7 +42,7 @@ func log(_ message: String) {
 // the module's own path: launched through an MSIX App Execution Alias, argv[0] is the alias in WindowsApps
 private let executableFolder = (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).deletingLastPathComponent()
 
-/// bundled is `name` beside agterm-win.exe, as stage.ps1 lays a package out, else `source` in the source tree.
+/// bundled is `name` beside agterm.exe, as stage.ps1 lays a package out, else `source` in the source tree.
 private func bundled(_ name: String, source: String) -> URL {
     let beside = executableFolder.appendingPathComponent(name)
     if FileManager.default.fileExists(atPath: beside.path) { return beside }

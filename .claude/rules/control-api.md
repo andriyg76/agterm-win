@@ -296,7 +296,7 @@ over injectable effects, and no archive bytes are sent to the host until the tar
 A `remote.properties` name runs the same three steps through its command (below) and refuses ssh's options.
 On agterm-win (`ServerCommandsWindows.swift`) it installs only on such a name, with curl.exe and certutil, and the
 app's install button runs it.
-Its first step is `RemoteHostProbe` (shell family, then system and architecture), which `server probe` runs alone;
+Its first step is `RemoteHostProbe` (`uname -sm`), which `server probe` runs alone;
 `RemoteHostState` then reads what runs and is installed there and picks the step an attach takes, which `server start`
 carries out without asking (a step that would ask exits 5 naming its flag). All three stay under this exemption, opening
 no socket; agterm-win's attach ensure (`WSLServerHealth(facts:)`) reads the same facts.
@@ -359,7 +359,7 @@ command of their own instead of `ssh <host>`, in the Java properties format, par
 runs its command's words followed by the same `/bin/sh -c SCRIPT` ssh would carry as one line (the attach by
 `/usr/bin/env … zmx attach`), so the command must run its arguments as a program, and any other name stays an ssh
 destination. `RemoteCommands.invocation` owns the two placeholders: `{cmd}` puts those words there as one
-`shellQuotedLine` word (a `cmd /d /c` line in double quotes), for ssh-style clients that join their arguments, and
+`shellQuotedLine` word, for ssh-style clients that join their arguments (plink, `agterm-sh.exe -c`), and
 `{tty}` becomes `-t` on the attach alone; core names no transport.
 `RemoteCommands.defineTransient` adds a name for the process's life, after the file's entries and never written;
 agterm-win defines one from a request's `remoteLine` (`window.remote.open`, `session.remote.new`, `zmx.tree`,
@@ -379,11 +379,10 @@ entry's argv (`Entry.record` keeps the record), and `RemotesMigration` folds `re
 `remotes.conf` in once at launch, keeping both originals. `RemoteForwards` (agterm-win) holds a record's `forward`
 tunnels while its window is open (`window.list` `remote.forward`); a docker record's `create` is ensured in
 `RemoteHost.inspect` through `RemotesConf.ensureContainer`, and `server recreate` is a local-only CLI like `server install`.
-A name whose probe finds Windows is recorded in `RemoteWindowsHosts`, and every `RemoteSession` builder then sends one cmd line:
-the server's or the terminal's `agtermctl.exe --argv-base64 WORDS` (`RemoteWindowsLine`), since cmd carries no quote, `%`
-or operator safely through ssh and PowerShell and stdin belongs to the streams; the attach runs zmx through the hidden
-`agtermctl remote-exec`, which maps the portable daemon name to the host's local one as `agterm-ssh.exe` does.
-Only agterm-win's ensure records a host today (`RemoteHost.inspect`); a Mac still relies on `agterm-ssh.exe`.
+Core never detects Windows (#608): a Windows host is POSIX to every client through its `agterm-sh.exe`, whose copy
+beside `agterm-server.exe` points its `agtermctl` at that server's state. agterm-win's `RemoteHost.inspect` asks
+`version` first and takes a reply listing `profiles` (only Windows hosts list them) as an answered Windows host:
+no install, start or #333 question, only the connect's protocol check.
 
 ## Organization commands
 

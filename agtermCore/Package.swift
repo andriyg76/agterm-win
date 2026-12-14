@@ -7,7 +7,7 @@ let package = Package(
     products: [
         .library(name: "agtermCore", targets: ["agtermCore"]),
         .library(name: "AgtermResponsibility", targets: ["AgtermResponsibility"]),
-        // Windows hosts' shells (agterm-win and agterm-server-win); a Mac or Linux host has one login shell
+        // Windows hosts' shells (agterm-win and agterm-server); a Mac or Linux host has one login shell
         .library(name: "AgtermLaunchProfiles", targets: ["AgtermLaunchProfiles"]),
         .executable(name: "agtermctl", targets: ["agtermctl"]),
         .executable(name: "agterm-server", targets: ["agterm-server"]),
@@ -55,10 +55,7 @@ package.targets[0].dependencies.append(.product(name: "Markdown", package: "swif
 #endif
 
 #if os(Windows)
-// the Windows server ships as agterm-server-win.exe (docs/plans/20261205-remote-host-probe.md); its tests and
-// agtermctl's run on macOS and Linux until the port reaches them.
-package.products.removeAll { $0.name == "agterm-server" }
-package.products.append(.executable(name: "agterm-server-win", targets: ["agterm-server"]))
+// the server's tests and agtermctl's run on macOS and Linux until the port reaches them
 package.targets.removeAll {
     ["AgtermServerTests", "session-wait-watchdog-probe", "agtermctlKitTests"].contains($0.name)
 }

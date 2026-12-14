@@ -1,5 +1,5 @@
 # Server cases on two servers, one body each (#428), as server-panes-cases.ps1: the plain name runs against a local
-# agterm-server-win in hosted CI, the docker- twin against the Linux agterm-server in the gate. The overlay and status
+# agterm-server in hosted CI, the docker- twin against the Linux agterm-server in the gate. The overlay and status
 # cases' WSL versions stay in the gate (overlay-cases.ps1); their local-server- versions share the same bodies.
 # Dot-sourced by shell-cases.ps1 after local-server-cases.ps1 and server-panes-cases.ps1.
 

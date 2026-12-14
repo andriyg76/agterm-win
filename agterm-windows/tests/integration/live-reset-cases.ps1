@@ -51,7 +51,7 @@ $shellCases["live-reset"] = {
     $reply = Invoke-Ctl $state @("zmx", "reset", "--force")
     if (-not $reply.ok) { return $failures + @("zmx reset --force failed: $($reply.error)") }
     if ($reply.result.liveReset.sessions -ne 1 -or -not $reply.result.liveReset.pending) { $failures += "zmx reset replied $($reply.result.liveReset | ConvertTo-Json -Compress)" }
-    $relaunched = Wait-Until { Get-CimInstance Win32_Process -Filter "ParentProcessId=$($old.Id) AND Name='agterm-win.exe'" | Select-Object -First 1 } 15
+    $relaunched = Wait-Until { Get-CimInstance Win32_Process -Filter "ParentProcessId=$($old.Id) AND Name='agterm.exe'" | Select-Object -First 1 } 15
     if (-not $old.WaitForExit(20000)) { return $failures + @("the app did not quit after zmx reset") }
     if (-not $relaunched) { return $failures + @("the app did not relaunch itself") }
     $Shell.Process = Get-Process -Id $relaunched.ProcessId
