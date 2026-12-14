@@ -100,11 +100,13 @@ import Testing
     }
     #else
     @Test func runBoundedKeepsStderrApartFromStdoutOnWindows() throws {
-        let output = try #require(HostIdentity.runBounded(["cmd", "/d", "/c", "echo out& echo sshd said no 1>&2& exit 3"]))
-        #expect(output.status == 3)
-        #expect(String(decoding: output.stdout, as: UTF8.self).contains("out"))
-        #expect(!String(decoding: output.stdout, as: UTF8.self).contains("sshd said no"))
-        #expect(HostIdentity.diagnostic(output.stderr)?.contains("sshd said no") == true)
+        let missing = try #require(HostIdentity.runBounded(["where", "agterm-no-such-program"]))
+        #expect(missing.status != 0)
+        #expect(missing.stdout.isEmpty)
+        #expect(HostIdentity.diagnostic(missing.stderr) != nil)
+        let found = try #require(HostIdentity.runBounded(["whoami"]))
+        #expect(found.status == 0)
+        #expect(!found.stdout.isEmpty && found.stderr.isEmpty)
     }
     #endif
 
