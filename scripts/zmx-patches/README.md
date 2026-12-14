@@ -92,6 +92,12 @@ Ghostty version preserves skipped cells during VT replay by moving the cursor ac
   a teardown, closes the pipe and the child exits without running. A program that queries the terminal at startup (codex reads OSC 10/11
   once) then reaches the attached terminal instead of a creator that answers only DA. A follower's Init
   does not release; a zero or non-numeric value fails the create, and the variable is unset before exec.
+- `0014-role-repeat-when-quiet.patch` makes a managed client write its role again once output has been quiet
+  for 100 ms. ConPTY emits one title per frame, and an attach writes its role report and the session's replayed
+  title in one read. A Linux client that agterm-win attaches over ssh or docker runs under agterm-win's ConPTY,
+  so its report was dropped and the pane never learned its lead (#649). The repeat waits for output to return
+  to ground instead of cancelling a sequence. It is the same change as zmx-win's, whose relay repeated on
+  Windows only (andriyg76/zmx-win#24).
 
 `check.py <zmx>` drives managed clients on PTYs of different sizes against one daemon in a throwaway
 `ZMX_DIR` and exits nonzero when a check fails. Pass a second argument pointing to the previous
