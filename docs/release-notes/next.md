@@ -26,7 +26,7 @@
 - **Open Remote Window shows what it waits for** (#588). Asking a remote for its windows shows a HUD over the
   selected session and gives up after 15 s, opening the server's window with its notice instead of nothing. While
   that window connects its notice offers Stop, and after 30 s it asks whether to keep waiting.
-- **New Session no longer freezes the window.** A session's program starts in the background, and a HUD over the new
+- **New Session no longer freezes the window** (#673). A session's program starts in the background, and a HUD over the new
   session counts the seconds until it runs (an antivirus scan, a slow shell); a restored session shows one only when its
   start takes more than a moment. Keys typed meanwhile reach the program once it starts.
 - **Typed characters with no key on the layout** (#591). zmx-win 1.0.1.5 keeps characters such as ⌘ or an emoji that
