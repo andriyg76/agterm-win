@@ -5,10 +5,10 @@ import agtermCore
 /// as macOS `ControlServer+AttachedForward` and agterm-linux `LinuxAttachedForward` send it (#380); the viewer then
 /// applies only the effects the origin acknowledged.
 extension NativeControl {
-    /// attachedCommands are upstream's forwarded commands but `session.restart` and `session.scratch`: an agterm-win row
-    /// takes neither the origin's respawn nor its scratch yet, so those stay the viewer's own, as before.
+    /// attachedCommands are upstream's forwarded commands but `session.scratch`: an agterm-win row takes no scratch
+    /// following yet, so that stays the viewer's own.
     public static let attachedCommands: Set<agtermCore.Command> = [
-        .zmxKill, .zmxKillPane, .sessionCompanionConvert, .sessionCompanionMove, .sessionCompanionPromote,
+        .sessionRestart, .zmxKill, .zmxKillPane, .sessionCompanionConvert, .sessionCompanionMove, .sessionCompanionPromote,
         .sessionDuplicate, .sessionSplit, .sessionSplitClose, .sessionRestore,
     ]
 
@@ -19,6 +19,8 @@ extension NativeControl {
         var parent: UUID?
         var index: Int?
         var promotion: CompanionPromotion?
+        /// attaches is false for a restart of a pane this window does not lay out: no terminal here would attach to it.
+        var attaches: Bool?
     }
 
     /// attachedForward runs `request` on its row's origin; nil when the row is not attached, which then runs here.
@@ -40,6 +42,7 @@ extension NativeControl {
            case .success(let parent) = resolve(target, host: host), row.parentID == parent {
             return nil
         }
+        if request.cmd == .sessionRestart, let refusal = restartRefusal(row, origin: origin, host: host) { return failure(refusal) }
         let plan: AttachedPlan
         switch attachedPlan(request, row: row, origin: origin, host: host) {
         case .failure(let refusal): return failure(refusal.message)
@@ -48,7 +51,7 @@ extension NativeControl {
         // a session this action creates is attached by it, so the host's rows do not follow it in meanwhile
         host.holdCompanionFollow(origin.host)
         defer { host.releaseCompanionFollow(origin.host) }
-        switch await host.runAttached(plan.action, origin: origin, attaching: plan.action.attachesPane) {
+        switch await host.runAttached(plan.action, origin: origin, attaching: plan.attaches ?? plan.action.attachesPane) {
         case .refused(let reason), .unknown(let reason): return failure(reason)
         case .done(let reply): return await finishAttached(plan, reply: reply, host: host)
         }
@@ -81,6 +84,7 @@ extension NativeControl {
                let local = store.session(withID: plan.row)?.remotePresentation?.binding.localPane(forRemote: pane) {
                 result.restart = ControlRestartReceipt(paneID: local.uuidString, oldPid: receipt.oldPid, newPid: receipt.newPid,
                                                       replayedArgv: receipt.replayedArgv)
+                if reply.ok { host.leadRestartedPane(local, session: plan.row) }
             }
             host.structureChanged(store, selectionMoved: false)
             return ControlResponse(ok: true, result: result)
@@ -203,6 +207,7 @@ extension NativeControl {
             switch request.cmd {
             case .zmxKill: policy = .ignored
             case .zmxKillPane: policy = .pinned
+            case .sessionRestart: policy = .strict
             default: policy = .fallback
             }
             var paneArgs = args
@@ -213,6 +218,9 @@ extension NativeControl {
             case .success(let resolved): pane = resolved
             }
             switch request.cmd {
+            case .sessionRestart:
+                plan = planned(.restart(session: session, paneID: pane.token, command: args?.command))
+                plan.attaches = OverlayPane(rawValue: pane.role.rawValue).map(row.rendersPane) ?? false
             case .zmxKill, .zmxKillPane:
                 guard args?.force == true else { return .failure(Refusal(message: "zmx kill requires --force")) }
                 let layout = row.remotePresentation?.layout
@@ -235,7 +243,18 @@ extension NativeControl {
         return .success(plan)
     }
 
-    private enum AttachedPaneToken { case fallback, pinned, ignored }
+    /// strict refuses an unknown token even beside a role, as `session.restart` does upstream.
+    private enum AttachedPaneToken { case fallback, pinned, ignored, strict }
+
+    /// restartRefusal is why the origin cannot restart a pane from here: it has to publish the respawn that brings the
+    /// row's attach back, which an origin or a stream without `pane.respawn` cannot.
+    private static func restartRefusal(_ row: Session, origin: AttachedOrigin, host: NativeControlHost) -> String? {
+        switch host.attachedOriginSupports(row.id, kind: PresentationHub.restartRespawnKind) {
+        case true?: nil
+        case false?: "the agterm on \(origin.host) is too old to restart a pane from here"
+        case nil: "the session on \(origin.host) is not connected; nothing was restarted"
+        }
+    }
 
     private static func originPane(_ args: ControlArgs?, row: Session, origin: AttachedOrigin,
                                    policy: AttachedPaneToken) -> Result<(role: ZmxPaneRole, token: String), Refusal> {
@@ -243,7 +262,7 @@ extension NativeControl {
         let token = policy == .ignored ? nil : args?.paneID.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
         let byToken = token.flatMap(UUID.init(uuidString:)).flatMap { token in panes.first { $0.1 == token } }
         let byRole = args?.pane.flatMap(ZmxPaneRole.init(controlName:)).flatMap { role in panes.first { $0.0 == role } }
-        if let token, byToken == nil, byRole == nil {
+        if let token, byToken == nil, byRole == nil || policy == .strict {
             return .failure(Refusal(message: "unknown pane id: \(token)"))
         }
         if policy == .pinned, let token, let (role, identity) = byRole, let identity,

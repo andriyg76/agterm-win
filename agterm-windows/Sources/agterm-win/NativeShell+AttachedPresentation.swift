@@ -24,6 +24,13 @@ extension NativeShell {
         for row in rows where book.clients[row.id] == nil { startAttachedPresentation(row) }
     }
 
+    /// attachedOriginSupports reads the stream's handshake: "layout" is what every origin able to present sends, so a
+    /// stream without it is not up yet.
+    func attachedOriginSupports(_ id: Foundation.UUID, kind: String) -> Bool? {
+        guard let client = attachedPresentations.clients[id], client.originSupports("layout") else { return nil }
+        return client.originSupports(kind)
+    }
+
     func stopAttachedPresentations() {
         for id in Array(attachedPresentations.clients.keys) { stopAttachedPresentation(id) }
     }
@@ -67,6 +74,7 @@ extension NativeShell {
                     return
                 }
                 for client in book.clients.values { client.tick() }
+                NativeShell.pruneRespawnBook()
             }
         }
     }
@@ -79,7 +87,8 @@ extension NativeShell {
         var panes = layout
         panes.scratch = nil
         panes.scratchShown = nil
-        localStore.applyRemoteLayout(panes, forSession: id, attach: AttachedPaneLines())
+        let removed = localStore.applyRemoteLayout(panes, forSession: id, attach: AttachedPaneLines())
+        closeHeldAttachedPanes(removed, of: id)
         log("native shell: layout for attached [\(id)]: \(layout.panes.count) pane(s), shown \(layout.shown)")
         panesChanged(id)
     }
@@ -140,6 +149,7 @@ extension NativeShell {
                 StatusSoundPlayer.shared.play(name, source: "attached")
             },
             layout: { [weak self] layout in self?.applyAttachedLayout(layout, forSession: id) },
+            respawns: { [weak self] respawns, seed in self?.applyAttachedRespawns(respawns, seed: seed, forSession: id) },
             message: { store.emitRemoteMessage($0, forSession: id) },
             mail: { [weak self] mail in
                 store.applyRemoteMail(mail, forSession: id)
@@ -155,12 +165,14 @@ extension NativeShell {
                 store.applyRemoteLeadDevices(devices, forSession: id)
                 self?.syncLeadCovers(of: id)
             },
+            leads: { store.session(withID: id).map(store.originLeads) ?? [] },
             viewed: { [weak self] in self?.viewedAttachedPanes(id) ?? [] },
             // a PC in use defers the origin's phone alerts, as an attached Mac's report does
             inUse: { NativeOrigin.pcInUse() },
             ended: { [weak self] in
                 log("native shell: the origin of attached [\(id)] ended")
-                _ = store.remoteSessionEnded(forSession: id)
+                let removed = store.remoteSessionEnded(forSession: id)
+                self?.closeHeldAttachedPanes(removed, of: id)
                 self?.stopAttachedPresentation(id)
                 self?.rebuild()
             },

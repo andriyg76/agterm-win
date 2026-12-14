@@ -23,9 +23,10 @@ struct WindowsPresentationTests {
 
     @Test func anAttachedRowsHelloLeavesPagesAndProgramOverlaysToTheOrigin() {
         let kinds = Set(WindowsPresentation.attachedKinds)
-        #expect(kinds.isSubset(of: WindowsPresentation.handled.union(["layout", PresentationHub.companionsKind])))
-        #expect(kinds.isSuperset(of: ["status", "hud", "notify", "sound", "mail", "layout", PresentationHub.askFormKind, PresentationHub.endedKind,
-                                      PresentationHub.companionsKind]
+        let attachedOnly = ["layout", PresentationHub.companionsKind, PresentationHub.restartRespawnKind]
+        #expect(kinds.isSubset(of: WindowsPresentation.handled.union(attachedOnly)))
+        #expect(kinds.isSuperset(of: ["status", "hud", "notify", "sound", "mail", PresentationHub.askFormKind, PresentationHub.endedKind]
+            + attachedOnly
             + PresentationHub.pickKinds))
         #expect(kinds.isDisjoint(with: PresentationHub.pageKinds + [PresentationHub.pageContentKind, PresentationHub.pageTextKind,
                                                                    PresentationHub.jobTokenKind, PresentationHub.jobProgressKind,
@@ -33,8 +34,9 @@ struct WindowsPresentationTests {
         #expect(kinds.contains(PresentationHub.progressKind))
     }
 
-    @Test func bothHellosTakeThePhonesViewReportsHeldQuestionsAndLeadDevices() {
-        let phone: Set<String> = [PresentationHub.viewReportKind, PresentationHub.heldQuestionKind, PresentationHub.leadDeviceKind]
+    @Test func bothHellosTakeThePhonesViewReportsHeldQuestionsLeadDevicesAndLeadReports() {
+        let phone: Set<String> = [PresentationHub.viewReportKind, PresentationHub.heldQuestionKind, PresentationHub.leadDeviceKind,
+                                  PresentationHub.leadReportKind]
         #expect(Set(WindowsPresentation.kinds).isSuperset(of: phone))
         #expect(Set(WindowsPresentation.attachedKinds).isSuperset(of: phone))
     }
