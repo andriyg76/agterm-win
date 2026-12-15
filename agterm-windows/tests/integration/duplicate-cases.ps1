@@ -4,7 +4,7 @@
 
 function Wait-Copy([string]$State, [string[]]$Before, [string]$Cwd) {
     Wait-Until {
-        Get-SessionNodes $State | ? { $Before -notcontains $_.id -and $_.cwd -eq $Cwd } | Select-Object -First 1
+        Get-SessionNodes $State | ? { $Before -notcontains $_.id -and $_.cwd -eq (ConvertTo-WirePath $Cwd) } | Select-Object -First 1
     } 20
 }
 
@@ -19,7 +19,7 @@ $shellCases["duplicate-session"] = {
     if (-not $source -or -not (Wait-Prompt $state $source)) { return @("the source session never reached its prompt") }
     Get-SessionNodes $state | ? { $_.id -ne $source } | % { Invoke-Ctl $state @("session", "close", "--target", $_.id) | Out-Null }
     Invoke-Ctl $state @("session", "type", "--target", $source, "cd '$folder'`r") | Out-Null
-    if (-not (Wait-Until { (Get-Node $state $source).cwd -eq $folder } 15)) { return @("the source never reported $folder") }
+    if (-not (Wait-Until { (Get-Node $state $source).cwd -eq (ConvertTo-WirePath $folder) } 15)) { return @("the source never reported $folder") }
     $failures = @()
 
     Note "File > Duplicate Session"

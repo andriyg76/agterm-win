@@ -79,7 +79,7 @@ $shellCases["reveal-explorer"] = {
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
     try {
         $id = New-PowerShellSession $state @("--cwd", $dir)
-        if (-not $id -or -not (Wait-Until { (Get-Node $state $id).cwd -eq $dir } 30)) { return @("the session never reported $dir") }
+        if (-not $id -or -not (Wait-Until { (Get-Node $state $id).cwd -eq (ConvertTo-WirePath $dir) } 30)) { return @("the session never reported $dir") }
         Get-SessionNodes $state | ? { $_.id -ne $id } | % { Invoke-Ctl $state @("session", "close", "--target", $_.id) | Out-Null }
         if (-not (Wait-Until { @(Get-SessionNodes $state).Count -eq 1 } 10)) { return @("the other sessions did not close") }
         $failures = @()

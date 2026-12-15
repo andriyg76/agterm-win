@@ -9,14 +9,14 @@ struct HtmlPageAddressTests {
     @Test(arguments: [#"C:\Users\me\page\index.html"#, "/home/me/page/index.html"])
     func aPathRoundTripsThroughThePagesOrigin(_ path: String) throws {
         let url = try #require(HtmlPageAddress.url(page: id, path: path))
-        #expect(HtmlPageAddress.path(of: url.absoluteString, page: id) == path.replacingOccurrences(of: "\\", with: "/"))
+        #expect(HtmlPageAddress.path(of: url.absoluteString, page: id) == WirePath.wire(windows: path))
     }
 
     @Test
     func aRelativeFileResolvesBesideThePage() throws {
         let page = try #require(HtmlPageAddress.url(page: id, path: #"C:\Users\me\my page\index.html"#))
         let image = try #require(URL(string: "a.png", relativeTo: page)).absoluteString
-        #expect(HtmlPageAddress.path(of: image, page: id) == "C:/Users/me/my page/a.png")
+        #expect(HtmlPageAddress.path(of: image, page: id) == "/C:/Users/me/my page/a.png")
     }
 
     @Test
