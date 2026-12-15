@@ -328,7 +328,7 @@ function Drag-Row([IntPtr]$Window, [int]$From, [int]$To, [double]$At, [switch]$H
 # Click-Row clicks the `Row`-th tree row, with Ctrl (0x11) or Shift (0x10) held when `Key` names one.
 function Click-Row([IntPtr]$Window, [int]$Row, [byte]$Key = 0) {
     $tree = [AgtermWin32]::VisibleChildren($Window, "SysTreeView32") | Select-Object -First 1
-    $height = [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)   # TVM_GETITEMHEIGHT
+    $height = 2 * [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)   # TVM_GETITEMHEIGHT, half a row
     $point = Get-ScreenPoint $tree 40 ([int](($Row + 0.5) * $height))
     Bring-Front $Window | Out-Null
     if ($Key) { [AgtermInput]::ModifiedClick($point.X, $point.Y, $Key) } else { [AgtermInput]::Click($point.X, $point.Y) }
