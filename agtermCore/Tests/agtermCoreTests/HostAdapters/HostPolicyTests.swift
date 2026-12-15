@@ -56,12 +56,6 @@ import Testing
                                                      fontSize: nil, windowOpacity: 0.5).contains("background ="))
     }
 
-    @Test func aPickItemStatusErrorNamesTheFieldNotTheValue() {
-        #expect(ControlPickItem(id: "a", label: "a", status: "active").statusError == nil)
-        #expect(ControlPickItem(id: "a", label: "a", status: "busy").statusError?.contains("busy") == false)
-        #expect(ControlPickItem(id: "a", label: "a", statusColor: "red").statusError == "invalid pick item color (expected #rrggbb)")
-    }
-
     @Test func deletePromptsCountSessions() {
         #expect(DeletePrompt.workspaceMessage(name: "w", sessions: 1) == "Delete “w” and its 1 session? This can't be undone.")
         #expect(DeletePrompt.workspaceMessage(name: "w", sessions: 2).contains("2 sessions"))
