@@ -11,7 +11,7 @@ screenshots and the gallery into `public/assets/`, stay in the private agterm-wi
 
 ## Cloudflare
 
-The Worker `agterm-win-marketing` is built by Workers Builds from this repository: root directory `agterm-windows/site`,
+The Worker `agterm-win` is built by Workers Builds from this repository: root directory `agterm-windows/site`,
 production branch `windows-port`, build watch path `agterm-windows/site/*`, build command empty, deploy command
 `npx wrangler deploy`, non-production branch deploy command `npx wrangler preview`.
 Wrangler is pinned in `package.json`; bump it with `npm install -D wrangler@<version>` and commit the lockfile.

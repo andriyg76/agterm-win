@@ -1,6 +1,6 @@
 {
   // Must match the Worker's name in the Cloudflare dashboard, or Workers Builds fails.
-  "name": "agterm-win-marketing",
+  "name": "agterm-win",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./public"
