@@ -87,28 +87,27 @@ public struct HostIdentity: Sendable {
     }
 
     /// current is this user from the password database, which is the home sshd uses whatever `HOME` says.
-    /// A debug build with `AGTERM_SSH_FIXTURE` set to a directory reads that directory as the home, the host key
-    /// directory and, from its `sshd_config`, sshd's settings, so a test or demo instance never edits the real keys file.
+    /// With the `ssh-fixture` test hook (`TestHooks`), `AGTERM_SSH_FIXTURE` set to a directory is read as the home, the
+    /// host key directory and, from its `sshd_config`, sshd's settings, so a test or demo instance never edits the real
+    /// keys file.
     public static func current() -> HostIdentity {
         #if os(Windows)
         // Win32-OpenSSH keeps its config and host keys under ProgramData and finds the user's home in the profile
         // the token's account: USERNAME named SYSTEM in an agterm-server pane on a CI runner
         let user = NSUserName()
-        #if DEBUG
-        if let fixture = ProcessInfo.processInfo.environment["AGTERM_SSH_FIXTURE"], fixture.dropFirst().hasPrefix(":\\") {
+        if TestHooks.enabled(.sshFixture),
+           let fixture = ProcessInfo.processInfo.environment["AGTERM_SSH_FIXTURE"], fixture.dropFirst().hasPrefix(":\\") {
             return HostIdentity(user: user, home: fixture, keyDirectory: fixture,
                                 sshdConfig: (fixture as NSString).appendingPathComponent("sshd_config"))
         }
-        #endif
         return HostIdentity(user: user, home: NSHomeDirectory(), keyDirectory: programData + "\\ssh")
         #else
         let user = getpwuid(getuid()).map { String(cString: $0.pointee.pw_name) } ?? NSUserName()
-        #if DEBUG
-        if let fixture = ProcessInfo.processInfo.environment["AGTERM_SSH_FIXTURE"], fixture.hasPrefix("/") {
+        if TestHooks.enabled(.sshFixture),
+           let fixture = ProcessInfo.processInfo.environment["AGTERM_SSH_FIXTURE"], fixture.hasPrefix("/") {
             return HostIdentity(user: user, home: fixture, keyDirectory: fixture,
                                 sshdConfig: (fixture as NSString).appendingPathComponent("sshd_config"), listenedOnly: true)
         }
-        #endif
         guard let entry = getpwuid(getuid()) else { return HostIdentity(user: user, home: NSHomeDirectory()) }
         return HostIdentity(user: user, home: String(cString: entry.pointee.pw_dir))
         #endif
