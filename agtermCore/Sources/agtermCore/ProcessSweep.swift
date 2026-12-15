@@ -93,14 +93,20 @@ public enum ProcessSweep {
     /// shell's newest child that is not a console host, with its descendants, as agterm-win picks a pane's foreground.
     public static func childJob(of shell: Int32, in table: [ProcessRecord]) -> [ProcessRecord] {
         let consoleHosts: Set<String> = ["conhost.exe", "openconsole.exe"]
-        guard let child = table.filter({ $0.parent == shell && $0.pid != shell && !consoleHosts.contains($0.executable.lowercased()) })
+        guard let leader = table.first(where: { $0.pid == shell }) else { return [] }
+        // Windows keeps a dead parent's pid on its children, so a recycled pid would adopt them (agterm-server itself,
+        // whose installer has exited, #511): a real child started after its parent
+        let isChild = { (record: ProcessRecord, parent: ProcessRecord) in
+            record.parent == parent.pid && record.pid != shell && record.started > 0 && record.started >= parent.started
+        }
+        guard let child = table.filter({ isChild($0, leader) && !consoleHosts.contains($0.executable.lowercased()) })
             .max(by: { $0.started < $1.started }) else { return [] }
-        var job = [child], frontier: Set<Int32> = [child.pid]
-        // a bound, since a reused pid can make the parent links cycle
+        var job = [child], frontier = [child]
+        // a bound, since processes started in the same tick can still make the parent links cycle
         for _ in 0..<8 where !frontier.isEmpty {
-            let next = table.filter { frontier.contains($0.parent) && $0.pid != shell && !job.contains($0) }
+            let next = table.filter { record in !job.contains(record) && frontier.contains { isChild(record, $0) } }
             job += next
-            frontier = Set(next.map(\.pid))
+            frontier = next
         }
         return job
     }

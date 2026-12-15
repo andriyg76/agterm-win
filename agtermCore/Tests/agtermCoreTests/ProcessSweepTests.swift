@@ -55,6 +55,17 @@ struct ProcessSweepTests {
         #expect(ProcessSweep.childJob(of: 15, in: table).isEmpty)
     }
 
+    @Test func aWindowsShellOnARecycledPidNeverAdoptsTheOlderHoldersChildren() {
+        let table = [
+            ProcessRecord(pid: 7, started: 1, parent: 40, executable: "agterm-server.exe"),
+            ProcessRecord(pid: 8, started: 2, parent: 7, executable: "zmx.exe"),
+            ProcessRecord(pid: 40, started: 5, parent: 8, executable: "pwsh.exe"),
+            ProcessRecord(pid: 41, started: 6, parent: 40, executable: "node.exe"),
+        ]
+        #expect(ProcessSweep.childJob(of: 40, in: table).map(\.pid) == [41])
+        #expect(ProcessSweep.childJob(of: 40, in: table.filter { $0.pid != 41 }).isEmpty)
+    }
+
     @Test func aHangupCarriesTheShellBesideItsForegroundJob() {
         let hangup = ProcessSweep.hangup(of: 100, in: table)
         #expect(hangup.shell == shell)
