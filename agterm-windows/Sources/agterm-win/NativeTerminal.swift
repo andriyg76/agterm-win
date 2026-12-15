@@ -196,13 +196,13 @@ final class NativeTerminal {
         resize()
     }
 
-    /// start replaces whatever ran in the terminal with `commandLine` on a fresh screen.
     /// nativeFolder is `path` as CreateProcessW takes it. Foundation reads an origin's `/C:/Users/me` (a shell's OSC 7 form,
     /// which an attached row takes from its origin) as a folder, but CreateProcessW refuses it with ERROR_DIRECTORY.
     static func nativeFolder(_ path: String) -> String {
         URL(fileURLWithPath: path).withUnsafeFileSystemRepresentation { $0.map { String(cString: $0) } } ?? path
     }
 
+    /// start replaces whatever ran in the terminal with `commandLine` on a fresh screen.
     func start(_ commandLine: String, directory: String? = nil, environment: [String: String]? = nil) {
         let directory = directory.map(Self.nativeFolder)
         reset()
