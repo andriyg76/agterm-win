@@ -1485,7 +1485,7 @@ final class NativeShell {
     }
 
     /// launch starts the session's program in the folder it was last in while that still exists, else the profile.
-    private func launch(_ session: LocalSession) {
+    private func launch(_ session: LocalSession, run restart: PaneRun? = nil) {
         localStore.clearProgress(token: session.terminal.progressToken, reason: .replaced)
         var isFolder: ObjCBool = false
         let last = session.directory.flatMap { FileManager.default.fileExists(atPath: $0, isDirectory: &isFolder) && isFolder.boolValue ? $0 : nil }
@@ -1493,7 +1493,7 @@ final class NativeShell {
         let attached = session.stored.remoteHost != nil
         startPane(session.terminal, commandLine: session.commandLine, directory: last ?? ProcessInfo.processInfo.environment["USERPROFILE"],
                   environment: sessionEnvironment(session.id), paneIdentity: attached ? nil : session.stored.paneIdentity,
-                  run: attached ? nil : paneRun(session.stored, pane: .left))
+                  run: attached ? nil : restart ?? paneRun(session.stored, pane: .left))
         armLaunchHud(session.id, session.terminal, name: session.name)
         if attached { armAttachedPane(session.terminal, of: session.id) }
     }
@@ -5321,6 +5321,40 @@ extension NativeShell: NativeControlHost {
         return await perform(.closeSession(id, undoable: true), on: id)
     }
 
+    func closeSessions(_ ids: [Foundation.UUID], undoable: Bool) async -> ControlResponse {
+        let local = ids.filter { id in locals.contains { $0.id == id } }
+        var closed: [String] = []
+        var undoID: Foundation.UUID?
+        var failures: [String] = []
+        if !local.isEmpty {
+            // a companion named beside its parent goes with the parent's close, as macOS `closeRoots` has it
+            let named = Set(local)
+            let roots = local.filter { localStore.session(withID: $0)?.parentID.map(named.contains) != true }
+            let closing = roots.flatMap { [$0] + localStore.companions(of: $0).map(\.id) }
+            if undoable, settings.general.undoClose {
+                if localStore.softCloseSessions(local) {
+                    softClosed(true)
+                    closed += closing.map(\.uuidString)
+                    undoID = closing.first.flatMap(localStore.pendingCloseID(ofSession:))
+                } else {
+                    failures.append("could not close sessions")
+                }
+            } else {
+                for id in roots where localStore.session(withID: id) != nil { localStore.closeSession(id) }
+                localsChanged(selectionMoved: false)
+                closed += closing.filter { localStore.session(withID: $0) == nil }.map(\.uuidString)
+            }
+        }
+        for id in ids where !local.contains(id) {
+            let response = await perform(.closeSession(id, undoable: true), on: id)
+            if response.ok { closed += response.result?.closed ?? [id.uuidString] } else { failures.append(response.error ?? "close failed") }
+        }
+        return ControlResponse(ok: failures.isEmpty,
+                               result: ControlResult(affected: closed.count, undoable: undoable ? undoID != nil : nil, closed: closed,
+                                                     undoID: undoID?.uuidString),
+                               error: failures.isEmpty ? nil : failures.joined(separator: "; "))
+    }
+
     func renameSession(_ id: Foundation.UUID, to name: String) async -> ControlResponse {
         if let index = locals.firstIndex(where: { $0.id == id }) {
             locals[index].customName = SessionNaming.customName(name)
@@ -5331,27 +5365,80 @@ extension NativeShell: NativeControlHost {
         return await perform(.renameSession(id, name: name), on: id)
     }
 
-    /// restartSession runs a local session's program again, ended or not, as `session.restart` replaces a live pane's.
     func restartSession(_ id: Foundation.UUID, pane: ZmxPaneRole, command: String?) async -> ControlResponse {
-        if let index = locals.firstIndex(where: { $0.id == id }) {
-            // a running daemon would take the attach back to the same program
-            if locals[index].terminal.backedByZmx, !locals[index].exited, let identity = localStore.session(withID: id)?.paneIdentity {
-                let name = ZmxSupport.localDaemonName(for: identity)
-                switch zmxClient.killConfirmed(name: name) {
-                case .killed: break
-                case .staleSocket: return ControlResponse(ok: false, error: "\(name) did not confirm the kill; the daemon may still be running")
-                case .failed(let reason): return ControlResponse(ok: false, error: "could not kill \(name): \(reason)")
-                }
-            }
-            locals[index].exited = false
-            launch(locals[index])
-            rebuild()
-            return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
-        }
+        if let index = locals.firstIndex(where: { $0.id == id }) { return await restartLocalPane(index, pane: pane, command: command) }
         let reply = await perform(.restart(id, pane: pane, command: command), on: id)
         // a catalog row's pane carries the server's own pane id, so the receipt names it as here
         if reply.ok, let pane = reply.result?.restart.flatMap({ UUID(uuidString: $0.paneID) }) { leadRestartedPane(pane, session: id) }
         return reply
+    }
+
+    /// restartLocalPane is `session.restart` on a local pane: the new shell runs `command`, or the program the pane
+    /// runs now, with the checks macOS `restartSessionPane` makes before anything is ended. An ended primary pane
+    /// without a command starts its program again, as Session ▸ Restart does.
+    private func restartLocalPane(_ index: Int, pane: ZmxPaneRole, command: String?) async -> ControlResponse {
+        let session = locals[index], stored = session.stored
+        func refused(_ reason: String) -> ControlResponse { ControlResponse(ok: false, error: "\(reason); nothing was started") }
+        let right = pane == .right
+        guard let terminal = right ? session.splitTerminal : session.terminal,
+              let identity = right ? stored.splitPaneIdentity : stored.paneIdentity else { return refused("the session has no \(pane.rawValue) pane") }
+        guard stored.remoteHost == nil else { return refused("an attached pane restarts on its origin") }
+        let daemon = terminal.backedByZmx ? ZmxSupport.localDaemonName(for: identity) : nil
+        let ended = !right && session.exited
+        let oldPid: UInt32? = ended ? nil : daemon.flatMap(zmxLeader) ?? terminal.shellProcessID
+        let run: PaneRun?
+        var replayed: [String]?
+        if let command {
+            run = .line(command)
+        } else if ended {
+            run = nil
+        } else {
+            guard let shell = oldPid else { return refused("the pane's shell is not running") }
+            guard let argv = ForegroundCommand.command(shell: shell, in: ForegroundCommand.snapshot()).flatMap(WindowsRestore.capture) else {
+                return refused("the pane's shell runs no program to replay")
+            }
+            guard WindowsRestore.shouldRestore(argv, denylist: Self.restoreDenylist) else {
+                return refused("\(WindowsRestore.name(argv[0])) is in restore-denylist.conf")
+            }
+            run = .replay(argv)
+            replayed = argv
+        }
+        // a shell that cannot take a line would silently start plain
+        if let run, ShellIntegration.commandLine(session.commandLine, run: run) == ShellIntegration.commandLine(session.commandLine) {
+            return refused("this session's shell cannot run a line; only PowerShell, Git Bash and cmd can")
+        }
+        // a running daemon would take the attach back to the same program
+        if let daemon, !ended {
+            switch zmxClient.killConfirmed(name: daemon) {
+            case .killed: break
+            case .staleSocket: return refused("\(daemon) did not confirm the kill")
+            case .failed(let reason): return refused("could not end the pane's shell: \(reason)")
+            }
+        }
+        if right {
+            startPane(terminal, commandLine: session.commandLine, directory: existingFolder(stored.splitCwd ?? session.directory),
+                      environment: sessionEnvironment(session.id, pane: .right), paneIdentity: stored.splitPaneIdentity, run: run)
+        } else {
+            locals[index].exited = false
+            launch(locals[index], run: run)
+        }
+        rebuild()
+        var newPid = terminal.shellProcessID
+        if let daemon {
+            // the new daemon's shell, bounded as macOS waits for the new leader
+            for _ in 0..<50 where newPid == nil || newPid == oldPid {
+                try? await Task.sleep(nanoseconds: 100_000_000)
+                newPid = zmxLeader(daemon)
+            }
+        }
+        let receipt = newPid.map { ControlRestartReceipt(paneID: identity.uuidString, oldPid: oldPid.map { Int32(bitPattern: $0) },
+                                                          newPid: Int32(bitPattern: $0), replayedArgv: replayed) }
+        return ControlResponse(ok: true, result: ControlResult(id: session.id.uuidString, pane: pane.rawValue, restart: receipt))
+    }
+
+    /// zmxLeader is a local daemon's shell, nil while `zmx list` does not show one.
+    private func zmxLeader(_ daemon: String) -> UInt32? {
+        zmxClient.listSessions()?.first { $0.name == daemon }?.leaderPID.map { UInt32(bitPattern: $0) }
     }
 
     func selectSession(_ id: Foundation.UUID) { select(id, records: false) }

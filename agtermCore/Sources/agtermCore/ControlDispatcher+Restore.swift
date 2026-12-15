@@ -77,6 +77,11 @@ extension ControlDispatcher {
     }
 
     /// restartOptions validates `session.restart`'s arguments, here and in a remote window forwarding it to its server.
+    /// sessionRestartOptions is `restartOptions` for agterm-win, which serves `session.restart` without a dispatcher.
+    public static func sessionRestartOptions(_ args: ControlArgs?) -> Result<ControlSessionRestartOptions, ControlMetadataRejection> {
+        restartOptions(args).mapError { ControlMetadataRejection(message: $0.message) }
+    }
+
     static func restartOptions(_ args: ControlArgs?) -> Result<ControlSessionRestartOptions, ArgumentRejection> {
         let command = args?.command
         if let command {

@@ -46,6 +46,9 @@ public protocol NativeControlHost: AnyObject {
     /// closeSession closes a session; `undoable` keeps a local one's terminals for the grace period when Settings ▸
     /// General allows undo, answering the `undoID` `session.undo` takes.
     func closeSession(_ id: UUID, undoable: Bool) async -> ControlResponse
+    /// closeSessions closes `ids`, resolved and distinct, as one batch: local ones in one close, under one undo record
+    /// when `undoable` (as macOS `closeSessions` does), a server's one by one.
+    func closeSessions(_ ids: [UUID], undoable: Bool) async -> ControlResponse
     /// localRecent is the local window's Recent Closed list.
     var localRecent: LocalRecent { get }
     /// reopenAttached shows an attached row's closed session again from its origin, as a Mac's `reopenAttached` does.
@@ -59,7 +62,8 @@ public protocol NativeControlHost: AnyObject {
     func holdCompanionFollow(_ host: String)
     func releaseCompanionFollow(_ host: String)
     func renameSession(_ id: UUID, to name: String) async -> ControlResponse
-    /// restartSession takes `pane` and `command` to a server row; a local session runs its own program again.
+    /// restartSession replaces `pane`'s shell with one running `command`, or replaying the pane's foreground program when
+    /// nil, as macOS `restartSessionPane` does; an ended local pane without a command starts its program again.
     func restartSession(_ id: UUID, pane: ZmxPaneRole, command: String?) async -> ControlResponse
     /// revealSession shows a local session's focused-pane folder in Explorer; false when it has no existing one here.
     func revealSession(_ id: UUID) -> Bool
@@ -392,7 +396,19 @@ public enum NativeControl {
             return await structure(request, host: host)
         case .sessionClose, .sessionTerminate:
             let undoable = request.args?.undoable == true
-            return await withSession(request.target, host: host) { await host.closeSession($0, undoable: undoable) }
+            guard let targets = request.args?.targets else {
+                return await withSession(request.target, host: host) { await host.closeSession($0, undoable: undoable) }
+            }
+            guard !targets.isEmpty else { return failure("\(request.cmd.rawValue) requires at least one --target") }
+            // every target resolves before anything closes, as macOS `resolveBatchSessions` does
+            var ids: [UUID] = []
+            for target in targets {
+                switch resolve(target, host: host) {
+                case .failure(let refusal): return failure(refusal.message)
+                case .success(let id): if !ids.contains(id) { ids.append(id) }
+                }
+            }
+            return ids.count == 1 ? await host.closeSession(ids[0], undoable: undoable) : await host.closeSessions(ids, undoable: undoable)
         case _ where NativeStructure.recentCommands.contains(request.cmd):
             return await recent(request, host: host)
         case .sessionRename:
@@ -400,13 +416,17 @@ public enum NativeControl {
             guard let name = request.args?.name else { return failure("session.rename requires a name") }
             return await withSession(request.target, host: host) { await host.renameSession($0, to: name) }
         case .sessionRestart:
-            var pane = ZmxPaneRole.left
-            if let raw = request.args?.pane {
-                guard let parsed = ZmxPaneRole(controlName: raw) else { return failure("invalid pane: \(raw)") }
-                pane = parsed
+            let options: ControlSessionRestartOptions
+            switch ControlDispatcher.sessionRestartOptions(request.args) {
+            case .failure(let rejection): return failure(rejection.message)
+            case .success(let parsed): options = parsed
             }
-            let command = request.args?.command
-            return await withSession(request.target, host: host) { await host.restartSession($0, pane: pane, command: command) }
+            return await withSession(request.target, host: host) { id in
+                switch restartPane(options, of: id, host: host) {
+                case .failure(let refusal): return failure(refusal.message)
+                case .success(let pane): return await host.restartSession(id, pane: pane, command: options.command)
+                }
+            }
         case .windowFullscreen:
             switch window(request.target, host: host) {
             case .failure(let refusal): return failure(refusal.message)
@@ -636,6 +656,28 @@ public enum NativeControl {
         default:
             return failure("\(request.cmd.rawValue) is not supported on Windows")
         }
+    }
+
+    /// restartPane is the pane `session.restart` names: `--pane-id` matched against the session's own panes, which
+    /// `--pane` must then agree with, else `--pane`.
+    static func restartPane(_ options: ControlSessionRestartOptions, of id: UUID, host: NativeControlHost) -> Result<ZmxPaneRole, Refusal> {
+        let named: ZmxPaneRole? = options.pane == .right ? .right : options.pane == nil ? nil : .left
+        guard let paneID = options.paneID else { return .success(named ?? .left) }
+        let row: Session?
+        switch owner(ofSession: id, host: host) {
+        case .local: row = host.localStore.session(withID: id)
+        case .remote(_, let store): row = store.session(withID: id)
+        }
+        let pane: ZmxPaneRole
+        if let row, UUID(uuidString: paneID) == row.paneIdentity {
+            pane = .left
+        } else if let row, let split = row.splitPaneIdentity, UUID(uuidString: paneID) == split {
+            pane = .right
+        } else {
+            return .failure(Refusal(message: "no pane \(paneID) in this session"))
+        }
+        if let named, named != pane { return .failure(Refusal(message: "--pane and --pane-id name different panes")) }
+        return .success(pane)
     }
 
     /// withPane resolves the session and `--pane`.

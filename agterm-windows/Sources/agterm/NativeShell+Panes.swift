@@ -392,7 +392,7 @@ extension NativeShell {
         if hadFocus { focus() }
     }
 
-    private func existingFolder(_ path: String?) -> String? {
+    func existingFolder(_ path: String?) -> String? {
         var isFolder: ObjCBool = false
         if let path, FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), isFolder.boolValue { return path }
         return ProcessInfo.processInfo.environment["USERPROFILE"]
