@@ -1,0 +1,7 @@
+{
+  "name": "agterm-win-marketing",
+  "private": true,
+  "devDependencies": {
+    "wrangler": "4.171.0"
+  }
+}
