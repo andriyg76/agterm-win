@@ -629,6 +629,16 @@ above. That it follows the drag and paste tests releasing their named pasteboard
   two earlier runs.
 - **Fix:** none yet; rerun the failed job. The server's exit code and a crash dump would name the cause.
 
+### `server-*` preparation: `install-server: could not move agterm-server into …`
+
+- **Log:** a local-server case fails in 2–3 s with `preparation: agterm-server install exited 1: stopping the running
+  agterm-server` and `could not move agterm-server into …\.local\lib\agterm-server: … Code=513 … Win32Error(code: 32)`,
+  a sharing violation moving `agterm-server.new\agterm-server.exe` into a fresh home. Seen on `server-detach` (PR #678,
+  run 49505830992) and `server-default-folder` (PR #688, run 49524912503); the rerun passed.
+- **Likely cause, not proven:** the exe was unpacked by `Expand-Archive` a moment before, and another process (an antivirus scan of the new
+  file) still held it, so the installer's move was refused once.
+- **Fix:** PR #688: `WindowsInstaller.put` retries a refused write for about 3 s, as `writeAtomically` does (#592).
+
 ### `page-accept-files`: the page never got the pasted image
 
 - **Log:** `page-accept-files` fails with `the page never got the pasted image` after 28 s (a pass takes 8–9 s); the

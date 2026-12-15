@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pair your iPhone with agterm-win</title>
+    <meta
+      name="description"
+      content="How to pair the agterm iPhone app with a Windows PC or with an agterm-server window in agterm-win: the code, the address it dials, the confirmation and managing paired phones."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Pair your iPhone with agterm-win" />
+    <meta
+      property="og:description"
+      content="How to pair the agterm iPhone app with a Windows PC or with an agterm-server window in agterm-win: the code, the address it dials, the confirmation and managing paired phones."
+    />
+    <meta property="og:image" content="assets/phone/server-code.webp" />
+    <meta property="og:site_name" content="agterm-win" />
+    <link rel="icon" href="assets/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png" />
+    <link rel="apple-touch-icon" href="assets/icon-180.png" />
+    <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="stylesheet" href="style.css?v=9" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="wrap">
+        <a class="brand" href="./"><img src="assets/icon-180.png" alt="" />agterm-win</a>
+        <nav>
+          <a href="./#install" class="keep">install</a>
+          <a href="./#features">features</a>
+          <a href="wsl">wsl</a>
+          <a href="phone">iphone</a>
+          <a href="cookbook/">cookbook</a>
+          <a href="./#agents">control api</a>
+          <a href="gallery">screens</a>
+          <a href="https://github.com/andriyg76/agterm-win" class="keep">github</a>
+        </nav>
+      </div>
+    </header>
+    <main class="doc">
+      <div class="hero wrap">
+        <div class="eyebrow">agterm-win · guide</div>
+        <h1>Pair your iPhone</h1>
+        <p class="lede">
+          The agterm iPhone app lists your sessions and opens one pane at a time to read and type into. It reaches the
+          host over ssh with a key of its own, so nothing new listens on your PC. One command pairs it with whatever the
+          window in front of you shows: this PC, or the agterm-server host a server window is attached to.
+        </p>
+        <p class="toc">
+          <a href="#before">Before you start</a> · <a href="#this-pc">Share this PC</a> ·
+          <a href="#server">Share a server window</a> · <a href="#address">The address the phone dials</a> ·
+          <a href="#style">Cards or panels</a> · <a href="#phones">Paired phones</a> · <a href="#cli">From the command line</a>
+        </p>
+      </div>
+
+      <section id="before">
+        <div class="wrap">
+          <h2><a class="anchor" href="#before">Before you start</a></h2>
+          <p class="sub">The phone logs in to an ssh server, so the PC or the server host needs one.</p>
+          <ul>
+            <li><strong>The iPhone app.</strong> It is not on the App Store yet; it is built from
+              <a href="https://github.com/umputun/agterm">agterm's sources</a> in Xcode, signed with your own team.</li>
+            <li><strong>OpenSSH Server on this PC</strong>, for <a href="#this-pc">sharing this PC</a>: Settings ▸ System ▸
+              Optional features ▸ OpenSSH Server, then in an administrator PowerShell:
+              <pre><span class="prompt">PS&gt; </span>Start-Service sshd; Set-Service sshd -StartupType Automatic
+<span class="prompt">PS&gt; </span>$app = "$env:LOCALAPPDATA\Programs\agterm"
+<span class="prompt">PS&gt; </span>New-ItemProperty HKLM:\SOFTWARE\OpenSSH DefaultShell -Value "$app\agterm-sh.exe" -PropertyType String -Force
+<span class="prompt">PS&gt; </span>New-ItemProperty HKLM:\SOFTWARE\OpenSSH DefaultShellCommandOption -Value "-c" -PropertyType String -Force</pre>
+              The installer puts <code>agterm-sh.exe</code> in <code>%LOCALAPPDATA%\Programs\agterm</code>; for the
+              portable zip, use the folder it was unpacked to. When no ssh server answers, Settings ▸ Phones says so and
+              <strong>OpenSSH Server Settings…</strong> opens Windows' optional features.</li>
+            <li><strong>A standard account.</strong> OpenSSH for Windows reads an administrator's keys from
+              <code>C:\ProgramData\ssh\administrators_authorized_keys</code>, so no code is shown for one.</li>
+            <li><strong>An ssh server on the agterm-server host</strong>, for <a href="#server">sharing a server window</a>:
+              OpenSSH 9.3 or later, as any Linux distribution ships.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="this-pc">
+        <div class="wrap">
+          <h2><a class="anchor" href="#this-pc">Share this PC</a></h2>
+          <p class="sub">In the main window, the phone gets this PC's local sessions.</p>
+          <ol>
+            <li>In the main window, choose <strong>File ▸ Pair Phone to Current Window…</strong>, or type
+              <em>pair phone</em> in the command palette (Ctrl+Shift+P).</li>
+            <li>On the phone, tap <strong>Add a host</strong> and point the camera at the code. Without a camera, press
+              <strong>Copy Code</strong>, send the text to the phone and tap <strong>Paste</strong> there.</li>
+            <li>The phone checks the PC's identity, installs its key and shows <strong>Paired</strong>; agterm-win says
+              the phone was added.</li>
+          </ol>
+          <figure class="docshot">
+            <img src="assets/phone/local-code.webp" width="1024" height="720" loading="lazy"
+              alt="The pairing code for this PC over agterm-win's main window, with the address the phone dials under it" />
+            <figcaption>The code for this PC, with the address it dials under the QR.</figcaption>
+          </figure>
+          <figure class="docshot">
+            <img src="assets/phone/local-added.webp" width="1024" height="720" loading="lazy"
+              alt="agterm-win says the phone was added" />
+            <figcaption>The phone used the code: it is added.</figcaption>
+          </figure>
+          <p>Settings ▸ Phones ▸ <strong>Add Phone…</strong> shows the same code.</p>
+        </div>
+      </section>
+
+      <section id="server">
+        <div class="wrap">
+          <h2><a class="anchor" href="#server">Share a server window</a></h2>
+          <p class="sub">In a window on agterm-server, in WSL or on another machine, the phone gets that host's sessions.</p>
+          <ol>
+            <li>In the server window, choose <strong>File ▸ Pair Phone to Current Window…</strong>. agterm-win asks the
+              host for a code over the window's own connection.</li>
+            <li>Scan it on the phone, as for this PC.</li>
+            <li>The host asks before it adds the phone: agterm-win shows the phone's name and six digits. Choose
+              <strong>Add Phone</strong> only if the phone shows the same digits; <strong>Decline</strong> leaves it out,
+              and the phone says the host did not confirm it.</li>
+          </ol>
+          <figure class="docshot">
+            <img src="assets/phone/server-code.webp" width="1024" height="720" loading="lazy"
+              alt="A server window showing the pairing code for its agterm-server host" />
+            <figcaption>The code for the host behind a server window.</figcaption>
+          </figure>
+          <figure class="docshot">
+            <img src="assets/phone/server-confirm.webp" width="1024" height="720" loading="lazy"
+              alt="The phone's name and six digits, with Add Phone and Decline" />
+            <figcaption>The phone used the code; compare the digits with the phone's.</figcaption>
+          </figure>
+          <figure class="docshot">
+            <img src="assets/phone/server-added.webp" width="1024" height="720" loading="lazy"
+              alt="agterm-win says the phone was added and can open your sessions on the host" />
+            <figcaption>Added: the phone lists the host's sessions.</figcaption>
+          </figure>
+          <p>Closing the dialog, or losing the connection, withdraws the code. The command needs a connected window.</p>
+        </div>
+      </section>
+
+      <section id="address">
+        <div class="wrap">
+          <h2><a class="anchor" href="#address">The address the phone dials</a></h2>
+          <p class="sub">The code names one address and port; the phone dials exactly that.</p>
+          <p>The field under the QR holds the address, first the one the host found for itself. When the phone reaches
+            the host by another name or address (a VPN, a public address with a forwarded port, a DNS name), type it and
+            press <strong>Use Address</strong>: the old code is withdrawn and a new code and QR name the new address. The
+            text above the field lists the other addresses the host found.</p>
+          <p>A code expires after five minutes, works once, and can only add a phone. Anyone who scans it before then can
+            add a phone to your account, so show it to your own phone only.</p>
+        </div>
+      </section>
+
+      <section id="style">
+        <div class="wrap">
+          <h2><a class="anchor" href="#style">Cards or panels</a></h2>
+          <p class="sub">Pairing follows Settings ▸ Interface ▸ Dialog style, like every other agterm-win dialog.</p>
+          <p><strong>Terminal</strong>, above, draws each step as a panel over the window, in the terminal's font.
+            <strong>Classic</strong> shows the same steps as cards:</p>
+          <figure class="docshot">
+            <img src="assets/phone/classic-code.webp" width="472" height="660" loading="lazy"
+              alt="The pairing code as a Classic card, with the address field and Copy Code, Use Address and Cancel" />
+            <figcaption>The code as a Classic card.</figcaption>
+          </figure>
+          <figure class="docshot">
+            <img src="assets/phone/classic-confirm.webp" width="472" height="264" loading="lazy"
+              alt="The phone's digits as a Classic card" />
+            <figcaption>The digits as a Classic card.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="phones">
+        <div class="wrap">
+          <h2><a class="anchor" href="#phones">Paired phones</a></h2>
+          <ul>
+            <li><strong>Settings ▸ Phones</strong> lists the phones paired with this PC, with their paired dates;
+              <strong>Remove</strong> takes one off. A connection already open keeps running until the phone closes it.</li>
+            <li>For a server host, run <code>agtermctl phone list</code> and <code>agtermctl phone remove</code> in one of
+              its sessions.</li>
+            <li>The phone's key lives in its Secure Enclave and never leaves it; using it takes Face ID or the passcode.
+              It opens a shell under your account and forwards only to the host's own loopback.</li>
+            <li>A host that later presents another host key stops with <strong>The host's identity changed</strong>. If
+              the host was reinstalled, remove it on the phone and pair it again.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="cli">
+        <div class="wrap">
+          <h2><a class="anchor" href="#cli">From the command line</a></h2>
+          <p class="sub">The same pairing in a terminal on the host, for one without a window or a script.</p>
+          <pre><span class="prompt">$ </span>agtermctl phone pair
+<span class="prompt">$ </span>agtermctl phone pair --address 192.168.1.20 --show-code
+<span class="prompt">$ </span>agtermctl phone list</pre>
+          <p><code>phone pair</code> prints the code and waits; when the phone uses it, it asks
+            <code>NAME asks to pair</code> with the digits, and <code>y</code> adds the phone. <code>--address</code>
+            names the address the code dials, and <code>--show-code</code> prints the code's text for Paste.</p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <span class="grow">agterm-win is the Windows port of <a href="https://agterm.com">agterm</a> by Umputun, with a UI design inspired by <a href="https://github.com/yeroo/agwinterm">agwinterm</a> and the host approach of <a href="https://github.com/melonamin/agterm-linux">agterm-linux</a>. MIT license.</span>
+        <a href="https://github.com/andriyg76/agterm-win">Source</a>
+        <a href="https://github.com/andriyg76/agterm-win/issues">Issues</a>
+        <a href="https://github.com/andriyg76/agterm-win/releases">Releases</a>
+        <a href="https://community.chocolatey.org/packages/agterm-win">Chocolatey</a>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -173,7 +173,14 @@ enum WindowsInstaller {
                 try manager.moveItem(atPath: path, toPath: ServerWindowsInstall.retiredName(path, stamp: stamp))
             }
         }
-        try write(path)
+        // a file just unpacked can still be open in an antivirus scan, which refuses the move with a sharing violation
+        var pause = 0.05
+        while true {
+            do { return try write(path) } catch CocoaError.fileWriteNoPermission where pause < 2 {
+                Thread.sleep(forTimeInterval: pause)
+                pause *= 2
+            }
+        }
     }
 
     private static func removeRetired(in directory: String) {
