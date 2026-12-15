@@ -92,6 +92,7 @@ passed and are recorded in `cases.json` under `skipped`.
 | `overlay-escape` | with no click, Esc clears a text page's search then closes it; Ctrl+. closes a page with no search | always |
 | `overlay-failed-page-keys` | a page that failed to load keeps the keyboard on its host: Ctrl+P opens the palette over it, Esc closes it | always |
 | `remote-list` | `agtermctl remote list`: remotes.conf records in file order by name, `self` on an ssh record to this PC's sshd (loopback on 22) and on no other host, forwarded port or command record; `--window` refused (#660) | always |
+| `sidebar-drag-several` | Ctrl+click and Shift+click mark sidebar rows without moving the selection; a drag of a marked row nests the marked top-level sessions under a session in order, or makes marked companions top-level before a row; a plain click clears the marks (#662) |
 | `catalog-status-glyph` | a window's catalog carries each session's status glyph as the sidebar draws it: Settings' shape and color, a `--color` override, `--blink` (#663) | always |
 | `restore-rerun` | Re-run commands: `restore.capture`, relaunch replay in PowerShell and Git Bash, denylist | always |
 | `restore-live` | Live sessions: a clean quit captures, a daemon that did not survive re-runs the command | always |
