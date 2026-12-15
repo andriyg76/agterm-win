@@ -10,8 +10,8 @@ VERSION="1.0.1.6"
 # bash 3.2, as release.sh runs it on macOS: no associative arrays
 pinned_sha256() {
   case "$1" in
-    x86_64) echo "" ;;
-    aarch64) echo "" ;;
+    x86_64) echo "2916682e36241f54ef263bac920bff70e43ed52d459e392d8f105011853dd143" ;;
+    aarch64) echo "919e8f4e7c74e019af41199682b73203aefa57152e9302893b6bcf070acf6ed8" ;;
   esac
 }
 RELEASE="https://github.com/andriyg76/zmx-win/releases/download/v$VERSION"

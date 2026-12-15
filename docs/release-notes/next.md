@@ -34,6 +34,9 @@
   start takes more than a moment. Keys typed meanwhile reach the program once it starts.
 - **Typed characters with no key on the layout** (#591). zmx-win 1.0.1.5 keeps characters such as ⌘ or an emoji that
   `agtermctl session type` sends to a Live pane; 1.0.1.4 dropped them.
+- **Linux agterm-server panes know their lead** (#649). A pane on a Linux agterm-server now learns whether it leads its
+  session, so the cover and the takeover key work there as they do on a Mac or Windows host. agterm-server on Linux and
+  Windows now ships the same zmx, zmx-win 1.0.1.6.
 - **Saves no longer lost to a held file** (#590). A settings or state file Windows briefly refuses to replace is
   retried instead of losing the save.
 
