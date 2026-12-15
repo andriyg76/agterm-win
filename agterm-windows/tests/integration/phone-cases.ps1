@@ -862,3 +862,66 @@ $shellCases["pair-phone-window"] = {
     }
     $failures
 }
+
+# pair-phone-local: Pair Phone to Current Window… in the main window pairs with this PC through the runner's sshd, with
+# no confirmation step, as Settings ▸ Phones ▸ Add Phone… does; the snapshots are the feature page's local half.
+$shellPreparations["pair-phone-local"] = { param($state) Save-PhoneKeys; Enable-RunnerSshd }
+$shellCaseLimits["pair-phone-local"] = 300
+$shellTeardowns["pair-phone-local"] = { param($Shell) Restore-PhoneKeys }
+$shellCases["pair-phone-local"] = {
+    param($Shell)
+    if ($runnerSshd.Failure) { return @($runnerSshd.Failure) }
+    [AgtermWin32]::SetThreadDpiAwarenessContext([IntPtr](-4)) | Out-Null
+    $state = $Shell.State
+    $failures = @()
+    Remove-Item -LiteralPath $phoneKeys.File -Force -ErrorAction SilentlyContinue
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no shell window") }
+    Invoke-Ctl $state @("dialog", "style", "terminal") | Out-Null
+    Set-Clipboard -Value ""
+
+    Note "the code panel"
+    [AgtermSettings]::PostMessageW($window, $commandMessage, [IntPtr]$pairPhoneCommand, [IntPtr]::Zero) | Out-Null
+    $pressed = New-Object Collections.Generic.List[IntPtr]
+    $url = Wait-Until {
+        $text = "$(Get-Clipboard -Raw)".Trim()
+        if ($text -like "agterm://host?*") { return $text }
+        $next = Get-AskPanel $window
+        if ($next -and -not $pressed.Contains($next)) { $pressed.Add($next); Send-Key $next 0x43 }
+    } 60
+    if (-not $url) { return @("the code panel copied no code") }
+    $panel = Wait-Until { $next = Get-AskPanel $window; if ($next -and -not $pressed.Contains($next)) { $next } } 10
+    if (-not $panel) { return @("Copy Code did not bring the code panel back") }
+    Save-Snapshot $Shell "pair-phone-local-code" $window
+
+    Note "the phone logs in and is added at once"
+    $code = Read-PairingCode $url
+    if ($code.u -ne $runnerUser -or $code.c -eq "1" -or -not $code.k) { return @("the code is not a direct invite for $runnerUser`: $url") }
+    $line = Get-Content -LiteralPath $phoneKeys.File | ? { $_ -match 'phone redeem' } | Select-Object -First 1
+    $invite = [regex]::Match("$line", 'ssh-ed25519 ([A-Za-z0-9+/=]+)').Groups[1].Value
+    if (-not $invite) { return @("no invite line in authorized_keys") }
+    $blob = [Convert]::FromBase64String($invite)
+    $key = Join-Path $Shell.Dir "invite-key"
+    New-InviteKey ([Convert]::FromBase64String($code.k)) ([byte[]]$blob[($blob.Length - 32)..($blob.Length - 1)]) $key
+    $known = Join-Path $Shell.Dir "phone-known-hosts"
+    & ssh-keyscan.exe 127.0.0.1 2>$null | Set-Content $known
+    $info = New-Object Diagnostics.ProcessStartInfo "ssh.exe"
+    $info.Arguments = "-T -i `"$key`" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes " +
+        "-o `"UserKnownHostsFile=$known`" $runnerUser@127.0.0.1"
+    $info.UseShellExecute = $false
+    $info.RedirectStandardInput = $info.RedirectStandardOutput = $info.RedirectStandardError = $true
+    $redeem = [Diagnostics.Process]::Start($info)
+    $redeem.StandardInput.Write("{`"key`": `"$phoneKey`", `"name`": `"$phoneName`"}")
+    $redeem.StandardInput.Close()
+    $out = $redeem.StandardOutput.ReadToEndAsync()
+    if (-not $out.Wait(30000)) { $redeem.Kill(); $failures += "the phone's login did not end" }
+    elseif ($out.Result -notmatch '"added"\s*:\s*true') { $failures += "the redeem did not report the phone added: $($out.Result)" }
+    # the results upload stops on a file it cannot read, and a private key has no place in it
+    Remove-Item -LiteralPath $key -Force -ErrorAction SilentlyContinue
+    $added = Wait-Until { $next = Get-AskPanel $window; if ($next -and $next -ne $panel) { $next } } 15
+    if (-not $added) { return $failures + "the added phone showed no panel" }
+    Save-Snapshot $Shell "pair-phone-local-added" $window
+    Send-Key $added 0x0D
+    if (-not (Wait-Until { -not (Get-AskPanel $window) } 5)) { $failures += "Enter left the added panel up" }
+    $failures
+}

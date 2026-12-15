@@ -16,6 +16,9 @@
   `agterm-sh.exe -c {cmd}`. `agterm-ssh.exe` still ships as the same program, so an existing DefaultShell keeps
   working. While DefaultShell names the old program, the notice bar shows the administrator PowerShell line that
   repoints it; a later release removes the old name.
+- **Asks before installing agterm-server** (#622). Where no agterm-server answers on a remote (none installed, no
+  answer to `version`, or one that will not start), its window asks Install or Cancel instead of installing; Cancel
+  leaves the window with Retry. A server of another version still follows `server updates`.
 - **`remotes.conf` updated once** (#608, #630). A `cmd` record running `agterm-ssh.exe` now runs `agterm-sh.exe` from
   the same folder. A record running `cmd`, `powershell` or `pwsh` reached a Windows host through a transport that is
   gone, so it is commented out, not deleted. The original is kept as `remotes.conf.before-agterm-sh`, and the notice
