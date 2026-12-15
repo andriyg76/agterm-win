@@ -1,14 +1,14 @@
 ---
 name: windows-remote-hosts
-description: Edit agterm for Windows' remotes.conf - add, change or remove a server host reached over Windows OpenSSH, PuTTY's plink, WSL, docker, a container on an ssh host, or a command of the user's own, and set defaults for a type. Use when the user on Windows says "add an ssh host to agterm", "connect agterm to my server", "add my WSL distribution / container to agterm", "use plink with agterm", "run docker as user X for agterm", "change how agterm reaches host X", "remove remote X", or names a host agterm says is not defined in remotes.conf.
+description: Edit agterm for Windows' remotes.conf - add, change or remove a server host reached over Windows OpenSSH, PuTTY's plink, WSL, docker, a container on an ssh host, or a command of the user's own, and set defaults for a type. Use when the user on Windows says "add an ssh host to agterm", "connect agterm to my server", "add my WSL distribution / container to agterm", "use plink with agterm", "run docker as user X for agterm", "change how agterm reaches host X", "remove remote X", or names a host agterm says is neither defined in remotes.conf nor an ssh destination.
 ---
 
 # Edit remotes.conf for agterm for Windows
 
 `remotes.conf` lists the server hosts agterm for Windows reaches: hosts running agterm-server, or a Mac in Live sessions
 mode. Each one appears in File ▸ Open Remote Window…, New Remote Session… and Attach Remote…, and in
-`agtermctl window remote open|zmx tree|server install NAME`. agterm has no ssh client of its own, so the user picks the
-transport. A plain terminal to a host is not a remote; it belongs in a launch profile, which can reuse a record:
+`agtermctl window remote open|zmx tree|server install NAME`. A name with no record is run as `ssh {tty} NAME {cmd}` with
+Windows OpenSSH; a record lets the user pick another transport or options. A plain terminal to a host is not a remote; it belongs in a launch profile, which can reuse a record:
 `Work = remote:work` in `profiles.properties` beside this file.
 
 ## Find the file
@@ -147,4 +147,5 @@ agtermctl window remote open work
 agterm reports a record it cannot read in its log (`agterm-win.log`, "remotes.conf line N"). A failure prints the
 client's own message (`Permission denied`, `Host key verification failed`): fix the key or host key, not the record.
 
-Every host, even one used once, is a record: agterm refuses a name `remotes.conf` does not define.
+A host used once needs no record when Windows OpenSSH reaches it as it is: agterm runs a name the file does not define
+as `ssh {tty} NAME {cmd}`.

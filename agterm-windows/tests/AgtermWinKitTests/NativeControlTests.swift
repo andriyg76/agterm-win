@@ -119,6 +119,11 @@ private final class FakeHost: NativeControlHost {
     func agentStatus(of id: UUID) -> AgentStatus? { statuses[id] }
 
     var reopenedAttached: [UUID] = []
+    /// originKinds is each attached row's origin frame kinds; a row missing from it has no stream up.
+    var originKinds: [UUID: Set<String>] = [:]
+    func attachedOriginSupports(_ id: UUID, kind: String) -> Bool? { originKinds[id].map { $0.contains(kind) } }
+    var ledRestarts: [(UUID, UUID)] = []
+    func leadRestartedPane(_ identity: UUID, session id: UUID) { ledRestarts.append((identity, id)) }
     var followHolds: [String] = []
     func holdCompanionFollow(_ host: String) { followHolds.append("hold \(host)") }
     func releaseCompanionFollow(_ host: String) { followHolds.append("release \(host)") }
@@ -139,7 +144,7 @@ private final class FakeHost: NativeControlHost {
         return ControlResponse(ok: true)
     }
 
-    func restartSession(_ id: UUID) async -> ControlResponse { ControlResponse(ok: true) }
+    func restartSession(_ id: UUID, pane: ZmxPaneRole, command: String?) async -> ControlResponse { ControlResponse(ok: true) }
     var revealable: Set<UUID> = []
     var revealed: [UUID] = []
     func revealSession(_ id: UUID) -> Bool {
@@ -308,10 +313,13 @@ private final class FakeHost: NativeControlHost {
         return ControlResponse(ok: true, result: ControlResult(id: "A1"))
     }
     var forwarded: [[String]] = []
+    var forwardedAttaching: [Bool] = []
+    var attachedReply = ControlResponse(ok: true)
     func runAttached(_ action: AttachedForward, origin: AttachedOrigin, attaching: Bool) async -> AttachedOutcome {
         forwarded.append(action.words)
+        forwardedAttaching.append(attaching)
         followHolds.append("run")
-        return .done(ControlResponse(ok: true))
+        return .done(attachedReply)
     }
 
     var opened: [NativeOverlay.Open] = []
@@ -534,10 +542,12 @@ struct NativeControlTests {
         #expect(remote?.forward == stopped && remote?.forward?.state == "stopped")
     }
 
-    @Test func aRemoteWindowRefusesAnUndefinedNameAndPassesAStartRefusalOn() async {
+    @Test func aRemoteWindowTakesAnSshDestinationRefusesAnOptionAndPassesAStartRefusalOn() async {
         let host = FakeHost()
         let open = { (destination: String) in await self.handle(ControlRequest(cmd: .windowRemoteOpen, args: ControlArgs(host: destination)), host) }
-        #expect(await open("buildbox").error == "window.remote.open: buildbox is not defined in remotes.conf")
+        #expect(await open("agterm@buildbox").ok)
+        #expect(await open("-oProxyCommand=calc").error
+                == "window.remote.open: -oProxyCommand=calc is neither defined in remotes.conf nor an ssh destination")
         host.startRefusal = "asking"
         #expect(await open("Ubuntu").error == "asking")
     }
@@ -581,6 +591,42 @@ struct NativeControlTests {
         #expect(host.followHolds == ["hold box", "run", "release box"])
         _ = await handle(ControlRequest(cmd: .sessionSplit, target: local.uuidString, args: ControlArgs(mode: "on")), host)
         #expect(host.forwarded.count == 1)
+    }
+
+    @Test func anAttachedRowsRestartRunsOnItsOriginForTheNamedPane() async throws {
+        let host = FakeHost()
+        let attached = host.add("attached", remoteHost: "box")
+        let origin = RemoteBinding.Origin(host: "box", endpoint: ControlZmxEndpoint(executable: "zmx", socketDirectory: "/run/zmx"), sessionName: "attached")
+        let local = try #require(host.localStore.session(withID: attached)?.paneIdentity)
+        let left = UUID()
+        host.localStore.bindRemote(RemoteBinding(remoteSessionID: "R1", daemonsByLocalPane: [local: ZmxSupport.daemonName(for: left)],
+                                                 presentationVersion: nil, origin: origin), forSession: attached)
+        let request = ControlRequest(cmd: .sessionRestart, target: attached.uuidString, args: ControlArgs(pane: "left"))
+        #expect(await handle(request, host).error == "the session on box is not connected; nothing was restarted")
+        host.originKinds[attached] = ["layout"]
+        #expect(await handle(request, host).error == "the agterm on box is too old to restart a pane from here")
+        #expect(host.forwarded.isEmpty)
+        host.originKinds[attached] = ["layout", PresentationHub.restartRespawnKind]
+        var replay = ControlArgs(pane: "left")
+        replay.command = "htop"
+        let restarted = await handle(ControlRequest(cmd: .sessionRestart, target: attached.uuidString, args: replay), host)
+        #expect(restarted.ok)
+        #expect(host.forwarded == [["session", "restart", "--target", "R1", "--pane-id", left.uuidString, "--command=htop"]])
+        #expect(host.forwardedAttaching == [true])
+        #expect(host.ledRestarts.isEmpty)
+        var receipt = ControlResult()
+        receipt.restart = ControlRestartReceipt(paneID: left.uuidString, oldPid: 10, newPid: 11, replayedArgv: nil)
+        host.attachedReply = ControlResponse(ok: true, result: receipt)
+        let confirmed = await handle(request, host)
+        #expect(confirmed.result?.restart?.paneID == local.uuidString)
+        #expect(host.ledRestarts.map(\.0) == [local] && host.ledRestarts.map(\.1) == [attached])
+        let tree = try #require(await handle(ControlRequest(cmd: .tree), host).result?.tree)
+        let node = tree.workspaces.flatMap(\.sessions).first { $0.id == attached.uuidString }
+        #expect(node?.surfaces?.first { $0.kind == "left" }?.originPaneID == left.uuidString)
+        var stale = ControlArgs(pane: "left")
+        stale.paneID = UUID().uuidString
+        let refused = await handle(ControlRequest(cmd: .sessionRestart, target: attached.uuidString, args: stale), host)
+        #expect(refused.ok == false && host.forwarded.count == 2)
     }
 
     @Test func zmxAttachRefusesARemoteWindow() async {
@@ -2029,7 +2075,7 @@ struct NativeControlRestoreTests {
         #expect(await restore(host, wsl, mode: "none").ok)
     }
 
-    @Test func aServerWindowsRowIsRefusedAsOnAMac() async {
+    @Test func aServerWindowsRowGoesToItsServer() async {
         let host = FakeHost()
         let served = scratchStore()
         served.ensureRoot()
@@ -2037,7 +2083,7 @@ struct NativeControlRestoreTests {
         _ = host.startRemoteServer("Ubuntu", timeout: nil)
         host.remotes[NativeControl.remoteWindowID("Ubuntu")] = served
         host.serverWorkspaces = served.controlTree(paneForeground: { _ in nil }, flaggedLayout: .tree).workspaces
-        #expect(await restore(host, row.id, mode: "set", command: "htop").error == "agterm-server keeps every pane running")
+        #expect(await restore(host, row.id, mode: "set", command: "htop").error == "remote window is not connected")
     }
 
     @Test func dismissActsOnlyOnARemoteWindow() async {

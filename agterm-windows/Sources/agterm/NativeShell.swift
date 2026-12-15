@@ -542,14 +542,14 @@ final class NativeShell {
 
     /// connect starts a server window's agterm-server, installing it first when `installing`; while nothing is chosen
     /// for the name, a start that is `asking` first asks whether the server starts at launch.
-    func connect(installing: Bool, asking ask: Bool, timeout: Double? = nil) {
+    func connect(installing: Bool, asking ask: Bool, timeout: Double? = nil, claiming: Bool = false) {
         guard let name = serverName, server(name) == nil, !NativeApp.asking.contains(name) else { return }
         let origin = NativeControl.serverParts(name).origin != nil
         if !origin, ask, ServerLaunch.asks(settings.serverLaunch[name]) {
             NativeApp.asking.insert(name)
             askServerLaunch(name)
         }
-        let started = Server(RemoteWindow(key: name, stateDirectory: stateDirectory,
+        let started = Server(RemoteWindow(key: name, stateDirectory: stateDirectory, claimOnOpen: claiming,
                                           controlEventSink: events.sink(window: NativeControl.remoteWindowID(name))))
         started.remote.changed = { [weak self] in self?.setNeedsCatalogChanged() }
         started.remote.onNotification = { [weak self] id, notification in
@@ -571,6 +571,7 @@ final class NativeShell {
         }
         started.remote.onPaneNeedsAttach = { [weak self] identity, id in self?.serverPaneNeedsAttach(identity, session: id) }
         started.remote.onViewed = { [weak self] id in self?.viewedServerPanes(id) ?? [] }
+        started.remote.onLeadDevices = { [weak self] id in self?.syncLeadCovers(of: id) }
         started.remote.onPresentationStopped = { [weak self] id in
             self?.clearServerReplicaOverlay(id, notifyOrigin: false)
             self?.clearServerPageOverlay(id, notifyOrigin: false)
@@ -1373,9 +1374,15 @@ final class NativeShell {
               let session = localStore.addSession(toWorkspace: target, cwd: cwd ?? newSessionDirectory(in: destination), command: command,
                                                   at: newSessionIndex(destination, localStore.selectedSessionID)) else { return nil }
         session.launchProfile = profile
+        let began = Date()
+        Self.userStarted.insert(session.id)
         syncLocals()
+        Self.userStarted.remove(session.id)
+        let synced = Date()
         rebuild()
         select(session.id)
+        log("native shell: New Session held the window \(Self.milliseconds(since: began)) ms, " +
+            "\(Self.milliseconds(since: synced)) ms of it in rebuild and select")
         return session.id
     }
 
@@ -1487,6 +1494,8 @@ final class NativeShell {
         startPane(session.terminal, commandLine: session.commandLine, directory: last ?? ProcessInfo.processInfo.environment["USERPROFILE"],
                   environment: sessionEnvironment(session.id), paneIdentity: attached ? nil : session.stored.paneIdentity,
                   run: attached ? nil : paneRun(session.stored, pane: .left))
+        armLaunchHud(session.id, session.terminal, name: session.name)
+        if attached { armAttachedPane(session.terminal, of: session.id) }
     }
 
     // MARK: Re-run commands
@@ -1572,19 +1581,23 @@ final class NativeShell {
         return (process.terminationStatus, String(decoding: output + errors, as: UTF8.self))
     }
 
+    static func milliseconds(since start: Date) -> Int { Int(Date().timeIntervalSince(start) * 1000) }
+
     /// startLocal starts the terminal of store session `stored`, with the split it was saved with.
     private func startLocal(_ stored: Session) {
         let commandLine = stored.initialCommand ?? quickProfileCommandLine ?? "cmd.exe"
         let fallback = LocalWindow.fallbackName(commandLine: commandLine, profiles: profiles, earlier: locals.map(\.fallback))
         if stored.currentCwd == nil, !stored.initialCwd.isEmpty { stored.currentCwd = stored.initialCwd }
         stored.initialCommand = commandLine
+        let began = Date()
         let terminal = makeTerminal()
+        let made = Self.milliseconds(since: began)
         stored.surface = terminal
         let session = LocalSession(stored: stored, fallback: fallback, customName: stored.customName, commandLine: commandLine)
         wirePane(terminal, of: session.id)
         locals.append(session)
         layout()
-        log("native shell: new \(session.name) session [\(session.id)]")
+        log("native shell: new \(session.name) session [\(session.id)], terminal window \(made) ms, with layout \(Self.milliseconds(since: began)) ms")
         // a page row runs no program: its terminal stays unrealized under the page, as a Mac's page row has no shell
         if stored.content == .page {
             showStoredPage(session.id)
@@ -3881,6 +3894,7 @@ final class NativeShell {
         case .command(let command):
             log("native shell: attaching \(session.displayName) [\(session.id)]")
             entry.primary.start(command)
+            armLaunchHud(session.id, entry.primary, name: session.displayName)
         case .notice(let text):
             entry.primary.show(notice: text)
         }
@@ -5336,7 +5350,7 @@ extension NativeShell: NativeControlHost {
     }
 
     /// restartSession runs a local session's program again, ended or not, as `session.restart` replaces a live pane's.
-    func restartSession(_ id: Foundation.UUID) async -> ControlResponse {
+    func restartSession(_ id: Foundation.UUID, pane: ZmxPaneRole, command: String?) async -> ControlResponse {
         if let index = locals.firstIndex(where: { $0.id == id }) {
             // a running daemon would take the attach back to the same program
             if locals[index].terminal.backedByZmx, !locals[index].exited, let identity = localStore.session(withID: id)?.paneIdentity {
@@ -5352,7 +5366,10 @@ extension NativeShell: NativeControlHost {
             rebuild()
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }
-        return await perform(.restart(id, pane: .left, command: nil), on: id)
+        let reply = await perform(.restart(id, pane: pane, command: command), on: id)
+        // a catalog row's pane carries the server's own pane id, so the receipt names it as here
+        if reply.ok, let pane = reply.result?.restart.flatMap({ UUID(uuidString: $0.paneID) }) { leadRestartedPane(pane, session: id) }
+        return reply
     }
 
     func selectSession(_ id: Foundation.UUID) { select(id, records: false) }

@@ -183,7 +183,7 @@ extension NativeShell {
 
     /// wirePane hands a pane's program events to its session; they find the pane by its terminal, which a swap moves.
     func wirePane(_ terminal: NativeTerminal, of id: Foundation.UUID) {
-        terminal.onExit = { [unowned self, weak terminal] _ in if let terminal { paneExited(id, terminal) } }
+        terminal.onExit = { [unowned self, weak terminal] code in if let terminal { paneExited(id, terminal, code: code) } }
         terminal.onAttention = { [unowned self] in localAttention(id) }
         terminal.onNotification = { [unowned self] in deliver(id, title: $0, body: $1, source: .terminal) }
         terminal.onProgress = { [unowned self, weak terminal] in if let terminal { localProgress(id, terminal, $0) } }
@@ -316,6 +316,7 @@ extension NativeShell {
                   directory: existingFolder(stored.splitCwd ?? stored.initialSplitCwd ?? session.directory),
                   environment: sessionEnvironment(id, pane: .right), paneIdentity: attached ? nil : stored.splitPaneIdentity,
                   run: attached ? nil : paneRun(stored, pane: .right))
+        if attached { armAttachedPane(terminal, of: id) }
         log("native shell: split \(stored.splitAxis.rawValue) in [\(id)]")
         if dashboard != nil { dashboardSessionsChanged() }
     }
@@ -359,9 +360,17 @@ extension NativeShell {
         localStore.reportProgress(report, token: terminal.progressToken, session: session)
     }
 
-    private func paneExited(_ id: Foundation.UUID, _ terminal: NativeTerminal) {
+    private func paneExited(_ id: Foundation.UUID, _ terminal: NativeTerminal, code: Int) {
         guard let index = locals.firstIndex(where: { $0.id == id }) else { return }
         localStore.clearProgress(token: terminal.progressToken, reason: .exited)
+        // a clean attach exit is the origin's daemon ending, which a respawn there brings back
+        if code == 0, terminal !== locals[index].scratch, attachedPaneHeld(terminal, of: id) { return }
+        closeExitedPane(id, terminal)
+    }
+
+    /// closeExitedPane closes a pane whose program ended, as `paneExited` describes.
+    func closeExitedPane(_ id: Foundation.UUID, _ terminal: NativeTerminal) {
+        guard let index = locals.firstIndex(where: { $0.id == id }) else { return }
         if terminal === locals[index].scratch {
             dropScratch(index)
         } else if terminal === locals[index].splitTerminal {
@@ -704,5 +713,29 @@ extension NativeShell {
         terminal.start(ShellIntegration.commandLine(commandLine), directory: existingFolder(local(selected)?.directory),
                        environment: ShellIntegration.environment(for: commandLine, merging: environment))
         log("native shell: quick terminal started")
+    }
+
+    /// userStarted holds the sessions New Session just made, whose launch HUD shows at once rather than after a glance.
+    static var userStarted: Set<Foundation.UUID> = []
+
+    /// armLaunchHud shows a progress panel over session `id` while `terminal`'s program starts, counting the seconds it
+    /// has waited, and an error panel when it fails. A restored or attached session's start shows it only past 0.2 s.
+    func armLaunchHud(_ id: Foundation.UUID, _ terminal: NativeTerminal, name: String) {
+        let delay: UInt64 = Self.userStarted.remove(id) == nil ? 200_000_000 : 0
+        guard terminal.launching else { return }
+        let hud = NativeRemoteAttachHud(host: self, session: id, action: name) { [weak self] in self?.present(.notice($0)) }
+        let began = Date()
+        let shown = Task { @MainActor [weak terminal] in
+            if delay > 0 { try? await Task.sleep(nanoseconds: delay) }
+            while !Task.isCancelled, terminal?.launching == true {
+                let waited = Int(Date().timeIntervalSince(began))
+                hud.progress(waited < 1 ? "starting…" : "starting… \(waited) s")
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+        }
+        terminal.onLaunched = { failure in
+            shown.cancel()
+            if let failure { hud.fail(failure) } else { hud.close() }
+        }
     }
 }

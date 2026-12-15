@@ -30,7 +30,7 @@ $shellCases["docker-remote-setup"] = {
 
     $failures += @(Test-Setup $state "fresh" "next:install reachable:done release:done server:action:notInstalled running:skipped:notInstalled userManager:done")
 
-    $install = Invoke-Server $state @("install", $dockerRemoteName, "--if-different", "replace")
+    $install = Invoke-Server $state (@("install", $dockerRemoteName, "--if-different", "replace") + (ServerFrom))
     if ($install.Code -ne 0 -and $install.Code -ne 3) { return $failures + "server install exited $($install.Code): $($install.Out)" }
     $failures += @(Test-Setup $state "installed" "next:none reachable:done release:done server:done running:done userManager:done")
 

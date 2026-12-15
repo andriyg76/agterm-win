@@ -881,7 +881,7 @@ error keeps those names for compatibility.
   hidden since a Live relaunch on the Mac running it answers `session not realized` until its surface exists. Reply after the new
   shell exists: `restart.oldPid`, `restart.newPid`, `restart.paneID`, `pane`. Those are the pane's shells;
   read the program from `tree`'s `foreground`/`splitForeground`. Live sessions mode, a local pane or a row of
-  an agterm-server window (its server restarts it; an Ended row there takes `--command` on the left pane), or a
+  an agterm-server window (its server restarts it; an Ended row there restarts both panes from the left: `--command` for the left, else each pane's pin, capture or creation command), or a
   session attached from another host (that host restarts it, and this pane follows the new shell; an agterm there too
   old for it refuses), no scratch. A confirmed restart of a remote pane this window lays out makes this Mac its leader. An unresolved `--pane-id` is an error even beside `--pane`. LINE is one shell line, at most
   4096 bytes. Clears that pane's status, ask, HUD and pane overlay; keeps its restore pin. A
@@ -1122,8 +1122,14 @@ error keeps those names for compatibility.
   On agterm-win the line is in the pane's shell's own syntax, PowerShell, Git Bash or cmd; a session of
   any other shell (a WSL profile) is refused when it is set.
   A split hidden at quit keeps its identity and pin; showing it after restart creates the pane and applies
-  the saved rerun policy. On a session attached from another Mac the pin is set on that Mac's pane; on one from
-  agterm-server, or in its window, it is refused with `agterm-server keeps every pane running`.
+  the saved rerun policy. On a session attached from another Mac or agterm-server, or in a server's window, the
+  pin is set on the origin's pane.
+  On agterm-server a lost daemon (a host reboot, `wsl --shutdown`) leaves the session Ended with its context kept;
+  `session restart` without `--command` (the sidebar's Restart) brings back each pane in its directory running its
+  pin, else its captured program (taken every 10 s and at a clean stop), else its `--command`, inside a login shell.
+  It honours `~/.config/agterm/restore-denylist.conf` (`$AGTERM_STATE_DIR/config` when set), default tmux/screen/zellij.
+  `restore capture` and `restore clear` work there too, with no mode gate; a cleared capture is taken again at the
+  next 10 s capture while its program runs.
   It exists for NON-IDEMPOTENT commands — `claude --resume <id> --fork-session` mints a NEW session on every
   restart, so restoring it verbatim never reattaches the session the user was in. A Claude Code
   `SessionStart` hook that rewrites the override to the live session id on every start makes the next
@@ -3077,8 +3083,8 @@ reached by a command instead of `ssh HOST`, one `name = command` per line in Jav
 words followed by `/bin/sh -c SCRIPT`, so the command must exec its arguments; any other destination stays ssh. Two
 words are placeholders: `{cmd}` takes that remote command as one quoted word instead, for a client that hands its
 arguments to a login shell as one line (`box = ssh {tty} agterm@box.lan {cmd}`), and `{tty}` becomes `-t` for a
-pane's attach only, whose pty the client must carry. On agterm for Windows a host must be a record in the file; an
-undefined name is refused. Its `window remote open` also takes
+pane's attach only, whose pty the client must carry. On agterm for Windows a name the file does not define is an ssh
+destination run with Windows OpenSSH (`ssh {tty} HOST {cmd}`), as upstream takes any host. Its `window remote open` also takes
 `--timeout N`: give up on HOST after N seconds without an answer, where the app would ask whether to keep waiting. It
 waits for the outcome: the window id once connected, else exit 1 with the reason on stderr (the command it was
 running and its last stderr lines), which `window list` keeps as `reason`. The name

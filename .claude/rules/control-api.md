@@ -309,6 +309,10 @@ staging contract. `session.paste` is in `waitsOnNetwork`, since a paste into a r
 file and never opens the socket, so a candidate file can be checked with no app running. Unlike `KeymapStore.load`,
 a missing file fails: the path was named, so a typo must not read as a clean keymap.
 
+The hidden `test-hooks` is another: it prints the `TestHooks` this agtermctl honors (`AGTERM_TEST_HOOKS`; every hook in a
+debug build), so a case checks a seam is on before relying on it. Test seams are runtime hooks there, never `#if DEBUG`,
+so the release build CI tests runs them (#670).
+
 `phone pair|list|remove` and the hidden `phone redeem` are another. They read or edit this user's `~/.ssh/authorized_keys` through
 `AuthorizedPhones` and open no socket.
 `phone pair` issues a confirm invite: redeem writes a `#agterm-confirm:` request row sshd ignores, prints its digits as the
@@ -372,8 +376,13 @@ the `docker-remote` integration case's launcher adds only on a console. The comm
 environment ssh's PAM would: `docker exec` sets no `XDG_RUNTIME_DIR`, without which `systemctl --user` fails. No command or field is added: `window.remote.open`, `session.remote.new`,
 `server install` and `window.list` take and report the name. The app reads `RemoteCommands.current`, pointed at
 the config directory by `SettingsModel` (a notification on bad lines) or agterm-win's `main.swift`; the CLI calls
-`useConfigured`. agterm-win reaches nothing else: its `NativeControl` answers `window.list` with each defined name as
-a remote window, refuses an undefined one, and writes the file from `wsl -l -q` only while none exists.
+`useConfigured`. On Windows the configured set (`current` once a config directory is in use) answers a name the file
+does not define with `sshDestination` (`ssh {tty} NAME {cmd}`, `takesDestinations`), so every host is a defined remote
+there and none takes the ControlMaster path below; a bare `RemoteCommands()` never does, which keeps the core tests'
+ssh shape on every platform; a name
+`RemoteSession.isHost` refuses is no destination. A launch restores only server windows the file defines. agterm-win's
+`NativeControl` answers `window.list` with each defined name as a remote window, and writes the file from `wsl -l -q`
+only while none exists.
 On Windows `RemoteCommands.fileName` is `remotes.conf`: `RemotesConf` reads its `[remote.NAME]` records and builds each
 entry's argv (`Entry.record` keeps the record), and `RemotesMigration` folds `remote.properties` and a macOS
 `remotes.conf` in once at launch, keeping both originals. `RemoteForwards` (agterm-win) holds a record's `forward`
@@ -2312,8 +2321,8 @@ no install, start or #333 question, only the connect's protocol check.
   `ControlServer.attachedRoute`: `session.terminate` (`session close --terminate`; a local or server window row
   closes as `session.close` does), `session.restart`, a pinned `zmx.kill` (`zmx.kill.pane` on the origin's pane
   token), Convert to Companion, Duplicate, `session.split` and `.split.close`, `session.scratch`, and
-  `session.restore` (refused for an agterm-server origin with `agterm-server keeps every pane running`, as on a
-  server window's row). `AttachedForward` owns each origin argv, run once through `RemoteSession.controlCommand`
+  `session.restore` (an agterm-server origin replays the pin itself; a server window's row sends it through
+  `RemoteCatalogActions.restore`). `AttachedForward` owns each origin argv, run once through `RemoteSession.controlCommand`
   from a worker: never retried, never done locally instead, and an answer that does not decode is reported as
   unknown. An origin refusing the command or a field is `the agterm on <host> is too old for this`. The GUI
   paths share the route through `AppActions.forwardAttached`. A request the dispatcher's own argument checks
@@ -2873,6 +2882,19 @@ no install, start or #333 question, only the connect's protocol check.
   Every pane is a zmx daemon in a systemd user scope of its own, so a server restart or crash keeps it.
   The scope is chosen per pane (`ServerPlacement.detect`): WSL can mount its own `/run/user/<uid>` over the
   user manager's after the server started, and a pane started then runs unscoped rather than failing.
+- agterm-server's restore (`ServerRestore`) is Live mode's fallback with no mode gate: `PaneObserver` captures
+  each live pane's foreground (`ProcReplay.observation`, the daemon's own shell counting as none) at most every
+  `captureInterval` of listings and saves on a change, and `stop` captures once more, since a host restart gives no
+  quit. `AgtermServer.start` puts the snapshot's captures back, which `AppStore.restore(from:)` leaves to a Mac's
+  launch arming. A lost daemon still ends its session, by the user's decision never replayed on its own; the ended
+  session keeps its captures, pins, cwds and split, and only `session.restart` without `--command` on it replays,
+  every pane through `CommandRestore.restorePlan`'s choice: pin `.returning`, capture `.replay`, creation `.command`.
+  The captures are not in `tree`, by the local rule in Restore commands.
+  An exit record older than the host's boot (`PaneObserver.bootTime`, `/proc/stat` `btime`; none on Windows) was
+  written by a shell ending with its daemon at shutdown, so it is removed and its pane counts as lost, not exited.
+  `stop` stops the observer first, a listing in flight included; a running server that settles a shell exiting
+  during the host's shutdown before its own SIGTERM still closes that session.
+  `restore-denylist.conf` is read from `ConfigPaths` with the server's `AGTERM_STATE_DIR`, else the default set.
 - `ServerCommandPolicy.served` is default-deny: a protocol command reaches the server's store only once it
   is listed there, and `HeadlessCommandPolicy` gives the physical-window reason for the rest.
 - The Linux rendezvous is `ControlResolve.defaultStateDirectory`: `$XDG_STATE_HOME/agterm` (absolute only)

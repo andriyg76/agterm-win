@@ -3,9 +3,10 @@
 - **A Windows host only through `agterm-sh.exe`** (#608). agterm-win no longer works out that a remote is Windows and
   never installs, starts or updates anything there: install agterm-server on the Windows host yourself and reach it
   with a `cmd` record running `agterm-sh.exe -c {cmd}`. `agtermctl server install` refuses a Windows host and says why.
-- **A host is always a `remotes.conf` record** (#628). `--line` on `window remote open`, `zmx tree|attach` and
-  `server install|probe`, and `--remote-line` on `session new`, are gone: a request names a host and agterm-win reads
-  how to reach it from `remotes.conf`.
+- **Any ssh host by name** (#628). As in agterm, `window remote open`, `session new --remote`, `zmx tree|attach` and
+  `server install|probe` take an ssh destination (`user@host`, a `~/.ssh/config` Host) with no `remotes.conf` record,
+  and run it with Windows OpenSSH. A record is still how to pick another transport, and only recorded hosts' windows
+  reopen at launch. `--line` and `--remote-line` are gone.
 - **Upstream's executable names** (#630). The terminal is now `agterm.exe` and the server `agterm-server.exe`, without
   `-win`. The installer removes `agterm-win.exe` and points the Start menu entry at `agterm.exe`. **A taskbar pin to
   the old exe has to be pinned again.** `agterm-server install` registers the logon start with the new name but leaves
@@ -25,6 +26,9 @@
 - **Open Remote Window shows what it waits for** (#588). Asking a remote for its windows shows a HUD over the
   selected session and gives up after 15 s, opening the server's window with its notice instead of nothing. While
   that window connects its notice offers Stop, and after 30 s it asks whether to keep waiting.
+- **New Session no longer freezes the window** (#673). A session's program starts in the background, and a HUD over the new
+  session counts the seconds until it runs (an antivirus scan, a slow shell); a restored session shows one only when its
+  start takes more than a moment. Keys typed meanwhile reach the program once it starts.
 - **Typed characters with no key on the layout** (#591). zmx-win 1.0.1.5 keeps characters such as ⌘ or an emoji that
   `agtermctl session type` sends to a Live pane; 1.0.1.4 dropped them.
 - **Saves no longer lost to a held file** (#590). A settings or state file Windows briefly refuses to replace is

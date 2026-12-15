@@ -178,6 +178,31 @@ struct ServerActionsRestartTests {
         #expect(harness.runner.launches.last?.argv.last == returning("make"))
     }
 
+    @Test func anEndedRowWithoutACommandStartsItsRestorePin() async throws {
+        let session = try newSession()
+        harness.store.markSessionEnded(session.id)
+        harness.store.setRestoreCommand("claude --continue", pane: .left, forSession: session.id)
+        let runner = harness.runner
+        let daemon = ZmxSupport.daemonName(for: session.paneIdentity)
+        runner.onCreate = { _ in runner.records = [ZmxSessionRecord(name: daemon, clients: 0, leaderPID: 500)] }
+
+        let reply = await restart(session)
+
+        #expect(reply.ok)
+        #expect(!session.ended)
+        #expect(harness.runner.launches.last?.argv.last == returning("claude --continue"))
+    }
+
+    @Test func anEndedRowRefusesItsSplitPane() async throws {
+        let session = try newSession(split: true)
+        harness.store.markSessionEnded(session.id)
+
+        let reply = await restart(session, command: "make", pane: .right)
+
+        #expect(reply.error == "an ended session restarts its primary pane")
+        #expect(session.ended)
+    }
+
     private func viewer(of session: Session) async throws -> ServerStreamsTests.Viewer {
         var fds: [Int32] = [-1, -1]
         #expect(socketpair(AF_UNIX, UnixSocket.streamType, 0, &fds) == 0)
