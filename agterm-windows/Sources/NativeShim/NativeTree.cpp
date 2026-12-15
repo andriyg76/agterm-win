@@ -15,9 +15,18 @@
 
 namespace {
 
+// InfoRun is a styled stretch of an info line: `length` UTF-16 units, SidebarInfoLine's flags, its tint for either chrome.
+struct InfoRun {
+    int length;
+    int flags;
+    COLORREF light, dark;
+};
+constexpr int runBold = 1, runItalic = 2, runCode = 4, runDim = 8, runColored = 16, runSymbol = 32;
+constexpr int maxRuns = 16;
+
 // Decoration is how a row is drawn past its title: its icon in the image column; what an agent reported for a session,
-// a status glyph drawn at the row's right edge and an info line drawn under its title, which makes the row two lines
-// tall; and the row's tint, on its icon or name.
+// a status glyph drawn at the row's right edge and an info line drawn under its title, which makes the row one and a half
+// rows tall; and the row's tint, on its icon or name.
 // A fixed table, since NativeShim links no C++ library; a sidebar past its size draws its later rows plain.
 struct Decoration {
     HTREEITEM item;
@@ -28,9 +37,12 @@ struct Decoration {
     COLORREF color;
     bool blink;
     wchar_t info[256];
+    InfoRun runs[maxRuns];
+    int runCount;
     COLORREF tintLight, tintDark;
     int tintParts;
     RECT glyphAt;  // where the glyph was last drawn, which a pulse frame repaints alone
+    bool infoClipped;  // whether the info line was last drawn cut short, which the infotip then shows whole
 };
 
 constexpr int tintIcon = 1, tintName = 2;
@@ -38,16 +50,23 @@ constexpr int iconFilled = 1, iconDim = 2;
 
 COLORREF tintColor(const Decoration &decoration) { return nt_chrome_is_dark() ? decoration.tintDark : decoration.tintLight; }
 
-// ownsTitle is whether the post-paint pass draws the title, over a default label drawn in the background color: a
-// two-line row's.
-bool ownsTitle(const Decoration &decoration) { return decoration.info[0] != 0; }
-
 // The icon column: a Segoe MDL2 Assets glyph `iconPixels` high at 96 DPI and a gap before the title. The tree reserves
 // it through a blank image list, so its own label, hit test and rename box sit after the icon.
 constexpr int iconPixels = 14, iconGap = 6;
 constexpr wchar_t treeIconsProp[] = L"agterm.tree.icons";
 // a workspace row draws no fold button; the column stays, since a top-level session's triangle still needs it
 constexpr wchar_t treeNoChevronsProp[] = L"agterm.tree.nochevrons";
+
+// nt_tree_set_metrics's text size and row height, in 1/16 pixel at 96 DPI
+constexpr wchar_t treeFontProp[] = L"agterm.tree.font", treeRowProp[] = L"agterm.tree.row";
+
+double treeMetric(HWND tree, const wchar_t *prop, double fallback) {
+    auto stored = reinterpret_cast<uintptr_t>(GetPropW(tree, prop));
+    return stored ? stored / 16.0 : fallback;
+}
+
+// A row is two of the tree's item heights, one with an info line three, so it is a Mac's row plus half of one
+constexpr int rowUnits = 2, infoRowUnits = 3;
 
 constexpr int maxDecorations = 512;
 Decoration decorations[maxDecorations];
@@ -114,10 +133,8 @@ constexpr wchar_t largeCircle[] = L"\u2B24";
 // drawIcon paints a row's icon in the image column before its label, on the title's line: in the row's text color, its
 // tint's when the tint takes the icon, the dim color for a disconnected remote session; a filled icon (a Mac's filled or
 // heavier symbol) on a rounded backing of its color.
-void drawIcon(HWND window, HDC dc, HTREEITEM handle, const RECT &row, const RECT &label, const Decoration &decoration, COLORREF text) {
+void drawIcon(HWND window, HDC dc, HTREEITEM handle, int middle, const RECT &label, const Decoration &decoration, COLORREF text) {
     const int size = draw::scaled(window, iconPixels), gap = draw::scaled(window, iconGap);
-    const int lineBottom = decoration.info[0] ? (row.top + row.bottom) / 2 : row.bottom;
-    const int middle = (row.top + lineBottom) / 2;
     const RECT at{label.left - gap - size, middle - size / 2, label.left - gap, middle - size / 2 + size};
     const COLORREF color = decoration.iconStyle & iconDim ? nt_chrome_sb_dim() : decoration.tintParts & tintIcon ? tintColor(decoration) : text;
     if (decoration.iconStyle & iconFilled) {
@@ -135,7 +152,7 @@ void drawIcon(HWND window, HDC dc, HTREEITEM handle, const RECT &row, const RECT
     SelectObject(dc, oldFont);
 }
 
-// coverButton paints over a workspace row's fold button in the row's background
+// coverButton paints over a row's fold button in the row's background
 void coverButton(HWND window, HDC dc, HTREEITEM handle) {
     RECT row{}, label{};
     if (!TreeView_GetItemRect(window, handle, &row, FALSE) || !TreeView_GetItemRect(window, handle, &label, TRUE)) return;
@@ -149,51 +166,188 @@ void coverButton(HWND window, HDC dc, HTREEITEM handle) {
     DeleteObject(brush);
 }
 
-// drawDecoration paints a session row's glyph, its tint dot, and the title and info line a row that owns its title draws
-void drawDecoration(const NMTVCUSTOMDRAW *draw, HTREEITEM handle, Decoration &decoration, COLORREF text) {
+// textFormat is Segoe UI `size` pixels high on one line, trimmed with an ellipsis; the few sizes the sidebar draws are kept
+IDWriteTextFormat *textFormat(float size) {
+    static struct {
+        float size;
+        IDWriteTextFormat *format;
+    } cache[4];
+    static int next = 0;
+    for (const auto &kept : cache) {
+        if (kept.format && kept.size == size) return kept.format;
+    }
+    IDWriteFactory *writer = draw::writer();
+    IDWriteTextFormat *format = nullptr;
+    if (!writer || FAILED(writer->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL,
+                                                   DWRITE_FONT_STRETCH_NORMAL, size, L"", &format))) {
+        return nullptr;
+    }
+    format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+    IDWriteInlineObject *ellipsis = nullptr;
+    if (SUCCEEDED(writer->CreateEllipsisTrimmingSign(format, &ellipsis))) {
+        const DWRITE_TRIMMING trimming{DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
+        format->SetTrimming(&trimming, ellipsis);
+        ellipsis->Release();
+    }
+    auto &slot = cache[next++ % 4];
+    if (slot.format) slot.format->Release();
+    slot = {size, format};
+    return format;
+}
+
+// Line is one line of sidebar text laid out `width` wide: its layout, null without DirectWrite, and its height
+struct Line {
+    IDWriteTextLayout *layout = nullptr;
+    float height = 0;
+    bool clipped = false;
+    Line(const wchar_t *text, float size, float width) {
+        IDWriteTextFormat *format = textFormat(size);
+        if (!format || FAILED(draw::writer()->CreateTextLayout(text, static_cast<UINT32>(wcslen(text)), format, width > 0 ? width : 0, 1e4f,
+                                                              &layout))) {
+            layout = nullptr;
+            return;
+        }
+        DWRITE_TEXT_METRICS metrics{};
+        layout->GetMetrics(&metrics);
+        height = metrics.height;
+        clipped = metrics.widthIncludingTrailingWhitespace > metrics.layoutWidth;
+    }
+    Line(const Line &) = delete;
+    Line &operator=(const Line &) = delete;
+    ~Line() {
+        if (layout) layout->Release();
+    }
+};
+
+// infoColor is a run's color as a Mac's SidebarInfoCellView takes it, over `behind`: its tint, faded when dim; else the
+// row's text faded, less on a selected row
+COLORREF infoColor(int flags, COLORREF tint, bool selected, COLORREF foreground, COLORREF behind) {
+    const bool dim = flags & runDim;
+    if (flags & runColored) return dim ? draw::mix(behind, tint, 0.55) : tint;
+    return draw::mix(behind, foreground, selected ? (dim ? 0.6 : 0.85) : (dim ? 0.38 : 0.62));
+}
+
+// styleInfo gives each run of `line` its weight, slant, family and color
+void styleInfo(const Line &line, draw::Painter &painter, const Decoration &decoration, bool selected, COLORREF foreground,
+               COLORREF behind) {
+    const bool dark = nt_chrome_is_dark();
+    UINT32 at = 0;
+    for (int index = 0; index < decoration.runCount; ++index) {
+        const InfoRun &run = decoration.runs[index];
+        const DWRITE_TEXT_RANGE range{at, static_cast<UINT32>(run.length)};
+        at += range.length;
+        if (run.flags & runBold) line.layout->SetFontWeight(DWRITE_FONT_WEIGHT_SEMI_BOLD, range);
+        if (run.flags & runItalic) line.layout->SetFontStyle(DWRITE_FONT_STYLE_ITALIC, range);
+        if (run.flags & runCode) line.layout->SetFontFamilyName(L"Cascadia Mono", range);
+        if (run.flags & runSymbol) line.layout->SetFontFamilyName(L"Segoe UI Symbol", range);
+        const COLORREF color = infoColor(run.flags, dark ? run.dark : run.light, selected, foreground, behind);
+        if (IUnknown *brush = painter.brush(color)) line.layout->SetDrawingEffect(brush, range);
+    }
+}
+
+// drawDecoration paints a row's glyph and icon, and its title over the default label the tree drew in the background
+// color, with the info line under it. Name and info form one block as a Mac's SidebarInfoMetrics lays them out, the
+// info line lifted into the name's band by the density's spacing, centered in the row.
+// drawChevron draws a Mac's disclosure chevron, right when folded and down when open, in the button column before the
+// icon column, on the name's line rather than the row's middle where the unthemed tree draws its plus box
+void drawChevron(HWND window, HDC dc, HTREEITEM handle, const RECT &label, int middle) {
+    int imageWidth = 0, imageHeight = 0;
+    if (HIMAGELIST icons = TreeView_GetImageList(window, TVSIL_NORMAL)) ImageList_GetIconSize(icons, &imageWidth, &imageHeight);
+    const int right = label.left - imageWidth, column = TreeView_GetIndent(window);
+    const RECT at{right - column, middle - column, right, middle + column};
+    const bool open = (TreeView_GetItemState(window, handle, TVIS_EXPANDED) & TVIS_EXPANDED) != 0;
+    const wchar_t chevron = open ? 0xE70D : 0xE76C;  // ChevronDown, ChevronRight
+    const auto oldFont = SelectObject(dc, draw::glyphs(window, 10));
+    SetTextColor(dc, nt_chrome_sb_dim());
+    RECT box = at;
+    DrawTextW(dc, &chevron, 1, &box, DT_SINGLELINE | DT_CENTER | DT_VCENTER | DT_NOPREFIX | DT_NOCLIP);
+    SelectObject(dc, oldFont);
+}
+
+void drawDecoration(const NMTVCUSTOMDRAW *draw, HTREEITEM handle, Decoration &decoration, COLORREF text, bool chevron) {
     HWND window = draw->nmcd.hdr.hwndFrom;
     HDC dc = draw->nmcd.hdc;
     RECT row{}, label{};
     TreeView_GetItemRect(window, handle, &row, FALSE);
     TreeView_GetItemRect(window, handle, &label, TRUE);
-    const auto oldMode = SetBkMode(dc, TRANSPARENT);
-    const auto oldColor = GetTextColor(dc);
-    int glyphWidth = 0;
     const auto dpi = GetDpiForWindow(window);
+    const bool selected = (TreeView_GetItemState(window, handle, TVIS_SELECTED) & TVIS_SELECTED) != 0;
+    const COLORREF behind = selected ? nt_chrome_sb_highlight() : nt_chrome_sb_bg();
     const int margin = MulDiv(8, dpi, 96);
+    const int band = TreeView_GetItemHeight(window) * rowUnits;
+    const double base = treeMetric(window, treeFontProp, 13);
+    const float infoSize = static_cast<float>((base - 1.5 < 9 ? 9 : base - 1.5) * dpi / 96);
+    const bool compact = GetPropW(window, L"agtermCompact") != nullptr;
+    const int spacing = MulDiv(compact ? 4 : 6, dpi, 96);
+
+    int glyphWidth = 0;
+    SIZE glyphSize{};
+    const bool circle = decoration.glyph[0] == L'●' && !decoration.glyph[1];
+    const wchar_t *glyph = circle ? largeCircle : decoration.glyph;
     if (decoration.glyph[0]) {
-        // a Mac fades the glyph's opacity, so it fades into whatever is behind it: the selection's highlight or the sidebar
-        const COLORREF behind = TreeView_GetItemState(window, handle, TVIS_SELECTED) & TVIS_SELECTED ? nt_chrome_sb_highlight() : nt_chrome_sb_bg();
-        const auto color = decoration.blink ? blend(decoration.color, behind, blinkLevel) : decoration.color;
-        const bool circle = decoration.glyph[0] == L'\u25CF' && !decoration.glyph[1];
-        const wchar_t *glyph = circle ? largeCircle : decoration.glyph;
         const auto oldFont = circle ? SelectObject(dc, symbolFont(dpi)) : nullptr;
-        SIZE glyphSize{};
         GetTextExtentPoint32W(dc, glyph, static_cast<int>(wcslen(glyph)), &glyphSize);
         glyphWidth = glyphSize.cx;
-        RECT at{row.right - margin - glyphWidth, row.top, row.right - margin, row.bottom};
+        if (oldFont) SelectObject(dc, oldFont);
+    }
+    const float left = static_cast<float>(label.left + 2);
+    const float width = static_cast<float>(row.right - margin - (glyphWidth ? glyphWidth + margin / 2 : 0)) - left;
+
+    wchar_t title[512] = {};
+    TVITEMW item{};
+    item.mask = TVIF_TEXT;
+    item.hItem = handle;
+    item.pszText = title;
+    item.cchTextMax = 512;
+    SendMessageW(window, TVM_GETITEMW, 0, reinterpret_cast<LPARAM>(&item));
+    const Line name(title, static_cast<float>(base * dpi / 96), width);
+    const Line info(decoration.info, infoSize, width);
+    // the name's band: the whole row, or the top of the block a Mac's info row is, its extra height split above and below
+    int bandTop = row.top;
+    int bandBottom = row.bottom;
+    if (decoration.info[0]) {
+        const int block = band + static_cast<int>(info.height + 0.5f);
+        bandTop = row.top + (row.bottom - row.top - block) / 2;
+        bandBottom = bandTop + band;
+    }
+    const int middle = (bandTop + bandBottom) / 2;
+    decoration.infoClipped = info.clipped;
+
+    const auto oldMode = SetBkMode(dc, TRANSPARENT);
+    const auto oldColor = GetTextColor(dc);
+    if (decoration.glyph[0]) {
+        // a Mac fades the glyph's opacity, so it fades into whatever is behind it: the selection's highlight or the sidebar
+        const auto color = decoration.blink ? blend(decoration.color, behind, blinkLevel) : decoration.color;
+        const auto oldFont = circle ? SelectObject(dc, symbolFont(dpi)) : nullptr;
+        RECT at{row.right - margin - glyphWidth, middle - glyphSize.cy / 2 - 1, row.right - margin, middle + glyphSize.cy / 2 + 1};
         SetTextColor(dc, color);
-        DrawTextW(dc, glyph, -1, &at, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+        DrawTextW(dc, glyph, -1, &at, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_NOCLIP);
         if (oldFont) SelectObject(dc, oldFont);
         decoration.glyphAt = at;
     }
-    if (decoration.icon && GetPropW(window, treeIconsProp)) drawIcon(window, dc, handle, row, label, decoration, text);
-    if (ownsTitle(decoration)) {
-        wchar_t title[512] = {};
-        TVITEMW item{};
-        item.mask = TVIF_TEXT;
-        item.hItem = handle;
-        item.pszText = title;
-        item.cchTextMax = 512;
-        SendMessageW(window, TVM_GETITEMW, 0, reinterpret_cast<LPARAM>(&item));
-        int right = row.right - margin - (glyphWidth ? glyphWidth + margin / 2 : 0);
-        int middle = decoration.info[0] ? (row.top + row.bottom) / 2 : row.bottom;
-        RECT top{label.left + 2, row.top, right, middle}, bottom{label.left + 2, middle, right, row.bottom};
-        SetTextColor(dc, decoration.tintParts & tintName ? tintColor(decoration) : text);
+    if (chevron) drawChevron(window, dc, handle, label, middle);
+    if (decoration.icon && GetPropW(window, treeIconsProp)) drawIcon(window, dc, handle, middle, label, decoration, text);
+    const COLORREF titleColor = decoration.tintParts & tintName ? tintColor(decoration) : text;
+    bool drawn = false;
+    if (name.layout && (info.layout || !decoration.info[0])) {
+        draw::Painter painter(dc, row);
+        const float titleTop = middle - name.height / 2;
+        drawn = painter.text(name.layout, left, titleTop, titleColor);
+        if (drawn && decoration.info[0]) {
+            const COLORREF foreground = selected ? nt_chrome_sel_text() : nt_chrome_sb_text();
+            styleInfo(info, painter, decoration, selected, foreground, behind);
+            painter.text(info.layout, left, static_cast<float>(bandBottom - spacing), infoColor(0, 0, selected, foreground, behind));
+        }
+    }
+    if (!drawn) {
+        // GDI when DirectWrite is missing: monochrome, unstyled
+        RECT top{label.left + 2, bandTop, static_cast<LONG>(left + width), bandBottom};
+        RECT bottom{label.left + 2, bandBottom - spacing, static_cast<LONG>(left + width), row.bottom};
+        SetTextColor(dc, titleColor);
         DrawTextW(dc, title, -1, &top, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
         if (decoration.info[0]) {
             SetTextColor(dc, nt_chrome_sb_dim());
-            DrawTextW(dc, decoration.info, -1, &bottom, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
+            DrawTextW(dc, decoration.info, -1, &bottom, DT_SINGLELINE | DT_TOP | DT_NOPREFIX | DT_END_ELLIPSIS);
         }
     }
     SetTextColor(dc, oldColor);
@@ -321,8 +475,16 @@ void endDrag(HWND tree, bool drop) {
     SendMessageW(GetParent(tree), NT_TREE_DRAG, 0, reinterpret_cast<LPARAM>(&query));
 }
 
-// nt_tree_set_metrics's text size and row height, in 1/16 pixel at 96 DPI
-constexpr wchar_t treeFontProp[] = L"agterm.tree.font", treeRowProp[] = L"agterm.tree.row";
+// snapScroll goes on scrolling the way a scroll went, `down` or up, until the top row shows whole: the tree scrolls by
+// its item height, a part of a row
+void snapScroll(HWND tree, bool down) {
+    for (int step = 0; step < infoRowUnits; ++step) {
+        HTREEITEM first = TreeView_GetFirstVisible(tree);
+        RECT rect{};
+        if (!first || !TreeView_GetItemRect(tree, first, &rect, FALSE) || rect.top >= 0) return;
+        DefSubclassProc(tree, WM_VSCROLL, down ? SB_LINEDOWN : SB_LINEUP, 0);
+    }
+}
 
 LRESULT CALLBACK treeProcedure(HWND tree, UINT message, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR) {
     if (drag.tree == tree) {
@@ -373,6 +535,13 @@ LRESULT CALLBACK treeProcedure(HWND tree, UINT message, WPARAM wParam, LPARAM lP
             return 0;
         }
     }
+    if ((message == WM_VSCROLL && LOWORD(wParam) != SB_THUMBTRACK) || message == WM_MOUSEWHEEL) {
+        const int before = GetScrollPos(tree, SB_VERT);
+        const LRESULT result = DefSubclassProc(tree, message, wParam, lParam);
+        const int after = GetScrollPos(tree, SB_VERT);
+        if (after != before) snapScroll(tree, after > before);
+        return result;
+    }
     if (message == WM_SIZE) {
         // a resize keeps the old pixels and paints only the uncovered strip, leaving right-edge glyphs and full-row
         // highlights where the old edge was; the double-buffered repaint of the whole tree does not flicker
@@ -398,7 +567,7 @@ extern "C" void *nt_tree_create(void *parent, uint32_t dpi) {
     INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_TREEVIEW_CLASSES | ICC_UPDOWN_CLASS};
     InitCommonControlsEx(&controls);
     HWND tree = CreateWindowExW(0, WC_TREEVIEWW, L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | TVS_HASBUTTONS | TVS_LINESATROOT |
-                                    TVS_SHOWSELALWAYS | TVS_FULLROWSELECT | TVS_EDITLABELS | TVS_INFOTIP,
+                                    TVS_SHOWSELALWAYS | TVS_FULLROWSELECT | TVS_EDITLABELS | TVS_INFOTIP | TVS_NONEVENHEIGHT,
                                 0, 0, 100, 100, static_cast<HWND>(parent), nullptr, GetModuleHandleW(nullptr), nullptr);
     if (!tree) return nullptr;
     SetWindowSubclass(tree, treeProcedure, 1, 0);
@@ -444,11 +613,6 @@ void iconColumn(HWND tree, UINT dpi) {
 
 }  // namespace
 
-static double treeMetric(HWND tree, const wchar_t *prop, double fallback) {
-    auto stored = reinterpret_cast<uintptr_t>(GetPropW(tree, prop));
-    return stored ? stored / 16.0 : fallback;
-}
-
 extern "C" void nt_tree_set_dpi(void *tree, uint32_t dpi) {
     auto window = static_cast<HWND>(tree);
     bool compact = GetPropW(window, L"agtermCompact") != nullptr;
@@ -456,7 +620,7 @@ extern "C" void nt_tree_set_dpi(void *tree, uint32_t dpi) {
     setFont(window, dpi, treeMetric(window, treeFontProp, 13));
     // before the height and indent, which a new image list resets
     iconColumn(window, dpi);
-    TreeView_SetItemHeight(window, static_cast<int>(treeMetric(window, treeRowProp, 28) * dpi / 96 + 0.5));
+    TreeView_SetItemHeight(window, static_cast<int>(treeMetric(window, treeRowProp, 28) * dpi / 96 / rowUnits + 0.5));
     if (!GetPropW(window, L"agtermIndent")) {
         SetPropW(window, L"agtermIndent", reinterpret_cast<HANDLE>(static_cast<intptr_t>(TreeView_GetIndent(window))));
     }
@@ -536,14 +700,27 @@ HTREEITEM visibleIndices(HWND tree, HTREEITEM first, int *firstIndex, HTREEITEM 
 }
 
 // fill writes a row's decoration; false when it draws nothing.
+COLORREF colorOf(uint32_t rgb) { return RGB((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF); }
+
 bool fill(Decoration &decoration, uint16_t icon, int32_t icon_style, const uint16_t *glyph, uint32_t rgb, int32_t blink,
-          const uint16_t *info, uint32_t tint_light, uint32_t tint_dark, int32_t tint_parts) {
+          const uint16_t *info, const uint32_t *runs, int32_t run_count, uint32_t tint_light, uint32_t tint_dark, int32_t tint_parts) {
     const bool hasGlyph = glyph && glyph[0], hasInfo = info && info[0];
     decoration.icon = static_cast<wchar_t>(icon);
     decoration.iconStyle = icon_style;
     decoration.glyph[0] = decoration.info[0] = 0;
     if (hasGlyph) wcsncpy_s(decoration.glyph, reinterpret_cast<const wchar_t *>(glyph), _TRUNCATE);
     if (hasInfo) wcsncpy_s(decoration.info, reinterpret_cast<const wchar_t *>(info), _TRUNCATE);
+    // runs past the table's size draw in the last one's style
+    decoration.runCount = 0;
+    for (int index = 0; hasInfo && runs && index < run_count; ++index) {
+        const uint32_t *words = runs + index * 4;
+        if (decoration.runCount == maxRuns) {
+            decoration.runs[maxRuns - 1].length += static_cast<int>(words[0]);
+            continue;
+        }
+        decoration.runs[decoration.runCount++] = InfoRun{static_cast<int>(words[0]), static_cast<int>(words[1]), colorOf(words[2]), colorOf(words[3])};
+    }
+    decoration.infoClipped = false;
     decoration.color = RGB((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
     decoration.blink = hasGlyph && blink != 0;
     decoration.tintLight = RGB((tint_light >> 16) & 0xFF, (tint_light >> 8) & 0xFF, tint_light & 0xFF);
@@ -590,24 +767,25 @@ extern "C" void nt_tree_end_rebuild(void *tree) {
 }
 
 extern "C" void nt_tree_decorate(void *tree, void *item, uint16_t icon, int32_t icon_style, const uint16_t *glyph, uint32_t rgb,
-                                 int32_t blink, const uint16_t *info, uint32_t tint_light, uint32_t tint_dark, int32_t tint_parts) {
+                                 int32_t blink, const uint16_t *info, const uint32_t *runs, int32_t run_count, uint32_t tint_light,
+                                 uint32_t tint_dark, int32_t tint_parts) {
     if (decorationCount == maxDecorations) return;
     auto window = static_cast<HWND>(tree);
     const auto handle = static_cast<HTREEITEM>(item);
     Decoration &decoration = decorations[decorationCount];
-    if (!fill(decoration, icon, icon_style, glyph, rgb, blink, info, tint_light, tint_dark, tint_parts)) return;
+    if (!fill(decoration, icon, icon_style, glyph, rgb, blink, info, runs, run_count, tint_light, tint_dark, tint_parts)) return;
     const int64_t tag = itemTag(window, handle);
     short *slot = slotOf(tag);
     if (!slot) return;
     decoration.item = handle;
     decoration.tag = tag;
     *slot = static_cast<short>(++decorationCount);
-    if (decoration.info[0]) setLines(window, handle, 2);
+    if (decoration.info[0]) setLines(window, handle, infoRowUnits);
 }
 
 extern "C" void nt_tree_update(void *tree, void *item, const uint16_t *text, uint16_t icon, int32_t icon_style, const uint16_t *glyph,
-                               uint32_t rgb, int32_t blink, const uint16_t *info, uint32_t tint_light, uint32_t tint_dark,
-                               int32_t tint_parts) {
+                               uint32_t rgb, int32_t blink, const uint16_t *info, const uint32_t *runs, int32_t run_count,
+                               uint32_t tint_light, uint32_t tint_dark, int32_t tint_parts) {
     auto window = static_cast<HWND>(tree);
     const auto handle = static_cast<HTREEITEM>(item);
     if (text) {
@@ -621,7 +799,7 @@ extern "C" void nt_tree_update(void *tree, void *item, const uint16_t *text, uin
     Decoration *found = findDecoration(tag);
     const bool hadInfo = found && found->info[0];
     Decoration next{};
-    const bool shows = fill(next, icon, icon_style, glyph, rgb, blink, info, tint_light, tint_dark, tint_parts);
+    const bool shows = fill(next, icon, icon_style, glyph, rgb, blink, info, runs, run_count, tint_light, tint_dark, tint_parts);
     short *slot = slotOf(tag);
     if (!found && shows && slot && decorationCount < maxDecorations) {
         found = &decorations[decorationCount];
@@ -634,7 +812,7 @@ extern "C" void nt_tree_update(void *tree, void *item, const uint16_t *text, uin
         *found = next;
     }
     if (hadInfo != (found && found->info[0])) {
-        setLines(window, handle, hadInfo ? 1 : 2);  // the tree lays out the rows below again and repaints them
+        setLines(window, handle, hadInfo ? rowUnits : infoRowUnits);  // the tree lays out the rows below again and repaints them
         return;
     }
     RECT row{};
@@ -699,11 +877,12 @@ extern "C" void *nt_tree_add(void *tree, void *parent, const uint16_t *text, int
     TVINSERTSTRUCTW insert{};
     insert.hParent = parent ? static_cast<HTREEITEM>(parent) : TVI_ROOT;
     insert.hInsertAfter = TVI_LAST;
-    insert.item.mask = TVIF_TEXT | TVIF_PARAM | TVIF_STATE;
-    insert.item.pszText = const_cast<wchar_t *>(reinterpret_cast<const wchar_t *>(text));
-    insert.item.lParam = static_cast<LPARAM>(tag);
-    insert.item.state = expanded ? TVIS_EXPANDED : 0;
-    insert.item.stateMask = TVIS_EXPANDED;
+    insert.itemex.mask = TVIF_TEXT | TVIF_PARAM | TVIF_STATE | TVIF_INTEGRAL;
+    insert.itemex.pszText = const_cast<wchar_t *>(reinterpret_cast<const wchar_t *>(text));
+    insert.itemex.lParam = static_cast<LPARAM>(tag);
+    insert.itemex.state = expanded ? TVIS_EXPANDED : 0;
+    insert.itemex.stateMask = TVIS_EXPANDED;
+    insert.itemex.iIntegral = rowUnits;
     return reinterpret_cast<HTREEITEM>(SendMessageW(static_cast<HWND>(tree), TVM_INSERTITEMW, 0, reinterpret_cast<LPARAM>(&insert)));
 }
 
@@ -787,8 +966,11 @@ extern "C" intptr_t nt_tree_custom_draw(intptr_t notification, const uint8_t *di
     RowProgress *progress = progressOf(tag);
     const bool hideChevron = tag < 0 && GetPropW(draw->nmcd.hdr.hwndFrom, treeNoChevronsProp);
     if (draw->nmcd.dwDrawStage == CDDS_ITEMPOSTPAINT) {
-        if (hideChevron) coverButton(draw->nmcd.hdr.hwndFrom, draw->nmcd.hdc, handle);
-        if (found) drawDecoration(draw, handle, *found, text);
+        // the unthemed tree's plus box gives way to a chevron, or to nothing where Settings hides workspace chevrons
+        const bool folds = TreeView_GetChild(draw->nmcd.hdr.hwndFrom, handle) != nullptr;
+        if (folds || hideChevron) coverButton(draw->nmcd.hdr.hwndFrom, draw->nmcd.hdc, handle);
+        Decoration plain{};
+        drawDecoration(draw, handle, found ? *found : plain, text, folds && !hideChevron);
         if (progress) drawProgress(draw, handle, *progress);
         return CDRF_DODEFAULT;
     }
@@ -800,20 +982,18 @@ extern "C" intptr_t nt_tree_custom_draw(intptr_t notification, const uint8_t *di
         draw->clrTextBk = nt_chrome_sb_highlight();
         draw->nmcd.uItemState &= ~(CDIS_SELECTED | CDIS_FOCUS);
     }
-    if (!found) return progress || hideChevron ? CDRF_NOTIFYPOSTPAINT : CDRF_DODEFAULT;
-    if (ownsTitle(*found)) {
-        draw->clrText = draw->clrTextBk;
-    } else if (found->tintParts & tintName) {
-        draw->clrText = tintColor(*found);
-    }
-    return found->icon || found->glyph[0] || ownsTitle(*found) || progress || hideChevron ? CDRF_NOTIFYPOSTPAINT : CDRF_DODEFAULT;
+    // the post-paint pass draws every title through DirectWrite, for color emoji, over a label in the background color
+    draw->clrText = draw->clrTextBk;
+    return CDRF_NOTIFYPOSTPAINT;
 }
 
 extern "C" int32_t nt_tree_infotip(intptr_t notification) {
     auto tip = reinterpret_cast<NMTVGETINFOTIPW *>(notification);
     if (tip->hdr.code != TVN_GETINFOTIPW) return 0;
     const RowProgress *progress = progressOf(tip->lParam);
-    if (!progress || !tip->pszText || tip->cchTextMax <= 0) return 1;
+    const Decoration *decoration = findDecoration(tip->lParam);
+    const wchar_t *info = decoration && decoration->info[0] && decoration->infoClipped ? decoration->info : nullptr;
+    if ((!progress && !info) || !tip->pszText || tip->cchTextMax <= 0) return 1;
     wchar_t title[512] = {};
     TVITEMW item{};
     item.mask = TVIF_TEXT;
@@ -821,7 +1001,8 @@ extern "C" int32_t nt_tree_infotip(intptr_t notification) {
     item.pszText = title;
     item.cchTextMax = 512;
     SendMessageW(tip->hdr.hwndFrom, TVM_GETITEMW, 0, reinterpret_cast<LPARAM>(&item));
-    _snwprintf_s(tip->pszText, tip->cchTextMax, _TRUNCATE, L"%s\n%s", title, progress->label);
+    _snwprintf_s(tip->pszText, tip->cchTextMax, _TRUNCATE, L"%s%s%s%s%s", title, info ? L"\n" : L"", info ? info : L"",
+                 progress ? L"\n" : L"", progress ? progress->label : L"");
     return 1;
 }
 

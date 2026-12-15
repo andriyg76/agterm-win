@@ -1,4 +1,5 @@
 #include "NativeShim.h"
+#include "NativeDraw.h"
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -21,7 +22,7 @@ void loadFonts(uint32_t dpi) {
     if (fonts.text) DeleteObject(fonts.text);
     if (fonts.icons) DeleteObject(fonts.icons);
     if (fonts.caption) DeleteObject(fonts.caption);
-    fonts = {dpi, font(13, dpi, L"Segoe UI"), font(16, dpi, L"Segoe MDL2 Assets"), font(10, dpi, L"Segoe MDL2 Assets")};
+    fonts = {dpi, font(13, dpi, L"Segoe UI"), font(16, dpi, draw::iconFace()), font(10, dpi, draw::iconFace())};
 }
 
 COLORREF color(uint32_t colorref) { return static_cast<COLORREF>(colorref); }

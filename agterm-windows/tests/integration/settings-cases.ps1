@@ -240,7 +240,7 @@ $shellCases["settings"] = {
     }
     # macOS's sidebar row: the font size plus 15, in pixels at 96 DPI
     $tree = [AgtermWin32]::VisibleChildren($window, "SysTreeView32") | Select-Object -First 1
-    $rowHeight = [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)   # TVM_GETITEMHEIGHT
+    $rowHeight = 2 * [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)   # TVM_GETITEMHEIGHT, half a row
     $expectedRow = [int][Math]::Round(31 * [AgtermWin32]::GetDpiForWindow($window) / 96)
     if ([Math]::Abs($rowHeight - $expectedRow) -gt 1) { $failures += "a 16 px sidebar font left rows $rowHeight px high, not $expectedRow" }
     $sizes = @((Get-SessionNodes $state).fontSize | Select-Object -Unique)

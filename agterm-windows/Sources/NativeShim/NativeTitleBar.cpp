@@ -17,18 +17,20 @@ struct Fonts {
 };
 Fonts fonts;
 
-HFONT font(int pixels, uint32_t dpi, const wchar_t *face) {
+// an icon font draws grayscale, as Windows' own caption glyphs do: ClearType fringes a thin glyph with color
+HFONT font(int pixels, uint32_t dpi, const wchar_t *face, DWORD quality = CLEARTYPE_QUALITY) {
     return CreateFontW(-MulDiv(pixels, static_cast<int>(dpi), 96), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-                       OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, face);
+                       OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, quality, DEFAULT_PITCH, face);
 }
 
-// Segoe MDL2 Assets ships with Windows 10 and 11 and holds the caption glyphs Windows' own frame draws with.
+// the icon font holds the caption glyphs Windows' own frame draws with
 void loadFonts(uint32_t dpi) {
     if (fonts.dpi == dpi) return;
     if (fonts.icons) DeleteObject(fonts.icons);
     if (fonts.caption) DeleteObject(fonts.caption);
     if (fonts.text) DeleteObject(fonts.text);
-    fonts ={dpi, font(16, dpi, L"Segoe MDL2 Assets"), font(10, dpi, L"Segoe MDL2 Assets"), font(13, dpi, L"Segoe UI")};
+    fonts = {dpi, font(16, dpi, draw::iconFace(), ANTIALIASED_QUALITY), font(10, dpi, draw::iconFace(), ANTIALIASED_QUALITY),
+             font(13, dpi, L"Segoe UI")};
 }
 
 // iconGroup is the RT_GROUP_ICON the app shows, one per AppIconColor (make-icon.py); 1 is the exe's own.
@@ -163,7 +165,7 @@ extern "C" void nt_title_bar_paint(void *window, uint32_t dpi, int32_t height, i
                                    const uint16_t *text, int32_t title_left, int32_t title_right, const nt_title_button *buttons,
                                    int32_t count, int32_t active, const nt_menu_tab *tabs, int32_t tab_count, int32_t mark_left,
                                    int32_t mark_right, uint32_t mark_light, uint32_t mark_dark, int32_t mark_parts,
-                                   const uint16_t *mark_label) {
+                                   const uint16_t *mark_label, int32_t footer_right, int32_t footer_top, int32_t footer_bottom) {
     auto hwnd = static_cast<HWND>(window);
     PAINTSTRUCT paint;
     HDC dc = BeginPaint(hwnd, &paint);
@@ -177,6 +179,13 @@ extern "C" void nt_title_bar_paint(void *window, uint32_t dpi, int32_t height, i
     ExcludeClipRect(dc, bar.left, bar.top, bar.right, bar.bottom);
     FillRect(dc, &paint.rcPaint, backgroundBrush);
     RestoreDC(dc, saved);
+    // the sidebar footer's strip takes its buttons' color, so the row reads as one bar as on macOS
+    RECT footer{0, footer_top, footer_right, footer_bottom}, under;
+    if (IntersectRect(&under, &paint.rcPaint, &footer)) {
+        HBRUSH footerBrush = CreateSolidBrush(nt_frame_footer_bg());
+        FillRect(dc, &under, footerBrush);
+        DeleteObject(footerBrush);
+    }
 
     RECT dirty;
     if (bar.right > 0 && height > 0 && IntersectRect(&dirty, &paint.rcPaint, &bar)) {
@@ -280,10 +289,13 @@ extern "C" void nt_sidebar_button_paint(intptr_t notification, uint32_t dpi, uin
     DWORD_PTR hovered = 0;
     GetWindowSubclass(item.hwndItem, sidebarButtonProc, 1, &hovered);
     // a checked button keeps its glyph readable: the accent fill once hid a glyph drawn in the same light text color
-    const auto color = (!disabled && (pressed || hovered)) || checked ? nt_frame_footer_highlight() : nt_frame_footer_bg();
-    HBRUSH brush = CreateSolidBrush(color);
-    FillRect(item.hDC, &item.rcItem, brush);
-    DeleteObject(brush);
+    const bool lit = (!disabled && (pressed || hovered)) || checked;
+    const auto color = lit ? nt_frame_footer_highlight() : nt_frame_footer_bg();
+    {
+        draw::Painter painter(item.hDC, item.rcItem);
+        painter.fill(item.rcItem, nt_frame_footer_bg());
+        if (lit) painter.round(item.rcItem, static_cast<float>(MulDiv(4, static_cast<int>(dpi), 96)), color, 0, 0);
+    }
 
     loadFonts(dpi);
     int saved = SaveDC(item.hDC);
