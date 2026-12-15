@@ -120,16 +120,17 @@ extension NativeShell {
             }.value
             let route = found.map { LinkPolicy.route(for: $0, mode: mode, origin: origin) }
                 ?? LinkPolicy.route(for: link, mode: mode, origin: origin, home: home)
-            self?.openRoute(route, raw: raw, browser: browser, from: terminal)
+            // the line of the spelling that was found reaches an `open` rule as $AGT_LINE (umputun/agterm#1210)
+            self?.openRoute(route, raw: raw, browser: browser, from: terminal, line: found?.line)
         }
     }
 
     /// openRoute carries out a local pane's route; a keymap `open` rule taking the file runs instead of its page.
-    private func openRoute(_ route: LinkPolicy.Route, raw: String, browser: Bool, from terminal: NativeTerminal?) {
+    private func openRoute(_ route: LinkPolicy.Route, raw: String, browser: Bool, from terminal: NativeTerminal?, line: Int? = nil) {
         if let file = LinkPolicy.openerFile(for: route, source: .detected, intent: browser ? .browser : .normal),
            case let path = TerminalLink.native(file.path), case .success = BoundedFile.check(path: path, maxBytes: Int.max),
            let rule = Keys.keymap.keymap.opener(forFile: file.lastPathComponent) {
-            runCustomCommand(rule.command, from: terminal, openerPath: path)
+            runCustomCommand(rule.command, from: terminal, openerPath: path, openerLine: line)
             return
         }
         if browser, let file = route.localFile { return revealFile(file) }

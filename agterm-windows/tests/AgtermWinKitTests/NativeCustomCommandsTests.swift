@@ -25,6 +25,19 @@ struct NativeCustomCommandsTests {
         #expect(launch.commandLine == "\"C:\\Windows\\cmd.exe\" /d /s /c \"code \"%AGT_PATH%\"\"")
     }
 
+    // umputun/agterm#1210 (#627): a clicked path:line gives the rule $AGT_LINE, empty when the click named no line
+    @Test func anOpenRuleGetsTheClickedLineInAGTLine() {
+        let command = CustomCommand(name: "*.go", command: "code -g \"%AGT_PATH%:%AGT_LINE%\"", shortcut: "")
+        let lined = NativeCustomCommands.launch(command, context: context, directory: nil, cliDirectory: nil, base: [:],
+                                                openerPath: "C:\\src\\main.go", openerLine: 42)
+        #expect(lined.environment["AGT_LINE"] == "42")
+        let bare = NativeCustomCommands.launch(command, context: context, directory: nil, cliDirectory: nil, base: [:],
+                                               openerPath: "C:\\src\\main.go")
+        #expect(bare.environment["AGT_LINE"] == "")
+        #expect(NativeCustomCommands.launch(command, context: context, directory: nil, cliDirectory: nil, base: [:])
+            .environment["AGT_LINE"] == nil)
+    }
+
     @Test func onlyACommandNamingNoSessionTokenRunsWithoutASession() {
         #expect(NativeCustomCommands.sessionlessRefusal(CustomCommand(name: "rm", command: "del {AGT_SESSION_PWD}\\*", shortcut: ""))
             == "rm needs an active session")
