@@ -123,6 +123,17 @@ struct PhoneCommandsTests {
         #expect(lines.last == "the code ended without adding a phone")
     }
 
+    @Test func aJSONClientGoingAwayRemovesTheCode() throws {
+        var context = Phone.Pair.Context(identity: identity(), store: phones, redeemer: Self.redeemer)
+        context.isTerminal = { false }
+        context.wait = { throw PairInput.Closed() }
+        var lines: [String] = []
+        #expect(throws: PairInput.Closed.self) { try Phone.Pair.parse(["--json"]).execute(context, output: { lines.append($0) }) }
+        let event = try JSONDecoder().decode(PhonePairEvent.self, from: Data(try #require(lines.first).utf8))
+        #expect(event.event == .code && event.url.flatMap(PairingCode.init(url:))?.confirm == true)
+        #expect(!keysText.contains("agterm-pairing"))
+    }
+
     @Test func pairAddsThePhoneOnlyOnceTheHostConfirmsIt() throws {
         var deadline: Date?
         let lines = try pair(answer: { deadline = $0; return " Y " }, duringWait: { clock in
@@ -190,7 +201,7 @@ struct PhoneCommandsTests {
 
     @Test func pairNeedsATerminalToConfirmThePhone() {
         let failure = refusal { _ = try pair(terminal: false) { _ in } }
-        #expect(failure == "phone pair asks you to confirm the phone, so it needs a terminal")
+        #expect(failure == "phone pair asks you to confirm the phone, so it needs a terminal or --json")
         #expect(!FileManager.default.fileExists(atPath: phones.file.path))
     }
 
