@@ -587,6 +587,15 @@ above. That it follows the drag and paste tests releasing their named pasteboard
 - **Fix.** Worked around, cause still unknown (#208): the case now drags to the minimum last, so no grab starts
   from the clamped width, and the restart check expects the clamped 160 pt. A repeat on another drag reopens this.
 
+### `wsl-phone-held` (Windows gate): "a question on a pane nobody shows was never held"
+
+- **Symptom.** `wsl-server-gate.ps1` fails after the full gate, then passes alone (PR #674, windows-port `adcf28f1`).
+- **Cause, reproduced on the gate VM.** The gate's distribution keeps every session earlier cases left on its server,
+  this case's own included. Once the case detaches its session the server window shows one of those, so agterm-win is a
+  viewer in use, and the server rightly holds nothing; every ask answered `not presented` while the case's pane had
+  `clients=0`. A loop of the gate script on one distribution failed on its second run.
+- **Fix.** The case closes the server's sessions before it starts; 8 of 8 runs passed on the distribution that failed.
+
 ### `WindowContentViewTitlebarTests.testTitlebarShowsMirroredContextWithoutALocalValue`
 
 - **Symptom.** `XCTAssertGreaterThan failed: ("0") is not greater than ("20")` at the context pixel check.
