@@ -46,13 +46,33 @@ public final class PhonePairingDialogs {
     }
 
     private func show(_ step: PhonePairingStep, key: String) {
+        shownKey = key
+        put(Self.dialog(step, host: host, address: flow.address, port: flow.port, user: flow.user)) { [weak self] answer in
+            self?.act(answer.buttonID, on: step)
+        }
+    }
+
+    /// askAddress takes the address the code names in a field, since the phone may reach the host by a name or address
+    /// it cannot see (a VPN, a forwarded port's public address); a new address is a new code.
+    private func askAddress(then step: PhonePairingStep) {
+        shownKey = "address"
+        let found = flow.addresses.filter { $0 != flow.address }
+        var dialog = AppDialog.prompt(caption: "agterm", label: "Address the phone dials", initial: flow.address)
+        dialog.message = (found.isEmpty ? "" : "\(host) also has \(found.joined(separator: ", ")). ")
+            + "Any name or address the phone reaches it by works; a new address makes a new code."
+        put(dialog) { [weak self] answer in
+            guard let self else { return }
+            let typed = answer.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if answer.buttonID == "ok", !typed.isEmpty { renew(typed) } else { show(step, key: Self.key(step)) }
+        }
+    }
+
+    /// put puts `dialog` up in place of the one shown and runs `then` on its answer, unless another replaced it.
+    private func put(_ dialog: AppDialog, then: @escaping (AppDialog.Answer) -> Void) {
         generation += 1
         dismiss?()
-        shownKey = key
-        let shown = generation
         dismiss = nil
-        let dialog = Self.dialog(step, host: host, address: flow.address, port: flow.port, user: flow.user,
-                                 otherAddress: flow.addresses.count > 1)
+        let shown = generation
         // from a task: a classic card presented outside the main queue's drain runs before `present` returns, too late
         // to hand back what takes it down
         Task { @MainActor in
@@ -60,7 +80,7 @@ public final class PhonePairingDialogs {
             let dismiss = present(dialog) { [weak self] answer in
                 guard let self, shown == generation else { return }
                 self.dismiss = nil
-                act(answer.buttonID, on: step)
+                then(answer)
             }
             if shown == generation { self.dismiss = dismiss } else { dismiss() }
         }
@@ -71,10 +91,8 @@ public final class PhonePairingDialogs {
         case ("copy", .issued(let code, _)):
             copy(code.url)
             show(step, key: Self.key(step))
-        case ("address", _):
-            let addresses = flow.addresses
-            let next = addresses.firstIndex(of: flow.address).map { addresses[($0 + 1) % addresses.count] } ?? ""
-            renew(next)
+        case ("address", .issued):
+            askAddress(then: step)
         case ("renew", _):
             renew(flow.address)
         case ("add", .confirming):
@@ -118,8 +136,7 @@ public final class PhonePairingDialogs {
         }
     }
 
-    public static func dialog(_ step: PhonePairingStep, host: String, address: String, port: Int, user: String,
-                              otherAddress: Bool) -> AppDialog {
+    public static func dialog(_ step: PhonePairingStep, host: String, address: String, port: Int, user: String) -> AppDialog {
         let title = "Pair a phone with \(host)"
         let cancel = ControlAskButton(id: "cancel", label: "Cancel")
         let renew = [ControlAskButton(id: "renew", label: "New Code", hotkey: "n"), ControlAskButton(id: "close", label: "Close")]
@@ -127,9 +144,8 @@ public final class PhonePairingDialogs {
         case .preparing:
             return AppDialog(title: title, message: "Preparing the code\u{2026}", buttons: [cancel], defaultID: "cancel", cancelID: "cancel")
         case let .issued(code, expires):
-            var buttons = [ControlAskButton(id: "copy", label: "Copy Code", hotkey: "c")]
-            if otherAddress { buttons.append(ControlAskButton(id: "address", label: "Other Address", hotkey: "o")) }
-            buttons.append(cancel)
+            let buttons = [ControlAskButton(id: "copy", label: "Copy Code", hotkey: "c"),
+                           ControlAskButton(id: "address", label: "Change Address\u{2026}", hotkey: "h"), cancel]
             var dialog = AppDialog(title: title, message: """
                 In the agterm app on the iPhone, tap Add a host and scan this code.
                 It dials \(address) port \(port) as \(user).
