@@ -15,16 +15,41 @@ public final class PhonesModel {
     public var changed: () -> Void = {}
 
     public let store: AuthorizedPhones
-    public let identity: HostIdentity
+    /// system is this PC's own sshd, the one OpenSSH Server runs.
+    public let system: HostIdentity
+    /// pairing is the sshd Add Phone pairs through: the system one, or the Non-standard ssh server choice (#625).
+    public private(set) var pairing: Pairing
+    public var identity: HostIdentity { pairing.identity }
     /// redeemer is the agtermctl a pairing login runs; nil when agterm-win cannot find one.
     public let redeemer: String?
     public let invites: LiveInvites
 
     public init(store: AuthorizedPhones, identity: HostIdentity, redeemer: String?, invites: LiveInvites = .shared) {
         self.store = store
-        self.identity = identity
+        system = identity
+        pairing = Pairing(identity: identity, port: nil)
         self.redeemer = redeemer
         self.invites = invites
+    }
+
+    /// Pairing is an sshd to pair through and the port a phone dials, nil for the one that sshd's config reports.
+    public struct Pairing: Sendable {
+        public let identity: HostIdentity
+        public let port: Int?
+    }
+
+    /// use makes `choice` the sshd pairing goes through, as macOS agterm resolves Settings ▸ Phones' Non-standard ssh
+    /// server once when Add Phone opens (umputun/agterm#1204); nil or a disabled choice is the system sshd. It answers why
+    /// an invalid choice cannot be used, leaving the pairing as it was.
+    @discardableResult
+    public func use(_ choice: PairingSshd?) -> String? {
+        switch (choice ?? PairingSshd()).resolved {
+        case .system: pairing = Pairing(identity: system, port: nil)
+        case .custom(let selection):
+            pairing = Pairing(identity: system.serving(sshd: selection.program, config: selection.config), port: selection.port)
+        case .invalid(let problem): return problem
+        }
+        return nil
     }
 
     public static func live(redeemer: String?) -> PhonesModel {
@@ -33,10 +58,10 @@ public final class PhonesModel {
     }
 
     public func refresh() async {
-        let (store, identity) = (store, identity)
+        let (store, identity, chosen) = (store, identity, pairing.port)
         let (listed, unanswered) = await Self.offMain {
             let listed = Result { try store.list() }
-            let port = identity.config()?.ports.first ?? 22
+            let port = chosen ?? identity.config()?.ports.first ?? 22
             return (listed, identity.answers(address: "127.0.0.1", port: port) ? nil : Optional(port))
         }
         unansweredPort = unanswered
@@ -62,8 +87,8 @@ public final class PhonesModel {
 
     /// endpointChoices are the addresses a phone could dial and sshd's own port, which the code view starts from.
     public func endpointChoices() async -> (addresses: [String], port: Int) {
-        let identity = identity
-        return await Self.offMain { (identity.addresses(), identity.config()?.ports.first ?? 22) }
+        let (identity, chosen) = (identity, pairing.port)
+        return await Self.offMain { (identity.addresses(), chosen ?? identity.config()?.ports.first ?? 22) }
     }
 
     public func invite(address: String, port: Int) async -> HostIdentity.Invitation {

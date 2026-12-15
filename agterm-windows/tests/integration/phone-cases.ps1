@@ -26,7 +26,7 @@ function Invoke-PhoneCtl([string]$State, [string]$Fixture, [string[]]$Arguments,
 
 function ConvertFrom-PhoneList([string]$Out) { try { @($Out | ConvertFrom-Json) } catch { $null } }
 
-# phone-cli: list, push, remove and the refusals of pair and redeem on Windows, which the core's POSIX-only tests skip:
+# phone-cli: list, push, remove and the refusals of pair (a chosen sshd's Windows paths, #625) and redeem on Windows, which the core's POSIX-only tests skip:
 # the keys file is replaced under LockFileEx and MoveFileEx, a foreign line survives byte for byte, and the push book lands
 # in the state directory
 $shellCases["phone-cli"] = {
@@ -65,6 +65,21 @@ $shellCases["phone-cli"] = {
     Note "refusals"
     $pair = Invoke-PhoneCtl $state $fixture @("phone", "pair") ""
     if ($pair.Code -eq 0 -or $pair.Out -notmatch "needs a terminal") { $failures += "phone pair without a console replied $($pair.Code): $($pair.Out)" }
+    # a chosen sshd (#625, umputun/agterm#1204) is a Windows path: absolute, an .exe, there; the config absolute and readable
+    $relative = Invoke-PhoneCtl $state $fixture @("phone", "pair", "--sshd", "sshd.exe") ""
+    if ($relative.Code -eq 0 -or $relative.Out -notmatch "--sshd: the sshd must be an absolute path") { $failures += "phone pair --sshd sshd.exe replied $($relative.Code): $($relative.Out)" }
+    $notExe = Invoke-PhoneCtl $state $fixture @("phone", "pair", "--sshd", "$env:SystemRoot\System32\OpenSSH\sshd") ""
+    if ($notExe.Code -eq 0 -or $notExe.Out -notmatch "is not an \.exe") { $failures += "phone pair --sshd without .exe replied $($notExe.Code): $($notExe.Out)" }
+    $config = Invoke-PhoneCtl $state $fixture @("phone", "pair", "--sshd-config", "sshd_config") ""
+    if ($config.Code -eq 0 -or $config.Out -notmatch "--sshd-config: the sshd config must be an absolute path") { $failures += "phone pair --sshd-config sshd_config replied $($config.Code): $($config.Out)" }
+    $port = Invoke-PhoneCtl $state $fixture @("phone", "pair", "--port", "70000") ""
+    if ($port.Code -eq 0 -or $port.Out -notmatch "--port must be 1 to 65535") { $failures += "phone pair --port 70000 replied $($port.Code): $($port.Out)" }
+    # a real sshd.exe passes the check and reaches the console refusal
+    $system = Get-Command sshd.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($system) {
+        $chosen = Invoke-PhoneCtl $state $fixture @("phone", "pair", "--sshd", $system.Source) ""
+        if ($chosen.Code -eq 0 -or $chosen.Out -notmatch "needs a terminal") { $failures += "phone pair --sshd $($system.Source) replied $($chosen.Code): $($chosen.Out)" }
+    } else { Note "no sshd.exe on this runner: an accepted --sshd is not checked" }
     $notInvite = Invoke-PhoneCtl $state $fixture @("phone", "redeem", "not-an-id") "{}"
     if ($notInvite.Code -eq 0 -or $notInvite.Out -notmatch "not an invite id") { $failures += "phone redeem of a bad id replied $($notInvite.Code): $($notInvite.Out)" }
     $garbage = Invoke-PhoneCtl $state $fixture @("phone", "redeem", $phoneId) "not json"

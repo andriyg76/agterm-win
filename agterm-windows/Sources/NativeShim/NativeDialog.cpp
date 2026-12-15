@@ -91,6 +91,45 @@ int32_t nt_pick_folder(void *owner, const uint16_t *title, const uint16_t *start
     return picked;
 }
 
+int32_t nt_pick_file(void *owner, const uint16_t *title, const uint16_t *start, const uint16_t *kind, const uint16_t *pattern,
+                     uint16_t *path, int32_t capacity) {
+    if (!path || capacity < 1) return 0;
+    path[0] = 0;
+    HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    int32_t picked = 0;
+    IFileOpenDialog *dialog = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog)))) {
+        DWORD options = 0;
+        dialog->GetOptions(&options);
+        dialog->SetOptions(options | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST);
+        if (title && *title) dialog->SetTitle(reinterpret_cast<LPCWSTR>(title));
+        if (kind && *kind && pattern && *pattern) {
+            COMDLG_FILTERSPEC types[] = {{reinterpret_cast<LPCWSTR>(kind), reinterpret_cast<LPCWSTR>(pattern)}, {L"All files", L"*.*"}};
+            dialog->SetFileTypes(2, types);
+        }
+        IShellItem *folder = nullptr;
+        if (start && *start && SUCCEEDED(SHCreateItemFromParsingName(reinterpret_cast<LPCWSTR>(start), nullptr, IID_PPV_ARGS(&folder)))) {
+            dialog->SetFolder(folder);
+            folder->Release();
+        }
+        IShellItem *item = nullptr;
+        if (SUCCEEDED(dialog->Show(static_cast<HWND>(owner))) && SUCCEEDED(dialog->GetResult(&item))) {
+            PWSTR chosen = nullptr;
+            if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &chosen))) {
+                if (lstrlenW(chosen) < capacity) {
+                    lstrcpynW(reinterpret_cast<LPWSTR>(path), chosen, capacity);
+                    picked = 1;
+                }
+                CoTaskMemFree(chosen);
+            }
+            item->Release();
+        }
+        dialog->Release();
+    }
+    if (SUCCEEDED(com)) CoUninitialize();
+    return picked;
+}
+
 // showOpenWith owns `file`, a heap copy of the path, and frees it once the dialog is gone.
 static DWORD WINAPI showOpenWith(void *file) {
     HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);

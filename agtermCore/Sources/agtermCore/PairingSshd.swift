@@ -53,14 +53,22 @@ public struct PairingSshd: Codable, Equatable, Sendable {
     /// programProblem says why `path` cannot be the sshd pairing runs, nil when it can. An absolute path only, so a
     /// mistyped name never resolves to another sshd through PATH.
     public static func programProblem(_ path: String) -> String? {
+        #if os(Windows)
+        return windowsProgramProblem(path)
+        #else
         guard !path.isEmpty else { return "choose the sshd program" }
         guard path.hasPrefix("/") else { return "the sshd must be an absolute path" }
         return FileManager.default.isExecutableFile(atPath: path) ? nil : "\(path) is not an executable file"
+        #endif
     }
 
     public static func configProblem(_ path: String) -> String? {
+        #if os(Windows)
+        return windowsConfigProblem(path)
+        #else
         guard path.hasPrefix("/") else { return "the sshd config must be an absolute path" }
         return FileManager.default.isReadableFile(atPath: path) ? nil : "\(path) cannot be read"
+        #endif
     }
 }
 
