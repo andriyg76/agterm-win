@@ -33,6 +33,7 @@ final class PageFileDrop {
         case .wait(let id):
             retire(WindowsPageFiles.changed)
             wait = id
+            log("page files: wait \(id) armed")
         case .gesture(let kind, let x, let y, let paths):
             gesture(kind, x: x, y: y, paths: paths)
         }
@@ -51,10 +52,15 @@ final class PageFileDrop {
         }
         // text and links never reach here; what else is neither files nor an image is refused as a pane refuses it
         guard let offer, offer.offer.route(onOrigin: true) == .sendToOrigin else {
+            log("page files: \(kind.rawValue) offered neither files nor an image")
             _ = MessageBeep(UINT(MB_OK))
             return
         }
-        guard let id = wait, !busy else { return refuse(WindowsPageFiles.notReady) }
+        guard let id = wait, !busy else {
+            log("page files: \(kind.rawValue) refused, wait \(wait.map(String.init) ?? "none"), busy \(busy)")
+            return refuse(WindowsPageFiles.notReady)
+        }
+        log("page files: \(kind.rawValue) taken for wait \(id)")
         busy = true
         let started = generation
         let origin = origin
@@ -67,6 +73,7 @@ final class PageFileDrop {
                 wait = nil
                 deliver(WindowsPageFiles.deliverScript(id: id, paths: paths, kind: kind, x: x, y: y))
             case .failure(let failure):
+                log("page files: \(kind.rawValue) failed: \(failure.reason)")
                 refuse(failure.reason)
             }
         }
