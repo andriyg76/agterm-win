@@ -579,6 +579,7 @@ final class NativeShell {
             StatusSoundPlayer.shared.play(name, source: "server")
         }
         started.remote.onPaneNeedsAttach = { [weak self] identity, id in self?.serverPaneNeedsAttach(identity, session: id) }
+        started.remote.onRespawns = { [weak self] id, respawns, seed in self?.applyServerRespawns(respawns, seed: seed, forSession: id) }
         started.remote.onViewed = { [weak self] id in self?.viewedServerPanes(id) ?? [] }
         started.remote.onLeadDevices = { [weak self] id in self?.syncLeadCovers(of: id) }
         started.remote.onPresentationStopped = { [weak self] id in
@@ -3981,6 +3982,7 @@ final class NativeShell {
         switch launch {
         case .command(let command):
             log("native shell: attaching \(session.displayName) [\(session.id)]")
+            RemoteRespawnBook.shared.attachStarted(pane: session.paneIdentity, session: session.id)
             entry.primary.start(command)
             armLaunchHud(session.id, entry.primary, name: session.displayName)
         case .notice(let text):
