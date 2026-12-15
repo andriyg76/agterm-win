@@ -1,8 +1,5 @@
 import Foundation
 import agtermCore
-#if os(Windows)
-import WinSDK
-#endif
 
 /// ProcessTable is what agterm-server reads of the host's processes to end a pane's foreground job the way a closed
 /// terminal would. A fake stands in for it in tests.
@@ -99,46 +96,15 @@ public struct ProcProcessTable: ProcessTable {
             return Self.record(pid: pid, stat: line, bootTime: boot, ticksPerSecond: ticks)
         }
         #elseif os(Windows)
-        let snapshot = CreateToolhelp32Snapshot(DWORD(TH32CS_SNAPPROCESS), 0)
-        guard let snapshot, snapshot != INVALID_HANDLE_VALUE else { return nil }
-        defer { CloseHandle(snapshot) }
-        var entry = PROCESSENTRY32W()
-        entry.dwSize = DWORD(MemoryLayout<PROCESSENTRY32W>.size)
-        var records: [ProcessRecord] = []
-        var more = Process32FirstW(snapshot, &entry)
-        while more {
-            let pid = Int32(bitPattern: entry.th32ProcessID)
-            let executable = withUnsafeBytes(of: entry.szExeFile) { String(decodingCString: $0.bindMemory(to: UInt16.self).baseAddress!, as: UTF16.self) }
-            records.append(ProcessRecord(pid: pid, started: Self.started(entry.th32ProcessID), parent: Int32(bitPattern: entry.th32ParentProcessID),
-                                         executable: executable))
-            more = Process32NextW(snapshot, &entry)
-        }
-        return records
+        return Self.windowsSnapshot()
         #else
         return nil
         #endif
     }
 
-    #if os(Windows)
-    /// started is the creation time in microseconds since the epoch, 0 for a process this account cannot open.
-    private static func started(_ pid: DWORD) -> Int64 {
-        guard let process = OpenProcess(DWORD(PROCESS_QUERY_LIMITED_INFORMATION), false, pid) else { return 0 }
-        defer { CloseHandle(process) }
-        var creation = FILETIME(), exit = FILETIME(), kernel = FILETIME(), user = FILETIME()
-        guard GetProcessTimes(process, &creation, &exit, &kernel, &user) else { return 0 }
-        let ticks = Int64(creation.dwHighDateTime) << 32 | Int64(creation.dwLowDateTime)
-        return ticks / 10 - 11_644_473_600 * 1_000_000
-    }
-    #endif
-
     public func signal(_ signal: Int32, pids: [Int32]) {
         #if os(Windows)
-        // Windows has no signals: every ending signal terminates the process, as a closed console would
-        for pid in pids {
-            guard let handle = OpenProcess(DWORD(PROCESS_TERMINATE), false, DWORD(bitPattern: pid)) else { continue }
-            TerminateProcess(handle, 128 + UINT(signal))
-            CloseHandle(handle)
-        }
+        Self.terminate(pids, signal: signal)
         #else
         for pid in pids { _ = kill(pid, signal) }
         #endif
@@ -260,19 +226,6 @@ enum ProcDaemon {
         scanned { collect($0, directory: directory, executable: executable, row: $1) }
         #endif
     }
-
-    #if os(Windows)
-    /// listedLeaders reads `zmx list`'s `pid=` fields: Windows has no `/proc` to find a daemon's argv and environment in.
-    private static func listedLeaders(directory: String, executable: String) -> [String: Int32]? {
-        var environment = ProcessInfo.processInfo.environment
-        environment["ZMX_DIR"] = directory
-        environment["ZMX_SESSION"] = ""
-        environment["ZMX_SESSION_PREFIX"] = ""
-        guard let output = try? ServerProcess.run([executable, "list"], environment: environment, timeout: ProcessZmxRunner.timeout),
-              output.status == 0, output.stdoutComplete, let records = try? ZmxListParser.parse(output.stdout) else { return nil }
-        return Dictionary(records.compactMap { record in record.leaderPID.map { (record.name, $0) } }) { first, _ in first }
-    }
-    #endif
 
     private static func scanned<T>(_ body: ([Process], (Int32) -> ZmxDaemonLeader.Row?) -> T) -> T? {
         #if os(Linux)
