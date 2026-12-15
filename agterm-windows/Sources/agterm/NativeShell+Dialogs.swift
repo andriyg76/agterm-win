@@ -9,9 +9,13 @@ import agtermCore
 /// stay classic.
 extension NativeShell {
     /// present shows `dialog` and runs `then` once it is answered. A minimized window is restored first, so the dialog is
-    /// never out of sight. It returns what takes the dialog down unanswered, `then` running with no button.
-    @discardableResult
-    func present(_ dialog: AppDialog, then: @escaping (AppDialog.Answer) -> Void = { _ in }) -> () -> Void {
+    /// never out of sight.
+    func present(_ dialog: AppDialog, then: @escaping (AppDialog.Answer) -> Void = { _ in }) {
+        _ = presentDismissible(dialog, then: then)
+    }
+
+    /// presentDismissible is `present` that returns what takes the dialog down unanswered, `then` running with no button.
+    func presentDismissible(_ dialog: AppDialog, then: @escaping (AppDialog.Answer) -> Void) -> () -> Void {
         guard settings.interface.dialog == .terminal, let window else {
             let owner = window
             let token = AppDialogs.nextToken()

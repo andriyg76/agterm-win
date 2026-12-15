@@ -4107,7 +4107,7 @@ final class NativeShell {
             flow = AddPhoneModel(settings: PhonesModel.live(redeemer: SettingsWindow.phoneRedeemer))
             host = "this PC"
         }
-        let dialogs = PhonePairingDialogs(flow: flow, host: host, present: { [unowned self] in self.present($0, then: $1) },
+        let dialogs = PhonePairingDialogs(flow: flow, host: host, present: { [unowned self] in self.presentDismissible($0, then: $1) },
                                           copy: { [unowned self] in NativeTerminal.writeClipboard(Array($0.utf16) + [0], owner: self.window) },
                                           ended: { [weak self] in self?.phonePairing = nil })
         phonePairing = dialogs
