@@ -1118,7 +1118,7 @@ final class NativeShell {
                                                          interface: settings.interface, agentStatus: settings.agentStatus, keyMapping: settings.keyMapping,
                                                          blockedStatusSound: settings.blockedStatusSound,
                                                          serverAtLaunch: Set(ServerLaunch.atLaunch(settings.serverLaunch)),
-                                                         phoneIdleMinutes: settings.effectivePhoneIdleMinutes,
+                                                         phoneIdleMinutes: settings.effectivePhoneIdleMinutes, pairingSshd: settings.pairingSshd,
                                                          liveUnavailable: zmx.decision.requested == .live ? zmx.decision.liveUnavailableReason : nil),
                             themes: TerminalAppearance.themes.catalog.names, fonts: TerminalAppearance.monospaceFonts,
                             distributions: listed, tab: tab,
@@ -1133,6 +1133,7 @@ final class NativeShell {
                                 settings.notifications = kept.notifications
                                 settings.blockedStatusSound = kept.blockedStatusSound
                                 settings.phoneIdleMinutes = kept.phoneIdleMinutes
+                                settings.pairingSshd = kept.pairingSshd
                                 settings.general = kept.general
                                 settings.interface = kept.interface
                                 nt_set_app_icon(appIcon.group)

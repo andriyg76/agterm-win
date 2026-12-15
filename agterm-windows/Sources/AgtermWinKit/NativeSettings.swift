@@ -92,6 +92,9 @@ public struct NativeSettings: Codable, Equatable, Sendable {
     /// phoneIdleMinutes is Settings ▸ Phones' inactivity timer, a Mac's `AppSettings.macIdleMinutes`: how long without
     /// keyboard or mouse input this PC counts as away for the phone; nil for none.
     public var phoneIdleMinutes: Int?
+    /// pairingSshd is Settings ▸ Phones' Non-standard ssh server, the sshd Add Phone pairs through in place of OpenSSH
+    /// Server's (#625, a Mac's `AppSettings.pairingSshd`); nil for the system one.
+    public var pairingSshd: PairingSshd?
 
     /// effectivePhoneIdleMinutes is the timer, nil for none, which a value outside `MacActivity.idleChoices` resolves to.
     public var effectivePhoneIdleMinutes: Int? {
@@ -182,6 +185,7 @@ public struct NativeSettings: Codable, Equatable, Sendable {
         updates = try container.decodeIfPresent(UpdateSettings.self, forKey: .updates) ?? UpdateSettings()
         sidebarWidthPoints = SidebarWidthLimits.clamp(sidebarWidthPoints)
         phoneIdleMinutes = try container.decodeIfPresent(Int.self, forKey: .phoneIdleMinutes)
+        pairingSshd = try? container.decodeIfPresent(PairingSshd.self, forKey: .pairingSshd)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -206,12 +210,13 @@ public struct NativeSettings: Codable, Equatable, Sendable {
         try container.encodeIfPresent(blockedStatusSound, forKey: .blockedStatusSound)
         try container.encode(updates, forKey: .updates)
         try container.encodeIfPresent(phoneIdleMinutes, forKey: .phoneIdleMinutes)
+        try container.encodeIfPresent(pairingSshd, forKey: .pairingSshd)
     }
 
     private enum CodingKeys: String, CodingKey {
         case fontPoints, appearance, notifications, general, interface, agentStatus, keyMapping, frame, maximized, fullscreen, placements,
              localSessions, selectedLocal, defaultProfile,
              serverLaunch, sidebarWidthPoints, sidebarVisible, sidebarTint, noticeBarPosition, blockedStatusSound, updates,
-             phoneIdleMinutes
+             phoneIdleMinutes, pairingSshd
     }
 }
