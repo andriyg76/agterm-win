@@ -13,6 +13,18 @@ public enum NativeDashboard {
         public let terminal: Rect
     }
 
+    /// mruSessions are the MRU grid's sessions, most recent first: the terminal sessions in `store`'s navigation scope
+    /// (the flagged view, the workspace filter), as upstream's `recentSessions(limit:)` draws them (umputun/agterm#1238),
+    /// so Enter on a cell never selects a session the filter hides. `recent` is the window's selection history; with
+    /// `fill`, the scope's other sessions follow it in sidebar order, as the GUI toggle fills its grid.
+    @MainActor
+    public static func mruSessions(recent: [UUID], store: AppStore, fill: Bool = false) -> [UUID] {
+        let scope = store.navigableSessions.filter { $0.content == .terminal }.map(\.id)
+        let inScope = Set(scope)
+        let ordered = recent.filter(inScope.contains)
+        return fill ? ordered + scope.filter { !ordered.contains($0) } : ordered
+    }
+
     /// cells splits `area` into the grid for `count` members, row by row, `gap` pixels apart.
     public static func cells(in area: Rect, count: Int, gap: Int32, caption: Int32) -> [Cell] {
         guard count > 0 else { return [] }

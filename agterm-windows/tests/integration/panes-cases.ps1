@@ -227,6 +227,17 @@ $shellCases["dashboard"] = {
     if ((Invoke-Ctl $state @("tree")).result.tree.dashboardMembers) { $failures += "selecting a session left the dashboard open" }
     $none = Invoke-Ctl $state @("dashboard", "--close")
     if (-not $none.ok) { $failures += "dashboard --close with none open replied $($none | ConvertTo-Json -Compress)" }
+    # the MRU grid follows the flagged view (umputun/agterm#1238, #692): only the flagged session, then nothing
+    Invoke-Ctl $state @("session", "flag", "on", "--target", $b) | Out-Null
+    Invoke-Ctl $state @("sidebar", "mode", "flagged") | Out-Null
+    $scoped = Invoke-Ctl $state @("dashboard", "--mru")
+    $members = @((Invoke-Ctl $state @("tree")).result.tree.dashboardMembers) -join ","
+    if (-not $scoped.ok -or $members -ne "$($b):left") { $failures += "in the flagged view dashboard --mru showed '$members': $($scoped | ConvertTo-Json -Compress)" }
+    Invoke-Ctl $state @("dashboard", "--close") | Out-Null
+    Invoke-Ctl $state @("session", "flag", "off", "--target", $b) | Out-Null
+    $empty = Invoke-Ctl $state @("dashboard", "--mru")
+    if ($empty.ok -or "$($empty.error)" -notmatch "no recent sessions") { $failures += "an empty flagged view's dashboard --mru replied $($empty | ConvertTo-Json -Compress)" }
+    Invoke-Ctl $state @("sidebar", "mode", "tree") | Out-Null
     $failures
 }
 
