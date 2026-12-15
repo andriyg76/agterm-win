@@ -23,7 +23,7 @@ struct WindowsPresentationTests {
 
     @Test func anAttachedRowsHelloLeavesPagesAndProgramOverlaysToTheOrigin() {
         let kinds = Set(WindowsPresentation.attachedKinds)
-        let attachedOnly = ["layout", PresentationHub.companionsKind, PresentationHub.restartRespawnKind]
+        let attachedOnly = ["layout", PresentationHub.companionsKind, PresentationHub.restartRespawnKind, PresentationHub.nameKind]
         #expect(kinds.isSubset(of: WindowsPresentation.handled.union(attachedOnly)))
         #expect(kinds.isSuperset(of: ["status", "hud", "notify", "sound", "mail", PresentationHub.askFormKind, PresentationHub.endedKind]
             + attachedOnly
@@ -39,5 +39,13 @@ struct WindowsPresentationTests {
                                   PresentationHub.leadReportKind]
         #expect(Set(WindowsPresentation.kinds).isSuperset(of: phone))
         #expect(Set(WindowsPresentation.attachedKinds).isSuperset(of: phone))
+    }
+
+    // upstream #1196 (#623): an attached row takes the origin's manual name and sends renames back; a server window's
+    // rows rename through the server, so its hello leaves the kind out
+    @Test func onlyAnAttachedRowTakesTheOriginsName() {
+        #expect(WindowsPresentation.attachedKinds.contains(PresentationHub.nameKind))
+        #expect(!WindowsPresentation.kinds.contains(PresentationHub.nameKind))
+        #expect(WindowsPresentation.unhandled.contains(PresentationHub.nameKind))
     }
 }

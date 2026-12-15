@@ -127,6 +127,10 @@ extension NativeShell {
                 store.applyRemoteContext(context, forSession: id)
                 self?.rebuild()
             },
+            name: { [weak self] name in
+                store.applyRemoteName(name, forSession: id)
+                self?.syncAttachedName(id)
+            },
             info: { [weak self] info in
                 store.applyRemoteInfo(info, forSession: id)
                 self?.rebuild()
@@ -175,6 +179,10 @@ extension NativeShell {
                 self?.closeHeldAttachedPanes(removed, of: id)
                 self?.stopAttachedPresentation(id)
                 self?.rebuild()
+            },
+            renamed: { [weak self] name in
+                store.applyAcceptedRename(name, forSession: id)
+                self?.syncAttachedName(id)
             },
             warn: { log("native shell: presentation for attached [\(id)]: \($0)") })
     }

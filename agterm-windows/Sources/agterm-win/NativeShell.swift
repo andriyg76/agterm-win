@@ -88,7 +88,10 @@ final class NativeShell {
             if customName == nil, stored.content == .page,
                let identity = stored.htmlOverlay?.identity.trimmingCharacters(in: .whitespaces), !identity.isEmpty { return identity }
             let inSplit = split?.focused == true && splitTerminal != nil
-            return SessionNaming.displayName(customName: customName, title: inSplit ? splitTitle : programTitle,
+            // an attached row's local alias wins, then the origin's manual name (upstream #1196, #623)
+            let mirrored = stored.mirroredName?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let named = customName ?? (mirrored?.isEmpty == false ? mirrored : nil)
+            return SessionNaming.displayName(customName: named, title: inSplit ? splitTitle : programTitle,
                                              directory: inSplit ? splitDirectory ?? directory : directory, fallback: fallback)
         }
 
@@ -2083,6 +2086,7 @@ final class NativeShell {
             if !name.isEmpty { structure(.workspaceRename, target: id, ControlArgs(name: name)) }
             return
         }
+        if localStore.session(withID: id)?.remotePresentation != nil { return renameAttachedFromUI(id, to: name) }
         if let index = locals.firstIndex(where: { $0.id == id }) {
             locals[index].customName = SessionNaming.customName(name)
             localStore.renameSession(id, to: name)
@@ -5381,6 +5385,10 @@ extension NativeShell: NativeControlHost {
     }
 
     func renameSession(_ id: Foundation.UUID, to name: String) async -> ControlResponse {
+        if localStore.session(withID: id)?.remotePresentation != nil {
+            if let reason = await renameAttached(id, to: name) { return ControlResponse(ok: false, error: reason) }
+            return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+        }
         if let index = locals.firstIndex(where: { $0.id == id }) {
             locals[index].customName = SessionNaming.customName(name)
             localStore.renameSession(id, to: name)
