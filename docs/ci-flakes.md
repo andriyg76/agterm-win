@@ -623,11 +623,11 @@ above. That it follows the drag and paste tests releasing their named pasteboard
 - **Log:** `round 2: the churned workspaces stayed in the tree`; agterm-win's log has `the catalog stream from local-server
   ended: the remote command exited 0`, then every remote command fails `connect(...agterm-<id>.sock) failed`, and
   `agterm-server.log` holds only its `serving` line.
-- **Cause, not found:** agterm-server-win stops without a word in the middle of the server's own agtermctl creating and
-  deleting workspaces in quick succession; the client only reports the stream it lost. Seen once, on `app (x64)` for
-  PR #640 at 1572ea00 (run 49164790075), which touches no server or catalog code; the same case passed on that PR's
-  two earlier runs.
-- **Fix:** none yet; rerun the failed job. The server's exit code and a crash dump would name the cause.
+- **Cause (#511):** agterm-server deleted itself with a session. `ProcessSweep.childJob` chose a Windows pane's
+  foreground job by parent pid alone, and the server's parent, `agterm-server.exe install`, exits seconds after starting
+  it. A session shell that got that recycled pid at its prompt made the server and its zmx its job, and deleting the
+  session terminated them: no dump, no log line. About 1 run in 6 on the local VM, 3% on hosted CI.
+- **Fix:** PR #690: a child must have started after its parent (`ProcessSweepTests`). The churn cases were removed with it.
 
 ### `server-*` preparation: `install-server: could not move agterm-server into …`
 
