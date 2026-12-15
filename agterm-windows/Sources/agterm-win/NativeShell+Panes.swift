@@ -30,7 +30,7 @@ extension NativeShell {
         var view = NativeMenu.View(canSplit: (session != nil || served) && dashboard == nil,
                                hasSplit: session?.splitTerminal != nil || served && serverSplit != nil,
                                scratchShown: session?.scratchShown == true || served && serverScratchShown, quickShown: quickShown,
-                               canDashboard: !locals.isEmpty,
+                               canDashboard: hasDashboardContent,
                                dashboardOpen: dashboard != nil, canToggleOverlay: selectedOverlayHidden != nil,
                                overlayShown: selectedOverlayHidden == false, sidebarVisible: settings.sidebarVisible)
         view.fullscreen = fullscreen
@@ -42,12 +42,19 @@ extension NativeShell {
         return view
     }
 
+    /// hasDashboardContent is whether the MRU grid has a terminal session in scope to open over, the same pull
+    /// `toggleDashboard` opens from; the button and Navigate ▸ Dashboard are disabled without one (umputun/agterm#1240).
+    var hasDashboardContent: Bool {
+        let ids = Set(locals.map(\.id))
+        return NativeDashboard.mruSessions(recent: recentSessions, store: localStore, fill: true).contains(where: ids.contains)
+    }
+
     /// enabled is whether a title bar button can act now; one that cannot stays in place, drawn dimmed.
     func enabled(_ button: TitleBar.Button) -> Bool {
         switch button {
         case .split, .scratch: viewState.canSplit
         case .overlays: viewState.canToggleOverlay
-        case .dashboard: dashboard != nil || !locals.isEmpty
+        case .dashboard: dashboard != nil || hasDashboardContent
         case .zoom: zoomed || viewState.canZoom
         case .attention: anyNeedsAttention || paletteMode == .attention
         // the runner ignores a command picked with no session, so every row would do nothing
