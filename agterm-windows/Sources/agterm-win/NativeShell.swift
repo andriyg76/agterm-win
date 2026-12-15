@@ -1924,7 +1924,10 @@ final class NativeShell {
     /// pickRemote asks which `remotes.conf` remote in the window picker, as macOS does; a
     /// single one needs no question.
     func pickRemote(prompt: String, action: String) async -> String? {
-        let names = menuServers
+        // a remotes.conf record that reaches this PC's own sshd is left out, as a Mac's pickers leave it out (umputun/agterm#1231)
+        let commands = RemoteCommands.current
+        let selfNames = await Task.detached { NativeControl.selfRemoteNames(commands) }.value
+        let names = menuServers.filter { !selfNames.contains($0) }
         guard names.count > 1 else { return names.first }
         return await pick(names.map { ControlPickItem(id: $0, label: $0) }, prompt: prompt, action: action)?.id
     }
@@ -5636,7 +5639,8 @@ extension NativeShell: NativeControlHost {
         case .failure(let error):
             return ControlResponse(ok: false, error: "\(name): \(error)")
         case .success(let response):
-            if response.ok, let created = response.result?.id.flatMap(Foundation.UUID.init(uuidString:)) {
+            // --no-select leaves the row where it lands without taking the selection (umputun/agterm#1231)
+            if response.ok, create.select, let created = response.result?.id.flatMap(Foundation.UUID.init(uuidString:)) {
                 pendingCreatedSession = (server.group, created, false)
                 selectCreatedSession()
             }
