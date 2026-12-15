@@ -111,7 +111,7 @@ extension ServerInstall {
     /// command is ssh with `line` for the account's login shell, or a `remote.properties` remote's own command running
     /// `script` under `/bin/sh -c`. ssh's port, identity, jump and config options have no meaning for the latter.
     static func command(_ connection: TerminfoInstall.Connection, ssh: String, remotes: RemoteCommands, line: String,
-                                script: String) throws -> [String] {
+                        script: String) throws -> [String] {
         guard let carried = remotes.invocation(for: connection.destination, ["/bin/sh", "-c", script]) else {
             return try TerminfoInstall.sshCommand(connection, ssh: ssh) + [line]
         }
