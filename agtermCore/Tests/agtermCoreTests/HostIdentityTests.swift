@@ -92,6 +92,24 @@ import Testing
         #expect(config.hostKeys == ["__PROGRAMDATA__/ssh/ssh_host_ed25519_key"])
     }
 
+    #if !os(Windows)
+    @Test func runBoundedDrainsAFullStderrAndStdoutWithoutStallingTheChild() throws {
+        let output = try #require(HostIdentity.runBounded(["/bin/sh", "-c", "head -c 70000 /dev/zero >&2; head -c 70000 /dev/zero"]))
+        #expect(output.status == 0)
+        #expect(output.stderr.count == 70000 && output.stdout.count == 70000)
+    }
+    #else
+    @Test func runBoundedKeepsStderrApartFromStdoutOnWindows() throws {
+        let missing = try #require(HostIdentity.runBounded(["whoami", "/agterm-no-such-option"]))
+        #expect(missing.status != 0)
+        #expect(missing.stdout.isEmpty)
+        #expect(HostIdentity.diagnostic(missing.stderr) != nil)
+        let found = try #require(HostIdentity.runBounded(["whoami"]))
+        #expect(found.status == 0)
+        #expect(!found.stdout.isEmpty && found.stderr.isEmpty)
+    }
+    #endif
+
     @Test func aCodeNamesOnlyTheHostKeysTheListenerPresented() {
         let pairing = identity(scanned: [Self.ed25519, Self.other]).pairing(address: "100.64.1.2", port: 2222, config: nil)
         #expect(pairing == .code(PairingCode(host: "100.64.1.2", port: 2222, user: "me", fingerprints: ["SHA256:ssh_host_ed25519_key.pub"])))

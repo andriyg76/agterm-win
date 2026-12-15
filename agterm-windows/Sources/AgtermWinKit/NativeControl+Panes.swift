@@ -126,7 +126,8 @@ extension NativeControl {
         var unresolved: [String] = []
         if mru {
             guard targets.isEmpty else { return failure("dashboard --mru cannot be combined with explicit session ids") }
-            let recent = host.recentSessions.filter(locals.contains)
+            // page sessions are dropped before the grid's limit, as upstream's recentSessions(limit:) does (#664)
+            let recent = host.recentSessions.filter { locals.contains($0) && host.localStore.session(withID: $0)?.content == .terminal }
             guard !recent.isEmpty else { return failure("no recent sessions") }
             resolved = recent.map { NativeDashboard.Target(session: $0, pane: nil) }
         } else {
