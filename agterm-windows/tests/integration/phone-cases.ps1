@@ -85,6 +85,19 @@ $shellCases["phone-cli"] = {
     $garbage = Invoke-PhoneCtl $state $fixture @("phone", "redeem", $phoneId) "not json"
     if ($garbage.Code -eq 0 -or $garbage.Out -notmatch "expected") { $failures += "phone redeem of a malformed request replied $($garbage.Code): $($garbage.Out)" }
 
+    Note "upgrade"
+    # a phone asks for the current options before a localhost page forward (umputun/agterm#1215, #626)
+    $upgraded = Invoke-PhoneCtl $state $fixture @("phone", "upgrade", "--key", $phoneKey)
+    if ($upgraded.Code -ne 0 -or $upgraded.Out -ne "changed") { $failures += "phone upgrade replied $($upgraded.Code): $($upgraded.Out)" }
+    $again = Invoke-PhoneCtl $state $fixture @("phone", "upgrade", "--key", $phoneKey)
+    if ($again.Code -ne 0 -or $again.Out -ne "current") { $failures += "a second phone upgrade replied $($again.Code): $($again.Out)" }
+    $text = [IO.File]::ReadAllText($keys)
+    if ($text -notmatch [regex]::Escape($foreignLine)) { $failures += "phone upgrade lost the line agterm did not write: $text" }
+    if ($text -notmatch "(?m)^restrict,pty,port-forwarding,permitopen=.* $([regex]::Escape($phoneKey)) agterm-phone:$phoneId") { $failures += "the upgraded line reads: $text" }
+    if (-not ((ConvertFrom-PhoneList (Invoke-PhoneCtl $state $fixture @("phone", "list", "--json")).Out) | ? { $_.id -eq $phoneId })) {
+        $failures += "phone list does not read the upgraded line"
+    }
+
     Note "remove"
     Invoke-PhoneCtl $state $fixture @("phone", "push", "--key", $phoneKey) "registration-ci-3" | Out-Null
     $removed = Invoke-PhoneCtl $state $fixture @("phone", "remove", $phoneName)
@@ -718,5 +731,101 @@ $shellCases["settings-phone-pair"] = {
     $listed = & $ctl phone list --json 2>&1 | Out-String
     if ((ConvertFrom-PhoneList $listed) | ? { $_.name -eq $phoneName }) { $failures += "Remove left the phone paired: $listed" }
     [AgtermSettings]::PostMessageW($settings, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null  # WM_CLOSE
+    $failures
+}
+
+# --- phone-forward: a phone key's localhost forward through Win32-OpenSSH (#626, umputun/agterm#1215) ---
+# A phone shows a page on the host's loopback through a direct-tcpip forward on its own ssh login, which the key line's
+# options allow. The case plays the phone with a fresh ecdsa key on the runner's sshd: a legacy `restrict,pty` line
+# refuses the forward, `phone upgrade --key` rewrites it to the current options and says changed, then current, and the
+# forward then reaches a listener on 127.0.0.1 while one to another address is still refused.
+$shellPreparations["phone-forward"] = { param($state) Save-PhoneKeys; Enable-RunnerSshd }
+$shellCaseLimits["phone-forward"] = 240
+$shellTeardowns["phone-forward"] = { param($Shell) Restore-PhoneKeys }
+
+# Test-PhoneForward forwards a free local port through the phone's login to `$Target`:`$Port` and answers what came
+# back through it, "" when nothing did.
+function Test-PhoneForward([string]$Key, [string]$Known, [string]$Target, [int]$Port, [System.Net.Sockets.TcpListener]$Listener) {
+    $probe = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+    $probe.Start(); $local = $probe.LocalEndpoint.Port; $probe.Stop()
+    $info = New-Object Diagnostics.ProcessStartInfo "ssh.exe"
+    $info.Arguments = "-N -T -i `"$Key`" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes " +
+        "-o `"UserKnownHostsFile=$Known`" -L 127.0.0.1:${local}:${Target}:$Port $runnerUser@127.0.0.1"
+    $info.UseShellExecute = $false
+    $info.RedirectStandardError = $true
+    $ssh = [Diagnostics.Process]::Start($info)
+    $errors = $ssh.StandardError.ReadToEndAsync()
+    try {
+        $client = $null
+        Wait-Until { try { $script:forwardClient = [System.Net.Sockets.TcpClient]::new("127.0.0.1", $local); $true } catch { $false } } 20 | Out-Null
+        $client = $script:forwardClient; $script:forwardClient = $null
+        if (-not $client) { return "" }
+        $accepted = if ($Listener) { $Listener.AcceptTcpClientAsync() }
+        if ($accepted -and $accepted.Wait(10000)) {
+            $served = $accepted.Result.GetStream()
+            $bytes = [Text.Encoding]::ASCII.GetBytes("agterm-page-ok")
+            $served.Write($bytes, 0, $bytes.Length); $served.Flush(); $accepted.Result.Close()
+        }
+        $stream = $client.GetStream(); $stream.ReadTimeout = 5000
+        $buffer = New-Object byte[] 64
+        $read = try { $stream.Read($buffer, 0, $buffer.Length) } catch { 0 }
+        $client.Close()
+        [Text.Encoding]::ASCII.GetString($buffer, 0, [Math]::Max($read, 0))
+    } finally {
+        if (-not $ssh.HasExited) { $ssh.Kill() }
+        $ssh.WaitForExit(5000) | Out-Null
+        if ($errors.Wait(2000) -and $errors.Result) { Note "ssh: $($errors.Result.Trim())" }
+    }
+}
+
+$shellCases["phone-forward"] = {
+    param($Shell)
+    if ($runnerSshd.Failure) { return @($runnerSshd.Failure) }
+    $failures = @()
+    $key = Join-Path $Shell.Dir "phone-key"
+    Remove-Item -LiteralPath $key, "$key.pub" -Force -ErrorAction SilentlyContinue
+    # a raw command line, so the empty passphrase reaches ssh-keygen whichever way PowerShell passes "" to a native program
+    $keygen = New-Object Diagnostics.ProcessStartInfo "ssh-keygen.exe"
+    $keygen.Arguments = "-q -t ecdsa -b 256 -N `"`" -f `"$key`""
+    $keygen.UseShellExecute = $false
+    $made = [Diagnostics.Process]::Start($keygen); $made.WaitForExit(30000) | Out-Null
+    & icacls.exe $key /inheritance:r /grant:r "$($runnerUser):F" | Out-Null
+    if (-not (Test-Path "$key.pub")) { return @("ssh-keygen wrote no phone key") }
+    $public = ((Get-Content -LiteralPath "$key.pub" -Raw).Trim() -split '\s+')[0..1] -join ' '
+    $known = Join-Path $Shell.Dir "phone-known-hosts"
+    & ssh-keyscan.exe 127.0.0.1 2>$null | Set-Content $known
+    $legacy = "restrict,pty $public agterm-phone:6f0c1d2e-3a4b-4c5d-8e9f-0a1b2c3d4e5f:2026-12-15:forward-phone"
+    New-Item -ItemType Directory -Force (Split-Path $phoneKeys.File) | Out-Null
+    [IO.File]::WriteAllText($phoneKeys.File, "$foreignLine`n$legacy`n")
+    $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+    $listener.Start()
+    $port = $listener.LocalEndpoint.Port
+    try {
+        Note "a legacy line refuses the forward"
+        if ((Test-PhoneForward $key $known "127.0.0.1" $port $null) -match "agterm-page-ok") { $failures += "a restrict,pty line forwarded to the loopback" }
+
+        Note "phone upgrade"
+        $env:AGTERM_STATE_DIR = $Shell.State
+        try {
+            $first = (& $ctl phone upgrade --key $public 2>&1 | Out-String).Trim()
+            $second = (& $ctl phone upgrade --key $public 2>&1 | Out-String).Trim()
+            $stranger = (& $ctl phone upgrade --key "ecdsa-sha2-nistp256 $phoneKeyBlob" 2>&1 | Out-String).Trim()
+        } finally { Remove-Item Env:AGTERM_STATE_DIR }
+        if ($first -ne "changed") { $failures += "the first phone upgrade answered '$first'" }
+        if ($second -ne "current") { $failures += "a second phone upgrade answered '$second'" }
+        if ($stranger -notmatch "not a paired phone") { $failures += "phone upgrade of an unpaired key answered '$stranger'" }
+        $lines = Get-Content -LiteralPath $phoneKeys.File
+        if ($lines -notcontains $foreignLine) { $failures += "phone upgrade lost the line agterm did not write" }
+        $upgraded = $lines | ? { $_ -match 'forward-phone' } | Select-Object -First 1
+        if ($upgraded -notlike "restrict,pty,port-forwarding,permitopen=*$public agterm-phone:*") { $failures += "the upgraded line reads: $upgraded" }
+
+        Note "the upgraded line forwards to the loopback only"
+        $through = Test-PhoneForward $key $known "127.0.0.1" $port $listener
+        if ($through -notmatch "agterm-page-ok") { $failures += "the upgraded phone line did not forward to 127.0.0.1:$port (got '$through')" }
+        if ((Test-PhoneForward $key $known "192.0.2.10" 80 $null) -match "agterm-page-ok") { $failures += "the phone line forwarded beyond the loopback" }
+    } finally {
+        $listener.Stop()
+        Remove-Item -LiteralPath $key -Force -ErrorAction SilentlyContinue
+    }
     $failures
 }
