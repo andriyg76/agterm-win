@@ -4,9 +4,15 @@ import Testing
 import agtermCore
 
 struct WSLServerEnsureTests {
-    @Test func missingInstallTriggersInstall() {
-        #expect(WSLServerEnsure.plan(health: .missingInstall, expectedVersion: "0.44.1")
-            == .install(reason: "agterm-server is not installed in this distribution"))
+    @Test func noAnsweringServerAsksBeforeInstalling() {
+        let missing = ServerInstallQuestion(found: "agterm-server is not installed", expected: "0.44.1")
+        #expect(WSLServerEnsure.plan(health: .missingInstall, expectedVersion: "0.44.1") == .askInstall(missing))
+        guard case .askInstall = WSLServerEnsure.plan(health: .versionUnknown("timeout"), expectedVersion: "0.44.1") else {
+            Issue.record("a server that does not answer is not installed over unasked")
+            return
+        }
+        #expect(missing.action(AppDialog.Answer(buttonID: ServerInstallQuestion.installID)) == .install(reason: "installing agterm-server 0.44.1…"))
+        #expect(missing.action(AppDialog.Answer(buttonID: nil)) == .refuse("agterm-server is not installed"))
     }
 
     @Test func theFactsNameTheHealth() {
