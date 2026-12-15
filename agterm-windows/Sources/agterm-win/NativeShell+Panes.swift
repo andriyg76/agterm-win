@@ -541,15 +541,15 @@ extension NativeShell {
 
     // MARK: dashboard
 
-    /// toggleDashboard opens the grid on the most recently used local sessions, the cell font scaled to it, or closes it.
+    /// toggleDashboard opens the grid on the most recently used local terminal sessions in the navigation scope (the
+    /// flagged view, the workspace filter), the cell font scaled to it, or closes it; with none in scope it does nothing.
     func toggleDashboard() {
         if dashboard != nil {
             closeDashboard()
             return
         }
-        let ids = locals.map(\.id)
-        let recent = recentSessions.filter(ids.contains)
-        let ordered = recent + ids.filter { !recent.contains($0) }
+        let ids = Set(locals.map(\.id))
+        let ordered = NativeDashboard.mruSessions(recent: recentSessions, store: localStore, fill: true).filter(ids.contains)
         let members = NativeDashboard.members(for: ordered.map { .init(session: $0, pane: nil) }, hasSplit: { local($0)?.splitTerminal != nil }).members
         guard !members.isEmpty else { return }
         openDashboard(members, fontMode: .auto)
