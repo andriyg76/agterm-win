@@ -47,6 +47,9 @@ protocol RemoteAttaching: AnyObject {
     /// renameSession renames `id` in `store`, through its origin when it is attached from another host; nil when done,
     /// else why it was refused.
     func renameSession(_ id: UUID, to name: String, in store: AppStore) async -> String?
+    /// phonePairing pairs a phone with remote window `windowID`'s host over that window's connection; `release` ends the
+    /// channel lease once the dialog closes. Nil for a window that is not a connected remote window.
+    func phonePairing(forWindow windowID: UUID) -> (pairing: RemotePhonePairing, release: @MainActor () -> Void)?
 }
 
 extension ControlServer: RemoteAttaching {

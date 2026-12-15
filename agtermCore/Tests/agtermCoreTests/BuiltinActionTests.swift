@@ -49,7 +49,7 @@ struct BuiltinActionTests {
         #expect(BuiltinAction.newRootSession.rawValue == "new_root_session")
         #expect(BuiltinAction.sessionBack.rawValue == "session_back")
         #expect(BuiltinAction.sessionForward.rawValue == "session_forward")
-        #expect(BuiltinAction.allCases.count == 62)
+        #expect(BuiltinAction.allCases.count == 63)
     }
 
     @Test func rejectsUnknownName() {
@@ -158,6 +158,7 @@ struct BuiltinActionTests {
             .detachedSessions: nil,
             .newRemoteSession: nil,
             .newRootSession: nil,
+            .addPhoneRemote: nil,
             .editFlaggedSessions: nil,
             .editFocusedWorkspaces: nil,
         ]
@@ -220,7 +221,7 @@ struct BuiltinActionTests {
             .clearStatus, .firstSession, .lastSession, .selectTheme, .toggleFlaggedView, .focusWorkspace,
             .toggleWorkspaceFilter, .previousWorkspace, .nextWorkspace, .toggleWorkspaceCollapse,
             .previousWindow, .nextWindow, .editFlaggedSessions, .editFocusedWorkspaces, .openRemoteWindow, .detachedSessions,
-            .newRemoteSession, .newRootSession,
+            .newRemoteSession, .newRootSession, .addPhoneRemote,
         ]
         for action in keyless {
             #expect(action.macDefaultChord == nil, "expected nil default for \(action.rawValue)")

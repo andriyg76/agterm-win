@@ -210,6 +210,9 @@ extension agtermApp {
                 Button("Detached Sessions…") { actions.openDetachedSessions() }
                     .keyboardShortcut(shortcut(for: .detachedSessions))
                     .disabled(!PaletteCommand.detachedSessions.isEnabled(in: context))
+                Button("Add Phone to Host…") { actions.addPhoneToRemoteHost() }
+                    .keyboardShortcut(shortcut(for: .addPhoneRemote))
+                    .disabled(!PaletteCommand.addPhoneRemote.isEnabled(in: context))
                 Menu("Open Recent") {
                     if let server = actions.serverRecentItems {
                         serverRecentMenu(server)

@@ -108,9 +108,8 @@ final class PhonesSettings {
         }
     }
 
-    func endpointChoices(for pairing: Pairing) async -> (addresses: [String], port: Int) {
-        let (identity, port) = (pairing.identity, pairing.port)
-        return await Self.offMain { (identity.addresses(), port ?? identity.config()?.ports.first ?? 22) }
+    func endpointChoices(identity: HostIdentity, port: Int?) async -> (addresses: [String], port: Int) {
+        await Self.offMain { (identity.addresses(), port ?? identity.config()?.ports.first ?? 22) }
     }
 
     func invite(address: String, port: Int, through identity: HostIdentity) async -> HostIdentity.Invitation {
@@ -245,7 +244,9 @@ struct PhonesSettingsView: View {
             guard !Task.isCancelled else { return }
             await settings.refresh()
         }
-        .sheet(item: $adding) { AddPhoneSheet(settings: settings, pairing: $0) }
+        .sheet(item: $adding) { pairing in
+            AddPhoneSheet(flow: AddPhoneModel(settings: settings, identity: pairing.identity, port: pairing.port))
+        }
     }
 
     private var sshServerSection: some View {
@@ -395,18 +396,15 @@ final class LiveInvites {
 /// removed when the sheet closes. Each show or close starts a new attempt; a result an older attempt receives is
 /// dropped, and an invite it was issued is removed.
 @MainActor @Observable
-final class AddPhoneModel {
-    enum Step: Equatable {
-        case preparing
-        case issued(PairingCode, PairingInvite)
-        case refused(String)
-        case expired
-        /// closed is a code that ended without adding a phone: used by a phone already added, or removed elsewhere.
-        case closed
-        case added(String)
-    }
+final class AddPhoneModel: PhonePairingFlow {
+    typealias Step = PhonePairingStep
 
-    private(set) var step = Step.preparing
+    private(set) var step = Step.preparing { didSet { changed() } }
+    private(set) var addresses: [String] = []
+    private(set) var address = ""
+    private(set) var port = 22
+    @ObservationIgnored var changed: () -> Void = {}
+    @ObservationIgnored private let requestedPort: Int?
     @ObservationIgnored private var live: PairingInvite?
     @ObservationIgnored private var attempt = 0
     @ObservationIgnored private let settings: PhonesSettings
@@ -414,16 +412,35 @@ final class AddPhoneModel {
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let poll: Duration
 
-    init(settings: PhonesSettings, identity: HostIdentity, now: @escaping () -> Date = Date.init, poll: Duration = .seconds(1)) {
+    /// A nil `port` takes the one sshd reports.
+    init(settings: PhonesSettings, identity: HostIdentity, port: Int? = nil, now: @escaping () -> Date = Date.init,
+         poll: Duration = .seconds(1)) {
         self.settings = settings
         self.identity = identity
+        requestedPort = port
         self.now = now
         self.poll = poll
     }
 
+    var user: String { identity.user }
+
+    func prepare() async {
+        let choices = await settings.endpointChoices(identity: identity, port: requestedPort)
+        addresses = choices.addresses.isEmpty ? ["localhost"] : choices.addresses
+        port = choices.port
+    }
+
+    func show(address: String) async {
+        await show(address: address.isEmpty ? addresses.first ?? "localhost" : address, port: port)
+    }
+
+    /// The host adds a phone that uses this code without asking, so there is nothing to answer.
+    func answer(add: Bool) {}
+
     /// show replaces the code on screen with a new one for `address` and follows it until a phone uses it or it expires.
     /// A previous code that cannot be removed stops it, since two codes would then be valid.
     func show(address: String, port: Int) async {
+        self.address = address
         attempt += 1
         let mine = attempt
         step = .preparing
@@ -442,7 +459,7 @@ final class AddPhoneModel {
                 return
             }
             live = invite
-            step = .issued(code, invite)
+            step = .issued(code, expires: invite.expires)
             await watch(invite, mine)
         case .refused(let reason):
             if mine == attempt { step = .refused(reason) }
@@ -491,57 +508,68 @@ final class AddPhoneModel {
 }
 
 /// AddPhoneSheet shows a one-scan pairing code as soon as it opens and switches to the phone's name once the phone has
-/// used it. Closing it before then removes the code's login.
-private struct AddPhoneSheet: View {
-    let settings: PhonesSettings
-    let pairing: PhonesSettings.Pairing
+/// used it. Closing it before then removes the code's login. It serves this Mac's Settings ▸ Phones and a remote
+/// window's host alike; a host that confirms each phone asks here before it adds one.
+struct AddPhoneSheet: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var model: AddPhoneModel
-    @State private var addresses: [String] = []
-    @State private var address = ""
-    @State private var port = 22
+    @State private var flow: any PhonePairingFlow
+    /// picked is the address the user chose, empty for the flow's default.
+    @State private var picked = ""
+    @State private var prepared = false
     @State private var attempt = 0
+    private let onDone: (() -> Void)?
 
-    init(settings: PhonesSettings, pairing: PhonesSettings.Pairing) {
-        self.settings = settings
-        self.pairing = pairing
-        _model = State(wrappedValue: AddPhoneModel(settings: settings, identity: pairing.identity))
+    /// `onDone` closes a sheet AppKit presents; nil uses SwiftUI's dismiss.
+    init(flow: @autoclosure @escaping () -> any PhonePairingFlow, onDone: (() -> Void)? = nil) {
+        _flow = State(wrappedValue: flow())
+        self.onDone = onDone
     }
 
     var body: some View {
         VStack(spacing: 14) {
             Text("Add Phone").font(.headline)
-            if case .added(let name) = model.step {
+            switch flow.step {
+            case .added(let name):
                 doneView("**\(name)** was added. It can now open your sessions.")
-            } else {
+            case let .confirming(name, digits, _):
+                confirmView(name: name, digits: digits)
+            default:
                 codeView
             }
             HStack {
                 Spacer()
-                if case .added = model.step {
-                    Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                switch flow.step {
+                case .added:
+                    Button("Done") { close() }.keyboardShortcut(.defaultAction)
                         .accessibilityIdentifier("settings-phones-done")
-                } else {
+                case .confirming:
+                    Button("Decline") { flow.answer(add: false) }.keyboardShortcut(.cancelAction)
+                        .accessibilityIdentifier("settings-phones-decline")
+                    Button("Add Phone") { flow.answer(add: true) }.keyboardShortcut(.defaultAction)
+                        .accessibilityIdentifier("settings-phones-confirm")
+                default:
                     Button("Copy Code") { issuedCode?.copy(to: .general) }
                         .disabled(issuedCode == nil)
                         .accessibilityIdentifier("settings-phones-copy")
-                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                    Button("Cancel") { close() }.keyboardShortcut(.cancelAction)
                 }
             }
         }
         .padding(20)
         .frame(width: 400)
         .task {
-            let choices = await settings.endpointChoices(for: pairing)
-            addresses = choices.addresses.isEmpty ? ["localhost"] : choices.addresses
-            port = choices.port
-            address = addresses[0]
+            await flow.prepare()
+            prepared = true
         }
-        .task(id: "\(address)#\(attempt)") {
-            guard !address.isEmpty else { return }
-            await model.show(address: address, port: port)
+        .task(id: "\(prepared)#\(picked)#\(attempt)") {
+            guard prepared else { return }
+            await flow.show(address: picked)
         }
-        .onDisappear { Task { await model.close() } }
+        .onDisappear { Task { [flow] in await flow.close() } }
+    }
+
+    private func close() {
+        if let onDone { onDone() } else { dismiss() }
     }
 
     private var codeView: some View {
@@ -552,23 +580,38 @@ private struct AddPhoneSheet: View {
             qrSquare
             HStack(spacing: 6) {
                 Text("Connects to")
-                Picker("Address", selection: $address) {
-                    ForEach(addresses, id: \.self) { Text($0).tag($0) }
+                Picker("Address", selection: Binding(get: { flow.address }, set: { picked = $0 })) {
+                    ForEach(flow.addresses, id: \.self) { Text($0).tag($0) }
                 }
                 .labelsHidden()
                 .fixedSize()
+                .disabled(flow.addresses.isEmpty)
                 .accessibilityIdentifier("settings-phones-address")
-                Text("port \(String(port)) as \(pairing.identity.user)")
+                Text("port \(String(flow.port)) as \(flow.user)")
             }
+            .opacity(flow.address.isEmpty ? 0 : 1)
             statusLine.font(.callout).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private func confirmView(name: String, digits: String) -> some View {
+        VStack(spacing: 10) {
+            Image(systemName: "iphone").font(.system(size: 44)).foregroundStyle(.secondary)
+            Text("**\(name)** asks to pair. Add it only if the phone shows these digits:")
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("\(String(digits.prefix(3))) \(String(digits.suffix(3)))")
+                .font(.system(size: 32, weight: .semibold).monospacedDigit())
+                .accessibilityIdentifier("settings-phones-digits")
+        }
+        .padding(.vertical, 24)
     }
 
     @ViewBuilder
     private var qrSquare: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 8).fill(.white)
-            switch model.step {
+            switch flow.step {
             case .issued(let code, _):
                 if let image = PairingQR.image(code.url) {
                     Image(nsImage: image).interpolation(.none).resizable().padding(10)
@@ -586,11 +629,11 @@ private struct AddPhoneSheet: View {
 
     @ViewBuilder
     private var statusLine: some View {
-        switch model.step {
-        case .issued(_, let invite):
+        switch flow.step {
+        case .issued(_, let expires):
             VStack(spacing: 4) {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    Text("Code expires in \(Self.remaining(until: invite.expires, now: context.date)) and works once.")
+                    Text("Code expires in \(Self.remaining(until: expires, now: context.date)) and works once.")
                 }
                 Text("Anyone who scans it before then can add a phone to your account.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -604,7 +647,9 @@ private struct AddPhoneSheet: View {
             renew("This code expired.")
         case .closed:
             renew("This code can no longer be used, and no phone was added with it.")
-        case .added:
+        case .declined(let name):
+            renew("\(name) was not added.")
+        case .added, .confirming:
             EmptyView()
         }
     }
@@ -627,7 +672,7 @@ private struct AddPhoneSheet: View {
     }
 
     private var issuedCode: PairingCode? {
-        guard case .issued(let code, _) = model.step else { return nil }
+        guard case .issued(let code, _) = flow.step else { return nil }
         return code
     }
 
