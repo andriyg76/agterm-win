@@ -800,8 +800,8 @@ final class NativeShell {
                 finish(nil)
             } else {
                 log("remote start service failed: \(start.message)")
-                finish(Self.installWithRetries(host: host, label: label, shipped: shipped,
-                                               preamble: "Service did not start (\(start.message)). Installing…"))
+                carryOut(.askInstall(ServerInstallQuestion(found: "agterm-server did not start (\(start.message))", expected: shipped)),
+                         host: host, label: label, shipped: shipped, finish: finish)
             }
         case .install(let reason):
             finish(Self.installWithRetries(host: host, label: label, shipped: shipped, preamble: reason))
@@ -815,7 +815,8 @@ final class NativeShell {
                         DispatchQueue.global().async {
                             switch start {
                             case true?:
-                                carryOut(serverInstalled ? .startServiceThenConnect : .install(reason: "agterm-server is not installed"),
+                                carryOut(serverInstalled ? .startServiceThenConnect
+                                            : .askInstall(ServerInstallQuestion(found: "agterm-server is not installed", expected: shipped)),
                                          host: host, label: label, shipped: shipped, finish: finish)
                             case false?:
                                 finish(Self.waitForTerminal(host, label: label))
@@ -847,6 +848,20 @@ final class NativeShell {
                         log("native shell: agterm-server \(question.installed) on \(host.name), this build \(question.expected): "
                             + (reply.map { "\($0.update ? "update" : "keep"), from now on \($0.policy.rawValue)" } ?? "no answer, keep"))
                         answered(reply?.update == true)
+                    }
+                }
+            }
+        case .askInstall(let question):
+            Self.dispatchNotice(host.name, WSLServerEnsure.summarize(action: action, label: label), .progress)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    let answered: (AppDialog.Answer) -> Void = { answer in
+                        DispatchQueue.global().async { carryOut(question.action(answer), host: host, label: label, shipped: shipped, finish: finish) }
+                    }
+                    guard let owner = NativeApp.serverShell(host.name) else { return answered(AppDialog.Answer(buttonID: nil)) }
+                    owner.present(question.dialog(label: label)) { answer in
+                        log("native shell: \(question.found) on \(host.name): \(answer.buttonID ?? "no answer")")
+                        answered(answer)
                     }
                 }
             }
