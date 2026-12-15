@@ -13,7 +13,7 @@ public final class AgtermServer {
 
         public var description: String {
             switch self {
-            case .stateDirectoryHeld(let path): "another agterm-server owns \(path)"
+            case .stateDirectoryHeld(let path): "\(path) is in use by agterm-win or another agterm-server"
             case .stateDirectoryUnavailable(let reason): reason
             case .unreadableCatalog(let reason): "the saved catalog cannot be read, left untouched: \(reason)"
             case .unrecoveredPendingCloses(let reason): "the closes a previous run left pending cannot be finished: \(reason)"

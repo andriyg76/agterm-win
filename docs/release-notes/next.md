@@ -26,6 +26,11 @@
 - **Windows paths as `/C:/…` in scripts' JSON** (#629). `tree`, the catalog and a page handed to another computer
   give a Windows folder as `/C:/Users/me`, the form `file:///C:/Users/me` uses, as a Mac or Linux path is given.
   Commands still take `C:\Users\me`.
+- **agterm-win and agterm-server share one state folder** (#637). agterm-server keeps its state in
+  `%USERPROFILE%\.local\state\agterm-win`, so a plain `agtermctl` reaches whichever of the two runs. Only one runs at a
+  time: agterm-win started while agterm-server serves says so and exits, and agterm-server does not start while
+  agterm-win runs. **Upgrading a server ends its running sessions**; its old `state\agterm-server` folder stays on disk.
+  To run both, start the server with `serve --state-dir DIR` and reach it with `agterm-sh.exe --state-dir DIR -c {cmd}`.
 
 ## Fixes
 

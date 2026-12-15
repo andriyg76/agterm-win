@@ -138,6 +138,30 @@ func installAgentSkill() -> AgentSkillSetup.Outcome {
     return outcome
 }
 
+/// stateLock is held for the process's life: agterm-server and agterm-win share the state directory (#637), and a second
+/// process loaded from it would overwrite the owner's saves with its own stale copy.
+nonisolated(unsafe) private var stateLock: StateDirectoryLock?
+
+/// claimStateDirectory exits, saying why, unless this process owns the state directory; whoever took it first serves.
+@MainActor
+private func claimStateDirectory() {
+    let reason: String
+    switch StateDirectoryLock.acquire(directory: stateDirectory) {
+    case .owned(let lock):
+        stateLock = lock
+        return
+    case .heldByAnother:
+        reason = "agterm-server or another agterm-win already serves this PC's sessions (\(stateDirectory.path)). "
+            + "Reach them with agtermctl, or quit that one and start agterm again."
+    case .unavailable(let detail):
+        reason = "agterm cannot claim its state directory: \(detail)"
+    }
+    log("agterm-win not starting: \(reason)")
+    Startup.abandon()
+    _ = AppDialogs.classic(AppDialog.notice(reason), owner: nil)
+    exit(1)
+}
+
 MainQueue.start()
 
 MainActor.assumeIsolated {
@@ -152,6 +176,8 @@ MainActor.assumeIsolated {
         WaitForSingleObject(previous, 60_000)
         CloseHandle(previous)
     }
+    // a command window (`--local`, `--`) serves nothing and reads no state
+    if !CommandLine.arguments.contains("--local"), !CommandLine.arguments.contains("--") { claimStateDirectory() }
     Startup.phase("Reading settings")
     try? FileManager.default.createDirectory(at: stateDirectory, withIntermediateDirectories: true)
     let migrated = StateMigration.run(from: legacyStateDirectory, state: stateDirectory, config: configDirectory)
