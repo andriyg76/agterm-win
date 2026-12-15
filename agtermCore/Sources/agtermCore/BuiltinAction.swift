@@ -30,7 +30,7 @@ public enum BuiltinAction: String, CaseIterable, Sendable {
     case dashboard = "dashboard"
     case attachRemote = "attach_remote", openRemoteWindow = "open_remote_window", detachedSessions = "detached_sessions"
     case newRemoteSession = "new_remote_session", attachRemoteAttention = "attach_remote_attention"
-    case addPhoneRemote = "add_phone_remote"
+    case pairPhone = "pair_phone"
     case editFlaggedSessions = "edit_flagged_sessions", editFocusedWorkspaces = "edit_focused_workspaces"
 
     /// The shipped default chord, or `nil` for a keyless action, which gains a key only when the user
@@ -125,7 +125,7 @@ public enum BuiltinAction: String, CaseIterable, Sendable {
              .clearStatus, .firstSession, .lastSession, .selectTheme, .toggleFlaggedView, .focusWorkspace,
              .toggleWorkspaceFilter, .previousWorkspace, .nextWorkspace, .toggleWorkspaceCollapse,
              .previousWindow, .nextWindow, .editFlaggedSessions, .editFocusedWorkspaces, .openRemoteWindow, .detachedSessions,
-             .newRemoteSession, .newRootSession, .addPhoneRemote:
+             .newRemoteSession, .newRootSession, .pairPhone:
             return nil
         }
     }

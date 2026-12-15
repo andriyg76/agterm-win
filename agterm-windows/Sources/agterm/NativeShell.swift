@@ -2307,7 +2307,7 @@ final class NativeShell {
         case .nextAttention: stepAttention(forward: true)
         case .reopenRecent: reopenRecent(nil)
         case .detachedSessions: openDetachedSessions()
-        case .addPhoneRemote: addPhoneToHost()
+        case .pairPhone: pairPhoneToCurrentWindow()
         case .attachRemote: attachRemoteFromUI()
         case .attachRemoteAttention: attachRemoteFromUI(scope: .attention)
         case .newRemoteSession: newRemoteSessionFromUI()
@@ -4046,7 +4046,7 @@ final class NativeShell {
                                    canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
                                    recent: localRecent.list, remoteRecent: localRecent.remote, canUndoClose: localStore.pendingCloseSummary != nil,
                                    canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
-                                   canOpenDetached: canOpenDetached, canAddPhone: canAddPhone,
+                                   canOpenDetached: canOpenDetached, canPairPhone: canPairPhone,
                                    canNewRemoteSession: canNewRemoteSession, canOpenRemoteWindow: canOpenRemoteWindow,
                                    canAttachRemote: canNewRemoteSession, canRecreateContainer: canRecreateContainer,
                                    localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu, canResetLive: canResetLive,
@@ -4072,16 +4072,20 @@ final class NativeShell {
         run(showMenu(menuBarEntries(tab: index), owner: window, at: corner))
     }
 
-    /// canAddPhone is Add Phone to Host…'s gate: the active server is connected.
-    private var canAddPhone: Bool {
-        guard case .server(let group, _) = activeSidebarDestination, let server = sidebarServer(group) else { return false }
-        return server.remote.connected
+    /// canPairPhone is Pair Phone to Current Window…'s gate: a server window's server is connected; this PC always pairs.
+    private var canPairPhone: Bool {
+        guard case .server(let group, _) = activeSidebarDestination else { return true }
+        return sidebarServer(group)?.remote.connected == true
     }
 
-    /// addPhoneToHost pairs a phone with the active server's host: its own `agtermctl phone pair` issues the code and
-    /// confirms the phone, and this PC shows both in the Add Phone dialog Settings ▸ Phones uses.
-    private func addPhoneToHost() {
-        guard case .server(let group, _) = activeSidebarDestination, let server = sidebarServer(group), server.remote.connected else { return }
+    /// pairPhoneToCurrentWindow pairs a phone with the host the active window shows: a server's host through its own
+    /// `agtermctl phone pair`, which confirms the phone, or this PC as Settings ▸ Phones' Add Phone does.
+    private func pairPhoneToCurrentWindow() {
+        guard case .server(let group, _) = activeSidebarDestination else {
+            AddPhoneWindow.show(owner: window, flow: AddPhoneModel(settings: PhonesModel.live(redeemer: SettingsWindow.phoneRedeemer)))
+            return
+        }
+        guard let server = sidebarServer(group), server.remote.connected else { return }
         AddPhoneWindow.show(owner: window, flow: server.remote.phonePairing())
     }
 
@@ -4101,7 +4105,7 @@ final class NativeShell {
                                  canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
                                  recent: localRecent.list, remoteRecent: localRecent.remote, canUndoClose: localStore.pendingCloseSummary != nil,
                                  canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
-                                 canOpenDetached: canOpenDetached, canAddPhone: canAddPhone,
+                                 canOpenDetached: canOpenDetached, canPairPhone: canPairPhone,
                                  canNewRemoteSession: canNewRemoteSession, canOpenRemoteWindow: canOpenRemoteWindow,
                                  canAttachRemote: canNewRemoteSession, canRecreateContainer: canRecreateContainer,
                                  localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu, canResetLive: canResetLive,

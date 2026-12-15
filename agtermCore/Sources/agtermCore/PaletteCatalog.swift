@@ -161,7 +161,7 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
     case toggleSidebar, toggleFlag, focusWorkspace
     case find, quickTerminal, dashboard, toggleFullscreen
     case increaseFontSize, decreaseFontSize, resetFontSize, selectTheme
-    case attachRemote, attachRemoteAttention, openRemoteWindow, detachedSessions, newRemoteSession, addPhoneRemote
+    case attachRemote, attachRemoteAttention, openRemoteWindow, detachedSessions, newRemoteSession, pairPhone
     case editKeymap, reloadKeymap, editHooks, reloadHooks, editGhosttyConfig, reloadConfig, editRemotes
     case deleteWorkspace, toggleFlaggedView, clearFlagged, editFlaggedSessions, clearFocus, editFocusedWorkspaces
     case addWorkspaceToFocus, toggleWorkspaceFilter
@@ -222,8 +222,8 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
             return context.hasRemotes
         case .detachedSessions:
             return context.remoteWindow && context.remoteHasDetached
-        case .addPhoneRemote:
-            return context.remoteWindow && context.remoteConnected
+        case .pairPhone:
+            return !context.remoteWindow || context.remoteConnected
         default:
             return true
         }
@@ -359,7 +359,7 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
         case .attachRemoteAttention: return "Attach Remote Attention…"
         case .openRemoteWindow: return "Open Remote Window…"
         case .detachedSessions: return "Detached Sessions…"
-        case .addPhoneRemote: return "Add Phone to Host…"
+        case .pairPhone: return "Pair Phone to Current Window…"
         case .newRemoteSession: return "New Remote Session…"
         case .editKeymap: return "Edit Keymap"
         case .reloadKeymap: return "Reload Keymap"
@@ -439,7 +439,7 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
         case .attachRemoteAttention: return .attachRemoteAttention
         case .openRemoteWindow: return .openRemoteWindow
         case .detachedSessions: return .detachedSessions
-        case .addPhoneRemote: return .addPhoneRemote
+        case .pairPhone: return .pairPhone
         case .newRemoteSession: return .newRemoteSession
         case .editFlaggedSessions: return .editFlaggedSessions
         case .editFocusedWorkspaces: return .editFocusedWorkspaces

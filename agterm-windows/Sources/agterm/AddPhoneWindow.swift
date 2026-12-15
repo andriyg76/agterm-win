@@ -6,7 +6,7 @@ import agtermCore
 
 /// AddPhoneWindow is the Add Phone dialog, macOS agterm's sheet as a window its owner waits on: a one-scan pairing code as
 /// soon as it opens, the address it dials, and the phone's name once the phone has used it. Closing it before then
-/// removes the code's login. Settings ▸ Phones pairs this PC with it, and File ▸ Add Phone to Host… a server's host,
+/// removes the code's login. Settings ▸ Phones and Pair Phone to Current Window… pair this PC with it, and the same command in a server window that host,
 /// which confirms each phone here before it adds one.
 @MainActor
 final class AddPhoneWindow {

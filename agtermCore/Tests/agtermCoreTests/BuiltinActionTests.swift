@@ -158,7 +158,7 @@ struct BuiltinActionTests {
             .detachedSessions: nil,
             .newRemoteSession: nil,
             .newRootSession: nil,
-            .addPhoneRemote: nil,
+            .pairPhone: nil,
             .editFlaggedSessions: nil,
             .editFocusedWorkspaces: nil,
         ]
@@ -221,7 +221,7 @@ struct BuiltinActionTests {
             .clearStatus, .firstSession, .lastSession, .selectTheme, .toggleFlaggedView, .focusWorkspace,
             .toggleWorkspaceFilter, .previousWorkspace, .nextWorkspace, .toggleWorkspaceCollapse,
             .previousWindow, .nextWindow, .editFlaggedSessions, .editFocusedWorkspaces, .openRemoteWindow, .detachedSessions,
-            .newRemoteSession, .newRootSession, .addPhoneRemote,
+            .newRemoteSession, .newRootSession, .pairPhone,
         ]
         for action in keyless {
             #expect(action.macDefaultChord == nil, "expected nil default for \(action.rawValue)")

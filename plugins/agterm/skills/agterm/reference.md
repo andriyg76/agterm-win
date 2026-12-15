@@ -2484,7 +2484,7 @@ Built-in action names for `map` include: `new_window`, `new_workspace`, `new_ses
 `open_directory`, `rename_session`, `duplicate_session`, `new_companion`, `duplicate_companion`, `convert_companion`, `close_session`, `reopen_recent`, `undo_close`, `clear_status`, `increase_font_size`,
 `decrease_font_size`, `reset_font_size`, `toggle_split`, `toggle_horizontal_split`, `toggle_scratch`, `toggle_sidebar`,
 `focus_workspace`, `toggle_workspace_filter`, `edit_flagged_sessions`, `edit_focused_workspaces`, `quick_terminal`,
-`session_palette`, `command_palette`, `custom_command_palette`, `dashboard`, `attach_remote`, `attach_remote_attention`, `new_remote_session`, `add_phone_remote`, and the navigation actions (`previous_session`, `next_session`,
+`session_palette`, `command_palette`, `custom_command_palette`, `dashboard`, `attach_remote`, `attach_remote_attention`, `new_remote_session`, `pair_phone`, and the navigation actions (`previous_session`, `next_session`,
 `first_session`, `last_session`, `session_back`, `session_forward`, `previous_attention_session`, `next_attention_session`,
 `previous_window`, `next_window`, `focus_left_pane`, `focus_right_pane`, `select_theme`). Editing the keymap from a terminal: open
 `keymap.conf` in `$EDITOR`, then `agtermctl keymap reload`.
@@ -3176,7 +3176,7 @@ agterm-server host. A Mac's Settings ▸ Phones does the same.
   `localhost`) and TCP reverse listens on its loopback unless sshd sets `GatewayPorts yes`, no agent or X11 forwarding. A
   phone paired by an older agterm updates its own line the first time it needs a forward, after which an older agterm
   build there neither lists nor removes it. The code works once; Ctrl-C removes it. `--json` is for a program
-  over ssh (a remote window's File ▸ Add Phone to Host…): no terminal needed, one JSON object per line with `event`
+  over ssh (File ▸ Pair Phone to Current Window… in a remote window): no terminal needed, one JSON object per line with `event`
   `code` (`url`, `addresses`, `expires` in Unix seconds), `confirm` (`name`, `digits`), `added`, `declined`, `expired`,
   `closed` or `refused` (`reason`); answer a confirm with a `y` or `n` line on stdin, and closing stdin withdraws the code. No code is
   printed, only the reason, when no ssh server answers with this host's ed25519 or ECDSA keys, sshd is older than
