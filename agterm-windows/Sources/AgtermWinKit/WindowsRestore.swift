@@ -64,6 +64,22 @@ public enum WindowsRestore {
 
     /// paneRun is what a restored pane starts with: a `session.restore` pin wins over the capture, `""` meaning a plain
     /// shell, and the denylist judges only the capture, as `CommandRestore` does on a Mac.
+    /// directoryIsGone says a pane's saved Windows folder no longer exists, so its captured command is not replayed
+    /// (umputun/agterm#1223). A WSL or remote path is not one this PC can check and is never gone.
+    public static func directoryIsGone(_ path: String, exists: (String) -> Bool = directoryExists) -> Bool {
+        let utf8 = Array(path.utf8)
+        let drive = utf8.count >= 3 && (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains(utf8[0] & 0xDF)
+            && utf8[1] == UInt8(ascii: ":") && (utf8[2] == UInt8(ascii: "\\") || utf8[2] == UInt8(ascii: "/"))
+        let unc = path.hasPrefix("\\\\") && !path.hasPrefix("\\\\wsl")
+        guard drive || unc else { return false }
+        return !exists(path)
+    }
+
+    public static func directoryExists(_ path: String) -> Bool {
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
+    }
+
     public static func paneRun(pin: String?, capture: [String]?, denylist: Set<String>) -> PaneRun? {
         if let pin { return pin.isEmpty ? nil : .line(pin) }
         guard let capture, shouldRestore(capture, denylist: denylist) else { return nil }

@@ -175,6 +175,18 @@ public static class AgtermInput {
         mouse_event(0x04, 0, 0, 0, UIntPtr.Zero);
     }
 
+    // ModifiedClick clicks with `key` (0x11 Ctrl, 0x10 Shift) held down.
+    public static void ModifiedClick(int x, int y, byte key) {
+        keybd_event(key, 0, 0, UIntPtr.Zero);
+        try {
+            System.Threading.Thread.Sleep(40);
+            Click(x, y);
+            System.Threading.Thread.Sleep(40);
+        } finally {
+            keybd_event(key, 0, 2, UIntPtr.Zero);
+        }
+    }
+
     public static void SetText(IntPtr edit, string text) { SendMessageW(edit, 0x000C, IntPtr.Zero, text); }
 
     public static string[] Rows(IntPtr list) {
@@ -488,7 +500,7 @@ $shellCases["open-directory"] = {
         $workspace = (Invoke-Ctl $state @("workspace", "new", "dev")).result.id
         if (-not $workspace) { return @("workspace new dev failed") }
         $id = New-PowerShellSession $state @("--cwd", $dir, "--workspace", $workspace)
-        if (-not $id -or -not (Wait-Until { (Get-Node $state $id).cwd -eq $dir } 30)) { return @("the session never reported $dir") }
+        if (-not $id -or -not (Wait-Until { (Get-Node $state $id).cwd -eq (ConvertTo-WirePath $dir) } 30)) { return @("the session never reported $dir") }
         Invoke-Ctl $state @("session", "select", "--target", $id) | Out-Null
         $failures = @()
         $before = @(Get-SessionNodes $state).Count
@@ -510,7 +522,7 @@ $shellCases["open-directory"] = {
                 if (@(Get-SessionNodes $state).Count -ne $before) { $failures += "Cancel started a session" }
             }
         }
-        $added = Wait-Until { Get-SessionNodes $state | ? { $_.id -ne $id -and $_.cwd -eq $dir } | Select-Object -First 1 } 30
+        $added = Wait-Until { Get-SessionNodes $state | ? { $_.id -ne $id -and $_.cwd -eq (ConvertTo-WirePath $dir) } | Select-Object -First 1 } 30
         if (-not $added) { $failures += "no session started in ${dir}: $((Get-SessionNodes $state | % { "$($_.name)=$($_.cwd)" }) -join ', ')" }
         else {
             $owner = (Invoke-Ctl $state @("tree")).result.tree.workspaces | ? { @($_.sessions | ? { $_.id -eq $added.id }).Count -gt 0 }

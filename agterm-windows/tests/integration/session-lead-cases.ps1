@@ -20,7 +20,7 @@ $shellCases["session-lead"] = {
     if (-not (Wait-Until { (& $lead) -eq "leader" } 15)) { return @("the pane never reported the lead: $(Get-Node $state $id | ConvertTo-Json -Compress -Depth 4)") }
 
     Note "another client that claims the daemon covers the pane"
-    # zmx tree names daemons portably for agterm-ssh.exe to map back; a local attach takes the local name
+    # zmx tree names daemons portably for agterm-sh.exe to map back; a local attach takes the local name
     $daemon = ((Invoke-Ctl $state @("zmx", "list")).result.zmx.entries | ? { $_.sessionID -eq $id -and $_.pane -eq "left" } | Select-Object -First 1).daemon
     if (-not $daemon) { return @("zmx list shows no daemon for the session's left pane") }
     $endpoint = $Shell.ZmxEndpoint

@@ -31,8 +31,8 @@ struct ServerCommandsTests {
         let effects = fixture.effects(probe: "x86_64\n", beforeUnpack: { try? Data("tampered".utf8).write(to: original) })
 
         #expect(try ServerInstaller(effects: effects.value).install(.init(destination: "box"), source: link.path) == 0)
-        #expect(effects.calls.map(\.phase) == ["shell", "probe", "unpack", "installer"])
-        #expect(effects.calls[2].detail == "tarball")
+        #expect(effects.calls.map(\.phase) == ["probe", "unpack", "installer"])
+        #expect(effects.calls[1].detail == "tarball")
     }
 
     @Test func aMismatchedLocalTarballNeverUnpacks() throws {
@@ -41,7 +41,7 @@ struct ServerCommandsTests {
         let effects = fixture.effects(probe: "x86_64\n")
 
         #expect(throws: SocketClientError.self) { try ServerInstaller(effects: effects.value).install(.init(destination: "box"), source: local.path) }
-        #expect(effects.calls.map(\.phase) == ["shell", "probe"])
+        #expect(effects.calls.map(\.phase) == ["probe"])
     }
 
     @Test func anOversizeLocalTarballIsRefusedBeforeItIsRead() throws {
@@ -56,7 +56,7 @@ struct ServerCommandsTests {
             try ServerInstaller(effects: effects.value).install(.init(destination: "box"), source: local.path)
         }
         #expect(error.map { "\($0)" }?.contains("is larger than \(ServerInstall.downloadLimit) bytes") == true)
-        #expect(effects.calls.map(\.phase) == ["shell", "probe"])
+        #expect(effects.calls.map(\.phase) == ["probe"])
     }
 
     @Test(arguments: ["absent.tar.gz", ""])
@@ -65,7 +65,7 @@ struct ServerCommandsTests {
         let path = fixture.root.appendingPathComponent(name).path
 
         #expect(throws: SocketClientError.self) { try ServerInstaller(effects: effects.value).install(.init(destination: "box"), source: path) }
-        #expect(effects.calls.map(\.phase) == ["shell", "probe"])
+        #expect(effects.calls.map(\.phase) == ["probe"])
     }
 
     @Test func installIsNotAControlCommand() throws {
@@ -86,11 +86,11 @@ struct ServerCommandsTests {
         let code = try ServerInstaller(effects: effects.value).install(.init(destination: "box"))
 
         #expect(code == 0)
-        #expect(effects.calls.map(\.phase) == ["shell", "probe", "download", "unpack", "installer"])
-        #expect(effects.calls[2].detail
+        #expect(effects.calls.map(\.phase) == ["probe", "download", "unpack", "installer"])
+        #expect(effects.calls[1].detail
             == "https://github.com/umputun/agterm/releases/download/v1.2.3/agterm-server-1.2.3-linux-x86_64.tar.gz")
-        #expect(effects.calls[3].argv.last == "sh -c '\(ServerInstall.unpackScript)'")
-        #expect(effects.calls[3].detail == "tarball")
+        #expect(effects.calls[2].argv.last == "sh -c '\(ServerInstall.unpackScript)'")
+        #expect(effects.calls[2].detail == "tarball")
         #expect(effects.printed == ["installed agterm-server 1.2.3 on box"])
     }
 
@@ -106,7 +106,7 @@ struct ServerCommandsTests {
         let effects = fixture.effects(probe: "x86_64\n", body: "tampered")
 
         #expect(throws: SocketClientError.self) { try ServerInstaller(effects: effects.value).install(.init(destination: "box")) }
-        #expect(effects.calls.map(\.phase) == ["shell", "probe", "download"])
+        #expect(effects.calls.map(\.phase) == ["probe", "download"])
     }
 
     @Test func incompleteHooksExit3() throws {
@@ -127,28 +127,28 @@ struct ServerCommandsTests {
         let effects = fixture.effects(probe: "x86_64\n", unpack: .exited(2))
 
         #expect(throws: SocketClientError.self) { try ServerInstaller(effects: effects.value).install(.init(destination: "box")) }
-        #expect(effects.calls.map(\.phase) == ["shell", "probe", "download", "unpack"])
+        #expect(effects.calls.map(\.phase) == ["probe", "download", "unpack"])
     }
 
     @Test func anUnsupportedArchitectureStopsBeforeTheDownload() {
         let effects = fixture.effects(probe: "riscv64\n")
 
         #expect(throws: SocketClientError.self) { try ServerInstaller(effects: effects.value).install(.init(destination: "box")) }
-        #expect(effects.calls.map(\.phase) == ["shell", "probe"])
+        #expect(effects.calls.map(\.phase) == ["probe"])
     }
 
     @Test func aFailedProbeStopsThere() {
         let effects = fixture.effects(probe: "x86_64\n", probeOutcome: .exited(255))
 
         #expect(throws: SocketClientError.self) { try ServerInstaller(effects: effects.value).install(.init(destination: "box")) }
-        #expect(effects.calls.map(\.phase) == ["shell", "probe"])
+        #expect(effects.calls.map(\.phase) == ["probe"])
     }
 
     @Test func aFailedDownloadNeverUnpacks() {
         let effects = fixture.effects(probe: "x86_64\n", downloadFails: true)
 
         #expect(throws: SocketClientError.self) { try ServerInstaller(effects: effects.value).install(.init(destination: "box")) }
-        #expect(effects.calls.map(\.phase) == ["shell", "probe", "download"])
+        #expect(effects.calls.map(\.phase) == ["probe", "download"])
     }
 
     @Test(arguments: [Fixture.Bundle.none, .noChecksumFile, .noEntryForTheAsset])
@@ -253,9 +253,8 @@ final class Fixture {
         recorded.value = ServerInstaller.Effects(
             bundle: { app },
             capture: { argv in
-                let shell = argv.last == RemoteHostProbe.shellLine
-                recorded.calls.append(.init(phase: shell ? "shell" : "probe", argv: argv, detail: ""))
-                return (probeOutcome, Data((shell ? "agterm-probe %OS%\n" : "Linux \(probe)").utf8))
+                recorded.calls.append(.init(phase: "probe", argv: argv, detail: ""))
+                return (probeOutcome, Data("Linux \(probe)".utf8))
             },
             run: { argv, input in
                 let unpacking = argv.last?.hasPrefix("sh -c") == true

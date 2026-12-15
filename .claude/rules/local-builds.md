@@ -40,6 +40,9 @@ paths:
   Eugene.
   An entry without `relatedCoalitionPIDs` right after a run can be transient; check again after a minute
   before acting, and report it to Eugene if it persists.
+  If a stopped Debug instance this session started still shows `exited-with-subordinates` with no live process,
+  check its `loadedJobs` for `com.umputun.agterm.debug.session-host.*`.
+  If `launchctl list` shows no PID for that exact label, run `launchctl remove <label>`.
 - Debug Swift code lives in `agterm.debug.dylib`; inspect it or object files, not the stub executable.
 - For throwaway launch-time probes, append to a temp file. `NSLog` from `open -n` is unreliable; production
   logging uses `os.Logger`.
@@ -79,6 +82,14 @@ paths:
 - `lsof -p <pid> | grep agterm.sock` showing an fd on a socket path `ls` cannot find means an orphaned
   socket; a window scene that never bound one is a different fault. Reaching it now takes a build
   predating the lock, or the socket file being deleted by hand.
+- A TestFlight upload (`-exportArchive` with method `app-store-connect`, destination `upload`) runs with
+  `PATH=/usr/bin:/bin:/usr/sbin:/sbin`: Homebrew's `rsync` earlier in PATH fails the export with `Copy failed`.
+  `Failed to Use Accounts` with Xcode ▸ Settings ▸ Accounts signed in means the command line sees no account
+  (`DVTDeveloperAccountManagerAppleIDLists` empty): `open -a Xcode <archive>` and Eugene uploads from
+  Organizer ▸ Distribute App ▸ App Store Connect.
+  An export with `testFlightInternalTestingOnly` true yields an `INTERNAL_ONLY` build that App Store Connect never lets
+  into an external group; an external-tester build exports with it false, and invites go out only after Test
+  Information is filled and the build passes Beta App Review.
 - The phone pairs with a Debug instance through a private sshd: a `/tmp` fixture with its own host key and
   `AuthorizedKeysFile`, `SetEnv AGTERM_STATE_DIR=<state> AGTERM_SSH_FIXTURE=<fixture>`, listening on loopback
   and the LAN address on port 2422 (Docker holds 2222).
@@ -89,7 +100,7 @@ paths:
   The copied `agterm-claude-question.sh` looks for a paired phone in the real `~/.ssh/authorized_keys`; point it
   at `$AGTERM_SSH_FIXTURE/.ssh/authorized_keys`, and set `AGTERMCTL` to the Debug bundle's `agtermctl` on each hook
   command, since `agent-question` checks pairing again; otherwise every Claude question stays in the terminal.
-- `AGTERM_SSH_FIXTURE` exists only in Debug builds, and the `agtermctl` on PATH is Release.
+- A Release build reads `AGTERM_SSH_FIXTURE` only with `AGTERM_TEST_HOOKS=ssh-fixture` (`TestHooks`), and the `agtermctl` on PATH is Release.
   Run `phone pair --address <LAN IP> --port 2422` with the Debug bundle's `agtermctl` by full path and both
   variables; the Release one ignores the fixture and edits the real keys file.
 - Before creating the sessions the phone should open, run the Debug `agtermctl restore mode live --socket

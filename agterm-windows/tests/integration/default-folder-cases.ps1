@@ -1,5 +1,5 @@
 # Default folder (#480): a workspace's folder, and the root's for top-level sessions, is where a new session starts unless
-# it names its own. The local case runs on any runner; the server one runs against a local agterm-server-win in hosted CI
+# it names its own. The local case runs on any runner; the server one runs against a local agterm-server in hosted CI
 # and its docker- twin in the gate. Dot-sourced by shell-cases.ps1 after server-twin-cases.ps1, whose helpers it uses.
 
 function Get-WorkspaceNode([string]$State, [string]$Id, [string]$Window = "") {
@@ -28,19 +28,19 @@ $shellCases["default-folder"] = {
     Note "workspace folder"
     $set = Invoke-Ctl $state @("workspace", "default-dir", $folder, "--target", $workspace)
     if (-not $set.ok) { return $failures + "workspace default-dir replied $($set | ConvertTo-Json -Compress)" }
-    if ((Get-WorkspaceNode $state $workspace).defaultDir -ne $folder) { $failures += "tree reads defaultDir '$((Get-WorkspaceNode $state $workspace).defaultDir)'" }
+    if ((Get-WorkspaceNode $state $workspace).defaultDir -ne (ConvertTo-WirePath $folder)) { $failures += "tree reads defaultDir '$((Get-WorkspaceNode $state $workspace).defaultDir)'" }
     $inside = New-PowerShellSession $state @("--workspace", $workspace)
-    if ((Wait-Prompt $state $inside) -ne $folder) { $failures += "a session in the workspace started in '$((Get-Node $state $inside).cwd)', not $folder" }
+    if ((Wait-Prompt $state $inside) -ne (ConvertTo-WirePath $folder)) { $failures += "a session in the workspace started in '$((Get-Node $state $inside).cwd)', not $folder" }
     $named = New-PowerShellSession $state @("--workspace", $workspace, "--cwd", $own)
-    if ((Wait-Prompt $state $named) -ne $own) { $failures += "--cwd lost to the workspace folder: '$((Get-Node $state $named).cwd)'" }
+    if ((Wait-Prompt $state $named) -ne (ConvertTo-WirePath $own)) { $failures += "--cwd lost to the workspace folder: '$((Get-Node $state $named).cwd)'" }
 
     Note "window folder"
     $root = Invoke-Ctl $state @("workspace", "default-dir", $top, "--target", "root")
     if (-not $root.ok) { $failures += "workspace default-dir --target root replied $($root | ConvertTo-Json -Compress)" }
-    elseif ((Get-WorkspaceNode $state "root").defaultDir -ne $top) { $failures += "the root reads defaultDir '$((Get-WorkspaceNode $state "root").defaultDir)'" }
+    elseif ((Get-WorkspaceNode $state "root").defaultDir -ne (ConvertTo-WirePath $top)) { $failures += "the root reads defaultDir '$((Get-WorkspaceNode $state "root").defaultDir)'" }
     else {
         $topLevel = New-PowerShellSession $state @("--workspace", "root")
-        if ((Wait-Prompt $state $topLevel) -ne $top) { $failures += "a top-level session started in '$((Get-Node $state $topLevel).cwd)', not $top" }
+        if ((Wait-Prompt $state $topLevel) -ne (ConvertTo-WirePath $top)) { $failures += "a top-level session started in '$((Get-Node $state $topLevel).cwd)', not $top" }
     }
 
     Note "clear"
@@ -50,7 +50,7 @@ $shellCases["default-folder"] = {
     $after = New-PowerShellSession $state @("--workspace", $workspace)
     $cwd = Wait-Prompt $state $after
     if (-not $cwd) { $failures += "the session after clear never reported its folder" }
-    elseif ($cwd -eq $folder) { $failures += "a session still started in the cleared folder" }
+    elseif ($cwd -eq (ConvertTo-WirePath $folder)) { $failures += "a session still started in the cleared folder" }
     Save-Snapshot $Shell "default-folder" (Get-ShellWindow $Shell)
     $failures
 }
@@ -68,7 +68,7 @@ function Invoke-ServerDefaultFolder($Shell, $Backend, [string]$Folder, [string]$
 
     $set = Invoke-Ctl $state @("workspace", "default-dir", $Folder, "--target", $workspace, "--window", $remote.id)
     if (-not $set.ok) { return @("workspace default-dir on the server window replied $($set | ConvertTo-Json -Compress)") }
-    if ((Get-WorkspaceNode $state $workspace $remote.id).defaultDir -ne $Folder) { $failures += "the server window's tree reads defaultDir '$((Get-WorkspaceNode $state $workspace $remote.id).defaultDir)'" }
+    if ((Get-WorkspaceNode $state $workspace $remote.id).defaultDir -ne (ConvertTo-WirePath $Folder)) { $failures += "the server window's tree reads defaultDir '$((Get-WorkspaceNode $state $workspace $remote.id).defaultDir)'" }
     $saved = Join-Path $state "windows\remote-$($remote.id)-view.json"
     # a [UUID: String] encodes as a flat key, value array
     $kept = { try { @((Get-Content $saved -Raw | ConvertFrom-Json).workspaceDirectories) -contains $Folder } catch { $false } }

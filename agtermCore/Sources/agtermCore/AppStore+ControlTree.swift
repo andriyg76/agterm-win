@@ -47,6 +47,7 @@ extension AppStore {
                 let idle = session.agentIndicator.status == .idle
                 let status = idle ? nil : session.agentIndicator.status.rawValue
                 let statusPane = idle ? nil : session.agentIndicator.statusPane?.rawValue
+                let attached = AttachedOrigin(session) != nil
                 let surfaces = TerminalZoomSurface.allCases.compactMap { surface -> ControlSurfaceNode? in
                     guard surface.isAvailable(in: session) else { return nil }
                     let id = TerminalSurfaceID(sessionID: session.id, surface: surface).rawValue
@@ -61,11 +62,13 @@ extension AppStore {
                                               reconnect: RemoteReconnectBook.shared.readback(pane: pane), attachEnded: attachEnded(pane),
                                               paneID: token?.isEmpty == false ? token : nil,
                                               pendingMessages: pendingMessages(session, pane: pane, token: token),
-                                              remote: remotelyPresented(session, pane: pane))
+                                              remote: remotelyPresented(session, pane: pane),
+                                              originPaneID: attached && (surface == .primary || surface == .split)
+                                                  ? pane.flatMap { AttachedOrigin.originPaneID(of: session, local: $0) } : nil)
                 }
                 return ControlSessionNode(id: session.id.uuidString, name: session.displayName,
-                                          cwd: (session.content == .page ? parent(of: session) : nil)?.effectiveCwd
-                                              ?? session.effectiveCwd, title: session.oscTitle,
+                                          cwd: WirePath.toWire((session.content == .page ? parent(of: session) : nil)?.effectiveCwd
+                                              ?? session.effectiveCwd), title: session.oscTitle,
                                           active: session.id == activeID,
                                           split: session.isSplit, hasSplit: session.hasSplit ? true : nil,
                                           backedByZmx: session.allPanesBackedByZmx,
@@ -118,8 +121,8 @@ extension AppStore {
                                           // false, not omitted — "no terminal" either way to a caller.
                                           realized: session.surface?.isRealized ?? false,
                                           context: session.effectiveContext, remoteHost: session.remoteHost,
-                                          splitCwd: session.hasSplit ? session.cwd(for: .right) : nil,
-                                          scratchCwd: session.scratchSurface == nil ? nil : session.cwd(for: .scratch),
+                                          splitCwd: session.hasSplit ? WirePath.toWire(session.cwd(for: .right)) : nil,
+                                          scratchCwd: session.scratchSurface == nil ? nil : WirePath.toWire(session.cwd(for: .scratch)),
                                           liveAttribution: mainAttribution?.rawValue, splitLiveAttribution: splitAttribution?.rawValue,
                                           liveHostStale: mainStale ? true : nil, splitLiveHostStale: splitStale ? true : nil,
                                           presentation: presentationNode(of: session), presenters: presentersNode(of: session),
@@ -140,7 +143,7 @@ extension AppStore {
                                         collapsed: workspace.isExpanded ? nil : true,
                                         tint: workspace.tint?.color.rawValue,
                                         tintOn: workspace.tint?.parts.map(\.rawValue), root: workspace.isRoot ? true : nil,
-                                        defaultDir: workspace.defaultDirectory, sessions: sessions)
+                                        defaultDir: workspace.defaultDirectory.map(WirePath.toWire), sessions: sessions)
         }
         return ControlTree(workspaces: nodes, idleMs: idleMs(), autoFollowMs: autoFollowMs,
                            attentionIncludesActive: attentionIncludesActive,

@@ -778,6 +778,12 @@ void bell(GhosttyTerminal, void *userdata) {
     static_cast<nt_terminal *>(userdata)->attention = true;
 }
 
+// every OSC 0/2 as it is parsed: a remote zmx's attach writes its role report and the session's title in one read, and
+// a title taken only after the feed keeps the last of them
+void titleChanged(GhosttyTerminal, void *userdata) {
+    static_cast<nt_terminal *>(userdata)->updateTitle();
+}
+
 void desktopNotification(GhosttyTerminal, void *userdata, const GhosttyTerminalDesktopNotification *notification) {
     auto terminal = static_cast<nt_terminal *>(userdata);
     terminal->notified = true;
@@ -917,6 +923,7 @@ extern "C" nt_terminal *nt_create(void *window, const uint16_t *font, float poin
     ghostty_terminal_set(terminal->emulator, GHOSTTY_TERMINAL_OPT_USERDATA, terminal);
     ghostty_terminal_set(terminal->emulator, GHOSTTY_TERMINAL_OPT_WRITE_PTY, reinterpret_cast<const void *>(writePty));
     ghostty_terminal_set(terminal->emulator, GHOSTTY_TERMINAL_OPT_BELL, reinterpret_cast<const void *>(bell));
+    ghostty_terminal_set(terminal->emulator, GHOSTTY_TERMINAL_OPT_TITLE_CHANGED, reinterpret_cast<const void *>(titleChanged));
     ghostty_terminal_set(terminal->emulator, GHOSTTY_TERMINAL_OPT_SIZE, reinterpret_cast<const void *>(terminalSize));
     ghostty_terminal_set(terminal->emulator, GHOSTTY_TERMINAL_OPT_DESKTOP_NOTIFICATION,
                         reinterpret_cast<const void *>(desktopNotification));

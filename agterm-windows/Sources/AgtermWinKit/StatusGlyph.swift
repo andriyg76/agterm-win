@@ -53,8 +53,52 @@ public enum StatusGlyph {
         return Int32((faded * 255).rounded())
     }
 
-    /// infoText is an info line as plain text, the spans' styling dropped.
-    public static func infoText(_ info: SessionInfo?) -> String? {
-        info.map { $0.spans.map(\.text).joined() }
+}
+
+/// SidebarInfoLine is an info line as nt_tree_decorate takes it: the spans' text, NUL-terminated, and four words per run,
+/// its UTF-16 length, style flags, and color for the light and the dark chrome. A run is a span, or the part of one that
+/// `symbol` marks: characters a Mac draws as text that Windows' font fallback would draw as color emoji (✔ without VS16).
+public struct SidebarInfoLine: Equatable, Sendable {
+    public static let bold: UInt32 = 1, italic: UInt32 = 2, code: UInt32 = 4, dim: UInt32 = 8, colored: UInt32 = 16, symbol: UInt32 = 32
+
+    public let text: [UInt16]
+    public let runs: [UInt32]
+
+    /// nil for no info, or one with no text, which draws no line
+    public init?(_ info: SessionInfo?) {
+        let spans = (info?.spans ?? []).filter { !$0.text.isEmpty }
+        guard !spans.isEmpty else { return nil }
+        text = spans.flatMap(\.text.utf16) + [0]
+        var runs: [UInt32] = []
+        for span in spans {
+            let flags = (span.bold ? Self.bold : 0) | (span.italic ? Self.italic : 0) | (span.code ? Self.code : 0)
+                | (span.dim ? Self.dim : 0) | (span.color != nil ? Self.colored : 0)
+            let tint = span.color.map(TintValue.named)
+            for (length, symbol) in Self.pieces(span.text) {
+                runs += [UInt32(length), flags | (symbol ? Self.symbol : 0), tint?.rgb(dark: false) ?? 0, tint?.rgb(dark: true) ?? 0]
+            }
+        }
+        self.runs = runs
+    }
+
+    public var runCount: Int32 { Int32(runs.count / 4) }
+
+    /// pieces splits text into UTF-16 lengths of text-symbol and other characters, as SidebarInfoCellView's emojiRuns tells
+    /// a text-default emoji from a color one
+    static func pieces(_ text: String) -> [(Int, Bool)] {
+        var pieces: [(Int, Bool)] = []
+        for character in text {
+            let scalars = character.unicodeScalars
+            let first = scalars.first!
+            let symbol = !first.isASCII && first.properties.isEmoji
+                && (scalars.contains("\u{FE0E}") || !(first.properties.isEmojiPresentation || scalars.contains("\u{FE0F}")))
+            let length = character.utf16.count
+            if let last = pieces.last, last.1 == symbol {
+                pieces[pieces.count - 1].0 += length
+            } else {
+                pieces.append((length, symbol))
+            }
+        }
+        return pieces
     }
 }

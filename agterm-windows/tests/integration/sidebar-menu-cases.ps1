@@ -2,10 +2,10 @@
 # title-bar-cases.ps1, whose AgtermWin32 helpers it uses.
 
 # Open-RowMenu opens the context menu of the sidebar's `Row`-th row from the top and returns the menu window.
-function Open-RowMenu($Shell, [IntPtr]$Window, [int]$Row) {
+function Open-RowMenu($Shell, [IntPtr]$Window, [double]$Row) {
     $tree = [AgtermWin32]::VisibleChildren($Window, "SysTreeView32") | Select-Object -First 1
     if (-not $tree) { return $null }
-    $height = [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)   # TVM_GETITEMHEIGHT
+    $height = 2 * [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)   # TVM_GETITEMHEIGHT, half a row
     $point = Get-ScreenPoint $tree 40 ([int](($Row + 0.5) * $height))
     [AgtermWin32]::PostMessageW($Window, 0x007B, $tree, [AgtermWin32]::At($point.X, $point.Y)) | Out-Null
     Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32768") | Select-Object -First 1 } 5
@@ -79,7 +79,7 @@ $shellCases["reveal-explorer"] = {
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
     try {
         $id = New-PowerShellSession $state @("--cwd", $dir)
-        if (-not $id -or -not (Wait-Until { (Get-Node $state $id).cwd -eq $dir } 30)) { return @("the session never reported $dir") }
+        if (-not $id -or -not (Wait-Until { (Get-Node $state $id).cwd -eq (ConvertTo-WirePath $dir) } 30)) { return @("the session never reported $dir") }
         Get-SessionNodes $state | ? { $_.id -ne $id } | % { Invoke-Ctl $state @("session", "close", "--target", $_.id) | Out-Null }
         if (-not (Wait-Until { @(Get-SessionNodes $state).Count -eq 1 } 10)) { return @("the other sessions did not close") }
         $failures = @()
@@ -184,7 +184,7 @@ function Choose-Tint($Shell, [IntPtr]$Window, [int]$Row, [string]$Title) {
 # Get-TealSpan is how wide the teal pixels (macOS teal, light or dark) of the sidebar's `Row`-th row spread, 0 with none.
 function Get-TealSpan($Shell, [IntPtr]$Window, [int]$Row) {
     $tree = [AgtermWin32]::VisibleChildren($Window, "SysTreeView32") | Select-Object -First 1
-    $height = [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)
+    $height = 2 * [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)
     $rect = New-Object AgtermWin32+Rect
     [AgtermWin32]::GetClientRect($tree, [ref]$rect) | Out-Null
     $origin = Get-ScreenPoint $tree 0 0
@@ -318,11 +318,21 @@ $shellCases["companion-moves"] = {
 # third on it, over two thirds after it.
 function Drag-Row([IntPtr]$Window, [int]$From, [int]$To, [double]$At, [switch]$Hold) {
     $tree = [AgtermWin32]::VisibleChildren($Window, "SysTreeView32") | Select-Object -First 1
-    $height = [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)   # TVM_GETITEMHEIGHT
+    $height = 2 * [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)   # TVM_GETITEMHEIGHT, half a row
     $grab = Get-ScreenPoint $tree 40 ([int](($From + 0.5) * $height))
     $drop = Get-ScreenPoint $tree 40 ([int](($To + $At) * $height))
     Bring-Front $Window | Out-Null
     if ($Hold) { [AgtermInput]::Hold($grab.X, $grab.Y, $drop.X, $drop.Y) } else { [AgtermInput]::Drag($grab.X, $grab.Y, $drop.X, $drop.Y) }
+}
+
+# Click-Row clicks the `Row`-th tree row, with Ctrl (0x11) or Shift (0x10) held when `Key` names one.
+function Click-Row([IntPtr]$Window, [int]$Row, [byte]$Key = 0) {
+    $tree = [AgtermWin32]::VisibleChildren($Window, "SysTreeView32") | Select-Object -First 1
+    $height = 2 * [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)   # TVM_GETITEMHEIGHT, half a row
+    $point = Get-ScreenPoint $tree 40 ([int](($Row + 0.5) * $height))
+    Bring-Front $Window | Out-Null
+    if ($Key) { [AgtermInput]::ModifiedClick($point.X, $point.Y, $Key) } else { [AgtermInput]::Click($point.X, $point.Y) }
+    Start-Sleep -Milliseconds 300
 }
 
 # Get-Order lists each workspace's sessions in tree order, a companion as `parent>name`: "top:a,b|dev:c|ops:d".
@@ -379,6 +389,61 @@ $shellCases["sidebar-drag"] = {
     [AgtermInput]::Release()
     Start-Sleep -Milliseconds 500
     if ((Get-Order $state) -ne "ops:d|dev:b,c,a") { $failures += "a cancelled drag left '$(Get-Order $state)'" }
+    if (@(Get-SessionNodes $state | ? { @($ids.Values) -contains $_.id }).Count -ne 4) { $failures += "a dragged session is not the same session" }
+    $failures
+}
+
+# sidebar-drag-several (#662, umputun/agterm#1227): Ctrl+click and Shift+click mark rows beside the selection without
+# moving it, and a drag of a marked row drags them all: top-level sessions dropped on another's middle nest under it in
+# sidebar order, and those companions dropped before a top-level row become top-level there, still in order. A plain click
+# clears the marks, so the next drag moves one row.
+$shellCases["sidebar-drag-several"] = {
+    param($Shell)
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no visible agterm-shell window") }
+    $ids = @{}
+    foreach ($name in @("a", "b")) {
+        $reply = Invoke-Ctl $state @("session", "new", "--name", $name, "--command", "cmd.exe /d /k")
+        if (-not $reply.ok) { return @("session new $name failed: $($reply | ConvertTo-Json -Compress)") }
+        $ids[$name] = $reply.result.id
+    }
+    foreach ($pair in @(@("dev", "c"), @("ops", "d"))) {
+        $workspace = (Invoke-Ctl $state @("workspace", "new", $pair[0])).result.id
+        $reply = Invoke-Ctl $state @("session", "new", "--name", $pair[1], "--command", "cmd.exe /d /k", "--workspace", $workspace)
+        if (-not $reply.ok) { return @("session new in $($pair[0]) failed: $($reply | ConvertTo-Json -Compress)") }
+        $ids[$pair[1]] = $reply.result.id
+    }
+    Get-SessionNodes $state | ? { @($ids.Values) -notcontains $_.id } | % { Invoke-Ctl $state @("session", "close", "--target", $_.id) | Out-Null }
+    if (-not (Wait-Until { (Get-Order $state) -eq "top:a,b|dev:c|ops:d" } 10)) { return @("the window settled on '$(Get-Order $state)'") }
+    $failures = @()
+
+    # rows: a, b, dev, c, ops, d
+    Note "select a, Ctrl+click b, drag b onto d"
+    Click-Row $window 0
+    if (-not (Wait-Until { (Get-Node $state $ids.a).active } 5)) { return @("a click did not select a") }
+    Click-Row $window 1 0x11
+    if (-not (Get-Node $state $ids.a).active) { $failures += "Ctrl+click moved the selection off a" }
+    Save-Snapshot $Shell "a-and-b-marked"
+    Drag-Row $window 1 5 0.5
+    if (-not (Wait-Until { (Get-Order $state) -eq "dev:c|ops:d,d>a,d>b" } 5)) { $failures += "a and b onto d left '$(Get-Order $state)'" }
+    Save-Snapshot $Shell "nested-under-d"
+
+    # rows: dev, c, ops, d, a, b
+    Note "select a, Shift+click b, drag a before c"
+    Click-Row $window 4
+    Click-Row $window 5 0x10
+    Drag-Row $window 4 1 0.15
+    if (-not (Wait-Until { (Get-Order $state) -eq "dev:a,b,c|ops:d" } 5)) { $failures += "a and b before c left '$(Get-Order $state)'" }
+    Save-Snapshot $Shell "promoted-before-c"
+
+    # rows: dev, a, b, c, ops, d
+    Note "a plain click clears the marks: dragging b moves b alone"
+    Click-Row $window 1
+    Click-Row $window 2 0x11
+    Click-Row $window 2
+    Drag-Row $window 2 5 0.5
+    if (-not (Wait-Until { (Get-Order $state) -eq "dev:a,c|ops:d,d>b" } 5)) { $failures += "b alone onto d left '$(Get-Order $state)'" }
     if (@(Get-SessionNodes $state | ? { @($ids.Values) -contains $_.id }).Count -ne 4) { $failures += "a dragged session is not the same session" }
     $failures
 }

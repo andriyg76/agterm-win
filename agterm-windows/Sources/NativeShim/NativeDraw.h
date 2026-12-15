@@ -6,6 +6,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <d2d1.h>
+#include <dwrite.h>
 
 namespace draw {
 
@@ -30,6 +31,11 @@ public:
     void fill(const RECT &rect, COLORREF color);
     // round fills `rect` and strokes it `width` pixels wide inside its edge; a zero width only fills
     void round(const RECT &rect, float radius, COLORREF color, COLORREF stroke, float width);
+    // text draws `layout` from `x`, `y` in `color`, color emoji in their own colors; a range takes another color through
+    // a drawing effect set to brush(). False when Direct2D is missing, for the caller's GDI fallback.
+    bool text(IDWriteTextLayout *layout, float x, float y, COLORREF color);
+    // brush is a solid brush of the painter's, released at end()
+    IUnknown *brush(COLORREF color);
     void end();
 
 private:
@@ -37,11 +43,18 @@ private:
     HDC dc;
     RECT bounds;
     ID2D1DCRenderTarget *target = nullptr;
-    ID2D1SolidColorBrush *brush = nullptr;
+    ID2D1SolidColorBrush *solid = nullptr;
+    ID2D1SolidColorBrush *effects[16] = {};
+    int effectCount = 0;
 };
 
+// writer is the process's DirectWrite factory, null when DirectWrite is missing
+IDWriteFactory *writer();
+
 void label(HDC dc, HFONT font, COLORREF color, const wchar_t *text, RECT rect, UINT format);
-// glyphs is Segoe MDL2 Assets at `pixels` for `window`'s DPI, kept for the process
+// iconFace is Segoe Fluent Icons, Windows 11's icon font, else Windows 10's Segoe MDL2 Assets: the two share code points
+const wchar_t *iconFace();
+// glyphs is iconFace() at `pixels` for `window`'s DPI, kept for the process
 HFONT glyphs(HWND window, int pixels);
 bool showsFocus(HWND window);
 

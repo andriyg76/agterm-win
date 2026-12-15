@@ -42,7 +42,7 @@ Start **agterm** from the Start menu, or `start-agterm-msix.bat` from the layout
 2. WSL: list distributions, start server, catalog sessions, reconnect after app restart.
 3. Local PowerShell/cmd session; user tools in the terminal still use the user's normal profile paths.
 4. `agtermctl tree` from the MSIX execution alias (same package context as agterm).
-5. Compare with unpackaged `build\release\stage\agterm-win.exe` or `-Unvirtualized` layout for migration notes.
+5. Compare with unpackaged `build\release\stage\agterm.exe` or `-Unvirtualized` layout for migration notes.
 
 Unregister when done:
 

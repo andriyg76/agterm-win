@@ -358,7 +358,7 @@ struct CatalogProjectionTests {
 
         #expect(plain.context == nil && plain.status == nil)
         #expect(fields.context == "build")
-        #expect(fields.status == CatalogStatus(state: .blocked, pane: .identity(try #require(session.splitPaneIdentity)), color: "#ff0000"))
+        #expect(fields.status == CatalogStatus(state: .blocked, pane: .identity(try #require(session.splitPaneIdentity)), color: "#ff0000", shape: "circle"))
     }
 
     @Test func onlyAnActivityProjectionCarriesWhenTheStatusTookItsValueIdleIncluded() throws {
@@ -382,6 +382,6 @@ struct CatalogProjectionTests {
 
         session.agentIndicator = AgentIndicator(status: .active, statusPane: .scratch)
 
-        #expect(activity.session(session, scratch: nil).fields.status == CatalogStatus(state: .active, pane: .scratch))
+        #expect(activity.session(session, scratch: nil).fields.status == CatalogStatus(state: .active, pane: .scratch, shape: "circle"))
     }
 }

@@ -5,6 +5,14 @@ Before implementing or changing an agterm-win option, command, or user-facing fe
 - Identify the upstream implementation, tests, or documentation and record the upstream revision or permalink. Check the relevant entry points, defaults, and observable behavior, including error cases where applicable.
 - Verify that the Windows implementation matches that behavior. Record any Windows-specific differences and why they are needed. If upstream has no equivalent, record that finding and state the intended Windows behavior.
 - Include the upstream reference and parity result in the PR’s `Summary`. Request changes when the comparison is missing or a behavioral difference is unexplained. Resolve those findings before merging.
+- The features in [docs/upstream-divergences.md](docs/upstream-divergences.md) are deliberate divergences: keep them, and do not propose removing them for parity.
+
+# Paths in protocols
+
+The control, catalog and presentation protocols carry `/` paths only, so neither side guesses the other's platform.
+A drive path travels as `/C:/Users/x`, the form `file:///C:/Users/x` uses; a POSIX path travels unchanged.
+Windows code converts a path only at the protocol boundary: `/C:/x` to `C:\x` on receive, `C:\x` to `/C:/x` on send (#629).
+Host transports (how to reach a remote) stay local configuration and never travel in a request (#628).
 
 # Upstream version labels
 
@@ -25,6 +33,12 @@ macOS (upstream) and Linux ([agterm-linux](https://github.com/melonamin/agterm-l
 - Local and server sessions go through the same adapter. A change that wires only one of the two paths is incomplete.
 - An adapter upstream does not ship yet is a fork delta: keep it under `agtermCore/Sources/agtermCore/HostAdapters/`, one concern per file, so an upstream PR can move it together with the macOS adoption.
 - Name the adapter used, or the one added, in the PR's `Summary`.
+
+# Paths on the wire
+
+Control requests and replies, catalog and presentation frames carry `/` paths only: a drive path as `/C:/x`, a UNC path as `//server/share/x`, a POSIX path unchanged (#629).
+Windows code converts with `WirePath` where it builds or reads one (`ControlRequest.localPaths`/`wirePaths` at the sockets and in `agtermctl`), keeps its own spelling everywhere else, and never guesses the peer's platform.
+Paths typed into a shell (drops, the `paste receive` reply) are keystrokes, not wire paths.
 
 # CI results
 
@@ -60,3 +74,9 @@ Hosted CI skips the WSL and Docker cases. The agent working on a change runs the
 # Native Windows UI
 
 Native Win32 work in `agterm-windows/` follows `.claude/rules/windows-native.md`, starting with its HiDPI audit: every change that creates, sizes or paints a window, control, font or icon is checked at the window's own DPI and across a monitor-scale change, and the PR states the audit's result.
+
+# Test hooks
+
+A seam a test or demo instance needs (a fixture path, a stand-in for a system file) is a `TestHook` in agtermCore,
+turned on at run time by `AGTERM_TEST_HOOKS`, never `#if DEBUG`: CI tests the release portable zip (#670), which a
+debug-only seam is missing from. A case checks `agtermctl test-hooks` before it relies on one.

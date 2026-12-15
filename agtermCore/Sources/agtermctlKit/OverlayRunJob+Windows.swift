@@ -122,7 +122,8 @@ final class OverlayJobRunner: @unchecked Sendable {
         startup.cb = DWORD(MemoryLayout<STARTUPINFOW>.size)
         var info = PROCESS_INFORMATION()
         var line = Array(commandLine.utf16) + [0]
-        let directory = FileManager.default.fileExists(atPath: cwd) ? cwd : nil
+        let local = WirePath.fromWire(cwd)
+        let directory = FileManager.default.fileExists(atPath: local) ? local : nil
         let created = line.withUnsafeMutableBufferPointer { command in
             withOptionalWide(directory) { folder in
                 CreateProcessW(nil, command.baseAddress, nil, nil, false, DWORD(CREATE_SUSPENDED), nil, folder, &startup, &info)
@@ -182,7 +183,7 @@ extension Session.Overlay {
                 throw ExitCode.failure
             }
             consoleRunner = runner
-            // agterm-ssh.exe ignores Ctrl-C, which children inherit; the program must take it again
+            // agterm-sh.exe ignores Ctrl-C, which children inherit; the program must take it again
             SetConsoleCtrlHandler(nil, false)
             SetConsoleCtrlHandler({ event in
                 if event != DWORD(CTRL_C_EVENT), event != DWORD(CTRL_BREAK_EVENT) { consoleRunner?.cancel() }

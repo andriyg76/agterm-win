@@ -40,7 +40,12 @@ struct PhoneCommandsTests {
         HostIdentity(user: "me", home: home.path, keyDirectory: keys.path) { argv in
             switch argv[0] {
             case "sshd" where argv.contains("-C") && !matching:
-                return .init(status: 255, stdout: Data())
+                return .init(status: 255, stdout: Data(), stderr: Data("""
+                    /etc/ssh/sshd_config line 9: Deprecated option UsePrivilegeSeparation
+                    /etc/ssh/sshd_config.d/50-cloud-init.conf: Permission denied
+                    usage: sshd [-46DdeGiqTtV]
+
+                    """.utf8))
             case "sshd":
                 let text = "port 2222\nauthorizedkeysfile \(keysFile)\nforcecommand \(forceCommand)\npermittunnel \(tunnel)\n"
                 return .init(status: 0, stdout: Data(text.utf8))
@@ -123,6 +128,17 @@ struct PhoneCommandsTests {
         #expect(lines.last == "the code ended without adding a phone")
     }
 
+    @Test func aJSONClientGoingAwayRemovesTheCode() throws {
+        var context = Phone.Pair.Context(identity: identity(), store: phones, redeemer: Self.redeemer)
+        context.isTerminal = { false }
+        context.wait = { throw PairInput.Closed() }
+        var lines: [String] = []
+        #expect(throws: PairInput.Closed.self) { try Phone.Pair.parse(["--json"]).execute(context, output: { lines.append($0) }) }
+        let event = try JSONDecoder().decode(PhonePairEvent.self, from: Data(try #require(lines.first).utf8))
+        #expect(event.event == .code && event.url.flatMap(PairingCode.init(url:))?.confirm == true)
+        #expect(!keysText.contains("agterm-pairing"))
+    }
+
     @Test func pairAddsThePhoneOnlyOnceTheHostConfirmsIt() throws {
         var deadline: Date?
         let lines = try pair(answer: { deadline = $0; return " Y " }, duringWait: { clock in
@@ -190,7 +206,7 @@ struct PhoneCommandsTests {
 
     @Test func pairNeedsATerminalToConfirmThePhone() {
         let failure = refusal { _ = try pair(terminal: false) { _ in } }
-        #expect(failure == "phone pair asks you to confirm the phone, so it needs a terminal")
+        #expect(failure == "phone pair asks you to confirm the phone, so it needs a terminal or --json")
         #expect(!FileManager.default.fileExists(atPath: phones.file.path))
     }
 
@@ -229,6 +245,8 @@ struct PhoneCommandsTests {
         #expect(tunnel == "no pairing code: sshd allows tunnel forwarding (PermitTunnel) for me, which the pairing login could use")
         let unknown = refusal { _ = try pair(identity: identity(matching: false)) { _ in } }
         #expect(unknown?.hasPrefix("no pairing code: sshd did not report me's settings for port 2222") == true)
+        #expect(unknown?.hasSuffix("/etc/ssh/sshd_config line 9: Deprecated option UsePrivilegeSeparation; "
+            + "/etc/ssh/sshd_config.d/50-cloud-init.conf: Permission denied") == true)
         let silent = refusal { _ = try pair(identity: identity(listening: false)) { _ in } }
         #expect(silent?.hasPrefix("no pairing code: ") == true)
         #expect(!FileManager.default.fileExists(atPath: phones.file.path))
@@ -423,6 +441,48 @@ struct PhoneCommandsTests {
         try handle.close()
         #expect(try remove("Pocket") == ["removed Pocket",
                                           "its key is still in \(file.path) on a line agterm did not write, so it can still log in"])
+    }
+
+    @Test func pairChecksThePolicyOfTheNamedSshdAndConfig() throws {
+        let program = keys.appendingPathComponent("sshd").path
+        let config = keys.appendingPathComponent("sshd_config").path
+        FileManager.default.createFile(atPath: program, contents: Data(), attributes: [.posixPermissions: 0o755])
+        FileManager.default.createFile(atPath: config, contents: Data())
+        let custom = identity(forceCommand: "/usr/libexec/sftp-server")
+        let system = identity()
+        let queried = Locked([String]())
+        let host = HostIdentity(user: "me", home: home.path, keyDirectory: keys.path) { argv in
+            guard argv[0].hasSuffix("sshd") else { return system.run(argv) }
+            queried.withLock { $0.append(argv.prefix(3).joined(separator: " ")) }
+            return argv[0] == program ? custom.run(["sshd"] + argv.dropFirst(3)) : system.run(argv)
+        }
+        let forced = refusal { _ = try pair(["--sshd", program, "--sshd-config", config], identity: host) { _ in } }
+        #expect(forced == "no pairing code: sshd runs ForceCommand /usr/libexec/sftp-server for me, which would replace the pairing login's own command")
+        #expect(!queried.withLock { $0 }.isEmpty)
+        #expect(queried.withLock { $0 }.allSatisfy { $0 == "\(program) -f \(config)" })
+    }
+
+    @Test func pairWithOnlyAConfigChecksThatConfigThroughTheDefaultSshd() throws {
+        let config = keys.appendingPathComponent("sshd_config").path
+        FileManager.default.createFile(atPath: config, contents: Data())
+        let custom = identity(forceCommand: "/usr/libexec/sftp-server")
+        let system = identity()
+        let queried = Locked([String]())
+        let host = HostIdentity(user: "me", home: home.path, keyDirectory: keys.path) { argv in
+            guard argv[0].hasSuffix("sshd") else { return system.run(argv) }
+            queried.withLock { $0.append(argv.prefix(3).joined(separator: " ")) }
+            return argv.dropFirst().first == "-f" ? custom.run(["sshd"] + argv.dropFirst(3)) : system.run(argv)
+        }
+        let forced = refusal { _ = try pair(["--sshd-config", config], identity: host) { _ in } }
+        #expect(forced == "no pairing code: sshd runs ForceCommand /usr/libexec/sftp-server for me, which would replace the pairing login's own command")
+        #expect(!queried.withLock { $0 }.isEmpty)
+        #expect(queried.withLock { $0 }.allSatisfy { $0 == "sshd -f \(config)" })
+    }
+
+    @Test(arguments: [["--sshd", "sshd"], ["--sshd", "/nonexistent/sshd"], ["--sshd-config", "sshd_config"],
+                      ["--sshd-config", "/nonexistent/sshd_config"]])
+    func pairRefusesARelativeOrMissingSshdOrConfig(_ arguments: [String]) {
+        #expect(throws: (any Error).self) { try Phone.Pair.parse(arguments) }
     }
 
     @Test(arguments: [["--port", "0"], ["--port", "65536"], ["a"], ["--address", "-oProxyCommand=x"], ["--address", "a,b"]])

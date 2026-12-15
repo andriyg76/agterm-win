@@ -109,8 +109,8 @@ enum WindowsInstaller {
 
     // MARK: stop
 
-    /// stopServer ends the task's run, then every process running the installed server's image; the zmx daemons it
-    /// started are separate processes and keep their sessions, as they do across `systemctl restart` on Linux.
+    /// stopServer ends the task's run, then every process running the installed server's image; the
+    /// zmx daemons it started are separate processes and keep their sessions, as they do across `systemctl restart` on Linux.
     private static func stopServer(_ layout: ServerWindowsInstall.Layout, task: Bool) {
         if task { _ = execute(system32 + "schtasks.exe", ["/End", "/TN", ServerWindowsInstall.taskName]) }
         for pid in processes(image: layout.server) {
@@ -173,7 +173,14 @@ enum WindowsInstaller {
                 try manager.moveItem(atPath: path, toPath: ServerWindowsInstall.retiredName(path, stamp: stamp))
             }
         }
-        try write(path)
+        // a file just unpacked can still be open in an antivirus scan, which refuses the move with a sharing violation
+        var pause = 0.05
+        while true {
+            do { return try write(path) } catch CocoaError.fileWriteNoPermission where pause < 2 {
+                Thread.sleep(forTimeInterval: pause)
+                pause *= 2
+            }
+        }
     }
 
     private static func removeRetired(in directory: String) {

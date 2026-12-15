@@ -1,4 +1,4 @@
-# server-panes on two servers, one body (#428): `server-panes` against a local agterm-server-win (local-server-cases.ps1)
+# server-panes on two servers, one body (#428): `server-panes` against a local agterm-server (local-server-cases.ps1)
 # runs in hosted CI, `docker-server-panes` against the Linux agterm-server in the docker-remote container runs in the gate.
 # A backend supplies the remote's name, its shell prompt, its server's agtermctl (Ctl), a way to put a page's file on the
 # server (Write, returning the server's path), the agtermctl path a pane types (PaneCtl) and the line a pane types to
@@ -59,6 +59,25 @@ function Invoke-ServerPanes($Shell, $Backend) {
     if (-not (Wait-Until { (Get-PaneText $state $id "right") -match "server-split-ok" } 15)) { $failures += "the server split did not run what was typed into it" }
     if ((Get-PaneText $state $id "left") -match "server-split-ok") { $failures += "typing into the server split reached the primary pane" }
     Save-Snapshot $Shell "server-split" $window
+
+    Note "lead (#607)"
+    $lead = { param([string]$Kind) ((Get-Node $state $id).surfaces | ? { $_.kind -eq $Kind }).lead }
+    foreach ($kind in "left", "right") {
+        if (-not (Wait-Until { (& $lead $kind) -eq "leader" } 15)) { $failures += "the server's $kind pane reads lead '$(& $lead $kind)', not leader" }
+    }
+    $taken = Invoke-Ctl $state @("session", "lead", "--pane", "right", "--target", $id)
+    if (-not $taken.ok) { $failures += "session lead on the leading split replied $($taken | ConvertTo-Json -Compress)" }
+    $scratchLead = Invoke-Ctl $state @("session", "lead", "--pane", "scratch", "--target", $id)
+    if ($scratchLead.error -ne "the scratch terminal has no lead") { $failures += "session lead --pane scratch replied $($scratchLead | ConvertTo-Json -Compress)" }
+
+    Note "a restarted server pane leads its new shell (#594)"
+    # a pane at its shell prompt has nothing to replay, so the restart names a line; the shell comes back after it
+    $restart = Invoke-Ctl $state @("session", "restart", "--pane", "left", "--command", "echo restarted-left", "--target", $id)
+    if ($restart.error -match "too old") { Note "the server predates session.restart: $($restart.error)" }
+    elseif (-not $restart.ok) { $failures += "session restart on the server row replied $($restart | ConvertTo-Json -Compress -Depth 4)" }
+    elseif (-not (Wait-Until { (& $lead "left") -eq "leader" -and (Get-PaneText $state $id "left") -match $Backend.Prompt } 30)) {
+        $failures += "the restarted server pane reads lead '$(& $lead "left")'"
+    }
 
     Note "ratio and focus"
     $resized = Invoke-Ctl $state @("session", "resize", "--target", $id, "--split-ratio", "0.3")
@@ -291,13 +310,7 @@ function Invoke-ServerPanes($Shell, $Backend) {
     elseif (-not (Bring-Front $window)) { $failures += "could not bring the window forward for real input" }
     else {
         Set-ClipboardFiles @($file)
-        $bounds = New-Object AgtermSnapshot+Rect
-        [AgtermSnapshot]::GetWindowRect($frame, [ref]$bounds) | Out-Null
-        $x = [int](($bounds.Left + $bounds.Right) / 2); $y = [int](($bounds.Top + $bounds.Bottom) / 2)
-        [AgtermInput]::Drag($x, $y, $x, $y)
-        Start-Sleep -Milliseconds 500
-        [AgtermInput]::Stroke(0x56, $true)
-        $result = Wait-Until { $r = & $serverCtl @("session", "overlay", "result", "--page", $pageId); if ($r.Out -match "submitted") { $r } } 30
+        $result = Paste-IntoPage $frame { $r = & $serverCtl @("session", "overlay", "result", "--page", $pageId); if ($r.Out -match "submitted") { $r } }
         # the result is JSON, whose encoder writes / as \/
         $got = if ($result -and $result.Out -match 'paste\|([^"\r\n]*note-504\.txt)') { $Matches[1] -replace '\\/', '/' }
         if (-not $got) { $failures += "the server page never got the pasted file: $($result.Out)" }

@@ -92,6 +92,24 @@ import Testing
         #expect(config.hostKeys == ["__PROGRAMDATA__/ssh/ssh_host_ed25519_key"])
     }
 
+    #if !os(Windows)
+    @Test func runBoundedDrainsAFullStderrAndStdoutWithoutStallingTheChild() throws {
+        let output = try #require(HostIdentity.runBounded(["/bin/sh", "-c", "head -c 70000 /dev/zero >&2; head -c 70000 /dev/zero"]))
+        #expect(output.status == 0)
+        #expect(output.stderr.count == 70000 && output.stdout.count == 70000)
+    }
+    #else
+    @Test func runBoundedKeepsStderrApartFromStdoutOnWindows() throws {
+        let missing = try #require(HostIdentity.runBounded(["whoami", "/agterm-no-such-option"]))
+        #expect(missing.status != 0)
+        #expect(missing.stdout.isEmpty)
+        #expect(HostIdentity.diagnostic(missing.stderr) != nil)
+        let found = try #require(HostIdentity.runBounded(["whoami"]))
+        #expect(found.status == 0)
+        #expect(!found.stdout.isEmpty && found.stderr.isEmpty)
+    }
+    #endif
+
     @Test func aCodeNamesOnlyTheHostKeysTheListenerPresented() {
         let pairing = identity(scanned: [Self.ed25519, Self.other]).pairing(address: "100.64.1.2", port: 2222, config: nil)
         #expect(pairing == .code(PairingCode(host: "100.64.1.2", port: 2222, user: "me", fingerprints: ["SHA256:ssh_host_ed25519_key.pub"])))
@@ -149,7 +167,7 @@ import Testing
 
     @Test func aFixtureConfigIsReadByEverySshdQueryAndOffersLoopbackWithoutListenAddresses() {
         let calls = calls
-        let host = HostIdentity(user: "me", home: "/tmp/f", keyDirectory: "/tmp/f", sshdConfig: "/tmp/f/sshd_config") { argv in
+        let host = HostIdentity(user: "me", home: "/tmp/f", keyDirectory: "/tmp/f", sshdConfig: "/tmp/f/sshd_config", listenedOnly: true) { argv in
             calls.withLock { $0.append(argv) }
             return argv[0] == "sshd" ? Self.config("port 2422\n") : nil
         }
@@ -160,7 +178,7 @@ import Testing
     }
 
     @Test func aFixtureConfigOffersTheAddressesItsSshdListensOn() {
-        let host = HostIdentity(user: "me", home: "/tmp/f", keyDirectory: "/tmp/f", sshdConfig: "/tmp/f/sshd_config") { argv in
+        let host = HostIdentity(user: "me", home: "/tmp/f", keyDirectory: "/tmp/f", sshdConfig: "/tmp/f/sshd_config", listenedOnly: true) { argv in
             argv[0] == "sshd" ? Self.config("port 2422\nlistenaddress 127.0.0.1:2422\nlistenaddress 192.168.1.33:2422\n"
                 + "listenaddress [fd00::5]:2422\nlistenaddress 192.168.1.33:2423\nlistenaddress 0.0.0.0:2422\nlistenaddress [::]:2422\n") : nil
         }
@@ -169,10 +187,32 @@ import Testing
     }
 
     @Test func aFixtureListeningOnlyOnWildcardsOffersLoopback() {
-        let host = HostIdentity(user: "me", home: "/tmp/f", keyDirectory: "/tmp/f", sshdConfig: "/tmp/f/sshd_config") { argv in
+        let host = HostIdentity(user: "me", home: "/tmp/f", keyDirectory: "/tmp/f", sshdConfig: "/tmp/f/sshd_config", listenedOnly: true) { argv in
             argv[0] == "sshd" ? Self.config("port 2422\nlistenaddress 0.0.0.0:2422\nlistenaddress [::]:2422\n") : nil
         }
         #expect(host.addresses() == ["127.0.0.1"])
+    }
+
+    @Test func aServingSshdAnswersEveryQueryFromItsProgramAndConfig() {
+        let calls = Locked([[String]]())
+        let custom = HostIdentity(user: "me", home: "/Users/me") { argv in
+            calls.withLock { $0.append(argv) }
+            return argv[0] == "/opt/homebrew/sbin/sshd" ? Self.config("port 2222\n") : nil
+        }.serving(sshd: "/opt/homebrew/sbin/sshd", config: "/opt/homebrew/etc/ssh/sshd_config")
+        #expect(custom.config()?.ports == [2222])
+        #expect(calls.withLock { $0 } == [["/opt/homebrew/sbin/sshd", "-f", "/opt/homebrew/etc/ssh/sshd_config", "-G"],
+                                          ["/opt/homebrew/sbin/sshd", "-f", "/opt/homebrew/etc/ssh/sshd_config", "-G", "-T", "-C",
+                                           "user=me,lport=2222"]])
+        #expect(custom.serving(sshd: "/opt/homebrew/sbin/sshd", config: nil).sshdConfig == nil)
+    }
+
+    @Test func aServingSshdListeningOnWildcardsOffersThisHostsAddresses() {
+        let custom = HostIdentity(user: "me", home: "/Users/me") { argv in
+            argv[0] == "/opt/homebrew/sbin/sshd" ? Self.config("port 2222\nlistenaddress 0.0.0.0:2222\nlistenaddress [::]:2222\n") : nil
+        }.serving(sshd: "/opt/homebrew/sbin/sshd", config: "/opt/homebrew/etc/ssh/sshd_config")
+        #expect(custom.config()?.listenAddresses == ["0.0.0.0", "::"])
+        #expect(custom.addresses().first == HostIdentity.hostName())
+        #expect(!custom.addresses().contains("127.0.0.1"))
     }
 }
 #endif

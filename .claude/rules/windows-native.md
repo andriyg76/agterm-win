@@ -31,3 +31,10 @@ paths:
   `interface`. A mingw syntax check misses them, so name nothing after them.
 - Functions only comctl32 6 exports (`TaskDialogIndirect`, `LoadIconWithScaleDown`) are resolved at run time under
   the activation context: the executable has no manifest, and a static import of one fails the process at load.
+- An app dialog is an `AppDialog` shown through `NativeShell.present` (or `presentDismissible`), so Settings ▸ Interface ▸ Dialog style picks the
+  Classic card or the Terminal ask panel (#311). A new Win32 window for a question, code or confirmation bypasses that
+  setting; the Settings window is the one exemption.
+- Every user-visible Windows feature ships an integration case that drives it on hosted CI and saves `Save-Snapshot`s of
+  each step it shows, in every Dialog style it touches; a remote-capable feature drives a real server
+  (`Start-LocalServer`, the runner's sshd), not a test hook. The PR links the `integration-results-<arch>` snapshots,
+  and it merges only after the user has seen them.

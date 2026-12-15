@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Park and resume · agterm-win cookbook</title>
+    <meta name="description" content="Put a project away by closing every workspace whose name starts with its prefix, and bring it back later from a JSON snapshot." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Park and resume · agterm-win cookbook" />
+    <meta property="og:description" content="Put a project away by closing every workspace whose name starts with its prefix, and bring it back later from a JSON snapshot." />
+    <meta property="og:image" content="../assets/cookbook/park-and-resume-1.webp" />
+    <meta property="og:site_name" content="agterm-win" />
+    <link rel="icon" href="../assets/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32.png" />
+    <link rel="apple-touch-icon" href="../assets/icon-180.png" />
+    <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="stylesheet" href="../style.css?v=9" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="wrap">
+        <a class="brand" href="../"><img src="../assets/icon-180.png" alt="" />agterm-win</a>
+        <nav>
+          <a href="../#install" class="keep">install</a>
+          <a href="../#features">features</a>
+          <a href="../wsl">wsl</a>
+          <a href="../phone">iphone</a>
+          <a href="../cookbook/">cookbook</a>
+          <a href="../gallery">screens</a>
+          <a href="https://github.com/andriyg76/agterm-win" class="keep">github</a>
+        </nav>
+      </div>
+    </header>
+    <main class="doc">
+      <div class="hero wrap">
+        <div class="eyebrow">agterm-win 0.45.5 · <a href="./">cookbook</a></div>
+        <h1>Park and resume</h1>
+        <p class="lede">Put a project away by closing every workspace whose name starts with its prefix, and bring it back later from a JSON snapshot.</p>
+        <p class="toc"><a href="#shots">In agterm-win</a> · <a href="#setup">Set it up in WSL</a> · <a href="#windows">On Windows</a> · <a href="https://github.com/andriyg76/agterm-win/tree/windows-port/cookbook/park-and-resume">The recipe</a></p>
+      </div>
+
+      <section id="shots">
+        <div class="wrap">
+          <h2><a class="anchor" href="#shots">In agterm-win</a></h2>
+          <p class="sub">An agterm-server session in an Ubuntu distribution, in a fresh agterm-win with the Nordic Blue Dark theme.</p>
+          <figure class="docshot" id="shot-1">
+            <a href="../assets/cookbook/park-and-resume-1.webp"><img src="../assets/cookbook/park-and-resume-1.webp" width="1920" height="1080" loading="lazy"
+              alt="The sidebar without the A workspaces and A.json listed in the shell" /></a>
+            <figcaption><code>agt-park.sh A</code> saves <em>A / frontend</em> and <em>A / backend</em> to <code>A.json</code> and closes them.</figcaption>
+          </figure>
+          <figure class="docshot" id="shot-2">
+            <a href="../assets/cookbook/park-and-resume-2.webp"><img src="../assets/cookbook/park-and-resume-2.webp" width="1920" height="1080" loading="lazy"
+              alt="The A / frontend and A / backend workspaces back in the sidebar" /></a>
+            <figcaption><code>agt-resume.sh A</code> recreates both workspaces and their sessions in the saved folders.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="setup">
+        <div class="wrap">
+          <h2><a class="anchor" href="#setup">Set it up in WSL</a></h2>
+          <p class="sub">In the distribution, from a copy of the recipe's folder.</p>
+          <pre><span class="prompt">$ </span>sudo apt install jq</pre>
+          <pre><span class="prompt">$ </span>mkdir -p ~/bin
+<span class="prompt">$ </span>cp agt-park.sh agt-resume.sh ~/bin/
+<span class="prompt">$ </span>chmod +x ~/bin/agt-park.sh ~/bin/agt-resume.sh</pre>
+          <p>Then, from a shell in an agterm session:</p>
+          <pre><span class="prompt">$ </span>agt-park.sh A &amp;&amp; ls ~/.agterm-projects
+<span class="prompt">$ </span>agt-resume.sh A</pre>
+        </div>
+      </section>
+
+      <section id="windows">
+        <div class="wrap">
+          <h2><a class="anchor" href="#windows">On Windows</a></h2>
+          <ul>
+            <li>Parking ends the shells in those sessions, and their scrollback is lost, just as on macOS.</li>
+            <li>The resumed commands run under your login shell, <code>bash -lc</code> in a stock distribution. <code>AGT_PARK_SHELL</code> names another one.</li>
+          </ul>
+          <p>The recipe, with how it works and its limits: <a href="https://github.com/andriyg76/agterm-win/tree/windows-port/cookbook/park-and-resume">cookbook/park-and-resume</a>.</p>
+          <p class="toc">← <a href="new-session-in-workspace">New session in workspace</a> · <a href="./">All recipes</a> · <a href="project-launcher">Project launcher</a> →</p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <span class="grow">agterm-win is the Windows port of <a href="https://agterm.com">agterm</a> by Umputun, with a UI design inspired by <a href="https://github.com/yeroo/agwinterm">agwinterm</a> and the host approach of <a href="https://github.com/melonamin/agterm-linux">agterm-linux</a>. MIT license.</span>
+        <a href="https://github.com/andriyg76/agterm-win">Source</a>
+        <a href="https://github.com/andriyg76/agterm-win/issues">Issues</a>
+        <a href="https://github.com/andriyg76/agterm-win/releases">Releases</a>
+        <a href="https://community.chocolatey.org/packages/agterm-win">Chocolatey</a>
+      </div>
+    </footer>
+  </body>
+</html>

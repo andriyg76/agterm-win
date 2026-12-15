@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>agterm-win commands</title>
+    <meta
+      name="description"
+      content="agtermctl on Windows: the commands only agterm-win has, the ones that work differently, and links to agterm's reference for the rest."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="agterm-win commands" />
+    <meta
+      property="og:description"
+      content="agtermctl on Windows: the commands only agterm-win has, the ones that work differently, and links to agterm's reference for the rest."
+    />
+    <meta property="og:image" content="assets/screenshot-control-api.webp" />
+    <meta property="og:site_name" content="agterm-win" />
+    <link rel="icon" href="assets/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png" />
+    <link rel="apple-touch-icon" href="assets/icon-180.png" />
+    <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="stylesheet" href="style.css?v=9" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="wrap">
+        <a class="brand" href="./"><img src="assets/icon-180.png" alt="" />agterm-win</a>
+        <nav>
+          <a href="./#install" class="keep">install</a>
+          <a href="./#features">features</a>
+          <a href="wsl">wsl</a>
+          <a href="phone">iphone</a>
+          <a href="cookbook/">cookbook</a>
+          <a href="./#agents">control api</a>
+          <a href="gallery">screens</a>
+          <a href="https://github.com/andriyg76/agterm-win" class="keep">github</a>
+        </nav>
+      </div>
+    </header>
+    <main class="doc">
+      <div class="hero wrap">
+        <div class="eyebrow">agterm-win 0.46 · reference</div>
+        <h1>Commands</h1>
+        <p class="lede">
+          agterm-win's <code>agtermctl</code> speaks agterm's control API, so most commands work as
+          <a href="https://agterm.com/commands">agterm's command reference</a> describes them.
+          This page lists the commands only agterm-win has, and the ones that work differently on Windows.
+        </p>
+        <p class="toc">
+          <a href="#windows-only">Only in agterm-win</a> · <a href="#differences">Different on Windows</a> ·
+          <a href="#cli">agtermctl subcommands</a> · <a href="#shared">The same as agterm</a>
+        </p>
+      </div>
+
+      <section id="windows-only">
+        <div class="wrap">
+          <h2><a class="anchor" href="#windows-only">Only in agterm-win</a></h2>
+          <p class="sub">A Mac refuses these.</p>
+          <div class="table-scroll"><table>
+            <thead><tr><th>Command</th><th>Does</th></tr></thead>
+            <tbody>
+              <tr><td><code>agtermctl workspace default-dir &lt;FOLDER|--clear&gt; [--target W] [--window W]</code></td><td>Sets or clears the folder new sessions in a workspace start in, as the workspace's Default Folder does.</td></tr>
+              <tr><td><code>agtermctl window tint [id] &lt;COLOR|#rrggbb|clear&gt; [--on icon|name|icon,name]</code></td><td>Colors a window's name, icon or both in the title bar; <code>window new --tint</code> sets one at creation. Read back as <code>window list</code>'s <code>tint</code> and <code>tintOn</code>. agterm-server windows take it too.</td></tr>
+              <tr><td><code>agtermctl dialog style [classic|terminal|toggle]</code></td><td>How agterm-win's own confirmations and questions appear: <code>classic</code> cards or <code>terminal</code> dialogs drawn over the window. Read back as the tree's <code>dialogStyle</code>.</td></tr>
+              <tr><td><code>agtermctl app icon &lt;indigo|emerald|blue|terracotta|red|crimson|navy|ocean|lime&gt;</code></td><td>The app icon's color in every title bar, taskbar button and Alt+Tab entry. Read back as the tree's <code>appIcon</code>.</td></tr>
+              <tr><td><code>agtermctl server updates [ask|replace|older]</code></td><td>What agterm-win does when a remote's agterm-server is another version: <code>ask</code> (the default), <code>replace</code>, or <code>older</code> to replace only an older one. App-wide, no <code>--window</code>. Read back as the tree's <code>serverUpdates</code>.</td></tr>
+            </tbody>
+          </table></div>
+        </div>
+      </section>
+
+      <section id="differences">
+        <div class="wrap">
+          <h2><a class="anchor" href="#differences">Different on Windows</a></h2>
+          <p class="sub">Each command links to agterm's reference; the right column is what changes on Windows.</p>
+          <div class="table-scroll"><table>
+            <thead><tr><th>Command</th><th>On Windows</th></tr></thead>
+            <tbody>
+              <tr><td><a href="https://agterm.com/commands#session"><code>session new</code></a></td><td><code>--command</code> is a Windows command line run with no shell: wrap bash as <code>"C:\Program Files\Git\bin\bash.exe" -lc '…'</code> and PowerShell as <code>powershell -NoProfile -Command "…"</code>. Adds <code>--profile NAME</code> (a launch profile: PowerShell, Command Prompt, Git Bash, a WSL distribution). Without <code>--cwd</code> a session starts in the workspace's default folder, then Settings ▸ General's folder, not <code>$HOME</code>. The same holds for <code>session new --parent</code>.</td></tr>
+              <tr><td><a href="https://agterm.com/commands#session"><code>session new --remote</code></a></td><td>HOST is a <code>remotes.conf</code> name (ssh, PuTTY, WSL, docker or cmd) or an ssh destination run with Windows OpenSSH. The same for <code>window remote open</code>, which also adds <code>--timeout N</code>, and for <code>zmx tree</code>, <code>zmx attach</code> and <code>zmx attach --companions</code>, which attach into a local window only.</td></tr>
+              <tr><td><a href="https://agterm.com/commands#session"><code>session restart</code></a></td><td>On a local session <code>--command</code>, <code>--pane</code> and <code>--pane-id</code> are ignored: the session's own program starts again, and the reply has no <code>restart.*</code> fields. agterm-server sessions restart as on a Mac.</td></tr>
+              <tr><td><a href="https://agterm.com/commands#session"><code>session type</code></a></td><td><code>--pane-id</code> and <code>--select</code> are ignored; text goes to <code>--pane</code>, the main pane by default. <code>session text</code> also ignores <code>--pane-id</code>.</td></tr>
+              <tr><td><a href="https://agterm.com/commands#session"><code>session scratch</code></a></td><td><code>--command</code> runs under <code>cmd.exe /d /s /c</code>, or <code>sh -c</code> in a WSL session.</td></tr>
+              <tr><td><a href="https://agterm.com/commands#session"><code>session status</code></a></td><td><code>--sound</code> plays Windows sounds: Asterisk, Exclamation, Hand, Question, Notification, Reminder, Mail, Message. A macOS sound name plays the closest one.</td></tr>
+              <tr><td><a href="https://agterm.com/commands#session"><code>session reveal</code></a></td><td>Opens the folder in File Explorer.</td></tr>
+              <tr><td><a href="https://agterm.com/commands#session"><code>session background</code></a></td><td><code>image</code> takes PNG or JPEG only.</td></tr>
+              <tr><td><a href="https://agterm.com/commands#restore"><code>session restore</code></a></td><td>The pinned line uses the pane's own shell: PowerShell, Git Bash or Command Prompt. A WSL session refuses a pin.</td></tr>
+              <tr><td><a href="https://agterm.com/commands#session"><code>session undo</code></a></td><td>Undoes closes in the local window only; <code>--window</code> naming a server window is refused. The same for <code>recent list</code>, <code>recent open</code> and <code>recent clear</code>.</td></tr>
+              <tr><td><a href="https://agterm.com/commands#overlay"><code>session overlay …</code></a></td><td>An overlay covers the whole session, so every overlay command refuses <code>--pane</code>. <code>open</code> and <code>resize</code> size it with <code>--size-percent</code> or <code>--full</code> only, refusing <code>--width</code>/<code>--height</code>. A program runs under <code>cmd.exe /d /s /c</code>, or <code>sh -c</code> in a WSL session.</td></tr>
+              <tr><td><a href="https://agterm.com/commands#font"><code>font inc</code></a></td><td><code>font inc</code>, <code>font dec</code> and <code>font reset</code> change the size for the whole app, as Settings does, not for one pane.</td></tr>
+              <tr><td><a href="https://agterm.com/commands#theme"><code>theme set</code></a></td><td>Adds <code>--always-dark on|off</code>, which keeps the terminal, title bar and frame dark under a light theme (read back as <code>alwaysDark</code>). The dark theme follows Windows' light and dark mode.</td></tr>
+              <tr><td><a href="https://agterm.com/commands#config"><code>config reload</code></a></td><td>Only <code>ghostty.conf</code>'s theme, font, size and color keys apply; the rest are reported as not applied.</td></tr>
+              <tr><td><a href="https://agterm.com/commands#keymap"><code>keymap run</code></a></td><td>A custom command runs under <code>cmd.exe /d /s /c</code>. So do <code>hooks.conf</code> lines after <code>hooks reload</code>.</td></tr>
+              <tr><td><a href="https://agterm.com/commands#window"><code>window resize</code></a></td><td><code>window resize</code>, <code>window move</code> and <code>window zoom</code> refuse a full-screen window. <code>window zoom</code> maximizes, and <code>--display N</code> counts Windows monitors.</td></tr>
+              <tr><td><a href="https://agterm.com/commands#window"><code>window fullscreen</code></a></td><td>A borderless full screen over the window's monitor.</td></tr>
+              <tr><td><a href="https://agterm.com/commands#dashboard"><code>dashboard</code></a></td><td>Only local sessions can be cells; an agterm-server session is reported under <code>unresolved</code>.</td></tr>
+            </tbody>
+          </table></div>
+          <p>A Mac attached to agterm-win cannot attach its page companions yet.</p>
+        </div>
+      </section>
+
+      <section id="cli">
+        <div class="wrap">
+          <h2><a class="anchor" href="#cli">agtermctl subcommands</a></h2>
+          <p class="sub">agtermctl's own subcommands that agterm doesn't have, or that take other arguments on Windows.</p>
+          <div class="table-scroll"><table>
+            <thead><tr><th>Command</th><th>Does</th></tr></thead>
+            <tbody>
+              <tr><td><code>agtermctl server install &lt;name&gt; [--from FILE] [--if-different]</code></td><td>Installs or upgrades agterm-server for a <code>remotes.conf</code> record without opening a window.</td></tr>
+              <tr><td><code>agtermctl server probe &lt;name&gt;</code></td><td>Asks a remote which system and architecture it has, and whether agterm-server is released for it.</td></tr>
+              <tr><td><code>agtermctl server start &lt;name&gt;</code></td><td>Starts what serves a remote's sessions: its installed agterm-server, or its own terminal.</td></tr>
+              <tr><td><code>agtermctl server recreate &lt;name&gt;</code></td><td>Removes a docker record's container and creates it again from its <code>create</code> table, as File ▸ Recreate Container… does.</td></tr>
+              <tr><td><code>agtermctl phone pair|list|remove</code></td><td>Pairs, lists and removes the iPhones allowed to reach this PC over ssh.</td></tr>
+              <tr><td><code>agtermctl keymap check FILE</code></td><td>Also reports what only agterm-win refuses: a chord Windows keeps, an action agterm-win lacks.</td></tr>
+            </tbody>
+          </table></div>
+          <p>WSL and agterm-server commands: <a href="wsl#commands">WSL in agterm-win</a>.</p>
+        </div>
+      </section>
+
+      <section id="shared">
+        <div class="wrap">
+          <h2><a class="anchor" href="#shared">The same as agterm</a></h2>
+          <p class="sub">These work on Windows as agterm's reference describes them; each group links to its section there.</p>
+          <div class="table-scroll"><table>
+            <thead><tr><th>Group</th><th>Commands</th></tr></thead>
+            <tbody>
+              <tr><td><a href="https://agterm.com/commands#tree">tree</a></td><td><code>tree</code></td></tr>
+              <tr><td><a href="https://agterm.com/commands#events">events</a></td><td><code>events</code></td></tr>
+              <tr><td><a href="https://agterm.com/commands#workspace">workspace</a></td><td><code>workspace collapse</code>, <code>workspace delete</code>, <code>workspace expand</code>, <code>workspace filter</code>, <code>workspace flag</code>, <code>workspace focus</code>, <code>workspace go</code>, <code>workspace move</code>, <code>workspace new</code>, <code>workspace rename</code>, <code>workspace select</code>, <code>workspace tint</code></td></tr>
+              <tr><td><a href="https://agterm.com/commands#session">session</a></td><td><code>session close</code>, <code>session collapse</code>, <code>session context</code>, <code>session convert --companion</code>, <code>session copy</code>, <code>session duplicate</code>, <code>session duplicate --companion</code>, <code>session expand</code>, <code>session flag</code>, <code>session focus</code>, <code>session go</code>, <code>session info</code>, <code>session lead</code>, <code>session move</code>, <code>session move --parent</code>, <code>session move --top-level</code>, <code>session paste</code>, <code>session paste --stdin</code>, <code>session progress</code>, <code>session rename</code>, <code>session resize</code>, <code>session search</code>, <code>session seen</code>, <code>session select</code>, <code>session select-all</code>, <code>session split</code>, <code>session split close</code>, <code>session swap</code>, <code>session tint</code></td></tr>
+              <tr><td><a href="https://agterm.com/commands#overlay">overlay</a></td><td><code>session overlay open --companion</code>, <code>session overlay open --page</code></td></tr>
+              <tr><td><a href="https://agterm.com/commands#hud">hud</a></td><td><code>session hud close</code>, <code>session hud open</code>, <code>session hud update</code></td></tr>
+              <tr><td><a href="https://agterm.com/commands#window">window</a></td><td><code>window close</code>, <code>window delete</code>, <code>window go</code>, <code>window list</code>, <code>window minimize</code>, <code>window new</code>, <code>window rename</code>, <code>window select</code></td></tr>
+              <tr><td><a href="https://agterm.com/commands#surface">surface</a></td><td><code>surface cursor</code>, <code>surface zoom</code></td></tr>
+              <tr><td><a href="https://agterm.com/commands#pick">pick</a></td><td><code>pick cancel</code>, <code>pick open</code>, <code>pick result</code></td></tr>
+              <tr><td><a href="https://agterm.com/commands#ask">ask</a></td><td><code>ask cancel</code>, <code>ask open</code>, <code>ask result</code></td></tr>
+              <tr><td><a href="https://agterm.com/commands#quick">quick</a></td><td><code>quick</code>, <code>quick text</code>, <code>quick type</code></td></tr>
+              <tr><td><a href="https://agterm.com/commands#sidebar">sidebar</a></td><td><code>sidebar</code>, <code>sidebar collapse</code>, <code>sidebar density</code>, <code>sidebar expand</code>, <code>sidebar flagged-layout</code>, <code>sidebar mode</code>, <code>sidebar width</code></td></tr>
+              <tr><td><a href="https://agterm.com/commands#notify">notify</a></td><td><code>notify</code></td></tr>
+              <tr><td><a href="https://agterm.com/commands#msg">msg</a></td><td><code>msg ack</code>, <code>msg read</code>, <code>msg send</code></td></tr>
+              <tr><td><a href="https://agterm.com/commands#theme">theme</a></td><td><code>theme list</code></td></tr>
+              <tr><td><a href="https://agterm.com/commands#keymap">keymap</a></td><td><code>keymap list</code>, <code>keymap reload</code></td></tr>
+              <tr><td><a href="https://agterm.com/commands#hooks">hooks</a></td><td><code>hooks list</code></td></tr>
+              <tr><td><a href="https://agterm.com/commands#browser">browser</a></td><td><code>browser clear</code>, <code>browser links</code></td></tr>
+              <tr><td><a href="https://agterm.com/commands#restore">restore</a></td><td><code>restore capture</code>, <code>restore clear</code>, <code>restore mode</code></td></tr>
+              <tr><td><a href="https://agterm.com/commands#remote">remote</a></td><td><code>session detach</code>, <code>session reattach</code>, <code>window remote dismiss</code>, <code>workspace detach</code>, <code>workspace reattach</code></td></tr>
+              <tr><td><a href="https://agterm.com/commands#zmx">zmx</a></td><td><code>zmx kill</code>, <code>zmx kill --pane-id</code>, <code>zmx list</code>, <code>zmx prune</code>, <code>zmx reset</code>, <code>zmx screen</code></td></tr>
+              <tr><td><a href="https://agterm.com/commands#update">update</a></td><td><code>update check</code></td></tr>
+              <tr><td><a href="https://agterm.com/commands#version">version</a></td><td><code>version</code></td></tr>
+            </tbody>
+          </table></div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <span class="grow">agterm-win is the Windows port of <a href="https://agterm.com">agterm</a> by Umputun, with a UI design inspired by <a href="https://github.com/yeroo/agwinterm">agwinterm</a> and the host approach of <a href="https://github.com/melonamin/agterm-linux">agterm-linux</a>. MIT license.</span>
+        <a href="https://github.com/andriyg76/agterm-win">Source</a>
+        <a href="https://github.com/andriyg76/agterm-win/issues">Issues</a>
+        <a href="https://github.com/andriyg76/agterm-win/releases">Releases</a>
+        <a href="https://community.chocolatey.org/packages/agterm-win">Chocolatey</a>
+      </div>
+    </footer>
+  </body>
+</html>

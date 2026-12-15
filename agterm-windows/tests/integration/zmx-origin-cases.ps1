@@ -1,4 +1,4 @@
-# zmx tree and agterm-ssh.exe (#331): a Live session is offered to another machine by its portable daemon name, the
+# zmx tree and agterm-sh.exe (#331): a Live session is offered to another machine by its portable daemon name, the
 # shim runs the lines an upstream Mac sends over ssh, a Mac's remote window subscribes to a window's catalog, and a Mac
 # presents a session. Dot-sourced by shell-cases.ps1.
 
@@ -7,12 +7,12 @@ $shellPreparations["zmx-tree-origin"] = {
     Set-Content (Join-Path $state "native.json") '{"general": {"restoreMode": "live"}}'
 }
 
-# Invoke-Shim runs agterm-ssh.exe as sshd runs its DefaultShell, `agterm-ssh.exe -c <line>`; with -Forced, as a key's forced
+# Invoke-Shim runs agterm-sh.exe as sshd runs its DefaultShell, `agterm-sh.exe -c <line>`; with -Forced, as a key's forced
 # command, with the line in SSH_ORIGINAL_COMMAND.
 function Invoke-Shim([string]$State, [string]$Line, [switch]$Forced) {
     $ErrorActionPreference = "Continue"
     $env:AGTERM_STATE_DIR = $State
-    $shim = Join-Path (Split-Path $ctl) "agterm-ssh.exe"
+    $shim = Join-Path (Split-Path $ctl) "agterm-sh.exe"
     try {
         if ($Forced) {
             $env:SSH_ORIGINAL_COMMAND = $Line
@@ -44,7 +44,7 @@ $shellCases["zmx-tree-origin"] = {
     if ($daemon -notmatch '^agterm-[0-9a-f]{32}$') { $failures += "zmx tree names the daemon '$daemon', not agterm-<32 hex>" }
     if (-not (Test-Path $tree.result.remote.endpoint.executable)) { $failures += "zmx tree's endpoint executable $($tree.result.remote.endpoint.executable) does not exist" }
 
-    Note "agterm-ssh.exe runs a Mac's zmx tree line as DefaultShell and as a forced command"
+    Note "agterm-sh.exe runs a Mac's zmx tree line as DefaultShell and as a forced command"
     $mac = "'/bin/sh' '-c' 'PATH=`"`$PATH:/opt/homebrew/bin:/usr/local/bin:`$HOME/.local/bin`" && agtermctl zmx tree --json'"
     $shim = Invoke-Shim $state $mac
     $remote = try { ($shim.Out | ConvertFrom-Json).result.remote } catch { $null }
@@ -79,11 +79,11 @@ $shellCases["zmx-tree-origin"] = {
     $failures
 }
 
-# Get-StreamSnapshot runs a Mac's streaming line (`catalog subscribe`, `zmx present <id>`) through agterm-ssh.exe as sshd's
+# Get-StreamSnapshot runs a Mac's streaming line (`catalog subscribe`, `zmx present <id>`) through agterm-sh.exe as sshd's
 # DefaultShell, sends the viewer's `$Hello` frame and returns the first snapshot frame's body (an all-windows hello's
 # `catalog.windows` list with -Windows), or $null within 15 s.
 function Get-StreamSnapshot([string]$State, [string]$Command, [hashtable]$Hello, [switch]$Windows) {
-    $info = New-Object System.Diagnostics.ProcessStartInfo (Join-Path (Split-Path $ctl) "agterm-ssh.exe")
+    $info = New-Object System.Diagnostics.ProcessStartInfo (Join-Path (Split-Path $ctl) "agterm-sh.exe")
     $info.UseShellExecute = $false
     $info.RedirectStandardInput = $true
     $info.RedirectStandardOutput = $true
@@ -111,3 +111,40 @@ function Get-StreamSnapshot([string]$State, [string]$Command, [hashtable]$Hello,
 }
 
 $shellTeardowns["zmx-tree-origin"] = { param($Shell) Stop-LiveDaemons $Shell }
+
+# catalog-status-glyph (#663, umputun/agterm#1226): the activity catalog a phone or a Mac subscribes to carries each session's
+# status glyph as this PC's sidebar draws it: Settings' shape and color for the state, a per-call --color over it, and
+# --blink.
+$shellPreparations["catalog-status-glyph"] = {
+    param($state)
+    Set-Content (Join-Path $state "native.json") @'
+{"general": {"restoreMode": "live"}, "agentStatus": {"blockedStatusShape": "bell", "blockedStatusColorHex": "#FF0000"}}
+'@
+}
+$shellCases["catalog-status-glyph"] = {
+    param($Shell)
+    $state = $Shell.State
+    $plain = New-PowerShellSession $state
+    $tinted = New-PowerShellSession $state
+    if (-not $plain -or -not $tinted -or -not (Wait-Prompt $state $plain) -or -not (Wait-Prompt $state $tinted)) {
+        return @("the sessions never reached their prompts")
+    }
+    $Shell | Add-Member -Force -NotePropertyName ZmxEndpoint -NotePropertyValue (Invoke-Ctl $state @("zmx", "list")).result.zmx.endpoint
+    Invoke-Ctl $state @("session", "status", "blocked", "--blink", "--target", $plain) | Out-Null
+    Invoke-Ctl $state @("session", "status", "blocked", "--color", "#00FF00", "--target", $tinted) | Out-Null
+    $window = (Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.open } | Select-Object -First 1
+    $snapshot = Get-StreamSnapshot $state "agtermctl catalog subscribe" @{ version = 1; window = $window.id; pageRows = $true; activity = $true }
+    if (-not $snapshot) { return @("no catalog snapshot of window $($window.id)") }
+    $failures = @()
+    $sessions = @($snapshot.workspaces | % { $_.sessions })
+    $first = ($sessions | ? { $_.id -eq $plain }).status
+    if ($first.state -ne "blocked" -or $first.shape -ne "bell" -or $first.color -ne "#FF0000" -or $first.blink -ne $true) {
+        $failures += "the blinking blocked session's status reads $($first | ConvertTo-Json -Compress), not Settings' red bell, blinking"
+    }
+    $second = ($sessions | ? { $_.id -eq $tinted }).status
+    if ($second.shape -ne "bell" -or $second.color -ne "#00FF00" -or $second.blink) {
+        $failures += "the --color session's status reads $($second | ConvertTo-Json -Compress), not a green bell without blink"
+    }
+    $failures
+}
+$shellTeardowns["catalog-status-glyph"] = { param($Shell) Stop-LiveDaemons $Shell }

@@ -1,7 +1,7 @@
 import agtermCore
 
 extension AppIconColor {
-    /// installed is the color the installer chose, written to `{app}\icon` beside agterm-win.exe; nil without one.
+    /// installed is the color the installer chose, written to `{app}\icon` beside agterm.exe; nil without one.
     public static func installed(_ text: String?) -> AppIconColor? {
         guard let word = text?.split(whereSeparator: \.isWhitespace).first else { return nil }
         return AppIconColor(rawValue: word.lowercased())

@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>agterm-win screens</title>
+    <meta
+      name="description"
+      content="A screenshot of every agterm-win window, menu, dialog and Settings page, with how to open each one."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="agterm-win screens" />
+    <meta
+      property="og:description"
+      content="A screenshot of every agterm-win window, menu, dialog and Settings page, with how to open each one."
+    />
+    <meta property="og:image" content="assets/screenshot-control-api.webp" />
+    <meta property="og:site_name" content="agterm-win" />
+    <link rel="icon" href="assets/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png" />
+    <link rel="apple-touch-icon" href="assets/icon-180.png" />
+    <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="stylesheet" href="style.css?v=9" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="wrap">
+        <a class="brand" href="./"><img src="assets/icon-180.png" alt="" />agterm-win</a>
+        <nav>
+          <a href="./#install" class="keep">install</a>
+          <a href="./#features">features</a>
+          <a href="wsl">wsl</a>
+          <a href="phone">iphone</a>
+          <a href="cookbook/">cookbook</a>
+          <a href="./#agents">control api</a>
+          <a href="gallery">screens</a>
+          <a href="https://github.com/andriyg76/agterm-win" class="keep">github</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="screens">
+      <div class="hero wrap">
+        <div class="eyebrow">agterm-win 0.45.1</div>
+        <h1>Screens</h1>
+        <p class="lede">Every window, menu, dialog and Settings page, with how to open it. Each picture has a link of its own.</p>
+        <p class="toc"><a href="#sessions">Workspaces and sessions</a> · <a href="#status">Agent status and attention</a> · <a href="#agents">Agents talking to each other</a> · <a href="#sidebar">Sidebar views</a> · <a href="#panes">Panes and layers</a> · <a href="#palettes">Palettes</a> · <a href="#dialogs">Dialogs scripts open</a> · <a href="#wsl">WSL and the control API</a> · <a href="#menus">Menus</a> · <a href="#settings">Settings</a></p>
+        <p class="toc">Cookbook recipes running in a WSL session have <a href="cookbook/">pages of their own</a>.</p>
+      </div>
+
+      <section id="sessions">
+        <div class="wrap">
+          <h2><a class="anchor" href="#sessions">Workspaces and sessions</a></h2>
+          <p class="sub">The sidebar holds workspaces, and each workspace holds sessions: a PowerShell, Command Prompt, Git Bash or WSL shell with its own name and folder. A companion is a session nested under another one, for the logs, watchers and servers that belong to it. Ctrl+N starts a session in the selected session&#x27;s workspace, Ctrl+Shift+N a workspace, and the session&#x27;s right-click menu holds everything you can do with it.</p>
+          <div class="gallery">
+          <figure id="workspace">
+            <a href="assets/screenshot-workspace.webp"><img src="assets/screenshot-workspace.webp" width="1920" height="1080" loading="lazy" alt="A workspace with a split session" /></a>
+            <figcaption><a class="anchor" href="#workspace">A workspace with a split session</a><span class="how">File ▸ New Session (Ctrl+N), View ▸ Split Side by Side (Ctrl+Shift+D)</span></figcaption>
+          </figure>
+          <figure id="companions">
+            <a href="assets/gallery/companions.webp"><img src="assets/gallery/companions.webp" width="1286" height="753" loading="lazy" alt="Companions under the session they belong to" /></a>
+            <figcaption><a class="anchor" href="#companions">Companions under the session they belong to</a><span class="how">File ▸ New Companion · agtermctl session new --parent</span></figcaption>
+          </figure>
+          <figure id="menu-session">
+            <a href="assets/gallery/menu-session.webp"><img src="assets/gallery/menu-session.webp" width="1286" height="753" loading="lazy" alt="A session&#x27;s menu" /></a>
+            <figcaption><a class="anchor" href="#menu-session">A session&#x27;s menu</a><span class="how">Right-click a session in the sidebar</span></figcaption>
+          </figure>
+          <figure id="menu-new-session">
+            <a href="assets/gallery/menu-new-session.webp"><img src="assets/gallery/menu-new-session.webp" width="1286" height="753" loading="lazy" alt="New Session offers each launch profile and agterm-server" /></a>
+            <figcaption><a class="anchor" href="#menu-new-session">New Session offers each launch profile and agterm-server</a><span class="how">File ▸ New Session</span></figcaption>
+          </figure>
+          <figure id="tints">
+            <a href="assets/gallery/tints.webp"><img src="assets/gallery/tints.webp" width="1286" height="753" loading="lazy" alt="Tinted sessions" /></a>
+            <figcaption><a class="anchor" href="#tints">Tinted sessions</a><span class="how">Session menu ▸ Tint · agtermctl session tint</span></figcaption>
+          </figure>
+          </div>
+        </div>
+      </section>
+
+      <section id="status">
+        <div class="wrap">
+          <h2><a class="anchor" href="#status">Agent status and attention</a></h2>
+          <p class="sub">Coding agents and scripts report what they are doing, and the sidebar shows it: active, blocked or completed, with a context line under the name and an info line a script posts. The Attention palette lists the sessions that wait for you, and notifications reach Windows when agterm is in the background.</p>
+          <div class="gallery">
+          <figure id="sidebar-status">
+            <a href="assets/gallery/sidebar-status.webp"><img src="assets/gallery/sidebar-status.webp" width="1286" height="753" loading="lazy" alt="Status, context and info in the sidebar" /></a>
+            <figcaption><a class="anchor" href="#sidebar-status">Status, context and info in the sidebar</a><span class="how">agtermctl session status / context / info; agent hooks set them</span></figcaption>
+          </figure>
+          <figure id="attention-palette">
+            <a href="assets/gallery/attention-palette.webp"><img src="assets/gallery/attention-palette.webp" width="1286" height="753" loading="lazy" alt="The Attention palette" /></a>
+            <figcaption><a class="anchor" href="#attention-palette">The Attention palette</a><span class="how">Navigate ▸ Go to Attention… (Ctrl+Alt+I)</span></figcaption>
+          </figure>
+          <figure id="notification">
+            <a href="assets/gallery/notification.webp"><img src="assets/gallery/notification.webp" width="360" height="128" loading="lazy" alt="A Windows notification" /></a>
+            <figcaption><a class="anchor" href="#notification">A Windows notification</a><span class="how">agtermctl notify, or a program&#x27;s OSC notification</span></figcaption>
+          </figure>
+          <figure id="notification-sidebar">
+            <a href="assets/gallery/notification-sidebar.webp"><img src="assets/gallery/notification-sidebar.webp" width="1286" height="753" loading="lazy" alt="The notification count beside a session" /></a>
+            <figcaption><a class="anchor" href="#notification-sidebar">The notification count beside a session</a><span class="how">Settings ▸ Notifications ▸ Count notifications</span></figcaption>
+          </figure>
+          </div>
+        </div>
+      </section>
+
+      <section id="agents">
+        <div class="wrap">
+          <h2><a class="anchor" href="#agents">Agents talking to each other</a></h2>
+          <p class="sub">Two Claude Code sessions on agterm-server in WSL. The one fixing the dashboard asks the other to run the tests with agtermctl msg, gets the result back, and asks you how to go on with agtermctl ask. Each session&#x27;s dot shows its agent&#x27;s status.</p>
+          <div class="gallery">
+          <figure id="claude-tests">
+            <a href="assets/gallery/claude-tests.webp"><img src="assets/gallery/claude-tests.webp" width="1286" height="753" loading="lazy" alt="core tests ran the tests another session asked for" /></a>
+            <figcaption><a class="anchor" href="#claude-tests">core tests ran the tests another session asked for</a><span class="how">agtermctl msg read --wait · agtermctl msg send</span></figcaption>
+          </figure>
+          <figure id="claude-ask">
+            <a href="assets/gallery/claude-ask.webp"><img src="assets/gallery/claude-ask.webp" width="1286" height="753" loading="lazy" alt="dashboard cap asks the user, with the test result in the question" /></a>
+            <figcaption><a class="anchor" href="#claude-ask">dashboard cap asks the user, with the test result in the question</a><span class="how">agtermctl ask --choice --choice-subtitle --other</span></figcaption>
+          </figure>
+          <figure id="claude-answered">
+            <a href="assets/gallery/claude-answered.webp"><img src="assets/gallery/claude-answered.webp" width="1286" height="753" loading="lazy" alt="The answer goes back to the agent, which carries on" /></a>
+            <figcaption><a class="anchor" href="#claude-answered">The answer goes back to the agent, which carries on</a></figcaption>
+          </figure>
+          </div>
+        </div>
+      </section>
+
+      <section id="sidebar">
+        <div class="wrap">
+          <h2><a class="anchor" href="#sidebar">Sidebar views</a></h2>
+          <p class="sub">Flag the sessions you are working on and show only them, focus the sidebar on some workspaces, or make the rows compact when there are many.</p>
+          <div class="gallery">
+          <figure id="flagged">
+            <a href="assets/gallery/flagged.webp"><img src="assets/gallery/flagged.webp" width="1286" height="753" loading="lazy" alt="The flagged sessions view" /></a>
+            <figcaption><a class="anchor" href="#flagged">The flagged sessions view</a><span class="how">View ▸ Show Flagged Sessions · the flag button in the sidebar footer</span></figcaption>
+          </figure>
+          <figure id="edit-flagged">
+            <a href="assets/gallery/edit-flagged.webp"><img src="assets/gallery/edit-flagged.webp" width="1286" height="753" loading="lazy" alt="Edit Flagged Sessions" /></a>
+            <figcaption><a class="anchor" href="#edit-flagged">Edit Flagged Sessions</a><span class="how">View ▸ Edit Flagged Sessions…</span></figcaption>
+          </figure>
+          <figure id="workspace-focus">
+            <a href="assets/gallery/workspace-focus.webp"><img src="assets/gallery/workspace-focus.webp" width="1286" height="753" loading="lazy" alt="The sidebar filtered to a focused workspace" /></a>
+            <figcaption><a class="anchor" href="#workspace-focus">The sidebar filtered to a focused workspace</a><span class="how">View ▸ Focus · the filter button in the sidebar footer</span></figcaption>
+          </figure>
+          <figure id="edit-focused">
+            <a href="assets/gallery/edit-focused.webp"><img src="assets/gallery/edit-focused.webp" width="1286" height="753" loading="lazy" alt="Edit Focused Workspaces" /></a>
+            <figcaption><a class="anchor" href="#edit-focused">Edit Focused Workspaces</a><span class="how">View ▸ Edit Focused Workspaces…</span></figcaption>
+          </figure>
+          <figure id="sidebar-compact">
+            <a href="assets/gallery/sidebar-compact.webp"><img src="assets/gallery/sidebar-compact.webp" width="1286" height="753" loading="lazy" alt="Compact sidebar density" /></a>
+            <figcaption><a class="anchor" href="#sidebar-compact">Compact sidebar density</a><span class="how">Settings ▸ Appearance ▸ Sidebar density</span></figcaption>
+          </figure>
+          </div>
+        </div>
+      </section>
+
+      <section id="panes">
+        <div class="wrap">
+          <h2><a class="anchor" href="#panes">Panes and layers</a></h2>
+          <p class="sub">A session can split into two panes, side by side or top and bottom, and keep a scratch shell and an overlay over its terminal. The quick terminal drops down from the window, and the dashboard shows every pane at once.</p>
+          <div class="gallery">
+          <figure id="split-horizontal">
+            <a href="assets/gallery/split-horizontal.webp"><img src="assets/gallery/split-horizontal.webp" width="1286" height="753" loading="lazy" alt="A session split top and bottom" /></a>
+            <figcaption><a class="anchor" href="#split-horizontal">A session split top and bottom</a><span class="how">View ▸ Split Top and Bottom</span></figcaption>
+          </figure>
+          <figure id="scratch">
+            <a href="assets/gallery/scratch.webp"><img src="assets/gallery/scratch.webp" width="1286" height="753" loading="lazy" alt="The scratch shell over a session" /></a>
+            <figcaption><a class="anchor" href="#scratch">The scratch shell over a session</a><span class="how">View ▸ Scratch · agtermctl session scratch</span></figcaption>
+          </figure>
+          <figure id="overlay">
+            <a href="assets/gallery/overlay.webp"><img src="assets/gallery/overlay.webp" width="1286" height="753" loading="lazy" alt="A program in an overlay" /></a>
+            <figcaption><a class="anchor" href="#overlay">A program in an overlay</a><span class="how">agtermctl session overlay open · View ▸ Overlay (Ctrl+Shift+J) shows or hides it</span></figcaption>
+          </figure>
+          <figure id="quick-terminal">
+            <a href="assets/gallery/quick-terminal.webp"><img src="assets/gallery/quick-terminal.webp" width="1286" height="753" loading="lazy" alt="The quick terminal" /></a>
+            <figcaption><a class="anchor" href="#quick-terminal">The quick terminal</a><span class="how">View ▸ Quick Terminal (Ctrl+`)</span></figcaption>
+          </figure>
+          <figure id="dashboard">
+            <a href="assets/gallery/dashboard.webp"><img src="assets/gallery/dashboard.webp" width="1286" height="753" loading="lazy" alt="The dashboard" /></a>
+            <figcaption><a class="anchor" href="#dashboard">The dashboard</a><span class="how">Navigate ▸ Dashboard (Ctrl+Shift+G)</span></figcaption>
+          </figure>
+          <figure id="find">
+            <a href="assets/gallery/find.webp"><img src="assets/gallery/find.webp" width="1286" height="753" loading="lazy" alt="Find in the terminal output" /></a>
+            <figcaption><a class="anchor" href="#find">Find in the terminal output</a><span class="how">View ▸ Find… (Ctrl+F)</span></figcaption>
+          </figure>
+          </div>
+        </div>
+      </section>
+
+      <section id="palettes">
+        <div class="wrap">
+          <h2><a class="anchor" href="#palettes">Palettes</a></h2>
+          <p class="sub">Jump to any session by name, or run any command, from the keyboard.</p>
+          <div class="gallery">
+          <figure id="session-palette">
+            <a href="assets/gallery/session-palette.webp"><img src="assets/gallery/session-palette.webp" width="1286" height="753" loading="lazy" alt="The session palette" /></a>
+            <figcaption><a class="anchor" href="#session-palette">The session palette</a><span class="how">Navigate ▸ Go to Session… (Ctrl+P)</span></figcaption>
+          </figure>
+          <figure id="command-palette">
+            <a href="assets/gallery/command-palette.webp"><img src="assets/gallery/command-palette.webp" width="1286" height="753" loading="lazy" alt="The command palette" /></a>
+            <figcaption><a class="anchor" href="#command-palette">The command palette</a><span class="how">Navigate ▸ Command Palette… (Ctrl+Shift+P)</span></figcaption>
+          </figure>
+          </div>
+        </div>
+      </section>
+
+      <section id="dialogs">
+        <div class="wrap">
+          <h2><a class="anchor" href="#dialogs">Dialogs scripts open</a></h2>
+          <p class="sub">A script or an agent can ask the user without leaving the terminal: a HUD over its session, a picker, a question with buttons, a checklist or a text field. Each returns the answer to the script.</p>
+          <div class="gallery">
+          <figure id="hud">
+            <a href="assets/gallery/hud.webp"><img src="assets/gallery/hud.webp" width="1286" height="753" loading="lazy" alt="A HUD with a spinner" /></a>
+            <figcaption><a class="anchor" href="#hud">A HUD with a spinner</a><span class="how">agtermctl session hud</span></figcaption>
+          </figure>
+          <figure id="pick">
+            <a href="assets/gallery/pick.webp"><img src="assets/gallery/pick.webp" width="1286" height="753" loading="lazy" alt="A picker" /></a>
+            <figcaption><a class="anchor" href="#pick">A picker</a><span class="how">agtermctl pick</span></figcaption>
+          </figure>
+          <figure id="ask">
+            <a href="assets/gallery/ask.webp"><img src="assets/gallery/ask.webp" width="1286" height="753" loading="lazy" alt="A question with buttons" /></a>
+            <figcaption><a class="anchor" href="#ask">A question with buttons</a><span class="how">agtermctl ask --button</span></figcaption>
+          </figure>
+          <figure id="ask-choice">
+            <a href="assets/gallery/ask-choice.webp"><img src="assets/gallery/ask-choice.webp" width="1286" height="753" loading="lazy" alt="A checklist" /></a>
+            <figcaption><a class="anchor" href="#ask-choice">A checklist</a><span class="how">agtermctl ask --choice --multiple</span></figcaption>
+          </figure>
+          <figure id="ask-input">
+            <a href="assets/gallery/ask-input.webp"><img src="assets/gallery/ask-input.webp" width="1286" height="753" loading="lazy" alt="A text field" /></a>
+            <figcaption><a class="anchor" href="#ask-input">A text field</a><span class="how">agtermctl ask --input line</span></figcaption>
+          </figure>
+          </div>
+        </div>
+      </section>
+
+      <section id="wsl">
+        <div class="wrap">
+          <h2><a class="anchor" href="#wsl">WSL and the control API</a></h2>
+          <p class="sub">agterm-server runs in a WSL distribution and keeps its sessions alive; agterm-win shows them in a window of their own. agtermctl works inside them as it does locally.</p>
+          <div class="gallery">
+          <figure id="wsl-editor">
+            <a href="assets/screenshot-wsl-editor.webp"><img src="assets/screenshot-wsl-editor.webp" width="1920" height="1080" loading="lazy" alt="An editor in a WSL session" /></a>
+            <figcaption><a class="anchor" href="#wsl-editor">An editor in a WSL session</a><span class="how">File ▸ New Session ▸ Start agterm-server in</span></figcaption>
+          </figure>
+          <figure id="control-api">
+            <a href="assets/screenshot-control-api.webp"><img src="assets/screenshot-control-api.webp" width="1920" height="1080" loading="lazy" alt="agtermctl renaming the session it runs in" /></a>
+            <figcaption><a class="anchor" href="#control-api">agtermctl renaming the session it runs in</a><span class="how">agtermctl session rename</span></figcaption>
+          </figure>
+          <figure id="far-manager">
+            <a href="assets/screenshot-far-manager.webp"><img src="assets/screenshot-far-manager.webp" width="1286" height="753" loading="lazy" alt="Far Manager in a local session" /></a>
+            <figcaption><a class="anchor" href="#far-manager">Far Manager in a local session</a></figcaption>
+          </figure>
+          <figure id="edit">
+            <a href="assets/screenshot-edit.webp"><img src="assets/screenshot-edit.webp" width="1920" height="1080" loading="lazy" alt="Microsoft Edit in a local session" /></a>
+            <figcaption><a class="anchor" href="#edit">Microsoft Edit in a local session</a></figcaption>
+          </figure>
+          </div>
+        </div>
+      </section>
+
+      <section id="menus">
+        <div class="wrap">
+          <h2><a class="anchor" href="#menus">Menus</a></h2>
+          <p class="sub">Every command is in the title bar&#x27;s menus, with its shortcut beside it.</p>
+          <div class="gallery">
+          <figure id="menu-file">
+            <a href="assets/gallery/menu-file.webp"><img src="assets/gallery/menu-file.webp" width="1286" height="753" loading="lazy" alt="File" /></a>
+            <figcaption><a class="anchor" href="#menu-file">File</a></figcaption>
+          </figure>
+          <figure id="menu-file-settings">
+            <a href="assets/gallery/menu-file-settings.webp"><img src="assets/gallery/menu-file-settings.webp" width="1286" height="786" loading="lazy" alt="File ▸ Settings: the config files and their reloads" /></a>
+            <figcaption><a class="anchor" href="#menu-file-settings">File ▸ Settings: the config files and their reloads</a></figcaption>
+          </figure>
+          <figure id="menu-edit">
+            <a href="assets/gallery/menu-edit.webp"><img src="assets/gallery/menu-edit.webp" width="1286" height="753" loading="lazy" alt="Edit" /></a>
+            <figcaption><a class="anchor" href="#menu-edit">Edit</a></figcaption>
+          </figure>
+          <figure id="menu-view">
+            <a href="assets/gallery/menu-view.webp"><img src="assets/gallery/menu-view.webp" width="1286" height="753" loading="lazy" alt="View" /></a>
+            <figcaption><a class="anchor" href="#menu-view">View</a></figcaption>
+          </figure>
+          <figure id="menu-navigate">
+            <a href="assets/gallery/menu-navigate.webp"><img src="assets/gallery/menu-navigate.webp" width="1286" height="753" loading="lazy" alt="Navigate" /></a>
+            <figcaption><a class="anchor" href="#menu-navigate">Navigate</a></figcaption>
+          </figure>
+          <figure id="menu-help">
+            <a href="assets/gallery/menu-help.webp"><img src="assets/gallery/menu-help.webp" width="1286" height="753" loading="lazy" alt="Help" /></a>
+            <figcaption><a class="anchor" href="#menu-help">Help</a></figcaption>
+          </figure>
+          <figure id="menu-terminal">
+            <a href="assets/gallery/menu-terminal.webp"><img src="assets/gallery/menu-terminal.webp" width="1286" height="753" loading="lazy" alt="The terminal&#x27;s menu" /></a>
+            <figcaption><a class="anchor" href="#menu-terminal">The terminal&#x27;s menu</a><span class="how">Right-click in a terminal</span></figcaption>
+          </figure>
+          <figure id="rename-window">
+            <a href="assets/gallery/rename-window.webp"><img src="assets/gallery/rename-window.webp" width="458" height="223" loading="lazy" alt="Rename Window" /></a>
+            <figcaption><a class="anchor" href="#rename-window">Rename Window</a><span class="how">File ▸ Rename Window…</span></figcaption>
+          </figure>
+          <figure id="about">
+            <a href="assets/gallery/about.webp"><img src="assets/gallery/about.webp" width="458" height="236" loading="lazy" alt="About" /></a>
+            <figcaption><a class="anchor" href="#about">About</a><span class="how">Help ▸ About</span></figcaption>
+          </figure>
+          </div>
+        </div>
+      </section>
+
+      <section id="settings">
+        <div class="wrap">
+          <h2><a class="anchor" href="#settings">Settings</a></h2>
+          <p class="sub">Settings (Ctrl+, or Ctrl+Alt+S) has six pages. Select Theme opens the Appearance page.</p>
+          <div class="gallery">
+          <figure id="settings-general">
+            <a href="assets/gallery/settings-general.webp"><img src="assets/gallery/settings-general.webp" width="666" height="648" loading="lazy" alt="General: where sessions open and go, restore, links, agterm-server at launch" /></a>
+            <figcaption><a class="anchor" href="#settings-general">General: where sessions open and go, restore, links, agterm-server at launch</a></figcaption>
+          </figure>
+          <figure id="settings-appearance">
+            <a href="assets/gallery/settings-appearance.webp"><img src="assets/gallery/settings-appearance.webp" width="666" height="648" loading="lazy" alt="Appearance: theme, font, sidebar density and font sizes" /></a>
+            <figcaption><a class="anchor" href="#settings-appearance">Appearance: theme, font, sidebar density and font sizes</a><span class="how">View ▸ Select Theme…</span></figcaption>
+          </figure>
+          <figure id="settings-interface">
+            <a href="assets/gallery/settings-interface.webp"><img src="assets/gallery/settings-interface.webp" width="666" height="648" loading="lazy" alt="Interface: the title bar&#x27;s and sidebar&#x27;s buttons, session info, quick terminal size" /></a>
+            <figcaption><a class="anchor" href="#settings-interface">Interface: the title bar&#x27;s and sidebar&#x27;s buttons, session info, quick terminal size</a></figcaption>
+          </figure>
+          <figure id="settings-notifications">
+            <a href="assets/gallery/settings-notifications.webp"><img src="assets/gallery/settings-notifications.webp" width="666" height="648" loading="lazy" alt="Notifications: Windows notifications, sound, counts, the taskbar" /></a>
+            <figcaption><a class="anchor" href="#settings-notifications">Notifications: Windows notifications, sound, counts, the taskbar</a></figcaption>
+          </figure>
+          <figure id="settings-agent-status">
+            <a href="assets/gallery/settings-agent-status.webp"><img src="assets/gallery/settings-agent-status.webp" width="666" height="648" loading="lazy" alt="Agent Status: the agent skill, status colors and shapes, sounds" /></a>
+            <figcaption><a class="anchor" href="#settings-agent-status">Agent Status: the agent skill, status colors and shapes, sounds</a></figcaption>
+          </figure>
+          <figure id="settings-key-mapping">
+            <a href="assets/gallery/settings-key-mapping.webp"><img src="assets/gallery/settings-key-mapping.webp" width="666" height="648" loading="lazy" alt="Key Mapping: keyboard layout, the config folder, keymap and hooks diagnostics" /></a>
+            <figcaption><a class="anchor" href="#settings-key-mapping">Key Mapping: keyboard layout, the config folder, keymap and hooks diagnostics</a></figcaption>
+          </figure>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <span class="grow">agterm-win is the Windows port of <a href="https://agterm.com">agterm</a> by Umputun, with a UI design inspired by <a href="https://github.com/yeroo/agwinterm">agwinterm</a> and the host approach of <a href="https://github.com/melonamin/agterm-linux">agterm-linux</a>. MIT license.</span>
+        <a href="https://github.com/andriyg76/agterm-win">Source</a>
+        <a href="https://github.com/andriyg76/agterm-win/issues">Issues</a>
+        <a href="https://github.com/andriyg76/agterm-win/releases">Releases</a>
+        <a href="https://community.chocolatey.org/packages/agterm-win">Chocolatey</a>
+      </div>
+    </footer>
+  </body>
+</html>

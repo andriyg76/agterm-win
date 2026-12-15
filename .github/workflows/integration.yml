@@ -1,0 +1,83 @@
+name: integration
+
+# The app cases on a hosted desktop against a portable zip windows.yml built, the one a release ships (#670): windows.yml
+# calls it for x64 on its own run, arm64.yml for arm64 on the latest windows-port run. ci-run.ps1 comes from the caller's
+# checkout, the cases from the package's commit, as gate.ps1 takes them.
+on:
+  workflow_call:
+    inputs:
+      arch:
+        type: string
+        required: true
+      runner:
+        type: string
+        required: true
+      run-id:
+        description: The windows.yml run holding ci-portable-<arch> and ci-server-windows-<arch>; empty for the caller's run.
+        type: string
+        default: ""
+      sha:
+        description: The commit the package was built from; empty for the caller's checkout.
+        type: string
+        default: ""
+
+jobs:
+  app:
+    name: app integration (${{ inputs.arch }})
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # the cases read fixtures as LF, as a dev checkout has them
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: ci-portable-${{ inputs.arch }}
+          path: ${{ runner.temp }}/download
+          run-id: ${{ inputs.run-id || github.run_id }}
+          # a token only for another run: the current run's artifacts need no actions: read
+          github-token: ${{ inputs.run-id && github.token || '' }}
+      # the local-server cases install the agterm-server zip packed in the same run (#428)
+      - uses: actions/download-artifact@v7
+        with:
+          name: ci-server-windows-${{ inputs.arch }}
+          path: ${{ runner.temp }}/ci-server
+          run-id: ${{ inputs.run-id || github.run_id }}
+          github-token: ${{ inputs.run-id && github.token || '' }}
+      - name: Unpack the portable zip and its cases
+        env:
+          ARCH: ${{ inputs.arch }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          $zip = @(Get-ChildItem (Join-Path $env:RUNNER_TEMP "download") -Recurse -Filter "*-$env:ARCH-portable.zip")
+          if ($zip.Count -ne 1) { throw "expected one $env:ARCH portable zip, found $($zip.Count)" }
+          Expand-Archive $zip[0].FullName (Join-Path $env:RUNNER_TEMP "agterm-win")
+          $cases = Join-Path $env:GITHUB_WORKSPACE "agterm-windows\tests\integration"
+          if ($env:SHA -and $env:SHA -ne $env:GITHUB_SHA) {
+            git fetch -q --depth 1 origin $env:SHA
+            if ($LASTEXITCODE) { throw "git fetch $env:SHA failed" }
+            git archive -o (Join-Path $env:RUNNER_TEMP "tests.zip") $env:SHA agterm-windows/tests
+            if ($LASTEXITCODE) { throw "git archive $env:SHA failed" }
+            Expand-Archive (Join-Path $env:RUNNER_TEMP "tests.zip") (Join-Path $env:RUNNER_TEMP "tree")
+            $cases = Join-Path $env:RUNNER_TEMP "tree\agterm-windows\tests\integration"
+          }
+          "CASES=$cases" >> $env:GITHUB_ENV
+          "testing $($zip[0].Name) with the cases of $(if ($env:SHA) { $env:SHA } else { $env:GITHUB_SHA })"
+      - name: Integration
+        env:
+          AGTERM_WIN_SERVER_ZIP: ${{ runner.temp }}\ci-server
+        run: >-
+          ./agterm-windows/tests/integration/ci-run.ps1 -App "$env:RUNNER_TEMP\agterm-win" -Results "$env:RUNNER_TEMP\results"
+          -Cases $env:CASES
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: integration-results-${{ inputs.arch }}
+          # a window's AF_UNIX socket cannot be read, and the upload stops at the first one
+          path: |
+            ${{ runner.temp }}/results
+            !${{ runner.temp }}/results/**/*.sock
+          if-no-files-found: ignore

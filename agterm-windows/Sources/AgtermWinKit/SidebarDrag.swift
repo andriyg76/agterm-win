@@ -80,6 +80,117 @@ public enum SidebarDrag {
         }
     }
 
+    /// plan for several marked rows, as the Mac's sidebar drops a multi-selection (umputun/agterm#1227), in the ordinary
+    /// tree only. On the middle of a top-level row they nest, first in its group in sidebar order, a top-level one with its
+    /// companions; every one is top-level or every one a companion. Otherwise top-level sessions move together beside a
+    /// top-level row or into a workspace, and companions become top-level there. Each step moves one row, after the reply
+    /// to the one before, so a row attached from another host goes to its origin in its turn.
+    @MainActor
+    public static func plan(_ store: AppStore, dragging sessions: [UUID], over target: Row, zone: Zone) -> Plan? {
+        let unique = Set(sessions)
+        guard let first = sessions.first else { return nil }
+        guard unique.count > 1 else { return plan(store, dragging: .session(first), over: target, zone: zone) }
+        guard store.sidebarMode == .tree else { return nil }
+        let ids = store.displayWorkspaces.flatMap(\.sessions).map(\.id).filter { unique.contains($0) }
+        guard ids.count == unique.count else { return nil }
+        let companions = ids.map { store.session(withID: $0)?.parentID != nil }
+        guard Set(companions).count == 1 else { return nil }
+        let together = companions[0] ? promoted : moved
+        switch target {
+        case .workspace(let workspace):
+            return together(store, ids, .workspace(workspace, slot: nil), .on)
+        case .session(let over):
+            guard !unique.contains(over), let row = store.session(withID: over) else { return nil }
+            if row.parentID == nil, zone == .on { return nested(store, ids, under: over) }
+            guard let slot = gap(store, row, zone: zone), !unique.contains(row.parentID ?? row.id) || zone == .before else { return nil }
+            return together(store, ids, slot.placement, slot.shown)
+        }
+    }
+
+    // the top-level slot a drop beside `row` names: before a top-level row, after one with no open group (a folded one's
+    // group ends at its last companion), or after the last companion of an open group
+    @MainActor
+    private static func gap(_ store: AppStore, _ row: Session, zone: Zone) -> (placement: CompanionPromotion, shown: Zone)? {
+        let parent = row.parentID ?? row.id
+        let group = store.companions(of: parent)
+        if row.parentID != nil {
+            guard zone == .after, group.last?.id == row.id else { return nil }
+            return (.beside(parent, after: true), .after)
+        }
+        switch zone {
+        case .before: return (.beside(row.id, after: false), .before)
+        case .after:
+            guard group.isEmpty || !row.isExpanded else { return nil }
+            return (.beside(row.id, after: true), .after)
+        case .on: return nil
+        }
+    }
+
+    // several top-level sessions, each with its companions, nested under `parent` in order: sent last first, each at the
+    // top of the group, so they land in sidebar order whatever the server counts in each group
+    @MainActor
+    private static func nested(_ store: AppStore, _ ids: [UUID], under parent: UUID) -> Plan? {
+        guard store.companions(of: parent).prefix(ids.count).map(\.id) != ids,
+              ids.allSatisfy({ if case .success = store.canMoveCompanion($0, under: parent) { true } else { false } }) else { return nil }
+        let steps = ids.reversed().map { id in
+            var step = Step(.sessionCompanionMove, id)
+            step.parent = parent
+            step.index = 0
+            return step
+        }
+        return Plan(zone: .on, steps: steps)
+    }
+
+    // top-level sessions moved together: the first to the slot, each next one right after the one before
+    @MainActor
+    private static func moved(_ store: AppStore, _ ids: [UUID], _ placement: CompanionPromotion, _ shown: Zone) -> Plan? {
+        var steps: [Step] = []
+        for (index, id) in ids.enumerated() {
+            var step = Step(.sessionMove, id)
+            if index > 0 {
+                step.after = ids[index - 1]
+            } else {
+                switch placement {
+                case .workspace(let workspace, _):
+                    guard store.canMoveSessions(ids, toWorkspace: workspace) else { return nil }
+                    step.workspace = workspace
+                case .beside(let anchor, let after):
+                    // an index keeps rows already in that workspace, which a reorder moves too
+                    guard let workspace = store.workspace(forSession: anchor)?.id,
+                          store.canMoveSessions(ids, toWorkspace: workspace, at: 0) else { return nil }
+                    // a folded group's gap is after its last companion, where `session move --after` puts a top-level row
+                    let last = after ? store.companions(of: anchor).last?.id ?? anchor : anchor
+                    if after { step.after = last } else { step.before = last }
+                case .afterOwnGroup: return nil
+                }
+            }
+            steps.append(step)
+        }
+        return Plan(zone: shown, steps: steps)
+    }
+
+    // companions made top-level sessions together, in order: each lands before the same top-level row, or at the end
+    @MainActor
+    private static func promoted(_ store: AppStore, _ ids: [UUID], _ placement: CompanionPromotion, _ shown: Zone) -> Plan? {
+        var landing = placement
+        if case .beside(let anchor, after: true) = placement, let workspace = store.workspace(forSession: anchor) {
+            let roots = workspace.sessions.filter { $0.parentID == nil }.map(\.id)
+            guard let at = roots.firstIndex(of: anchor) else { return nil }
+            landing = store.promotionAnchor(inWorkspace: workspace.id, slot: at + 1)
+        }
+        guard ids.allSatisfy({ if case .success = store.canPromoteCompanion($0, to: landing) { true } else { false } }) else { return nil }
+        let steps = ids.map { id in
+            var step = Step(.sessionCompanionPromote, id)
+            switch landing {
+            case .workspace(let workspace, _): step.workspace = workspace
+            case .beside(let anchor, let after): if after { step.after = anchor } else { step.before = anchor }
+            case .afterOwnGroup: break
+            }
+            return step
+        }
+        return Plan(zone: shown, steps: steps)
+    }
+
     // a workspace's slot among the named workspaces; workspace.move takes single steps, so the drop sends one per place
     @MainActor
     private static func workspace(_ store: AppStore, _ id: UUID, over: UUID, zone: Zone) -> Plan? {

@@ -394,6 +394,18 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
   failures and the summary. Read the raw job log first.
 - **Fix.** Already on master in 4ebd6e52 (#966), which shortened those lines.
 
+### `PasteCommandsTests.theInstalledCommandStagesUnderTheXDGCacheFolderAndPrintsTheReply` on Linux
+
+- **Symptom.** `Expectation failed: (reply.paths → nil).first → nil` at the `#require` on the reply's paths, with
+  no other issue: the spawned `agtermctl paste receive` exited inside the 30 s bound and printed an error reply.
+- **Runs.** Job 148073892048 (run 48236808799, aeac7e6b on master), 1 of 30 consecutive master runs.
+- **Cause, not found.** The test discarded the reply's error text. In CI's `swift:6.3.2-noble` image, as an
+  unprivileged user with CI's packages, the suite alone passed 20 of 20 runs and the whole package 15 of 15.
+  Source inspection found no Linux test that changes the umask, rlimits, working directory or environment of
+  the test process, or that touches the fixture.
+- **Change.** The test writes the child's stdout and stderr to fixture files. When a decoded reply has no
+  staged path, the assertion reports the exit status, the reply's error and stderr.
+
 ### Pre-merge runs of the `linux-remote-server` branch (#949)
 
 - **Runs.** Jobs 129484718181, 129507459737, 129526370375 and 129569809198 (runs 42712267063, 42718862438,
@@ -460,11 +472,11 @@ pane attached; zmx patch 0013 now holds it until that attach, and the test keeps
 - **Fix.** The page holds the counts it reports during setup and sends them after `ready`.
   `TextPageRenderingTests` pins the message order for a diff with changes, one without, and a seeded search.
 
-### `ControlServerPasteTransferTests.testARunnerFailureInsertsNothingAndSaysWhy`, `testAPaneCoveredDuringTheCopyInsertsNothing`
+### `ControlServerPasteTransferTests.testARunnerFailureInsertsNothingAndSaysWhy` and `testAPaneCoveredDuringTheCopyInsertsNothing`
 
 - **Symptom.** `XCTAssertEqual failed: ("Optional("Last login: Mon Nov 23 17:22:29 on ttys001")") is not equal to
   ("Optional("")")`.
-- **Runs.** 45225768061 (PR #1097, job 137871811443). The covered-pane sibling failed the same way in a local `make test-app` on agterm-win windows-port (#573).
+- **Runs.** 45225768061 (PR #1097, job 137871811443), the first test; 49252321075 (master), the second, which also failed in a local `make test-app` on agterm-win windows-port (#573).
 - **Cause, demonstrated.** The pane runs `/bin/cat` through `login`, which prints `Last login` on a runner with
   no `~/.hushlogin`. The test took its screen baseline before that line arrived and compared it after the paste.
   Reproduced locally with a pane command that prints a line late while the stub runner holds the copy.
@@ -605,6 +617,36 @@ above. That it follows the drag and paste tests releasing their named pasteboard
   expire before the panel is drawn. Seen once, on `app (x64)` for PR #474 at 9ce94cc2 (run 47902739375); the rerun of
   that job passed, and the PR does not touch server windows.
 - **Fix:** none yet; rerun the failed job. A longer `--hide-after` in the step would remove the race.
+
+### `server-sidebar-churn`: the churned workspaces stayed in the tree
+
+- **Log:** `round 2: the churned workspaces stayed in the tree`; agterm-win's log has `the catalog stream from local-server
+  ended: the remote command exited 0`, then every remote command fails `connect(...agterm-<id>.sock) failed`, and
+  `agterm-server.log` holds only its `serving` line.
+- **Cause, not found:** agterm-server-win stops without a word in the middle of the server's own agtermctl creating and
+  deleting workspaces in quick succession; the client only reports the stream it lost. Seen once, on `app (x64)` for
+  PR #640 at 1572ea00 (run 49164790075), which touches no server or catalog code; the same case passed on that PR's
+  two earlier runs.
+- **Fix:** none yet; rerun the failed job. The server's exit code and a crash dump would name the cause.
+
+### `server-*` preparation: `install-server: could not move agterm-server into …`
+
+- **Log:** a local-server case fails in 2–3 s with `preparation: agterm-server install exited 1: stopping the running
+  agterm-server` and `could not move agterm-server into …\.local\lib\agterm-server: … Code=513 … Win32Error(code: 32)`,
+  a sharing violation moving `agterm-server.new\agterm-server.exe` into a fresh home. Seen on `server-detach` (PR #678,
+  run 49505830992) and `server-default-folder` (PR #688, run 49524912503); the rerun passed.
+- **Likely cause, not proven:** the exe was unpacked by `Expand-Archive` a moment before, and another process (an antivirus scan of the new
+  file) still held it, so the installer's move was refused once.
+- **Fix:** PR #688: `WindowsInstaller.put` retries a refused write for about 3 s, as `writeAtomically` does (#592).
+
+### `page-accept-files`: the page never got the pasted image or files
+
+- **Log:** `page-accept-files` (or `server-panes`) fails with `the page never got the pasted image` or `... pasted files`
+  after 28–49 s; the page is open and empty in `page-accept-<round>.png`.
+- **Cause:** the case clicked the page and pressed Ctrl+V once, and under load the keys landed before WebView2 had focus.
+  Seen on `integration (x64)` for PR #671 (run 49386397337) and on the Azure VM gate in 2 of 7 runs of `windows-port`
+  build 49463721438.
+- **Fix:** #686: `Paste-IntoPage` presses Ctrl+V up to three times, and `PageFileDrop` logs each wait and gesture.
 
 ## Still open
 

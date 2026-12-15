@@ -86,7 +86,6 @@ final class FakeZmxRunner: ZmxRunner, @unchecked Sendable {
     private var storedKillCleansStaleSocket = false
     private var storedTypeFails = false
     private var storedListFails = false
-    private var storedListCalls = 0
     private var storedConfirmedKills: [(name: String, force: Bool)] = []
     private var storedKillOutcome = ZmxKillOutcome.killed
     private var storedOnCreate: (@Sendable (PaneLaunch) -> Void)?
@@ -133,7 +132,6 @@ final class FakeZmxRunner: ZmxRunner, @unchecked Sendable {
         get { lock.withLock { storedListFails } }
         set { lock.withLock { storedListFails = newValue } }
     }
-    var listCalls: Int { lock.withLock { storedListCalls } }
     var confirmedKills: [(name: String, force: Bool)] { lock.withLock { storedConfirmedKills } }
     var killOutcome: ZmxKillOutcome {
         get { lock.withLock { storedKillOutcome } }
@@ -176,7 +174,6 @@ final class FakeZmxRunner: ZmxRunner, @unchecked Sendable {
     }
 
     func list() throws -> [ZmxSessionRecord] {
-        lock.withLock { storedListCalls += 1 }
         guard let records, !listFails else { throw ZmxRunnerError.failed("list failed") }
         return records
     }
@@ -278,7 +275,7 @@ final class ServerHarness {
         panes.daemonLeaders = { _, _ in
             runner.records.map { Dictionary($0.compactMap { record in record.leaderPID.map { (record.name, $0) } }) { _, last in last } }
         }
-        let observer = PaneObserver(store: store, panes: panes, cwd: { _ in nil })
+        let observer = PaneObserver(store: store, panes: panes, cwd: { _ in nil }, bootTime: nil)
         self.observer = observer
         actions.paneExited = { session, identity in observer.settleExited(session, identity: identity) }
     }

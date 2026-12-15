@@ -70,7 +70,7 @@ extension AppStore {
         if let clicker = options.forwardedTo, !hub.takes(.page(needs), owner: clicker) { return .unsupported }
         let recipient = options.forwardedTo ?? remoteRecipient(session, paneIdentity: identity.flatMap { $0 }, for: .page(needs))
         if recipient == nil, !headless { return .local }
-        let shows = recipient.map { presenterShows(needs, owner: $0) } ?? false
+        let shows = recipient.map { hub.presenterShows(needs, owner: $0) } ?? false
         if case .forwarded = source, recipient != nil, !shows { return .loopback }
         // a headless origin holds a page for a viewer to come, but a click belongs to the viewer that sent it, and a held
         // slot with no owner never expires
@@ -110,7 +110,7 @@ extension AppStore {
     /// handedSource is how `overlay` travels to another Mac: a loopback URL is reached through that Mac's own forward to
     /// this host. Nil for a page that cannot be handed over.
     static func handedSource(_ overlay: HtmlOverlay, imagePixels: ImagePixels?) -> PresentationPageSource? {
-        if case .url(let url) = overlay.source, HtmlSource.isLoopback(url.absoluteString) { return .forwarded(url.absoluteString) }
+        if case .url(let url) = overlay.source, HtmlSource.namesLoopback(url.absoluteString) { return .forwarded(url.absoluteString) }
         return presentationSource(overlay.source, imagePixels: imagePixels)
     }
 
@@ -121,20 +121,8 @@ extension AppStore {
                          chromeless: overlay.chromeless, javascript: overlay.javascript, navigation: overlay.navigation,
                          browse: overlay.browse, persistent: overlay.persistent, backgroundColor: backgroundColor,
                          pane: pane.map { .identity($0) }, sizePercent: sizePercent, points: points, follow: follow,
-                         markdownLinks: overlay.markdownLinks, textLog: overlay.textLog, acceptFiles: overlay.acceptFiles)
-    }
-
-    /// presenterShows is whether viewer `owner` speaks the page frames and, for a content page, its sources; a log page
-    /// also needs live text pages, which an older viewer would show as a static page, and an accepting page `page.accept`.
-    func presenterShows(_ needs: RemotePageNeeds, owner: Int) -> Bool {
-        guard let hub = presentationHub, PresentationHub.pageKinds.allSatisfy({ hub.supports($0, owner: owner) }) else { return false }
-        if needs.log, !hub.supports(PresentationHub.pageTextKind, owner: owner) { return false }
-        if needs.accepts, !hub.supports(PresentationHub.pageAcceptKind, owner: owner) { return false }
-        if needs.source?.isContent == true, !hub.supports(PresentationHub.pageContentKind, owner: owner) { return false }
-        if case .document? = needs.source { return hub.supports(PresentationHub.pageDocumentKind, owner: owner) }
-        if case .pdf? = needs.source { return hub.supports(PresentationHub.pagePdfKind, owner: owner) }
-        if case .forwarded? = needs.source { return hub.supports(PresentationHub.pageForwardKind, owner: owner) }
-        return true
+                         markdownLinks: overlay.markdownLinks.map { MarkdownLinkGrant(path: WirePath.toWire($0.path), root: WirePath.toWire($0.root)) },
+                         textLog: overlay.textLog, acceptFiles: overlay.acceptFiles)
     }
 
     /// sendPageRequest offers `request` to viewer `owner` as that viewer can show it: one that predates links gets the
@@ -162,7 +150,7 @@ extension AppStore {
     func offerPendingPage(_ slot: RemoteOverlaySlot, in session: Session, now: Date) -> Bool {
         guard slot.owner == nil, var request = slot.page?.request,
               let owner = pendingRecipient(session, paneIdentity: request.pane?.identity, for: .page(request.needs)),
-              mayHandOver(slot.job, to: owner), presenterShows(request.needs, owner: owner)
+              mayHandOver(slot.job, to: owner)
         else { return false }
         let merged = reoffer(&request, from: slot, token: UUID().uuidString, owner: owner)
         let hidden = slot.page?.effectiveHidden == true
@@ -350,14 +338,15 @@ extension AppStore {
     /// presentationSource is how `source` travels to another Mac; nil for a page that is itself a replica or
     /// is unreadable, and for an image whose probed size is not given.
     public static func presentationSource(_ source: HtmlSource, imagePixels: ImagePixels? = nil) -> PresentationPageSource? {
+        let wire = WirePath.toWire
         switch source {
-        case .file(let path, let grantRoot): return .file(path: path, grantRoot: grantRoot)
+        case .file(let path, let grantRoot): return .file(path: wire(path), grantRoot: grantRoot.map(wire))
         case .url(let url): return .url(url.absoluteString)
-        case .image(let path): return imagePixels.map { .image(path: path, width: $0.width, height: $0.height) }
-        case .markdown(let path): return .markdown(path: path)
-        case .text(let path, let line): return .text(path: path, line: line)
-        case .document(let path): return .document(path: path)
-        case .pdf(let path): return .pdf(path: path)
+        case .image(let path): return imagePixels.map { .image(path: wire(path), width: $0.width, height: $0.height) }
+        case .markdown(let path): return .markdown(path: wire(path))
+        case .text(let path, let line): return .text(path: wire(path), line: line)
+        case .document(let path): return .document(path: wire(path))
+        case .pdf(let path): return .pdf(path: wire(path))
         case .replica, .unreadable: return nil
         }
     }

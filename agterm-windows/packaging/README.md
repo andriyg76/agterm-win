@@ -1,7 +1,7 @@
 # agterm-win packaging
 
 Running `.github/workflows/windows-release.yml` (Actions ▸ windows-release ▸ Run workflow, or
-`gh workflow run windows-release.yml --ref windows-port -f kind=incremental`) tags the next version, builds the x64 and
+`gh workflow run windows-release.yml --ref windows-port -f kind=minor`) tags the next version, builds the x64 and
 arm64 stages natively on `windows-2022` and `windows-11-arm` with `scripts\release.ps1 -Step stage`, has SignPath sign both stages' exes
 in one request, builds the installers, portable zips and MSIX from them with `-Step package`, has SignPath sign the installers
 in a second request once `SIGNPATH_ORGANIZATION_ID` is set (releases ship unsigned until then), and publishes the release. `scripts\release.ps1 -Version <version> [-Arch x64|arm64] [-Publish]` does the same locally for the
@@ -14,23 +14,28 @@ enforces it). The last 4-part tag, `v0.44.1.11`, counts as the Store's `0.44.101
 
 | `kind` | Branch | Next |
 |---|---|---|
-| `incremental` | `windows-port` or `version/v<major>.<minor>` | `0.44.1012` → `0.44.1013` |
-| `minor` | `windows-port` | `0.45.1`; also creates `version/v0.44` at the last `0.44` tag |
-| `major` | `windows-port` | `1.0.1`; also creates `version/v<previous line>` |
+| `minor` | `windows-port` | `0.47.1`; also creates `release/v0.47` at that release's commit |
+| `major` | `windows-port` | `1.0.1`; also creates `release/v1.0` |
+| `incremental` | `release/v<major>.<minor>` | `0.47.1` → `0.47.2` |
 
 Moving `AGTERM_VERSION` to a new upstream release is a separate change (merge the upstream tag and bump the file in
 one PR) and implies no release kind.
 `agterm-windows/VERSION` holds the current line as `<major>.<minor>.0`, the version every unreleased build (CI,
 `stage.ps1`) carries, so a line's first release is `.1`. An `incremental` leaves it alone; a `minor` or `major` release commits the new line's `.0` to the
 branch first and builds that commit. Locally, set it by hand before `release.ps1 -Publish` of a new line.
-A `version/v*` release maintains a superseded line and is published without GitHub's Latest.
-Any other branch or kind/branch pairing fails before the build, and `windows-port` refuses a patch for a line once its
-`version/v*` branch exists. MSIX takes the version with a `.0` fourth part, as the Store requires.
+A line's patches are released only from its `release/v<major>.<minor>` branch, which the line's first release creates
+at the commit it built, with the same `SERVER_RELEASE` and release-notes commit as `windows-port`. Fixes reach it as
+cherry-picks or PRs into that branch, and each patch needs its own `docs/release-notes/next.md` there.
+A patch takes GitHub's Latest while its line is the newest released one, and goes out without it once a newer line has
+shipped.
+Any other branch or kind/branch pairing fails before the build: `windows-port` releases no patch, and a `release/v*`
+branch releases nothing but its own line's patches.
+MSIX takes the version with a `.0` fourth part, as the Store requires.
 
 - **GitHub**: `-Publish` uploads the installer, the portable zip and their `.sha256` files to this fork's release
   `v<version>`, creating it for the first architecture and adding to it for the second.
 - **Portable zip**: `agterm-win-<version>-<arch>-portable.zip` is the stage `release.ps1` signs, unpacked into any
-  folder and started with `agterm-win.exe`; it skips the installer's Start menu entry and PATH change, so add the folder
+  folder and started with `agterm.exe`; it skips the installer's Start menu entry and PATH change, so add the folder
   to PATH for `agtermctl`. Its exes are signed whenever the installer is.
 - **winget / Chocolatey**: `scripts\package-managers.ps1 -Version <version>` renders `winget/` and `chocolatey/` for
   that release's two installers into `build\package-managers\<version>`. The winget folder goes to a `microsoft/winget-pkgs` PR as
@@ -69,7 +74,7 @@ A development build uses the committed `agterm-windows/SERVER_RELEASE` (`<owner>
 without the terminal: the pre-release `server-v<next patch>-agw.pre<N>` holding only the tarballs and `agterm-server.sha256`,
 then commits `SERVER_RELEASE` to that branch, so a pull request gates the server it changes before merge.
 `release.ps1` checks the sha256 against an upstream DMG only while `SERVER_RELEASE` names `umputun/agterm`.
-`server.yml` also gates pull requests into `windows-port`, `version/v*` and `release/v*` that change `agtermCore`,
+`server.yml` also gates pull requests into `windows-port` and `release/v*` that change `agtermCore`,
 the server's resources or its packaging: the server tests always, the packaging when a packaging script changed.
 The package job restores each architecture's staged zmx and the static Linux SDK from the Actions cache, so it fetches
 zmx's dependencies (one lives on codeberg.org) only when `ZMX_REV`, the Zig version or `scripts/zmx-patches` change.

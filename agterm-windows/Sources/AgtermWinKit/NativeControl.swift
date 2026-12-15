@@ -50,11 +50,17 @@ public protocol NativeControlHost: AnyObject {
     var localRecent: LocalRecent { get }
     /// reopenAttached shows an attached row's closed session again from its origin, as a Mac's `reopenAttached` does.
     func reopenAttached(_ id: UUID) async -> ControlResponse
+    /// attachedOriginSupports is whether attached row `id`'s origin takes frame `kind`, nil while its stream is not up.
+    func attachedOriginSupports(_ id: UUID, kind: String) -> Bool?
+    /// leadRestartedPane takes the lead of pane `identity` of row `id` with a fresh claiming attach, once its origin
+    /// confirmed restarting it: the old attachment's role says nothing about the new shell. Only a pane the row lays out.
+    func leadRestartedPane(_ identity: UUID, session id: UUID)
     /// holdCompanionFollow keeps `host`'s attached rows from following its new companions until the matching release.
     func holdCompanionFollow(_ host: String)
     func releaseCompanionFollow(_ host: String)
     func renameSession(_ id: UUID, to name: String) async -> ControlResponse
-    func restartSession(_ id: UUID) async -> ControlResponse
+    /// restartSession takes `pane` and `command` to a server row; a local session runs its own program again.
+    func restartSession(_ id: UUID, pane: ZmxPaneRole, command: String?) async -> ControlResponse
     /// revealSession shows a local session's focused-pane folder in Explorer; false when it has no existing one here.
     func revealSession(_ id: UUID) -> Bool
     func selectSession(_ id: UUID)
@@ -326,7 +332,6 @@ public enum NativeControl {
     }
 
     public static func handle(_ request: ControlRequest, host: NativeControlHost, version: String) async -> ControlResponse {
-        if let refusal = defineRemoteLine(request) { return failure(refusal) }
         if let remote = await remoteZmx(request, host: host) { return remote }
         if let attached = await attachedForward(request, host: host) { return attached }
         let page = PageSessionRefusal.refusal(request) { target, _ in
@@ -361,6 +366,8 @@ public enum NativeControl {
         case .updateCheck:
             if request.target != nil || request.args?.window != nil { return failure("update.check takes no target or --window") }
             return await host.checkForUpdates()
+        case .remoteList:
+            return await listRemotes(request)
         case _ where NativeStructure.interactionCommands.contains(request.cmd):
             return await ControlDispatcher(actions: NativeStructure(store: host.localStore, interactions: host)).dispatch(request)
                 ?? failure("\(request.cmd.rawValue) is not supported on Windows")
@@ -395,7 +402,13 @@ public enum NativeControl {
             guard let name = request.args?.name else { return failure("session.rename requires a name") }
             return await withSession(request.target, host: host) { await host.renameSession($0, to: name) }
         case .sessionRestart:
-            return await withSession(request.target, host: host) { await host.restartSession($0) }
+            var pane = ZmxPaneRole.left
+            if let raw = request.args?.pane {
+                guard let parsed = ZmxPaneRole(controlName: raw) else { return failure("invalid pane: \(raw)") }
+                pane = parsed
+            }
+            let command = request.args?.command
+            return await withSession(request.target, host: host) { await host.restartSession($0, pane: pane, command: command) }
         case .windowFullscreen:
             switch window(request.target, host: host) {
             case .failure(let refusal): return failure(refusal.message)
@@ -771,23 +784,11 @@ public enum NativeControl {
                            uuid[8], uuid[9], uuid[10], uuid[11], uuid[12], uuid[13], uuid[14], uuid[15]))
     }
 
-    /// defineRemoteLine makes a request's `remoteLine` its host's remote for this run (the agent skill's one-off host),
-    /// on the commands that take a host; any other command refuses it rather than dropping it.
-    private static func defineRemoteLine(_ request: ControlRequest) -> String? {
-        guard let line = request.args?.remoteLine else { return nil }
-        guard [.windowRemoteOpen, .sessionRemoteNew, .zmxTree, .zmxAttach, .zmxAttachGroup].contains(request.cmd) else {
-            return "\(request.cmd.rawValue) takes no remote line"
-        }
-        guard let name = request.args?.host, !name.isEmpty else { return "\(request.cmd.rawValue): a remote line needs a host" }
-        return RemoteCommands.defineTransient(name: name, line: line)
-    }
-
-    /// remoteServer resolves a destination to a `remotes.conf` remote, or says why it names none: agterm-win reaches
-    /// no ssh host.
+    /// remoteServer resolves a destination to a `remotes.conf` remote or, as upstream does, an ssh destination.
     private static func remoteServer(_ destination: String?, command: String, host: NativeControlHost) -> Result<String, Refusal> {
         guard let destination, !destination.isEmpty else { return .failure(Refusal(message: "\(command) requires a host")) }
-        guard host.remoteNames.contains(destination) else {
-            return .failure(Refusal(message: "\(command): \(destination) is not defined in \(RemoteCommands.fileName)"))
+        guard host.remoteNames.contains(destination) || RemoteCommands.sshDestination(destination) != nil else {
+            return .failure(Refusal(message: "\(command): \(destination) is neither defined in \(RemoteCommands.fileName) nor an ssh destination"))
         }
         return .success(destination)
     }
@@ -861,7 +862,7 @@ public enum NativeControl {
     private static func sessionNode(_ local: Local, shape: ControlSessionNode, host: NativeControlHost) -> ControlSessionNode {
         let indicator = local.indicator
         let shown = indicator.status != .idle
-        return ControlSessionNode(id: local.id.uuidString, name: local.name, cwd: local.cwd, title: local.title, active: shape.active,
+        return ControlSessionNode(id: local.id.uuidString, name: local.name, cwd: WirePath.toWire(local.cwd), title: local.title, active: shape.active,
                            split: shape.split, hasSplit: shape.hasSplit, backedByZmx: local.backedByZmx,
                            splitAxis: shape.splitAxis, splitRatio: shape.splitRatio,
                            splitFocused: shape.splitFocused, overlay: shape.overlay, overlaySizePercent: shape.overlaySizePercent,

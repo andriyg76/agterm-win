@@ -23,10 +23,11 @@ as real keys: the first Esc clears its search, the second closes it, and Ctrl+. 
 the window, to watch a case run. (`run.ps1` keeps the filter in `$casePatterns`; do not name a loop variable `$case`
 while `-Case` is set — PowerShell treats `$Case` and `$case` as the same variable.)
 
-CI runs the same cases on the runner desktop through `ci-run.ps1`: `windows.yml` against its x64 build, and the
-informational `arm64.yml` against the arm64 portable zip of the latest `windows-port` build, with that build's cases.
+CI runs the same cases on the runner desktop through `ci-run.ps1` (`integration.yml`), always on a portable zip, the
+build a release ships: `windows.yml` on its own x64 zip, and the informational `arm64.yml` on the arm64 zip of the
+latest `windows-port` build, with that build's cases.
 `arm64.yml` also runs the latest aarch64 agterm-server tarball on `ubuntu-24.04-arm` (`scripts/server-smoke.sh`).
-`ci-run.ps1` turns on WER LocalDumps into the results' `dumps\agterm-server-win` (full) and `dumps\agtermctl` (mini),
+`ci-run.ps1` turns on WER LocalDumps into the results' `dumps\agterm-server` (full) and `dumps\agtermctl` (mini),
 after a fail-fast probe whose log line says whether the runner's job lets a dump through (#511).
 
 `-Case sidebar-resize` reproduces #62 with real mouse input through Windows hit testing. It grabs the divider
@@ -54,7 +55,7 @@ buttons and the keymap's chords, and reads back the tree, each pane's text and w
 
 `agent-status-cases.ps1` sets agent status, context and info and reads them back through the tree and the title bar,
 then runs the staged Claude Code, Codex, Copilot CLI and agy adapters with a hook's JSON on stdin, as the agents run them. `agent-hooks-worker` runs them
-beneath copies of cmd.exe named after agents (and `agterm-win`, where the adapters' ancestry walk stops), checking that a
+beneath copies of cmd.exe named after agents (and `agterm`, where the adapters' ancestry walk stops), checking that a
 worker started by another agent leaves the spawner's status alone and a Codex directly in its pane still reports (#221).
 
 `message-cases.ps1` sends `agtermctl msg` from inside one pane to another, reads the pending count, the `message` event
@@ -90,8 +91,13 @@ passed and are recorded in `cases.json` under `skipped`.
 | `overlay-local-html` | local WebView2 `--html` | always (`overlay-html` alias) |
 | `overlay-page-keys` | a real Esc reaches a text page's own script and clears its search | always |
 | `overlay-escape` | with no click, Esc clears a text page's search then closes it; Ctrl+. closes a page with no search | always |
+| `overlay-failed-page-keys` | a page that failed to load keeps the keyboard on its host: Ctrl+P opens the palette over it, Esc closes it | always |
+| `remote-list` | `agtermctl remote list`: remotes.conf records in file order by name, `self` on an ssh record to this PC's sshd (loopback on 22) and on no other host, forwarded port or command record; `--window` refused (#660) | always |
+| `sidebar-drag-several` | Ctrl+click and Shift+click mark sidebar rows without moving the selection; a drag of a marked row nests the marked top-level sessions under a session in order, or makes marked companions top-level before a row; a plain click clears the marks (#662) |
+| `catalog-status-glyph` | a window's catalog carries each session's status glyph as the sidebar draws it: Settings' shape and color, a `--color` override, `--blink` (#663) | always |
 | `restore-rerun` | Re-run commands: `restore.capture`, relaunch replay in PowerShell and Git Bash, denylist | always |
 | `restore-live` | Live sessions: a clean quit captures, a daemon that did not survive re-runs the command | always |
+| `restore-autosave` | Re-run commands with no quit or capture: the autosave (every 5 minutes, 3 s via `AGTERM_WIN_FOREGROUND_AUTOSAVE_SECONDS`) saves each pane's program, a killed app re-runs it, and a pane whose folder is gone comes back at a prompt (#659) | always |
 | `link-open` | `browser links` and its `tree` read-back, a Ctrl+clicked link as the session's page overlay at overlay75's size, Settings' Open links in | always |
 | `click-file-opener` | a keymap `open *.md` rule runs instead of the page for a Ctrl+clicked markdown path, with the file in `AGT_PATH` (#443) | always |
 | `docker-server-click-file` | a path Ctrl+clicked in a server pane opens the Linux server's page here through `link.click`, and a path the server lacks opens nothing (`server-click-cases.ps1`, #443) | skip without Docker |
@@ -103,21 +109,23 @@ passed and are recorded in `cases.json` under `skipped`.
 | `overlay-server-disconnected` | WSL smoke, overlay on unknown id | always |
 | `overlay-server-program` | WSL catalog program overlay | skip unless `AGTERM_WIN_GATE_WSL` |
 | `overlay-server-html` | WSL catalog `--html` | skip unless `AGTERM_WIN_GATE_WSL` |
-| `server-panes` | agterm-server split, scratch, ratio and focus, mail, pages, HUD and sounds, on a local agterm-server-win (`local-server-cases.ps1`, #428) | skip without `AGTERM_WIN_SERVER_ZIP` |
+| `server-panes` | agterm-server split, both panes leading and a restarted pane leading again (#607, #594), scratch, ratio and focus, mail, pages, HUD and sounds, on a local agterm-server (`local-server-cases.ps1`, #428) | skip without `AGTERM_WIN_SERVER_ZIP` |
 | `docker-server-panes` | `server-panes` against the Linux agterm-server on the `docker-remote` container (gate) | skip without Docker running Linux containers |
-| `server-detach`, `server-pickers` | detach/reattach and the remote pickers on a local agterm-server-win (`server-twin-cases.ps1`, #428); their `docker-` twins run the same on the Linux server in the gate | skip without `AGTERM_WIN_SERVER_ZIP` / Docker |
-| `default-folder`, `server-default-folder` | a workspace's and the root's default folder start new sessions there, `--cwd` wins, clear and refusals; the server one on a local agterm-server-win, its `docker-` twin over ssh in the gate (`default-folder-cases.ps1`, #480) | `server-` skips without `AGTERM_WIN_SERVER_ZIP`, `docker-` without Docker |
-| `phone-cli` | `agtermctl phone list`, `push`, `remove` and the `pair`/`redeem` refusals on a keys file of the case's own (`AGTERM_SSH_FIXTURE`, debug builds), the push book in the state directory (`phone-cases.ps1`, #489) | always |
+| `server-detach`, `server-pickers` | detach/reattach and the remote pickers on a local agterm-server (`server-twin-cases.ps1`, #428); their `docker-` twins run the same on the Linux server in the gate | skip without `AGTERM_WIN_SERVER_ZIP` / Docker |
+| `default-folder`, `server-default-folder` | a workspace's and the root's default folder start new sessions there, `--cwd` wins, clear and refusals; the server one on a local agterm-server, its `docker-` twin over ssh in the gate (`default-folder-cases.ps1`, #480) | `server-` skips without `AGTERM_WIN_SERVER_ZIP`, `docker-` without Docker |
+| `phone-cli` | `agtermctl phone list`, `push`, `remove` and the `pair`/`redeem` refusals on a keys file of the case's own (`AGTERM_SSH_FIXTURE` under the `ssh-fixture` test hook), the push book in the state directory (`phone-cases.ps1`, #489) | always |
 | `phone-probe` | the iPhone app's `agtermctl version` probe reads the terminal as a Mac serving every window (`macCatalog.windows`) | always |
 | `phone-held` | agterm-win holds an agent's question for a paired phone while no one views its pane: refused unpaired and, where the desktop takes `SendInput` (not a hosted runner), while the window shows the pane on a PC in use; held while minimized and listed in the activity catalog, answered with `question answer`, cancelled, handed back by a key in the pane and, with `SendInput`, by showing the window, refused after the phone's line goes | always |
 | `server-phone-held` | an agent's question is held for a paired phone only while no window shows its pane: refused unpaired and, with `SendInput`, while shown, held after `session detach`, handed back on reattach, refused after `phone remove`; its `docker-` twin over ssh in the gate and `wsl-phone-held` in `wsl-server-gate.ps1` | skip without `AGTERM_WIN_SERVER_ZIP`, `docker-` without Docker |
-| `server-phone-pair` | the `docker-server-phone-pair` flow against agterm-server-win on the runner, the phone logging in to the runner's own Win32-OpenSSH sshd (installed and started by the case, DefaultShell `agterm-ssh.exe`, no `Match Group administrators`, see #508) as the runner's user; the invite must run the server's agtermctl by its quoted Windows path | GitHub-hosted runners only (it changes the machine's sshd); skip without `AGTERM_WIN_SERVER_ZIP` |
+| `server-phone-pair` | the `docker-server-phone-pair` flow against agterm-server on the runner, the phone logging in to the runner's own Win32-OpenSSH sshd (installed and started by the case, DefaultShell `agterm-sh.exe`, no `Match Group administrators`, see #508) as the runner's user; the invite must run the server's agtermctl by its quoted Windows path | GitHub-hosted runners only (it changes the machine's sshd); skip without `AGTERM_WIN_SERVER_ZIP` |
+| `pair-phone-window` | Pair Phone to Current Window… in a window on agterm-server, the phone logging in to the runner's sshd as in `server-phone-pair`: with Dialog style Classic the code, an address typed under it (which the new code must name), the phone's digits and Decline are cards and nothing is added; with Terminal they are ask panels and Add Phone adds the phone; snapshots of each step are the feature's showcase | GitHub-hosted runners only (it changes the machine's sshd); skip without `AGTERM_WIN_SERVER_ZIP` |
+| `pair-phone-local` | Pair Phone to Current Window… in the main window, with Dialog style Terminal: the code panel, the phone logging in to the runner's sshd and added at once, the added panel; the snapshots are the site's phone page | GitHub-hosted runners only (it changes the machine's sshd) |
 | `settings-phone-pair` | Settings ▸ Phones on the runner's own sshd (as in `server-phone-pair`): Add Phone… shows a code without a confirmation step, Copy Code hands it to the phone, the phone logs in and is added at once, the dialog names it, `phone list` reads it, and Remove takes it off; snapshots of the code, the added phone and the list | GitHub-hosted runners only (it changes the machine's sshd) |
 | `docker-server-phone-pair` | `phone pair` in a pane of a server window reached over ssh, with the case playing the iPhone app from Windows through the same published sshd: the code's host key checks out, its invite seed logs in, the pane and the redeem show the same digits, a typed y adds the phone and removes the invite; snapshots of the code and the prompt | gate only (Docker) |
-| `local-server-overlay-program`, `local-server-overlay-html`, `local-server-status` | the WSL gate's overlay and status cases on a local agterm-server-win session | skip without `AGTERM_WIN_SERVER_ZIP` |
-| `server-older-asks`, `server-suffix-asks` | a local agterm-server-win reporting an older or differently suffixed version asks before replacing it, and Keep installed leaves it (#498; `local-server-version-cases.ps1`, bodies shared with the `docker-` cases) | skip without `AGTERM_WIN_SERVER_ZIP` |
+| `local-server-overlay-program`, `local-server-overlay-html`, `local-server-status` | the WSL gate's overlay and status cases on a local agterm-server session | skip without `AGTERM_WIN_SERVER_ZIP` |
+| `server-other-version-connects` | a local agterm-server reporting another version, reached through its agterm-sh.exe, connects with no question and no install (#608; `local-server-version-cases.ps1`) | skip without `AGTERM_WIN_SERVER_ZIP` |
 | `server-presentation` | a server session's terminal and gui asks, a pending ask on an unselected session and picks show in the server window and answer the server (`server-presentation-cases.ps1`, #499); `docker-server-presentation` runs the same on the Linux server in the gate | skip without `AGTERM_WIN_SERVER_ZIP` / Docker |
-| `attach-remote`, `server-sidebar-churn` | `zmx attach --companions` and Attach Remote... (#380), and the server's agtermctl churning workspaces leaving the server sidebar as a full repaint draws it (#341), on a local agterm-server-win (`server-attach-cases.ps1`); their `docker-` twins run the same on the Linux server in the gate | skip without `AGTERM_WIN_SERVER_ZIP` / Docker |
+| `attach-remote`, `server-sidebar-churn` | `zmx attach --companions` and Attach Remote... (#380), a restarted split that stays and leads its new shell (#606, #594), and the server's agtermctl churning workspaces leaving the server sidebar as a full repaint draws it (#341), on a local agterm-server (`server-attach-cases.ps1`); their `docker-` twins run the same on the Linux server in the gate | skip without `AGTERM_WIN_SERVER_ZIP` / Docker |
 
 Sandbox needs the `Containers-DisposableClientVM` feature, a restart, and one manual start from Start to finish
 installing its client. Each case leaves `screen.txt`, its state directory (`agterm-win.log`, `crash.log`) and

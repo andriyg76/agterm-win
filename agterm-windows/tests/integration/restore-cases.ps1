@@ -111,3 +111,58 @@ $shellCases["restore-live"] = {
 }
 
 $shellTeardowns["restore-live"] = $shellTeardowns["live-reset"]
+
+# Re-run commands with no clean quit and no `restore capture`: the window's own autosave (every 5 minutes, 3 s here)
+# records what each pane runs, so a killed app brings it back; a pane whose folder was deleted comes back at a prompt.
+$shellPreparations["restore-autosave"] = {
+    param($state)
+    Set-Content (Join-Path $state "native.json") '{"general": {"restoreMode": "rerun"}}'
+}
+$shellLaunches["restore-autosave"] = @{ Environment = { param($state) @{ AGTERM_WIN_FOREGROUND_AUTOSAVE_SECONDS = "3" } } }
+
+$shellCases["restore-autosave"] = {
+    param($Shell)
+    $state = $Shell.State
+    $gone = Join-Path $Shell.Dir "gone-folder"
+    New-Item -ItemType Directory -Force $gone | Out-Null
+    $kept = New-PowerShellSession $state
+    $moved = New-PowerShellSession $state @("--cwd", $gone)
+    if (-not $kept -or -not $moved -or -not (Wait-Prompt $state $kept) -or -not (Wait-Prompt $state $moved)) {
+        return @("the sessions never reached their prompts")
+    }
+    Invoke-Ctl $state @("session", "type", "ping.exe -n 600 127.0.0.1`r", "--target", $kept) | Out-Null
+    Invoke-Ctl $state @("session", "type", "ping.exe -n 601 127.0.0.1`r", "--target", $moved) | Out-Null
+    if (-not (Test-Pinging $state $kept 15) -or -not (Test-Pinging $state $moved 15)) { return @("ping never answered in the first launch") }
+
+    Note "wait for the autosave to write both pings, with no restore capture and no quit"
+    $saved = Wait-Until { $text = Get-Content (Join-Path $state "windows\*.json") -Raw; if ($text -match "(?s)-n.{0,40}600" -and $text -match "(?s)-n.{0,40}601") { $text } } 20
+    if (-not $saved) { return @("the autosave never saved the running pings: $(Get-Content (Join-Path $state "windows\*.json") -Raw)") }
+
+    Note "kill the app, delete one pane's folder, relaunch"
+    Stop-Shell $Shell
+    # A killed app leaves its panes' processes behind: the ping running in the folder, and the shell that started it,
+    # hold it open, so stop them before deleting it, as a reboot would.
+    Get-CimInstance Win32_Process -Filter "Name = 'PING.EXE'" | Where-Object { $_.CommandLine -match "-n 60[01] 127" } | ForEach-Object {
+        Stop-Process -Id $_.ParentProcessId -Force -ErrorAction SilentlyContinue
+        Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+    }
+    if (-not (Wait-Until { Remove-Item -Recurse -Force $gone -ErrorAction SilentlyContinue; -not (Test-Path $gone) } 15)) {
+        return @("the deleted pane's folder stayed in use after the app was killed")
+    }
+    $failures = @()
+    $again = Start-Shell (Split-Path $Shell.Dir -Leaf) $null (@{ CaseWaits = $true } + $shellLaunches["restore-autosave"])
+    try {
+        if (-not (Wait-Until { (Invoke-Ctl $state @("tree")).ok } 30)) { return @("the relaunched app did not answer") }
+        if (-not (Test-Pinging $state $kept 20)) {
+            $failures += "the relaunch did not re-run the autosaved ping: '$((Invoke-Ctl $state @("session", "text", "--target", $kept)).result.text)'"
+        }
+        Start-Sleep -Seconds 3
+        if ((Invoke-Ctl $state @("session", "text", "--target", $moved)).result.text -match "Reply from|Pinging") {
+            $failures += "the relaunch re-ran a command whose folder is gone"
+        }
+        Save-Snapshot $again "autosave-rerun"
+    } finally {
+        Stop-Shell $again
+    }
+    $failures
+}

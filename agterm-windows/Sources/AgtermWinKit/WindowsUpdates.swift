@@ -9,7 +9,7 @@ public enum WindowsUpdates {
     public enum Channel: String, Sendable, CaseIterable {
         case github, winget, choco, zip, store
 
-        /// read is the channel file beside agterm-win.exe (`{app}\channel` from the installer, `channel` in the portable
+        /// read is the channel file beside agterm.exe (`{app}\channel` from the installer, `channel` in the portable
         /// zip); a packaged copy is the Store's whatever the file says.
         public static func read(_ text: String?, packaged: Bool) -> Channel? {
             if packaged { return .store }
@@ -42,7 +42,7 @@ public enum WindowsUpdates {
         public var asksStore: Bool { self == .store }
     }
 
-    /// feed is GitHub's latest release of this fork, which leaves out the `version/v*` maintenance lines.
+    /// feed is GitHub's latest release of this fork, which leaves out patches of an older `release/v*` line.
     public static let feed = URL(string: "https://api.github.com/repos/andriyg76/agterm-win/releases/latest")!
     public static let wingetCommand = "winget upgrade andriyg76.agterm-win"
     public static let chocoCommand = "choco upgrade agterm-win"

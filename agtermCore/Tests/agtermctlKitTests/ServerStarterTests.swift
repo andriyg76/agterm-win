@@ -17,7 +17,6 @@ struct ServerStarterTests {
             ServerStarter(
                 capture: { argv in
                     let line = argv.last ?? ""
-                    if line == RemoteHostProbe.shellLine { return (true, Data("agterm-probe %OS%\n".utf8)) }
                     if line == "uname -sm" { return (true, Data("Linux x86_64\n".utf8)) }
                     let next = self.facts.count > 1 ? self.facts.removeFirst() : self.facts[0]
                     return (true, Data(next.utf8))
@@ -44,7 +43,7 @@ struct ServerStarterTests {
     @Test func anInstalledStoppedServerIsStarted() throws {
         let host = Host(facts: [Self.facts(server: "0.45.6-agw")])
         #expect(try host.starter().start(connection, shipped: "0.45.6-agw", options: .init()) == 0)
-        #expect(host.ran == [try ServerInstall.startCommand(connection, target: .linux(architecture: "x86_64"), shell: .posix)])
+        #expect(host.ran == [try ServerInstall.startCommand(connection)])
     }
 
     @Test func aRunningTerminalNeedsNothing() throws {

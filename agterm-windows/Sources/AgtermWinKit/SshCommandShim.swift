@@ -29,6 +29,8 @@ public enum SshCommandShim {
     /// assignment names Mac and Linux directories, so the shim's own `agtermctl.exe` replaces it.
     static func chain(_ script: String) -> Plan {
         guard var words = words(script) else { return .passthrough }
+        // a probe through a record or destination that carries its words as `{cmd}` (`RemoteCommands.invocation`)
+        if words == ["true"] { return .exit(0) }
         if let first = words.first, isAssignment(first), words.dropFirst().first == "&&" { words.removeFirst(2) }
         if words.first == "exec" { words.removeFirst() }
         guard words.first == "agtermctl", !words.dropFirst().contains(where: isOperator) else { return .passthrough }
@@ -36,7 +38,7 @@ public enum SshCommandShim {
     }
 
     /// attach reads `ZMX_…= … <zmx> attach <daemon> /bin/sh -c <guard>`, with the daemon by its portable name, which
-    /// is mapped back to agterm-win's local one, and the POSIX guard swapped for a cmd one.
+    /// is mapped back to this host's local one (a pane's or a server scratch's), and the POSIX guard swapped for a cmd one.
     static func attach(_ words: [String]) -> Plan {
         let assignments = Array(words.prefix(while: isAssignment))
         let rest = Array(words.dropFirst(assignments.count))
@@ -45,7 +47,7 @@ public enum SshCommandShim {
     }
 
     static func localDaemon(_ name: String) -> String {
-        ZmxSupport.paneIdentity(fromDaemonName: name).map(ZmxSupport.localDaemonName) ?? name
+        ZmxSupport.hostDaemonName(name)
     }
 
     static func isAssignment(_ word: String) -> Bool {
@@ -110,6 +112,15 @@ public enum SshCommandShim {
     }
 
     /// commandLine is `argv` as one CreateProcess line, each word read back by the program's C runtime.
+    /// formerShellNotice is what to tell the user when sshd's DefaultShell (`HKLM\SOFTWARE\OpenSSH`) still names the shim
+    /// by its name before #630: that copy keeps shipping, but goes in a later release, and only an administrator can repoint it.
+    public static func formerShellNotice(defaultShell: String?) -> String? {
+        guard let defaultShell, defaultShell.lowercased().hasSuffix(#"\agterm-ssh.exe"#) else { return nil }
+        let renamed = String(defaultShell.dropLast("agterm-ssh.exe".count)) + "agterm-sh.exe"
+        return "sshd's DefaultShell runs agterm-ssh.exe, which a later release removes; in an administrator PowerShell run "
+            + "New-ItemProperty HKLM:\\SOFTWARE\\OpenSSH DefaultShell -Value \"\(renamed)\" -PropertyType String -Force"
+    }
+
     public static func commandLine(_ argv: [String]) -> String {
         argv.map(WindowsCommandLine.quoted).joined(separator: " ")
     }

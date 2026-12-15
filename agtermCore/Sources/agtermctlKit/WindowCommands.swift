@@ -179,8 +179,6 @@ struct Window: ParsableCommand {
             @Argument(help: "The ssh destination running agterm-server or agterm.") var host: String
             @Option(name: .long, help: "The Mac HOST's window to show, an id or unique prefix; needed when it has several open.")
             var originWindow: String?
-            @Option(name: .long, help: "agterm for Windows: a remote.properties command line defining HOST for this run only, never written.")
-            var line: String?
             @Option(name: .long, help: """
                 agterm for Windows: give up on HOST after this many seconds without an answer and ask nothing (at most 86400); \
                 waits for the outcome, printing the window id once connected, or why not and exiting 1.
@@ -243,7 +241,6 @@ struct Window: ParsableCommand {
             func makeRequest() throws -> ControlRequest {
                 var args = ControlArgs(host: host)
                 args.originWindow = originWindow
-                args.remoteLine = line
                 args.timeout = timeout
                 return ControlRequest(cmd: .windowRemoteOpen, args: args)
             }

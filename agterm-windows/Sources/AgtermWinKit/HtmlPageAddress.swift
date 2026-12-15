@@ -7,28 +7,20 @@ import agtermCore
 public enum HtmlPageAddress {
     static let domain = "agterm-page.invalid"
 
-    /// url is `path` (a Windows path for a local page, a POSIX one for a server's) on page `id`'s origin.
+    /// url is `path` (a Windows path for a local page, a server's wire path) on page `id`'s origin.
     public static func url(page id: UUID, path: String) -> URL? {
         var components = URLComponents()
         components.scheme = "https"
         components.host = host(id)
-        let slashed = path.replacingOccurrences(of: "\\", with: "/")
-        components.path = slashed.hasPrefix("/") ? slashed : "/" + slashed
+        components.path = WirePath.wire(windows: path)
         return components.url
     }
 
-    /// path is the file `address` asks for on page `id`'s origin, nil for any other address.
+    /// path is the wire path of the file `address` asks for on page `id`'s origin, nil for any other address.
     public static func path(of address: String, page id: UUID) -> String? {
         guard let components = URLComponents(string: address), components.scheme == "https",
               components.host?.lowercased() == host(id) else { return nil }
-        let path = components.path
-        // `/C:/x` is the Windows path `C:/x`
-        return isWindowsPath(String(path.dropFirst())) ? String(path.dropFirst()) : path
-    }
-
-    /// isWindowsPath tells a local page's `C:/x` from a server's `/x`.
-    public static func isWindowsPath(_ path: String) -> Bool {
-        path.count >= 2 && path.first?.isLetter == true && path.dropFirst().first == ":"
+        return components.path
     }
 
     static func host(_ id: UUID) -> String { id.uuidString.lowercased() + "." + domain }

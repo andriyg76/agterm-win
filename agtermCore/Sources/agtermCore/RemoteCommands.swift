@@ -26,12 +26,16 @@ public struct RemoteCommands: Equatable, Sendable {
     #endif
     public static let propertiesFileName = "remote.properties"
     public let entries: [Entry]
-    /// conf is the `remotes.conf` the entries were built from, nil for the properties format and transient lines.
+    /// conf is the `remotes.conf` the entries were built from, nil for the properties format.
     public let conf: RemotesConf?
+    /// takesDestinations answers a name the entries do not define with `sshDestination`: agterm-win's configured set, so
+    /// every remote there runs a command of its own, as upstream runs any other host with ssh.
+    public let takesDestinations: Bool
 
-    public init(entries: [Entry] = [], conf: RemotesConf? = nil) {
+    public init(entries: [Entry] = [], conf: RemotesConf? = nil, takesDestinations: Bool = false) {
         self.entries = entries
         self.conf = conf
+        self.takesDestinations = takesDestinations
     }
 
     /// ensureContainer makes `name`'s container run when its record has `create` (see `RemotesConf.ensureContainer`);
@@ -42,16 +46,23 @@ public struct RemoteCommands: Equatable, Sendable {
     }
 
     public func command(for name: String) -> [String]? {
-        entries.first { $0.name == name }?.argv
+        if let argv = entries.first(where: { $0.name == name })?.argv { return argv }
+        return takesDestinations ? Self.sshDestination(name) : nil
+    }
+
+    /// sshDestination runs `name` with Windows OpenSSH as upstream runs any host it is not told otherwise about; nil for
+    /// a name ssh would read as an option or that splits into several words.
+    public static func sshDestination(_ name: String) -> [String]? {
+        RemoteSession.isHost(name) ? ["ssh", "{tty}", name, "{cmd}"] : nil
     }
 
     /// invocation is `name`'s command running `words`. `{tty}` in the line becomes `-t` on an `interactive` call (a
     /// pane's attach) and is dropped on the others, which run on pipes. `{cmd}` takes `words` as one quoted word, for a
-    /// client that hands its arguments to a login shell as one line: POSIX quotes, or a `cmd /d /c` line in double
-    /// quotes, which cmd and PowerShell both read. A line without `{cmd}` gets `words` appended.
+    /// client that hands its arguments to a login shell as one line, such as plink or `agterm-sh.exe -c`. A line without
+    /// `{cmd}` gets `words` appended.
     public func invocation(for name: String, _ words: [String], interactive: Bool = false) -> [String]? {
         guard let line = command(for: name) else { return nil }
-        let joined = words.count == 4 && words[0] == "cmd" ? "cmd /d /c \"\(words[3])\"" : CommandRestore.shellQuotedLine(words)
+        let joined = CommandRestore.shellQuotedLine(words)
         var argv: [String] = []
         var carried = false
         for word in line {
@@ -272,15 +283,6 @@ extension RemoteCommands {
         #endif
     }
 
-    /// defineTransient makes `name` a remote running `line` until the app exits, beside the file's entries and never
-    /// written to it; it answers why it refuses. A name the file defines keeps the file's command, and redefining a
-    /// transient name replaces its line.
-    public static func defineTransient(name: String, line: String) -> String? {
-        guard RemoteSession.isHost(name) else { return "'\(name)' is not a usable remote name" }
-        guard let argv = words(line), !argv.isEmpty else { return "the line for '\(name)' is empty or has an unclosed quote" }
-        return registry.defineTransient(Entry(name: name, argv: argv, line: 0))
-    }
-
     private static let registry = Registry()
 
     private final class Registry: @unchecked Sendable {
@@ -289,19 +291,6 @@ extension RemoteCommands {
         private var stamp: [FileAttributeKey: AnyHashable]?
         private var commands = RemoteCommands()
         private var diagnostics: (@Sendable ([KeymapDiagnostic]) -> Void)?
-        private var transient: [Entry] = []
-
-        func defineTransient(_ entry: Entry) -> String? {
-            let file = current()
-            lock.lock()
-            defer { lock.unlock() }
-            if let defined = file.entries.first(where: { $0.name == entry.name && $0.line > 0 }) {
-                return defined.argv == entry.argv ? nil : "'\(entry.name)' is defined in \(RemoteCommands.fileName) with another command"
-            }
-            transient.removeAll { $0.name == entry.name }
-            transient.append(entry)
-            return nil
-        }
 
         func use(_ url: URL?, diagnostics: (@Sendable ([KeymapDiagnostic]) -> Void)?) {
             lock.lock()
@@ -314,24 +303,27 @@ extension RemoteCommands {
 
         func current() -> RemoteCommands {
             lock.lock()
-            guard let url else { let extra = transient; lock.unlock(); return RemoteCommands(entries: extra) }
+            guard let url else { lock.unlock(); return RemoteCommands() }
             let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
             let now: [FileAttributeKey: AnyHashable] = [.modificationDate: attributes?[.modificationDate] as? Date ?? .distantPast,
                                                         .size: attributes?[.size] as? Int ?? -1]
-            guard now != stamp else { let merged = merging(commands); lock.unlock(); return merged }
+            guard now != stamp else { let cached = Self.configured(commands); lock.unlock(); return cached }
             let loaded = RemoteCommands.load(at: url)
             stamp = now
             commands = loaded.commands
-            let merged = merging(loaded.commands)
             let report = diagnostics
             lock.unlock()
             if !loaded.diagnostics.isEmpty { report?(loaded.diagnostics) }
-            return merged
+            return Self.configured(loaded.commands)
         }
 
-        /// merging puts the transient remotes after the file's, a name the file defines keeping the file's command.
-        private func merging(_ file: RemoteCommands) -> RemoteCommands {
-            RemoteCommands(entries: file.entries + transient.filter { entry in !file.entries.contains { $0.name == entry.name } }, conf: file.conf)
+        /// configured is the file's set as a configured app or CLI reads it: on Windows it takes ssh destinations.
+        private static func configured(_ file: RemoteCommands) -> RemoteCommands {
+            #if os(Windows)
+            RemoteCommands(entries: file.entries, conf: file.conf, takesDestinations: true)
+            #else
+            file
+            #endif
         }
     }
 }

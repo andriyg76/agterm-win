@@ -111,7 +111,7 @@ function Test-HookField($Payload, [string] $Name) {
 
 # Test-SpawnedByAgent is whether a second agent sits above this hook's own. A worker started from inside a session
 # (`claude -p` from a tool call, a Codex reviewer) inherits the spawner's AGTERM_* variables, so its hooks would repaint
-# the spawner's row. As on a Mac the answer comes from process ancestry, walked up to agterm-win: one agent means the
+# the spawner's row. As on a Mac the answer comes from process ancestry, walked up to agterm.exe: one agent means the
 # pane's own, a second means a worker, which stays silent. A consecutive run of one name counts once. An unreadable
 # ancestry answers no, since a false silence has no symptom.
 function Test-SpawnedByAgent {
@@ -150,7 +150,7 @@ function Test-SpawnedByAgent {
                 $previous = $name
             } else { $previous = $null }
             if ($count -gt 1) { return $true }
-            if ([IO.Path]::GetFileNameWithoutExtension([string] $process.Name) -eq 'agterm-win') { break }
+            if ([IO.Path]::GetFileNameWithoutExtension([string] $process.Name) -eq 'agterm') { break }
             $id = [int] $process.ParentProcessId
         }
     } catch { }

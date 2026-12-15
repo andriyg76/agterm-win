@@ -43,14 +43,14 @@ struct RemoteSessionCreateTests {
     }
 
     @Test(arguments: [
-        ControlArgs(workspace: "w", host: "mac"), ControlArgs(createWorkspace: true, host: "mac"),
+        ControlArgs(createWorkspace: true, host: "mac"),
         ControlArgs(host: "mac", after: "a"), ControlArgs(host: "mac", before: "b"),
         ControlArgs(targets: ["a"], host: "mac"),
     ])
     func parseRefusesPlacement(args: ControlArgs) {
         let result = RemoteSessionCreate.parse(ControlRequest(cmd: .sessionRemoteNew, args: args))
 
-        #expect(result.failureMessage == "a remote session takes no target, workspace id or placement: it lands in the window's current workspace")
+        #expect(result.failureMessage == "a remote session takes no target or placement: it lands in the window's current workspace")
     }
 
     @Test func parseRefusesATargetAndAParent() {
@@ -65,13 +65,13 @@ struct RemoteSessionCreateTests {
     }
 
     @Test(arguments: [
-        ControlArgs(host: "mac", wait: true), ControlArgs(name: "n", host: "mac"), ControlArgs(host: "mac", noSelect: true),
+        ControlArgs(host: "mac", wait: true), ControlArgs(name: "n", host: "mac"),
         ControlArgs(host: "mac", tint: "red"),
     ])
     func parseRefusesCreationFieldsTheRowCannotCarry(args: ControlArgs) {
         let result = RemoteSessionCreate.parse(ControlRequest(cmd: .sessionRemoteNew, args: args))
 
-        #expect(result.failureMessage == "a remote session takes no --wait, --name, --no-select or tint")
+        #expect(result.failureMessage == "a remote session takes no --wait, --name or tint")
     }
 
     @Test func parseRefusesTintPartsAndAnOperationID() {
@@ -81,7 +81,7 @@ struct RemoteSessionCreateTests {
         operation.opID = "op-1"
 
         #expect(RemoteSessionCreate.parse(ControlRequest(cmd: .sessionRemoteNew, args: parts)).failureMessage
-            == "a remote session takes no --wait, --name, --no-select or tint")
+            == "a remote session takes no --wait, --name or tint")
         #expect(RemoteSessionCreate.parse(ControlRequest(cmd: .sessionRemoteNew, args: operation)).failureMessage
             == "a remote session takes no operation id")
     }
@@ -119,6 +119,13 @@ struct RemoteSessionCreateTests {
             == ["session", "new", "--workspace-name=dev", "--create-workspace", "--no-select", "--cwd=-dir", "--command=-v"])
     }
 
+    @Test func anExistingWorkspaceIsNamedByIdAndNeverCreated() {
+        let create = RemoteSessionCreate(host: "srv", cwd: "/w", workspace: "root")
+
+        #expect(create.arguments(origin: .mac(window: "W1"), workspaceName: "dev")
+            == ["session", "new", "--window=W1", "--workspace=root", "--no-select", "--cwd=/w"])
+    }
+
     @Test func originKindTakesOnlyALiveMacOrAServer() {
         var mac = ControlResult()
         mac.macCatalog = CatalogVersions(server: "1", protocolVersion: 1, catalog: 1, live: true)
@@ -147,10 +154,10 @@ struct RemoteSessionCreateTests {
         let actions = MockControlActions()
         let dispatcher = ControlDispatcher(actions: actions)
 
-        let refused = await dispatcher.dispatch(ControlRequest(cmd: .sessionRemoteNew, args: ControlArgs(host: "mac", noSelect: true)))
+        let refused = await dispatcher.dispatch(ControlRequest(cmd: .sessionRemoteNew, target: "s1", args: ControlArgs(host: "mac")))
         let reached = await dispatcher.dispatch(ControlRequest(cmd: .sessionRemoteNew, args: ControlArgs(host: "mac")))
 
-        #expect(refused?.error == "a remote session takes no --wait, --name, --no-select or tint")
+        #expect(refused?.error == "a remote session takes no target or placement: it lands in the window's current workspace")
         #expect(reached == ControlResponse(ok: false, error: "session.remote.new is not supported on this platform"))
         #expect(actions.calls.isEmpty)
     }

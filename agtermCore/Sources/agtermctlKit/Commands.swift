@@ -90,13 +90,12 @@ public struct Agtermctl: ParsableCommand {
         subcommands: [Tree.self, Events.self, Workspace.self, Session.self, Surface.self, Dashboard.self, Window.self, Quick.self,
                       Sidebar.self, Dialog.self, App.self, Notify.self, Msg.self, Font.self, Keymap.self, Hooks.self, Browser.self, Config.self, Theme.self,
                       Pick.self, Ask.self, AgentQuestion.self, Question.self, Phone.self, Restore.self,
-                      Recent.self, Zmx.self, Catalog.self, Terminfo.self, Paste.self] + hostSubcommands + [Clipboard.self, Update.self, Version.self]
+                      Recent.self, Remote.self, Zmx.self, Catalog.self, Terminfo.self, Paste.self] + hostSubcommands
+                      + [Clipboard.self, Update.self, Version.self, TestHooksCommand.self]
     )
 
-    #if os(macOS)
+    #if os(macOS) || os(Windows)
     private static let hostSubcommands: [ParsableCommand.Type] = [Server.self]
-    #elseif os(Windows)
-    private static let hostSubcommands: [ParsableCommand.Type] = [Server.self, RemoteExec.self]
     #else
     private static let hostSubcommands: [ParsableCommand.Type] = []
     #endif

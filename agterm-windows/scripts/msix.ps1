@@ -18,7 +18,7 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 if (-not $Output) { $Output = Join-Path $root "build\release" }
 if (-not $Stage) { $Stage = Join-Path $Output "stage" }
-if (-not (Test-Path (Join-Path $Stage "agterm-win.exe"))) { throw "no agterm-win.exe in $Stage (scripts\stage.ps1)" }
+if (-not (Test-Path (Join-Path $Stage "agterm.exe"))) { throw "no agterm.exe in $Stage (scripts\stage.ps1)" }
 
 # the Store needs the fourth part 0
 if ($Version -notmatch '^(\d+)\.(\d+)\.(\d+)$' -or [int]$Matches[3] -gt 65535) { throw "VERSION must be a.b.c, got $Version" }

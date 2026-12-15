@@ -9,7 +9,7 @@ $shellPreparations["sidebar-chevrons"] = {
 # Get-ButtonInk counts the pixels of the sidebar's `Row`-th row, left of its icon column, that differ from the row's
 # background at its left edge.
 function Get-ButtonInk($Shell, [IntPtr]$Window, [IntPtr]$Tree, [int]$Row) {
-    $height = [int][AgtermWin32]::SendMessageW($Tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)   # TVM_GETITEMHEIGHT
+    $height = 2 * [int][AgtermWin32]::SendMessageW($Tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)   # TVM_GETITEMHEIGHT, half a row
     $indent = [int][AgtermWin32]::SendMessageW($Tree, 0x1106, [IntPtr]::Zero, [IntPtr]::Zero)   # TVM_GETINDENT
     $origin = Get-ScreenPoint $Tree 0 0
     $client = Get-ScreenPoint $Window 0 0
@@ -55,7 +55,7 @@ $shellCases["sidebar-chevrons"] = {
     if ($devInk -ne 0) { $failures += "the workspace row still draws a fold button ($devInk pixels in its button cell)" }
     Save-Snapshot $Shell "sidebar-chevrons-hidden"
     # a click where the chevron was selects the workspace and leaves it unfolded
-    $height = [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)
+    $height = 2 * [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)
     $indent = [int][AgtermWin32]::SendMessageW($tree, 0x1106, [IntPtr]::Zero, [IntPtr]::Zero)
     Click-Bar $tree ([int]($indent / 2)) ([int](2.5 * $height))
     Start-Sleep -Milliseconds 800

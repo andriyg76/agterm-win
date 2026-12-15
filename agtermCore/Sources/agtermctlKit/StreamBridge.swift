@@ -15,7 +15,7 @@ struct StreamBridge: Sendable {
     /// Sends `request` and reads its reply. Throws the server's error, or a description of a reply that
     /// never came, and in both cases has written nothing to `output`.
     func open(_ request: ControlRequest) throws {
-        var line = try JSONEncoder().encode(request)
+        var line = try JSONEncoder().encode(request.wirePaths)
         line.append(UInt8(ascii: "\n"))
         guard Self.sendAll(socket, line) else { throw SocketClientError("could not send the request") }
         guard let reply = readReplyLine() else { throw SocketClientError("the app closed the connection without answering") }
@@ -138,7 +138,7 @@ import WinSDK
 let STDIN_FILENO: Int32 = 0
 let STDOUT_FILENO: Int32 = 1
 
-/// StreamBridge on Windows bridges as above for `agterm-ssh.exe`, which hands agtermctl sshd's pipes as its standard
+/// StreamBridge on Windows bridges as above for `agterm-sh.exe`, which hands agtermctl sshd's pipes as its standard
 /// handles. Pipes cannot be polled, so the upstream thread stays blocked reading stdin once the app ends the stream:
 /// the process exits right after `pump` returns, which ends that read.
 struct StreamBridge: Sendable {
@@ -147,7 +147,7 @@ struct StreamBridge: Sendable {
     let output: Int32
 
     func open(_ request: ControlRequest) throws {
-        var line = try JSONEncoder().encode(request)
+        var line = try JSONEncoder().encode(request.wirePaths)
         line.append(UInt8(ascii: "\n"))
         guard Self.sendAll(socket, line) else { throw SocketClientError("could not send the request") }
         guard let reply = readReplyLine() else { throw SocketClientError("the app closed the connection without answering") }

@@ -1,13 +1,13 @@
 # Phone host support (#489, upstream umputun/agterm#1179): what the official iPhone app reaches on this terminal and on a
 # server. No phone is needed: the cases write the phone's key line as `phone redeem` would, and drive what the phone sends.
-# phone-cli and phone-probe run against the terminal; server-phone-held on a local agterm-server-win in hosted CI and its
+# phone-cli and phone-probe run against the terminal; server-phone-held on a local agterm-server in hosted CI and its
 # docker- twin in the gate. Dot-sourced by shell-cases.ps1 after server-twin-cases.ps1, whose helpers it uses.
 
 $phoneKeyBlob = "AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBB0YWn5nI3/jcOIN+av2gXa399urzWd1fBZRbanwNs2n2UVPMidCTr3W5gIQZZTSQXcqNM7FLTukswiL2udTvGI="
 $phoneKey = "ecdsa-sha2-nistp256 $phoneKeyBlob"
 $phoneId = "0d2c6a8e-4f1b-4c55-9a3e-6b1f0e2a7c41"
 $phoneName = "ci-phone"
-# the token's account: USERNAME reads SYSTEM on a hosted runner, as in agterm-server-win's panes
+# the token's account: USERNAME reads SYSTEM on a hosted runner, as in agterm-server's panes
 $runnerUser = [Environment]::UserName
 # the line `phone redeem` writes for a confirmed phone
 $phoneLine = "restrict,pty $phoneKey agterm-phone:${phoneId}:2026-12-08:$phoneName"
@@ -18,9 +18,10 @@ function Invoke-PhoneCtl([string]$State, [string]$Fixture, [string[]]$Arguments,
     $ErrorActionPreference = "Continue"
     $env:AGTERM_STATE_DIR = $State
     $env:AGTERM_SSH_FIXTURE = $Fixture
+    $env:AGTERM_TEST_HOOKS = "ssh-fixture"
     try {
         $out = if ($null -ne $Stdin) { ($Stdin | & $ctl @Arguments 2>&1 | Out-String).Trim() } else { (& $ctl @Arguments 2>&1 | Out-String).Trim() }
-    } finally { Remove-Item Env:AGTERM_STATE_DIR, Env:AGTERM_SSH_FIXTURE }
+    } finally { Remove-Item Env:AGTERM_STATE_DIR, Env:AGTERM_SSH_FIXTURE, Env:AGTERM_TEST_HOOKS }
     [pscustomobject]@{ Code = $LASTEXITCODE; Out = $out }
 }
 
@@ -37,6 +38,11 @@ $shellCases["phone-cli"] = {
     New-Item -ItemType Directory -Force (Split-Path $keys) | Out-Null
     $failures = @()
 
+    # every call below reads the fixture's keys file only through the ssh-fixture hook; without it they would read this
+    # user's own (#670)
+    $hooks = Invoke-PhoneCtl $state $fixture @("test-hooks")
+    if ($hooks.Code -ne 0 -or $hooks.Out -notmatch '"ssh-fixture"') { return @("agtermctl does not honor the ssh-fixture test hook: $($hooks.Out)") }
+
     Note "no phones"
     $empty = Invoke-PhoneCtl $state $fixture @("phone", "list", "--json")
     if ($empty.Code -ne 0 -or @(ConvertFrom-PhoneList $empty.Out).Count -ne 0) { return @("phone list on no keys file replied $($empty.Code): $($empty.Out)") }
@@ -44,8 +50,7 @@ $shellCases["phone-cli"] = {
     [IO.File]::WriteAllText($keys, "$foreignLine`n$phoneLine`n")
     $listed = Invoke-PhoneCtl $state $fixture @("phone", "list", "--json")
     $phone = ConvertFrom-PhoneList $listed.Out | ? { $_.id -eq $phoneId }
-    # the fixture is honored only by a debug build; a release one would read this user's own file, so stop before any write
-    if (-not $phone) { return @("phone list does not read the fixture's keys file (AGTERM_SSH_FIXTURE needs a debug build): $($listed.Out)") }
+    if (-not $phone) { return @("phone list does not read the fixture's keys file: $($listed.Out)") }
     if ($phone.name -ne $phoneName -or $phone.paired -ne "2026-12-08" -or $phone.push) { $failures += "phone list reads $($phone | ConvertTo-Json -Compress)" }
 
     Note "push"
@@ -512,7 +517,7 @@ $shellCases["docker-server-phone-pair"] = {
 
 # --- server-phone-pair: a real Win32-OpenSSH sshd on a GitHub-hosted runner ---
 
-# Enable-RunnerSshd installs and starts the runner's sshd for server-phone-pair, with DefaultShell agterm-ssh.exe and
+# Enable-RunnerSshd installs and starts the runner's sshd for server-phone-pair, with DefaultShell agterm-sh.exe and
 # without the stock `Match Group administrators` block, since the runner's account is an admin and `phone redeem` writes
 # only the user's own file (#508). It changes machine state, so it runs only on an ephemeral GitHub-hosted runner.
 $runnerSshd = @{ Config = (Join-Path $env:ProgramData "ssh\sshd_config"); Failure = $null }
@@ -540,14 +545,14 @@ function Enable-RunnerSshd {
         Set-Content -LiteralPath $runnerSshd.Config $kept -Encoding ascii
         New-Item -Path HKLM:\SOFTWARE\OpenSSH -Force | Out-Null
         New-ItemProperty -Path HKLM:\SOFTWARE\OpenSSH -Name DefaultShell -PropertyType String -Force `
-            -Value (Join-Path (Split-Path $ctl) "agterm-ssh.exe") | Out-Null
+            -Value (Join-Path (Split-Path $ctl) "agterm-sh.exe") | Out-Null
         New-ItemProperty -Path HKLM:\SOFTWARE\OpenSSH -Name DefaultShellCommandOption -PropertyType String -Force -Value "-c" | Out-Null
         Start-Service sshd -ErrorAction Stop
     } catch { $runnerSshd.Failure = "could not start the runner's sshd: $_" }
 }
 
-# server-phone-pair: the docker twin's pairing against agterm-server-win on this runner, the phone logging in to the
-# runner's own sshd as the runner's user, whose key's forced command reaches the server's agtermctl through agterm-ssh
+# server-phone-pair: the docker twin's pairing against agterm-server on this runner, the phone logging in to the
+# runner's own sshd as the runner's user, whose key's forced command reaches the server's agtermctl through agterm-sh
 # and cmd.
 $shellPreparations["server-phone-pair"] = { param($state) Save-PhoneKeys; Enable-RunnerSshd; Start-LocalServer $state }
 $shellLaunches["server-phone-pair"] = $localServerLaunch
@@ -703,5 +708,220 @@ $shellCases["settings-phone-pair"] = {
     $listed = & $ctl phone list --json 2>&1 | Out-String
     if ((ConvertFrom-PhoneList $listed) | ? { $_.name -eq $phoneName }) { $failures += "Remove left the phone paired: $listed" }
     [AgtermSettings]::PostMessageW($settings, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null  # WM_CLOSE
+    $failures
+}
+
+# --- pair-phone-window: Pair Phone to Current Window… in a server window, in both dialog styles ---
+
+$pairPhoneCommand = 98
+
+# Get-PairCard is the open card that has a second button, which the preparing card lacks
+function Get-PairCard($Shell, [IntPtr]$Not = [IntPtr]::Zero) {
+    [AgtermWin32]::Visible($Shell.Process.Id, "#32770") | ? { $_ -ne $Not -and [AgtermSettings]::GetDlgItem($_, 101) -ne [IntPtr]::Zero } |
+        Select-Object -First 1
+}
+
+# Start-PhoneLogin logs the phone in with the code on the clipboard; it returns the redeem and the digits it got back
+function Start-PhoneLogin($Shell, [string]$Url) {
+    $code = Read-PairingCode $Url
+    if ($code.u -ne $runnerUser -or $code.c -ne "1" -or -not $code.k) { return @{ Failure = "the code is not a confirm invite for $runnerUser`: $Url" } }
+    $offered = Get-HostFingerprints 22
+    if (-not ($offered | ? { ($code.fp -split ',') -contains $_ })) { return @{ Failure = "sshd presents none of the code's fingerprints ($($code.fp))" } }
+    $line = Get-Content -LiteralPath $phoneKeys.File | ? { $_ -match 'phone redeem' } | Select-Object -Last 1
+    $invite = [regex]::Match("$line", 'ssh-ed25519 ([A-Za-z0-9+/=]+)').Groups[1].Value
+    if (-not $invite) { return @{ Failure = "no invite line in authorized_keys" } }
+    $blob = [Convert]::FromBase64String($invite)
+    $key = Join-Path $Shell.Dir "invite-key"
+    New-InviteKey ([Convert]::FromBase64String($code.k)) ([byte[]]$blob[($blob.Length - 32)..($blob.Length - 1)]) $key
+    $known = Join-Path $Shell.Dir "phone-known-hosts"
+    & ssh-keyscan.exe 127.0.0.1 2>$null | Set-Content $known
+    $info = New-Object Diagnostics.ProcessStartInfo "ssh.exe"
+    $info.Arguments = "-T -i `"$key`" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes " +
+        "-o `"UserKnownHostsFile=$known`" $runnerUser@127.0.0.1"
+    $info.UseShellExecute = $false
+    $info.RedirectStandardInput = $info.RedirectStandardOutput = $info.RedirectStandardError = $true
+    $redeem = [Diagnostics.Process]::Start($info)
+    $redeem.StandardInput.Write("{`"key`": `"$phoneKey`", `"name`": `"$phoneName`"}")
+    $redeem.StandardInput.Close()
+    $first = $redeem.StandardOutput.ReadLineAsync()
+    $got = $first.Wait(30000)
+    # the results upload stops on a file it cannot read, and a private key has no place in it
+    Remove-Item -LiteralPath $key -Force -ErrorAction SilentlyContinue
+    if (-not $got -or $first.Result -notmatch '"confirm"\s*:\s*"(\d{6})"') {
+        if (-not $redeem.HasExited) { $redeem.Kill() }
+        return @{ Failure = "the phone's login got no digits: $($first.Result) $($redeem.StandardError.ReadToEnd())" }
+    }
+    @{ Redeem = $redeem; Digits = $Matches[1] }
+}
+
+# Read-PhoneLoginEnd is the rest of the phone's login once the pairing is answered
+function Read-PhoneLoginEnd($Login) {
+    $rest = $Login.Redeem.StandardOutput.ReadToEndAsync()
+    if ($rest.Wait(30000)) { return $rest.Result }
+    $Login.Redeem.Kill()
+    $null
+}
+
+# pair-phone-window: the palette's Pair Phone to Current Window… in a window on agterm-server, with the phone logging in to
+# the runner's sshd as in server-phone-pair. Classic shows the code, the phone's digits and the decline as cards, Terminal
+# as ask panels over the window, Add Phone adding the phone; an address typed under the code makes a new code, and
+# Copy Code is where a camera would read the QR. The snapshots are the feature's showcase.
+$shellPreparations["pair-phone-window"] = { param($state) Save-PhoneKeys; Enable-RunnerSshd; Start-LocalServer $state }
+$shellLaunches["pair-phone-window"] = $localServerLaunch
+$shellCaseLimits["pair-phone-window"] = 600
+$shellTeardowns["pair-phone-window"] = { param($Shell) Stop-LocalServer $Shell; Restore-PhoneKeys }
+$shellCases["pair-phone-window"] = {
+    param($Shell)
+    if ($runnerSshd.Failure) { return @($runnerSshd.Failure) }
+    if ($localServer.Failure) { return @($localServer.Failure) }
+    [AgtermWin32]::SetThreadDpiAwarenessContext([IntPtr](-4)) | Out-Null
+    $state = $Shell.State
+    $failures = @()
+    Remove-Item -LiteralPath $phoneKeys.File -Force -ErrorAction SilentlyContinue
+    $open = Open-ServerWindow $Shell $localServerName
+    if ($open.Failure) { return @($open.Failure) }
+    $window = $open.Window
+
+    Note "classic: the code card"
+    Invoke-Ctl $state @("dialog", "style", "classic") | Out-Null
+    Set-Clipboard -Value ""
+    [AgtermSettings]::PostMessageW($window, $commandMessage, [IntPtr]$pairPhoneCommand, [IntPtr]::Zero) | Out-Null
+    $card = Wait-Until { Get-PairCard $Shell } 60
+    if (-not $card) { return @("Pair Phone showed no code card") }
+    if (Get-AskPanel $window) { $failures += "the classic style also drew an ask panel" }
+    Save-Snapshot $Shell "pair-phone-classic-code" $card
+
+    Note "classic: an address typed under the code makes a code for it"
+    $field = [AgtermSettings]::GetDlgItem($card, 0xFFFC)
+    if ($field -eq [IntPtr]::Zero) { return $failures + "the code card has no address field" }
+    [AgtermInput]::SetText($field, "127.0.0.1")
+    Save-Snapshot $Shell "pair-phone-classic-address" $card
+    [AgtermSettings]::PostMessageW($card, 0x0111, [IntPtr]101, [IntPtr]::Zero) | Out-Null  # Use Address
+    $card = Wait-Until { Get-PairCard $Shell $card } 60
+    if (-not $card) { return $failures + "the typed address brought no new code card" }
+    Save-Snapshot $Shell "pair-phone-classic-new-code" $card
+    [AgtermSettings]::PostMessageW($card, 0x0111, [IntPtr]100, [IntPtr]::Zero) | Out-Null  # Copy Code
+    $url = Wait-Until { $text = "$(Get-Clipboard -Raw)".Trim(); if ($text -like "agterm://host?*") { $text } } 10
+    if (-not $url) { return $failures + "Copy Code put no code on the clipboard" }
+    if ((Read-PairingCode $url).h -ne "127.0.0.1") { $failures += "the new code does not name the address typed: $url" }
+    $card = Wait-Until { Get-PairCard $Shell } 10
+    if (-not $card) { return $failures + "Copy Code did not bring the code card back" }
+
+    Note "classic: the phone logs in, Decline"
+    $login = Start-PhoneLogin $Shell $url
+    if ($login.Failure) { return $failures + $login.Failure }
+    $confirm = Wait-Until { Get-PairCard $Shell $card } 30
+    if (-not $confirm) { return $failures + "the phone's login brought no confirmation card" }
+    Save-Snapshot $Shell "pair-phone-classic-confirm" $confirm
+    [AgtermSettings]::PostMessageW($confirm, 0x0111, [IntPtr]101, [IntPtr]::Zero) | Out-Null  # Decline
+    $end = Read-PhoneLoginEnd $login
+    if ($end -match '"added"\s*:\s*true') { $failures += "Decline added the phone: $end" }
+    $declined = Wait-Until { Get-PairCard $Shell $confirm } 15
+    if (-not $declined) { return $failures + "Decline showed no declined card" }
+    Save-Snapshot $Shell "pair-phone-classic-declined" $declined
+    [AgtermSettings]::PostMessageW($declined, 0x0111, [IntPtr]101, [IntPtr]::Zero) | Out-Null  # Close
+    if (-not (Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32770").Count -eq 0 } 10)) { $failures += "Close left a card open" }
+    if (Get-Content -LiteralPath $phoneKeys.File -ErrorAction SilentlyContinue | ? { $_ -match 'phone redeem' }) { $failures += "the invite line outlived Close" }
+
+    Note "terminal: the code panel"
+    Invoke-Ctl $state @("dialog", "style", "terminal") | Out-Null
+    Set-Clipboard -Value ""
+    [AgtermSettings]::PostMessageW($window, $commandMessage, [IntPtr]$pairPhoneCommand, [IntPtr]::Zero) | Out-Null
+    # c goes once to each panel, the preparing one ignoring it; Copy Code fills the clipboard before it shows the code
+    # again, so a code there means no further c, which would show yet another panel
+    $pressed = New-Object Collections.Generic.List[IntPtr]
+    $url = Wait-Until {
+        $text = "$(Get-Clipboard -Raw)".Trim()
+        if ($text -like "agterm://host?*") { return $text }
+        $next = Get-AskPanel $window
+        if ($next -and -not $pressed.Contains($next)) { $pressed.Add($next); Send-Key $next 0x43 }
+    } 60
+    if (-not $url) { return $failures + "the terminal style's code panel copied no code" }
+    if ([AgtermWin32]::Visible($Shell.Process.Id, "#32770").Count -ne 0) { $failures += "the terminal style still opened a card" }
+    $panel = Wait-Until { $next = Get-AskPanel $window; if ($next -and -not $pressed.Contains($next)) { $next } } 10
+    if (-not $panel) { return $failures + "Copy Code did not bring the code panel back" }
+    Save-Snapshot $Shell "pair-phone-terminal-code" $window
+
+    Note "terminal: the phone logs in, Add Phone"
+    $login = Start-PhoneLogin $Shell $url
+    if ($login.Failure) { return $failures + $login.Failure }
+    $confirm = Wait-Until { $next = Get-AskPanel $window; if ($next -and $next -ne $panel) { $next } } 30
+    if (-not $confirm) { return $failures + "the phone's login brought no confirmation panel" }
+    Save-Snapshot $Shell "pair-phone-terminal-confirm" $window
+    Send-Key $confirm 0x41
+    $end = Read-PhoneLoginEnd $login
+    if ($end -notmatch '"added"\s*:\s*true') { $failures += "Add Phone did not add the phone: $end" }
+    $added = Wait-Until { $next = Get-AskPanel $window; if ($next -and $next -ne $confirm) { $next } } 15
+    if (-not $added) { return $failures + "Add Phone showed no added panel" }
+    Save-Snapshot $Shell "pair-phone-terminal-added" $window
+    Send-Key $added 0x0D
+    if (-not (Wait-Until { -not (Get-AskPanel $window) } 5)) { $failures += "Enter left the added panel up" }
+    $listed = Invoke-LocalServerCtl @("phone", "list", "--json")
+    if ($listed.Code -ne 0 -or -not ((ConvertFrom-PhoneList $listed.Out) | ? { $_.name -eq $phoneName })) {
+        $failures += "the server's phone list does not read the paired phone: $($listed.Out)"
+    }
+    $failures
+}
+
+# pair-phone-local: Pair Phone to Current Window… in the main window pairs with this PC through the runner's sshd, with
+# no confirmation step, as Settings ▸ Phones ▸ Add Phone… does; the snapshots are the feature page's local half.
+$shellPreparations["pair-phone-local"] = { param($state) Save-PhoneKeys; Enable-RunnerSshd }
+$shellCaseLimits["pair-phone-local"] = 300
+$shellTeardowns["pair-phone-local"] = { param($Shell) Restore-PhoneKeys }
+$shellCases["pair-phone-local"] = {
+    param($Shell)
+    if ($runnerSshd.Failure) { return @($runnerSshd.Failure) }
+    [AgtermWin32]::SetThreadDpiAwarenessContext([IntPtr](-4)) | Out-Null
+    $state = $Shell.State
+    $failures = @()
+    Remove-Item -LiteralPath $phoneKeys.File -Force -ErrorAction SilentlyContinue
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no shell window") }
+    Invoke-Ctl $state @("dialog", "style", "terminal") | Out-Null
+    Set-Clipboard -Value ""
+
+    Note "the code panel"
+    [AgtermSettings]::PostMessageW($window, $commandMessage, [IntPtr]$pairPhoneCommand, [IntPtr]::Zero) | Out-Null
+    $pressed = New-Object Collections.Generic.List[IntPtr]
+    $url = Wait-Until {
+        $text = "$(Get-Clipboard -Raw)".Trim()
+        if ($text -like "agterm://host?*") { return $text }
+        $next = Get-AskPanel $window
+        if ($next -and -not $pressed.Contains($next)) { $pressed.Add($next); Send-Key $next 0x43 }
+    } 60
+    if (-not $url) { return @("the code panel copied no code") }
+    $panel = Wait-Until { $next = Get-AskPanel $window; if ($next -and -not $pressed.Contains($next)) { $next } } 10
+    if (-not $panel) { return @("Copy Code did not bring the code panel back") }
+    Save-Snapshot $Shell "pair-phone-local-code" $window
+
+    Note "the phone logs in and is added at once"
+    $code = Read-PairingCode $url
+    if ($code.u -ne $runnerUser -or $code.c -eq "1" -or -not $code.k) { return @("the code is not a direct invite for $runnerUser`: $url") }
+    $line = Get-Content -LiteralPath $phoneKeys.File | ? { $_ -match 'phone redeem' } | Select-Object -First 1
+    $invite = [regex]::Match("$line", 'ssh-ed25519 ([A-Za-z0-9+/=]+)').Groups[1].Value
+    if (-not $invite) { return @("no invite line in authorized_keys") }
+    $blob = [Convert]::FromBase64String($invite)
+    $key = Join-Path $Shell.Dir "invite-key"
+    New-InviteKey ([Convert]::FromBase64String($code.k)) ([byte[]]$blob[($blob.Length - 32)..($blob.Length - 1)]) $key
+    $known = Join-Path $Shell.Dir "phone-known-hosts"
+    & ssh-keyscan.exe 127.0.0.1 2>$null | Set-Content $known
+    $info = New-Object Diagnostics.ProcessStartInfo "ssh.exe"
+    $info.Arguments = "-T -i `"$key`" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes " +
+        "-o `"UserKnownHostsFile=$known`" $runnerUser@127.0.0.1"
+    $info.UseShellExecute = $false
+    $info.RedirectStandardInput = $info.RedirectStandardOutput = $info.RedirectStandardError = $true
+    $redeem = [Diagnostics.Process]::Start($info)
+    $redeem.StandardInput.Write("{`"key`": `"$phoneKey`", `"name`": `"$phoneName`"}")
+    $redeem.StandardInput.Close()
+    $out = $redeem.StandardOutput.ReadToEndAsync()
+    if (-not $out.Wait(30000)) { $redeem.Kill(); $failures += "the phone's login did not end" }
+    elseif ($out.Result -notmatch '"added"\s*:\s*true') { $failures += "the redeem did not report the phone added: $($out.Result)" }
+    # the results upload stops on a file it cannot read, and a private key has no place in it
+    Remove-Item -LiteralPath $key -Force -ErrorAction SilentlyContinue
+    $added = Wait-Until { $next = Get-AskPanel $window; if ($next -and $next -ne $panel) { $next } } 15
+    if (-not $added) { return $failures + "the added phone showed no panel" }
+    Save-Snapshot $Shell "pair-phone-local-added" $window
+    Send-Key $added 0x0D
+    if (-not (Wait-Until { -not (Get-AskPanel $window) } 5)) { $failures += "Enter left the added panel up" }
     $failures
 }

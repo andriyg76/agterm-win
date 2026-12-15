@@ -169,16 +169,18 @@ function Show-Backdrop {
 
 function Select-Demo([string]$Name) { Ctl @("session", "select", "--target", $demoIds[$Name]) | Out-Null; Start-Sleep -Milliseconds 500 }
 
-# Get-RowIndex is the sidebar row a session or workspace id shows on: top-level sessions first, then each workspace's
-# row and its sessions, companions under their parents as `tree` lists them.
-# A session with an info line is a two-line item, so it takes two rows of the tree's item height.
+# Get-RowIndex is how many rows down the sidebar a session or workspace id's row starts: top-level sessions first, then
+# each workspace's row and its sessions, companions under their parents as `tree` lists them; -1 when it has none.
+# A session with an info line is a row and a half tall.
 function Get-RowIndex([string]$Id) {
-    $rows = [System.Collections.Generic.List[string]]::new()
-    $add = { param($sessions) foreach ($s in @($sessions)) { $rows.Add($s.id); if ($s.info) { $rows.Add("") } } }
+    $script:rowAt = 0.0
+    $script:rowFound = -1.0
+    $step = { param($rowId, [double]$height) if ($rowId -eq $Id) { $script:rowFound = $script:rowAt }; $script:rowAt += $height }
+    $add = { param($sessions) foreach ($s in @($sessions)) { & $step $s.id $(if ($s.info) { 1.5 } else { 1 }) } }
     $spaces = @((Ctl @("tree")).tree.workspaces)
     foreach ($space in @($spaces | ? { $_.root })) { & $add $space.sessions }
-    foreach ($space in @($spaces | ? { -not $_.root })) { $rows.Add($space.id); if (-not $space.collapsed) { & $add $space.sessions } }
-    $rows.IndexOf($Id)
+    foreach ($space in @($spaces | ? { -not $_.root })) { & $step $space.id 1; if (-not $space.collapsed) { & $add $space.sessions } }
+    $script:rowFound
 }
 
 # Open-DemoMenu opens the context menu of `Id`'s row and returns the menu window.

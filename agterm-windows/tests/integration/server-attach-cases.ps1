@@ -1,5 +1,5 @@
 # attach-remote and server-sidebar-churn on two servers, one body each (#428), as server-twin-cases.ps1: the plain name
-# runs against a local agterm-server-win in hosted CI, the docker- twin against the Linux agterm-server in the gate.
+# runs against a local agterm-server in hosted CI, the docker- twin against the Linux agterm-server in the gate.
 # Dot-sourced by shell-cases.ps1 after server-twin-cases.ps1.
 
 # attach-remote (#380): `zmx attach --companions` attaches a remotes.conf remote's session and its companion as local
@@ -114,6 +114,26 @@ function Invoke-ServerAttach($Shell, $Backend) {
     else {
         Note "the attached row's split runs on the server and shows here"
         Save-Snapshot $Shell "attached-split" $local
+    }
+    Note "a restart of the attached row's split runs on the server, keeps the split and leads the new shell (#606, #594)"
+    # the split sits at its shell prompt, which upstream refuses to replay, so the restart names a line
+    $restart = Invoke-Ctl $state @("session", "restart", "--pane", "right", "--command", "echo restarted-split", "--target", $row)
+    if ($restart.error -match "too old to restart") { Note "the server predates restart.respawn: $($restart.error)" }
+    elseif (-not $restart.ok) { $failures += "session restart on the attached row replied $($restart | ConvertTo-Json -Compress -Depth 4)" }
+    else {
+        $rightLead = { ((Get-Node $state $row).surfaces | ? { $_.kind -eq "right" }).lead }
+        if (-not (Wait-Until { (Get-Node $state $row).hasSplit -and (& $rightLead) -eq "leader" } 30)) {
+            $failures += "after the restart the attached split reads hasSplit $((Get-Node $state $row).hasSplit), lead '$(& $rightLead)'"
+        }
+        elseif (-not (Wait-Until { "$((Invoke-Ctl $state @("session", "text", "--target", $row, "--pane", "right")).result.text)" -match $Backend.Prompt } 30)) {
+            $failures += "no shell prompt in the restarted split"
+        }
+        else {
+            Invoke-Ctl $state @("session", "type", "--target", $row, "--pane", "right", "echo restarted-split-ok`r") | Out-Null
+            if (-not (Wait-Until { "$((Invoke-Ctl $state @("session", "text", "--target", $row, "--pane", "right")).result.text)" -match "restarted-split-ok" } 15)) {
+                $failures += "the restarted split did not run what was typed into it"
+            } else { Save-Snapshot $Shell "attached-restart" $local }
+        }
     }
     # a session of its own, so the picker step below still lists the agent and its companion
     $doomedMade = & $Backend.Ctl @("session", "new", "--workspace-name", "attach-380", "--name", "doomed", "--json")

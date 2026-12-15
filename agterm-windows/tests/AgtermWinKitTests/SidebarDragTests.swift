@@ -71,4 +71,53 @@ struct SidebarDragTests {
         #expect(plan?.zone == .after && plan?.steps.first?.cmd == .sessionFlag && plan?.steps.first?.mode == "move" && plan?.steps.first?.after == d.id)
         #expect(SidebarDrag.plan(store, dragging: .workspace(devID), over: .workspace(opsID), zone: .after) == nil)
     }
+
+    // several marked rows (#662, umputun/agterm#1227)
+
+    @Test func severalTopLevelSessionsNestFirstInTheGroupInSidebarOrder() throws {
+        let (store, logs) = store()
+        let plan = try #require(SidebarDrag.plan(store, dragging: [b.id, a.id], over: .session(c.id), zone: .on))
+        #expect(plan.zone == .on && plan.steps.map(\.target) == [b.id, a.id])
+        #expect(plan.steps.allSatisfy { $0.cmd == .sessionCompanionMove && $0.parent == c.id && $0.index == 0 })
+        for step in plan.steps { _ = store.moveCompanion(step.target, under: c.id, at: step.index) }
+        #expect(store.companions(of: c.id).map(\.id) == [a.id, b.id, logs])
+        #expect(SidebarDrag.plan(store, dragging: [a.id, b.id], over: .session(c.id), zone: .on) == nil, "already first: nothing to do")
+    }
+
+    @Test func aMarkedSetMixingTopLevelSessionsAndCompanionsIsRefused() {
+        let (store, logs) = store()
+        #expect(SidebarDrag.plan(store, dragging: [a.id, logs], over: .session(d.id), zone: .on) == nil)
+        #expect(SidebarDrag.plan(store, dragging: [a.id, logs], over: .workspace(opsID), zone: .on) == nil)
+    }
+
+    @Test func severalCompanionsNestOrBecomeTopLevelTogether() throws {
+        let (store, logs) = store()
+        guard case .success(let tail) = store.addCompanion(to: c.id, options: CompanionOptions(name: "tail", select: false)) else {
+            Issue.record("addCompanion refused")
+            return
+        }
+        let under = try #require(SidebarDrag.plan(store, dragging: [tail.id, logs], over: .session(d.id), zone: .on))
+        #expect(under.steps.map(\.target) == [tail.id, logs] && under.steps.allSatisfy { $0.parent == d.id && $0.index == 0 })
+        let into = try #require(SidebarDrag.plan(store, dragging: [logs, tail.id], over: .workspace(opsID), zone: .on))
+        #expect(into.steps.map(\.target) == [logs, tail.id] && into.steps.allSatisfy { $0.cmd == .sessionCompanionPromote && $0.workspace == opsID })
+        let before = try #require(SidebarDrag.plan(store, dragging: [logs, tail.id], over: .session(d.id), zone: .before))
+        #expect(before.zone == .before && before.steps.allSatisfy { $0.before == d.id })
+        // after the open group's last companion is the end of dev's top-level rows
+        let after = try #require(SidebarDrag.plan(store, dragging: [logs, tail.id], over: .session(a.id), zone: .after))
+        #expect(after.steps.allSatisfy { $0.before == b.id }, "each goes before the same row, so they keep their order")
+        #expect(SidebarDrag.plan(store, dragging: [logs, tail.id], over: .session(c.id), zone: .after) == nil, "inside c's open group")
+    }
+
+    @Test func severalTopLevelSessionsMoveTogetherInOrder() throws {
+        let (store, _) = store()
+        let into = try #require(SidebarDrag.plan(store, dragging: [b.id, a.id], over: .workspace(opsID), zone: .before))
+        #expect(into.zone == .on && into.steps.map(\.target) == [a.id, b.id])
+        #expect(into.steps[0].workspace == opsID && into.steps[1].after == a.id)
+        let before = try #require(SidebarDrag.plan(store, dragging: [a.id, b.id], over: .session(d.id), zone: .before))
+        #expect(before.steps[0].before == d.id && before.steps[1].after == a.id)
+        #expect(SidebarDrag.plan(store, dragging: [a.id, b.id], over: .session(a.id), zone: .before) == nil)
+        store.setFlag(true, forSessions: [a.id, b.id, d.id])
+        store.setSidebarMode(.flagged)
+        #expect(SidebarDrag.plan(store, dragging: [a.id, b.id], over: .session(d.id), zone: .before) == nil, "the flagged lists take one row")
+    }
 }
