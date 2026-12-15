@@ -37,6 +37,7 @@ function ShellCaseSkipReason([string]$Name) {
     if ($Name -in @("docker-remote", "docker-remote-tint-ui", "docker-server-panes", "docker-install-fails", "docker-server-older-asks", "docker-server-suffix-asks", "docker-server-detach", "docker-server-pickers", "docker-server-presentation", "docker-server-click-file", "docker-server-default-folder", "docker-attach-remote", "docker-ssh-remote", "docker-server-sidebar-churn", "docker-linux-terminal", "docker-linux-probe", "docker-linux-server-start", "docker-linux-server-other", "docker-linux-server-plain", "docker-remote-setup", "docker-remotes-forward", "docker-remotes-create", "docker-server-phone-held", "docker-server-phone-pair")) { return DockerRemoteSkipReason }
     if ($Name -in @("server-panes", "server-detach", "server-pickers", "server-default-folder", "server-phone-held", "server-phone-pair", "local-server-overlay-program", "local-server-overlay-html", "local-server-status", "attach-remote", "server-sidebar-churn", "server-older-asks", "server-suffix-asks", "server-presentation")) { return LocalServerSkipReason }
     if ($Name -eq "wsl-sim-heal") { return WslSimSkipReason }
+    if ($Name -eq "phone-cli") { return "AGTERM_SSH_FIXTURE is debug-only and CI tests the release build until #670" }
     if ($Name -in @("overlay-server-program", "overlay-server-html", "server-status") -and -not $env:AGTERM_WIN_GATE_WSL) {
         return "CI runs overlay-server-disconnected; set AGTERM_WIN_GATE_WSL for full WSL catalog overlay/presentation gates"
     }
