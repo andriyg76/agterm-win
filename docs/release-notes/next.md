@@ -54,15 +54,14 @@
   when its start takes more than a moment. Keys typed meanwhile reach the program once it starts.
 - **Phone pairing says why sshd refused** (#661, #666). When sshd cannot read the account's settings, pairing shows
   sshd's own reason instead of a bare failure.
+- **Linux agterm-server panes know their lead** (#649, #689). A pane on a Linux agterm-server now learns whether it
+  leads its session, so the cover and the takeover key work there as they do on a Mac or Windows host. agterm-server on
+  Linux and Windows now ships the same zmx, zmx-win 1.0.1.6.
+- **`session close` closes every `--target`** (#683, #684). A repeated `--target` closes all the sessions named, or
+  none when one is unknown, as one group under one undo. `session restart` on a local pane takes `--pane`, `--pane-id`
+  and `--command` as on a server row, and with no command runs the pane's program again.
 - **The dashboard leaves page sessions out** (#664, #665). The grid's pull of the nine most recent sessions skips
   pages, which have no terminal to show.
-
-## Known issues
-
-- **No lead on a Linux agterm-server's panes** (#649). A server window's panes and attached sessions from a Linux
-  agterm-server show no lead (`tree` reads `lead: ''`), so `session lead` cannot take one. Windows ConPTY drops zmx's
-  role report when the session's title follows it in the same output. Panes of a Windows agterm-server are not
-  affected.
 
 ## From agterm 0.46.1 and later
 
@@ -86,3 +85,4 @@ New
 Fixes
 - New Session no longer freezes the window while the program starts.
 - Phone pairing shows why the PC's ssh server refused.
+- Panes of a Linux agterm-server show who leads them.
