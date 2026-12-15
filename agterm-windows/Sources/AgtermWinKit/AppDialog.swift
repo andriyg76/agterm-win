@@ -33,6 +33,8 @@ public struct AppDialog: Equatable, Sendable {
     /// hasDefault false leaves every button unhighlighted, so Enter answers nothing until one is chosen.
     public var hasDefault = true
     public var links: [Link]
+    /// qr is a QR code's modules, dark as true, drawn black on white between the title and the message.
+    public var qr: [[Bool]]?
     /// messageBoxIDs gives the classic card's OK and Cancel the command ids `MessageBoxW` gives them, which the
     /// integration tests send; other buttons are numbered from 100.
     public var messageBoxIDs = false

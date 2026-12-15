@@ -44,6 +44,9 @@ struct Spec {
     int choice = -1;  // the checked radio item, in and out
     const wchar_t *targets[maxButtons]{};  // non-null: a link opening this URL or path, in a row under the text; it keeps the card open
     bool icon = false;  // the app icon beside the text
+    const uint8_t *qr = nullptr;  // qrSize rows of qrSize modules, nonzero dark, drawn under the instruction
+    int qrSize = 0;
+    int token = 0;  // nonzero: nt_ask_dialog_close(token) takes the card down
     wchar_t *answer = nullptr;
     int capacity = 0;
     int picked = -1;
@@ -73,6 +76,7 @@ struct Card {
     Control radioStates[maxChoices]{};
     RECT fieldFrame{};
     RECT iconFrame{};
+    RECT qrFrame{};
     int footerTop = 0;
 
     int scaled(int value) const { return MulDiv(value, static_cast<int>(dpi), 96); }
@@ -160,6 +164,21 @@ void paintBackground(Card &card, HDC target) {
     painter.fill(content, card.contentBg);
     painter.fill(footer, card.footerBg);
     if (card.field) draw::field(painter, card.field, card.fieldFrame, draw::colors(card.contentBg));
+    if (card.spec->qr) {
+        // black on white whatever the palette, whole pixels a module, so a camera reads it
+        const Spec &spec = *card.spec;
+        int module = (card.qrFrame.right - card.qrFrame.left) / spec.qrSize;
+        painter.fill(card.qrFrame, RGB(255, 255, 255));
+        for (int row = 0; row < spec.qrSize; ++row) {
+            for (int column = 0; column < spec.qrSize; ++column) {
+                if (!spec.qr[row * spec.qrSize + column]) continue;
+                RECT cell{card.qrFrame.left + column * module, card.qrFrame.top + row * module, 0, 0};
+                cell.right = cell.left + module;
+                cell.bottom = cell.top + module;
+                painter.fill(cell, RGB(0, 0, 0));
+            }
+        }
+    }
     painter.end();
     int size = card.iconFrame.right - card.iconFrame.left;
     if (HICON icon = card.spec->icon ? nt_app_icon(size) : nullptr) {
@@ -283,6 +302,15 @@ void place(Card &card, const RECT *suggested) {
         y += tall;
     };
     stack(card.instruction, card.heading, 0);
+    if (card.spec->qr) {
+        int size = card.spec->qrSize, module = card.scaled(4);
+        if (module * size > inner) module = inner / size;
+        if (module < 1) module = 1;
+        int side = module * size, left = margin + (inner - side) / 2;
+        if (y > margin) y += card.scaled(16);
+        card.qrFrame = {left, y, left + side, y + side};
+        y += side;
+    }
     stack(card.content, card.body, card.scaled(12));
     if (card.spec->icon && y < card.iconFrame.bottom) y = card.iconFrame.bottom;
     // links: natural widths, left to right, wrapping at the card's edge
@@ -529,7 +557,12 @@ INT_PTR CALLBACK cardProcedure(HWND dialog, UINT message, WPARAM wParam, LPARAM 
     return FALSE;
 }
 
-// show runs the card modally and returns the picked button's index, or -1 when no dialog could be made.
+// openCards lists the cards on screen, innermost last, for nt_ask_dialog_close
+Card *openCards[16]{};
+int openCount = 0;
+
+// show runs the card modally and returns the picked button's index, -2 for one nt_ask_dialog_close took down, or -1 when
+// no dialog could be made.
 int show(void *owner, Spec &spec) {
     if (spec.count < 1) return -1;
     if (spec.initial >= spec.count) spec.initial = 0;
@@ -541,9 +574,20 @@ int show(void *owner, Spec &spec) {
     Card card;
     card.spec = &spec;
     uintptr_t cookie = nt_skin_controls_begin();
+    bool listed = openCount < 16;
+    if (listed) openCards[openCount++] = &card;
     INT_PTR shown = DialogBoxIndirectParamW(GetModuleHandleW(nullptr), reinterpret_cast<LPCDLGTEMPLATEW>(layout), static_cast<HWND>(owner), cardProcedure,
                                             reinterpret_cast<LPARAM>(&card));
+    if (listed) {
+        for (int index = 0; index < openCount; ++index) {
+            if (openCards[index] != &card) continue;
+            for (int rest = index; rest + 1 < openCount; ++rest) openCards[rest] = openCards[rest + 1];
+            --openCount;
+            break;
+        }
+    }
     nt_skin_controls_end(cookie);
+    if (shown == 2) return -2;
     return shown == 1 ? spec.picked : -1;
 }
 
@@ -585,7 +629,8 @@ extern "C" int32_t nt_message_box(void *owner, const uint16_t *text, const uint1
 extern "C" int32_t nt_ask_dialog(void *owner, const uint16_t *caption, const uint16_t *instruction, const uint16_t *content,
                                  const uint16_t *const *buttons, const int32_t *ids, int32_t count, int32_t initial, int32_t cancel,
                                  int32_t destructive, const uint16_t *verification, int32_t *verified, const uint16_t *field, uint16_t *text, int32_t capacity,
-                                 const uint16_t *const *choices, int32_t choiceCount, int32_t *choice) {
+                                 const uint16_t *const *choices, int32_t choiceCount, int32_t *choice, const uint8_t *qr, int32_t qrSize,
+                                 int32_t token) {
     if (verified) *verified = 0;
     if (text && capacity > 0) text[0] = 0;
     Spec spec;
@@ -604,12 +649,18 @@ extern "C" int32_t nt_ask_dialog(void *owner, const uint16_t *caption, const uin
     spec.choiceCount = choices && choiceCount > 0 ? (choiceCount < maxChoices ? choiceCount : maxChoices) : 0;
     for (int index = 0; index < spec.choiceCount; ++index) spec.choices[index] = wide(choices[index]);
     spec.choice = choice && *choice < spec.choiceCount ? *choice : -1;
+    if (qr && qrSize > 0) {
+        spec.qr = qr;
+        spec.qrSize = qrSize;
+    }
+    spec.token = token;
     if (field && text && capacity > 0) {
         spec.field = wide(field);
         spec.answer = reinterpret_cast<wchar_t *>(text);
         spec.capacity = capacity;
     }
     int picked = show(owner, spec);
+    if (picked == -2) return -2;
     if (picked >= 0) {
         if (verified) *verified = spec.verified ? 1 : 0;
         if (choice) *choice = spec.choice;
@@ -666,3 +717,14 @@ extern "C" int32_t nt_about_card(void *owner, const uint16_t *caption, const uin
 #ifdef _YVALS_CORE_H_
 #error "NativeShim must not include the MSVC STL"
 #endif
+
+extern "C" void nt_ask_dialog_close(int32_t token) {
+    if (token == 0) return;
+    for (int index = 0; index < openCount; ++index) {
+        Card *card = openCards[index];
+        if (card->spec->token == token && card->dialog) {
+            EndDialog(card->dialog, 2);
+            return;
+        }
+    }
+}

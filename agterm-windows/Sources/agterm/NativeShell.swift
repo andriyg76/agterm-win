@@ -259,6 +259,8 @@ final class NativeShell {
         var spinTask: Task<Void, Never>?
     }
     private var huds: [Foundation.UUID: HudPanel] = [:]
+    /// phonePairing is Pair Phone to Current Window's pairing while its dialogs are up.
+    private var phonePairing: PhonePairingDialogs?
     let attachedPresentations = AttachedPresentations()
     let attachedPages = AttachedPages()
     let pickController = PickController()
@@ -4095,12 +4097,21 @@ final class NativeShell {
     /// pairPhoneToCurrentWindow pairs a phone with the host the active window shows: a server's host through its own
     /// `agtermctl phone pair`, which confirms the phone, or this PC as Settings ▸ Phones' Add Phone does.
     private func pairPhoneToCurrentWindow() {
-        guard case .server(let group, _) = activeSidebarDestination else {
-            AddPhoneWindow.show(owner: window, flow: AddPhoneModel(settings: PhonesModel.live(redeemer: SettingsWindow.phoneRedeemer)))
-            return
+        guard phonePairing == nil else { return }
+        let flow: any PhonePairingFlow, host: String
+        if case .server(let group, _) = activeSidebarDestination {
+            guard let server = sidebarServer(group), server.remote.connected else { return }
+            flow = server.remote.phonePairing()
+            host = server.remote.host.name
+        } else {
+            flow = AddPhoneModel(settings: PhonesModel.live(redeemer: SettingsWindow.phoneRedeemer))
+            host = "this PC"
         }
-        guard let server = sidebarServer(group), server.remote.connected else { return }
-        AddPhoneWindow.show(owner: window, flow: server.remote.phonePairing())
+        let dialogs = PhonePairingDialogs(flow: flow, host: host, present: { [unowned self] in self.present($0, then: $1) },
+                                          copy: { [unowned self] in NativeTerminal.writeClipboard(Array($0.utf16) + [0], owner: self.window) },
+                                          ended: { [weak self] in self?.phonePairing = nil })
+        phonePairing = dialogs
+        dialogs.start()
     }
 
     /// canOpenDetached is Detached Sessions…'s gate: the active server has something detached to bring back.
