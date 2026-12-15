@@ -100,10 +100,17 @@ public enum NativeRemoteAttach {
         }
         guard !missing.isEmpty else { return ControlResponse(ok: true, result: result) }
         let reasons = missing.map { "\($0.0.name) (\($0.1.error ?? "not attached"))" }.joined(separator: ", ")
+        // a companion the host does not list is often one whose split is hidden there (umputun/agterm#1243, #694)
+        let hint = missing.contains { $0.1.error?.hasPrefix(unavailablePrefix) == true }
+            ? "; if a split is hidden there, show it and attach that companion on its own" : ""
         return ControlResponse(ok: false, result: result, error: "kept \(remote.name) (\(parent.uuidString)) and "
-            + "\(outcomes.count - missing.count) companion(s); not attached: \(reasons)")
+            + "\(outcomes.count - missing.count) companion(s); not attached: \(reasons)\(hint)")
     }
 
+
+    /// unavailable is a group member's error when its host does not list it as attachable.
+    public static func unavailable(on host: String) -> String { unavailablePrefix + host }
+    static let unavailablePrefix = "unavailable on "
 
     public static let errorSeconds: Double = 5
     /// progressSeconds makes a progress panel timed, so a soft-closed session drops it.

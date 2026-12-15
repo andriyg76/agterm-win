@@ -36,6 +36,9 @@ function Invoke-ServerAttach($Shell, $Backend) {
     $node = Wait-Until { Get-Node $state $row } 30
     if (-not $node) { return $failures + @("the attached row $row never showed in the tree") }
     if ($node.remoteHost -ne $Backend.Name) { $failures += "the attached row reads remoteHost '$($node.remoteHost)'" }
+    # umputun/agterm#1243 (#694): the row starts in the origin's folder, not this PC's home
+    $originCwd = "$((@($tree.result.remote.sessions | ? { $_.id -eq $parent }) | Select-Object -First 1).cwd)"
+    if ($originCwd -and "$($node.cwd)" -ne $originCwd) { $failures += "the attached row's cwd is '$($node.cwd)', not the origin's '$originCwd'" }
     $kid = Wait-Until { Get-Node $state $attached.result.remoteGroup.companions[0].id } 10
     if (-not $kid -or $kid.parent -ne $row) { $failures += "the companion did not attach under the row: $($attached.result.remoteGroup | ConvertTo-Json -Compress -Depth 4)" }
 
