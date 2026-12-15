@@ -635,7 +635,7 @@ above. That it follows the drag and paste tests releasing their named pasteboard
   agterm-server` and `could not move agterm-server into …\.local\lib\agterm-server: … Code=513 … Win32Error(code: 32)`,
   a sharing violation moving `agterm-server.new\agterm-server.exe` into a fresh home. Seen on `server-detach` (PR #678,
   run 49505830992) and `server-default-folder` (PR #688, run 49524912503); the rerun passed.
-- **Cause:** the exe was unpacked by `Expand-Archive` a moment before, and another process (an antivirus scan of the new
+- **Likely cause, not proven:** the exe was unpacked by `Expand-Archive` a moment before, and another process (an antivirus scan of the new
   file) still held it, so the installer's move was refused once.
 - **Fix:** PR #688: `WindowsInstaller.put` retries a refused write for about 3 s, as `writeAtomically` does (#592).
 
