@@ -381,6 +381,16 @@ struct NativeMenuTests {
         #expect(!NativeMenu.structure(NativeMenu.Structure(flagged: false)).contains { $0.pick == .command(.copyName) })
     }
 
+    // umputun/agterm#1240 (#693): Dashboard is disabled with nothing in scope, and stays enabled while open so it closes
+    @Test func dashboardIsDisabledWithNothingToShowButNotWhileOpen() {
+        let dashboard: (NativeMenu.View) -> NativeMenu.Entry? = { view in
+            NativeMenu.navigate(view, sessionCount: 1).first { $0.pick == .command(.dashboard) }
+        }
+        #expect(dashboard(.init(canDashboard: false))?.enabled == false)
+        #expect(dashboard(.init(canDashboard: true))?.enabled == true)
+        #expect(dashboard(.init(canDashboard: false, dashboardOpen: true))?.enabled == true)
+    }
+
     @Test func viewOwnsDisplayActionsAndNavigateOwnsSessionAndPaneMovement() {
         let state = NativeMenu.View(canSplit: true, hasSplit: true, scratchShown: true, canDashboard: true)
         let view = NativeMenu.view(state)
