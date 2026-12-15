@@ -210,7 +210,11 @@ struct Line {
         DWRITE_TEXT_METRICS metrics{};
         layout->GetMetrics(&metrics);
         height = metrics.height;
-        clipped = metrics.widthIncludingTrailingWhitespace > metrics.layoutWidth;
+        // the metrics are of the trimmed line, never wider than the layout: only the line says it lost text
+        DWRITE_LINE_METRICS line{};
+        UINT32 lines = 0;
+        const HRESULT read = layout->GetLineMetrics(&line, 1, &lines);
+        clipped = lines > 1 || (SUCCEEDED(read) && line.isTrimmed);
     }
     Line(const Line &) = delete;
     Line &operator=(const Line &) = delete;
