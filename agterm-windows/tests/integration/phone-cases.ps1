@@ -816,15 +816,18 @@ $shellCases["pair-phone-window"] = {
     Invoke-Ctl $state @("dialog", "style", "terminal") | Out-Null
     Set-Clipboard -Value ""
     [AgtermSettings]::PostMessageW($window, $commandMessage, [IntPtr]$pairPhoneCommand, [IntPtr]::Zero) | Out-Null
-    # the preparing panel takes no c, so the first c that copies is the code's
+    # c goes once to each panel, the preparing one ignoring it; Copy Code fills the clipboard before it shows the code
+    # again, so a code there means no further c, which would show yet another panel
+    $pressed = New-Object Collections.Generic.List[IntPtr]
     $url = Wait-Until {
-        $panel = Get-AskPanel $window
-        if ($panel) { Send-Key $panel 0x43 }
-        $text = "$(Get-Clipboard -Raw)".Trim(); if ($text -like "agterm://host?*") { $text }
+        $text = "$(Get-Clipboard -Raw)".Trim()
+        if ($text -like "agterm://host?*") { return $text }
+        $next = Get-AskPanel $window
+        if ($next -and -not $pressed.Contains($next)) { $pressed.Add($next); Send-Key $next 0x43 }
     } 60
     if (-not $url) { return $failures + "the terminal style's code panel copied no code" }
     if ([AgtermWin32]::Visible($Shell.Process.Id, "#32770").Count -ne 0) { $failures += "the terminal style still opened a card" }
-    $panel = Wait-Until { Get-AskPanel $window } 10
+    $panel = Wait-Until { $next = Get-AskPanel $window; if ($next -and -not $pressed.Contains($next)) { $next } } 10
     if (-not $panel) { return $failures + "Copy Code did not bring the code panel back" }
     Save-Snapshot $Shell "pair-phone-terminal-code" $window
 
