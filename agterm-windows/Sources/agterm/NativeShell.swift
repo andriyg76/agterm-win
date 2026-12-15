@@ -2307,6 +2307,7 @@ final class NativeShell {
         case .nextAttention: stepAttention(forward: true)
         case .reopenRecent: reopenRecent(nil)
         case .detachedSessions: openDetachedSessions()
+        case .addPhoneRemote: addPhoneToHost()
         case .attachRemote: attachRemoteFromUI()
         case .attachRemoteAttention: attachRemoteFromUI(scope: .attention)
         case .newRemoteSession: newRemoteSessionFromUI()
@@ -4045,7 +4046,7 @@ final class NativeShell {
                                    canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
                                    recent: localRecent.list, remoteRecent: localRecent.remote, canUndoClose: localStore.pendingCloseSummary != nil,
                                    canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
-                                   canOpenDetached: canOpenDetached,
+                                   canOpenDetached: canOpenDetached, canAddPhone: canAddPhone,
                                    canNewRemoteSession: canNewRemoteSession, canOpenRemoteWindow: canOpenRemoteWindow,
                                    canAttachRemote: canNewRemoteSession, canRecreateContainer: canRecreateContainer,
                                    localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu, canResetLive: canResetLive,
@@ -4071,6 +4072,19 @@ final class NativeShell {
         run(showMenu(menuBarEntries(tab: index), owner: window, at: corner))
     }
 
+    /// canAddPhone is Add Phone to Host…'s gate: the active server is connected.
+    private var canAddPhone: Bool {
+        guard case .server(let group, _) = activeSidebarDestination, let server = sidebarServer(group) else { return false }
+        return server.remote.connected
+    }
+
+    /// addPhoneToHost pairs a phone with the active server's host: its own `agtermctl phone pair` issues the code and
+    /// confirms the phone, and this PC shows both in the Add Phone dialog Settings ▸ Phones uses.
+    private func addPhoneToHost() {
+        guard case .server(let group, _) = activeSidebarDestination, let server = sidebarServer(group), server.remote.connected else { return }
+        AddPhoneWindow.show(owner: window, flow: server.remote.phonePairing())
+    }
+
     /// canOpenDetached is Detached Sessions…'s gate: the active server has something detached to bring back.
     private var canOpenDetached: Bool {
         guard case .server(let group, _) = activeSidebarDestination, let server = sidebarServer(group) else { return false }
@@ -4087,7 +4101,7 @@ final class NativeShell {
                                  canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
                                  recent: localRecent.list, remoteRecent: localRecent.remote, canUndoClose: localStore.pendingCloseSummary != nil,
                                  canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
-                                 canOpenDetached: canOpenDetached,
+                                 canOpenDetached: canOpenDetached, canAddPhone: canAddPhone,
                                  canNewRemoteSession: canNewRemoteSession, canOpenRemoteWindow: canOpenRemoteWindow,
                                  canAttachRemote: canNewRemoteSession, canRecreateContainer: canRecreateContainer,
                                  localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu, canResetLive: canResetLive,

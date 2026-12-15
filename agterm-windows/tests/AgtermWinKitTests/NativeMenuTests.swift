@@ -127,7 +127,7 @@ struct NativeMenuTests {
                                                                                       .editHooks, .reloadHooks, .checkForUpdates, .clearStatus, .detachedSessions,
                                                                                       .newRemoteSession, .openRemoteWindow,
                                                                                       .chooseDefaultFolder, .clearDefaultFolder, .setDefaultFolder,
-                                                                                      .recreateContainer, .openLog])
+                                                                                      .recreateContainer, .openLog, .addPhoneRemote])
     }
 
     @Test func everyRowHasOneDefaultFolderSubmenuShowingTheFolderSet() {

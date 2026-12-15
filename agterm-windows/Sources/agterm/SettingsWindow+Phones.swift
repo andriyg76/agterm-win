@@ -71,7 +71,7 @@ extension SettingsWindow {
             let phone = phones.phones[row]
             Task { @MainActor in await phones.remove(phone) }
         case Control.addPhone.rawValue:
-            AddPhoneWindow.show(owner: window, settings: phones)
+            AddPhoneWindow.show(owner: window, flow: AddPhoneModel(settings: phones))
         case Control.openSshSettings.rawValue:
             _ = ShellExecuteW(window, Array("open".utf16) + [0], Array("ms-settings:optionalfeatures".utf16) + [0], nil, nil, SW_SHOWNORMAL)
         default:
