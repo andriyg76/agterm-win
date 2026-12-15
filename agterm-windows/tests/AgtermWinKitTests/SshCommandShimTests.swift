@@ -31,6 +31,9 @@ struct SshCommandShimTests {
         let pane = UUID().uuidString
         #expect(SshCommandShim.plan(try remote(RemoteSession.phonePushCommand(host: "h", key: "ecdsa-sha2-nistp256 AAAA", clear: true)))
             == .agtermctl(["phone", "push", "--key", "ecdsa-sha2-nistp256 AAAA", "--clear"]))
+        // the phone's key upgrade before a localhost page forward (umputun/agterm#1215, #626)
+        #expect(SshCommandShim.plan(try remote(RemoteSession.phoneUpgradeCommand(host: "h", key: "ecdsa-sha2-nistp256 AAAA")))
+            == .agtermctl(["phone", "upgrade", "--key", "ecdsa-sha2-nistp256 AAAA"]))
         #expect(SshCommandShim.plan(try remote(RemoteSession.catalogCommand(host: "h"))) == .agtermctl(["catalog", "subscribe"]))
         let lead = ["session", "lead"] + RemoteSession.optionArgument("--pane-id", pane) + RemoteSession.optionArgument("--target", "S1")
         #expect(SshCommandShim.plan(try remote(RemoteSession.controlCommand(host: "h", arguments: lead))) == .agtermctl(lead + ["--json"]))
