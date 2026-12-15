@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FZF path picker · agterm-win cookbook</title>
+    <meta name="description" content="Pick a file or folder with fzf in an overlay, and the path is typed into the shell&#x27;s prompt as an argument to what you were writing." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="FZF path picker · agterm-win cookbook" />
+    <meta property="og:description" content="Pick a file or folder with fzf in an overlay, and the path is typed into the shell&#x27;s prompt as an argument to what you were writing." />
+    <meta property="og:image" content="../assets/cookbook/fzf-path-picker-1.webp" />
+    <meta property="og:site_name" content="agterm-win" />
+    <link rel="icon" href="../assets/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32.png" />
+    <link rel="apple-touch-icon" href="../assets/icon-180.png" />
+    <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="stylesheet" href="../style.css?v=9" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="wrap">
+        <a class="brand" href="../"><img src="../assets/icon-180.png" alt="" />agterm-win</a>
+        <nav>
+          <a href="../#install" class="keep">install</a>
+          <a href="../#features">features</a>
+          <a href="../wsl">wsl</a>
+          <a href="../cookbook/">cookbook</a>
+          <a href="../gallery">screens</a>
+          <a href="https://github.com/andriyg76/agterm-win" class="keep">github</a>
+        </nav>
+      </div>
+    </header>
+    <main class="doc">
+      <div class="hero wrap">
+        <div class="eyebrow">agterm-win 0.45.5 · <a href="./">cookbook</a></div>
+        <h1>FZF path picker</h1>
+        <p class="lede">Pick a file or folder with fzf in an overlay, and the path is typed into the shell's prompt as an argument to what you were writing.</p>
+        <p class="toc"><a href="#shots">In agterm-win</a> · <a href="#setup">Set it up in WSL</a> · <a href="#windows">On Windows</a> · <a href="https://github.com/andriyg76/agterm-win/tree/windows-port/cookbook/fzf-path-picker">The recipe</a></p>
+      </div>
+
+      <section id="shots">
+        <div class="wrap">
+          <h2><a class="anchor" href="#shots">In agterm-win</a></h2>
+          <p class="sub">An agterm-server session in an Ubuntu distribution, in a fresh agterm-win with the Nordic Blue Dark theme.</p>
+          <figure class="docshot" id="shot-1">
+            <a href="../assets/cookbook/fzf-path-picker-1.webp"><img src="../assets/cookbook/fzf-path-picker-1.webp" width="1920" height="1080" loading="lazy"
+              alt="An fzf overlay over a half-typed sqlite3 command, filtered to inv" /></a>
+            <figcaption>With <code>sqlite3 -box </code> half typed, the overlay searches the project's files.</figcaption>
+          </figure>
+          <figure class="docshot" id="shot-2">
+            <a href="../assets/cookbook/fzf-path-picker-2.webp"><img src="../assets/cookbook/fzf-path-picker-2.webp" width="1920" height="1080" loading="lazy"
+              alt="The prompt now reads sqlite3 -box followed by the invoices.db path" /></a>
+            <figcaption>Enter types the chosen path into the prompt, with no Return.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="setup">
+        <div class="wrap">
+          <h2><a class="anchor" href="#setup">Set it up in WSL</a></h2>
+          <p class="sub">In the distribution, from a copy of the recipe's folder.</p>
+          <pre><span class="prompt">$ </span>sudo apt install fzf fd-find</pre>
+          <pre><span class="prompt">$ </span>mkdir -p ~/bin
+<span class="prompt">$ </span>cp fzf-insert.sh ~/bin/
+<span class="prompt">$ </span>chmod +x ~/bin/fzf-insert.sh
+<span class="prompt">$ </span>ln -s "$(command -v fdfind)" ~/bin/fd
+<span class="prompt">$ </span>echo 'export AGT_FZF_ROOTS=$HOME/src' &gt;&gt; ~/.profile</pre>
+          <p>Then, from a shell in an agterm session:</p>
+          <pre><span class="prompt">$ </span>agtermctl session overlay open "bash -lc '$HOME/bin/fzf-insert.sh files &lt;session-id&gt;'" \
+    --size-percent 80 --target &lt;session-id&gt;</pre>
+        </div>
+      </section>
+
+      <section id="windows">
+        <div class="wrap">
+          <h2><a class="anchor" href="#windows">On Windows</a></h2>
+          <ul>
+            <li>Ubuntu installs fd as <code>fdfind</code>. Link it as <code>fd</code>, as above.</li>
+            <li>The shots open the overlay with <code>agtermctl</code> from outside the session whose prompt you're typing in. The recipe's README has <code>keymap.conf</code> lines that bind it to a key instead.</li>
+            <li>Outside WSL, the recipe also runs under Git Bash (<code>fzf-insert.sh</code>) and Windows PowerShell 5.1 (<code>fzf-insert.ps1</code>), with fzf and fd for Windows. The README's agterm-win section has the keymap lines for both.</li>
+          </ul>
+          <p>The recipe, with how it works and its limits: <a href="https://github.com/andriyg76/agterm-win/tree/windows-port/cookbook/fzf-path-picker">cookbook/fzf-path-picker</a>.</p>
+          <p class="toc">← <a href="sqlite-browser">SQLite browser</a> · <a href="./">All recipes</a> · <a href="session-snapshot">Session snapshot</a> →</p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <span class="grow">agterm-win is the Windows port of <a href="https://agterm.com">agterm</a> by Umputun, with a UI design inspired by <a href="https://github.com/yeroo/agwinterm">agwinterm</a> and the host approach of <a href="https://github.com/melonamin/agterm-linux">agterm-linux</a>. MIT license.</span>
+        <a href="https://github.com/andriyg76/agterm-win">Source</a>
+        <a href="https://github.com/andriyg76/agterm-win/issues">Issues</a>
+        <a href="https://github.com/andriyg76/agterm-win/releases">Releases</a>
+        <a href="https://community.chocolatey.org/packages/agterm-win">Chocolatey</a>
+      </div>
+    </footer>
+  </body>
+</html>
