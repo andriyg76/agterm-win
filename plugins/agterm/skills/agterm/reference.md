@@ -1932,9 +1932,9 @@ leaves any open dashboard untouched. The 9-cell cap counts PANES (laid out `ceil
 each session expands into its pane cells: if the panes exceed 9 the first 9 are kept and the dropped-pane
 count is reported in the response text (`dropped N pane(s) beyond the 9-cell limit`, appended to any
 `unresolved:` note with `; `). `--window` targets a specific window's dashboard (default: the frontmost).
-`--mru` draws its members from the window's recency (most-recent first); it is mutually exclusive with
-explicit ids and `--close`, composes with the font flags and `--window`, and errors with `no recent
-sessions` when the window has none.
+`--mru` draws its members from the window's recency (most-recent first), limited to the flagged view or the
+workspace filter while one is on; it is mutually exclusive with explicit ids and `--close`, composes with the
+font flags and `--window`, and errors with `no recent sessions` when that scope has no recent terminal session.
 
 A cell placed by a `:right` ref FOLLOWS its pane through promotion: when a split session's main shell
 exits, agterm promotes the survivor into the primary slot, and the grid rewrites that cell to `<id>:left`
@@ -2158,8 +2158,8 @@ the ⌃⇧P palette "Toggle Sidebar", and the ⌃⌘S keymap action (`toggle_sid
 workspace tree and the flagged working set (the durable per-session `flag`; in the default flat layout
 each flagged row is labeled `session : workspace`, even across workspaces). `toggle` is the default; idempotent
 (delta-computed); an unknown mode is an error, and `no open window` when none is open. Persisted
-per-window. While in `flagged` mode, `session go` navigation (and the Ctrl-Tab MRU switcher) is scoped
-to the flagged sessions only; back in `tree` it spans the marked workspaces' sessions (while the focus
+per-window. While in `flagged` mode, `session go` navigation (and the Ctrl-Tab MRU switcher and `dashboard --mru`) is
+scoped to the flagged sessions only; back in `tree` it spans the marked workspaces' sessions (while the focus
 filter is applied) or all sessions. The GUI half is the bottom-bar flag button, View ▸ Show Flagged / Show All, and the
 ⌃⇧P palette. Use with `session flag` to build and view a cross-workspace working set.
 
@@ -2474,7 +2474,7 @@ so `{AGT_SESSION_NAME}` and `{AGT_SESSION_PWD}` are as untrusted as `{AGT_SELECT
 
 - `{AGT_SESSION_NAME}` / `$AGT_SESSION_NAME` — the session's display name (the focused pane's terminal title, remote-settable via OSC).
 - `{AGT_SESSION_PWD}` / `$AGT_SESSION_PWD` — the working directory of the pane the command fired from,
-  the scratch terminal included. For a session opened by `zmx attach` the path can be remote: the session starts with local HOME and follows subsequent cwd
+  the scratch terminal included. For a session opened by `zmx attach` the path can be remote: the session starts with the origin's directory and follows subsequent cwd
   reports. See Remote sessions. On any session the command itself starts in that path only when it
   exists here as a directory, else in local HOME, so a deleted directory does not stop it; the variable
   keeps the reported path either way.

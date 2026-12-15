@@ -54,12 +54,15 @@ public struct NativeStructure: ControlActions {
     let detach: NativeControlHost?
     /// attach is the host that reads remote trees and attaches remote sessions as local rows.
     let attach: NativeControlHost?
+    /// checkedClose is the window whose local sessions `session.close.checked` closes.
+    let checkedClose: NativeControlHost?
 
     public init(store: AppStore, newSession: NewSession? = nil, zmx: NativeZmx.Context? = nil, events: NativeEvents? = nil,
                 interactions: NativeControlHost? = nil, messages: NativeControlHost? = nil, windows: NativeWindowLibrary? = nil,
                 recent: LocalRecent? = nil, huds: NativeControlHost? = nil, hooks: NativeHooks? = nil, detach: NativeControlHost? = nil,
-                attach: NativeControlHost? = nil) {
+                attach: NativeControlHost? = nil, checkedClose: NativeControlHost? = nil) {
         self.store = store
+        self.checkedClose = checkedClose
         self.attach = attach
         self.detach = detach
         self.hooks = hooks

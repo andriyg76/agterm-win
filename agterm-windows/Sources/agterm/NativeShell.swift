@@ -88,7 +88,10 @@ final class NativeShell {
             if customName == nil, stored.content == .page,
                let identity = stored.htmlOverlay?.identity.trimmingCharacters(in: .whitespaces), !identity.isEmpty { return identity }
             let inSplit = split?.focused == true && splitTerminal != nil
-            return SessionNaming.displayName(customName: customName, title: inSplit ? splitTitle : programTitle,
+            // an attached row's local alias wins, then the origin's manual name (upstream #1196, #623)
+            let mirrored = stored.mirroredName?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let named = customName ?? (mirrored?.isEmpty == false ? mirrored : nil)
+            return SessionNaming.displayName(customName: named, title: inSplit ? splitTitle : programTitle,
                                              directory: inSplit ? splitDirectory ?? directory : directory, fallback: fallback)
         }
 
@@ -1135,7 +1138,7 @@ final class NativeShell {
                                                          interface: settings.interface, agentStatus: settings.agentStatus, keyMapping: settings.keyMapping,
                                                          blockedStatusSound: settings.blockedStatusSound,
                                                          serverAtLaunch: Set(ServerLaunch.atLaunch(settings.serverLaunch)),
-                                                         phoneIdleMinutes: settings.effectivePhoneIdleMinutes,
+                                                         phoneIdleMinutes: settings.effectivePhoneIdleMinutes, pairingSshd: settings.pairingSshd,
                                                          liveUnavailable: zmx.decision.requested == .live ? zmx.decision.liveUnavailableReason : nil),
                             themes: TerminalAppearance.themes.catalog.names, fonts: TerminalAppearance.monospaceFonts,
                             distributions: listed, tab: tab,
@@ -1150,6 +1153,7 @@ final class NativeShell {
                                 settings.notifications = kept.notifications
                                 settings.blockedStatusSound = kept.blockedStatusSound
                                 settings.phoneIdleMinutes = kept.phoneIdleMinutes
+                                settings.pairingSshd = kept.pairingSshd
                                 settings.general = kept.general
                                 settings.interface = kept.interface
                                 nt_set_app_icon(appIcon.group)
@@ -1955,7 +1959,10 @@ final class NativeShell {
     /// pickRemote asks which `remotes.conf` remote in the window picker, as macOS does; a
     /// single one needs no question.
     func pickRemote(prompt: String, action: String) async -> String? {
-        let names = menuServers
+        // a remotes.conf record that reaches this PC's own sshd is left out, as a Mac's pickers leave it out (umputun/agterm#1231)
+        let commands = RemoteCommands.current
+        let selfNames = await Task.detached { NativeControl.selfRemoteNames(commands) }.value
+        let names = menuServers.filter { !selfNames.contains($0) }
         guard names.count > 1 else { return names.first }
         return await pick(names.map { ControlPickItem(id: $0, label: $0) }, prompt: prompt, action: action)?.id
     }
@@ -2114,6 +2121,7 @@ final class NativeShell {
             if !name.isEmpty { structure(.workspaceRename, target: id, ControlArgs(name: name)) }
             return
         }
+        if localStore.session(withID: id)?.remotePresentation != nil { return renameAttachedFromUI(id, to: name) }
         if let index = locals.firstIndex(where: { $0.id == id }) {
             locals[index].customName = SessionNaming.customName(name)
             localStore.renameSession(id, to: name)
@@ -5452,6 +5460,10 @@ extension NativeShell: NativeControlHost {
     }
 
     func renameSession(_ id: Foundation.UUID, to name: String) async -> ControlResponse {
+        if localStore.session(withID: id)?.remotePresentation != nil {
+            if let reason = await renameAttached(id, to: name) { return ControlResponse(ok: false, error: reason) }
+            return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+        }
         if let index = locals.firstIndex(where: { $0.id == id }) {
             locals[index].customName = SessionNaming.customName(name)
             localStore.renameSession(id, to: name)
@@ -5707,7 +5719,8 @@ extension NativeShell: NativeControlHost {
         case .failure(let error):
             return ControlResponse(ok: false, error: "\(name): \(error)")
         case .success(let response):
-            if response.ok, let created = response.result?.id.flatMap(Foundation.UUID.init(uuidString:)) {
+            // --no-select leaves the row where it lands without taking the selection (umputun/agterm#1231)
+            if response.ok, create.select, let created = response.result?.id.flatMap(Foundation.UUID.init(uuidString:)) {
                 pendingCreatedSession = (server.group, created, false)
                 selectCreatedSession()
             }
