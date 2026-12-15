@@ -946,6 +946,29 @@ struct NativeControlTests {
         #expect(!missing.ok && missing.error == "no such session: ffffffff" && host.closed.isEmpty)
     }
 
+    // umputun/agterm#1119 (#627): the close checks the exact companion set first and closes the group in one step
+    @Test func checkedCloseRefusesChangedCompanionsAndClosesTheGroup() async throws {
+        let host = FakeHost()
+        let parent = host.add("agent")
+        let root = try #require(host.localStore.rootWorkspace?.id)
+        let companion = try #require(host.localStore.addSession(toWorkspace: root, cwd: "", select: false, parentID: parent))
+        let window = host.windowID.uuidString
+        let checked: ([String], String) -> ControlRequest = { ids, window in
+            ControlRequest(cmd: .sessionCloseChecked, target: parent.uuidString, args: ControlArgs(window: window, expectCompanions: ids))
+        }
+        let changed = await handle(checked([], window), host)
+        #expect(!changed.ok && changed.error == "session companions changed; read tree before retrying")
+        #expect(host.localStore.session(withID: parent) != nil && host.structureChanges == 0)
+        let elsewhere = await handle(checked([companion.id.uuidString], UUID().uuidString), host)
+        #expect(!elsewhere.ok && elsewhere.error?.hasPrefix("no such window") == true)
+        let remote = await handle(checked([companion.id.uuidString], NativeControl.remoteWindowID("Ubuntu").uuidString), host)
+        #expect(!remote.ok && remote.error == "session.close.checked requires a local session and local companions")
+        let closed = await handle(checked([companion.id.uuidString], window), host)
+        #expect(closed.ok && Set(closed.result?.closed ?? []) == [parent.uuidString, companion.id.uuidString])
+        #expect(host.localStore.session(withID: parent) == nil && host.localStore.session(withID: companion.id) == nil)
+        #expect(host.structureChanges == 1)
+    }
+
     @Test func sessionCloseCarriesUndoableToTheHost() async {
         let host = FakeHost()
         let a = host.add("a")
