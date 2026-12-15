@@ -1,0 +1,10 @@
+{
+  // Must match the Worker's name in the Cloudflare dashboard, or Workers Builds fails.
+  "name": "agterm-win",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public"
+  },
+  // Required by `wrangler preview`, the non-production branch deploy command; empty is enough.
+  "previews": {}
+}

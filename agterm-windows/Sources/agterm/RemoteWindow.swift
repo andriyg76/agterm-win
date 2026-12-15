@@ -159,6 +159,12 @@ final class RemoteWindow: RemoteCatalogEffects {
         changed()
     }
 
+    /// phonePairing pairs a phone with this window's host through the host's own `agtermctl phone pair --json`.
+    func phonePairing() -> RemotePhonePairing {
+        let name = host.name
+        return RemotePhonePairing(host: name, transport: transport) { try RemoteSession.phonePairCommand(host: name, address: $0) }
+    }
+
     // MARK: presentation
 
     /// startPresentation opens `session`'s `zmx present` stream. While the session is shown here, this Mac is a

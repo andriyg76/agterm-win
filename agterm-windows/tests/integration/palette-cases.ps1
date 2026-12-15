@@ -175,6 +175,18 @@ public static class AgtermInput {
         mouse_event(0x04, 0, 0, 0, UIntPtr.Zero);
     }
 
+    // ModifiedClick clicks with `key` (0x11 Ctrl, 0x10 Shift) held down.
+    public static void ModifiedClick(int x, int y, byte key) {
+        keybd_event(key, 0, 0, UIntPtr.Zero);
+        try {
+            System.Threading.Thread.Sleep(40);
+            Click(x, y);
+            System.Threading.Thread.Sleep(40);
+        } finally {
+            keybd_event(key, 0, 2, UIntPtr.Zero);
+        }
+    }
+
     public static void SetText(IntPtr edit, string text) { SendMessageW(edit, 0x000C, IntPtr.Zero, text); }
 
     public static string[] Rows(IntPtr list) {

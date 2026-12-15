@@ -4,26 +4,25 @@ import NativeShim
 import WinSDK
 import agtermCore
 
-/// AddPhoneWindow is Settings ▸ Phones' Add Phone dialog, macOS agterm's sheet as a window Settings waits on: a one-scan
-/// pairing code as soon as it opens, the address it dials, and the phone's name once the phone has used it. Closing it
-/// before then removes the code's login.
+/// AddPhoneWindow is the Add Phone dialog, macOS agterm's sheet as a window its owner waits on: a one-scan pairing code as
+/// soon as it opens, the address it dials, and the phone's name once the phone has used it. Closing it before then
+/// removes the code's login. Settings ▸ Phones and Pair Phone to Current Window… pair this PC with it, and the same command in a server window that host,
+/// which confirms each phone here before it adds one.
 @MainActor
 final class AddPhoneWindow {
     private(set) static var current: AddPhoneWindow?
 
     private enum Control: Int32 {
-        case prompt = 601, address, endpoint, status, caution, renew, copy, cancel, added, check, connects
+        case prompt = 601, address, endpoint, status, caution, renew, copy, cancel, added, check, connects, decline, confirm
     }
 
-    private let settings: PhonesModel
-    private let model: AddPhoneModel
+    private let model: any PhonePairingFlow
     private let owner: HWND?
     private var window: HWND?
     private var dpi: Int32 = 96
     private var faces: [SettingsWindow.Face: HFONT] = [:]
     private var placed: [(control: HWND, frame: RECT, face: SettingsWindow.Face)] = []
     private var addresses: [String] = []
-    private var port = 22
     private var showing: Task<Void, Never>?
     private var qr: [[Bool]]?
 
@@ -32,20 +31,20 @@ final class AddPhoneWindow {
     private static let width: Int32 = 420, height: Int32 = 500
     private static let timer = UINT_PTR(1)
 
-    static func show(owner: HWND?, settings: PhonesModel) {
+    /// show opens the dialog for `flow`, made only when no dialog is open: one already open comes forward instead.
+    static func show(owner: HWND?, flow: @autoclosure () -> any PhonePairingFlow) {
         if let open = current, let window = open.window {
             SetForegroundWindow(window)
             return
         }
-        let dialog = AddPhoneWindow(owner: owner, settings: settings)
+        let dialog = AddPhoneWindow(owner: owner, flow: flow())
         current = dialog
         dialog.create()
     }
 
-    private init(owner: HWND?, settings: PhonesModel) {
+    private init(owner: HWND?, flow: any PhonePairingFlow) {
         self.owner = owner
-        self.settings = settings
-        model = AddPhoneModel(settings: settings)
+        model = flow
     }
 
     private func create() {
@@ -93,6 +92,8 @@ final class AddPhoneWindow {
         add("BUTTON", "Show New Code", SettingsWindow.push, 150, 414, 120, 28, id: .renew)
         add("BUTTON", "Copy Code", SettingsWindow.push, 208, 458, 100, 28, id: .copy)
         add("BUTTON", "Cancel", SettingsWindow.push, 316, 458, 92, 28, id: .cancel)
+        add("BUTTON", "Decline", SettingsWindow.push, 208, 458, 100, 28, id: .decline)
+        add("BUTTON", "Add Phone", SettingsWindow.push, 316, 458, 92, 28, id: .confirm)
         nt_skin_controls_end(skinned)
         nt_skin_window(UnsafeMutableRawPointer(window))
 
@@ -102,14 +103,9 @@ final class AddPhoneWindow {
         ShowWindow(window, SW_SHOW)
         SetTimer(window, Self.timer, 1000, nil)
         Task { @MainActor in
-            let choices = await settings.endpointChoices()
+            await model.prepare()
             guard self.window != nil else { return }
-            addresses = choices.addresses.isEmpty ? ["localhost"] : choices.addresses
-            port = choices.port
-            let combo = item(.address)
-            for address in addresses { addString(address, to: combo, message: CB_ADDSTRING) }
-            SendMessageW(combo, UINT(CB_SETCURSEL), 0, 0)
-            showCode()
+            showCode(address: "")
         }
     }
 
@@ -148,37 +144,59 @@ final class AddPhoneWindow {
         faces = made.compactMapValues { $0 }
     }
 
-    /// showCode asks for a new code for the picked address, replacing the one on screen.
-    private func showCode() {
+    /// showCode asks for a new code for `address`, replacing the one on screen; nil takes the picked one, empty the
+    /// flow's default.
+    private func showCode(address: String? = nil) {
         let row = Int(SendMessageW(item(.address), UINT(CB_GETCURSEL), 0, 0))
-        guard addresses.indices.contains(row) else { return }
-        let (address, port) = (addresses[row], port)
-        setText(.endpoint, "port \(port) as \(settings.identity.user)")
+        let picked = address ?? (addresses.indices.contains(row) ? addresses[row] : "")
         showing?.cancel()
-        showing = Task { @MainActor in await model.show(address: address, port: port) }
+        showing = Task { @MainActor in await model.show(address: picked) }
     }
 
-    /// render shows the model's step: the code and its countdown, why there is none, or the added phone.
+    /// syncAddresses refills the address list when the flow's choices change and selects the one the code dials.
+    private func syncAddresses() {
+        let combo = item(.address)
+        if model.addresses != addresses {
+            addresses = model.addresses
+            SendMessageW(combo, UINT(CB_RESETCONTENT), 0, 0)
+            for address in addresses { addString(address, to: combo, message: CB_ADDSTRING) }
+        }
+        if let row = addresses.firstIndex(of: model.address) { SendMessageW(combo, UINT(CB_SETCURSEL), WPARAM(row), 0) }
+        setText(.endpoint, model.address.isEmpty ? "" : "port \(model.port) as \(model.user)")
+    }
+
+    /// render shows the model's step: the code and its countdown, why there is none, the phone asking to be added, or
+    /// the added phone.
     private func render() {
         guard let window else { return }
         let step = model.step
-        var added = false
+        var added = false, asking = false
         switch step {
         case .issued(let code, _):
             qr = PairingQR.modules(code.url)
         case .added(let name):
             added = true
             qr = nil
+            setText(.check, "\u{2714}")
             setText(.added, "\(name) was added. It can now open your sessions.")
+        case let .confirming(name, digits, _):
+            asking = true
+            qr = nil
+            setText(.check, "\(digits.prefix(3)) \(digits.suffix(3))")
+            setText(.added, "\(name) asks to pair. Add it only if the phone shows these digits.")
         default:
             qr = nil
         }
-        for control in [Control.prompt, .connects, .address, .endpoint, .status, .caution, .copy] { ShowWindow(item(control), added ? SW_HIDE : SW_SHOW) }
-        for control in [Control.added, .check] { ShowWindow(item(control), added ? SW_SHOW : SW_HIDE) }
+        let code = !added && !asking
+        syncAddresses()
+        for control in [Control.prompt, .connects, .address, .endpoint, .status, .caution, .copy] { ShowWindow(item(control), code ? SW_SHOW : SW_HIDE) }
+        for control in [Control.added, .check] { ShowWindow(item(control), code ? SW_HIDE : SW_SHOW) }
+        for control in [Control.decline, .confirm] { ShowWindow(item(control), asking ? SW_SHOW : SW_HIDE) }
+        ShowWindow(item(.cancel), asking ? SW_HIDE : SW_SHOW)
         EnableWindow(item(.copy), qr != nil)
         setText(.cancel, added ? "Done" : "Cancel")
         switch step {
-        case .expired, .closed: ShowWindow(item(.renew), SW_SHOW)
+        case .expired, .closed, .declined: ShowWindow(item(.renew), SW_SHOW)
         default: ShowWindow(item(.renew), SW_HIDE)
         }
         tick()
@@ -189,8 +207,8 @@ final class AddPhoneWindow {
     /// tick updates the status line, whose countdown moves each second.
     private func tick() {
         switch model.step {
-        case .issued(_, let invite):
-            setText(.status, "Code expires in \(AddPhoneModel.remaining(until: invite.expires, now: Date())) and works once.")
+        case .issued(_, let expires):
+            setText(.status, "Code expires in \(AddPhoneModel.remaining(until: expires, now: Date())) and works once.")
             setText(.caution, "Anyone who scans it before then can add a phone to your account.")
         case .preparing:
             setText(.status, "Preparing the code\u{2026}")
@@ -204,7 +222,10 @@ final class AddPhoneWindow {
         case .closed:
             setText(.status, "This code can no longer be used, and no phone was added with it.")
             setText(.caution, "")
-        case .added:
+        case .declined(let name):
+            setText(.status, "\(name) was not added.")
+            setText(.caution, "")
+        case .added, .confirming:
             break
         }
     }
@@ -220,6 +241,7 @@ final class AddPhoneWindow {
         guard let dc = BeginPaint(window, &paint) else { return }
         defer { EndPaint(window, &paint) }
         if case .added = model.step { return }
+        if case .confirming = model.step { return }
         var area = qrPixels
         FillRect(dc, &area, HBRUSH(OpaquePointer(GetStockObject(WHITE_BRUSH))))
         guard let qr, !qr.isEmpty else { return }
@@ -239,6 +261,8 @@ final class AddPhoneWindow {
         switch Control(rawValue: id) {
         case .address where notification == CBN_SELCHANGE: showCode()
         case .renew: showCode()
+        case .confirm: model.answer(add: true)
+        case .decline: model.answer(add: false)
         case .copy:
             if case .issued(let code, _) = model.step { NativeTerminal.writeClipboard(Array(code.url.utf16) + [0], owner: window, concealed: true) }
         case .cancel: close()

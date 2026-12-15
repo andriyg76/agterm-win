@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>agterm-win and WSL</title>
+    <meta
+      name="description"
+      content="How agterm-win runs WSL: local WSL sessions, AGTERM variables in WSL bash, agterm-server and its sessions, commands and troubleshooting."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="agterm-win and WSL" />
+    <meta
+      property="og:description"
+      content="How agterm-win runs WSL: local WSL sessions, AGTERM variables in WSL bash, agterm-server and its sessions, commands and troubleshooting."
+    />
+    <meta property="og:image" content="assets/screenshot-control-api.webp" />
+    <meta property="og:site_name" content="agterm-win" />
+    <link rel="icon" href="assets/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png" />
+    <link rel="apple-touch-icon" href="assets/icon-180.png" />
+    <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="stylesheet" href="style.css?v=9" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="wrap">
+        <a class="brand" href="./"><img src="assets/icon-180.png" alt="" />agterm-win</a>
+        <nav>
+          <a href="./#install" class="keep">install</a>
+          <a href="./#features">features</a>
+          <a href="wsl">wsl</a>
+          <a href="cookbook/">cookbook</a>
+          <a href="./#agents">control api</a>
+          <a href="gallery">screens</a>
+          <a href="https://github.com/andriyg76/agterm-win" class="keep">github</a>
+        </nav>
+      </div>
+    </header>
+    <main class="doc">
+      <div class="hero wrap">
+        <div class="eyebrow">agterm-win 0.45.1 · guide</div>
+        <h1>WSL in agterm-win</h1>
+        <p class="lede">
+          WSL is where agterm-win differs most from agterm on macOS. Linux shells run beside PowerShell in the same
+          sidebar, and agterm-server keeps Linux sessions alive inside a distribution, where coding agents usually run on
+          Windows.
+        </p>
+        <p class="toc">
+          <a href="#two-ways">Two ways to run Linux</a> · <a href="#local">Local WSL sessions</a> ·
+          <a href="#environment">AGTERM variables in WSL bash</a> · <a href="#server">agterm-server</a> ·
+          <a href="#server-sessions">Working in a server session</a> · <a href="#commands">Commands</a> ·
+          <a href="#troubleshooting">Troubleshooting</a>
+        </p>
+      </div>
+
+      <section id="two-ways">
+        <div class="wrap">
+          <h2><a class="anchor" href="#two-ways">Two ways to run Linux</a></h2>
+          <p class="sub">A distribution can be a plain shell in the main window, or a server whose sessions outlive the app.</p>
+          <div class="table-scroll"><table>
+            <thead><tr><th></th><th>Local WSL session</th><th>agterm-server session</th></tr></thead>
+            <tbody>
+              <tr><th>Start it from</th><td>File ▸ New Session ▸ <em>WSL &lt;distribution&gt;</em></td>
+                <td>File ▸ New Session ▸ Start agterm-server in ▸ <em>&lt;distribution&gt;</em></td></tr>
+              <tr><th>Shows up in</th><td>The main window, next to PowerShell and Command Prompt</td>
+                <td>A window of its own, one per distribution</td></tr>
+              <tr><th>Runs as</th><td><code>wsl.exe -d &lt;distribution&gt; --cd ~</code> in a local pane</td>
+                <td>A shell in the distribution's own session daemon, under agterm-server's systemd user service</td></tr>
+              <tr><th>When agterm-win closes</th><td>Ends with the app, like any local session, unless Settings ▸ General ▸ Restore sessions keeps it</td>
+                <td>Keeps running; the next start attaches to it again</td></tr>
+              <tr><th>agtermctl from Linux</th><td><code>agtermctl.exe</code>, the Windows CLI, through WSL interop</td>
+                <td><code>agtermctl</code>, the Linux CLI agterm-server installs</td></tr>
+              <tr><th>Agent status and skill</th><td>Not installed in Linux; an agent there reports no status</td>
+                <td>Installed for Claude Code, Codex and others in the distribution</td></tr>
+              <tr><th>Needs</th><td>Any WSL distribution</td><td>WSL 2 with systemd, x86_64 or arm64</td></tr>
+            </tbody>
+          </table></div>
+          <p>Run coding agents in server sessions: their status reaches the sidebar and they survive closing the app.
+            A local session suits a quick shell.</p>
+        </div>
+      </section>
+
+      <section id="local">
+        <div class="wrap">
+          <h2><a class="anchor" href="#local">Local WSL sessions</a></h2>
+          <p class="sub">Each installed distribution is a launch profile named <em>WSL &lt;distribution&gt;</em>.</p>
+          <ul>
+            <li><strong>Open one</strong> from File ▸ New Session or a session's menu ▸ Local Profiles. Make it the default
+              with File ▸ Default Profile, so new sessions open it.</li>
+            <li><strong>The sidebar follows the folder.</strong> agterm-win hands bash a <code>PROMPT_COMMAND</code> that
+              reports the current folder, so the session is named after it and Reveal in Explorer opens it as
+              <code>\\wsl.localhost\…</code>.</li>
+            <li><strong>Drop files</strong> on the session and they are typed as Linux paths, <code>/mnt/c/…</code>.</li>
+            <li><strong>Your own profile</strong>, such as another user or a start folder, goes in
+              <code>profiles.properties</code> (File ▸ Settings ▸ Edit Launch Profiles…), for example
+              <code>Ubuntu as root = wsl.exe -d Ubuntu -u root --cd ~</code>.</li>
+          </ul>
+          <p>Gallery: <a href="gallery#menu-new-session">New Session with the WSL profiles</a> ·
+            <a href="gallery#settings-general">Settings ▸ General</a>.</p>
+        </div>
+      </section>
+
+      <section id="environment">
+        <div class="wrap">
+          <h2><a class="anchor" href="#environment">AGTERM variables in WSL bash</a></h2>
+          <p class="sub">agtermctl.exe works from WSL bash as it is. To see the session's identity in bash itself, export it once with WSLENV.</p>
+          <p>Every pane gets the <code>AGTERM_*</code> variables that tell <code>agtermctl</code> which agterm-win and
+            which session it runs in. <code>wsl.exe</code> passes Windows variables into Linux only when
+            <code>WSLENV</code> names them, so by default bash in a local WSL session has none of them. Windows programs
+            started from that bash, however, run with the pane's full Windows environment.</p>
+          <div class="table-scroll"><table>
+            <thead><tr><th>Variable</th><th>In bash, by default</th><th>In bash, with the WSLENV below</th><th>In a Windows program run from bash</th></tr></thead>
+            <tbody>
+              <tr><td><code>AGTERM_SESSION_ID</code>, <code>AGTERM_PANE_ID</code>, <code>AGTERM_PANE</code></td><td>no</td><td>yes</td><td>yes</td></tr>
+              <tr><td><code>AGTERM_WINDOW_ID</code>, <code>AGTERM_WORKSPACE_ID</code>, <code>AGTERM_ENABLED</code></td><td>no</td><td>yes</td><td>yes</td></tr>
+              <tr><td><code>AGTERM_SOCKET</code>, <code>AGTERM_STATE_DIR</code></td><td>no</td><td>as <code>/mnt/c/…</code> paths</td><td>yes</td></tr>
+            </tbody>
+          </table></div>
+          <h3>Drive agterm-win from WSL bash</h3>
+          <p>Call the Windows CLI, <code>agtermctl.exe</code>. It runs with the pane's Windows environment, so it reaches
+            the agterm-win that owns the pane and acts on this session by default, exactly as in PowerShell. No setup.</p>
+          <pre><span class="prompt">$ </span>agtermctl.exe session rename "build in WSL"
+<span class="prompt">$ </span>agtermctl.exe session status blocked
+<span class="prompt">$ </span>agtermctl.exe session context "waiting for review"
+<span class="prompt">$ </span>agtermctl.exe notify "tests done"
+<span class="prompt">$ </span>agtermctl.exe tree --json | jq '.result.tree.workspaces[].sessions[].name'</pre>
+          <figure class="docshot" id="local-agtermctl">
+            <img src="assets/docs/wsl-local-agtermctl.webp" width="1286" height="753" loading="lazy"
+              alt="agtermctl.exe run from bash in a local WSL session renames it, marks it blocked and sets its context" />
+            <figcaption>agtermctl.exe from bash in a local WSL session: the sidebar and title follow at once.</figcaption>
+          </figure>
+          <p><code>agtermctl.exe</code> is found by name while the distribution appends the Windows PATH
+            (<code>appendWindowsPath</code> in <code>/etc/wsl.conf</code>, on by default). The installer and Chocolatey
+            put agterm-win's folder on the user PATH, and the Store app adds an <code>agtermctl.exe</code> alias.
+            To type <code>agtermctl</code> as on the other platforms, alias it:</p>
+          <pre><span class="prompt">$ </span>echo 'alias agtermctl=agtermctl.exe' &gt;&gt; ~/.bashrc</pre>
+          <h3>Export the agterm-win environment to WSL bash</h3>
+          <p>For a Linux script that needs its session id, such as <code>--target "$AGTERM_SESSION_ID"</code> or a
+            message to another pane, name the variables in your Windows user's <code>WSLENV</code> once, then restart
+            agterm-win so its sessions start with it. <code>/u</code> passes a variable from Windows into Linux,
+            and <code>/up</code> also turns a Windows path into a <code>/mnt/c/…</code> one:</p>
+          <pre><span class="prompt">PS&gt; </span>setx WSLENV "AGTERM_ENABLED/u:AGTERM_SESSION_ID/u:AGTERM_PANE/u:AGTERM_PANE_ID/u:AGTERM_WINDOW_ID/u:AGTERM_WORKSPACE_ID/u:AGTERM_SOCKET/up:AGTERM_STATE_DIR/up"</pre>
+          <p>If <code>WSLENV</code> already holds entries, append these to them with <code>:</code> rather than replace
+            them; check with <code>echo $env:WSLENV</code>. agterm-win adds its own <code>PROMPT_COMMAND/u</code> to
+            whatever you set. A Linux program cannot connect to the Windows control socket, so keep calling
+            <code>agtermctl.exe</code>; the paths in bash are for scripts that log or pass them on.</p>
+        </div>
+      </section>
+
+      <section id="server">
+        <div class="wrap">
+          <h2><a class="anchor" href="#server">agterm-server</a></h2>
+          <p class="sub">The server agterm uses for Linux hosts, installed in a WSL distribution and attached from a window of its own.</p>
+          <h3>Start it</h3>
+          <ol>
+            <li>Choose <strong>File ▸ New Session ▸ Start agterm-server in ▸ <em>&lt;distribution&gt;</em></strong>.</li>
+            <li>The first time, agterm-win asks whether to start it whenever agterm-win opens. Change this later under
+              <a href="gallery#settings-general">Settings ▸ General ▸ Start agterm-server at launch in</a>.</li>
+            <li>A window titled after the distribution opens. Its sidebar holds the server's workspaces and sessions;
+              Ctrl+N in it starts a Linux session there.</li>
+          </ol>
+          <h3>What the install does</h3>
+          <p>When the distribution has no agterm-server, or another version, agterm-win installs the one built for its own
+            release, showing each step in the window:</p>
+          <ul>
+            <li>asks the distribution for its architecture, downloads that release's tarball from
+              <a href="https://github.com/andriyg76/agterm-win/releases">GitHub</a> and checks it against the sha256 built
+              into agterm-win;</li>
+            <li>unpacks it into <code>~/.local/lib/agterm-server</code> and runs its installer as your user: a systemd user
+              service, the Linux <code>agtermctl</code> in <code>~/.local/bin</code>, agent status hooks for Claude Code
+              and Codex (and others it finds), the agterm skill for agents, and a line in <code>~/.bashrc</code> and
+              <code>~/.zshrc</code> that loads them;</li>
+            <li>on a distribution WSL has just booted, waits for its systemd user manager and retries a failed install.</li>
+          </ul>
+          <p>Nothing needs root. Offline, download the tarball yourself and run
+            <code>agtermctl server install &lt;name&gt; --from &lt;file&gt;</code>; it must still match the sha256.</p>
+          <h3>Which distributions it offers</h3>
+          <p>Every distribution <code>wsl.exe --list</code> shows, through <code>remotes.conf</code>
+            (File ▸ Settings ▸ Edit Remotes…). When the file does not exist yet, agterm-win writes it with one record
+            per distribution:</p>
+          <pre>[remote.Ubuntu]
+wsl = 'Ubuntu'
+
+[remote.Debian]
+wsl = 'Debian'</pre>
+          <p>The name in <code>[remote.NAME]</code> is what menus, the window title and <code>--remote</code> use.
+            For a distribution installed later, add a record of its own.</p>
+          <h3>Lifetime</h3>
+          <p>Each session lives in its own daemon inside the distribution, so closing agterm-win, or its server window,
+            leaves the sessions running, and the next start attaches to them. A session whose shell exits stays in the
+            sidebar as ended until you close it. Shutting the distribution down (<code>wsl --shutdown</code>, a Windows
+            restart) ends its sessions.</p>
+          <p>Gallery: <a href="gallery#wsl-editor">an editor in a server session</a> ·
+            <a href="gallery#agents">two agents in server sessions</a>.</p>
+        </div>
+      </section>
+
+      <section id="server-sessions">
+        <div class="wrap">
+          <h2><a class="anchor" href="#server-sessions">Working in a server session</a></h2>
+          <p class="sub">A server session is a Linux login shell with the Linux agtermctl and the AGTERM variables set.</p>
+          <ul>
+            <li><strong>agtermctl</strong> is the Linux build on <code>PATH</code>. It talks to agterm-server, which
+              passes what needs a screen, such as a notification, a HUD or a question, on to agterm-win.</li>
+            <li><strong>Agents report status.</strong> Claude Code and Codex started in a server session set the session's
+              dot through the hooks the install added; no setup in Windows.</li>
+            <li><strong>The agterm skill</strong> is installed for Claude Code, so an agent there can rename its session,
+              message another session or ask you a question.</li>
+            <li><strong>Sessions talk to each other</strong> with <code>agtermctl msg send --to SESSION:PANE</code> and
+              <code>agtermctl msg read --wait</code>; <a href="./#agents">the demo</a> shows two agents doing it.</li>
+          </ul>
+          <pre><span class="prompt">$ </span>agtermctl session rename "fix login test" --target "$AGTERM_SESSION_ID"
+<span class="prompt">$ </span>agtermctl session status active --target "$AGTERM_SESSION_ID"
+<span class="prompt">$ </span>agtermctl ask "Deploy?" --button y=Yes --button n=No --target "$AGTERM_SESSION_ID"
+<span class="prompt">$ </span>echo "tests passed" | agtermctl msg send --to "$OTHER_SESSION:$OTHER_PANE" --stdin</pre>
+          <h3>Known gaps in 0.45.1</h3>
+          <ul>
+            <li>Pass <code>--target "$AGTERM_SESSION_ID"</code>: without it, commands that act on a session answer
+              <code>no such session: active</code> (<a href="https://github.com/andriyg76/agterm-win/issues/272">#272</a>).
+              The agent hooks already do.</li>
+            <li><code>ask</code> with <code>--pane-id</code> is never shown; leave it out
+              (<a href="https://github.com/andriyg76/agterm-win/issues/278">#278</a>).</li>
+            <li><code>session type</code> and <code>session text</code> reach only the session selected in the server
+              window (<a href="https://github.com/andriyg76/agterm-win/issues/277">#277</a>).</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="commands">
+        <div class="wrap">
+          <h2><a class="anchor" href="#commands">Commands</a></h2>
+          <p class="sub">The same as in the menus, from PowerShell or from WSL with agtermctl.exe.</p>
+          <div class="table-scroll"><table>
+            <thead><tr><th>Command</th><th>Does</th></tr></thead>
+            <tbody>
+              <tr><td><code>agtermctl window remote open Ubuntu</code></td><td>Starts agterm-server in that distribution, installing it when needed, and opens its window</td></tr>
+              <tr><td><code>agtermctl window list</code></td><td>Lists windows; a server window shows <code>remote.host</code> and <code>remote.state</code> (<code>connected</code> once attached)</td></tr>
+              <tr><td><code>agtermctl session new --remote Ubuntu</code></td><td>Starts a session on that server; name it afterwards with <code>session rename</code>, since <code>--remote</code> takes no <code>--name</code></td></tr>
+              <tr><td><code>agtermctl tree --window &lt;id&gt;</code></td><td>The server window's workspaces and sessions</td></tr>
+              <tr><td><code>agtermctl server install Ubuntu [--from FILE]</code></td><td>Installs or upgrades agterm-server there without opening a window</td></tr>
+              <tr><td><code>agtermctl session new --command "wsl.exe -d Ubuntu --cd ~"</code></td><td>A local WSL session from a script</td></tr>
+            </tbody>
+          </table></div>
+          <p>Every other command: <a href="commands">agterm-win commands</a>.</p>
+        </div>
+      </section>
+
+      <section id="troubleshooting">
+        <div class="wrap">
+          <h2><a class="anchor" href="#troubleshooting">Troubleshooting</a></h2>
+          <p class="sub">The server window's notice bar says what failed; its Open Log opens <code>agterm-win.log</code>.</p>
+          <ul>
+            <li><strong>systemd is off.</strong> agterm-server is a systemd user service. Enable systemd in the
+              distribution, then restart it from PowerShell:
+              <pre><span class="prompt">$ </span>printf '[boot]\nsystemd=true\n' | sudo tee -a /etc/wsl.conf
+<span class="prompt">PS&gt; </span>wsl --terminate Ubuntu</pre></li>
+            <li><strong>“WSLg hides the systemd user bus”.</strong> The install finished but the service could not start;
+              use the notice's Restart Distribution, or <code>wsl --terminate &lt;distribution&gt;</code>.</li>
+            <li><strong>“agent hooks are incomplete”.</strong> Run <code>agterm-server install-hooks</code> in the
+              distribution once the agent has been started there.</li>
+            <li><strong>The download fails.</strong> agterm-win needs github.com once per release; behind a proxy, use
+              <code>agtermctl server install &lt;name&gt; --from &lt;file&gt;</code>.</li>
+            <li><strong><code>agtermctl.exe: command not found</code> in a local session.</strong> The distribution does
+              not append the Windows PATH; call it by its full path or alias it, as above.</li>
+            <li><strong>32-bit or another architecture.</strong> agterm-server is built for x86_64 and arm64 only.</li>
+          </ul>
+          <p>More: <a href="https://github.com/andriyg76/agterm-win/blob/windows-port/docs/windows-troubleshooting.md">Windows troubleshooting</a> ·
+            <a href="https://github.com/andriyg76/agterm-win/issues">report an issue</a>.</p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <span class="grow">agterm-win is the Windows port of <a href="https://agterm.com">agterm</a> by Umputun, with a UI design inspired by <a href="https://github.com/yeroo/agwinterm">agwinterm</a> and the host approach of <a href="https://github.com/melonamin/agterm-linux">agterm-linux</a>. MIT license.</span>
+        <a href="https://github.com/andriyg76/agterm-win">Source</a>
+        <a href="https://github.com/andriyg76/agterm-win/issues">Issues</a>
+        <a href="https://github.com/andriyg76/agterm-win/releases">Releases</a>
+        <a href="https://community.chocolatey.org/packages/agterm-win">Chocolatey</a>
+      </div>
+    </footer>
+  </body>
+</html>

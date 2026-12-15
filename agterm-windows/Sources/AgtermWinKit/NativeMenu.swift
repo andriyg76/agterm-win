@@ -15,7 +15,7 @@ public enum NativeMenu {
              markForAttention, editRemotes, resetLiveSessions, editGhosttyConfig, reloadConfig, newWindow, renameWindow, deleteWindow,
              previousWindow, nextWindow, editHooks, reloadHooks, checkForUpdates, closeWindow, clearStatus, detachedSessions, customCommandPalette,
              newRemoteSession, openRemoteWindow, attachRemote, attachRemoteAttention, chooseDefaultFolder, clearDefaultFolder, setDefaultFolder,
-             sessionBack, sessionForward, recreateContainer, openLog
+             sessionBack, sessionForward, recreateContainer, openLog, pairPhone
 
         public var title: String {
             switch self {
@@ -116,6 +116,7 @@ public enum NativeMenu {
             case .checkForUpdates: "Check for Updates…"
             case .resetLiveSessions: "Reset Live Sessions…"
             case .detachedSessions: "Detached Sessions…"
+            case .pairPhone: "Pair Phone to Current Window…"
             }
         }
 
@@ -434,6 +435,7 @@ public enum NativeMenu {
     public static func sessions(profiles: [LaunchProfile], defaultProfile: Int = 0, servers: [Server] = [], canCloseSession: Bool,
                                 canRenameSession: Bool = false, canRestartSession: Bool = false, canRevealSession: Bool = false,
                                 canNewRootSession: Bool = false, structure: Structure = Structure(), canOpenDetached: Bool = false,
+                                canPairPhone: Bool = false,
                                 canNewRemoteSession: Bool = false, canOpenRemoteWindow: Bool = false, canAttachRemote: Bool = false,
                                 canRecreateContainer: Bool = false, localDefaultShortcut: Bool = true, shortcuts: Shortcuts = [:]) -> [Entry] {
         let newSessionShortcut = shortcuts[.newSession] ?? Command.newSession.shortcut
@@ -466,6 +468,7 @@ public enum NativeMenu {
                 .command(.recreateContainer, enabled: canRecreateContainer, shortcuts),
                 .separator,
                 .command(.detachedSessions, enabled: canOpenDetached, shortcuts),
+                .command(.pairPhone, enabled: canPairPhone, shortcuts),
                 Entry(title: "Default Profile", shortcut: "", pick: nil, enabled: !defaults.isEmpty, children: defaults),
                 .command(.renameSession, enabled: canRenameSession, shortcuts), .command(.restartSession, enabled: canRestartSession),
                 .command(.newCompanion, enabled: structure.flagged != nil, shortcuts),
@@ -542,6 +545,7 @@ public enum NativeMenu {
                             canRenameSession: Bool = false, canRestartSession: Bool = false, canRevealSession: Bool = false,
                             canNewRootSession: Bool = false, structure: Structure = Structure(), recent: [RecentClosedItem] = [],
                             remoteRecent: [RemoteRecentClosedItem] = [], canUndoClose: Bool = false, canClearStatus: Bool = false, canOpenDetached: Bool = false,
+                            canPairPhone: Bool = false,
                             canNewRemoteSession: Bool = false, canOpenRemoteWindow: Bool = false, canAttachRemote: Bool = false,
                             canRecreateContainer: Bool = false, localDefaultShortcut: Bool = true, windows: [Entry] = [],
                             canResetLive: Bool = false, shortcuts: Shortcuts = [:]) -> [Entry] {
@@ -554,7 +558,7 @@ public enum NativeMenu {
                 .command(.deleteWorkspace, enabled: named, shortcuts), .separator]
             + sessions(profiles: profiles, defaultProfile: defaultProfile, servers: servers, canCloseSession: canCloseSession,
                        canRenameSession: canRenameSession, canRestartSession: canRestartSession, canRevealSession: canRevealSession,
-                       canNewRootSession: canNewRootSession, structure: structure, canOpenDetached: canOpenDetached,
+                       canNewRootSession: canNewRootSession, structure: structure, canOpenDetached: canOpenDetached, canPairPhone: canPairPhone,
                        canNewRemoteSession: canNewRemoteSession, canOpenRemoteWindow: canOpenRemoteWindow, canAttachRemote: canAttachRemote,
                        canRecreateContainer: canRecreateContainer, localDefaultShortcut: localDefaultShortcut, shortcuts: shortcuts)
             // Clear Status follows Reopen Closed Item, as on a Mac
@@ -796,7 +800,7 @@ public enum NativeMenu {
                               canRevealSession: Bool = false, hasSelection: Bool,
                               canPaste: Bool, view: View = View(), canNewRootSession: Bool = false, structure: Structure = Structure(),
                               recent: [RecentClosedItem] = [], remoteRecent: [RemoteRecentClosedItem] = [], canUndoClose: Bool = false,
-                              canClearStatus: Bool = false, canOpenDetached: Bool = false,
+                              canClearStatus: Bool = false, canOpenDetached: Bool = false, canPairPhone: Bool = false,
                               canNewRemoteSession: Bool = false, canOpenRemoteWindow: Bool = false, canAttachRemote: Bool = false,
                               canRecreateContainer: Bool = false, localDefaultShortcut: Bool = true, windows: [Entry] = [],
                               canResetLive: Bool = false, canStepWindows: Bool = false, openWindows: [String] = [],
@@ -804,7 +808,7 @@ public enum NativeMenu {
         file(profiles: profiles, defaultProfile: defaultProfile, servers: servers, canCloseSession: canCloseSession,
              canRenameSession: canRenameSession, canRestartSession: canRestartSession, canRevealSession: canRevealSession,
              canNewRootSession: canNewRootSession, structure: structure, recent: recent, remoteRecent: remoteRecent, canUndoClose: canUndoClose,
-             canClearStatus: canClearStatus, canOpenDetached: canOpenDetached, canNewRemoteSession: canNewRemoteSession,
+             canClearStatus: canClearStatus, canOpenDetached: canOpenDetached, canPairPhone: canPairPhone, canNewRemoteSession: canNewRemoteSession,
              canOpenRemoteWindow: canOpenRemoteWindow, canAttachRemote: canAttachRemote, canRecreateContainer: canRecreateContainer,
              localDefaultShortcut: localDefaultShortcut, windows: windows, canResetLive: canResetLive, shortcuts: shortcuts)
             + edit(hasSelection: hasSelection, canPaste: canPaste)

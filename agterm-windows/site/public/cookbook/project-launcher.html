@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Project launcher · agterm-win cookbook</title>
+    <meta name="description" content="Pick a project in agterm&#x27;s own fuzzy picker. You get a new session in that project&#x27;s folder, inside a workspace named after it, which is created if it doesn&#x27;t exist yet." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Project launcher · agterm-win cookbook" />
+    <meta property="og:description" content="Pick a project in agterm&#x27;s own fuzzy picker. You get a new session in that project&#x27;s folder, inside a workspace named after it, which is created if it doesn&#x27;t exist yet." />
+    <meta property="og:image" content="../assets/cookbook/project-launcher-1.webp" />
+    <meta property="og:site_name" content="agterm-win" />
+    <link rel="icon" href="../assets/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32.png" />
+    <link rel="apple-touch-icon" href="../assets/icon-180.png" />
+    <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="stylesheet" href="../style.css?v=9" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="wrap">
+        <a class="brand" href="../"><img src="../assets/icon-180.png" alt="" />agterm-win</a>
+        <nav>
+          <a href="../#install" class="keep">install</a>
+          <a href="../#features">features</a>
+          <a href="../wsl">wsl</a>
+          <a href="../cookbook/">cookbook</a>
+          <a href="../gallery">screens</a>
+          <a href="https://github.com/andriyg76/agterm-win" class="keep">github</a>
+        </nav>
+      </div>
+    </header>
+    <main class="doc">
+      <div class="hero wrap">
+        <div class="eyebrow">agterm-win 0.45.5 · <a href="./">cookbook</a></div>
+        <h1>Project launcher</h1>
+        <p class="lede">Pick a project in agterm's own fuzzy picker. You get a new session in that project's folder, inside a workspace named after it, which is created if it doesn't exist yet.</p>
+        <p class="toc"><a href="#shots">In agterm-win</a> · <a href="#setup">Set it up in WSL</a> · <a href="#windows">On Windows</a> · <a href="https://github.com/andriyg76/agterm-win/tree/windows-port/cookbook/project-launcher">The recipe</a></p>
+      </div>
+
+      <section id="shots">
+        <div class="wrap">
+          <h2><a class="anchor" href="#shots">In agterm-win</a></h2>
+          <p class="sub">An agterm-server session in an Ubuntu distribution, in a fresh agterm-win with the Nordic Blue Dark theme.</p>
+          <figure class="docshot" id="shot-1">
+            <a href="../assets/cookbook/project-launcher-1.webp"><img src="../assets/cookbook/project-launcher-1.webp" width="1920" height="1080" loading="lazy"
+              alt="agterm&#x27;s picker listing api, billing, docs and web" /></a>
+            <figcaption>The native picker lists every folder directly under <code>AGT_PROJECT_ROOTS</code>.</figcaption>
+          </figure>
+          <figure class="docshot" id="shot-2">
+            <a href="../assets/cookbook/project-launcher-2.webp"><img src="../assets/cookbook/project-launcher-2.webp" width="1920" height="1080" loading="lazy"
+              alt="A new billing workspace with a session in ~/src/billing" /></a>
+            <figcaption>Choosing <em>billing</em> adds a <em>billing</em> workspace with a session in <code>~/src/billing</code>.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="setup">
+        <div class="wrap">
+          <h2><a class="anchor" href="#setup">Set it up in WSL</a></h2>
+          <p class="sub">In the distribution, from a copy of the recipe's folder.</p>
+          <pre><span class="prompt">$ </span>sudo apt install jq</pre>
+          <pre><span class="prompt">$ </span>mkdir -p ~/bin
+<span class="prompt">$ </span>cp project-launcher.sh ~/bin/
+<span class="prompt">$ </span>chmod +x ~/bin/project-launcher.sh</pre>
+          <p>Then, from a shell in an agterm session:</p>
+          <pre><span class="prompt">$ </span>AGT_PROJECT_ROOTS=~/src project-launcher.sh</pre>
+        </div>
+      </section>
+
+      <section id="windows">
+        <div class="wrap">
+          <h2><a class="anchor" href="#windows">On Windows</a></h2>
+          <ul>
+            <li>The picker is drawn by agterm-win, and the script runs in WSL. <code>pick</code> works through agterm-server.</li>
+            <li>Set <code>AGT_PROJECT_COMMAND</code> to start an agent instead of a shell, as in the README.</li>
+          </ul>
+          <p>The recipe, with how it works and its limits: <a href="https://github.com/andriyg76/agterm-win/tree/windows-port/cookbook/project-launcher">cookbook/project-launcher</a>.</p>
+          <p class="toc">← <a href="park-and-resume">Park and resume</a> · <a href="./">All recipes</a> · <a href="sqlite-browser">SQLite browser</a> →</p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <span class="grow">agterm-win is the Windows port of <a href="https://agterm.com">agterm</a> by Umputun, with a UI design inspired by <a href="https://github.com/yeroo/agwinterm">agwinterm</a> and the host approach of <a href="https://github.com/melonamin/agterm-linux">agterm-linux</a>. MIT license.</span>
+        <a href="https://github.com/andriyg76/agterm-win">Source</a>
+        <a href="https://github.com/andriyg76/agterm-win/issues">Issues</a>
+        <a href="https://github.com/andriyg76/agterm-win/releases">Releases</a>
+        <a href="https://community.chocolatey.org/packages/agterm-win">Chocolatey</a>
+      </div>
+    </footer>
+  </body>
+</html>
