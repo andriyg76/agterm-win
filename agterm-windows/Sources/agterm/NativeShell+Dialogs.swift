@@ -8,16 +8,34 @@ import agtermCore
 /// the window they belong to. Settings has no content area of its own, so its dialogs and those with no agterm window
 /// stay classic.
 extension NativeShell {
-    /// present shows `dialog` and runs `then` once it is answered. A minimized window is restored first, so the dialog is never out of sight.
+    /// present shows `dialog` and runs `then` once it is answered. A minimized window is restored first, so the dialog is
+    /// never out of sight.
     func present(_ dialog: AppDialog, then: @escaping (AppDialog.Answer) -> Void = { _ in }) {
+        _ = presentDismissible(dialog, then: then)
+    }
+
+    /// presentDismissible is `present` that returns what takes the dialog down unanswered, `then` running with no button.
+    func presentDismissible(_ dialog: AppDialog, then: @escaping (AppDialog.Answer) -> Void) -> () -> Void {
         guard settings.interface.dialog == .terminal, let window else {
             let owner = window
-            MainQueue.modal { then(AppDialogs.classic(dialog, owner: owner)) }
-            return
+            let token = AppDialogs.nextToken()
+            let card = AppDialogs.Dismissal()
+            MainQueue.modal {
+                then(card.dismissed ? AppDialog.Answer(buttonID: nil) : AppDialogs.classic(dialog, owner: owner, token: token))
+            }
+            return {
+                card.dismissed = true
+                nt_ask_dialog_close(token)
+            }
         }
         if IsIconic(window) { ShowWindow(window, SW_RESTORE) }
-        appDialogs.enqueue(dialog, controller: pickController, open: { AppDialogs.open($0, owner: window) }, then: then)
+        let run = appDialogs.enqueue(dialog, controller: pickController, open: { AppDialogs.open($0, owner: window) }, then: then)
         interactionsChanged(follow: false)
+        return { [weak self] in
+            guard let self else { return }
+            appDialogs.dismiss(run)
+            interactionsChanged(follow: false)
+        }
     }
 
     /// windowSlot is what the window modal slot shows: the app dialog in it, else a control ask.
@@ -38,8 +56,21 @@ enum AppDialogs {
         }
     }
 
-    /// classic runs `dialog` as the modal card.
-    static func classic(_ dialog: AppDialog, owner: HWND?) -> AppDialog.Answer {
+    /// Dismissal marks a card taken down before its turn to open came.
+    final class Dismissal {
+        var dismissed = false
+    }
+
+    private static var tokens: Int32 = 0
+
+    /// nextToken names a card for `nt_ask_dialog_close`; 0 names none.
+    static func nextToken() -> Int32 {
+        tokens = tokens == Int32.max ? 1 : tokens + 1
+        return tokens
+    }
+
+    /// classic runs `dialog` as the modal card; `token` lets `nt_ask_dialog_close` take it down unanswered.
+    static func classic(_ dialog: AppDialog, owner: HWND?, token: Int32 = 0) -> AppDialog.Answer {
         let labels = dialog.buttons.map { Array($0.label.utf16) + [0] }
         let check = dialog.check.map { Array($0.utf16) + [0] }
         let field = dialog.field.map { Array($0.value.utf16) + [0] }
@@ -51,7 +82,9 @@ enum AppDialogs {
         let classicIDs = dialog.classicIDs
         let choices = (dialog.choices?.choices ?? []).map { Array($0.label.utf16) + [0] }
         var choice = Int32(dialog.classicChoice)
-        let picked = withWideStrings(labels) { buttons in
+        let qr = dialog.qr ?? []
+        let modules = qr.flatMap { $0.map { UInt8($0 ? 1 : 0) } }
+        let picked = modules.withUnsafeBufferPointer { qrModules in withWideStrings(labels) { buttons in
             // an empty array may lend no base address, and the card ignores a list of count 0
             withWideStrings(choices.isEmpty ? [[0]] : choices) { choiceLabels in
                 withOptionalWide(check) { check in
@@ -61,13 +94,14 @@ enum AppDialogs {
                                 nt_ask_dialog(UnsafeMutableRawPointer(owner), Array(dialog.caption.utf16) + [0], instruction,
                                               content, buttons, ids, Int32(labels.count), Int32(dialog.defaultIndex),
                                               Int32(dialog.cancelIndex), Int32(dialog.destructiveIndex), check, &checked, field, &text,
-                                              Int32(text.count), choiceLabels, Int32(choices.count), &choice)
+                                              Int32(text.count), choiceLabels, Int32(choices.count), &choice,
+                                              modules.isEmpty ? nil : qrModules.baseAddress, Int32(qr.count), token)
                             }
                         }
                     }
                 }
             }
-        }
+        } }
         return dialog.classicAnswer(picked: Int(picked), checked: checked != 0, text: String(decodingCString: text, as: UTF16.self),
                                     choice: Int(choice))
     }

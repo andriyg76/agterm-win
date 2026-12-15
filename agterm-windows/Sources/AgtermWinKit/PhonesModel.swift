@@ -156,18 +156,13 @@ public final class LiveInvites {
 /// address changes and removed when the dialog closes. Each show or close starts a new attempt; a result an older
 /// attempt receives is dropped, and an invite it was issued is removed.
 @MainActor
-public final class AddPhoneModel {
-    public enum Step: Equatable {
-        case preparing
-        case issued(PairingCode, PairingInvite)
-        case refused(String)
-        case expired
-        /// closed is a code that ended without adding a phone: used by a phone already added, or removed elsewhere.
-        case closed
-        case added(String)
-    }
+public final class AddPhoneModel: PhonePairingFlow {
+    public typealias Step = PhonePairingStep
 
     public private(set) var step = Step.preparing { didSet { changed() } }
+    public private(set) var addresses: [String] = []
+    public private(set) var address = ""
+    public private(set) var port = 22
     public var changed: () -> Void = {}
     private var live: PairingInvite?
     private var attempt = 0
@@ -181,9 +176,25 @@ public final class AddPhoneModel {
         self.poll = poll
     }
 
+    public var user: String { settings.identity.user }
+
+    public func prepare() async {
+        let choices = await settings.endpointChoices()
+        addresses = choices.addresses.isEmpty ? ["localhost"] : choices.addresses
+        port = choices.port
+    }
+
+    public func show(address: String) async {
+        await show(address: address.isEmpty ? addresses.first ?? "localhost" : address, port: port)
+    }
+
+    /// This PC adds a phone that uses its code without asking, so there is nothing to answer.
+    public func answer(add: Bool) {}
+
     /// show replaces the code on screen with a new one for `address` and follows it until a phone uses it or it expires.
     /// A previous code that cannot be removed stops it, since two codes would then be valid.
     public func show(address: String, port: Int) async {
+        self.address = address
         attempt += 1
         let mine = attempt
         step = .preparing
@@ -202,7 +213,7 @@ public final class AddPhoneModel {
                 return
             }
             live = invite
-            step = .issued(code, invite)
+            step = .issued(code, expires: invite.expires)
             await watch(invite, mine)
         case .refused(let reason):
             if mine == attempt { step = .refused(reason) }

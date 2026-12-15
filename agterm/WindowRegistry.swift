@@ -45,6 +45,8 @@ final class WindowRegistry {
     /// Whether an on-screen window is registered for `id` (i.e. its NSWindow has attached).
     func isRegistered(_ id: WindowInfo.ID) -> Bool { windows[id] != nil }
 
+    func window(_ id: WindowInfo.ID) -> NSWindow? { windows[id] }
+
     /// Whether the on-screen window for `id` is currently the key window; false when none is registered. The
     /// auto-follow focus bridge gates on it, so only a key window pulls first responder into the followed
     /// session and a background window changes only its selection.
