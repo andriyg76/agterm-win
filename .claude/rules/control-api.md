@@ -314,6 +314,8 @@ a missing file fails: the path was named, so a typo must not read as a clean key
 `phone pair` issues a confirm invite: redeem writes a `#agterm-confirm:` request row sshd ignores, prints its digits as the
 first line, and holds the one ssh connection until `confirm`, `decline` or the request's deadline, since repeated logins
 trip OpenSSH's PerSourcePenalties. The Mac's Add Phone sheet issues plain invites; the sheet is its confirmation.
+`phone pair --json` serves a remote window's Add Phone to Host… (`RemotePhonePairing`, `RemoteSession.phonePairCommand`):
+events on stdout, `y`/`n` on stdin, and stdin's end withdraws the code, so a dropped ssh channel leaves no invite.
 
 `phone upgrade --key KEY`, hidden and run only by the iPhone app, gives that key's managed line `AuthorizedPhones.options`
 under the same lock and answers `changed` or `current`; an unmanaged key is refused.
