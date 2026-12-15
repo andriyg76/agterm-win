@@ -67,8 +67,8 @@ See `CLAUDE.md` for the socket lifecycle, addressing, command catalog, and the k
 The agterm iPhone app lives upstream (`umputun/agterm`, `ios/`); this repository neither builds nor ships it.
 Hosts here (agterm-win and agterm-server) serve it as one more viewer of their catalog and presentation streams,
 over direct ssh with the phone's own key, so a host runs no new listener.
-Pairing goes through `agtermctl phone pair|redeem` and `AuthorizedPhones`; alerts go through `PhonePush`, which posts one
-alert per waiting episode to upstream's stateless relay at `push.agterm.com` with a registration the phone sealed there.
+Pairing goes through `agtermctl phone pair|redeem` and `AuthorizedPhones`; alerts go through `PhonePush`, which posts at most
+one alert per waiting episode, none within 10 minutes of an accepted one unless it holds a new question, to upstream's stateless relay at `push.agterm.com` with a registration the phone sealed there.
 A waiting episode's alert is held while the host, or any host attached to its sessions, is in use (unlocked, display on,
 and with Settings ▸ Phones ▸ Inactivity timer on, recent input), and goes out once none is.
 Pages a host shows for a session go to the phone too: file and content pages through a page-serve channel on the phone's
