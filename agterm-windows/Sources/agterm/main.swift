@@ -151,7 +151,7 @@ private func claimStateDirectory() {
         stateLock = lock
         return
     case .heldByAnother:
-        reason = "agterm-server or another agterm-win already serves this PC's sessions (\(stateDirectory.path)). "
+        reason = "agterm-server or another agterm-win already serves this PC's sessions (\(stateDirectory.path.replacingOccurrences(of: "/", with: "\\"))). "
             + "Reach them with agtermctl, or quit that one and start agterm again."
     case .unavailable(let detail):
         reason = "agterm cannot claim its state directory: \(detail)"
