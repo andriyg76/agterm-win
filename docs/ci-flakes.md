@@ -629,13 +629,14 @@ above. That it follows the drag and paste tests releasing their named pasteboard
   two earlier runs.
 - **Fix:** none yet; rerun the failed job. The server's exit code and a crash dump would name the cause.
 
-### `page-accept-files`: the page never got the pasted image
+### `page-accept-files`: the page never got the pasted image or files
 
-- **Log:** `page-accept-files` fails with `the page never got the pasted image` after 28 s (a pass takes 8–9 s); the
-  page is open and empty in `page-accept-image.png`.
-- **Cause, not found:** the image paste does not reach the page in time. Seen once, on `integration (x64)` for PR #671
-  at 3af3f822 (run 49386397337), the first x64 run on the release zip; the same case passed on PR #672's x64 run of the
-  same build kind, on both arm64 runs, and on the rerun of that job.
+- **Log:** `page-accept-files` fails with `the page never got the pasted image` or `... pasted files` after 28–49 s (a pass
+  takes 8–30 s); the page is open and empty in `page-accept-<round>.png`.
+- **Cause, not found:** the paste does not reach the page in time. Seen on `integration (x64)` for PR #671 at 3af3f822
+  (run 49386397337, image round), and on the Azure VM gate in the files round: 2 of 7 runs of the `windows-port` build
+  49463721438 and 3 of about 15 runs of PR #677's builds. An app log of a passing run shows the wait, the gesture, the
+  delivery and the bridge submit in order; no failing run has been captured with that logging yet.
 - **Fix:** none yet; rerun the failed job.
 
 ## Still open
