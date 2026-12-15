@@ -2,6 +2,7 @@
 paths:
   - "scripts/setup.sh"
   - "scripts/setup-zmx-linux.sh"
+  - "scripts/fetch-zmx-linux.sh"
   - "scripts/zmx-patches/**"
 ---
 
@@ -17,6 +18,11 @@ paths:
   refuse `run`, `tail` and `write`; against a later one it must use them. A release predating `0008` keeps the reconnect
   a follower, so the reclaim check fails and the screen check reads the old leader's grid with the expected
   output; every other check is the upgrade verdict.
+- agterm-server's Linux zmx and agterm-win's Windows zmx are andriyg76/zmx-win releases, which carry this series
+  as commits and test each build natively, `check.py` included.
+  `scripts/fetch-zmx-linux.sh` and `agterm-windows/scripts/fetch-zmx.ps1` pin one release version and each
+  binary's sha256; a patch change reaches them as a zmx-win commit, a release and a pin bump in both scripts.
+  The macOS app still builds the plain pin with the series here.
 - Zig 0.17 can print zmx test warnings alongside `failed command:` and still exit 0.
   When the same `setup.sh` run prints `testing the zmx patches...` and then `setup complete`, the test command
   succeeded.
