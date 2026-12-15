@@ -81,9 +81,12 @@ enum NativeApp {
         nt_init_process()
         settingsURL = url
         self.version = version
-        settings = NativeSettings.load(from: url)
+        let loaded = NativeSettings.loadChecked(from: url)
+        settings = loaded.settings
         let directory = stateDirectory
-        zmx = ZmxLaunch(executablePath: localZmx(), stateDirectory: directory.path, requested: settings.general.restoreMode)
+        // a broken settings.json reads as Fresh shells, which must not end the shells Live mode kept (umputun/agterm#1211)
+        zmx = ZmxLaunch(executablePath: localZmx(), stateDirectory: directory.path, requested: settings.general.restoreMode,
+                        modeKnown: loaded.restoreModeKnown)
         let client = ZmxClient(executablePath: zmx.executablePath, socketDirectory: zmx.socketDirectory, runner: NativeShell.runZmx,
                                log: { log($0) })
         zmxClient = client

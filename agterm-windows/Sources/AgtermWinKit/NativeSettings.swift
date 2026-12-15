@@ -138,16 +138,30 @@ public struct NativeSettings: Codable, Equatable, Sendable {
     }
 
     /// load reads `url`, falling back to the defaults for a missing or unreadable file, and for a font size out of range.
-    public static func load(from url: URL) -> NativeSettings {
+    public static func load(from url: URL) -> NativeSettings { loadChecked(from: url).settings }
+
+    /// loadChecked is `load` with whether the file gave its restore mode: false for a file that exists but cannot be
+    /// read or decoded, or that names a mode this build does not know, whose stand-in default must end no Live shell
+    /// (umputun/agterm#1211). A missing file is a first launch, whose default is deliberate.
+    public static func loadChecked(from url: URL) -> (settings: NativeSettings, restoreModeKnown: Bool) {
+        guard FileManager.default.fileExists(atPath: url.path) else { return (NativeSettings(), true) }
         guard let data = try? Data(contentsOf: url), var settings = try? JSONDecoder().decode(NativeSettings.self, from: data) else {
-            return NativeSettings()
+            return (NativeSettings(), false)
         }
+        // `RestoreMode` decodes an unknown value to `none`, so only the raw string tells the two apart
+        let rawMode = (try? JSONDecoder().decode(RawRestoreMode.self, from: data))?.general?.restoreMode
+        let known = rawMode.map { RestoreMode(rawValue: $0) != nil } ?? true
         if !NativeMenu.pointRange.contains(settings.fontPoints) { settings.fontPoints = NativeMenu.defaultPoints }
         if let frame = settings.frame, frame.right <= frame.left || frame.bottom <= frame.top { settings.frame = nil }
         settings.localSessions.removeAll { $0.commandLine.isEmpty }
         if let index = settings.selectedLocal, !settings.localSessions.indices.contains(index) { settings.selectedLocal = nil }
         settings.sidebarWidthPoints = SidebarWidthLimits.clamp(settings.sidebarWidthPoints)
-        return settings
+        return (settings, known)
+    }
+
+    private struct RawRestoreMode: Decodable {
+        struct General: Decodable { let restoreMode: String? }
+        let general: General?
     }
 
     public func save(to url: URL) throws {
