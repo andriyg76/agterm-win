@@ -154,6 +154,11 @@ function New-PowerShellSession([string]$State, [string[]]$Extra = @()) {
 }
 
 # a prompt comes up once PowerShell has run the integration's prompt, which reports the folder
+# ConvertTo-WirePath is `C:\x` as the control API reports it, `/C:/x` (#629).
+function ConvertTo-WirePath([string]$Path) {
+    if ($Path -match '^[A-Za-z]:') { "/" + $Path.Replace("\", "/") } else { $Path.Replace("\", "/") }
+}
+
 function Wait-Prompt([string]$State, [string]$Id) {
     Wait-Until { (Get-Node $State $Id).cwd } 30
 }
@@ -170,7 +175,7 @@ $shellCases = [ordered]@{
         $failures = @()
         $node = Wait-Until { $n = Get-Node $state $id; if ($n.name -eq "Windows") { $n } }
         if (-not $node) { $failures += "name after cd is '$((Get-Node $state $id).name)', not 'Windows'" }
-        elseif ($node.cwd -ne "C:\Windows") { $failures += "cwd is '$($node.cwd)'" }
+        elseif ($node.cwd -ne "/C:/Windows") { $failures += "cwd is '$($node.cwd)'" }
         Save-Snapshot $Shell "after-cd"
         Invoke-Ctl $state @("session", "rename", "--target", $id, "logs") | Out-Null
         if ((Get-Node $state $id).name -ne "logs") { $failures += "rename to 'logs' did not stick" }
@@ -185,8 +190,8 @@ $shellCases = [ordered]@{
         $state = $Shell.State
         $id = New-PowerShellSession $state @("--cwd", "C:\Windows\System32")
         if (-not $id) { return @("session new failed") }
-        $node = Wait-Until { $n = Get-Node $state $id; if ($n.cwd -eq "C:\Windows\System32") { $n } } 30
-        if (-not $node) { return @("cwd is '$((Get-Node $state $id).cwd)', not C:\Windows\System32") }
+        $node = Wait-Until { $n = Get-Node $state $id; if ($n.cwd -eq "/C:/Windows/System32") { $n } } 30
+        if (-not $node) { return @("cwd is '$((Get-Node $state $id).cwd)', not /C:/Windows/System32") }
         if ($node.name -ne "System32") { @("name is '$($node.name)', not System32") }
     }
 

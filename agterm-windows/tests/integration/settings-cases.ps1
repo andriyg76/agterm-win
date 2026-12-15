@@ -253,7 +253,7 @@ $shellCases["settings"] = {
     } else {
         $added = $order[1]
         if ($order[0] -ne $first -or $order[2] -ne $second) { $failures += "New Session did not land after the selected session: $($order -join ', ')" }
-        elseif (-not (Wait-Until { (Get-Node $state $added).cwd -eq "C:\Windows" } 30)) { $failures += "New Session started in '$((Get-Node $state $added).cwd)'" }
+        elseif (-not (Wait-Until { (Get-Node $state $added).cwd -eq "/C:/Windows" } 30)) { $failures += "New Session started in '$((Get-Node $state $added).cwd)'" }
     }
     $note = Invoke-Ctl $state @("notify", "--target", $second, "built")
     if ("$($note.result.text)" -notmatch "is off") { $failures += "notify with banners off replied $($note | ConvertTo-Json -Compress)" }
