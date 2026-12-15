@@ -178,11 +178,16 @@
           <p>Nothing needs root. Offline, download the tarball yourself and run
             <code>agtermctl server install &lt;name&gt; --from &lt;file&gt;</code>; it must still match the sha256.</p>
           <h3>Which distributions it offers</h3>
-          <p>Every distribution <code>wsl.exe --list</code> shows, through <code>remote.properties</code>
-            (File ▸ Settings ▸ Edit Remotes…), which agterm-win fills with one line per distribution:</p>
-          <pre>Ubuntu = wsl.exe -d Ubuntu -e
-Debian = wsl.exe -d Debian -e</pre>
-          <p>The name on the left is what menus, the window title and <code>--remote</code> use.</p>
+          <p>Every distribution <code>wsl.exe --list</code> shows, through <code>remotes.conf</code>
+            (File ▸ Settings ▸ Edit Remotes…). When the file does not exist yet, agterm-win writes it with one record
+            per distribution:</p>
+          <pre>[remote.Ubuntu]
+wsl = 'Ubuntu'
+
+[remote.Debian]
+wsl = 'Debian'</pre>
+          <p>The name in <code>[remote.NAME]</code> is what menus, the window title and <code>--remote</code> use.
+            For a distribution installed later, add a record of its own.</p>
           <h3>Lifetime</h3>
           <p>Each session lives in its own daemon inside the distribution, so closing agterm-win, or its server window,
             leaves the sessions running, and the next start attaches to them. A session whose shell exits stays in the
