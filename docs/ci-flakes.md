@@ -631,13 +631,12 @@ above. That it follows the drag and paste tests releasing their named pasteboard
 
 ### `page-accept-files`: the page never got the pasted image or files
 
-- **Log:** `page-accept-files` fails with `the page never got the pasted image` or `... pasted files` after 28–49 s (a pass
-  takes 8–30 s); the page is open and empty in `page-accept-<round>.png`.
-- **Cause, not found:** the paste does not reach the page in time. Seen on `integration (x64)` for PR #671 at 3af3f822
-  (run 49386397337, image round), and on the Azure VM gate in the files round: 2 of 7 runs of the `windows-port` build
-  49463721438 and 3 of about 15 runs of PR #677's builds. An app log of a passing run shows the wait, the gesture, the
-  delivery and the bridge submit in order; no failing run has been captured with that logging yet.
-- **Fix:** none yet; rerun the failed job.
+- **Log:** `page-accept-files` (or `server-panes`) fails with `the page never got the pasted image` or `... pasted files`
+  after 28–49 s; the page is open and empty in `page-accept-<round>.png`.
+- **Cause:** the case clicked the page and pressed Ctrl+V once, and under load the keys landed before WebView2 had focus.
+  Seen on `integration (x64)` for PR #671 (run 49386397337) and on the Azure VM gate in 2 of 7 runs of `windows-port`
+  build 49463721438.
+- **Fix:** #686: `Paste-IntoPage` presses Ctrl+V up to three times, and `PageFileDrop` logs each wait and gesture.
 
 ## Still open
 
