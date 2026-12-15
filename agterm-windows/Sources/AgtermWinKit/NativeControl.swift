@@ -393,6 +393,9 @@ public enum NativeControl {
                 ?? failure("\(request.cmd.rawValue) is not supported on Windows")
         case .sessionNew:
             return await structure(request, host: host)
+        case .sessionCloseChecked:
+            return await ControlDispatcher(actions: NativeStructure(store: host.localStore, checkedClose: host)).dispatch(request)
+                ?? failure("session.close.checked is not supported on Windows")
         case .sessionClose, .sessionTerminate:
             let undoable = request.args?.undoable == true
             return await withSession(request.target, host: host) { await host.closeSession($0, undoable: undoable) }

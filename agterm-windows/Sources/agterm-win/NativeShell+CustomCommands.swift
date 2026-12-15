@@ -9,10 +9,11 @@ import agtermCore
 extension NativeShell {
     /// runCustomCommand starts `command` from the pane `terminal` is, else session `id`'s focused pane, else the selected
     /// session's. With no session it runs only when `sessionless` (a key chord) allows it and it names no session token.
-    /// The answer is why it did not start, nil once it has. `openerPath` runs it as the `open` rule for that clicked file.
+    /// The answer is why it did not start, nil once it has. `openerPath` runs it as the `open` rule for that clicked file,
+    /// `openerLine` the line the click named.
     @discardableResult
     func runCustomCommand(_ command: CustomCommand, from terminal: NativeTerminal? = nil, session id: Foundation.UUID? = nil,
-                          sessionless: Bool = false, openerPath: String? = nil) -> String? {
+                          sessionless: Bool = false, openerPath: String? = nil, openerLine: Int? = nil) -> String? {
         let origin = terminal.flatMap(paneOrigin)
         let sessionID = id ?? origin?.session ?? selected
         let row = sessionID.flatMap { paneRow($0) ?? serverRow($0) }
@@ -44,7 +45,8 @@ extension NativeShell {
         }
         let launch = NativeCustomCommands.launch(command, context: context, directory: directory,
                                                  cliDirectory: Bundle.main.executableURL?.deletingLastPathComponent().path,
-                                                 base: ProcessInfo.processInfo.environment, openerPath: openerPath)
+                                                 base: ProcessInfo.processInfo.environment, openerPath: openerPath,
+                                                 openerLine: openerLine)
         if openerPath == nil { CustomCommandUsageStore(directory: NativeApp.stateDirectory).record(command) }
         let errors = command.errorHud ? Self.errorsFile() : nil
         let process: HiddenProcess

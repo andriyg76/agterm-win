@@ -23,6 +23,22 @@ struct NativeSettingsTests {
         #expect(NativeSettings.load(from: url) == settings)
     }
 
+    // umputun/agterm#1211 (#627): only a file that gave its restore mode may let the launch reap end Live shells
+    @Test func loadCheckedSaysWhetherTheFileGaveItsRestoreMode() throws {
+        defer { try? FileManager.default.removeItem(at: url) }
+        #expect(NativeSettings.loadChecked(from: url).restoreModeKnown)
+        try Data(#"{"general": {"restoreMode": "live"}}"#.utf8).write(to: url)
+        let live = NativeSettings.loadChecked(from: url)
+        #expect(live.restoreModeKnown && live.settings.general.restoreMode == .live)
+        try Data(#"{"general": {"restoreMode": "someday"}}"#.utf8).write(to: url)
+        #expect(!NativeSettings.loadChecked(from: url).restoreModeKnown)
+        try Data("{ not json".utf8).write(to: url)
+        let broken = NativeSettings.loadChecked(from: url)
+        #expect(!broken.restoreModeKnown && broken.settings.general.restoreMode == .none)
+        try Data(#"{"fontPoints": 13}"#.utf8).write(to: url)
+        #expect(NativeSettings.loadChecked(from: url).restoreModeKnown)
+    }
+
     @Test func legacyLocalSessionsLoadButAreNeverSavedAgain() throws {
         try Data(#"{"localSessions": [{"title": "build", "commandLine": "cmd.exe"}], "selectedLocal": 0}"#.utf8).write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
