@@ -116,7 +116,7 @@ extension NativeTerminal {
         }
         return NativePasteTransfer.send(offer, to: origin).map { paths in
             // a Windows origin's shell reads Windows quoting; any other's, a POSIX shell's
-            if paths.contains(where: NativePasteTransfer.isDrivePath) { return TerminalInput.droppedPaths(paths, wsl: false) }
+            if paths.contains(where: WirePath.isDrive) { return TerminalInput.droppedPaths(paths, wsl: false) }
             if case .image = offer.action { return ShellEscape.path(paths[0]) }
             return offer.insertText(filePaths: paths) ?? ""
         }
@@ -148,17 +148,13 @@ enum NativePasteTransfer {
             guard paths.count == (image == nil ? offer.fileURLs.count : 1) else {
                 return .failure(NativePasteFailure(reason: "the origin answered for a different paste"))
             }
-            guard paths.contains(where: isDrivePath) else { return .success(paths) }
-            return .success(paths.map { $0.replacingOccurrences(of: "/", with: "\\") })
+            // typed into the origin's shell, so a Windows origin's `C:/x` stays its own; its `/C:/x` is taken too
+            let typed = paths.map { WirePath.local(windows: $0) }
+            guard typed.contains(where: WirePath.isDrive) else { return .success(typed) }
+            return .success(typed.map { $0.replacingOccurrences(of: "/", with: "\\") })
         } catch {
             return .failure(NativePasteFailure(reason: PasteStaging.reason(for: error)))
         }
-    }
-
-    /// isDrivePath is whether `path` names a Windows drive (`C:/x`, `C:\x`), which only a Windows origin answers.
-    static func isDrivePath(_ path: String) -> Bool {
-        let characters = Array(path.prefix(3))
-        return characters.count == 3 && characters[0].isASCII && characters[0].isLetter && characters[1] == ":" && "/\\".contains(characters[2])
     }
 
     /// receive runs `origin`'s `agtermctl paste receive` with `bundle` on its stdin, ended after 15 seconds plus one per

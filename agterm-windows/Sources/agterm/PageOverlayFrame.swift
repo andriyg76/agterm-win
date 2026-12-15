@@ -30,6 +30,7 @@ final class PageOverlayFrame {
     /// serve answers the requests of a page loaded with load(page:path:serve:): the file's MIME type and bytes, nil to refuse.
     private var serve: ((String) async -> (mime: String, data: Data)?)?
     private var servedPage: Foundation.UUID?
+    private var servesLocalFile = false
     private var pending: [Int64: CheckedContinuation<String?, Never>] = [:]
     private var nextToken: Int64 = 1
     /// generated is the file a generated document was written to, removed with the next one and with the frame.
@@ -259,11 +260,12 @@ final class PageOverlayFrame {
 
     /// load(page:path:serve:) loads HTML file page `id` from its own origin (HtmlPageAddress), where `serve` answers each
     /// file it asks for, the page's own included.
-    func load(page id: Foundation.UUID, path: String, serve: @escaping (String) async -> (mime: String, data: Data)?) {
+    func load(page id: Foundation.UUID, path: String, local: Bool, serve: @escaping (String) async -> (mime: String, data: Data)?) {
         guard let page, let url = HtmlPageAddress.url(page: id, path: path) else { return }
         serveOrigin(url.host)
         self.serve = serve
         servedPage = id
+        servesLocalFile = local
         Self.nullTerminatedUTF16(url.absoluteString).withUnsafeBufferPointer { nt_page_navigate_url(page, $0.baseAddress) }
     }
 
@@ -408,7 +410,7 @@ final class PageOverlayFrame {
     /// file has no address on this machine.
     func address() -> URL? {
         if servedPage != nil, let path = servedPath() {
-            return HtmlPageAddress.isWindowsPath(path) ? URL(fileURLWithPath: path) : nil
+            return servesLocalFile ? URL(fileURLWithPath: WirePath.local(windows: path)) : nil
         }
         guard let text = documentSource(), let url = URL(string: text) else { return nil }
         if let generated, url.isFileURL, url.lastPathComponent == generated.lastPathComponent { return nil }

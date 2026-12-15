@@ -17,9 +17,9 @@ extension NativeShell {
             environment["Path"] = folder + ";" + (ProcessInfo.processInfo.environment.first { $0.key.uppercased() == "PATH" }?.value ?? "")
         }
         let context = OverlayLaunchContext(command: launch.commandLine,
-                                           cwd: launch.directory ?? ProcessInfo.processInfo.environment["USERPROFILE"] ?? "C:\\",
+                                           cwd: WirePath.toWire(launch.directory ?? ProcessInfo.processInfo.environment["USERPROFILE"] ?? "C:\\"),
                                            sessionEnvironment: environment)
-        let options = ControlSessionOverlayOpenOptions(command: open.command, cwd: open.cwd, wait: open.wait, sizePercent: open.sizePercent,
+        let options = ControlSessionOverlayOpenOptions(command: open.command, cwd: open.cwd.map(WirePath.toWire), wait: open.wait, sizePercent: open.sizePercent,
                                                        backgroundColor: open.color, follow: open.follow)
         switch localStore.openRemoteOverlay(id, options: options, context: context) {
         case .notPresented: return nil

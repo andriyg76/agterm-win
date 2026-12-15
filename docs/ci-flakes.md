@@ -639,14 +639,14 @@ above. That it follows the drag and paste tests releasing their named pasteboard
   file) still held it, so the installer's move was refused once.
 - **Fix:** PR #688: `WindowsInstaller.put` retries a refused write for about 3 s, as `writeAtomically` does (#592).
 
-### `page-accept-files`: the page never got the pasted image
+### `page-accept-files`: the page never got the pasted image or files
 
-- **Log:** `page-accept-files` fails with `the page never got the pasted image` after 28 s (a pass takes 8–9 s); the
-  page is open and empty in `page-accept-image.png`.
-- **Cause, not found:** the image paste does not reach the page in time. Seen once, on `integration (x64)` for PR #671
-  at 3af3f822 (run 49386397337), the first x64 run on the release zip; the same case passed on PR #672's x64 run of the
-  same build kind, on both arm64 runs, and on the rerun of that job.
-- **Fix:** none yet; rerun the failed job.
+- **Log:** `page-accept-files` (or `server-panes`) fails with `the page never got the pasted image` or `... pasted files`
+  after 28–49 s; the page is open and empty in `page-accept-<round>.png`.
+- **Cause:** the case clicked the page and pressed Ctrl+V once, and under load the keys landed before WebView2 had focus.
+  Seen on `integration (x64)` for PR #671 (run 49386397337) and on the Azure VM gate in 2 of 7 runs of `windows-port`
+  build 49463721438.
+- **Fix:** #686: `Paste-IntoPage` presses Ctrl+V up to three times, and `PageFileDrop` logs each wait and gesture.
 
 ## Still open
 

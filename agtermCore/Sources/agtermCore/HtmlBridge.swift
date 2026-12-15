@@ -70,7 +70,7 @@ public enum HtmlBridge {
     public static func request(from data: Data, page: HtmlBridgePage) -> Result<ControlRequest, HtmlBridgeError> {
         let decoded: ControlRequest
         do {
-            decoded = try JSONDecoder().decode(ControlRequest.self, from: data)
+            decoded = try JSONDecoder().decode(ControlRequest.self, from: data).localPaths
         } catch {
             return .failure(HtmlBridgeError(message: ControlWire.invalidRequestMessage(error)))
         }

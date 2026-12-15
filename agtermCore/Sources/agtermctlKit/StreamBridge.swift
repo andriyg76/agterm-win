@@ -15,7 +15,7 @@ struct StreamBridge: Sendable {
     /// Sends `request` and reads its reply. Throws the server's error, or a description of a reply that
     /// never came, and in both cases has written nothing to `output`.
     func open(_ request: ControlRequest) throws {
-        var line = try JSONEncoder().encode(request)
+        var line = try JSONEncoder().encode(request.wirePaths)
         line.append(UInt8(ascii: "\n"))
         guard Self.sendAll(socket, line) else { throw SocketClientError("could not send the request") }
         guard let reply = readReplyLine() else { throw SocketClientError("the app closed the connection without answering") }
@@ -147,7 +147,7 @@ struct StreamBridge: Sendable {
     let output: Int32
 
     func open(_ request: ControlRequest) throws {
-        var line = try JSONEncoder().encode(request)
+        var line = try JSONEncoder().encode(request.wirePaths)
         line.append(UInt8(ascii: "\n"))
         guard Self.sendAll(socket, line) else { throw SocketClientError("could not send the request") }
         guard let reply = readReplyLine() else { throw SocketClientError("the app closed the connection without answering") }

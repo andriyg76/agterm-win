@@ -3161,7 +3161,7 @@ final class NativeShell {
                     if accepts { frame.fileDrop = pageFileDrop(sessionID, frame: frame, origin: host) }
                     frame.onMessage = bridge
                     // the server serves what the page's grant admits, as it does a Mac's
-                    frame.load(page: pageID, path: path) { address in
+                    frame.load(page: pageID, path: path, local: false) { address in
                         guard let file = HtmlPageAddress.path(of: address, page: pageID) else { return nil }
                         return try? await channel.fetch(path: file)
                     }
@@ -5866,7 +5866,7 @@ extension NativeShell: NativeControlHost {
     /// localPageFile reads what a local HTML file page asks for, when its grant admits it.
     nonisolated static func localPageFile(_ address: String, page: Foundation.UUID, source: HtmlSource) async -> (mime: String, data: Data)? {
         guard let requested = HtmlPageAddress.path(of: address, page: page),
-              let file = HtmlPageAddress.localFile(requested, source: source),
+              let file = HtmlPageAddress.localFile(WirePath.local(windows: requested), source: source),
               let data = FileManager.default.contents(atPath: file) else { return nil }
         return (NativeOrigin.pageMimeType(file), data)
     }
@@ -5877,7 +5877,7 @@ extension NativeShell: NativeControlHost {
         switch page.source {
         case .file(let path, _):
             let source = page.source, pageID = page.id
-            frame.load(page: pageID, path: path) { address in await Self.localPageFile(address, page: pageID, source: source) }
+            frame.load(page: pageID, path: path, local: true) { address in await Self.localPageFile(address, page: pageID, source: source) }
         case .url(let address): frame.load(url: address)
         case .image(let path):
             frame.configure(scripts: PageEscape.script, pageScripts: true, blockNetwork: false)
