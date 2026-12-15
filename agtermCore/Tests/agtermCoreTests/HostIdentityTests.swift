@@ -98,6 +98,16 @@ import Testing
         #expect(output.status == 0)
         #expect(output.stderr.count == 70000 && output.stdout.count == 70000)
     }
+    #else
+    @Test func runBoundedKeepsStderrApartFromStdoutOnWindows() throws {
+        let missing = try #require(HostIdentity.runBounded(["whoami", "/agterm-no-such-option"]))
+        #expect(missing.status != 0)
+        #expect(missing.stdout.isEmpty)
+        #expect(HostIdentity.diagnostic(missing.stderr) != nil)
+        let found = try #require(HostIdentity.runBounded(["whoami"]))
+        #expect(found.status == 0)
+        #expect(!found.stdout.isEmpty && found.stderr.isEmpty)
+    }
     #endif
 
     @Test func aCodeNamesOnlyTheHostKeysTheListenerPresented() {
