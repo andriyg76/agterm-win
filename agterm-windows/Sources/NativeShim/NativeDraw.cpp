@@ -2,6 +2,7 @@
 #include "NativeChrome.h"
 
 #include <commctrl.h>
+#include <wchar.h>
 
 namespace draw {
 
@@ -26,6 +27,15 @@ int windowText(HWND window, wchar_t *text, int capacity) {
 }
 
 }  // namespace
+
+IDWriteFactory *writer() {
+    static IDWriteFactory *made = [] {
+        IUnknown *created = nullptr;
+        return SUCCEEDED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), &created))
+                   ? static_cast<IDWriteFactory *>(created) : nullptr;
+    }();
+    return made;
+}
 
 COLORREF mix(COLORREF a, COLORREF b, double t) {
     auto channel = [t](int x, int y) { return static_cast<int>(x + (y - x) * t + 0.5); };
@@ -60,7 +70,7 @@ Painter::Painter(HDC context, const RECT &area) : dc(context), bounds(area) {
                                                        D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), 96, 96);
         factory()->CreateDCRenderTarget(&properties, &sharedTarget);
     }
-    if (sharedTarget && SUCCEEDED(sharedTarget->BindDC(dc, &bounds)) && SUCCEEDED(sharedTarget->CreateSolidColorBrush(d2dColor(0), &brush))) {
+    if (sharedTarget && SUCCEEDED(sharedTarget->BindDC(dc, &bounds)) && SUCCEEDED(sharedTarget->CreateSolidColorBrush(d2dColor(0), &solid))) {
         target = sharedTarget;
         target->BeginDraw();
     }
@@ -75,8 +85,8 @@ D2D1_RECT_F Painter::local(const RECT &rect, float inset) const {
 
 void Painter::fill(const RECT &rect, COLORREF color) {
     if (target) {
-        brush->SetColor(d2dColor(color));
-        target->FillRectangle(local(rect, 0), brush);
+        solid->SetColor(d2dColor(color));
+        target->FillRectangle(local(rect, 0), solid);
         return;
     }
     HBRUSH solid = CreateSolidBrush(color);
@@ -87,11 +97,11 @@ void Painter::fill(const RECT &rect, COLORREF color) {
 void Painter::round(const RECT &rect, float radius, COLORREF color, COLORREF stroke, float width) {
     if (target) {
         D2D1_ROUNDED_RECT shape = D2D1::RoundedRect(local(rect, width / 2), radius, radius);
-        brush->SetColor(d2dColor(color));
-        target->FillRoundedRectangle(shape, brush);
+        solid->SetColor(d2dColor(color));
+        target->FillRoundedRectangle(shape, solid);
         if (width > 0) {
-            brush->SetColor(d2dColor(stroke));
-            target->DrawRoundedRectangle(shape, brush, width);
+            solid->SetColor(d2dColor(stroke));
+            target->DrawRoundedRectangle(shape, solid, width);
         }
         return;
     }
@@ -106,9 +116,26 @@ void Painter::round(const RECT &rect, float radius, COLORREF color, COLORREF str
     DeleteObject(pen);
 }
 
+bool Painter::text(IDWriteTextLayout *layout, float x, float y, COLORREF color) {
+    if (!target) return false;
+    solid->SetColor(d2dColor(color));
+    target->DrawTextLayout(D2D1::Point2F(x - bounds.left, y - bounds.top), layout, solid, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+    return true;
+}
+
+IUnknown *Painter::brush(COLORREF color) {
+    if (!target || effectCount == 16) return nullptr;
+    ID2D1SolidColorBrush *made = nullptr;
+    if (FAILED(target->CreateSolidColorBrush(d2dColor(color), &made))) return nullptr;
+    effects[effectCount++] = made;
+    return made;
+}
+
 void Painter::end() {
-    if (brush) brush->Release();
-    brush = nullptr;
+    if (solid) solid->Release();
+    solid = nullptr;
+    for (int index = 0; index < effectCount; ++index) effects[index]->Release();
+    effectCount = 0;
     if (target && target->EndDraw() == static_cast<HRESULT>(D2DERR_RECREATE_TARGET)) {
         sharedTarget->Release();
         sharedTarget = nullptr;
@@ -124,6 +151,26 @@ void label(HDC dc, HFONT font, COLORREF color, const wchar_t *text, RECT rect, U
     SelectObject(dc, previous);
 }
 
+static int CALLBACK faceFound(const LOGFONTW *, const TEXTMETRICW *, DWORD, LPARAM found) {
+    *reinterpret_cast<bool *>(found) = true;
+    return 0;
+}
+
+const wchar_t *iconFace() {
+    static int fluent = -1;
+    if (fluent < 0) {
+        LOGFONTW query{};
+        query.lfCharSet = DEFAULT_CHARSET;
+        wcscpy_s(query.lfFaceName, L"Segoe Fluent Icons");
+        bool found = false;
+        HDC screen = GetDC(nullptr);
+        EnumFontFamiliesExW(screen, &query, faceFound, reinterpret_cast<LPARAM>(&found), 0);
+        ReleaseDC(nullptr, screen);
+        fluent = found ? 1 : 0;
+    }
+    return fluent ? L"Segoe Fluent Icons" : L"Segoe MDL2 Assets";
+}
+
 HFONT glyphs(HWND window, int pixels) {
     struct Cached {
         int height;
@@ -137,13 +184,13 @@ HFONT glyphs(HWND window, int pixels) {
     for (Cached &entry : cache) {
         if (!entry.font) {
             entry = {height, CreateFontW(height, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-                                         CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe MDL2 Assets")};
+                                         CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, iconFace())};
             return entry.font;
         }
     }
     DeleteObject(cache[0].font);
     cache[0] = {height, CreateFontW(height, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-                                    CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe MDL2 Assets")};
+                                    CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, iconFace())};
     return cache[0].font;
 }
 
@@ -366,3 +413,5 @@ void field(Painter &painter, HWND child, const RECT &frame, const Colors &colors
 #ifdef _YVALS_CORE_H_
 #error "NativeShim must not include the MSVC STL"
 #endif
+
+extern "C" int32_t nt_fluent_icons() { return wcscmp(draw::iconFace(), L"Segoe Fluent Icons") == 0; }

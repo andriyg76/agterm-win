@@ -192,18 +192,20 @@ void nt_tree_drag(void *tree, int64_t tag);
 int64_t nt_tree_item_at(void *tree, int32_t *x, int32_t *y);
 // Positive tags index the dimmed sessions.
 intptr_t nt_tree_custom_draw(intptr_t notification, const uint8_t *dimmed, int64_t count);
-// nt_tree_decorate gives a row its icon, a Segoe MDL2 Assets code point (0 none) drawn in the icon column
+// nt_tree_decorate gives a row its icon, an icon font (draw::iconFace) code point (0 none) drawn in the icon column
 // nt_tree_set_icons opens, `icon_style` 1 on a filled backing and 2 dimmed; and a session row an agent's status glyph
-// (0xRRGGBB, pulsing when `blink`) at its right edge and an info line under its title, which makes it two lines tall;
-// null or empty strings draw nothing. A clear drops them.
+// (0xRRGGBB, pulsing when `blink`) at its right edge and an info line under its title, which makes it one and a half rows tall;
+// null or empty strings draw nothing. A clear drops them. `runs` styles the info line, four words per run (SidebarInfoLine).
 // A session or workspace row's tint (0xRRGGBB for light and dark chrome) shows on the parts `tint_parts` names:
 // 1 the icon, 2 the title, 0 none.
 void nt_tree_decorate(void *tree, void *item, uint16_t icon, int32_t icon_style, const uint16_t *glyph, uint32_t rgb, int32_t blink,
-                      const uint16_t *info, uint32_t tint_light, uint32_t tint_dark, int32_t tint_parts);
+                      const uint16_t *info, const uint32_t *runs, int32_t run_count, uint32_t tint_light, uint32_t tint_dark,
+                      int32_t tint_parts);
 // nt_tree_update redraws one row in place outside a rebuild: its title when `text` is not null, and its decoration as
 // nt_tree_decorate takes it, all of it replaced.
 void nt_tree_update(void *tree, void *item, const uint16_t *text, uint16_t icon, int32_t icon_style, const uint16_t *glyph,
-                    uint32_t rgb, int32_t blink, const uint16_t *info, uint32_t tint_light, uint32_t tint_dark, int32_t tint_parts);
+                    uint32_t rgb, int32_t blink, const uint16_t *info, const uint32_t *runs, int32_t run_count, uint32_t tint_light,
+                    uint32_t tint_dark, int32_t tint_parts);
 // nt_tree_set_icons opens the icon column before every row's title, or closes it; it follows the tree's DPI.
 void nt_tree_set_icons(void *tree, int32_t shown);
 // nt_tree_set_chevrons shows or hides workspace rows' fold buttons, Settings ▸ Interface's Workspace chevrons.
@@ -316,7 +318,7 @@ void nt_tree_apply_colors(void *tree);
 void nt_palette_apply_chrome(void *palette);
 
 // The window's own title bar. A button's `kind` is 0 an action icon, 1 a caption button, 2 close; `state` is 0 at
-// rest, 1 hovered, 2 pressed, 3 disabled; `glyph` is a Segoe MDL2 Assets code point; `color` is the glyph's COLORREF,
+// rest, 1 hovered, 2 pressed, 3 disabled; `glyph` is an icon font (draw::iconFace) code point; `color` is the glyph's COLORREF,
 // 0xFFFFFFFF for the theme's.
 typedef struct {
     int32_t left, right;
@@ -333,14 +335,18 @@ typedef struct {
 /// `icon_width` is the client strip on the left that shows the app icon; `icon_lit` highlights it like a hovered tab.
 /// `mark_*` is the window's mark in `[mark_left, mark_right)`: `mark_label` the window's name or NULL, `mark_parts` 0 untinted,
 /// 1 a dot of the tint beside the name, 2 the name in a capsule of the tint, the tint being `mark_light`/`mark_dark` RGB.
+/// `footer_*` is the sidebar footer's strip, painted in the footer's color; an empty one when the sidebar is hidden.
 void nt_title_bar_paint(void *window, uint32_t dpi, int32_t height, int32_t menu_bottom, int32_t icon_width, int32_t icon_lit,
                         const uint16_t *title, int32_t title_left, int32_t title_right, const nt_title_button *buttons,
                         int32_t count, int32_t active, const nt_menu_tab *tabs, int32_t tab_count, int32_t mark_left,
-                        int32_t mark_right, uint32_t mark_light, uint32_t mark_dark, int32_t mark_parts, const uint16_t *mark_label);
+                        int32_t mark_right, uint32_t mark_light, uint32_t mark_dark, int32_t mark_parts, const uint16_t *mark_label,
+                        int32_t footer_right, int32_t footer_top, int32_t footer_bottom);
 // A tooltip over rectangles of `parent`'s client; nt_tooltip_set with an empty text removes the tool `id`.
 void *nt_tooltip_create(void *parent);
 void nt_tooltip_for_control(void *tip, void *parent, void *control, const uint16_t *text);
 void nt_sidebar_button_track(void *window);
+// nt_fluent_icons is 1 when the icon glyphs come from Segoe Fluent Icons, which has glyphs Segoe MDL2 Assets lacks.
+int32_t nt_fluent_icons(void);
 void nt_sidebar_button_paint(intptr_t notification, uint32_t dpi, uint16_t glyph, int32_t checked);
 void nt_tooltip_set(void *tip, void *parent, uintptr_t id, int32_t left, int32_t top, int32_t right, int32_t bottom,
                     const uint16_t *text);
@@ -369,7 +375,7 @@ int32_t nt_notice_bar_text_width(uint32_t dpi, const uint16_t *text);
 
 // A page overlay's frame, laid out by PageStrip.Layout: the `border` color around the panel and, unless `strip` is null,
 // the strip `inset` pixels in from the frame's edges, `height` tall with its rule as the last row. Colors are COLORREFs;
-// a button's `state` is 0 at rest, 1 hovered, 2 pressed; `glyph` is a Segoe MDL2 Assets code point drawn in `color`.
+// a button's `state` is 0 at rest, 1 hovered, 2 pressed; `glyph` is an icon font (draw::iconFace) code point drawn in `color`.
 typedef struct {
     int32_t left, right;
     uint16_t glyph;

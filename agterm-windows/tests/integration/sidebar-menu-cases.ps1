@@ -2,10 +2,10 @@
 # title-bar-cases.ps1, whose AgtermWin32 helpers it uses.
 
 # Open-RowMenu opens the context menu of the sidebar's `Row`-th row from the top and returns the menu window.
-function Open-RowMenu($Shell, [IntPtr]$Window, [int]$Row) {
+function Open-RowMenu($Shell, [IntPtr]$Window, [double]$Row) {
     $tree = [AgtermWin32]::VisibleChildren($Window, "SysTreeView32") | Select-Object -First 1
     if (-not $tree) { return $null }
-    $height = [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)   # TVM_GETITEMHEIGHT
+    $height = 2 * [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)   # TVM_GETITEMHEIGHT, half a row
     $point = Get-ScreenPoint $tree 40 ([int](($Row + 0.5) * $height))
     [AgtermWin32]::PostMessageW($Window, 0x007B, $tree, [AgtermWin32]::At($point.X, $point.Y)) | Out-Null
     Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32768") | Select-Object -First 1 } 5
@@ -184,7 +184,7 @@ function Choose-Tint($Shell, [IntPtr]$Window, [int]$Row, [string]$Title) {
 # Get-TealSpan is how wide the teal pixels (macOS teal, light or dark) of the sidebar's `Row`-th row spread, 0 with none.
 function Get-TealSpan($Shell, [IntPtr]$Window, [int]$Row) {
     $tree = [AgtermWin32]::VisibleChildren($Window, "SysTreeView32") | Select-Object -First 1
-    $height = [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)
+    $height = 2 * [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)
     $rect = New-Object AgtermWin32+Rect
     [AgtermWin32]::GetClientRect($tree, [ref]$rect) | Out-Null
     $origin = Get-ScreenPoint $tree 0 0
@@ -318,7 +318,7 @@ $shellCases["companion-moves"] = {
 # third on it, over two thirds after it.
 function Drag-Row([IntPtr]$Window, [int]$From, [int]$To, [double]$At, [switch]$Hold) {
     $tree = [AgtermWin32]::VisibleChildren($Window, "SysTreeView32") | Select-Object -First 1
-    $height = [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)   # TVM_GETITEMHEIGHT
+    $height = 2 * [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)   # TVM_GETITEMHEIGHT, half a row
     $grab = Get-ScreenPoint $tree 40 ([int](($From + 0.5) * $height))
     $drop = Get-ScreenPoint $tree 40 ([int](($To + $At) * $height))
     Bring-Front $Window | Out-Null
@@ -328,7 +328,7 @@ function Drag-Row([IntPtr]$Window, [int]$From, [int]$To, [double]$At, [switch]$H
 # Click-Row clicks the `Row`-th tree row, with Ctrl (0x11) or Shift (0x10) held when `Key` names one.
 function Click-Row([IntPtr]$Window, [int]$Row, [byte]$Key = 0) {
     $tree = [AgtermWin32]::VisibleChildren($Window, "SysTreeView32") | Select-Object -First 1
-    $height = [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)   # TVM_GETITEMHEIGHT
+    $height = 2 * [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)   # TVM_GETITEMHEIGHT, half a row
     $point = Get-ScreenPoint $tree 40 ([int](($Row + 0.5) * $height))
     Bring-Front $Window | Out-Null
     if ($Key) { [AgtermInput]::ModifiedClick($point.X, $point.Y, $Key) } else { [AgtermInput]::Click($point.X, $point.Y) }

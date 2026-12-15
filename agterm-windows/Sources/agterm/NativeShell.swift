@@ -300,6 +300,8 @@ final class NativeShell {
     private(set) var tagged: [Foundation.UUID] = []
     private var sidebarGroups: [(destination: SidebarDestination, item: UnsafeMutableRawPointer)] = []
     private var footerButtons: [NativeMenu.Command: HWND] = [:]
+    /// footerStrip is the sidebar footer's band in the client, empty while the sidebar is hidden.
+    private var footerStrip = RECT()
     private var dimmed: [UInt8] = []
     private var items: [Foundation.UUID: UnsafeMutableRawPointer] = [:]
     /// sidebarMarks are the session rows a Ctrl or Shift click marked with the selection, all in one tree, so a drag moves
@@ -319,7 +321,7 @@ final class NativeShell {
         var glyph: String?
         var rgb: UInt32
         var blink: Bool
-        var info: String?
+        var info: SidebarInfoLine?
         var tintLight: UInt32
         var tintDark: UInt32
         var tintParts: Int32
@@ -3449,8 +3451,9 @@ final class NativeShell {
         noticeWindow?.state.update(notices)
         let content = contentSpan
         noticeWindow?.place(y: noticeWindow?.state.position == .bottom ? content.bottom : titleBar.contentTop, width: client.right)
-        let footerTop = max(content.top, content.bottom - scaled(27))
+        let footerTop = max(content.top, content.bottom - scaled(30))
         MoveWindow(tree?.assumingMemoryBound(to: HWND__.self), 0, content.top, width, footerTop - content.top, true)
+        footerStrip = sidebarVisibility == SW_SHOW ? RECT(left: 0, top: footerTop, right: width, bottom: content.bottom) : RECT()
         layoutSidebarFooter(width: width, top: footerTop, height: content.bottom - footerTop)
         placeSessions()
         let findWidth = min(scaled(280), max(client.right - width - scaled(24), scaled(80)))
@@ -3605,7 +3608,7 @@ final class NativeShell {
         let local = SessionSidebar.items(localStore) { session in
             guard let run = runtimes[session.id] else { return (session.displayName, false, AgentIndicator(), nil) }
             return (SessionSidebar.localTitle(run.name, exited: run.exited, attention: run.attention || run.unseen > 0, unseen: counting ? run.unseen : 0),
-                    run.exited, run.indicator, StatusGlyph.infoText(run.info))
+                    run.exited, run.indicator, SidebarInfoLine(run.info))
         }
         // a server window's title names its server, so the server's tree is the window's top level, as on a Mac
         var roots: [SidebarRoot] = local.map { SidebarRoot(item: $0, server: nil) }
@@ -3700,7 +3703,7 @@ final class NativeShell {
         guard !after.sameButProgress(before) else { return }
         let title = after.title != before.title ? Array(after.title.utf16) + [0] : nil
         nt_tree_update(tree, node, title, after.icon, after.iconStyle, after.glyph.map { Array($0.utf16) + [0] }, after.rgb, after.blink ? 1 : 0,
-                       after.info.map { Array($0.utf16) + [0] }, after.tintLight, after.tintDark, after.tintParts)
+                       after.info?.text, after.info?.runs, after.info?.runCount ?? 0, after.tintLight, after.tintDark, after.tintParts)
     }
 
     private func showProgress(_ node: UnsafeMutableRawPointer, _ drawn: SidebarDrawn) {
@@ -3890,7 +3893,7 @@ final class NativeShell {
     private func decorate(_ node: UnsafeMutableRawPointer, _ drawn: SidebarDrawn) {
         guard drawn.icon != 0 || drawn.glyph != nil || drawn.info != nil || drawn.tintParts != 0, let tree else { return }
         nt_tree_decorate(tree, node, drawn.icon, drawn.iconStyle, drawn.glyph.map { Array($0.utf16) + [0] }, drawn.rgb, drawn.blink ? 1 : 0,
-                         drawn.info.map { Array($0.utf16) + [0] }, drawn.tintLight, drawn.tintDark, drawn.tintParts)
+                         drawn.info?.text, drawn.info?.runs, drawn.info?.runCount ?? 0, drawn.tintLight, drawn.tintDark, drawn.tintParts)
     }
 
     /// updateBlink runs the pulse timer only while some row's status blinks.
@@ -4065,14 +4068,17 @@ final class NativeShell {
         }
     }
 
+    /// layoutSidebarFooter places the buttons as a Mac's footer does: 24 by 22, 2 apart, 6 in from either edge.
     private func layoutSidebarFooter(width: Int32, top: Int32, height: Int32) {
-        let gap = scaled(3)
-        let size = min(scaled(24), max(0, (width - 5 * gap) / 4))
+        let inset = scaled(6), gap = scaled(2)
+        let size = min(scaled(24), max(0, (width - 2 * inset - 3 * gap) / 4)), tall = min(scaled(22), height)
         // the shown buttons close up toward their own edge: the new ones from the left, the view toggles from the right
         let leading = footerShown([.newWorkspace, .newSession]), trailing = footerShown([.toggleWorkspaceFilter, .toggleFlaggedView])
-        let places = leading.enumerated().map { ($0.element, gap + Int32($0.offset) * (size + gap)) }
-            + trailing.enumerated().map { ($0.element, width - Int32(trailing.count - $0.offset) * (size + gap)) }
-        for (command, x) in places { MoveWindow(footerButtons[command], x, top + gap, size, max(0, height - 2 * gap), true) }
+        let places = leading.enumerated().map { ($0.element, inset + Int32($0.offset) * (size + gap)) }
+            + trailing.enumerated().map { ($0.element, width - inset - size - Int32(trailing.count - 1 - $0.offset) * (size + gap)) }
+        for (command, x) in places { MoveWindow(footerButtons[command], x, top + (height - tall) / 2, size, tall, true) }
+        var strip = footerStrip
+        InvalidateRect(window, &strip, false)
         refreshSidebarFooter()
     }
 
@@ -4101,18 +4107,25 @@ final class NativeShell {
     }
 
     func invalidateSidebarFooter() {
+        var strip = footerStrip
+        InvalidateRect(window, &strip, false)
         for button in footerButtons.values { InvalidateRect(button, nil, false) }
     }
 
     fileprivate func paintSidebarFooterButton(_ notification: LPARAM) -> Bool {
         guard let item = UnsafePointer<DRAWITEMSTRUCT>(bitPattern: Int(notification))?.pointee,
               let command = NativeMenu.Command(rawValue: Int(item.CtlID)), footerButtons[command] == item.hwndItem else { return false }
+        // a Mac's footer symbols: rectangle.stack.badge.plus, plus.rectangle, square.grid.2x2, flag (flag.fill when on);
+        // Windows 10's icon font lacks the first two
+        let fluent = nt_fluent_icons() != 0
         let (glyph, checked): (UInt16, Bool)
         switch command {
-        case .newWorkspace: (glyph, checked) = (0xE8F4, false)
-        case .newSession: (glyph, checked) = (0xE710, false)
-        case .toggleWorkspaceFilter: (glyph, checked) = (0xE71C, activeStore.focusEnabled)
-        case .toggleFlaggedView: (glyph, checked) = (0xE7C1, activeStore.sidebarMode == .flagged)
+        case .newWorkspace: (glyph, checked) = (fluent ? 0xECCD : 0xE8F4, false)
+        case .newSession: (glyph, checked) = (fluent ? 0xF164 : 0xE710, false)
+        case .toggleWorkspaceFilter: (glyph, checked) = (0xF0E2, activeStore.focusEnabled)
+        case .toggleFlaggedView:
+            let flagged = activeStore.sidebarMode == .flagged
+            (glyph, checked) = (flagged ? 0xEB4B : 0xE7C1, flagged)
         default: return false
         }
         nt_sidebar_button_paint(Int(notification), dpi, glyph, checked ? 1 : 0)
@@ -4957,13 +4970,13 @@ final class NativeShell {
                     let iconLit = appIconHighlight || pressedAppIcon
                     let mark = windowMark
                     let markSpan = bar.markSpan(mark)
-                    let hwnd = UnsafeMutableRawPointer(window), paintDpi = dpi, active: Int32 = windowActive ? 1 : 0
+                    let hwnd = UnsafeMutableRawPointer(window), paintDpi = dpi, active: Int32 = windowActive ? 1 : 0, strip = footerStrip
                     func paint(label: UnsafePointer<UInt16>?) {
                         let (light, dark) = mark?.tint.map { ($0.color.rgb(dark: false), $0.color.rgb(dark: true)) } ?? (0, 0)
                         nt_title_bar_paint(hwnd, paintDpi, bar.height, bar.contentTop, bar.appIcon.right,
                                            iconLit ? 1 : 0, title.baseAddress, bar.title.left, bar.title.right, buttons.baseAddress,
                                            Int32(buttons.count), active, tabPtr, tabCount, markSpan.left, markSpan.right,
-                                           light, dark, mark?.paintParts ?? 0, label)
+                                           light, dark, mark?.paintParts ?? 0, label, strip.right, strip.top, strip.bottom)
                     }
                     if let name = mark?.name {
                         Array(name.utf16 + [0]).withUnsafeBufferPointer { paint(label: $0.baseAddress) }
@@ -5017,7 +5030,7 @@ private extension TitleBar.Button {
 
     func glyph(maximized: Bool) -> UInt16 {
         switch self {
-        case .sidebar: 0xE700
+        case .sidebar: 0xE90C  // DockLeft, a Mac's sidebar.left
         case .scratch: 0xE737
         case .overlays: 0xE8A7
         case .quick: 0xE756

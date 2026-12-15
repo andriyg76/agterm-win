@@ -13,7 +13,7 @@ public enum SessionSidebar {
         public let children: [Item]
         /// status and info are what an agent reported: the glyph at the row's edge and the line under its title.
         public let status: AgentIndicator
-        public let info: String?
+        public let info: SidebarInfoLine?
         /// expanded is whether the row shows its children: a folded workspace or companion group does not.
         public var expanded = true
         public var tint: SidebarTint?
@@ -21,7 +21,7 @@ public enum SessionSidebar {
         public var icon: SidebarIcon?
 
         public init(id: UUID, title: String, isWorkspace: Bool, ended: Bool, children: [Item], status: AgentIndicator = AgentIndicator(),
-                    info: String? = nil, expanded: Bool = true, tint: SidebarTint? = nil, icon: SidebarIcon? = nil) {
+                    info: SidebarInfoLine? = nil, expanded: Bool = true, tint: SidebarTint? = nil, icon: SidebarIcon? = nil) {
             self.id = id
             self.title = title
             self.isWorkspace = isWorkspace
@@ -36,14 +36,14 @@ public enum SessionSidebar {
     }
 
     /// Label is how a row reads: its title, whether its program ended, and its agent's status and info line.
-    public typealias Label = (title: String, ended: Bool, status: AgentIndicator, info: String?)
+    public typealias Label = (title: String, ended: Bool, status: AgentIndicator, info: SidebarInfoLine?)
 
     /// items lays out `store` as a Mac's sidebar does: in the tree, the root's sessions at the top level and each
     /// workspace the focus filter shows as a row, companions under their session, folds kept; in the flagged view,
     /// the flagged sessions alone, in their saved order. `label` names a session, the server catalog's way when nil.
     public static func items(_ store: AppStore, unseen: [UUID: Int] = [:], label: ((Session) -> Label)? = nil) -> [Item] {
         let name = label ?? { session in
-            (catalogTitle(session, unseen: unseen), session.ended, session.agentIndicator, StatusGlyph.infoText(session.effectiveInfo))
+            (catalogTitle(session, unseen: unseen), session.ended, session.agentIndicator, SidebarInfoLine(session.effectiveInfo))
         }
         if store.sidebarMode == .flagged {
             switch store.flaggedLayout {

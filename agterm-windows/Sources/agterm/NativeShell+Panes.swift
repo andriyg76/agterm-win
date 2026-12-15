@@ -85,7 +85,6 @@ extension NativeShell {
 
     func buttonIsActive(_ button: TitleBar.Button) -> Bool {
         switch button {
-        case .sidebar: settings.sidebarVisible
         case .scratch: viewState.scratchShown
         case .split: local(selected)?.split?.shown == true || serverRowInView != nil && serverSplit?.shown == true
         case .overlays: selectedOverlayHidden == true

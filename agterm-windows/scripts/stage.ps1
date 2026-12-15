@@ -11,7 +11,8 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $build = Join-Path $root ".build\$Configuration"
-$agterm = Get-Content (Join-Path $root "AGTERM_VERSION") -TotalCount 1
+# a plain string: Windows PowerShell 5 writes Get-Content's line to JSON with its PSPath and other notes
+$agterm = (Get-Content (Join-Path $root "AGTERM_VERSION") -TotalCount 1).Trim()
 if (-not $Version) { $Version = (Get-Content (Join-Path $root "VERSION") -TotalCount 1).Trim() }
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version must be a.b.c, got $Version" }
 foreach ($exe in "agterm.exe", "agtermctl.exe", "agterm-sh.exe") {

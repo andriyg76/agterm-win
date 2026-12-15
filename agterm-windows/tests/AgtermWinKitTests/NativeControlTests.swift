@@ -1823,7 +1823,7 @@ struct NativeControlTests {
         #expect(infoReply.error == nil)
         var node = NativeControl.tree(host).workspaces[0].sessions[0]
         #expect(node.context == "PR 12" && node.info == "**3** tests" && node.infoMarkdown == true && node.infoHideAfter == 0)
-        #expect(StatusGlyph.infoText(host.localSessions[0].info) == "3 tests")
+        #expect(host.localSessions[0].info?.spans.map(\.text).joined() == "3 tests")
         #expect(await handle(ControlRequest(cmd: .sessionContext, target: target, args: ControlArgs(mode: "set")), host).error
             == "session.context set requires text")
         #expect(await handle(ControlRequest(cmd: .sessionContext, target: target, args: ControlArgs(mode: "clear")), host).ok)
