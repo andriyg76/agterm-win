@@ -764,7 +764,7 @@ function Read-PhoneLoginEnd($Login) {
 
 # pair-phone-window: the palette's Pair Phone to Current Window… in a window on agterm-server, with the phone logging in to
 # the runner's sshd as in server-phone-pair. Classic shows the code, the phone's digits and the decline as cards, Terminal
-# as ask panels over the window, Add Phone adding the phone; Change Address… makes a code for the address typed, and
+# as ask panels over the window, Add Phone adding the phone; an address typed under the code makes a new code, and
 # Copy Code is where a camera would read the QR. The snapshots are the feature's showcase.
 $shellPreparations["pair-phone-window"] = { param($state) Save-PhoneKeys; Enable-RunnerSshd; Start-LocalServer $state }
 $shellLaunches["pair-phone-window"] = $localServerLaunch
@@ -791,15 +791,12 @@ $shellCases["pair-phone-window"] = {
     if (Get-AskPanel $window) { $failures += "the classic style also drew an ask panel" }
     Save-Snapshot $Shell "pair-phone-classic-code" $card
 
-    Note "classic: Change Address… makes a code for the address typed"
-    [AgtermSettings]::PostMessageW($card, 0x0111, [IntPtr]101, [IntPtr]::Zero) | Out-Null  # Change Address…
-    $prompt = Wait-Until {
-        [AgtermWin32]::Visible($Shell.Process.Id, "#32770") | ? { [AgtermSettings]::GetDlgItem($_, 0xFFFC) -ne [IntPtr]::Zero } | Select-Object -First 1
-    } 10
-    if (-not $prompt) { return $failures + "Change Address… asked for no address" }
-    [AgtermInput]::SetText([AgtermSettings]::GetDlgItem($prompt, 0xFFFC), "127.0.0.1")
-    Save-Snapshot $Shell "pair-phone-classic-address" $prompt
-    [AgtermWin32]::PostMessageW([AgtermSettings]::GetDlgItem($prompt, 1), 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null  # BM_CLICK OK
+    Note "classic: an address typed under the code makes a code for it"
+    $field = [AgtermSettings]::GetDlgItem($card, 0xFFFC)
+    if ($field -eq [IntPtr]::Zero) { return $failures + "the code card has no address field" }
+    [AgtermInput]::SetText($field, "127.0.0.1")
+    Save-Snapshot $Shell "pair-phone-classic-address" $card
+    [AgtermSettings]::PostMessageW($card, 0x0111, [IntPtr]101, [IntPtr]::Zero) | Out-Null  # Use Address
     $card = Wait-Until { Get-PairCard $Shell $card } 60
     if (-not $card) { return $failures + "the typed address brought no new code card" }
     Save-Snapshot $Shell "pair-phone-classic-new-code" $card
