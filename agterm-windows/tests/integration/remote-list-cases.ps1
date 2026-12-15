@@ -17,7 +17,7 @@ ssh = 'agterm@192.0.2.10'
 ssh = 'ssh://agterm@127.0.0.1:2222'
 
 [remote.a-command]
-cmd = 'cmd.exe /d /c'
+cmd = 'agterm-sh.exe -c {cmd}'
 "@)
 }
 $shellCases["remote-list"] = {
