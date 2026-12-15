@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>agterm-win — a simply good Windows terminal with a full control API</title>
+    <meta
+      name="description"
+      content="Native Windows terminal with a workspace and session sidebar and a full control API, for PowerShell, Command Prompt, Git Bash, WSL, scripts and coding agents."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="agterm-win — a simply good Windows terminal with a full control API" />
+    <meta
+      property="og:description"
+      content="Native Windows terminal with a workspace and session sidebar and a full control API, for PowerShell, Command Prompt, Git Bash, WSL, scripts and coding agents."
+    />
+    <meta property="og:image" content="assets/screenshot-control-api.webp" />
+    <meta property="og:site_name" content="agterm-win" />
+    <link rel="icon" href="assets/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png" />
+    <link rel="apple-touch-icon" href="assets/icon-180.png" />
+    <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="stylesheet" href="style.css?v=9" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "agterm-win",
+        "description": "Native Windows terminal with a workspace and session sidebar and a full control API driven by agtermctl.",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Windows 10 1809+",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "codeRepository": "https://github.com/andriyg76/agterm-win",
+        "downloadUrl": "https://github.com/andriyg76/agterm-win/releases/latest"
+      }
+    </script>
+  </head>
+  <body>
+    <header class="nav">
+      <div class="wrap">
+        <a class="brand" href="./"><img src="assets/icon-180.png" alt="" />agterm-win</a>
+        <nav>
+          <a href="#install" class="keep">install</a>
+          <a href="#features">features</a>
+          <a href="wsl">wsl</a>
+          <a href="cookbook/">cookbook</a>
+          <a href="#agents">control api</a>
+          <a href="gallery">screens</a>
+          <a href="https://github.com/andriyg76/agterm-win" class="keep">github</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <div class="hero wrap">
+        <div class="eyebrow">The Windows port of agterm</div>
+        <h1>A simply good Windows terminal with a full control API</h1>
+        <p class="origin">
+          agterm-win is a fork of <a href="https://agterm.com">agterm</a>, the macOS terminal by
+          <a href="https://github.com/umputun">Umputun</a>. Thank you, Umputun, for the idea and the original product.
+          Its Windows UI design is inspired by <a href="https://github.com/yeroo/agwinterm">agwinterm</a> by
+          <a href="https://github.com/yeroo">yeroo</a>.
+          Its host code follows <a href="https://github.com/melonamin/agterm-linux">agterm-linux</a> by
+          <a href="https://github.com/melonamin">melonamin</a>, the Linux port on the same agtermCore.
+        </p>
+        <p class="lede">
+          Keep PowerShell, Command Prompt, Git Bash and WSL sessions in one sidebar, grouped in workspaces, named after
+          what they are doing, and drive every one of them from scripts and coding agents with <code>agtermctl</code>.
+        </p>
+        <div class="cta">
+          <a class="badge" href="https://apps.microsoft.com/detail/9n0dd68bcxzx"><img src="assets/badge-microsoft-store.svg" width="161" height="44" alt="Download from the Microsoft Store" /></a>
+          <a class="badge" href="https://community.chocolatey.org/packages/agterm-win"><img src="assets/badge-chocolatey.svg" width="150" height="44" alt="Download from Chocolatey" /></a>
+          <a class="btn" href="https://github.com/andriyg76/agterm-win/releases/latest">Download from GitHub</a>
+        </div>
+        <p class="meta">Free and open source under the MIT license · Windows 10 1809 or later · x64 and ARM64</p>
+        <div class="shot">
+          <video autoplay muted loop playsinline preload="metadata" width="1920" height="1080"
+            poster="assets/agterm-win-screencast-poster.webp"
+            aria-label="agterm-win: a workspace with split panes, agent status in the sidebar, a HUD, a picker and live themes">
+            <source src="assets/agterm-win-screencast.mp4" type="video/mp4" />
+            <source src="assets/agterm-win-screencast.webm" type="video/webm" />
+          </video>
+        </div>
+      </div>
+
+      <section id="install">
+        <div class="wrap">
+          <h2>Install</h2>
+          <p class="sub">Every channel installs per user, without admin rights, and puts <code>agtermctl</code> on your PATH.</p>
+          <div class="install">
+            <div class="card">
+              <h3>Microsoft Store</h3>
+              <p>Updates arrive through the Store. <code>agtermctl</code> is available as an app execution alias.</p>
+              <p><a class="badge" href="https://apps.microsoft.com/detail/9n0dd68bcxzx"><img src="assets/badge-microsoft-store.svg" width="161" height="44" alt="Download from the Microsoft Store" /></a></p>
+            </div>
+            <div class="card">
+              <h3>Chocolatey</h3>
+              <p>Installs the native build for your architecture.</p>
+              <p><a class="badge" href="https://community.chocolatey.org/packages/agterm-win"><img src="assets/badge-chocolatey.svg" width="150" height="44" alt="Download from Chocolatey" /></a></p>
+              <pre><span class="prompt">&gt; </span>choco install agterm-win
+<span class="prompt">&gt; </span>choco upgrade agterm-win</pre>
+            </div>
+            <div class="card">
+              <h3>Installer</h3>
+              <p>
+                <a href="https://github.com/andriyg76/agterm-win/releases/latest">GitHub Releases</a> has an x64 and an
+                ARM64 setup for each version. It is not code-signed yet, so SmartScreen warns on first run.
+                agterm-win uses the <a href="https://signpath.org">SignPath Foundation</a> for code signing: free code signing
+                provided by <a href="https://about.signpath.io">SignPath.io</a>, certificate by SignPath Foundation.
+                <a href="https://github.com/andriyg76/agterm-win/blob/windows-port/agterm-windows/packaging/README.md#code-signing-policy">Code signing policy</a>
+              </p>
+            </div>
+            <div class="card">
+              <h3>Portable ZIP</h3>
+              <p>
+                Extract anywhere and run <code>agterm-win.exe</code>. It skips the Start menu entry and the PATH change,
+                so add the folder to PATH for <code>agtermctl</code>.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="features">
+        <div class="wrap">
+          <h2>Built for many long-lived sessions</h2>
+          <p class="sub">
+            Several shells, servers and coding agents at once outgrow a row of tabs. agterm-win keeps them in a sidebar,
+            each with a status dot that shows which one needs you.
+          </p>
+          <div class="grid">
+            <div class="card">
+              <h3>Sessions for every shell</h3>
+              <p>
+                Windows PowerShell, PowerShell 7, Command Prompt, Git Bash or any WSL distribution from a launch profile,
+                or your own in <code>profiles.properties</code>.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Sessions that keep running</h3>
+              <p>
+                With Live sessions on, local shells keep running when agterm-win closes and come back with their screen
+                when it opens again. Close one by mistake and Reopen Closed Item brings the same running shell back.
+              </p>
+            </div>
+            <div class="card">
+              <h3>See who needs you</h3>
+              <p>
+                A background session that rings or notifies gets a marker in the sidebar and flashes the taskbar button;
+                Ctrl+Alt+Up and Down step through the sessions waiting on you.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Names that follow the work</h3>
+              <p>
+                A session names itself after its program's title or its folder, or keeps a name you give it. Split it,
+                open a scratch shell over it, or jump to it from the palette.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Fast native rendering</h3>
+              <p>Direct2D and DirectWrite on the terminal engine from Ghostty, with scrollback search and clickable links.</p>
+            </div>
+            <div class="card">
+              <h3>Your keys</h3>
+              <p>
+                Rebind every shortcut in <code>keymap.conf</code>, the same format agterm uses on macOS, with leader
+                sequences and Win-key chords.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="wsl">
+        <div class="wrap">
+          <h2>WSL, first class</h2>
+          <p class="sub">
+            Linux shells sit in the same sidebar as PowerShell and Command Prompt, and can outlive the Windows app.
+            <a href="wsl">Read the WSL guide</a>, or see <a href="cookbook/">cookbook recipes running in WSL</a>.
+          </p>
+          <div class="grid">
+            <div class="card">
+              <h3>Every distribution</h3>
+              <p>
+                Each installed WSL distribution is a launch profile. Open Ubuntu, Debian or Arch next to your Windows
+                shells and split them side by side.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Sessions that live in Linux</h3>
+              <p>
+                <strong>File ▸ New Session ▸ Start agterm-server in</strong> starts agterm-server, the same server agterm
+                uses for Linux hosts, inside a distribution. Its sessions keep running when agterm-win closes,
+                in a window of its own.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Starts on a cold distribution</h3>
+              <p>
+                On a distribution WSL has just booted, agterm-win waits for its systemd user manager and retries a failed
+                server install, showing each step in the sidebar. It installs agterm-server when missing, checked against
+                a hash built into the app.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Linux paths</h3>
+              <p>Drop files on a WSL session and they are typed as Linux paths, not Windows ones.</p>
+            </div>
+            <div class="card">
+              <h3>Control from Linux</h3>
+              <p>
+                <code>agtermctl.exe</code> runs from a WSL shell too, so Linux scripts drive agterm-win the same way
+                Windows ones do.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Agents in Linux</h3>
+              <p>Run Claude Code or Codex in a WSL session and follow it in the same sidebar as everything else.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="agents">
+        <div class="wrap split">
+          <div>
+            <h2>Scripts and coding agents drive it</h2>
+            <p class="sub">
+              The bundled <code>agtermctl</code> talks to agterm-win over a local socket with the same control API agterm
+              has on macOS.
+            </p>
+            <ul>
+              <li><strong>Sessions:</strong> create, rename, restart or close them, type into one, read its screen back.</li>
+              <li><strong>Attention:</strong> post a notification to a session, or set its status.</li>
+              <li><strong>Agents:</strong> Claude Code, Codex, Copilot CLI and Antigravity CLI report active, blocked and finished on their session's dot.</li>
+              <li>
+                <strong>Reference:</strong> <a href="commands">agterm-win commands</a> lists what agterm-win adds and
+                changes, and links to <a href="https://agterm.com/commands">agterm.com/commands</a> for the rest.
+              </li>
+            </ul>
+          </div>
+          <pre><span class="prompt">&gt; </span>agtermctl session new --name build --command "npm test"
+<span class="prompt">&gt; </span>agtermctl session text --lines 20 --target active
+<span class="prompt">&gt; </span>agtermctl session status blocked
+<span class="prompt">&gt; </span>agtermctl notify "tests done" --target $env:AGTERM_SESSION_ID
+<span class="prompt">&gt; </span>agtermctl tree --json</pre>
+        </div>
+        <div class="wrap">
+          <div class="shot agents-demo">
+            <video autoplay muted loop playsinline preload="metadata" width="1920" height="1080"
+              poster="assets/gallery/claude-ask.webp"
+              aria-label="Two Claude Code sessions in WSL on agterm-server: one asks the other to run the tests over agtermctl msg, then asks the user with an agtermctl ask dialog">
+              <source src="assets/agterm-win-claude.mp4" type="video/mp4" />
+              <source src="assets/agterm-win-claude.webm" type="video/webm" />
+            </video>
+          </div>
+          <p class="sub caption">Two Claude Code sessions in WSL: <em>dashboard cap</em> asks <em>core tests</em> to run the tests
+            with <code>agtermctl msg</code>, then asks you with <code>agtermctl ask</code>. <a href="gallery#agents">Stills in the gallery</a>.</p>
+        </div>
+      </section>
+
+      <section id="screens">
+        <div class="wrap">
+          <h2>Screens</h2>
+          <p class="sub">Full-screen programs, editors and file managers run as they do in any good terminal. <a href="gallery">See every window, menu and Settings page</a>.</p>
+          <div class="gallery">
+            <figure>
+              <img src="assets/screenshot-workspace.webp" width="1920" height="1080" loading="lazy" alt="A workspace with three sessions, one split into two PowerShell panes" />
+              <figcaption>A workspace with a split session</figcaption>
+            </figure>
+            <figure>
+              <img src="assets/screenshot-wsl-editor.webp" width="1920" height="1080" loading="lazy" alt="A text editor in a WSL session" />
+              <figcaption>An editor in a WSL session</figcaption>
+            </figure>
+            <figure>
+              <img src="assets/screenshot-far-manager.webp" width="1286" height="753" loading="lazy" alt="Far Manager in agterm-win" />
+              <figcaption>Far Manager in a local session</figcaption>
+            </figure>
+            <figure>
+              <img src="assets/screenshot-edit.webp" width="1920" height="1080" loading="lazy" alt="Microsoft Edit in agterm-win" />
+              <figcaption>Microsoft Edit in a local session</figcaption>
+            </figure>
+            <figure>
+              <img src="assets/screenshot-control-api.webp" width="1920" height="1080" loading="lazy" alt="agtermctl in a WSL session" />
+              <figcaption>agtermctl renaming the session it runs in</figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <section id="privacy">
+        <div class="wrap">
+          <h2>Private by design</h2>
+          <p class="sub" style="margin-bottom: 0">
+            No account, no telemetry, no analytics. agterm-win goes online only when you ask it to install agterm-server.
+            To show agent status it adds hooks to the settings of the coding agents you have installed, saving a backup of
+            each file first.
+            <a href="https://github.com/andriyg76/agterm-win/blob/windows-port/agterm-windows/PRIVACY.md">Privacy policy</a>
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <span class="grow">agterm-win is the Windows port of <a href="https://agterm.com">agterm</a> by Umputun, with a UI design inspired by <a href="https://github.com/yeroo/agwinterm">agwinterm</a> and the host approach of <a href="https://github.com/melonamin/agterm-linux">agterm-linux</a>. MIT license.</span>
+        <a href="https://github.com/andriyg76/agterm-win">Source</a>
+        <a href="https://github.com/andriyg76/agterm-win/issues">Issues</a>
+        <a href="https://github.com/andriyg76/agterm-win/releases">Releases</a>
+        <a href="https://community.chocolatey.org/packages/agterm-win">Chocolatey</a>
+      </div>
+    </footer>
+  </body>
+</html>

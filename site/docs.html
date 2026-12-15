@@ -527,12 +527,13 @@ Two parents, each with its companions indented under it; the blocked <code>logs<
 <ul>
 <li>The parent's disclosure triangle folds its companions away. A folded parent shows a small stack marker while a hidden companion has an agent status, in that status's color; blocked wins over working, working over completed, and the marker's tooltip lists each companion's status. A hidden companion's unread notifications count in its workspace's badge.</li>
 <li>Drag a companion among its siblings to reorder it, or onto another top-level session, or into that session's companions, to move it under that session, in any workspace of the window or among its top-level sessions. <strong>Move Under</strong> in a companion's context menu lists the window's other top-level sessions. From a script: <code>agtermctl session move --parent SID [--index N]</code>. In the flagged view a drag never changes a companion's parent; use Move Under there.</li>
-<li>Drop a top-level session on another top-level session's row to make it that session's companion, in any workspace of the window; its own companions come with it. A drop between rows still reorders. From a script: <code>agtermctl session move --target SID --parent PARENT</code>.</li>
-<li>Drop a companion on a workspace row, or between top-level sessions, to make it a top-level session there; a workspace picked in <strong>Move to</strong> does the same, at the end. From a script: <code>agtermctl session move --target SID --top-level [WORKSPACE | --after X | --before X]</code>, which with no destination puts it right after its former group.</li>
+<li>Drop a top-level session on another top-level session's row to make it that session's companion, in any workspace of the window; its own companions come with it. Several selected top-level sessions, or several companions, dropped there become its first companions, in sidebar order; a selection mixing top-level sessions and companions is refused there. Dragging top-level sessions between rows still reorders them. From a script: <code>agtermctl session move --target SID --parent PARENT</code>.</li>
+<li>Drop a companion on a workspace row, or between top-level sessions, to make it a top-level session there; a workspace picked in <strong>Move to</strong> does the same, at the end. Several selected companions dropped there become top-level sessions in sidebar order. From a script: <code>agtermctl session move --target SID --top-level [WORKSPACE | --after X | --before X]</code>, which with no destination puts it right after its former group.</li>
+<li>In agterm for Windows, Ctrl+click marks or unmarks a session row alongside the selected one, and Shift+click marks the rows shown between them; dragging any marked row drags them all. Esc or a plain click on another row clears the marks.</li>
 <li>Moving the parent carries its companions.</li>
 <li>Closing a companion closes only it. Closing the parent closes the group, and one Reopen Closed Item brings it all back. A reopened workspace puts a companion whose parent is already open elsewhere in the window back under that parent.</li>
 <li>While a parent has companions, its shell exiting starts a fresh shell in the same directory instead of closing the session; one that exits again within 2 seconds closes the group. A Mac viewing that session attaches to the new shell.</li>
-<li>Flat lists (the ⌃P palette, the Ctrl-Tab switcher, the Dock menu and the Attach Remote picker) label a companion <code>parent › child</code>; the tree, rename and Copy Name keep the bare name.</li>
+<li>Flat lists (the ⌃P palette, the Ctrl-Tab switcher, the Dock menu, the Attach Remote picker and <strong>NEEDS YOU</strong> on the iPhone) label a companion <code>parent › child</code>; the tree, rename and Copy Name keep the bare name.</li>
 </ul>
 <table>
 <colgroup>
@@ -859,10 +860,11 @@ studio.local          Studio
 me@mini.lan           Mac mini</code></pre>
 <ul>
 <li>The destination is what ssh takes; the rest of the line is an optional picker label. Lines starting with <code>#</code> are comments.</li>
-<li>With more than one host listed, the picker asks which, then shows that host's sessions. The one you choose attaches in the current window, with its companions when it is a top-level session.</li>
+<li>The remote items leave out the entry that is this Mac, so one file can list every Mac you use: an entry counts as this Mac when ssh would reach this Mac's own ssh server through it. A loopback port forwarded to a container or VM is still a remote. <code>agtermctl remote list</code> prints the file with that entry marked.</li>
+<li>With more than one host listed besides this Mac, the picker asks which, then shows that host's sessions. The one you choose attaches in the current window, with its companions when it is a top-level session.</li>
 <li>A panel over the session reports the connection while it is made. A failure stays up for five seconds, over the new session when part of a group could not be attached.</li>
-<li>The item is greyed out while the file lists no host. An unusable line or an unreadable file is reported in a notification.</li>
-<li><strong>File ▸ Attach Remote Attention…</strong> (the <code>attach_remote_attention</code> action, ⌥⇧⌘R by default) asks the same question, then lists only that host's blocked, active and completed sessions, blocked first and in the host's order within each status. A companion keeps its parent's name when the parent is idle. If no attachable session reports a status, agterm says so and skips the picker. Some older hosts omit session status.</li>
+<li>The item is greyed out while the file lists no host other than this Mac. An unusable line or an unreadable file is reported in a notification.</li>
+<li><strong>File ▸ Attach Remote Attention…</strong> (the <code>attach_remote_attention</code> action, ⌥⇧⌘R by default) asks the same question, then lists only that host's blocked, active and completed sessions, blocked first. Within each status, a window's top-level sessions come before its workspace sessions. A companion keeps its parent's name when the parent is idle. If no attachable session reports a status, agterm says so and skips the picker. Some older hosts omit session status.</li>
 </ul>
 <p>From a script:</p>
 <pre class="bash"><code>agtermctl zmx tree studio.local                       # window/workspace/name (split) [id] cwd, every open window
@@ -899,18 +901,18 @@ c=; [ -n &quot;$s&quot; ] &amp;&amp; printf &#39;%s&#39; &quot;$items&quot; | jq
 <h3 id="remote-sessions-new">Start a session on another host</h3>
 <p><strong>File ▸ New Remote Session…</strong> (the <code>new_remote_session</code> action, no default key) starts a shell on a host in <code>remotes.conf</code> and attaches it here, at the end of the workspace that was current when you chose the item.</p>
 <ul>
-<li>With more than one host listed, the picker asks which. A Mac with several open windows is asked which window gets the session there.</li>
+<li>With more than one host listed besides this Mac, the picker asks which. A Mac with several open windows is asked which window gets the session there.</li>
 <li>On the host the session goes into the workspace with your workspace's name, the first one when several share it, created when there is none. Nothing is selected there. Started from the top-level sessions, it goes among the host's top-level sessions, and a host too old for them refuses before creating anything.</li>
 <li>The host must be a Mac in Live sessions mode or an agterm-server. A host that does not answer, or runs an agterm too old to tell, gets nothing created and the panel says why.</li>
 <li>A session created but not attached is named in the panel with its id; <code>agtermctl zmx attach HOST ID</code> attaches it later. When the host's reply is lost, the panel says it is unknown whether a session was created. Either way nothing is sent again.</li>
-<li>The item is greyed out while <code>remotes.conf</code> lists no host, and in a <a href="#remote-window">remote window</a>, whose new sessions come from its server.</li>
+<li>The item is greyed out while <code>remotes.conf</code> lists no host other than this Mac, and in a <a href="#remote-window">remote window</a>, whose new sessions come from its server.</li>
 </ul>
 <pre class="bash"><code>agtermctl session new --remote studio.local                          # frontmost window, current workspace
 agtermctl session new --remote studio.local --origin-window 6f1c     # that window on a Mac with several (id or prefix)
 agtermctl session new --remote srv --cwd /srv/app --command &quot;make run&quot;
 agtermctl session new --remote srv --workspace-name deploy           # name of the workspace on the host
 agtermctl session new --remote srv --window &quot;$win&quot;                   # into another open window here</code></pre>
-<p>It prints the new row's id, an <a href="#remote-sessions-row">attached row</a> like any other. A placement, a name, a tint, <code>--wait</code> and <code>--no-select</code> are refused: the row always lands at the end of the current workspace and is selected.</p>
+<p>It prints the new row's id, an <a href="#remote-sessions-row">attached row</a> like any other. A placement, a name, a tint and <code>--wait</code> are refused: the row always lands at the end of the current workspace, selected unless <code>--no-select</code> is given. <code>--workspace ID</code> (or <code>root</code>) puts the session in an existing workspace on the host, by its id there, in place of <code>--workspace-name</code>, and creates nothing.</p>
 <h3 id="remote-sessions-row">The attached row</h3>
 <ul>
 <li>The title bar shows a cloud and the host; hide it with <strong>Settings ▸ Interface ▸ Remote host</strong>. The Ctrl-Tab switcher and the recent and attention lists mark the row the same way.</li>
@@ -1230,7 +1232,7 @@ box = docker exec -i box</code></pre>
 </ul>
 <p>On the phone, tap <strong>Add a host</strong> and point the camera at the code. The phone checks the host's identity, installs its own key and shows <strong>Paired</strong>; the Mac's sheet then names the phone. With <code>phone pair</code> the phone first shows six digits, and the terminal asks <code>NAME asks to pair</code> with the same digits: type <code>y</code> when they match, and it prints <code>added NAME</code>. Any other answer, no answer within two minutes, or Ctrl-C leaves the phone out, and the phone says the host did not confirm it. Without a camera, press <strong>Copy Code</strong> on the Mac, or run <code>phone pair --show-code</code>, and tap <strong>Paste</strong> on the phone.</p>
 <p>A code expires after five minutes, works once, and can only add a phone. Anyone who scans it before then can add a phone to your account, so show it to your own phone only; closing the sheet, quitting agterm or pressing Ctrl-C removes it. A phone that already lists the host says so and leaves the code unused. A phone that removed the host while the host kept its key pairs again with the same entry, and the code ends.</p>
-<p>A host needs an ssh server answering with one of its own ed25519 or ECDSA keys, and OpenSSH 9.3 or later, which reports the settings pairing checks. No code is shown, with the reason, when sshd runs a <code>ForceCommand</code> for your account, allows tunnel forwarding, or reads another authorized keys file. Only the ssh server on the port the code names is checked: any other ssh server reading the same authorized keys file must also keep the code to <code>agtermctl phone redeem</code> and refuse it tunnels. A Mac host needs <a href="#restore-live">Live sessions</a> and an ssh server: <strong>Remote Login</strong> in System Settings ▸ General ▸ Sharing, or another OpenSSH such as Homebrew's. When no ssh server answers, Settings ▸ Phones says so, and for Remote Login offers <strong>Open Sharing Settings…</strong>.</p>
+<p>A host needs an ssh server answering with one of its own ed25519 or ECDSA keys, and OpenSSH 9.3 or later, which reports the settings pairing checks; your account must be able to read sshd's config and every file it includes. No code is shown, with the reason, when sshd runs a <code>ForceCommand</code> for your account, allows tunnel forwarding, or reads another authorized keys file. Only the ssh server on the port the code names is checked: any other ssh server reading the same authorized keys file must also keep the code to <code>agtermctl phone redeem</code> and refuse it tunnels. A Mac host needs <a href="#restore-live">Live sessions</a> and an ssh server: <strong>Remote Login</strong> in System Settings ▸ General ▸ Sharing, or another OpenSSH such as Homebrew's. When no ssh server answers, Settings ▸ Phones says so, and for Remote Login offers <strong>Open Sharing Settings…</strong>.</p>
 <p>To pair through an ssh server other than the system one, turn on <strong>Use a non-standard ssh server</strong> in Settings ▸ Phones and choose its program, its config file when it runs with <code>-f</code>, and the port when it comes from <code>-p</code> or a <code>ListenAddress</code>. Pairing checks the settings in that config, so it must be the one the server runs, with no <code>-o</code> option overriding them. Add Phone stays off until the choice is complete. <code>agtermctl phone pair</code> takes the same choice as <code>--sshd</code>, <code>--sshd-config</code> and <code>--port</code>, on a Mac or an agterm-server host; it does not read the Settings choice.</p>
 <ul>
 <li>The key opens a shell with a terminal under your account on that host. It forwards only to ports on the host's own loopback, for pages on its <code>localhost</code>, and a TCP reverse forward listens only there unless the host's sshd sets <code>GatewayPorts yes</code>; never the agent or X11. It is kept in the phone's Secure Enclave and never leaves it.</li>
@@ -1239,7 +1241,7 @@ box = docker exec -i box</code></pre>
 <li><strong>Settings ▸ Phones</strong> and <code>agtermctl phone list</code> show each phone's name and paired date. <strong>Remove</strong> deletes the entry agterm wrote; a connection already open keeps running until the phone closes it. When the same key is also on a line agterm did not write, it can still log in, and Remove says so.</li>
 </ul>
 <h3 id="phone-sessions">Sessions on the phone</h3>
-<p>The host list shows how each host's connection stands and, once connected, its window count and the most urgent <a href="#status">agent status</a> among the sessions the phone has reached, on a Mac those of its own open windows, so a blocked agent shows on the first screen; <strong>incomplete</strong> beside it means some sessions are still loading or could not be read. Tap a host to see its sessions. Sessions waiting on you, blocked or holding a question, come first under <strong>NEEDS YOU</strong>, from all of a Mac's own open windows; a completed session shows only in its workspace. Then each workspace with its sessions, their context line, and their status as a circle at the end of the row. A tint colors the row's icon, its name, or both, as set on the Mac; the icon by default. A Mac with more than one open window groups its workspaces under each window's name, with that window's most urgent status; tap a window or workspace name to fold it. A Mac needs an agterm that serves every window on one stream; an older one asks to be updated.</p>
+<p>The host list shows how each host's connection stands and, once connected, its window count and the most urgent <a href="#status">agent status</a> among the sessions the phone has reached, on a Mac those of its own open windows, so a blocked agent shows on the first screen; <strong>incomplete</strong> beside it means some sessions are still loading or could not be read. Tap a host to see its sessions. Sessions waiting on you, blocked or holding a question, come first under <strong>NEEDS YOU</strong>, from all of a Mac's own open windows; a completed session shows only in its workspace. Then the top-level sessions and each workspace with its sessions, in the order and with the terminal and split icons the Mac sidebar shows, their context line, and their status glyph at the end of the row, in the shape and color the host draws it; a blinking status blinks unless Reduce Motion is on on the phone. agterm-server has no status settings, so its sessions show the default glyphs unless the agent set a shape or color itself. A tint colors the row's icon, its name, or both, as set on the Mac; the icon by default. A Mac with more than one open window groups its workspaces under each window's name, with that window's most urgent status; tap a window or workspace name to fold it. A Mac needs an agterm that serves every window on one stream; an older one asks to be updated.</p>
 <p>The filter button narrows the workspaces to busy sessions (any status but idle, completed included) and to sessions whose status changed in the last 5 minutes, 15 minutes or hour, which show how long ago. If the host does not report when statuses changed, selecting a time range prompts you to update agterm on that host. Pull down for a search over session names and context lines. Both open every folded group while they apply, and neither narrows NEEDS YOU. Pull further down to reload.</p>
 <h3 id="phone-pane">Open a pane</h3>
 <p>Tap a session to open its pane. The phone takes the pane the way another Mac does (<a href="#remote-sessions-lead">Who leads a pane</a>): the program is sized for the phone, and the Mac shows the pane covered. Closing the pane on the phone, or leaving the app, lets it go: the Mac showing the pane takes it back at its own size. Opening it again from the list takes it again. Returning to the app takes it back too, unless someone on the Mac typed or pasted in it meanwhile, or clicked in a program there that takes the mouse.</p>
@@ -1262,6 +1264,16 @@ box = docker exec -i box</code></pre>
 <li>A page opened with <code>--accept-files</code> takes no files on the phone: drops, pasted files and the file picker are refused. Before iOS 18.4, a page that opens the picker itself with <code>showPicker()</code>, or through a file input in a closed shadow root, can still show it.</li>
 <li>With <code>--persistent</code>, a web page keeps cookies and logins in a store on the phone. <code>agtermctl browser clear</code> on a Mac empties only that Mac's store.</li>
 <li>Pages need a current agterm on the host. With an older one a page stays on the Mac as before, and agterm-server holds it until an attached Mac can show it. Update every host the phone pairs with: once the phone updates its key line for forwarding, an older agterm there no longer lists that phone and cannot remove it.</li>
+</ul>
+<h3 id="phone-page-sessions">Page sessions on the phone</h3>
+<p>A page session or page companion is in the phone's list with the Mac sidebar's page icon. Tap it to open its page full screen. The phone shows a view of its own: scrolling, following links and reloading there change nothing on the host.</p>
+<ul>
+<li>Back returns to the list and leaves the session open on the host.</li>
+<li>The page follows the iPhone's light or dark setting, also in the <code>--agterm-*</code> colors, while the rest of the app stays dark. A change of the setting shows when you come back to the app or close Control Center; on a web page the <code>--agterm-*</code> colors change at its next load. A page opened with <code>--background-color</code> keeps that background and takes the look that reads on it.</li>
+<li>The bar names the session for a file and the current site for a web page.</li>
+<li>The page stays on screen while the phone reconnects, so switching to another app and back keeps your place in it.</li>
+<li>When the session closes on the host, the phone says it ended. A page button that sends <a href="#page-bridge"><code>session.overlay.close</code></a> closes the session on the host; a page's own <code>window.close()</code> only returns the phone to the list.</li>
+<li>A page session on the host's <code>localhost</code> opens only on the host.</li>
 </ul>
 <h3 id="phone-claude">Claude's questions on the phone</h3>
 <p>A question Claude Code's main agent asks with its question tool waits on the phone's list while nobody is at a Mac: the row shows the question under <strong>NEEDS YOU</strong>, and tapping it opens a card. It needs a paired phone and the <a href="#status-hooks">agent hooks</a> installed on the host. A subagent's question, or one too large for the cards to carry whole, stays in Claude.</p>
@@ -2847,7 +2859,7 @@ timeout = 5</code></pre>
 </tr>
 <tr>
 <td>Re-run commands</td>
-<td>the command it was running at the last clean quit, started again</td>
+<td>the command it was running, started again</td>
 </tr>
 <tr>
 <td>Live sessions</td>
@@ -2862,6 +2874,17 @@ timeout = 5</code></pre>
 Settings ▸ General ▸ Restore sessions. The note under it is a reminder that a new mode applies after a restart.
 </figcaption>
 </figure>
+<h3 id="restore-recorded">Recorded commands</h3>
+<p>In Re-run commands and Live sessions, agterm records the command each pane is running every 5 minutes and again when you quit. There is nothing to turn on. After a crash, a force quit or a power loss, the next launch starts the last recorded command in each pane whose program is gone. A live program that survived reconnects instead.</p>
+<ul>
+<li>When a program has to be started again, one that began after the last record is missing, and one that ended after it may run once more, in the same directory.</li>
+<li>The 5-minute record takes only a program running in its pane's own directory. One that changed to another directory is recorded only at quit or, with Re-run commands configured for the next launch, by <code>agtermctl restore capture</code>.</li>
+<li>If the directory no longer exists at launch, the recorded command is not started. This also applies after a normal quit.</li>
+<li>A pane created with <code>--command</code> starts that command when none was recorded or the directory is gone.</li>
+<li><code>agtermctl restore clear</code> drops the recorded commands until the next record.</li>
+<li>Recorded commands are saved with their arguments in the state directory, so keep secrets out of command arguments.</li>
+</ul>
+<p>Not recorded: panes on an <a href="#remote-server">agterm-server host</a>, and in Re-run commands a split hidden at that moment.</p>
 <h3 id="restore-live">Live sessions</h3>
 <p>Quit, update or relaunch agterm while shells, servers and agents keep running. Primary and split panes reconnect; the scratch terminal comes back hidden. Overlays and the quick terminal close with the app.</p>
 <h4 id="restore-requirements">Requirements</h4>
@@ -2892,11 +2915,11 @@ Settings ▸ General ▸ Restore sessions. The note under it is a reminder that 
 <tbody>
 <tr>
 <td>quit cleanly</td>
-<td>keeps running; agterm records each pane's command as a fallback</td>
+<td>keeps running; agterm <a href="#restore-recorded">records</a> each pane's command as a fallback</td>
 </tr>
 <tr>
 <td>force quit, crash, <code>SIGTERM</code></td>
-<td>keeps running; nothing recorded</td>
+<td>keeps running; the last 5-minute record stays as the fallback</td>
 </tr>
 <tr>
 <td>close a window</td>
@@ -2910,7 +2933,7 @@ Settings ▸ General ▸ Restore sessions. The note under it is a reminder that 
 </table>
 <p>A program that is still running always reconnects. If it is gone (say, after a Mac restart), agterm starts the recorded command in a new live shell. The pane gets a fresh shell instead when:</p>
 <ul>
-<li>nothing was recorded (force quit, crash, <code>SIGTERM</code>, power loss);</li>
+<li>nothing was <a href="#restore-recorded">recorded</a>, or its directory no longer exists;</li>
 <li>its window was closed before the quit;</li>
 <li>the command is on the <a href="#restore-rerun">denylist</a> or has a control character.</li>
 </ul>
@@ -2990,10 +3013,10 @@ The confirmation names how many sessions it resets and why.
 <h4 id="restore-commands-from-scripts">Commands from scripts</h4>
 <p>In Live mode, <code>agtermctl session new --command</code> takes long commands fine. A surviving program reconnects without running it again; a gone one gets the usual fallback. The pane closes when the command ends, or keeps its output with <code>--wait</code>. A command that ends quickly can lose its output and show only <code>agterm: session is gone</code>.</p>
 <h3 id="restore-rerun">Re-run commands</h3>
-<p>At each clean quit agterm records every pane's foreground command; the next launch starts it again as a new process, visible panes first, the rest gradually.</p>
+<p>The next launch starts each pane's <a href="#restore-recorded">recorded command</a> again as a new process, visible panes first, the rest gradually.</p>
 <p>A pane gets a plain shell instead for:</p>
 <ul>
-<li>a force quit or crash, unless <code>agtermctl restore capture</code> ran first (a capture is used for one launch only);</li>
+<li>a command that was not recorded, or whose directory no longer exists (a recorded command is used for one launch only; <code>agtermctl restore capture</code> records at once);</li>
 <li>a control character in the command (it would be typed as an editing key);</li>
 <li>bytes that are not valid UTF-8 (they would replay a different argument);</li>
 <li><code>!</code> in a csh or tcsh pane (expanded as history even in quotes);</li>

@@ -32,6 +32,12 @@ public struct AgentStatusSettings: Codable, Equatable, Sendable {
     /// shape is `status`'s chosen silhouette, the plain circle by default.
     public func shape(_ status: AgentStatus) -> StatusShape { resolved.effectiveStatusShape(for: status) ?? .circle }
 
+    /// catalogStatus is `status`'s Settings shape and `#rrggbb` color as a viewer's catalog carries them, nil for the
+    /// built-in default, so an iPhone draws the glyph this PC's sidebar draws (umputun/agterm#1226).
+    public func catalogStatus(_ status: AgentStatus) -> (shape: StatusShape?, color: String?) {
+        (resolved.effectiveStatusShape(for: status), resolved.statusColorHex(for: status))
+    }
+
     /// rgb is `status`'s chosen color as 0xRRGGBB, the Mac app's default when none or an unreadable one is stored; nil for idle.
     public func rgb(_ status: AgentStatus) -> UInt32? {
         hex(status).flatMap(Self.parse) ?? StatusGlyph.rgb(AgentIndicator(status: status))
