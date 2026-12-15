@@ -790,8 +790,8 @@ struct NativeControlTests {
         #expect(await handle(ControlRequest(cmd: .workspaceDefaultDir, target: "root", args: ControlArgs(cwd: folder, mode: "set")), host).ok)
         let created = try! #require(await handle(ControlRequest(cmd: .sessionNew, args: ControlArgs(workspace: workspace)), host).result?.id)
         let tree = try! #require(await handle(ControlRequest(cmd: .tree), host).result?.tree)
-        #expect(tree.workspaces.first { $0.id == workspace }?.defaultDir == folder)
-        #expect(tree.workspaces.first { $0.root == true }?.defaultDir == folder)
+        #expect(tree.workspaces.first { $0.id == workspace }?.defaultDir == WirePath.toWire(folder))
+        #expect(tree.workspaces.first { $0.root == true }?.defaultDir == WirePath.toWire(folder))
         #expect(host.localStore.session(withID: UUID(uuidString: created)!)?.initialCwd == folder)
         let explicit = try! #require(await handle(ControlRequest(cmd: .sessionNew, args: ControlArgs(cwd: #"C:\"#, workspace: workspace)), host).result?.id)
         #expect(host.localStore.session(withID: UUID(uuidString: explicit)!)?.initialCwd == #"C:\"#)
@@ -1108,7 +1108,7 @@ struct NativeControlTests {
                                                   cwd: #"C:\dev\agterm"#, title: "vim")]
         let sessions = try! #require(await handle(ControlRequest(cmd: .tree), host).result?.tree?.workspaces.flatMap(\.sessions))
         let session = try! #require(sessions.first { $0.id == id.uuidString })
-        #expect(session.cwd == #"C:\dev\agterm"# && session.title == "vim")
+        #expect(session.cwd == "/C:/dev/agterm" && session.title == "vim")
     }
 
     @Test func newSessionStartsInTheLocalTreeWithItsNameFolderAndCommand() async {
