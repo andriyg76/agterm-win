@@ -68,6 +68,11 @@ function Invoke-ServerAttach($Shell, $Backend) {
         if (-not (Wait-Until { (Get-Node $state $row).name -eq "origin-623" } 15)) {
             $failures += "the origin's rename did not reach the attached row: '$((Get-Node $state $row).name)'"
         }
+        # the pickers below look for the session by its first name
+        & $Backend.Ctl @("session", "rename", "--target", $parent, "agent") | Out-Null
+        if (-not (Wait-Until { (Get-Node $state $row).name -eq "agent" } 15)) {
+            $failures += "the origin's rename back to agent did not reach the attached row: '$((Get-Node $state $row).name)'"
+        }
     }
 
     Note "a page companion created on the server follows in as a page"
