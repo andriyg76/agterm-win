@@ -1,6 +1,7 @@
-// agterm-sh: Windows OpenSSH's DefaultShell, so any client reaches this host as a POSIX one: agterm-win's Live sessions
-// through agterm-win's copy, agterm-server's through the server's (#608); SshCommandShim says what it runs. sshd starts
-// it per session as `agterm-sh.exe -c <command>`, as does a remotes.conf record naming it with `-c {cmd}`. A key's forced command
+// agterm-sh: Windows OpenSSH's DefaultShell, so any client reaches this host as a POSIX one: whichever of agterm-win and
+// agterm-server serves this user's state (#637); SshCommandShim says what it runs. sshd starts it per session as
+// `agterm-sh.exe -c <command>`, as does a remotes.conf record naming it with `-c {cmd}`; `--state-dir DIR` first reaches a
+// server in a state directory of its own (`serve --state-dir`, a test home) instead. A key's forced command
 // gets SSH_ORIGINAL_COMMAND instead, but OpenSSH_for_Windows 9.5 hands every session multiplexed over one connection the
 // first session's command, and a Mac multiplexes its remote window's commands (#331).
 import AgtermWinKit
@@ -36,15 +37,13 @@ func ownDirectory() -> URL {
 // the child takes Ctrl+C and Ctrl+Break; this process only waits for it
 SetConsoleCtrlHandler(nil, true)
 let own = ownDirectory()
-// the server's copy sits in its lib folder beside agterm-server.exe; outside a pane nothing else names its socket
-if FileManager.default.fileExists(atPath: own.appendingPathComponent("agterm-server.exe").path) {
-    let state = own.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("state/agterm-server")
-    let path = (state.withUnsafeFileSystemRepresentation { $0.map { String(cString: $0) } } ?? state.path).replacingOccurrences(of: "/", with: "\\")
-    _ = SetEnvironmentVariableW(wide("AGTERM_STATE_DIR"), wide(path))
+var arguments = CommandLine.arguments
+if arguments.count >= 3, arguments[1] == "--state-dir" {
+    _ = SetEnvironmentVariableW(wide("AGTERM_STATE_DIR"), wide(arguments[2]))
+    arguments.removeSubrange(1...2)
 }
 let environment = ProcessInfo.processInfo.environment
 let shell = environment["ComSpec"] ?? #"C:\Windows\System32\cmd.exe"#
-let arguments = CommandLine.arguments
 let passed = arguments.count >= 3 && ["-c", "/c"].contains(arguments[1]) ? arguments.dropFirst(2).joined(separator: " ") : nil
 guard let line = passed ?? environment["SSH_ORIGINAL_COMMAND"] else { exit(run(shell, SshCommandShim.commandLine([shell]))) }
 switch SshCommandShim.plan(line) {

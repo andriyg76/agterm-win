@@ -9,7 +9,9 @@ Every install type, the Microsoft Store app included, uses the same two folders:
 
 - **State**, `%USERPROFILE%\.local\state\agterm-win`: the log (`agterm-win.log`; a notice bar with an error offers
   **Open Log**), `crash.log`, settings (`native.json`), the control socket `agterm-<hash>.sock`, where the hash comes
-  from the state folder's path, and Live sessions' zmx sockets and logs in `z\<id>`.
+  from the state folder's path, and Live sessions' zmx sockets and logs in `z\<id>`. agterm-server keeps its state here
+  too (#637), so whichever of the two starts first serves, and the other says so and does not start. A server installed
+  before that kept `state\agterm-server`; the upgrade ends its sessions and leaves the folder on disk.
 - **Config**, `%USERPROFILE%\.config\agterm`, upstream agterm's config folder:
   - **Keymap**: `keymap.conf`. **File ▸ Settings ▸ Edit Keymap…** opens it.
   - **Launch profiles**: `profiles.properties`. **File ▸ Settings ▸ Edit Launch Profiles…** opens it, and Reload Keymap applies it. `Work = remote:work` opens a plain terminal on the `remotes.conf` record `work` (ssh, putty, wsl or docker), with a login shell; a name the file lacks is skipped with a log line.
