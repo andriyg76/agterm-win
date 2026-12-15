@@ -242,15 +242,17 @@ function Get-TerminalAskResult([string]$State, [string]$AskId) {
     if ($out -match '"result"\s*:\s*"(\w+)"') { $Matches[1] } else { $out }
 }
 
-# phone-held: agterm-win holds an agent's question for a paired phone while nobody views its pane, as a Mac does: refused
-# unpaired and, on a desktop that takes input, while the window shows the pane on a PC in use, held while the window is minimized, listed in the phone's
-# activity catalog, answered or cancelled there, and handed back when the window shows the pane again or a key lands in it
+# phone-held: agterm-win holds an agent's question for a paired phone only while nobody is at the PC, as a Mac does since
+# umputun/agterm#1197 (#624): refused unpaired and, on a desktop that takes input, while the PC is in use, held once it has
+# been idle past Settings ▸ Phones' inactivity timer (2 minutes here; with no timer an unlocked PC is always in use), listed
+# in the phone's activity catalog, answered or cancelled there, and handed back when the PC comes into use or a key lands in
+# the pane
 $shellPreparations["phone-held"] = {
     param($state)
     Save-PhoneKeys
-    Set-Content (Join-Path $state "native.json") '{"general": {"restoreMode": "live"}}'
+    Set-Content (Join-Path $state "native.json") '{"general": {"restoreMode": "live"}, "phoneIdleMinutes": 2}'
 }
-$shellCaseLimits["phone-held"] = 300
+$shellCaseLimits["phone-held"] = 480
 $shellTeardowns["phone-held"] = { param($Shell) Stop-LiveDaemons $Shell; Restore-PhoneKeys }
 $shellCases["phone-held"] = {
     param($Shell)
@@ -286,10 +288,11 @@ $shellCases["phone-held"] = {
         if ($shown.Held) { $failures += "a question on a pane the window shows on a PC in use was held: $($shown.Out)" }
     } else { Note "SendInput is refused on this desktop: the in-use refusal is left to an interactive session" }
 
-    Note "minimized"
+    Note "idle past the inactivity timer"
     & $minimize
-    $held = Wait-Until { $ask = Invoke-TerminalAgentAsk $state $id; if ($ask.Held) { $ask } } 15
-    if (-not $held) { return $failures + "a question on a pane in a minimized window was never held" }
+    # the timer runs from the last input on this desktop, which the nudges above just made
+    $held = Wait-Until { $ask = Invoke-TerminalAgentAsk $state $id; if ($ask.Held) { $ask } } 170
+    if (-not $held) { return $failures + "a question was never held once the PC was idle past the inactivity timer" }
     if ((Get-TerminalAskResult $state $held.Id) -ne "pending") { $failures += "the hook's poll does not read the held question as pending" }
     $poller = Start-AskPoller $state $held.Id
     $served = (Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.open } | Select-Object -First 1
@@ -304,7 +307,7 @@ $shellCases["phone-held"] = {
 
     Note "cancel"
     $second = Invoke-TerminalAgentAsk $state $id
-    if (-not $second.Held) { return $failures + "a second question on the minimized window was not held: $($second.Out)" }
+    if (-not $second.Held) { return $failures + "a second question on the idle PC was not held: $($second.Out)" }
     $cancelled = Invoke-Ctl $state @("ask", "cancel", $second.Id)
     if (-not $cancelled.ok -or (Get-TerminalAskResult $state $second.Id) -ne "cancelled") {
         $failures += "ask cancel of a held question replied $($cancelled | ConvertTo-Json -Compress)"
@@ -319,14 +322,14 @@ $shellCases["phone-held"] = {
         $failures += "a key in the pane did not hand the held question back: $(Get-TerminalAskResult $state $third.Id)"
     }
 
-    Note "shown hands back"
+    Note "the PC in use hands back"
     $fourth = Invoke-TerminalAgentAsk $state $id
     if (-not $fourth.Held) { return $failures + "a fourth question was not held: $($fourth.Out)" }
     & $restore
     if (-not [AgtermPhoneInput]::Nudge()) {
-        Note "SendInput is refused on this desktop: hand-back on a shown pane is left to an interactive session"
+        Note "SendInput is refused on this desktop: hand-back on a PC in use is left to an interactive session"
     } elseif (-not (Wait-Until { [AgtermPhoneInput]::Nudge() | Out-Null; (Get-TerminalAskResult $state $fourth.Id) -eq "cancelled" } 15)) {
-        $failures += "the held question was not handed back once the window showed the pane: $(Get-TerminalAskResult $state $fourth.Id)"
+        $failures += "the held question was not handed back once the PC was in use: $(Get-TerminalAskResult $state $fourth.Id)"
     }
     Save-Snapshot $Shell "phone-held"
 
