@@ -5302,7 +5302,7 @@ extension NativeShell: NativeControlHost {
                 removeOverlay(id, frame: overlay.frame)
                 return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
             }
-            let closing = [id] + localStore.companions(of: id).map(\.id)
+            let closing = localStore.closingGroup([id])
             let group = closing.count > 1 ? closing.count : nil
             if undoable, settings.general.undoClose {
                 guard localStore.softCloseSession(id) else { return ControlResponse(ok: false, error: "could not close session") }
@@ -5327,23 +5327,20 @@ extension NativeShell: NativeControlHost {
         var undoID: Foundation.UUID?
         var failures: [String] = []
         if !local.isEmpty {
-            // a companion named beside its parent goes with the parent's close, as macOS `closeRoots` has it
-            let named = Set(local)
-            let roots = local.filter { localStore.session(withID: $0)?.parentID.map(named.contains) != true }
-            let closing = roots.flatMap { [$0] + localStore.companions(of: $0).map(\.id) }
-            if undoable, settings.general.undoClose {
-                if localStore.softCloseSessions(local) {
-                    softClosed(true)
-                    closed += closing.map(\.uuidString)
-                    undoID = closing.first.flatMap(localStore.pendingCloseID(ofSession:))
-                } else {
-                    failures.append("could not close sessions")
-                }
+            // a batch soft-closes whenever Settings allows undo, under one grouped record, as macOS `closeSessions` does
+            let closing = localStore.closingGroup(local)
+            let soft = settings.general.undoClose
+            let ended: [Foundation.UUID]
+            if soft {
+                ended = localStore.softCloseSessions(local) ? closing : []
+                if !ended.isEmpty { softClosed(true) }
             } else {
-                for id in roots where localStore.session(withID: id) != nil { localStore.closeSession(id) }
+                for id in localStore.closeRoots(local) where localStore.session(withID: id) != nil { localStore.closeSession(id) }
                 localsChanged(selectionMoved: false)
-                closed += closing.filter { localStore.session(withID: $0) == nil }.map(\.uuidString)
+                ended = closing.filter { localStore.session(withID: $0) == nil }
             }
+            closed += ended.map(\.uuidString)
+            if soft { undoID = ended.first.flatMap(localStore.pendingCloseID(ofSession:)) }
         }
         for id in ids where !local.contains(id) {
             let response = await perform(.closeSession(id, undoable: true), on: id)
@@ -5351,7 +5348,7 @@ extension NativeShell: NativeControlHost {
         }
         return ControlResponse(ok: failures.isEmpty,
                                result: ControlResult(affected: closed.count, undoable: undoable ? undoID != nil : nil, closed: closed,
-                                                     undoID: undoID?.uuidString),
+                                                     undoID: undoable ? undoID?.uuidString : nil),
                                error: failures.isEmpty ? nil : failures.joined(separator: "; "))
     }
 

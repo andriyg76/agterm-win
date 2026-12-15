@@ -54,12 +54,15 @@ public struct NativeStructure: ControlActions {
     let detach: NativeControlHost?
     /// attach is the host that reads remote trees and attaches remote sessions as local rows.
     let attach: NativeControlHost?
+    /// restarts is the host whose local and server rows `session.restart` replaces a pane of.
+    let restarts: NativeControlHost?
 
     public init(store: AppStore, newSession: NewSession? = nil, zmx: NativeZmx.Context? = nil, events: NativeEvents? = nil,
                 interactions: NativeControlHost? = nil, messages: NativeControlHost? = nil, windows: NativeWindowLibrary? = nil,
                 recent: LocalRecent? = nil, huds: NativeControlHost? = nil, hooks: NativeHooks? = nil, detach: NativeControlHost? = nil,
-                attach: NativeControlHost? = nil) {
+                attach: NativeControlHost? = nil, restarts: NativeControlHost? = nil) {
         self.store = store
+        self.restarts = restarts
         self.attach = attach
         self.detach = detach
         self.hooks = hooks
