@@ -21,13 +21,12 @@ ZMX_REPO="https://github.com/neurosnap/zmx"
 ZMX_REV="a35f00a2118b15a5e9d522a43035c8d7487df9b7"  # v1.0.1, 2026-11-06
 # zig defaults to the builder's OS version and CPU; ship the app's arm64/macOS 14 baseline.
 ZMX_TARGET="aarch64-macos.14.0"
-# setup-zmx-linux.sh builds the same pin for a Linux target into its own stage dir and stamp. Unquoted, so
-# CI's `^ZMX_TARGET="` read of the line above matches it alone.
+# AGTERM_ZMX_TARGET builds the same pin for another target into its own stage dir and stamp; agterm-server's Linux
+# zmx is zmx-win's release instead (fetch-zmx-linux.sh). Unquoted, so CI's `^ZMX_TARGET="` read of the line above
+# matches it alone.
 ZMX_TARGET=${AGTERM_ZMX_TARGET:-$ZMX_TARGET}
-# Pin the Homebrew minor line and the Linux CI release.
+# Pin the Homebrew minor line.
 ZIG_FORMULA="zig@0.17"
-ZIG_LINUX_VERSION="0.17.1"
-ZIG_LINUX_SHA256="3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a"  # zig-x86_64-linux-0.17.1.tar.xz
 XCFRAMEWORK_DIR="GhosttyKit.xcframework"
 # terminfo/ is the marker: it must extract as a SIBLING of ghostty/ so libghostty's
 # TERMINFO=dirname(GHOSTTY_RESOURCES_DIR)/terminfo derivation resolves xterm-ghostty.

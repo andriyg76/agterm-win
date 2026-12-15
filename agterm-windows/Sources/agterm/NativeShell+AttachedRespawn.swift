@@ -57,13 +57,12 @@ extension NativeShell {
         }
     }
 
-    /// pruneRespawnBook drops the entries of panes no open or soft-closed row of any window holds.
+    /// pruneRespawnBook drops the entries of panes no open or soft-closed row, or server row, of any window holds.
     static func pruneRespawnBook() {
         RemoteRespawnBook.shared.prune { pane, session in
             NativeApp.shells.contains { shell in
-                guard let row = shell.localStore.session(withID: session) ?? shell.localStore.pendingCloseSession(withID: session) else {
-                    return false
-                }
+                guard let row = shell.localStore.session(withID: session) ?? shell.localStore.pendingCloseSession(withID: session)
+                    ?? shell.serverRow(session)?.row else { return false }
                 return row.paneIdentity == pane || row.splitPaneIdentity == pane
             }
         }

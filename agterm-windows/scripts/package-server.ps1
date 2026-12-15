@@ -5,7 +5,7 @@
 # hosts without the VC++ runtime.
 # usage: scripts\package-server.ps1 -Arch x64|arm64 -Version VERSION -Output DIR
 #   -> DIR\agterm-server-VERSION-windows-x86_64|aarch64.zip and its .sha256
-# needs scripts\fetch-zmx.ps1 -Arch ARCH; builds agtermCore's release products and agterm-sh itself.
+# needs scripts\fetch-zmx.ps1 -Arch ARCH and scripts\fetch-ghostty-vt.ps1 -Arch ARCH (agterm-sh); builds agtermCore's release products and agterm-sh itself.
 param(
     [ValidateSet("x64", "arm64")][string]$Arch = "x64",
     [Parameter(Mandatory)][string]$Version,

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# linux artifacts for agterm-server under build/linux, from the pins setup.sh holds: the patched zmx per
-# architecture (musl), ghostty's zsh, fish and bash integration at GHOSTTY_REV, and its xterm-ghostty terminfo.
-# --shell-integration, --zmx (AGTERM_ZMX_ZIG names the compiler) and --terminfo stage one part each; none needs Xcode.
+# linux artifacts for agterm-server under build/linux: zmx-win's musl zmx per architecture at fetch-zmx-linux.sh's
+# pin, and from setup.sh's GHOSTTY_REV ghostty's zsh, fish and bash integration and its xterm-ghostty terminfo.
+# --shell-integration, --zmx and --terminfo stage one part each; none needs Xcode or Zig.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -40,12 +40,7 @@ stage_shell_integration() (
 )
 
 stage_zmx() {
-  for arch in aarch64 x86_64; do
-    AGTERM_ZMX_TARGET="$arch-linux-musl" \
-      AGTERM_ZMX_STAGE_DIR="$OUT/$arch/zmx" \
-      AGTERM_ZMX_STAMP_FILE="$OUT/$arch/.zmx-build-stamp" \
-      scripts/setup.sh --zmx-only
-  done
+  scripts/fetch-zmx-linux.sh aarch64 x86_64
 }
 
 # the entry is compiled from scripts/terminfo with the host's tic, so no libghostty build is needed for it
