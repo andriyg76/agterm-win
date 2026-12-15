@@ -352,6 +352,17 @@ LRESULT CALLBACK treeProcedure(HWND tree, UINT message, WPARAM wParam, LPARAM lP
         }
     }
     if (message == WM_NCHITTEST && SendMessageW(GetParent(tree), NT_DIVIDER_HIT, 0, lParam)) return HTTRANSPARENT;
+    if (message == WM_LBUTTONDOWN && (wParam & (MK_CONTROL | MK_SHIFT))) {
+        TVHITTESTINFO hit{};
+        hit.pt = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+        // a modified click marks a session row for a drag of several and leaves the selection; a group row takes it as usual
+        if (TreeView_HitTest(tree, &hit) && !(hit.flags & TVHT_ONITEMBUTTON) && itemTag(tree, hit.hItem) > 0) {
+            SetFocus(tree);
+            SendMessageW(GetParent(tree), NT_TREE_MARK, (wParam & MK_CONTROL) ? 1 : 2, static_cast<LPARAM>(itemTag(tree, hit.hItem)));
+            return 0;
+        }
+    }
+    if (message == WM_KEYDOWN && wParam == VK_ESCAPE) SendMessageW(GetParent(tree), NT_TREE_MARK, 0, 0);
     if ((message == WM_LBUTTONDOWN || message == WM_LBUTTONDBLCLK) && GetPropW(tree, treeNoChevronsProp)) {
         TVHITTESTINFO hit{};
         hit.pt = {GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
@@ -697,6 +708,15 @@ extern "C" void *nt_tree_add(void *tree, void *parent, const uint16_t *text, int
 }
 
 extern "C" void nt_tree_select(void *tree, void *item) { TreeView_SelectItem(static_cast<HWND>(tree), static_cast<HTREEITEM>(item)); }
+
+extern "C" void nt_tree_mark(void *tree, void *item, int32_t marked) {
+    const auto window = static_cast<HWND>(tree);
+    const auto handle = static_cast<HTREEITEM>(item);
+    if (!handle || (!marked && TreeView_GetSelection(window) == handle)) return;
+    const bool shown = (TreeView_GetItemState(window, handle, TVIS_SELECTED) & TVIS_SELECTED) != 0;
+    if (shown == (marked != 0)) return;
+    TreeView_SetItemState(window, handle, marked ? TVIS_SELECTED : 0, TVIS_SELECTED);
+}
 
 extern "C" int32_t nt_tree_selection_changed(intptr_t notification, int64_t *tag) {
     auto header = reinterpret_cast<const NMHDR *>(notification);

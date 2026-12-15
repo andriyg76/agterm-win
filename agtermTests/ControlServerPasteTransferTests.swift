@@ -191,6 +191,15 @@ final class ControlServerPasteTransferTests: XCTestCase {
         return (walk?.allObjects as? [URL] ?? []).filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
     }
 
+    /// cat printing the marker back proves login has exec'd it, so a banner login writes first is already on screen
+    private func settledScreen(_ view: GhosttySurfaceView) async -> String? {
+        view.insertPasted(text: "settled\n")
+        await waitFor("cat prints the marker back") {
+            (view.readScreenText(all: false, lines: nil)?.components(separatedBy: "settled").count ?? 0) > 2
+        }
+        return view.readScreenText(all: false, lines: nil)
+    }
+
     private func waitFor(_ what: String, _ condition: () -> Bool) async {
         let deadline = Date().addingTimeInterval(10)
         while !condition(), Date() < deadline {

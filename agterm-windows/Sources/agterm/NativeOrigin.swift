@@ -93,6 +93,11 @@ final class NativeOrigin: CatalogStreamHost {
         return false
     }
 
+    /// settingsChanged republishes every window's catalogs, which carry Settings' status glyphs.
+    func settingsChanged() {
+        for catalog in catalogs.values { catalog.markDirty() }
+    }
+
     /// markActivityDirty republishes every window's activity catalog, for a hold Observation cannot see.
     func markActivityDirty() {
         for catalog in catalogs.values { catalog.activityPublisher.markDirty() }
@@ -119,6 +124,7 @@ final class NativeOrigin: CatalogStreamHost {
                 return count > 0 ? count : nil
             }
             shape.question = { [weak self] session in self?.heldBook.catalogQuestion(forSession: session) }
+            shape.configuredStatus = { state in NativeApp.settings.agentStatus.catalogStatus(state) }
             let options = OriginCatalog.Options(epoch: epoch, staleTimeout: 30, shape: shape, versions: versions,
                                                 recent: { window in
                 (NativeApp.shells.first { $0.windowID == window }?.localRecent.list ?? []).map(ControlRecentItem.init)

@@ -302,6 +302,10 @@ final class NativeShell {
     private var footerButtons: [NativeMenu.Command: HWND] = [:]
     private var dimmed: [UInt8] = []
     private var items: [Foundation.UUID: UnsafeMutableRawPointer] = [:]
+    /// sidebarMarks are the session rows a Ctrl or Shift click marked with the selection, all in one tree, so a drag moves
+    /// them together (#662); a selection the user makes, or Esc, clears them.
+    private var sidebarMarks: [Foundation.UUID] = []
+    private var sidebarMarksShown = false
     /// SidebarShape places a row: its id, depth in display order, kind and fold. SidebarDrawn is what the row shows.
     private struct SidebarShape: Equatable, Sendable {
         let id: Foundation.UUID
@@ -443,6 +447,7 @@ final class NativeShell {
     /// started runs once the window is listed: a local window starts its saved sessions.
     func started() {
         restoreLocals()
+        startForegroundAutosave()
         catalogChanged()
         if serverName == nil { idleDeck.primary.show(notice: NativeShell.noSessionNotice) }
     }
@@ -1515,23 +1520,19 @@ final class NativeShell {
     func paneRun(_ stored: Session, pane: StatusPane) -> PaneRun? {
         let mode = zmx.decision.active
         guard [.rerun, .live].contains(mode) else { return nil }
-        let pin = stored.takePendingRestoreOverride(pane: pane), capture = stored.takePendingForegroundCommand(pane: pane)
+        let pin = stored.takePendingRestoreOverride(pane: pane)
+        // a pane whose folder is gone starts elsewhere, where a captured `rm -rf build` must not run (#659)
+        let capture = stored.takePendingForegroundCommand(pane: pane).flatMap {
+            WindowsRestore.directoryIsGone(stored.launchDirectory(of: pane)) ? nil : $0
+        }
         return WindowsRestore.paneRun(pin: mode == .rerun ? pin : nil, capture: capture, denylist: Self.restoreDenylist)
     }
 
     /// captureForegroundCommands fills each local pane's foreground slot from what its shell runs now, as macOS
     /// `captureForegroundCommands` does at quit and for `restore.capture`, and returns how many panes it read.
     @discardableResult func captureForegroundCommands() -> Int {
-        let snapshot = ForegroundCommand.snapshot()
-        // a Live pane's shell is its daemon's child, which `zmx list` names
-        let leaders = locals.contains { $0.terminals.contains(where: \.backedByZmx) }
-            ? Dictionary((zmxClient.listSessions() ?? []).compactMap { row in row.leaderPID.map { (row.name, UInt32($0)) } }) { first, _ in first }
-            : [:]
-        func read(_ terminal: NativeTerminal?, _ identity: Foundation.UUID?) -> [String]? {
-            guard let terminal else { return nil }
-            let shell = terminal.backedByZmx ? identity.flatMap { leaders[ZmxSupport.localDaemonName(for: $0)] } : terminal.shellProcessID
-            return shell.flatMap { ForegroundCommand.command(shell: $0, in: snapshot) }
-        }
+        let reader = foregroundReader()
+        func read(_ terminal: NativeTerminal?, _ identity: Foundation.UUID?) -> [String]? { reader(terminal, identity)?.argv }
         var captured = 0
         for session in locals {
             session.stored.foregroundCommand = read(session.terminal, session.stored.paneIdentity)
@@ -1540,6 +1541,24 @@ final class NativeShell {
         }
         log("native shell: captured \(captured) foreground command(s)")
         return captured
+    }
+
+    /// ForegroundRead is a pane's shell process and the program it runs, nil when the shell sits at its prompt.
+    typealias ForegroundRead = (shell: UInt32, argv: [String]?)
+
+    /// foregroundReader reads a pane's foreground from one process snapshot; nil when the pane's shell cannot be found,
+    /// which says nothing about what it runs.
+    func foregroundReader() -> (NativeTerminal?, Foundation.UUID?) -> ForegroundRead? {
+        let snapshot = ForegroundCommand.snapshot()
+        // a Live pane's shell is its daemon's child, which `zmx list` names
+        let leaders = locals.contains { $0.terminals.contains(where: \.backedByZmx) }
+            ? Dictionary((zmxClient.listSessions() ?? []).compactMap { row in row.leaderPID.map { (row.name, UInt32($0)) } }) { first, _ in first }
+            : [:]
+        return { terminal, identity in
+            guard let terminal else { return nil }
+            let shell = terminal.backedByZmx ? identity.flatMap { leaders[ZmxSupport.localDaemonName(for: $0)] } : terminal.shellProcessID
+            return shell.map { ($0, ForegroundCommand.command(shell: $0, in: snapshot)) }
+        }
     }
 
     /// startPane starts a primary or split pane's program, under its Live sessions daemon when this launch is Live, and
@@ -3738,13 +3757,58 @@ final class NativeShell {
         guard let query = UnsafePointer<NtTreeDrag>(bitPattern: Int(lParam))?.pointee,
               let source = dragRow(query.source), let target = dragRow(query.target), source.store === target.store,
               let zone = SidebarDrag.Zone(rawValue: query.zone),
-              let plan = SidebarDrag.plan(source.store, dragging: source.row, over: target.row, zone: zone) else { return 0 }
+              let plan = dragged(source).map({ SidebarDrag.plan(source.store, dragging: $0, over: target.row, zone: zone) })
+                  ?? SidebarDrag.plan(source.store, dragging: source.row, over: target.row, zone: zone) else { return 0 }
         if query.phase == 1 {
             // the tree is still in its mouse-up
             DispatchQueue.main.async { [weak self] in self?.runDrop(plan.steps[...]) }
         }
         if case .workspace = target.row, plan.zone == .after { return 4 }
         return LRESULT(plan.zone.rawValue + 1)
+    }
+
+    /// dragged is the marked rows a drag of one of them moves, nil for a drag of one row.
+    private func dragged(_ source: (store: AppStore, row: SidebarDrag.Row)) -> [Foundation.UUID]? {
+        guard case .session(let id) = source.row, sidebarMarks.count > 1, sidebarMarks.contains(id) else { return nil }
+        return sidebarMarks.filter { storeOf(sidebarDestination(for: $0)) === source.store }
+    }
+
+    /// markRow answers the tree's NT_TREE_MARK: Ctrl toggles a row's mark, Shift marks the rows from the selection to it,
+    /// as Explorer does, and both start from the selection; `mode` 0 (Esc) clears the marks. Marks stay in one tree.
+    fileprivate func markRow(_ tag: Int64, mode: WPARAM) {
+        guard mode != 0, tag > 0, Int(tag) <= tagged.count else { return showMarks([]) }
+        let id = tagged[Int(tag) - 1]
+        let store = storeOf(sidebarDestination(for: id))
+        let inTree = { (row: Foundation.UUID) in self.storeOf(self.sidebarDestination(for: row)) === store }
+        let anchor = selected.flatMap { inTree($0) ? $0 : nil }
+        var marks = sidebarMarks.filter(inTree)
+        if marks.isEmpty, let anchor { marks = [anchor] }
+        if mode == 1 {
+            if let at = marks.firstIndex(of: id) {
+                if id != anchor { marks.remove(at: at) }
+            } else {
+                marks.append(id)
+            }
+        } else {
+            // the rows shown between the two: a folded parent's companions are out of sight
+            let shown = tagged.filter { row in
+                guard inTree(row), let session = store.session(withID: row) else { return false }
+                return session.parentID.map { store.session(withID: $0)?.isExpanded ?? false } ?? true
+            }
+            guard let to = shown.firstIndex(of: id) else { return }
+            let from = (anchor ?? marks.first).flatMap { shown.firstIndex(of: $0) } ?? to
+            marks = Array(shown[min(from, to)...max(from, to)])
+        }
+        showMarks(marks)
+    }
+
+    /// showMarks paints `marks` as selected and every other row but the selection as not, dropping a row no longer shown.
+    private func showMarks(_ marks: [Foundation.UUID]) {
+        sidebarMarks = marks.count > 1 ? marks.filter { items[$0] != nil } : []
+        guard let tree, sidebarMarksShown || !sidebarMarks.isEmpty else { return }
+        let marked = Set(sidebarMarks)
+        for (id, node) in items { nt_tree_mark(tree, node, marked.contains(id) ? 1 : 0) }
+        sidebarMarksShown = !sidebarMarks.isEmpty
     }
 
     private func runDrop(_ steps: ArraySlice<SidebarDrag.Step>) {
@@ -3789,6 +3853,9 @@ final class NativeShell {
     private func syncSidebarSelection() {
         guard let tree else { return }
         nt_tree_select(tree, selected.flatMap { items[$0] })
+        // a rebuild makes every row again, unmarked
+        if !sidebarMarks.isEmpty { sidebarMarksShown = true }
+        showMarks(sidebarMarks)
     }
 
     /// drawn is what `item`'s row shows: its icon, an agent's status glyph and info line, as a Mac's sidebar shows them, and
@@ -3847,6 +3914,7 @@ final class NativeShell {
 
     fileprivate func userSelected(_ tag: Int64) {
         guard requestedSidebarRename == nil else { return }
+        showMarks([])
         guard tag > 0, Int(tag) <= tagged.count else { return }
         select(tagged[Int(tag) - 1], records: true)
         focus()
@@ -5061,6 +5129,9 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             return shell.onSidebarDivider(screen: lParam) ? 1 : 0
         case UINT(NT_TREE_DRAG):
             return shell.sidebarDrag(lParam)
+        case UINT(NT_TREE_MARK):
+            shell.markRow(Int64(lParam), mode: wParam)
+            return 0
         case UINT(NT_PAGE_STATE):
             PageOverlayFrame.drainAll()
             shell.placeOverlays()

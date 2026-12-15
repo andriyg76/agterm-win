@@ -182,6 +182,11 @@ typedef struct {
     int32_t phase;
 } NtTreeDrag;
 int32_t nt_tree_begin_drag(intptr_t notification, int64_t *tag);
+// Marked rows, for a drag of several sessions: a Ctrl or Shift click on a session row sends the tree's parent NT_TREE_MARK
+// with wParam 1 (Ctrl, toggle) or 2 (Shift, range) and the row's tag in lParam, leaving the selection where it is; Esc
+// sends wParam 0. nt_tree_mark paints a row as selected or not; the selected row stays painted.
+#define NT_TREE_MARK 0x8108
+void nt_tree_mark(void *tree, void *item, int32_t marked);
 void nt_tree_drag(void *tree, int64_t tag);
 // nt_tree_item_at returns the row's tag, or 0 off any row. For a keyboard menu it moves the point to the caret row.
 int64_t nt_tree_item_at(void *tree, int32_t *x, int32_t *y);

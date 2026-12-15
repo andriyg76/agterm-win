@@ -97,4 +97,17 @@ struct WindowsRestoreTests {
         #expect(ShellIntegration.commandLine("cmd.exe", running: "  ") == nil)
         #expect(ShellIntegration.commandLine("wsl.exe -d Ubuntu", run: .line("htop")) == ShellIntegration.commandLine("wsl.exe -d Ubuntu"))
     }
+
+    @Test func aCaptureIsDroppedOnlyForAWindowsFolderThatIsGone() {
+        let none: (String) -> Bool = { _ in false }
+        #expect(WindowsRestore.directoryIsGone(#"C:\gone\build"#, exists: none))
+        #expect(WindowsRestore.directoryIsGone("d:/gone", exists: none))
+        #expect(WindowsRestore.directoryIsGone(#"\\nas\share\gone"#, exists: none))
+        #expect(!WindowsRestore.directoryIsGone(#"C:\work"#, exists: { _ in true }))
+        for path in ["/home/u/proj", "~/proj", #"\\wsl.localhost\Ubuntu\home\u"#, "", "C:"] {
+            #expect(!WindowsRestore.directoryIsGone(path, exists: none), "\(path)")
+        }
+        #expect(WindowsRestore.directoryIsGone(NSTemporaryDirectory() + "agterm-gone-\(UUID().uuidString)"))
+        #expect(!WindowsRestore.directoryIsGone(NSTemporaryDirectory()))
+    }
 }

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cookbook · agterm-win</title>
+    <meta name="description" content="agterm cookbook recipes that run on agterm-win, shown in a WSL session on agterm-server: what each does and how to set it up." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Cookbook · agterm-win" />
+    <meta property="og:description" content="agterm cookbook recipes that run on agterm-win, shown in a WSL session on agterm-server: what each does and how to set it up." />
+    <meta property="og:image" content="../assets/cookbook/new-session-in-workspace-1.webp" />
+    <meta property="og:site_name" content="agterm-win" />
+    <link rel="icon" href="../assets/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32.png" />
+    <link rel="apple-touch-icon" href="../assets/icon-180.png" />
+    <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="stylesheet" href="../style.css?v=9" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="wrap">
+        <a class="brand" href="../"><img src="../assets/icon-180.png" alt="" />agterm-win</a>
+        <nav>
+          <a href="../#install" class="keep">install</a>
+          <a href="../#features">features</a>
+          <a href="../wsl">wsl</a>
+          <a href="../cookbook/">cookbook</a>
+          <a href="../gallery">screens</a>
+          <a href="https://github.com/andriyg76/agterm-win" class="keep">github</a>
+        </nav>
+      </div>
+    </header>
+    <main class="screens">
+      <div class="hero wrap">
+        <div class="eyebrow">agterm-win 0.45.5 · cookbook</div>
+        <h1>Cookbook recipes on Windows</h1>
+        <p class="lede">
+          The agterm cookbook is a set of small scripts built on agtermctl. These run on agterm-win today, in a WSL
+          session on agterm-server, and each page shows one in the app and how to set it up.
+        </p>
+        <p class="toc">agterm-win 0.45.5 doesn't run keymap <code>command</code> lines yet, so each recipe here is started
+          from a shell. Recipes that need macOS tools, window or dashboard commands that agterm-server lacks, or a keymap
+          entry only are left out. <a href="https://github.com/umputun/agterm/tree/master/cookbook">The whole cookbook</a>.</p>
+      </div>
+
+      <section id="recipes">
+        <div class="wrap">
+          <div class="gallery">
+          <figure id="long-commands-status">
+            <a href="long-commands-status"><img src="../assets/cookbook/long-commands-status-1.webp" width="1920" height="1080" loading="lazy" alt="A test run under agst with its sidebar row marked active" /></a>
+            <figcaption><a class="anchor" href="long-commands-status">Long-commands status</a><span class="how">Prefix a long command with agst and its sidebar row turns active while it runs, then completed or blocked when it ends.</span></figcaption>
+          </figure>
+          <figure id="new-session-in-workspace">
+            <a href="new-session-in-workspace"><img src="../assets/cookbook/new-session-in-workspace-1.webp" width="1920" height="1080" loading="lazy" alt="An overlay listing the workspaces api and web and a New workspace entry" /></a>
+            <figcaption><a class="anchor" href="new-session-in-workspace">New session in workspace</a><span class="how">Pick a workspace from a searchable list, or create one, name the session, and it opens there.</span></figcaption>
+          </figure>
+          <figure id="park-and-resume">
+            <a href="park-and-resume"><img src="../assets/cookbook/park-and-resume-2.webp" width="1920" height="1080" loading="lazy" alt="The A / frontend and A / backend workspaces back in the sidebar" /></a>
+            <figcaption><a class="anchor" href="park-and-resume">Park and resume</a><span class="how">Put a project away by closing every workspace whose name starts with its prefix, and bring it back later from a JSON snapshot.</span></figcaption>
+          </figure>
+          <figure id="project-launcher">
+            <a href="project-launcher"><img src="../assets/cookbook/project-launcher-1.webp" width="1920" height="1080" loading="lazy" alt="agterm&#x27;s picker listing api, billing, docs and web" /></a>
+            <figcaption><a class="anchor" href="project-launcher">Project launcher</a><span class="how">Pick a project in agterm&#x27;s own fuzzy picker.</span></figcaption>
+          </figure>
+          <figure id="sqlite-browser">
+            <a href="sqlite-browser"><img src="../assets/cookbook/sqlite-browser-2.webp" width="1920" height="1080" loading="lazy" alt="sqlite3 in an overlay showing the invoices table" /></a>
+            <figcaption><a class="anchor" href="sqlite-browser">SQLite browser</a><span class="how">Pick one of the repository&#x27;s SQLite databases, newest first, and browse it in an overlay over the session.</span></figcaption>
+          </figure>
+          <figure id="fzf-path-picker">
+            <a href="fzf-path-picker"><img src="../assets/cookbook/fzf-path-picker-1.webp" width="1920" height="1080" loading="lazy" alt="An fzf overlay over a half-typed sqlite3 command, filtered to inv" /></a>
+            <figcaption><a class="anchor" href="fzf-path-picker">FZF path picker</a><span class="how">Pick a file or folder with fzf in an overlay, and the path is typed into the shell&#x27;s prompt as an argument to what you were writing.</span></figcaption>
+          </figure>
+          <figure id="session-snapshot">
+            <a href="session-snapshot"><img src="../assets/cookbook/session-snapshot-1.webp" width="1920" height="1080" loading="lazy" alt="The agterm snapshot page in an overlay listing the workspaces and sessions" /></a>
+            <figcaption><a class="anchor" href="session-snapshot">Session snapshot</a><span class="how">Record every open session, with its folder, command, Claude conversation and last screen lines, as an HTML page you can browse.</span></figcaption>
+          </figure>
+          <figure id="annotate-document">
+            <a href="annotate-document"><img src="../assets/cookbook/annotate-document-3.webp" width="1920" height="1080" loading="lazy" alt="The page reopened with Claude&#x27;s edits and a question card offering SQLite, Postgres or the existing database" /></a>
+            <figcaption><a class="anchor" href="annotate-document">Annotate document</a><span class="how">Ask Claude Code to /webrev a plan or a draft.</span></figcaption>
+          </figure>
+          <figure id="backlog-picker">
+            <a href="backlog-picker"><img src="../assets/cookbook/backlog-picker-2.webp" width="1920" height="1080" loading="lazy" alt="Claude Code reading the picked backlog item and offering Fix now, File as an issue or Leave it" /></a>
+            <figcaption><a class="anchor" href="backlog-picker">Backlog picker</a><span class="how">Pick one of the repository&#x27;s deferred-work items in agterm&#x27;s picker and hand it to Claude Code, which reads the item and the code and asks how to handle it.</span></figcaption>
+          </figure>
+          <figure id="claude-git-info">
+            <a href="claude-git-info"><img src="../assets/cookbook/claude-git-info-2.webp" width="1920" height="1080" loading="lazy" alt="The same row after an edit, reading main, one changed file, local only" /></a>
+            <figcaption><a class="anchor" href="claude-git-info">Claude git info</a><span class="how">Claude Code keeps the git state of its repository on a line under the session&#x27;s sidebar row: branch, changed files, and commits ahead of and behind the upstream.</span></figcaption>
+          </figure>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <span class="grow">agterm-win is the Windows port of <a href="https://agterm.com">agterm</a> by Umputun, with a UI design inspired by <a href="https://github.com/yeroo/agwinterm">agwinterm</a> and the host approach of <a href="https://github.com/melonamin/agterm-linux">agterm-linux</a>. MIT license.</span>
+        <a href="https://github.com/andriyg76/agterm-win">Source</a>
+        <a href="https://github.com/andriyg76/agterm-win/issues">Issues</a>
+        <a href="https://github.com/andriyg76/agterm-win/releases">Releases</a>
+        <a href="https://community.chocolatey.org/packages/agterm-win">Chocolatey</a>
+      </div>
+    </footer>
+  </body>
+</html>
