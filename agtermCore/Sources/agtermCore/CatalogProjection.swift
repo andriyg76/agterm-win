@@ -35,7 +35,7 @@ public struct CatalogProjection {
                         endpoint: endpoint)
         } : nil
         let fields = CatalogSessionFields(id: session.id, name: session.displayName, parent: session.parentID,
-                                          cwd: session.effectiveCwd, primary: page == nil ? session.paneIdentity : session.id,
+                                          cwd: WirePath.toWire(session.effectiveCwd), primary: page == nil ? session.paneIdentity : session.id,
                                           axis: session.hasSplit ? session.splitAxis.rawValue : nil,
                                           shown: session.hasSplit && session.isSplit,
                                           lifecycle: session.ended ? .ended : .live,

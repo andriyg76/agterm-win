@@ -52,7 +52,7 @@ struct SocketClient {
 
     /// Connect, send `request` as one newline-terminated JSON line, read the response line, decode it.
     func exchange(_ request: ControlRequest) throws -> SocketReply {
-        var data = try JSONEncoder().encode(request)
+        var data = try JSONEncoder().encode(request.wirePaths)
         // the server rejects a request line over the shared cap (newline excluded, matching this count)
         // and closes the connection; check before writing so the caller gets this error instead of a
         // write failure against the closing peer.

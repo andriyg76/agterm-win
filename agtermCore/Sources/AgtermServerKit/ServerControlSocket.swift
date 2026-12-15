@@ -76,7 +76,7 @@ public final class ServerControlSocket: @unchecked Sendable {
         }
         let request: ControlRequest
         do {
-            request = try JSONDecoder().decode(ControlRequest.self, from: line)
+            request = try JSONDecoder().decode(ControlRequest.self, from: line).localPaths
         } catch {
             _ = write(conn, ControlResponse(ok: false, error: ControlWire.invalidRequestMessage(error)))
             return

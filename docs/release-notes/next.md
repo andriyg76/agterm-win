@@ -20,6 +20,9 @@
   the same folder. A record running `cmd`, `powershell` or `pwsh` reached a Windows host through a transport that is
   gone, so it is commented out, not deleted. The original is kept as `remotes.conf.before-agterm-sh`, and the notice
   bar says what changed.
+- **Windows paths as `/C:/…` in scripts' JSON** (#629). `tree`, the catalog and a page handed to another computer
+  give a Windows folder as `/C:/Users/me`, the form `file:///C:/Users/me` uses, as a Mac or Linux path is given.
+  Commands still take `C:\Users\me`.
 
 ## Fixes
 

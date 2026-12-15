@@ -860,7 +860,7 @@ public enum NativeControl {
     private static func sessionNode(_ local: Local, shape: ControlSessionNode, host: NativeControlHost) -> ControlSessionNode {
         let indicator = local.indicator
         let shown = indicator.status != .idle
-        return ControlSessionNode(id: local.id.uuidString, name: local.name, cwd: local.cwd, title: local.title, active: shape.active,
+        return ControlSessionNode(id: local.id.uuidString, name: local.name, cwd: WirePath.toWire(local.cwd), title: local.title, active: shape.active,
                            split: shape.split, hasSplit: shape.hasSplit, backedByZmx: local.backedByZmx,
                            splitAxis: shape.splitAxis, splitRatio: shape.splitRatio,
                            splitFocused: shape.splitFocused, overlay: shape.overlay, overlaySizePercent: shape.overlaySizePercent,
