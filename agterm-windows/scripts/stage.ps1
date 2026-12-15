@@ -14,7 +14,7 @@ $build = Join-Path $root ".build\$Configuration"
 $agterm = Get-Content (Join-Path $root "AGTERM_VERSION") -TotalCount 1
 if (-not $Version) { $Version = (Get-Content (Join-Path $root "VERSION") -TotalCount 1).Trim() }
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version must be a.b.c, got $Version" }
-foreach ($exe in "agterm-win.exe", "agtermctl.exe", "agterm-ssh.exe") {
+foreach ($exe in "agterm.exe", "agtermctl.exe", "agterm-sh.exe") {
     if (-not (Test-Path (Join-Path $build $exe))) { throw "build $Configuration first: no $build\$exe (swift build --product agtermctl builds the CLI)" }
 }
 if ($Configuration -eq "debug" -and -not $SwiftRuntime) {
@@ -25,7 +25,9 @@ if ($Configuration -eq "debug" -and -not $SwiftRuntime) {
 }
 if (Test-Path $Output) { Remove-Item -Recurse -Force $Output }
 New-Item -ItemType Directory $Output | Out-Null
-Copy-Item (Join-Path $build "agterm-win.exe"), (Join-Path $build "agtermctl.exe"), (Join-Path $build "agterm-ssh.exe") $Output
+Copy-Item (Join-Path $build "agterm.exe"), (Join-Path $build "agtermctl.exe"), (Join-Path $build "agterm-sh.exe") $Output
+# the shim's name before #630, which an existing sshd DefaultShell still names; no installer may take it away (#630)
+Copy-Item (Join-Path $build "agterm-sh.exe") (Join-Path $Output "agterm-ssh.exe")
 Copy-Item (Join-Path $root "AGTERM_VERSION"), (Join-Path $root "SERVER_RELEASE"), (Join-Path $root "vendor\server\agterm-server.sha256") $Output
 # a CI build's own agterm-server, which no release carries (windows.yml puts it there)
 $assets = Join-Path $root "vendor\server\assets"
@@ -33,7 +35,7 @@ if (Test-Path $assets) { Copy-Item -Recurse $assets (Join-Path $Output "server-a
 $identity = [ordered]@{
     version = $Version
     agtermVersion = $agterm
-    buildDate = (Get-Item (Join-Path $build "agterm-win.exe")).LastWriteTimeUtc.ToString("yyyy-MM-ddTHH:mm:ssZ")
+    buildDate = (Get-Item (Join-Path $build "agterm.exe")).LastWriteTimeUtc.ToString("yyyy-MM-ddTHH:mm:ssZ")
 }
 if ($env:GITHUB_ACTIONS -eq "true") {
     $branch = if ($env:GITHUB_HEAD_REF) { $env:GITHUB_HEAD_REF } else { $env:GITHUB_REF_NAME }

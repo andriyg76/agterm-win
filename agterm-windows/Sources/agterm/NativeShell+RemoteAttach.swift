@@ -8,8 +8,8 @@ import agtermCore
 /// agterm-win has no POSIX shell for upstream's `attachPaneCommand` wrapper, so the pane runs the attach itself.
 extension NativeShell {
     func remoteTree(_ name: String) async -> ControlResponse {
-        guard RemoteCommands.current.names.contains(name) else {
-            return ControlResponse(ok: false, error: "\(name) is not defined in \(RemoteCommands.fileName)")
+        guard RemoteCommands.current.command(for: name) != nil else {
+            return ControlResponse(ok: false, error: "\(name) is neither defined in \(RemoteCommands.fileName) nor an ssh destination")
         }
         let host = RemoteHost(name: name)
         return await Task.detached { () -> ControlResponse in

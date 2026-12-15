@@ -21,7 +21,7 @@ function Invoke-Adapter([string]$State, [string]$Id, [string]$Script, [string[]]
 
 # Invoke-AdapterUnder runs the adapter as Invoke-Adapter does, but as the last of a chain of processes named `$Chain`:
 # copies of cmd.exe that each run the next through `cmd /s /c`, so the adapter sees that ancestry. The first, named
-# agterm-win, ends the adapter's walk, so the run's own ancestry (an agent the gate was started from) never counts.
+# agterm, ends the adapter's walk, so the run's own ancestry (an agent the gate was started from) never counts.
 function Invoke-AdapterUnder([string]$State, [string]$Id, [string[]]$Chain, [string]$Script, [string[]]$Arguments, [string]$Payload) {
     $bin = Join-Path $State "fake-agents"
     New-Item -ItemType Directory -Force $bin | Out-Null
@@ -253,14 +253,14 @@ $shellCases["agent-hooks-worker"] = {
     $status = { (Get-Node $state $id).status }
     Invoke-Ctl $state @("session", "status", "active", "--blink", "--target", $id) | Out-Null
 
-    $out = Invoke-AdapterUnder $state $id @("agterm-win", "claude", "codex") "agterm-codex-status.ps1" @("stop") '{"last_assistant_message":"Done."}'
+    $out = Invoke-AdapterUnder $state $id @("agterm", "claude", "codex") "agterm-codex-status.ps1" @("stop") '{"last_assistant_message":"Done."}'
     if ($out) { $failures += $out }
     if ((& $status) -ne "active") { $failures += "a worker Codex's Stop replaced the spawner's active with '$(& $status)'" }
-    $out = Invoke-AdapterUnder $state $id @("agterm-win", "codex", "claude") "agterm-claude-status.ps1" @("completed", "--auto-reset") '{"hook_event_name":"Stop"}'
+    $out = Invoke-AdapterUnder $state $id @("agterm", "codex", "claude") "agterm-claude-status.ps1" @("completed", "--auto-reset") '{"hook_event_name":"Stop"}'
     if ($out) { $failures += $out }
     if ((& $status) -ne "active") { $failures += "a worker Claude's Stop replaced the spawner's active with '$(& $status)'" }
 
-    $out = Invoke-AdapterUnder $state $id @("agterm-win", "codex") "agterm-codex-status.ps1" @("stop") '{"last_assistant_message":"Done."}'
+    $out = Invoke-AdapterUnder $state $id @("agterm", "codex") "agterm-codex-status.ps1" @("stop") '{"last_assistant_message":"Done."}'
     if ($out) { $failures += $out }
     if ((& $status) -ne "completed") { $failures += "a Codex in its own pane left '$(& $status)' after Stop" }
     $failures

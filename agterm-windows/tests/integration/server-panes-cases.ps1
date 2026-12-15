@@ -1,4 +1,4 @@
-# server-panes on two servers, one body (#428): `server-panes` against a local agterm-server-win (local-server-cases.ps1)
+# server-panes on two servers, one body (#428): `server-panes` against a local agterm-server (local-server-cases.ps1)
 # runs in hosted CI, `docker-server-panes` against the Linux agterm-server in the docker-remote container runs in the gate.
 # A backend supplies the remote's name, its shell prompt, its server's agtermctl (Ctl), a way to put a page's file on the
 # server (Write, returning the server's path), the agtermctl path a pane types (PaneCtl) and the line a pane types to

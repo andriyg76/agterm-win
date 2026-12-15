@@ -117,9 +117,9 @@ $shellCases["wsl-at-launch"] = {
 
     $seeded = Get-Content (Join-Path $state "config\remotes.conf") -Raw
     if (-not $seeded.StartsWith("# seeded by the integration case")) { $failures += "agterm rewrote the seeded remotes.conf: $seeded" }
-    $unknown = Invoke-Ctl $state @("window", "remote", "open", "agterm-test-nowhere")
-    if ($unknown.ok -or $unknown.error -ne "window.remote.open: agterm-test-nowhere is not defined in remotes.conf") {
-        $failures += "an undefined remote replied $($unknown | ConvertTo-Json -Compress)"
+    $spaced = Invoke-Ctl $state @("window", "remote", "open", "agterm test")
+    if ($spaced.ok -or $spaced.error -ne "window.remote.open: agterm test is neither defined in remotes.conf nor an ssh destination") {
+        $failures += "a host with a space replied $($spaced | ConvertTo-Json -Compress)"
     }
     $again = Invoke-Ctl $state @("window", "remote", "open", $absent)
     if (-not $again.ok -or $again.result.id -ne $server.id) { $failures += "opening a started server replied $($again | ConvertTo-Json -Compress)" }
@@ -247,10 +247,6 @@ $shellCases["wsl-ensure-reprobe"] = {
     $session = Invoke-Ctl $state @("session", "new", "--remote", $absent)
     if ($session.ok -or $session.error -ne "no connection to $absent") {
         $failures += "a session on a disconnected server replied $($session | ConvertTo-Json -Compress)"
-    }
-    $ssh = Invoke-Ctl $state @("window", "remote", "open", "buildbox")
-    if ($ssh.ok -or $ssh.error -ne "window.remote.open: buildbox is not defined in remotes.conf") {
-        $failures += "an ssh host replied $($ssh | ConvertTo-Json -Compress)"
     }
     $failures
 }

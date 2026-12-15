@@ -1,6 +1,6 @@
 # docker-server-click-file (#443): a path Ctrl+clicked in a server pane goes to the Linux agterm-server as `link.click`,
 # which opens the page from its own files and hands it to this window; a path the server cannot find opens nothing. No
-# local-server twin: agterm-server-win's link resolution reads POSIX paths only. Dot-sourced by shell-cases.ps1 after
+# local-server twin: agterm-server's link resolution reads POSIX paths only. Dot-sourced by shell-cases.ps1 after
 # server-panes-cases.ps1 and link-open-cases.ps1, whose backend and click helpers it uses.
 
 function Invoke-ServerClickFile($Shell, $Backend) {

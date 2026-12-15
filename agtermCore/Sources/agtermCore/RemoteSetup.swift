@@ -68,7 +68,7 @@ public enum RemoteSetup {
 
     /// Next is the one action a wizard offers for the host; `none` means it attaches as it is.
     public enum Next: String, Equatable, Sendable {
-        case none, install, update, start, askVersion, askTerminal, startTerminal, refuse
+        case none, install, update, start, askVersion, askTerminal, refuse
     }
 
     public struct Report: Equatable, Sendable {
@@ -93,7 +93,7 @@ public enum RemoteSetup {
     public static func report(server: RemoteHostProbe.Server, facts: RemoteHostState.Facts?, action: RemoteHostState.Action?,
                               userManager: UserManagerState?) -> Report {
         var steps = [Step(.reachable, .done)]
-        guard server.target != nil else {
+        guard server.architecture != nil else {
             let reason = if case .unavailable(let why) = server { why } else { "" }
             steps.append(Step(.release, .failed, reason: "noRelease", detail: reason))
             return Report(steps: steps + skipped(after: .release), next: .refuse)
@@ -154,7 +154,6 @@ public enum RemoteSetup {
         case .startServer: .start
         case .askVersion: .askVersion
         case .startServerOrWait: .askTerminal
-        case .startTerminal: .startTerminal
         case .refuse: .refuse
         }
     }

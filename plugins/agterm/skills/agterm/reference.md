@@ -3095,9 +3095,8 @@ reached by a command instead of `ssh HOST`, one `name = command` per line in Jav
 words followed by `/bin/sh -c SCRIPT`, so the command must exec its arguments; any other destination stays ssh. Two
 words are placeholders: `{cmd}` takes that remote command as one quoted word instead, for a client that hands its
 arguments to a login shell as one line (`box = ssh {tty} agterm@box.lan {cmd}`), and `{tty}` becomes `-t` for a
-pane's attach only, whose pty the client must carry. On agterm for Windows `window remote open`, `zmx tree|attach` and `server install|probe`
-take `--line "COMMAND"` (`session new --remote` takes `--remote-line`), which makes HOST that remote until the app exits
-without writing the file; a name the file defines with another command is refused. Its `window remote open` also takes
+pane's attach only, whose pty the client must carry. On agterm for Windows a name the file does not define is an ssh
+destination run with Windows OpenSSH (`ssh {tty} HOST {cmd}`), as upstream takes any host. Its `window remote open` also takes
 `--timeout N`: give up on HOST after N seconds without an answer, where the app would ask whether to keep waiting. It
 waits for the outcome: the window id once connected, else exit 1 with the reason on stderr (the command it was
 running and its last stderr lines), which `window list` keeps as `reason`. The name
@@ -3156,29 +3155,27 @@ A remote's agterm-server differs, no `--window`. With no mode it reads; returns 
 back as the tree's top-level `serverUpdates`.
 
 `agtermctl server probe DESTINATION [--json] [-p PORT] [-i FILE ...] [-J HOST] [-F FILE]` — ask a host what it is,
-changing nothing there: the shell family it runs commands in (`posix`, `cmd` or `powershell`), its system and
-architecture, and the agterm-server release it takes or why there is none. A `remote.properties` (Windows: `remotes.conf`) remote, such as a
-container, is tried with `/bin/sh` and then `cmd`. `--json` prints `host`, `shell`, `system`, `architecture` and
+changing nothing there: its system and architecture (`uname -sm`), and the agterm-server release it takes or why there
+is none; a Windows host answers through its `agterm-sh.exe` and takes none. `--json` prints `host`, `system`, `architecture` and
 `server` (`{available, asset}` or `{available, reason}`). For a host that takes a release it also asks what runs
 there and what is installed: `running` (`terminal`, a Mac in Live sessions, agterm-linux or agterm-win serving its
 windows; `server`; `cannot-serve`, an agterm too old or not in Live sessions; `nothing`), the installed server's version,
 whether the host's own terminal is installed, and the step an attach takes (`attach`, `install`, `start-server`,
-`ask-version`, `start-terminal`, `start-server-or-wait`, `refuse`); in JSON `running {kind, version}`,
+`ask-version`, `start-server-or-wait`, `refuse`); in JSON `running {kind, version}`,
 `installedServer`, `terminalInstalled` and `action {step, …}`. It adds `setup`, the host's setup as steps for a
 wizard or an agent to check again after acting: `next` (`none`, `install`, `update`, `start`, `askVersion`, `askTerminal`,
-`startTerminal`, `refuse`) and `steps`, each `{id, state, reason?, detail?}` for `reachable`, `release`, `server`, `running`
+`refuse`) and `steps`, each `{id, state, reason?, detail?}` for `reachable`, `release`, `server`, `running`
 and `userManager` (a POSIX host's systemd user manager), `state` being `done`, `action`, `needsRoot`, `failed` or
 `skipped`; a `needsRoot` step is reported, never worked around. Exit 0 when the host answered, 1 when it could not be
 asked.
 
-`agtermctl server start DESTINATION [--start-server | --wait-terminal SECONDS] [--start] [-p PORT] [-i FILE ...] [-J HOST] [-F FILE]`
+`agtermctl server start DESTINATION [--start-server | --wait-terminal SECONDS] [-p PORT] [-i FILE ...] [-J HOST] [-F FILE]`
 — start what serves a host's sessions, the step `server probe` names: nothing when its terminal or agterm-server already
 answers, otherwise the installed agterm-server (systemd, a detached process without systemd, the logon task on
 Windows). Where agterm-linux is installed but not running, `--start-server` starts agterm-server and `--wait-terminal`
-waits for agterm-linux; where agterm-win is installed on a Windows host, `--start` starts it in the logged-on user's
-session. It asks nothing: a step needing one of these, or an installed server of another version, exits 5 naming it.
+waits for agterm-linux. It asks nothing: a step needing one of these, or an installed server of another version, exits 5 naming it.
 Exit 0 when the host serves, 1 on failure or when nothing is installed (`server install` installs). On Windows it takes
-only a `remotes.conf` name and has no `--start`.
+only a `remotes.conf` name.
 
 ## phone
 

@@ -13,7 +13,7 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $App = (Resolve-Path $App).Path
-if (-not (Test-Path (Join-Path $App "agterm-win.exe"))) { throw "no agterm-win.exe in $App; run scripts/stage.ps1" }
+if (-not (Test-Path (Join-Path $App "agterm.exe"))) { throw "no agterm.exe in $App; run scripts/stage.ps1" }
 $sandbox = if (-not $PrepareOnly) {
     $command = Get-Command WindowsSandbox.exe -ErrorAction SilentlyContinue
     if (-not $command) { throw "enable Windows Sandbox (Containers-DisposableClientVM), restart, and open it once from Start" }

@@ -1,13 +1,13 @@
 # Phone host support (#489, upstream umputun/agterm#1179): what the official iPhone app reaches on this terminal and on a
 # server. No phone is needed: the cases write the phone's key line as `phone redeem` would, and drive what the phone sends.
-# phone-cli and phone-probe run against the terminal; server-phone-held on a local agterm-server-win in hosted CI and its
+# phone-cli and phone-probe run against the terminal; server-phone-held on a local agterm-server in hosted CI and its
 # docker- twin in the gate. Dot-sourced by shell-cases.ps1 after server-twin-cases.ps1, whose helpers it uses.
 
 $phoneKeyBlob = "AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBB0YWn5nI3/jcOIN+av2gXa399urzWd1fBZRbanwNs2n2UVPMidCTr3W5gIQZZTSQXcqNM7FLTukswiL2udTvGI="
 $phoneKey = "ecdsa-sha2-nistp256 $phoneKeyBlob"
 $phoneId = "0d2c6a8e-4f1b-4c55-9a3e-6b1f0e2a7c41"
 $phoneName = "ci-phone"
-# the token's account: USERNAME reads SYSTEM on a hosted runner, as in agterm-server-win's panes
+# the token's account: USERNAME reads SYSTEM on a hosted runner, as in agterm-server's panes
 $runnerUser = [Environment]::UserName
 # the line `phone redeem` writes for a confirmed phone
 $phoneLine = "restrict,pty $phoneKey agterm-phone:${phoneId}:2026-12-08:$phoneName"
@@ -18,9 +18,10 @@ function Invoke-PhoneCtl([string]$State, [string]$Fixture, [string[]]$Arguments,
     $ErrorActionPreference = "Continue"
     $env:AGTERM_STATE_DIR = $State
     $env:AGTERM_SSH_FIXTURE = $Fixture
+    $env:AGTERM_TEST_HOOKS = "ssh-fixture"
     try {
         $out = if ($null -ne $Stdin) { ($Stdin | & $ctl @Arguments 2>&1 | Out-String).Trim() } else { (& $ctl @Arguments 2>&1 | Out-String).Trim() }
-    } finally { Remove-Item Env:AGTERM_STATE_DIR, Env:AGTERM_SSH_FIXTURE }
+    } finally { Remove-Item Env:AGTERM_STATE_DIR, Env:AGTERM_SSH_FIXTURE, Env:AGTERM_TEST_HOOKS }
     [pscustomobject]@{ Code = $LASTEXITCODE; Out = $out }
 }
 
@@ -37,6 +38,11 @@ $shellCases["phone-cli"] = {
     New-Item -ItemType Directory -Force (Split-Path $keys) | Out-Null
     $failures = @()
 
+    # every call below reads the fixture's keys file only through the ssh-fixture hook; without it they would read this
+    # user's own (#670)
+    $hooks = Invoke-PhoneCtl $state $fixture @("test-hooks")
+    if ($hooks.Code -ne 0 -or $hooks.Out -notmatch '"ssh-fixture"') { return @("agtermctl does not honor the ssh-fixture test hook: $($hooks.Out)") }
+
     Note "no phones"
     $empty = Invoke-PhoneCtl $state $fixture @("phone", "list", "--json")
     if ($empty.Code -ne 0 -or @(ConvertFrom-PhoneList $empty.Out).Count -ne 0) { return @("phone list on no keys file replied $($empty.Code): $($empty.Out)") }
@@ -44,8 +50,7 @@ $shellCases["phone-cli"] = {
     [IO.File]::WriteAllText($keys, "$foreignLine`n$phoneLine`n")
     $listed = Invoke-PhoneCtl $state $fixture @("phone", "list", "--json")
     $phone = ConvertFrom-PhoneList $listed.Out | ? { $_.id -eq $phoneId }
-    # the fixture is honored only by a debug build; a release one would read this user's own file, so stop before any write
-    if (-not $phone) { return @("phone list does not read the fixture's keys file (AGTERM_SSH_FIXTURE needs a debug build): $($listed.Out)") }
+    if (-not $phone) { return @("phone list does not read the fixture's keys file: $($listed.Out)") }
     if ($phone.name -ne $phoneName -or $phone.paired -ne "2026-12-08" -or $phone.push) { $failures += "phone list reads $($phone | ConvertTo-Json -Compress)" }
 
     Note "push"
@@ -512,7 +517,7 @@ $shellCases["docker-server-phone-pair"] = {
 
 # --- server-phone-pair: a real Win32-OpenSSH sshd on a GitHub-hosted runner ---
 
-# Enable-RunnerSshd installs and starts the runner's sshd for server-phone-pair, with DefaultShell agterm-ssh.exe and
+# Enable-RunnerSshd installs and starts the runner's sshd for server-phone-pair, with DefaultShell agterm-sh.exe and
 # without the stock `Match Group administrators` block, since the runner's account is an admin and `phone redeem` writes
 # only the user's own file (#508). It changes machine state, so it runs only on an ephemeral GitHub-hosted runner.
 $runnerSshd = @{ Config = (Join-Path $env:ProgramData "ssh\sshd_config"); Failure = $null }
@@ -540,14 +545,14 @@ function Enable-RunnerSshd {
         Set-Content -LiteralPath $runnerSshd.Config $kept -Encoding ascii
         New-Item -Path HKLM:\SOFTWARE\OpenSSH -Force | Out-Null
         New-ItemProperty -Path HKLM:\SOFTWARE\OpenSSH -Name DefaultShell -PropertyType String -Force `
-            -Value (Join-Path (Split-Path $ctl) "agterm-ssh.exe") | Out-Null
+            -Value (Join-Path (Split-Path $ctl) "agterm-sh.exe") | Out-Null
         New-ItemProperty -Path HKLM:\SOFTWARE\OpenSSH -Name DefaultShellCommandOption -PropertyType String -Force -Value "-c" | Out-Null
         Start-Service sshd -ErrorAction Stop
     } catch { $runnerSshd.Failure = "could not start the runner's sshd: $_" }
 }
 
-# server-phone-pair: the docker twin's pairing against agterm-server-win on this runner, the phone logging in to the
-# runner's own sshd as the runner's user, whose key's forced command reaches the server's agtermctl through agterm-ssh
+# server-phone-pair: the docker twin's pairing against agterm-server on this runner, the phone logging in to the
+# runner's own sshd as the runner's user, whose key's forced command reaches the server's agtermctl through agterm-sh
 # and cmd.
 $shellPreparations["server-phone-pair"] = { param($state) Save-PhoneKeys; Enable-RunnerSshd; Start-LocalServer $state }
 $shellLaunches["server-phone-pair"] = $localServerLaunch

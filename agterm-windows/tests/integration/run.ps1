@@ -15,8 +15,8 @@ $ErrorActionPreference = "Stop"
 # `-Case` and loop locals must not share a name: PowerShell treats `$Case` and `$case` as one variable.
 $casePatterns = @($Case)
 if (-not $casePatterns.Count) { $casePatterns = @("*") }
-$exe = Join-Path (Resolve-Path $App) "agterm-win.exe"
-if (-not (Test-Path $exe)) { throw "no agterm-win.exe in $App" }
+$exe = Join-Path (Resolve-Path $App) "agterm.exe"
+if (-not (Test-Path $exe)) { throw "no agterm.exe in $App" }
 New-Item -ItemType Directory -Force $Results | Out-Null
 $Results = (Resolve-Path $Results).Path
 $fixtures = Join-Path $PSScriptRoot "fixtures"

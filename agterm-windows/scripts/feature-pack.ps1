@@ -62,7 +62,7 @@ $appId = "{33086B3F-821D-4FAF-9EC9-F6490E82190B}_is1"
 $uninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$appId"
 $uninstaller = $null
 
-# Install-App unpacks or installs the package into the work folder and returns the folder with agterm-win.exe.
+# Install-App unpacks or installs the package into the work folder and returns the folder with agterm.exe.
 function Install-App([string]$Path) {
     $app = Join-Path $work "app"
     if (Test-Path $Path -PathType Container) { return $Path }
@@ -75,8 +75,8 @@ function Install-App([string]$Path) {
         if ($setup.ExitCode) { throw "setup exited with $($setup.ExitCode)" }
         $script:uninstaller = Join-Path $app "unins000.exe"
     } else { throw "unknown package $Path" }
-    $exe = Get-ChildItem $app -Recurse -Filter agterm-win.exe | Select-Object -First 1
-    if (-not $exe) { throw "no agterm-win.exe in $Path" }
+    $exe = Get-ChildItem $app -Recurse -Filter agterm.exe | Select-Object -First 1
+    if (-not $exe) { throw "no agterm.exe in $Path" }
     $exe.DirectoryName
 }
 
@@ -103,7 +103,7 @@ public static class FeaturePackWin32 {
 
 $appDir = Install-App (Get-Package)
 # shell-cases.ps1 and the case files it loads hold the window helpers (launch, agtermctl, palettes, Settings, menus)
-$exe = Join-Path $appDir "agterm-win.exe"
+$exe = Join-Path $appDir "agterm.exe"
 $Results = $work
 $StepSeconds = 0
 . (Join-Path $PSScriptRoot "..\tests\integration\shell-cases.ps1")

@@ -1,6 +1,6 @@
 # server-presentation (#499): an ask or pick a server session raises shows over that session in agterm-win's server
 # window, and the answer given there is the server's result. One body on two servers, as server-twin-cases.ps1:
-# `server-presentation` against a local agterm-server-win in hosted CI, `docker-server-presentation` against the Linux
+# `server-presentation` against a local agterm-server in hosted CI, `docker-server-presentation` against the Linux
 # agterm-server in the gate. The server's HUD is server-panes' step. Dot-sourced by shell-cases.ps1 after
 # server-twin-cases.ps1 and pick-ask-cases.ps1, whose panel helpers it uses.
 

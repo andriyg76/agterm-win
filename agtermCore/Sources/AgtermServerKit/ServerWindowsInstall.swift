@@ -1,6 +1,6 @@
 import Foundation
 
-/// ServerWindowsInstall is the host-free part of `agterm-server-win install`, `install.sh`'s Windows counterpart:
+/// ServerWindowsInstall is the host-free part of `agterm-server install`, `install.sh`'s Windows counterpart:
 /// where each file goes, the logon task, and the names a busy file is set aside under. The plan's "Windows deployment"
 /// section owns the sequence.
 public enum ServerWindowsInstall {
@@ -16,7 +16,7 @@ public enum ServerWindowsInstall {
             state = local + #"\state\agterm-server"#
         }
 
-        public var server: String { lib + #"\agterm-server-win.exe"# }
+        public var server: String { lib + #"\agterm-server.exe"# }
         public var agtermctl: String { lib + #"\agtermctl.exe"# }
     }
 

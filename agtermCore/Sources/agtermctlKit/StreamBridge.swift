@@ -138,7 +138,7 @@ import WinSDK
 let STDIN_FILENO: Int32 = 0
 let STDOUT_FILENO: Int32 = 1
 
-/// StreamBridge on Windows bridges as above for `agterm-ssh.exe`, which hands agtermctl sshd's pipes as its standard
+/// StreamBridge on Windows bridges as above for `agterm-sh.exe`, which hands agtermctl sshd's pipes as its standard
 /// handles. Pipes cannot be polled, so the upstream thread stays blocked reading stdin once the app ends the stream:
 /// the process exits right after `pump` returns, which ends that read.
 struct StreamBridge: Sendable {

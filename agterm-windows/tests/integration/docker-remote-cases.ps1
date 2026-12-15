@@ -328,9 +328,32 @@ $shellCases["docker-install-fails"] = {
 # docker-ssh-remote (#380, #350): the container reached over ssh through the cookbook recipe windows-remote-hosts. A
 # remotes.conf line running Windows OpenSSH, and one running a portable plink.exe, each with the recipe's {tty} and
 # {cmd}, list and attach its session as docker-attach-remote does over docker exec (needs Docker with Linux
-# containers, ssh.exe, and the network for plink.exe). A one-off host passes the ssh line with the request (#493)
+# containers, ssh.exe, and the network for plink.exe). An ssh destination no record names, a Host in the user's
+# ssh config, does the same and opens the server's window.
 $dockerSshName = "agterm-docker-ssh"
 $dockerPlinkName = "agterm-docker-plink"
+$dockerSshDestination = "agterm-docker-destination"
+# the destination's Host block in the user's ssh config, between these lines, which the teardown removes
+$sshConfigMarks = @("# agterm integration $dockerSshDestination begin", "# agterm integration $dockerSshDestination end")
+function Remove-SshDestination {
+    $config = Join-Path $env:USERPROFILE ".ssh\config"
+    if (-not (Test-Path $config)) { return }
+    $inside = $false
+    $kept = Get-Content $config | ? {
+        if ($_ -eq $sshConfigMarks[0]) { $inside = $true; return $false }
+        if ($_ -eq $sshConfigMarks[1]) { $inside = $false; return $false }
+        -not $inside
+    }
+    Set-Content $config $kept -Encoding ascii
+}
+function Add-SshDestination([string]$port, [string]$key, [string]$known) {
+    Remove-SshDestination
+    $ssh = Join-Path $env:USERPROFILE ".ssh"
+    New-Item -ItemType Directory -Force $ssh | Out-Null
+    Add-Content (Join-Path $ssh "config") -Encoding ascii (@("", $sshConfigMarks[0], "Host $dockerSshDestination", "    HostName 127.0.0.1",
+        "    Port $port", "    User agterm", "    IdentityFile `"$key`"", "    IdentitiesOnly yes", "    BatchMode yes",
+        "    StrictHostKeyChecking accept-new", "    UserKnownHostsFile `"$known`"", $sshConfigMarks[1]) -join "`r`n")
+}
 # Start-DockerSshRemote starts the remote with its sshd published on loopback, authorizes a fresh key and adds
 # `$dockerSshName` to remote.properties; $dockerSsh keeps the port, the key and its public line for the cases.
 $dockerSsh = @{ Port = $null; Key = $null; Public = $null; Known = $null }
@@ -351,9 +374,7 @@ function Start-DockerSshRemote([string]$state) {
         $line = Format-Remote $dockerSshName ("ssh {tty} -p $port -i `"$key`" -o BatchMode=yes -o StrictHostKeyChecking=accept-new " +
             "-o `"UserKnownHostsFile=$known`" agterm@127.0.0.1 {cmd}")
         Add-Content (Join-Path $state "config\remotes.conf") $line
-        # a request's line takes single quotes, which PowerShell 5.1 passes intact
-        $dockerRemote | Add-Member -Force SshLine ("ssh {tty} -p $port -i '$key' -o BatchMode=yes -o StrictHostKeyChecking=accept-new " +
-            "-o 'UserKnownHostsFile=$known' agterm@127.0.0.1 {cmd}")
+        Add-SshDestination $port $key $known
         $dockerSsh.Port = $port; $dockerSsh.Key = $key; $dockerSsh.Public = $public; $dockerSsh.Known = $known
     } catch {
         $dockerRemote.Failure = "preparation: $($_.Exception.Message)"
@@ -409,8 +430,8 @@ function Test-AttachOver($Shell, $Local, [string]$Name, [string]$Session, [strin
     $failures
 }
 
-$shellCaseLimits["docker-ssh-remote"] = 360
-$shellTeardowns["docker-ssh-remote"] = { param($Shell) Stop-DockerRemote $Shell }
+$shellCaseLimits["docker-ssh-remote"] = 480
+$shellTeardowns["docker-ssh-remote"] = { param($Shell) Remove-SshDestination; Stop-DockerRemote $Shell }
 $shellCases["docker-ssh-remote"] = {
     param($Shell)
     $state = $Shell.State
@@ -438,19 +459,29 @@ $shellCases["docker-ssh-remote"] = {
     }
     else { $failures += Test-AttachOver $Shell $local $dockerPlinkName $session "plink" }
 
-    Note "a one-off host: the ssh line passed with the request, never written (#493)"
-    $once = "agterm-docker-once"
-    $properties = Join-Path $state "config\remotes.conf"
-    $before = Get-Content $properties -Raw
-    $listed = Invoke-Ctl $state @("zmx", "tree", $once, "--line", $dockerRemote.SshLine)
-    if (-not $listed.ok -or -not @($listed.result.remote.sessions | ? { $_.id -eq $session })) {
-        $failures += "zmx tree $once --line replied $($listed | ConvertTo-Json -Compress -Depth 5)"
+    Note "an ssh destination with no record: listed, attached, and its server's window opened"
+    $named = Invoke-Ctl $state @("zmx", "tree", $dockerSshDestination)
+    if (-not $named.ok -or -not @($named.result.remote.sessions | ? { $_.id -eq $session })) {
+        $failures += "zmx tree $dockerSshDestination replied $($named | ConvertTo-Json -Compress -Depth 5)"
     }
-    else { $failures += Test-AttachOver $Shell $local $once $session "once" }
-    if ((Get-Content $properties -Raw) -ne $before) { $failures += "the one-off line was written to remotes.conf" }
-    $other = Invoke-Ctl $state @("zmx", "tree", $dockerSshName, "--line", "ssh {tty} nobody@127.0.0.1 {cmd}")
-    if ($other.ok -or $other.error -notmatch "another command") {
-        $failures += "a line for a filed name with another command replied $($other | ConvertTo-Json -Compress)"
+    else { $failures += Test-AttachOver $Shell $local $dockerSshDestination $session "destination" }
+    if ((Get-Content (Join-Path $state "config\remotes.conf") -Raw).Contains($dockerSshDestination)) {
+        $failures += "the destination was written to remotes.conf"
+    }
+    $opened = Invoke-Ctl $state @("window", "remote", "open", $dockerSshDestination)
+    if (-not $opened.ok) { return $failures + "window remote open $dockerSshDestination replied $($opened | ConvertTo-Json -Compress)" }
+    $connected = Wait-Until {
+        $w = (Invoke-Ctl $state @("window", "list")).result.windows | ? { $_.id -eq $opened.result.id } | Select-Object -First 1
+        if ($w.open -and $w.remote.state -eq "connected") { $w }
+    } 90
+    if (-not $connected) {
+        $failures += "$dockerSshDestination did not connect: $((Invoke-Ctl $state @("window", "list")).result.windows | ConvertTo-Json -Compress -Depth 4)"
+    }
+    elseif ($connected.remote.host -ne $dockerSshDestination) { $failures += "the window reads host '$($connected.remote.host)'" }
+    else {
+        Note "the destination's server window connected"
+        $server = Get-ServerShellWindow $Shell
+        if ($server) { Save-Snapshot $Shell "destination-server-window" $server }
     }
 
     $failures

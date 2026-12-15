@@ -16,14 +16,12 @@ struct Server: ParsableCommand {
 
     struct Install: ParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Install or upgrade agterm-server on a Linux or Windows host over ssh.",
+            abstract: "Install or upgrade agterm-server on a Linux host over ssh.",
             discussion: """
-            Installs the agterm-server release matching this app's version: asks the host which shell, system and \
-            architecture it has (Linux on aarch64 or x86_64 gets a release), downloads that release tarball from GitHub, checks it against the sha256 the app \
+            Installs the agterm-server release matching this app's version: asks the host which system and architecture \
+            it has (Linux on aarch64 or x86_64 gets a release), downloads that release tarball from GitHub, checks it against the sha256 the app \
             was built with, unpacks it into ~/.local/lib/agterm-server and runs its installer, which sets up the \
             systemd user service, enables linger and installs the agent hooks. Running it again upgrades in place. \
-            A Windows host answering in cmd or PowerShell on AMD64 or ARM64 gets the Windows zip, unpacked by its tar.exe \
-            into %USERPROFILE%\\.local\\lib\\agterm-server and started by a scheduled task at logon. \
             --from FILE uses a tarball already on this Mac instead of downloading one; it must match the same \
             sha256 for the host's architecture.
 
@@ -66,11 +64,10 @@ struct Server: ParsableCommand {
 extension Server {
     struct Probe: ParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Ask a host which shell, system and architecture it has, and whether agterm-server is released for it.",
+            abstract: "Ask a host which system and architecture it has, and whether agterm-server is released for it.",
             discussion: """
-            Runs `server install`'s first step and changes nothing on the host: prints the shell family it runs commands \
-            in (posix, cmd or powershell), its system and architecture, and the agterm-server release it takes, or why \
-            there is none. For a host that takes a release it adds what runs and is installed there and `setup`: each setup step's \
+            Runs `server install`'s first step and changes nothing on the host: prints its system and architecture, and \
+            the agterm-server release it takes, or why there is none. For a host that takes a release it adds what runs and is installed there and `setup`: each setup step's \
             state and the one action to take next. Exits 0 when the host answered, whether or not a release exists, and 1 when it could not be \
             asked or its answer did not parse.
             """)
@@ -94,10 +91,10 @@ extension Server {
                                                         config: config)
             let platform = try ServerProbe.platform(connection, capture: Server.capture)
             var state: (facts: RemoteHostState.Facts, action: RemoteHostState.Action)?
-            if let target = RemoteHostProbe.server(for: platform, host: destination).target {
-                let facts = try ServerProbe.facts(connection, target: target, shell: platform.shell, capture: Server.capture)
+            if RemoteHostProbe.server(for: platform, host: destination).architecture != nil {
+                let facts = try ServerProbe.facts(connection, capture: Server.capture)
                 let shipped = try? ServerInstaller(effects: .live).releaseInfo().version
-                state = (facts, RemoteHostState.action(facts, host: destination, target: target, shipped: shipped, policy: .ask))
+                state = (facts, RemoteHostState.action(facts, host: destination, shipped: shipped, policy: .ask))
             }
             let setup = ServerProbe.setup(connection, platform: platform, state: state, capture: Server.capture)
             print(ServerProbe.report(host: destination, platform: platform, state: state, setup: setup, json: json))
@@ -122,9 +119,8 @@ extension Server {
             discussion: """
             Runs `server probe`'s steps, then the one an attach would take: nothing when the host's terminal or agterm-server \
             already answers, otherwise starts the installed agterm-server (its systemd user service, or a detached process \
-            where systemd is not pid 1; on Windows its logon task, else a detached process). Where agterm-linux is installed \
-            but not running, --start-server starts agterm-server and --wait-terminal SECONDS waits for agterm-linux instead. \
-            Where agterm-win is installed on a Windows host but not running, --start starts it in the logged-on user's session. \
+            where systemd is not pid 1). Where agterm-linux is installed but not running, --start-server starts agterm-server \
+            and --wait-terminal SECONDS waits for agterm-linux instead. \
             Asks nothing: a step that needs one of these flags, or an installed server of another version, exits 5 naming \
             it. Exits 0 when the host serves, and 1 on failure or when nothing is installed (`server install` installs).
             """)
@@ -144,8 +140,6 @@ extension Server {
         @Option(name: .customLong("wait-terminal"),
                 help: ArgumentHelp("Wait up to SECONDS for agterm-linux to answer instead of starting agterm-server.", valueName: "seconds"))
         var waitTerminal: Int?
-        @Flag(name: .customLong("start"), help: "Start agterm-win where it is installed on a Windows host but not running.")
-        var startTerminal = false
 
         func validate() throws {
             if let waitTerminal, waitTerminal < 1 { throw ValidationError("--wait-terminal takes a positive number of seconds") }
@@ -167,7 +161,7 @@ extension Server {
                 say: { print($0) },
                 refuse: { FileHandle.standardError.write(Data(($0 + "\n").utf8)) })
             let code = try starter.start(connection, shipped: try? ServerInstaller(effects: .live).releaseInfo().version,
-                                         options: .init(startServer: startServer, waitTerminal: waitTerminal, startTerminal: startTerminal))
+                                         options: .init(startServer: startServer, waitTerminal: waitTerminal))
             if code != 0 { throw ExitCode(code) }
         }
     }
@@ -205,7 +199,7 @@ struct ServerInstaller {
     /// tarball on this Mac replaces the download and must match the same checksum line.
     func install(_ connection: TerminfoInstall.Connection, source: String? = nil) throws -> Int32 {
         do {
-            _ = try RemoteHostProbe.shellCommands(connection)
+            _ = try RemoteHostProbe.platformCommand(connection)
         } catch ServerInstall.Failure.sshOptionsForDefinedRemote(let name) {
             throw SocketClientError("'\(name)' is defined in \(RemoteCommands.fileName), which takes no ssh options")
         } catch {
@@ -213,11 +207,11 @@ struct ServerInstaller {
         }
         let release = try releaseInfo()
 
-        let (target, shell) = try ServerProbe.target(connection) { argv in
+        let architecture = try ServerProbe.architecture(connection) { argv in
             let answer = try spawn { try effects.capture(argv) }
             return (answer.outcome == .exited(0), answer.output)
         }
-        let asset = ServerInstall.assetName(version: release.version, target: target)
+        let asset = ServerInstall.assetName(version: release.version, architecture: architecture)
         let expected: String
         do {
             expected = try ServerInstall.checksum(for: asset, in: release.checksums)
@@ -232,7 +226,7 @@ struct ServerInstaller {
         if let source {
             try snapshot(source, to: file)
         } else {
-            let url = ServerInstall.downloadURL(version: release.version, target: target)
+            let url = ServerInstall.downloadURL(version: release.version, architecture: architecture)
             do {
                 try effects.download(url, file, ServerInstall.downloadLimit)
             } catch {
@@ -244,10 +238,10 @@ struct ServerInstaller {
             throw SocketClientError("\(asset) does not match the sha256 this app was built with; nothing was installed")
         }
 
-        let unpack = try ServerInstall.unpackCommand(connection, target: target, shell: shell)
+        let unpack = try ServerInstall.unpackCommand(connection)
         let unpacked = try spawn { try effects.run(unpack, .file(file.path)) }
         guard unpacked == .exited(0) else { throw SocketClientError("unpacking on \(connection.destination) failed: \(unpacked)") }
-        let installer = try ServerInstall.installerCommand(connection, target: target, shell: shell)
+        let installer = try ServerInstall.installerCommand(connection)
         let installed = try spawn { try effects.run(installer, .nothing) }
         let code = ServerInstall.exitCode(installed)
         switch code {

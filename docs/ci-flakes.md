@@ -618,6 +618,26 @@ above. That it follows the drag and paste tests releasing their named pasteboard
   that job passed, and the PR does not touch server windows.
 - **Fix:** none yet; rerun the failed job. A longer `--hide-after` in the step would remove the race.
 
+### `server-sidebar-churn`: the churned workspaces stayed in the tree
+
+- **Log:** `round 2: the churned workspaces stayed in the tree`; agterm-win's log has `the catalog stream from local-server
+  ended: the remote command exited 0`, then every remote command fails `connect(...agterm-<id>.sock) failed`, and
+  `agterm-server.log` holds only its `serving` line.
+- **Cause, not found:** agterm-server-win stops without a word in the middle of the server's own agtermctl creating and
+  deleting workspaces in quick succession; the client only reports the stream it lost. Seen once, on `app (x64)` for
+  PR #640 at 1572ea00 (run 49164790075), which touches no server or catalog code; the same case passed on that PR's
+  two earlier runs.
+- **Fix:** none yet; rerun the failed job. The server's exit code and a crash dump would name the cause.
+
+### `page-accept-files`: the page never got the pasted image
+
+- **Log:** `page-accept-files` fails with `the page never got the pasted image` after 28 s (a pass takes 8–9 s); the
+  page is open and empty in `page-accept-image.png`.
+- **Cause, not found:** the image paste does not reach the page in time. Seen once, on `integration (x64)` for PR #671
+  at 3af3f822 (run 49386397337), the first x64 run on the release zip; the same case passed on PR #672's x64 run of the
+  same build kind, on both arm64 runs, and on the rerun of that job.
+- **Fix:** none yet; rerun the failed job.
+
 ## Still open
 
 Causes not found, left as backlog items with their capture steps:

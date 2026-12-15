@@ -1,4 +1,4 @@
-# zmx tree and agterm-ssh.exe (#331): a Live session is offered to another machine by its portable daemon name, the
+# zmx tree and agterm-sh.exe (#331): a Live session is offered to another machine by its portable daemon name, the
 # shim runs the lines an upstream Mac sends over ssh, a Mac's remote window subscribes to a window's catalog, and a Mac
 # presents a session. Dot-sourced by shell-cases.ps1.
 
@@ -7,12 +7,12 @@ $shellPreparations["zmx-tree-origin"] = {
     Set-Content (Join-Path $state "native.json") '{"general": {"restoreMode": "live"}}'
 }
 
-# Invoke-Shim runs agterm-ssh.exe as sshd runs its DefaultShell, `agterm-ssh.exe -c <line>`; with -Forced, as a key's forced
+# Invoke-Shim runs agterm-sh.exe as sshd runs its DefaultShell, `agterm-sh.exe -c <line>`; with -Forced, as a key's forced
 # command, with the line in SSH_ORIGINAL_COMMAND.
 function Invoke-Shim([string]$State, [string]$Line, [switch]$Forced) {
     $ErrorActionPreference = "Continue"
     $env:AGTERM_STATE_DIR = $State
-    $shim = Join-Path (Split-Path $ctl) "agterm-ssh.exe"
+    $shim = Join-Path (Split-Path $ctl) "agterm-sh.exe"
     try {
         if ($Forced) {
             $env:SSH_ORIGINAL_COMMAND = $Line
@@ -44,7 +44,7 @@ $shellCases["zmx-tree-origin"] = {
     if ($daemon -notmatch '^agterm-[0-9a-f]{32}$') { $failures += "zmx tree names the daemon '$daemon', not agterm-<32 hex>" }
     if (-not (Test-Path $tree.result.remote.endpoint.executable)) { $failures += "zmx tree's endpoint executable $($tree.result.remote.endpoint.executable) does not exist" }
 
-    Note "agterm-ssh.exe runs a Mac's zmx tree line as DefaultShell and as a forced command"
+    Note "agterm-sh.exe runs a Mac's zmx tree line as DefaultShell and as a forced command"
     $mac = "'/bin/sh' '-c' 'PATH=`"`$PATH:/opt/homebrew/bin:/usr/local/bin:`$HOME/.local/bin`" && agtermctl zmx tree --json'"
     $shim = Invoke-Shim $state $mac
     $remote = try { ($shim.Out | ConvertFrom-Json).result.remote } catch { $null }
@@ -79,11 +79,11 @@ $shellCases["zmx-tree-origin"] = {
     $failures
 }
 
-# Get-StreamSnapshot runs a Mac's streaming line (`catalog subscribe`, `zmx present <id>`) through agterm-ssh.exe as sshd's
+# Get-StreamSnapshot runs a Mac's streaming line (`catalog subscribe`, `zmx present <id>`) through agterm-sh.exe as sshd's
 # DefaultShell, sends the viewer's `$Hello` frame and returns the first snapshot frame's body (an all-windows hello's
 # `catalog.windows` list with -Windows), or $null within 15 s.
 function Get-StreamSnapshot([string]$State, [string]$Command, [hashtable]$Hello, [switch]$Windows) {
-    $info = New-Object System.Diagnostics.ProcessStartInfo (Join-Path (Split-Path $ctl) "agterm-ssh.exe")
+    $info = New-Object System.Diagnostics.ProcessStartInfo (Join-Path (Split-Path $ctl) "agterm-sh.exe")
     $info.UseShellExecute = $false
     $info.RedirectStandardInput = $true
     $info.RedirectStandardOutput = $true

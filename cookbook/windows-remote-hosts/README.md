@@ -6,7 +6,7 @@ Author: [@andriyg76](https://github.com/andriyg76)
 
 ## What it does
 
-agterm for Windows reaches its server hosts through `remotes.conf` records and has no ssh client of its own. Its `SKILL.md` teaches a coding agent the file's format, to ask which client you use, to check the client is installed, to write the record without touching the ones you wrote, and to verify it with `agtermctl`.
+agterm for Windows reaches its server hosts through `remotes.conf` records, and runs any other name with Windows OpenSSH. Its `SKILL.md` teaches a coding agent the file's format, to ask which client you use, to check the client is installed, to write the record without touching the ones you wrote, and to verify it with `agtermctl`.
 
 A host defined this way works wherever a remote name does: File ▸ Attach Remote…, Open Remote Window…, New Remote Session…, `agtermctl zmx tree|attach`, `window remote open`, `server install`.
 
@@ -55,11 +55,7 @@ args = '-u agterm'
 cmd = 'wsl.exe -d Ubuntu -e ssh {tty} agterm@box.lan {cmd}'
 ```
 
-For a host you need once, pass the command with the request instead of writing it:
-
-```powershell
-agtermctl window remote open box --line "ssh {tty} agterm@box.lan {cmd}"
-```
+A host Windows OpenSSH reaches as it is needs no record: agterm runs a name the file does not define as `ssh {tty} NAME {cmd}`.
 
 ## How it works
 

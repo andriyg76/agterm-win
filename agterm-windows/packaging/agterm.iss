@@ -45,10 +45,10 @@ VersionInfoProductName=agterm
 VersionInfoVersion={#AppVersion}
 VersionInfoProductVersion={#AppVersion}
 SetupIconFile=..\Resources\agterm.ico
-UninstallDisplayIcon={app}\agterm-win.exe
+UninstallDisplayIcon={app}\agterm.exe
 ; windows close for the upgrade; the zmx daemons behind their sessions are not in the filter and keep running
 CloseApplications=yes
-CloseApplicationsFilter=agterm-win.exe
+CloseApplicationsFilter=agterm.exe,agterm-win.exe
 RestartApplications=no
 ; agtermctl is on the user PATH, so open shells hear about it
 ChangesEnvironment=yes
@@ -56,6 +56,10 @@ ChangesEnvironment=yes
 SignTool=agterm
 SignedUninstaller=yes
 #endif
+
+[InstallDelete]
+; the terminal's exe before #630; the shortcuts below are rewritten to agterm.exe, a taskbar pin to it is not
+Type: files; Name: "{app}\agterm-win.exe"
 
 [Files]
 Source: "{#Stage}\*"; DestDir: "{app}"; Excludes: "\zmx"; Flags: recursesubdirs ignoreversion
@@ -77,18 +81,18 @@ Name: "iconlime"; Description: "Lime (Linux Mint)"; GroupDescription: "App icon:
 
 [Icons]
 ; the AppUserModelID agterm-win sets on itself, so a pinned shortcut and the running window are one taskbar button
-Name: "{autoprograms}\agterm"; Filename: "{app}\agterm-win.exe"; AppUserModelID: "andriyg76.agterm-win"; IconIndex: 0; Tasks: iconindigo
-Name: "{autoprograms}\agterm"; Filename: "{app}\agterm-win.exe"; AppUserModelID: "andriyg76.agterm-win"; IconIndex: 1; Tasks: iconemerald
-Name: "{autoprograms}\agterm"; Filename: "{app}\agterm-win.exe"; AppUserModelID: "andriyg76.agterm-win"; IconIndex: 2; Tasks: iconblue
-Name: "{autoprograms}\agterm"; Filename: "{app}\agterm-win.exe"; AppUserModelID: "andriyg76.agterm-win"; IconIndex: 3; Tasks: iconterracotta
-Name: "{autoprograms}\agterm"; Filename: "{app}\agterm-win.exe"; AppUserModelID: "andriyg76.agterm-win"; IconIndex: 4; Tasks: iconred
-Name: "{autoprograms}\agterm"; Filename: "{app}\agterm-win.exe"; AppUserModelID: "andriyg76.agterm-win"; IconIndex: 5; Tasks: iconcrimson
-Name: "{autoprograms}\agterm"; Filename: "{app}\agterm-win.exe"; AppUserModelID: "andriyg76.agterm-win"; IconIndex: 6; Tasks: iconnavy
-Name: "{autoprograms}\agterm"; Filename: "{app}\agterm-win.exe"; AppUserModelID: "andriyg76.agterm-win"; IconIndex: 7; Tasks: iconocean
-Name: "{autoprograms}\agterm"; Filename: "{app}\agterm-win.exe"; AppUserModelID: "andriyg76.agterm-win"; IconIndex: 8; Tasks: iconlime
+Name: "{autoprograms}\agterm"; Filename: "{app}\agterm.exe"; AppUserModelID: "andriyg76.agterm-win"; IconIndex: 0; Tasks: iconindigo
+Name: "{autoprograms}\agterm"; Filename: "{app}\agterm.exe"; AppUserModelID: "andriyg76.agterm-win"; IconIndex: 1; Tasks: iconemerald
+Name: "{autoprograms}\agterm"; Filename: "{app}\agterm.exe"; AppUserModelID: "andriyg76.agterm-win"; IconIndex: 2; Tasks: iconblue
+Name: "{autoprograms}\agterm"; Filename: "{app}\agterm.exe"; AppUserModelID: "andriyg76.agterm-win"; IconIndex: 3; Tasks: iconterracotta
+Name: "{autoprograms}\agterm"; Filename: "{app}\agterm.exe"; AppUserModelID: "andriyg76.agterm-win"; IconIndex: 4; Tasks: iconred
+Name: "{autoprograms}\agterm"; Filename: "{app}\agterm.exe"; AppUserModelID: "andriyg76.agterm-win"; IconIndex: 5; Tasks: iconcrimson
+Name: "{autoprograms}\agterm"; Filename: "{app}\agterm.exe"; AppUserModelID: "andriyg76.agterm-win"; IconIndex: 6; Tasks: iconnavy
+Name: "{autoprograms}\agterm"; Filename: "{app}\agterm.exe"; AppUserModelID: "andriyg76.agterm-win"; IconIndex: 7; Tasks: iconocean
+Name: "{autoprograms}\agterm"; Filename: "{app}\agterm.exe"; AppUserModelID: "andriyg76.agterm-win"; IconIndex: 8; Tasks: iconlime
 
 [Run]
-Filename: "{app}\agterm-win.exe"; Description: "Launch agterm"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\agterm.exe"; Description: "Launch agterm"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\zmx"

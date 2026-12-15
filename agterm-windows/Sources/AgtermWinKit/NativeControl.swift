@@ -332,7 +332,6 @@ public enum NativeControl {
     }
 
     public static func handle(_ request: ControlRequest, host: NativeControlHost, version: String) async -> ControlResponse {
-        if let refusal = defineRemoteLine(request) { return failure(refusal) }
         if let remote = await remoteZmx(request, host: host) { return remote }
         if let attached = await attachedForward(request, host: host) { return attached }
         let page = PageSessionRefusal.refusal(request) { target, _ in
@@ -785,23 +784,11 @@ public enum NativeControl {
                            uuid[8], uuid[9], uuid[10], uuid[11], uuid[12], uuid[13], uuid[14], uuid[15]))
     }
 
-    /// defineRemoteLine makes a request's `remoteLine` its host's remote for this run (the agent skill's one-off host),
-    /// on the commands that take a host; any other command refuses it rather than dropping it.
-    private static func defineRemoteLine(_ request: ControlRequest) -> String? {
-        guard let line = request.args?.remoteLine else { return nil }
-        guard [.windowRemoteOpen, .sessionRemoteNew, .zmxTree, .zmxAttach, .zmxAttachGroup].contains(request.cmd) else {
-            return "\(request.cmd.rawValue) takes no remote line"
-        }
-        guard let name = request.args?.host, !name.isEmpty else { return "\(request.cmd.rawValue): a remote line needs a host" }
-        return RemoteCommands.defineTransient(name: name, line: line)
-    }
-
-    /// remoteServer resolves a destination to a `remotes.conf` remote, or says why it names none: agterm-win reaches
-    /// no ssh host.
+    /// remoteServer resolves a destination to a `remotes.conf` remote or, as upstream does, an ssh destination.
     private static func remoteServer(_ destination: String?, command: String, host: NativeControlHost) -> Result<String, Refusal> {
         guard let destination, !destination.isEmpty else { return .failure(Refusal(message: "\(command) requires a host")) }
-        guard host.remoteNames.contains(destination) else {
-            return .failure(Refusal(message: "\(command): \(destination) is not defined in \(RemoteCommands.fileName)"))
+        guard host.remoteNames.contains(destination) || RemoteCommands.sshDestination(destination) != nil else {
+            return .failure(Refusal(message: "\(command): \(destination) is neither defined in \(RemoteCommands.fileName) nor an ssh destination"))
         }
         return .success(destination)
     }

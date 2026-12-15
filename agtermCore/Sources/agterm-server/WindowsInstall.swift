@@ -109,8 +109,8 @@ enum WindowsInstaller {
 
     // MARK: stop
 
-    /// stopServer ends the task's run, then every process running the installed server's image; the zmx daemons it
-    /// started are separate processes and keep their sessions, as they do across `systemctl restart` on Linux.
+    /// stopServer ends the task's run, then every process running the installed server's image; the
+    /// zmx daemons it started are separate processes and keep their sessions, as they do across `systemctl restart` on Linux.
     private static func stopServer(_ layout: ServerWindowsInstall.Layout, task: Bool) {
         if task { _ = execute(system32 + "schtasks.exe", ["/End", "/TN", ServerWindowsInstall.taskName]) }
         for pid in processes(image: layout.server) {

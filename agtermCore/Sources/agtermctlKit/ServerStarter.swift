@@ -7,10 +7,7 @@ struct ServerStarter {
     struct Options {
         var startServer = false
         var waitTerminal: Int?
-        var startTerminal = false
     }
-
-    static let terminalStartWait = 30
 
     var capture: RemoteHostProbe.Capture
     /// run runs one argv with this terminal's stdout and returns its exit status.
@@ -22,18 +19,18 @@ struct ServerStarter {
 
     func start(_ connection: TerminfoInstall.Connection, shipped: String?, options: Options) throws -> Int32 {
         let host = connection.destination
-        let (target, shell) = try ServerProbe.target(connection, capture: capture)
-        let facts = try ServerProbe.facts(connection, target: target, shell: shell, capture: capture)
+        _ = try ServerProbe.architecture(connection, capture: capture)
+        let facts = try ServerProbe.facts(connection, capture: capture)
         let startServer = { () throws -> Int32 in
             guard facts.installedServer != nil else {
                 throw SocketClientError("agterm-server is not installed on \(host); run `agtermctl server install \(host)`")
             }
             say("starting agterm-server on \(host)")
-            let status = try run(try ServerInstall.startCommand(connection, target: target, shell: shell))
+            let status = try run(try ServerInstall.startCommand(connection))
             guard status == 0 else { throw SocketClientError("starting agterm-server on \(host) failed: exit \(status)") }
             return 0
         }
-        switch RemoteHostState.action(facts, host: host, target: target, shipped: shipped, policy: .ask) {
+        switch RemoteHostState.action(facts, host: host, shipped: shipped, policy: .ask) {
         case .attach:
             say("\(host) already runs " + Self.running(facts.running))
             return 0
@@ -48,31 +45,21 @@ struct ServerStarter {
             throw SocketClientError("\(reason); run `agtermctl server install \(host)`")
         case .startServerOrWait:
             if options.startServer { return try startServer() }
-            if let seconds = options.waitTerminal { return try waitForTerminal(connection, target: target, shell: shell, seconds: seconds) }
+            if let seconds = options.waitTerminal { return try waitForTerminal(connection, seconds: seconds) }
             refuse("agterm-linux is installed on \(host) but not running; pass --start-server to start agterm-server, "
                 + "or --wait-terminal SECONDS to wait for agterm-linux")
             return ServerInstall.refusedExitCode
-        case .startTerminal:
-            guard options.startTerminal else {
-                refuse("agterm-win is installed on \(host) but not running; pass --start to start it in the logged-on user's session")
-                return ServerInstall.refusedExitCode
-            }
-            say("starting agterm-win on \(host)")
-            let status = try run(try ServerInstall.terminalStartCommand(connection, shell: shell))
-            guard status == 0 else { throw SocketClientError("starting agterm-win on \(host) failed: exit \(status)") }
-            return try waitForTerminal(connection, target: target, shell: shell, seconds: Self.terminalStartWait)
         case .refuse(let reason):
             throw SocketClientError(reason)
         }
     }
 
-    private func waitForTerminal(_ connection: TerminfoInstall.Connection, target: ServerInstall.Target, shell: RemoteHostProbe.Shell,
-                                 seconds: Int) throws -> Int32 {
+    private func waitForTerminal(_ connection: TerminfoInstall.Connection, seconds: Int) throws -> Int32 {
         let host = connection.destination
         say("waiting up to \(seconds) s for the terminal on \(host)")
         let deadline = now().addingTimeInterval(TimeInterval(seconds))
         while true {
-            let facts = try ServerProbe.facts(connection, target: target, shell: shell, capture: capture)
+            let facts = try ServerProbe.facts(connection, capture: capture)
             if case .terminal = facts.running {
                 say("\(host) runs " + Self.running(facts.running))
                 return 0

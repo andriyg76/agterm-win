@@ -28,25 +28,34 @@ struct RemoteHost {
         }
     }
 
-    /// inspect asks the remote what runs and what is installed there (`RemoteHostState`): its terminal or agterm-server
-    /// answering, and which server is installed. The Mac has no such step, since a Mac user installs and starts the server
-    /// once and agterm-win does it on demand.
+    /// inspect asks the remote what serves it: `version` first, as upstream's catalog client does, then for a POSIX host
+    /// what runs and what is installed there (`RemoteHostState`). The Mac has no second step, since a Mac user installs and
+    /// starts the server once and agterm-win does it on demand on a POSIX host.
     /// `afterContainer` runs once a docker record's container is up, which can take an image pull; the probe's deadline
     /// starts there.
     func inspect(afterContainer: () -> Void = {}) -> WSLServerInspection {
         if let refusal = ensureContainer() { return WSLServerInspection(health: .cannotServe(refusal), detail: refusal) }
         afterContainer()
+        if let served = askVersion() { return served }
         let ping = runLine(":")
         guard ping.status == 0 else {
-            if let windows = inspectWindows() { return windows }
-            let detail = ping.stderr.isEmpty ? "exit \(ping.status)" : ping.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+            let detail = (ping.stderr.isEmpty ? "exit \(ping.status)" : ping.stderr.trimmingCharacters(in: .whitespacesAndNewlines))
+                + "; a Windows host needs agterm-win or agterm-server running there and agterm-sh.exe as sshd's DefaultShell"
             return WSLServerInspection(health: .distributionUnreachable(detail), detail: detail)
         }
-        RemoteWindowsHosts.current.set(nil, for: name)
         let answer = runLine(RemoteHostState.posixScript)
         guard RemoteHostState.answered(Data(answer.stdout.utf8)) else { return unanswered(answer.stderr) }
-        let facts = RemoteHostState.facts(output: Data(answer.stdout.utf8), target: .linux(architecture: ""), definedRemote: true)
+        let facts = RemoteHostState.facts(output: Data(answer.stdout.utf8))
         return WSLServerInspection(health: WSLServerHealth(facts: facts, label: name), detail: "\(facts)")
+    }
+
+    /// askVersion is `.answered` for a host listing launch profiles, which only a Windows host does; nil for any other
+    /// answer, or none, which the POSIX facts then read.
+    private func askVersion() -> WSLServerInspection? {
+        guard let argv = try? RemoteSession.controlCommand(host: name, arguments: ["version"]), let reply = try? run(argv),
+              reply.status == 0, let response = try? JSONDecoder().decode(ControlResponse.self, from: Data(reply.stdout.utf8)),
+              response.ok, response.result?.profiles != nil else { return nil }
+        return WSLServerInspection(health: .answered, detail: "answered version with launch profiles")
     }
 
     /// ensureContainer creates or starts a docker record's container from its `create` before anything runs in it, or
@@ -65,21 +74,6 @@ struct RemoteHost {
         }
     }
 
-    /// inspectWindows probes a remote that runs no `/bin/sh`: on Windows it registers the cmd transport for the name, whose
-    /// lines then reach the host's agterm-server, and reads only the server's facts, the host's terminal being this
-    /// agterm-win. nil when the remote is not Windows either.
-    private func inspectWindows() -> WSLServerInspection? {
-        let connection = TerminfoInstall.Connection(destination: name)
-        guard let platform = try? RemoteHostProbe.run(connection, capture: capture),
-              case .windows(let architecture)? = RemoteHostProbe.server(for: platform, host: name).target else { return nil }
-        RemoteWindowsHosts.current.set(.init(shell: platform.shell, target: .server), for: name)
-        let target = ServerInstall.Target.windows(architecture: architecture)
-        let answer = (try? RemoteHostState.factsCommand(connection, target: target, shell: platform.shell)).flatMap { try? run($0) }
-        guard let answer, RemoteHostState.answered(Data(answer.stdout.utf8)) else { return unanswered(answer?.stderr ?? "") }
-        let facts = RemoteHostState.facts(output: Data(answer.stdout.utf8), target: target, definedRemote: true, serverOnly: true)
-        return WSLServerInspection(health: WSLServerHealth(facts: facts, label: name), detail: "\(platform.system) \(facts)")
-    }
-
     /// unanswered refuses an attach whose facts read failed: installing then could replace a server of another version
     /// without the version question (#498).
     private func unanswered(_ stderr: String) -> WSLServerInspection {
@@ -88,19 +82,10 @@ struct RemoteHost {
         return WSLServerInspection(health: .cannotServe(reason), detail: reason)
     }
 
-    private func capture(_ argv: [String]) throws -> (succeeded: Bool, output: Data) {
-        let result = try run(argv)
-        return (result.status == 0, Data(result.stdout.utf8))
-    }
-
-    /// windows is the cmd transport `inspect` registered for this remote, nil for a POSIX one.
-    var windows: RemoteWindowsHosts.Reach? { RemoteWindowsHosts.current.reach(for: name) }
-
     /// userManager probes the distribution's systemd user manager: answering on its bus, running without one, or not up.
     /// The probe's own codes are 0, 4 and 3; anything else is wsl.exe failing to run the distribution (-1 when it is not
     /// registered, 1 when WSL itself is missing).
     func userManager() -> UserManagerState {
-        if windows != nil { return .ready }
         return UserManagerState(probeExit: runLine(UserManagerState.probeLine).status)
     }
 
@@ -112,14 +97,7 @@ struct RemoteHost {
     /// startService starts the installed server through its installer's `--start`: the systemd user unit, or a detached
     /// process where systemd is not pid 1. The installer waits until the server answers.
     func startService() -> (ok: Bool, message: String) {
-        let start: (status: Int32, stdout: String, stderr: String)
-        if let windows {
-            let command = try? ServerInstall.startCommand(TerminfoInstall.Connection(destination: name),
-                                                          target: .windows(architecture: ""), shell: windows.shell)
-            start = command.flatMap { try? run($0) } ?? (status: -1, stdout: "", stderr: "could not start agterm-server-win")
-        } else {
-            start = runLine(ServerInstall.posixStartLine + " 2>&1")
-        }
+        let start = runLine(ServerInstall.posixStartLine + " 2>&1")
         guard start.status == 0 else {
             let text = start.stdout.isEmpty ? start.stderr : start.stdout
             return (false, text.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -128,9 +106,7 @@ struct RemoteHost {
     }
 
     func tree() throws -> ControlRemoteTree {
-        var result = try run(RemoteSession.treeCommand(host: name))
-        // a remote no server window has inspected yet is reached as a POSIX one, which a Windows host fails
-        if result.status != 0, windows == nil, inspectWindows() != nil { result = try run(RemoteSession.treeCommand(host: name)) }
+        let result = try run(RemoteSession.treeCommand(host: name))
         guard result.status == 0 else { throw Failure.command("zmx tree", result.status, result.stderr) }
         let response = try JSONDecoder().decode(ControlResponse.self, from: Data(result.stdout.utf8))
         guard response.ok, let tree = response.result?.remote else {
