@@ -18,6 +18,13 @@ final class NativeTerminal {
     let clipboardRequester = Foundation.UUID()
     private var terminal: OpaquePointer?
     private var console: PseudoConsole?
+    /// launching is set while the program's ConPTY and process are created off the main thread; input meanwhile waits
+    /// in `launchInput`, and an exit that arrives before the console in `launchExit`.
+    private(set) var launching = false
+    private var launchInput = Data()
+    private var launchExit: DWORD?
+    /// onLaunched runs once, when the started program is running or failed to start (its reason).
+    var onLaunched: ((String?) -> Void)?
     private var grid = (columns: Int32(0), rows: Int32(0))
     private var highSurrogate: UInt16?
     private(set) var points = NativeMenu.defaultPoints
@@ -47,6 +54,8 @@ final class NativeTerminal {
     var backedByZmx = false
     /// shellProcessID is the pane's own program, nil under a Live sessions daemon, whose shell is not this process's child.
     var shellProcessID: UInt32? { backedByZmx ? nil : console.map { UInt32($0.processID) } }
+    /// running is whether a program runs here or is being started.
+    private var running: Bool { console != nil || launching }
     /// onCloseKey, once the program has exited, takes the next key instead of dropping it: `overlay open --wait`.
     var onCloseKey: (() -> Void)?
     /// background is this terminal's own background as 0xRRGGBB over the theme's: an overlay's `--color`.
@@ -196,22 +205,71 @@ final class NativeTerminal {
         resize()
     }
 
-    /// start replaces whatever ran in the terminal with `commandLine` on a fresh screen.
+    /// start replaces whatever ran in the terminal with `commandLine` on a fresh screen. The console and process are
+    /// created on a worker thread: an antivirus scan of the executable can hold CreateProcessW for seconds, freezing the window.
     func start(_ commandLine: String, directory: String? = nil, environment: [String: String]? = nil) {
         reset()
         started = true
+        launching = true
         paneToken = environment?["AGTERM_PANE_ID"] ?? ""
         runsInWSL = TerminalInput.runsInWSL(commandLine)
-        let generation = generation, window = window
-        do {
-            console = try PseudoConsole(commandLine: commandLine, directory: directory, environment: environment, columns: Int16(clamping: grid.columns), rows: Int16(clamping: grid.rows),
-                                        // weak: the reader thread can deliver ConPTY's last output after a closed pane's terminal is gone
-                                        onOutput: { [weak self] in self?.enqueue($0, generation: generation, window: window) },
-                                        onExit: { PostMessageW(window, nativeExitMessage, WPARAM($0), LPARAM(generation)) })
-            log("native: started \(commandLine) at \(grid.columns)x\(grid.rows)")
-        } catch {
-            log("native: start failed: \(error)")
+        let generation = generation, columns = Int16(clamping: grid.columns), rows = Int16(clamping: grid.rows)
+        nonisolated(unsafe) let window = window
+        // weak: the reader thread can deliver ConPTY's last output after a closed pane's terminal is gone
+        let onOutput: @Sendable (Data) -> Void = { [weak self] in self?.enqueue($0, generation: generation, window: window) }
+        let onExit: @Sendable (DWORD) -> Void = { PostMessageW(window, nativeExitMessage, WPARAM($0), LPARAM(generation)) }
+        let began = Date()
+        let worker: @Sendable () -> Void = { [weak self] in
+            let outcome: Result<PseudoConsole, Error> = Result {
+                try PseudoConsole(commandLine: commandLine, directory: directory, environment: environment, columns: columns, rows: rows,
+                                  onOutput: onOutput, onExit: onExit)
+            }
+            nonisolated(unsafe) let launched = outcome
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    let seconds = Date().timeIntervalSince(began)
+                    guard let self, self.terminal != nil, generation == self.generation else {
+                        if case .success(let console) = launched { console.close() }
+                        return
+                    }
+                    self.launched(launched, commandLine: commandLine, columns: columns, rows: rows, seconds: seconds)
+                }
+            }
+        }
+        Thread(block: worker).start()
+    }
+
+    /// launched takes the worker's console, catching up on the input, resize and exit that came while it started.
+    private func launched(_ outcome: Result<PseudoConsole, Error>, commandLine: String, columns: Int16, rows: Int16, seconds: Double) {
+        launching = false
+        let input = launchInput, earlyExit = launchExit
+        launchInput = Data()
+        launchExit = nil
+        let notify = onLaunched
+        onLaunched = nil
+        switch outcome {
+        case .success(let started):
+            console = started
+            log("native: started \(commandLine) at \(grid.columns)x\(grid.rows) in \(Int(seconds * 1000)) ms")
+            if (Int16(clamping: grid.columns), Int16(clamping: grid.rows)) != (columns, rows) {
+                started.resize(columns: Int16(clamping: grid.columns), rows: Int16(clamping: grid.rows))
+            }
+            if !input.isEmpty { started.write(input) }
+            notify?(nil)
+            if let earlyExit { exited(earlyExit, generation: generation) }
+        case .failure(let error):
+            log("native: start failed after \(Int(seconds * 1000)) ms: \(error)")
             feed(Data("\u{1b}[31m\(error)\u{1b}[0m\r\n".utf8))
+            notify?("\(error)")
+        }
+    }
+
+    /// write hands `data` to the program, holding it while the program is still being started.
+    private func write(_ data: Data) {
+        if launching {
+            launchInput.append(data)
+        } else {
+            console?.write(data)
         }
     }
 
@@ -224,6 +282,9 @@ final class NativeTerminal {
     private func reset() {
         console?.close()
         console = nil
+        launching = false
+        launchInput = Data()
+        launchExit = nil
         generation += 1
         pendingLock.lock()
         pending = Data()
@@ -259,7 +320,7 @@ final class NativeTerminal {
             nt_feed(terminal, raw.bindMemory(to: UInt8.self).baseAddress, UInt32(raw.count), { context, bytes, length in
                 guard let context, let bytes else { return }
                 let reply = Data(bytes: bytes, count: Int(length))
-                MainActor.assumeIsolated { Unmanaged<NativeTerminal>.fromOpaque(context).takeUnretainedValue().console?.write(reply) }
+                MainActor.assumeIsolated { Unmanaged<NativeTerminal>.fromOpaque(context).takeUnretainedValue().write(reply) }
             }, Unmanaged.passUnretained(self).toOpaque())
         }
         if nt_take_attention(terminal) != 0 { onAttention?() }
@@ -283,6 +344,11 @@ final class NativeTerminal {
 
     fileprivate func exited(_ code: DWORD, generation: Int) {
         guard generation == self.generation else { return }
+        // the exit thread can post before the worker's console reaches the main thread
+        if launching {
+            launchExit = code
+            return
+        }
         flush()
         log("native: program exited \(code)")
         feed(Data("\r\n\u{1b}[2m[process exited with code \(code)]\u{1b}[0m\r\n".utf8))
@@ -311,7 +377,7 @@ final class NativeTerminal {
         nt_resize(terminal, client.right - client.left, client.bottom - client.top, &columns, &rows, { context, bytes, length in
             guard let context, let bytes else { return }
             let reply = Data(bytes: bytes, count: Int(length))
-            MainActor.assumeIsolated { Unmanaged<NativeTerminal>.fromOpaque(context).takeUnretainedValue().console?.write(reply) }
+            MainActor.assumeIsolated { Unmanaged<NativeTerminal>.fromOpaque(context).takeUnretainedValue().write(reply) }
         }, Unmanaged.passUnretained(self).toOpaque())
         guard (columns, rows) != grid else { return }
         grid = (columns, rows)
@@ -453,7 +519,7 @@ final class NativeTerminal {
     /// pasteClipboard is Ctrl+V's and `session.paste`'s paste; nil while no program runs. The clipboard is read only once
     /// no copy runs, so a newer clipboard never waits under one.
     func pasteClipboard() -> NativePasteOutcome? {
-        guard terminal != nil, console != nil else { return nil }
+        guard terminal != nil, running else { return nil }
         if pasteCopying { return .finished(Self.stillCopying) }
         guard let offer = NativePasteOffer.clipboard(owner: window) else { return .finished(nil) }
         return paste(offer)
@@ -462,14 +528,14 @@ final class NativeTerminal {
     /// insertPasted sends `text` as a paste, bracketed when the program asked for it; false while no program runs.
     @discardableResult
     func insertPasted(_ text: String) -> Bool {
-        guard let terminal, console != nil else { return false }
+        guard let terminal, running else { return false }
         send(TerminalInput.paste(text, bracketed: nt_bracketed_paste(terminal) != 0))
         return true
     }
 
     /// pasteText pastes `text` without the clipboard, encoded as `session.paste.text` asks; false while no program runs.
     func pasteText(_ text: String) -> Bool {
-        guard let terminal, console != nil else { return false }
+        guard let terminal, running else { return false }
         send(TerminalInput.pasteText(text, bracketed: nt_bracketed_paste(terminal) != 0))
         return true
     }
@@ -581,8 +647,8 @@ final class NativeTerminal {
         guard let terminal else { return }
         var column: Int32 = 0, row: Int32 = 0
         nt_cell_at(terminal, x, y, &column, &row)
-        console?.write(Data(TerminalInput.mouse(button: Int(button), column: Int(column), row: Int(row), release: release,
-                                                motion: motion, modifiers: modifiers, sgr: mouseModes & 8 != 0)))
+        write(Data(TerminalInput.mouse(button: Int(button), column: Int(column), row: Int(row), release: release,
+                                         motion: motion, modifiers: modifiers, sgr: mouseModes & 8 != 0)))
     }
 
     /// selection is the selected text, nil without a selection.
@@ -660,7 +726,7 @@ final class NativeTerminal {
             if ![VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN].contains(key) { onTakeLead?() }
             return true
         }
-        if console == nil, let onCloseKey, ![VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN].contains(key) {
+        if !running, let onCloseKey, ![VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN].contains(key) {
             onCloseKey()
             return true
         }
@@ -736,7 +802,7 @@ final class NativeTerminal {
         // the key that takes the lead types nothing
         if leadCover != nil { return }
         // the key that closed an exited `--wait` terminal already ran onCloseKey
-        if console == nil, onCloseKey != nil { return }
+        if !running, onCloseKey != nil { return }
         if (0xD800..<0xDC00).contains(unit) {
             highSurrogate = unit
             return
@@ -758,7 +824,7 @@ final class NativeTerminal {
     fileprivate func drop(_ drop: HDROP) {
         let paths = NativePasteOffer.paths(drop)
         DragFinish(drop)
-        guard terminal != nil, console != nil, !paths.isEmpty else { return }
+        guard terminal != nil, running, !paths.isEmpty else { return }
         if case .finished(let reason?) = paste(NativePasteOffer(files: paths)) { refusePaste(reason) }
         SetForegroundWindow(GetAncestor(window, UINT(GA_ROOT)))
         SetFocus(window)
@@ -766,7 +832,7 @@ final class NativeTerminal {
 
     /// type sends `text` as typed keys, each line ending as Return; false while no program runs.
     func type(_ text: String) -> Bool {
-        guard console != nil else { return false }
+        guard running else { return false }
         send(TerminalInput.paste(text, bracketed: false))
         if let keystroke = StatusKeystroke.typed(text) { onKeystroke?(keystroke) }
         return true
@@ -824,7 +890,7 @@ final class NativeTerminal {
             nt_scroll_to_bottom(terminal)
             nt_select_clear(terminal)
         }
-        console?.write(Data(text.utf8))
+        write(Data(text.utf8))
     }
 
     func setFontSize(_ points: Float) {
@@ -854,6 +920,8 @@ final class NativeTerminal {
     fileprivate func destroyed() {
         console?.close()
         console = nil
+        launching = false
+        onLaunched = nil
         nt_destroy(terminal)
         terminal = nil
         if let window { terminals[window] = nil }

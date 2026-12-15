@@ -1374,9 +1374,15 @@ final class NativeShell {
               let session = localStore.addSession(toWorkspace: target, cwd: cwd ?? newSessionDirectory(in: destination), command: command,
                                                   at: newSessionIndex(destination, localStore.selectedSessionID)) else { return nil }
         session.launchProfile = profile
+        let began = Date()
+        Self.userStarted.insert(session.id)
         syncLocals()
+        Self.userStarted.remove(session.id)
+        let synced = Date()
         rebuild()
         select(session.id)
+        log("native shell: New Session held the window \(Self.milliseconds(since: began)) ms, " +
+            "\(Self.milliseconds(since: synced)) ms of it in rebuild and select")
         return session.id
     }
 
@@ -1488,6 +1494,7 @@ final class NativeShell {
         startPane(session.terminal, commandLine: session.commandLine, directory: last ?? ProcessInfo.processInfo.environment["USERPROFILE"],
                   environment: sessionEnvironment(session.id), paneIdentity: attached ? nil : session.stored.paneIdentity,
                   run: attached ? nil : paneRun(session.stored, pane: .left))
+        armLaunchHud(session.id, session.terminal, name: session.name)
         if attached { armAttachedPane(session.terminal, of: session.id) }
     }
 
@@ -1574,19 +1581,23 @@ final class NativeShell {
         return (process.terminationStatus, String(decoding: output + errors, as: UTF8.self))
     }
 
+    static func milliseconds(since start: Date) -> Int { Int(Date().timeIntervalSince(start) * 1000) }
+
     /// startLocal starts the terminal of store session `stored`, with the split it was saved with.
     private func startLocal(_ stored: Session) {
         let commandLine = stored.initialCommand ?? quickProfileCommandLine ?? "cmd.exe"
         let fallback = LocalWindow.fallbackName(commandLine: commandLine, profiles: profiles, earlier: locals.map(\.fallback))
         if stored.currentCwd == nil, !stored.initialCwd.isEmpty { stored.currentCwd = stored.initialCwd }
         stored.initialCommand = commandLine
+        let began = Date()
         let terminal = makeTerminal()
+        let made = Self.milliseconds(since: began)
         stored.surface = terminal
         let session = LocalSession(stored: stored, fallback: fallback, customName: stored.customName, commandLine: commandLine)
         wirePane(terminal, of: session.id)
         locals.append(session)
         layout()
-        log("native shell: new \(session.name) session [\(session.id)]")
+        log("native shell: new \(session.name) session [\(session.id)], terminal window \(made) ms, with layout \(Self.milliseconds(since: began)) ms")
         // a page row runs no program: its terminal stays unrealized under the page, as a Mac's page row has no shell
         if stored.content == .page {
             showStoredPage(session.id)
@@ -3882,6 +3893,7 @@ final class NativeShell {
         case .command(let command):
             log("native shell: attaching \(session.displayName) [\(session.id)]")
             entry.primary.start(command)
+            armLaunchHud(session.id, entry.primary, name: session.displayName)
         case .notice(let text):
             entry.primary.show(notice: text)
         }
