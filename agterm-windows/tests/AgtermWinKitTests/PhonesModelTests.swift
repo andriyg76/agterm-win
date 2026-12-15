@@ -37,10 +37,14 @@ struct PhonesModelTests {
         let calls = Calls()
         let phones = model(calls)
 
-        #expect(phones.use(PairingSshd(enabled: true, program: program, config: config, port: "2222")) == nil)
-        let choices = await phones.endpointChoices()
-        #expect(choices.port == 2222)
+        // no port: the chosen sshd, with its config, reports the one a phone dials
+        #expect(phones.use(PairingSshd(enabled: true, program: program, config: config, port: "")) == nil)
+        #expect(await phones.endpointChoices().port == 22)
         #expect(calls.argv.contains { $0.first == program && $0.dropFirst().starts(with: ["-f", config]) })
+
+        // a chosen port is dialed as it is, without asking sshd
+        #expect(phones.use(PairingSshd(enabled: true, program: program, config: config, port: "2222")) == nil)
+        #expect(await phones.endpointChoices().port == 2222)
 
         // off again: the system sshd and the port it reports
         calls.argv = []
