@@ -3,21 +3,22 @@ import Foundation
 /// HudMarkdown lays a markdown HUD message out for the painter: Foundation parses standard markdown, `lines`
 /// walks the parsed blocks into prefixed logical rows of styled runs, `rows` wraps them, `fitted` clips them
 /// to the panel's grid and `sgr` encodes each finished row.
-enum HudMarkdown {
-    struct Style: OptionSet, Hashable, Sendable {
-        let rawValue: UInt8
-        static let bold = Style(rawValue: 1)
-        static let italic = Style(rawValue: 2)
-        static let strikethrough = Style(rawValue: 4)
-        static let dim = Style(rawValue: 8)
-        static let underline = Style(rawValue: 16)
+public enum HudMarkdown {
+    public struct Style: OptionSet, Hashable, Sendable {
+        public let rawValue: UInt8
+        public init(rawValue: UInt8) { self.rawValue = rawValue }
+        public static let bold = Style(rawValue: 1)
+        public static let italic = Style(rawValue: 2)
+        public static let strikethrough = Style(rawValue: 4)
+        public static let dim = Style(rawValue: 8)
+        public static let underline = Style(rawValue: 16)
     }
 
-    struct Run: Equatable, Sendable {
-        var text: String
-        var style: Style
+    public struct Run: Equatable, Sendable {
+        public var text: String
+        public var style: Style
         /// link is the target a click on this run opens, set only for a URL `linkTarget` accepts.
-        var link: String?
+        public var link: String?
     }
 
     /// Line is one logical row. `lead` prefixes its first wrapped row (indent, quote bars, list marker) and `hang`
