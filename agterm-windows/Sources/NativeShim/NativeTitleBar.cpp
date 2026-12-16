@@ -233,6 +233,12 @@ extern "C" void nt_title_bar_paint(void *window, uint32_t dpi, int32_t height, i
                                      : button.state == 3 ? nt_chrome_title_glyph(1, 1)
                                      : button.color != 0xFFFFFFFF ? static_cast<COLORREF>(button.color)
                                                                   : nt_chrome_title_glyph(active, 0));
+            if (button.kind == 0) {
+                const int side = MulDiv(16, static_cast<int>(dpi), 96);
+                const int x = (rect.left + rect.right - side) / 2, y = (rect.top + rect.bottom - side) / 2;
+                draw::Painter painter(memory, rect);
+                if (painter.symbol(button.glyph, RECT{x, y, x + side, y + side}, GetTextColor(memory), fill(button))) continue;
+            }
             wchar_t character = static_cast<wchar_t>(button.glyph);
             DrawTextW(memory, &character, 1, &rect, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
         }

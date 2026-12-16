@@ -239,7 +239,13 @@ void paintEntry(Sidebar *sidebar, HDC dc, const Entry &entry, int clientWidth) {
     RECT row = pixels(sidebar, source.frame);
     row.right = clientWidth;
     const COLORREF behind = selected || marked ? nt_chrome_sb_highlight() : nt_chrome_sb_bg();
-    if (selected || marked) fillRect(dc, row, behind);
+    if (selected || marked) {
+        // a Mac's selection: a rounded plate inset from the sidebar's edges
+        const int inset = MulDiv(8, static_cast<int>(sidebar->dpi), 96), gap = MulDiv(1, static_cast<int>(sidebar->dpi), 96);
+        const RECT plate{row.left + inset, row.top + gap, row.right - inset, row.bottom - gap};
+        draw::Painter painter(dc, row);
+        painter.round(plate, static_cast<float>(MulDiv(6, static_cast<int>(sidebar->dpi), 96)), behind, 0, 0);
+    }
     const COLORREF text = ended ? nt_chrome_sb_dim() : selected ? nt_chrome_sel_text() : nt_chrome_sb_text();
     SetBkMode(dc, TRANSPARENT);
     if (has(source.chevron)) drawChevron(sidebar->window, dc, pixels(sidebar, source.chevron), source.flags & NT_SIDEBAR_EXPANDED,
