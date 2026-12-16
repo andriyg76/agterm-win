@@ -219,8 +219,8 @@ void drawStatus(Sidebar *sidebar, HDC dc, const Entry &entry, COLORREF behind) {
                                                           : colorOf(source.glyph_rgb);
     RECT at = pixels(sidebar, source.glyph);
     if (!entry.glyph[1]) {
-        // the Mac's status symbols stand about as tall as the name's capitals
-        const int side = MulDiv(14, static_cast<int>(sidebar->dpi), 96), middle = (at.top + at.bottom) / 2;
+        // the layout's statusSide square
+        const int side = MulDiv(18, static_cast<int>(sidebar->dpi), 96), middle = (at.top + at.bottom) / 2;
         const RECT square{at.right - side, middle - side / 2, at.right, middle - side / 2 + side};
         draw::Painter painter(dc, square);
         if (painter.symbol(entry.glyph[0], square, color, behind)) return;

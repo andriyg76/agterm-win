@@ -58,7 +58,7 @@ public struct SidebarLayout: Equatable {
             self.chevrons = chevrons
         }
 
-        static let leading = 4.0, chevronColumn = 16.0, iconSize = 14.0, iconGap = 6.0, trailing = 8.0, progressHeight = 2.0, statusSide = 14.0
+        static let leading = 4.0, chevronColumn = 16.0, iconSize = 14.0, iconGap = 6.0, trailing = 8.0, progressHeight = 2.0, statusSide = 18.0
 
         var rowHeight: Double { AppSettings.sidebarRowHeight(fontSize: fontSize, density: density) }
         var infoSize: Double { max(9, fontSize - 1.5) }
