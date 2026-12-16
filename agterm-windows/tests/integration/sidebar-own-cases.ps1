@@ -187,6 +187,9 @@ $shellCases["sidebar-own-keys"] = {
     Expect "Left" "docs" "agterm-sidebar"
     Press "left-fold" @(0x25)
     Press "right-unfold" @(0x27)
+    # Left and Right folded and unfolded in place, so the keyboard is still on the workspace and Down reaches its first session
+    Press "down-into" @(0x28)
+    Expect "fold, unfold, Down" "docs" "agterm-sidebar"
     Press "end" @(0x23)
     Expect "End" "docs preview" "agterm-sidebar"
     Press "home" @(0x24)
@@ -195,7 +198,7 @@ $shellCases["sidebar-own-keys"] = {
     $class = [AgtermSidebarKeys]::FocusClass($window)
     if ($class -eq "agterm-sidebar") { $failures += "F6 again left the keyboard in the sidebar" }
     # a short window: End must bring the last entry into view
-    [AgtermSidebarKeys]::MoveWindow($window, 40, 40, 900, 320) | Out-Null
+    [AgtermSidebarKeys]::MoveWindow($window, 40, 40, 900, 320, $true) | Out-Null
     Start-Sleep -Milliseconds 400
     Press "short-f6" @(0x75)
     Press "short-end" @(0x23)
