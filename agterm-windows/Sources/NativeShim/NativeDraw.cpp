@@ -1,7 +1,6 @@
 #include "NativeDraw.h"
 
-#include <cmath>
-#include <initializer_list>
+#include <math.h>
 #include "NativeChrome.h"
 
 #include <commctrl.h>
@@ -169,14 +168,13 @@ bool Painter::symbol(UINT32 code, const RECT &box, COLORREF color, COLORREF behi
         else target->DrawRoundedRectangle(shape, solid, line);
     };
     // a filled shape is also stroked with round joins, which softens its corners as an SF Symbol's are
-    auto shape = [&](std::initializer_list<Pt> points, bool closed, bool filled, float stroke) {
+    auto shape = [&](const Pt *points, int count, bool closed, bool filled, float stroke) {
         ID2D1PathGeometry *path = nullptr;
         ID2D1GeometrySink *sink = nullptr;
         if (FAILED(factory()->CreatePathGeometry(&path))) return;
         if (SUCCEEDED(path->Open(&sink))) {
-            auto point = points.begin();
-            sink->BeginFigure(at(point->x, point->y), filled ? D2D1_FIGURE_BEGIN_FILLED : D2D1_FIGURE_BEGIN_HOLLOW);
-            for (++point; point != points.end(); ++point) sink->AddLine(at(point->x, point->y));
+            sink->BeginFigure(at(points[0].x, points[0].y), filled ? D2D1_FIGURE_BEGIN_FILLED : D2D1_FIGURE_BEGIN_HOLLOW);
+            for (int index = 1; index < count; ++index) sink->AddLine(at(points[index].x, points[index].y));
             sink->EndFigure(closed ? D2D1_FIGURE_END_CLOSED : D2D1_FIGURE_END_OPEN);
             sink->Close();
             sink->Release();
@@ -193,58 +191,60 @@ bool Painter::symbol(UINT32 code, const RECT &box, COLORREF color, COLORREF behi
         rounded(9.0f, 9.0f, 14.4f, 14.4f, 1.6f, false);
     };
     auto flag = [&](bool filled) {
-        shape({{3.2f, 15.2f}, {3.2f, 1.6f}}, false, false, 1.15f);
-        shape({{3.2f, 2.0f}, {6.5f, 1.0f}, {9.5f, 2.6f}, {13.4f, 1.8f}, {13.4f, 9.4f}, {9.5f, 10.2f}, {6.5f, 8.6f}, {3.2f, 9.6f}}, filled, filled,
-              1.15f);
+        { const Pt p[] = {{3.2f, 15.2f}, {3.2f, 1.6f}}; shape(p, static_cast<int>(sizeof p / sizeof *p), false, false, 1.15f); }
+        { const Pt p[] = {{3.2f, 2.0f}, {6.5f, 1.0f}, {9.5f, 2.6f}, {13.4f, 1.8f}, {13.4f, 9.4f}, {9.5f, 10.2f}, {6.5f, 8.6f}, {3.2f, 9.6f}}; shape(p, static_cast<int>(sizeof p / sizeof *p), filled, filled,
+              1.15f); }
     };
     paint(color);
     switch (code) {
     case 0xE756:  // terminal
         rounded(1.5f, 2.5f, 14.5f, 13.5f, 2.6f, false);
-        shape({{4.6f, 5.8f}, {7.0f, 8.0f}, {4.6f, 10.2f}}, false, false, 1.15f);
-        shape({{8.4f, 10.4f}, {11.6f, 10.4f}}, false, false, 1.15f);
+        { const Pt p[] = {{4.6f, 5.8f}, {7.0f, 8.0f}, {4.6f, 10.2f}}; shape(p, static_cast<int>(sizeof p / sizeof *p), false, false, 1.15f); }
+        { const Pt p[] = {{8.4f, 10.4f}, {11.6f, 10.4f}}; shape(p, static_cast<int>(sizeof p / sizeof *p), false, false, 1.15f); }
         return true;
     case 0xF0E2:  // square.grid.2x2
         grid();
         return true;
     case 0xE90D:  // rectangle.split.2x1
         rounded(1.5f, 2.5f, 14.5f, 13.5f, 2.6f, false);
-        shape({{8.0f, 2.5f}, {8.0f, 13.5f}}, false, false, 1.15f);
+        { const Pt p[] = {{8.0f, 2.5f}, {8.0f, 13.5f}}; shape(p, static_cast<int>(sizeof p / sizeof *p), false, false, 1.15f); }
         return true;
     case 0xE90E:  // rectangle.split.1x2
         rounded(1.5f, 2.5f, 14.5f, 13.5f, 2.6f, false);
-        shape({{1.5f, 8.0f}, {14.5f, 8.0f}}, false, false, 1.15f);
+        { const Pt p[] = {{1.5f, 8.0f}, {14.5f, 8.0f}}; shape(p, static_cast<int>(sizeof p / sizeof *p), false, false, 1.15f); }
         return true;
-    case 0xE8A1:  // list.bullet.rectangle
+    case 0xE8A1: {  // list.bullet.rectangle
         rounded(1.5f, 2.5f, 14.5f, 13.5f, 2.6f, false);
-        for (float y : {5.6f, 8.0f, 10.4f}) {
+        const float rows[] = {5.6f, 8.0f, 10.4f};
+        for (float y : rows) {
             dot(4.8f, y, 0.75f);
-            shape({{6.8f, y}, {11.8f, y}}, false, false, 1.15f);
+            { const Pt p[] = {{6.8f, y}, {11.8f, y}}; shape(p, static_cast<int>(sizeof p / sizeof *p), false, false, 1.15f); }
         }
         return true;
+    }
     case 0xECCD:  // rectangle.stack.badge.plus
         rounded(3.5f, 5.2f, 14.5f, 14.0f, 2.2f, false);
-        shape({{5.0f, 3.2f}, {13.0f, 3.2f}}, false, false, 1.15f);
-        shape({{6.6f, 1.3f}, {11.4f, 1.3f}}, false, false, 1.15f);
+        { const Pt p[] = {{5.0f, 3.2f}, {13.0f, 3.2f}}; shape(p, static_cast<int>(sizeof p / sizeof *p), false, false, 1.15f); }
+        { const Pt p[] = {{6.6f, 1.3f}, {11.4f, 1.3f}}; shape(p, static_cast<int>(sizeof p / sizeof *p), false, false, 1.15f); }
         paint(behind);
         dot(4.4f, 12.0f, 4.7f);
         paint(color);
         dot(4.4f, 12.0f, 3.5f);
         paint(behind);
-        shape({{2.6f, 12.0f}, {6.2f, 12.0f}}, false, false, 1.3f);
-        shape({{4.4f, 10.2f}, {4.4f, 13.8f}}, false, false, 1.3f);
+        { const Pt p[] = {{2.6f, 12.0f}, {6.2f, 12.0f}}; shape(p, static_cast<int>(sizeof p / sizeof *p), false, false, 1.3f); }
+        { const Pt p[] = {{4.4f, 10.2f}, {4.4f, 13.8f}}; shape(p, static_cast<int>(sizeof p / sizeof *p), false, false, 1.3f); }
         return true;
     case 0xF164:  // plus.rectangle
         rounded(1.5f, 2.5f, 14.5f, 13.5f, 2.6f, false);
-        shape({{8.0f, 5.4f}, {8.0f, 10.6f}}, false, false, 1.15f);
-        shape({{5.4f, 8.0f}, {10.6f, 8.0f}}, false, false, 1.15f);
+        { const Pt p[] = {{8.0f, 5.4f}, {8.0f, 10.6f}}; shape(p, static_cast<int>(sizeof p / sizeof *p), false, false, 1.15f); }
+        { const Pt p[] = {{5.4f, 8.0f}, {10.6f, 8.0f}}; shape(p, static_cast<int>(sizeof p / sizeof *p), false, false, 1.15f); }
         return true;
     case 0xE7C1:  // flag
     case 0xEB4B:  // flag.fill
         flag(code == 0xEB4B);
         return true;
     case 0x03DF:  // bolt.fill, StatusGlyph's ϟ
-        shape({{9.8f, 0.6f}, {2.6f, 9.4f}, {7.4f, 9.4f}, {6.2f, 15.4f}, {13.4f, 6.6f}, {8.6f, 6.6f}}, true, true, 0.8f);
+        { const Pt p[] = {{9.8f, 0.6f}, {2.6f, 9.4f}, {7.4f, 9.4f}, {6.2f, 15.4f}, {13.4f, 6.6f}, {8.6f, 6.6f}}; shape(p, static_cast<int>(sizeof p / sizeof *p), true, true, 0.8f); }
         return true;
     case 0x2605: {  // star.fill
         Pt points[10];
@@ -252,11 +252,11 @@ bool Painter::symbol(UINT32 code, const RECT &box, COLORREF color, COLORREF behi
             const float radius = index % 2 ? 3.2f : 7.4f, angle = index * 3.14159265f / 5;
             points[index] = {8 + radius * sinf(angle), 8.6f - radius * cosf(angle)};
         }
-        shape({points[0], points[1], points[2], points[3], points[4], points[5], points[6], points[7], points[8], points[9]}, true, true, 0.8f);
+        shape(points, 10, true, true, 0.8f);
         return true;
     }
     case 0x25C6:  // diamond.fill
-        shape({{8.0f, 1.6f}, {14.4f, 8.0f}, {8.0f, 14.4f}, {1.6f, 8.0f}}, true, true, 1.4f);
+        { const Pt p[] = {{8.0f, 1.6f}, {14.4f, 8.0f}, {8.0f, 14.4f}, {1.6f, 8.0f}}; shape(p, static_cast<int>(sizeof p / sizeof *p), true, true, 1.4f); }
         return true;
     case 0x25CF:  // circle.fill
         dot(8.0f, 8.0f, 5.6f);
@@ -265,19 +265,19 @@ bool Painter::symbol(UINT32 code, const RECT &box, COLORREF color, COLORREF behi
         rounded(2.6f, 2.6f, 13.4f, 13.4f, 2.0f, true);
         return true;
     case 0x25B2:  // triangle.fill
-        shape({{8.0f, 2.2f}, {14.2f, 13.2f}, {1.8f, 13.2f}}, true, true, 1.2f);
+        { const Pt p[] = {{8.0f, 2.2f}, {14.2f, 13.2f}, {1.8f, 13.2f}}; shape(p, static_cast<int>(sizeof p / sizeof *p), true, true, 1.2f); }
         return true;
     case 0x25BC:  // triangle.fill, upside down
-        shape({{1.8f, 2.8f}, {14.2f, 2.8f}, {8.0f, 13.8f}}, true, true, 1.2f);
+        { const Pt p[] = {{1.8f, 2.8f}, {14.2f, 2.8f}, {8.0f, 13.8f}}; shape(p, static_cast<int>(sizeof p / sizeof *p), true, true, 1.2f); }
         return true;
     case 0x25B6:  // play.fill
-        shape({{3.6f, 2.0f}, {14.0f, 8.0f}, {3.6f, 14.0f}}, true, true, 1.2f);
+        { const Pt p[] = {{3.6f, 2.0f}, {14.0f, 8.0f}, {3.6f, 14.0f}}; shape(p, static_cast<int>(sizeof p / sizeof *p), true, true, 1.2f); }
         return true;
     case 0x2B2C:  // capsule.fill
         rounded(1.2f, 4.4f, 14.8f, 11.6f, 3.6f, true);
         return true;
     case 0x2714:  // checkmark
-        shape({{2.8f, 8.6f}, {6.4f, 12.4f}, {13.4f, 3.8f}}, false, false, 2.0f);
+        { const Pt p[] = {{2.8f, 8.6f}, {6.4f, 12.4f}, {13.4f, 3.8f}}; shape(p, static_cast<int>(sizeof p / sizeof *p), false, false, 2.0f); }
         return true;
     default:
         return false;
