@@ -123,8 +123,8 @@ extension NativeShell {
         }
         for index in entries.indices {
             entries[index].title = UnsafePointer(pointers[index * 3])
-            entries[index].info = UnsafePointer(pointers[index * 3 + 1])
-            entries[index].glyph = UnsafePointer(pointers[index * 3 + 2])
+            entries[index].info_text = UnsafePointer(pointers[index * 3 + 1])
+            entries[index].glyph_text = UnsafePointer(pointers[index * 3 + 2])
             entries[index].runs = runPointers[index].map { UnsafePointer($0) }
         }
         nt_sidebar_set(ownSidebar, entries, Int32(entries.count), layout.contentHeight, metrics.fontSize, max(9, metrics.fontSize - 1.5), offset)

@@ -415,13 +415,13 @@ extern "C" void nt_sidebar_set(void *view, const NtSidebarEntry *entries, int32_
         Entry &entry = sidebar->entries[index];
         entry.source = entries[index];
         entry.title = copy(entries[index].title);
-        entry.info = copy(entries[index].info);
+        entry.info = copy(entries[index].info_text);
         entry.glyph[0] = 0;
-        if (entries[index].glyph) wcsncpy_s(entry.glyph, reinterpret_cast<const wchar_t *>(entries[index].glyph), _TRUNCATE);
+        if (entries[index].glyph_text) wcsncpy_s(entry.glyph, reinterpret_cast<const wchar_t *>(entries[index].glyph_text), _TRUNCATE);
         const int runs = entries[index].run_count > 0 ? entries[index].run_count : 0;
         entry.runs = runs ? new uint32_t[runs * 4] : nullptr;
         if (runs) memcpy(entry.runs, entries[index].runs, runs * 4 * sizeof(uint32_t));
-        entry.source.title = entry.source.info = entry.source.glyph = nullptr;
+        entry.source.title = entry.source.info_text = entry.source.glyph_text = nullptr;
         entry.source.runs = nullptr;
     }
     sidebar->count = count;

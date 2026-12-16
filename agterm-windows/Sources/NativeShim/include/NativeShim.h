@@ -241,12 +241,12 @@ typedef struct NtSidebarEntry {
     int32_t flags;
     double frame[4], chevron[4], icon[4], name[4], info[4], glyph[4], progress[4];
     const uint16_t *title;
-    const uint16_t *info;
+    const uint16_t *info_text;
     const uint32_t *runs;
     int32_t run_count;
     uint16_t icon_code;
     int32_t icon_style;
-    const uint16_t *glyph;
+    const uint16_t *glyph_text;
     uint32_t glyph_rgb, tint_light, tint_dark;
     int32_t tint_parts, progress_state, progress_percent;
 } NtSidebarEntry;
