@@ -36,6 +36,9 @@ public:
     bool text(IDWriteTextLayout *layout, float x, float y, COLORREF color);
     // brush is a solid brush of the painter's, released at end()
     IUnknown *brush(COLORREF color);
+    // symbol draws `code`, a Segoe icon or a status character, as the Mac's SF Symbol in a square centered in `box`;
+    // false when it has no drawing for `code` or Direct2D is missing, for the caller's glyph
+    bool symbol(UINT32 code, const RECT &box, COLORREF color, COLORREF behind);
     void end();
 
 private:
