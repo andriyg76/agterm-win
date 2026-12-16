@@ -4143,13 +4143,12 @@ final class NativeShell {
     fileprivate func paintSidebarFooterButton(_ notification: LPARAM) -> Bool {
         guard let item = UnsafePointer<DRAWITEMSTRUCT>(bitPattern: Int(notification))?.pointee,
               let command = NativeMenu.Command(rawValue: Int(item.CtlID)), footerButtons[command] == item.hwndItem else { return false }
-        // a Mac's footer symbols: rectangle.stack.badge.plus, plus.rectangle, square.grid.2x2, flag (flag.fill when on);
-        // Windows 10's icon font lacks the first two
-        let fluent = nt_fluent_icons() != 0
+        // a Mac's footer symbols, which the shim draws for these code points: rectangle.stack.badge.plus, plus.rectangle,
+        // square.grid.2x2, flag (flag.fill when on)
         let (glyph, checked): (UInt16, Bool)
         switch command {
-        case .newWorkspace: (glyph, checked) = (fluent ? 0xECCD : 0xE8F4, false)
-        case .newSession: (glyph, checked) = (fluent ? 0xF164 : 0xE710, false)
+        case .newWorkspace: (glyph, checked) = (0xECCD, false)
+        case .newSession: (glyph, checked) = (0xF164, false)
         case .toggleWorkspaceFilter: (glyph, checked) = (0xF0E2, activeStore.focusEnabled)
         case .toggleFlaggedView:
             let flagged = activeStore.sidebarMode == .flagged

@@ -58,7 +58,7 @@ public struct SidebarLayout: Equatable {
             self.chevrons = chevrons
         }
 
-        static let leading = 4.0, chevronColumn = 16.0, iconSize = 14.0, iconGap = 6.0, trailing = 8.0, progressHeight = 2.0
+        static let leading = 4.0, chevronColumn = 16.0, iconSize = 14.0, iconGap = 6.0, trailing = 8.0, progressHeight = 2.0, statusSide = 14.0
 
         var rowHeight: Double { AppSettings.sidebarRowHeight(fontSize: fontSize, density: density) }
         var infoSize: Double { max(9, fontSize - 1.5) }
@@ -149,7 +149,8 @@ public struct SidebarLayout: Equatable {
             var right = metrics.width - Metrics.trailing
             var glyph: Rect?
             if let mark = node.glyph, !mark.isEmpty {
-                let width = measure.width(.glyph(mark), size: metrics.fontSize)
+                // a lone shape draws as the Mac's symbol, a statusSide square
+                let width = max(measure.width(.glyph(mark), size: metrics.fontSize), mark.count == 1 ? Metrics.statusSide : 0)
                 glyph = Rect(x: right - width, y: middle - nameLine / 2, width: width, height: nameLine)
                 right -= width + Metrics.trailing / 2
             }

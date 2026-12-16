@@ -159,6 +159,11 @@ void drawIcon(HWND window, HDC dc, const RECT &at, const NtSidebarEntry &entry, 
         draw::Painter painter(dc, backing);
         painter.fill(backing, behind);
         painter.round(backing, static_cast<float>(draw::scaled(window, 4)), draw::mix(behind, color, 0.3), 0, 0);
+        behind = draw::mix(behind, color, 0.3);
+    }
+    {
+        draw::Painter painter(dc, at);
+        if (painter.symbol(entry.icon_code, at, color, behind)) return;
     }
     const wchar_t icon = static_cast<wchar_t>(entry.icon_code);
     const auto oldFont = SelectObject(dc, draw::glyphs(window, 14));
@@ -207,6 +212,25 @@ void drawProgress(HDC dc, const RECT &track, const NtSidebarEntry &entry) {
     fillRect(dc, bar, color);
 }
 
+// drawStatus draws the status as the Mac's symbol, a shape without one as its character
+void drawStatus(Sidebar *sidebar, HDC dc, const Entry &entry, COLORREF behind) {
+    const NtSidebarEntry &source = entry.source;
+    const COLORREF color = source.flags & NT_SIDEBAR_BLINK ? blend(colorOf(source.glyph_rgb), behind, sidebar->blinkLevel)
+                                                          : colorOf(source.glyph_rgb);
+    RECT at = pixels(sidebar, source.glyph);
+    if (!entry.glyph[1]) {
+        // the Mac's status symbols stand about as tall as the name's capitals
+        const int side = MulDiv(14, static_cast<int>(sidebar->dpi), 96), middle = (at.top + at.bottom) / 2;
+        const RECT square{at.right - side, middle - side / 2, at.right, middle - side / 2 + side};
+        draw::Painter painter(dc, square);
+        if (painter.symbol(entry.glyph[0], square, color, behind)) return;
+    }
+    SetTextColor(dc, color);
+    const auto oldFont = SelectObject(dc, symbolFont(sidebar->dpi));
+    DrawTextW(dc, entry.glyph, -1, &at, DT_SINGLELINE | DT_CENTER | DT_VCENTER | DT_NOPREFIX | DT_NOCLIP);
+    SelectObject(dc, oldFont);
+}
+
 void paintEntry(Sidebar *sidebar, HDC dc, const Entry &entry, int clientWidth) {
     const NtSidebarEntry &source = entry.source;
     const bool selected = source.flags & NT_SIDEBAR_SELECTED;
@@ -221,17 +245,7 @@ void paintEntry(Sidebar *sidebar, HDC dc, const Entry &entry, int clientWidth) {
     if (has(source.chevron)) drawChevron(sidebar->window, dc, pixels(sidebar, source.chevron), source.flags & NT_SIDEBAR_EXPANDED,
                                          nt_chrome_sb_dim());
     if (has(source.icon) && source.icon_code) drawIcon(sidebar->window, dc, pixels(sidebar, source.icon), source, text, behind);
-    if (has(source.glyph) && entry.glyph[0]) {
-        const COLORREF color = source.flags & NT_SIDEBAR_BLINK ? blend(colorOf(source.glyph_rgb), behind, sidebar->blinkLevel)
-                                                              : colorOf(source.glyph_rgb);
-        RECT at = pixels(sidebar, source.glyph);
-        SetTextColor(dc, color);
-        // Segoe UI's own U+25CF is much smaller than its box, so a lone circle draws as Segoe UI Symbol's U+2B24
-        const bool circle = entry.glyph[0] == L'\u25CF' && !entry.glyph[1];
-        const auto oldFont = SelectObject(dc, symbolFont(sidebar->dpi));
-        DrawTextW(dc, circle ? L"\u2B24" : entry.glyph, -1, &at, DT_SINGLELINE | DT_CENTER | DT_VCENTER | DT_NOPREFIX | DT_NOCLIP);
-        SelectObject(dc, oldFont);
-    }
+    if (has(source.glyph) && entry.glyph[0]) drawStatus(sidebar, dc, entry, behind);
     const COLORREF tint = colorOf(nt_chrome_is_dark() ? source.tint_dark : source.tint_light);
     const COLORREF titleColor = source.tint_parts & tintName ? tint : text;
     const RECT name = pixels(sidebar, source.name);
