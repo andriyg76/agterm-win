@@ -153,7 +153,7 @@ extension NativeShell {
         let entry = layout.entries[hit.index]
         guard let tag = ownTag(entry.id) else { return }
         if hit.part == .chevron || (point.kind == 2 && entry.hasChildren) || (point.kind == 1 && entry.isWorkspace && entry.hasChildren) {
-            folded(tag, expanded: !entry.expanded)
+            ownFold(tag, expanded: !entry.expanded)
             return
         }
         if point.kind == 1, tag > 0 { userSelected(tag) }
@@ -165,6 +165,13 @@ extension NativeShell {
     }
 
     var ownCaretID: Foundation.UUID? { ownCursor ?? selected }
+
+    /// ownFold folds as the tree's chevron does; the TreeView folded itself, the drawn sidebar shows it once rebuilt.
+    private func ownFold(_ tag: Int64, expanded: Bool) {
+        folded(tag, expanded: expanded)
+        // after folded's own hop, which changes the store
+        DispatchQueue.main.async { [weak self] in self?.setNeedsRebuild() }
+    }
 
     private var ownCaretIndex: Int? {
         guard let caret = ownCaretID else { return nil }
@@ -193,7 +200,7 @@ extension NativeShell {
         switch key {
         case VK_RETURN:
             if let caret, layout.entries[caret].isWorkspace, let tag = ownTag(layout.entries[caret].id) {
-                folded(tag, expanded: !layout.entries[caret].expanded)
+                ownFold(tag, expanded: !layout.entries[caret].expanded)
             } else {
                 focus()
             }
@@ -210,7 +217,7 @@ extension NativeShell {
         switch layout.move(from: caret, move, viewport: nt_sidebar_viewport(ownSidebar)) {
         case .caret(let index): ownMoveCaret(to: index)
         case .fold(let index, let expanded):
-            if let tag = ownTag(layout.entries[index].id) { folded(tag, expanded: expanded) }
+            if let tag = ownTag(layout.entries[index].id) { ownFold(tag, expanded: expanded) }
         case .none: break
         }
     }
