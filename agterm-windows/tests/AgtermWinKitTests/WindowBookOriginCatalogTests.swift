@@ -39,4 +39,18 @@ struct WindowBookOriginCatalogTests {
                                         WindowEntry(id: shut, name: "later", isOpen: false)], servers: ["ubuntu"])
         #expect(book.originWindowEntries { $0 != shut } == [CatalogWindowEntry(id: third, name: "c"), CatalogWindowEntry(id: open, name: "work")])
     }
+
+    // #613: a server window and a Live sessions host's window, even open, are never offered to an all-windows viewer,
+    // which could not open them (`originCatalogStore` refuses them as remote); only local windows are entries
+    @Test func anAllWindowsViewerIsNeverOfferedARemoteWindow() throws {
+        let live = NativeControl.serverKey("mac", origin: UUID())
+        let saved = WindowBook(entries: [WindowEntry(id: open, name: "work", isOpen: true)], servers: ["ubuntu", live],
+                               closedServers: [mirror], serverNames: [live: "mac · work", mirror: "mac · later"])
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try saved.save(stateDirectory: directory)
+        for book in [saved, WindowBook.load(stateDirectory: directory)] {
+            #expect(book.originWindowEntries { _ in true } == [CatalogWindowEntry(id: open, name: "work")])
+        }
+    }
 }
