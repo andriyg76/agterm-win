@@ -185,10 +185,11 @@ bool Painter::symbol(UINT32 code, const RECT &box, COLORREF color, COLORREF behi
     };
     auto dot = [&](float x, float y, float r) { target->FillEllipse(D2D1::Ellipse(at(x, y), r * k, r * k), solid); };
     auto grid = [&] {
-        rounded(1.6f, 1.6f, 7.0f, 7.0f, 1.6f, false);
-        rounded(9.0f, 1.6f, 14.4f, 7.0f, 1.6f, false);
-        rounded(1.6f, 9.0f, 7.0f, 14.4f, 1.6f, false);
-        rounded(9.0f, 9.0f, 14.4f, 14.4f, 1.6f, false);
+        // three units apart, so the squares stay apart at 100%
+        rounded(1.8f, 1.8f, 6.5f, 6.5f, 1.4f, false);
+        rounded(9.5f, 1.8f, 14.2f, 6.5f, 1.4f, false);
+        rounded(1.8f, 9.5f, 6.5f, 14.2f, 1.4f, false);
+        rounded(9.5f, 9.5f, 14.2f, 14.2f, 1.4f, false);
     };
     auto flag = [&](bool filled) {
         { const Pt p[] = {{3.2f, 15.2f}, {3.2f, 1.6f}}; shape(p, static_cast<int>(sizeof p / sizeof *p), false, false, 1.15f); }
