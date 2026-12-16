@@ -4400,16 +4400,18 @@ final class NativeShell {
             ScreenToClient(hwnd, &local)
             index = layout.index(atY: Double(local.y) / scale + offset)
         }
-        sidebarMenu(index.flatMap { ownTag(layout.entries[$0].id) } ?? 0, at: point)
+        sidebarMenu(index.flatMap { ownTag(layout.entries[$0].id) } ?? 0, at: point, keepsKeyboard: NativeShell.fromKeyboard(lParam))
     }
 
-    private func sidebarMenu(_ tag: Int64, at point: POINT) {
+    /// sidebarMenu shows the menu for row `tag`; one the keyboard opened and Escape closed leaves the keyboard where it was.
+    private func sidebarMenu(_ tag: Int64, at point: POINT, keepsKeyboard: Bool = false) {
         let session = tag > 0 && tag <= Int64(tagged.count) ? tagged[Int(tag) - 1] : nil
         let destination = sidebarGroup(tag) ?? session.map(sidebarDestination(for:)) ?? rootSidebarDestination
         let names = menuServers
         let entries = sidebarEntries(destination: destination, names: names, session: session)
         let section = structureMenu(session: session, destination: destination)
         let pick = showMenu(entries + [.separator] + section.entries, owner: window, at: point)
+        if pick == nil, keepsKeyboard { return }
         runSidebarPick(pick, destination: destination, names: names, session: session, targets: section.targets, parents: section.parents)
     }
 
