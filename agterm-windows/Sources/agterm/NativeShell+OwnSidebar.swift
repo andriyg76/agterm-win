@@ -156,11 +156,13 @@ extension NativeShell {
         guard let layout = ownLayout, let hit = layout.hit(x: point.x, y: point.y) else { return }
         let entry = layout.entries[hit.index]
         guard let tag = ownTag(entry.id) else { return }
-        if hit.part == .chevron || (point.kind == 2 && entry.hasChildren) || (point.kind == 1 && entry.isWorkspace && entry.hasChildren) {
+        // a chevron folds, as a double click does; a click on a workspace only puts the keyboard on it, as on the TreeView
+        if hit.part == .chevron || (point.kind == 2 && entry.hasChildren) {
             ownFold(tag, expanded: !entry.expanded)
             return
         }
-        guard point.kind == 1, tag > 0 else { return }
+        guard point.kind == 1 else { return }
+        if entry.isWorkspace { return ownMoveCaret(to: hit.index) }
         // Ctrl toggles a session's mark and Shift marks a run of them, for a drag of several, as on the TreeView
         if point.keys != 0 { return markRow(tag, mode: point.keys & 1 != 0 ? 1 : 2) }
         userSelected(tag)
@@ -251,7 +253,7 @@ extension NativeShell {
         if let found { ownMoveCaret(to: found) }
     }
 
-    private func ownMoveCaret(to index: Int) {
+    func ownMoveCaret(to index: Int) {
         guard let layout = ownLayout, layout.entries.indices.contains(index) else { return }
         let entry = layout.entries[index]
         ownReveal = entry.id

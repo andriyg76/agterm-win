@@ -281,7 +281,7 @@ final class NativeShell {
     var sessionAskPanel: AskPanel?
     private var profiles: [LaunchProfile] { NativeApp.profiles }
     var selected: Foundation.UUID?
-    /// ownSidebar is the sidebar drawn from SidebarLayout (#720), shown instead of the tree with AGTERM_SIDEBAR=own.
+    /// ownSidebar is the sidebar drawn from SidebarLayout (#720), shown instead of the tree unless AGTERM_SIDEBAR=tree.
     var ownSidebar: UnsafeMutableRawPointer?
     var ownSource: (roots: [SidebarRoot], rows: [SidebarRow])?
     var ownLayout: SidebarLayout?
@@ -447,7 +447,7 @@ final class NativeShell {
         tooltip = nt_tooltip_create(UnsafeMutableRawPointer(window))
         palette = nt_palette_create(UnsafeMutableRawPointer(window), dpi)
         tree = nt_tree_create(UnsafeMutableRawPointer(window), dpi)
-        if ProcessInfo.processInfo.environment["AGTERM_SIDEBAR"] == "own" { ownSidebar = nt_sidebar_create(UnsafeMutableRawPointer(window), dpi) }
+        if ProcessInfo.processInfo.environment["AGTERM_SIDEBAR"] != "tree" { ownSidebar = nt_sidebar_create(UnsafeMutableRawPointer(window), dpi) }
         applyInterfaceFonts(settings.appearance)
         makeSidebarFooter()
         makeNoticeBar()
