@@ -56,13 +56,13 @@ The login shell in that line is load-bearing. A custom command runs under the ap
 On agterm for Windows a custom command runs under `cmd.exe`, so the line names its shell by full path. Git Bash, with `jq` installed (`winget install jqlang.jq`), announces the PC's own sessions:
 
 ```
-command "Toggle Status Announcer"  "C:\Program Files\Git\bin\bash.exe" -lc '~/bin/agt-announce.sh'
+command "Toggle Status Announcer"  "C:\Program Files\Git\bin\bash.exe" -lc "$HOME/bin/agt-announce.sh"
 ```
 
 A WSL distribution's agterm-server has its own sessions and its own event stream, so an announcer for them runs there, and speaks through Windows' voice:
 
 ```
-command "Toggle WSL Status Announcer"  wsl.exe -d Ubuntu -e bash -lc '~/bin/agt-announce.sh'
+command "Toggle WSL Status Announcer"  wsl.exe -d Ubuntu -e bash -lc "~/bin/agt-announce.sh"
 ```
 
 Apply the file with File ▸ Reload Keymap or `agtermctl keymap reload`.
