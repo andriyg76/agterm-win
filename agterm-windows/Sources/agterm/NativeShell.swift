@@ -291,6 +291,7 @@ final class NativeShell {
     var ownShownSelection: Foundation.UUID?
     var ownReveal: Foundation.UUID?
     private var ownRenaming: Foundation.UUID?
+    var ownDragSource: Int64?
     var ownTyped = ""
     var ownTypedAt: UInt64 = 0
     private var pendingCreatedSession: (server: Foundation.UUID, session: Foundation.UUID, records: Bool)?
@@ -3809,7 +3810,7 @@ final class NativeShell {
     }
 
     /// dragRow is a row as the drag planner sees it, with its tree's store.
-    private func dragRow(_ tag: Int64) -> (store: AppStore, row: SidebarDrag.Row)? {
+    func dragRow(_ tag: Int64) -> (store: AppStore, row: SidebarDrag.Row)? {
         if let destination = sidebarGroup(tag) {
             return rowID(destination: destination).map { (storeOf(destination), .workspace($0)) }
         }
@@ -3827,16 +3828,20 @@ final class NativeShell {
     /// A drag never crosses trees, since each tree's commands go to its own owner.
     fileprivate func sidebarDrag(_ lParam: LPARAM) -> LRESULT {
         guard let query = UnsafePointer<NtTreeDrag>(bitPattern: Int(lParam))?.pointee,
-              let source = dragRow(query.source), let target = dragRow(query.target), source.store === target.store,
-              let zone = SidebarDrag.Zone(rawValue: query.zone),
+              let answer = dropAnswer(from: query.source, to: query.target, zone: query.zone) else { return 0 }
+        if query.phase == 1 { runDrop(answer.steps) }
+        return LRESULT(answer.shown)
+    }
+
+    /// dropAnswer is what dropping row `source` on row `target`'s `zone` sends, and what to show for it: 1 before the
+    /// row, 2 on it, 3 right after it, 4 after its whole open group.
+    func dropAnswer(from source: Int64, to target: Int64, zone: Int32) -> (steps: [SidebarDrag.Step], shown: Int)? {
+        guard let source = dragRow(source), let target = dragRow(target), source.store === target.store,
+              let zone = SidebarDrag.Zone(rawValue: zone),
               let plan = dragged(source).map({ SidebarDrag.plan(source.store, dragging: $0, over: target.row, zone: zone) })
-                  ?? SidebarDrag.plan(source.store, dragging: source.row, over: target.row, zone: zone) else { return 0 }
-        if query.phase == 1 {
-            // the tree is still in its mouse-up
-            DispatchQueue.main.async { [weak self] in self?.runDrop(plan.steps[...]) }
-        }
-        if case .workspace = target.row, plan.zone == .after { return 4 }
-        return LRESULT(plan.zone.rawValue + 1)
+                  ?? SidebarDrag.plan(source.store, dragging: source.row, over: target.row, zone: zone) else { return nil }
+        if case .workspace = target.row, plan.zone == .after { return (plan.steps, 4) }
+        return (plan.steps, Int(plan.zone.rawValue) + 1)
     }
 
     /// dragged is the marked rows a drag of one of them moves, nil for a drag of one row.
@@ -3847,7 +3852,7 @@ final class NativeShell {
 
     /// markRow answers the tree's NT_TREE_MARK: Ctrl toggles a row's mark, Shift marks the rows from the selection to it,
     /// as Explorer does, and both start from the selection; `mode` 0 (Esc) clears the marks. Marks stay in one tree.
-    fileprivate func markRow(_ tag: Int64, mode: WPARAM) {
+    func markRow(_ tag: Int64, mode: WPARAM) {
         guard mode != 0, tag > 0, Int(tag) <= tagged.count else { return showMarks([]) }
         let id = tagged[Int(tag) - 1]
         let store = storeOf(sidebarDestination(for: id))
@@ -3877,10 +3882,16 @@ final class NativeShell {
     /// showMarks paints `marks` as selected and every other row but the selection as not, dropping a row no longer shown.
     func showMarks(_ marks: [Foundation.UUID]) {
         sidebarMarks = marks.count > 1 ? marks.filter { items[$0] != nil } : []
+        if ownSidebar != nil { pushOwnSidebar() }
         guard let tree, sidebarMarksShown || !sidebarMarks.isEmpty else { return }
         let marked = Set(sidebarMarks)
         for (id, node) in items { nt_tree_mark(tree, node, marked.contains(id) ? 1 : 0) }
         sidebarMarksShown = !sidebarMarks.isEmpty
+    }
+
+    /// runDrop sends a drop's commands once the mouse-up that made it has returned.
+    func runDrop(_ steps: [SidebarDrag.Step]) {
+        DispatchQueue.main.async { [weak self] in self?.runDrop(steps[...]) }
     }
 
     private func runDrop(_ steps: ArraySlice<SidebarDrag.Step>) {
@@ -5167,6 +5178,9 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
         case UINT(NT_SIDEBAR_KEY):
             shell.ownSidebarKey(Int32(truncatingIfNeeded: wParam))
             return 0
+        case UINT(NT_SIDEBAR_DRAG):
+            guard let query = UnsafeMutablePointer<NtSidebarDrag>(bitPattern: Int(lParam)) else { return 0 }
+            return shell.ownSidebarDrag(&query.pointee)
         case UINT(NT_SIDEBAR_EDITED):
             shell.ownRenamed(keep: wParam == 1, text: UnsafePointer<UInt16>(bitPattern: Int(lParam)))
             return 0

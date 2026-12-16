@@ -237,6 +237,10 @@ int32_t nt_animations_enabled(void);
 #define NT_SIDEBAR_ENDED 4
 #define NT_SIDEBAR_EXPANDED 8
 #define NT_SIDEBAR_BLINK 16
+// NT_SIDEBAR_TIPPED: the entry is drawn cut short, so hovering it shows its whole name and info line.
+#define NT_SIDEBAR_TIPPED 32
+// NT_SIDEBAR_PARENT: the entry has entries under it, shown or folded.
+#define NT_SIDEBAR_PARENT 64
 typedef struct NtSidebarEntry {
     int32_t flags;
     double frame[4], chevron[4], icon[4], name[4], info[4], glyph[4], progress[4];
@@ -249,9 +253,13 @@ typedef struct NtSidebarEntry {
     const uint16_t *glyph_text;
     uint32_t glyph_rgb, tint_light, tint_dark;
     int32_t tint_parts, progress_state, progress_percent;
+    // for UI Automation: the entry's lasting identity, and how deep it is nested
+    int64_t tag;
+    int32_t depth;
 } NtSidebarEntry;
 // NT_SIDEBAR_CLICK goes to the parent with lParam an NtSidebarPoint: content coordinates, `kind` 1 a click, 2 a double
-// click, `keys` 1 Ctrl and 2 Shift. A right click reaches it as WM_CONTEXTMENU. NT_SIDEBAR_SCROLLED tells it the view moved.
+// click, `keys` 1 Ctrl and 2 Shift; a click is sent on release, when the press did not become a drag. A right click
+// reaches it as WM_CONTEXTMENU. NT_SIDEBAR_SCROLLED tells it the view moved.
 typedef struct NtSidebarPoint {
     double x, y;
     int32_t kind, keys;
@@ -274,6 +282,17 @@ void nt_sidebar_focus(void *view);
 // nt_sidebar_edit opens a rename's field over `name` (an entry's name rect) holding `text`. Enter, or the field losing the
 // keyboard or the view scrolling, sends the parent NT_SIDEBAR_EDITED with wParam 1 and lParam the text; Escape with 0.
 #define NT_SIDEBAR_EDITED 0x810D
+// NT_SIDEBAR_DRAG asks the parent about a drag, lParam an NtSidebarDrag at a content point. Phase 0: the press there may
+// start one, answered 1 to allow; 1: the pointer is over (x, y), filled in with what to show, `ring` an entry index the
+// drag would go into, or a line at `line_y` from `line_x` where it would be put, both -1 when it would land nowhere;
+// 2 drops there; 3 cancels (Esc, a right click, the mouse lost).
+#define NT_SIDEBAR_DRAG 0x810E
+typedef struct NtSidebarDrag {
+    double x, y;
+    int32_t phase;
+    int32_t ring;
+    double line_x, line_y;
+} NtSidebarDrag;
 void nt_sidebar_edit(void *view, const double name[4], const uint16_t *text);
 int32_t nt_sidebar_editing(void *view);
 int32_t nt_sidebar_has_focus(void *view);

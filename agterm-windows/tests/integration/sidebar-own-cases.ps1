@@ -142,6 +142,19 @@ public static class AgtermSidebarKeys {
         PostMessageW(focus, 0x0100, (IntPtr)key, (IntPtr)1);
         PostMessageW(focus, 0x0101, (IntPtr)key, (IntPtr)unchecked((int)0xC0000001));
     }
+    [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr window, ref Point point);
+    [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr window, out Rect rect);
+    [StructLayout(LayoutKind.Sequential)] public struct Point { public int X, Y; }
+    public static Point ToClient(IntPtr window, int x, int y) {
+        var point = new Point { X = x, Y = y };
+        ScreenToClient(window, ref point);
+        return point;
+    }
+    public static int ClientHeight(IntPtr window) {
+        Rect rect;
+        GetClientRect(window, out rect);
+        return rect.Bottom;
+    }
     public static void Type(IntPtr window, string text) {
         IntPtr focus = Focus(window);
         foreach (char c in text) PostMessageW(focus, 0x0102, (IntPtr)c, (IntPtr)1);
@@ -252,5 +265,103 @@ $shellCases["sidebar-own-keys"] = {
         $class = [AgtermSidebarKeys]::FocusClass($window)
         if ($class -ne "agterm-sidebar") { [void]$failures.Add("closing the $($menuCase[0]) menu moved the keyboard to '$class'") }
     }
+    @($failures)
+}
+
+# a host without the desktop runtime fails only the cases that read the sidebar through UI Automation
+try { Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes } catch { }
+
+# Get-SidebarEntries is the drawn sidebar's entries as UI Automation reads them, in order: name, info line and screen rect.
+function Get-SidebarEntries([IntPtr]$Sidebar) {
+    $root = [System.Windows.Automation.AutomationElement]::FromHandle($Sidebar)
+    $item = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+        [System.Windows.Automation.ControlType]::TreeItem)
+    foreach ($entry in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $item)) {
+        [pscustomobject]@{ Name = $entry.Current.Name; Info = $entry.Current.HelpText; Rect = $entry.Current.BoundingRectangle; Element = $entry }
+    }
+}
+
+function Get-WorkspaceOf([string]$State, [string]$Name) {
+    foreach ($workspace in (Invoke-Ctl $State @("tree")).result.tree.workspaces) {
+        if (@($workspace.sessions | ? { $_.name -eq $Name }).Count) { return $(if ($workspace.root) { "root" } else { $workspace.name }) }
+    }
+}
+
+# Mouse in the drawn sidebar (#720), driven through its UI Automation tree: Ctrl clicks mark two sessions, a drag of one moves
+# both into another workspace, a drag held by the bottom edge of a short window scrolls on its own and drops past the end.
+$shellLaunches["sidebar-own-drag"] = @{ Environment = { param($State) @{ AGTERM_SIDEBAR = "own" } } }
+$shellCases["sidebar-own-drag"] = {
+    param($Shell)
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no visible agterm-shell window") }
+    $state = $Shell.State
+    New-ShowcaseScene $state
+    $failures = [System.Collections.ArrayList]::new()
+    $sidebar = [AgtermWin32]::VisibleChildren($window, "agterm-sidebar") | Select-Object -First 1
+    if (-not $sidebar) { return @("no drawn sidebar") }
+    $names = @(Get-SidebarEntries $sidebar | % Name)
+    Note "UI Automation reads: $($names -join ', ')"
+    $expected = "scratch notes", "agterm", "sidebar polish", "core tests", "release notes", "screenshots", "ci flakes", "site", "docs", "docs preview"
+    if (($names -join "|") -ne ($expected -join "|")) { [void]$failures.Add("UI Automation read '$($names -join ', ')'") }
+    $at = {
+        param([string]$Name, [double]$Down = 0.5)
+        $entry = @(Get-SidebarEntries $sidebar | ? Name -eq $Name)[0]
+        if (-not $entry) { return $null }
+        $point = [AgtermSidebarKeys]::ToClient($sidebar, [int]($entry.Rect.X + 60), [int]($entry.Rect.Y + $entry.Rect.Height * $Down))
+        $point
+    }
+    $mouse = {
+        param([uint32]$Message, $Point, [int]$Keys)
+        [AgtermWin32]::PostMessageW($sidebar, $Message, [IntPtr]$Keys, [AgtermWin32]::At($Point.X, $Point.Y)) | Out-Null
+        Start-Sleep -Milliseconds 60
+    }
+    $glide = {
+        param($From, $To, [int]$Steps = 8)
+        for ($step = 1; $step -le $Steps; $step++) {
+            & $mouse 0x0200 ([pscustomobject]@{ X = [int]($From.X + ($To.X - $From.X) * $step / $Steps); Y = [int]($From.Y + ($To.Y - $From.Y) * $step / $Steps) }) 1
+        }
+    }
+    # a click selects release notes, a Ctrl click adds screenshots: marks start from the selection
+    $point = & $at "release notes"
+    & $mouse 0x0201 $point 1
+    & $mouse 0x0202 $point 0
+    $point = & $at "screenshots"
+    & $mouse 0x0201 $point 9   # MK_LBUTTON | MK_CONTROL
+    & $mouse 0x0202 $point 8
+    Start-Sleep -Milliseconds 300
+    Save-Snapshot $Shell "drag-01-marked"
+    $from = & $at "release notes"
+    $to = & $at "site"
+    & $mouse 0x0201 $from 1
+    & $glide $from $to
+    Start-Sleep -Milliseconds 300
+    Save-Snapshot $Shell "drag-02-over-site"
+    & $mouse 0x0202 $to 0
+    Wait-Until { (Get-WorkspaceOf $state "screenshots") -eq "site" } 5 | Out-Null
+    Save-Snapshot $Shell "drag-03-dropped"
+    foreach ($name in "release notes", "screenshots") {
+        $now = Get-WorkspaceOf $state $name
+        if ($now -ne "site") { [void]$failures.Add("$name is in '$now' after the drag of the marked pair onto site") }
+    }
+    if ((Get-WorkspaceOf $state "sidebar polish") -ne "agterm") { [void]$failures.Add("the drag took sidebar polish, which was not marked") }
+    # a short window: the drag held at the bottom edge scrolls until the last entry shows
+    [AgtermSidebarKeys]::MoveWindow($window, 40, 40, 900, 320, $true) | Out-Null
+    Start-Sleep -Milliseconds 500
+    Save-Snapshot $Shell "drag-04-short"
+    $from = & $at "scratch notes"
+    $bottom = [pscustomobject]@{ X = $from.X; Y = [AgtermSidebarKeys]::ClientHeight($sidebar) - 4 }
+    & $mouse 0x0201 $from 1
+    & $glide $from $bottom
+    Start-Sleep -Milliseconds 1500
+    & $mouse 0x0200 $bottom 1
+    Save-Snapshot $Shell "drag-05-scrolled"
+    $last = @(Get-SidebarEntries $sidebar)[-1]
+    $client = [AgtermSidebarKeys]::ToClient($sidebar, [int]$last.Rect.X, [int]($last.Rect.Y + $last.Rect.Height))
+    if ($client.Y -gt [AgtermSidebarKeys]::ClientHeight($sidebar) + 2) { [void]$failures.Add("holding the drag at the bottom left the last entry below the view") }
+    & $mouse 0x0202 $bottom 0
+    Wait-Until { (Get-WorkspaceOf $state "scratch notes") -eq "site" } 5 | Out-Null
+    Save-Snapshot $Shell "drag-06-dropped-at-end"
+    $now = Get-WorkspaceOf $state "scratch notes"
+    if ($now -ne "site") { [void]$failures.Add("scratch notes is in '$now' after the drop past the end, expected site") }
     @($failures)
 }

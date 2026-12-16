@@ -9,9 +9,11 @@
 #include <windowsx.h>
 #include <commctrl.h>
 #include <uxtheme.h>
+#include <uiautomation.h>
 
 #include <string.h>
 #include <wchar.h>
+#include <stdlib.h>
 
 #pragma comment(lib, "uxtheme")
 
@@ -41,12 +43,20 @@ struct Sidebar {
     int blinkLevel = 0;
     double target = 0;  // where a wheel glide is heading, 96-DPI units
     bool gliding = false;
+    // a press that may become a drag, in client pixels; a drag the parent accepted, and what it shows
+    bool pressed = false, dragging = false;
+    POINT press{};
+    NtSidebarDrag drop{};
+    int scroll = 0;  // -1 or 1 while a drag holds the pointer by an edge
+    HWND tip = nullptr;
+    int tipEntry = -2;
+    IRawElementProviderFragment *automation = nullptr;  // UI Automation's root, made when a client first asks
     HWND edit = nullptr;  // a rename's field over the entry's name
     HFONT editFont = nullptr;
     HBRUSH editBrush = nullptr;
 };
 
-const UINT_PTR glideTimer = 1;
+const UINT_PTR glideTimer = 1, dragScrollTimer = 2;
 const UINT_PTR editSubclass = 0x720E;
 // endEditMessage ends a rename from the sidebar's own queue: the field cannot destroy itself while it handles a key or
 // its focus change. wParam 1 keeps the text, lParam is the field it was posted for.
@@ -295,6 +305,22 @@ void paintEntry(Sidebar *sidebar, HDC dc, const Entry &entry, int clientWidth) {
     if (has(source.progress) && source.progress_state) drawProgress(dc, pixels(sidebar, source.progress), source);
 }
 
+// paintDrop shows where a drag would land: a ring on the entry it would go into, or a line where it would be put.
+void paintDrop(Sidebar *sidebar, HDC dc, const RECT &client) {
+    const NtSidebarDrag &drop = sidebar->drop;
+    const int inset = static_cast<int>(px(sidebar, 8)), thick = static_cast<int>(px(sidebar, 2));
+    draw::Painter painter(dc, client);
+    if (drop.ring >= 0 && drop.ring < sidebar->count) {
+        RECT row = pixels(sidebar, sidebar->entries[drop.ring].source.frame);
+        const RECT plate{row.left + inset, row.top + 1, client.right - inset, row.bottom - 1};
+        painter.ring(plate, static_cast<float>(px(sidebar, 6)), nt_chrome_accent(), static_cast<float>(thick));
+    } else if (drop.line_y >= 0) {
+        const int y = static_cast<int>(px(sidebar, drop.line_y - sidebar->offset));
+        fillRect(dc, RECT{static_cast<int>(px(sidebar, drop.line_x)), y - thick / 2, client.right - inset, y - thick / 2 + thick},
+                 nt_chrome_accent());
+    }
+}
+
 void paint(Sidebar *sidebar) {
     PAINTSTRUCT paint{};
     HDC target = BeginPaint(sidebar->window, &paint);
@@ -311,6 +337,7 @@ void paint(Sidebar *sidebar) {
         if (frame[1] > bottom) break;
         paintEntry(sidebar, dc, sidebar->entries[index], client.right);
     }
+    if (sidebar->dragging) paintDrop(sidebar, dc, client);
     BitBlt(target, paint.rcPaint.left, paint.rcPaint.top, paint.rcPaint.right - paint.rcPaint.left,
            paint.rcPaint.bottom - paint.rcPaint.top, dc, paint.rcPaint.left, paint.rcPaint.top, SRCCOPY);
     SelectObject(dc, oldBitmap);
@@ -412,6 +439,522 @@ void glideTo(Sidebar *sidebar, double offset, bool animated) {
     sidebar->gliding = true;
 }
 
+// contentPoint is `point` in 96-DPI content units, with a mouse message's MK_ keys as NtSidebarPoint's
+// UI Automation: the drawn sidebar answers as a tree of tree items, as the TreeView did, so a screen reader reads it and
+// the integration cases find its entries. An entry's provider holds its tag and looks the entry up on each call, so one
+// from before a re-layout follows its entry or reports it gone.
+int indexOfTag(const Sidebar *sidebar, int64_t tag) {
+    for (int index = 0; index < sidebar->count; ++index) {
+        if (sidebar->entries[index].source.tag == tag) return index;
+    }
+    return -1;
+}
+
+int parentOf(const Sidebar *sidebar, int index) {
+    const int depth = sidebar->entries[index].source.depth;
+    for (int at = index - 1; at >= 0; --at) {
+        if (sidebar->entries[at].source.depth < depth) return at;
+    }
+    return -1;
+}
+
+// siblingOf is the next (step 1) or previous (step -1) entry at `index`'s depth under the same parent, -1 when none.
+int siblingOf(const Sidebar *sidebar, int index, int step) {
+    const int depth = sidebar->entries[index].source.depth;
+    for (int at = index + step; at >= 0 && at < sidebar->count; at += step) {
+        const int other = sidebar->entries[at].source.depth;
+        if (other < depth) return -1;
+        if (other == depth) return at;
+    }
+    return -1;
+}
+
+int lastChildOf(const Sidebar *sidebar, int index) {
+    int last = -1;
+    const int depth = index < 0 ? -1 : sidebar->entries[index].source.depth;
+    for (int at = index + 1; at < sidebar->count; ++at) {
+        const int other = sidebar->entries[at].source.depth;
+        if (other <= depth) break;
+        if (other == depth + 1) last = at;
+    }
+    return last;
+}
+
+RECT screenRect(const Sidebar *sidebar, int index) {
+    RECT client{};
+    GetClientRect(sidebar->window, &client);
+    double frame[4];
+    memcpy(frame, sidebar->entries[index].source.frame, sizeof(frame));
+    frame[1] -= sidebar->offset;
+    RECT rect = pixels(sidebar, frame);
+    rect.right = client.right;
+    MapWindowPoints(sidebar->window, nullptr, reinterpret_cast<POINT *>(&rect), 2);
+    return rect;
+}
+
+void sendEntryClick(Sidebar *sidebar, int index, int32_t kind) {
+    const double *name = sidebar->entries[index].source.name;
+    NtSidebarPoint point{name[0] + 1, name[1] + name[3] / 2, kind, 0};
+    SendMessageW(GetParent(sidebar->window), NT_SIDEBAR_CLICK, 0, reinterpret_cast<LPARAM>(&point));
+}
+
+VARIANT bstr(const wchar_t *text) {
+    VARIANT value;
+    VariantInit(&value);
+    value.vt = VT_BSTR;
+    value.bstrVal = SysAllocString(text ? text : L"");
+    return value;
+}
+
+VARIANT boolean(bool on) {
+    VARIANT value;
+    VariantInit(&value);
+    value.vt = VT_BOOL;
+    value.boolVal = on ? VARIANT_TRUE : VARIANT_FALSE;
+    return value;
+}
+
+VARIANT integer(int number) {
+    VARIANT value;
+    VariantInit(&value);
+    value.vt = VT_I4;
+    value.lVal = number;
+    return value;
+}
+
+class RootProvider;
+IRawElementProviderFragment *entryProvider(HWND window, int64_t tag);
+IRawElementProviderFragment *rootOf(Sidebar *sidebar);
+
+class EntryProvider final : public IRawElementProviderSimple, public IRawElementProviderFragment, public ISelectionItemProvider,
+                      public IExpandCollapseProvider, public IScrollItemProvider {
+public:
+    EntryProvider(HWND window, int64_t tag) : window(window), tag(tag) {}
+
+    ULONG STDMETHODCALLTYPE AddRef() override { return InterlockedIncrement(&references); }
+    ULONG STDMETHODCALLTYPE Release() override {
+        const LONG left = InterlockedDecrement(&references);
+        if (!left) delete this;
+        return left;
+    }
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void **out) override {
+        if (id == __uuidof(IUnknown) || id == __uuidof(IRawElementProviderSimple)) *out = static_cast<IRawElementProviderSimple *>(this);
+        else if (id == __uuidof(IRawElementProviderFragment)) *out = static_cast<IRawElementProviderFragment *>(this);
+        else if (id == __uuidof(ISelectionItemProvider)) *out = static_cast<ISelectionItemProvider *>(this);
+        else if (id == __uuidof(IExpandCollapseProvider)) *out = static_cast<IExpandCollapseProvider *>(this);
+        else if (id == __uuidof(IScrollItemProvider)) *out = static_cast<IScrollItemProvider *>(this);
+        else { *out = nullptr; return E_NOINTERFACE; }
+        AddRef();
+        return S_OK;
+    }
+
+    // IRawElementProviderSimple
+    HRESULT STDMETHODCALLTYPE get_ProviderOptions(ProviderOptions *options) override {
+        *options = static_cast<ProviderOptions>(ProviderOptions_ServerSideProvider | ProviderOptions_UseComThreading);
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetPatternProvider(PATTERNID pattern, IUnknown **out) override {
+        *out = nullptr;
+        Sidebar *sidebar = nullptr;
+        const int index = find(&sidebar);
+        if (index < 0) return UIA_E_ELEMENTNOTAVAILABLE;
+        const bool parent = sidebar->entries[index].source.flags & NT_SIDEBAR_PARENT;
+        if (pattern == UIA_SelectionItemPatternId) *out = static_cast<ISelectionItemProvider *>(this);
+        else if (pattern == UIA_ScrollItemPatternId) *out = static_cast<IScrollItemProvider *>(this);
+        else if (pattern == UIA_ExpandCollapsePatternId && parent) *out = static_cast<IExpandCollapseProvider *>(this);
+        if (*out) AddRef();
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetPropertyValue(PROPERTYID property, VARIANT *value) override {
+        VariantInit(value);
+        Sidebar *sidebar = nullptr;
+        const int index = find(&sidebar);
+        if (index < 0) return UIA_E_ELEMENTNOTAVAILABLE;
+        const Entry &entry = sidebar->entries[index];
+        switch (property) {
+        case UIA_ControlTypePropertyId: *value = integer(UIA_TreeItemControlTypeId); break;
+        case UIA_NamePropertyId: *value = bstr(entry.title); break;
+        case UIA_HelpTextPropertyId: if (entry.info && entry.info[0]) *value = bstr(entry.info); break;
+        case UIA_ItemStatusPropertyId: if (entry.glyph[0]) *value = bstr(entry.glyph); break;
+        case UIA_IsKeyboardFocusablePropertyId: *value = boolean(true); break;
+        case UIA_HasKeyboardFocusPropertyId:
+            *value = boolean(GetFocus() == window && (entry.source.flags & NT_SIDEBAR_SELECTED));
+            break;
+        case UIA_IsOffscreenPropertyId: {
+            const double top = entry.source.frame[1] - sidebar->offset;
+            *value = boolean(top + entry.source.frame[3] <= 0 || top >= viewport(sidebar));
+            break;
+        }
+        default: break;
+        }
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE get_HostRawElementProvider(IRawElementProviderSimple **out) override {
+        *out = nullptr;
+        return S_OK;
+    }
+
+    // IRawElementProviderFragment
+    HRESULT STDMETHODCALLTYPE Navigate(NavigateDirection direction, IRawElementProviderFragment **out) override {
+        *out = nullptr;
+        Sidebar *sidebar = nullptr;
+        const int index = find(&sidebar);
+        if (index < 0) return UIA_E_ELEMENTNOTAVAILABLE;
+        int to = -1;
+        switch (direction) {
+        case NavigateDirection_Parent:
+            to = parentOf(sidebar, index);
+            if (to < 0) { *out = rootOf(sidebar); return S_OK; }
+            break;
+        case NavigateDirection_NextSibling: to = siblingOf(sidebar, index, 1); break;
+        case NavigateDirection_PreviousSibling: to = siblingOf(sidebar, index, -1); break;
+        case NavigateDirection_FirstChild:
+            if (index + 1 < sidebar->count && sidebar->entries[index + 1].source.depth > sidebar->entries[index].source.depth) to = index + 1;
+            break;
+        case NavigateDirection_LastChild: to = lastChildOf(sidebar, index); break;
+        default: break;
+        }
+        if (to >= 0) *out = entryProvider(window, sidebar->entries[to].source.tag);
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetRuntimeId(SAFEARRAY **out) override {
+        const int id[] = {UiaAppendRuntimeId, static_cast<int>(tag & 0xFFFFFFFF), static_cast<int>(tag >> 32)};
+        *out = SafeArrayCreateVector(VT_I4, 0, 3);
+        if (!*out) return E_OUTOFMEMORY;
+        for (LONG at = 0; at < 3; ++at) SafeArrayPutElement(*out, &at, const_cast<int *>(&id[at]));
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE get_BoundingRectangle(UiaRect *out) override {
+        *out = UiaRect{};
+        Sidebar *sidebar = nullptr;
+        const int index = find(&sidebar);
+        if (index < 0) return UIA_E_ELEMENTNOTAVAILABLE;
+        const RECT rect = screenRect(sidebar, index);
+        *out = UiaRect{static_cast<double>(rect.left), static_cast<double>(rect.top), static_cast<double>(rect.right - rect.left),
+                       static_cast<double>(rect.bottom - rect.top)};
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetEmbeddedFragmentRoots(SAFEARRAY **out) override {
+        *out = nullptr;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE SetFocus() override {
+        Sidebar *sidebar = nullptr;
+        if (find(&sidebar) < 0) return UIA_E_ELEMENTNOTAVAILABLE;
+        ::SetFocus(window);
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE get_FragmentRoot(IRawElementProviderFragmentRoot **out) override;
+
+    // ISelectionItemProvider
+    HRESULT STDMETHODCALLTYPE Select() override {
+        Sidebar *sidebar = nullptr;
+        const int index = find(&sidebar);
+        if (index < 0) return UIA_E_ELEMENTNOTAVAILABLE;
+        sendEntryClick(sidebar, index, 1);
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE AddToSelection() override { return UIA_E_INVALIDOPERATION; }
+    HRESULT STDMETHODCALLTYPE RemoveFromSelection() override { return UIA_E_INVALIDOPERATION; }
+    HRESULT STDMETHODCALLTYPE get_IsSelected(BOOL *out) override {
+        Sidebar *sidebar = nullptr;
+        const int index = find(&sidebar);
+        if (index < 0) return UIA_E_ELEMENTNOTAVAILABLE;
+        *out = (sidebar->entries[index].source.flags & NT_SIDEBAR_SELECTED) != 0;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE get_SelectionContainer(IRawElementProviderSimple **out) override {
+        *out = nullptr;
+        Sidebar *sidebar = nullptr;
+        if (find(&sidebar) < 0) return UIA_E_ELEMENTNOTAVAILABLE;
+        IRawElementProviderFragment *root = rootOf(sidebar);
+        HRESULT result = root->QueryInterface(__uuidof(IRawElementProviderSimple), reinterpret_cast<void **>(out));
+        root->Release();
+        return result;
+    }
+
+    // IExpandCollapseProvider: a double click folds or unfolds an entry with entries under it
+    HRESULT STDMETHODCALLTYPE Expand() override { return fold(true); }
+    HRESULT STDMETHODCALLTYPE Collapse() override { return fold(false); }
+    HRESULT STDMETHODCALLTYPE get_ExpandCollapseState(ExpandCollapseState *out) override {
+        Sidebar *sidebar = nullptr;
+        const int index = find(&sidebar);
+        if (index < 0) return UIA_E_ELEMENTNOTAVAILABLE;
+        const int32_t flags = sidebar->entries[index].source.flags;
+        *out = !(flags & NT_SIDEBAR_PARENT) ? ExpandCollapseState_LeafNode
+               : flags & NT_SIDEBAR_EXPANDED ? ExpandCollapseState_Expanded : ExpandCollapseState_Collapsed;
+        return S_OK;
+    }
+
+    // IScrollItemProvider
+    HRESULT STDMETHODCALLTYPE ScrollIntoView() override {
+        Sidebar *sidebar = nullptr;
+        const int index = find(&sidebar);
+        if (index < 0) return UIA_E_ELEMENTNOTAVAILABLE;
+        const double *frame = sidebar->entries[index].source.frame, view = viewport(sidebar);
+        double offset = sidebar->offset;
+        if (frame[1] < offset) offset = frame[1];
+        else if (frame[1] + frame[3] > offset + view) offset = frame[1] + frame[3] - view;
+        stopGlide(sidebar);
+        scrollTo(sidebar, clamped(sidebar, offset));
+        return S_OK;
+    }
+
+private:
+    int find(Sidebar **sidebar) const {
+        *sidebar = IsWindow(window) ? of(window) : nullptr;
+        return *sidebar ? indexOfTag(*sidebar, tag) : -1;
+    }
+    HRESULT fold(bool open) {
+        Sidebar *sidebar = nullptr;
+        const int index = find(&sidebar);
+        if (index < 0) return UIA_E_ELEMENTNOTAVAILABLE;
+        const int32_t flags = sidebar->entries[index].source.flags;
+        if (!(flags & NT_SIDEBAR_PARENT)) return UIA_E_INVALIDOPERATION;
+        if (((flags & NT_SIDEBAR_EXPANDED) != 0) != open) sendEntryClick(sidebar, index, 2);
+        return S_OK;
+    }
+
+    LONG references = 1;
+    HWND window;
+    int64_t tag;
+};
+
+class RootProvider final : public IRawElementProviderSimple, public IRawElementProviderFragment, public IRawElementProviderFragmentRoot,
+                     public ISelectionProvider {
+public:
+    explicit RootProvider(HWND window) : window(window) {}
+
+    ULONG STDMETHODCALLTYPE AddRef() override { return InterlockedIncrement(&references); }
+    ULONG STDMETHODCALLTYPE Release() override {
+        const LONG left = InterlockedDecrement(&references);
+        if (!left) delete this;
+        return left;
+    }
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void **out) override {
+        if (id == __uuidof(IUnknown) || id == __uuidof(IRawElementProviderSimple)) *out = static_cast<IRawElementProviderSimple *>(this);
+        else if (id == __uuidof(IRawElementProviderFragment)) *out = static_cast<IRawElementProviderFragment *>(this);
+        else if (id == __uuidof(IRawElementProviderFragmentRoot)) *out = static_cast<IRawElementProviderFragmentRoot *>(this);
+        else if (id == __uuidof(ISelectionProvider)) *out = static_cast<ISelectionProvider *>(this);
+        else { *out = nullptr; return E_NOINTERFACE; }
+        AddRef();
+        return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE get_ProviderOptions(ProviderOptions *options) override {
+        *options = static_cast<ProviderOptions>(ProviderOptions_ServerSideProvider | ProviderOptions_UseComThreading);
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetPatternProvider(PATTERNID pattern, IUnknown **out) override {
+        *out = pattern == UIA_SelectionPatternId ? static_cast<ISelectionProvider *>(this) : nullptr;
+        if (*out) AddRef();
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetPropertyValue(PROPERTYID property, VARIANT *value) override {
+        VariantInit(value);
+        switch (property) {
+        case UIA_ControlTypePropertyId: *value = integer(UIA_TreeControlTypeId); break;
+        case UIA_NamePropertyId: *value = bstr(L"Sessions"); break;
+        case UIA_AutomationIdPropertyId: *value = bstr(L"agterm-sidebar"); break;
+        case UIA_IsKeyboardFocusablePropertyId: *value = boolean(true); break;
+        case UIA_HasKeyboardFocusPropertyId: *value = boolean(::GetFocus() == window); break;
+        default: break;
+        }
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE get_HostRawElementProvider(IRawElementProviderSimple **out) override {
+        return UiaHostProviderFromHwnd(window, out);
+    }
+
+    HRESULT STDMETHODCALLTYPE Navigate(NavigateDirection direction, IRawElementProviderFragment **out) override {
+        *out = nullptr;
+        Sidebar *sidebar = IsWindow(window) ? of(window) : nullptr;
+        if (!sidebar || !sidebar->count) return S_OK;
+        if (direction == NavigateDirection_FirstChild) *out = entryProvider(window, sidebar->entries[0].source.tag);
+        else if (direction == NavigateDirection_LastChild) {
+            const int last = lastChildOf(sidebar, -1);
+            if (last >= 0) *out = entryProvider(window, sidebar->entries[last].source.tag);
+        }
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetRuntimeId(SAFEARRAY **out) override {
+        *out = nullptr;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE get_BoundingRectangle(UiaRect *out) override {
+        RECT rect{};
+        GetWindowRect(window, &rect);
+        *out = UiaRect{static_cast<double>(rect.left), static_cast<double>(rect.top), static_cast<double>(rect.right - rect.left),
+                       static_cast<double>(rect.bottom - rect.top)};
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetEmbeddedFragmentRoots(SAFEARRAY **out) override {
+        *out = nullptr;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE SetFocus() override {
+        ::SetFocus(window);
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE get_FragmentRoot(IRawElementProviderFragmentRoot **out) override {
+        *out = this;
+        AddRef();
+        return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE ElementProviderFromPoint(double x, double y, IRawElementProviderFragment **out) override {
+        *out = nullptr;
+        Sidebar *sidebar = IsWindow(window) ? of(window) : nullptr;
+        if (!sidebar) return S_OK;
+        POINT point{static_cast<LONG>(x), static_cast<LONG>(y)};
+        ScreenToClient(window, &point);
+        const double at = point.y * 96.0 / sidebar->dpi + sidebar->offset;
+        for (int index = 0; index < sidebar->count; ++index) {
+            const double *frame = sidebar->entries[index].source.frame;
+            if (at >= frame[1] && at < frame[1] + frame[3]) { *out = entryProvider(window, sidebar->entries[index].source.tag); break; }
+        }
+        if (!*out) { *out = this; AddRef(); }
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetFocus(IRawElementProviderFragment **out) override {
+        *out = nullptr;
+        Sidebar *sidebar = IsWindow(window) ? of(window) : nullptr;
+        const int caret = sidebar ? caretOf(sidebar) : -1;
+        if (caret >= 0) *out = entryProvider(window, sidebar->entries[caret].source.tag);
+        return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE GetSelection(SAFEARRAY **out) override {
+        Sidebar *sidebar = IsWindow(window) ? of(window) : nullptr;
+        const int caret = sidebar ? caretOf(sidebar) : -1;
+        *out = SafeArrayCreateVector(VT_UNKNOWN, 0, caret >= 0 ? 1 : 0);
+        if (!*out) return E_OUTOFMEMORY;
+        if (caret >= 0) {
+            IRawElementProviderFragment *entry = entryProvider(window, sidebar->entries[caret].source.tag);
+            LONG at = 0;
+            SafeArrayPutElement(*out, &at, static_cast<IUnknown *>(entry));
+            entry->Release();
+        }
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE get_CanSelectMultiple(BOOL *out) override { *out = FALSE; return S_OK; }
+    HRESULT STDMETHODCALLTYPE get_IsSelectionRequired(BOOL *out) override { *out = FALSE; return S_OK; }
+
+    static int caretOf(const Sidebar *sidebar) {
+        for (int index = 0; index < sidebar->count; ++index) {
+            if (sidebar->entries[index].source.flags & NT_SIDEBAR_SELECTED) return index;
+        }
+        return -1;
+    }
+
+private:
+    LONG references = 1;
+    HWND window;
+};
+
+HRESULT STDMETHODCALLTYPE EntryProvider::get_FragmentRoot(IRawElementProviderFragmentRoot **out) {
+    *out = nullptr;
+    Sidebar *sidebar = nullptr;
+    if (find(&sidebar) < 0) return UIA_E_ELEMENTNOTAVAILABLE;
+    IRawElementProviderFragment *root = rootOf(sidebar);
+    HRESULT result = root->QueryInterface(__uuidof(IRawElementProviderFragmentRoot), reinterpret_cast<void **>(out));
+    root->Release();
+    return result;
+}
+
+IRawElementProviderFragment *entryProvider(HWND window, int64_t tag) {
+    return static_cast<IRawElementProviderFragment *>(new EntryProvider(window, tag));
+}
+
+// rootOf is the sidebar's one root provider, with a reference for the caller.
+IRawElementProviderFragment *rootOf(Sidebar *sidebar) {
+    if (!sidebar->automation) sidebar->automation = static_cast<IRawElementProviderFragment *>(new RootProvider(sidebar->window));
+    IRawElementProviderFragment *root = sidebar->automation;
+    root->AddRef();
+    return root;
+}
+
+// announceCaret tells a listening screen reader the keyboard's entry changed while the sidebar has the keyboard.
+void announceCaret(Sidebar *sidebar, int64_t before) {
+    const int caret = RootProvider::caretOf(sidebar);
+    if (caret < 0 || GetFocus() != sidebar->window || sidebar->entries[caret].source.tag == before) return;
+    IRawElementProviderFragment *entry = entryProvider(sidebar->window, sidebar->entries[caret].source.tag);
+    UiaRaiseAutomationEvent(static_cast<EntryProvider *>(entry), UIA_AutomationFocusChangedEventId);
+    entry->Release();
+}
+
+NtSidebarPoint contentPoint(const Sidebar *sidebar, POINT point, WPARAM keys = 0) {
+    return NtSidebarPoint{point.x * 96.0 / sidebar->dpi, point.y * 96.0 / sidebar->dpi + sidebar->offset, 0,
+                          (keys & MK_CONTROL ? 1 : 0) | (keys & MK_SHIFT ? 2 : 0)};
+}
+
+// askDrop sends the parent NT_SIDEBAR_DRAG for `phase` at `point` (client pixels); 1 when it accepts.
+LRESULT askDrop(Sidebar *sidebar, int32_t phase, POINT point) {
+    const NtSidebarPoint at = contentPoint(sidebar, point);
+    sidebar->drop = NtSidebarDrag{at.x, at.y, phase, -1, 0, -1};
+    return SendMessageW(GetParent(sidebar->window), NT_SIDEBAR_DRAG, 0, reinterpret_cast<LPARAM>(&sidebar->drop));
+}
+
+void dragTo(Sidebar *sidebar, POINT point) {
+    askDrop(sidebar, 1, point);
+    InvalidateRect(sidebar->window, nullptr, FALSE);
+    RECT client{};
+    GetClientRect(sidebar->window, &client);
+    const int edge = static_cast<int>(px(sidebar, 24));
+    const int scroll = point.y < edge ? -1 : point.y >= client.bottom - edge ? 1 : 0;
+    if (scroll != sidebar->scroll) {
+        sidebar->scroll = scroll;
+        if (scroll) SetTimer(sidebar->window, dragScrollTimer, 30, nullptr); else KillTimer(sidebar->window, dragScrollTimer);
+    }
+}
+
+// endDrag ends a press or a drag: a drag drops when `drop`, a press that never moved is a click.
+void endDrag(Sidebar *sidebar, bool drop, POINT point, WPARAM keys = 0) {
+    const bool wasDragging = sidebar->dragging, wasPressed = sidebar->pressed;
+    sidebar->pressed = sidebar->dragging = false;
+    sidebar->scroll = 0;
+    KillTimer(sidebar->window, dragScrollTimer);
+    if (GetCapture() == sidebar->window) ReleaseCapture();
+    if (wasDragging) {
+        askDrop(sidebar, drop ? 2 : 3, point);
+        InvalidateRect(sidebar->window, nullptr, FALSE);
+    } else if (wasPressed && drop) {
+        NtSidebarPoint click = contentPoint(sidebar, point, keys);
+        click.kind = 1;
+        SendMessageW(GetParent(sidebar->window), NT_SIDEBAR_CLICK, 0, reinterpret_cast<LPARAM>(&click));
+    }
+}
+
+void updateTip(Sidebar *sidebar, int y) {
+    if (!sidebar->tip) return;
+    const double at = y * 96.0 / sidebar->dpi + sidebar->offset;
+    int found = -1;
+    for (int index = 0; index < sidebar->count; ++index) {
+        const double *frame = sidebar->entries[index].source.frame;
+        if (at >= frame[1] && at < frame[1] + frame[3]) { found = index; break; }
+    }
+    if (found == sidebar->tipEntry) return;
+    sidebar->tipEntry = found;
+    // only an entry drawn cut short has a tip: its whole name and info line
+    static wchar_t text[1024];
+    text[0] = 0;
+    if (found >= 0 && (sidebar->entries[found].source.flags & NT_SIDEBAR_TIPPED)) {
+        const Entry &entry = sidebar->entries[found];
+        wcsncpy_s(text, 1024, entry.title ? entry.title : L"", _TRUNCATE);
+        if (entry.info && entry.info[0]) {
+            wcsncat_s(text, 1024, L"\n", _TRUNCATE);
+            wcsncat_s(text, 1024, entry.info, _TRUNCATE);
+        }
+    }
+    SendMessageW(sidebar->tip, TTM_POP, 0, 0);
+    TTTOOLINFOW info{};
+    info.cbSize = TTTOOLINFOW_V2_SIZE;
+    info.hwnd = sidebar->window;
+    info.uId = 1;
+    info.lpszText = text;
+    SendMessageW(sidebar->tip, TTM_UPDATETIPTEXTW, 0, reinterpret_cast<LPARAM>(&info));
+}
+
 LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
     Sidebar *sidebar = of(window);
     if (!sidebar) return DefWindowProcW(window, message, wParam, lParam);
@@ -423,7 +966,48 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam, LPARAM lPar
         return 1;
     case WM_SIZE:
         updateScrollBar(sidebar);
+        if (sidebar->tip) {
+            TTTOOLINFOW info{};
+            info.cbSize = TTTOOLINFOW_V2_SIZE;
+            info.hwnd = window;
+            info.uId = 1;
+            GetClientRect(window, &info.rect);
+            SendMessageW(sidebar->tip, TTM_NEWTOOLRECTW, 0, reinterpret_cast<LPARAM>(&info));
+        }
         return 0;
+    case WM_MOUSEMOVE: {
+        const POINT point{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+        if (sidebar->dragging) {
+            dragTo(sidebar, point);
+            return 0;
+        }
+        if (sidebar->pressed && (abs(point.x - sidebar->press.x) > GetSystemMetrics(SM_CXDRAG) ||
+                                 abs(point.y - sidebar->press.y) > GetSystemMetrics(SM_CYDRAG))) {
+            // the parent says whether what was pressed can be dragged
+            if (askDrop(sidebar, 0, sidebar->press)) {
+                sidebar->dragging = true;
+                SendMessageW(sidebar->tip, TTM_POP, 0, 0);
+                dragTo(sidebar, point);
+            } else {
+                endDrag(sidebar, false, point);
+            }
+            return 0;
+        }
+        if (!sidebar->pressed) updateTip(sidebar, point.y);
+        return 0;
+    }
+    case WM_LBUTTONUP:
+        endDrag(sidebar, true, POINT{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)}, wParam);
+        return 0;
+    case WM_CAPTURECHANGED:
+        if (reinterpret_cast<HWND>(lParam) != window && (sidebar->pressed || sidebar->dragging)) endDrag(sidebar, false, sidebar->press);
+        return 0;
+    case WM_RBUTTONDOWN:
+        if (sidebar->dragging || sidebar->pressed) {
+            endDrag(sidebar, false, sidebar->press);
+            return 0;
+        }
+        break;
     case WM_MOUSEWHEEL: {
         UINT lines = 3;
         SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, &lines, 0);
@@ -434,6 +1018,15 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam, LPARAM lPar
         return 0;
     }
     case WM_TIMER:
+        if (wParam == dragScrollTimer && sidebar->dragging) {
+            POINT point{};
+            GetCursorPos(&point);
+            ScreenToClient(window, &point);
+            stopGlide(sidebar);
+            scrollTo(sidebar, clamped(sidebar, sidebar->offset + sidebar->scroll * (sidebar->fontSize + 15) / 4));
+            dragTo(sidebar, point);
+            return 0;
+        }
         if (wParam == glideTimer) {
             const double left = sidebar->target - sidebar->offset;
             // a third of the way each frame: about 120 ms to settle, faster when the wheel keeps turning
@@ -451,6 +1044,10 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam, LPARAM lPar
     case WM_KEYDOWN:
     case WM_SYSKEYDOWN:
         if (message == WM_SYSKEYDOWN) break;
+        if (wParam == VK_ESCAPE && (sidebar->dragging || sidebar->pressed)) {
+            endDrag(sidebar, false, sidebar->press);
+            return 0;
+        }
         SendMessageW(GetParent(window), NT_SIDEBAR_KEY, wParam, 0);
         return 0;
     case WM_CHAR:
@@ -496,17 +1093,39 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam, LPARAM lPar
         return reinterpret_cast<LRESULT>(sidebar->editBrush);
     }
     case WM_LBUTTONDOWN:
+        // a click acts on release, so a press can become a drag
+        SetFocus(window);
+        SetCapture(window);
+        sidebar->pressed = true;
+        sidebar->press = POINT{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+        return 0;
     case WM_LBUTTONDBLCLK: {
         SetFocus(window);
         // the point in 96-DPI content units; Swift's layout finds the entry and part
         NtSidebarPoint point{GET_X_LPARAM(lParam) * 96.0 / sidebar->dpi, GET_Y_LPARAM(lParam) * 96.0 / sidebar->dpi + sidebar->offset,
-                             message == WM_LBUTTONDBLCLK ? 2 : 1,
+                             2,
                              (GetKeyState(VK_CONTROL) < 0 ? 1 : 0) | (GetKeyState(VK_SHIFT) < 0 ? 2 : 0)};
         SendMessageW(GetParent(window), NT_SIDEBAR_CLICK, 0, reinterpret_cast<LPARAM>(&point));
         return 0;
     }
+    case WM_GETOBJECT:
+        if (static_cast<long>(lParam) == UiaRootObjectId) {
+            IRawElementProviderFragment *root = rootOf(sidebar);
+            IRawElementProviderSimple *simple = nullptr;
+            root->QueryInterface(__uuidof(IRawElementProviderSimple), reinterpret_cast<void **>(&simple));
+            const LRESULT result = UiaReturnRawElementProvider(window, wParam, lParam, simple);
+            simple->Release();
+            root->Release();
+            return result;
+        }
+        break;
     case WM_NCDESTROY:
+        if (sidebar->automation) {
+            UiaReturnRawElementProvider(window, 0, 0, nullptr);
+            sidebar->automation->Release();
+        }
         endEdit(sidebar, false);
+        if (sidebar->tip) DestroyWindow(sidebar->tip);
         release(sidebar);
         delete sidebar;
         SetWindowLongPtrW(window, GWLP_USERDATA, 0);
@@ -534,6 +1153,17 @@ extern "C" void *nt_sidebar_create(void *parent, uint32_t dpi) {
     sidebar->dpi = dpi;
     SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(sidebar));
     SetWindowTheme(window, nt_chrome_is_dark() ? L"DarkMode_Explorer" : L"Explorer", nullptr);
+    sidebar->tip = static_cast<HWND>(nt_tooltip_create(window));
+    if (sidebar->tip) {
+        TTTOOLINFOW info{};
+        info.cbSize = TTTOOLINFOW_V2_SIZE;
+        info.uFlags = TTF_SUBCLASS;
+        info.hwnd = window;
+        info.uId = 1;
+        info.lpszText = const_cast<wchar_t *>(L"");
+        SendMessageW(sidebar->tip, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&info));
+        SendMessageW(sidebar->tip, TTM_SETMAXTIPWIDTH, 0, MulDiv(480, static_cast<int>(dpi), 96));
+    }
     return window;
 }
 
@@ -550,6 +1180,8 @@ extern "C" void nt_sidebar_set(void *view, const NtSidebarEntry *entries, int32_
                                double info_size, double offset) {
     Sidebar *sidebar = of(static_cast<HWND>(view));
     if (!sidebar) return;
+    const int caret = RootProvider::caretOf(sidebar);
+    const int64_t caretTag = caret >= 0 ? sidebar->entries[caret].source.tag : 0;
     release(sidebar);
     sidebar->entries = count > 0 ? new Entry[count] : nullptr;
     for (int index = 0; index < count; ++index) {
@@ -566,6 +1198,7 @@ extern "C" void nt_sidebar_set(void *view, const NtSidebarEntry *entries, int32_
         entry.source.runs = nullptr;
     }
     sidebar->count = count;
+    sidebar->tipEntry = -2;
     sidebar->contentHeight = content_height;
     sidebar->fontSize = font_size;
     sidebar->infoSize = info_size;
@@ -574,6 +1207,7 @@ extern "C" void nt_sidebar_set(void *view, const NtSidebarEntry *entries, int32_
     else sidebar->offset = offset;
     updateScrollBar(sidebar);
     InvalidateRect(sidebar->window, nullptr, FALSE);
+    announceCaret(sidebar, caretTag);
 }
 
 extern "C" double nt_sidebar_offset(void *view) {

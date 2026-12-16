@@ -96,6 +96,21 @@ void Painter::fill(const RECT &rect, COLORREF color) {
     DeleteObject(solid);
 }
 
+void Painter::ring(const RECT &rect, float radius, COLORREF stroke, float width) {
+    if (target) {
+        solid->SetColor(d2dColor(stroke));
+        target->DrawRoundedRectangle(D2D1::RoundedRect(local(rect, width / 2), radius, radius), solid, width);
+        return;
+    }
+    HPEN pen = CreatePen(PS_SOLID, static_cast<int>(width > 1 ? width : 1), stroke);
+    HGDIOBJ oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH)), oldPen = SelectObject(dc, pen);
+    const int diameter = static_cast<int>(radius * 2);
+    RoundRect(dc, rect.left, rect.top, rect.right, rect.bottom, diameter, diameter);
+    SelectObject(dc, oldBrush);
+    SelectObject(dc, oldPen);
+    DeleteObject(pen);
+}
+
 void Painter::round(const RECT &rect, float radius, COLORREF color, COLORREF stroke, float width) {
     if (target) {
         D2D1_ROUNDED_RECT shape = D2D1::RoundedRect(local(rect, width / 2), radius, radius);
