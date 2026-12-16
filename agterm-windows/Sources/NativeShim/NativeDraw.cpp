@@ -200,8 +200,9 @@ bool Painter::symbol(UINT32 code, const RECT &box, COLORREF color, COLORREF behi
     switch (code) {
     case 0xE756:  // terminal
         rounded(1.5f, 2.5f, 14.5f, 13.5f, 2.6f, false);
-        { const Pt p[] = {{4.6f, 5.8f}, {7.0f, 8.0f}, {4.6f, 10.2f}}; shape(p, static_cast<int>(sizeof p / sizeof *p), false, false, 1.15f); }
-        { const Pt p[] = {{8.4f, 10.4f}, {11.6f, 10.4f}}; shape(p, static_cast<int>(sizeof p / sizeof *p), false, false, 1.15f); }
+        // a small prompt in the upper left and its cursor on the baseline, as the Mac's `terminal`
+        { const Pt p[] = {{4.4f, 5.2f}, {6.2f, 6.9f}, {4.4f, 8.6f}}; shape(p, static_cast<int>(sizeof p / sizeof *p), false, false, 1.15f); }
+        { const Pt p[] = {{7.4f, 8.6f}, {10.4f, 8.6f}}; shape(p, static_cast<int>(sizeof p / sizeof *p), false, false, 1.15f); }
         return true;
     case 0xF0E2:  // square.grid.2x2
         grid();
