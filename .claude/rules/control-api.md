@@ -388,8 +388,9 @@ entry's argv (`Entry.record` keeps the record), and `RemotesMigration` folds `re
 `remotes.conf` in once at launch, keeping both originals. `RemoteForwards` (agterm-win) holds a record's `forward`
 tunnels while its window is open (`window.list` `remote.forward`); a docker record's `create` is ensured in
 `RemoteHost.inspect` through `RemotesConf.ensureContainer`, and `server recreate` is a local-only CLI like `server install`.
-Core never detects Windows (#608): a Windows host is POSIX to every client through its `agterm-sh.exe`, whose copy
-beside `agterm-server.exe` points its `agtermctl` at that server's state. agterm-win's `RemoteHost.inspect` asks
+Core never detects Windows (#608): a Windows host is POSIX to every client through its `agterm-sh.exe`, which reaches
+whichever of agterm-win and agterm-server holds the shared state directory (#637), or with `--state-dir DIR` a server
+serving its own. agterm-win's `RemoteHost.inspect` asks
 `version` first and takes a reply listing `profiles` (only Windows hosts list them) as an answered Windows host:
 no install, start or #333 question, only the connect's protocol check.
 

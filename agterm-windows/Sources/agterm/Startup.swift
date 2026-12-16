@@ -34,6 +34,13 @@ enum Startup {
         log("startup: first window shown after \(milliseconds(since: began)) ms")
     }
 
+    /// abandon closes the banner of a launch that stops before any window.
+    static func abandon() {
+        guard bannerShown else { return }
+        bannerShown = false
+        nt_splash_close()
+    }
+
     /// finished ends the launch's last step once every window's sessions have started.
     static func finished() {
         finishStep()
