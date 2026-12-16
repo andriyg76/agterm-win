@@ -483,8 +483,8 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam, LPARAM lPar
         return 0;
     }
     case WM_RBUTTONUP:
-        // DefWindowProc turns it into WM_CONTEXTMENU, which reaches the parent as the keyboard's menu key does
-        SetFocus(window);
+        // DefWindowProc turns it into WM_CONTEXTMENU, which reaches the parent as the keyboard's menu key does; the
+        // keyboard stays where it was, as on the TreeView
         break;
     case endEditMessage:
         if (reinterpret_cast<HWND>(lParam) == sidebar->edit) endEdit(sidebar, wParam != 0);
