@@ -51,6 +51,7 @@ struct Sidebar {
     int scroll = 0;  // -1 or 1 while a drag holds the pointer by an edge
     HWND tip = nullptr;
     int tipEntry = -2;
+    wchar_t tipText[1024]{};
     IRawElementProviderFragment *automation = nullptr;  // UI Automation's root, made when a client first asks
     HWND edit = nullptr;  // a rename's field over the entry's name
     HFONT editFont = nullptr;
@@ -408,6 +409,8 @@ void updateScrollBar(Sidebar *sidebar) {
     ShowScrollBar(sidebar->window, SB_VERT, sidebar->contentHeight > view);
 }
 
+void retip(Sidebar *sidebar);
+
 void scrollTo(Sidebar *sidebar, double offset) {
     const double before = sidebar->offset;
     // the field would stay where the name was, as a TreeView's does not
@@ -416,6 +419,7 @@ void scrollTo(Sidebar *sidebar, double offset) {
     updateScrollBar(sidebar);
     if (sidebar->offset != before) {
         InvalidateRect(sidebar->window, nullptr, FALSE);
+        retip(sidebar);
         SendMessageW(GetParent(sidebar->window), NT_SIDEBAR_SCROLLED, 0, 0);
     }
 }
@@ -946,6 +950,9 @@ void updateTip(Sidebar *sidebar, int y) {
             wcsncat_s(text, 1024, entry.info, _TRUNCATE);
         }
     }
+    // a refresh that leaves the same text under the pointer keeps the tip being read
+    if (wcscmp(text, sidebar->tipText) == 0) return;
+    wcsncpy_s(sidebar->tipText, 1024, text, _TRUNCATE);
     SendMessageW(sidebar->tip, TTM_POP, 0, 0);
     TTTOOLINFOW info{};
     info.cbSize = TTTOOLINFOW_V2_SIZE;
@@ -953,6 +960,18 @@ void updateTip(Sidebar *sidebar, int y) {
     info.uId = 1;
     info.lpszText = text;
     SendMessageW(sidebar->tip, TTM_UPDATETIPTEXTW, 0, reinterpret_cast<LPARAM>(&info));
+}
+
+// retip answers the entry now under a pointer that stayed put while the entries or the scroll moved under it
+void retip(Sidebar *sidebar) {
+    if (!sidebar->tip) return;
+    sidebar->tipEntry = -2;
+    POINT point{};
+    RECT client{};
+    GetCursorPos(&point);
+    ScreenToClient(sidebar->window, &point);
+    GetClientRect(sidebar->window, &client);
+    updateTip(sidebar, PtInRect(&client, point) ? point.y : -1000000);
 }
 
 LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
@@ -1210,6 +1229,7 @@ extern "C" void nt_sidebar_set(void *view, const NtSidebarEntry *entries, int32_
     else sidebar->offset = offset;
     updateScrollBar(sidebar);
     InvalidateRect(sidebar->window, nullptr, FALSE);
+    retip(sidebar);
     announceCaret(sidebar, caretTag);
 }
 
