@@ -4969,19 +4969,19 @@ final class NativeShell {
                     let mark = bar.dashboard ? nil : windowMark
                     let markSpan = bar.markSpan(mark)
                     let hwnd = UnsafeMutableRawPointer(window), paintDpi = dpi, active: Int32 = windowActive ? 1 : 0, strip = footerStrip
-                    func paint(label: UnsafePointer<UInt16>?) {
+                    func paint(label: UnsafePointer<UInt16>?, dashboard: UnsafePointer<nt_dashboard>?) {
                         let (light, dark) = mark?.tint.map { ($0.color.rgb(dark: false), $0.color.rgb(dark: true)) } ?? (0, 0)
-                        withDashboardPaint { dashboard in
-                            nt_title_bar_paint(hwnd, paintDpi, bar.height, bar.contentTop, bar.appIcon.right,
-                                               iconLit ? 1 : 0, title.baseAddress, bar.title.left, bar.title.right, buttons.baseAddress,
-                                               Int32(buttons.count), active, tabPtr, tabCount, markSpan.left, markSpan.right,
-                                               light, dark, mark?.paintParts ?? 0, label, strip.right, strip.top, strip.bottom, dashboard)
-                        }
+                        nt_title_bar_paint(hwnd, paintDpi, bar.height, bar.contentTop, bar.appIcon.right,
+                                           iconLit ? 1 : 0, title.baseAddress, bar.title.left, bar.title.right, buttons.baseAddress,
+                                           Int32(buttons.count), active, tabPtr, tabCount, markSpan.left, markSpan.right,
+                                           light, dark, mark?.paintParts ?? 0, label, strip.right, strip.top, strip.bottom, dashboard)
                     }
-                    if let name = mark?.name {
-                        Array(name.utf16 + [0]).withUnsafeBufferPointer { paint(label: $0.baseAddress) }
-                    } else {
-                        paint(label: nil)
+                    withDashboardPaint { dashboard in
+                        if let name = mark?.name {
+                            Array(name.utf16 + [0]).withUnsafeBufferPointer { paint(label: $0.baseAddress, dashboard: dashboard) }
+                        } else {
+                            paint(label: nil, dashboard: dashboard)
+                        }
                     }
                 }
             }
