@@ -195,7 +195,6 @@ final class NativeShell {
     var zmx: ZmxLaunch { NativeApp.zmx }
     var zmxClient: ZmxClient { NativeApp.zmxClient }
     var window: HWND?
-    var tree: UnsafeMutableRawPointer?
     /// beforeFullscreen is the style and placement full screen replaced, nil while the window is not full screen.
     var beforeFullscreen: (style: LONG_PTR, placement: WINDOWPLACEMENT)?
     /// tintPlacement is the last Tint ▸ Show On pick, app-wide and in memory only, as on a Mac: an untinted row shows it
@@ -281,7 +280,7 @@ final class NativeShell {
     var sessionAskPanel: AskPanel?
     private var profiles: [LaunchProfile] { NativeApp.profiles }
     var selected: Foundation.UUID?
-    /// ownSidebar is the sidebar drawn from SidebarLayout (#720), shown instead of the tree unless AGTERM_SIDEBAR=tree.
+    /// ownSidebar is the sidebar drawn from SidebarLayout (#720).
     var ownSidebar: UnsafeMutableRawPointer?
     var ownSource: (roots: [SidebarRoot], rows: [SidebarRow])?
     var ownLayout: SidebarLayout?
@@ -314,16 +313,14 @@ final class NativeShell {
     }
     // Positive tree tags address sessions. Negative tags address group rows, which take no selection.
     private(set) var tagged: [Foundation.UUID] = []
-    private var sidebarGroups: [(destination: SidebarDestination, item: UnsafeMutableRawPointer)] = []
+    private var sidebarGroups: [SidebarDestination] = []
     private var footerButtons: [NativeMenu.Command: HWND] = [:]
     /// footerStrip is the sidebar footer's band in the client, empty while the sidebar is hidden.
     private var footerStrip = RECT()
-    private var dimmed: [UInt8] = []
-    private var items: [Foundation.UUID: UnsafeMutableRawPointer] = [:]
+    private var items: [Foundation.UUID: Int64] = [:]
     /// sidebarMarks are the session rows a Ctrl or Shift click marked with the selection, all in one tree, so a drag moves
     /// them together (#662); a selection the user makes, or Esc, clears them.
     private var sidebarMarks: [Foundation.UUID] = []
-    private var sidebarMarksShown = false
     var sidebarMarksForOwnSidebar: [Foundation.UUID] { sidebarMarks }
     /// SidebarShape places a row: its id, depth in display order, kind and fold. SidebarDrawn is what the row shows.
     struct SidebarShape: Equatable, Sendable {
@@ -342,12 +339,12 @@ final class NativeShell {
         var tintLight: UInt32
         var tintDark: UInt32
         var tintParts: Int32
-        /// icon is the row's Segoe MDL2 Assets glyph, 0 for none; iconStyle is nt_tree_decorate's.
+        /// icon is the row's icon code point, 0 for none; iconStyle is NtSidebarEntry's icon_style.
         var icon: UInt16 = 0
         var iconStyle: Int32 = 0
         var progress: ShownProgress?
 
-        /// state is the row's bar as nt_tree_progress takes it, 0 for none.
+        /// state is the row's bar as NtSidebarEntry's progress_state takes it, 0 for none.
         var progressState: Int32 {
             switch progress?.progress.state {
             case nil: 0
@@ -371,9 +368,8 @@ final class NativeShell {
         let item: SessionSidebar.Item
         let server: Server?
     }
-    /// renderedRows is what the tree shows, nil until a build put every row in; rowNodes and rowTags line up with it.
+    /// renderedRows is what the sidebar shows, nil until the first pass; rowTags line up with it.
     private(set) var renderedRows: [SidebarRow]?
-    private var rowNodes: [UnsafeMutableRawPointer] = []
     private(set) var rowTags: [Int64] = []
     private var rebuildPosted = false
     /// progressObserved lists the stores a sidebar pass is armed to watch for the next change to a shown progress report,
@@ -446,8 +442,7 @@ final class NativeShell {
         dpi = GetDpiForWindow(window)
         tooltip = nt_tooltip_create(UnsafeMutableRawPointer(window))
         palette = nt_palette_create(UnsafeMutableRawPointer(window), dpi)
-        tree = nt_tree_create(UnsafeMutableRawPointer(window), dpi)
-        if ProcessInfo.processInfo.environment["AGTERM_SIDEBAR"] != "tree" { ownSidebar = nt_sidebar_create(UnsafeMutableRawPointer(window), dpi) }
+        ownSidebar = nt_sidebar_create(UnsafeMutableRawPointer(window), dpi)
         applyInterfaceFonts(settings.appearance)
         makeSidebarFooter()
         makeNoticeBar()
@@ -1219,9 +1214,6 @@ final class NativeShell {
     private func applySidebarMetrics(fontSize: Double) {
         ownFontSize = fontSize
         if ownSidebar != nil { pushOwnSidebar() }
-        guard let tree else { return }
-        let density = settings.interface.density
-        nt_tree_set_metrics(tree, fontSize, AppSettings.sidebarRowHeight(fontSize: fontSize, density: density), density == .compact ? 1 : 0)
     }
 
     /// systemAppearanceChanged follows Windows switching between light and dark mode.
@@ -1838,7 +1830,7 @@ final class NativeShell {
 
     private func sidebarGroup(_ tag: Int64) -> SidebarDestination? {
         guard tag < 0, tag >= -Int64(sidebarGroups.count) else { return nil }
-        return sidebarGroups[Int(-tag - 1)].destination
+        return sidebarGroups[Int(-tag - 1)]
     }
 
     /// rowID is what a row stands for: a session, or a named workspace, local or a server's.
@@ -2090,16 +2082,9 @@ final class NativeShell {
         ([localStore] + servers.map(\.remote.store)).lazy.flatMap(\.workspaces).first { $0.id == id && !$0.isRoot }
     }
 
-    private var requestedSidebarRename: Foundation.UUID?
-
     func startRename(_ id: Foundation.UUID?) {
-        guard let tree, let id else { return }
-        let row = items[id] ?? sidebarGroups.first { rowID(destination: $0.destination) == id }?.item
-        guard let item = row, items[id] == nil || canRename(id) else { return }
-        if ownSidebar != nil { return ownRename(id) }
-        requestedSidebarRename = id
-        defer { requestedSidebarRename = nil }
-        nt_tree_edit(tree, item)
+        guard let id, items[id] != nil ? canRename(id) : sidebarGroups.contains(where: { rowID(destination: $0) == id }) else { return }
+        ownRename(id)
     }
 
     /// ownRename opens the drawn sidebar's field over `id`'s name, scrolled into view first.
@@ -2113,7 +2098,8 @@ final class NativeShell {
         nt_sidebar_edit(view, &box, Array(name.utf16) + [0])
     }
 
-    /// ownRenamed ends the drawn sidebar's rename as labelEdit ends the tree's.
+    /// ownRenamed ends a rename: the text renames the local session here or the server's session there, and an empty
+    /// one restores the automatic name.
     fileprivate func ownRenamed(keep: Bool, text: UnsafePointer<UInt16>?) {
         guard let id = ownRenaming else { return }
         ownRenaming = nil
@@ -2125,37 +2111,6 @@ final class NativeShell {
         }
     }
 
-    /// labelEdit answers the tree's in-place rename: it starts from the plain name, and the result renames the local
-    /// session here or the server's session there; an empty one restores the automatic name.
-    fileprivate func labelEdit(_ notification: LPARAM) -> LRESULT? {
-        var tag: Int64 = 0
-        var text = [UInt16](repeating: 0, count: 512)
-        let stage = nt_tree_label_edit(Int(notification), &tag, &text, Int32(text.count))
-        guard stage != 0 else { return nil }
-        let id = rowID(tag)
-        switch stage {
-        case 1:
-            guard let id, id == requestedSidebarRename, let tree, let name = name(of: id) else { return 1 }
-            nt_tree_set_edit_text(tree, Array(name.utf16) + [0])
-            return 0
-        case 2:
-            let name = String(decodingCString: text, as: UTF16.self)
-            // A click on another row can end editing while TreeView is still handling that click.
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                if let id { rename(id, to: name) }
-                syncSidebarSelection()
-                focus()
-            }
-            return 0
-        default:
-            DispatchQueue.main.async { [weak self] in
-                self?.syncSidebarSelection()
-                self?.focus()
-            }
-            return 0
-        }
-    }
 
     private func rename(_ id: Foundation.UUID, to name: String) {
         if namedWorkspace(id) != nil {
@@ -3493,7 +3448,6 @@ final class NativeShell {
         let client = clientRect
         let width = sidebarWidth
         let sidebarVisibility = settings.sidebarVisible && !zoomed ? SW_SHOW : SW_HIDE
-        ShowWindow(tree?.assumingMemoryBound(to: HWND__.self), ownSidebar == nil ? sidebarVisibility : SW_HIDE)
         ShowWindow(ownSidebar?.assumingMemoryBound(to: HWND__.self), sidebarVisibility)
         let footer = Set(footerShown(Array(footerButtons.keys)))
         for (command, button) in footerButtons { ShowWindow(button, footer.contains(command) ? sidebarVisibility : SW_HIDE) }
@@ -3504,7 +3458,6 @@ final class NativeShell {
         let content = contentSpan
         noticeWindow?.place(y: noticeWindow?.state.position == .bottom ? content.bottom : titleBar.contentTop, width: client.right)
         let footerTop = max(content.top, content.bottom - scaled(30))
-        MoveWindow(tree?.assumingMemoryBound(to: HWND__.self), 0, content.top, width, footerTop - content.top, true)
         MoveWindow(ownSidebar?.assumingMemoryBound(to: HWND__.self), 0, content.top, width, footerTop - content.top, true)
         if ownSidebar != nil { pushOwnSidebar() }
         footerStrip = sidebarVisibility == SW_SHOW ? RECT(left: 0, top: footerTop, right: width, bottom: content.bottom) : RECT()
@@ -3649,7 +3602,6 @@ final class NativeShell {
     func rebuild() -> Bool {
         syncEvents()
         applyBackgrounds()
-        guard let tree else { return false }
         let known = Set(([localStore] + servers.map(\.remote.store)).flatMap { $0.workspaces.flatMap(\.sessions).map(\.id) })
         let gone = Set(navigationHistory.entries).subtracting(known)
         if !gone.isEmpty { navigationHistory.remove(gone) }
@@ -3681,26 +3633,8 @@ final class NativeShell {
         for index in rows.indices where !rows[index].shape.workspace { rows[index].content.progress = progress[rows[index].shape.id] }
         ownSource = (roots, rows)
         let plan = SidebarReconcile.plan(from: renderedRows, to: rows)
-        let busy = nt_tree_busy(tree)
-        // a rename holds the tree, but a bar redraws in place without touching the row being edited, as on a Mac
-        let barsOnly = if case .update(let changed) = plan, let rendered = renderedRows {
-            changed.allSatisfy { rendered[$0].content.sameButProgress(rows[$0].content) }
-        } else { false }
-        if (busy & 2 != 0 && !barsOnly) || (plan == .rebuild && busy != 0) {
-            deferSidebarSync()
-            return false
-        }
-        let hidden = settings.interface.hidden
-        nt_tree_set_icons(tree, hidden.contains(.workspaceIcons) && hidden.contains(.sessionIcons) ? 0 : 1)
-        nt_tree_set_chevrons(tree, hidden.contains(.workspaceChevrons) ? 0 : 1)
-        switch plan {
-        case .update(let changed):
-            guard let rendered = renderedRows else { break }
-            for index in changed { update(rowNodes[index], tag: rowTags[index], from: rendered[index].content, to: rows[index].content) }
-            renderedRows = rows
-        case .rebuild:
-            build(roots, rows: rows)
-        }
+        if plan == .rebuild { register(roots) }
+        renderedRows = rows
         syncSidebarSelection()
         updateBlink(rows.contains { $0.content.blink || $0.content.progressState == 3 })
         refreshSidebarFooter()
@@ -3710,61 +3644,24 @@ final class NativeShell {
         return plan == .rebuild
     }
 
-    /// build puts every row in the tree again; `rows` is `roots` flattened in display order.
-    private func build(_ roots: [SidebarRoot], rows: [SidebarRow]) {
-        guard let tree else { return }
-        nt_tree_clear(tree)
-        defer { nt_tree_end_rebuild(tree) }
+    /// register numbers every row again, in display order: a session's tag counts up from 1, a workspace's down from -1.
+    private func register(_ roots: [SidebarRoot]) {
         tagged = []
-        dimmed = []
         items = [:]
         sidebarGroups = []
-        rowNodes = []
         rowTags = []
-        var complete = true
-        func add(_ item: SessionSidebar.Item, under parent: UnsafeMutableRawPointer?, server: Server?) {
-            let destination: SidebarDestination?
-            let tag: Int64
+        func add(_ item: SessionSidebar.Item, server: Server?) {
             if item.isWorkspace {
-                destination = server.map { .server($0.group, workspace: item.id) } ?? .local(workspace: item.id)
-                tag = -Int64(sidebarGroups.count + 1)
+                sidebarGroups.append(server.map { .server($0.group, workspace: item.id) } ?? .local(workspace: item.id))
+                rowTags.append(-Int64(sidebarGroups.count))
             } else {
-                destination = nil
                 tagged.append(item.id)
-                dimmed.append(item.ended ? 1 : 0)
-                tag = Int64(tagged.count)
+                items[item.id] = Int64(tagged.count)
+                rowTags.append(Int64(tagged.count))
             }
-            guard let node = nt_tree_add(tree, parent, Array(item.title.utf16) + [0], tag, item.expanded ? 1 : 0) else {
-                complete = false
-                return
-            }
-            if let destination { sidebarGroups.append((destination, node)) } else { items[item.id] = node }
-            decorate(node, rows[rowNodes.count].content)
-            if rows[rowNodes.count].content.progress != nil { showProgress(node, rows[rowNodes.count].content) }
-            rowNodes.append(node)
-            rowTags.append(tag)
-            item.children.forEach { add($0, under: node, server: server) }
+            item.children.forEach { add($0, server: server) }
         }
-        roots.forEach { add($0.item, under: nil, server: $0.server) }
-        // a row the tree refused leaves the next pass nothing to compare against, so it builds again
-        renderedRows = complete ? rows : nil
-    }
-
-    /// update redraws one row in place, its title only when that changed.
-    private func update(_ node: UnsafeMutableRawPointer, tag: Int64, from before: SidebarDrawn, to after: SidebarDrawn) {
-        guard let tree else { return }
-        if tag > 0, Int(tag) <= dimmed.count { dimmed[Int(tag) - 1] = after.ended ? 1 : 0 }
-        if after.progress != before.progress { showProgress(node, after) }
-        guard !after.sameButProgress(before) else { return }
-        let title = after.title != before.title ? Array(after.title.utf16) + [0] : nil
-        nt_tree_update(tree, node, title, after.icon, after.iconStyle, after.glyph.map { Array($0.utf16) + [0] }, after.rgb, after.blink ? 1 : 0,
-                       after.info?.text, after.info?.runs, after.info?.runCount ?? 0, after.tintLight, after.tintDark, after.tintParts)
-    }
-
-    private func showProgress(_ node: UnsafeMutableRawPointer, _ drawn: SidebarDrawn) {
-        guard let tree else { return }
-        nt_tree_progress(tree, node, drawn.progressState, Int32(drawn.progress?.progress.percent ?? -1),
-                         drawn.progress.map { Array($0.label.utf16) + [0] })
+        roots.forEach { add($0.item, server: $0.server) }
     }
 
     /// sessionProgress is the report each session's row shows, none while Settings ▸ Interface hides the bar. The first
@@ -3819,20 +3716,6 @@ final class NativeShell {
         return (storeOf(sidebarDestination(for: id)), .session(id))
     }
 
-    fileprivate func beginDrag(_ tag: Int64) {
-        guard let tree, dragRow(tag) != nil else { return }
-        nt_tree_drag(tree, tag)
-    }
-
-    /// sidebarDrag answers the tree's NT_TREE_DRAG: what a hovered row shows, and on the drop the commands it sends.
-    /// A drag never crosses trees, since each tree's commands go to its own owner.
-    fileprivate func sidebarDrag(_ lParam: LPARAM) -> LRESULT {
-        guard let query = UnsafePointer<NtTreeDrag>(bitPattern: Int(lParam))?.pointee,
-              let answer = dropAnswer(from: query.source, to: query.target, zone: query.zone) else { return 0 }
-        if query.phase == 1 { runDrop(answer.steps) }
-        return LRESULT(answer.shown)
-    }
-
     /// dropAnswer is what dropping row `source` on row `target`'s `zone` sends, and what to show for it: 1 before the
     /// row, 2 on it, 3 right after it, 4 after its whole open group.
     func dropAnswer(from source: Int64, to target: Int64, zone: Int32) -> (steps: [SidebarDrag.Step], shown: Int)? {
@@ -3883,10 +3766,6 @@ final class NativeShell {
     func showMarks(_ marks: [Foundation.UUID]) {
         sidebarMarks = marks.count > 1 ? marks.filter { items[$0] != nil } : []
         if ownSidebar != nil { pushOwnSidebar() }
-        guard let tree, sidebarMarksShown || !sidebarMarks.isEmpty else { return }
-        let marked = Set(sidebarMarks)
-        for (id, node) in items { nt_tree_mark(tree, node, marked.contains(id) ? 1 : 0) }
-        sidebarMarksShown = !sidebarMarks.isEmpty
     }
 
     /// runDrop sends a drop's commands once the mouse-up that made it has returned.
@@ -3934,11 +3813,7 @@ final class NativeShell {
     }
 
     private func syncSidebarSelection() {
-        guard let tree else { return }
-        nt_tree_select(tree, selected.flatMap { items[$0] })
-        if ownSidebar != nil { pushOwnSidebar() }
-        // a rebuild makes every row again, unmarked
-        if !sidebarMarks.isEmpty { sidebarMarksShown = true }
+        // a row gone since the marks were made drops out of them
         showMarks(sidebarMarks)
     }
 
@@ -3956,12 +3831,6 @@ final class NativeShell {
                             tintParts: Int32(parts), icon: icon?.glyph ?? 0, iconStyle: Int32(style))
     }
 
-    private func decorate(_ node: UnsafeMutableRawPointer, _ drawn: SidebarDrawn) {
-        guard drawn.icon != 0 || drawn.glyph != nil || drawn.info != nil || drawn.tintParts != 0, let tree else { return }
-        nt_tree_decorate(tree, node, drawn.icon, drawn.iconStyle, drawn.glyph.map { Array($0.utf16) + [0] }, drawn.rgb, drawn.blink ? 1 : 0,
-                         drawn.info?.text, drawn.info?.runs, drawn.info?.runCount ?? 0, drawn.tintLight, drawn.tintDark, drawn.tintParts)
-    }
-
     /// updateBlink runs the pulse timer only while some row's status blinks.
     private func updateBlink(_ wanted: Bool) {
         guard let window, wanted != blinking else { return }
@@ -3971,7 +3840,7 @@ final class NativeShell {
         } else {
             KillTimer(window, NativeShell.blinkTimer)
             blinkLevel = 0
-            if let tree { _ = nt_tree_blink(tree, 0) }
+            if let ownSidebar { nt_sidebar_blink(ownSidebar, 0) }
         }
     }
 
@@ -3979,26 +3848,18 @@ final class NativeShell {
     /// With Windows' animation effects off a pulsing glyph holds still, as a Mac's does under Reduce Motion; read per tick,
     /// so turning them back on resumes the pulse.
     fileprivate func blinkTick() {
-        if let tree {
+        if let ownSidebar {
             let animated = nt_animations_enabled() != 0
-            _ = nt_tree_progress_frame(tree, animated ? Int32(GetTickCount64() % 1400 * 1000 / 1400) : -1)
+            _ = nt_sidebar_progress_frame(ownSidebar, animated ? Int32(GetTickCount64() % 1400 * 1000 / 1400) : -1)
         }
         let level = nt_animations_enabled() != 0 ? StatusGlyph.pulseLevel(milliseconds: GetTickCount64()) : 0
         guard level != blinkLevel else { return }
         blinkLevel = level
-        if let tree { _ = nt_tree_blink(tree, level) }
         if let ownSidebar { nt_sidebar_blink(ownSidebar, level) }
     }
 
-    fileprivate func customDraw(_ notification: LPARAM) -> LRESULT? {
-        let result = dimmed.withUnsafeBufferPointer { sessions in
-            nt_tree_custom_draw(Int(notification), sessions.baseAddress, Int64(sessions.count))
-        }
-        return result < 0 ? nil : LRESULT(result)
-    }
-
     func userSelected(_ tag: Int64) {
-        guard requestedSidebarRename == nil else { return }
+        guard ownRenaming == nil else { return }
         showMarks([])
         guard tag > 0, Int(tag) <= tagged.count else { return }
         select(tagged[Int(tag) - 1], records: true)
@@ -4072,7 +3933,6 @@ final class NativeShell {
     fileprivate func dpiChanged(_ dpi: UInt32, suggested: RECT) {
         self.dpi = dpi
         if let window { nt_window_icons(UnsafeMutableRawPointer(window)) }
-        if let tree { nt_tree_set_dpi(tree, dpi) }
         if let ownSidebar { nt_sidebar_set_dpi(ownSidebar, dpi) }
         captions.forEach { SendMessageW($0, UINT(WM_SETFONT), WPARAM(UInt(bitPattern: Int(bitPattern: captionFont))), 1) }
         if let findBar { nt_find_bar_set_dpi(UnsafeMutableRawPointer(findBar), dpi) }
@@ -4115,7 +3975,7 @@ final class NativeShell {
             return true
         }
         let owner = { (shell: NativeShell) in
-            [shell.tree, shell.ownSidebar].contains { $0.map { message.hwnd == $0.assumingMemoryBound(to: HWND__.self) } ?? false }
+            shell.ownSidebar.map { message.hwnd == $0.assumingMemoryBound(to: HWND__.self) } ?? false
         }
         let shell = failedPage ? NativeApp.shell(for: GetAncestor(message.hwnd, UINT(GA_ROOT))) : NativeApp.shells.first(where: owner)
         guard let shell, let chord = Keys.chord(virtualKey: Int32(truncatingIfNeeded: message.wParam)) else { return false }
@@ -4386,12 +4246,6 @@ final class NativeShell {
         }
         if owner !== self { NativeApp.raise(owner) }
         owner.newServerSession(on: server)
-    }
-
-    fileprivate func treeMenu(x: Int32, y: Int32) {
-        guard let tree else { return }
-        var point = POINT(x: x, y: y)
-        sidebarMenu(nt_tree_item_at(tree, &point.x, &point.y), at: point)
     }
 
     /// ownSidebarMenu shows the drawn sidebar's menu for the entry under a right click, or under the keyboard's entry.
@@ -5191,40 +5045,6 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             shell.ownSidebarCharacter(UInt16(truncatingIfNeeded: wParam))
             return 0
         case UINT(WM_NOTIFY):
-            if let result = shell.customDraw(lParam) { return result }
-            if nt_tree_infotip(Int(lParam)) != 0 { return 0 }
-            if let result = shell.labelEdit(lParam) { return result }
-            var row: Int64 = 0
-            var expanded: Int32 = 0
-            if nt_tree_begin_drag(Int(lParam), &row) != 0 {
-                shell.beginDrag(row)
-                return 0
-            }
-            if nt_tree_expanded(Int(lParam), &row, &expanded) != 0 {
-                // the hidden tree under a drawn sidebar unfolds to its selection on its own; only the drawn one folds
-                if shell.ownSidebar == nil { shell.folded(row, expanded: expanded != 0) }
-                return 0
-            }
-            if let key = UnsafePointer<NMTVKEYDOWN>(bitPattern: Int(lParam)), key.pointee.hdr.code == UINT(TVN_KEYDOWN),
-               let chord = Keys.chord(virtualKey: Int32(key.pointee.wVKey)) {
-                switch Keys.keymap.press(chord) {
-                case .command(let command):
-                    shell.windowCommand(command)
-                    return 1
-                case .custom(let command):
-                    shell.runCustomCommand(command, sessionless: true)
-                    return 1
-                case .consumed: return 1
-                case .pass: break
-                }
-            }
-            var tag: Int64 = 0
-            if nt_tree_selection_changing(Int(lParam), &tag) != 0 {
-                // the tree is still in its notification; selecting rebuilds it
-                if tag > 0 { DispatchQueue.main.async { MainActor.assumeIsolated { shell.userSelected(tag) } } }
-                return 1
-            }
-            if nt_tree_selection_changed(Int(lParam), &tag) != 0 { shell.userSelected(tag) }
             return 0
         case UINT(WM_NCCALCSIZE):
             return NativeShell.clientArea(window, wParam, lParam)
@@ -5273,11 +5093,6 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             return 0
         case UINT(NT_DIVIDER_HIT):
             return shell.onSidebarDivider(screen: lParam) ? 1 : 0
-        case UINT(NT_TREE_DRAG):
-            return shell.sidebarDrag(lParam)
-        case UINT(NT_TREE_MARK):
-            shell.markRow(Int64(lParam), mode: wParam)
-            return 0
         case UINT(NT_PAGE_STATE):
             PageOverlayFrame.drainAll()
             shell.placeOverlays()
@@ -5313,10 +5128,6 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             return 0
         case UINT(WM_CONTEXTMENU) where !NativeShell.fromKeyboard(lParam) && shell.onTitleButton(lParam):
             return 0
-        case UINT(WM_CONTEXTMENU) where (shell.tree.map { UInt(bitPattern: $0) } ?? 0) == wParam:
-            let x = Int32(Int16(truncatingIfNeeded: lParam)), y = Int32(Int16(truncatingIfNeeded: lParam >> 16))
-            shell.treeMenu(x: x, y: y)
-            return 0
         case UINT(WM_CTLCOLORSTATIC):
             return shell.staticColors(HDC(bitPattern: UInt(wParam)), HWND(bitPattern: Int(lParam)))
         case UINT(WM_DPICHANGED):
@@ -5336,8 +5147,7 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             if wParam == WPARAM(SPI_SETHIGHCONTRAST) { shell.applyChrome() }
             return DefWindowProcW(window, message, wParam, lParam)
         case UINT(WM_SYSCOLORCHANGE):
-            // High Contrast's colors; the tree, a common control, takes the message only from its parent
-            if let tree = shell.tree { SendMessageW(tree.assumingMemoryBound(to: HWND__.self), message, wParam, lParam) }
+            // High Contrast's colors
             shell.applyChrome()
             return 0
         case WinKeyHook.commandMessage:
