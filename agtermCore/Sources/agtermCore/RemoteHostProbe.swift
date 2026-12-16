@@ -38,11 +38,12 @@ public enum RemoteHostProbe {
     /// platformCommand reads the system and architecture: one ssh line, or the `remote.properties` command running sh.
     public static func platformCommand(_ connection: TerminfoInstall.Connection, ssh: String = "ssh",
                                        remotes: RemoteCommands = .current) throws -> [String] {
-        if let prefix = remotes.command(for: connection.destination) {
+        // through invocation, as every other step: a record's `{tty}` is dropped on this pipe and `{cmd}` takes the check
+        if let carried = remotes.invocation(for: connection.destination, ["/bin/sh", "-c", platformLine]) {
             guard connection == TerminfoInstall.Connection(destination: connection.destination) else {
                 throw ServerInstall.Failure.sshOptionsForDefinedRemote(connection.destination)
             }
-            return prefix + ["/bin/sh", "-c", platformLine]
+            return carried
         }
         return try TerminfoInstall.sshCommand(connection, ssh: ssh) + [platformLine]
     }

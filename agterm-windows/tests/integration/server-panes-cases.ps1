@@ -49,6 +49,12 @@ function Invoke-ServerPanes($Shell, $Backend) {
     $failures = @()
     $own = @{ AGTERM_SESSION_ID = $id }
 
+    # #713: remote list is the app's, so the server window in front names no window on it
+    $listed = Invoke-Ctl $state @("remote", "list")
+    if (-not $listed.ok -or -not @($listed.result.remotes.entries | ? { $_.label -eq $Backend.Name })) {
+        $failures += "remote list with the server window in front replied $($listed | ConvertTo-Json -Compress -Depth 5)"
+    }
+
     Note "split"
     $reply = Invoke-Ctl $state @("session", "split", "on", "--target", $id)
     if (-not $reply.ok) { return @("session split replied $($reply | ConvertTo-Json -Compress)") }
