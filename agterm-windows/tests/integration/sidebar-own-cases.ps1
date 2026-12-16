@@ -97,6 +97,16 @@ foreach ($variant in @("own", "tree")) {
         Save-Snapshot $Shell "blink-a"
         Start-Sleep -Milliseconds 500
         Save-Snapshot $Shell "blink-b"
+        # the agent's next state replaces the pulse: completed and blocked hold still
+        foreach ($next in @(@("completed", "star"), @("blocked", "diamond"))) {
+            Invoke-Ctl $Shell.State @("session", "status", $next[0], "--shape", $next[1], "--target", $polish) | Out-Null
+            Start-Sleep -Milliseconds 600
+            Save-Snapshot $Shell "after-$($next[0])-a"
+            Start-Sleep -Milliseconds 500
+            Save-Snapshot $Shell "after-$($next[0])-b"
+            $node = Get-Node $Shell.State $polish
+            if ($node.statusBlink) { $failures += "$($next[0]) after active --blink still blinks" }
+        }
         $failures
     }
 }
