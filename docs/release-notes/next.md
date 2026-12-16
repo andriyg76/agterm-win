@@ -1,3 +1,12 @@
+## Before you upgrade
+
+- **Upgrading agterm-server on Windows ends its running sessions** (#637). Its state moves to agterm-win's
+  `%USERPROFILE%\.local\state\agterm-win`; the install warns first and leaves the old `state\agterm-server` folder on
+  disk. While agterm-server runs, agterm-win does not start: quit the server first, or reach its sessions with
+  `agtermctl`.
+- **Stop `agterm-server-win.exe` before installing** (#630). The server is now `agterm-server.exe`; end the old one in
+  Task Manager, install, then delete it. A taskbar pin to `agterm-win.exe` has to be pinned again.
+
 ## Changes
 
 - **A Windows host only through `agterm-sh.exe`** (#608). agterm-win no longer works out that a remote is Windows and
@@ -97,6 +106,12 @@
   `agtermctl remote list` marks `self`.
 - **A clipped info line shows its full text** (#707). Hovering a sidebar info line cut short with an ellipsis shows
   the whole line in a tooltip.
+
+## Known issues
+
+- `agtermctl remote list` refuses while an agterm-server window is in front (#713): bring a local window to the front.
+- `agtermctl server probe` and `server install` fail on a `remotes.conf` record whose command carries `{tty}` or
+  `{cmd}` (#714).
 
 ## From agterm 0.46.1 and later
 
