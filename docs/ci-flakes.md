@@ -733,6 +733,16 @@ Causes not found, left as backlog items with their capture steps:
   `theReaderRefusesWhatItCannotPlaceSafely` above.
 - **Fix:** none yet; rerun the failed job.
 
+### `PasteStagingTests.stagingRemovesPastesOlderThanTheRetention()`
+
+- **Log:** `Caught error: cannot create C:/Users/runneradmin/AppData/Local/Temp/paste-*/paste/*/0/old.png: Bad file descriptor`
+  at `PasteStagingTests.swift:91`, after 15.9 s.
+- **Seen once,** on `app (x64)` job 152924217267 (run 49648425977, PR #707), whose diff does not touch agtermCore; the
+  rerun passed.
+- **Consistent with the evidence, not demonstrated:** the fixture's temp-file write hit the same contention as
+  `theReaderRefusesWhatItCannotPlaceSafely` above.
+- **Fix:** none yet; rerun the failed job.
+
 ### `app (x64)` cancelled at the 60-minute limit during `swift build`
 
 - **Log:** `swift build --build-tests` prints `[Pre-planning 1 / 337]` and nothing more for 54 minutes, then compiles in about
