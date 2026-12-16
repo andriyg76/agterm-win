@@ -83,7 +83,8 @@ foreach ($variant in @("own", "tree")) {
         if (-not (Get-ShellWindow $Shell)) { return @("no visible agterm-shell window") }
         New-ShowcaseScene $Shell.State
         $failures = @()
-        foreach ($theme in @(@{ Name = "Dracula"; Label = "dark" }, @{ Name = "Atom One Light"; Label = "light" })) {
+        # agterm is the Mac's default theme and the one its screenshot shows; it has no light twin
+        foreach ($theme in @(@{ Name = "agterm"; Label = "dark" }, @{ Name = "Atom One Light"; Label = "light" })) {
             $set = Invoke-Ctl $Shell.State @("theme", "set", $theme.Name, "--always-dark", "off")
             if (-not $set.ok) { $failures += "theme set $($theme.Name) replied $($set | ConvertTo-Json -Compress)"; continue }
             Start-Sleep -Milliseconds 800
