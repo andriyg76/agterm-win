@@ -205,18 +205,6 @@ final class NativeShell {
     var findBar: HWND?
     /// paletteScale is `InterfaceMetrics.scale` for the palettes' font size, which their width grows by.
     var paletteScale = 1.0
-    private var captionFontCache: (dpi: UInt32, font: HFONT?)?
-
-    /// captionFont is the dashboard captions' Segoe UI at the window's DPI; a STATIC without one draws the bitmap
-    /// System font, which no DPI scales.
-    var captionFont: HFONT? {
-        if let cached = captionFontCache, cached.dpi == dpi { return cached.font }
-        if let old = captionFontCache?.font { DeleteObject(old) }
-        let font = CreateFontW(-MulDiv(9, Int32(dpi), 72), 0, 0, 0, FW_NORMAL, 0, 0, 0, DWORD(DEFAULT_CHARSET), DWORD(OUT_DEFAULT_PRECIS),
-                               DWORD(CLIP_DEFAULT_PRECIS), DWORD(CLEARTYPE_QUALITY), DWORD(DEFAULT_PITCH), Array("Segoe UI".utf16) + [0])
-        captionFontCache = (dpi, font)
-        return font
-    }
     private var findFailed = false
     private var tooltip: UnsafeMutableRawPointer?
     var palette: UnsafeMutableRawPointer?
@@ -377,10 +365,13 @@ final class NativeShell {
         get { NativeApp.quick }
         set { NativeApp.quick = newValue }
     }
-    /// dashboard is the open dashboard, nil while closed; captions are its cells' name strips.
+    /// dashboard is the open dashboard, nil while closed; dashboardCards are its cards as last laid out, and
+    /// dashboardPendingClick the clicked card whose ring shows before the click enters it.
     var dashboard: NativeControl.Dashboard?
+    var dashboardCards: [DashboardCard] = []
+    var dashboardPendingClick: DashboardMember?
+    var dashboardPulsing = false
     let zoom = TerminalZoomController()
-    var captions: [HWND] = []
     /// recentSessions are the sessions most recently selected first, which the dashboard opens with.
     var recentSessions: [Foundation.UUID] = []
     /// switcher is the Ctrl+Tab recent-session switch in progress, if any.
@@ -3450,7 +3441,7 @@ final class NativeShell {
         guard window != nil else { return }
         let client = clientRect
         let width = sidebarWidth
-        let sidebarVisibility = settings.sidebarVisible && !zoomed ? SW_SHOW : SW_HIDE
+        let sidebarVisibility = sidebarShown ? SW_SHOW : SW_HIDE
         ShowWindow(tree?.assumingMemoryBound(to: HWND__.self), sidebarVisibility)
         let footer = Set(footerShown(Array(footerButtons.keys)))
         for (command, button) in footerButtons { ShowWindow(button, footer.contains(command) ? sidebarVisibility : SW_HIDE) }
@@ -3603,6 +3594,7 @@ final class NativeShell {
     @discardableResult
     func rebuild() -> Bool {
         syncEvents()
+        dashboardStatusChanged()
         applyBackgrounds()
         guard let tree else { return false }
         let known = Set(([localStore] + servers.map(\.remote.store)).flatMap { $0.workspaces.flatMap(\.sessions).map(\.id) })
@@ -4015,7 +4007,6 @@ final class NativeShell {
         self.dpi = dpi
         if let window { nt_window_icons(UnsafeMutableRawPointer(window)) }
         if let tree { nt_tree_set_dpi(tree, dpi) }
-        captions.forEach { SendMessageW($0, UINT(WM_SETFONT), WPARAM(UInt(bitPattern: Int(bitPattern: captionFont))), 1) }
         if let findBar { nt_find_bar_set_dpi(UnsafeMutableRawPointer(findBar), dpi) }
         if let palette { nt_palette_set_dpi(palette, dpi) }
         noticeWindow?.dpi = dpi
@@ -4029,12 +4020,6 @@ final class NativeShell {
 
     fileprivate func staticColors(_ context: HDC?, _ control: HWND?) -> LRESULT {
         let palette = chromePalette
-        if let control, let index = captions.firstIndex(of: control) {
-            let lit = dashboard.map { $0.members.indices.contains(index) && $0.members[index] == $0.highlighted } ?? false
-            SetTextColor(context, ChromePalette.colorref(palette.chromeText))
-            SetBkColor(context, ChromePalette.colorref(lit ? palette.palSel : palette.clientBg))
-            return LRESULT(Int(bitPattern: lit ? highlightBrush : darkBrush))
-        }
         SetTextColor(context, ChromePalette.colorref(palette.chromeText))
         SetBkColor(context, ChromePalette.colorref(palette.clientBg))
         return LRESULT(Int(bitPattern: darkBrush))
@@ -4659,7 +4644,7 @@ final class NativeShell {
 
     /// customWindowName is the name the user gave this local window, as a Mac's title bar shows it, or a server window's
     /// server, which names the host its sessions run on.
-    private var customWindowName: String? {
+    var customWindowName: String? {
         if let serverName { return NativeApp.serverLabel(serverName) }
         guard let name = NativeApp.book.entry(windowID)?.name, !WindowInfo.isAutoName(name) else { return nil }
         return name
@@ -4675,7 +4660,7 @@ final class NativeShell {
         GetClientRect(window, &client)
         return TitleBar(width: client.right, sidebarWidth: sidebarWidth, dpi: dpi, hidden: fullscreen,
                         attention: settings.notifications.attentionIndicator, elements: settings.interface.hidden,
-                        update: NativeUpdates.shared.showsButton, windowMark: windowMark)
+                        update: NativeUpdates.shared.showsButton, windowMark: windowMark, dashboard: dashboard != nil)
     }
 
     /// windowMarkChanged lays the bar out again after a rename or a tint, which move the sidebar toggle with the mark.
@@ -4713,7 +4698,8 @@ final class NativeShell {
         }
         for button in TitleBar.Button.allCases where !button.isCaption {
             let span = bar.span(of: button)
-            let tip = Array((bar.shows(button) ? button.tip(Keys.keymap.shortcuts) ?? "" : "").utf16) + [0]
+            let text = button == .dashboard && bar.dashboard ? "Exit Dashboard (Esc)" : button.tip(Keys.keymap.shortcuts) ?? ""
+            let tip = Array((bar.shows(button) ? text : "").utf16) + [0]
             nt_tooltip_set(tooltip, UnsafeMutableRawPointer(window), UInt(button.rawValue + 1), span.left, 0, span.right, bar.height, tip)
         }
         for (command, button) in footerButtons {
@@ -4962,7 +4948,9 @@ final class NativeShell {
             let span = bar.span(of: button)
             let lit = hovered == button && (pressed == nil || pressed == button)
             let state: Int32 = !enabled(button) ? 3 : lit ? (pressed == button ? 2 : 1) : buttonIsActive(button) ? 4 : 0
-            return nt_title_button(left: span.left, right: span.right, glyph: button.glyph(maximized: maximized),
+            // the open dashboard's button exits it
+            let glyph: UInt16 = button == .dashboard && bar.dashboard ? 0xE711 : button.glyph(maximized: maximized)
+            return nt_title_button(left: span.left, right: span.right, glyph: glyph,
                                    kind: button == .close ? 2 : button.isCaption ? 1 : 0, state: state,
                                    color: button == .attention && anyBlocked ? blockedColor : button == .update ? accentColor : UInt32.max)
         }
@@ -4975,18 +4963,20 @@ final class NativeShell {
         let tabCount = Int32(spans.count)
         withMenuTabLabels(&labels, tabs: &tabs) { tabPtr in
             buttons.withUnsafeBufferPointer { buttons in
-                let title = Array(paintedTitle.utf16) + [0]
+                let title = Array((bar.dashboard ? NativeDashboard.title(windowName: customWindowName) : paintedTitle).utf16) + [0]
                 title.withUnsafeBufferPointer { title in
                     let iconLit = appIconHighlight || pressedAppIcon
-                    let mark = windowMark
+                    let mark = bar.dashboard ? nil : windowMark
                     let markSpan = bar.markSpan(mark)
                     let hwnd = UnsafeMutableRawPointer(window), paintDpi = dpi, active: Int32 = windowActive ? 1 : 0, strip = footerStrip
                     func paint(label: UnsafePointer<UInt16>?) {
                         let (light, dark) = mark?.tint.map { ($0.color.rgb(dark: false), $0.color.rgb(dark: true)) } ?? (0, 0)
-                        nt_title_bar_paint(hwnd, paintDpi, bar.height, bar.contentTop, bar.appIcon.right,
-                                           iconLit ? 1 : 0, title.baseAddress, bar.title.left, bar.title.right, buttons.baseAddress,
-                                           Int32(buttons.count), active, tabPtr, tabCount, markSpan.left, markSpan.right,
-                                           light, dark, mark?.paintParts ?? 0, label, strip.right, strip.top, strip.bottom)
+                        withDashboardPaint { dashboard in
+                            nt_title_bar_paint(hwnd, paintDpi, bar.height, bar.contentTop, bar.appIcon.right,
+                                               iconLit ? 1 : 0, title.baseAddress, bar.title.left, bar.title.right, buttons.baseAddress,
+                                               Int32(buttons.count), active, tabPtr, tabCount, markSpan.left, markSpan.right,
+                                               light, dark, mark?.paintParts ?? 0, label, strip.right, strip.top, strip.bottom, dashboard)
+                        }
                     }
                     if let name = mark?.name {
                         Array(name.utf16 + [0]).withUnsafeBufferPointer { paint(label: $0.baseAddress) }
@@ -5237,6 +5227,12 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             return 0
         case UINT(WM_TIMER) where wParam == NativeShell.blinkTimer:
             shell.blinkTick()
+            return 0
+        case UINT(WM_TIMER) where wParam == NativeShell.dashboardPulseTimer:
+            shell.dashboardPulseTick()
+            return 0
+        case UINT(WM_TIMER) where wParam == NativeShell.dashboardClickTimer:
+            shell.dashboardClickTick()
             return 0
         case UINT(WM_TIMER) where wParam == NativeShell.sidebarSyncTimer:
             shell.sidebarSyncTick()

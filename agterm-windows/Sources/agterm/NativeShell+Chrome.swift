@@ -91,8 +91,11 @@ extension NativeShell {
 
     /// sidebarWidth is the tree column in client pixels at the current DPI.
     var sidebarWidth: Int32 {
-        settings.sidebarVisible && !zoomed ? scaled(Int32(settings.sidebarWidthPoints.rounded())) : 0
+        sidebarShown ? scaled(Int32(settings.sidebarWidthPoints.rounded())) : 0
     }
+
+    /// sidebarShown is whether the tree is on screen: a zoom and the dashboard take the window without it.
+    var sidebarShown: Bool { settings.sidebarVisible && !zoomed && dashboard == nil }
 
     var sidebarVisible: Bool { settings.sidebarVisible }
 
@@ -155,7 +158,7 @@ extension NativeShell {
     }
 
     func onSidebarDivider(x: Int32) -> Bool {
-        guard settings.sidebarVisible else { return false }
+        guard sidebarShown else { return false }
         let edge = sidebarWidth
         let slop = scaled(Self.dividerSlop)
         return x >= edge - slop && x <= edge + slop
