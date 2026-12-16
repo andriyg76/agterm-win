@@ -317,7 +317,8 @@ $shellCases["companion-moves"] = {
     $notes = (Invoke-Ctl $state @("session", "new", "--parent", $ids.alpha, "--name", "notes", "--command", "cmd.exe /d /k", "--no-select")).result.id
     $local = "$((@((Invoke-Ctl $state @("window", "list")).result.windows | ? { -not $_.remote }) | Select-Object -First 1).id)"
     if (-not $notes -or -not $local) { return $failures + @("no companion '$notes' or local window '$local' for the checked close") }
-    $stale = Invoke-Ctl $state @("session", "close", "--window", $local, "--target", $ids.alpha, "--expect-companions=")
+    # a list naming another companion is stale; an empty value would not survive Windows PowerShell's argument passing
+    $stale = Invoke-Ctl $state @("session", "close", "--window", $local, "--target", $ids.alpha, "--expect-companions", [guid]::NewGuid().ToString().ToUpper())
     if ($stale.ok -or "$($stale.error)" -notmatch "companions changed") { $failures += "a stale companion list replied $($stale | ConvertTo-Json -Compress)" }
     if (-not (Get-Node $state $ids.alpha)) { $failures += "a refused checked close still closed alpha" }
     $checked = Invoke-Ctl $state @("session", "close", "--window", $local, "--target", $ids.alpha, "--expect-companions", $notes)

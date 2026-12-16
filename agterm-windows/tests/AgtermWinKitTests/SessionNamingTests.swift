@@ -20,6 +20,7 @@ struct SessionNamingTests {
     @Test func reportedDirectoriesDecode() {
         #expect(SessionNaming.directory(fromReported: "file://host/C:/Users/me/My%20Projects") == "C:/Users/me/My Projects")
         #expect(SessionNaming.directory(fromReported: "file:///home/me/dev") == "/home/me/dev")
+        #expect(SessionNaming.directory(fromReported: "kitty-shell-cwd://box/home/me/50%25 off") == "/home/me/50%25 off")
         #expect(SessionNaming.directory(fromReported: #""C:\dev\agterm""#) == #"C:\dev\agterm"#)
         #expect(SessionNaming.directory(fromReported: "") == nil)
     }
