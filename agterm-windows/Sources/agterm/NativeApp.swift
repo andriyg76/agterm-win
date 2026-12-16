@@ -705,8 +705,9 @@ enum NativeApp {
                                                                   .windowRename, .windowDelete, .windowResize, .windowMove,
                                                                   .windowZoom, .windowMinimize, .windowTint]
     /// appCommands take no window, so a server window in front must not name itself on them
+    // app-wide: a server window in front must not stamp its id on them, which they refuse (remote.list: #713)
     private static let appCommands: Set<agtermCore.Command> = [.updateCheck, .browserClear, .browserLinks, .serverUpdates,
-                                                               .hooksReload, .hooksList]
+                                                               .hooksReload, .hooksList, .remoteList]
 
     /// handle runs a control request on the window it names: `--window`, else the window holding its target session or
     /// workspace, else the front one. The library's own commands run here.

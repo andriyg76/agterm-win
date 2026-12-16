@@ -135,4 +135,36 @@ struct AgentHooksSetupShellTests {
                                       "PowerShell 7: no profile (\(powerShell7)), left alone."])
         #expect(!fileManager.fileExists(atPath: home.appendingPathComponent(".bashrc").path))
     }
+
+    // umputun/agterm c9bfaf5e (#627): a shell file the installer cannot read is left as it is, named, and the install is
+    // incomplete; the other shells still get the integration
+    @Test func anUnreadableBashrcOrProfileIsLeftAsItIs() throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fileManager.removeItem(at: root) }
+        let home = root.appendingPathComponent("home")
+        let documents = root.appendingPathComponent("Documents")
+        let windowsPowerShell = documents.appendingPathComponent("WindowsPowerShell/Microsoft.PowerShell_profile.ps1")
+        let powerShell7 = documents.appendingPathComponent("PowerShell/Microsoft.PowerShell_profile.ps1")
+        try fileManager.createDirectory(at: home, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: windowsPowerShell.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "# integration\n".writeAtomically(to: root.appendingPathComponent("integration.sh"))
+        // not UTF-8, which the bashrc merge reads it as
+        let bashrc = home.appendingPathComponent(".bashrc")
+        let bashrcBytes = Data([0x61, 0x6C, 0x69, 0x61, 0x73, 0x20, 0xC3, 0x28, 0x0A])
+        try bashrcBytes.write(to: bashrc)
+        // UTF-16LE by its BOM, with a lone high surrogate that does not decode
+        let profileBytes = Data([0xFF, 0xFE, 0x23, 0x00, 0x00, 0xD8, 0x0D, 0x00, 0x0A, 0x00])
+        try profileBytes.write(to: windowsPowerShell)
+        var complete = true
+        let lines = AgentHooksSetup.shellIntegration(home: home, target: root.appendingPathComponent("target"), shellSource: root,
+                                                     shells: AgentHooksSetup.Shells(documents: documents, gitBash: true, powerShell7: true),
+                                                     complete: &complete)
+        #expect(!complete)
+        #expect(lines.contains("Git Bash: \(bashrc.path) is unreadable, left alone."))
+        #expect(lines.contains("Windows PowerShell: \(windowsPowerShell.path) is unreadable, left alone."))
+        #expect(try Data(contentsOf: bashrc) == bashrcBytes)
+        #expect(try Data(contentsOf: windowsPowerShell) == profileBytes)
+        #expect(try Data(contentsOf: powerShell7) == Data(block("\r\n").utf8))
+    }
 }

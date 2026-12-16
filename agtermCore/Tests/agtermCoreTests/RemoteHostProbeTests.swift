@@ -26,4 +26,17 @@ struct RemoteHostProbeTests {
             try RemoteHostProbe.platformCommand(TerminfoInstall.Connection(destination: "box", port: 22), remotes: docker)
         }
     }
+
+    // #714: a record's {tty} never reaches the program on the probe's pipe, and {cmd} takes the check as one word
+    @Test func aRecordsPlaceholdersAreFilledForTheProbe() throws {
+        let remotes = RemoteCommands.parse("""
+            box = docker --context desktop-linux exec -i {tty} -u me box
+            far = wsl.exe -d Ubuntu -e ssh {tty} -o BatchMode=yes me@far {cmd}
+            """).commands
+        #expect(try RemoteHostProbe.platformCommand(TerminfoInstall.Connection(destination: "box"), remotes: remotes)
+            == ["docker", "--context", "desktop-linux", "exec", "-i", "-u", "me", "box", "/bin/sh", "-c", "uname -sm"])
+        #expect(try RemoteHostProbe.platformCommand(TerminfoInstall.Connection(destination: "far"), remotes: remotes)
+            == ["wsl.exe", "-d", "Ubuntu", "-e", "ssh", "-o", "BatchMode=yes", "me@far",
+                CommandRestore.shellQuotedLine(["/bin/sh", "-c", "uname -sm"])])
+    }
 }
