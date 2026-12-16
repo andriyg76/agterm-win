@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Flag recent agents · agterm-win cookbook</title>
+    <meta name="description" content="One key lists the sessions whose agents reported a status lately, with what each is working on. Untick any, and the rest are flagged and the sidebar shows only them." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Flag recent agents · agterm-win cookbook" />
+    <meta property="og:description" content="One key lists the sessions whose agents reported a status lately, with what each is working on. Untick any, and the rest are flagged and the sidebar shows only them." />
+    <meta property="og:image" content="../assets/cookbook/flag-recent-agents-1.webp" />
+    <meta property="og:site_name" content="agterm-win" />
+    <link rel="icon" href="../assets/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32.png" />
+    <link rel="apple-touch-icon" href="../assets/icon-180.png" />
+    <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="stylesheet" href="../style.css?v=9" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="wrap">
+        <a class="brand" href="../"><img src="../assets/icon-180.png" alt="" />agterm-win</a>
+        <nav>
+          <a href="../#install" class="keep">install</a>
+          <a href="../#features">features</a>
+          <a href="../wsl">wsl</a>
+          <a href="../phone">iphone</a>
+          <a href="../cookbook/">cookbook</a>
+          <a href="../gallery">screens</a>
+          <a href="https://github.com/andriyg76/agterm-win" class="keep">github</a>
+        </nav>
+      </div>
+    </header>
+    <main class="doc">
+      <div class="hero wrap">
+        <div class="eyebrow">agterm-win 0.47.1 · <a href="./">cookbook</a></div>
+        <h1>Flag recent agents</h1>
+        <p class="lede">One key lists the sessions whose agents reported a status lately, with what each is working on. Untick any, and the rest are flagged and the sidebar shows only them.</p>
+        <p class="toc"><a href="#shots">In agterm-win</a> · <a href="#setup">Set it up</a> · <a href="#agents">With agents</a> · <a href="https://github.com/umputun/agterm/tree/master/cookbook/flag-recent-agents">The recipe</a></p>
+      </div>
+      <section id="shots">
+        <div class="wrap">
+          <h2><a class="anchor" href="#shots">In agterm-win</a></h2>
+          <p class="sub">PowerShell sessions in agterm-win's own window, the recipe run from a key through Git Bash, with the Nordic Blue Dark theme. The statuses and context lines were posted with <code>agtermctl session status</code> and <code>session context</code>, the calls an agent's hooks make.</p>
+          <figure class="docshot" id="shot-1">
+            <a href="../assets/cookbook/flag-recent-agents-1.webp"><img src="../assets/cookbook/flag-recent-agents-1.webp" width="1813" height="1020" loading="lazy"
+              alt="A Flag recent sessions dialog listing three agent sessions, each with its status, how long ago and its context line" /></a>
+            <figcaption>Ctrl+Shift+U lists every session that is active or changed status in the last 30 minutes, all ticked, with the line each agent keeps on what it is doing. The plain <em>shell</em> is left out.</figcaption>
+          </figure>
+          <figure class="docshot" id="shot-2">
+            <a href="../assets/cookbook/flag-recent-agents-2.webp"><img src="../assets/cookbook/flag-recent-agents-2.webp" width="1813" height="1020" loading="lazy"
+              alt="The sidebar in its flagged view showing only the three agent sessions" /></a>
+            <figcaption>After OK the ticked sessions are flagged and the sidebar switches to its flagged view: the agents and nothing else.</figcaption>
+          </figure>
+        </div>
+      </section>
+      <section id="setup">
+        <div class="wrap">
+          <h2><a class="anchor" href="#setup">Set it up</a></h2>
+          <p class="sub">Natively, with Git for Windows and jq (<code>winget install jqlang.jq</code>). In Git Bash:</p>
+          <pre><span class="prompt">$ </span>mkdir -p ~/bin
+<span class="prompt">$ </span>cp agt-flag-recent.sh ~/bin/
+<span class="prompt">$ </span>printf '#!/bin/sh\nexec jq.exe -b "$@"\n' &gt; ~/bin/jq</pre>
+          <p>The last line is the <code>jq</code> wrapper Git Bash needs: a native <code>jq.exe</code> ends its lines with CRLF, and the <code>\r</code> would reach the dialog as a control character. Then add the key to <code>keymap.conf</code> (File ▸ Edit Keymap) and reload it:</p>
+          <pre>command "Flag Recent" ctrl+shift+u --error-hud "C:\Program Files\Git\bin\bash.exe" -lc "$HOME/bin/agt-flag-recent.sh"</pre>
+          <p><code>FLAG_RECENT_MINUTES=60</code> before the script's path widens the window.</p>
+        </div>
+      </section>
+      <section id="agents">
+        <div class="wrap">
+          <h2><a class="anchor" href="#agents">With agents</a></h2>
+          <ul>
+            <li>Install the status hooks once (Help ▸ Install Agent Status Hooks…): Claude Code, Codex, Copilot CLI and agy then report active, blocked and completed on their own sidebar rows, natively and in WSL.</li>
+            <li>Ask the agent to keep the session's context line (<code>agtermctl session context "…"</code>), or install the cookbook's session-context-nudge: the line is what the dialog shows under each session.</li>
+            <li>With half a dozen agents running, one key collects the ones that did something in the last half hour into the flagged view; the flagged dashboard grid shows them side by side.</li>
+            <li>It runs on the PC's own window: an agterm-server in WSL serves no sidebar view, so run it natively, where agents in local sessions report.</li>
+          </ul>
+          <p>The recipe, with how it works and its limits: <a href="https://github.com/umputun/agterm/tree/master/cookbook/flag-recent-agents">cookbook/flag-recent-agents</a>.</p>
+          <p class="toc"><a href="./">All recipes</a></p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <span class="grow">agterm-win is the Windows port of <a href="https://agterm.com">agterm</a> by Umputun, with a UI design inspired by <a href="https://github.com/yeroo/agwinterm">agwinterm</a> and the host approach of <a href="https://github.com/melonamin/agterm-linux">agterm-linux</a>. MIT license.</span>
+        <a href="https://github.com/andriyg76/agterm-win">Source</a>
+        <a href="https://github.com/andriyg76/agterm-win/issues">Issues</a>
+        <a href="https://github.com/andriyg76/agterm-win/releases">Releases</a>
+        <a href="https://community.chocolatey.org/packages/agterm-win">Chocolatey</a>
+      </div>
+    </footer>
+  </body>
+</html>
