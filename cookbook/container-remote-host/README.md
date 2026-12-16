@@ -73,4 +73,4 @@ agterm for Windows reaches the box without ssh, through a `docker` record in `re
 - The container runs privileged, so a process in it can reach the host's devices. Run only what you would run on the host.
 - `docker compose down` deletes the container, and with it every running session, the installed server and everything outside the `work` folder. A recreated container starts empty: run `box-up` again.
 - `box-up.ps1` adds the box's record to `remotes.conf` and never changes a record that is already there, one an earlier version wrote through `docker-tty.exe` included: replace that one with the `docker` record by hand. If it creates the file, agterm for Windows does not add its line per WSL distribution, since it writes that only when the file is missing.
-- It builds a Linux container only. A Windows container takes agterm-server for Windows, installed in it by hand from the release's zip and reached through a `cmd` record running its `agterm-sh.exe -c {cmd}`.
+- It builds a Linux container only. For a Windows container, see [windows-container-remote-host](../windows-container-remote-host/).
