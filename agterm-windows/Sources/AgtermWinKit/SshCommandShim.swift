@@ -113,11 +113,11 @@ public enum SshCommandShim {
 
     /// commandLine is `argv` as one CreateProcess line, each word read back by the program's C runtime.
     /// formerShellNotice is what to tell the user when sshd's DefaultShell (`HKLM\SOFTWARE\OpenSSH`) still names the shim
-    /// by its name before #630: that copy keeps shipping, but goes in a later release, and only an administrator can repoint it.
+    /// by its name before #630: that copy no longer ships, so sshd cannot start a session, and only an administrator can repoint it.
     public static func formerShellNotice(defaultShell: String?) -> String? {
         guard let defaultShell, defaultShell.lowercased().hasSuffix(#"\agterm-ssh.exe"#) else { return nil }
         let renamed = String(defaultShell.dropLast("agterm-ssh.exe".count)) + "agterm-sh.exe"
-        return "sshd's DefaultShell runs agterm-ssh.exe, which a later release removes; in an administrator PowerShell run "
+        return "sshd's DefaultShell names agterm-ssh.exe, which agterm-win no longer ships, so ssh logins to this PC fail; in an administrator PowerShell run "
             + "New-ItemProperty HKLM:\\SOFTWARE\\OpenSSH DefaultShell -Value \"\(renamed)\" -PropertyType String -Force"
     }
 
