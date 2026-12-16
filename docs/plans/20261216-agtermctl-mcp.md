@@ -39,7 +39,8 @@ any MCP client (Claude Code, Copilot CLI, the Windows agent connector) typed too
 2. [x] Read tools over `SocketClient`; tests with the existing fake-socket helpers.
 3. [x] Write tools behind `--allow-write`, confirmation through ask, log.
 4. [x] Manual check over stdio against the live agterm on Linux (reads; typing in an own companion with `--no-confirm`).
-   [ ] The same on the win11 VM; the confirmation ask with a person answering.
+   [x] Windows (win11 VM): build, MCP tests, stdio handshake, a socket failure as a tool error.
+   [ ] The confirmation ask with a person answering.
 5. [x] Docs: skill, reference.md, commands.html, docs.html, control-api.md. No cookbook recipe: the command is the recipe.
 6. [ ] Stage 2 research (separate plan): ODR registration from the MSIX, agent-workspace account vs the
    user's control pipe ACL.
