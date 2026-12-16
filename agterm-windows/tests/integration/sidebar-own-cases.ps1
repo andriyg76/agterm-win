@@ -167,6 +167,9 @@ $shellCases["sidebar-own-keys"] = {
         Start-Sleep -Milliseconds 500
         $script:step++
         Save-Snapshot $Shell ("keys-{0:d2}-{1}" -f $script:step, $Label)
+        $site = @((Invoke-Ctl $state @("tree")).result.tree.workspaces | ? { $_.name -eq "site" })[0]
+        Note ("{0}: selected '{1}', site collapsed {2}, focus {3}" -f $Label, (Get-SelectedName $state), [bool]$site.collapsed,
+            [AgtermSidebarKeys]::FocusClass($window))
     }
     function Expect([string]$Label, [string]$Name, [string]$FocusClass) {
         $now = Get-SelectedName $state
