@@ -5132,7 +5132,8 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
                 return 0
             }
             if nt_tree_expanded(Int(lParam), &row, &expanded) != 0 {
-                shell.folded(row, expanded: expanded != 0)
+                // the hidden tree under a drawn sidebar unfolds to its selection on its own; only the drawn one folds
+                if shell.ownSidebar == nil { shell.folded(row, expanded: expanded != 0) }
                 return 0
             }
             if let key = UnsafePointer<NMTVKEYDOWN>(bitPattern: Int(lParam)), key.pointee.hdr.code == UINT(TVN_KEYDOWN),
