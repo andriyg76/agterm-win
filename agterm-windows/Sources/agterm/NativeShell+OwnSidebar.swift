@@ -205,6 +205,10 @@ extension NativeShell {
                 focus()
             }
             return
+        case VK_F2:
+            // Explorer's rename key; the keymap binds none on Windows
+            startRename(ownCaretID)
+            return
         case VK_ESCAPE:
             showMarks([])
             focus()
