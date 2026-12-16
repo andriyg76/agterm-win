@@ -157,51 +157,53 @@ function Invoke-ServerHeldQuestions($Shell, $Backend, [scriptblock]$WriteKeys, [
     if ($session.Failure) { return @($session.Failure) }
     $id = $session.Id
     $failures = @()
+    # the WSL distribution outlives the case: a session left on its server would be the next case's viewer in use
+    try {
+        Note "no phone"
+        $unpaired = Invoke-BackendAgentAsk $Backend $id $Environment
+        if ($unpaired.Held -or $unpaired.Out -notmatch "not presented") { $failures += "with no phone paired ask --agent-question replied $($unpaired.Out)" }
 
-    Note "no phone"
-    $unpaired = Invoke-BackendAgentAsk $Backend $id $Environment
-    if ($unpaired.Held -or $unpaired.Out -notmatch "not presented") { $failures += "with no phone paired ask --agent-question replied $($unpaired.Out)" }
+        Note "phone paired, pane shown"
+        & $WriteKeys "$foreignLine`n$phoneLine`n"
+        $listed = & $Backend.Ctl @("phone", "list", "--json") $Environment
+        if (-not ((ConvertFrom-PhoneList $listed.Out) | ? { $_.id -eq $phoneId })) { return $failures + "the server's phone list does not read the written phone: $($listed.Out)" }
+        # agterm-win reports a pane viewed only on a PC in use, which a hosted runner's desktop never reads as
+        if ([AgtermPhoneInput]::Nudge()) {
+            $shown = Invoke-BackendAgentAsk $Backend $id $Environment
+            if ($shown.Held) { $failures += "a question on a pane the window shows was held: $($shown.Out)" }
+        } else { Note "SendInput is refused on this desktop: the shown pane's refusal is left to an interactive session" }
 
-    Note "phone paired, pane shown"
-    & $WriteKeys "$foreignLine`n$phoneLine`n"
-    $listed = & $Backend.Ctl @("phone", "list", "--json") $Environment
-    if (-not ((ConvertFrom-PhoneList $listed.Out) | ? { $_.id -eq $phoneId })) { return $failures + "the server's phone list does not read the written phone: $($listed.Out)" }
-    # agterm-win reports a pane viewed only on a PC in use, which a hosted runner's desktop never reads as
-    if ([AgtermPhoneInput]::Nudge()) {
-        $shown = Invoke-BackendAgentAsk $Backend $id $Environment
-        if ($shown.Held) { $failures += "a question on a pane the window shows was held: $($shown.Out)" }
-    } else { Note "SendInput is refused on this desktop: the shown pane's refusal is left to an interactive session" }
+        Note "detached"
+        $detached = Invoke-Ctl $state @("session", "detach", "--target", $id)
+        if (-not $detached.ok) { return $failures + "session detach replied $($detached | ConvertTo-Json -Compress)" }
+        # the server judges the pane on a daemon listing at most 5 seconds old, refreshed while it watches its panes
+        $held = Wait-Until { $ask = Invoke-BackendAgentAsk $Backend $id $Environment; if ($ask.Held) { $ask } } 45
+        if (-not $held) { return $failures + "a question on a pane nobody shows was never held" }
+        if ((Get-BackendAskResult $Backend $held.Id $Environment) -ne "pending") { $failures += "the hook's poll does not read the held question as pending" }
+        $cancelled = & $Backend.Ctl @("ask", "cancel", $held.Id, "--json") $Environment
+        if ($cancelled.Code -ne 0 -or (Get-BackendAskResult $Backend $held.Id $Environment) -ne "cancelled") {
+            $failures += "ask cancel of a held question replied $($cancelled.Out)"
+        }
 
-    Note "detached"
-    $detached = Invoke-Ctl $state @("session", "detach", "--target", $id)
-    if (-not $detached.ok) { return $failures + "session detach replied $($detached | ConvertTo-Json -Compress)" }
-    # the server judges the pane on a daemon listing at most 5 seconds old, refreshed while it watches its panes
-    $held = Wait-Until { $ask = Invoke-BackendAgentAsk $Backend $id $Environment; if ($ask.Held) { $ask } } 45
-    if (-not $held) { return $failures + "a question on a pane nobody shows was never held" }
-    if ((Get-BackendAskResult $Backend $held.Id $Environment) -ne "pending") { $failures += "the hook's poll does not read the held question as pending" }
-    $cancelled = & $Backend.Ctl @("ask", "cancel", $held.Id, "--json") $Environment
-    if ($cancelled.Code -ne 0 -or (Get-BackendAskResult $Backend $held.Id $Environment) -ne "cancelled") {
-        $failures += "ask cancel of a held question replied $($cancelled.Out)"
-    }
+        Note "reattach hands back"
+        $second = Invoke-BackendAgentAsk $Backend $id $Environment
+        if (-not $second.Held) { return $failures + "a second question on the detached pane was not held: $($second.Out)" }
+        $reattached = Invoke-Ctl $state @("session", "reattach", "--target", $id)
+        if (-not $reattached.ok) { return $failures + "session reattach replied $($reattached | ConvertTo-Json -Compress)" }
+        if (-not (Wait-Until { (Get-BackendAskResult $Backend $second.Id $Environment) -eq "cancelled" } 45)) {
+            $failures += "the held question was not handed back once the window showed the pane: $(Get-BackendAskResult $Backend $second.Id $Environment)"
+        }
 
-    Note "reattach hands back"
-    $second = Invoke-BackendAgentAsk $Backend $id $Environment
-    if (-not $second.Held) { return $failures + "a second question on the detached pane was not held: $($second.Out)" }
-    $reattached = Invoke-Ctl $state @("session", "reattach", "--target", $id)
-    if (-not $reattached.ok) { return $failures + "session reattach replied $($reattached | ConvertTo-Json -Compress)" }
-    if (-not (Wait-Until { (Get-BackendAskResult $Backend $second.Id $Environment) -eq "cancelled" } 45)) {
-        $failures += "the held question was not handed back once the window showed the pane: $(Get-BackendAskResult $Backend $second.Id $Environment)"
-    }
-
-    Note "phone removed"
-    $removed = & $Backend.Ctl @("phone", "remove", $phoneId) $Environment
-    if ($removed.Code -ne 0) { $failures += "phone remove on the server replied $($removed.Out)" }
-    Invoke-Ctl $state @("session", "detach", "--target", $id) | Out-Null
-    Start-Sleep -Seconds 6
-    $gone = Invoke-BackendAgentAsk $Backend $id $Environment
-    if ($gone.Held) { $failures += "a question was held with no phone paired any more: $($gone.Out)" }
-    Save-Snapshot $Shell "server-phone-held" $open.Window
-    $failures
+        Note "phone removed"
+        $removed = & $Backend.Ctl @("phone", "remove", $phoneId) $Environment
+        if ($removed.Code -ne 0) { $failures += "phone remove on the server replied $($removed.Out)" }
+        Invoke-Ctl $state @("session", "detach", "--target", $id) | Out-Null
+        Start-Sleep -Seconds 6
+        $gone = Invoke-BackendAgentAsk $Backend $id $Environment
+        if ($gone.Held) { $failures += "a question was held with no phone paired any more: $($gone.Out)" }
+        Save-Snapshot $Shell "server-phone-held" $open.Window
+        $failures
+    } finally { & $Backend.Ctl @("session", "close", "--target", $id) $Environment | Out-Null }
 }
 
 # the local server reads the runner's own `~\.ssh\authorized_keys`, as `phone redeem` writes it: overriding USERPROFILE
