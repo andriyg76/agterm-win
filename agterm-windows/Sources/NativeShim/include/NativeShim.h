@@ -230,6 +230,45 @@ int32_t nt_animations_enabled(void);
 // The find bar: an edit control posting NT_FIND_NEXT (wParam 1 with Shift) on Enter and NT_FIND_CLOSE on Escape to
 // its parent; its text changes arrive as the parent's EN_CHANGE.
 // The shim's messages sit at WM_APP + 0x100 and up; the Swift side numbers its own WM_APP + n below that.
+// The sidebar drawn from SidebarLayout (#720), shown instead of the TreeView with AGTERM_SIDEBAR=own. Rects are in 96-DPI
+// units from the content's top, {x, y, width, height}, a zero width for a part the entry lacks.
+#define NT_SIDEBAR_SELECTED 1
+#define NT_SIDEBAR_MARKED 2
+#define NT_SIDEBAR_ENDED 4
+#define NT_SIDEBAR_EXPANDED 8
+#define NT_SIDEBAR_BLINK 16
+typedef struct NtSidebarEntry {
+    int32_t flags;
+    double frame[4], chevron[4], icon[4], name[4], info[4], glyph[4], progress[4];
+    const uint16_t *title;
+    const uint16_t *info;
+    const uint32_t *runs;
+    int32_t run_count;
+    uint16_t icon_code;
+    int32_t icon_style;
+    const uint16_t *glyph;
+    uint32_t glyph_rgb, tint_light, tint_dark;
+    int32_t tint_parts, progress_state, progress_percent;
+} NtSidebarEntry;
+// NT_SIDEBAR_CLICK goes to the parent with lParam an NtSidebarPoint: content coordinates, `kind` 1 a click, 2 a double
+// click, 3 a right click, `keys` 1 Ctrl and 2 Shift. NT_SIDEBAR_SCROLLED tells it the view moved.
+typedef struct NtSidebarPoint {
+    double x, y;
+    int32_t kind, keys;
+} NtSidebarPoint;
+#define NT_SIDEBAR_CLICK 0x8109
+#define NT_SIDEBAR_SCROLLED 0x810A
+void *nt_sidebar_create(void *parent, uint32_t dpi);
+void nt_sidebar_set_dpi(void *view, uint32_t dpi);
+// nt_sidebar_set replaces every entry and the content's height, and scrolls to `offset`, clamped.
+void nt_sidebar_set(void *view, const NtSidebarEntry *entries, int32_t count, double content_height, double font_size,
+                    double info_size, double offset);
+double nt_sidebar_offset(void *view);
+double nt_sidebar_viewport(void *view);
+void nt_sidebar_blink(void *view, int32_t level);
+// nt_sidebar_measure gives a line's width and height in 96-DPI units at `size`, its runs styled as an info line's are.
+void nt_sidebar_measure(const uint16_t *text, double size, const uint32_t *runs, int32_t run_count, double *width, double *line_height);
+
 #define NT_FIND_NEXT 0x8100
 #define NT_FIND_CLOSE 0x8101
 void *nt_find_bar_create(void *parent, uint32_t dpi);
