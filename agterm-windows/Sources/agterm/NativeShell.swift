@@ -780,7 +780,7 @@ final class NativeShell {
                 server.waited += seconds
                 log("remote ensure \(server.name): no answer for \(Int(server.waited)) s")
                 server.bootstrapNotice = NoticeBar.Message(source: server.name, text: "\(server.label) has not answered for \(Int(server.waited)) s",
-                                                           severity: .progress, actions: [.keepWaiting, .stop, .editRemotes, .openLog])
+                                                           severity: .progress, actions: [.keepWaiting, .stop, .openLog])
                 NativeApp.serverShell(server.name)?.layout()
             }
         }
