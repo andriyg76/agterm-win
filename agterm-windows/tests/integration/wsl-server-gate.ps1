@@ -89,6 +89,14 @@ $shellCases["wsl-phone-held"] = {
     if (-not (Wait-Until { $s = Get-WSLServer $Shell.State $Distribution; $s.started -and $s.connected } 60)) {
         return @("$Distribution did not connect")
     }
+    # the distribution outlives every case before this one: a session left on its server is what the window shows once
+    # the case detaches its own, and a viewer in use holds nothing, so the case starts on a server with no sessions
+    $tree = & $wslServerBackend.Ctl @("tree", "--json")
+    $left = try { @(($tree.Out | ConvertFrom-Json).result.tree.workspaces | % { $_.sessions } | % { $_.id }) } catch { @() }
+    if ($left) {
+        $closed = & $wslServerBackend.Ctl (@("session", "close", "--json") + @($left | % { "--target"; $_ }))
+        if ($closed.Code -ne 0) { return @("closing the sessions left on $Distribution replied $($closed.Out)") }
+    }
     Invoke-InDistribution 'mkdir -p "$HOME/.ssh"; [ -e "$HOME/.ssh/authorized_keys" ] && mv "$HOME/.ssh/authorized_keys" "$HOME/.ssh/authorized_keys.agterm-gate"; true' | Out-Null
     try {
         $write = {

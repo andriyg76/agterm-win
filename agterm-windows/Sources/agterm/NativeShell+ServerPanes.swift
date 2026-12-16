@@ -75,6 +75,12 @@ extension NativeShell {
             terminal.onLeadReport = { [unowned self, unowned terminal] in reportPaneLead($0, from: terminal) }
             terminal.onTakeLead = { [unowned self, unowned terminal] in takePaneLead(terminal) }
             terminal.reattach = { [unowned self, unowned terminal] lead in reattachServerPane(terminal, of: id, lead: lead) }
+            // a clean attach exit is the daemon ending, which a restart on the server follows with a respawn
+            terminal.onExit = { [unowned self, unowned terminal] code in
+                guard code == 0, let (pane, _) = leadPane(of: terminal), RemoteRespawnBook.shared.held(pane: pane, session: id) else { return }
+                log("native shell: server pane \(pane) of [\(id)] attaches its respawned shell")
+                terminal.reattach?(ZmxLeadAttachment(claim: false))
+            }
         }
         if let pane, let named = CommandContext.Pane(rawValue: pane.rawValue) {
             terminal.onNaming = { [unowned self, unowned terminal] in serverNaming(id, terminal, pane: named) }
@@ -215,10 +221,29 @@ extension NativeShell {
 
     private func syncServerPanes(of row: Session, hostLabel: String, in entry: ServerDeckEntry) {
         attachServerPrimary(row, hostLabel: hostLabel, in: entry)
-        attach(entry.split, row.hasSplit ? row.splitInitialCommand : nil, &entry.panes.split)
+        let split = row.hasSplit ? row.splitInitialCommand : nil
+        if let split, split != entry.panes.split, let identity = row.splitPaneIdentity {
+            RemoteRespawnBook.shared.attachStarted(pane: identity, session: row.id)
+        }
+        attach(entry.split, split, &entry.panes.split)
         // a hidden scratch keeps its attach, and the row names it again only once its daemon changes
         let scratch = row.scratchDaemon == nil ? nil : row.scratchCommand ?? entry.panes.scratch
         attach(entry.scratch, scratch, &entry.panes.scratch)
+    }
+
+    /// applyServerRespawns feeds the server's respawn counts into the book for server row `id`'s panes, and attaches a
+    /// pane again once the server started a new shell under its daemon: a Linux server's zmx runs the new shell's
+    /// command only after a viewer attaches, so `session.restart` waits on it.
+    func applyServerRespawns(_ respawns: PresentationRespawns, seed: Bool, forSession id: Foundation.UUID) {
+        guard case let (row, _)? = serverRow(id), let entry = serverDeck[id] else { return }
+        var panes = [(row.paneIdentity, entry.primary)]
+        if let split = row.splitPaneIdentity, let terminal = serverPane(.split, of: id) { panes.append((split, terminal)) }
+        for (pane, terminal) in panes {
+            let daemon = ZmxSupport.daemonName(for: pane)
+            guard seed || respawns.generations[daemon] != nil else { continue }
+            let mark = RemoteRespawnBook.Mark(epoch: respawns.epoch, generation: respawns.generations[daemon] ?? 0)
+            if RemoteRespawnBook.shared.observe(mark, pane: pane, session: id, seed: seed) { terminal.reattach?(ZmxLeadAttachment(claim: false)) }
+        }
     }
 
     /// serverPaneNeedsAttach starts server row `id`'s pane `identity` attaching again, as agterm-linux replaces the pane.

@@ -7,13 +7,17 @@ public enum ServerWindowsInstall {
     public struct Layout: Equatable, Sendable {
         public let lib: String
         public let bin: String
+        /// state is agterm-win's own state directory (#637): one socket per user, served by whichever of the two takes it first.
         public let state: String
+        /// legacyState is where a server before #637 kept its catalog and daemons, left on disk by the upgrade.
+        public let legacyState: String
 
         public init(profile: String) {
             let local = profile + #"\.local"#
             lib = local + #"\lib\agterm-server"#
             bin = local + #"\bin"#
-            state = local + #"\state\agterm-server"#
+            state = local + #"\state\agterm-win"#
+            legacyState = local + #"\state\agterm-server"#
         }
 
         public var server: String { lib + #"\agterm-server.exe"# }

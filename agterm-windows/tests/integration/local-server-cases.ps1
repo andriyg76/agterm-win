@@ -1,6 +1,6 @@
 # local-server (#428): agterm-server from the zip windows.yml packs from the same commit, installed into a home the
 # case owns (AGTERM_SERVER_HOME) and reached through the server's own agterm-sh.exe as the remotes.conf record
-# `[remote.local-server] cmd = '"…\agterm-sh.exe" -c {cmd}'`, as sshd runs its DefaultShell (#608), so a server window's
+# `[remote.local-server] cmd = '"…\agterm-sh.exe" --state-dir "…" -c {cmd}'`, as sshd runs its DefaultShell (#608, #637), so a server window's
 # path runs on any Windows runner, arm64 included, without WSL, Docker or sshd. Dot-sourced by shell-cases.ps1.
 # AGTERM_WIN_SERVER_ZIP names the zip, or the folder package-server.ps1 wrote it to; the cases skip without it.
 
@@ -30,7 +30,7 @@ function Start-LocalServer([string]$state, [hashtable]$Settings = @{}, [hashtabl
     try {
         $serverHome = LocalServerHome $state
         $localServer.Home = $serverHome
-        $localServer.State = Join-Path $serverHome ".local\state\agterm-server"
+        $localServer.State = Join-Path $serverHome ".local\state\agterm-win"
         $localServer.Ctl = Join-Path $serverHome ".local\bin\agtermctl.exe"
         $new = Join-Path $serverHome ".local\lib\agterm-server.new"
         New-Item -ItemType Directory -Force $new | Out-Null
@@ -49,7 +49,7 @@ function Start-LocalServer([string]$state, [hashtable]$Settings = @{}, [hashtabl
         $config = Join-Path $state "config"
         New-Item -ItemType Directory -Force $config | Out-Null
         $shim = Join-Path $serverHome ".local\lib\agterm-server\agterm-sh.exe"
-        $command = '"' + $shim + '" -c {cmd}'
+        $command = '"' + $shim + '" --state-dir "' + $localServer.State + '" -c {cmd}'
         [IO.File]::WriteAllText((Join-Path $config "remotes.conf"), "# seeded by the local-server cases`n$(Format-Remote -Name $localServerName -Value $command)`n")
         $native = @{ general = @{ serverUpdates = "older" } } + $Settings
         [IO.File]::WriteAllText((Join-Path $state "native.json"), ($native | ConvertTo-Json -Depth 8))
@@ -138,4 +138,42 @@ function Open-ServerWindow($Shell, [string]$Name) {
         return [pscustomobject]@{ Failure = "$Name did not connect: $((Get-RemoteWindow $Shell.State $Name).remote | ConvertTo-Json -Compress)" }
     }
     [pscustomobject]@{ Window = $window; Failure = $null }
+}
+
+# server-holds-state (#637): agterm-win started on the state a running agterm-server serves says so and exits, and the
+# server keeps answering on that state's socket.
+$shellPreparations["server-holds-state"] = { param($state) Start-LocalServer $state }
+$shellLaunches["server-holds-state"] = $localServerLaunch
+$shellCaseLimits["server-holds-state"] = 240
+$shellTeardowns["server-holds-state"] = { param($Shell) Stop-LocalServer $Shell }
+$shellCases["server-holds-state"] = {
+    param($Shell)
+    if ($localServer.Failure) { return @($localServer.Failure) }
+    $failures = @()
+    $version = Invoke-LocalServerCtl @("version")
+    if ($version.Code -ne 0 -or $version.Out -notmatch "server: ") { return @("the server does not answer on $($localServer.State): $($version.Out)") }
+
+    Note "agterm-win on the server's state says it is served and exits"
+    $saved = [Environment]::GetEnvironmentVariable("AGTERM_STATE_DIR")
+    [Environment]::SetEnvironmentVariable("AGTERM_STATE_DIR", $localServer.State)
+    try { $second = Start-Process -FilePath $exe -PassThru } finally { [Environment]::SetEnvironmentVariable("AGTERM_STATE_DIR", $saved) }
+    $card = Wait-Until { [AgtermWin32]::Visible($second.Id, "#32770") | Select-Object -First 1 } 30
+    if (-not $card) {
+        $failures += "agterm-win on the server's state showed no card"
+    } else {
+        Start-Sleep -Milliseconds 500
+        Save-Snapshot $Shell "server-holds-state-card" $card
+        [AgtermWin32]::PostMessageW($card, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null  # WM_CLOSE
+    }
+    if (-not $second.WaitForExit(15000)) {
+        $failures += "agterm-win kept running on the server's state"
+        Stop-Process -Id $second.Id -Force -ErrorAction SilentlyContinue
+    } elseif ($second.ExitCode -ne 1) { $failures += "agterm-win on the server's state exited $($second.ExitCode)" }
+    $log = Join-Path $localServer.State "agterm-win.log"
+    if (-not ((Test-Path $log) -and (Select-String -LiteralPath $log -SimpleMatch "agterm-win not starting: agterm-server or another agterm-win already serves" -Quiet))) {
+        $failures += "agterm-win.log does not say why it did not start"
+    }
+    $version = Invoke-LocalServerCtl @("version")
+    if ($version.Code -ne 0) { $failures += "the server stopped answering after the refused launch: $($version.Out)" }
+    $failures
 }
