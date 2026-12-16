@@ -114,6 +114,10 @@ iPhone setup on the site shows the two registry values) and an `ssh` record work
 cmd = 'docker exec -i {tty} win-tools "C:\Users\ContainerAdministrator\.local\lib\agterm-server\agterm-sh.exe" -c {cmd}'
 ```
 
+The cookbook's `windows-container-remote-host` does all of this: its `box-up.ps1` builds a Server Core image with the
+server in it, installs it, writes that record and opens the window. Every path given to `docker exec` in a Windows
+container is absolute: a relative one is not found, whatever `-w` says.
+
 **WSL.** `wsl -d NAME -e` runs as the distribution's default user, whose server and sessions they become; a fresh
 distribution asks for that user at its first start, so open it once from a terminal first. For a lasting server, check `/etc/wsl.conf` has
 `[boot]` `systemd=true`; if the user agrees to add it, it takes effect after `wsl --terminate NAME`. WSLg sometimes
