@@ -108,12 +108,10 @@
   `agtermctl remote list` marks `self`.
 - **A clipped info line shows its full text** (#707). Hovering a sidebar info line cut short with an ellipsis shows
   the whole line in a tooltip.
-
-## Known issues
-
-- `agtermctl remote list` refuses while an agterm-server window is in front (#713): bring a local window to the front.
-- `agtermctl server probe` and `server install` fail on a `remotes.conf` record whose command carries `{tty}` or
-  `{cmd}` (#714).
+- **`agtermctl remote list` with a server window in front** (#713, #715). It no longer refuses with "remote.list takes
+  no target or --window".
+- **`server probe` and `server install` on any `remotes.conf` record** (#714, #715). A record whose command carries
+  `{tty}` or `{cmd}` no longer fails with "could not read …'s system and architecture".
 
 ## From agterm 0.46.1 and later
 
