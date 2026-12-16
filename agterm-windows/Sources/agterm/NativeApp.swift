@@ -627,7 +627,7 @@ enum NativeApp {
         let read = RegGetValueW(HKEY(bitPattern: Int(Int32(bitPattern: 0x8000_0002))), Array(#"SOFTWARE\OpenSSH"#.utf16) + [0], Array("DefaultShell".utf16) + [0],
                                 DWORD(RRF_RT_REG_SZ), nil, &units, &size) == 0
         let text = SshCommandShim.formerShellNotice(defaultShell: read ? String(decoding: units.prefix { $0 != 0 }, as: UTF16.self) : nil)
-        return text.map { NoticeBar.Message(source: "sshd", text: $0, severity: .info) }
+        return text.map { NoticeBar.Message(source: "sshd", text: $0, severity: .error) }
     }()
 
     /// seedRemoteCommands writes `remotes.conf` with a `wsl` record per WSL distribution when the file does not exist;

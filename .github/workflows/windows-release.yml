@@ -212,7 +212,6 @@ jobs:
   #                   <include path="stage-*/agterm.exe" min-matches="2" max-matches="2"/>
   #                   <include path="stage-*/agtermctl.exe" min-matches="2" max-matches="2"/>
   #                   <include path="stage-*/agterm-sh.exe" min-matches="2" max-matches="2"/>
-  #                   <include path="stage-*/agterm-ssh.exe" min-matches="2" max-matches="2"/>
   #                   <include path="stage-*/zmx/*/zmx.exe" min-matches="2" max-matches="2"/>
   #                   <for-each><authenticode-sign/></for-each>
   #                 </pe-file-set>
@@ -220,7 +219,7 @@ jobs:
   #                   <include path="server/agterm-server-*-windows-*.zip" min-matches="2" max-matches="2"/>
   #                   <for-each><pe-file-set>
   #                     <include path="agterm-server.exe"/><include path="agtermctl.exe"/><include path="zmx.exe"/>
-  #                     <include path="agterm-sh.exe"/><include path="agterm-ssh.exe"/>
+  #                     <include path="agterm-sh.exe"/>
   #                     <for-each><authenticode-sign/></for-each>
   #                   </pe-file-set></for-each>
   #                 </zip-file-set>

@@ -83,6 +83,14 @@ enum WindowsInstaller {
             try FileManager.default.createDirectory(atPath: layout.lib, withIntermediateDirectories: true)
             try place(source, at: layout.lib, stamp: stamp)
             try? FileManager.default.removeItem(atPath: source)
+            // the ssh shim's name before #630, no longer shipped: a copy left from an older install would keep an sshd
+            // DefaultShell that names it running an outdated shim, so it goes as a busy exe does
+            let formerShim = layout.lib + "\\agterm-ssh.exe"
+            if FileManager.default.fileExists(atPath: formerShim) {
+                if (try? FileManager.default.removeItem(atPath: formerShim)) == nil {
+                    try? FileManager.default.moveItem(atPath: formerShim, toPath: ServerWindowsInstall.retiredName(formerShim, stamp: stamp))
+                }
+            }
             try FileManager.default.createDirectory(atPath: layout.bin, withIntermediateDirectories: true)
             for name in ServerWindowsInstall.binFiles {
                 try put(layout.bin + "\\" + name, stamp: stamp) { try FileManager.default.copyItem(atPath: layout.lib + "\\" + name, toPath: $0) }

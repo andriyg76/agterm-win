@@ -45,8 +45,6 @@ $stage = Join-Path $env:TEMP "agterm-server-stage-$Arch"
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 New-Item -ItemType Directory (Join-Path $stage "resources\skill"), (Join-Path $stage "licenses\zmx") | Out-Null
 Copy-Item (Join-Path $build "agterm-server.exe"), (Join-Path $build "agtermctl.exe"), $shim, (Join-Path $zmx "zmx.exe") $stage
-# the shim's name before #630, as stage.ps1 ships it
-Copy-Item $shim (Join-Path $stage "agterm-ssh.exe")
 Get-ChildItem $build -Directory -Filter "*.resources" | % { Copy-Item -Recurse $_.FullName $stage }
 "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll" | % { Copy-Item (Join-Path $env:SystemRoot "System32\$_") $stage }
 Copy-Item -Recurse (Join-Path $root "Resources\agent-status") (Join-Path $stage "resources\agent-status")
