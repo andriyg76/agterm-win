@@ -5170,7 +5170,7 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
         case UINT(NT_SIDEBAR_EDITED):
             shell.ownRenamed(keep: wParam == 1, text: UnsafePointer<UInt16>(bitPattern: Int(lParam)))
             return 0
-        case UINT(WM_CONTEXTMENU) where shell.ownSidebar.map { UInt(bitPattern: Int(bitPattern: $0)) } == wParam:
+        case UINT(WM_CONTEXTMENU) where shell.ownSidebar != nil && UInt(bitPattern: Int(bitPattern: shell.ownSidebar)) == wParam:
             shell.ownSidebarMenu(lParam)
             return 0
         case UINT(NT_SIDEBAR_CHAR):
