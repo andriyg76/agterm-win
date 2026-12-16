@@ -34,6 +34,12 @@ Add an entry to `~/.config/agterm/keymap.conf` and apply it with File ▸ Reload
 command "Companion" ctrl+a>h --error-hud ~/bin/companion.py
 ```
 
+On agterm for Windows, with Python for Windows, `cmd.exe` runs the line:
+
+```
+command "Companion" ctrl+alt+h --error-hud py -3 "%USERPROFILE%\bin\companion.py"
+```
+
 Any free chord works. `--error-hud` shows the script's error in a panel over the session when something refuses, such as a pane whose program cannot be copied.
 
 Fired from a chord or the palette, the script runs under the PATH agterm gives custom commands: the app's own bundled CLI directory first, so `agtermctl` is the one belonging to the app that fired the chord, and `python3` resolves from `/usr/bin`. Set `AGTERMCTL` to a full path to use a different CLI, as a prefix on the keymap line:
