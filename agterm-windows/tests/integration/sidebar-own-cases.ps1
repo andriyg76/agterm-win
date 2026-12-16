@@ -90,6 +90,13 @@ foreach ($variant in @("own", "tree")) {
             Start-Sleep -Milliseconds 800
             Save-Snapshot $Shell "showcase-$($theme.Label)"
         }
+        # the agents' hooks pulse only active: half a pulse apart, the bolt differs and the star and diamond do not
+        $polish = @(Get-SessionNodes $Shell.State | ? { $_.name -eq "sidebar polish" })[0].id
+        Invoke-Ctl $Shell.State @("session", "status", "active", "--blink", "--shape", "bolt", "--target", $polish) | Out-Null
+        Start-Sleep -Milliseconds 600
+        Save-Snapshot $Shell "blink-a"
+        Start-Sleep -Milliseconds 500
+        Save-Snapshot $Shell "blink-b"
         $failures
     }
 }
