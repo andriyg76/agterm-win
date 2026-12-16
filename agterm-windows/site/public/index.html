@@ -22,7 +22,7 @@
     <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
     <meta name="color-scheme" content="dark light" />
-    <link rel="stylesheet" href="style.css?v=10" />
+    <link rel="stylesheet" href="style.css?v=12" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -129,6 +129,7 @@
           <h2>A small structure, and a command for every part of it</h2>
           <p class="sub">Workspaces and sessions are the whole model. Everything they hold is also something the control API can create, move and read back, so a screen of shells, servers and coding agents stays easy to follow.</p>
           <div class="strip">
+            <h3>The sidebar</h3>
             <div role="group" aria-label="The sidebar"><button type="button" aria-pressed="true">Workspaces</button><button type="button" aria-pressed="false">Agent status</button><button type="button" aria-pressed="false">Info and progress</button><button type="button" aria-pressed="false">Session menu</button></div>
             <div aria-live="polite">
               <figure>
@@ -150,6 +151,7 @@
             </div>
           </div>
           <div class="strip">
+            <h3>Get there fast</h3>
             <div role="group" aria-label="Get there fast"><button type="button" aria-pressed="true">Attention</button><button type="button" aria-pressed="false">Go to Session</button><button type="button" aria-pressed="false">Command palette</button><button type="button" aria-pressed="false">Find</button></div>
             <div aria-live="polite">
               <figure>
@@ -171,6 +173,7 @@
             </div>
           </div>
           <div class="strip">
+            <h3>Scripts and agents</h3>
             <div role="group" aria-label="Scripts and agents"><button type="button" aria-pressed="true">agtermctl</button><button type="button" aria-pressed="false">Agents</button><button type="button" aria-pressed="false">Every shell</button></div>
             <div aria-live="polite">
               <figure>
@@ -195,7 +198,8 @@
           <h2>Close the app, keep the work</h2>
           <p class="sub">A shell does not have to live inside the app. Live sessions keep local shells running while agterm-win restarts, and agterm-server keeps Linux sessions running with no Windows app open at all.</p>
           <div class="strip">
-            <div role="group" aria-label="Sessions that outlive the app"><button type="button" aria-pressed="true">Live sessions</button><button type="button" aria-pressed="false">In WSL</button><button type="button" aria-pressed="false">Remote</button><button type="button" aria-pressed="false">iPhone</button></div>
+            <h3>Sessions that outlive the app</h3>
+            <div role="group" aria-label="Sessions that outlive the app"><button type="button" aria-pressed="true">Live sessions</button><button type="button" aria-pressed="false">In WSL</button><button type="button" aria-pressed="false">iPhone</button></div>
             <div aria-live="polite">
               <figure>
                 <a class="stage" href="assets/crops/restore.webp"><img class="crop" src="assets/crops/restore.webp" width="487" height="163" loading="lazy" alt="Restore sessions with undo after closing" /></a>
@@ -204,10 +208,6 @@
               <figure hidden>
                 <a class="stage" href="assets/cookbook/new-session-in-workspace-3.webp"><img src="assets/cookbook/new-session-in-workspace-3.webp" width="1813" height="1020" loading="lazy" alt="The window of an agterm-server in Ubuntu with its workspaces and sessions" /></a>
                 <figcaption><p>agterm-server, the same server agterm uses for Linux hosts, runs inside a distribution. Its sessions keep running when agterm-win closes, in a window of its own.</p><p class="where">File ▸ New Session ▸ Start agterm-server in</p></figcaption>
-              </figure>
-              <figure hidden>
-                <a class="stage" href="assets/crops/menu-remote.webp"><img class="crop" src="assets/crops/menu-remote.webp" width="343" height="130" loading="lazy" alt="The File menu&#x27;s remote commands" /></a>
-                <figcaption><p>Attach a session running on another machine as an entry in this sidebar, or open the window of an agterm-server on a Linux host.</p><p class="where">File ▸ Attach Remote… (Ctrl+Shift+R) · Open Remote Window…</p></figcaption>
               </figure>
               <figure hidden>
                 <a class="stage" href="assets/phone/local-code.webp"><img src="assets/phone/local-code.webp" width="1024" height="720" loading="lazy" alt="The pairing code for this PC over agterm-win&#x27;s window" /></a>
@@ -223,6 +223,7 @@
           <h2>One session, many surfaces</h2>
           <p class="sub">A session is never just one shell. Split it, pin companions under it, drop a terminal over it or float a program on top. Every extra surface stays alive while hidden.</p>
           <div class="strip">
+            <h3>In the session</h3>
             <div role="group" aria-label="In the session"><button type="button" aria-pressed="true">Split panes</button><button type="button" aria-pressed="false">Scratch</button><button type="button" aria-pressed="false">Quick terminal</button><button type="button" aria-pressed="false">Companions</button></div>
             <div aria-live="polite">
               <figure>
@@ -244,6 +245,7 @@
             </div>
           </div>
           <div class="strip">
+            <h3>Over the session</h3>
             <div role="group" aria-label="Over the session"><button type="button" aria-pressed="true">Overlay</button><button type="button" aria-pressed="false">Pages</button><button type="button" aria-pressed="false">Dashboard</button><button type="button" aria-pressed="false">Windows</button></div>
             <div aria-live="polite">
               <figure>
@@ -272,6 +274,7 @@
           <h2>Ask, pick and show from a script</h2>
           <p class="sub">A script or an agent asks you in agterm's own dialogs, over the session it runs in, and gets the answer back on stdout.</p>
           <div class="strip">
+            <h3>Dialogs</h3>
             <div role="group" aria-label="Dialogs"><button type="button" aria-pressed="true">Picker</button><button type="button" aria-pressed="false">Question</button><button type="button" aria-pressed="false">Checklist</button><button type="button" aria-pressed="false">HUD</button><button type="button" aria-pressed="false">Agent asks</button></div>
             <div aria-live="polite">
               <figure>
@@ -304,6 +307,7 @@
           <h2>Everyday terminal work</h2>
           <p class="sub">Built on the terminal engine from Ghostty with Direct2D and DirectWrite, agterm-win handles everyday multi-project work with nothing scripted at all.</p>
           <div class="strip">
+            <h3>Make it yours</h3>
             <div role="group" aria-label="Make it yours"><button type="button" aria-pressed="true">Themes</button><button type="button" aria-pressed="false">Keys</button><button type="button" aria-pressed="false">Title bar</button><button type="button" aria-pressed="false">Notifications</button></div>
             <div aria-live="polite">
               <figure>
@@ -327,16 +331,21 @@
         </div>
       </section>
 
-      <section id="wsl">
+      <section id="integrations">
         <div class="wrap">
-          <h2>WSL, first class</h2>
-          <p class="sub">Linux shells sit in the same sidebar as PowerShell and Command Prompt, and can outlive the Windows app. <a href="wsl">Read the WSL guide</a>, or see <a href="cookbook/">cookbook recipes running in WSL</a>.</p>
+          <h2>First-class integrations</h2>
+          <p class="sub">Linux in WSL, containers in Docker and hosts over ssh sit in the same sidebar as PowerShell and Command Prompt, each in a window that can outlive the app. They are records in <code>remotes.conf</code> (File ▸ Settings ▸ Edit Remotes…). <a href="wsl">Read the WSL guide</a>, or see <a href="cookbook/">cookbook recipes running in WSL</a>.</p>
           <div class="strip">
-            <div role="group" aria-label="In a distribution"><button type="button" aria-pressed="true">Every distribution</button><button type="button" aria-pressed="false">Cold start</button><button type="button" aria-pressed="false">Linux paths</button><button type="button" aria-pressed="false">Control from Linux</button></div>
+            <h3>WSL</h3>
+            <div role="group" aria-label="WSL"><button type="button" aria-pressed="true">Every distribution</button><button type="button" aria-pressed="false">agterm-server</button><button type="button" aria-pressed="false">Cold start</button><button type="button" aria-pressed="false">Linux paths</button><button type="button" aria-pressed="false">Control from Linux</button></div>
             <div aria-live="polite">
               <figure>
                 <a class="stage" href="assets/cookbook/long-commands-status-1.webp"><img src="assets/cookbook/long-commands-status-1.webp" width="1813" height="1020" loading="lazy" alt="A test run in a WSL session, its sidebar entry marked active" /></a>
-                <figcaption><p>Each installed WSL distribution is a launch profile. Open Ubuntu, Debian or Arch next to your Windows shells and split them side by side.</p><p class="where">File ▸ New Session ▸ WSL …</p></figcaption>
+                <figcaption><p>Each installed WSL distribution is a launch profile and a record of its own. Open Ubuntu, Debian or Arch next to your Windows shells and split them side by side.</p><p class="where">File ▸ New Session ▸ WSL …</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/cookbook/new-session-in-workspace-3.webp"><img src="assets/cookbook/new-session-in-workspace-3.webp" width="1813" height="1020" loading="lazy" alt="The window of an agterm-server in Ubuntu with its workspaces and sessions" /></a>
+                <figcaption><p>agterm-server, the same server agterm uses for Linux hosts, runs inside the distribution. Its sessions keep running when agterm-win closes, in a window of its own.</p><p class="where">File ▸ New Session ▸ Start agterm-server in</p></figcaption>
               </figure>
               <figure hidden>
                 <a class="stage" href="assets/crops/server-at-launch.webp"><img class="crop" src="assets/crops/server-at-launch.webp" width="487" height="53" loading="lazy" alt="Start agterm-server at launch in a distribution" /></a>
@@ -349,6 +358,73 @@
               <figure hidden>
                 <a class="stage" href="assets/cookbook/project-launcher-1.webp"><img src="assets/cookbook/project-launcher-1.webp" width="1813" height="1020" loading="lazy" alt="agterm&#x27;s picker opened by a script in WSL" /></a>
                 <figcaption><p><code>agtermctl.exe</code> runs from a WSL shell too, so Linux scripts drive agterm-win the same way Windows ones do.</p><p class="where">agtermctl in a WSL shell</p></figcaption>
+              </figure>
+            </div>
+          </div>
+          <div class="strip">
+            <h3>Docker</h3>
+            <div role="group" aria-label="Docker"><button type="button" aria-pressed="true">Docker Desktop</button><button type="button" aria-pressed="false">Docker in WSL</button><button type="button" aria-pressed="false">On a server</button><button type="button" aria-pressed="false">Recreate</button></div>
+            <div aria-live="polite">
+              <figure>
+                <div class="stage code"><pre>[remote.dev]
+docker = &#x27;agterm-dev&#x27;
+create.image = &#x27;ubuntu:24.04&#x27;
+create.mounts = [&#x27;C:\src\shop:/src/shop&#x27;]
+create.ports = [&#x27;8080:8080&#x27;]</pre></div>
+                <figcaption><p>A docker record opens a container's window through <code>docker exec</code> on this PC. With <code>create</code>, agterm-win runs the container from its image when it is missing and starts it when it is stopped, then installs agterm-server in it.</p><p class="where">remotes.conf · File ▸ Open Remote Window…</p></figcaption>
+              </figure>
+              <figure hidden>
+                <div class="stage code"><pre>[remote.dev-wsl]
+cmd = &#x27;wsl.exe -d Ubuntu -e docker exec -i agterm-dev&#x27;</pre></div>
+                <figcaption><p>A Docker Engine that lives only in a WSL distribution is reached through <code>wsl.exe</code>: a <code>cmd</code> record runs agterm's commands in a container that is already running there.</p><p class="where">remotes.conf · a cmd record is a whole command</p></figcaption>
+              </figure>
+              <figure hidden>
+                <div class="stage code"><pre>[remote.build]
+ssh = &#x27;build-box&#x27;
+
+[remote.ci]
+docker = &#x27;agterm-ci&#x27;
+on = &#x27;build&#x27;
+create.image = &#x27;ubuntu:24.04&#x27;
+forward = [&#x27;5432:localhost:5432&#x27;]</pre></div>
+                <figcaption><p><code>on</code> puts a container on another record's ssh or PuTTY host; <code>forward</code> keeps its tunnels open while its window is open.</p><p class="where">remotes.conf · agtermctl window list reports remote.forward</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/crops/menu-remote.webp"><img class="crop" src="assets/crops/menu-remote.webp" width="343" height="130" loading="lazy" alt="The File menu&#x27;s remote commands, Recreate Container among them" /></a>
+                <figcaption><p>Build a container afresh from its <code>create</code> table when its image moved on. What it holds outside its mounts is lost, and agterm-win asks first.</p><p class="where">File ▸ Recreate Container… · agtermctl server recreate NAME</p></figcaption>
+              </figure>
+            </div>
+          </div>
+          <div class="strip">
+            <h3>Remote hosts</h3>
+            <div role="group" aria-label="Remote hosts"><button type="button" aria-pressed="true">Linux over ssh</button><button type="button" aria-pressed="false">Any ssh host</button><button type="button" aria-pressed="false">Windows PC</button><button type="button" aria-pressed="false">PuTTY</button><button type="button" aria-pressed="false">Attach</button></div>
+            <div aria-live="polite">
+              <figure>
+                <div class="stage code"><pre>[remote.box]
+ssh = &#x27;box&#x27;          # a Host in ~/.ssh/config
+forward = [&#x27;3000:localhost:3000&#x27;]</pre></div>
+                <figcaption><p>An ssh record runs Windows OpenSSH; ports, keys and jump hosts stay in <code>~/.ssh/config</code>. agterm-win installs agterm-server on the host when it is missing, and its sessions keep running when the PC sleeps or the network drops.</p><p class="where">File ▸ Open Remote Window… · agtermctl server install box</p></figcaption>
+              </figure>
+              <figure hidden>
+                <div class="stage code"><pre>PS&gt; agtermctl window remote open user@host
+PS&gt; agtermctl session new --remote user@host</pre></div>
+                <figcaption><p>An ssh destination works with no record at all, as in agterm on the Mac.</p><p class="where">agtermctl window remote open · session new --remote</p></figcaption>
+              </figure>
+              <figure hidden>
+                <div class="stage code"><pre>PS&gt; New-ItemProperty HKLM:\SOFTWARE\OpenSSH DefaultShell `
+      -Value &quot;$app\agterm-sh.exe&quot; -PropertyType String -Force
+PS&gt; New-ItemProperty HKLM:\SOFTWARE\OpenSSH DefaultShellCommandOption `
+      -Value &quot;-c&quot; -PropertyType String -Force</pre></div>
+                <figcaption><p>Another PC running agterm-win serves its sessions over OpenSSH Server once <code>agterm-sh.exe</code> is its default shell.</p><p class="where"><a href="phone">Set up OpenSSH Server</a></p></figcaption>
+              </figure>
+              <figure hidden>
+                <div class="stage code"><pre>[remote.lab]
+putty = &#x27;lab&#x27;        # a saved PuTTY session</pre></div>
+                <figcaption><p>A putty record runs <code>plink</code> with a saved PuTTY session, for hosts you already keep there.</p><p class="where">remotes.conf</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/crops/menu-remote.webp"><img class="crop" src="assets/crops/menu-remote.webp" width="343" height="130" loading="lazy" alt="The File menu&#x27;s remote commands" /></a>
+                <figcaption><p>Attach a single session running elsewhere as an entry in this sidebar, or start one on a remote host from here.</p><p class="where">File ▸ Attach Remote… (Ctrl+Shift+R) · New Remote Session…</p></figcaption>
               </figure>
             </div>
           </div>

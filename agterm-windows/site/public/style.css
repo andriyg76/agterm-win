@@ -267,6 +267,14 @@ h2 {
 .strip + .strip {
   margin-top: 56px;
 }
+.strip h3 {
+  margin: 0 0 6px;
+  color: var(--dim);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
 .strip [role="group"] {
   display: flex;
   flex-wrap: wrap;
@@ -323,6 +331,32 @@ h2 {
   max-height: calc(100% - 48px);
   border-radius: 8px;
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35);
+}
+/* a panel or a config is shown at its own size, not in a window-sized frame */
+.strip .stage:has(> img.crop),
+.strip .stage.code {
+  aspect-ratio: auto;
+  min-height: 260px;
+  padding: 40px 32px;
+}
+.strip .stage.code {
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+.strip .stage > img.crop {
+  max-width: 100%;
+  max-height: none;
+}
+.strip .stage.code pre {
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  font-size: 15px;
+  line-height: 1.7;
+  white-space: pre;
+  overflow: auto;
+  max-width: 100%;
 }
 .strip figcaption {
   max-width: 760px;
