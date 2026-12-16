@@ -86,7 +86,7 @@ extension WindowLibrary {
                                    detachedSessions: store?.catalogDetachedSessions ?? [],
                                    detachedWorkspaces: store?.catalogDetachedWorkspaces ?? [],
                                    operations: store?.remoteActions?.marks ?? [],
-                                   origin: mac ? "mac" : nil, originWindow: source.originWindow)
+                                   origin: mac ? "mac" : nil, originWindow: source.originWindow, paused: store?.catalogPaused == true)
     }
 
     /// CloseTarget is where a `session.close` id or prefix lands once hidden rows count: a local window's row (closed
@@ -255,7 +255,8 @@ public struct ControlRemoteForward: Codable, Sendable, Equatable {
 /// ControlRemoteWindow is a remote window's read-back: the server it mirrors, the catalog it is bound to, and
 /// its connection, `state` being connecting, connected, disconnected or refused with `reason` for the last two.
 /// `detachedSessions` and `detachedWorkspaces` are what it hides and leaves running, and `operations` the actions
-/// still on their way to its server or whose outcome it could not learn; each is omitted when empty.
+/// still on their way to its server or whose outcome it could not learn; each is omitted when empty. `paused` is true while
+/// it starts no new login after the SSH agent refused one, omitted otherwise.
 public struct ControlRemoteWindow: Codable, Sendable, Equatable {
     public let host: String
     public let catalogID: String?
@@ -270,12 +271,14 @@ public struct ControlRemoteWindow: Codable, Sendable, Equatable {
     public let originWindow: String?
     /// forward is agterm-win's tunnel process for the host's `forward` pairs, omitted when it has none.
     public let forward: ControlRemoteForward?
+    public let paused: Bool?
 
     public init(host: String, catalogID: UUID?, state: RemoteCatalogMirror.State?, detachedSessions: Set<UUID> = [],
                 detachedWorkspaces: Set<UUID> = [], operations: [RemoteOperationMark] = [], origin: String? = nil,
-                originWindow: UUID? = nil, forward: ControlRemoteForward? = nil) {
+                originWindow: UUID? = nil, forward: ControlRemoteForward? = nil, paused: Bool = false) {
         self.host = host
         self.forward = forward
+        self.paused = paused ? true : nil
         self.origin = origin
         self.originWindow = originWindow?.uuidString
         self.catalogID = catalogID?.uuidString
