@@ -246,8 +246,11 @@ $shellCases["sidebar-own-keys"] = {
         if ([AgtermWin32]::MenuTitles($menu) -notcontains $menuCase[1]) {
             [void]$failures.Add("the $($menuCase[0]) menu has no $($menuCase[1]): $([AgtermWin32]::MenuTitles($menu) -join ',')")
         }
-        Send-Escape $menu
+        # WM_CANCELMODE to the menu's owner: a posted Escape would also reach the sidebar once the menu closed
+        [AgtermWin32]::PostMessageW($window, 0x001F, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
         Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32768").Count -eq 0 } 5 | Out-Null
+        $class = [AgtermSidebarKeys]::FocusClass($window)
+        if ($class -ne "agterm-sidebar") { [void]$failures.Add("closing the $($menuCase[0]) menu moved the keyboard to '$class'") }
     }
     @($failures)
 }
