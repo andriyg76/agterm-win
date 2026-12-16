@@ -139,6 +139,12 @@ private final class FakeHost: NativeControlHost {
         return ControlResponse(ok: true)
     }
 
+    func closeSessions(_ ids: [UUID], undoable: Bool) async -> ControlResponse {
+        closed += ids
+        closedUndoable += ids.map { _ in undoable }
+        return ControlResponse(ok: true, result: ControlResult(affected: ids.count, closed: ids.map(\.uuidString)))
+    }
+
     func renameSession(_ id: UUID, to name: String) async -> ControlResponse {
         renamed.append((id, name))
         return ControlResponse(ok: true)
@@ -979,6 +985,17 @@ struct NativeControlTests {
         undoable.undoable = true
         _ = await handle(ControlRequest(cmd: .sessionClose, target: a.uuidString, args: undoable), host)
         #expect(host.closedUndoable == [false, true])
+    }
+
+    @Test func sessionCloseClosesEveryTargetOrNoneWhenOneIsUnknown() async {
+        let host = FakeHost()
+        let a = host.add("a"), b = host.add("b")
+        let refused = await handle(ControlRequest(cmd: .sessionClose, target: a.uuidString,
+                                                  args: ControlArgs(targets: [a.uuidString, "ffffffff"])), host)
+        #expect(!refused.ok && host.closed.isEmpty)
+        let reply = await handle(ControlRequest(cmd: .sessionClose, target: a.uuidString,
+                                                args: ControlArgs(targets: [a.uuidString, b.uuidString, a.uuidString])), host)
+        #expect(reply.ok && host.closed == [a, b])
     }
 
     @Test func aClosedSessionIsListedReopenedAndCleared() async throws {
