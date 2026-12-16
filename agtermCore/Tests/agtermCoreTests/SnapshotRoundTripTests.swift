@@ -918,7 +918,7 @@ struct SnapshotRoundTripTests {
     @Test func aPageRowShowingAnotherKindOfPageIsNotSaved() throws {
         let store = makeStore()
         let ws = store.addWorkspace(name: "work")
-        _ = try addPageRow(to: store, workspace: ws.id, overlay: HtmlOverlay(source: .markdown(path: "/tmp/notes.md")))
+        _ = try addPageRow(to: store, workspace: ws.id, overlay: HtmlOverlay(source: .image(path: "/tmp/shot.png")))
 
         #expect(store.snapshot().workspaces.first { $0.id == ws.id }?.sessions.isEmpty == true)
     }
