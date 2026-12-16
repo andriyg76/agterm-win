@@ -3,7 +3,8 @@ import agtermCore
 
 extension WindowBook {
     /// originWindowEntries is `WindowLibrary.originWindowEntries` over agterm-win's windows: the local windows `isOpen`
-    /// says have a store, in library order; server windows are never listed.
+    /// says have a store, in library order. Server windows and a Live sessions host's windows are never listed: they are
+    /// kept in `servers` and `closedServers`, never in `entries`, so a viewer is not offered what it cannot open (#613).
     public func originWindowEntries(isOpen: (UUID) -> Bool) -> [CatalogWindowEntry] {
         entries.filter { isOpen($0.id) }.map { CatalogWindowEntry(id: $0.id, name: $0.name) }
     }
