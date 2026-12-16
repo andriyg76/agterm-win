@@ -68,7 +68,8 @@ extension NativeShell {
         var keep: [[UInt16]] = []
         var keepRuns: [[UInt32]] = []
         var entries: [NtSidebarEntry] = []
-        func rect(_ value: SidebarLayout.Rect?) -> (Double, Double, Double, Double) {
+        // swiftlint:disable:next large_tuple
+        func rect(_ value: SidebarLayout.Rect?) -> (Double, Double, Double, Double) {  // a C double[4] imports as a 4-tuple
             guard let value else { return (0, 0, 0, 0) }
             return (value.x, value.y, value.width, value.height)
         }
