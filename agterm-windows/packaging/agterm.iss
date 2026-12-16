@@ -60,6 +60,9 @@ SignedUninstaller=yes
 [InstallDelete]
 ; the terminal's exe before #630; the shortcuts below are rewritten to agterm.exe, a taskbar pin to it is not
 Type: files; Name: "{app}\agterm-win.exe"
+; the ssh shim's name before #630: an old copy left here would keep running an outdated shim for an sshd DefaultShell
+; that still names it, so it goes, and the notice bar says how to repoint DefaultShell
+Type: files; Name: "{app}\agterm-ssh.exe"
 
 [Files]
 Source: "{#Stage}\*"; DestDir: "{app}"; Excludes: "\zmx"; Flags: recursesubdirs ignoreversion
