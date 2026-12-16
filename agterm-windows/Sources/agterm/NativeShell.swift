@@ -694,7 +694,7 @@ final class NativeShell {
         }
     }
 
-    nonisolated static let inspectDeadline: Double = 30
+    nonisolated static let inspectDeadline = TestHooks.deadline(30)
 
     /// prepareAndConnect probes agterm-server on the remote, installs or starts it when needed, then opens the catalog
     /// stream. A call while one runs for the same remote is dropped; its source line is logged. A probe unanswered for

@@ -541,7 +541,7 @@ enum NativeApp {
     /// liveWindows asks `name` (`agtermctl version`) whether it is a Mac or agterm-linux in Live sessions and, if so, lists
     /// its windows, as agterm-linux's `remoteOrigin` does; nil for agterm-server or a host that does not answer, which the
     /// agterm-server path then probes and installs.
-    static let probeDeadline: Double = 15
+    static let probeDeadline = TestHooks.deadline(15)
 
     static func liveWindows(_ name: String, requested: String?, timeout: Double? = nil) async -> Result<[ControlWindowNode]?, NativeControl.Refusal> {
         let ask: @Sendable ([String]) -> ControlResponse? = { arguments in
