@@ -37,7 +37,7 @@ Exact request names to be checked against `ControlRequest` before coding.
 
 ## Steps
 
-1. [ ] Protocol core: message types, stdio loop, `initialize` / `tools/list` / `ping`; unit tests on canned
+1. [x] Protocol core: message types, stdio loop, `initialize` / `tools/list` / `ping`; unit tests on canned
    lines in `agtermctlKitTests`.
 2. [ ] Read tools over `SocketClient`; tests with the existing fake-socket helpers.
 3. [ ] Write tools behind `--allow-write`, confirmation through ask, log.
