@@ -1,4 +1,4 @@
-# The sidebar drawn from SidebarLayout (#720), shown with AGTERM_SIDEBAR=own, against the TreeView on the same scene:
+# The sidebar drawn from SidebarLayout (#720) against the TreeView (AGTERM_SIDEBAR=tree) on the same scene:
 # top-level sessions and a companion, a workspace, info lines, statuses, a progress bar and a name too long to fit.
 # Dot-sourced by shell-cases.ps1.
 
@@ -62,7 +62,7 @@ function New-ShowcaseScene([string]$State) {
 
 foreach ($variant in @("own", "tree")) {
     $name = "sidebar-$variant-scene"
-    if ($variant -eq "own") { $shellLaunches[$name] = @{ Environment = { param($State) @{ AGTERM_SIDEBAR = "own" } } } }
+    if ($variant -eq "tree") { $shellLaunches[$name] = @{ Environment = { param($State) @{ AGTERM_SIDEBAR = "tree" } } } }
     $shellCases[$name] = {
         param($Shell)
         $window = Get-ShellWindow $Shell
@@ -77,7 +77,7 @@ foreach ($variant in @("own", "tree")) {
         @()
     }
     $name = "sidebar-$variant-showcase"
-    if ($variant -eq "own") { $shellLaunches[$name] = @{ Environment = { param($State) @{ AGTERM_SIDEBAR = "own" } } } }
+    if ($variant -eq "tree") { $shellLaunches[$name] = @{ Environment = { param($State) @{ AGTERM_SIDEBAR = "tree" } } } }
     $shellCases[$name] = {
         param($Shell)
         if (-not (Get-ShellWindow $Shell)) { return @("no visible agterm-shell window") }
@@ -279,6 +279,20 @@ function Get-SidebarEntries([IntPtr]$Sidebar) {
     foreach ($entry in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $item)) {
         [pscustomobject]@{ Name = $entry.Current.Name; Info = $entry.Current.HelpText; Rect = $entry.Current.BoundingRectangle; Element = $entry }
     }
+}
+
+function Get-SidebarView([IntPtr]$Window) { [AgtermWin32]::VisibleChildren($Window, "agterm-sidebar") | Select-Object -First 1 }
+
+# Get-RowRect is the screen rect of the sidebar's `Row`-th entry from the top, as UI Automation reports it.
+function Get-RowRect([IntPtr]$Window, [int]$Row) {
+    $view = Get-SidebarView $Window
+    if ($view) { @(Get-SidebarEntries $view)[$Row].Rect }
+}
+
+# Get-RowPoint is a screen point 40 px into the `Row`-th entry, `At` of the way down it.
+function Get-RowPoint([IntPtr]$Window, [int]$Row, [double]$At = 0.5) {
+    $rect = Get-RowRect $Window $Row
+    if ($rect) { [pscustomobject]@{ X = [int]($rect.X + 40); Y = [int]($rect.Y + $rect.Height * $At) } }
 }
 
 function Get-WorkspaceOf([string]$State, [string]$Name) {

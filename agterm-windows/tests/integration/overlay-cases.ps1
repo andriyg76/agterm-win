@@ -152,7 +152,7 @@ $shellCases["overlay-takes-keyboard"] = {
         Note "not run: Windows keeps '$([AgtermWin32]::ClassOf($front))' in front, and only a window in front takes the keyboard"
         return @()
     }
-    $tree = [AgtermWin32]::VisibleChildren($window, "SysTreeView32") | Select-Object -First 1
+    $tree = Get-SidebarView $window
     if (-not $tree) { return @("no sidebar tree") }
     [AgtermInput]::FocusOn($tree)
     if ([AgtermInput]::FocusOf($window) -ne $tree) { return @("the sidebar did not take the keyboard") }
