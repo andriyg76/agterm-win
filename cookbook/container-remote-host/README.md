@@ -4,6 +4,9 @@ Bring up a Linux container with docker compose and open it in agterm as a remote
 
 Author: [@andriyg76](https://github.com/andriyg76)
 
+<img src="screenshot-agent.png" alt="Claude Code's summary after bringing a box named shop up with box-up.ps1 on agterm for Windows" width="604">
+<img src="screenshot-window.png" alt="The shop box's remote window with a shell in ~/work" width="604">
+
 ## What it does
 
 `box-up.sh` (macOS) or `box-up.ps1` (agterm for Windows) takes a container from nothing to an open remote window:

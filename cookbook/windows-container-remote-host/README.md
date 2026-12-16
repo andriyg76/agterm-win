@@ -4,6 +4,9 @@ Bring up a Windows container with agterm-server for Windows in it and open it in
 
 Author: [@andriyg76](https://github.com/andriyg76)
 
+<img src="screenshot-agent.png" alt="Claude Code's summary after bringing agterm-winbox up with box-up.ps1" width="604">
+<img src="screenshot-window.png" alt="The agterm-winbox remote window with cmd in C:\work" width="604">
+
 ## What it does
 
 `box-up.ps1` takes a Windows container from nothing to an open remote window:

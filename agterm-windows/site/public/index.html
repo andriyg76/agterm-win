@@ -344,12 +344,8 @@
                 <figcaption><p>A distribution with its own packages and toolchains hosts agterm-server. agterm-win installs the server when it is missing, checked against a hash built into the app, and its sessions keep running when agterm-win closes, in a window of their own.</p><p class="where">File ▸ New Session ▸ Start agterm-server in</p></figcaption>
               </figure>
               <figure hidden>
-                <div class="stage code"><pre>PS&gt; powershell -File $HOME\agterm-box\box-up.ps1
-
-[remote.agterm-box]
-docker = &#x27;agterm-box&#x27;
-args = &#x27;-u agterm -w /home/agterm -e XDG_RUNTIME_DIR=/run/user/2000&#x27;</pre></div>
-                <figcaption><p>A container in Docker Desktop is an environment you can throw away and build again. The <a href="https://github.com/andriyg76/agterm-win/tree/windows-port/cookbook/container-remote-host">container remote host</a> recipe builds Ubuntu with systemd, installs agterm-server in it and opens its window; a <code>docker</code> record reaches it through <code>docker exec</code>, with no ssh. With <code>create.*</code> in the record, agterm-win runs the container from its image itself.</p><p class="where">remotes.conf · File ▸ Open Remote Window…</p></figcaption>
+                <a class="stage" href="assets/cookbook/container-remote-host-agent-2.webp"><img src="assets/cookbook/container-remote-host-agent-2.webp" width="1813" height="1020" loading="lazy" alt="Claude Code&#x27;s summary after bringing a Linux box up from the container remote host recipe" /></a>
+                <figcaption><p>A container in Docker Desktop is an environment you can throw away and build again. Ask an agent for one and the <a href="https://github.com/andriyg76/agterm-win/tree/windows-port/cookbook/container-remote-host">container remote host</a> recipe builds Ubuntu with systemd, installs agterm-server in it and opens its window; a <code>docker</code> record reaches it through <code>docker exec</code>, with no ssh. With <code>create.*</code> in the record, agterm-win runs the container from its image itself.</p><p class="where">box-up.ps1 · remotes.conf · File ▸ Open Remote Window…</p></figcaption>
               </figure>
               <figure hidden>
                 <div class="stage code"><pre>&gt; add my WSL distribution Debian to agterm
@@ -363,13 +359,8 @@ args = &#x27;-u agterm -w /home/agterm -e XDG_RUNTIME_DIR=/run/user/2000&#x27;</
                 <figcaption><p>Build a container afresh from its <code>create</code> table when its image moved on. What it holds outside its mounts is lost, and agterm-win asks first.</p><p class="where">File ▸ Recreate Container… · agtermctl server recreate NAME</p></figcaption>
               </figure>
               <figure hidden>
-                <div class="stage code"><pre># in the container, from the release&#x27;s agterm-server-…-windows-x86_64.zip
-PS&gt; Expand-Archive agterm-server.zip $HOME\.local\lib\agterm-server.new
-PS&gt; &amp; $HOME\.local\lib\agterm-server.new\agterm-server.exe install
-
-[remote.win-tools]
-cmd = &#x27;docker exec -i {tty} win-tools &quot;C:\Users\ContainerAdministrator\.local\lib\agterm-server\agterm-sh.exe&quot; -c {cmd}&#x27;</pre></div>
-                <figcaption><p>A Windows container with its own Windows tooling hosts agterm-server for Windows. Install the server in it by hand from the release's zip; agterm-win reaches it through <code>agterm-sh.exe</code> in a <code>cmd</code> record, and never installs or updates anything on a Windows host itself.</p><p class="where">agterm-server.exe install · <a href="https://github.com/andriyg76/agterm-win/releases/latest">releases</a></p></figcaption>
+                <a class="stage" href="assets/cookbook/windows-container-remote-host-agent-2.webp"><img src="assets/cookbook/windows-container-remote-host-agent-2.webp" width="1813" height="1020" loading="lazy" alt="Claude Code&#x27;s summary after bringing a Windows Server Core box up from the Windows container remote host recipe" /></a>
+                <figcaption><p>A Windows container with its own Windows tooling hosts agterm-server for Windows. The <a href="https://github.com/andriyg76/agterm-win/tree/windows-port/cookbook/windows-container-remote-host">Windows container remote host</a> recipe builds Server Core with the server in it and opens its window through <code>agterm-sh.exe</code> in a <code>cmd</code> record; agterm-win itself never installs or updates anything on a Windows host.</p><p class="where">box-up.ps1 · Docker Desktop with Windows containers</p></figcaption>
               </figure>
             </div>
           </div>
