@@ -123,7 +123,8 @@ extension NativeShell {
     private var dashboardColors: (background: UInt32, foreground: UInt32, border: UInt32, idle: (fill: UInt32, text: UInt32)) {
         let palette = framePalette
         let theme = TerminalAppearance.systemColors == nil ? NativeTerminal.theme : nil
-        let background = theme?.background ?? (TerminalAppearance.systemColors == nil ? ChromePalette.defaultBackground : palette.palBg)
+        // a card's strip under its terminal reads as the terminal's own: unthemed, that is the shim's 0x1E1E1E
+        let background = theme?.background ?? (TerminalAppearance.systemColors == nil ? 0x1E1E1E : palette.palBg)
         let foreground = palette.chromeText
         return (background, foreground, NativeDashboard.border(background: background, chromeText: foreground),
                 NativeDashboard.idleColors(theme: theme, background: background, chromeText: foreground))
