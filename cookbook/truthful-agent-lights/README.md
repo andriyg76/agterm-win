@@ -32,10 +32,10 @@ A per-call override beats what you picked in Settings ▸ Agent Status, for as l
 ## Requirements
 
 - agterm 0.17.0 or later — `agtermctl session status --shape` and the matching `statusShape` field on `tree` shipped there (#292, selectable status-glyph silhouettes picked per status in Settings or per call). Everything else the recipe uses is older: `--color` in 0.7.1 (#129), `--pane` and the injected `AGTERM_PANE` in 0.7.1 (#130), `--pane-id` in 0.13.0, the `statusBlink` read-back on `tree` in 0.10.0 (#169), and `--blink`, `--auto-reset`, `window list --json` and `tree --json` all predate the earliest tagged release.
-- `jq`, and a BSD userland: the scripts use `ps -axo`, `ps eww`, `stat -f %m` and `find -mmin` as macOS provides them.
+- `jq`, and `ps`, `stat` and `find` as macOS or a Linux distribution (agterm-server, WSL) provides them.
 - Claude Code. The classifier reads a Claude Code implementation detail — see *Limits* — verified against 2.1.235.
 - The agent-status hooks package (Help ▸ Install Agent Status Hooks…), optional but recommended: the recipe posts through the script it installs, so socket, pane and pane-id handling stay upstream's. On agterm 0.26.0 and later that is `agterm-claude-status.sh`, the Claude adapter the package wires the Claude hooks to, which stays silent when a worker agent spawned inside the session fires a hook; on an older package it is the generic `agterm-agent-status.sh`, which has no such guard. Without the package the recipe calls `agtermctl` itself.
-- `launchd` for the sweeper, or any scheduler that can run a command every couple of minutes.
+- `launchd` for the sweeper on macOS, a systemd user timer on Linux and WSL, or any scheduler that can run a command every couple of minutes.
 
 ## Setup
 
@@ -138,6 +138,32 @@ launchctl load ~/Library/LaunchAgents/local.agterm-truthful-lights.plist
 ```
 
 That `PATH` is load-bearing, and it is the same trap `status-announcer` documents for custom commands. A LaunchAgent runs under launchd's own `PATH` — the system directories plus `/usr/local/bin`, with no `/opt/homebrew/bin` — so `agtermctl` resolves only because **Help ▸ Install Command Line Tool…** symlinks it into `/usr/local/bin`, while a Homebrew `jq` does not resolve at all. The sweeper says so in its log and exits rather than half-working; the line above is what stops it happening. Add any variable you overrode to the same dict, so the sweeper and the hooks see the same values.
+
+On Linux, including a WSL distribution running agterm-server, a systemd user timer does the same. Save the two units under `~/.config/systemd/user/`:
+
+```ini
+# agterm-truthful-lights.service
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.config/agterm/truthful-lights/status-sweep.sh
+```
+
+```ini
+# agterm-truthful-lights.timer
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=2min
+
+[Install]
+WantedBy=timers.target
+```
+
+```sh
+systemctl --user daemon-reload && systemctl --user enable --now agterm-truthful-lights.timer
+```
+
+`%h/.local/bin` is where agterm-server installs `agtermctl`; a WSL distribution needs systemd on (`[boot] systemd=true` in `/etc/wsl.conf`), which agterm-server already requires. To remove: `systemctl --user disable --now agterm-truthful-lights.timer` and delete both units.
 
 To remove: `launchctl unload ~/Library/LaunchAgents/local.agterm-truthful-lights.plist` and delete the plist, delete the recipe's entries from `settings.json`, then run Help ▸ Install Agent Status Hooks… once. That last step is the same probe working in your favour: with no entry naming the stock script, the installer writes its four stock entries back, so you end up with the standard hook set instead of a session with no status at all. Then delete the state directory and the recipe directory.
 

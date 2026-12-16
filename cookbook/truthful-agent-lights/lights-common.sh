@@ -24,6 +24,12 @@ AGTERMCTL=${AGTERMCTL:-agtermctl}
 # both. Override AGT_LIGHTS_STATE if you must, and then set it in both places.
 AGT_LIGHTS_STATE=${AGT_LIGHTS_STATE:-$HOME/.local/state/agterm-lights}
 
+# agt_mtime prints a file's modification time in epoch seconds. GNU stat (Linux,
+# WSL) takes -c %Y; BSD stat (macOS) takes -f %m and refuses -c, so the GNU form
+# goes first: on Linux `stat -f` is a different command that fails on "%m",
+# which would read every stamp as missing and every live session as stale.
+agt_mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null; }
+
 # the stock status script the hooks package installs. When one is present the
 # recipe posts through it, so socket, pane and pane-id handling stay upstream's;
 # when none is, the fallback in set-status.sh calls agtermctl directly.
