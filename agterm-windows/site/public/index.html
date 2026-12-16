@@ -334,7 +334,7 @@
       <section id="integrations">
         <div class="wrap">
           <h2>First-class integrations</h2>
-          <p class="sub">Run agterm-server in an environment of its own, with its own tooling: a WSL distribution, a Linux container in Docker, or a host over ssh. Its sessions sit in the same sidebar as PowerShell and Command Prompt, in a window that outlives the app, and each environment is a record in <code>remotes.conf</code> (File ▸ Settings ▸ Edit Remotes…). <a href="wsl">Read the WSL guide</a>, or see <a href="cookbook/">cookbook recipes running in WSL</a>.</p>
+          <p class="sub">Run agterm-server in an environment of its own, with its own tooling: a WSL distribution, a Linux or Windows container in Docker, or a host over ssh. Its sessions sit in the same sidebar as PowerShell and Command Prompt, in a window that outlives the app, and each environment is a record in <code>remotes.conf</code> (File ▸ Settings ▸ Edit Remotes…). <a href="wsl">Read the WSL guide</a>, or see <a href="cookbook/">cookbook recipes running in WSL</a>.</p>
           <div class="strip">
             <h3>Isolated environments</h3>
             <div role="group" aria-label="Isolated environments"><button type="button" aria-pressed="true">WSL distribution</button><button type="button" aria-pressed="false">Linux container</button><button type="button" aria-pressed="false">Recreate</button><button type="button" aria-pressed="false">Windows container</button></div>
@@ -356,9 +356,13 @@ args = &#x27;-u agterm -w /home/agterm -e XDG_RUNTIME_DIR=/run/user/2000&#x27;</
                 <figcaption><p>Build a container afresh from its <code>create</code> table when its image moved on. What it holds outside its mounts is lost, and agterm-win asks first.</p><p class="where">File ▸ Recreate Container… · agtermctl server recreate NAME</p></figcaption>
               </figure>
               <figure hidden>
-                <div class="stage code"><pre># Windows containers (servercore, nanoserver)
-# need agterm-server for Windows: on the roadmap</pre></div>
-                <figcaption><p>A Windows container with its own Windows tooling needs agterm-server for Windows, which is <a href="https://github.com/andriyg76/agterm-win/blob/windows-port/docs/windows-roadmap.md">on the roadmap</a>. Until then Windows tools run in agterm-win's own local sessions.</p><p class="where">Not yet</p></figcaption>
+                <div class="stage code"><pre># in the container, from the release&#x27;s agterm-server-…-windows-x86_64.zip
+PS&gt; Expand-Archive agterm-server.zip $HOME\.local\lib\agterm-server.new
+PS&gt; &amp; $HOME\.local\lib\agterm-server.new\agterm-server.exe install
+
+[remote.win-tools]
+cmd = &#x27;docker exec -i win-tools &quot;C:\Users\ContainerAdministrator\.local\lib\agterm-server\agterm-sh.exe&quot; -c {cmd}&#x27;</pre></div>
+                <figcaption><p>A Windows container with its own Windows tooling hosts agterm-server for Windows. Install the server in it by hand from the release's zip; agterm-win reaches it through <code>agterm-sh.exe</code> in a <code>cmd</code> record, and never installs or updates anything on a Windows host itself.</p><p class="where">agterm-server.exe install · <a href="https://github.com/andriyg76/agterm-win/releases/latest">releases</a></p></figcaption>
               </figure>
             </div>
           </div>
@@ -415,7 +419,7 @@ PS&gt; agtermctl session new --remote user@host</pre></div>
       -Value &quot;$app\agterm-sh.exe&quot; -PropertyType String -Force
 PS&gt; New-ItemProperty HKLM:\SOFTWARE\OpenSSH DefaultShellCommandOption `
       -Value &quot;-c&quot; -PropertyType String -Force</pre></div>
-                <figcaption><p>Another PC running agterm-win serves its sessions over OpenSSH Server once <code>agterm-sh.exe</code> is its default shell.</p><p class="where"><a href="phone">Set up OpenSSH Server</a></p></figcaption>
+                <figcaption><p>Another PC serves its sessions over OpenSSH Server, from agterm-win or from agterm-server installed there by hand, once <code>agterm-sh.exe</code> is sshd's default shell.</p><p class="where"><a href="phone">Set up OpenSSH Server</a></p></figcaption>
               </figure>
               <figure hidden>
                 <div class="stage code"><pre>[remote.lab]
