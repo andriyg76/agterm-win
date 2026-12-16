@@ -7,6 +7,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <windowsx.h>
+#include <commctrl.h>
 #include <uxtheme.h>
 
 #include <string.h>
@@ -40,9 +41,16 @@ struct Sidebar {
     int blinkLevel = 0;
     double target = 0;  // where a wheel glide is heading, 96-DPI units
     bool gliding = false;
+    HWND edit = nullptr;  // a rename's field over the entry's name
+    HFONT editFont = nullptr;
+    HBRUSH editBrush = nullptr;
 };
 
 const UINT_PTR glideTimer = 1;
+const UINT_PTR editSubclass = 0x720E;
+// endEditMessage ends a rename from the sidebar's own queue: the field cannot destroy itself while it handles a key or
+// its focus change. wParam 1 keeps the text, lParam is the field it was posted for.
+const UINT endEditMessage = WM_USER + 1;
 
 Sidebar *of(HWND window) { return reinterpret_cast<Sidebar *>(GetWindowLongPtrW(window, GWLP_USERDATA)); }
 
@@ -311,6 +319,45 @@ void paint(Sidebar *sidebar) {
     EndPaint(sidebar->window, &paint);
 }
 
+void endEdit(Sidebar *sidebar, bool keep) {
+    HWND edit = sidebar->edit;
+    if (!edit) return;
+    sidebar->edit = nullptr;
+    wchar_t text[512]{};
+    if (keep) GetWindowTextW(edit, text, 512);
+    if (GetFocus() == edit) SetFocus(sidebar->window);
+    DestroyWindow(edit);
+    DeleteObject(sidebar->editFont);
+    DeleteObject(sidebar->editBrush);
+    sidebar->editFont = nullptr;
+    sidebar->editBrush = nullptr;
+    SendMessageW(GetParent(sidebar->window), NT_SIDEBAR_EDITED, keep ? 1 : 0, reinterpret_cast<LPARAM>(text));
+}
+
+LRESULT CALLBACK editProcedure(HWND edit, UINT message, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR data) {
+    auto *sidebar = reinterpret_cast<Sidebar *>(data);
+    switch (message) {
+    case WM_GETDLGCODE:
+        return DefSubclassProc(edit, message, wParam, lParam) | DLGC_WANTALLKEYS;
+    case WM_KEYDOWN:
+        if (wParam == VK_RETURN || wParam == VK_ESCAPE) {
+            PostMessageW(sidebar->window, endEditMessage, wParam == VK_RETURN, reinterpret_cast<LPARAM>(edit));
+            return 0;
+        }
+        break;
+    case WM_CHAR:
+        if (wParam == L'\r' || wParam == 27) return 0;  // no beep
+        break;
+    case WM_KILLFOCUS:
+        PostMessageW(sidebar->window, endEditMessage, 1, reinterpret_cast<LPARAM>(edit));
+        break;
+    case WM_NCDESTROY:
+        RemoveWindowSubclass(edit, editProcedure, editSubclass);
+        break;
+    }
+    return DefSubclassProc(edit, message, wParam, lParam);
+}
+
 double viewport(const Sidebar *sidebar) {
     RECT client{};
     GetClientRect(sidebar->window, &client);
@@ -334,6 +381,8 @@ void updateScrollBar(Sidebar *sidebar) {
 
 void scrollTo(Sidebar *sidebar, double offset) {
     const double before = sidebar->offset;
+    // the field would stay where the name was, as a TreeView's does not
+    if (offset != before) endEdit(sidebar, true);
     sidebar->offset = offset;
     updateScrollBar(sidebar);
     if (sidebar->offset != before) {
@@ -433,18 +482,31 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam, LPARAM lPar
         scrollTo(sidebar, offset);
         return 0;
     }
+    case WM_RBUTTONUP:
+        // DefWindowProc turns it into WM_CONTEXTMENU, which reaches the parent as the keyboard's menu key does
+        SetFocus(window);
+        break;
+    case endEditMessage:
+        if (reinterpret_cast<HWND>(lParam) == sidebar->edit) endEdit(sidebar, wParam != 0);
+        return 0;
+    case WM_CTLCOLOREDIT: {
+        HDC dc = reinterpret_cast<HDC>(wParam);
+        SetTextColor(dc, nt_chrome_sb_text());
+        SetBkColor(dc, nt_chrome_sb_highlight());
+        return reinterpret_cast<LRESULT>(sidebar->editBrush);
+    }
     case WM_LBUTTONDOWN:
-    case WM_LBUTTONDBLCLK:
-    case WM_RBUTTONUP: {
+    case WM_LBUTTONDBLCLK: {
         SetFocus(window);
         // the point in 96-DPI content units; Swift's layout finds the entry and part
         NtSidebarPoint point{GET_X_LPARAM(lParam) * 96.0 / sidebar->dpi, GET_Y_LPARAM(lParam) * 96.0 / sidebar->dpi + sidebar->offset,
-                             message == WM_LBUTTONDBLCLK ? 2 : message == WM_RBUTTONUP ? 3 : 1,
+                             message == WM_LBUTTONDBLCLK ? 2 : 1,
                              (GetKeyState(VK_CONTROL) < 0 ? 1 : 0) | (GetKeyState(VK_SHIFT) < 0 ? 2 : 0)};
         SendMessageW(GetParent(window), NT_SIDEBAR_CLICK, 0, reinterpret_cast<LPARAM>(&point));
         return 0;
     }
     case WM_NCDESTROY:
+        endEdit(sidebar, false);
         release(sidebar);
         delete sidebar;
         SetWindowLongPtrW(window, GWLP_USERDATA, 0);
@@ -464,7 +526,7 @@ extern "C" void *nt_sidebar_create(void *parent, uint32_t dpi) {
     windowClass.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));  // IDC_ARROW, which is narrow without UNICODE
     windowClass.lpszClassName = L"agterm-sidebar";
     RegisterClassExW(&windowClass);
-    HWND window = CreateWindowExW(0, L"agterm-sidebar", L"", WS_CHILD | WS_VSCROLL | WS_CLIPSIBLINGS, 0, 0, 10, 10,
+    HWND window = CreateWindowExW(0, L"agterm-sidebar", L"", WS_CHILD | WS_VSCROLL | WS_CLIPSIBLINGS | WS_CLIPCHILDREN, 0, 0, 10, 10,
                                   static_cast<HWND>(parent), nullptr, GetModuleHandleW(nullptr), nullptr);
     if (!window) return nullptr;
     auto *sidebar = new Sidebar;
@@ -478,6 +540,7 @@ extern "C" void *nt_sidebar_create(void *parent, uint32_t dpi) {
 extern "C" void nt_sidebar_set_dpi(void *view, uint32_t dpi) {
     Sidebar *sidebar = of(static_cast<HWND>(view));
     if (!sidebar) return;
+    endEdit(sidebar, true);
     sidebar->dpi = dpi;
     updateScrollBar(sidebar);
     InvalidateRect(sidebar->window, nullptr, FALSE);
@@ -558,3 +621,36 @@ extern "C" void nt_sidebar_focus(void *view) {
 }
 
 extern "C" int32_t nt_sidebar_has_focus(void *view) { return view && GetFocus() == static_cast<HWND>(view); }
+
+extern "C" void nt_sidebar_edit(void *view, const double name[4], const uint16_t *text) {
+    Sidebar *sidebar = of(static_cast<HWND>(view));
+    if (!sidebar) return;
+    endEdit(sidebar, true);
+    RECT client{};
+    GetClientRect(sidebar->window, &client);
+    const int pad = static_cast<int>(px(sidebar, 3));
+    const double top = name[1] - sidebar->offset, middle = top + name[3] / 2, height = sidebar->fontSize + 10;
+    const int left = static_cast<int>(px(sidebar, name[0])) - pad;
+    const int right = client.right - static_cast<int>(px(sidebar, 10));
+    const int y = static_cast<int>(px(sidebar, middle - height / 2));
+    HWND edit = CreateWindowExW(0, L"EDIT", reinterpret_cast<const wchar_t *>(text), WS_CHILD | WS_BORDER | ES_AUTOHSCROLL, left, y,
+                                right > left ? right - left : 1, static_cast<int>(px(sidebar, height)), sidebar->window, nullptr,
+                                GetModuleHandleW(nullptr), nullptr);
+    if (!edit) return;
+    sidebar->edit = edit;
+    sidebar->editFont = CreateFontW(-static_cast<int>(px(sidebar, sidebar->fontSize) + 0.5), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+                                    DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH,
+                                    L"Segoe UI");
+    sidebar->editBrush = CreateSolidBrush(nt_chrome_sb_highlight());
+    SendMessageW(edit, WM_SETFONT, reinterpret_cast<WPARAM>(sidebar->editFont), FALSE);
+    SendMessageW(edit, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(pad, pad));
+    SetWindowSubclass(edit, editProcedure, editSubclass, reinterpret_cast<DWORD_PTR>(sidebar));
+    SendMessageW(edit, EM_SETSEL, 0, -1);
+    ShowWindow(edit, SW_SHOW);
+    SetFocus(edit);
+}
+
+extern "C" int32_t nt_sidebar_editing(void *view) {
+    Sidebar *sidebar = of(static_cast<HWND>(view));
+    return sidebar && sidebar->edit;
+}

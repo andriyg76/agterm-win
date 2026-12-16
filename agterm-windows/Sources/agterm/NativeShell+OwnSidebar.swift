@@ -159,7 +159,7 @@ extension NativeShell {
         if point.kind == 1, tag > 0 { userSelected(tag) }
     }
 
-    private func ownTag(_ id: Foundation.UUID) -> Int64? {
+    func ownTag(_ id: Foundation.UUID) -> Int64? {
         guard let rows = renderedRows, let index = rows.firstIndex(where: { $0.shape.id == id }), rowTags.indices.contains(index) else { return nil }
         return rowTags[index]
     }
@@ -173,7 +173,7 @@ extension NativeShell {
         DispatchQueue.main.async { [weak self] in self?.setNeedsRebuild() }
     }
 
-    private var ownCaretIndex: Int? {
+    var ownCaretIndex: Int? {
         guard let caret = ownCaretID else { return nil }
         return ownLayout?.entries.firstIndex { $0.id == caret }
     }
