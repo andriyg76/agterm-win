@@ -4,6 +4,12 @@
   `%USERPROFILE%\.local\state\agterm-win`; the install warns first and leaves the old `state\agterm-server` folder on
   disk. While agterm-server runs, agterm-win does not start: quit the server first, or reach its sessions with
   `agtermctl`.
+- **`agterm-ssh.exe` is gone** (#630, #716). The ssh shim is `agterm-sh.exe` now, and the installer and `server install`
+  remove the old copy. If sshd's DefaultShell still names `agterm-ssh.exe`, ssh logins to that PC fail until it is
+  repointed; the notice bar says so. In an administrator PowerShell, with the installer's folder
+  `%LOCALAPPDATA%\Programs\agterm`:
+  `New-ItemProperty HKLM:\SOFTWARE\OpenSSH DefaultShell -Value "<folder>\agterm-sh.exe" -PropertyType String -Force`.
+  `remotes.conf` records naming `agterm-ssh.exe` are still rewritten automatically.
 - **Stop `agterm-server-win.exe` before installing** (#630). The server is now `agterm-server.exe`; end the old one in
   Task Manager, install, then delete it. A taskbar pin to `agterm-win.exe` has to be pinned again.
 
@@ -21,10 +27,6 @@
   the old exe has to be pinned again.** `agterm-server install` registers the logon start with the new name but leaves
   `agterm-server-win.exe` alone: stop it in Task Manager before installing and delete it afterwards. Product, installer and package
   names stay `agterm-win`.
-- **`agterm-ssh.exe` is now `agterm-sh.exe`** (#630). sshd's DefaultShell and `remotes.conf` records run it as
-  `agterm-sh.exe -c {cmd}`. `agterm-ssh.exe` still ships as the same program, so an existing DefaultShell keeps
-  working. While DefaultShell names the old program, the notice bar shows the administrator PowerShell line that
-  repoints it; a later release removes the old name.
 - **Asks before installing agterm-server** (#622). Where no agterm-server answers on a remote (none installed, no
   answer to `version`, or one that will not start), its window asks Install or Cancel instead of installing; Cancel
   leaves the window with Retry. A server of another version still follows `server updates`.
