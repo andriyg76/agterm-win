@@ -144,7 +144,7 @@ function Get-SelectedName([string]$State) {
         if ($null -eq $Node) { return }
         if ($Node -is [System.Array]) { foreach ($item in $Node) { Walk $item }; return }
         if ($Node -isnot [System.Management.Automation.PSCustomObject]) { return }
-        if ($Node.PSObject.Properties.Name -contains "status" -and $Node.active -eq $true -and $Node.name) { $Node.name }
+        if ($Node.PSObject.Properties.Name -contains "cwd" -and $Node.active -eq $true -and $Node.name) { $Node.name }
         foreach ($property in $Node.PSObject.Properties) { Walk $property.Value }
     }
     @(Walk (Invoke-Ctl $State @("tree")).result.tree.workspaces)[0]
@@ -159,7 +159,8 @@ $shellCases["sidebar-own-keys"] = {
     if (-not $window) { return @("no visible agterm-shell window") }
     $state = $Shell.State
     New-ShowcaseScene $state
-    $failures = @()
+    # the helpers below add to it: a plain array's += in a function would make a copy of their own
+    $failures = [System.Collections.ArrayList]::new()
     $step = 0
     function Press([string]$Label, [byte[]]$Keys, [string]$Typed = "") {
         foreach ($key in $Keys) { [AgtermSidebarKeys]::Tap($window, $key); Start-Sleep -Milliseconds 150 }
@@ -173,9 +174,9 @@ $shellCases["sidebar-own-keys"] = {
     }
     function Expect([string]$Label, [string]$Name, [string]$FocusClass) {
         $now = Get-SelectedName $state
-        if ($Name -and $now -ne $Name) { $script:failures += "$($Label): selected '$now', expected '$Name'" }
+        if ($Name -and $now -ne $Name) { [void]$failures.Add("$($Label): selected '$now', expected '$Name'") }
         $class = [AgtermSidebarKeys]::FocusClass($window)
-        if ($FocusClass -and $class -ne $FocusClass) { $script:failures += "$($Label): focus in '$class', expected '$FocusClass'" }
+        if ($FocusClass -and $class -ne $FocusClass) { [void]$failures.Add("$($Label): focus in '$class', expected '$FocusClass'") }
     }
     Expect "start" "sidebar polish" ""
     Press "f6-in" @(0x75)
@@ -189,6 +190,9 @@ $shellCases["sidebar-own-keys"] = {
     Press "left" @(0x25)
     Expect "Left" "docs" "agterm-sidebar"
     Press "left-fold" @(0x25)
+    if (-not @((Invoke-Ctl $state @("tree")).result.tree.workspaces | ? { $_.name -eq "site" })[0].collapsed) {
+        [void]$failures.Add("Left on site did not fold it")
+    }
     Press "right-unfold" @(0x27)
     # Left and Right folded and unfolded in place, so the keyboard is still on the workspace and Down reaches its first session
     Press "down-into" @(0x28)
@@ -199,7 +203,7 @@ $shellCases["sidebar-own-keys"] = {
     Expect "Home" "scratch notes" "agterm-sidebar"
     Press "f6-out" @(0x75)
     $class = [AgtermSidebarKeys]::FocusClass($window)
-    if ($class -eq "agterm-sidebar") { $failures += "F6 again left the keyboard in the sidebar" }
+    if ($class -eq "agterm-sidebar") { [void]$failures.Add("F6 again left the keyboard in the sidebar") }
     # a short window: End must bring the last entry into view
     [AgtermSidebarKeys]::MoveWindow($window, 40, 40, 900, 320, $true) | Out-Null
     Start-Sleep -Milliseconds 400
@@ -207,5 +211,5 @@ $shellCases["sidebar-own-keys"] = {
     Press "short-end" @(0x23)
     Expect "short End" "docs preview" "agterm-sidebar"
     Press "short-home" @(0x24)
-    $failures
+    @($failures)
 }
