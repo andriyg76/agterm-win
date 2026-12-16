@@ -725,7 +725,7 @@ final class NativeShell {
                         if let ended = attempt.reason {
                             log("remote ensure \(host.name): ended, \(ended)\(attempt.details)")
                             server.bootstrapNotice = NoticeBar.Message(source: host.name, text: "\(label): \(ended)\(attempt.details)",
-                                                                       severity: .error, actions: [.retry, .openLog])
+                                                                       severity: .error, actions: [.retry, .editRemotes, .openLog])
                             owner?.layout()
                             if server.retryAfterStop {
                                 server.retryAfterStop = false
@@ -780,7 +780,7 @@ final class NativeShell {
                 server.waited += seconds
                 log("remote ensure \(server.name): no answer for \(Int(server.waited)) s")
                 server.bootstrapNotice = NoticeBar.Message(source: server.name, text: "\(server.label) has not answered for \(Int(server.waited)) s",
-                                                           severity: .progress, actions: [.keepWaiting, .stop, .openLog])
+                                                           severity: .progress, actions: [.keepWaiting, .stop, .editRemotes, .openLog])
                 NativeApp.serverShell(server.name)?.layout()
             }
         }
@@ -819,7 +819,7 @@ final class NativeShell {
         case .install(let reason):
             finish(Self.installWithRetries(host: host, label: label, shipped: shipped, preamble: reason))
         case .refuse(let reason):
-            finish(NoticeBar.Message(source: host.name, text: "\(label): \(reason)", severity: .error, actions: [.retry, .openLog]))
+            finish(NoticeBar.Message(source: host.name, text: "\(label): \(reason)", severity: .error, actions: [.retry, .editRemotes, .openLog]))
         case .askTerminal(let serverInstalled):
             Self.dispatchNotice(host.name, WSLServerEnsure.summarize(action: action, label: label), .progress)
             DispatchQueue.main.async {
@@ -3499,11 +3499,13 @@ final class NativeShell {
     }
 
     /// noticeAction runs a notice's button: Retry probes its server again, Install reinstalls it, Restart WSL terminates
-    /// the distribution so lingering starts its user manager and the server again before the probe, Open Log opens the log.
+    /// the distribution so lingering starts its user manager and the server again before the probe, Open Log opens the log,
+    /// Edit Remotes… opens remotes.conf, which holds the remote's command (#588).
     private func noticeAction(_ message: NoticeBar.Message, _ action: NoticeBar.Action) {
         log("native shell: notice action \(action.rawValue) for \(message.source)")
         switch action {
         case .openLog: openLog()
+        case .editRemotes: editRemotes()
         case .stop: server(message.source)?.attempt?.end("stopped")
         case .keepWaiting:
             guard let server = server(message.source), let attempt = server.attempt else { return }
