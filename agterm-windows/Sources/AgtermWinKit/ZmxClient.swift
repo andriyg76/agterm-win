@@ -55,6 +55,10 @@ public struct ZmxClient {
     /// reapNames is what the launch reap ends of `sessions`, nil when it ends nothing.
     public nonisolated static func reapNames(sessions: [ZmxSessionRecord], knownPaneIdentities: Set<UUID>?, decision: RestoreLaunchDecision,
                                              log: (String) -> Void) -> [String]? {
+        guard decision.modeKnown else {
+            log("zmx: skipping the launch reap because settings.json could not be read or names an unknown restore mode")
+            return nil
+        }
         if decision.requested == .live, knownPaneIdentities == nil {
             log("zmx: skipping the live reap because the saved pane inventory is incomplete")
             return nil

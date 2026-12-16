@@ -5,7 +5,8 @@
 # attach-remote (#380): `zmx attach --companions` attaches a remotes.conf remote's session and its companion as local
 # rows whose panes run zmx attach on the server; closing a row leaves the session running there. File > Attach Remote...
 # shows the remote's sessions in the picker, File > Attach Remote Attention... only those reporting a status (#404);
-# a companion created after the attach follows in, a page companion as a page, and a closed row reopens from Recent Closed (#492)
+# a companion created after the attach follows in, a page companion as a page, a rename reaches the origin and comes back
+# from it (#623), and a closed row reopens from Recent Closed (#492)
 function Invoke-ServerAttach($Shell, $Backend) {
     $state = $Shell.State
     $attachRemoteCommand = 89; $attachAttentionCommand = 90  # NativeMenu.Command
@@ -35,6 +36,9 @@ function Invoke-ServerAttach($Shell, $Backend) {
     $node = Wait-Until { Get-Node $state $row } 30
     if (-not $node) { return $failures + @("the attached row $row never showed in the tree") }
     if ($node.remoteHost -ne $Backend.Name) { $failures += "the attached row reads remoteHost '$($node.remoteHost)'" }
+    # umputun/agterm#1243 (#694): the row starts in the origin's folder, not this PC's home
+    $originCwd = "$((@($tree.result.remote.sessions | ? { $_.id -eq $parent }) | Select-Object -First 1).cwd)"
+    if ($originCwd -and "$($node.cwd)" -ne $originCwd) { $failures += "the attached row's cwd is '$($node.cwd)', not the origin's '$originCwd'" }
     $kid = Wait-Until { Get-Node $state $attached.result.remoteGroup.companions[0].id } 10
     if (-not $kid -or $kid.parent -ne $row) { $failures += "the companion did not attach under the row: $($attached.result.remoteGroup | ConvertTo-Json -Compress -Depth 4)" }
 
@@ -48,6 +52,27 @@ function Invoke-ServerAttach($Shell, $Backend) {
     } else {
         Save-Snapshot $Shell "attached-follower" $local
         if ($follower.remoteHost -ne $Backend.Name) { $failures += "the followed companion reads remoteHost '$($follower.remoteHost)'" }
+    }
+
+    # upstream #1196 (#623): renaming the attached row renames the session on its origin, and the origin's rename comes back
+    Note "renaming an attached session renames it on its origin"
+    if (-not (Wait-Until { (Get-Node $state $row).presentation.state -eq "connected" } 30)) {
+        $failures += "the attached row's presentation never connected: $((Get-Node $state $row).presentation | ConvertTo-Json -Compress)"
+    } else {
+        $renamed = Invoke-Ctl $state @("session", "rename", "--target", $row, "renamed-623")
+        $onOrigin = { "$((@((Get-BackendZmxTree $Backend).sessions | ? { $_.id -eq $parent }) | Select-Object -First 1).name)" }
+        if (-not $renamed.ok) { $failures += "session rename on the attached row replied $($renamed | ConvertTo-Json -Compress)" }
+        elseif (-not (Wait-Until { (& $onOrigin) -eq "renamed-623" } 15)) { $failures += "the origin names the session '$(& $onOrigin)', not renamed-623" }
+        elseif ((Get-Node $state $row).name -ne "renamed-623") { $failures += "the attached row reads '$((Get-Node $state $row).name)' after its rename" }
+        & $Backend.Ctl @("session", "rename", "--target", $parent, "origin-623") | Out-Null
+        if (-not (Wait-Until { (Get-Node $state $row).name -eq "origin-623" } 15)) {
+            $failures += "the origin's rename did not reach the attached row: '$((Get-Node $state $row).name)'"
+        }
+        # the pickers below look for the session by its first name
+        & $Backend.Ctl @("session", "rename", "--target", $parent, "agent") | Out-Null
+        if (-not (Wait-Until { (Get-Node $state $row).name -eq "agent" } 15)) {
+            $failures += "the origin's rename back to agent did not reach the attached row: '$((Get-Node $state $row).name)'"
+        }
     }
 
     Note "a page companion created on the server follows in as a page"

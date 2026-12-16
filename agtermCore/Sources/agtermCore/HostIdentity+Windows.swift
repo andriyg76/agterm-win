@@ -29,6 +29,8 @@ extension HostIdentity {
     }
 
     static func windowsExecutable(_ name: String) -> String? {
+        // a chosen pairing sshd is an absolute path (#625), run as it is rather than searched for
+        if PairingSshd.windowsAbsolute(name) { return FileManager.default.fileExists(atPath: name) ? name : nil }
         let program = name.lowercased().hasSuffix(".exe") ? name : name + ".exe"
         let environment = ProcessInfo.processInfo.environment
         let system = (environment["SystemRoot"] ?? "C:\\Windows") + "\\System32\\OpenSSH"

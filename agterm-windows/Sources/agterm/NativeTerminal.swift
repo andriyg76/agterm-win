@@ -205,9 +205,16 @@ final class NativeTerminal {
         resize()
     }
 
+    /// nativeFolder is `path` as CreateProcessW takes it. Foundation reads an origin's `/C:/Users/me` (a shell's OSC 7 form,
+    /// which an attached row takes from its origin) as a folder, but CreateProcessW refuses it with ERROR_DIRECTORY.
+    static func nativeFolder(_ path: String) -> String {
+        URL(fileURLWithPath: path).withUnsafeFileSystemRepresentation { $0.map { String(cString: $0) } } ?? path
+    }
+
     /// start replaces whatever ran in the terminal with `commandLine` on a fresh screen. The console and process are
     /// created on a worker thread: an antivirus scan of the executable can hold CreateProcessW for seconds, freezing the window.
     func start(_ commandLine: String, directory: String? = nil, environment: [String: String]? = nil) {
+        let directory = directory.map(Self.nativeFolder)
         reset()
         started = true
         launching = true

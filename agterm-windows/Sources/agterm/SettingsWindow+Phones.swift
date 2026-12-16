@@ -5,28 +5,47 @@ import WinSDK
 import agtermCore
 
 /// Settings ▸ Phones: the phones allowed to reach this PC over ssh, Add Phone… and Remove, as on macOS. They act at once,
-/// as Reload and Install do; Save and Cancel keep no phone state. The inactivity timer is a setting Save keeps.
+/// as Reload and Install do; Save and Cancel keep no phone state. The inactivity timer and the Non-standard ssh server
+/// (another sshd.exe, its config and port, #625) are settings Save keeps; Add Phone pairs through the server as entered.
 extension SettingsWindow {
     func addPhones() {
         let model = PhonesModel.live(redeemer: Self.phoneRedeemer)
         phones = model
         add("STATIC", "", Int32(SS_NOPREFIX), 28, 48, 464, 20, id: Control.phonesSshd.rawValue)
         add("BUTTON", "OpenSSH Server Settings\u{2026}", Self.push, 28, 72, 200, 26, id: Control.openSshSettings.rawValue)
-        addCaption("Phones", 28, 112, 464)
-        add("LISTBOX", "", Int32(LBS_NOTIFY) | Int32(LBS_NOINTEGRALHEIGHT) | Int32(WS_VSCROLL) | Self.tabStop, 28, 136, 464, 196,
+        // a Non-standard ssh server pairs through another sshd.exe, its own config and port, as on a Mac (#625)
+        addCaption("Non-standard ssh server", 28, 106, 464)
+        let custom = original.pairingSshd
+        let enabled = add("BUTTON", "Pair through another ssh server", Self.toggle, 28, 130, 464, 20, id: Control.pairingEnabled.rawValue)
+        check(enabled, custom?.enabled == true)
+        add("STATIC", "Program", Int32(SS_NOPREFIX), 28, 158, 72, 20)
+        add("EDIT", custom?.program ?? "", Int32(ES_AUTOHSCROLL) | Self.tabStop, 104, 155, 292, 24, id: Control.pairingProgram.rawValue,
+            exStyle: Int32(WS_EX_CLIENTEDGE))
+        add("BUTTON", "Choose\u{2026}", Self.push, 404, 154, 88, 26, id: Control.choosePairingProgram.rawValue)
+        add("STATIC", "Config", Int32(SS_NOPREFIX), 28, 188, 72, 20)
+        add("EDIT", custom?.config ?? "", Int32(ES_AUTOHSCROLL) | Self.tabStop, 104, 185, 292, 24, id: Control.pairingConfig.rawValue,
+            exStyle: Int32(WS_EX_CLIENTEDGE))
+        add("BUTTON", "Choose\u{2026}", Self.push, 404, 184, 88, 26, id: Control.choosePairingConfig.rawValue)
+        add("STATIC", "Port", Int32(SS_NOPREFIX), 28, 218, 72, 20)
+        add("EDIT", custom?.port ?? "", Int32(ES_NUMBER) | Self.tabStop, 104, 215, 72, 24, id: Control.pairingPort.rawValue,
+            exStyle: Int32(WS_EX_CLIENTEDGE))
+        add("STATIC", "", Int32(SS_NOPREFIX), 188, 218, 304, 20, id: Control.pairingProblem.rawValue)
+        addCaption("Phones", 28, 252, 464)
+        add("LISTBOX", "", Int32(LBS_NOTIFY) | Int32(LBS_NOINTEGRALHEIGHT) | Int32(WS_VSCROLL) | Self.tabStop, 28, 276, 464, 88,
             id: Control.phonesList.rawValue, exStyle: Int32(WS_EX_CLIENTEDGE))
-        add("BUTTON", "Add Phone\u{2026}", Self.push, 28, 340, 110, 28, id: Control.addPhone.rawValue)
-        add("BUTTON", "Remove", Self.push, 146, 340, 92, 28, id: Control.removePhone.rawValue)
-        add("STATIC", "", Int32(SS_NOPREFIX), 28, 378, 464, 36, id: Control.phonesNote.rawValue)
+        add("BUTTON", "Add Phone\u{2026}", Self.push, 28, 372, 110, 28, id: Control.addPhone.rawValue)
+        add("BUTTON", "Remove", Self.push, 146, 372, 92, 28, id: Control.removePhone.rawValue)
+        add("STATIC", "", Int32(SS_NOPREFIX), 28, 406, 464, 32, id: Control.phonesNote.rawValue)
         add("STATIC", "Remove stops new logins with that phone's key; an open connection ends when the phone closes it.",
-            Int32(SS_NOPREFIX), 28, 420, 464, 36)
-        addCaption("Alerts", 28, 466, 464)
-        add("STATIC", "Inactivity timer", Int32(SS_NOPREFIX), 28, 494, 120, 20)
-        let idle = add("COMBOBOX", "", Self.dropList, 152, 490, 180, 200, id: Control.phoneIdle.rawValue)
+            Int32(SS_NOPREFIX), 28, 440, 464, 32)
+        addCaption("Alerts", 28, 480, 464)
+        add("STATIC", "Inactivity timer", Int32(SS_NOPREFIX), 28, 508, 120, 20)
+        let idle = add("COMBOBOX", "", Self.dropList, 152, 504, 180, 200, id: Control.phoneIdle.rawValue)
         fill(idle, ["Off"] + MacActivity.idleChoices.map { "\($0) minutes" },
              selected: original.phoneIdleMinutes.flatMap { MacActivity.idleChoices.firstIndex(of: $0) }.map { $0 + 1 })
         add("STATIC", "Also count this PC as away after this long without keyboard or mouse input. Off leaves it to the lock and the display turning off.",
-            Int32(SS_NOPREFIX), 28, 524, 464, 36)
+            Int32(SS_NOPREFIX), 28, 534, 464, 36)
+        model.use(custom)
         model.changed = { [weak self] in self?.showPhones() }
         showPhones()
         Task { @MainActor in await model.refresh() }
@@ -51,9 +70,52 @@ extension SettingsWindow {
         }
         EnableWindow(list, phones.phones.isEmpty ? false : true)
         EnableWindow(item(.removePhone), false)
+        showPairing()
         let sshd = phones.unansweredPort.map { "No ssh server answers at 127.0.0.1 port \($0)." } ?? ""
         SetWindowTextW(item(.phonesSshd), Array(sshd.utf16) + [0])
         SetWindowTextW(item(.phonesNote), Array((phones.note ?? "").utf16) + [0])
+    }
+
+    /// pairingSshd is the Non-standard ssh server as entered, nil while it is off and empty.
+    var pairingSshd: PairingSshd? {
+        guard item(.pairingEnabled) != nil else { return original.pairingSshd }
+        let choice = PairingSshd(enabled: checked(item(.pairingEnabled)),
+                                 program: text(.pairingProgram).trimmingCharacters(in: .whitespaces),
+                                 config: text(.pairingConfig).trimmingCharacters(in: .whitespaces),
+                                 port: text(.pairingPort).trimmingCharacters(in: .whitespaces))
+        return choice == PairingSshd() ? nil : choice
+    }
+
+    /// showPairing enables the Non-standard ssh server's fields while it is on, says why an invalid choice cannot be
+    /// used, and disables Add Phone until it can, as macOS agterm's Phones tab does.
+    func showPairing() {
+        let choice = pairingSshd
+        let on = choice?.enabled == true
+        for control in [Control.pairingProgram, .choosePairingProgram, .pairingConfig, .choosePairingConfig, .pairingPort] {
+            EnableWindow(item(control), on ? true : false)
+        }
+        var problem = ""
+        if case .invalid(let why) = (choice ?? PairingSshd()).resolved { problem = why }
+        SetWindowTextW(item(.pairingProblem), Array(problem.utf16) + [0])
+        EnableWindow(item(.addPhone), problem.isEmpty ? true : false)
+    }
+
+    /// pairingChanged takes a settled choice: the model pairs through it and probes its port again.
+    private func pairingChanged() {
+        showPairing()
+        guard let phones, phones.use(pairingSshd) == nil else { return }
+        Task { @MainActor in await phones.refresh() }
+    }
+
+    /// choosePairingFile fills `field` from the file picker, opening in the folder of what it holds.
+    private func choosePairingFile(_ field: Control, title: String, kind: String, pattern: String) {
+        let current = text(field)
+        let start = current.isEmpty ? "" : (current as NSString).deletingLastPathComponent
+        var path = [UInt16](repeating: 0, count: 32768)
+        guard nt_pick_file(UnsafeMutableRawPointer(window), Array(title.utf16) + [0], Array(start.utf16) + [0], Array(kind.utf16) + [0],
+                           Array(pattern.utf16) + [0], &path, Int32(path.count)) == 1 else { return }
+        SetWindowTextW(item(field), Array(path.prefix { $0 != 0 }) + [0])
+        pairingChanged()
     }
 
     /// phonesCommand answers Phones' controls; false for another section's.
@@ -71,7 +133,21 @@ extension SettingsWindow {
             let phone = phones.phones[row]
             Task { @MainActor in await phones.remove(phone) }
         case Control.addPhone.rawValue:
+            // the sheet pairs through the choice as it stands when it opens, as on a Mac
+            if let problem = phones.use(pairingSshd) {
+                phones.note = "Add Phone cannot use the Non-standard ssh server: \(problem)."
+                return true
+            }
             AddPhoneWindow.show(owner: window, flow: AddPhoneModel(settings: phones))
+        case Control.pairingEnabled.rawValue where notification == BN_CLICKED:
+            pairingChanged()
+        case Control.pairingProgram.rawValue, Control.pairingConfig.rawValue, Control.pairingPort.rawValue:
+            // the fields check as they change and probe once an edit settles, when focus leaves them
+            if notification == EN_CHANGE { showPairing() } else if notification == EN_KILLFOCUS { pairingChanged() }
+        case Control.choosePairingProgram.rawValue where notification == BN_CLICKED:
+            choosePairingFile(.pairingProgram, title: "Choose the sshd program", kind: "Programs", pattern: "*.exe")
+        case Control.choosePairingConfig.rawValue where notification == BN_CLICKED:
+            choosePairingFile(.pairingConfig, title: "Choose the sshd config", kind: "", pattern: "")
         case Control.openSshSettings.rawValue:
             _ = ShellExecuteW(window, Array("open".utf16) + [0], Array("ms-settings:optionalfeatures".utf16) + [0], nil, nil, SW_SHOWNORMAL)
         default:

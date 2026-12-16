@@ -30,7 +30,7 @@ extension NativeShell {
         var view = NativeMenu.View(canSplit: (session != nil || served) && dashboard == nil,
                                hasSplit: session?.splitTerminal != nil || served && serverSplit != nil,
                                scratchShown: session?.scratchShown == true || served && serverScratchShown, quickShown: quickShown,
-                               canDashboard: !locals.isEmpty,
+                               canDashboard: hasDashboardContent,
                                dashboardOpen: dashboard != nil, canToggleOverlay: selectedOverlayHidden != nil,
                                overlayShown: selectedOverlayHidden == false, sidebarVisible: settings.sidebarVisible)
         view.fullscreen = fullscreen
@@ -42,12 +42,19 @@ extension NativeShell {
         return view
     }
 
+    /// hasDashboardContent is whether the MRU grid has a terminal session in scope to open over, the same pull
+    /// `toggleDashboard` opens from; the button and Navigate ▸ Dashboard are disabled without one (umputun/agterm#1240).
+    var hasDashboardContent: Bool {
+        let ids = Set(locals.map(\.id))
+        return NativeDashboard.mruSessions(recent: recentSessions, store: localStore, fill: true).contains(where: ids.contains)
+    }
+
     /// enabled is whether a title bar button can act now; one that cannot stays in place, drawn dimmed.
     func enabled(_ button: TitleBar.Button) -> Bool {
         switch button {
         case .split, .scratch: viewState.canSplit
         case .overlays: viewState.canToggleOverlay
-        case .dashboard: dashboard != nil || !locals.isEmpty
+        case .dashboard: dashboard != nil || hasDashboardContent
         case .zoom: zoomed || viewState.canZoom
         case .attention: anyNeedsAttention || paletteMode == .attention
         // the runner ignores a command picked with no session, so every row would do nothing
@@ -119,16 +126,17 @@ extension NativeShell {
             }.value
             let route = found.map { LinkPolicy.route(for: $0, mode: mode, origin: origin) }
                 ?? LinkPolicy.route(for: link, mode: mode, origin: origin, home: home)
-            self?.openRoute(route, raw: raw, browser: browser, from: terminal)
+            // the line of the spelling that was found reaches an `open` rule as $AGT_LINE (umputun/agterm#1210)
+            self?.openRoute(route, raw: raw, browser: browser, from: terminal, line: found?.line)
         }
     }
 
     /// openRoute carries out a local pane's route; a keymap `open` rule taking the file runs instead of its page.
-    private func openRoute(_ route: LinkPolicy.Route, raw: String, browser: Bool, from terminal: NativeTerminal?) {
+    private func openRoute(_ route: LinkPolicy.Route, raw: String, browser: Bool, from terminal: NativeTerminal?, line: Int? = nil) {
         if let file = LinkPolicy.openerFile(for: route, source: .detected, intent: browser ? .browser : .normal),
            case let path = TerminalLink.native(file.path), case .success = BoundedFile.check(path: path, maxBytes: Int.max),
            let rule = Keys.keymap.keymap.opener(forFile: file.lastPathComponent) {
-            runCustomCommand(rule.command, from: terminal, openerPath: path)
+            runCustomCommand(rule.command, from: terminal, openerPath: path, openerLine: line)
             return
         }
         if browser, let file = route.localFile { return revealFile(file) }
@@ -540,15 +548,15 @@ extension NativeShell {
 
     // MARK: dashboard
 
-    /// toggleDashboard opens the grid on the most recently used local sessions, the cell font scaled to it, or closes it.
+    /// toggleDashboard opens the grid on the most recently used local terminal sessions in the navigation scope (the
+    /// flagged view, the workspace filter), the cell font scaled to it, or closes it; with none in scope it does nothing.
     func toggleDashboard() {
         if dashboard != nil {
             closeDashboard()
             return
         }
-        let ids = locals.map(\.id)
-        let recent = recentSessions.filter(ids.contains)
-        let ordered = recent + ids.filter { !recent.contains($0) }
+        let ids = Set(locals.map(\.id))
+        let ordered = NativeDashboard.mruSessions(recent: recentSessions, store: localStore, fill: true).filter(ids.contains)
         let members = NativeDashboard.members(for: ordered.map { .init(session: $0, pane: nil) }, hasSplit: { local($0)?.splitTerminal != nil }).members
         guard !members.isEmpty else { return }
         openDashboard(members, fontMode: .auto)

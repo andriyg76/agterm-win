@@ -22,6 +22,13 @@ extension NativeShell {
     }
 
     func attachRemote(_ name: String, session: String, group: Bool, workspace: ControlAttachWorkspace?) async -> ControlResponse {
+        await attachRemote(name, session: session, group: group, workspace: workspace, select: true)
+    }
+
+    /// attachRemote attaches `session` from `name`; `select` false (`session new --remote --no-select`) leaves the
+    /// selection where it is (umputun/agterm#1231).
+    func attachRemote(_ name: String, session: String, group: Bool, workspace: ControlAttachWorkspace?,
+                      select: Bool) async -> ControlResponse {
         let listing = await remoteTree(name)
         guard listing.ok, let tree = listing.result?.remote else { return listing }
         guard let remote = tree.sessions.first(where: { $0.id == session }) else {
@@ -35,18 +42,18 @@ extension NativeShell {
             if remote.parent != nil, parent == nil {
                 return ControlResponse(ok: false, error: "attach the page's parent session from \(name) first")
             }
-            return await attachRemotePageRow(name, remote, tree: tree, parent: parent, workspace: workspace, select: true)
+            return await attachRemotePageRow(name, remote, tree: tree, parent: parent, workspace: workspace, select: select)
         }
         if group, remote.parent != nil || remote.content != nil {
             return ControlResponse(ok: false, error: "\(session) is a companion, not a group's parent")
         }
-        let attached = attachRow(name, remote, tree: tree, parent: nil, select: true, workspace: workspace)
+        let attached = attachRow(name, remote, tree: tree, parent: nil, select: select, workspace: workspace)
         guard group, attached.ok, let parent = attached.result?.id.flatMap(Foundation.UUID.init(uuidString:)) else { return attached }
         let members = NativeRemoteAttach.members(of: remote, in: tree)
         var outcomes: [ControlRemoteGroupMember] = []
         for member in members {
             guard let companion = tree.sessions.first(where: { $0.id == member.id }) else {
-                outcomes.append(ControlRemoteGroupMember(origin: member.id, error: "unavailable on \(name)"))
+                outcomes.append(ControlRemoteGroupMember(origin: member.id, error: NativeRemoteAttach.unavailable(on: name)))
                 continue
             }
             guard localStore.session(withID: parent) != nil else {
@@ -85,7 +92,7 @@ extension NativeShell {
                 guard localStore.workspaces.contains(where: { $0.id == workspace }) else {
                     return ControlResponse(ok: false, error: "the destination workspace closed; the session remains on \(name)")
                 }
-                return await attachRemote(name, session: id, group: false, workspace: .id(workspace.uuidString))
+                return await attachRemote(name, session: id, group: false, workspace: .id(workspace.uuidString), select: create.select)
             }
             try? await Task.sleep(nanoseconds: 200_000_000)
         } while Date() < deadline
@@ -146,9 +153,6 @@ extension NativeShell {
         return outcome
     }
 
-    /// attachedCwd is an attached row's local folder, home as on agterm-linux: the remote's folder means nothing here.
-    private static var attachedCwd: String { ProcessInfo.processInfo.environment["USERPROFILE"] ?? "" }
-
     /// attachRow adds one attached row, as agterm-linux `attachRemoteSession`: its panes lead the remote daemons unless
     /// `claimLead` is false (a companion that followed in by itself), and the binding records where it runs.
     func attachRow(_ name: String, _ remote: ControlRemoteSession, tree: ControlRemoteTree, parent: Foundation.UUID?,
@@ -174,7 +178,10 @@ extension NativeShell {
             case .success(let id): workspace = id
             }
         }
-        guard let created = localStore.addSession(toWorkspace: workspace, cwd: Self.attachedCwd, command: primary, name: remote.name, wait: true,
+        // the origin's folder names the row (umputun/agterm#1243, #694); every pane launch here starts in home when that
+        // folder does not exist on this PC
+        let cwd = remote.cwd.isEmpty ? ProcessInfo.processInfo.environment["USERPROFILE"] ?? "" : remote.cwd
+        guard let created = localStore.addSession(toWorkspace: workspace, cwd: cwd, command: primary, name: remote.name, wait: true,
                                                   select: select, remoteHost: name, remoteSessionID: remote.id, parentID: parent) else {
             return ControlResponse(ok: false, error: "could not create the session")
         }

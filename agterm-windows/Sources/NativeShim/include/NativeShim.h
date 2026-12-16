@@ -455,6 +455,11 @@ void nt_page_respond(void *page, int64_t resource, int32_t status, const uint16_
 // nt_pick_folder shows the system folder picker over `owner`, opening in `start` when it names a folder; it returns 1
 // with the chosen file-system path in `path`, and 0 on Cancel or a path longer than `capacity`.
 int32_t nt_pick_folder(void *owner, const uint16_t *title, const uint16_t *start, uint16_t *path, int32_t capacity);
+// nt_pick_file shows the system file picker over `owner` for an existing file, opening in folder `start`, its type list
+// `kind` (`pattern`, such as `*.exe`) and All files when both are given; it returns 1 with the path in `path`, and 0 on
+// Cancel or a path longer than `capacity`.
+int32_t nt_pick_file(void *owner, const uint16_t *title, const uint16_t *start, const uint16_t *kind, const uint16_t *pattern,
+                     uint16_t *path, int32_t capacity);
 // nt_store_update asks the Store for this package's update, writing its version into `version`; with `install` it then
 // downloads and installs it through the Store's own dialogs over `owner`. It blocks, so it runs on a worker thread.
 // Returns -1 on failure, 0 with no update, 1 with one found, 2 once installed, 3 when the user canceled the install.

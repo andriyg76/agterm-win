@@ -72,6 +72,18 @@ struct NativeRemoteAttachTests {
         #expect(closed.error == "parent row \(parent.uuidString) was closed; not attached: b")
     }
 
+    // umputun/agterm#1243 (#694): a companion the host does not list gets the hidden-split hint, once
+    @Test func anUnavailableCompanionGetsTheHiddenSplitHint() {
+        let parent = UUID()
+        let members = [ControlRemoteMember(id: "A", name: "a"), ControlRemoteMember(id: "B", name: "b")]
+        let reply = NativeRemoteAttach.groupResponse(parent: parent, remote: session("P", name: "agent"), members: members,
+                                                     outcomes: [.init(origin: "A", error: NativeRemoteAttach.unavailable(on: "box")),
+                                                                .init(origin: "B", error: NativeRemoteAttach.unavailable(on: "box"))],
+                                                     parentRemains: true)
+        #expect(reply.error == "kept agent (\(parent.uuidString)) and 0 companion(s); not attached: a (unavailable on box), "
+                + "b (unavailable on box); if a split is hidden there, show it and attach that companion on its own")
+    }
+
     @Test func theWorkspaceIsTheCurrentOneANamedOneOrOneCreatedOnRequest() {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
