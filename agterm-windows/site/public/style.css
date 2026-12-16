@@ -263,6 +263,96 @@ h2 {
   font-size: 15.5px;
 }
 
+/* feature tour: an accordion of a group's features beside the screenshot of the open one */
+.tour {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+  gap: 28px;
+  align-items: start;
+}
+.tour-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tour-item {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  transition: border-color 0.15s;
+}
+.tour-item[open] {
+  border-color: var(--accent);
+}
+.tour-item summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tour-item summary::-webkit-details-marker {
+  display: none;
+}
+.tour-item summary::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid var(--dim);
+  border-bottom: 2px solid var(--dim);
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+.tour-item[open] summary::before {
+  transform: rotate(45deg);
+  border-color: var(--accent);
+}
+.tour-item[open] summary {
+  cursor: default;
+}
+.tour-item summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: var(--radius);
+}
+.tour-item h3 {
+  margin: 0;
+  font-size: 17px;
+}
+.tour-item p {
+  margin: 0;
+  padding: 0 18px 16px 35px;
+  color: var(--muted);
+  font-size: 15.5px;
+}
+.tour-shot {
+  margin: 0;
+  position: sticky;
+  top: 84px;
+}
+.tour-shot a {
+  display: block;
+  aspect-ratio: 16 / 9;
+  background: var(--bg-deep);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+.tour-shot img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.tour-shot figcaption {
+  margin-top: 10px;
+  color: var(--dim);
+  font-size: 14px;
+}
+
 /* install */
 .install {
   display: grid;
@@ -446,6 +536,15 @@ footer .grow {
 @media (max-width: 860px) {
   .grid {
     grid-template-columns: 1fr 1fr;
+  }
+  .tour {
+    grid-template-columns: 1fr;
+  }
+  .tour-shot {
+    position: static;
+  }
+  .tour-item .tour-shot {
+    margin: 0 18px 16px;
   }
   .split {
     grid-template-columns: 1fr;

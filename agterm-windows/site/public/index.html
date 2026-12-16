@@ -22,7 +22,7 @@
     <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
     <meta name="color-scheme" content="dark light" />
-    <link rel="stylesheet" href="style.css?v=9" />
+    <link rel="stylesheet" href="style.css?v=10" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -131,46 +131,43 @@
             Several shells, servers and coding agents at once outgrow a row of tabs. agterm-win keeps them in a sidebar,
             each with a status dot that shows which one needs you.
           </p>
-          <div class="grid">
-            <div class="card">
-              <h3>Sessions for every shell</h3>
-              <p>
-                Windows PowerShell, PowerShell 7, Command Prompt, Git Bash or any WSL distribution from a launch profile,
-                or your own in <code>profiles.properties</code>.
-              </p>
-            </div>
-            <div class="card">
-              <h3>Sessions that keep running</h3>
-              <p>
-                With Live sessions on, local shells keep running when agterm-win closes and come back with their screen
-                when it opens again. Close one by mistake and Reopen Closed Item brings the same running shell back.
-              </p>
-            </div>
-            <div class="card">
-              <h3>See who needs you</h3>
-              <p>
-                A background session that rings or notifies gets a marker in the sidebar and flashes the taskbar button;
-                Ctrl+Alt+Up and Down step through the sessions waiting on you.
-              </p>
-            </div>
-            <div class="card">
-              <h3>Names that follow the work</h3>
-              <p>
-                A session names itself after its program's title or its folder, or keeps a name you give it. Split it,
-                open a scratch shell over it, or jump to it from the palette.
-              </p>
-            </div>
-            <div class="card">
-              <h3>Fast native rendering</h3>
+          <div class="tour" data-tour>
+            <div class="tour-list">
+            <details class="tour-item" name="features" open data-shot="assets/gallery/menu-new-session.webp" data-width="1813" data-height="1049"
+              data-alt="File ▸ New Session listing Windows PowerShell, PowerShell 7, Command Prompt, Git Bash and a WSL distribution" data-how="File ▸ New Session (Ctrl+N for the default profile)">
+              <summary><h3>Sessions for every shell</h3></summary>
+              <p> Windows PowerShell, PowerShell 7, Command Prompt, Git Bash or any WSL distribution from a launch profile, or your own in <code>profiles.properties</code>. </p>
+            </details>
+            <details class="tour-item" name="features" data-shot="assets/gallery/settings-general.webp" data-width="1000" data-height="1007"
+              data-alt="Settings ▸ General with Restore sessions and undo after closing" data-how="Settings ▸ General ▸ Restore sessions">
+              <summary><h3>Sessions that keep running</h3></summary>
+              <p> With Live sessions on, local shells keep running when agterm-win closes and come back with their screen when it opens again. Close one by mistake and Reopen Closed Item brings the same running shell back. </p>
+            </details>
+            <details class="tour-item" name="features" data-shot="assets/gallery/attention-palette.webp" data-width="1813" data-height="1020"
+              data-alt="The Attention palette listing the sessions waiting on you" data-how="Navigate ▸ Go to Attention… (Ctrl+Alt+I)">
+              <summary><h3>See who needs you</h3></summary>
+              <p> A background session that rings or notifies gets a marker in the sidebar and flashes the taskbar button; Ctrl+Alt+Up and Down step through the sessions waiting on you. </p>
+            </details>
+            <details class="tour-item" name="features" data-shot="assets/gallery/split-horizontal.webp" data-width="1813" data-height="1020"
+              data-alt="A session split top and bottom, under its own name in the sidebar" data-how="View ▸ Split Top and Bottom · Navigate ▸ Go to Session… (Ctrl+P)">
+              <summary><h3>Names that follow the work</h3></summary>
+              <p> A session names itself after its program's title or its folder, or keeps a name you give it. Split it, open a scratch shell over it, or jump to it from the palette. </p>
+            </details>
+            <details class="tour-item" name="features" data-shot="assets/gallery/find.webp" data-width="1813" data-height="1020"
+              data-alt="Find in a session&#x27;s output" data-how="View ▸ Find… (Ctrl+F)">
+              <summary><h3>Fast native rendering</h3></summary>
               <p>Direct2D and DirectWrite on the terminal engine from Ghostty, with scrollback search and clickable links.</p>
+            </details>
+            <details class="tour-item" name="features" data-shot="assets/gallery/settings-key-mapping.webp" data-width="1000" data-height="1007"
+              data-alt="Settings ▸ Key Mapping with the keymap file and its diagnostics" data-how="Settings ▸ Key Mapping · keymap.conf">
+              <summary><h3>Your keys</h3></summary>
+              <p> Rebind every shortcut in <code>keymap.conf</code>, the same format agterm uses on macOS, with leader sequences and Win-key chords. </p>
+            </details>
             </div>
-            <div class="card">
-              <h3>Your keys</h3>
-              <p>
-                Rebind every shortcut in <code>keymap.conf</code>, the same format agterm uses on macOS, with leader
-                sequences and Win-key chords.
-              </p>
-            </div>
+            <figure class="tour-shot">
+              <a href="assets/gallery/menu-new-session.webp"><img src="assets/gallery/menu-new-session.webp" width="1813" height="1049" loading="lazy" alt="File ▸ New Session listing Windows PowerShell, PowerShell 7, Command Prompt, Git Bash and a WSL distribution" /></a>
+              <figcaption>File ▸ New Session (Ctrl+N for the default profile)</figcaption>
+            </figure>
           </div>
         </div>
       </section>
@@ -182,45 +179,43 @@
             Linux shells sit in the same sidebar as PowerShell and Command Prompt, and can outlive the Windows app.
             <a href="wsl">Read the WSL guide</a>, or see <a href="cookbook/">cookbook recipes running in WSL</a>.
           </p>
-          <div class="grid">
-            <div class="card">
-              <h3>Every distribution</h3>
-              <p>
-                Each installed WSL distribution is a launch profile. Open Ubuntu, Debian or Arch next to your Windows
-                shells and split them side by side.
-              </p>
-            </div>
-            <div class="card">
-              <h3>Sessions that live in Linux</h3>
-              <p>
-                <strong>File ▸ New Session ▸ Start agterm-server in</strong> starts agterm-server, the same server agterm
-                uses for Linux hosts, inside a distribution. Its sessions keep running when agterm-win closes,
-                in a window of its own.
-              </p>
-            </div>
-            <div class="card">
-              <h3>Starts on a cold distribution</h3>
-              <p>
-                On a distribution WSL has just booted, agterm-win waits for its systemd user manager and retries a failed
-                server install, showing each step in the sidebar. It installs agterm-server when missing, checked against
-                a hash built into the app.
-              </p>
-            </div>
-            <div class="card">
-              <h3>Linux paths</h3>
+          <div class="tour" data-tour>
+            <div class="tour-list">
+            <details class="tour-item" name="wsl" open data-shot="assets/cookbook/long-commands-status-1.webp" data-width="1813" data-height="1020"
+              data-alt="A test run under agst in a WSL session, its sidebar entry marked active" data-how="File ▸ New Session ▸ WSL …">
+              <summary><h3>Every distribution</h3></summary>
+              <p> Each installed WSL distribution is a launch profile. Open Ubuntu, Debian or Arch next to your Windows shells and split them side by side. </p>
+            </details>
+            <details class="tour-item" name="wsl" data-shot="assets/cookbook/new-session-in-workspace-3.webp" data-width="1813" data-height="1020"
+              data-alt="The window of an agterm-server in Ubuntu, with the workspaces api and web and their sessions" data-how="File ▸ New Session ▸ Start agterm-server in">
+              <summary><h3>Sessions that live in Linux</h3></summary>
+              <p> <strong>File ▸ New Session ▸ Start agterm-server in</strong> starts agterm-server, the same server agterm uses for Linux hosts, inside a distribution. Its sessions keep running when agterm-win closes, in a window of its own. </p>
+            </details>
+            <details class="tour-item" name="wsl" data-shot="assets/gallery/settings-general.webp" data-width="1000" data-height="1007"
+              data-alt="Settings ▸ General with Start agterm-server at launch in a distribution" data-how="Settings ▸ General ▸ Start agterm-server at launch in">
+              <summary><h3>Starts on a cold distribution</h3></summary>
+              <p> On a distribution WSL has just booted, agterm-win waits for its systemd user manager and retries a failed server install, showing each step in the sidebar. It installs agterm-server when missing, checked against a hash built into the app. </p>
+            </details>
+            <details class="tour-item" name="wsl" data-shot="assets/cookbook/fzf-path-picker-2.webp" data-width="1813" data-height="1020"
+              data-alt="A WSL prompt reading sqlite3 -box followed by the invoices.db path" data-how="Drop files on a WSL session">
+              <summary><h3>Linux paths</h3></summary>
               <p>Drop files on a WSL session and they are typed as Linux paths, not Windows ones.</p>
-            </div>
-            <div class="card">
-              <h3>Control from Linux</h3>
-              <p>
-                <code>agtermctl.exe</code> runs from a WSL shell too, so Linux scripts drive agterm-win the same way
-                Windows ones do.
-              </p>
-            </div>
-            <div class="card">
-              <h3>Agents in Linux</h3>
+            </details>
+            <details class="tour-item" name="wsl" data-shot="assets/cookbook/project-launcher-1.webp" data-width="1813" data-height="1020"
+              data-alt="agterm&#x27;s picker listing api, billing, docs and web, opened by a script in WSL" data-how="agtermctl in a WSL shell">
+              <summary><h3>Control from Linux</h3></summary>
+              <p> <code>agtermctl.exe</code> runs from a WSL shell too, so Linux scripts drive agterm-win the same way Windows ones do. </p>
+            </details>
+            <details class="tour-item" name="wsl" data-shot="assets/gallery/claude-ask.webp" data-width="1286" data-height="753"
+              data-alt="Claude Code in WSL asking the user, with the test result in the question" data-how="Help ▸ Install Agent Status Hooks…">
+              <summary><h3>Agents in Linux</h3></summary>
               <p>Run Claude Code or Codex in a WSL session and follow it in the same sidebar as everything else.</p>
+            </details>
             </div>
+            <figure class="tour-shot">
+              <a href="assets/cookbook/long-commands-status-1.webp"><img src="assets/cookbook/long-commands-status-1.webp" width="1813" height="1020" loading="lazy" alt="A Linux shell in a WSL distribution&#x27;s session, running a test suite" /></a>
+              <figcaption>File ▸ New Session ▸ WSL …</figcaption>
+            </figure>
           </div>
         </div>
       </section>
@@ -314,5 +309,44 @@
         <a href="https://community.chocolatey.org/packages/agterm-win">Chocolatey</a>
       </div>
     </footer>
+    <script>
+      // A feature tour: opening one of its entries shows that entry's screenshot, and one entry stays open.
+      for (const tour of document.querySelectorAll("[data-tour]")) {
+        const items = [...tour.querySelectorAll(".tour-item")];
+        const img = tour.querySelector(".tour-shot img");
+        const link = tour.querySelector(".tour-shot a");
+        const how = tour.querySelector(".tour-shot figcaption");
+        const figure = tour.querySelector(".tour-shot");
+        const narrow = matchMedia("(max-width: 860px)");
+        // on a narrow screen the picture goes inside the open entry, so it stays next to the text it shows
+        const place = () => {
+          const open = items.find((item) => item.open) || items[0];
+          if (narrow.matches) open.append(figure);
+          else tour.append(figure);
+        };
+        narrow.addEventListener("change", place);
+        const show = (item) => {
+          img.src = link.href = item.dataset.shot;
+          img.width = item.dataset.width;
+          img.height = item.dataset.height;
+          img.alt = item.dataset.alt;
+          how.textContent = item.dataset.how;
+        };
+        for (const item of items) {
+          item.querySelector("summary").addEventListener("click", (event) => {
+            if (item.open) event.preventDefault();
+          });
+          item.addEventListener("toggle", () => {
+            if (!item.open) return;
+            for (const other of items) if (other !== item) other.open = false;
+            show(item);
+            place();
+          });
+          // fetch the pictures up front, so a switch does not wait on the network
+          new Image().src = item.dataset.shot;
+        }
+        place();
+      }
+    </script>
   </body>
 </html>
