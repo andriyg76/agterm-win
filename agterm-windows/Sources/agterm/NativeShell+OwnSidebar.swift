@@ -96,6 +96,8 @@ extension NativeShell {
             if content?.ended == true { flags |= Int32(NT_SIDEBAR_ENDED) }
             if entry.expanded { flags |= Int32(NT_SIDEBAR_EXPANDED) }
             if content?.blink == true { flags |= Int32(NT_SIDEBAR_BLINK) }
+            if entry.tipped { flags |= Int32(NT_SIDEBAR_TIPPED) }
+            if entry.hasChildren { flags |= Int32(NT_SIDEBAR_PARENT) }
             keep.append(Array(entry.title.utf16) + [0])
             keep.append(content?.info?.text ?? [0])
             keep.append(content?.glyph.map { Array($0.utf16) + [0] } ?? [0])
@@ -118,6 +120,8 @@ extension NativeShell {
             value.tint_parts = content?.tintParts ?? 0
             value.progress_state = content?.progressState ?? 0
             value.progress_percent = Int32(content?.progress?.progress.percent ?? -1)
+            value.tag = ownTag(entry.id) ?? 0
+            value.depth = Int32(entry.depth)
             entries.append(value)
         }
         var pointers: [UnsafeMutablePointer<UInt16>] = []
@@ -156,7 +160,10 @@ extension NativeShell {
             ownFold(tag, expanded: !entry.expanded)
             return
         }
-        if point.kind == 1, tag > 0 { userSelected(tag) }
+        guard point.kind == 1, tag > 0 else { return }
+        // Ctrl toggles a session's mark and Shift marks a run of them, for a drag of several, as on the TreeView
+        if point.keys != 0 { return markRow(tag, mode: point.keys & 1 != 0 ? 1 : 2) }
+        userSelected(tag)
     }
 
     func ownTag(_ id: Foundation.UUID) -> Int64? {
@@ -256,5 +263,38 @@ extension NativeShell {
             ownCursor = entry.id
         }
         pushOwnSidebar()
+    }
+
+    /// ownSidebarDrag answers the drawn sidebar's NT_SIDEBAR_DRAG as sidebarDrag answers the tree's, and says where to show it.
+    func ownSidebarDrag(_ query: inout NtSidebarDrag) -> LRESULT {
+        guard let layout = ownLayout else { return 0 }
+        switch query.phase {
+        case 0:
+            ownDragSource = layout.index(atY: query.y).flatMap { ownTag(layout.entries[$0].id) }.flatMap { dragRow($0) == nil ? nil : $0 }
+            return ownDragSource == nil ? 0 : 1
+        case 1, 2:
+            guard let source = ownDragSource, let (index, zone) = layout.drop(atY: query.y), let target = ownTag(layout.entries[index].id),
+                  let answer = dropAnswer(from: source, to: target, zone: zone == .before ? 0 : zone == .on ? 1 : 2) else { return 0 }
+            if query.phase == 2 {
+                ownDragSource = nil
+                runDrop(answer.steps)
+                return 1
+            }
+            let entry = layout.entries[index]
+            query.line_x = (entry.icon ?? entry.name).x
+            switch answer.shown {
+            case 2: query.ring = Int32(index)
+            case 1: query.line_y = entry.frame.y
+            case 3: query.line_y = entry.frame.maxY
+            default:
+                // after the whole open group: past every entry nested under this one
+                let last = layout.entries[(index + 1)...].firstIndex { $0.depth <= entry.depth }.map { $0 - 1 } ?? layout.entries.count - 1
+                query.line_y = layout.entries[last].frame.maxY
+            }
+            return 1
+        default:
+            ownDragSource = nil
+            return 0
+        }
     }
 }
