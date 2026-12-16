@@ -25,7 +25,8 @@ public struct ChromePalette: Equatable, Sendable {
         let dark = luminance(bg) < 0.5
 
         let chromeBg = shade(bg, dark ? -0.42 : -0.06)
-        var sidebar = shade(bg, dark ? -0.28 : -0.09)
+        // the sidebar keeps close to the terminal's own tone, as a Mac's does
+        var sidebar = shade(bg, dark ? -0.07 : -0.04)
         let tint = min(100, max(-100, sidebarTint))
         let tintAmount = Float(tint) / 100 * (dark ? 0.6 : 0.4)
         let sbBg = shade(sidebar, tintAmount)

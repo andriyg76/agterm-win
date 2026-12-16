@@ -243,7 +243,7 @@ $shellCases["dashboard"] = {
 
 function Get-Zoomed([string]$State) { "$((Invoke-Ctl $State @("tree")).result.tree.zoomedSurface)" }
 
-function Get-Sidebar([IntPtr]$Window) { [AgtermWin32]::VisibleChildren($Window, "SysTreeView32") | Select-Object -First 1 }
+function Get-Sidebar([IntPtr]$Window) { Get-SidebarView $Window }
 
 # terminal zoom fills the window with one surface, by its chord, the title bar button and surface zoom: the sidebar
 # and the other pane step aside, leaving puts the split back at its ratio, and closing the zoomed split ends the zoom

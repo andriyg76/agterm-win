@@ -342,7 +342,7 @@ $shellCases["title-bar"] = {
     if ((Invoke-Ctl $state @("tree")).result.tree.sidebarWidth -ne $sidebarPts) { $failures += "hiding the sidebar changed its saved width" }
 
     Note "hiding the focused sidebar gives the terminal the keys"
-    $tree = [AgtermWin32]::VisibleChildren($window, "SysTreeView32") | Select-Object -First 1
+    $tree = Get-SidebarView $window
     [AgtermInput]::FocusOn($tree)
     if (-not (Wait-Until { [AgtermInput]::FocusOf($window) -eq $tree } 5)) { $failures += "the sidebar tree never took focus" }
     else {

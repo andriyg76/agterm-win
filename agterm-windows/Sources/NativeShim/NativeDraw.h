@@ -31,11 +31,16 @@ public:
     void fill(const RECT &rect, COLORREF color);
     // round fills `rect` and strokes it `width` pixels wide inside its edge; a zero width only fills
     void round(const RECT &rect, float radius, COLORREF color, COLORREF stroke, float width);
+    // ring strokes a rounded rectangle and leaves its inside as it is
+    void ring(const RECT &rect, float radius, COLORREF stroke, float width);
     // text draws `layout` from `x`, `y` in `color`, color emoji in their own colors; a range takes another color through
     // a drawing effect set to brush(). False when Direct2D is missing, for the caller's GDI fallback.
     bool text(IDWriteTextLayout *layout, float x, float y, COLORREF color);
     // brush is a solid brush of the painter's, released at end()
     IUnknown *brush(COLORREF color);
+    // symbol draws `code`, a Segoe icon or a status character, as the Mac's SF Symbol in a square centered in `box`;
+    // false when it has no drawing for `code` or Direct2D is missing, for the caller's glyph
+    bool symbol(UINT32 code, const RECT &box, COLORREF color, COLORREF behind);
     void end();
 
 private:
