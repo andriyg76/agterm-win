@@ -42,7 +42,14 @@ command "Window 8"     cmd+8      ~/bin/window-switcher.sh goto 8
 command "Window 9"     cmd+9      ~/bin/window-switcher.sh goto 9
 ```
 
-Bind as many numbers as you have windows; the picker shows ⌘N for the first nine either way, so a number without a line is a shortcut that does nothing. Apply the file with File ▸ Reload Keymap or `agtermctl keymap reload`.
+On agterm for Windows, with Git Bash and the `jq` wrapper the [cookbook index](../README.md) describes, bind the numbers with Ctrl+Alt, which the picker then shows:
+
+```
+command "Pick Window"  ctrl+alt+=  "C:\Program Files\Git\bin\bash.exe" -lc "$HOME/bin/window-switcher.sh pick"
+command "Window 1"     ctrl+alt+1  "C:\Program Files\Git\bin\bash.exe" -lc "$HOME/bin/window-switcher.sh goto 1"
+```
+
+`KEY_LABEL` overrides the modifier the picker shows. Bind as many numbers as you have windows; the picker shows ⌘N for the first nine either way, so a number without a line is a shortcut that does nothing. Apply the file with File ▸ Reload Keymap or `agtermctl keymap reload`.
 
 Fired from a key chord or the palette, the script runs under the app's `PATH` rather than your shell's. That is the launchd default plus the `agtermctl` bundled inside the app, `/usr/local/bin` and `/opt/homebrew/bin`, so a bare `agtermctl` resolves to the CLI that ships with the running app whether or not you have run **Help ▸ Install Command Line Tool…**, and a system or Homebrew `jq` resolves on its own. Anything else your profile adds is out of reach: a `jq` from another package manager needs its absolute path written into the script, and an `agtermctl` that sits somewhere unusual needs `AGTERMCTL` set to its full path.
 
