@@ -122,7 +122,8 @@ final class OverlayJobRunner: @unchecked Sendable {
         startup.cb = DWORD(MemoryLayout<STARTUPINFOW>.size)
         var info = PROCESS_INFORMATION()
         var line = Array(commandLine.utf16) + [0]
-        let directory = FileManager.default.fileExists(atPath: cwd) ? cwd : nil
+        let local = WirePath.fromWire(cwd)
+        let directory = FileManager.default.fileExists(atPath: local) ? local : nil
         let created = line.withUnsafeMutableBufferPointer { command in
             withOptionalWide(directory) { folder in
                 CreateProcessW(nil, command.baseAddress, nil, nil, false, DWORD(CREATE_SUSPENDED), nil, folder, &startup, &info)

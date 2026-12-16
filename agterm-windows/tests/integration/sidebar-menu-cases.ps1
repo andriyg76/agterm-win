@@ -2,10 +2,10 @@
 # title-bar-cases.ps1, whose AgtermWin32 helpers it uses.
 
 # Open-RowMenu opens the context menu of the sidebar's `Row`-th row from the top and returns the menu window.
-function Open-RowMenu($Shell, [IntPtr]$Window, [int]$Row) {
+function Open-RowMenu($Shell, [IntPtr]$Window, [double]$Row) {
     $tree = [AgtermWin32]::VisibleChildren($Window, "SysTreeView32") | Select-Object -First 1
     if (-not $tree) { return $null }
-    $height = [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)   # TVM_GETITEMHEIGHT
+    $height = 2 * [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)   # TVM_GETITEMHEIGHT, half a row
     $point = Get-ScreenPoint $tree 40 ([int](($Row + 0.5) * $height))
     [AgtermWin32]::PostMessageW($Window, 0x007B, $tree, [AgtermWin32]::At($point.X, $point.Y)) | Out-Null
     Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32768") | Select-Object -First 1 } 5
@@ -79,7 +79,7 @@ $shellCases["reveal-explorer"] = {
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
     try {
         $id = New-PowerShellSession $state @("--cwd", $dir)
-        if (-not $id -or -not (Wait-Until { (Get-Node $state $id).cwd -eq $dir } 30)) { return @("the session never reported $dir") }
+        if (-not $id -or -not (Wait-Until { (Get-Node $state $id).cwd -eq (ConvertTo-WirePath $dir) } 30)) { return @("the session never reported $dir") }
         Get-SessionNodes $state | ? { $_.id -ne $id } | % { Invoke-Ctl $state @("session", "close", "--target", $_.id) | Out-Null }
         if (-not (Wait-Until { @(Get-SessionNodes $state).Count -eq 1 } 10)) { return @("the other sessions did not close") }
         $failures = @()
@@ -184,7 +184,7 @@ function Choose-Tint($Shell, [IntPtr]$Window, [int]$Row, [string]$Title) {
 # Get-TealSpan is how wide the teal pixels (macOS teal, light or dark) of the sidebar's `Row`-th row spread, 0 with none.
 function Get-TealSpan($Shell, [IntPtr]$Window, [int]$Row) {
     $tree = [AgtermWin32]::VisibleChildren($Window, "SysTreeView32") | Select-Object -First 1
-    $height = [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)
+    $height = 2 * [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)
     $rect = New-Object AgtermWin32+Rect
     [AgtermWin32]::GetClientRect($tree, [ref]$rect) | Out-Null
     $origin = Get-ScreenPoint $tree 0 0
@@ -311,6 +311,19 @@ $shellCases["companion-moves"] = {
         if ([AgtermWin32]::MenuTitles($menu) -contains "Move Under") { $failures += "a top-level row offers Move Under" }
         Send-Escape $menu
     }
+
+    # umputun/agterm#1119 (#627): --expect-companions closes the group only while its companions are the ones named
+    Note "session close --expect-companions"
+    $notes = (Invoke-Ctl $state @("session", "new", "--parent", $ids.alpha, "--name", "notes", "--command", "cmd.exe /d /k", "--no-select")).result.id
+    $local = "$((@((Invoke-Ctl $state @("window", "list")).result.windows | ? { -not $_.remote }) | Select-Object -First 1).id)"
+    if (-not $notes -or -not $local) { return $failures + @("no companion '$notes' or local window '$local' for the checked close") }
+    # a list naming another companion is stale; an empty value would not survive Windows PowerShell's argument passing
+    $stale = Invoke-Ctl $state @("session", "close", "--window", $local, "--target", $ids.alpha, "--expect-companions", [guid]::NewGuid().ToString().ToUpper())
+    if ($stale.ok -or "$($stale.error)" -notmatch "companions changed") { $failures += "a stale companion list replied $($stale | ConvertTo-Json -Compress)" }
+    if (-not (Get-Node $state $ids.alpha)) { $failures += "a refused checked close still closed alpha" }
+    $checked = Invoke-Ctl $state @("session", "close", "--window", $local, "--target", $ids.alpha, "--expect-companions", $notes)
+    if (-not $checked.ok) { $failures += "the checked close replied $($checked | ConvertTo-Json -Compress)" }
+    elseif (-not (Wait-Until { -not (Get-Node $state $ids.alpha) -and -not (Get-Node $state $notes) } 10)) { $failures += "the checked close left alpha or its companion" }
     $failures
 }
 
@@ -318,7 +331,7 @@ $shellCases["companion-moves"] = {
 # third on it, over two thirds after it.
 function Drag-Row([IntPtr]$Window, [int]$From, [int]$To, [double]$At, [switch]$Hold) {
     $tree = [AgtermWin32]::VisibleChildren($Window, "SysTreeView32") | Select-Object -First 1
-    $height = [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)   # TVM_GETITEMHEIGHT
+    $height = 2 * [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)   # TVM_GETITEMHEIGHT, half a row
     $grab = Get-ScreenPoint $tree 40 ([int](($From + 0.5) * $height))
     $drop = Get-ScreenPoint $tree 40 ([int](($To + $At) * $height))
     Bring-Front $Window | Out-Null
@@ -328,7 +341,7 @@ function Drag-Row([IntPtr]$Window, [int]$From, [int]$To, [double]$At, [switch]$H
 # Click-Row clicks the `Row`-th tree row, with Ctrl (0x11) or Shift (0x10) held when `Key` names one.
 function Click-Row([IntPtr]$Window, [int]$Row, [byte]$Key = 0) {
     $tree = [AgtermWin32]::VisibleChildren($Window, "SysTreeView32") | Select-Object -First 1
-    $height = [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)   # TVM_GETITEMHEIGHT
+    $height = 2 * [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)   # TVM_GETITEMHEIGHT, half a row
     $point = Get-ScreenPoint $tree 40 ([int](($Row + 0.5) * $height))
     Bring-Front $Window | Out-Null
     if ($Key) { [AgtermInput]::ModifiedClick($point.X, $point.Y, $Key) } else { [AgtermInput]::Click($point.X, $point.Y) }

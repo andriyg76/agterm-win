@@ -88,7 +88,10 @@ final class NativeShell {
             if customName == nil, stored.content == .page,
                let identity = stored.htmlOverlay?.identity.trimmingCharacters(in: .whitespaces), !identity.isEmpty { return identity }
             let inSplit = split?.focused == true && splitTerminal != nil
-            return SessionNaming.displayName(customName: customName, title: inSplit ? splitTitle : programTitle,
+            // an attached row's local alias wins, then the origin's manual name (upstream #1196, #623)
+            let mirrored = stored.mirroredName?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let named = customName ?? (mirrored?.isEmpty == false ? mirrored : nil)
+            return SessionNaming.displayName(customName: named, title: inSplit ? splitTitle : programTitle,
                                              directory: inSplit ? splitDirectory ?? directory : directory, fallback: fallback)
         }
 
@@ -259,6 +262,8 @@ final class NativeShell {
         var spinTask: Task<Void, Never>?
     }
     private var huds: [Foundation.UUID: HudPanel] = [:]
+    /// phonePairing is Pair Phone to Current Window's pairing while its dialogs are up.
+    private var phonePairing: PhonePairingDialogs?
     let attachedPresentations = AttachedPresentations()
     let attachedPages = AttachedPages()
     let pickController = PickController()
@@ -298,6 +303,8 @@ final class NativeShell {
     private(set) var tagged: [Foundation.UUID] = []
     private var sidebarGroups: [(destination: SidebarDestination, item: UnsafeMutableRawPointer)] = []
     private var footerButtons: [NativeMenu.Command: HWND] = [:]
+    /// footerStrip is the sidebar footer's band in the client, empty while the sidebar is hidden.
+    private var footerStrip = RECT()
     private var dimmed: [UInt8] = []
     private var items: [Foundation.UUID: UnsafeMutableRawPointer] = [:]
     /// sidebarMarks are the session rows a Ctrl or Shift click marked with the selection, all in one tree, so a drag moves
@@ -317,7 +324,7 @@ final class NativeShell {
         var glyph: String?
         var rgb: UInt32
         var blink: Bool
-        var info: String?
+        var info: SidebarInfoLine?
         var tintLight: UInt32
         var tintDark: UInt32
         var tintParts: Int32
@@ -575,6 +582,7 @@ final class NativeShell {
             StatusSoundPlayer.shared.play(name, source: "server")
         }
         started.remote.onPaneNeedsAttach = { [weak self] identity, id in self?.serverPaneNeedsAttach(identity, session: id) }
+        started.remote.onRespawns = { [weak self] id, respawns, seed in self?.applyServerRespawns(respawns, seed: seed, forSession: id) }
         started.remote.onViewed = { [weak self] id in self?.viewedServerPanes(id) ?? [] }
         started.remote.onLeadDevices = { [weak self] id in self?.syncLeadCovers(of: id) }
         started.remote.onPresentationStopped = { [weak self] id in
@@ -805,8 +813,8 @@ final class NativeShell {
                 finish(nil)
             } else {
                 log("remote start service failed: \(start.message)")
-                finish(Self.installWithRetries(host: host, label: label, shipped: shipped,
-                                               preamble: "Service did not start (\(start.message)). Installing…"))
+                carryOut(.askInstall(ServerInstallQuestion(found: "agterm-server did not start (\(start.message))", expected: shipped)),
+                         host: host, label: label, shipped: shipped, finish: finish)
             }
         case .install(let reason):
             finish(Self.installWithRetries(host: host, label: label, shipped: shipped, preamble: reason))
@@ -820,7 +828,8 @@ final class NativeShell {
                         DispatchQueue.global().async {
                             switch start {
                             case true?:
-                                carryOut(serverInstalled ? .startServiceThenConnect : .install(reason: "agterm-server is not installed"),
+                                carryOut(serverInstalled ? .startServiceThenConnect
+                                            : .askInstall(ServerInstallQuestion(found: "agterm-server is not installed", expected: shipped)),
                                          host: host, label: label, shipped: shipped, finish: finish)
                             case false?:
                                 finish(Self.waitForTerminal(host, label: label))
@@ -852,6 +861,20 @@ final class NativeShell {
                         log("native shell: agterm-server \(question.installed) on \(host.name), this build \(question.expected): "
                             + (reply.map { "\($0.update ? "update" : "keep"), from now on \($0.policy.rawValue)" } ?? "no answer, keep"))
                         answered(reply?.update == true)
+                    }
+                }
+            }
+        case .askInstall(let question):
+            Self.dispatchNotice(host.name, WSLServerEnsure.summarize(action: action, label: label), .progress)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    let answered: (AppDialog.Answer) -> Void = { answer in
+                        DispatchQueue.global().async { carryOut(question.action(answer), host: host, label: label, shipped: shipped, finish: finish) }
+                    }
+                    guard let owner = NativeApp.serverShell(host.name) else { return answered(AppDialog.Answer(buttonID: nil)) }
+                    owner.present(question.dialog(label: label)) { answer in
+                        log("native shell: \(question.found) on \(host.name): \(answer.buttonID ?? "no answer")")
+                        answered(answer)
                     }
                 }
             }
@@ -1115,7 +1138,7 @@ final class NativeShell {
                                                          interface: settings.interface, agentStatus: settings.agentStatus, keyMapping: settings.keyMapping,
                                                          blockedStatusSound: settings.blockedStatusSound,
                                                          serverAtLaunch: Set(ServerLaunch.atLaunch(settings.serverLaunch)),
-                                                         phoneIdleMinutes: settings.effectivePhoneIdleMinutes,
+                                                         phoneIdleMinutes: settings.effectivePhoneIdleMinutes, pairingSshd: settings.pairingSshd,
                                                          liveUnavailable: zmx.decision.requested == .live ? zmx.decision.liveUnavailableReason : nil),
                             themes: TerminalAppearance.themes.catalog.names, fonts: TerminalAppearance.monospaceFonts,
                             distributions: listed, tab: tab,
@@ -1130,6 +1153,7 @@ final class NativeShell {
                                 settings.notifications = kept.notifications
                                 settings.blockedStatusSound = kept.blockedStatusSound
                                 settings.phoneIdleMinutes = kept.phoneIdleMinutes
+                                settings.pairingSshd = kept.pairingSshd
                                 settings.general = kept.general
                                 settings.interface = kept.interface
                                 nt_set_app_icon(appIcon.group)
@@ -1935,7 +1959,10 @@ final class NativeShell {
     /// pickRemote asks which `remotes.conf` remote in the window picker, as macOS does; a
     /// single one needs no question.
     func pickRemote(prompt: String, action: String) async -> String? {
-        let names = menuServers
+        // a remotes.conf record that reaches this PC's own sshd is left out, as a Mac's pickers leave it out (umputun/agterm#1231)
+        let commands = RemoteCommands.current
+        let selfNames = await Task.detached { NativeControl.selfRemoteNames(commands) }.value
+        let names = menuServers.filter { !selfNames.contains($0) }
         guard names.count > 1 else { return names.first }
         return await pick(names.map { ControlPickItem(id: $0, label: $0) }, prompt: prompt, action: action)?.id
     }
@@ -2094,6 +2121,7 @@ final class NativeShell {
             if !name.isEmpty { structure(.workspaceRename, target: id, ControlArgs(name: name)) }
             return
         }
+        if localStore.session(withID: id)?.remotePresentation != nil { return renameAttachedFromUI(id, to: name) }
         if let index = locals.firstIndex(where: { $0.id == id }) {
             locals[index].customName = SessionNaming.customName(name)
             localStore.renameSession(id, to: name)
@@ -2339,6 +2367,7 @@ final class NativeShell {
         case .nextAttention: stepAttention(forward: true)
         case .reopenRecent: reopenRecent(nil)
         case .detachedSessions: openDetachedSessions()
+        case .pairPhone: pairPhoneToCurrentWindow()
         case .attachRemote: attachRemoteFromUI()
         case .attachRemoteAttention: attachRemoteFromUI(scope: .attention)
         case .newRemoteSession: newRemoteSessionFromUI()
@@ -3143,7 +3172,7 @@ final class NativeShell {
                     if accepts { frame.fileDrop = pageFileDrop(sessionID, frame: frame, origin: host) }
                     frame.onMessage = bridge
                     // the server serves what the page's grant admits, as it does a Mac's
-                    frame.load(page: pageID, path: path) { address in
+                    frame.load(page: pageID, path: path, local: false) { address in
                         guard let file = HtmlPageAddress.path(of: address, page: pageID) else { return nil }
                         return try? await channel.fetch(path: file)
                     }
@@ -3431,8 +3460,9 @@ final class NativeShell {
         noticeWindow?.state.update(notices)
         let content = contentSpan
         noticeWindow?.place(y: noticeWindow?.state.position == .bottom ? content.bottom : titleBar.contentTop, width: client.right)
-        let footerTop = max(content.top, content.bottom - scaled(27))
+        let footerTop = max(content.top, content.bottom - scaled(30))
         MoveWindow(tree?.assumingMemoryBound(to: HWND__.self), 0, content.top, width, footerTop - content.top, true)
+        footerStrip = sidebarVisibility == SW_SHOW ? RECT(left: 0, top: footerTop, right: width, bottom: content.bottom) : RECT()
         layoutSidebarFooter(width: width, top: footerTop, height: content.bottom - footerTop)
         placeSessions()
         let findWidth = min(scaled(280), max(client.right - width - scaled(24), scaled(80)))
@@ -3587,7 +3617,7 @@ final class NativeShell {
         let local = SessionSidebar.items(localStore) { session in
             guard let run = runtimes[session.id] else { return (session.displayName, false, AgentIndicator(), nil) }
             return (SessionSidebar.localTitle(run.name, exited: run.exited, attention: run.attention || run.unseen > 0, unseen: counting ? run.unseen : 0),
-                    run.exited, run.indicator, StatusGlyph.infoText(run.info))
+                    run.exited, run.indicator, SidebarInfoLine(run.info))
         }
         // a server window's title names its server, so the server's tree is the window's top level, as on a Mac
         var roots: [SidebarRoot] = local.map { SidebarRoot(item: $0, server: nil) }
@@ -3682,7 +3712,7 @@ final class NativeShell {
         guard !after.sameButProgress(before) else { return }
         let title = after.title != before.title ? Array(after.title.utf16) + [0] : nil
         nt_tree_update(tree, node, title, after.icon, after.iconStyle, after.glyph.map { Array($0.utf16) + [0] }, after.rgb, after.blink ? 1 : 0,
-                       after.info.map { Array($0.utf16) + [0] }, after.tintLight, after.tintDark, after.tintParts)
+                       after.info?.text, after.info?.runs, after.info?.runCount ?? 0, after.tintLight, after.tintDark, after.tintParts)
     }
 
     private func showProgress(_ node: UnsafeMutableRawPointer, _ drawn: SidebarDrawn) {
@@ -3872,7 +3902,7 @@ final class NativeShell {
     private func decorate(_ node: UnsafeMutableRawPointer, _ drawn: SidebarDrawn) {
         guard drawn.icon != 0 || drawn.glyph != nil || drawn.info != nil || drawn.tintParts != 0, let tree else { return }
         nt_tree_decorate(tree, node, drawn.icon, drawn.iconStyle, drawn.glyph.map { Array($0.utf16) + [0] }, drawn.rgb, drawn.blink ? 1 : 0,
-                         drawn.info.map { Array($0.utf16) + [0] }, drawn.tintLight, drawn.tintDark, drawn.tintParts)
+                         drawn.info?.text, drawn.info?.runs, drawn.info?.runCount ?? 0, drawn.tintLight, drawn.tintDark, drawn.tintParts)
     }
 
     /// updateBlink runs the pulse timer only while some row's status blinks.
@@ -3960,6 +3990,7 @@ final class NativeShell {
         switch launch {
         case .command(let command):
             log("native shell: attaching \(session.displayName) [\(session.id)]")
+            RemoteRespawnBook.shared.attachStarted(pane: session.paneIdentity, session: session.id)
             entry.primary.start(command)
             armLaunchHud(session.id, entry.primary, name: session.displayName)
         case .notice(let text):
@@ -4047,14 +4078,17 @@ final class NativeShell {
         }
     }
 
+    /// layoutSidebarFooter places the buttons as a Mac's footer does: 24 by 22, 2 apart, 6 in from either edge.
     private func layoutSidebarFooter(width: Int32, top: Int32, height: Int32) {
-        let gap = scaled(3)
-        let size = min(scaled(24), max(0, (width - 5 * gap) / 4))
+        let inset = scaled(6), gap = scaled(2)
+        let size = min(scaled(24), max(0, (width - 2 * inset - 3 * gap) / 4)), tall = min(scaled(22), height)
         // the shown buttons close up toward their own edge: the new ones from the left, the view toggles from the right
         let leading = footerShown([.newWorkspace, .newSession]), trailing = footerShown([.toggleWorkspaceFilter, .toggleFlaggedView])
-        let places = leading.enumerated().map { ($0.element, gap + Int32($0.offset) * (size + gap)) }
-            + trailing.enumerated().map { ($0.element, width - Int32(trailing.count - $0.offset) * (size + gap)) }
-        for (command, x) in places { MoveWindow(footerButtons[command], x, top + gap, size, max(0, height - 2 * gap), true) }
+        let places = leading.enumerated().map { ($0.element, inset + Int32($0.offset) * (size + gap)) }
+            + trailing.enumerated().map { ($0.element, width - inset - size - Int32(trailing.count - 1 - $0.offset) * (size + gap)) }
+        for (command, x) in places { MoveWindow(footerButtons[command], x, top + (height - tall) / 2, size, tall, true) }
+        var strip = footerStrip
+        InvalidateRect(window, &strip, false)
         refreshSidebarFooter()
     }
 
@@ -4083,18 +4117,25 @@ final class NativeShell {
     }
 
     func invalidateSidebarFooter() {
+        var strip = footerStrip
+        InvalidateRect(window, &strip, false)
         for button in footerButtons.values { InvalidateRect(button, nil, false) }
     }
 
     fileprivate func paintSidebarFooterButton(_ notification: LPARAM) -> Bool {
         guard let item = UnsafePointer<DRAWITEMSTRUCT>(bitPattern: Int(notification))?.pointee,
               let command = NativeMenu.Command(rawValue: Int(item.CtlID)), footerButtons[command] == item.hwndItem else { return false }
+        // a Mac's footer symbols: rectangle.stack.badge.plus, plus.rectangle, square.grid.2x2, flag (flag.fill when on);
+        // Windows 10's icon font lacks the first two
+        let fluent = nt_fluent_icons() != 0
         let (glyph, checked): (UInt16, Bool)
         switch command {
-        case .newWorkspace: (glyph, checked) = (0xE8F4, false)
-        case .newSession: (glyph, checked) = (0xE710, false)
-        case .toggleWorkspaceFilter: (glyph, checked) = (0xE71C, activeStore.focusEnabled)
-        case .toggleFlaggedView: (glyph, checked) = (0xE7C1, activeStore.sidebarMode == .flagged)
+        case .newWorkspace: (glyph, checked) = (fluent ? 0xECCD : 0xE8F4, false)
+        case .newSession: (glyph, checked) = (fluent ? 0xF164 : 0xE710, false)
+        case .toggleWorkspaceFilter: (glyph, checked) = (0xF0E2, activeStore.focusEnabled)
+        case .toggleFlaggedView:
+            let flagged = activeStore.sidebarMode == .flagged
+            (glyph, checked) = (flagged ? 0xEB4B : 0xE7C1, flagged)
         default: return false
         }
         nt_sidebar_button_paint(Int(notification), dpi, glyph, checked ? 1 : 0)
@@ -4127,7 +4168,7 @@ final class NativeShell {
                                    canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
                                    recent: localRecent.list, remoteRecent: localRecent.remote, canUndoClose: localStore.pendingCloseSummary != nil,
                                    canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
-                                   canOpenDetached: canOpenDetached,
+                                   canOpenDetached: canOpenDetached, canPairPhone: canPairPhone,
                                    canNewRemoteSession: canNewRemoteSession, canOpenRemoteWindow: canOpenRemoteWindow,
                                    canAttachRemote: canNewRemoteSession, canRecreateContainer: canRecreateContainer,
                                    localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu, canResetLive: canResetLive,
@@ -4153,6 +4194,32 @@ final class NativeShell {
         run(showMenu(menuBarEntries(tab: index), owner: window, at: corner))
     }
 
+    /// canPairPhone is Pair Phone to Current Window…'s gate: a server window's server is connected; this PC always pairs.
+    private var canPairPhone: Bool {
+        guard case .server(let group, _) = activeSidebarDestination else { return true }
+        return sidebarServer(group)?.remote.connected == true
+    }
+
+    /// pairPhoneToCurrentWindow pairs a phone with the host the active window shows: a server's host through its own
+    /// `agtermctl phone pair`, which confirms the phone, or this PC as Settings ▸ Phones' Add Phone does.
+    private func pairPhoneToCurrentWindow() {
+        guard phonePairing == nil else { return }
+        let flow: any PhonePairingFlow, host: String
+        if case .server(let group, _) = activeSidebarDestination {
+            guard let server = sidebarServer(group), server.remote.connected else { return }
+            flow = server.remote.phonePairing()
+            host = server.remote.host.name
+        } else {
+            flow = AddPhoneModel(settings: PhonesModel.live(redeemer: SettingsWindow.phoneRedeemer))
+            host = "this PC"
+        }
+        let dialogs = PhonePairingDialogs(flow: flow, host: host, present: { [unowned self] in self.presentDismissible($0, then: $1) },
+                                          copy: { [unowned self] in NativeTerminal.writeClipboard(Array($0.utf16) + [0], owner: self.window) },
+                                          ended: { [weak self] in self?.phonePairing = nil })
+        phonePairing = dialogs
+        dialogs.start()
+    }
+
     /// canOpenDetached is Detached Sessions…'s gate: the active server has something detached to bring back.
     private var canOpenDetached: Bool {
         guard case .server(let group, _) = activeSidebarDestination, let server = sidebarServer(group) else { return false }
@@ -4169,7 +4236,7 @@ final class NativeShell {
                                  canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
                                  recent: localRecent.list, remoteRecent: localRecent.remote, canUndoClose: localStore.pendingCloseSummary != nil,
                                  canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
-                                 canOpenDetached: canOpenDetached,
+                                 canOpenDetached: canOpenDetached, canPairPhone: canPairPhone,
                                  canNewRemoteSession: canNewRemoteSession, canOpenRemoteWindow: canOpenRemoteWindow,
                                  canAttachRemote: canNewRemoteSession, canRecreateContainer: canRecreateContainer,
                                  localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu, canResetLive: canResetLive,
@@ -4913,13 +4980,13 @@ final class NativeShell {
                     let iconLit = appIconHighlight || pressedAppIcon
                     let mark = windowMark
                     let markSpan = bar.markSpan(mark)
-                    let hwnd = UnsafeMutableRawPointer(window), paintDpi = dpi, active: Int32 = windowActive ? 1 : 0
+                    let hwnd = UnsafeMutableRawPointer(window), paintDpi = dpi, active: Int32 = windowActive ? 1 : 0, strip = footerStrip
                     func paint(label: UnsafePointer<UInt16>?) {
                         let (light, dark) = mark?.tint.map { ($0.color.rgb(dark: false), $0.color.rgb(dark: true)) } ?? (0, 0)
                         nt_title_bar_paint(hwnd, paintDpi, bar.height, bar.contentTop, bar.appIcon.right,
                                            iconLit ? 1 : 0, title.baseAddress, bar.title.left, bar.title.right, buttons.baseAddress,
                                            Int32(buttons.count), active, tabPtr, tabCount, markSpan.left, markSpan.right,
-                                           light, dark, mark?.paintParts ?? 0, label)
+                                           light, dark, mark?.paintParts ?? 0, label, strip.right, strip.top, strip.bottom)
                     }
                     if let name = mark?.name {
                         Array(name.utf16 + [0]).withUnsafeBufferPointer { paint(label: $0.baseAddress) }
@@ -4973,7 +5040,7 @@ private extension TitleBar.Button {
 
     func glyph(maximized: Bool) -> UInt16 {
         switch self {
-        case .sidebar: 0xE700
+        case .sidebar: 0xE90C  // DockLeft, a Mac's sidebar.left
         case .scratch: 0xE737
         case .overlays: 0xE8A7
         case .quick: 0xE756
@@ -5424,6 +5491,10 @@ extension NativeShell: NativeControlHost {
     }
 
     func renameSession(_ id: Foundation.UUID, to name: String) async -> ControlResponse {
+        if localStore.session(withID: id)?.remotePresentation != nil {
+            if let reason = await renameAttached(id, to: name) { return ControlResponse(ok: false, error: reason) }
+            return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+        }
         if let index = locals.firstIndex(where: { $0.id == id }) {
             locals[index].customName = SessionNaming.customName(name)
             localStore.renameSession(id, to: name)
@@ -5732,7 +5803,8 @@ extension NativeShell: NativeControlHost {
         case .failure(let error):
             return ControlResponse(ok: false, error: "\(name): \(error)")
         case .success(let response):
-            if response.ok, let created = response.result?.id.flatMap(Foundation.UUID.init(uuidString:)) {
+            // --no-select leaves the row where it lands without taking the selection (umputun/agterm#1231)
+            if response.ok, create.select, let created = response.result?.id.flatMap(Foundation.UUID.init(uuidString:)) {
                 pendingCreatedSession = (server.group, created, false)
                 selectCreatedSession()
             }
@@ -5906,7 +5978,7 @@ extension NativeShell: NativeControlHost {
     /// localPageFile reads what a local HTML file page asks for, when its grant admits it.
     nonisolated static func localPageFile(_ address: String, page: Foundation.UUID, source: HtmlSource) async -> (mime: String, data: Data)? {
         guard let requested = HtmlPageAddress.path(of: address, page: page),
-              let file = HtmlPageAddress.localFile(requested, source: source),
+              let file = HtmlPageAddress.localFile(WirePath.local(windows: requested), source: source),
               let data = FileManager.default.contents(atPath: file) else { return nil }
         return (NativeOrigin.pageMimeType(file), data)
     }
@@ -5917,7 +5989,7 @@ extension NativeShell: NativeControlHost {
         switch page.source {
         case .file(let path, _):
             let source = page.source, pageID = page.id
-            frame.load(page: pageID, path: path) { address in await Self.localPageFile(address, page: pageID, source: source) }
+            frame.load(page: pageID, path: path, local: true) { address in await Self.localPageFile(address, page: pageID, source: source) }
         case .url(let address): frame.load(url: address)
         case .image(let path):
             frame.configure(scripts: PageEscape.script, pageScripts: true, blockNetwork: false)

@@ -310,13 +310,7 @@ function Invoke-ServerPanes($Shell, $Backend) {
     elseif (-not (Bring-Front $window)) { $failures += "could not bring the window forward for real input" }
     else {
         Set-ClipboardFiles @($file)
-        $bounds = New-Object AgtermSnapshot+Rect
-        [AgtermSnapshot]::GetWindowRect($frame, [ref]$bounds) | Out-Null
-        $x = [int](($bounds.Left + $bounds.Right) / 2); $y = [int](($bounds.Top + $bounds.Bottom) / 2)
-        [AgtermInput]::Drag($x, $y, $x, $y)
-        Start-Sleep -Milliseconds 500
-        [AgtermInput]::Stroke(0x56, $true)
-        $result = Wait-Until { $r = & $serverCtl @("session", "overlay", "result", "--page", $pageId); if ($r.Out -match "submitted") { $r } } 30
+        $result = Paste-IntoPage $frame { $r = & $serverCtl @("session", "overlay", "result", "--page", $pageId); if ($r.Out -match "submitted") { $r } }
         # the result is JSON, whose encoder writes / as \/
         $got = if ($result -and $result.Out -match 'paste\|([^"\r\n]*note-504\.txt)') { $Matches[1] -replace '\\/', '/' }
         if (-not $got) { $failures += "the server page never got the pasted file: $($result.Out)" }

@@ -79,3 +79,16 @@ struct ZmxLaunchTests {
         #expect(calls.count == 2)
     }
 }
+
+// umputun/agterm#1211 (#627): a restore mode the settings file could not give ends no daemon at launch
+struct ZmxLaunchReapTests {
+    @Test func anUnknownModeReapsNothing() {
+        let sessions = [ZmxSessionRecord(name: ZmxSupport.localDaemonName(for: UUID()), clients: 0)]
+        let known = RestoreMode.none.launchDecision(liveUnavailableReason: nil)
+        #expect(ZmxClient.reapNames(sessions: sessions, knownPaneIdentities: [], decision: known, log: { _ in }) != nil)
+        let unknown = RestoreMode.none.launchDecision(liveUnavailableReason: nil, modeKnown: false)
+        var logged: [String] = []
+        #expect(ZmxClient.reapNames(sessions: sessions, knownPaneIdentities: [], decision: unknown, log: { logged.append($0) }) == nil)
+        #expect(logged.first?.contains("skipping the launch reap") == true)
+    }
+}

@@ -310,7 +310,7 @@ public final class PageServeStream {
     // request slot only when this side has
     nonisolated private static func transfer(_ request: Request, owner: ControlStreamOwner, transfers: Locked<Transfers>,
                                              mimeType: (String) -> String) {
-        let id = request.id, path = request.path, source = request.source
+        let id = request.id, path = WirePath.fromWire(request.path), source = request.source
         let cancelled = { transfers.withLock { $0.cancelled.contains(id) } }
         let stop = { _ = sendWaiting(.failure(id: id, error: PageServeFrame.cancelled), owner) }
         guard !cancelled() else { return stop() }

@@ -19,6 +19,24 @@ function Set-ClipboardFiles([string[]]$Paths) {
     [System.Windows.Forms.Clipboard]::SetFileDropList($list)
 }
 
+# Paste-IntoPage clicks the middle of a page frame and presses Ctrl+V until `$Answered` returns something, up to three
+# times: WebView2 takes focus from the click on its own thread, so under load a first Ctrl+V can land before it has it
+# and never reach the page.
+function Paste-IntoPage([IntPtr]$Frame, [scriptblock]$Answered) {
+    $bounds = New-Object AgtermSnapshot+Rect
+    [AgtermSnapshot]::GetWindowRect($Frame, [ref]$bounds) | Out-Null
+    $x = [int](($bounds.Left + $bounds.Right) / 2); $y = [int](($bounds.Top + $bounds.Bottom) / 2)
+    foreach ($attempt in 1..3) {
+        [AgtermInput]::Drag($x, $y, $x, $y)
+        Start-Sleep -Milliseconds 500
+        [AgtermInput]::Stroke(0x56, $true)
+        $answer = Wait-Until $Answered 10
+        if ($answer) { return $answer }
+        Note "Ctrl+V $attempt reached no page answer"
+    }
+    $null
+}
+
 $shellCases["paste-files-image"] = {
     param($Shell)
     $state = $Shell.State
@@ -86,16 +104,9 @@ $shellCases["page-accept-files"] = {
         if (-not (Bring-Front $window)) { $failures += "could not bring the window forward for real input"; break }
         $frame = [AgtermWin32]::VisibleChildren($window, "agterm-page-overlay") | Select-Object -First 1
         if (-not $frame) { $failures += "no visible page frame"; break }
-        $bounds = New-Object AgtermSnapshot+Rect
-        [AgtermSnapshot]::GetWindowRect($frame, [ref]$bounds) | Out-Null
-        $x = [int](($bounds.Left + $bounds.Right) / 2); $y = [int](($bounds.Top + $bounds.Bottom) / 2)
-        [AgtermInput]::Drag($x, $y, $x, $y)
-        Start-Sleep -Milliseconds 500
-        [AgtermInput]::Stroke(0x56, $true)
-        Start-Sleep -Milliseconds 800
-        Save-Snapshot $Shell "page-accept-$($round.Name)"
         $pageID = $open.result.pageID
-        $answer = Wait-Until { $o = (Invoke-Ctl $state @("session", "overlay", "result", "--page", $pageID)).result.pageOutcome; if ($o.outcome -eq "submitted") { $o } } 20
+        $answer = Paste-IntoPage $frame { $o = (Invoke-Ctl $state @("session", "overlay", "result", "--page", $pageID)).result.pageOutcome; if ($o.outcome -eq "submitted") { $o } }
+        Save-Snapshot $Shell "page-accept-$($round.Name)"
         if (-not $answer) { $failures += "the page never got the pasted $($round.Name)"; Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null; continue }
         $kind, $paths = "$($answer.value)".Split("|")
         if ($kind -ne "paste") { $failures += "the $($round.Name) paste came as '$kind'" }

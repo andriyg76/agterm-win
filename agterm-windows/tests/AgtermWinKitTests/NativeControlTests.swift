@@ -796,8 +796,8 @@ struct NativeControlTests {
         #expect(await handle(ControlRequest(cmd: .workspaceDefaultDir, target: "root", args: ControlArgs(cwd: folder, mode: "set")), host).ok)
         let created = try! #require(await handle(ControlRequest(cmd: .sessionNew, args: ControlArgs(workspace: workspace)), host).result?.id)
         let tree = try! #require(await handle(ControlRequest(cmd: .tree), host).result?.tree)
-        #expect(tree.workspaces.first { $0.id == workspace }?.defaultDir == folder)
-        #expect(tree.workspaces.first { $0.root == true }?.defaultDir == folder)
+        #expect(tree.workspaces.first { $0.id == workspace }?.defaultDir == WirePath.toWire(folder))
+        #expect(tree.workspaces.first { $0.root == true }?.defaultDir == WirePath.toWire(folder))
         #expect(host.localStore.session(withID: UUID(uuidString: created)!)?.initialCwd == folder)
         let explicit = try! #require(await handle(ControlRequest(cmd: .sessionNew, args: ControlArgs(cwd: #"C:\"#, workspace: workspace)), host).result?.id)
         #expect(host.localStore.session(withID: UUID(uuidString: explicit)!)?.initialCwd == #"C:\"#)
@@ -952,6 +952,29 @@ struct NativeControlTests {
         #expect(host.renamed.map(\.1) == ["build"])
         let missing = await handle(ControlRequest(cmd: .sessionClose, target: "ffffffff"), host)
         #expect(!missing.ok && missing.error == "no such session: ffffffff" && host.closed.isEmpty)
+    }
+
+    // umputun/agterm#1119 (#627): the close checks the exact companion set first and closes the group in one step
+    @Test func checkedCloseRefusesChangedCompanionsAndClosesTheGroup() async throws {
+        let host = FakeHost()
+        let parent = host.add("agent")
+        let root = try #require(host.localStore.rootWorkspace?.id)
+        let companion = try #require(host.localStore.addSession(toWorkspace: root, cwd: "", select: false, parentID: parent))
+        let window = host.windowID.uuidString
+        let checked: ([String], String) -> ControlRequest = { ids, window in
+            ControlRequest(cmd: .sessionCloseChecked, target: parent.uuidString, args: ControlArgs(window: window, expectCompanions: ids))
+        }
+        let changed = await handle(checked([], window), host)
+        #expect(!changed.ok && changed.error == "session companions changed; read tree before retrying")
+        #expect(host.localStore.session(withID: parent) != nil && host.structureChanges == 0)
+        let elsewhere = await handle(checked([companion.id.uuidString], UUID().uuidString), host)
+        #expect(!elsewhere.ok && elsewhere.error?.hasPrefix("no such window") == true)
+        let remote = await handle(checked([companion.id.uuidString], NativeControl.remoteWindowID("Ubuntu").uuidString), host)
+        #expect(!remote.ok && remote.error == "session.close.checked requires a local session and local companions")
+        let closed = await handle(checked([companion.id.uuidString], window), host)
+        #expect(closed.ok && Set(closed.result?.closed ?? []) == [parent.uuidString, companion.id.uuidString])
+        #expect(host.localStore.session(withID: parent) == nil && host.localStore.session(withID: companion.id) == nil)
+        #expect(host.structureChanges == 1)
     }
 
     @Test func sessionCloseCarriesUndoableToTheHost() async {
@@ -1125,7 +1148,7 @@ struct NativeControlTests {
                                                   cwd: #"C:\dev\agterm"#, title: "vim")]
         let sessions = try! #require(await handle(ControlRequest(cmd: .tree), host).result?.tree?.workspaces.flatMap(\.sessions))
         let session = try! #require(sessions.first { $0.id == id.uuidString })
-        #expect(session.cwd == #"C:\dev\agterm"# && session.title == "vim")
+        #expect(session.cwd == "/C:/dev/agterm" && session.title == "vim")
     }
 
     @Test func newSessionStartsInTheLocalTreeWithItsNameFolderAndCommand() async {
@@ -1840,7 +1863,7 @@ struct NativeControlTests {
         #expect(infoReply.error == nil)
         var node = NativeControl.tree(host).workspaces[0].sessions[0]
         #expect(node.context == "PR 12" && node.info == "**3** tests" && node.infoMarkdown == true && node.infoHideAfter == 0)
-        #expect(StatusGlyph.infoText(host.localSessions[0].info) == "3 tests")
+        #expect(host.localSessions[0].info?.spans.map(\.text).joined() == "3 tests")
         #expect(await handle(ControlRequest(cmd: .sessionContext, target: target, args: ControlArgs(mode: "set")), host).error
             == "session.context set requires text")
         #expect(await handle(ControlRequest(cmd: .sessionContext, target: target, args: ControlArgs(mode: "clear")), host).ok)

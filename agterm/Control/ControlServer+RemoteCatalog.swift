@@ -54,6 +54,16 @@ extension ControlServer {
     }()
 
     /// catalogPool is the ssh pool of the remote window holding catalog row `sessionID`, nil for any other row.
+    func phonePairing(forWindow windowID: UUID) -> (pairing: RemotePhonePairing, release: @MainActor () -> Void)? {
+        guard let link = remoteCatalogs[windowID] else { return nil }
+        let (pool, host) = (link.pool, link.actions.mirror.host)
+        let lease = pool.leaseOnce()
+        let pairing = RemotePhonePairing(host: host, transport: PooledTransport(pool: pool, path: lease.path, inner: remoteTransport)) {
+            try RemoteSession.phonePairCommand(host: host, address: $0, controlPath: lease.path)
+        }
+        return (pairing, { pool.release(lease.user) })
+    }
+
     func catalogPool(forSession sessionID: UUID) -> SshConnectionPool? {
         guard let store = library.store(forSession: sessionID),
               store.session(withID: sessionID)?.remotePresentation?.binding.catalogOwned == true,

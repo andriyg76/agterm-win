@@ -73,6 +73,10 @@ enum WindowsInstaller {
             return fail("run install from \(layout.lib).new, where `agtermctl server install` unpacks the zip; this is \(source)")
         }
         let stamp = String(Int(Date().timeIntervalSince1970))
+        let retiring = hasLegacyState(layout)
+        if retiring {
+            say("agterm-server now serves agterm-win's state, \(layout.state): the sessions of \(layout.legacyState) end with this upgrade")
+        }
         say("stopping the running agterm-server")
         stopServer(layout, task: !test)
         do {
@@ -89,6 +93,8 @@ enum WindowsInstaller {
         removeRetired(in: layout.lib)
         removeRetired(in: layout.bin)
         say("installed agterm-server into \(layout.lib) and agtermctl.exe into \(layout.bin)")
+        if retiring { retireLegacyState(layout) }
+        if heldByAgtermWin(layout) { return fail(agtermWinServes(layout)) }
 
         guard start(layout, autostart: !test) else {
             return fail("agterm-server did not answer on \(socketPath(layout)) within \(Int(answerWait)) s")
@@ -105,6 +111,37 @@ enum WindowsInstaller {
             return 3
         }
         return 0
+    }
+
+    // MARK: shared state (#637)
+
+    /// heldByAgtermWin is whether the state directory is locked with no agterm-server running: agterm-win serves it, and a
+    /// server started now would exit on that lock.
+    private static func heldByAgtermWin(_ layout: ServerWindowsInstall.Layout) -> Bool {
+        guard processes(image: layout.server).isEmpty else { return false }
+        if case .heldByAnother = StateDirectoryLock.acquire(directory: URL(fileURLWithPath: layout.state, isDirectory: true)) { return true }
+        return false
+    }
+
+    private static func agtermWinServes(_ layout: ServerWindowsInstall.Layout) -> String {
+        "agterm-win serves \(layout.state); quit it, then run agtermctl server start"
+    }
+
+    private static func hasLegacyState(_ layout: ServerWindowsInstall.Layout) -> Bool {
+        FileManager.default.fileExists(atPath: layout.legacyState + #"\workspaces.json"#)
+            && !FileManager.default.fileExists(atPath: layout.legacyState + #"\retired"#)
+    }
+
+    /// retireLegacyState ends the daemons a server before #637 left under its own state directory, which nothing would
+    /// reach again, and marks the folder so a later install leaves it alone; the folder stays on disk.
+    private static func retireLegacyState(_ layout: ServerWindowsInstall.Layout) {
+        let runner = ProcessZmxRunner(zmxPath: layout.lib + #"\zmx.exe"#,
+                                      socketDirectory: ZmxSupport.socketDirectory(forStateDirectory: layout.legacyState),
+                                      baseEnvironment: ProcessInfo.processInfo.environment)
+        let names = ((try? runner.list()) ?? []).map(\.name)
+        for name in names { _ = runner.kill(name) }
+        FileManager.default.createFile(atPath: layout.legacyState + #"\retired"#, contents: nil)
+        say("ended \(names.count) session(s) of \(layout.legacyState), which stays on disk")
     }
 
     // MARK: stop
@@ -173,7 +210,14 @@ enum WindowsInstaller {
                 try manager.moveItem(atPath: path, toPath: ServerWindowsInstall.retiredName(path, stamp: stamp))
             }
         }
-        try write(path)
+        // a file just unpacked can still be open in an antivirus scan, which refuses the move with a sharing violation
+        var pause = 0.05
+        while true {
+            do { return try write(path) } catch CocoaError.fileWriteNoPermission where pause < 2 {
+                Thread.sleep(forTimeInterval: pause)
+                pause *= 2
+            }
+        }
     }
 
     private static func removeRetired(in directory: String) {
@@ -205,10 +249,11 @@ enum WindowsInstaller {
         guard let profile = ServerWindowsInstall.home(environment) else { return fail("USERPROFILE is not set") }
         let layout = ServerWindowsInstall.Layout(profile: profile)
         guard FileManager.default.fileExists(atPath: layout.server) else { return fail("agterm-server is not installed in \(layout.lib)") }
-        if execute(layout.agtermctl, ["version", "--socket", socketPath(layout)]).status == 0 {
+        if !processes(image: layout.server).isEmpty, execute(layout.agtermctl, ["version", "--socket", socketPath(layout)]).status == 0 {
             say("agterm-server already answers on \(socketPath(layout))")
             return 0
         }
+        if heldByAgtermWin(layout) { return fail(agtermWinServes(layout)) }
         if ServerWindowsInstall.testHome(environment) == nil,
            execute(system32 + "schtasks.exe", ["/Run", "/TN", ServerWindowsInstall.taskName]).status == 0, answers(layout) {
             say("agterm-server answers on \(socketPath(layout))")

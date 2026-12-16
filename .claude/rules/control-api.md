@@ -318,6 +318,8 @@ so the release build CI tests runs them (#670).
 `phone pair` issues a confirm invite: redeem writes a `#agterm-confirm:` request row sshd ignores, prints its digits as the
 first line, and holds the one ssh connection until `confirm`, `decline` or the request's deadline, since repeated logins
 trip OpenSSH's PerSourcePenalties. The Mac's Add Phone sheet issues plain invites; the sheet is its confirmation.
+`phone pair --json` serves Pair Phone to Current Window… in a remote window (`RemotePhonePairing`, `RemoteSession.phonePairCommand`):
+events on stdout, `y`/`n` on stdin, and stdin's end withdraws the code, so a dropped ssh channel leaves no invite.
 
 `phone upgrade --key KEY`, hidden and run only by the iPhone app, gives that key's managed line `AuthorizedPhones.options`
 under the same lock and answers `changed` or `current`; an unmanaged key is refused.
@@ -386,8 +388,9 @@ entry's argv (`Entry.record` keeps the record), and `RemotesMigration` folds `re
 `remotes.conf` in once at launch, keeping both originals. `RemoteForwards` (agterm-win) holds a record's `forward`
 tunnels while its window is open (`window.list` `remote.forward`); a docker record's `create` is ensured in
 `RemoteHost.inspect` through `RemotesConf.ensureContainer`, and `server recreate` is a local-only CLI like `server install`.
-Core never detects Windows (#608): a Windows host is POSIX to every client through its `agterm-sh.exe`, whose copy
-beside `agterm-server.exe` points its `agtermctl` at that server's state. agterm-win's `RemoteHost.inspect` asks
+Core never detects Windows (#608): a Windows host is POSIX to every client through its `agterm-sh.exe`, which reaches
+whichever of agterm-win and agterm-server holds the shared state directory (#637), or with `--state-dir DIR` a server
+serving its own. agterm-win's `RemoteHost.inspect` asks
 `version` first and takes a reply listing `profiles` (only Windows hosts list them) as an answered Windows host:
 no install, start or #333 question, only the connect's protocol check.
 
@@ -1532,8 +1535,8 @@ no install, start or #333 question, only the connect's protocol check.
 - Resolve targets in order and deduplicate by session+pane, then cap panes app-side at
   `DashboardLayout.maxCells` 9. Append dropped-pane text to unresolved text with `;`. Guard emptiness on the
   EXPANDED members, never the resolved ids: with pane refs they diverge, and opening on an empty set clears
-  zoom and silently closes a live dashboard. MRU takes up to nine valid terminal recency entries before
-  expansion and errors on an empty window.
+  zoom and silently closes a live dashboard. MRU takes up to nine valid terminal recency entries in the
+  window's `navigableSessions` scope before expansion and errors when that scope has none.
 - `closePrimaryPane` promotes a split survivor into the primary slot, so `DashboardController`
   `promoteSplitMember` rewrites that session's `.split` cell to `.primary` from `agtermApp.handlePaneExit`.
   Reconcile cannot do this: `closeSplit` and `closePrimaryPane` leave identical `hasSplit == false` state,

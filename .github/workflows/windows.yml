@@ -3,6 +3,8 @@ name: windows
 on:
   push:
     branches: [windows-port, upstream-master, "release/**", feature/agwinterm-chrome]
+    # a site-only merge builds nothing: Cloudflare deploys agterm-windows/site on its own
+    paths-ignore: ["agterm-windows/site/**"]
   pull_request:
     branches: [windows-port, upstream-master, "release/**", feature/presentation-ui, feature/agwinterm-chrome, feature/msix-virtualized-test]
     paths: ["agterm-windows/**", "agtermCore/**", "agterm/Resources/agent-status/shell/**", ".github/workflows/windows.yml", ".github/workflows/integration.yml", "!agterm-windows/site/**"]

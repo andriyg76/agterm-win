@@ -111,7 +111,8 @@ jobs:
           swift-build: ${{ env.SWIFT_BUILD }}
           build_arch: ${{ matrix.swift-arch }}
           cache: true
-      - run: ./scripts/fetch-zmx.ps1 -Arch ${{ matrix.arch }}
+      # package-server.ps1 also builds agterm-sh, whose package links GhosttyVT (#630)
+      - run: ./scripts/fetch-zmx.ps1 -Arch ${{ matrix.arch }}; ./scripts/fetch-ghostty-vt.ps1 -Arch ${{ matrix.arch }}
       - id: package
         env:
           SERVER_VERSION: ${{ needs.version.outputs.version }}-agw

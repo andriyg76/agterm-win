@@ -1,6 +1,31 @@
 import Foundation
 
 extension ZmxSupport {
+    static let localIDLength = 16
+
+    /// localDaemonName names a pane's daemon on this host. agterm-win's is opaque, as short as its socket path needs, and
+    /// alone in its state directory's socket folder; every other host's is `daemonName(for:)`.
+    public static func localDaemonName(for paneIdentity: UUID) -> String {
+        #if os(Windows)
+        opaqueID(compactUUID(paneIdentity), length: localIDLength)
+        #else
+        daemonName(for: paneIdentity)
+        #endif
+    }
+
+    static func isLocalID(_ name: String) -> Bool {
+        name.utf8.count == localIDLength && name.utf8.allSatisfy(base58Digits.contains)
+    }
+
+    static let base58Digits = Set(base58Alphabet)
+
+    #if os(Windows)
+    /// legacyWindowsSocketDirectory is where agterm-win 0.44.1.11 and earlier kept Live daemons; a later version ends them.
+    public static func legacyWindowsSocketDirectory(forStateDirectory stateDirectory: String) -> String {
+        "\(stateDirectory)\\zmx\\\(stateHash(stateDirectory))"
+    }
+    #endif
+
     /// opaqueID is the first `length` base58 characters of `text`'s SHA-256. agterm-win names its sockets with it, since an
     /// AF_UNIX path stops at 107 bytes and the profile folder already spends part of them.
     static func opaqueID(_ text: String, length: Int) -> String {

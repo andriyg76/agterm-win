@@ -13,16 +13,18 @@ public enum WindowsPresentation {
         PresentationHub.pageFilesKind, PresentationHub.pageExpandKind, PresentationHub.pagePdfKind, PresentationHub.pageAcceptKind,
         PresentationHub.progressKind, PresentationHub.jobProgressKind, PresentationHub.linkClickKind,
         PresentationHub.leadDeviceKind, PresentationHub.viewReportKind, PresentationHub.heldQuestionKind, PresentationHub.leadReportKind,
+        // a Linux server's zmx holds a restarted pane's command until a viewer attaches, which the respawn tells it to
+        PresentationHub.restartRespawnKind,
     ])
 
-    /// unhandled lists what an agterm-win viewer cannot show yet: a server window's companion following, pane layout and
-    /// respawns (an attached row takes all three), link snapshots (an `open` rule for a
+    /// unhandled lists what an agterm-win viewer cannot show yet: a server window's companion following and pane layout
+    /// (an attached row takes both), link snapshots (an `open` rule for a
     /// server file), point-sized overlays, a markdown page's links,
-    /// a page on the origin's own loopback (ports in #398), and the session's manual name with `rename` back to the
-    /// origin (upstream #1196, port in #612).
+    /// and a page on the origin's own loopback (ports in #398). The session's manual name with `rename` back to the
+    /// origin (upstream #1196, #623) comes to an attached row only: a server window's rows rename through the server.
     public static let unhandled: Set<String> = [
         "layout",
-        PresentationHub.companionsKind, PresentationHub.restartRespawnKind,
+        PresentationHub.companionsKind,
         PresentationHub.linkSnapshotKind, PresentationHub.overlayPointsKind,
         PresentationHub.pageLinksKind, PresentationHub.pageForwardKind, PresentationHub.nameKind,
     ]
@@ -33,9 +35,10 @@ public enum WindowsPresentation {
     /// attachedKinds is an attached row's hello: no page or program overlay comes to one yet, so the origin keeps them,
     /// with them a `session.progress` write to an overlay job, and a click there forwards nothing;
     /// the origin's pane layout comes, so a split made there shows on the row (#380), and its companion membership, which
-    /// a top-level row follows (#492), and its respawns, which a pane whose attach ended attaches again on (#606).
+    /// a top-level row follows (#492), its respawns, which a pane whose attach ended attaches again on (#606), and its
+    /// manual name, which a rename here sends back to the origin (upstream #1196, #623).
     public static let attachedKinds = PresentationHub.supportedKinds.filter {
-        (handled.contains($0) || ["layout", PresentationHub.companionsKind, PresentationHub.restartRespawnKind].contains($0))
+        (handled.contains($0) || ["layout", PresentationHub.companionsKind, PresentationHub.nameKind].contains($0))
             && !PresentationHub.pageKinds.contains($0) && !$0.hasPrefix("page.") && $0 != PresentationHub.jobTokenKind
             && $0 != PresentationHub.jobProgressKind && $0 != PresentationHub.linkClickKind
     }

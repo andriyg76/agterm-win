@@ -34,6 +34,12 @@ macOS (upstream) and Linux ([agterm-linux](https://github.com/melonamin/agterm-l
 - An adapter upstream does not ship yet is a fork delta: keep it under `agtermCore/Sources/agtermCore/HostAdapters/`, one concern per file, so an upstream PR can move it together with the macOS adoption.
 - Name the adapter used, or the one added, in the PR's `Summary`.
 
+# Paths on the wire
+
+Control requests and replies, catalog and presentation frames carry `/` paths only: a drive path as `/C:/x`, a UNC path as `//server/share/x`, a POSIX path unchanged (#629).
+Windows code converts with `WirePath` where it builds or reads one (`ControlRequest.localPaths`/`wirePaths` at the sockets and in `agtermctl`), keeps its own spelling everywhere else, and never guesses the peer's platform.
+Paths typed into a shell (drops, the `paste receive` reply) are keystrokes, not wire paths.
+
 # CI results
 
 An agent watching a CI run reads that run's test results, not only its check states.

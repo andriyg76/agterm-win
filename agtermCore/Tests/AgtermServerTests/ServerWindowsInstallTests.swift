@@ -1,4 +1,5 @@
 import Testing
+import agtermCore
 @testable import AgtermServerKit
 
 struct ServerWindowsInstallTests {
@@ -7,7 +8,11 @@ struct ServerWindowsInstallTests {
     @Test func theLayoutIsLinuxsUnderTheProfile() {
         #expect(layout.lib == #"C:\Users\Jo Smith\.local\lib\agterm-server"#)
         #expect(layout.bin == #"C:\Users\Jo Smith\.local\bin"#)
-        #expect(layout.state == #"C:\Users\Jo Smith\.local\state\agterm-server"#)
+        #expect(layout.state == #"C:\Users\Jo Smith\.local\state\agterm-win"#)
+        #if os(Windows)
+        // agtermctl with no AGTERM_STATE_DIR reaches the logon task's server (#637)
+        #expect(layout.state == ControlResolve.defaultStateDirectory(environment: ["USERPROFILE": #"C:\Users\Jo Smith"#]))
+        #endif
         #expect(ServerWindowsInstall.isUnpacked(#"c:\users\jo smith\.local\lib\agterm-server.new"#, layout: layout))
         #expect(ServerWindowsInstall.isUnpacked("C:/Users/Jo Smith/.local/lib/agterm-server.new", layout: layout))
         #expect(!ServerWindowsInstall.isUnpacked(layout.lib, layout: layout))
@@ -22,10 +27,10 @@ struct ServerWindowsInstallTests {
         #expect(ServerWindowsInstall.home([:]) == nil)
     }
 
-    @Test func theLogonTaskServesTheServersOwnStateWithEveryPathQuoted() {
+    @Test func theLogonTaskServesAgtermWinsStateWithEveryPathQuoted() {
         let arguments = ServerWindowsInstall.createTaskArguments(layout, user: "jo")
         #expect(arguments.prefix(10) == ["/Create", "/F", "/TN", "agterm-server", "/SC", "ONLOGON", "/RU", "jo", "/IT", "/TR"])
-        #expect(arguments.last == #""C:\Users\Jo Smith\.local\lib\agterm-server\agterm-server.exe" serve --state-dir "C:\Users\Jo Smith\.local\state\agterm-server""#)
+        #expect(arguments.last == #""C:\Users\Jo Smith\.local\lib\agterm-server\agterm-server.exe" serve --state-dir "C:\Users\Jo Smith\.local\state\agterm-win""#)
     }
 
     @Test func aUserWithoutTheTaskRightStartsFromTheRunKeyWithTheSameLine() {

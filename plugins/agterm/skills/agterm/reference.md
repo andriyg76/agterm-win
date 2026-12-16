@@ -1932,9 +1932,9 @@ leaves any open dashboard untouched. The 9-cell cap counts PANES (laid out `ceil
 each session expands into its pane cells: if the panes exceed 9 the first 9 are kept and the dropped-pane
 count is reported in the response text (`dropped N pane(s) beyond the 9-cell limit`, appended to any
 `unresolved:` note with `; `). `--window` targets a specific window's dashboard (default: the frontmost).
-`--mru` draws its members from the window's recency (most-recent first); it is mutually exclusive with
-explicit ids and `--close`, composes with the font flags and `--window`, and errors with `no recent
-sessions` when the window has none.
+`--mru` draws its members from the window's recency (most-recent first), limited to the flagged view or the
+workspace filter while one is on; it is mutually exclusive with explicit ids and `--close`, composes with the
+font flags and `--window`, and errors with `no recent sessions` when that scope has no recent terminal session.
 
 A cell placed by a `:right` ref FOLLOWS its pane through promotion: when a split session's main shell
 exits, agterm promotes the survivor into the primary slot, and the grid rewrites that cell to `<id>:left`
@@ -2158,8 +2158,8 @@ the ⌃⇧P palette "Toggle Sidebar", and the ⌃⌘S keymap action (`toggle_sid
 workspace tree and the flagged working set (the durable per-session `flag`; in the default flat layout
 each flagged row is labeled `session : workspace`, even across workspaces). `toggle` is the default; idempotent
 (delta-computed); an unknown mode is an error, and `no open window` when none is open. Persisted
-per-window. While in `flagged` mode, `session go` navigation (and the Ctrl-Tab MRU switcher) is scoped
-to the flagged sessions only; back in `tree` it spans the marked workspaces' sessions (while the focus
+per-window. While in `flagged` mode, `session go` navigation (and the Ctrl-Tab MRU switcher and `dashboard --mru`) is
+scoped to the flagged sessions only; back in `tree` it spans the marked workspaces' sessions (while the focus
 filter is applied) or all sessions. The GUI half is the bottom-bar flag button, View ▸ Show Flagged / Show All, and the
 ⌃⇧P palette. Use with `session flag` to build and view a cross-workspace working set.
 
@@ -2474,7 +2474,7 @@ so `{AGT_SESSION_NAME}` and `{AGT_SESSION_PWD}` are as untrusted as `{AGT_SELECT
 
 - `{AGT_SESSION_NAME}` / `$AGT_SESSION_NAME` — the session's display name (the focused pane's terminal title, remote-settable via OSC).
 - `{AGT_SESSION_PWD}` / `$AGT_SESSION_PWD` — the working directory of the pane the command fired from,
-  the scratch terminal included. For a session opened by `zmx attach` the path can be remote: the session starts with local HOME and follows subsequent cwd
+  the scratch terminal included. For a session opened by `zmx attach` the path can be remote: the session starts with the origin's directory and follows subsequent cwd
   reports. See Remote sessions. On any session the command itself starts in that path only when it
   exists here as a directory, else in local HOME, so a deleted directory does not stop it; the variable
   keeps the reported path either way.
@@ -2498,7 +2498,7 @@ Built-in action names for `map` include: `new_window`, `new_workspace`, `new_ses
 `open_directory`, `rename_session`, `duplicate_session`, `new_companion`, `duplicate_companion`, `convert_companion`, `close_session`, `reopen_recent`, `undo_close`, `clear_status`, `increase_font_size`,
 `decrease_font_size`, `reset_font_size`, `toggle_split`, `toggle_horizontal_split`, `toggle_scratch`, `toggle_sidebar`,
 `focus_workspace`, `toggle_workspace_filter`, `edit_flagged_sessions`, `edit_focused_workspaces`, `quick_terminal`,
-`session_palette`, `command_palette`, `custom_command_palette`, `dashboard`, `attach_remote`, `attach_remote_attention`, `new_remote_session`, and the navigation actions (`previous_session`, `next_session`,
+`session_palette`, `command_palette`, `custom_command_palette`, `dashboard`, `attach_remote`, `attach_remote_attention`, `new_remote_session`, `pair_phone`, and the navigation actions (`previous_session`, `next_session`,
 `first_session`, `last_session`, `session_back`, `session_forward`, `previous_attention_session`, `next_attention_session`,
 `previous_window`, `next_window`, `focus_left_pane`, `focus_right_pane`, `select_theme`). Editing the keymap from a terminal: open
 `keymap.conf` in `$EDITOR`, then `agtermctl keymap reload`.
@@ -3183,7 +3183,7 @@ only a `remotes.conf` name.
 own `~/.ssh/authorized_keys` and the state directory's `phone-push.json`, never opens the socket and needs no running agterm; it works on a Mac and on an
 agterm-server host. A Mac's Settings ▸ Phones does the same.
 
-- `phone pair [--address HOST] [--port PORT] [--sshd PATH] [--sshd-config FILE] [--show-code]` prints a QR pairing code, waits until the iPhone app scans
+- `phone pair [--address HOST] [--port PORT] [--sshd PATH] [--sshd-config FILE] [--show-code] [--json]` prints a QR pairing code, waits until the iPhone app scans
   it, asks on the terminal to confirm the phone, which shows the same six digits, and prints `added NAME` on `y`; any
   other answer, two minutes without one, or Ctrl-C leaves the phone out. It needs a terminal on stdin. The address
   defaults to the Tailscale name, else the host name, and the port to the one sshd reports, else 22; `--show-code`
@@ -3193,7 +3193,10 @@ agterm-server host. A Mac's Settings ▸ Phones does the same.
   with a terminal under this account, forwarding only to this host's loopback ports (for pages on its
   `localhost`) and TCP reverse listens on its loopback unless sshd sets `GatewayPorts yes`, no agent or X11 forwarding. A
   phone paired by an older agterm updates its own line the first time it needs a forward, after which an older agterm
-  build there neither lists nor removes it. The code works once; Ctrl-C removes it. No code is
+  build there neither lists nor removes it. The code works once; Ctrl-C removes it. `--json` is for a program
+  over ssh (File ▸ Pair Phone to Current Window… in a remote window): no terminal needed, one JSON object per line with `event`
+  `code` (`url`, `addresses`, `expires` in Unix seconds), `confirm` (`name`, `digits`), `added`, `declined`, `expired`,
+  `closed` or `refused` (`reason`); answer a confirm with a `y` or `n` line on stdin, and closing stdin withdraws the code. No code is
   printed, only the reason, when no ssh server answers with this host's ed25519 or ECDSA keys, sshd is older than
   OpenSSH 9.3 or cannot read its config as this account, or it runs a `ForceCommand`, allows tunnel forwarding or reads another `AuthorizedKeysFile` for this
   account. Only the sshd on the code's port is checked, so any other sshd reading the same keys file must also honor

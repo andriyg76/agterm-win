@@ -41,6 +41,8 @@ final class RemoteWindow: RemoteCatalogEffects {
     var onLinkRefused: (@MainActor (UUID, RemoteLinkRefusal) -> Void)?
     /// onPaneNeedsAttach runs with a pane identity and its row when the row's pane must attach again.
     var onPaneNeedsAttach: (UUID, UUID) -> Void = { _, _ in }
+    /// onRespawns hears session `id`'s respawn counts: a snapshot's (seed) or one pane's new shell.
+    var onRespawns: (UUID, PresentationRespawns, Bool) -> Void = { _, _, _ in }
     /// onViewed is the server's panes of session `id` this PC shows while in use, which its view report carries.
     var onViewed: (@MainActor (UUID) -> Set<UUID>)?
     /// onLeadDevices runs when the devices leading session `id`'s panes changed, which their covers name.
@@ -159,6 +161,12 @@ final class RemoteWindow: RemoteCatalogEffects {
         changed()
     }
 
+    /// phonePairing pairs a phone with this window's host through the host's own `agtermctl phone pair --json`.
+    func phonePairing() -> RemotePhonePairing {
+        let name = host.name
+        return RemotePhonePairing(host: name, transport: transport) { try RemoteSession.phonePairCommand(host: name, address: $0) }
+    }
+
     // MARK: presentation
 
     /// startPresentation opens `session`'s `zmx present` stream. While the session is shown here, this Mac is a
@@ -242,6 +250,7 @@ final class RemoteWindow: RemoteCatalogEffects {
             pageCommand: { [weak self] command in
                 self?.onReplicaPageCommand?(id, command)
             },
+            respawns: { [weak self] respawns, seed in self?.onRespawns(id, respawns, seed) },
             linkRefused: { [weak self] in self?.onLinkRefused?(id, $0) },
             message: { [weak self] in self?.store.emitRemoteMessage($0, forSession: id) },
             mail: { [weak self] mail in

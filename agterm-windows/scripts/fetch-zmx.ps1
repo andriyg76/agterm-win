@@ -4,10 +4,10 @@
 # agterm's zmx patches as commits, so nothing is applied over the pin.
 param([ValidateSet("x64", "arm64")][string]$Arch = "x64")
 $ErrorActionPreference = "Stop"
-$version = "1.0.1.5"
+$version = "1.0.1.6"
 $sha256 = @{
-    x64   = "9d7938bae239243d89673107de460eae38d1046d43caca4cfa90051198de55b7"
-    arm64 = "9e23bd371de5f556e0799ccc94368f0d9f2dacf4bf79df7ab3313e8d6ea39a67"
+    x64   = "2f1db02ae783ba5a3e700110fe8f78d406ad98f0f8fe83924f462c53ad20ec5e"
+    arm64 = "26dcb77abe3c7e66cb1313d3b80f5c3c416b3d9d691ea2a694b46b604c5b6708"
 }[$Arch]
 $release = "https://github.com/andriyg76/zmx-win/releases/download/v$version"
 

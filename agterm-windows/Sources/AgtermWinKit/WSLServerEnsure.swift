@@ -46,6 +46,36 @@ public enum WSLServerEnsureAction: Equatable, Sendable {
     case askVersion(ServerVersionQuestion)
     /// askTerminal asks whether to start agterm-server or wait for the installed agterm-linux (plan section 4)
     case askTerminal(serverInstalled: Bool)
+    /// askInstall asks before installing where no server answers; only `server.updates`, an explicit install or the
+    /// version question's Update install unasked (#622)
+    case askInstall(ServerInstallQuestion)
+}
+
+/// ServerInstallQuestion asks Install or Cancel for a remote with no agterm-server that answers.
+public struct ServerInstallQuestion: Equatable, Sendable {
+    /// found is what the probe saw, as the notice names it: not installed, no answer, or would not start
+    public let found: String
+    public let expected: String
+
+    public init(found: String, expected: String) {
+        self.found = found
+        self.expected = expected
+    }
+
+    public static let installID = "install"
+    public static let cancelID = "cancel"
+
+    public func dialog(label: String) -> AppDialog {
+        AppDialog(caption: "agterm-server", title: "Install agterm-server on \(label)?",
+                  message: "\(label): \(found). Install agterm-server \(expected), the version this agterm-win ships?",
+                  buttons: [ControlAskButton(id: Self.installID, label: "Install"), ControlAskButton(id: Self.cancelID, label: "Cancel")],
+                  defaultID: Self.installID, cancelID: Self.cancelID)
+    }
+
+    /// action reads the answer: Install installs, Cancel or a dialog closed unanswered leaves the window refused.
+    public func action(_ answer: AppDialog.Answer) -> WSLServerEnsureAction {
+        answer.buttonID == Self.installID ? .install(reason: "installing agterm-server \(expected)…") : .refuse(found)
+    }
 }
 
 /// TerminalQuestion is section 4's ask for a remote with agterm-linux installed and not running.
@@ -198,7 +228,7 @@ public enum WSLServerEnsure {
         case .distributionUnreachable(let detail):
             return .refuse("WSL distribution is not reachable: \(detail)")
         case .versionUnknown(let detail):
-            return .install(reason: "agterm-server did not answer (\(detail))")
+            return .askInstall(ServerInstallQuestion(found: "agterm-server did not answer (\(detail))", expected: expectedVersion))
         case .cannotServe(let reason):
             return .refuse(reason)
         case .answered:
@@ -218,7 +248,8 @@ public enum WSLServerEnsure {
         case .attach:
             return .connect
         case .install(let reason):
-            return .install(reason: facts.installedServer == nil ? "agterm-server is not installed in this distribution" : reason)
+            guard facts.installedServer == nil else { return .install(reason: reason) }
+            return .askInstall(ServerInstallQuestion(found: "agterm-server is not installed", expected: expectedVersion))
         case .startServer:
             return .startServiceThenConnect
         case .askVersion(let installed, let shipped, let defaultUpdate, let running):
@@ -238,13 +269,15 @@ public enum WSLServerEnsure {
         case .startServiceThenConnect:
             return "\(label): starting agterm-server…"
         case .install(let reason):
-            return "\(label): \(reason). Installing…"
+            return "\(label): \(reason)"
         case .refuse(let reason):
             return "\(label): \(reason)"
         case .askVersion(let question):
             return "\(label): agterm-server \(question.installed) is installed; this build ships \(question.expected)"
         case .askTerminal:
             return "\(label): agterm-linux is installed but not running"
+        case .askInstall(let question):
+            return "\(label): \(question.found)"
         }
     }
 

@@ -264,6 +264,7 @@ final class AskPanel {
     fileprivate struct Layout {
         var size = (width: Int32(1), height: Int32(1))
         var title = Frame()
+        var qr: Frame?
         var message: Frame?
         var field: Frame?
         var rows: [Row] = []
@@ -292,8 +293,9 @@ final class AskPanel {
         let natural = labels.map { measure($0, font: font, width: nil, prefix: true).width + 2 * buttonPad.x }
         let buttonWidth = natural.max() ?? 0
         let rowWidth = buttonWidth * Int32(labels.count) + cell * Int32(max(labels.count - 1, 0))
+        let qrSide = qr.map { scaled(4) * Int32($0.count) } ?? 0
         var content = max(measure(ask.title, font: boldFont, width: nil).width, measure(ask.message ?? "", font: font, width: nil).width,
-                          rowWidth)
+                          rowWidth, qrSide)
         let marker = measure(look.gui ? "◉ " : "(•) ", font: font, width: nil).width
         if case .choices(let list) = ask.form {
             for choice in list.choices {
@@ -314,6 +316,12 @@ final class AskPanel {
         let title = measure(ask.title, font: boldFont, width: inner)
         layout.title = Frame(x: pad, y: y, width: inner, height: title.height)
         y += title.height
+        if let qr, !qr.isEmpty {
+            let side = min(qrSide, inner) / Int32(qr.count) * Int32(qr.count)
+            y += gap
+            layout.qr = Frame(x: pad + (inner - side) / 2, y: y, width: side, height: side)
+            y += side
+        }
         if let message = ask.message, !message.isEmpty {
             let size = measure(message, font: font, width: inner)
             y += gap / 2
@@ -426,6 +434,26 @@ final class AskPanel {
 
     // MARK: painting
 
+    /// qr is an app dialog's QR code (`AppDialog.qr`).
+    private var qr: [[Bool]]? {
+        if case .app(let run) = slot { run.dialog.qr } else { nil }
+    }
+
+    /// paintQR draws the code black on white whatever the theme, whole pixels a module, so a camera reads it.
+    private func paintQR(_ qr: [[Bool]], in frame: Frame, context: HDC?) {
+        let module = frame.width / Int32(qr.count)
+        fill(context, frame.rect, 0xFFFFFF)
+        let black = CreateSolidBrush(ChromePalette.colorref(0x000000))
+        defer { DeleteObject(black) }
+        for (row, modules) in qr.enumerated() {
+            for (column, dark) in modules.enumerated() where dark {
+                let left = frame.x + Int32(column) * module, top = frame.y + Int32(row) * module
+                var cell = RECT(left: left, top: top, right: left + module, bottom: top + module)
+                FillRect(context, &cell, black)
+            }
+        }
+    }
+
     fileprivate func paint(_ target: HDC?) {
         guard let ask = slot.ask, let target else { return }
         var client = RECT()
@@ -454,6 +482,7 @@ final class AskPanel {
         }
         SetBkMode(context, TRANSPARENT)
         draw(ask.title, in: layout.title, font: boldFont, color: look.foreground, context: context)
+        if let qr, let frame = layout.qr { paintQR(qr, in: frame, context: context) }
         if let message = ask.message, let frame = layout.message {
             draw(message, in: frame, font: font, color: look.dim, context: context)
         }

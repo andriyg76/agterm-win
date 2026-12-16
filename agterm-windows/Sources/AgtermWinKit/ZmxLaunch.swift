@@ -10,11 +10,13 @@ public struct ZmxLaunch: Sendable {
     public let decision: RestoreLaunchDecision
 
     /// `requested` is the saved mode; Live falls back to fresh shells while `executablePath` cannot be configured.
-    public init(executablePath: String, stateDirectory: String, requested: RestoreMode) {
+    /// `modeKnown` false marks `requested` as a stand-in for a settings file that could not give it, so the launch reap
+    /// ends nothing (umputun/agterm#1211).
+    public init(executablePath: String, stateDirectory: String, requested: RestoreMode, modeKnown: Bool = true) {
         self.executablePath = executablePath
         self.stateDirectory = stateDirectory
         let reason = Self.unavailableReason(executablePath: executablePath, stateDirectory: stateDirectory)
-        decision = requested.launchDecision(liveUnavailableReason: reason)
+        decision = requested.launchDecision(liveUnavailableReason: reason, modeKnown: modeKnown)
     }
 
     public var socketDirectory: String { ZmxSupport.socketDirectory(forStateDirectory: stateDirectory) }

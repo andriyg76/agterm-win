@@ -212,6 +212,7 @@ private final class FakeAttacher: RemoteAttaching {
     }
 
     func renameSession(_: UUID, to _: String, in _: AppStore) async -> String? { nil }
+    func phonePairing(forWindow _: UUID) -> (pairing: RemotePhonePairing, release: @MainActor () -> Void)? { nil }
 
     func answerTree(_ response: ControlResponse, call: Int = 0) {
         trees[call].resume(returning: response)

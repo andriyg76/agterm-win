@@ -127,7 +127,7 @@ struct NativeMenuTests {
                                                                                       .editHooks, .reloadHooks, .checkForUpdates, .clearStatus, .detachedSessions,
                                                                                       .newRemoteSession, .openRemoteWindow,
                                                                                       .chooseDefaultFolder, .clearDefaultFolder, .setDefaultFolder,
-                                                                                      .recreateContainer, .openLog])
+                                                                                      .recreateContainer, .openLog, .pairPhone])
     }
 
     @Test func everyRowHasOneDefaultFolderSubmenuShowingTheFolderSet() {
@@ -379,6 +379,16 @@ struct NativeMenuTests {
         #expect(named[index + 1].pick == .command(.copyName) && named[index + 1].enabled)
         #expect(NativeMenu.structure(NativeMenu.Structure(workspace: false)).first { $0.pick == .command(.copyName) }?.enabled == false)
         #expect(!NativeMenu.structure(NativeMenu.Structure(flagged: false)).contains { $0.pick == .command(.copyName) })
+    }
+
+    // umputun/agterm#1240 (#693): Dashboard is disabled with nothing in scope, and stays enabled while open so it closes
+    @Test func dashboardIsDisabledWithNothingToShowButNotWhileOpen() {
+        let dashboard: (NativeMenu.View) -> NativeMenu.Entry? = { view in
+            NativeMenu.navigate(view, sessionCount: 1).first { $0.pick == .command(.dashboard) }
+        }
+        #expect(dashboard(.init(canDashboard: false))?.enabled == false)
+        #expect(dashboard(.init(canDashboard: true))?.enabled == true)
+        #expect(dashboard(.init(canDashboard: false, dashboardOpen: true))?.enabled == true)
     }
 
     @Test func viewOwnsDisplayActionsAndNavigateOwnsSessionAndPaneMovement() {

@@ -176,6 +176,23 @@ $shellCases["docker-remotes-create"] = {
     if (-not $first) { return $failures + "the window did not create $name`: $(Invoke-Docker @("ps", "-a", "--filter", "name=$name") | % Out)" }
     $user = Invoke-Docker @("exec", "-u", "agterm", $name, "id", "-un")
     if ($user.Out -ne "agterm") { $failures += "the created container has no agterm user: $($user.Out)" }
+
+    Note "the window asks before installing agterm-server: Cancel installs nothing, Install after a reopen does (#622)"
+    $installed = { (Invoke-Docker @("exec", "-u", "agterm", $name, "test", "-e", "/home/agterm/.local/bin/agterm-server")).Code -eq 0 }
+    foreach ($answer in @(101, 100)) {  # the card's Cancel, then Install
+        $card = Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32770") | Select-Object -First 1 } 120
+        if (-not $card) { return $failures + "no install question after $(if ($answer -eq 101) { 'the open' } else { 'Cancel and a reopen' })" }
+        if ($answer -eq 101) { Save-Snapshot $Shell "install-question" $card }
+        [AgtermWin32]::SendMessageW($card, 0x0466, [IntPtr]$answer, [IntPtr]::Zero) | Out-Null  # the card's click message
+        if (-not (Wait-Until { -not [AgtermSettings]::IsWindow($card) } 10)) { return $failures + "the install question stayed up after button $answer" }
+        if ($answer -eq 101) {
+            if (-not (Wait-Until { (Get-AgtermWinLog $state).Contains("agterm-server is not installed on $createName`: cancel") } 10)) {
+                $failures += "the log does not record Cancel"
+            }
+            if (& $installed) { $failures += "Cancel still installed agterm-server" }
+            Invoke-Ctl $state @("window", "remote", "open", $createName) | Out-Null
+        }
+    }
     $connected = Wait-Until { (Get-RemoteWindow $state $createName).remote.state -eq "connected" } 240
     if (-not $connected) { $failures += "the window over the created container never connected: $((Get-RemoteWindow $state $createName) | ConvertTo-Json -Compress -Depth 5)" }
     Save-Snapshot $Shell "docker-remotes-create"

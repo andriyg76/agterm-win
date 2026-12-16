@@ -74,3 +74,37 @@ struct NativeDashboardTests {
         #expect(QuickPanel.frame(work: .init(x: 0, y: 0, width: 5120, height: 2800), dpi: 192).width == 2200)
     }
 }
+
+// the MRU grid draws from the navigation scope, as upstream's recentSessions(limit:) does (umputun/agterm#1238, #692)
+@MainActor
+struct NativeDashboardScopeTests {
+    private let store = AppStore(persistence: PersistenceStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)))
+
+    @Test func theWorkspaceFilterLimitsTheGrid() throws {
+        let work = store.addWorkspace(name: "work")
+        let personal = store.addWorkspace(name: "personal")
+        let inSet = try #require(store.addSession(toWorkspace: work.id, cwd: "C:\\a"))
+        let hidden = try #require(store.addSession(toWorkspace: personal.id, cwd: "C:\\b"))
+        store.setFocusMembership(work.id, member: true)
+        store.setFocusEnabled(true)
+        #expect(NativeDashboard.mruSessions(recent: [hidden.id, inSet.id], store: store) == [inSet.id])
+        #expect(NativeDashboard.mruSessions(recent: [hidden.id], store: store, fill: true) == [inSet.id])
+    }
+
+    @Test func theFlaggedViewLimitsTheGridAndPagesStayOut() throws {
+        let work = store.addWorkspace(name: "work")
+        let flagged = try #require(store.addSession(toWorkspace: work.id, cwd: "C:\\a"))
+        let other = try #require(store.addSession(toWorkspace: work.id, cwd: "C:\\b"))
+        let page = try #require(store.addSession(toWorkspace: work.id, cwd: "C:\\p", content: .page))
+        store.setFlag(true, forSessions: [flagged.id, page.id])
+        store.setSidebarMode(.flagged)
+        #expect(NativeDashboard.mruSessions(recent: [page.id, other.id, flagged.id], store: store) == [flagged.id])
+    }
+
+    @Test func anEmptyScopeGivesNothing() throws {
+        let work = store.addWorkspace(name: "work")
+        let session = try #require(store.addSession(toWorkspace: work.id, cwd: "C:\\a"))
+        store.setSidebarMode(.flagged)
+        #expect(NativeDashboard.mruSessions(recent: [session.id], store: store, fill: true).isEmpty)
+    }
+}

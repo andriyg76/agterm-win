@@ -121,7 +121,8 @@ extension AppStore {
                          chromeless: overlay.chromeless, javascript: overlay.javascript, navigation: overlay.navigation,
                          browse: overlay.browse, persistent: overlay.persistent, backgroundColor: backgroundColor,
                          pane: pane.map { .identity($0) }, sizePercent: sizePercent, points: points, follow: follow,
-                         markdownLinks: overlay.markdownLinks, textLog: overlay.textLog, acceptFiles: overlay.acceptFiles)
+                         markdownLinks: overlay.markdownLinks.map { MarkdownLinkGrant(path: WirePath.toWire($0.path), root: WirePath.toWire($0.root)) },
+                         textLog: overlay.textLog, acceptFiles: overlay.acceptFiles)
     }
 
     /// sendPageRequest offers `request` to viewer `owner` as that viewer can show it: one that predates links gets the
@@ -337,14 +338,15 @@ extension AppStore {
     /// presentationSource is how `source` travels to another Mac; nil for a page that is itself a replica or
     /// is unreadable, and for an image whose probed size is not given.
     public static func presentationSource(_ source: HtmlSource, imagePixels: ImagePixels? = nil) -> PresentationPageSource? {
+        let wire = WirePath.toWire
         switch source {
-        case .file(let path, let grantRoot): return .file(path: path, grantRoot: grantRoot)
+        case .file(let path, let grantRoot): return .file(path: wire(path), grantRoot: grantRoot.map(wire))
         case .url(let url): return .url(url.absoluteString)
-        case .image(let path): return imagePixels.map { .image(path: path, width: $0.width, height: $0.height) }
-        case .markdown(let path): return .markdown(path: path)
-        case .text(let path, let line): return .text(path: path, line: line)
-        case .document(let path): return .document(path: path)
-        case .pdf(let path): return .pdf(path: path)
+        case .image(let path): return imagePixels.map { .image(path: wire(path), width: $0.width, height: $0.height) }
+        case .markdown(let path): return .markdown(path: wire(path))
+        case .text(let path, let line): return .text(path: wire(path), line: line)
+        case .document(let path): return .document(path: wire(path))
+        case .pdf(let path): return .pdf(path: wire(path))
         case .replica, .unreadable: return nil
         }
     }

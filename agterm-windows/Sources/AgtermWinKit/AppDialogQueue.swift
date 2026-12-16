@@ -79,6 +79,13 @@ public final class AppDialogQueue {
         if next.controller.openAsk(next.dialog.ask(id: next.id)) { next.opened = true }
     }
 
+    /// dismiss takes `run` down unanswered, shown or still waiting its turn; `sync` then opens the next.
+    public func dismiss(_ run: AppDialogRun) {
+        if run.shown { run.controller.cancelAsk() }
+        run.finish(AppDialog.Answer(buttonID: nil))
+        runs.removeAll(where: \.finished)
+    }
+
     /// dismissAll ends every dialog unanswered, for a window going away.
     public func dismissAll() {
         let ending = runs

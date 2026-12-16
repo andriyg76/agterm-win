@@ -48,6 +48,9 @@ public struct PaletteContext: Sendable, Equatable {
     public let hasRemotes: Bool
     public let terminalZoomActive: Bool
     public let dashboardOpen: Bool
+    /// hasDashboardContent says the MRU grid has a recent terminal session in scope to open over.
+    /// defaults to true to keep Dashboard enabled for callers without recency information.
+    public let hasDashboardContent: Bool
     /// pickerActive covers either a control picker or an ask dialog in the window.
     public let pickerActive: Bool
     /// activeSessionHasOverlay says the active session holds a program or page that can be hidden or shown.
@@ -100,6 +103,7 @@ public struct PaletteContext: Sendable, Equatable {
                 hasRemotes: Bool = false,
                 terminalZoomActive: Bool = false,
                 dashboardOpen: Bool = false,
+                hasDashboardContent: Bool = true,
                 pickerActive: Bool = false,
                 activeSessionHasOverlay: Bool = false,
                 activeSessionIsPage: Bool = false,
@@ -144,6 +148,7 @@ public struct PaletteContext: Sendable, Equatable {
         self.hasRemotes = hasRemotes
         self.terminalZoomActive = terminalZoomActive
         self.dashboardOpen = dashboardOpen
+        self.hasDashboardContent = hasDashboardContent
         self.pickerActive = pickerActive
         self.activeSessionHasOverlay = activeSessionHasOverlay
     }
@@ -161,7 +166,7 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
     case toggleSidebar, toggleFlag, focusWorkspace
     case find, quickTerminal, dashboard, toggleFullscreen
     case increaseFontSize, decreaseFontSize, resetFontSize, selectTheme
-    case attachRemote, attachRemoteAttention, openRemoteWindow, detachedSessions, newRemoteSession
+    case attachRemote, attachRemoteAttention, openRemoteWindow, detachedSessions, newRemoteSession, pairPhone
     case editKeymap, reloadKeymap, editHooks, reloadHooks, editGhosttyConfig, reloadConfig, editRemotes
     case deleteWorkspace, toggleFlaggedView, clearFlagged, editFlaggedSessions, clearFocus, editFocusedWorkspaces
     case addWorkspaceToFocus, toggleWorkspaceFilter
@@ -222,6 +227,10 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
             return context.hasRemotes
         case .detachedSessions:
             return context.remoteWindow && context.remoteHasDetached
+        case .pairPhone:
+            return !context.remoteWindow || context.remoteConnected
+        case .dashboard:
+            return context.dashboardOpen || context.hasDashboardContent
         default:
             return true
         }
@@ -357,6 +366,7 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
         case .attachRemoteAttention: return "Attach Remote Attention…"
         case .openRemoteWindow: return "Open Remote Window…"
         case .detachedSessions: return "Detached Sessions…"
+        case .pairPhone: return "Pair Phone to Current Window…"
         case .newRemoteSession: return "New Remote Session…"
         case .editKeymap: return "Edit Keymap"
         case .reloadKeymap: return "Reload Keymap"
@@ -436,6 +446,7 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
         case .attachRemoteAttention: return .attachRemoteAttention
         case .openRemoteWindow: return .openRemoteWindow
         case .detachedSessions: return .detachedSessions
+        case .pairPhone: return .pairPhone
         case .newRemoteSession: return .newRemoteSession
         case .editFlaggedSessions: return .editFlaggedSessions
         case .editFocusedWorkspaces: return .editFocusedWorkspaces

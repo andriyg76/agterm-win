@@ -34,18 +34,6 @@ struct Keymap: ParsableCommand {
             if !report.clean { throw ExitCode(1) }
         }
 
-        /// diagnostics are what `keymap list` shows for `text`; agterm-win adds its own rules to the parser's.
-        static func diagnostics(_ text: String, windowsRules: Bool = isWindowsBuild) -> [KeymapDiagnostic] {
-            let (keymap, diagnostics) = parseKeymap(text)
-            return windowsRules ? diagnostics + WindowsKeymapRules.diagnostics(for: keymap) : diagnostics
-        }
-
-        #if os(Windows)
-        static let isWindowsBuild = true
-        #else
-        static let isWindowsBuild = false
-        #endif
-
         static func report(_ diagnostics: [KeymapDiagnostic]) -> (text: String, clean: Bool) {
             guard !diagnostics.isEmpty else { return ("ok", true) }
             let lines = diagnostics.map { SocketClient.diagnosticLine(line: $0.line, message: $0.message) }
@@ -170,30 +158,6 @@ struct Browser: ParsableCommand {
         @OptionGroup var options: BasicOptions
 
         func makeRequest() throws -> ControlRequest { ControlRequest(cmd: .browserClear) }
-    }
-}
-
-// MARK: - server updates
-
-/// `agtermctl server updates [MODE]` on agterm-win: no mode reads the setting. App-wide, so no `--window`.
-struct ServerUpdates: RequestCommand {
-    static let configuration = CommandConfiguration(
-        commandName: "updates",
-        abstract: "Set or read what agterm-win does with a remote's agterm-server of another version (ask|replace|older).",
-        discussion: "ask asks before replacing it; replace installs this agterm-win's server whenever the versions differ; "
-            + "older replaces only a server with the same suffix and a lower x.y.z and keeps any other. With no MODE the "
-            + "current one is printed."
-    )
-    @Argument(help: "Mode: ask, replace or older. Omit to read the current mode.") var mode: String?
-    @OptionGroup var options: BasicOptions
-
-    func validate() throws {
-        guard let mode else { return }
-        guard ServerUpdatePolicy(rawValue: mode) != nil else { throw ValidationError("mode must be ask, replace or older") }
-    }
-
-    func makeRequest() throws -> ControlRequest {
-        ControlRequest(cmd: .serverUpdates, args: mode.map { ControlArgs(mode: $0) })
     }
 }
 
@@ -340,14 +304,6 @@ struct Theme: ParsableCommand {
 
         func makeRequest() throws -> ControlRequest {
             ControlRequest(cmd: .themeSet, args: ControlArgs(name: name, light: light, dark: dark, alwaysDark: alwaysDark.flatMap(Self.onOff)))
-        }
-
-        static func onOff(_ value: String) -> Bool? {
-            switch value.lowercased() {
-            case "on": true
-            case "off": false
-            default: nil
-            }
         }
     }
 
@@ -500,7 +456,7 @@ struct Dashboard: RequestCommand {
         """) var ids: [String] = []
     @Option(name: .customLong("font-size"), help: "Absolute cell font size in points (mutually exclusive with --auto-size).") var fontSize: Double?
     @Flag(name: .long, help: "Size cells relative to the Settings default font, shrinking as the grid grows.") var autoSize = false
-    @Flag(name: .long, help: "Populate the grid from the window's most-recently-used sessions (up to 9).") var mru = false
+    @Flag(name: .long, help: "Populate the grid from the window's most-recently-used sessions, limited to the flagged view or workspace filter while one is on (up to 9).") var mru = false
     @Flag(name: .long, help: "Close the open dashboard (takes no ids, --mru, or font options).") var close = false
     @OptionGroup var options: ClientOptions
 

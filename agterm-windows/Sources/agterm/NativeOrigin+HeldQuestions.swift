@@ -3,9 +3,9 @@ import Foundation
 import WinSDK
 import agtermCore
 
-/// agterm-win holds an agent's question for a paired phone while nobody views its pane, as a Mac's
-/// `ControlServer+HeldQuestions` does: the window must be one the phone's catalog serves, and the pane is in view while
-/// it is drawn in a window that is not minimized on a PC in use, or reported shown by a Mac attached to it.
+/// agterm-win holds an agent's question for a paired phone while nobody is at this PC or at a Mac or PC attached to its
+/// sessions, as a Mac's `ControlServer+HeldQuestions` does since umputun/agterm#1197 (#624): the window must be one the
+/// phone's catalog serves, and an attached viewer must not show the pane. A PC coming into use hands held questions back.
 extension NativeOrigin {
     static let heldSweepInterval: UInt64 = 2_000_000_000
 
@@ -30,7 +30,7 @@ extension NativeOrigin {
                              send: PhonePushRelay.sender { message in Task { @MainActor in log("phone: alert not sent: \(message)") } })
         push.held = heldBook
         // nothing goes out while this PC or a Mac attached to its sessions is in use
-        push.away = { [weak self] in !Self.pcInUse() && self?.presentationHub.viewerInUse() != true }
+        push.away = { [weak self] in self?.pcsAway() ?? true }
         push.windowOf = { id in NativeApp.shells.first { $0.serverName == nil && $0.localStore.session(withID: id) != nil }?.windowID }
         push.paneQuiet = { [weak self] id, pane in
             guard let self, let store = localStore(forSession: id), let session = store.session(withID: id),
@@ -63,8 +63,8 @@ extension NativeOrigin {
         }
     }
 
-    /// sweepHeldQuestions ends holds whose hook went quiet, and hands back any whose pane came into view, its phone
-    /// was removed, or whose window the catalog no longer serves.
+    /// sweepHeldQuestions ends holds whose hook went quiet, and hands back any `mayHoldQuestion` no longer admits: this
+    /// PC or an attached one came into use, the phone was removed, or the catalog no longer serves the window.
     private func sweepHeldQuestions() {
         heldBook.sweep()
         guard !heldBook.held.isEmpty else { return }
@@ -76,7 +76,13 @@ extension NativeOrigin {
     }
 
     func mayHoldQuestion(_ session: Session, pane: Foundation.UUID) -> Bool {
-        phonePaired() && servesWindow(of: session) && !paneInView(session, pane: pane)
+        PhoneHoldPolicy.mayHold(phonePaired: phonePaired(), away: pcsAway(), servesWindow: servesWindow(of: session),
+                                viewedByAttached: presentationHub.viewed(session: session.id, pane: pane))
+    }
+
+    /// pcsAway is whether nobody is at this PC or at a Mac or PC attached to its sessions, the check alerts use too.
+    func pcsAway() -> Bool {
+        PhoneHoldPolicy.away(pcInUse: Self.pcInUse(), viewerInUse: presentationHub.viewerInUse())
     }
 
     private func phonePaired() -> Bool { AuthorizedPhones.anyPaired(file: HostIdentity.current().defaultKeysFile) }
@@ -86,11 +92,6 @@ extension NativeOrigin {
         guard let shell = NativeApp.shells.first(where: { $0.serverName == nil && $0.localStore.session(withID: session.id) === session })
         else { return false }
         return catalogServes(window: shell.windowID)
-    }
-
-    /// paneInView is the pane shown on this PC in use, or reported shown by an attached Mac.
-    func paneInView(_ session: Session, pane: Foundation.UUID) -> Bool {
-        (Self.pcInUse() && paneShown(session, pane: pane)) || presentationHub.viewed(session: session.id, pane: pane)
     }
 
     /// paneShown is the pane's terminal drawn in a window that is not minimized, and not under the cover another

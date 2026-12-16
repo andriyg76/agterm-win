@@ -91,6 +91,7 @@ extension NativeShell {
         guard let remote = server(of: id)?.remote, let (pane, store) = leadPane(of: terminal),
               let listed = remote.listedPane(pane, of: id), let line = remote.attachLine(listed, lead: lead) else { return }
         ZmxLeadBook.shared.begin(lead, pane: pane, reattaching: true)
+        RemoteRespawnBook.shared.attachStarted(pane: pane, session: id)
         terminal.start(line)
         syncLeadCover(terminal)
         store.leadRoleChanged()

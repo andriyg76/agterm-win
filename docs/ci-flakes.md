@@ -587,6 +587,15 @@ above. That it follows the drag and paste tests releasing their named pasteboard
 - **Fix.** Worked around, cause still unknown (#208): the case now drags to the minimum last, so no grab starts
   from the clamped width, and the restart check expects the clamped 160 pt. A repeat on another drag reopens this.
 
+### `wsl-phone-held` (Windows gate): "a question on a pane nobody shows was never held"
+
+- **Symptom.** `wsl-server-gate.ps1` fails after the full gate, then passes alone (PR #674, windows-port `adcf28f1`).
+- **Cause, reproduced on the gate VM.** The gate's distribution keeps every session earlier cases left on its server,
+  this case's own included. Once the case detaches its session the server window shows one of those, so agterm-win is a
+  viewer in use, and the server rightly holds nothing; every ask answered `not presented` while the case's pane had
+  `clients=0`. A loop of the gate script on one distribution failed on its second run.
+- **Fix.** The case closes the server's sessions before it starts; 8 of 8 runs passed on the distribution that failed.
+
 ### `WindowContentViewTitlebarTests.testTitlebarShowsMirroredContextWithoutALocalValue`
 
 - **Symptom.** `XCTAssertGreaterThan failed: ("0") is not greater than ("20")` at the context pixel check.
@@ -595,6 +604,18 @@ above. That it follows the drag and paste tests releasing their named pasteboard
   Back/Forward pill left the session context only an ellipsis, so the shown and hidden renders differed by 0 to 3
   pixels from run to run. Run alone it failed on the first iteration; the bare chevrons it replaced left about 20.
 - **Fix.** The compact pill halves are 20 pt wide, and the test hides Back/Forward in both renders it compares.
+
+### `PageSessionTests.aHostRestartKeepsThePageAndLoadsAgainWhatFailedMeanwhile`
+
+- **Symptom.** `Failing tests:` names it with no expectation text; under the fix's script the step prints
+  `Expectation failed: await eventually { session.pages.covering?.overlay.loadState == .loaded }` after 10.04 s.
+- **Runs.** Job in run 49341843185, the master push of #1217 (668990f8); the next master push passed. Probe run
+  49350075485 on the fix branch failed its first iteration with the message above.
+- **Cause, demonstrated.** The test's first web view load on a `macos-26` runner took 2.3 s to 16.5 s over 19 probe
+  iterations in probe run 49352228999, 4 of them past `eventually`'s default 10 s; with a 60 s cap all 19 passed. The
+  load after the host drops once took 8.3 s. On a 20-core Mac the whole test takes about 7 s.
+- **Fix.** The four waits that cover a web view load take 30 s. `scripts/test-ios.sh` runs the tests without `-quiet`
+  and keeps Swift Testing's issue lines, so a failure names its expectation.
 
 ## Cloudflare Pages preview
 
@@ -623,20 +644,30 @@ above. That it follows the drag and paste tests releasing their named pasteboard
 - **Log:** `round 2: the churned workspaces stayed in the tree`; agterm-win's log has `the catalog stream from local-server
   ended: the remote command exited 0`, then every remote command fails `connect(...agterm-<id>.sock) failed`, and
   `agterm-server.log` holds only its `serving` line.
-- **Cause, not found:** agterm-server-win stops without a word in the middle of the server's own agtermctl creating and
-  deleting workspaces in quick succession; the client only reports the stream it lost. Seen once, on `app (x64)` for
-  PR #640 at 1572ea00 (run 49164790075), which touches no server or catalog code; the same case passed on that PR's
-  two earlier runs.
-- **Fix:** none yet; rerun the failed job. The server's exit code and a crash dump would name the cause.
+- **Cause (#511):** agterm-server deleted itself with a session. `ProcessSweep.childJob` chose a Windows pane's
+  foreground job by parent pid alone, and the server's parent, `agterm-server.exe install`, exits seconds after starting
+  it. A session shell that got that recycled pid at its prompt made the server and its zmx its job, and deleting the
+  session terminated them: no dump, no log line. About 1 run in 6 on the local VM, 3% on hosted CI.
+- **Fix:** PR #690: a child must have started after its parent (`ProcessSweepTests`). The churn cases were removed with it.
 
-### `page-accept-files`: the page never got the pasted image
+### `server-*` preparation: `install-server: could not move agterm-server into …`
 
-- **Log:** `page-accept-files` fails with `the page never got the pasted image` after 28 s (a pass takes 8–9 s); the
-  page is open and empty in `page-accept-image.png`.
-- **Cause, not found:** the image paste does not reach the page in time. Seen once, on `integration (x64)` for PR #671
-  at 3af3f822 (run 49386397337), the first x64 run on the release zip; the same case passed on PR #672's x64 run of the
-  same build kind, on both arm64 runs, and on the rerun of that job.
-- **Fix:** none yet; rerun the failed job.
+- **Log:** a local-server case fails in 2–3 s with `preparation: agterm-server install exited 1: stopping the running
+  agterm-server` and `could not move agterm-server into …\.local\lib\agterm-server: … Code=513 … Win32Error(code: 32)`,
+  a sharing violation moving `agterm-server.new\agterm-server.exe` into a fresh home. Seen on `server-detach` (PR #678,
+  run 49505830992) and `server-default-folder` (PR #688, run 49524912503); the rerun passed.
+- **Likely cause, not proven:** the exe was unpacked by `Expand-Archive` a moment before, and another process (an antivirus scan of the new
+  file) still held it, so the installer's move was refused once.
+- **Fix:** PR #688: `WindowsInstaller.put` retries a refused write for about 3 s, as `writeAtomically` does (#592).
+
+### `page-accept-files`: the page never got the pasted image or files
+
+- **Log:** `page-accept-files` (or `server-panes`) fails with `the page never got the pasted image` or `... pasted files`
+  after 28–49 s; the page is open and empty in `page-accept-<round>.png`.
+- **Cause:** the case clicked the page and pressed Ctrl+V once, and under load the keys landed before WebView2 had focus.
+  Seen on `integration (x64)` for PR #671 (run 49386397337) and on the Azure VM gate in 2 of 7 runs of `windows-port`
+  build 49463721438.
+- **Fix:** #686: `Paste-IntoPage` presses Ctrl+V up to three times, and `PageFileDrop` logs each wait and gesture.
 
 ## Still open
 
@@ -699,6 +730,16 @@ Causes not found, left as backlog items with their capture steps:
   `org.swift.Foundation.WindowsError Code=6` (invalid handle), after 11.6 s.
 - **Seen once,** on `app (x64)` job 148147982871 (run 48259057439, PR #548), whose diff does not touch agtermCore.
 - **Consistent with the evidence, not demonstrated:** the fixture's temp-file read lost its handle, the same contention as
+  `theReaderRefusesWhatItCannotPlaceSafely` above.
+- **Fix:** none yet; rerun the failed job.
+
+### `PasteStagingTests.stagingRemovesPastesOlderThanTheRetention()`
+
+- **Log:** `Caught error: cannot create C:/Users/runneradmin/AppData/Local/Temp/paste-*/paste/*/0/old.png: Bad file descriptor`
+  at `PasteStagingTests.swift:91`, after 15.9 s.
+- **Seen once,** on `app (x64)` job 152924217267 (run 49648425977, PR #707), whose diff does not touch agtermCore; the
+  rerun passed.
+- **Consistent with the evidence, not demonstrated:** the fixture's temp-file write hit the same contention as
   `theReaderRefusesWhatItCannotPlaceSafely` above.
 - **Fix:** none yet; rerun the failed job.
 

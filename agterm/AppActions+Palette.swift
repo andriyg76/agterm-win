@@ -48,6 +48,7 @@ extension AppActions {
             hasRemotes: !configuredRemotes.isEmpty,
             terminalZoomActive: terminalZoomActive,
             dashboardOpen: frontmostDashboard?.isOpen == true,
+            hasDashboardContent: activeStore?.recentSessions(limit: 1).isEmpty == false,
             pickerActive: pickActive(for: library.activeWindowID),
             activeSessionHasOverlay: activeStore?.activeSession?.hideableOverlaySlots(nil).isEmpty == false,
             activeSessionIsPage: activeStore?.activeSession?.content == .page,
@@ -134,6 +135,7 @@ extension AppActions {
         case .newRemoteSession: newRemoteSession()
         case .openRemoteWindow: openRemoteWindow()
         case .detachedSessions: openDetachedSessions()
+        case .pairPhone: pairPhoneToCurrentWindow()
         case .editKeymap: editKeymap()
         case .reloadKeymap: reloadKeymap()
         case .editHooks: editHooks()

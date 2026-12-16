@@ -7,7 +7,7 @@ Every item follows upstream agterm's behavior; see the [upstream parity rule](..
 
 - **A fork, not a reimplementation.** agterm-win merges upstream agterm, so new upstream features arrive by merge instead of being rebuilt; [agwinterm](https://github.com/yeroo/agwinterm), an independent C# terminal inspired by agterm, is the reference for how the Windows UI looks and behaves.
 - **Wire-compatible with agterm.** The model, control protocol and `agtermctl` come from the shared `agtermCore`, so scripts, agent status hooks and the agent skill target one API on macOS, Linux and Windows.
-- **WSL as the default remote.** Coding agents on Windows mostly run in WSL. agterm-win starts and installs agterm-server in a distribution from the sidebar, and those sessions keep running when the app closes.
+- **WSL as the default remote.** Coding agents on Windows mostly run in WSL. agterm-win starts agterm-server in a distribution from the sidebar, and installs it once the user agrees, and those sessions keep running when the app closes.
 - **agterm-server of the same release.** Each agterm-win release builds agterm-server from its own commit and ships it beside the installers. The installer carries the sha256 the release built, and the release commits `SERVER_RELEASE` so development builds install that server too.
 - **A Mac attaches to Windows.** A Mac running agterm attaches to agterm-win's Live sessions over Windows OpenSSH and leads their panes (#331), the path the iPhone app and a native Windows server build on.
 - **zmx on Windows.** [zmx-win](https://github.com/andriyg76/zmx-win) gives local Windows shells persistent sessions, the same daemon upstream uses for Live sessions on macOS.
@@ -16,7 +16,7 @@ Every item follows upstream agterm's behavior; see the [upstream parity rule](..
 
 - Native Win32 app for x64 and ARM64 with workspaces, sessions, splits, scratch, palettes, pick and ask dialogs, keymap and settings.
 - Launch profiles: Windows PowerShell, PowerShell 7, Command Prompt, Git Bash, WSL distributions, and user profiles in `profiles.properties`.
-- WSL agterm-server: start, install and attach from the sidebar, with each session's split and scratch. A server of another version is replaced only as Settings ▸ General ▸ A remote's agterm-server differs says (`server updates`): ask (the default), always replace, or update older.
+- WSL agterm-server: start, install (after asking) and attach from the sidebar, with each session's split and scratch. A server of another version is replaced only as Settings ▸ General ▸ A remote's agterm-server differs says (`server updates`): ask (the default), always replace, or update older.
 - Named windows as on macOS: a window library in `windows.json`, local windows with their own trees, and a window per agterm-server. `window resize`, `move`, `zoom` (maximize) and `minimize` drive them in points on the window's monitor, read back as `window list`'s `geometry`, `zoomed` and `minimized`.
 - Programs set the clipboard over OSC 52, OSC 1337 Copy and OSC 5522, under Settings ▸ General ▸ Programs may set the clipboard (Allow by default, Ask first, Never); `agtermctl clipboard set` works in a Live pane.
 - File ▸ Reset Live Sessions… and `agtermctl zmx reset --force` recreate Live sessions whose zmx daemon predates the last zmx update: agterm-win quits, reopens itself, and kills those daemons before the sessions attach again; `tree` and `zmx list` report `liveReset`.

@@ -2,8 +2,8 @@
 
 `scripts/setup.sh` applies the patches in this directory in name order to a fresh checkout of `ZMX_REV`.
 The revision, target, Zig toolchain, and patch digest make up `.zmx-build-stamp`. A daemon already running
-keeps the zmx it was started by. `scripts/setup-zmx-linux.sh` builds the same tree for both Linux musl
-architectures, with a separate stamp under each `build/linux/<arch>/`.
+keeps the zmx it was started by. agterm-server's Linux zmx is not built here: `scripts/fetch-zmx-linux.sh` stages
+zmx-win's release, which carries this series as commits (`.claude/rules/zmx.md`).
 
 To update a patch, apply the series at the pinned revision, edit the source, and run
 `env -u ZMX_NO_DETACH_KEY zig build test`: agterm panes export that variable, and an upstream test that

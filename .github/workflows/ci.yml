@@ -233,13 +233,9 @@ jobs:
         # jq: the codex, claude and copilot status hooks read their JSON with it on Linux; the shells: tests run
         # scripts under each login shell the remote commands must survive, and server panes run zsh, fish and bash
         run: apt-get update && apt-get install -y --no-install-recommends jq zsh fish tcsh xz-utils curl ca-certificates git
-      - name: Read the pinned zmx and ghostty revisions
+      - name: Read the pinned ghostty revision
         id: zmx
-        run: |
-          echo "rev=$(sed -nE 's/^ZMX_REV="([^"]+)".*/\1/p' scripts/setup.sh)" >> "$GITHUB_OUTPUT"
-          echo "zig_version=$(sed -nE 's/^ZIG_LINUX_VERSION="([^"]+)".*/\1/p' scripts/setup.sh)" >> "$GITHUB_OUTPUT"
-          echo "zig_sha256=$(sed -nE 's/^ZIG_LINUX_SHA256="([^"]+)".*/\1/p' scripts/setup.sh)" >> "$GITHUB_OUTPUT"
-          echo "ghostty=$(sed -nE 's/^GHOSTTY_REV="([^"]+)".*/\1/p' scripts/setup.sh)" >> "$GITHUB_OUTPUT"
+        run: echo "ghostty=$(sed -nE 's/^GHOSTTY_REV="([^"]+)".*/\1/p' scripts/setup.sh)" >> "$GITHUB_OUTPUT"
       - name: Cache the Linux shell integration
         uses: actions/cache@v6
         with:
@@ -250,24 +246,9 @@ jobs:
       - name: Stage the Linux shell integration
         # the zsh, fish and bash integration agterm-server panes load, from ghostty's source at the pin
         run: scripts/setup-zmx-linux.sh --shell-integration
-      - name: Cache the Linux zmx
-        id: zmx-cache
-        uses: actions/cache@v6
-        with:
-          path: build/linux/x86_64
-          key: zmx-linux-v2-${{ steps.zmx.outputs.rev }}-x86_64-${{ steps.zmx.outputs.zig_version }}-${{ hashFiles('scripts/zmx-patches/*.patch') }}
-      - name: Build the Linux zmx
-        # the musl zmx agterm-server runs; AgtermServerTests drive real daemons with it
-        if: steps.zmx-cache.outputs.cache-hit != 'true'
-        run: |
-          zig_version="${{ steps.zmx.outputs.zig_version }}"
-          zig_dist="zig-x86_64-linux-$zig_version"
-          curl -fsSL -o "/tmp/$zig_dist.tar.xz" "https://ziglang.org/download/$zig_version/$zig_dist.tar.xz"
-          echo "${{ steps.zmx.outputs.zig_sha256 }}  /tmp/$zig_dist.tar.xz" | sha256sum -c -
-          tar -xJf "/tmp/$zig_dist.tar.xz" -C /opt
-          AGTERM_ZMX_ZIG="/opt/$zig_dist/zig" AGTERM_ZMX_TARGET=x86_64-linux-musl \
-            AGTERM_ZMX_STAGE_DIR=build/linux/x86_64/zmx AGTERM_ZMX_STAMP_FILE=build/linux/x86_64/.zmx-build-stamp \
-            scripts/setup.sh --zmx-only
+      - name: Fetch the Linux zmx
+        # zmx-win's musl zmx that agterm-server ships; AgtermServerTests drive real daemons with it
+        run: scripts/fetch-zmx-linux.sh x86_64
       - name: Read the Swift toolchain
         id: toolchain
         run: echo "swift=$(swift --version 2>&1 | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"

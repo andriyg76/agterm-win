@@ -51,6 +51,21 @@ extension NativeShell {
         attachedPresentations.clients[id] = client
         client.start()
         startAttachedTicking()
+        adoptOriginCwdIfHome(session, host: name, origin: binding.remoteSessionID)
+    }
+
+    /// adoptOriginCwdIfHome repairs a terminal row that an earlier build saved in this PC's home: it reads the origin's
+    /// folder once and takes it until the pane reports its own, as the Mac's relaunch origin check does (#694,
+    /// umputun/agterm#1243). A row attached by this build already holds the origin's folder.
+    private func adoptOriginCwdIfHome(_ session: Session, host: String, origin: String) {
+        guard session.content == .terminal, let home = ProcessInfo.processInfo.environment["USERPROFILE"],
+              session.initialCwd == home else { return }
+        let id = session.id
+        Task { @MainActor [weak self] in
+            guard let self, let tree = await remoteTree(host).result?.remote,
+                  let listed = tree.sessions.first(where: { $0.id.lowercased() == origin.lowercased() }) else { return }
+            localStore.adoptOriginCwd(listed.cwd, forSession: id)
+        }
     }
 
     private func stopAttachedPresentation(_ id: Foundation.UUID) {
@@ -127,6 +142,10 @@ extension NativeShell {
                 store.applyRemoteContext(context, forSession: id)
                 self?.rebuild()
             },
+            name: { [weak self] name in
+                store.applyRemoteName(name, forSession: id)
+                self?.syncAttachedName(id)
+            },
             info: { [weak self] info in
                 store.applyRemoteInfo(info, forSession: id)
                 self?.rebuild()
@@ -175,6 +194,10 @@ extension NativeShell {
                 self?.closeHeldAttachedPanes(removed, of: id)
                 self?.stopAttachedPresentation(id)
                 self?.rebuild()
+            },
+            renamed: { [weak self] name in
+                store.applyAcceptedRename(name, forSession: id)
+                self?.syncAttachedName(id)
             },
             warn: { log("native shell: presentation for attached [\(id)]: \($0)") })
     }

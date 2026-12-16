@@ -319,7 +319,7 @@ public enum RemoteSession {
     }
 
     /// Refused rather than escaped, and a leading `-` with it: ssh would read that as an option.
-    private static func validate(host: String) throws {
+    static func validate(host: String) throws {
         guard !host.isEmpty else { throw InvocationError.emptyHost }
         guard isHost(host) else { throw InvocationError.invalidHost }
     }

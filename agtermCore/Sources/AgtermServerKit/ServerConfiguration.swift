@@ -87,10 +87,9 @@ public struct ServerConfiguration: Sendable, Equatable {
     #if os(Windows)
     static let zmxExecutable = "zmx.exe"
 
-    /// windowsStateDirectory is apart from agterm-win's state root, as agterm-linux's is from the Linux server's, so
-    /// the two never take each other's lock or sessions.
+    /// windowsStateDirectory is agterm-win's, in the test home when there is one: a plain agtermctl reaches whichever serves.
     static func windowsStateDirectory(environment: [String: String]) -> String {
-        "\(ServerWindowsInstall.home(environment) ?? NSTemporaryDirectory())\\.local\\state\\agterm-server"
+        ServerWindowsInstall.Layout(profile: ServerWindowsInstall.home(environment) ?? NSTemporaryDirectory()).state
     }
 
     private static func defaultShell(_ environment: [String: String]) -> String {
