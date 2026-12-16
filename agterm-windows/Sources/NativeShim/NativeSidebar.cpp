@@ -46,7 +46,7 @@ struct Sidebar {
     bool gliding = false;
     // a press that may become a drag, in client pixels; a drag the parent accepted, and what it shows
     bool pressed = false, dragging = false;
-    POINT press{};
+    POINT press{}, dragPoint{};
     NtSidebarDrag drop{};
     int scroll = 0;  // -1 or 1 while a drag holds the pointer by an edge
     HWND tip = nullptr;
@@ -895,6 +895,7 @@ LRESULT askDrop(Sidebar *sidebar, int32_t phase, POINT point) {
 }
 
 void dragTo(Sidebar *sidebar, POINT point) {
+    sidebar->dragPoint = point;
     askDrop(sidebar, 1, point);
     InvalidateRect(sidebar->window, nullptr, FALSE);
     RECT client{};
@@ -1018,9 +1019,8 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam, LPARAM lPar
     }
     case WM_TIMER:
         if (wParam == dragScrollTimer && sidebar->dragging) {
-            POINT point{};
-            GetCursorPos(&point);
-            ScreenToClient(window, &point);
+            // where the drag last saw the pointer: it does not move while the view scrolls under it
+            const POINT point = sidebar->dragPoint;
             stopGlide(sidebar);
             scrollTo(sidebar, clamped(sidebar, sidebar->offset + sidebar->scroll * (sidebar->fontSize + 15) / 4));
             dragTo(sidebar, point);

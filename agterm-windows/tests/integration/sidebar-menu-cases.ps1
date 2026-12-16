@@ -182,14 +182,14 @@ function Choose-Tint($Shell, [IntPtr]$Window, [int]$Row, [string]$Title) {
 
 # Get-TealSpan is how wide the teal pixels (macOS teal, light or dark) of the sidebar's `Row`-th row spread, 0 with none.
 function Get-TealSpan($Shell, [IntPtr]$Window, [int]$Row) {
-    $row = Get-RowRect $Window $Row
+    $box = Get-RowRect $Window $Row
     $client = Get-ScreenPoint $Window 0 0
     $shot = Get-Shot $Window
     $left = $null
     $right = $null
-    for ($x = 0; $x -lt [int]$row.Width; $x++) {
-        for ($y = 0; $y -lt [int]$row.Height; $y++) {
-            $c = $shot.Bitmap.GetPixel([int]$row.X - $client.X + $x + $shot.X, [int]$row.Y - $client.Y + $y + $shot.Y)
+    for ($x = 0; $x -lt [int]$box.Width; $x++) {
+        for ($y = 0; $y -lt [int]$box.Height; $y++) {
+            $c = $shot.Bitmap.GetPixel([int]$box.X - $client.X + $x + $shot.X, [int]$box.Y - $client.Y + $y + $shot.Y)
             $light = [Math]::Abs($c.R - 0x30) + [Math]::Abs($c.G - 0xB0) + [Math]::Abs($c.B - 0xC7)
             $dark = [Math]::Abs($c.R - 0x40) + [Math]::Abs($c.G - 0xC8) + [Math]::Abs($c.B - 0xE0)
             if ([Math]::Min($light, $dark) -le 24) {

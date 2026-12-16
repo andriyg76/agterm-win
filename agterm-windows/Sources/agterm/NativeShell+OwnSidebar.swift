@@ -161,7 +161,7 @@ extension NativeShell {
             ownFold(tag, expanded: !entry.expanded)
             return
         }
-        guard point.kind == 1 else { return }
+        // a double click on an entry with nothing to fold is a click, as on the TreeView
         if entry.isWorkspace { return ownMoveCaret(to: hit.index) }
         // Ctrl toggles a session's mark and Shift marks a run of them, for a drag of several, as on the TreeView
         if point.keys != 0 { return markRow(tag, mode: point.keys & 1 != 0 ? 1 : 2) }
