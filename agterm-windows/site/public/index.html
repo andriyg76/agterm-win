@@ -337,7 +337,7 @@
           <p class="sub">Run agterm-server in an environment of its own, with its own tooling: a WSL distribution, a Linux or Windows container in Docker, or a host over ssh. Its sessions sit in the same sidebar as PowerShell and Command Prompt, in a window that outlives the app, and each environment is a record in <code>remotes.conf</code> (File ▸ Settings ▸ Edit Remotes…). <a href="wsl">Read the WSL guide</a>, or see <a href="cookbook/">cookbook recipes running in WSL</a>.</p>
           <div class="strip">
             <h3>Isolated environments</h3>
-            <div role="group" aria-label="Isolated environments"><button type="button" aria-pressed="true">WSL distribution</button><button type="button" aria-pressed="false">Linux container</button><button type="button" aria-pressed="false">Recreate</button><button type="button" aria-pressed="false">Windows container</button></div>
+            <div role="group" aria-label="Isolated environments"><button type="button" aria-pressed="true">WSL distribution</button><button type="button" aria-pressed="false">Linux container</button><button type="button" aria-pressed="false">Ask an agent</button><button type="button" aria-pressed="false">Recreate</button><button type="button" aria-pressed="false">Windows container</button></div>
             <div aria-live="polite">
               <figure>
                 <a class="stage" href="assets/cookbook/new-session-in-workspace-3.webp"><img src="assets/cookbook/new-session-in-workspace-3.webp" width="1813" height="1020" loading="lazy" alt="The window of an agterm-server in Ubuntu with its workspaces and sessions" /></a>
@@ -352,6 +352,13 @@ args = &#x27;-u agterm -w /home/agterm -e XDG_RUNTIME_DIR=/run/user/2000&#x27;</
                 <figcaption><p>A container in Docker Desktop is an environment you can throw away and build again. The <a href="https://github.com/andriyg76/agterm-win/tree/windows-port/cookbook/container-remote-host">container remote host</a> recipe builds Ubuntu with systemd, installs agterm-server in it and opens its window; a <code>docker</code> record reaches it through <code>docker exec</code>, with no ssh. With <code>create.*</code> in the record, agterm-win runs the container from its image itself.</p><p class="where">remotes.conf · File ▸ Open Remote Window…</p></figcaption>
               </figure>
               <figure hidden>
+                <div class="stage code"><pre>&gt; add my WSL distribution Debian to agterm
+&gt; add the container app on box to agterm
+&gt; make a dev container on box from agterm-box, with ~/src mounted
+&gt; run docker as user agterm for agbox</pre></div>
+                <figcaption><p>The <a href="https://github.com/andriyg76/agterm-win/tree/windows-port/cookbook/windows-remote-hosts">Windows remote hosts</a> recipe's skill teaches Claude Code or Codex <code>remotes.conf</code>: it asks which client you use, checks it is installed, prepares the distribution, container or host, writes the record without touching yours, and checks it with <code>agtermctl</code>.</p><p class="where">Copy its SKILL.md into %USERPROFILE%\.claude\skills\windows-remote-hosts</p></figcaption>
+              </figure>
+              <figure hidden>
                 <a class="stage" href="assets/crops/menu-remote.webp"><img class="crop" src="assets/crops/menu-remote.webp" width="343" height="130" loading="lazy" alt="The File menu&#x27;s remote commands, Recreate Container among them" /></a>
                 <figcaption><p>Build a container afresh from its <code>create</code> table when its image moved on. What it holds outside its mounts is lost, and agterm-win asks first.</p><p class="where">File ▸ Recreate Container… · agtermctl server recreate NAME</p></figcaption>
               </figure>
@@ -361,7 +368,7 @@ PS&gt; Expand-Archive agterm-server.zip $HOME\.local\lib\agterm-server.new
 PS&gt; &amp; $HOME\.local\lib\agterm-server.new\agterm-server.exe install
 
 [remote.win-tools]
-cmd = &#x27;docker exec -i win-tools &quot;C:\Users\ContainerAdministrator\.local\lib\agterm-server\agterm-sh.exe&quot; -c {cmd}&#x27;</pre></div>
+cmd = &#x27;docker exec -i {tty} win-tools &quot;C:\Users\ContainerAdministrator\.local\lib\agterm-server\agterm-sh.exe&quot; -c {cmd}&#x27;</pre></div>
                 <figcaption><p>A Windows container with its own Windows tooling hosts agterm-server for Windows. Install the server in it by hand from the release's zip; agterm-win reaches it through <code>agterm-sh.exe</code> in a <code>cmd</code> record, and never installs or updates anything on a Windows host itself.</p><p class="where">agterm-server.exe install · <a href="https://github.com/andriyg76/agterm-win/releases/latest">releases</a></p></figcaption>
               </figure>
             </div>
