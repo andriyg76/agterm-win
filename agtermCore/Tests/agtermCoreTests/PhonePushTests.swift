@@ -293,6 +293,8 @@ struct PhonePushTests {
         #expect(await relay.alerts.count == 2)
     }
 
+    // clearStatus ends the episode; the next one, inside the quiet window after an accepted alert (#1247), alerts only
+    // with a new question
     @Test func clearStatusEndsABlockedEpisode() async throws {
         try enroll()
         let session = try session()
@@ -301,7 +303,13 @@ struct PhonePushTests {
         host.clearStatus(session.id)
         block(session)
         #expect(await settled.next())
-        #expect(await relay.alerts.count == 2)
+        #expect(await relay.alerts.count == 1)
+
+        host.clearStatus(session.id)
+        let pending = ask()
+        hold(pending, in: session)
+        #expect(await settled.next())
+        #expect(await relay.alerts.map(\.question) == [nil, pending.id])
     }
 
     @Test func aBlockedSessionThatLeftTheStoreAlertsAgainWhenUndoBringsItBack() async throws {
