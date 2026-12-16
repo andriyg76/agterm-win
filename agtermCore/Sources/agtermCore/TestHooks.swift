@@ -5,9 +5,9 @@ import Foundation
 public enum TestHook: String, CaseIterable, Sendable {
     /// `AGTERM_SSH_FIXTURE` stands in for the home, host key directory and sshd_config (`HostIdentity.current`)
     case sshFixture = "ssh-fixture"
-    /// `AGTERM_DEADLINE_SCALE`, a factor in (0, 1), shortens the waits `TestHooks.deadline` reads, so a case reaches a
-    /// timeout's outcome without waiting it out
-    case deadlineScale = "deadline-scale"
+    /// the waits `TestHooks.deadline` reads take `shortDeadlineScale` of their time, so a case reaches a timeout's
+    /// outcome without waiting it out
+    case shortDeadlines = "short-deadlines"
 }
 
 /// TestHooks reads `AGTERM_TEST_HOOKS`, a comma-separated list of hook names. A debug build has every hook on, as
@@ -24,15 +24,11 @@ public enum TestHooks {
         #endif
     }
 
-    /// deadline is `seconds`, scaled by `AGTERM_DEADLINE_SCALE` under the `deadline-scale` hook. The factor is a second
-    /// switch because a debug build has every hook on.
+    public static let shortDeadlineScale = 0.3
+
     public static func deadline(_ seconds: Double,
                                 environment: [String: String] = ProcessInfo.processInfo.environment) -> Double {
-        guard enabled(.deadlineScale, environment: environment),
-              let scale = environment["AGTERM_DEADLINE_SCALE"].flatMap { Double($0) }, scale > 0, scale < 1 else {
-            return seconds
-        }
-        return seconds * scale
+        enabled(.shortDeadlines, environment: environment) ? seconds * shortDeadlineScale : seconds
     }
 
     public static func listed(in environment: [String: String]) -> Set<TestHook> {

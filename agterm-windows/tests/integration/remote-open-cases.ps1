@@ -1,10 +1,9 @@
 # remote-open-unanswered (#588): File > Open Remote Window... on a remote whose command never ends shows the probe in a HUD
 # over the selected session, gives up after upstream's 15 s deadline, and opens the remote's window anyway, as upstream
 # opens a host that does not answer; its "Checking ..." notice offers Stop, asks after 30 s whether to keep waiting, and
-# agtermctl's --timeout gives up without asking. The deadline-scale hook cuts both waits to 0.3 of theirs (4.5 s, 9 s).
+# agtermctl's --timeout gives up without asking. The short-deadlines hook cuts both waits to 4.5 s and 9 s.
 $remoteOpenName = "agterm-hang"
-$remoteOpenScale = 0.3
-$shellLaunches["remote-open-unanswered"] = @{ Environment = { @{ AGTERM_TEST_HOOKS = "deadline-scale"; AGTERM_DEADLINE_SCALE = "$remoteOpenScale" } } }
+$shellLaunches["remote-open-unanswered"] = @{ Environment = { @{ AGTERM_TEST_HOOKS = "short-deadlines" } } }
 $shellPreparations["remote-open-unanswered"] = {
     param($state)
     $config = Join-Path $state "config"
@@ -41,7 +40,7 @@ $shellCases["remote-open-unanswered"] = {
     $window = Get-ServerShellWindow $Shell 40
     $seconds = ((Get-Date) - $started).TotalSeconds
     if (-not $window) { return $failures + "no remote window within 40 s" }
-    if ($seconds -lt 15 * $remoteOpenScale - 1) { $failures += "the window opened after $([int]$seconds) s, before the probe's deadline" }
+    if ($seconds -lt 3.5) { $failures += "the window opened after $([int]$seconds) s, before the probe's deadline" }
     if ((Get-Node $state $selected.id).hud.message -match "for its windows") { $failures += "the HUD stayed after the window opened" }
     [AgtermWin32]::SetThreadDpiAwarenessContext([IntPtr](-4)) | Out-Null
     $bar = Wait-Until { $b = Get-NoticeBar $window; if ($b -and [AgtermWin32]::TextOf($b) -match "Checking") { $b } } 10
