@@ -21,16 +21,18 @@ public enum SessionNaming {
         return title.lowercased().hasSuffix(".exe") ? nil : title
     }
 
-    /// directory is the path a shell reported (an OSC 7 `file://` URI, or a bare and possibly quoted path for
-    /// OSC 9;9 and 1337), nil for an empty one.
+    /// directory is the path a shell reported (an OSC 7 `file://` URI, kitty's unencoded `kitty-shell-cwd://` one that
+    /// fish sends, or a bare and possibly quoted path for OSC 9;9 and 1337), nil for an empty one.
     public static func directory(fromReported value: String) -> String? {
         var path = value.trimmingCharacters(in: .whitespaces)
         if path.count >= 2, path.hasPrefix("\""), path.hasSuffix("\"") { path = String(path.dropFirst().dropLast()) }
-        if path.lowercased().hasPrefix("file://") {
-            let rest = path.dropFirst("file://".count)
+        for (scheme, encoded) in [("file://", true), ("kitty-shell-cwd://", false)] where path.lowercased().hasPrefix(scheme) {
+            let rest = path.dropFirst(scheme.count)
             guard let slash = rest.firstIndex(of: "/") else { return nil }
-            path = String(rest[slash...]).removingPercentEncoding ?? String(rest[slash...])
+            path = String(rest[slash...])
+            if encoded { path = path.removingPercentEncoding ?? path }
             if isDrivePath(path.dropFirst()) { path.removeFirst() }
+            break
         }
         return path.isEmpty ? nil : path
     }
