@@ -6,7 +6,7 @@ import WinSDK
 
 /// NativeSidebarMeasure measures sidebar text through DirectWrite, each text and size once.
 @MainActor
-final class NativeSidebarMeasure: SidebarMeasure {
+final class NativeSidebarMeasure: @MainActor SidebarMeasure {
     static let shared = NativeSidebarMeasure()
     private var widths: [String: Double] = [:]
     private var heights: [Double: Double] = [:]

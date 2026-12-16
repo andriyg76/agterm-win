@@ -43,5 +43,5 @@ foreach ($variant in @("own", "tree")) {
         Start-Sleep -Milliseconds 800
         Save-Snapshot $Shell "info-later"
         @()
-    }.GetNewClosure()
+    }
 }
