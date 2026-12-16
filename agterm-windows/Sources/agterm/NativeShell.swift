@@ -281,6 +281,11 @@ final class NativeShell {
     var sessionAskPanel: AskPanel?
     private var profiles: [LaunchProfile] { NativeApp.profiles }
     var selected: Foundation.UUID?
+    /// ownSidebar is the sidebar drawn from SidebarLayout (#720), shown instead of the tree with AGTERM_SIDEBAR=own.
+    var ownSidebar: UnsafeMutableRawPointer?
+    var ownSource: (roots: [SidebarRoot], rows: [SidebarRow])?
+    var ownLayout: SidebarLayout?
+    var ownFontSize = 13.0
     private var pendingCreatedSession: (server: Foundation.UUID, session: Foundation.UUID, records: Bool)?
     /// navigationHistory is Back/Forward over the window's local and server sessions; userMoves is above 0 while a
     /// user's menu or key command runs, whose selection records a visit, as a Mac records by the initiating action.
@@ -311,14 +316,15 @@ final class NativeShell {
     /// them together (#662); a selection the user makes, or Esc, clears them.
     private var sidebarMarks: [Foundation.UUID] = []
     private var sidebarMarksShown = false
+    var sidebarMarksForOwnSidebar: [Foundation.UUID] { sidebarMarks }
     /// SidebarShape places a row: its id, depth in display order, kind and fold. SidebarDrawn is what the row shows.
-    private struct SidebarShape: Equatable, Sendable {
+    struct SidebarShape: Equatable, Sendable {
         let id: Foundation.UUID
         let depth: Int
         let workspace: Bool
         let expanded: Bool
     }
-    private struct SidebarDrawn: Equatable, Sendable {
+    struct SidebarDrawn: Equatable, Sendable {
         var title: String
         var ended: Bool
         var glyph: String?
@@ -351,16 +357,16 @@ final class NativeShell {
             return self == other
         }
     }
-    private typealias SidebarRow = SidebarReconcile.Row<SidebarShape, SidebarDrawn>
+    typealias SidebarRow = SidebarReconcile.Row<SidebarShape, SidebarDrawn>
     /// SidebarRoot is a top-level row with the server whose tree it is, nil for the window's own.
-    private struct SidebarRoot {
+    struct SidebarRoot {
         let item: SessionSidebar.Item
         let server: Server?
     }
     /// renderedRows is what the tree shows, nil until a build put every row in; rowNodes and rowTags line up with it.
-    private var renderedRows: [SidebarRow]?
+    private(set) var renderedRows: [SidebarRow]?
     private var rowNodes: [UnsafeMutableRawPointer] = []
-    private var rowTags: [Int64] = []
+    private(set) var rowTags: [Int64] = []
     private var rebuildPosted = false
     /// progressObserved lists the stores a sidebar pass is armed to watch for the next change to a shown progress report,
     /// nil when none is armed.
@@ -433,6 +439,7 @@ final class NativeShell {
         tooltip = nt_tooltip_create(UnsafeMutableRawPointer(window))
         palette = nt_palette_create(UnsafeMutableRawPointer(window), dpi)
         tree = nt_tree_create(UnsafeMutableRawPointer(window), dpi)
+        if ProcessInfo.processInfo.environment["AGTERM_SIDEBAR"] == "own" { ownSidebar = nt_sidebar_create(UnsafeMutableRawPointer(window), dpi) }
         applyInterfaceFonts(settings.appearance)
         makeSidebarFooter()
         makeNoticeBar()
@@ -1202,6 +1209,8 @@ final class NativeShell {
 
     /// applySidebarMetrics gives the sidebar its text size and macOS's row for it and the density.
     private func applySidebarMetrics(fontSize: Double) {
+        ownFontSize = fontSize
+        if ownSidebar != nil { pushOwnSidebar() }
         guard let tree else { return }
         let density = settings.interface.density
         nt_tree_set_metrics(tree, fontSize, AppSettings.sidebarRowHeight(fontSize: fontSize, density: density), density == .compact ? 1 : 0)
@@ -1744,7 +1753,7 @@ final class NativeShell {
     fileprivate static let sidebarSyncTimer: UINT_PTR = 0xA6E8
     /// blinkFrame is the pulse's repaint interval in milliseconds, about 30 frames a second.
     private static let blinkFrame: UINT = 33
-    private var blinkLevel: Int32 = 0
+    private(set) var blinkLevel: Int32 = 0
     /// infoRevisions counts each session's `session.info` writes, so only the latest one's `--hide-after` takes it down.
     private var infoRevisions: [Foundation.UUID: Int] = [:]
 
@@ -3451,7 +3460,8 @@ final class NativeShell {
         let client = clientRect
         let width = sidebarWidth
         let sidebarVisibility = settings.sidebarVisible && !zoomed ? SW_SHOW : SW_HIDE
-        ShowWindow(tree?.assumingMemoryBound(to: HWND__.self), sidebarVisibility)
+        ShowWindow(tree?.assumingMemoryBound(to: HWND__.self), ownSidebar == nil ? sidebarVisibility : SW_HIDE)
+        ShowWindow(ownSidebar?.assumingMemoryBound(to: HWND__.self), sidebarVisibility)
         let footer = Set(footerShown(Array(footerButtons.keys)))
         for (command, button) in footerButtons { ShowWindow(button, footer.contains(command) ? sidebarVisibility : SW_HIDE) }
         let notices = noticeMessages
@@ -3462,6 +3472,8 @@ final class NativeShell {
         noticeWindow?.place(y: noticeWindow?.state.position == .bottom ? content.bottom : titleBar.contentTop, width: client.right)
         let footerTop = max(content.top, content.bottom - scaled(30))
         MoveWindow(tree?.assumingMemoryBound(to: HWND__.self), 0, content.top, width, footerTop - content.top, true)
+        MoveWindow(ownSidebar?.assumingMemoryBound(to: HWND__.self), 0, content.top, width, footerTop - content.top, true)
+        if ownSidebar != nil { pushOwnSidebar() }
         footerStrip = sidebarVisibility == SW_SHOW ? RECT(left: 0, top: footerTop, right: width, bottom: content.bottom) : RECT()
         layoutSidebarFooter(width: width, top: footerTop, height: content.bottom - footerTop)
         placeSessions()
@@ -3636,6 +3648,7 @@ final class NativeShell {
         roots.forEach { flatten($0.item, server: $0.server, depth: 0) }
         let progress = sessionProgress()
         for index in rows.indices where !rows[index].shape.workspace { rows[index].content.progress = progress[rows[index].shape.id] }
+        ownSource = (roots, rows)
         let plan = SidebarReconcile.plan(from: renderedRows, to: rows)
         let busy = nt_tree_busy(tree)
         // a rename holds the tree, but a bar redraws in place without touching the row being edited, as on a Mac
@@ -3752,7 +3765,7 @@ final class NativeShell {
 
     /// folded keeps a row the user folded or unfolded that way in its window's tree, as `workspace.collapse` and
     /// `session.collapse` do.
-    fileprivate func folded(_ tag: Int64, expanded: Bool) {
+    func folded(_ tag: Int64, expanded: Bool) {
         guard let id = rowID(tag) else { return }
         let workspace = tag < 0
         let cmd: agtermCore.Command = switch (workspace, expanded) {
@@ -3882,6 +3895,7 @@ final class NativeShell {
     private func syncSidebarSelection() {
         guard let tree else { return }
         nt_tree_select(tree, selected.flatMap { items[$0] })
+        if ownSidebar != nil { pushOwnSidebar() }
         // a rebuild makes every row again, unmarked
         if !sidebarMarks.isEmpty { sidebarMarksShown = true }
         showMarks(sidebarMarks)
@@ -3932,6 +3946,7 @@ final class NativeShell {
         guard level != blinkLevel else { return }
         blinkLevel = level
         if let tree { _ = nt_tree_blink(tree, level) }
+        if let ownSidebar { nt_sidebar_blink(ownSidebar, level) }
     }
 
     fileprivate func customDraw(_ notification: LPARAM) -> LRESULT? {
@@ -3941,7 +3956,7 @@ final class NativeShell {
         return result < 0 ? nil : LRESULT(result)
     }
 
-    fileprivate func userSelected(_ tag: Int64) {
+    func userSelected(_ tag: Int64) {
         guard requestedSidebarRename == nil else { return }
         showMarks([])
         guard tag > 0, Int(tag) <= tagged.count else { return }
@@ -4017,6 +4032,7 @@ final class NativeShell {
         self.dpi = dpi
         if let window { nt_window_icons(UnsafeMutableRawPointer(window)) }
         if let tree { nt_tree_set_dpi(tree, dpi) }
+        if let ownSidebar { nt_sidebar_set_dpi(ownSidebar, dpi) }
         captions.forEach { SendMessageW($0, UINT(WM_SETFONT), WPARAM(UInt(bitPattern: Int(bitPattern: captionFont))), 1) }
         if let findBar { nt_find_bar_set_dpi(UnsafeMutableRawPointer(findBar), dpi) }
         if let palette { nt_palette_set_dpi(palette, dpi) }
@@ -5084,6 +5100,9 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             return DefWindowProcW(window, message, wParam, lParam)
         case UINT(WM_LBUTTONDBLCLK):
             shell.mouseDown(lParam, double: true)
+            return 0
+        case UINT(NT_SIDEBAR_CLICK):
+            if let point = UnsafePointer<NtSidebarPoint>(bitPattern: Int(lParam)) { shell.ownSidebarClick(point.pointee) }
             return 0
         case UINT(WM_NOTIFY):
             if let result = shell.customDraw(lParam) { return result }
