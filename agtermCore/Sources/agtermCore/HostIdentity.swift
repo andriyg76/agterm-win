@@ -94,15 +94,7 @@ public struct HostIdentity: Sendable {
     /// keys file.
     public static func current() -> HostIdentity {
         #if os(Windows)
-        // Win32-OpenSSH keeps its config and host keys under ProgramData and finds the user's home in the profile
-        // the token's account: USERNAME named SYSTEM in an agterm-server pane on a CI runner
-        let user = NSUserName()
-        if TestHooks.enabled(.sshFixture),
-           let fixture = ProcessInfo.processInfo.environment["AGTERM_SSH_FIXTURE"], fixture.dropFirst().hasPrefix(":\\") {
-            return HostIdentity(user: user, home: fixture, keyDirectory: fixture,
-                                sshdConfig: (fixture as NSString).appendingPathComponent("sshd_config"))
-        }
-        return HostIdentity(user: user, home: NSHomeDirectory(), keyDirectory: programData + "\\ssh")
+        return windowsCurrent()
         #else
         let user = getpwuid(getuid()).map { String(cString: $0.pointee.pw_name) } ?? NSUserName()
         if TestHooks.enabled(.sshFixture),
@@ -114,8 +106,6 @@ public struct HostIdentity: Sendable {
         return HostIdentity(user: user, home: String(cString: entry.pointee.pw_dir))
         #endif
     }
-
-    static var programData: String { ProcessInfo.processInfo.environment["ProgramData"] ?? "C:\\ProgramData" }
 
     /// defaultKeysFile is the file agterm edits, `~/.ssh/authorized_keys` under the password database's home.
     public var defaultKeysFile: URL { URL(fileURLWithPath: home).appendingPathComponent(".ssh/authorized_keys") }
@@ -326,13 +316,7 @@ public struct HostIdentity: Sendable {
 
     static func interfaceAddresses() -> [String] {
         #if os(Windows)
-        var found: [String] = []
-        for text in Host.current().addresses where !found.contains(text) {
-            let lower = text.lowercased()
-            guard !lower.hasPrefix("fe80"), !text.hasPrefix("169.254."), !text.hasPrefix("127."), lower != "::1" else { continue }
-            found.append(text)
-        }
-        return found
+        return windowsInterfaceAddresses()
         #else
         var head: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&head) == 0, let first = head else { return [] }
@@ -360,13 +344,7 @@ public struct HostIdentity: Sendable {
 
     static func executable(_ name: String) -> String? {
         #if os(Windows)
-        // a chosen pairing sshd is an absolute path (#625), run as it is rather than searched for
-        if PairingSshd.windowsAbsolute(name) { return FileManager.default.fileExists(atPath: name) ? name : nil }
-        let program = name.lowercased().hasSuffix(".exe") ? name : name + ".exe"
-        let environment = ProcessInfo.processInfo.environment
-        let system = (environment["SystemRoot"] ?? "C:\\Windows") + "\\System32\\OpenSSH"
-        let directories = [system] + (environment["Path"] ?? environment["PATH"] ?? "").split(separator: ";").map(String.init)
-        return directories.map { ($0 as NSString).appendingPathComponent(program) }.first { FileManager.default.isExecutableFile(atPath: $0) }
+        return windowsExecutable(name)
         #else
         if name.hasPrefix("/") { return FileManager.default.isExecutableFile(atPath: name) ? name : nil }
         let path = ProcessInfo.processInfo.environment["PATH"] ?? ""

@@ -124,17 +124,6 @@ public enum RemoteSession {
         try phoneCommand(host: host, ["phone", "upgrade", "--key", key], connectTimeout: connectTimeout, controlPath: nil)
     }
 
-    /// phonePairCommand runs the far side's `agtermctl phone pair --json` for a remote window's Add Phone, at `address`
-    /// or the host's default; its stdin carries the answer and its end withdraws the code.
-    public static func phonePairCommand(host: String, address: String?, connectTimeout: Int = 5, controlPath: String? = nil,
-                                        remotes: RemoteCommands = .current) throws -> [String] {
-        try validate(host: host)
-        let chain = cliPathPrefix + " && exec agtermctl " + CommandRestore.shellQuotedLine(["phone", "pair", "--json"]
-            + optionArgument("--address", address))
-        return invocation(host: host, command: ["/bin/sh", "-c", chain], connectTimeout: connectTimeout, interactive: false,
-                          controlPath: controlPath, remotes: remotes, quote: CommandRestore.accountShellQuoted)
-    }
-
     private static func phoneCommand(host: String, _ arguments: [String], connectTimeout: Int, controlPath: String?) throws -> [String] {
         try validate(host: host)
         let chain = cliPathPrefix + " && exec agtermctl " + CommandRestore.shellQuotedLine(arguments)
@@ -330,7 +319,7 @@ public enum RemoteSession {
     }
 
     /// Refused rather than escaped, and a leading `-` with it: ssh would read that as an option.
-    private static func validate(host: String) throws {
+    static func validate(host: String) throws {
         guard !host.isEmpty else { throw InvocationError.emptyHost }
         guard isHost(host) else { throw InvocationError.invalidHost }
     }
