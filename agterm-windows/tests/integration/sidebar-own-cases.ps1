@@ -28,6 +28,38 @@ function New-SidebarScene([string]$State) {
     $ids
 }
 
+# testSidebarShowcase's scene from agtermUITests/ScreenshotUITests.swift, which site/assets/docs-status-rows.webp shows on a Mac
+function New-ShowcaseScene([string]$State) {
+    function Row([string]$Name, [string]$Workspace, [string]$Parent, [string]$Info) {
+        $arguments = @("session", "new", "--name", $Name, "--command", "cmd.exe /d /k", "--no-select")
+        if ($Parent) { $arguments += @("--parent", $Parent) }
+        elseif ($Workspace -eq "root") { $arguments += @("--workspace", "root") }
+        else { $arguments += @("--workspace-name", $Workspace, "--create-workspace") }
+        $id = (Invoke-Ctl $State $arguments).result.id
+        Invoke-Ctl $State @("session", "info", "--markdown", $Info, "--target", $id) | Out-Null
+        $id
+    }
+    $seeded = @(Get-SessionNodes $State | % { $_.id })
+    $polish = Row "sidebar polish" "agterm" "" '🌿 **sidebar-reflow** ^[● 3](color: "orange") ^[↑2](color: "blue")'
+    Invoke-Ctl $State @("session", "select", "--target", $polish) | Out-Null
+    $seeded | % { Invoke-Ctl $State @("session", "close", "--target", $_) | Out-Null }
+    Invoke-Ctl $State @("session", "status", "active", "--shape", "bolt", "--target", $polish) | Out-Null
+    $tests = Row "core tests" "" $polish '✅ **7,376** tests ^[passed](color: "green") ^[4 runners](dim: true)'
+    Invoke-Ctl $State @("session", "status", "completed", "--shape", "star", "--target", $tests) | Out-Null
+    Row "release notes" "agterm" "" '📦 **v0.44.1** ^[5 entries](color: "green") ^[drafted](dim: true)' | Out-Null
+    $shots = Row "screenshots" "agterm" "" '📸 ^[9 staged](color: "teal") · ^[3 approved](color: "green")'
+    Invoke-Ctl $State @("session", "tint", "teal", "--target", $shots) | Out-Null
+    $flakes = Row "ci flakes" "agterm" "" '⚠ ^[2 flaky on CI](color: "yellow") ^[docs/ci-flakes.md](dim: true)'
+    Invoke-Ctl $State @("session", "status", "blocked", "--shape", "diamond", "--color", "#e0a030", "--target", $flakes) | Out-Null
+    Row "docs" "site" "" '🌱 **hud-spinner** ^[● 1](color: "orange") ^[local only](dim: true)' | Out-Null
+    Row "docs preview" "site" "" '🌐 ^[localhost:8765](color: "blue")' | Out-Null
+    $site = @((Invoke-Ctl $State @("tree")).result.tree.workspaces | ? { $_.name -eq "site" })[0].id
+    Invoke-Ctl $State @("workspace", "tint", "purple", "--target", $site) | Out-Null
+    Invoke-Ctl $State @("sidebar", "width", "340") | Out-Null
+    Row "scratch notes" "root" "" '^[ideas for 0.46](dim: true)' | Out-Null
+    Invoke-Ctl $State @("session", "select", "--target", $polish) | Out-Null
+}
+
 foreach ($variant in @("own", "tree")) {
     $name = "sidebar-$variant-scene"
     if ($variant -eq "own") { $shellLaunches[$name] = @{ Environment = { param($State) @{ AGTERM_SIDEBAR = "own" } } } }
@@ -43,5 +75,20 @@ foreach ($variant in @("own", "tree")) {
         Start-Sleep -Milliseconds 800
         Save-Snapshot $Shell "info-later"
         @()
+    }
+    $name = "sidebar-$variant-showcase"
+    if ($variant -eq "own") { $shellLaunches[$name] = @{ Environment = { param($State) @{ AGTERM_SIDEBAR = "own" } } } }
+    $shellCases[$name] = {
+        param($Shell)
+        if (-not (Get-ShellWindow $Shell)) { return @("no visible agterm-shell window") }
+        New-ShowcaseScene $Shell.State
+        $failures = @()
+        foreach ($theme in @(@{ Name = "Dracula"; Label = "dark" }, @{ Name = "Atom One Light"; Label = "light" })) {
+            $set = Invoke-Ctl $Shell.State @("theme", "set", $theme.Name, "--always-dark", "off")
+            if (-not $set.ok) { $failures += "theme set $($theme.Name) replied $($set | ConvertTo-Json -Compress)"; continue }
+            Start-Sleep -Milliseconds 800
+            Save-Snapshot $Shell "showcase-$($theme.Label)"
+        }
+        $failures
     }
 }
