@@ -15,33 +15,31 @@ any MCP client (Claude Code, Copilot CLI, the Windows agent connector) typed too
 - No new dependency: the protocol subset is small enough to encode with `Codable`.
 - Shared code in agtermCore, so it builds on macOS too and can go upstream.
 
-## Tools (first cut)
+## Tools
 
-| tool | control requests | mode |
-|------|------------------|------|
+| tool | CLI command it parses | access |
+|------|-----------------------|--------|
 | `list_sessions` | `tree` | read |
-| `read_pane` | `session.screen` / scrollback | read |
-| `session_status` | `session.status` | read |
-| `wait_status` | `session.wait` | read |
-| `notify` | `session.notify` | read |
-| `type_into_pane` | `session.type` | write |
-| `run_command` | `session.type` + wait for exit status | write |
-
-Exact request names to be checked against `ControlRequest` before coding.
+| `read_pane` | `session text --lines N` | read |
+| `wait_status` | `session wait` (in-process, `timeout` capped at 3600 s) | read |
+| `notify` | `notify` | notify |
+| `type_into_pane` | `session type` | input |
+| `run_command` | `session type`, then `session text` until quiet for 1 s | input |
 
 ## Safety
 
 - Read tools only by default; `--allow-write` exposes the write tools.
-- With write enabled, each write call asks the user through `agtermctl ask` unless `--no-confirm`.
+- With write enabled, each write call asks over the target session (Allow, Allow all, Deny; 120 s) unless `--no-confirm`.
 - Every call is logged (tool, pane, verdict) to `<state dir>/mcp.log`.
 
 ## Steps
 
 1. [x] Protocol core: message types, stdio loop, `initialize` / `tools/list` / `ping`; unit tests on canned
    lines in `agtermctlKitTests`.
-2. [ ] Read tools over `SocketClient`; tests with the existing fake-socket helpers.
-3. [ ] Write tools behind `--allow-write`, confirmation through ask, log.
-4. [ ] Manual check: `claude mcp add agterm -- agtermctl mcp` on Linux and on the win11 VM.
-5. [ ] Docs: agtermctl reference, a cookbook recipe.
+2. [x] Read tools over `SocketClient`; tests with the existing fake-socket helpers.
+3. [x] Write tools behind `--allow-write`, confirmation through ask, log.
+4. [x] Manual check over stdio against the live agterm on Linux (reads; typing in an own companion with `--no-confirm`).
+   [ ] The same on the win11 VM; the confirmation ask with a person answering.
+5. [x] Docs: skill, reference.md, commands.html, docs.html, control-api.md. No cookbook recipe: the command is the recipe.
 6. [ ] Stage 2 research (separate plan): ODR registration from the MSIX, agent-workspace account vs the
    user's control pipe ACL.

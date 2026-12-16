@@ -8,7 +8,7 @@ description: >
   into or restart a pane by id, copy selection, set clipboard, paste files/images, search scrollback; manage windows, font size,
   theme; reload/edit the keymap, event hooks, agterm-scoped ghostty config; run a custom command/file renderer; read
   a closed window's screen; subscribe to status, notify, progress, lifecycle, selection,
-  pane, tree and launch events; wait on agent status.
+  pane, tree and launch events; wait on agent status; serve agterm to an MCP client (agtermctl mcp).
   Covers window/workspace/session addressing, session links, AGTERM_* variables,
   other Macs' sessions/windows, agterm-server hosts, iPhone pairing, cookbook recipes, version/upgrades, troubleshooting,
   bug/feature reports.
@@ -515,6 +515,9 @@ omitted when expanded).
   status is one of the values, returning at once when it already is. Exit 0 and print the status on a match,
   2 when the session closes, 124 on timeout, 1 on failure. Use it to wait for a worker started with
   `session new --command`; in a reused session wait for `active` first. Details in reference.md.
+- `mcp [--allow-write]` — run agterm as an MCP server on stdio for an agent without a shell
+  (`claude mcp add agterm -- agtermctl mcp`); typing tools ask the user first. An agent with a shell uses
+  agtermctl directly. Details in reference.md "mcp".
 - `session flag [on|off|toggle|clear]` — flag a session for the flagged working-set view (`clear` unflags all; `workspace flag` covers one whole workspace). `session flag move --before|--after <sid>` reorders a flagged session within the flat list's saved order.
 - `session context <TEXT|--clear> [--target] [--window W]` — set what the session is ABOUT, shown in the
   title bar: a PR number, an issue, the task in hand. Use it when you

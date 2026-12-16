@@ -217,6 +217,7 @@
             <a href="#phone" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">phone</a>
             <a href="#update" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">update</a>
             <a href="#version" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">version</a>
+            <a href="#mcp" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">mcp</a>
             <div style="height: 16px"></div>
             <span style="color: #949dac; font-size: 11px; letter-spacing: 0.12em; padding: 4px 12px">HELP</span>
             <a href="#errors" style="color: #b5bbc6; padding: 7px 12px; border-radius: 7px" class="hv9">Errors</a>
@@ -5455,6 +5456,43 @@
                 The same identity is on the tree top level as
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">app</span>, so an agent already reading the tree needs no
                 second call.
+              </p>
+            </div>
+          </section>
+
+          <section id="mcp" style="scroll-margin-top: 88px; padding-top: 56px">
+            <h2
+              style="
+                font-family: &quot;Newsreader&quot;, Georgia, serif;
+                font-weight: 500;
+                font-size: 32px;
+                letter-spacing: -0.015em;
+                margin: 0 0 16px;
+                padding-bottom: 12px;
+                border-bottom: 1px solid rgba(218, 229, 249, 0.08);
+              "
+            >
+              mcp
+            </h2>
+
+            <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
+                agtermctl mcp [--allow-write [--no-confirm]] [--window W]
+              </div>
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">CLI only: tree, session.text, events.read, notify, session.type, ask.open</div>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                Serve agterm to an agent as an MCP server on standard input and output, for an MCP client with no shell of
+                its own: <span style="font-family: &quot;Fragment Mono&quot;, monospace">claude mcp add agterm -- agtermctl mcp</span>. The tools are
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">list_sessions</span> (the tree as JSON), <span style="font-family: &quot;Fragment Mono&quot;, monospace">read_pane</span> (the last lines of a pane, default 100, or the
+                visible screen), <span style="font-family: &quot;Fragment Mono&quot;, monospace">wait_status</span> (as <span style="font-family: &quot;Fragment Mono&quot;, monospace">session wait</span>, at most an hour) and <span style="font-family: &quot;Fragment Mono&quot;, monospace">notify</span>.
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--allow-write</span> adds <span style="font-family: &quot;Fragment Mono&quot;, monospace">type_into_pane</span> and <span style="font-family: &quot;Fragment Mono&quot;, monospace">run_command</span>, which types one command line and
+                answers the pane's last lines once its output has been quiet for a second, or at its timeout (default 30 s).
+              </p>
+              <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
+                Each typing call first asks over the session it types into: Allow, Allow all (for the rest of this server's run) or
+                Deny; Esc, Deny or two minutes without an answer refuse the call and type nothing. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--no-confirm</span> skips the
+                question. Every typing call and its answer is appended to <span style="font-family: &quot;Fragment Mono&quot;, monospace">mcp.log</span> in the state directory.
+                A refused request comes back to the agent as the tool's error, with the CLI's own text.
               </p>
             </div>
           </section>

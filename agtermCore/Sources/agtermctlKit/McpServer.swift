@@ -51,14 +51,36 @@ enum McpJSON: Codable, Equatable, Sendable {
         if case let .string(value) = self { return value }
         return nil
     }
+
+    var int: Int? {
+        if case let .int(value) = self { return value }
+        return nil
+    }
+
+    var double: Double? {
+        switch self {
+        case let .int(value): Double(value)
+        case let .double(value): value
+        default: nil
+        }
+    }
+
+    var array: [McpJSON]? {
+        if case let .array(value) = self { return value }
+        return nil
+    }
 }
 
-/// A tool the server offers. `write` tools are listed and callable only with `--allow-write`.
+/// What a tool may change: `input` tools type into sessions and are offered only with `--allow-write`.
+enum McpAccess {
+    case read, notify, input
+}
+
 struct McpTool {
     let name: String
     let description: String
     let inputSchema: McpJSON
-    let write: Bool
+    let access: McpAccess
     /// Runs the call; a thrown error becomes an `isError` result the model can read, not a protocol error.
     let call: (McpJSON) throws -> String
 }
@@ -71,7 +93,7 @@ struct McpServer {
     var tools: [McpTool]
     var allowWrite = false
 
-    private var offered: [McpTool] { tools.filter { allowWrite || !$0.write } }
+    private var offered: [McpTool] { tools.filter { allowWrite || $0.access != .input } }
 
     private struct Incoming: Decodable {
         let jsonrpc: String?
@@ -131,7 +153,7 @@ struct McpServer {
                     "name": .string(tool.name),
                     "description": .string(tool.description),
                     "inputSchema": tool.inputSchema,
-                    "annotations": .object(["readOnlyHint": .bool(!tool.write)]),
+                    "annotations": .object(["readOnlyHint": .bool(tool.access == .read)]),
                 ])
             })]))
         case "tools/call":

@@ -3281,6 +3281,17 @@ second call. In a session shell `$TERM_PROGRAM_VERSION` carries the same number,
 process launched from the keymap or the palette, which inherits the app's launch environment rather than
 a terminal surface's.
 
+## mcp
+
+`agtermctl mcp [--allow-write [--no-confirm]] [--window W]` — an MCP server on stdio for an agent that reaches
+agterm through MCP rather than a shell (`claude mcp add agterm -- agtermctl mcp`). Tools: `list_sessions` (tree
+JSON), `read_pane` (`target`, `pane`, `lines` default 100, or `screen`), `wait_status` (`until`, `timeout` default
+300 s, at most 3600; answers the status, `closed` or `timed out`) and `notify`. `--allow-write` adds
+`type_into_pane` and `run_command` (one line; answers the pane's last 200 lines once output is quiet for a second,
+or at `timeout`, default 30 s). Each typing call asks over its session first (Allow, Allow all for the server's run,
+Deny; Esc, Deny or 120 s refuse) unless `--no-confirm`, and is logged to `mcp.log` in the state directory.
+A refused request is the tool's `isError` result carrying the CLI's error text. CLI only: no `mcp` socket command.
+
 ## Errors you may see
 
 `notFound` / `ambiguous` (target resolution), `no such session`, `invalid split mode` /

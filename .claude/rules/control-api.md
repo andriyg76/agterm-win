@@ -356,6 +356,12 @@ server's own rule. `SocketClient` has no receive timeout and `runBlocking` waits
 `SessionWaitWatchdog` enforces `--timeout` from a timer that exits 124 even while a send is blocked; a
 deadline check in the poll loop alone cannot.
 
+`mcp` is another client-side composite: an MCP server on stdio (`McpServer`, protocol only, and `McpTools`) whose tools
+parse the matching CLI command's argv and send its request, so validation and error text stay the CLI's and it adds no
+socket command or read-back. Typing tools are offered only with `--allow-write` and ask over the target session first
+unless `--no-confirm`; a declined, escaped or timed-out ask must type nothing. Calls run one at a time, so a
+`wait_status` holds the server until it answers.
+
 `debug.appearance` is a private `Command` case, absent from the list above, read by `RestoreCommandUITests`.
 It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skill entry.
 

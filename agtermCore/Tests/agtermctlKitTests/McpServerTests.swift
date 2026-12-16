@@ -24,8 +24,8 @@ struct McpServerTests {
 
     @Test func writeToolsStayHiddenAndUncallableWithoutAllowWrite() throws {
         let tools = [
-            McpTool(name: "read", description: "", inputSchema: .object([:]), write: false) { _ in "ok" },
-            McpTool(name: "type", description: "", inputSchema: .object([:]), write: true) { _ in "typed" },
+            McpTool(name: "read", description: "", inputSchema: .object([:]), access: .read) { _ in "ok" },
+            McpTool(name: "type", description: "", inputSchema: .object([:]), access: .input) { _ in "typed" },
         ]
         let server = McpServer(tools: tools)
         let list = try #require(try reply(server, #"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#))
