@@ -2091,7 +2091,7 @@ final class NativeShell {
 
     private var requestedSidebarRename: Foundation.UUID?
 
-    private func startRename(_ id: Foundation.UUID?) {
+    func startRename(_ id: Foundation.UUID?) {
         guard let tree, let id else { return }
         let row = items[id] ?? sidebarGroups.first { rowID(destination: $0.destination) == id }?.item
         guard let item = row, items[id] == nil || canRename(id) else { return }
