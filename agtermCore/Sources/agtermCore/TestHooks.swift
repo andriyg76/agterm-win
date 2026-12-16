@@ -10,18 +10,13 @@ public enum TestHook: String, CaseIterable, Sendable {
     case shortDeadlines = "short-deadlines"
 }
 
-/// TestHooks reads `AGTERM_TEST_HOOKS`, a comma-separated list of hook names. A debug build has every hook on, as
-/// upstream's `#if DEBUG` did, so its UI tests need no switch.
+/// TestHooks reads `AGTERM_TEST_HOOKS`, a comma-separated list of hook names, in every build.
 public enum TestHooks {
     public static let variable = "AGTERM_TEST_HOOKS"
 
     public static func enabled(_ hook: TestHook,
                                environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
-        #if DEBUG
-        return true
-        #else
-        return listed(in: environment).contains(hook)
-        #endif
+        listed(in: environment).contains(hook)
     }
 
     public static let shortDeadlineScale = 0.3
