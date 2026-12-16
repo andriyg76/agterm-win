@@ -258,12 +258,20 @@ typedef struct NtSidebarPoint {
 } NtSidebarPoint;
 #define NT_SIDEBAR_CLICK 0x8109
 #define NT_SIDEBAR_SCROLLED 0x810A
+// NT_SIDEBAR_KEY passes a WM_KEYDOWN's virtual key in wParam, NT_SIDEBAR_CHAR a WM_CHAR's UTF-16 unit, both from the
+// focused sidebar; the parent does what they mean.
+#define NT_SIDEBAR_KEY 0x810B
+#define NT_SIDEBAR_CHAR 0x810C
 void *nt_sidebar_create(void *parent, uint32_t dpi);
 void nt_sidebar_set_dpi(void *view, uint32_t dpi);
 // nt_sidebar_set replaces every entry and the content's height, and scrolls to `offset`, clamped.
 void nt_sidebar_set(void *view, const NtSidebarEntry *entries, int32_t count, double content_height, double font_size,
                     double info_size, double offset);
 double nt_sidebar_offset(void *view);
+// nt_sidebar_scroll_to moves the view to `offset`, clamped: gliding there when `animated` and Windows' animations are on.
+void nt_sidebar_scroll_to(void *view, double offset, int32_t animated);
+void nt_sidebar_focus(void *view);
+int32_t nt_sidebar_has_focus(void *view);
 double nt_sidebar_viewport(void *view);
 void nt_sidebar_blink(void *view, int32_t level);
 // nt_sidebar_measure gives a line's width and height in 96-DPI units at `size`, its runs styled as an info line's are.

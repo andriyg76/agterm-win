@@ -100,3 +100,106 @@ foreach ($variant in @("own", "tree")) {
         $failures
     }
 }
+
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class AgtermSidebarKeys {
+    [StructLayout(LayoutKind.Sequential)] struct Rect { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] struct GuiInfo {
+        public int Size, Flags; public IntPtr Active, Focus, Capture, MenuOwner, MoveSize, Caret; public Rect CaretRect;
+    }
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, IntPtr pid);
+    [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref GuiInfo info);
+    [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr window, int x, int y, int width, int height, bool repaint);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr window, System.Text.StringBuilder name, int size);
+
+    // Focus is the window's thread's keyboard focus
+    public static IntPtr Focus(IntPtr window) {
+        var info = new GuiInfo { Size = Marshal.SizeOf(typeof(GuiInfo)) };
+        GetGUIThreadInfo(GetWindowThreadProcessId(window, IntPtr.Zero), ref info);
+        return info.Focus;
+    }
+    public static string FocusClass(IntPtr window) {
+        var name = new System.Text.StringBuilder(64);
+        GetClassNameW(Focus(window), name, 64);
+        return name.ToString();
+    }
+    // Tap posts a key to the focused window, through the message loop's shortcuts as a typed key goes
+    public static void Tap(IntPtr window, byte key) {
+        IntPtr focus = Focus(window);
+        PostMessageW(focus, 0x0100, (IntPtr)key, (IntPtr)1);
+        PostMessageW(focus, 0x0101, (IntPtr)key, (IntPtr)unchecked((int)0xC0000001));
+    }
+    public static void Type(IntPtr window, string text) {
+        IntPtr focus = Focus(window);
+        foreach (char c in text) PostMessageW(focus, 0x0102, (IntPtr)c, (IntPtr)1);
+    }
+}
+'@
+
+function Get-SelectedName([string]$State) {
+    function Walk($Node) {
+        if ($null -eq $Node) { return }
+        if ($Node -is [System.Array]) { foreach ($item in $Node) { Walk $item }; return }
+        if ($Node -isnot [System.Management.Automation.PSCustomObject]) { return }
+        if ($Node.PSObject.Properties.Name -contains "status" -and $Node.active -eq $true -and $Node.name) { $Node.name }
+        foreach ($property in $Node.PSObject.Properties) { Walk $property.Value }
+    }
+    @(Walk (Invoke-Ctl $State @("tree")).result.tree.workspaces)[0]
+}
+
+# Keys in the drawn sidebar (#720): F6 in and out, arrows select as they go and keep the keyboard, Left climbs to the
+# workspace and folds it, type-ahead finds by name; End scrolls the last entry into a short window.
+$shellLaunches["sidebar-own-keys"] = @{ Environment = { param($State) @{ AGTERM_SIDEBAR = "own" } } }
+$shellCases["sidebar-own-keys"] = {
+    param($Shell)
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no visible agterm-shell window") }
+    $state = $Shell.State
+    New-ShowcaseScene $state
+    $failures = @()
+    $step = 0
+    function Press([string]$Label, [byte[]]$Keys, [string]$Typed = "") {
+        foreach ($key in $Keys) { [AgtermSidebarKeys]::Tap($window, $key); Start-Sleep -Milliseconds 150 }
+        if ($Typed) { [AgtermSidebarKeys]::Type($window, $Typed) }
+        Start-Sleep -Milliseconds 500
+        $script:step++
+        Save-Snapshot $Shell ("keys-{0:d2}-{1}" -f $script:step, $Label)
+    }
+    function Expect([string]$Label, [string]$Name, [string]$FocusClass) {
+        $now = Get-SelectedName $state
+        if ($Name -and $now -ne $Name) { $script:failures += "$($Label): selected '$now', expected '$Name'" }
+        $class = [AgtermSidebarKeys]::FocusClass($window)
+        if ($FocusClass -and $class -ne $FocusClass) { $script:failures += "$($Label): focus in '$class', expected '$FocusClass'" }
+    }
+    Expect "start" "sidebar polish" ""
+    Press "f6-in" @(0x75)
+    Expect "F6" "sidebar polish" "agterm-sidebar"
+    Press "down" @(0x28)
+    Expect "Down" "core tests" "agterm-sidebar"
+    Press "down-down" @(0x28, 0x28)
+    Expect "Down Down" "screenshots" "agterm-sidebar"
+    Press "type-doc" @() "doc"
+    Expect "type doc" "docs" "agterm-sidebar"
+    Press "left" @(0x25)
+    Expect "Left" "docs" "agterm-sidebar"
+    Press "left-fold" @(0x25)
+    Press "right-unfold" @(0x27)
+    Press "end" @(0x23)
+    Expect "End" "docs preview" "agterm-sidebar"
+    Press "home" @(0x24)
+    Expect "Home" "scratch notes" "agterm-sidebar"
+    Press "f6-out" @(0x75)
+    $class = [AgtermSidebarKeys]::FocusClass($window)
+    if ($class -eq "agterm-sidebar") { $failures += "F6 again left the keyboard in the sidebar" }
+    # a short window: End must bring the last entry into view
+    [AgtermSidebarKeys]::MoveWindow($window, 40, 40, 900, 320) | Out-Null
+    Start-Sleep -Milliseconds 400
+    Press "short-f6" @(0x75)
+    Press "short-end" @(0x23)
+    Expect "short End" "docs preview" "agterm-sidebar"
+    Press "short-home" @(0x24)
+    $failures
+}

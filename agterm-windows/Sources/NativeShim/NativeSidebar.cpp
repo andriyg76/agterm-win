@@ -38,7 +38,11 @@ struct Sidebar {
     double offset = 0;         // 96-DPI units scrolled from the top
     double fontSize = 13, infoSize = 11.5;
     int blinkLevel = 0;
+    double target = 0;  // where a wheel glide is heading, 96-DPI units
+    bool gliding = false;
 };
+
+const UINT_PTR glideTimer = 1;
 
 Sidebar *of(HWND window) { return reinterpret_cast<Sidebar *>(GetWindowLongPtrW(window, GWLP_USERDATA)); }
 
@@ -244,7 +248,10 @@ void paintEntry(Sidebar *sidebar, HDC dc, const Entry &entry, int clientWidth) {
         const int inset = MulDiv(8, static_cast<int>(sidebar->dpi), 96), gap = MulDiv(1, static_cast<int>(sidebar->dpi), 96);
         const RECT plate{row.left + inset, row.top + gap, row.right - inset, row.bottom - gap};
         draw::Painter painter(dc, row);
-        painter.round(plate, static_cast<float>(MulDiv(6, static_cast<int>(sidebar->dpi), 96)), behind, 0, 0);
+        // the keyboard's place while the sidebar has focus: the plate ringed in the accent
+        const bool ring = selected && GetFocus() == sidebar->window;
+        painter.round(plate, static_cast<float>(MulDiv(6, static_cast<int>(sidebar->dpi), 96)), behind, nt_chrome_accent(),
+                      ring ? static_cast<float>(MulDiv(2, static_cast<int>(sidebar->dpi), 96)) : 0);
     }
     const COLORREF text = ended ? nt_chrome_sb_dim() : selected ? nt_chrome_sel_text() : nt_chrome_sb_text();
     SetBkMode(dc, TRANSPARENT);
@@ -335,6 +342,27 @@ void scrollTo(Sidebar *sidebar, double offset) {
     }
 }
 
+double clamped(const Sidebar *sidebar, double offset) {
+    const double most = sidebar->contentHeight - viewport(sidebar);
+    return offset > most ? (most > 0 ? most : 0) : offset < 0 ? 0 : offset;
+}
+
+void stopGlide(Sidebar *sidebar) {
+    if (sidebar->gliding) KillTimer(sidebar->window, glideTimer);
+    sidebar->gliding = false;
+}
+
+void glideTo(Sidebar *sidebar, double offset, bool animated) {
+    sidebar->target = clamped(sidebar, offset);
+    if (!animated || !nt_animations_enabled()) {
+        stopGlide(sidebar);
+        scrollTo(sidebar, sidebar->target);
+        return;
+    }
+    if (!sidebar->gliding) SetTimer(sidebar->window, glideTimer, 15, nullptr);
+    sidebar->gliding = true;
+}
+
 LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
     Sidebar *sidebar = of(window);
     if (!sidebar) return DefWindowProcW(window, message, wParam, lParam);
@@ -352,9 +380,37 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam, LPARAM lPar
         SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, &lines, 0);
         // a line is a plain entry's height; a precision touchpad's small deltas move by pixels
         const double line = sidebar->fontSize + 15;
-        scrollTo(sidebar, sidebar->offset - GET_WHEEL_DELTA_WPARAM(wParam) / 120.0 * lines * line);
+        const double from = sidebar->gliding ? sidebar->target : sidebar->offset;
+        glideTo(sidebar, from - GET_WHEEL_DELTA_WPARAM(wParam) / 120.0 * lines * line, true);
         return 0;
     }
+    case WM_TIMER:
+        if (wParam == glideTimer) {
+            const double left = sidebar->target - sidebar->offset;
+            // a third of the way each frame: about 120 ms to settle, faster when the wheel keeps turning
+            if (left > -0.5 && left < 0.5) {
+                stopGlide(sidebar);
+                scrollTo(sidebar, sidebar->target);
+            } else {
+                scrollTo(sidebar, sidebar->offset + left / 3);
+            }
+            return 0;
+        }
+        break;
+    case WM_GETDLGCODE:
+        return DLGC_WANTARROWS | DLGC_WANTCHARS | DLGC_WANTALLKEYS;
+    case WM_KEYDOWN:
+    case WM_SYSKEYDOWN:
+        if (message == WM_SYSKEYDOWN) break;
+        SendMessageW(GetParent(window), NT_SIDEBAR_KEY, wParam, 0);
+        return 0;
+    case WM_CHAR:
+        SendMessageW(GetParent(window), NT_SIDEBAR_CHAR, wParam, 0);
+        return 0;
+    case WM_SETFOCUS:
+    case WM_KILLFOCUS:
+        InvalidateRect(window, nullptr, FALSE);
+        return 0;
     case WM_VSCROLL: {
         SCROLLINFO info{sizeof(info)};
         info.fMask = SIF_ALL;
@@ -368,10 +424,12 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam, LPARAM lPar
         case SB_PAGEDOWN: offset += page; break;
         case SB_THUMBTRACK:
         case SB_THUMBPOSITION: offset = info.nTrackPos * 96.0 / sidebar->dpi; break;
+        case SB_ENDSCROLL: return 0;
         case SB_TOP: offset = 0; break;
         case SB_BOTTOM: offset = sidebar->contentHeight; break;
         default: break;
         }
+        stopGlide(sidebar);
         scrollTo(sidebar, offset);
         return 0;
     }
@@ -448,7 +506,9 @@ extern "C" void nt_sidebar_set(void *view, const NtSidebarEntry *entries, int32_
     sidebar->contentHeight = content_height;
     sidebar->fontSize = font_size;
     sidebar->infoSize = info_size;
-    sidebar->offset = offset;
+    // a re-layout keeps a glide heading where it was going, not where the view stood
+    if (sidebar->gliding) sidebar->target = clamped(sidebar, sidebar->target);
+    else sidebar->offset = offset;
     updateScrollBar(sidebar);
     InvalidateRect(sidebar->window, nullptr, FALSE);
 }
@@ -488,3 +548,13 @@ extern "C" void nt_sidebar_measure(const uint16_t *text, double size, const uint
     *line_height = SUCCEEDED(layout->GetLineMetrics(&line, 1, &lines)) && lines ? line.height : metrics.height;
     layout->Release();
 }
+
+extern "C" void nt_sidebar_scroll_to(void *view, double offset, int32_t animated) {
+    if (Sidebar *sidebar = of(static_cast<HWND>(view))) glideTo(sidebar, offset, animated != 0);
+}
+
+extern "C" void nt_sidebar_focus(void *view) {
+    if (view) SetFocus(static_cast<HWND>(view));
+}
+
+extern "C" int32_t nt_sidebar_has_focus(void *view) { return view && GetFocus() == static_cast<HWND>(view); }
