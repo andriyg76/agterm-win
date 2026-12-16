@@ -286,6 +286,12 @@ final class NativeShell {
     var ownSource: (roots: [SidebarRoot], rows: [SidebarRow])?
     var ownLayout: SidebarLayout?
     var ownFontSize = 13.0
+    /// ownCursor is the keyboard's entry in the drawn sidebar when it is not the selected session: a workspace.
+    var ownCursor: Foundation.UUID?
+    var ownShownSelection: Foundation.UUID?
+    var ownReveal: Foundation.UUID?
+    var ownTyped = ""
+    var ownTypedAt: UInt64 = 0
     private var pendingCreatedSession: (server: Foundation.UUID, session: Foundation.UUID, records: Bool)?
     /// navigationHistory is Back/Forward over the window's local and server sessions; userMoves is above 0 while a
     /// user's menu or key command runs, whose selection records a visit, as a Mac records by the initiating action.
@@ -3845,7 +3851,7 @@ final class NativeShell {
     }
 
     /// showMarks paints `marks` as selected and every other row but the selection as not, dropping a row no longer shown.
-    private func showMarks(_ marks: [Foundation.UUID]) {
+    func showMarks(_ marks: [Foundation.UUID]) {
         sidebarMarks = marks.count > 1 ? marks.filter { items[$0] != nil } : []
         guard let tree, sidebarMarksShown || !sidebarMarks.isEmpty else { return }
         let marked = Set(sidebarMarks)
@@ -4069,8 +4075,14 @@ final class NativeShell {
         guard message.message == UINT(WM_KEYDOWN) || message.message == UINT(WM_SYSKEYDOWN) else { return false }
         // a failed page's host holds the keyboard for the page's session, whose chords it then runs
         let failedPage = nt_page_keys_are_off(UnsafeMutableRawPointer(message.hwnd)) != 0
-        let shell = failedPage ? NativeApp.shell(for: GetAncestor(message.hwnd, UINT(GA_ROOT)))
-            : NativeApp.shells.first(where: { $0.tree.map { message.hwnd == $0.assumingMemoryBound(to: HWND__.self) } ?? false })
+        if message.message == UINT(WM_KEYDOWN), message.wParam == WPARAM(VK_F6), GetKeyState(VK_CONTROL) >= 0, GetKeyState(VK_SHIFT) >= 0,
+           let shell = NativeApp.shell(for: GetAncestor(message.hwnd, UINT(GA_ROOT))), shell.toggleOwnSidebarFocus() {
+            return true
+        }
+        let owner = { (shell: NativeShell) in
+            [shell.tree, shell.ownSidebar].contains { $0.map { message.hwnd == $0.assumingMemoryBound(to: HWND__.self) } ?? false }
+        }
+        let shell = failedPage ? NativeApp.shell(for: GetAncestor(message.hwnd, UINT(GA_ROOT))) : NativeApp.shells.first(where: owner)
         guard let shell, let chord = Keys.chord(virtualKey: Int32(truncatingIfNeeded: message.wParam)) else { return false }
         if let command = WindowsKeymap.fixedWindowCommand(for: chord) {
             shell.windowCommand(command)
@@ -5102,6 +5114,12 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             return 0
         case UINT(NT_SIDEBAR_CLICK):
             if let point = UnsafePointer<NtSidebarPoint>(bitPattern: Int(lParam)) { shell.ownSidebarClick(point.pointee) }
+            return 0
+        case UINT(NT_SIDEBAR_KEY):
+            shell.ownSidebarKey(Int32(truncatingIfNeeded: wParam))
+            return 0
+        case UINT(NT_SIDEBAR_CHAR):
+            shell.ownSidebarCharacter(UInt16(truncatingIfNeeded: wParam))
             return 0
         case UINT(WM_NOTIFY):
             if let result = shell.customDraw(lParam) { return result }

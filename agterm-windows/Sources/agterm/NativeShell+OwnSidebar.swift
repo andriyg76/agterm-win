@@ -62,7 +62,22 @@ extension NativeShell {
         let anchor = ownLayout?.anchor(at: nt_sidebar_offset(ownSidebar))
         let layout = SidebarLayout(roots.map { node($0.item) }, metrics: metrics, measure: NativeSidebarMeasure.shared)
         ownLayout = layout
-        let offset = layout.offset(for: anchor, fallback: nt_sidebar_offset(ownSidebar), viewport: nt_sidebar_viewport(ownSidebar))
+        let viewport = nt_sidebar_viewport(ownSidebar)
+        var offset = layout.offset(for: anchor, fallback: nt_sidebar_offset(ownSidebar), viewport: viewport)
+        // the keyboard's entry is a workspace only until a session is selected some other way
+        if let cursor = ownCursor, cursor == selected || !layout.entries.contains(where: { $0.id == cursor && $0.isWorkspace }) || selected != ownShownSelection {
+            ownCursor = nil
+        }
+        // a selection made anywhere, a key, a command or the control API, scrolls into view
+        if selected != ownShownSelection { ownReveal = selected }
+        ownShownSelection = selected
+        var revealed = false
+        if let reveal = ownReveal, let index = layout.entries.firstIndex(where: { $0.id == reveal }) {
+            offset = layout.offset(revealing: index, from: offset, viewport: viewport)
+            revealed = true
+        }
+        ownReveal = nil
+        let caret = ownCaretID
         let marks = Set(sidebarMarksForOwnSidebar)
         // every string and run table stays alive until nt_sidebar_set has copied it
         var keep: [[UInt16]] = []
@@ -76,7 +91,7 @@ extension NativeShell {
         for entry in layout.entries {
             let content = drawn[entry.id]
             var flags: Int32 = 0
-            if entry.id == selected { flags |= Int32(NT_SIDEBAR_SELECTED) }
+            if entry.id == caret { flags |= Int32(NT_SIDEBAR_SELECTED) }
             if marks.contains(entry.id) { flags |= Int32(NT_SIDEBAR_MARKED) }
             if content?.ended == true { flags |= Int32(NT_SIDEBAR_ENDED) }
             if entry.expanded { flags |= Int32(NT_SIDEBAR_EXPANDED) }
@@ -129,6 +144,7 @@ extension NativeShell {
             entries[index].runs = runPointers[index].map { UnsafePointer($0) }
         }
         nt_sidebar_set(ownSidebar, entries, Int32(entries.count), layout.contentHeight, metrics.fontSize, max(9, metrics.fontSize - 1.5), offset)
+        if revealed { nt_sidebar_scroll_to(ownSidebar, offset, 0) }
     }
 
     /// ownSidebarClick does what a click on the drawn sidebar asks: a chevron folds, a session is selected.
@@ -146,5 +162,88 @@ extension NativeShell {
     private func ownTag(_ id: Foundation.UUID) -> Int64? {
         guard let rows = renderedRows, let index = rows.firstIndex(where: { $0.shape.id == id }), rowTags.indices.contains(index) else { return nil }
         return rowTags[index]
+    }
+
+    var ownCaretID: Foundation.UUID? { ownCursor ?? selected }
+
+    private var ownCaretIndex: Int? {
+        guard let caret = ownCaretID else { return nil }
+        return ownLayout?.entries.firstIndex { $0.id == caret }
+    }
+
+    /// toggleOwnSidebarFocus is F6: into the drawn sidebar, and from it back to the terminal. False without one, so F6
+    /// reaches the terminal.
+    func toggleOwnSidebarFocus() -> Bool {
+        guard let ownSidebar, IsWindowVisible(ownSidebar.assumingMemoryBound(to: HWND__.self)) else { return false }
+        if nt_sidebar_has_focus(ownSidebar) != 0 {
+            focus()
+        } else {
+            nt_sidebar_focus(ownSidebar)
+            ownReveal = ownCaretID
+            pushOwnSidebar()
+        }
+        return true
+    }
+
+    /// ownSidebarKey moves the keyboard's entry as a TreeView's keys do; reaching a session selects it and keeps the
+    /// keyboard here. Enter goes to the terminal, or folds a workspace; Escape goes back to the terminal.
+    func ownSidebarKey(_ key: Int32) {
+        guard let layout = ownLayout, let ownSidebar else { return }
+        let caret = ownCaretIndex
+        switch key {
+        case VK_RETURN:
+            if let caret, layout.entries[caret].isWorkspace, let tag = ownTag(layout.entries[caret].id) {
+                folded(tag, expanded: !layout.entries[caret].expanded)
+            } else {
+                focus()
+            }
+            return
+        case VK_ESCAPE:
+            showMarks([])
+            focus()
+            return
+        default: break
+        }
+        let keys: [Int32: SidebarLayout.Key] = [VK_UP: .up, VK_DOWN: .down, VK_HOME: .home, VK_END: .end, VK_PRIOR: .pageUp,
+                                                 VK_NEXT: .pageDown, VK_LEFT: .left, VK_RIGHT: .right]
+        guard let move = keys[key] else { return }
+        switch layout.move(from: caret, move, viewport: nt_sidebar_viewport(ownSidebar)) {
+        case .caret(let index): ownMoveCaret(to: index)
+        case .fold(let index, let expanded):
+            if let tag = ownTag(layout.entries[index].id) { folded(tag, expanded: expanded) }
+        case .none: break
+        }
+    }
+
+    /// ownSidebarCharacter is type-ahead: letters typed within a second find the next entry whose name starts with them,
+    /// and one letter typed again steps through the entries it starts.
+    func ownSidebarCharacter(_ unit: UInt16) {
+        guard unit >= 0x20, unit != 0x7F, let scalar = Unicode.Scalar(unit), let layout = ownLayout else { return }
+        let now = GetTickCount64()
+        if now - ownTypedAt > 1000 { ownTyped = "" }
+        ownTypedAt = now
+        let letter = String(Character(scalar))
+        ownTyped += letter
+        let caret = ownCaretIndex
+        // a longer prefix may still fit the entry the keyboard is on
+        var found = layout.match(ownTyped, after: ownTyped.count > 1 ? caret.map { $0 - 1 } : caret)
+        if found == nil, Set(ownTyped.lowercased()).count == 1 {
+            found = layout.match(letter, after: caret)
+        }
+        if let found { ownMoveCaret(to: found) }
+    }
+
+    private func ownMoveCaret(to index: Int) {
+        guard let layout = ownLayout, layout.entries.indices.contains(index) else { return }
+        let entry = layout.entries[index]
+        ownReveal = entry.id
+        if let tag = ownTag(entry.id), tag > 0, Int(tag) <= tagged.count {
+            ownCursor = nil
+            showMarks([])
+            select(tagged[Int(tag) - 1], records: true)
+        } else {
+            ownCursor = entry.id
+        }
+        pushOwnSidebar()
     }
 }
