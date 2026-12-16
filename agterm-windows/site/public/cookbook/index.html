@@ -96,6 +96,10 @@
             <a href="same-dir"><img src="../assets/cookbook/same-dir-2.webp" width="1813" height="1020" loading="lazy" alt="Both panes of a split in services\billing" /></a>
             <figcaption><a class="anchor" href="same-dir">Same dir</a><span class="how">One key moves the split's other pane to the focused pane's folder, if it sits idle at a prompt.</span></figcaption>
           </figure>
+          <figure id="html-doc-overlay">
+            <a href="html-doc-overlay"><img src="../assets/cookbook/html-doc-overlay-1.webp" width="1813" height="1020" loading="lazy" alt="A brief page titled Login lockout over a WSL session" /></a>
+            <figcaption><a class="anchor" href="html-doc-overlay">HTML doc overlay</a><span class="how">Ask Claude Code to /agdoc a plan or a PR, and the page opens over its session.</span></figcaption>
+          </figure>
           <figure id="annotate-document">
             <a href="annotate-document"><img src="../assets/cookbook/annotate-document-3.webp" width="1920" height="1080" loading="lazy" alt="The page reopened with Claude&#x27;s edits and a question card offering SQLite, Postgres or the existing database" /></a>
             <figcaption><a class="anchor" href="annotate-document">Annotate document</a><span class="how">Ask Claude Code to /webrev a plan or a draft.</span></figcaption>
@@ -119,7 +123,7 @@
             hooks post the session's status, and the agterm skill (Help ▸ Install Agent Skill…) teaches it the rest. The
             recipes split along that line.</p>
           <ul>
-            <li><strong>Recipes an agent runs for you.</strong> <a href="annotate-document">Annotate document</a> and
+            <li><strong>Recipes an agent runs for you.</strong> <a href="html-doc-overlay">HTML doc overlay</a>, <a href="annotate-document">annotate document</a> and
               <a href="backlog-picker">backlog picker</a> are skills: the agent opens the page or the picker, waits for your
               answer and acts on it. <a href="session-snapshot">Session snapshot</a> records each session's Claude
               conversation so a restore resumes it.</li>
