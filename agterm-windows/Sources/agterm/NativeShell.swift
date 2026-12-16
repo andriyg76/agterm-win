@@ -290,6 +290,7 @@ final class NativeShell {
     var ownCursor: Foundation.UUID?
     var ownShownSelection: Foundation.UUID?
     var ownReveal: Foundation.UUID?
+    private var ownRenaming: Foundation.UUID?
     var ownTyped = ""
     var ownTypedAt: UInt64 = 0
     private var pendingCreatedSession: (server: Foundation.UUID, session: Foundation.UUID, records: Bool)?
@@ -2094,9 +2095,33 @@ final class NativeShell {
         guard let tree, let id else { return }
         let row = items[id] ?? sidebarGroups.first { rowID(destination: $0.destination) == id }?.item
         guard let item = row, items[id] == nil || canRename(id) else { return }
+        if ownSidebar != nil { return ownRename(id) }
         requestedSidebarRename = id
         defer { requestedSidebarRename = nil }
         nt_tree_edit(tree, item)
+    }
+
+    /// ownRename opens the drawn sidebar's field over `id`'s name, scrolled into view first.
+    private func ownRename(_ id: Foundation.UUID) {
+        guard let view = ownSidebar, let layout = ownLayout, let index = layout.entries.firstIndex(where: { $0.id == id }),
+              let name = name(of: id) else { return }
+        nt_sidebar_scroll_to(view, layout.offset(revealing: index, from: nt_sidebar_offset(view), viewport: nt_sidebar_viewport(view)), 0)
+        let rect = layout.entries[index].name
+        var box = [rect.x, rect.y, rect.width, rect.height]
+        ownRenaming = id
+        nt_sidebar_edit(view, &box, Array(name.utf16) + [0])
+    }
+
+    /// ownRenamed ends the drawn sidebar's rename as labelEdit ends the tree's.
+    fileprivate func ownRenamed(keep: Bool, text: UnsafePointer<UInt16>?) {
+        guard let id = ownRenaming else { return }
+        ownRenaming = nil
+        let name = keep ? text.map { String(decodingCString: $0, as: UTF16.self) } : nil
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if let name { rename(id, to: name) }
+            focus()
+        }
     }
 
     /// labelEdit answers the tree's in-place rename: it starts from the plain name, and the result renames the local
@@ -2320,7 +2345,8 @@ final class NativeShell {
         case .newSession: launchInSidebar(activeSidebarDestination)
         case .newRootSession: launchInSidebar(rootSidebarDestination)
         case .newServerSession: newServerSessionInFront()
-        case .renameSession: startRename(selected)
+        // the drawn sidebar's keyboard may stand on a workspace, which is what F2 renames there
+        case .renameSession: startRename(ownSidebar.map { nt_sidebar_has_focus($0) != 0 } == true ? ownCaretID : selected)
         case .restartSession: restartFromUI(selected)
         case .revealSession: if let selected { _ = revealSession(selected) }
         case .closeSession:
@@ -4354,7 +4380,30 @@ final class NativeShell {
     fileprivate func treeMenu(x: Int32, y: Int32) {
         guard let tree else { return }
         var point = POINT(x: x, y: y)
-        let tag = nt_tree_item_at(tree, &point.x, &point.y)
+        sidebarMenu(nt_tree_item_at(tree, &point.x, &point.y), at: point)
+    }
+
+    /// ownSidebarMenu shows the drawn sidebar's menu for the entry under a right click, or under the keyboard's entry.
+    fileprivate func ownSidebarMenu(_ lParam: LPARAM) {
+        guard let view = ownSidebar, let layout = ownLayout, let hwnd = HWND(bitPattern: Int(bitPattern: view)) else { return }
+        let scale = Double(GetDpiForWindow(hwnd)) / 96, offset = nt_sidebar_offset(view)
+        var point: POINT
+        let index: Int?
+        if NativeShell.fromKeyboard(lParam) {
+            index = ownCaretIndex
+            let name = index.map { layout.entries[$0].name }
+            point = POINT(x: Int32((name?.x ?? 0) * scale), y: Int32(((name?.maxY ?? 0) - offset) * scale))
+            ClientToScreen(hwnd, &point)
+        } else {
+            point = POINT(x: Int32(Int16(truncatingIfNeeded: lParam)), y: Int32(Int16(truncatingIfNeeded: lParam >> 16)))
+            var local = point
+            ScreenToClient(hwnd, &local)
+            index = layout.index(atY: Double(local.y) / scale + offset)
+        }
+        sidebarMenu(index.flatMap { ownTag(layout.entries[$0].id) } ?? 0, at: point)
+    }
+
+    private func sidebarMenu(_ tag: Int64, at point: POINT) {
         let session = tag > 0 && tag <= Int64(tagged.count) ? tagged[Int(tag) - 1] : nil
         let destination = sidebarGroup(tag) ?? session.map(sidebarDestination(for:)) ?? rootSidebarDestination
         let names = menuServers
@@ -5115,6 +5164,12 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             return 0
         case UINT(NT_SIDEBAR_KEY):
             shell.ownSidebarKey(Int32(truncatingIfNeeded: wParam))
+            return 0
+        case UINT(NT_SIDEBAR_EDITED):
+            shell.ownRenamed(keep: wParam == 1, text: UnsafePointer<UInt16>(bitPattern: Int(lParam)))
+            return 0
+        case UINT(WM_CONTEXTMENU) where shell.ownSidebar.map { UInt(bitPattern: Int(bitPattern: $0)) } == wParam:
+            shell.ownSidebarMenu(lParam)
             return 0
         case UINT(NT_SIDEBAR_CHAR):
             shell.ownSidebarCharacter(UInt16(truncatingIfNeeded: wParam))

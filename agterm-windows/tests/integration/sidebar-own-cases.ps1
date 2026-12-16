@@ -221,5 +221,33 @@ $shellCases["sidebar-own-keys"] = {
     Press "short-end" @(0x23)
     Expect "short End" "docs preview" "agterm-sidebar"
     Press "short-home" @(0x24)
+    # F2 renames the keyboard's entry in a field over its name; Enter keeps the text, Escape drops it
+    Press "short-end-again" @(0x23)
+    Press "f2" @(0x71)
+    Expect "F2" "docs preview" "Edit"
+    Press "f2-typed" @() "preview v2"
+    Press "f2-enter" @(0x0D)
+    Expect "F2 Enter" "preview v2" ""
+    Press "f6-back" @(0x75)
+    Press "f2-again" @(0x71)
+    Press "f2-escape" @() "dropped"
+    Press "f2-escaped" @(0x1B)
+    Expect "F2 Escape" "preview v2" ""
+    # the menu key opens the keyboard's entry's menu under it, a session's here and a workspace's on Left
+    Press "f6-menu" @(0x75)
+    foreach ($menuCase in @(@("session", "Rename Session"), @("workspace", "Rename Workspace"))) {
+        if ($menuCase[0] -eq "workspace") { Press "left-to-site" @(0x25) }
+        $sidebar = [AgtermSidebarKeys]::Focus($window)
+        [AgtermWin32]::PostMessageW($sidebar, 0x007B, $sidebar, [IntPtr]-1) | Out-Null
+        $menu = Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32768") | Select-Object -First 1 } 5
+        if (-not $menu) { [void]$failures.Add("the menu key opened no menu on the $($menuCase[0])"); continue }
+        $script:step++
+        Save-Snapshot $Shell ("keys-{0:d2}-menu-{1}" -f $script:step, $menuCase[0])
+        if ([AgtermWin32]::MenuTitles($menu) -notcontains $menuCase[1]) {
+            [void]$failures.Add("the $($menuCase[0]) menu has no $($menuCase[1]): $([AgtermWin32]::MenuTitles($menu) -join ',')")
+        }
+        Send-Escape $menu
+        Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32768").Count -eq 0 } 5 | Out-Null
+    }
     @($failures)
 }

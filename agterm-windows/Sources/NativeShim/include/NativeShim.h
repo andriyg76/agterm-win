@@ -251,7 +251,7 @@ typedef struct NtSidebarEntry {
     int32_t tint_parts, progress_state, progress_percent;
 } NtSidebarEntry;
 // NT_SIDEBAR_CLICK goes to the parent with lParam an NtSidebarPoint: content coordinates, `kind` 1 a click, 2 a double
-// click, 3 a right click, `keys` 1 Ctrl and 2 Shift. NT_SIDEBAR_SCROLLED tells it the view moved.
+// click, `keys` 1 Ctrl and 2 Shift. A right click reaches it as WM_CONTEXTMENU. NT_SIDEBAR_SCROLLED tells it the view moved.
 typedef struct NtSidebarPoint {
     double x, y;
     int32_t kind, keys;
@@ -271,6 +271,11 @@ double nt_sidebar_offset(void *view);
 // nt_sidebar_scroll_to moves the view to `offset`, clamped: gliding there when `animated` and Windows' animations are on.
 void nt_sidebar_scroll_to(void *view, double offset, int32_t animated);
 void nt_sidebar_focus(void *view);
+// nt_sidebar_edit opens a rename's field over `name` (an entry's name rect) holding `text`. Enter, or the field losing the
+// keyboard or the view scrolling, sends the parent NT_SIDEBAR_EDITED with wParam 1 and lParam the text; Escape with 0.
+#define NT_SIDEBAR_EDITED 0x810D
+void nt_sidebar_edit(void *view, const double name[4], const uint16_t *text);
+int32_t nt_sidebar_editing(void *view);
 int32_t nt_sidebar_has_focus(void *view);
 double nt_sidebar_viewport(void *view);
 void nt_sidebar_blink(void *view, int32_t level);
