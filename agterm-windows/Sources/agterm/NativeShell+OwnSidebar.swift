@@ -175,7 +175,7 @@ extension NativeShell {
 
     var ownCaretID: Foundation.UUID? { ownCursor ?? selected }
 
-    /// ownFold folds as the tree's chevron does; the TreeView folded itself, the drawn sidebar shows it once rebuilt.
+    /// ownFold folds a workspace or a session's companions and shows it at once, not on the store's next pass.
     private func ownFold(_ tag: Int64, expanded: Bool) {
         folded(tag, expanded: expanded)
         // after folded's own hop, which changes the store
@@ -267,7 +267,7 @@ extension NativeShell {
         pushOwnSidebar()
     }
 
-    /// ownSidebarDrag answers the drawn sidebar's NT_SIDEBAR_DRAG as sidebarDrag answers the tree's, and says where to show it.
+    /// ownSidebarDrag answers the drawn sidebar's NT_SIDEBAR_DRAG from the drop planner, and says where to show it.
     func ownSidebarDrag(_ query: inout NtSidebarDrag) -> LRESULT {
         guard let layout = ownLayout else { return 0 }
         switch query.phase {

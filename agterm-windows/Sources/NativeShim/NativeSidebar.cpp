@@ -41,6 +41,7 @@ struct Sidebar {
     double offset = 0;         // 96-DPI units scrolled from the top
     double fontSize = 13, infoSize = 11.5;
     int blinkLevel = 0;
+    int progressPhase = -1;  // the indeterminate segment's place along its slide in thousandths, -1 held in the middle
     double target = 0;  // where a wheel glide is heading, 96-DPI units
     bool gliding = false;
     // a press that may become a drag, in client pixels; a drag the parent accepted, and what it shows
@@ -216,7 +217,7 @@ void fillRect(HDC dc, const RECT &rect, COLORREF color) {
 
 // drawProgress paints a session's 2 unit bar as a Mac's SidebarProgressBar: the accent while running, red for an error,
 // amber for a pause, the whole track without a percent, and a 30% segment in the middle while indeterminate.
-void drawProgress(HDC dc, const RECT &track, const NtSidebarEntry &entry) {
+void drawProgress(HDC dc, const RECT &track, const NtSidebarEntry &entry, int phase) {
     fillRect(dc, track, RGB(0x3B, 0x3D, 0x47));
     const bool dark = nt_chrome_is_dark();
     const COLORREF color = entry.progress_state == 2 ? (dark ? RGB(0xFF, 0x45, 0x3A) : RGB(0xFF, 0x3B, 0x30))
@@ -226,8 +227,9 @@ void drawProgress(HDC dc, const RECT &track, const NtSidebarEntry &entry) {
     RECT bar = track;
     if (entry.progress_state == 3) {
         const int segment = width * 3 / 10;
-        bar.left = track.left + (width - segment) / 2;
+        bar.left = phase < 0 ? track.left + (width - segment) / 2 : track.left - segment + (width + segment) * phase / 1000;
         bar.right = bar.left + segment;
+        IntersectRect(&bar, &bar, &track);
     } else {
         bar.right = track.left + width * (entry.progress_percent < 0 ? 100 : entry.progress_percent) / 100;
     }
@@ -302,7 +304,7 @@ void paintEntry(Sidebar *sidebar, HDC dc, const Entry &entry, int clientWidth) {
             }
         }
     }
-    if (has(source.progress) && source.progress_state) drawProgress(dc, pixels(sidebar, source.progress), source);
+    if (has(source.progress) && source.progress_state) drawProgress(dc, pixels(sidebar, source.progress), source, sidebar->progressPhase);
 }
 
 // paintDrop shows where a drag would land: a ring on the entry it would go into, or a line where it would be put.
@@ -483,10 +485,7 @@ int lastChildOf(const Sidebar *sidebar, int index) {
 RECT screenRect(const Sidebar *sidebar, int index) {
     RECT client{};
     GetClientRect(sidebar->window, &client);
-    double frame[4];
-    memcpy(frame, sidebar->entries[index].source.frame, sizeof(frame));
-    frame[1] -= sidebar->offset;
-    RECT rect = pixels(sidebar, frame);
+    RECT rect = pixels(sidebar, sidebar->entries[index].source.frame);
     rect.right = client.right;
     MapWindowPoints(sidebar->window, nullptr, reinterpret_cast<POINT *>(&rect), 2);
     return rect;
@@ -1108,6 +1107,9 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam, LPARAM lPar
         SendMessageW(GetParent(window), NT_SIDEBAR_CLICK, 0, reinterpret_cast<LPARAM>(&point));
         return 0;
     }
+    case WM_NCHITTEST:
+        if (SendMessageW(GetParent(window), NT_DIVIDER_HIT, 0, lParam)) return HTTRANSPARENT;
+        break;
     case WM_GETOBJECT:
         if (static_cast<long>(lParam) == UiaRootObjectId) {
             IRawElementProviderFragment *root = rootOf(sidebar);
@@ -1287,4 +1289,32 @@ extern "C" void nt_sidebar_edit(void *view, const double name[4], const uint16_t
 extern "C" int32_t nt_sidebar_editing(void *view) {
     Sidebar *sidebar = of(static_cast<HWND>(view));
     return sidebar && sidebar->edit;
+}
+
+extern "C" int32_t nt_sidebar_progress_frame(void *view, int32_t phase) {
+    Sidebar *sidebar = of(static_cast<HWND>(view));
+    if (!sidebar) return 0;
+    sidebar->progressPhase = phase;
+    bool any = false;
+    for (int index = 0; index < sidebar->count; ++index) {
+        const NtSidebarEntry &entry = sidebar->entries[index].source;
+        if (entry.progress_state != 3 || !has(entry.progress)) continue;
+        any = true;
+        RECT rect = pixels(sidebar, entry.progress);
+        rect.right = rect.right + 1;
+        InvalidateRect(sidebar->window, &rect, FALSE);
+    }
+    return any;
+}
+
+extern "C" void nt_sidebar_apply_colors(void *view) {
+    Sidebar *sidebar = of(static_cast<HWND>(view));
+    if (!sidebar) return;
+    // the scroll bar follows the theme's lightness
+    SetWindowTheme(sidebar->window, nt_chrome_is_dark() ? L"DarkMode_Explorer" : L"Explorer", nullptr);
+    if (sidebar->editBrush) {
+        DeleteObject(sidebar->editBrush);
+        sidebar->editBrush = CreateSolidBrush(nt_chrome_sb_highlight());
+    }
+    RedrawWindow(sidebar->window, nullptr, nullptr, RDW_INVALIDATE | RDW_FRAME | RDW_ALLCHILDREN);
 }

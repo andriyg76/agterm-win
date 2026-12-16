@@ -1,4 +1,4 @@
-# The sidebar drawn from SidebarLayout (#720) against the TreeView (AGTERM_SIDEBAR=tree) on the same scene:
+# The sidebar drawn from SidebarLayout (#720) on a scene of
 # top-level sessions and a companion, a workspace, info lines, statuses, a progress bar and a name too long to fit.
 # Dot-sourced by shell-cases.ps1.
 
@@ -60,9 +60,8 @@ function New-ShowcaseScene([string]$State) {
     Invoke-Ctl $State @("session", "select", "--target", $polish) | Out-Null
 }
 
-foreach ($variant in @("own", "tree")) {
+foreach ($variant in @("own")) {
     $name = "sidebar-$variant-scene"
-    if ($variant -eq "tree") { $shellLaunches[$name] = @{ Environment = { param($State) @{ AGTERM_SIDEBAR = "tree" } } } }
     $shellCases[$name] = {
         param($Shell)
         $window = Get-ShellWindow $Shell
@@ -77,7 +76,6 @@ foreach ($variant in @("own", "tree")) {
         @()
     }
     $name = "sidebar-$variant-showcase"
-    if ($variant -eq "tree") { $shellLaunches[$name] = @{ Environment = { param($State) @{ AGTERM_SIDEBAR = "tree" } } } }
     $shellCases[$name] = {
         param($Shell)
         if (-not (Get-ShellWindow $Shell)) { return @("no visible agterm-shell window") }
@@ -175,7 +173,6 @@ function Get-SelectedName([string]$State) {
 
 # Keys in the drawn sidebar (#720): F6 in and out, arrows select as they go and keep the keyboard, Left climbs to the
 # workspace and folds it, type-ahead finds by name; End scrolls the last entry into a short window.
-$shellLaunches["sidebar-own-keys"] = @{ Environment = { param($State) @{ AGTERM_SIDEBAR = "own" } } }
 $shellCases["sidebar-own-keys"] = {
     param($Shell)
     $window = Get-ShellWindow $Shell
@@ -303,7 +300,6 @@ function Get-WorkspaceOf([string]$State, [string]$Name) {
 
 # Mouse in the drawn sidebar (#720), driven through its UI Automation tree: Ctrl clicks mark two sessions, a drag of one moves
 # both into another workspace, a drag held by the bottom edge of a short window scrolls on its own and drops past the end.
-$shellLaunches["sidebar-own-drag"] = @{ Environment = { param($State) @{ AGTERM_SIDEBAR = "own" } } }
 $shellCases["sidebar-own-drag"] = {
     param($Shell)
     $window = Get-ShellWindow $Shell
