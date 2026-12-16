@@ -19,12 +19,6 @@ struct ServerCommand: ParsableCommand {
     )
 }
 
-#if os(Windows)
-let platformSubcommands: [ParsableCommand.Type] = [Serve.self, InstallHooks.self, Install.self, Start.self]
-#else
-let platformSubcommands: [ParsableCommand.Type] = [Serve.self, InstallHooks.self, HealUserManager.self]
-#endif
-
 struct Serve: ParsableCommand {
     static let configuration = CommandConfiguration(abstract: "Serve the catalog and its sessions (the default).")
 
@@ -54,13 +48,6 @@ struct InstallHooks: ParsableCommand {
     }
 }
 
-struct HealUserManager: ParsableCommand {
-    static let configuration = CommandConfiguration(
-        abstract: "Make a systemd user manager that a mount over XDG_RUNTIME_DIR hides, as WSLg's does, reachable again.",
-        discussion: "Exits 0 when its private socket answers at the path, 4 when it stays hidden, 3 when no manager runs."
-    )
-}
-
 /// The running executable's directory: `/proc/self/exe` or `_NSGetExecutablePath`, resolved, never `argv[0]`.
 func executableDirectory() -> String {
     #if os(Windows)
@@ -80,12 +67,6 @@ func executableDirectory() -> String {
     return (String(cString: resolved) as NSString).deletingLastPathComponent
     #endif
 }
-
-#if os(Windows)
-let agtermctlExecutable = "agtermctl.exe"
-#else
-let agtermctlExecutable = "agtermctl"
-#endif
 
 // exits 1 when a step was skipped or refused, so an install script can report the hooks as incomplete
 func installHooks(_ command: InstallHooks) -> Never {
@@ -124,13 +105,7 @@ if let install = parsed as? InstallHooks { installHooks(install) }
 if parsed is Install { exit(WindowsInstaller.run(executableDirectory: executableDirectory())) }
 if parsed is Start { exit(WindowsInstaller.startInstalled()) }
 #else
-if parsed is HealUserManager {
-    switch UserManagerBus(environment: ProcessInfo.processInfo.environment)?.heal() {
-    case .reachable: exit(0)
-    case .hidden: exit(4)
-    case .absent, nil: exit(3)
-    }
-}
+if parsed is HealUserManager { exit(HealUserManager.run()) }
 #endif
 guard let command = parsed as? Serve else { ServerCommand.exit(withError: CleanExit.helpRequest(ServerCommand.self)) }
 // replies and streams write with MSG_NOSIGNAL; this covers the pipes to the zmx processes the server runs
@@ -150,43 +125,7 @@ do {
 }
 
 #if os(Windows)
-// Foundation traps on a missing standard handle, on a write and when Process passes stdin to a helper: a detached start
-// has none, and freeing the task's console leaves dead ones, so both read NUL and log to the state directory
-func logToStateDirectory() {
-    let nul = "NUL".withCString(encodedAs: UTF16.self) {
-        CreateFileW($0, DWORD(GENERIC_READ), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), nil, DWORD(OPEN_EXISTING), 0, nil)
-    }
-    if let nul, nul != INVALID_HANDLE_VALUE { SetStdHandle(STD_INPUT_HANDLE, nul) }
-    try? FileManager.default.createDirectory(atPath: configuration.stateDirectory, withIntermediateDirectories: true)
-    let path = (configuration.stateDirectory as NSString).appendingPathComponent("agterm-server.log")
-    let log = path.withCString(encodedAs: UTF16.self) {
-        CreateFileW($0, DWORD(GENERIC_WRITE), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), nil, DWORD(CREATE_ALWAYS),
-                    DWORD(FILE_ATTRIBUTE_NORMAL), nil)
-    }
-    let nulOut = "NUL".withCString(encodedAs: UTF16.self) {
-        CreateFileW($0, DWORD(GENERIC_WRITE), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), nil, DWORD(OPEN_EXISTING), 0, nil)
-    }
-    guard let log = [log, nulOut].compactMap({ $0 }).first(where: { $0 != INVALID_HANDLE_VALUE }) else { return }
-    SetStdHandle(STD_OUTPUT_HANDLE, log)
-    SetStdHandle(STD_ERROR_HANDLE, log)
-    // the C runtime's descriptors keep the handles it started with; a Swift runtime failure writes to descriptor 2
-    let descriptor = _open_osfhandle(intptr_t(bitPattern: log), 0)
-    if descriptor >= 0 {
-        _dup2(descriptor, 1)
-        _dup2(descriptor, 2)
-    }
-}
-// started by the logon task, the server owns a console of its own, whose window would stay open; started from a shell,
-// it shares that shell's console and keeps it. Before the server starts: FileHandle.standardError keeps the first handle
-// it reads, and starting reads it.
-var consoleProcesses = [DWORD](repeating: 0, count: 2)
-let standardError = GetStdHandle(STD_ERROR_HANDLE)
-// a task's start can hand over a stale handle value: GetFileType answers unknown for one that names nothing
-if standardError == nil || standardError == INVALID_HANDLE_VALUE || GetFileType(standardError) == DWORD(FILE_TYPE_UNKNOWN) {
-    logToStateDirectory()
-} else if GetConsoleProcessList(&consoleProcesses, 2) == 1, FreeConsole() {
-    logToStateDirectory()
-}
+logWithoutOwnConsole(stateDirectory: configuration.stateDirectory)
 #endif
 
 let server: AgtermServer

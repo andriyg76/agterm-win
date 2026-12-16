@@ -348,28 +348,8 @@ public enum ZmxSupport {
         return stableHash(canonical)
     }
 
-    #if os(Windows)
-    /// legacyWindowsSocketDirectory is where agterm-win 0.44.1.11 and earlier kept Live daemons; a later version ends them.
-    public static func legacyWindowsSocketDirectory(forStateDirectory stateDirectory: String) -> String {
-        "\(stateDirectory)\\zmx\\\(stateHash(stateDirectory))"
-    }
-
-    #endif
-
-    static let localIDLength = 16
-
     public static func daemonName(for paneIdentity: UUID) -> String {
         namePrefix + compactUUID(paneIdentity)
-    }
-
-    /// localDaemonName names a pane's daemon on this host. agterm-win's is opaque, as short as its socket path needs, and
-    /// alone in its state directory's socket folder; every other host's is `daemonName(for:)`.
-    public static func localDaemonName(for paneIdentity: UUID) -> String {
-        #if os(Windows)
-        opaqueID(compactUUID(paneIdentity), length: localIDLength)
-        #else
-        daemonName(for: paneIdentity)
-        #endif
     }
 
     /// The pane identity `daemonName(for:)` built `name` from, nil for any other name, agterm-win's opaque local ones included.
@@ -389,12 +369,6 @@ public enum ZmxSupport {
         #endif
         return daemonNameBody(name) != nil
     }
-
-    static func isLocalID(_ name: String) -> Bool {
-        name.utf8.count == localIDLength && name.utf8.allSatisfy(base58Digits.contains)
-    }
-
-    private static let base58Digits = Set(base58Alphabet)
 
     private static func daemonNameBody(_ name: String) -> Substring? {
         guard name.hasPrefix(namePrefix) else { return nil }

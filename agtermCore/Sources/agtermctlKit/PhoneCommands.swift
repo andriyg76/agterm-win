@@ -2,9 +2,6 @@ import ArgumentParser
 import agtermCore
 import Foundation
 import QRCodeGenerator
-#if os(Windows)
-import WinSDK
-#endif
 
 /// `agtermctl phone` pairs the phones allowed to reach this host over ssh and lists or removes them. It edits this
 /// user's own `~/.ssh/authorized_keys` directly and never goes through the control socket.
@@ -49,15 +46,9 @@ struct Phone: ParsableCommand {
         func run() throws {
             let identity = HostIdentity.current()
             let store = AuthorizedPhones(file: identity.defaultKeysFile)
-            guard let executable = Bundle.main.executableURL?.resolvingSymlinksInPath() else {
+            guard let redeemer = Bundle.main.executableURL?.resolvingSymlinksInPath().nativePath else {
                 throw SocketClientError("cannot tell where agtermctl is installed")
             }
-            #if os(Windows)
-            // URL.path spells a drive path with forward slashes, which the authorized_keys command must not carry.
-            let redeemer = executable.withUnsafeFileSystemRepresentation { $0.map { String(cString: $0) } } ?? executable.path
-            #else
-            let redeemer = executable.path
-            #endif
             var context = Context(identity: identity, store: store, redeemer: redeemer)
             let output: (String) -> Void = { FileHandle.standardOutput.write(Data(($0 + "\n").utf8)) }
             guard json else { return try execute(context, output: output) }
@@ -209,9 +200,7 @@ struct Phone: ParsableCommand {
         /// `deadline` passes, so only a whole typed line can approve.
         static func readAnswer(from fd: Int32, until deadline: Date) -> String? {
             #if os(Windows)
-            // a console line ends in CR LF
-            return BoundedInput.blockingRead(from: fd, limit: 64, until: deadline, line: true)
-                .map { String(decoding: $0.last == 0x0D ? $0.dropLast() : $0, as: UTF8.self) }
+            return windowsReadAnswer(from: fd, until: deadline)
             #else
             var line = Data()
             while true {
@@ -259,11 +248,7 @@ struct Phone: ParsableCommand {
         // ctrl-c and a hangup remove the invite before exiting, so a cancelled code stops working at once
         static func onInterrupt(_ cleanup: @escaping @Sendable () -> Void) {
             #if os(Windows)
-            interruptCleanup = cleanup
-            _ = SetConsoleCtrlHandler({ _ in
-                Pair.interruptCleanup?()
-                Foundation.exit(130)
-            }, true)
+            windowsOnInterrupt(cleanup)
             #else
             for number in [SIGINT, SIGTERM, SIGHUP] {
                 signal(number, SIG_IGN)
@@ -278,9 +263,7 @@ struct Phone: ParsableCommand {
             #endif
         }
 
-        #if os(Windows)
-        nonisolated(unsafe) private static var interruptCleanup: (@Sendable () -> Void)?
-        #else
+        #if !os(Windows)
         nonisolated(unsafe) private static var signalSources: [DispatchSourceSignal] = []
         #endif
     }
@@ -302,10 +285,7 @@ struct Phone: ParsableCommand {
         func run() throws {
             // a client that never finishes its request must not hold the invite's process open
             #if os(Windows)
-            guard let input = BoundedInput.blockingRead(from: STDIN_FILENO, limit: Self.inputLimit, until: Date().addingTimeInterval(15),
-                                                        line: false) else {
-                throw SocketClientError("no request of at most \(Self.inputLimit) bytes arrived on stdin within 15 seconds")
-            }
+            let input = try Self.windowsInput()
             #else
             alarm(15)
             let input = FileHandle.standardInput.readData(ofLength: Self.inputLimit + 1)

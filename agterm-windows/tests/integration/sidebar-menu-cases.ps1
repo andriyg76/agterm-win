@@ -311,6 +311,19 @@ $shellCases["companion-moves"] = {
         if ([AgtermWin32]::MenuTitles($menu) -contains "Move Under") { $failures += "a top-level row offers Move Under" }
         Send-Escape $menu
     }
+
+    # umputun/agterm#1119 (#627): --expect-companions closes the group only while its companions are the ones named
+    Note "session close --expect-companions"
+    $notes = (Invoke-Ctl $state @("session", "new", "--parent", $ids.alpha, "--name", "notes", "--command", "cmd.exe /d /k", "--no-select")).result.id
+    $local = "$((@((Invoke-Ctl $state @("window", "list")).result.windows | ? { -not $_.remote }) | Select-Object -First 1).id)"
+    if (-not $notes -or -not $local) { return $failures + @("no companion '$notes' or local window '$local' for the checked close") }
+    # a list naming another companion is stale; an empty value would not survive Windows PowerShell's argument passing
+    $stale = Invoke-Ctl $state @("session", "close", "--window", $local, "--target", $ids.alpha, "--expect-companions", [guid]::NewGuid().ToString().ToUpper())
+    if ($stale.ok -or "$($stale.error)" -notmatch "companions changed") { $failures += "a stale companion list replied $($stale | ConvertTo-Json -Compress)" }
+    if (-not (Get-Node $state $ids.alpha)) { $failures += "a refused checked close still closed alpha" }
+    $checked = Invoke-Ctl $state @("session", "close", "--window", $local, "--target", $ids.alpha, "--expect-companions", $notes)
+    if (-not $checked.ok) { $failures += "the checked close replied $($checked | ConvertTo-Json -Compress)" }
+    elseif (-not (Wait-Until { -not (Get-Node $state $ids.alpha) -and -not (Get-Node $state $notes) } 10)) { $failures += "the checked close left alpha or its companion" }
     $failures
 }
 
