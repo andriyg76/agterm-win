@@ -51,7 +51,7 @@ function Invoke-ServerPanes($Shell, $Backend) {
 
     # #713: remote list is the app's, so the server window in front names no window on it
     $listed = Invoke-Ctl $state @("remote", "list")
-    if (-not $listed.ok -or -not @($listed.result.remotes.entries | ? { $_.name -eq $Backend.Name })) {
+    if (-not $listed.ok -or -not @($listed.result.remotes.entries | ? { $_.label -eq $Backend.Name })) {
         $failures += "remote list with the server window in front replied $($listed | ConvertTo-Json -Compress -Depth 5)"
     }
 
