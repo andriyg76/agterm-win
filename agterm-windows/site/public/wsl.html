@@ -178,6 +178,12 @@
           </ul>
           <p>Nothing needs root. Offline, download the tarball yourself and run
             <code>agtermctl server install &lt;name&gt; --from &lt;file&gt;</code>; it must still match the sha256.</p>
+          <h3>Update it from the distribution</h3>
+          <p><code>agterm-server update</code>, run in the distribution (or on any Linux or Windows host that runs
+            agterm-win's agterm-server), brings it to agterm-win's latest release without agterm-win: it downloads that
+            release's archive with <code>curl</code> (<code>wget</code> when there is no curl), checks it against the
+            release's <code>agterm-server.sha256</code> and installs it as above. Sessions keep running.
+            <code>agterm-server update --check</code> only reports the installed and the latest version.</p>
           <h3>Which distributions it offers</h3>
           <p>Every distribution <code>wsl.exe --list</code> shows, through <code>remotes.conf</code>
             (File ▸ Settings ▸ Edit Remotes…). When the file does not exist yet, agterm-win writes it with one record
@@ -242,6 +248,7 @@ wsl = 'Debian'</pre>
               <tr><td><code>agtermctl session new --remote Ubuntu</code></td><td>Starts a session on that server; name it afterwards with <code>session rename</code>, since <code>--remote</code> takes no <code>--name</code></td></tr>
               <tr><td><code>agtermctl tree --window &lt;id&gt;</code></td><td>The server window's workspaces and sessions</td></tr>
               <tr><td><code>agtermctl server install Ubuntu [--from FILE]</code></td><td>Installs or upgrades agterm-server there without opening a window</td></tr>
+              <tr><td><code>agterm-server update [--check]</code></td><td>Run in the distribution: updates its agterm-server to agterm-win's latest release, or only reports it</td></tr>
               <tr><td><code>agtermctl session new --command "wsl.exe -d Ubuntu --cd ~"</code></td><td>A local WSL session from a script</td></tr>
             </tbody>
           </table></div>

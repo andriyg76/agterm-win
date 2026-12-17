@@ -202,6 +202,9 @@ enum WindowsInstaller {
             if manager.fileExists(atPath: from, isDirectory: &isDirectory), isDirectory.boolValue {
                 try manager.createDirectory(atPath: to, withIntermediateDirectories: true)
                 try place(from, at: to, stamp: stamp)
+            } else if manager.fileExists(atPath: to), manager.contentsEqual(atPath: from, andPath: to) {
+                // an unchanged file stays where it is: a running zmx daemon's exe is neither rewritten nor set aside
+                continue
             } else {
                 try put(to, stamp: stamp) { try manager.moveItem(atPath: from, toPath: $0) }
             }
@@ -331,11 +334,15 @@ enum WindowsInstaller {
     /// gets NUL and its log as standard handles, and inherits nothing else: Foundation traps without them, and an
     /// inherited ssh pipe would hold the session open.
     private static func spawnDetached(_ layout: ServerWindowsInstall.Layout) -> (process: HANDLE, brokeAway: Bool)? {
-        try? FileManager.default.createDirectory(atPath: layout.state, withIntermediateDirectories: true)
+        spawnDetached([layout.server] + ServerWindowsInstall.serveArguments(layout), log: layout.state + #"\agterm-server.log"#)
+    }
+
+    /// spawnDetached starts `arguments` the same way, for `update`'s install, which stops the server that runs it.
+    static func spawnDetached(_ arguments: [String], log: String) -> (process: HANDLE, brokeAway: Bool)? {
+        try? FileManager.default.createDirectory(atPath: (log as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
         guard let input = openInheritable("NUL", access: DWORD(GENERIC_READ), disposition: DWORD(OPEN_EXISTING)) else { return nil }
         defer { CloseHandle(input) }
-        guard let output = openInheritable(layout.state + #"\agterm-server.log"#, access: DWORD(GENERIC_WRITE),
-                                           disposition: DWORD(CREATE_ALWAYS)) else { return nil }
+        guard let output = openInheritable(log, access: DWORD(GENERIC_WRITE), disposition: DWORD(CREATE_ALWAYS)) else { return nil }
         defer { CloseHandle(output) }
         var size: SIZE_T = 0
         _ = InitializeProcThreadAttributeList(nil, 1, 0, &size)
@@ -345,7 +352,7 @@ enum WindowsInstaller {
         guard InitializeProcThreadAttributeList(attributes, 1, 0, &size) else { return nil }
         defer { DeleteProcThreadAttributeList(attributes) }
         var handles: [HANDLE?] = [input, output]
-        let line = ([layout.server] + ServerWindowsInstall.serveArguments(layout)).map { "\"\($0)\"" }.joined(separator: " ")
+        let line = arguments.map { "\"\($0)\"" }.joined(separator: " ")
         let flags = DWORD(DETACHED_PROCESS) | DWORD(CREATE_NEW_PROCESS_GROUP) | DWORD(EXTENDED_STARTUPINFO_PRESENT)
         return handles.withUnsafeMutableBufferPointer { list -> (process: HANDLE, brokeAway: Bool)? in
             // PROC_THREAD_ATTRIBUTE_HANDLE_LIST, a macro the importer does not bring over

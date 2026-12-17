@@ -25,7 +25,7 @@ tarball="$ROOT/build/server/agterm-server-0.0.0-linux-$arch.tar.gz"
 # the login shell parses the quoted command first, it may be fish or tcsh, and tcsh rejects a quoted newline; a
 # single-quoted word with no quote or backslash inside reads the same in every shell. ServerInstall sends this string.
 # shellcheck disable=SC2016 # $HOME expands on the host
-unpack='set -e; lib="$HOME/.local/lib/agterm-server"; mkdir -p "$HOME/.local/lib"; rm -rf "$lib.new" "$lib.old"; mkdir "$lib.new"; tar -xzf - -C "$lib.new"; if [ -e "$lib" ]; then mv "$lib" "$lib.old"; fi; mv "$lib.new" "$lib"; rm -rf "$lib.old"'
+unpack='set -e; lib="$HOME/.local/lib/agterm-server"; mkdir -p "$HOME/.local/lib"; rm -rf "$lib.new" "$lib.old"; mkdir "$lib.new"; tar -xzf - -C "$lib.new"; if [ -f "$lib/zmx" ] && cmp -s "$lib/zmx" "$lib.new/zmx" 2>/dev/null; then mv -f "$lib/zmx" "$lib.new/zmx"; fi; if [ -e "$lib" ]; then mv "$lib" "$lib.old"; fi; mv "$lib.new" "$lib"; rm -rf "$lib.old"'
 "${SSH[@]}" "sh -c '$unpack'" <"$tarball"
 
 status=0

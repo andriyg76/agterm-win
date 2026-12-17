@@ -42,80 +42,16 @@ public enum WindowsUpdates {
         public var asksStore: Bool { self == .store }
     }
 
-    /// feed is GitHub's latest release of this fork, which leaves out patches of an older `release/v*` line.
-    public static let feed = URL(string: "https://api.github.com/repos/andriyg76/agterm-win/releases/latest")!
+    public static let feed = ReleaseFeed.agtermWin
     public static let wingetCommand = "winget upgrade andriyg76.agterm-win"
     public static let chocoCommand = "choco upgrade agterm-win"
     /// checkInterval is Sparkle's default, a day.
     public static let checkInterval: TimeInterval = 24 * 60 * 60
 
-    /// Release is what the feed offers: its version, its page, and each architecture's installer and checksum file.
-    public struct Release: Equatable, Sendable {
-        public let version: String
-        public let page: URL
-        public let assets: [String: URL]
+    public typealias Release = ReleaseFeed.Release
+    public typealias Version = ReleaseFeed.Version
 
-        public init(version: String, page: URL, assets: [String: URL]) {
-            self.version = version
-            self.page = page
-            self.assets = assets
-        }
-
-        /// installer is the setup.exe release.ps1 names for `arch` (`x64`, `arm64`).
-        public func installer(arch: String) -> (name: String, url: URL)? {
-            let name = "agterm-win-\(version)-\(arch)-setup.exe"
-            return assets[name].map { (name, $0) }
-        }
-
-        /// checksum is the installer's `.sha256`, one line naming its digest.
-        public func checksum(arch: String) -> URL? { installer(arch: arch).flatMap { assets[$0.name + ".sha256"] } }
-
-        /// parse reads GitHub's release JSON; the tag is `v<version>`.
-        public static func parse(_ data: Data) -> Release? {
-            struct Asset: Decodable {
-                let name: String
-                let browser_download_url: URL
-            }
-            struct Payload: Decodable {
-                let tag_name: String
-                let html_url: URL
-                let assets: [Asset]?
-            }
-            guard let payload = try? JSONDecoder().decode(Payload.self, from: data) else { return nil }
-            let version = payload.tag_name.hasPrefix("v") ? String(payload.tag_name.dropFirst()) : payload.tag_name
-            guard Version(version) != nil else { return nil }
-            let assets = Dictionary((payload.assets ?? []).map { ($0.name, $0.browser_download_url) }) { first, _ in first }
-            return Release(version: version, page: payload.html_url, assets: assets)
-        }
-    }
-
-    /// Version compares dotted numbers part by part, a missing part counting as 0, so the Store's `0.45.3.0` equals `0.45.3`.
-    public struct Version: Comparable, Sendable {
-        let parts: [Int]
-
-        /// A fork suffix such as `-agw.1` counts by its numbers, so a dev stage of 0.44.0-agw.1 is older than 0.44.1013.
-        public init?(_ text: String) {
-            let parts = text.split(whereSeparator: { $0 == "." || $0 == "-" }).compactMap { Int($0) }
-            guard !parts.isEmpty, parts.allSatisfy({ $0 >= 0 }) else { return nil }
-            self.parts = parts
-        }
-
-        public static func < (lhs: Version, rhs: Version) -> Bool {
-            for index in 0..<max(lhs.parts.count, rhs.parts.count) {
-                let left = index < lhs.parts.count ? lhs.parts[index] : 0, right = index < rhs.parts.count ? rhs.parts[index] : 0
-                if left != right { return left < right }
-            }
-            return false
-        }
-
-        public static func == (lhs: Version, rhs: Version) -> Bool { !(lhs < rhs) && !(rhs < lhs) }
-    }
-
-    /// isNewer is whether `offered` is a later version than `current`; an unreadable one is never offered.
-    public static func isNewer(_ offered: String, than current: String) -> Bool {
-        guard let offered = Version(offered), let current = Version(current) else { return false }
-        return current < offered
-    }
+    public static func isNewer(_ offered: String, than current: String) -> Bool { ReleaseFeed.isNewer(offered, than: current) }
 
     /// Action is what the update dialog's first button does on this channel.
     public enum Action: Equatable, Sendable {
@@ -230,4 +166,15 @@ public struct UpdateSettings: Codable, Equatable, Sendable {
     public func status(channel: WindowsUpdates.Channel) -> ControlUpdateStatus {
         ControlUpdateStatus(automaticChecks: automaticChecks == true, lastCheck: lastCheck, channel: channel.rawValue)
     }
+}
+
+extension ReleaseFeed.Release {
+    /// installer is the setup.exe release.ps1 names for `arch` (`x64`, `arm64`).
+    public func installer(arch: String) -> (name: String, url: URL)? {
+        let name = "agterm-win-\(version)-\(arch)-setup.exe"
+        return assets[name].map { (name, $0) }
+    }
+
+    /// checksum is the installer's `.sha256`, one line naming its digest.
+    public func checksum(arch: String) -> URL? { installer(arch: arch).flatMap { assets[$0.name + ".sha256"] } }
 }
