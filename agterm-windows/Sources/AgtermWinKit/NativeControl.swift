@@ -361,8 +361,14 @@ public enum NativeControl {
             case .success(nil): return ControlResponse(ok: true, result: ControlResult(tree: tree(host)))
             case .success(let remote?):
                 guard let store = host.remoteStore(remote) else { return failure("remote window is not connected") }
-                // the density, dialog style, app icon and server updates are the app's, so a server window's tree reports them as the local one does
+                // the density, dialog style, app icon and server updates are the app's, so a server window's tree reports them as the local one does;
+                // its dashboard is its own when it answers for itself
+                let dashboard = remote == host.windowID ? host.dashboard : nil
                 return ControlResponse(ok: true, result: ControlResult(tree: store.controlTree(paneForeground: { _ in nil },
+                                                                                           dashboardMembers: { dashboard?.members.map(\.controlRef) },
+                                                                                           dashboardHighlighted: { dashboard?.highlighted?.controlRef },
+                                                                                           dashboardFontSize: { dashboard?.fontSize },
+                                                                                           dashboardFontMode: { dashboard.map { NativeDashboard.fontModeName($0.fontMode) } },
                                                                                            flaggedLayout: host.flaggedLayout,
                                                                                            sidebarDensity: host.sidebarDensity,
                                                                                            dialogStyle: host.dialogStyle,
