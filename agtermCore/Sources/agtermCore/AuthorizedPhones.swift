@@ -214,15 +214,20 @@ public struct AuthorizedPhones: Sendable {
     /// addInvite installs `invite`'s throwaway key, accepted by sshd only until it expires and only to run
     /// `redeemer phone redeem <id>`, after sweeping expired invites and requests. `redeemer` is an absolute agtermctl
     /// path. With `confirm` a redeem only records the phone's request, which `confirm` must accept.
-    func addInvite(_ invite: PairingInvite, redeemer: String, confirm: Bool = false, now: Date = Date()) throws {
-        guard Self.redeemerWord(redeemer) != nil else { throw Failure.io("cannot use \(redeemer) in an authorized_keys command") }
+    /// `shell` runs the command (`ForcedShell.configured` when pairing); nil takes the redeemer's own platform's.
+    func addInvite(_ invite: PairingInvite, redeemer: String, confirm: Bool = false, shell: ForcedShell? = nil,
+                   now: Date = Date()) throws {
+        let shell = shell ?? (redeemer.hasPrefix("/") ? .posix : .cmd)
+        guard let command = Self.redeemCommand(redeemer, id: invite.id, shell: shell) else {
+            throw Failure.io(Self.redeemRefusal(redeemer, shell: shell))
+        }
         guard let target = try resolve(creating: true) else { throw Failure.io("cannot create \(file.path)") }
         try locked(target) {
             let current = try read(target)
             var lines = AuthorizedKeysLines(current?.bytes ?? Data())
             lines.removeInvites { $0.expires <= now }
             lines.removePendings { $0.phone.expires <= now }
-            let options = "\(Self.inviteOptions(redeemer: redeemer, id: invite.id)),expiry-time=\"\(Self.expiryText(invite.expires))\""
+            let options = "restrict,command=\"\(command)\",expiry-time=\"\(Self.expiryText(invite.expires))\""
             let marker = "\(Self.inviteMarker):\(invite.id.uuidString.lowercased()):\(Int(invite.expires.timeIntervalSince1970))"
                 + (confirm ? ":\(Self.confirmFlag)" : "")
             lines.append(Data("\(options) ssh-ed25519 \(invite.publicKey) \(marker)".utf8))
@@ -396,12 +401,15 @@ public struct AuthorizedPhones: Sendable {
 
     static let inviteMarker = "agterm-pairing"
 
-    static func inviteOptions(redeemer: String, id: UUID) -> String {
-        "restrict,command=\"\(redeemerWord(redeemer) ?? redeemer) phone redeem \(id.uuidString.lowercased())\""
-    }
 
     // UTC with `Z`, which OpenSSH reads from 9.1; an invite is issued only by sshd 9.3 or later, see `matchedConfig`
-    static func expiryText(_ date: Date) -> String { UTCTime.compact(date) }
+    static func expiryText(_ date: Date) -> String {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.timeZone = TimeZone(identifier: "UTC")
+        format.dateFormat = "yyyyMMddHHmmss'Z'"
+        return format.string(from: date)
+    }
 
     /// cleanName drops control characters, whitespace and quotes: the name ends agterm's marker comment, which must stay
     /// one unquoted field for the entry to read back as agterm's.
@@ -580,7 +588,7 @@ struct AuthorizedKeysLines {
             guard marker.count == 3 || (marker.count == 4 && marker[3] == AuthorizedPhones.confirmFlag),
                   marker[0] == AuthorizedPhones.inviteMarker, let id = UUID(uuidString: marker[1]),
                   let deadline = TimeInterval(marker[2]),
-                  let shape = fields[0].wholeMatch(of: /restrict,command="(?:'\/[^'"\\]+'|\\"[A-Za-z]:\\[^'"%\n]+\\") phone redeem ([0-9a-f-]{36})",expiry-time="\d{14}Z"/),
+                  let shape = fields[0].wholeMatch(of: /restrict,command="(?:[^"\\\n]|\\[^\n])+ phone redeem ([0-9a-f-]{36})",expiry-time="\d{14}Z"/),
                   UUID(uuidString: String(shape.1)) == id else { return nil }
             return Invite(index: index, id: id, expires: Date(timeIntervalSince1970: deadline), confirm: marker.count == 4)
         }

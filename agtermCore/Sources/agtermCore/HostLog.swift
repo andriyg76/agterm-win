@@ -46,7 +46,7 @@ public enum HostLog {
 
     /// append adds one `ISO8601 message` line at the end of `file`, opened for appending, shared, and closed again.
     public static func append(_ message: String, to file: URL) {
-        let line = Array("\(UTCTime.iso8601(Date())) \(message)\n".utf8)
+        let line = Array("\(ISO8601DateFormatter().string(from: Date())) \(message)\n".utf8)
         locked(file.path) {
             rotateIfFull(file.path)
             #if os(Windows)

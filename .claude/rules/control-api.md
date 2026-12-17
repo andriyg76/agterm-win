@@ -318,6 +318,11 @@ so the release build CI tests runs them (#670).
 Every address field that pairs (`--address`, Pair Phone's field, Add Phone's editable combo) takes `PairingAddress`: host or
 host:port, `[v6]:port`, the port defaulting to sshd's; `phone pair` refuses a `--port` that contradicts it, and
 `RemoteSession.phonePairCommand` sends the port as `--port`.
+Win32-OpenSSH runs a key's forced command as `DefaultShell -c COMMAND`, so the invite's command is written for the shell the
+registry names (`ForcedShell`): `"PATH"` for cmd and agterm-sh, `& 'PATH'` for PowerShell, which reads a quoted path followed
+by words as a parse error, and an unknown shell refuses the code.
+On Windows a dropped ssh connection never ends the session's stdin, so `phone pair --json` also ends when its nearest sshd
+ancestor exits (`PairInput.sshSession`).
 Each redeem writes one `PhoneRedeemRecord` line (invite id, phone name, key fingerprint, outcome, the exact refusal) to
 `HostLog`, the host's ordinary log: `agterm-win.log` on Windows, never `agterm-server.log`'s long-lived handle there;
 `agterm-server.log` on Linux; syslog on macOS. A waiting `phone pair` or Add Phone whose invite ends reads the newest record

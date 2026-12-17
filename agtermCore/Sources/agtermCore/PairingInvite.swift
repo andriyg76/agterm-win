@@ -82,7 +82,7 @@ extension HostIdentity {
         }
         guard let invite = makeInvite(now: now) else { return .refused("ssh-keygen could not make a pairing key") }
         do {
-            try store.addInvite(invite, redeemer: redeemer, confirm: confirm, now: now)
+            try store.addInvite(invite, redeemer: redeemer, confirm: confirm, shell: .configured, now: now)
         } catch let failure as AuthorizedPhones.Failure {
             return .refused(failure.message)
         } catch {
