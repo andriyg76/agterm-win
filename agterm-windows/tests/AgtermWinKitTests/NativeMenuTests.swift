@@ -90,7 +90,7 @@ struct NativeMenuTests {
         var file = NativeMenu.Structure()
         file.canOpenDirectory = true
         let entry = NativeMenu.sessions(profiles: profiles, canCloseSession: false, structure: file).first { $0.pick == .command(.openDirectory) }
-        #expect(entry?.title == "Open Directory…" && entry?.enabled == true && entry?.shortcut == "Ctrl+O")
+        #expect(entry?.title == "Open Directory…" && entry?.enabled == true && entry?.shortcut == "Ctrl+Shift+O")
         #expect(NativeMenu.Command.openDirectory.isStructure)
     }
 

@@ -83,7 +83,7 @@ struct TitleBarTests {
         #expect(TitleBar.Button.close.tip() == nil)
         #expect(TitleBar.Button.sidebar.command == .toggleSidebar)
         #expect(bar.span(of: .sidebar).right <= bar.menuSpans[0].span.left)
-        #expect(TitleBar.Button.dashboard.tip() == "Dashboard (Ctrl+Shift+G)")
+        #expect(TitleBar.Button.dashboard.tip() == "Dashboard (Ctrl+Shift+M)")
         #expect(TitleBar.Button.split.command == .toggleSplit && TitleBar.Button.quick.command == .quickTerminal)
         #expect(TitleBar.Button.allCases.filter(\.isCaption) == [.minimize, .maximize, .close])
     }
@@ -108,8 +108,8 @@ struct TitleBarTests {
         let shown = TitleBar(width: 1300, sidebarWidth: 240, dpi: 96, elements: [])
         #expect(shown.trailing.last == .customCommands && shown.span(of: .customCommands).right == shown.span(of: .minimize).left)
         #expect(shown.span(of: .quick).right == shown.span(of: .customCommands).left)
-        #expect(TitleBar.Button.customCommands.tip() == "Custom commands (Ctrl+Shift+O)")
-        #expect(TitleBar.Button.customCommands.tip([.customCommandPalette: ""]) == "Custom commands")
+        #expect(TitleBar.Button.customCommands.tip() == "Custom commands")
+        #expect(TitleBar.Button.customCommands.tip([.customCommandPalette: "Ctrl+Shift+U"]) == "Custom commands (Ctrl+Shift+U)")
     }
 
     @Test func theRecentSessionsButtonLeadsTheBarUntilInterfaceHidesIt() {

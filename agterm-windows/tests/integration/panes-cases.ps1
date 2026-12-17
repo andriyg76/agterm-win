@@ -130,9 +130,9 @@ $shellCases["panes-ui"] = {
     Note "dashboard chord"
     $terminal = Get-Panes $window | Select-Object -First 1
     [AgtermInput]::FocusOn($terminal)
-    [AgtermInput]::SendChord($terminal, 0x47, $true)
+    [AgtermInput]::SendChord($terminal, 0x4D, $true)
     $members = Wait-Until { $m = (Invoke-Ctl $state @("tree")).result.tree.dashboardMembers; if ($m) { , $m } } 5
-    if (@($members).Count -ne 2) { $failures += "Ctrl+Shift+G opened a dashboard of '$($members -join ', ')', not the split's two panes" }
+    if (@($members).Count -ne 2) { $failures += "Ctrl+Shift+M opened a dashboard of '$($members -join ', ')', not the split's two panes" }
     else {
         Save-Snapshot $Shell "dashboard"
         Send-Escape $window

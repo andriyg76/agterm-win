@@ -28,15 +28,16 @@ These defaults are applied by this change. Existing menu/control actions stay av
 | Quick Terminal | Ctrl+backtick | Ctrl+backtick | In-app toggle; a system-wide shortcut requires an explicit `global-hotkey` configuration. |
 | Session Palette | Ctrl+P | Ctrl+P | Intentionally takes Ctrl+P from shell history navigation. |
 | Command Palette | Ctrl+Shift+P | Ctrl+Shift+P | Search application commands. |
-| Custom Commands | Ctrl+Shift+O | Ctrl+Shift+O | Navigate ▸ Custom Commands: run a `keymap.conf` command against the selected session. |
+| Custom Commands | Ctrl+Shift+O | None | Navigate ▸ Custom Commands: run a `keymap.conf` command against the selected session. |
 | Recent-session switcher | Ctrl+Tab / Ctrl+Shift+Tab | Ctrl+Tab / Ctrl+Shift+Tab | Hold Ctrl: the window's ten most recent sessions in the sidebar's current scope, the previous one highlighted; Tab walks the list, releasing Ctrl selects, Esc cancels (Windows also opens Start on Ctrl+Esc; the switch ends with the window's focus either way). Fixed, ahead of the keymap and every window, as on macOS. The title bar's recent-sessions button lists the same sessions less the current one. |
-| Show Attention | Ctrl+Shift+I | Ctrl+Alt+I | Open the Attention palette for non-idle agent sessions, also from the title-bar attention indicator when Settings ▸ Notifications shows it. Ctrl+Shift+I still pastes on Windows. |
+| Show Attention | Ctrl+Shift+I | Ctrl+Shift+I | Open the Attention palette for non-idle agent sessions, also from the title-bar attention indicator when Settings ▸ Notifications shows it. |
 | Previous / next Attention session | Ctrl+Option+Up / Down | Ctrl+Alt+Up / Down | Navigate menu: step through blocked and completed sessions in sidebar order, wrapping, revealing the pane that set the status. Keymap actions `previous_attention_session` / `next_attention_session`; `session go --to prev-attention|next-attention`. |
 | Clear Status | None | None | File menu, the command palette, and the menu of a session row with a status: clears the status by hand, as `agtermctl session status idle` does. |
 | Mark for Attention | None | None | An idle session row's menu: a completed status that visiting the session keeps, so attention navigation stops on it. |
-| Dashboard | Command+Shift+G | Ctrl+Shift+G | Existing local-pane dashboard. |
+| Dashboard | Command+Shift+G | Ctrl+Shift+M | Existing local-pane dashboard; agterm-linux's chord. |
+| Flag Session | Command+Shift+F | Ctrl+Shift+G | Flag or unflag the selected session; agterm-linux's chord. Keymap action `toggle_flag`. |
 | Copy | Command+C | Ctrl+Shift+C; Ctrl+Insert | Ctrl+C also copies while a terminal selection exists; otherwise it reaches the process. |
-| Paste | Command+V | Ctrl+Shift+V; Shift+Insert; Ctrl+Shift+I | All three invoke the same paste action. |
+| Paste | Command+V | Ctrl+Shift+V; Shift+Insert | Both invoke the same paste action. |
 | Select All | Command+A | Ctrl+Shift+A | Terminal selection. |
 | Settings | Command+, | Ctrl+,; Ctrl+Alt+S | Both open Settings. |
 | Close Window / Quit | Close button / Command+Q | Alt+F4 / Ctrl+Shift+Q | The close button, Alt+F4 and File ▸ Close Window close this window and keep it in the window library; closing the last open local window quits. Ctrl+Shift+Q and File ▸ Quit quit. Outside Live sessions, running local sessions are confirmed first: "Close “name”?" for a window, "Quit agterm?" for the app. |
@@ -44,7 +45,7 @@ These defaults are applied by this change. Existing menu/control actions stay av
 | Rename / Delete Window | None | None | Window menu and control actions; deleting the last window is refused. |
 | Previous / next window | None | None | Window menu and `window go`; steps through open windows, wrapping. |
 | Go to a window | Window menu | None | Navigate lists the open windows, server windows by their server's name, with the current one checked; the command palette offers each as `Window: <name>`. File ▸ Open Window still lists the whole library; the palette keeps its `Open Window ›` rows for closed windows. |
-| Open Directory | Command+O | Ctrl+O | Pick a folder and start a local session there, in the selected session's workspace or the clicked workspace row's; unavailable for server workspaces. Takes Ctrl+O from nano's write-out and readline's operate-and-get-next. |
+| Open Directory | Command+O | Ctrl+Shift+O | Pick a folder and start a local session there, in the selected session's workspace or the clicked workspace row's; unavailable for server workspaces. agterm-linux's chord; Ctrl+O stays the shell's. |
 | New Top-Level Session | None | None | File menu and palette: start the default profile among the local top-level sessions, whichever workspace is selected. Keymap action `new_root_session`. |
 | New Session on Server | None | None | Explicit server menu/control action, separate from Ctrl+N's active-context behavior. |
 | Attach Remote… | Command+Shift+R | Ctrl+Shift+R | File menu and palette, as on macOS: pick a `remotes.conf` remote (the only one is taken without asking), then one of its sessions, shown with its place, folder, programs and status. The session attaches at the end of the current workspace as a local row whose panes run `zmx attach` on the remote; a top-level session brings its companions. The row shows the remote session's status, HUD, notifications and asks. A panel over the selected session shows the progress and keeps a failure up for five seconds. Unavailable in a server window and with no remote. `agtermctl zmx tree HOST` and `zmx attach [--companions] HOST ID` do the same. Keymap action `attach_remote`. |
@@ -69,7 +70,6 @@ or control; a documented reservation is not a system-wide or runtime registratio
 |---|---|---|---|
 | New Workspace | Command+Shift+N | Ctrl+Shift+N | Workspace creation UI/action. |
 | Terminal Zoom | Command+Shift+Enter | Ctrl+Shift+Enter | Focused-terminal zoom action. |
-| Toggle Flag | Command+Shift+F | Ctrl+Shift+F | Session flags and action. |
 | Fullscreen | Command+Ctrl+F | F11 | True fullscreen/window restoration, not maximization; a window that quits in full screen reopens in it. Win+Shift+F is unassigned. |
 | Toggle Sidebar | Command+Ctrl+S | None | Sidebar visibility action; Ctrl+Alt+S belongs to Settings. |
 
@@ -84,6 +84,9 @@ Retired defaults include Ctrl+Shift+T/N/W/F for New Session / New Session on Ser
 Ctrl+= for increasing font size, Alt+Shift+=/- for splits, Alt+Left/Right for pane focus, F2 for Rename,
 Ctrl+Shift+R for Restart, and Ctrl+Shift+K for Clear Scrollback. Ctrl+Shift+J now toggles Overlay instead of Scratch.
 Ctrl+Tab no longer steps through sidebar neighbors; it is the recent-session switcher.
+Show Attention moved from Ctrl+Alt+I to Ctrl+Shift+I, which no longer pastes; Dashboard moved from Ctrl+Shift+G to
+Ctrl+Shift+M so Ctrl+Shift+G can flag the session, and Open Directory from Ctrl+O to Ctrl+Shift+O, leaving
+Custom Commands keyless: all matching agterm-linux.
 
 Ctrl+D (EOF), Ctrl+J (line feed), and Ctrl+Z (suspend) are not application shortcuts. The fixed editing and Settings
 aliases share the same conflict reservations as their primary shortcuts. Text fields, palettes, embedded pages,

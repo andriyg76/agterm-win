@@ -136,7 +136,7 @@ struct PaletteTests {
         let menu = NativeMenu.window(profiles: [], canCloseSession: false, sessionCount: 0, hasSelection: false, canPaste: false)
         #expect(menu.first { $0.pick == .command(.sessionPalette) }?.shortcut == "Ctrl+P")
         #expect(menu.first { $0.pick == .command(.commandPalette) }?.shortcut == "Ctrl+Shift+P")
-        #expect(menu.first { $0.pick == .command(.attentionPalette) }?.shortcut == "Ctrl+Alt+I")
+        #expect(menu.first { $0.pick == .command(.attentionPalette) }?.shortcut == "Ctrl+Shift+I")
     }
 
     @Test func attentionOmitsIdleAndSortsByStatusThenRecency() {
@@ -159,6 +159,6 @@ struct PaletteTests {
         #expect(Palette.customCommandRows(commands, enabled: false).allSatisfy { !$0.enabled && $0.subtitle.isEmpty })
         let navigate = NativeMenu.navigate(.init(), sessionCount: 1).map(\.pick)
         #expect(navigate.firstIndex(of: .command(.customCommandPalette)) == navigate.firstIndex(of: .command(.commandPalette)).map { $0 + 1 })
-        #expect(NativeMenu.Command.customCommandPalette.shortcut == "Ctrl+Shift+O" && Palette.Mode.customCommands.cue == "Run a custom command…")
+        #expect(NativeMenu.Command.customCommandPalette.shortcut.isEmpty && Palette.Mode.customCommands.cue == "Run a custom command…")
     }
 }

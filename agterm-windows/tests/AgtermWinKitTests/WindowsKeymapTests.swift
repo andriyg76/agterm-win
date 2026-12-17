@@ -113,8 +113,7 @@ struct WindowsKeymapTests {
         for chord in [Chord(mods: [.control, .shift], key: "c"), Chord(mods: [.control], key: "insert")] {
             #expect(WindowsKeymap.fixedCommand(for: chord, hasSelection: false) == .copy)
         }
-        for chord in [Chord(mods: [.control, .shift], key: "v"), Chord(mods: [.shift], key: "insert"),
-                      Chord(mods: [.control, .shift], key: "i")] {
+        for chord in [Chord(mods: [.control, .shift], key: "v"), Chord(mods: [.shift], key: "insert")] {
             #expect(WindowsKeymap.fixedCommand(for: chord, hasSelection: false) == .paste)
         }
         let copyOrInterrupt = Chord(mods: [.control], key: "c")
@@ -142,9 +141,9 @@ struct WindowsKeymapTests {
         #expect(keymap.shortcuts[.renameSession] == "" && keymap.diagnostics.isEmpty)
         #expect(press(&keymap, "p", control: true) == .command(.sessionPalette))
         #expect(press(&keymap, "p", control: true, shift: true) == .command(.commandPalette))
-        #expect(press(&keymap, "i", control: true, alt: true) == .command(.attentionPalette))
-        #expect(WindowsKeymap.fixedCommand(for: Chord(mods: [.control, .option], key: "i"), hasSelection: false) == nil)
-        #expect(press(&keymap, "g", control: true, shift: true) == .command(.dashboard))
+        #expect(press(&keymap, "i", control: true, shift: true) == .command(.attentionPalette))
+        #expect(press(&keymap, "g", control: true, shift: true) == .command(.toggleFlag))
+        #expect(press(&keymap, "m", control: true, shift: true) == .command(.dashboard))
         #expect(press(&keymap, "j", control: true, shift: true) == .command(.toggleOverlay))
         #expect(press(&keymap, "d", control: true, shift: true) == .command(.toggleSplit))
         #expect(press(&keymap, "1", control: true) == .command(.focusLeftPane))

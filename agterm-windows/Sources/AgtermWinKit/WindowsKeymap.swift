@@ -26,7 +26,7 @@ public struct WindowsKeymap: Sendable {
     /// reserved are the fixed chords of commands with no built-in action; a binding on one never fires.
     public static let reserved: [Chord: NativeMenu.Command] = [
         Chord(mods: [.control, .shift], key: "c"): .copy, Chord(mods: [.control, .shift], key: "v"): .paste,
-        Chord(mods: [.control, .shift], key: "a"): .selectAll, Chord(mods: [.control, .shift], key: "i"): .paste,
+        Chord(mods: [.control, .shift], key: "a"): .selectAll,
         Chord(mods: [.control], key: "insert"): .copy, Chord(mods: [.shift], key: "insert"): .paste,
         Chord(mods: [.option], key: "f4"): .closeWindow, Chord(mods: [.control, .shift], key: "q"): .quit,
         Chord(mods: [.control], key: ","): .settings,

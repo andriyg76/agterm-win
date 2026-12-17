@@ -21,7 +21,7 @@ public enum WindowsKeymapRules {
     /// reserved are the fixed chords of commands with no built-in action, by the command's menu title.
     public static let reserved: [Chord: String] = [
         Chord(mods: [.control, .shift], key: "c"): "Copy", Chord(mods: [.control, .shift], key: "v"): "Paste",
-        Chord(mods: [.control, .shift], key: "a"): "Select All", Chord(mods: [.control, .shift], key: "i"): "Paste",
+        Chord(mods: [.control, .shift], key: "a"): "Select All",
         Chord(mods: [.control], key: "insert"): "Copy", Chord(mods: [.shift], key: "insert"): "Paste",
         Chord(mods: [.option], key: "f4"): "Close Window", Chord(mods: [.control, .shift], key: "q"): "Quit",
         Chord(mods: [.control], key: ","): "Settings…",

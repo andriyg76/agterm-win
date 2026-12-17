@@ -141,7 +141,7 @@ public enum NativeMenu {
             }
             switch self {
             case .copy: return "Ctrl+Shift+C / Ctrl+Insert"
-            case .paste: return "Ctrl+Shift+V / Shift+Insert / Ctrl+Shift+I"
+            case .paste: return "Ctrl+Shift+V / Shift+Insert"
             case .selectAll: return "Ctrl+Shift+A"
             case .settings: return "Ctrl+, / Ctrl+Alt+S"
             case .closeWindow: return "Alt+F4"

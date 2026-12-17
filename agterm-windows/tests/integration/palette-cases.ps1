@@ -362,9 +362,9 @@ $shellCases["attention-close-shortcuts"] = {
     $terminal = [AgtermWin32]::VisibleChildren($window, "agterm-native") | Select-Object -First 1
     if (-not $terminal) { return @("no visible terminal") }
     [AgtermInput]::FocusOn($terminal)
-    Send-Chord $window 0x49 $false $true
+    Send-Chord $window 0x49 $true
     $palette = Wait-Until { Get-Palette $window } 5
-    if (-not $palette) { return @("Ctrl+Alt+I opened no Attention palette") }
+    if (-not $palette) { return @("Ctrl+Shift+I opened no Attention palette") }
     if (-not (Wait-Until { ((Get-Rows $palette) -join "|") -eq "waiting" } 5)) { return @("Attention did not list only the blocked session") }
     Send-Key $palette.Edit 0x0D
     if (-not (Wait-Until { (Get-Active $state).id -eq $blocked.result.id } 5)) { return @("Attention did not select the waiting session") }
@@ -374,9 +374,9 @@ $shellCases["attention-close-shortcuts"] = {
         $tree = Get-SidebarView $window
         if (-not $tree) { return @("no sidebar tree") }
         [AgtermInput]::FocusOn($tree)
-        Send-Chord $window 0x49 $false $true
+        Send-Chord $window 0x49 $true
         $palette = Wait-Until { Get-Palette $window } 5
-        if (-not $palette) { return @("Ctrl+Alt+I from the sidebar opened no Attention palette") }
+        if (-not $palette) { return @("Ctrl+Shift+I from the sidebar opened no Attention palette") }
         Send-Key $palette.Edit 0x1B
         if (-not (Wait-Until { -not (Get-Palette $window) } 5)) { return @("Escape did not close Attention") }
         [AgtermInput]::FocusOn($tree)
