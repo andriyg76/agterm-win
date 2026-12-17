@@ -132,18 +132,16 @@ public enum NativeMenu {
             }
         }
 
-        /// shortcut is the shipped chord's label; the keymap's own come in as `Shortcuts`.
+        /// shortcut is the shipped first chord's label; the keymap's own come in as `Shortcuts`.
         public var shortcut: String {
             if let action = WindowsKeymap.actions.first(where: { $0.command == self })?.action {
-                guard let chord = action.windowsDefaultChord else { return "" }
-                let label = WindowsKeymap.label(chord)
-                return WindowsKeymap.aliases.first { $0.action == action }.map { "\(label) / \(WindowsKeymap.label($0.chord))" } ?? label
+                return action.windowsDefaultChord.map(WindowsKeymap.label) ?? ""
             }
             switch self {
-            case .copy: return "Ctrl+Shift+C / Ctrl+Insert"
-            case .paste: return "Ctrl+Shift+V / Shift+Insert"
+            case .copy: return "Ctrl+Shift+C"
+            case .paste: return "Ctrl+Shift+V"
             case .selectAll: return "Ctrl+Shift+A"
-            case .settings: return "Ctrl+, / Ctrl+Alt+S"
+            case .settings: return "Ctrl+,"
             case .closeWindow: return "Alt+F4"
             case .quit: return "Ctrl+Shift+Q"
             default: return ""

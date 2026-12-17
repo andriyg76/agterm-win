@@ -109,17 +109,12 @@ public struct WindowsKeymap: Sendable {
         actions.first { $0.action == action }?.command
     }
 
-    /// shortcuts are the menu labels: each action's chord, and its first sequence when it has no chord.
+    /// shortcuts are the menu labels: each action's first keybind only, so an alias or alternative never lengthens one.
     public var shortcuts: NativeMenu.Shortcuts {
         var labels: NativeMenu.Shortcuts = [:]
         for (command, action) in Self.actions {
             let keybind = binds.first { $0.action == action }?.keybind
             labels[command] = keybind.map { $0.map(Self.label).joined(separator: ", ") } ?? ""
-        }
-        for (action, chord) in Self.aliases {
-            guard let command = Self.command(for: action), let primary = labels[command], primary != Self.label(chord),
-                  binds.contains(where: { $0.action == action && $0.keybind == [chord] }) else { continue }
-            labels[command] = "\(primary) / \(Self.label(chord))"
         }
         return labels
     }
