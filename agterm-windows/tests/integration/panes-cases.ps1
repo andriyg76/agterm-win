@@ -290,7 +290,7 @@ $shellCases["dashboard-cards"] = {
     if (-not $reply.ok) { return @("dashboard replied $($reply | ConvertTo-Json -Compress)") }
     $members = @((Invoke-Ctl $state @("tree")).result.tree.dashboardMembers) -join ","
     if ($members -ne "$($a):left,$($a):right,$($b):left,$($c):left") { $failures += "dashboardMembers are '$members'" }
-    if (-not (Wait-Until { @([AgtermWin32]::VisibleChildren($window, "SysTreeView32")).Count -eq 0 } 5)) { $failures += "the sidebar stayed beside the grid" }
+    if (-not (Wait-Until { -not (Get-Sidebar $window) } 5)) { $failures += "the sidebar stayed beside the grid" }
     if (@(Get-Panes $window).Count -ne 4) { $failures += "the grid shows $(@(Get-Panes $window).Count) terminals, not 4" }
     $client = New-Object AgtermWin32+Rect
     [AgtermWin32]::GetClientRect($window, [ref]$client) | Out-Null
@@ -321,7 +321,7 @@ $shellCases["dashboard-cards"] = {
     Save-Snapshot $Shell "dashboard-cards-click"
     if (-not (Wait-Until { -not (Invoke-Ctl $state @("tree")).result.tree.dashboardMembers } 5)) { $failures += "a click on a card did not enter it" }
     elseif (-not (Get-Node $state $b).active) { $failures += "a click on the blocked session's card did not select it" }
-    if (-not (Wait-Until { @([AgtermWin32]::VisibleChildren($window, "SysTreeView32")).Count -eq 1 } 5)) { $failures += "the sidebar did not come back" }
+    if (-not (Wait-Until { Get-Sidebar $window } 5)) { $failures += "the sidebar did not come back" }
     Save-Snapshot $Shell "dashboard-cards-entered"
     Invoke-Ctl $state @("session", "status", "idle", "--target", $a) | Out-Null
     Invoke-Ctl $state @("session", "status", "idle", "--target", $b) | Out-Null
