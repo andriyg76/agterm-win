@@ -52,8 +52,8 @@ struct ServerActionsProfilesTests {
     }
 
     @Test func theEditorLineQuotesTheFileForEachShell() {
-        #expect(ServerShell.cmd("cmd.exe").editorLine(#"C:\a b\p.properties"#)
-            == #"if defined EDITOR (%EDITOR% "C:\a b\p.properties") else (edit "C:\a b\p.properties")"#)
+        #expect(ServerShell.cmd("cmd.exe").editorLine(#"C:\A&B(1)\p.properties"#)
+            == #"if defined EDITOR (%EDITOR% C:\A^&B^(1^)\p.properties) else (edit C:\A^&B^(1^)\p.properties)"#)
         #expect(ServerShell.powerShell("pwsh.exe").editorLine(#"C:\o'k$x\p"#)
             == #"if ($env:EDITOR) { Invoke-Expression "$env:EDITOR 'C:\o''k`$x\p'" } else { edit 'C:\o''k$x\p' }"#)
         #expect(ServerShell.fish("/usr/bin/fish").editorLine("/home/o'k/p")

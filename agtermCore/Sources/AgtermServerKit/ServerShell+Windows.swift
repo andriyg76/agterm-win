@@ -43,7 +43,11 @@ extension ServerShell {
     func editorLine(_ path: String) -> String {
         let file = path.replacingOccurrences(of: "/", with: "\\")
         switch self {
-        case .cmd: return #"if defined EDITOR (%EDITOR% "\#(file)") else (edit "\#(file)")"#
+        case .cmd:
+            // a quote in `cmd /c`'s argument reaches cmd as \", so the file goes bare, `^`-escaped; a space in it splits
+            // (`launchProfilesEditor` passes the short name)
+            let bare = String(file.flatMap { "&|<>^()%!".contains($0) ? ["^", $0] : [$0] })
+            return "if defined EDITOR (%EDITOR% \(bare)) else (edit \(bare))"
         case .powerShell:
             let quoted = "'" + file.replacingOccurrences(of: "'", with: "''") + "'"
             let expanded = quoted.replacingOccurrences(of: "`", with: "``").replacingOccurrences(of: "$", with: "`$")
