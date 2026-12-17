@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.12.0.schema.json
 PackageIdentifier: andriyg76.agterm-win
 PackageVersion: {{Version}}
 PackageLocale: en-US
@@ -49,4 +49,4 @@ Tags:
 - codex
 ReleaseNotesUrl: https://github.com/andriyg76/agterm-win/releases/tag/v{{Version}}
 ManifestType: defaultLocale
-ManifestVersion: 1.10.0
+ManifestVersion: 1.12.0
