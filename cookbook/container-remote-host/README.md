@@ -4,6 +4,9 @@ Bring up a Linux container with docker compose and open it in agterm as a remote
 
 Author: [@andriyg76](https://github.com/andriyg76)
 
+<img src="screenshot-agent.png" alt="Claude Code's summary after bringing a box named shop up with box-up.ps1 on agterm for Windows" width="604">
+<img src="screenshot-window.png" alt="The shop box's remote window with a shell in ~/work" width="604">
+
 ## What it does
 
 `box-up.sh` (macOS) or `box-up.ps1` (agterm for Windows) takes a container from nothing to an open remote window:
@@ -73,4 +76,4 @@ agterm for Windows reaches the box without ssh, through a `docker` record in `re
 - The container runs privileged, so a process in it can reach the host's devices. Run only what you would run on the host.
 - `docker compose down` deletes the container, and with it every running session, the installed server and everything outside the `work` folder. A recreated container starts empty: run `box-up` again.
 - `box-up.ps1` adds the box's record to `remotes.conf` and never changes a record that is already there, one an earlier version wrote through `docker-tty.exe` included: replace that one with the `docker` record by hand. If it creates the file, agterm for Windows does not add its line per WSL distribution, since it writes that only when the file is missing.
-- Windows containers do not work as remote hosts yet: they need agterm-server for Windows.
+- It builds a Linux container only. For a Windows container, see [windows-container-remote-host](../windows-container-remote-host/).

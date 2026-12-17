@@ -30,7 +30,8 @@ If you want the shape without the voice, replace `say` with a `curl` to ntfy or 
 
 - agterm 0.16.0 or later. Event subscription through `agtermctl events` shipped in that release.
 - `jq`
-- `say` and `/bin/zsh`, both of which come with macOS
+- a voice: `say` on macOS; on Windows the system voice through `powershell.exe`, from Git Bash or from a WSL distribution; `spd-say` or `espeak` on a Linux desktop
+- `/bin/zsh` on macOS; bash elsewhere
 
 ## Setup
 
@@ -51,6 +52,18 @@ command "Toggle Status Announcer"  /bin/zsh -lc '~/bin/agt-announce.sh'
 No chord, so the entry is palette-only, which suits something you turn on once and forget. Add one if you want it on a key: the token after the quoted name is a chord when it carries a modifier.
 
 The login shell in that line is load-bearing. A custom command runs under the app's `PATH` rather than yours, which is the launchd default: `/usr/local/bin` plus the system directories, with no `/opt/homebrew/bin`. `agtermctl` resolves there because **Help ▸ Install Command Line Tool…** symlinks it into `/usr/local/bin`, but a Homebrew `jq` does not, and a custom command's output goes nowhere, so it would fail with nothing on screen to say why. `/bin/zsh -lc` sources your profile and puts your own `PATH` back.
+
+On agterm for Windows a custom command runs under `cmd.exe`, so the line names its shell by full path. Git Bash, with `jq` installed (`winget install jqlang.jq`), announces the PC's own sessions:
+
+```
+command "Toggle Status Announcer"  "C:\Program Files\Git\bin\bash.exe" -lc "$HOME/bin/agt-announce.sh"
+```
+
+A WSL distribution's agterm-server has its own sessions and its own event stream, so an announcer for them runs there, and speaks through Windows' voice:
+
+```
+command "Toggle WSL Status Announcer"  wsl.exe -d Ubuntu -e bash -lc "~/bin/agt-announce.sh"
+```
 
 Apply the file with File ▸ Reload Keymap or `agtermctl keymap reload`.
 

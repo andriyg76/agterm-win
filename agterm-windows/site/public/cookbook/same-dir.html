@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Same dir · agterm-win cookbook</title>
+    <meta name="description" content="One key types cd into the other pane of a split, to the folder the focused pane is in, if that pane sits idle at a prompt." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Same dir · agterm-win cookbook" />
+    <meta property="og:description" content="One key types cd into the other pane of a split, to the folder the focused pane is in, if that pane sits idle at a prompt." />
+    <meta property="og:image" content="../assets/cookbook/same-dir-1.webp" />
+    <meta property="og:site_name" content="agterm-win" />
+    <link rel="icon" href="../assets/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32.png" />
+    <link rel="apple-touch-icon" href="../assets/icon-180.png" />
+    <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="stylesheet" href="../style.css?v=12" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="wrap">
+        <a class="brand" href="../"><img src="../assets/icon-180.png" alt="" />agterm-win</a>
+        <nav>
+          <a href="../#install" class="keep">install</a>
+          <a href="../#features">features</a>
+          <a href="../wsl">wsl</a>
+          <a href="../phone">iphone</a>
+          <a href="../cookbook/">cookbook</a>
+          <a href="../gallery">screens</a>
+          <a href="https://github.com/andriyg76/agterm-win" class="keep">github</a>
+        </nav>
+      </div>
+    </header>
+    <main class="doc">
+      <div class="hero wrap">
+        <div class="eyebrow">agterm-win 0.47.1 · <a href="./">cookbook</a></div>
+        <h1>Same dir</h1>
+        <p class="lede">One key types cd into the other pane of a split, to the folder the focused pane is in, if that pane sits idle at a prompt.</p>
+        <p class="toc"><a href="#shots">In agterm-win</a> · <a href="#setup">Set it up</a> · <a href="#agents">With agents</a> · <a href="https://github.com/umputun/agterm/tree/master/cookbook/same-dir">The recipe</a></p>
+      </div>
+      <section id="shots">
+        <div class="wrap">
+          <h2><a class="anchor" href="#shots">In agterm-win</a></h2>
+          <p class="sub">A PowerShell session split side by side in agterm-win's own window, the recipe's PowerShell script run from a key, with the Nordic Blue Dark theme.</p>
+          <figure class="docshot" id="shot-1">
+            <a href="../assets/cookbook/same-dir-1.webp"><img src="../assets/cookbook/same-dir-1.webp" width="1813" height="1020" loading="lazy"
+              alt="A split session: the left pane in services\billing, the right one still in the repository's root" /></a>
+            <figcaption>The left pane has moved to <em>services\billing</em>; the right one is still at the repository's root.</figcaption>
+          </figure>
+          <figure class="docshot" id="shot-2">
+            <a href="../assets/cookbook/same-dir-2.webp"><img src="../assets/cookbook/same-dir-2.webp" width="1813" height="1020" loading="lazy"
+              alt="The right pane after the recipe typed cd to services\billing" /></a>
+            <figcaption>Ctrl+A then C types <code>cd</code> into the right pane, quoted for PowerShell, and it follows.</figcaption>
+          </figure>
+        </div>
+      </section>
+      <section id="setup">
+        <div class="wrap">
+          <h2><a class="anchor" href="#setup">Set it up</a></h2>
+          <p class="sub">Natively, with the recipe's PowerShell script; no other tools needed:</p>
+          <pre><span class="prompt">&gt; </span>mkdir $HOME\.agterm-cookbook-bin; copy same-dir.ps1 $HOME\.agterm-cookbook-bin\</pre>
+          <p>Then add the key to <code>keymap.conf</code> (File ▸ Edit Keymap) and reload it:</p>
+          <pre>command "Same Dir" ctrl+a&gt;c powershell -NoProfile -ExecutionPolicy Bypass -File "%USERPROFILE%\.agterm-cookbook-bin\same-dir.ps1"</pre>
+          <p>A custom PowerShell prompt has to keep reporting its folder (agterm's wraps it and does); one that replaces <code>prompt</code> from scratch writes <code>ESC ]9;9;&lt;path&gt; ESC \</code> itself.</p>
+        </div>
+      </section>
+      <section id="agents">
+        <div class="wrap">
+          <h2><a class="anchor" href="#agents">With agents</a></h2>
+          <ul>
+            <li>Keep an agent on one side of a split and a shell on the other: when the agent has worked its way into a subfolder, one key puts the shell there to run the tests or read the diff.</li>
+            <li>It never types into a busy pane: pressed with the agent on the other side, it shows that the pane is busy running it, and the agent gets nothing.</li>
+          </ul>
+          <p>The recipe, with how it works and its limits: <a href="https://github.com/umputun/agterm/tree/master/cookbook/same-dir">cookbook/same-dir</a>.</p>
+          <p class="toc"><a href="./">All recipes</a></p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <span class="grow">agterm-win is the Windows port of <a href="https://agterm.com">agterm</a> by Umputun, with a UI design inspired by <a href="https://github.com/yeroo/agwinterm">agwinterm</a> and the host approach of <a href="https://github.com/melonamin/agterm-linux">agterm-linux</a>. MIT license.</span>
+        <a href="https://github.com/andriyg76/agterm-win">Source</a>
+        <a href="https://github.com/andriyg76/agterm-win/issues">Issues</a>
+        <a href="https://github.com/andriyg76/agterm-win/releases">Releases</a>
+        <a href="https://community.chocolatey.org/packages/agterm-win">Chocolatey</a>
+      </div>
+    </footer>
+  </body>
+</html>

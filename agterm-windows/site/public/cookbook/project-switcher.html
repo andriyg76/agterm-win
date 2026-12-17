@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Project switcher · agterm-win cookbook</title>
+    <meta name="description" content="One key per project: the sidebar shows only the workspaces whose names start with that project's prefix, and the filter button brings the rest back." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Project switcher · agterm-win cookbook" />
+    <meta property="og:description" content="One key per project: the sidebar shows only the workspaces whose names start with that project's prefix, and the filter button brings the rest back." />
+    <meta property="og:image" content="../assets/cookbook/project-switcher-1.webp" />
+    <meta property="og:site_name" content="agterm-win" />
+    <link rel="icon" href="../assets/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32.png" />
+    <link rel="apple-touch-icon" href="../assets/icon-180.png" />
+    <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="stylesheet" href="../style.css?v=12" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="wrap">
+        <a class="brand" href="../"><img src="../assets/icon-180.png" alt="" />agterm-win</a>
+        <nav>
+          <a href="../#install" class="keep">install</a>
+          <a href="../#features">features</a>
+          <a href="../wsl">wsl</a>
+          <a href="../phone">iphone</a>
+          <a href="../cookbook/">cookbook</a>
+          <a href="../gallery">screens</a>
+          <a href="https://github.com/andriyg76/agterm-win" class="keep">github</a>
+        </nav>
+      </div>
+    </header>
+    <main class="doc">
+      <div class="hero wrap">
+        <div class="eyebrow">agterm-win 0.47.1 · <a href="./">cookbook</a></div>
+        <h1>Project switcher</h1>
+        <p class="lede">One key per project: the sidebar shows only the workspaces whose names start with that project's prefix, and the filter button brings the rest back.</p>
+        <p class="toc"><a href="#shots">In agterm-win</a> · <a href="#setup">Set it up</a> · <a href="#agents">With agents</a> · <a href="https://github.com/umputun/agterm/tree/master/cookbook/project-switcher">The recipe</a></p>
+      </div>
+      <section id="shots">
+        <div class="wrap">
+          <h2><a class="anchor" href="#shots">In agterm-win</a></h2>
+          <p class="sub">PowerShell sessions in agterm-win's own window, the recipe run from a key through Git Bash, with the Nordic Blue Dark theme.</p>
+          <figure class="docshot" id="shot-1">
+            <a href="../assets/cookbook/project-switcher-1.webp"><img src="../assets/cookbook/project-switcher-1.webp" width="1813" height="1020" loading="lazy"
+              alt="The sidebar with workspaces A / frontend, A / backend, B / billing, B / docs and scratch" /></a>
+            <figcaption>Five workspaces of two projects and a scratch one.</figcaption>
+          </figure>
+          <figure class="docshot" id="shot-2">
+            <a href="../assets/cookbook/project-switcher-2.webp"><img src="../assets/cookbook/project-switcher-2.webp" width="1813" height="1020" loading="lazy"
+              alt="The sidebar filtered to A / frontend and A / backend" /></a>
+            <figcaption>Ctrl+Alt+1 runs <code>agt-only.sh A</code>: only project A's workspaces stay, and the filter button in the sidebar's footer lights up.</figcaption>
+          </figure>
+        </div>
+      </section>
+      <section id="setup">
+        <div class="wrap">
+          <h2><a class="anchor" href="#setup">Set it up</a></h2>
+          <p class="sub">Natively, with Git for Windows and jq (<code>winget install jqlang.jq</code>). In Git Bash:</p>
+          <pre><span class="prompt">$ </span>mkdir -p ~/bin
+<span class="prompt">$ </span>cp agt-only.sh ~/bin/
+<span class="prompt">$ </span>printf '#!/bin/sh\nexec jq.exe -b "$@"\n' &gt; ~/bin/jq</pre>
+          <p>Then one line per project in <code>keymap.conf</code> (File ▸ Edit Keymap), and reload it:</p>
+          <pre>command "only A" ctrl+alt+1 "C:\Program Files\Git\bin\bash.exe" -lc "$HOME/bin/agt-only.sh A"
+command "only B" ctrl+alt+2 "C:\Program Files\Git\bin\bash.exe" -lc "$HOME/bin/agt-only.sh B"</pre>
+          <p>View ▸ Toggle Workspace Filter, or <code>agtermctl workspace filter off</code>, shows everything again and keeps the set.</p>
+        </div>
+      </section>
+      <section id="agents">
+        <div class="wrap">
+          <h2><a class="anchor" href="#agents">With agents</a></h2>
+          <ul>
+            <li>Name each agent's workspace after its project (<code>A / api</code>, <code>A / web</code>), and one key narrows the sidebar and the MRU dashboard to that project's agents: since 0.47.1 the dashboard follows the workspace filter.</li>
+            <li>An agent can switch it for you: the agterm skill knows <code>workspace focus</code> and <code>workspace filter</code>, so "show me only project B" is one request.</li>
+            <li>It drives the PC's own window: an agterm-server in WSL serves no workspace filter (<a href="https://github.com/andriyg76/agterm-win/issues/336">#336</a>).</li>
+          </ul>
+          <p>The recipe, with how it works and its limits: <a href="https://github.com/umputun/agterm/tree/master/cookbook/project-switcher">cookbook/project-switcher</a>.</p>
+          <p class="toc"><a href="./">All recipes</a></p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <span class="grow">agterm-win is the Windows port of <a href="https://agterm.com">agterm</a> by Umputun, with a UI design inspired by <a href="https://github.com/yeroo/agwinterm">agwinterm</a> and the host approach of <a href="https://github.com/melonamin/agterm-linux">agterm-linux</a>. MIT license.</span>
+        <a href="https://github.com/andriyg76/agterm-win">Source</a>
+        <a href="https://github.com/andriyg76/agterm-win/issues">Issues</a>
+        <a href="https://github.com/andriyg76/agterm-win/releases">Releases</a>
+        <a href="https://community.chocolatey.org/packages/agterm-win">Chocolatey</a>
+      </div>
+    </footer>
+  </body>
+</html>

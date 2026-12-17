@@ -10,7 +10,7 @@ Build one static HTML page about a subject from the current work and show it in 
 overlay. `scripts/show.sh FILE` does the showing; `assets/<design>.html` carries the look.
 
 Every page already carries its markdown (step 6); a follow-up asking for it puts the `.md` on the clipboard
-with `pbcopy`.
+with `pbcopy` (`clip.exe` in WSL).
 
 ## 1. Settle the brief
 

@@ -28,6 +28,17 @@ ROOT = Path("/tmp").resolve() / "agdoc-share"
 CLOUDFLARED = os.environ.get("CLOUDFLARED", "/opt/homebrew/opt/cloudflared/bin/cloudflared")
 AGTERMCTL = os.environ.get("AGTERMCTL", "agtermctl")
 CREDENTIALS = str(Path.home() / ".cloudflared" / "agdoc-share.json")
+
+
+def clipboard_command() -> list[str]:
+    """The URL's clipboard: pbcopy on macOS, Windows' clip.exe from WSL (by its /mnt/c path when the
+    Windows PATH is left out), else wl-copy or xclip; CLIPBOARD names another command."""
+    if os.environ.get("CLIPBOARD"):
+        return os.environ["CLIPBOARD"].split()
+    for cmd in (["pbcopy"], ["clip.exe"], ["/mnt/c/Windows/System32/clip.exe"], ["wl-copy"], ["xclip", "-selection", "clipboard"]):
+        if shutil.which(cmd[0]) or os.access(cmd[0], os.X_OK):
+            return cmd
+    return ["pbcopy"]
 APPROVAL_WAIT = 600
 WATCH_INTERVAL = 30
 TUNNEL_WAIT = 60
@@ -365,7 +376,7 @@ class Shares:
         while self.clock.now() < deadline:
             if self.reachable(url):
                 print(url)
-                if self.runner.run(["pbcopy"], stdin=url).returncode != 0:
+                if self.runner.run(clipboard_command(), stdin=url).returncode != 0:
                     err("could not copy URL to clipboard")
                 return 0
             self.clock.sleep(1)
@@ -618,7 +629,7 @@ def run_tests() -> int:
                     out = "Mon Sep 28 09:00:00 2026 python3 share.py"
                 else:
                     rc = 1
-            elif argv[0] == "pbcopy":
+            elif argv == clipboard_command():
                 self.clipboard = stdin or ""
             elif argv[0] == str(SHOW):
                 rc = self.show_rc

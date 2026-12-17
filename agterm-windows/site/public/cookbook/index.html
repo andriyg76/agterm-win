@@ -16,7 +16,7 @@
     <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
     <meta name="color-scheme" content="dark light" />
-    <link rel="stylesheet" href="../style.css?v=9" />
+    <link rel="stylesheet" href="../style.css?v=12" />
   </head>
   <body>
     <header class="nav">
@@ -35,15 +35,18 @@
     </header>
     <main class="screens">
       <div class="hero wrap">
-        <div class="eyebrow">agterm-win 0.45.5 · cookbook</div>
+        <div class="eyebrow">agterm-win 0.47.1 · cookbook</div>
         <h1>Cookbook recipes on Windows</h1>
         <p class="lede">
-          The agterm cookbook is a set of small scripts built on agtermctl. These run on agterm-win today, in a WSL
-          session on agterm-server, and each page shows one in the app and how to set it up.
+          The agterm cookbook is a set of small scripts built on agtermctl. These run on agterm-win today, natively
+          under Git Bash or in a WSL session on agterm-server, and each page shows one in the app and how to set it up.
         </p>
-        <p class="toc">agterm-win 0.45.5 doesn't run keymap <code>command</code> lines yet, so each recipe here is started
-          from a shell. Recipes that need macOS tools, window or dashboard commands that agterm-server lacks, or a keymap
-          entry only are left out. <a href="https://github.com/umputun/agterm/tree/master/cookbook">The whole cookbook</a>.</p>
+        <p class="toc">Since 0.46 agterm-win runs keymap <code>command</code> lines, so a recipe can sit on a key or in the
+          command palette as on a Mac. A command line runs under <code>cmd.exe</code>: name Git Bash by its full path, or
+          start the script in WSL with <code>wsl.exe</code>. Under Git Bash, put a <code>~/bin/jq</code> running
+          <code>exec jq.exe -b "$@"</code> first on <code>PATH</code>, or a native <code>jq.exe</code>'s CRLF line ends
+          reach agterm as control characters. <a href="#agents">With agents</a> ·
+          <a href="https://github.com/umputun/agterm/tree/master/cookbook">The whole cookbook</a>.</p>
       </div>
 
       <section id="recipes">
@@ -77,6 +80,30 @@
             <a href="session-snapshot"><img src="../assets/cookbook/session-snapshot-1.webp" width="1920" height="1080" loading="lazy" alt="The agterm snapshot page in an overlay listing the workspaces and sessions" /></a>
             <figcaption><a class="anchor" href="session-snapshot">Session snapshot</a><span class="how">Record every open session, with its folder, command, Claude conversation and last screen lines, as an HTML page you can browse.</span></figcaption>
           </figure>
+          <figure id="flag-recent-agents">
+            <a href="flag-recent-agents"><img src="../assets/cookbook/flag-recent-agents-1.webp" width="1813" height="1020" loading="lazy" alt="A Flag recent sessions dialog listing three agent sessions with their status and what each is working on" /></a>
+            <figcaption><a class="anchor" href="flag-recent-agents">Flag recent agents</a><span class="how">One key lists the sessions whose agents reported a status lately, with what each is working on; untick any and the rest are flagged.</span></figcaption>
+          </figure>
+          <figure id="project-switcher">
+            <a href="project-switcher"><img src="../assets/cookbook/project-switcher-2.webp" width="1813" height="1020" loading="lazy" alt="The sidebar filtered to project A's two workspaces" /></a>
+            <figcaption><a class="anchor" href="project-switcher">Project switcher</a><span class="how">One key per project shows only the workspaces whose names start with its prefix.</span></figcaption>
+          </figure>
+          <figure id="named-companion">
+            <a href="named-companion"><img src="../assets/cookbook/named-companion-1.webp" width="1813" height="1020" loading="lazy" alt="A New companion dialog over an agent's session" /></a>
+            <figcaption><a class="anchor" href="named-companion">Named companion</a><span class="how">One key duplicates the session as a companion under it, named from a dialog or by its agent.</span></figcaption>
+          </figure>
+          <figure id="same-dir">
+            <a href="same-dir"><img src="../assets/cookbook/same-dir-2.webp" width="1813" height="1020" loading="lazy" alt="Both panes of a split in services\billing" /></a>
+            <figcaption><a class="anchor" href="same-dir">Same dir</a><span class="how">One key moves the split's other pane to the focused pane's folder, if it sits idle at a prompt.</span></figcaption>
+          </figure>
+          <figure id="window-switcher">
+            <a href="window-switcher"><img src="../assets/cookbook/window-switcher-1.webp" width="1813" height="1020" loading="lazy" alt="A picker listing four windows with agent badges" /></a>
+            <figcaption><a class="anchor" href="window-switcher">Window switcher</a><span class="how">A key per window number, and a picker that shows which windows have agents waiting.</span></figcaption>
+          </figure>
+          <figure id="html-doc-overlay">
+            <a href="html-doc-overlay"><img src="../assets/cookbook/html-doc-overlay-1.webp" width="1813" height="1020" loading="lazy" alt="A brief page titled Login lockout over a WSL session" /></a>
+            <figcaption><a class="anchor" href="html-doc-overlay">HTML doc overlay</a><span class="how">Ask Claude Code to /agdoc a plan or a PR, and the page opens over its session.</span></figcaption>
+          </figure>
           <figure id="annotate-document">
             <a href="annotate-document"><img src="../assets/cookbook/annotate-document-3.webp" width="1920" height="1080" loading="lazy" alt="The page reopened with Claude&#x27;s edits and a question card offering SQLite, Postgres or the existing database" /></a>
             <figcaption><a class="anchor" href="annotate-document">Annotate document</a><span class="how">Ask Claude Code to /webrev a plan or a draft.</span></figcaption>
@@ -90,6 +117,33 @@
             <figcaption><a class="anchor" href="claude-git-info">Claude git info</a><span class="how">Claude Code keeps the git state of its repository on a line under the session&#x27;s sidebar row: branch, changed files, and commits ahead of and behind the upstream.</span></figcaption>
           </figure>
           </div>
+        </div>
+      </section>
+
+      <section id="agents">
+        <div class="wrap">
+          <h2><a class="anchor" href="#agents">With agents</a></h2>
+          <p class="sub">An agent in an agterm-win session reaches agterm through the same <code>agtermctl</code> a recipe calls: its
+            hooks post the session's status, and the agterm skill (Help ▸ Install Agent Skill…) teaches it the rest. The
+            recipes split along that line.</p>
+          <ul>
+            <li><strong>Recipes an agent runs for you.</strong> <a href="html-doc-overlay">HTML doc overlay</a>, <a href="annotate-document">annotate document</a> and
+              <a href="backlog-picker">backlog picker</a> are skills: the agent opens the page or the picker, waits for your
+              answer and acts on it. <a href="session-snapshot">Session snapshot</a> records each session's Claude
+              conversation so a restore resumes it.</li>
+            <li><strong>Recipes that read what agents report.</strong> <a href="flag-recent-agents">Flag recent agents</a>
+              lists the sessions whose agents posted a status lately, with the context line each agent keeps;
+              <a href="claude-git-info">Claude git info</a> keeps the agent's branch and changes under its sidebar row;
+              <a href="long-commands-status">long-commands status</a> gives a build or a test run started by hand or by an
+              agent the same active, completed and blocked marks.</li>
+            <li><strong>Recipes that keep the marks honest.</strong> truthful-agent-lights and session-context-nudge, in the
+              cookbook, correct a status a turn left behind and keep the title-bar line on the task in hand; both run in
+              WSL from agterm-win 0.47.1.</li>
+          </ul>
+          <p>An agent in WSL talks to agterm-server, which serves everything about its own session (status, context, asks,
+            pickers, overlays, messages between panes) but not the PC's window: the dashboard, the sidebar's filters and
+            window commands are the app's (<a href="https://github.com/andriyg76/agterm-win/issues/336">#336</a>,
+            <a href="https://github.com/andriyg76/agterm-win/issues/722">#722</a>).</p>
         </div>
       </section>
     </main>

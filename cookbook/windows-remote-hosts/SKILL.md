@@ -99,7 +99,24 @@ agterm-win downloads the agterm-server release from GitHub on this PC and sends 
 network access. Every Linux host needs bash and tar, and its account bash, zsh or fish as the login shell. The server
 keeps running across restarts only as a systemd user unit with lingering, which the install enables; where pid 1 is not
 systemd it runs as a detached process, which nothing restarts until the next connection starts it again.
-A Windows host answers in cmd or PowerShell and needs none of this.
+A Windows host or a Windows container gets nothing from agterm-win: `server install` refuses one, so the next paragraph
+applies.
+
+**A Windows host or container.** Install agterm-server there by hand from the release's
+`agterm-server-<version>-agw-windows-<arch>.zip`: unpack it into `%USERPROFILE%\.local\lib\agterm-server.new` and run
+its `agterm-server.exe install`, which moves it into `.local\lib\agterm-server` and starts it. agterm reaches it only
+through its `agterm-sh.exe -c {cmd}`. On a PC over ssh, that PC's sshd takes `agterm-sh.exe` as its DefaultShell (the
+iPhone setup on the site shows the two registry values) and an `ssh` record works as it is. A Windows container needs a
+`cmd` record, with the profile of the account `docker exec` runs as (`ContainerAdministrator` by default):
+
+```toml
+[remote.win-tools]
+cmd = 'docker exec -i {tty} win-tools "C:\Users\ContainerAdministrator\.local\lib\agterm-server\agterm-sh.exe" -c {cmd}'
+```
+
+The cookbook's `windows-container-remote-host` does all of this: its `box-up.ps1` builds a Server Core image with the
+server in it, installs it, writes that record and opens the window. Every path given to `docker exec` in a Windows
+container is absolute: a relative one is not found, whatever `-w` says.
 
 **WSL.** `wsl -d NAME -e` runs as the distribution's default user, whose server and sessions they become; a fresh
 distribution asks for that user at its first start, so open it once from a terminal first. For a lasting server, check `/etc/wsl.conf` has

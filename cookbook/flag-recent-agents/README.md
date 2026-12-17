@@ -33,6 +33,12 @@ Then add an entry to `~/.config/agterm/keymap.conf`:
 command "Flag Recent" ctrl+shift+u --error-hud ~/bin/agt-flag-recent.sh
 ```
 
+On agterm for Windows, with Git Bash and the `jq` wrapper the [cookbook index](../README.md) describes:
+
+```
+command "Flag Recent" ctrl+shift+u --error-hud "C:\Program Files\Git\bin\bash.exe" -lc "$HOME/bin/agt-flag-recent.sh"
+```
+
 Apply the file with File ▸ Reload Keymap or `agtermctl keymap reload`. Any free chord works, a leader sequence such as `ctrl+a>u` included. `--error-hud` puts a panel over the session when the script fails, since a chord otherwise throws its stderr away.
 
 This is a keymap or palette command, not a shell command: the custom-command runner supplies `AGT_SOCKET` and `AGT_WINDOW_ID`, and the script refuses to run without the socket.

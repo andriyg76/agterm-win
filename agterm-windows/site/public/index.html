@@ -22,7 +22,7 @@
     <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
     <meta name="color-scheme" content="dark light" />
-    <link rel="stylesheet" href="style.css?v=9" />
+    <link rel="stylesheet" href="style.css?v=12" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -126,100 +126,334 @@
 
       <section id="features">
         <div class="wrap">
-          <h2>Built for many long-lived sessions</h2>
-          <p class="sub">
-            Several shells, servers and coding agents at once outgrow a row of tabs. agterm-win keeps them in a sidebar,
-            each with a status dot that shows which one needs you.
-          </p>
-          <div class="grid">
-            <div class="card">
-              <h3>Sessions for every shell</h3>
-              <p>
-                Windows PowerShell, PowerShell 7, Command Prompt, Git Bash or any WSL distribution from a launch profile,
-                or your own in <code>profiles.properties</code>.
-              </p>
+          <h2>A small structure, and a command for every part of it</h2>
+          <p class="sub">Workspaces and sessions are the whole model. Everything they hold is also something the control API can create, move and read back, so a screen of shells, servers and coding agents stays easy to follow.</p>
+          <div class="strip">
+            <h3>The sidebar</h3>
+            <div role="group" aria-label="The sidebar"><button type="button" aria-pressed="true">Workspaces</button><button type="button" aria-pressed="false">Agent status</button><button type="button" aria-pressed="false">Info and progress</button><button type="button" aria-pressed="false">Session menu</button></div>
+            <div aria-live="polite">
+              <figure>
+                <a class="stage" href="assets/crops/sidebar.webp"><img class="crop" src="assets/crops/sidebar.webp" width="221" height="287" loading="lazy" alt="The workspaces api and web with their sessions, companions and tints" /></a>
+                <figcaption><p>Sessions sit under named workspaces, with companions under the session they belong to. Drag them between workspaces, tint the ones that belong together, focus the sidebar on what you work on now.</p><p class="where">File ▸ New Workspace · View ▸ Focus</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/crops/sidebar-status.webp"><img class="crop" src="assets/crops/sidebar-status.webp" width="221" height="213" loading="lazy" alt="Sessions marked active, blocked and completed" /></a>
+                <figcaption><p>Each agent shows its state beside its session: active, blocked or completed. Claude Code, Codex, Copilot CLI and Antigravity CLI report it once their hooks are installed.</p><p class="where">Settings ▸ Agent Status · agtermctl session status</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/crops/sidebar-progress.webp"><img class="crop" src="assets/crops/sidebar-progress.webp" width="221" height="227" loading="lazy" alt="A markdown info line and progress bars under sessions" /></a>
+                <figcaption><p>A line of context under a session's name, in plain text or markdown, and a progress bar for programs that report one.</p><p class="where">agtermctl session info --markdown · agtermctl session progress</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/crops/menu-session.webp"><img class="crop" src="assets/crops/menu-session.webp" width="318" height="553" loading="lazy" alt="A session&#x27;s menu in the sidebar" /></a>
+                <figcaption><p>Everything about one session in one menu: rename it, flag it, tint it, give it a companion, duplicate it or move it.</p><p class="where">Right-click a session in the sidebar</p></figcaption>
+              </figure>
             </div>
-            <div class="card">
-              <h3>Sessions that keep running</h3>
-              <p>
-                With Live sessions on, local shells keep running when agterm-win closes and come back with their screen
-                when it opens again. Close one by mistake and Reopen Closed Item brings the same running shell back.
-              </p>
+          </div>
+          <div class="strip">
+            <h3>Get there fast</h3>
+            <div role="group" aria-label="Get there fast"><button type="button" aria-pressed="true">Attention</button><button type="button" aria-pressed="false">Go to Session</button><button type="button" aria-pressed="false">Command palette</button><button type="button" aria-pressed="false">Find</button></div>
+            <div aria-live="polite">
+              <figure>
+                <a class="stage" href="assets/crops/attention-palette.webp"><img class="crop" src="assets/crops/attention-palette.webp" width="642" height="173" loading="lazy" alt="The Attention palette listing the sessions waiting on you" /></a>
+                <figcaption><p>A session that rings or notifies in the background gets a marker and flashes the taskbar button. The Attention palette lists every session waiting on you, blocked ones first.</p><p class="where">Navigate ▸ Go to Attention… (Ctrl+Alt+I)</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/crops/session-palette.webp"><img class="crop" src="assets/crops/session-palette.webp" width="642" height="263" loading="lazy" alt="The session palette" /></a>
+                <figcaption><p>Jump to any session by name, companions included, with its workspace beside it.</p><p class="where">Navigate ▸ Go to Session… (Ctrl+P)</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/crops/command-palette.webp"><img class="crop" src="assets/crops/command-palette.webp" width="642" height="353" loading="lazy" alt="The command palette with commands and their shortcuts" /></a>
+                <figcaption><p>Every menu command, searchable, with its shortcut.</p><p class="where">Navigate ▸ Command Palette… (Ctrl+Shift+P)</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/gallery/find.webp"><img src="assets/gallery/find.webp" width="1813" height="1020" loading="lazy" alt="Find in a session&#x27;s output" /></a>
+                <figcaption><p>Search a session's scrollback with every match marked.</p><p class="where">View ▸ Find… (Ctrl+F)</p></figcaption>
+              </figure>
             </div>
-            <div class="card">
-              <h3>See who needs you</h3>
-              <p>
-                A background session that rings or notifies gets a marker in the sidebar and flashes the taskbar button;
-                Ctrl+Alt+Up and Down step through the sessions waiting on you.
-              </p>
-            </div>
-            <div class="card">
-              <h3>Names that follow the work</h3>
-              <p>
-                A session names itself after its program's title or its folder, or keeps a name you give it. Split it,
-                open a scratch shell over it, or jump to it from the palette.
-              </p>
-            </div>
-            <div class="card">
-              <h3>Fast native rendering</h3>
-              <p>Direct2D and DirectWrite on the terminal engine from Ghostty, with scrollback search and clickable links.</p>
-            </div>
-            <div class="card">
-              <h3>Your keys</h3>
-              <p>
-                Rebind every shortcut in <code>keymap.conf</code>, the same format agterm uses on macOS, with leader
-                sequences and Win-key chords.
-              </p>
+          </div>
+          <div class="strip">
+            <h3>Scripts and agents</h3>
+            <div role="group" aria-label="Scripts and agents"><button type="button" aria-pressed="true">agtermctl</button><button type="button" aria-pressed="false">Agents</button><button type="button" aria-pressed="false">Every shell</button></div>
+            <div aria-live="polite">
+              <figure>
+                <a class="stage" href="assets/screenshot-control-api.webp"><img src="assets/screenshot-control-api.webp" width="1920" height="1080" loading="lazy" alt="agtermctl renaming the session it runs in" /></a>
+                <figcaption><p>The bundled <code>agtermctl</code> drives almost everything over a local socket: create sessions, type into them, read their screen back, set their status or post a notification.</p><p class="where"><a href="commands">agterm-win commands</a></p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/gallery/claude-tests.webp"><img src="assets/gallery/claude-tests.webp" width="1286" height="753" loading="lazy" alt="One Claude Code session running the tests another asked for" /></a>
+                <figcaption><p>The agent skill teaches Claude Code or Codex the control model, so an agent in agterm-win messages other sessions and opens its own panes without you explaining the API.</p><p class="where">agtermctl msg send · msg read --wait</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/gallery/menu-new-session.webp"><img src="assets/gallery/menu-new-session.webp" width="1813" height="1049" loading="lazy" alt="File ▸ New Session listing each launch profile and agterm-server" /></a>
+                <figcaption><p>Windows PowerShell, PowerShell 7, Command Prompt, Git Bash or any WSL distribution from a launch profile, or your own in <code>profiles.properties</code>.</p><p class="where">File ▸ New Session (Ctrl+N for the default profile)</p></figcaption>
+              </figure>
             </div>
           </div>
         </div>
       </section>
 
-      <section id="wsl">
+      <section id="keep-work">
         <div class="wrap">
-          <h2>WSL, first class</h2>
-          <p class="sub">
-            Linux shells sit in the same sidebar as PowerShell and Command Prompt, and can outlive the Windows app.
-            <a href="wsl">Read the WSL guide</a>, or see <a href="cookbook/">cookbook recipes running in WSL</a>.
-          </p>
-          <div class="grid">
-            <div class="card">
-              <h3>Every distribution</h3>
-              <p>
-                Each installed WSL distribution is a launch profile. Open Ubuntu, Debian or Arch next to your Windows
-                shells and split them side by side.
-              </p>
+          <h2>Close the app, keep the work</h2>
+          <p class="sub">A shell does not have to live inside the app. Live sessions keep local shells running while agterm-win restarts, and agterm-server keeps Linux sessions running with no Windows app open at all.</p>
+          <div class="strip">
+            <h3>Sessions that outlive the app</h3>
+            <div role="group" aria-label="Sessions that outlive the app"><button type="button" aria-pressed="true">Live sessions</button><button type="button" aria-pressed="false">In WSL</button><button type="button" aria-pressed="false">iPhone</button></div>
+            <div aria-live="polite">
+              <figure>
+                <a class="stage" href="assets/crops/restore.webp"><img class="crop" src="assets/crops/restore.webp" width="487" height="163" loading="lazy" alt="Restore sessions with undo after closing" /></a>
+                <figcaption><p>With Live sessions on, local shells keep running when agterm-win closes, an agent mid-turn included, and come back with their screen. Close one by mistake and File ▸ Reopen Last Closed Item (Ctrl+Shift+T) brings the same shell back.</p><p class="where">Settings ▸ General ▸ Restore sessions</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/cookbook/new-session-in-workspace-3.webp"><img src="assets/cookbook/new-session-in-workspace-3.webp" width="1813" height="1020" loading="lazy" alt="The window of an agterm-server in Ubuntu with its workspaces and sessions" /></a>
+                <figcaption><p>agterm-server, the same server agterm uses for Linux hosts, runs inside a distribution. Its sessions keep running when agterm-win closes, in a window of its own.</p><p class="where">File ▸ New Session ▸ Start agterm-server in</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/phone/local-code.webp"><img src="assets/phone/local-code.webp" width="1024" height="720" loading="lazy" alt="The pairing code for this PC over agterm-win&#x27;s window" /></a>
+                <figcaption><p>Pair an iPhone and follow your sessions, their status and their screens from it.</p><p class="where">File ▸ Pair Phone to Current Window… · <a href="phone">iPhone guide</a></p></figcaption>
+              </figure>
             </div>
-            <div class="card">
-              <h3>Sessions that live in Linux</h3>
-              <p>
-                <strong>File ▸ New Session ▸ Start agterm-server in</strong> starts agterm-server, the same server agterm
-                uses for Linux hosts, inside a distribution. Its sessions keep running when agterm-win closes,
-                in a window of its own.
-              </p>
+          </div>
+        </div>
+      </section>
+
+      <section id="surfaces">
+        <div class="wrap">
+          <h2>One session, many surfaces</h2>
+          <p class="sub">A session is never just one shell. Split it, pin companions under it, drop a terminal over it or float a program on top. Every extra surface stays alive while hidden.</p>
+          <div class="strip">
+            <h3>In the session</h3>
+            <div role="group" aria-label="In the session"><button type="button" aria-pressed="true">Split panes</button><button type="button" aria-pressed="false">Scratch</button><button type="button" aria-pressed="false">Quick terminal</button><button type="button" aria-pressed="false">Companions</button></div>
+            <div aria-live="polite">
+              <figure>
+                <a class="stage" href="assets/gallery/split-horizontal.webp"><img src="assets/gallery/split-horizontal.webp" width="1813" height="1020" loading="lazy" alt="A session split top and bottom" /></a>
+                <figcaption><p>Two shells side by side or top and bottom in one session: the agent in one pane, its logs in the other.</p><p class="where">View ▸ Split Side by Side (Ctrl+Shift+D) · Split Top and Bottom</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/gallery/scratch.webp"><img src="assets/gallery/scratch.webp" width="1813" height="1020" loading="lazy" alt="The scratch shell over a session" /></a>
+                <figcaption><p>A third shell for each session that covers it, opened in its folder. It is only hidden: toggle it back and the same shell is waiting.</p><p class="where">View ▸ Scratch · agtermctl session scratch</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/gallery/quick-terminal.webp"><img src="assets/gallery/quick-terminal.webp" width="1813" height="1020" loading="lazy" alt="The quick terminal" /></a>
+                <figcaption><p>One scratch shell for the whole app in a panel over the window, opening in the active session's folder.</p><p class="where">View ▸ Quick Terminal (Ctrl+`)</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/gallery/companions.webp"><img src="assets/gallery/companions.webp" width="1813" height="1020" loading="lazy" alt="Companions under the session they belong to" /></a>
+                <figcaption><p>Pin a log tail, a watcher, a second shell or a page under a session. Companions move, fold and close with it.</p><p class="where">File ▸ New Companion · agtermctl session new --parent</p></figcaption>
+              </figure>
             </div>
-            <div class="card">
-              <h3>Starts on a cold distribution</h3>
-              <p>
-                On a distribution WSL has just booted, agterm-win waits for its systemd user manager and retries a failed
-                server install, showing each step in the sidebar. It installs agterm-server when missing, checked against
-                a hash built into the app.
-              </p>
+          </div>
+          <div class="strip">
+            <h3>Over the session</h3>
+            <div role="group" aria-label="Over the session"><button type="button" aria-pressed="true">Overlay</button><button type="button" aria-pressed="false">Pages</button><button type="button" aria-pressed="false">Dashboard</button><button type="button" aria-pressed="false">Windows</button></div>
+            <div aria-live="polite">
+              <figure>
+                <a class="stage" href="assets/gallery/overlay.webp"><img src="assets/gallery/overlay.webp" width="1813" height="1020" loading="lazy" alt="A program in an overlay" /></a>
+                <figcaption><p>Run any program full or floating over a session without disturbing the shell beneath; when it exits, the session is as you left it.</p><p class="where">agtermctl session overlay open · View ▸ Overlay (Ctrl+Shift+J)</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/gallery/page-overlay.webp"><img src="assets/gallery/page-overlay.webp" width="1813" height="1020" loading="lazy" alt="A markdown page over a session" /></a>
+                <figcaption><p>Show an HTML page or a markdown file over the session it belongs to.</p><p class="where">agtermctl session overlay open --markdown · --html</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/gallery/dashboard.webp"><img src="assets/gallery/dashboard.webp" width="1813" height="1020" loading="lazy" alt="The dashboard" /></a>
+                <figcaption><p>Several sessions' live output in one grid over the window. Arrow keys move the highlight, Enter jumps into a session.</p><p class="where">Navigate ▸ Dashboard (Ctrl+Shift+G) · agtermctl dashboard</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/gallery/window-palette.webp"><img src="assets/gallery/window-palette.webp" width="1813" height="1020" loading="lazy" alt="A row per open window in the command palette" /></a>
+                <figcaption><p>A window is a named bundle of workspaces and sessions: "work" on one screen, "personal" on another. Navigate and the palettes list every open window.</p><p class="where">File ▸ New Window · Command Palette, then type Window:</p></figcaption>
+              </figure>
             </div>
-            <div class="card">
-              <h3>Linux paths</h3>
-              <p>Drop files on a WSL session and they are typed as Linux paths, not Windows ones.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="ask">
+        <div class="wrap">
+          <h2>Ask, pick and show from a script</h2>
+          <p class="sub">A script or an agent asks you in agterm's own dialogs, over the session it runs in, and gets the answer back on stdout.</p>
+          <div class="strip">
+            <h3>Dialogs</h3>
+            <div role="group" aria-label="Dialogs"><button type="button" aria-pressed="true">Picker</button><button type="button" aria-pressed="false">Question</button><button type="button" aria-pressed="false">Checklist</button><button type="button" aria-pressed="false">HUD</button><button type="button" aria-pressed="false">Agent asks</button></div>
+            <div aria-live="polite">
+              <figure>
+                <a class="stage" href="assets/crops/pick.webp"><img class="crop" src="assets/crops/pick.webp" width="642" height="143" loading="lazy" alt="A picker with staging, production and preview" /></a>
+                <figcaption><p>A filterable list to pick one item, or several.</p><p class="where">agtermctl pick</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/crops/ask.webp"><img class="crop" src="assets/crops/ask.webp" width="255" height="139" loading="lazy" alt="A question with Deploy and Cancel buttons" /></a>
+                <figcaption><p>A question with buttons of your own; the answer is the button's label.</p><p class="where">agtermctl ask --button</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/crops/ask-choice.webp"><img class="crop" src="assets/crops/ask-choice.webp" width="185" height="184" loading="lazy" alt="A checklist with Unit, API and End to end" /></a>
+                <figcaption><p>Choices with checkboxes, and a field for your own answer if you allow one.</p><p class="where">agtermctl ask --choice --multiple</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/crops/hud.webp"><img class="crop" src="assets/crops/hud.webp" width="278" height="116" loading="lazy" alt="A HUD reading Running tests with a spinner" /></a>
+                <figcaption><p>A small panel over the session that shows what a long command is doing and clears when it is done.</p><p class="where">agtermctl session hud</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/gallery/claude-ask.webp"><img src="assets/gallery/claude-ask.webp" width="1286" height="753" loading="lazy" alt="Claude Code asking the user, with the test result in the question" /></a>
+                <figcaption><p>Claude Code's questions come up in the same dialog, over the session that asks.</p><p class="where">Settings ▸ Agent Status</p></figcaption>
+              </figure>
             </div>
-            <div class="card">
-              <h3>Control from Linux</h3>
-              <p>
-                <code>agtermctl.exe</code> runs from a WSL shell too, so Linux scripts drive agterm-win the same way
-                Windows ones do.
-              </p>
+          </div>
+          <div class="strip">
+            <h3>From an agent</h3>
+            <div role="group" aria-label="From an agent"><button type="button" aria-pressed="true">Asks</button><button type="button" aria-pressed="false">Picture</button><button type="button" aria-pressed="false">File</button><button type="button" aria-pressed="false">Diff</button><button type="button" aria-pressed="false">Review</button></div>
+            <div aria-live="polite">
+              <figure>
+                <a class="stage" href="assets/cookbook/agent-ask-1.webp"><img src="assets/cookbook/agent-ask-1.webp" width="1813" height="1020" loading="lazy" alt="Claude Code asking which build folders to delete, in a checklist over its session" /></a>
+                <figcaption><p>Ask Claude Code to clean a project and let you choose: it puts the folders in a checklist over its session and deletes only the ones you tick. Claude Code for Windows with the agterm skill, given one plain request.</p><p class="where">agtermctl ask --choice --multiple</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/cookbook/agent-show-image-1.webp"><img src="assets/cookbook/agent-show-image-1.webp" width="1813" height="1020" loading="lazy" alt="A latency chart in a floating panel over Claude Code" /></a>
+                <figcaption><p>Ask it to show you a picture and it floats the image over its session, so you still see what it says.</p><p class="where">agtermctl session overlay open --image --size-percent</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/cookbook/agent-show-file-1.webp"><img src="assets/cookbook/agent-show-file-1.webp" width="1813" height="1020" loading="lazy" alt="Release notes rendered as a page over Claude Code" /></a>
+                <figcaption><p>A markdown file rendered as a page over the session, tables and task lists included.</p><p class="where">agtermctl session overlay open --markdown</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/cookbook/agent-diff-1.webp"><img src="assets/cookbook/agent-diff-1.webp" width="1813" height="1020" loading="lazy" alt="Uncommitted changes as a diff page over Claude Code" /></a>
+                <figcaption><p>Your uncommitted changes as a diff page, with the files listed and a button for each change.</p><p class="where">agtermctl session overlay open --text changes.diff</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/cookbook/agent-webrev-3.webp"><img src="assets/cookbook/agent-webrev-3.webp" width="1813" height="1020" loading="lazy" alt="A plan reopened with Claude Code's edit marked after a review note" /></a>
+                <figcaption><p>The <a href="cookbook/annotate-document">annotate document</a> recipe: note a plan's lines on a rendered page, and Claude Code applies the notes and reopens the page with its edits marked.</p><p class="where">/webrev plan.md</p></figcaption>
+              </figure>
             </div>
-            <div class="card">
-              <h3>Agents in Linux</h3>
-              <p>Run Claude Code or Codex in a WSL session and follow it in the same sidebar as everything else.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="everyday">
+        <div class="wrap">
+          <h2>Everyday terminal work</h2>
+          <p class="sub">Built on the terminal engine from Ghostty with Direct2D and DirectWrite, agterm-win handles everyday multi-project work with nothing scripted at all.</p>
+          <div class="strip">
+            <h3>Make it yours</h3>
+            <div role="group" aria-label="Make it yours"><button type="button" aria-pressed="true">Themes</button><button type="button" aria-pressed="false">Keys</button><button type="button" aria-pressed="false">Title bar</button><button type="button" aria-pressed="false">Notifications</button></div>
+            <div aria-live="polite">
+              <figure>
+                <a class="stage" href="assets/gallery/settings-appearance.webp"><img src="assets/gallery/settings-appearance.webp" width="1000" height="1007" loading="lazy" alt="Settings ▸ Appearance with the theme, font and sidebar density" /></a>
+                <figcaption><p>Pick a theme with a live preview, your font and the sidebar's density; the dark theme follows Windows' light and dark mode.</p><p class="where">View ▸ Select Theme… · Settings ▸ Appearance</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/gallery/settings-key-mapping.webp"><img src="assets/gallery/settings-key-mapping.webp" width="1000" height="1007" loading="lazy" alt="Settings ▸ Key Mapping with the keymap file and its diagnostics" /></a>
+                <figcaption><p>Rebind every shortcut in <code>keymap.conf</code>, the format agterm uses on macOS, with leader sequences, Win-key chords and commands of your own.</p><p class="where">Settings ▸ Key Mapping</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/crops/title-buttons.webp"><img class="crop" src="assets/crops/title-buttons.webp" width="389" height="40" loading="lazy" alt="The buttons at the right of the title bar" /></a>
+                <figcaption><p>Choose which buttons the title bar and the sidebar show, and what a session's entry shows under its name.</p><p class="where">Settings ▸ Interface</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/crops/sidebar-count.webp"><img class="crop" src="assets/crops/sidebar-count.webp" width="221" height="287" loading="lazy" alt="A notification count beside a session" /></a>
+                <figcaption><p>A program's notification or <code>agtermctl notify</code> becomes a Windows notification, with a count beside the session until you look.</p><p class="where">Settings ▸ Notifications</p></figcaption>
+              </figure>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="integrations">
+        <div class="wrap">
+          <h2>First-class integrations</h2>
+          <p class="sub">Run agterm-server in an environment of its own, with its own tooling: a WSL distribution, a Linux or Windows container in Docker, or a host over ssh. Its sessions sit in the same sidebar as PowerShell and Command Prompt, in a window that outlives the app, and each environment is a record in <code>remotes.conf</code> (File ▸ Settings ▸ Edit Remotes…). <a href="wsl">Read the WSL guide</a>, or see <a href="cookbook/">cookbook recipes running in WSL</a>.</p>
+          <div class="strip">
+            <h3>Isolated environments</h3>
+            <div role="group" aria-label="Isolated environments"><button type="button" aria-pressed="true">WSL distribution</button><button type="button" aria-pressed="false">Linux container</button><button type="button" aria-pressed="false">Ask an agent</button><button type="button" aria-pressed="false">Recreate</button><button type="button" aria-pressed="false">Windows container</button></div>
+            <div aria-live="polite">
+              <figure>
+                <a class="stage" href="assets/cookbook/new-session-in-workspace-3.webp"><img src="assets/cookbook/new-session-in-workspace-3.webp" width="1813" height="1020" loading="lazy" alt="The window of an agterm-server in Ubuntu with its workspaces and sessions" /></a>
+                <figcaption><p>A distribution with its own packages and toolchains hosts agterm-server. agterm-win installs the server when it is missing, checked against a hash built into the app, and its sessions keep running when agterm-win closes, in a window of their own.</p><p class="where">File ▸ New Session ▸ Start agterm-server in</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/cookbook/container-remote-host-agent-2.webp"><img src="assets/cookbook/container-remote-host-agent-2.webp" width="1813" height="1020" loading="lazy" alt="Claude Code&#x27;s summary after bringing a Linux box up from the container remote host recipe" /></a>
+                <figcaption><p>A container in Docker Desktop is an environment you can throw away and build again. Ask an agent for one and the <a href="https://github.com/andriyg76/agterm-win/tree/windows-port/cookbook/container-remote-host">container remote host</a> recipe builds Ubuntu with systemd, installs agterm-server in it and opens its window; a <code>docker</code> record reaches it through <code>docker exec</code>, with no ssh. With <code>create.*</code> in the record, agterm-win runs the container from its image itself.</p><p class="where">box-up.ps1 · remotes.conf · File ▸ Open Remote Window…</p></figcaption>
+              </figure>
+              <figure hidden>
+                <div class="stage code"><pre>&gt; add my WSL distribution Debian to agterm
+&gt; add the container app on box to agterm
+&gt; make a dev container on box from agterm-box, with ~/src mounted
+&gt; run docker as user agterm for agbox</pre></div>
+                <figcaption><p>The <a href="https://github.com/andriyg76/agterm-win/tree/windows-port/cookbook/windows-remote-hosts">Windows remote hosts</a> recipe's skill teaches Claude Code or Codex <code>remotes.conf</code>: it asks which client you use, checks it is installed, prepares the distribution, container or host, writes the record without touching yours, and checks it with <code>agtermctl</code>.</p><p class="where">Copy its SKILL.md into %USERPROFILE%\.claude\skills\windows-remote-hosts</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/crops/menu-remote.webp"><img class="crop" src="assets/crops/menu-remote.webp" width="343" height="130" loading="lazy" alt="The File menu&#x27;s remote commands, Recreate Container among them" /></a>
+                <figcaption><p>Build a container afresh from its <code>create</code> table when its image moved on. What it holds outside its mounts is lost, and agterm-win asks first.</p><p class="where">File ▸ Recreate Container… · agtermctl server recreate NAME</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/cookbook/windows-container-remote-host-agent-2.webp"><img src="assets/cookbook/windows-container-remote-host-agent-2.webp" width="1813" height="1020" loading="lazy" alt="Claude Code&#x27;s summary after bringing a Windows Server Core box up from the Windows container remote host recipe" /></a>
+                <figcaption><p>A Windows container with its own Windows tooling hosts agterm-server for Windows. The <a href="https://github.com/andriyg76/agterm-win/tree/windows-port/cookbook/windows-container-remote-host">Windows container remote host</a> recipe builds Server Core with the server in it and opens its window through <code>agterm-sh.exe</code> in a <code>cmd</code> record; agterm-win itself never installs or updates anything on a Windows host.</p><p class="where">box-up.ps1 · Docker Desktop with Windows containers</p></figcaption>
+              </figure>
+            </div>
+          </div>
+          <div class="strip">
+            <h3>WSL</h3>
+            <div role="group" aria-label="WSL"><button type="button" aria-pressed="true">Every distribution</button><button type="button" aria-pressed="false">Cold start</button><button type="button" aria-pressed="false">Linux paths</button><button type="button" aria-pressed="false">Control from Linux</button></div>
+            <div aria-live="polite">
+              <figure>
+                <a class="stage" href="assets/cookbook/long-commands-status-1.webp"><img src="assets/cookbook/long-commands-status-1.webp" width="1813" height="1020" loading="lazy" alt="A test run in a WSL session, its sidebar entry marked active" /></a>
+                <figcaption><p>Each installed WSL distribution is a launch profile and a record of its own. Open Ubuntu, Debian or Arch next to your Windows shells and split them side by side.</p><p class="where">File ▸ New Session ▸ WSL …</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/crops/server-at-launch.webp"><img class="crop" src="assets/crops/server-at-launch.webp" width="487" height="53" loading="lazy" alt="Start agterm-server at launch in a distribution" /></a>
+                <figcaption><p>On a distribution WSL has just booted, agterm-win waits for its systemd user manager, retries a failed server install and shows each step in the sidebar.</p><p class="where">Settings ▸ General ▸ Start agterm-server at launch in</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/cookbook/fzf-path-picker-2.webp"><img src="assets/cookbook/fzf-path-picker-2.webp" width="1813" height="1020" loading="lazy" alt="A WSL prompt with a Linux path typed into it" /></a>
+                <figcaption><p>Drop files on a WSL session and they are typed as Linux paths, not Windows ones.</p><p class="where">Drop files on a WSL session</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/cookbook/project-launcher-1.webp"><img src="assets/cookbook/project-launcher-1.webp" width="1813" height="1020" loading="lazy" alt="agterm&#x27;s picker opened by a script in WSL" /></a>
+                <figcaption><p><code>agtermctl.exe</code> runs from a WSL shell too, so Linux scripts drive agterm-win the same way Windows ones do.</p><p class="where">agtermctl in a WSL shell</p></figcaption>
+              </figure>
+            </div>
+          </div>
+          <div class="strip">
+            <h3>Remote hosts</h3>
+            <div role="group" aria-label="Remote hosts"><button type="button" aria-pressed="true">Linux over ssh</button><button type="button" aria-pressed="false">Container on a host</button><button type="button" aria-pressed="false">Any ssh host</button><button type="button" aria-pressed="false">Windows PC</button><button type="button" aria-pressed="false">PuTTY</button><button type="button" aria-pressed="false">Attach</button></div>
+            <div aria-live="polite">
+              <figure>
+                <div class="stage code"><pre>[remote.box]
+ssh = &#x27;box&#x27;          # a Host in ~/.ssh/config
+forward = [&#x27;3000:localhost:3000&#x27;]</pre></div>
+                <figcaption><p>An ssh record runs Windows OpenSSH; ports, keys and jump hosts stay in <code>~/.ssh/config</code>. agterm-win installs agterm-server on the host when it is missing, and its sessions keep running when the PC sleeps or the network drops.</p><p class="where">File ▸ Open Remote Window… · agtermctl server install box</p></figcaption>
+              </figure>
+              <figure hidden>
+                <div class="stage code"><pre>[remote.build]
+ssh = &#x27;build-box&#x27;
+
+[remote.ci]
+docker = &#x27;agterm-ci&#x27;
+on = &#x27;build&#x27;
+create.image = &#x27;ubuntu:24.04&#x27;
+forward = [&#x27;5432:localhost:5432&#x27;]</pre></div>
+                <figcaption><p><code>on</code> puts a container on another record's ssh or PuTTY host; <code>forward</code> keeps its tunnels open while its window is open.</p><p class="where">remotes.conf · agtermctl window list reports remote.forward</p></figcaption>
+              </figure>
+              <figure hidden>
+                <div class="stage code"><pre>PS&gt; agtermctl window remote open user@host
+PS&gt; agtermctl session new --remote user@host</pre></div>
+                <figcaption><p>An ssh destination works with no record at all, as in agterm on the Mac.</p><p class="where">agtermctl window remote open · session new --remote</p></figcaption>
+              </figure>
+              <figure hidden>
+                <div class="stage code"><pre>PS&gt; New-ItemProperty HKLM:\SOFTWARE\OpenSSH DefaultShell `
+      -Value &quot;$app\agterm-sh.exe&quot; -PropertyType String -Force
+PS&gt; New-ItemProperty HKLM:\SOFTWARE\OpenSSH DefaultShellCommandOption `
+      -Value &quot;-c&quot; -PropertyType String -Force</pre></div>
+                <figcaption><p>Another PC serves its sessions over OpenSSH Server, from agterm-win or from agterm-server installed there by hand, once <code>agterm-sh.exe</code> is sshd's default shell.</p><p class="where"><a href="phone">Set up OpenSSH Server</a></p></figcaption>
+              </figure>
+              <figure hidden>
+                <div class="stage code"><pre>[remote.lab]
+putty = &#x27;lab&#x27;        # a saved PuTTY session</pre></div>
+                <figcaption><p>A putty record runs <code>plink</code> with a saved PuTTY session, for hosts you already keep there.</p><p class="where">remotes.conf</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/crops/menu-remote.webp"><img class="crop" src="assets/crops/menu-remote.webp" width="343" height="130" loading="lazy" alt="The File menu&#x27;s remote commands" /></a>
+                <figcaption><p>Attach a single session running elsewhere as an entry in this sidebar, or start one on a remote host from here.</p><p class="where">File ▸ Attach Remote… (Ctrl+Shift+R) · New Remote Session…</p></figcaption>
+              </figure>
             </div>
           </div>
         </div>
@@ -314,5 +548,19 @@
         <a href="https://community.chocolatey.org/packages/agterm-win">Chocolatey</a>
       </div>
     </footer>
+    <script>
+      // A strip's tabs each show one figure.
+      for (const strip of document.querySelectorAll(".strip")) {
+        const tabs = [...strip.querySelectorAll("button")];
+        const figures = [...strip.querySelectorAll("figure")];
+        tabs.forEach((tab, i) => {
+          tab.addEventListener("click", () => {
+            tabs.forEach((t, j) => t.setAttribute("aria-pressed", String(i === j)));
+            figures.forEach((f, j) => (f.hidden = i !== j));
+          });
+          tab.addEventListener("pointerenter", () => figures[i].querySelector("img").loading = "eager", { once: true });
+        });
+      }
+    </script>
   </body>
 </html>
