@@ -120,14 +120,15 @@ extension NativeControl {
         if fontSize != nil, autoSize { return failure("dashboard: --font-size is mutually exclusive with --auto-size") }
         if let fontSize, !fontSize.isFinite || fontSize <= 0 { return failure("dashboard --font-size must be a positive number") }
         let fontMode: DashboardFontMode = autoSize ? .auto : (fontSize.map(DashboardFontMode.fixed) ?? .untouched)
-        let splits = Set(host.localSessions.map(\.id).filter { host.localStore.session(withID: $0)?.hasSplit == true })
-        let locals = Set(host.localSessions.map(\.id))
+        // a server window's sessions each keep their own terminals (#277), so they are cells as a Mac's remote rows are (#722)
+        let candidates = Set(host.dashboardSessions)
+        let splits = Set(candidates.filter(host.dashboardHasSplit))
         var resolved: [NativeDashboard.Target] = []
         var unresolved: [String] = []
         if mru {
             guard targets.isEmpty else { return failure("dashboard --mru cannot be combined with explicit session ids") }
             // terminal sessions in the navigation scope only, as upstream's recentSessions(limit:) draws them (#664, #692)
-            let recent = NativeDashboard.mruSessions(recent: host.recentSessions, store: host.localStore).filter(locals.contains)
+            let recent = NativeDashboard.mruSessions(recent: host.recentSessions, stores: host.dashboardStores).filter(candidates.contains)
             guard !recent.isEmpty else { return failure("no recent sessions") }
             resolved = recent.map { NativeDashboard.Target(session: $0, pane: nil) }
         } else {
@@ -136,9 +137,8 @@ extension NativeControl {
                 return failure("dashboard: invalid session id '\(malformed)' — use <id>, <id>:left, or <id>:right")
             }
             for target in targets {
-                // a server session's terminal is shared with the others, so it cannot be a cell of its own yet
                 guard let parsed = DashboardTarget(rawValue: target),
-                      case .resolved(let id) = ControlResolve.resolve(parsed.head, candidates: Array(locals), active: host.selectedSession),
+                      case .resolved(let id) = ControlResolve.resolve(parsed.head, candidates: Array(candidates), active: host.selectedSession),
                       parsed.pane != .split || splits.contains(id) else {
                     unresolved.append(target)
                     continue

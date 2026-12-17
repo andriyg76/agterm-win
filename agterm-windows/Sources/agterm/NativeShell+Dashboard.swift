@@ -20,16 +20,39 @@ extension NativeShell {
     static let dashboardPulseTimer: UINT_PTR = 0xA6E9
     static let dashboardClickTimer: UINT_PTR = 0xA6EA
 
-    /// toggleDashboard opens the grid on the most recently used local terminal sessions in the navigation scope (the
-    /// flagged view, the workspace filter), the cell font scaled to it, or closes it; with none in scope it does nothing.
+    /// dashboardStores are the trees the grid takes sessions from: the local window's and any server's catalog.
+    var dashboardStores: [AppStore] { [localStore] + servers.map(\.remote.store) }
+
+    /// dashboardSessions are the sessions with a terminal here to be a cell: every local one, and every server session
+    /// the deck holds terminals for (#277), as a Mac's remote window mounts each of its rows (#722).
+    var dashboardSessions: [Foundation.UUID] {
+        locals.map(\.id) + servers.flatMap { $0.remote.store.workspaces.flatMap(\.sessions).map(\.id) }.filter { serverDeck[$0] != nil }
+    }
+
+    func dashboardHasSplit(_ id: Foundation.UUID) -> Bool { dashboardRow(id)?.split != nil }
+
+    /// dashboardRow is what session `id`'s card draws from: its row, its name, and its split while that has a terminal.
+    private func dashboardRow(_ id: Foundation.UUID) -> (stored: Session, name: String, split: NativeSplit?)? {
+        if let session = local(id) { return (session.stored, session.name, session.splitTerminal == nil ? nil : session.split) }
+        guard serverDeck[id] != nil, let row = serverRow(id)?.row else { return nil }
+        return (row, name(of: id) ?? row.displayName, serverSplit(of: id))
+    }
+
+    /// dashboardMRU is the MRU grid's terminal sessions in the navigation scope (the flagged view, the workspace filter),
+    /// most recent first and then the rest in sidebar order.
+    var dashboardMRU: [Foundation.UUID] {
+        let ids = Set(dashboardSessions)
+        return NativeDashboard.mruSessions(recent: recentSessions, stores: dashboardStores, fill: true).filter(ids.contains)
+    }
+
+    /// toggleDashboard opens the grid on `dashboardMRU`, the cell font scaled to it, or closes it; with none in scope it
+    /// does nothing.
     func toggleDashboard() {
         if dashboard != nil {
             closeDashboard()
             return
         }
-        let ids = Set(locals.map(\.id))
-        let ordered = NativeDashboard.mruSessions(recent: recentSessions, store: localStore, fill: true).filter(ids.contains)
-        let members = NativeDashboard.members(for: ordered.map { .init(session: $0, pane: nil) }, hasSplit: { local($0)?.splitTerminal != nil }).members
+        let members = NativeDashboard.members(for: dashboardMRU.map { .init(session: $0, pane: nil) }, hasSplit: dashboardHasSplit).members
         guard !members.isEmpty else { return }
         openDashboard(members, fontMode: .auto)
     }
@@ -38,7 +61,7 @@ extension NativeShell {
         zoom.clear()
         if dashboard != nil { closeDashboard(refocus: false) }
         quick?.hide()
-        let inView = local(selected).map { DashboardMember(session: $0.id, surface: $0.split?.focused == true && $0.splitTerminal != nil ? .split : .primary) }
+        let inView = selected.flatMap { id in dashboardRow(id).map { DashboardMember(session: id, surface: $0.split?.focused == true ? .split : .primary) } }
         let size = fontMode.appliedFontSize(memberCount: members.count, base: Double(terminalPoints))
         dashboard = NativeControl.Dashboard(members: members, highlighted: inView.flatMap { members.contains($0) ? $0 : nil } ?? members.first,
                                             fontMode: fontMode, fontSize: size)
@@ -79,7 +102,9 @@ extension NativeShell {
     }
 
     private func memberTerminal(_ member: DashboardMember) -> NativeTerminal? {
-        local(member.session)?.pane(member.surface == .split ? .split : .primary)
+        let pane: NativePane = member.surface == .split ? .split : .primary
+        if let session = local(member.session) { return session.pane(pane) }
+        return serverPane(pane, of: member.session)
     }
 
     func placeDashboard(_ dashboard: NativeControl.Dashboard, in area: Rect) {
@@ -100,10 +125,10 @@ extension NativeShell {
         let paintDpi = dpi
         let width = { (text: String) in nt_dashboard_text_width(paintDpi, Array(text.utf16) + [0]) }
         dashboardCards = zip(dashboard.members, cells).compactMap { member, cell in
-            guard let session = local(member.session) else { return nil }
-            let name = NativeDashboard.label(name: session.name, member: member, split: session.splitTerminal == nil ? nil : session.split?.axis)
+            guard let session = dashboardRow(member.session) else { return nil }
+            let name = NativeDashboard.label(name: session.name, member: member, split: session.split?.axis)
             let label = NativeDashboard.middleTruncated(name, limit: NativeDashboard.labelLimit(of: cell, metrics: metrics), width: width)
-            let indicator = session.indicator
+            let indicator = session.stored.agentIndicator
             let chip = NativeDashboard.chip(indicator: indicator, statusRGB: settings.agentStatus.glyph(indicator)?.rgb,
                                             highlighted: member == dashboard.highlighted, idleFill: colors.idle.fill, idleText: colors.idle.text)
             return DashboardCard(member: member, cell: cell, chip: NativeDashboard.chip(of: cell, textWidth: width(label), metrics: metrics),
@@ -254,8 +279,8 @@ extension NativeShell {
     private func jump(to member: DashboardMember) {
         closeDashboard(refocus: false)
         select(member.session, records: true)
-        if let session = local(member.session), session.stored.hasSplit {
-            session.stored.splitFocused = member.surface == .split
+        if let row = dashboardRow(member.session)?.stored, row.hasSplit {
+            row.splitFocused = member.surface == .split
             panesChanged(member.session)
         }
         focus()
