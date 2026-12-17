@@ -48,6 +48,9 @@ any MCP client (Claude Code, Copilot CLI, the Windows agent connector) typed too
    hidden), so `_meta["com.microsoft.windows"].static_responses` is what that build answers. makeappx accepts the
    package (win11 VM, 2026-12-17).
    [ ] End to end: the VM (26300.10251, 26H2 Pro) has no `odr.exe`; ODR needs 26220.7262+ and seems gated further.
+7. [ ] `--http [--port N]`: Streamable HTTP on 127.0.0.1 (default 8765, a port in use fails), Host, Origin and bearer
+   token checks, a thread per connection; a `version` tool. [x] Linux: build, gate tests, curl end to end.
+   [ ] Windows build and a client (VS Code) against it on the VM.
 
 ## Stage 2: open questions
 

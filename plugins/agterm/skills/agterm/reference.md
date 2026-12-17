@@ -3291,14 +3291,18 @@ a terminal surface's.
 
 ## mcp
 
-`agtermctl mcp [--allow-write [--no-confirm]] [--window W]` — an MCP server on stdio for an agent that reaches
-agterm through MCP rather than a shell (`claude mcp add agterm -- agtermctl mcp`). Tools: `list_sessions` (tree
+`agtermctl mcp [--allow-write [--no-confirm]] [--http [--port N]] [--window W]` — an MCP server on stdio for an agent that reaches
+agterm through MCP rather than a shell (`claude mcp add agterm -- agtermctl mcp`). Tools: `version` (the app's
+`version` JSON), `list_sessions` (tree
 JSON), `read_pane` (`target`, `pane`, `lines` default 100, or `screen`), `wait_status` (`until`, `timeout` default
 300 s, at most 3600; answers the status, `closed` or `timed out`) and `notify`. `--allow-write` adds
 `type_into_pane` and `run_command` (one line; answers the pane's last 200 lines once output is quiet for a second,
 or at `timeout`, default 30 s). Each typing call asks over its session first (Allow, Allow all for the server's run,
 Deny; Esc, Deny or 120 s refuse) unless `--no-confirm`, and is logged to `mcp.log` in the state directory.
 A refused request is the tool's `isError` result carrying the CLI's error text. CLI only: no `mcp` socket command.
+`--http` serves MCP's Streamable HTTP at `http://127.0.0.1:PORT/mcp` (`--port`, default 8765; a port in use exits 1):
+loopback only, a foreign `Host` or `Origin` refused, `Authorization: Bearer TOKEN` required, the token printed to stderr
+at start and kept in `mcp-http-token` in the state directory. Each POST answers JSON (202 for a notification); no SSE.
 
 ## Errors you may see
 

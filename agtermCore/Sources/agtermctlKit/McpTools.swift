@@ -11,7 +11,9 @@ struct McpToolError: Error, CustomStringConvertible {
 
 /// The tools `agtermctl mcp` serves. Each builds the CLI command's argv and parses it, so validation and
 /// error text stay the CLI's own.
-final class McpTools {
+/// `@unchecked Sendable`: the HTTP transport calls tools from a thread per connection, and `allowedAll` is the only
+/// state they share, behind `lock`.
+final class McpTools: @unchecked Sendable {
     struct Effects {
         let send: (ControlRequest) throws -> SocketReply
         let sleep: (TimeInterval) -> Void
@@ -29,6 +31,7 @@ final class McpTools {
     private let confirm: Bool
     /// Set by the confirmation's "Allow all", for the rest of this server's run.
     private var allowedAll = false
+    private let lock = NSLock()
 
     init(effects: Effects, window: String?, confirm: Bool) {
         self.effects = effects
@@ -37,10 +40,19 @@ final class McpTools {
     }
 
     var all: [McpTool] {
-        [listSessions, readPane, waitStatus, notify, typeIntoPane, runCommand]
+        [version, listSessions, readPane, waitStatus, notify, typeIntoPane, runCommand]
     }
 
     // MARK: - read
+
+    private var version: McpTool {
+        McpTool(name: "version",
+                description: "The version of the agterm app serving the control socket, its platform and launch "
+                    + "profiles, as JSON.",
+                inputSchema: Self.schema([:]), access: .read) { [self] _ in
+            try request(parse(Version.self, [])).line
+        }
+    }
 
     private var listSessions: McpTool {
         McpTool(name: "list_sessions",
@@ -169,7 +181,7 @@ final class McpTools {
 
     private func approve(_ verb: String, target: String, text: String) throws {
         let action = "\(verb) \(target): \(text.debugDescription)"
-        guard confirm, !allowedAll else { return effects.log(confirm ? "allowed all, \(action)" : "unconfirmed, \(action)") }
+        guard confirm, !lock.withLock({ allowedAll }) else { return effects.log(confirm ? "allowed all, \(action)" : "unconfirmed, \(action)") }
         let preview = text.count > 400 ? String(text.prefix(400)) + "…" : text
         let ask = try parse(Ask.Open.self, windowArgs([
             "An agent asks to \(verb) this session", "--message", preview, "--target", target,
@@ -187,7 +199,7 @@ final class McpTools {
         switch answer?.id {
         case "allow": effects.log("allowed, \(action)")
         case "all":
-            allowedAll = true
+            lock.withLock { allowedAll = true }
             effects.log("allowed all, \(action)")
         default:
             effects.log("denied, \(action)")

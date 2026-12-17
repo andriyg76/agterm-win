@@ -518,7 +518,8 @@ omitted when expanded).
   `session new --command`; in a reused session wait for `active` first. Details in reference.md.
 - `mcp [--allow-write]` — run agterm as an MCP server on stdio for an agent without a shell
   (`claude mcp add agterm -- agtermctl mcp`); typing tools ask the user first. An agent with a shell uses
-  agtermctl directly. Details in reference.md "mcp".
+  agtermctl directly. `--http` serves it at http://127.0.0.1:8765/mcp for clients that connect by address.
+  Details in reference.md "mcp".
 - `session flag [on|off|toggle|clear]` — flag a session for the flagged working-set view (`clear` unflags all; `workspace flag` covers one whole workspace). `session flag move --before|--after <sid>` reorders a flagged session within the flat list's saved order.
 - `session context <TEXT|--clear> [--target] [--window W]` — set what the session is ABOUT, shown in the
   title bar: a PR number, an issue, the task in hand. Use it when you

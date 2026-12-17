@@ -5493,13 +5493,13 @@
 
             <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
-                agtermctl mcp [--allow-write [--no-confirm]] [--window W]
+                agtermctl mcp [--allow-write [--no-confirm]] [--http [--port N]] [--window W]
               </div>
-              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">CLI only: tree, session.text, events.read, notify, session.type, ask.open</div>
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">CLI only: version, tree, session.text, events.read, notify, session.type, ask.open</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
                 Serve agterm to an agent as an MCP server on standard input and output, for an MCP client with no shell of
                 its own: <span style="font-family: &quot;Fragment Mono&quot;, monospace">claude mcp add agterm -- agtermctl mcp</span>. The tools are
-                <span style="font-family: &quot;Fragment Mono&quot;, monospace">list_sessions</span> (the tree as JSON), <span style="font-family: &quot;Fragment Mono&quot;, monospace">read_pane</span> (the last lines of a pane, default 100, or the
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">version</span> (the app's version as JSON), <span style="font-family: &quot;Fragment Mono&quot;, monospace">list_sessions</span> (the tree as JSON), <span style="font-family: &quot;Fragment Mono&quot;, monospace">read_pane</span> (the last lines of a pane, default 100, or the
                 visible screen), <span style="font-family: &quot;Fragment Mono&quot;, monospace">wait_status</span> (as <span style="font-family: &quot;Fragment Mono&quot;, monospace">session wait</span>, at most an hour) and <span style="font-family: &quot;Fragment Mono&quot;, monospace">notify</span>.
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--allow-write</span> adds <span style="font-family: &quot;Fragment Mono&quot;, monospace">type_into_pane</span> and <span style="font-family: &quot;Fragment Mono&quot;, monospace">run_command</span>, which types one command line and
                 answers the pane's last lines once its output has been quiet for a second, or at its timeout (default 30 s).
@@ -5509,6 +5509,12 @@
                 Deny; Esc, Deny or two minutes without an answer refuse the call and type nothing. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--no-confirm</span> skips the
                 question. Every typing call and its answer is appended to <span style="font-family: &quot;Fragment Mono&quot;, monospace">mcp.log</span> in the state directory.
                 A refused request comes back to the agent as the tool's error, with the CLI's own text.
+              </p>
+              <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--http</span> serves MCP's Streamable HTTP at <span style="font-family: &quot;Fragment Mono&quot;, monospace">http://127.0.0.1:8765/mcp</span> instead, for a client that connects by
+                address; <span style="font-family: &quot;Fragment Mono&quot;, monospace">--port</span> picks another port, and a port in use is an error. It listens on 127.0.0.1 only, refuses a
+                request with a foreign <span style="font-family: &quot;Fragment Mono&quot;, monospace">Host</span> or <span style="font-family: &quot;Fragment Mono&quot;, monospace">Origin</span>, and wants <span style="font-family: &quot;Fragment Mono&quot;, monospace">Authorization: Bearer TOKEN</span>: the token is printed at start
+                and kept in <span style="font-family: &quot;Fragment Mono&quot;, monospace">mcp-http-token</span> in the state directory. Each POST gets its reply as JSON; there is no event stream.
               </p>
             </div>
           </section>
