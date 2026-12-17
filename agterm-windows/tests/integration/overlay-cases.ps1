@@ -352,6 +352,9 @@ $shellCases["overlay-local-markdown"] = {
     if (-not $page) { return @("the markdown page never loaded: $((Get-Node $state $id).htmlOverlays | ConvertTo-Json -Compress)") }
     if (-not $page.markdown) { $failures += "the tree does not name the markdown file: $($page | ConvertTo-Json -Compress)" }
     Start-Sleep -Milliseconds 800
+    # the page is the markdown file, never the temporary HTML it is rendered into (#730)
+    $shown = (Get-Node $state $id).htmlOverlays[0].page
+    if ($shown -and -not $shown.EndsWith("notes.md")) { $failures += "the page reads '$shown', not notes.md" }
     Save-Snapshot $Shell "overlay-markdown"
     $missing = Join-Path $Shell.Dir "absent.md"
     Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
@@ -442,6 +445,10 @@ $shellCases["overlay-page-theme"] = {
             Invoke-Ctl $state @("theme", "set", "Atom One Light", "--always-dark", "off") | Out-Null
             $light = Wait-Until { $c = Get-ControlColour $window $frame ($rect.Right - 12) ($rect.Bottom - 12); if ($c -ne $canvas) { $c } } 15
             if (-not $light) { $failures += "the open markdown page kept $canvas after the theme went light" }
+            # the re-themed page still names its markdown file, not the temporary HTML of either render (#730)
+            Start-Sleep -Milliseconds 800
+            $shown = (Get-Node $state $id).htmlOverlays[0].page
+            if ($shown -and -not $shown.EndsWith("theme.md")) { $failures += "after the theme change the page reads '$shown', not theme.md" }
         }
         Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
         Wait-Until { -not (Get-Node $state $id).htmlOverlays } 10 | Out-Null
