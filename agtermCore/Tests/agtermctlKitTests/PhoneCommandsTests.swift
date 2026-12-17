@@ -89,9 +89,9 @@ struct PhoneCommandsTests {
 
     private var keysText: String { (try? String(contentsOf: phones.file, encoding: .utf8)) ?? "" }
 
-    private func redeem(_ id: String, input: String, now: @escaping () -> Date = { Self.start }) throws -> [String] {
+    private func redeem(_ id: String, input: String, now: @escaping () -> Date = { Self.start }, log: PhonePairingLog? = nil) throws -> [String] {
         var lines: [String] = []
-        try Phone.Redeem.parse([id]).execute(store: phones, input: Data(input.utf8), now: now, output: { lines.append($0) })
+        try Phone.Redeem.parse([id]).execute(store: phones, input: Data(input.utf8), log: log, now: now, output: { lines.append($0) })
         return lines
     }
 
@@ -271,6 +271,29 @@ struct PhoneCommandsTests {
         })
         #expect(lines.last == "the code ended without adding a phone")
         #expect(try phones.list().map(\.name) == ["Pocket"])
+    }
+
+    // #752: a refusal only the phone saw over ssh reaches the host's waiting pair, which dials the typed host:port
+    @Test func aRefusedRedeemIsLoggedAndEndsTheWaitingPairWithItsReason() throws {
+        let log = PhonePairingLog(file: home.appendingPathComponent("state/phone-pairing.log"))
+        var context = Phone.Pair.Context(identity: identity(), store: phones, redeemer: Self.redeemer)
+        context.isTerminal = { false }
+        context.outcome = { PhonePairingLog.last(for: $0, in: [log]) }
+        context.wait = {
+            guard let id = try? inviteID() else { return }
+            try Data((keysText + "ecdsa-sha2-nistp256 \(Self.p256.split(separator: " ")[1]) mine\n").utf8).write(to: phones.file)
+            _ = try? redeem(id, input: #"{"key": "\#(Self.p256)", "name": "Pocket"}"#, log: log)
+        }
+        var lines: [String] = []
+        #expect(throws: ExitCode.self) {
+            try Phone.Pair.parse(["--json", "--address", "box.example:2200"]).execute(context, output: { lines.append($0) })
+        }
+        let events = try lines.map { try JSONDecoder().decode(PhonePairEvent.self, from: Data($0.utf8)) }
+        let code = try #require(events.first?.url.flatMap(PairingCode.init(url:)))
+        #expect(code.host == "box.example" && code.port == 2200)
+        #expect(events.last == PhonePairEvent(.refused, name: "Pocket", reason: AuthorizedPhones.Failure.keyAddedElsewhere.message))
+        let entry = try #require(log.entries().last)
+        #expect(entry.outcome == .refused && entry.key?.hasPrefix("SHA256:") == true && !entry.time.isEmpty)
     }
 
     @Test func aRedeemJustBeforeTheDeadlineCountsWhenTheWaitWakesAfterIt() throws {
@@ -485,7 +508,8 @@ struct PhoneCommandsTests {
         #expect(throws: (any Error).self) { try Phone.Pair.parse(arguments) }
     }
 
-    @Test(arguments: [["--port", "0"], ["--port", "65536"], ["a"], ["--address", "-oProxyCommand=x"], ["--address", "a,b"]])
+    @Test(arguments: [["--port", "0"], ["--port", "65536"], ["a"], ["--address", "-oProxyCommand=x"], ["--address", "a,b"],
+                      ["--address", "a:0"], ["--address", "a:22", "--port", "23"]])
     func pairRefusesABadPortAddressOrExtraArguments(_ arguments: [String]) {
         #expect(throws: (any Error).self) { try Phone.Pair.parse(arguments) }
     }
