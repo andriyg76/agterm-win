@@ -15,7 +15,7 @@ enforces it). The last 4-part tag, `v0.44.1.11`, counts as the Store's `0.44.101
 | `kind` | Branch | Next |
 |---|---|---|
 | `minor` | `windows-port` | `0.48.1`; also creates `release/v0.48` at that release's commit and moves `windows-port` to `0.49.0` |
-| `major` | `windows-port` | `1.0.1`; commits `VERSION` `1.0.0` to build it, creates `release/v1.0` and moves `windows-port` to `1.1.0` |
+| `major` | `windows-port` | `1.1.1`; commits `VERSION` `1.1.0` to build it, creates `release/v1.1` and moves `windows-port` to `1.2.0` |
 | `incremental` | `release/v<major>.<minor>` | `0.47.1` → `0.47.2` |
 
 Moving `AGTERM_VERSION` to a new upstream release is a separate change (merge the upstream tag and bump the file in
@@ -23,7 +23,7 @@ one PR) and implies no release kind.
 `agterm-windows/VERSION` holds the line a branch builds as `<major>.<minor>.0`, the version every unreleased build (CI,
 `stage.ps1`) carries, so a line's first release is `.1`. `release/v<major>.<minor>` holds its own line; `windows-port` holds
 the next one, which every upstream sync and feature merged there ships in. A `minor` release requires
-`windows-port` to hold the line it opens; a `major` commits its own `<major>.0.0` over it first. Either then moves
+`windows-port` to hold the line it opens; a `major` commits its own `<major>.1.0` over it first, as a major's first line is `.1`. Either then moves
 `windows-port` to the line after the one released; an `incremental` leaves `VERSION` alone. Locally, set it by hand before and after `release.ps1 -Publish` of a new line.
 A line's patches are released only from its `release/v<major>.<minor>` branch, which the line's first release creates
 at the commit it built, with the same `SERVER_RELEASE` and release-notes commit as `windows-port`. Fixes reach it as

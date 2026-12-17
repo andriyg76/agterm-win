@@ -49,7 +49,8 @@ if (-not $maintenance -and $Kind -eq "incremental") {
 }
 
 $next = switch ($Kind) {
-    "major" { "$($major + 1).0.1" }
+    # a major's first line is .1, as a line's first release is: x.0 is never released
+    "major" { "$($major + 1).1.1" }
     "minor" { "$major.$($minor + 1).1" }
     "incremental" { "$major.$minor.$($patch + 1)" }
 }
