@@ -202,6 +202,9 @@ enum WindowsInstaller {
             if manager.fileExists(atPath: from, isDirectory: &isDirectory), isDirectory.boolValue {
                 try manager.createDirectory(atPath: to, withIntermediateDirectories: true)
                 try place(from, at: to, stamp: stamp)
+            } else if manager.fileExists(atPath: to), manager.contentsEqual(atPath: from, andPath: to) {
+                // an unchanged file stays where it is: a running zmx daemon's exe is neither rewritten nor set aside
+                continue
             } else {
                 try put(to, stamp: stamp) { try manager.moveItem(atPath: from, toPath: $0) }
             }
