@@ -47,6 +47,16 @@ Tags:
 - git-bash
 - claude-code
 - codex
+PrivacyUrl: https://github.com/andriyg76/agterm-win/blob/v{{Version}}/agterm-windows/PRIVACY.md
+Documentations:
+- DocumentLabel: Screenshots
+  DocumentUrl: https://agterm-win.gushuley.com/gallery
+- DocumentLabel: Commands
+  DocumentUrl: https://agterm-win.gushuley.com/commands
+- DocumentLabel: WSL
+  DocumentUrl: https://agterm-win.gushuley.com/wsl
+- DocumentLabel: Cookbook
+  DocumentUrl: https://agterm-win.gushuley.com/cookbook/
 ReleaseNotesUrl: https://github.com/andriyg76/agterm-win/releases/tag/v{{Version}}
 ManifestType: defaultLocale
 ManifestVersion: 1.10.0
