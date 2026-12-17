@@ -314,6 +314,8 @@ jobs:
           AGTERM_MSIX_PUBLISHER_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
         run: |
           $stages = if (Test-Path build/stages-signed) { 'build/stages-signed' } else { 'build/stages' }
+          # this x64 runner cannot run the arm64 agtermctl that writes the MSIX's MCP manifest
+          $env:AGTERM_MCP_CTL = (Resolve-Path "$stages/stage-x64/agtermctl.exe").Path
           foreach ($arch in 'x64', 'arm64') {
             ./scripts/release.ps1 -Version $env:VERSION -Arch $arch -Step package -Stage "$stages/stage-$arch"
             # the Store signs the package, not the exes in it, so it too is built from the signed stage
