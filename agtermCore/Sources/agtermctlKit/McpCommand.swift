@@ -20,6 +20,13 @@ struct Mcp: ParsableCommand {
     @Flag(name: .long, help: "Type without asking the user first (only with --allow-write).")
     var noConfirm = false
 
+    /// Prints the MSIX package's MCPB manifest (`agterm-windows/scripts/msix.ps1`) instead of serving.
+    @Option(name: .customLong("registration-manifest"), help: .hidden)
+    var registrationVersion: String?
+
+    /// The arguments the MSIX registration launches the server with; the manifest describes exactly this run.
+    static let packagedArgs = ["mcp", "--allow-write"]
+
     func validate() throws {
         if noConfirm, !allowWrite { throw ValidationError("--no-confirm requires --allow-write") }
     }
@@ -31,6 +38,14 @@ struct Mcp: ParsableCommand {
                                             logPath: (stateDir as NSString).appendingPathComponent("mcp.log")),
                              window: options.window, confirm: !noConfirm)
         let server = McpServer(tools: tools.all, allowWrite: allowWrite)
+        if let registrationVersion {
+            let manifest = McpServer(tools: tools.all, allowWrite: true)
+                .registrationManifest(version: registrationVersion, command: "agtermctl.exe", args: Self.packagedArgs)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+            print(String(decoding: try encoder.encode(manifest), as: UTF8.self))
+            return
+        }
         // stdout carries only protocol lines, so nothing else in this process may print.
         while let line = Swift.readLine(strippingNewline: true) {
             guard !line.isEmpty, let reply = server.handle(Data(line.utf8)) else { continue }

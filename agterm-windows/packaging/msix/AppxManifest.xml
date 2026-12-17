@@ -2,11 +2,12 @@
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
   xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
   xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
   xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap uap5 desktop4 desktop6 rescap">
+  IgnorableNamespaces="uap uap3 uap5 desktop4 desktop6 rescap">
   <Identity Name="{{IdentityName}}" Publisher="{{Publisher}}" Version="{{Version}}" ProcessorArchitecture="{{Architecture}}" />
   <Properties>
     <DisplayName>agterm</DisplayName>
@@ -34,6 +35,14 @@
             <uap5:ExecutionAlias Alias="agtermctl.exe" />
           </uap5:AppExecutionAlias>
         </uap5:Extension>
+        <!-- registers `agtermctl mcp` with Windows' on-device agent registry; msix.ps1 writes mcp\manifest.json -->
+        <uap3:Extension Category="windows.appExtension">
+          <uap3:AppExtension Name="com.microsoft.windows.ai.mcpServer" Id="agterm" DisplayName="agterm" PublicFolder="mcp">
+            <uap3:Properties>
+              <Registration>manifest.json</Registration>
+            </uap3:Properties>
+          </uap3:AppExtension>
+        </uap3:Extension>
       </Extensions>
     </Application>
   </Applications>

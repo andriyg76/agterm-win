@@ -60,6 +60,11 @@ try {
 } finally {
     $icon.Dispose()
 }
+# the MCP registration's static responses must match what this agtermctl serves, so it writes them itself
+New-Item -ItemType Directory (Join-Path $layout "mcp") | Out-Null
+$mcpManifest = & (Join-Path $layout "agtermctl.exe") mcp --registration-manifest $Version
+if ($LASTEXITCODE) { throw "agtermctl mcp --registration-manifest failed" }
+[IO.File]::WriteAllText((Join-Path $layout "mcp\manifest.json"), ($mcpManifest -join "`n"), (New-Object System.Text.UTF8Encoding $false))
 if ($LayoutOnly) { "laid out $layout ($packageVersion)"; exit 0 }
 
 $makeappx = if ($env:AGTERM_MAKEAPPX) { $env:AGTERM_MAKEAPPX } else {

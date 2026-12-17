@@ -178,6 +178,34 @@ struct McpServer {
         }
     }
 
+    /// The MCPB manifest Windows' on-device agent registry reads from the MSIX. Its `static_responses` must equal
+    /// what this server answers, so they come from `respond` itself, for the args the package launches it with.
+    func registrationManifest(version: String, command: String, args: [String]) -> McpJSON {
+        let initialize = respond(method: "initialize", params: .object(["protocolVersion": .string("2025-06-18")]))
+        let list = respond(method: "tools/list", params: .object([:]))
+        guard case let .success(initialized) = initialize, case let .success(listed) = list else { return .null }
+        return .object([
+            "manifest_version": .string("0.3"),
+            "name": .string("agterm"),
+            "display_name": .string("agterm"),
+            "version": .string(version),
+            "description": .string("Read agterm's terminal sessions and, with your confirmation, type into them."),
+            "author": .object(["name": .string("agterm")]),
+            "license": .string("MIT"),
+            "server": .object([
+                "type": .string("binary"),
+                "entry_point": .string(command),
+                "mcp_config": .object(["command": .string(command), "args": .array(args.map { .string($0) })]),
+            ]),
+            "tools": .array(offered.map { .object(["name": .string($0.name), "description": .string($0.description)]) }),
+            "tools_generated": .bool(false),
+            "_meta": .object(["com.microsoft.windows": .object(["static_responses": .object([
+                "initialize": initialized,
+                "tools/list": listed,
+            ])])]),
+        ])
+    }
+
     private func encode(_ message: Outgoing) -> Data? {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
