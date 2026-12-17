@@ -117,6 +117,12 @@ struct AgentHooksSetupShellTests {
         #expect(try Data(contentsOf: profile) == Data(block("\r\n").utf8))
     }
 
+    @Test func thePolicyProbeLeavesOutTheProcessScopeItWasStartedWith() {
+        let probe = AgentHooksSetup.policyProbeEnvironment(["PSExecutionPolicyPreference": "Bypass", "Path": #"C:\Windows"#,
+                                                            "psexecutionpolicypreference": "Unrestricted"])
+        #expect(probe == ["Path": #"C:\Windows"#])
+    }
+
     @Test func aMissingIntegrationSkipsTheBashrcAndAProfileNeedsItsShell() throws {
         let fileManager = FileManager.default
         let root = fileManager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
