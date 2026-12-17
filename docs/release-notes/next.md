@@ -19,6 +19,10 @@
 - **Edit Remotes… on a remote window's error** (#588, #727). When a remote window's connection ends, its host
   refuses, or its WSL distribution cannot be reached, the notice bar offers Retry, Edit Remotes… and Open Log, so the
   host's `remotes.conf` record is one click away.
+- **A markdown or diff page names its file** (#730, #733). The page's strip and `tree`'s `page` named a temporary
+  `<GUID>.html` instead of the file the page was opened with, after a theme change in particular.
+- **Sidebar fixes from the drawn sidebar** (#717, #718, #719). An info line set on a shown session makes its entry
+  taller at once, the sidebar has no horizontal scroll bar, and a tip anywhere over an entry cut short shows it in full.
 
 ## From agterm 0.47.1 and 0.47.2
 
@@ -42,4 +46,5 @@ New
 
 Fixes
 - A remote window's connection error offers Edit Remotes… to fix the host's record.
+- Markdown and diff pages name their file instead of a temporary one.
 - A session waiting for an answer no longer alerts the phone every few seconds.
