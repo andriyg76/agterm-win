@@ -7,6 +7,12 @@
   Ctrl+click and Shift+click mark sessions, and a drag shows where they land and scrolls when held at an edge. A name
   or info line cut short shows in full in a tooltip (#719). Only a status set with `--blink` pulses, and progress bars
   draw under their row. Screen readers and UI Automation see it as a tree.
+- **The dashboard looks like agterm's** (#723, #725). It takes the whole window: the sidebar steps aside and the title bar
+  shows only "Dashboard" (with the window's name, when it has one) and an exit button. Each pane is a rounded card,
+  the highlighted one ringed, and its name sits in a chip on the card's bottom edge filled with the session's agent
+  status color, the one the sidebar's glyph has; a blinking status pulses, an idle one takes the theme's selection
+  colors. A click rings the card for a moment before entering it, and a pane its session covers with a page or a
+  program shows what covers it.
 
 ## Fixes
 
@@ -31,6 +37,7 @@ What's new since 0.47.1
 New
 - A new sidebar drawn by agterm itself: smooth scrolling, type-ahead search, F2 to rename, marks and drags of several
   sessions, and tooltips for cut-off names.
+- The dashboard looks like agterm's on the Mac: a card per session with its status in a chip.
 - Scripts can open a markdown file as a sidebar row of its own.
 
 Fixes

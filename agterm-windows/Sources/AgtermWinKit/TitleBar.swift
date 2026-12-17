@@ -100,26 +100,31 @@ public struct TitleBar: Equatable, Sendable {
     private let sidebarToggle: Bool
     private let backForward: Bool
     private let windowMark: WindowMark?
+    /// dashboard is the open dashboard's stripped bar: its title and the dashboard button, which exits it, beside the
+    /// caption buttons, as upstream's dashboardTitlebar.
+    public let dashboard: Bool
 
     /// A `hidden` bar, the full-screen window's, has no height, so nothing in it is drawn or hit. `elements` are the
     /// Settings ▸ Interface elements hidden; the buttons left close up. `update` is an update waiting on the user, the
     /// one button shown by state. The default leaves out the Custom Commands and Back/Forward buttons, off until Settings shows
     /// them, as on macOS.
     public init(width: Int32, sidebarWidth: Int32, dpi: UInt32, hidden: Bool = false, attention: Bool = false,
-                elements: Set<InterfaceElement> = [.customCommands, .backForward], update: Bool = false, windowMark: WindowMark? = nil) {
+                elements: Set<InterfaceElement> = [.customCommands, .backForward], update: Bool = false, windowMark: WindowMark? = nil,
+                dashboard: Bool = false) {
         func scaled(_ value: Int32) -> Int32 { Int32((Int64(value) * Int64(dpi) + 48) / 96) }
         self.width = width
         self.sidebarWidth = sidebarWidth
         self.dpi = dpi
-        self.windowMark = windowMark
+        self.windowMark = dashboard ? nil : windowMark
+        self.dashboard = dashboard
         height = hidden ? 0 : scaled(40)
         contentTop = height
         actionWidth = scaled(40)
         captionWidth = scaled(46)
-        trailing = (elements.contains(.recentSessions) ? [] : [.recent]) + (attention ? [.attention] : []) + Button.trailing.filter { $0.element.map { !elements.contains($0) } ?? true }
+        trailing = dashboard ? [.dashboard] : (elements.contains(.recentSessions) ? [] : [.recent]) + (attention ? [.attention] : []) + Button.trailing.filter { $0.element.map { !elements.contains($0) } ?? true }
             + (update && !elements.contains(.updates) ? [.update] : [])
-        sidebarToggle = !elements.contains(.sidebarToggle)
-        backForward = !elements.contains(.backForward)
+        sidebarToggle = !dashboard && !elements.contains(.sidebarToggle)
+        backForward = !dashboard && !elements.contains(.backForward)
     }
 
     /// appIcon is the strip on the bar's left edge for the application icon and system menu.
@@ -165,7 +170,8 @@ public struct TitleBar: Equatable, Sendable {
     }
 
     public var menuSpans: [(index: Int, span: Span)] {
-        MenuBarLayout.menuSpans(origin: leadingEnd + actionWidth / 4,
+        if dashboard { return [] }
+        return MenuBarLayout.menuSpans(origin: leadingEnd + actionWidth / 4,
                                 limit: actionsLeft - actionWidth / 4, dpi: dpi)
     }
 
