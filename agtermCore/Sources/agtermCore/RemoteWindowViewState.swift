@@ -80,6 +80,8 @@ public struct RemoteWindowViewState: Codable, Equatable, Sendable {
     /// workspaceDirectories are the window's workspace and root folders (`workspace.default-dir`), which the server
     /// does not keep.
     public var workspaceDirectories: [UUID: String] = [:]
+    /// sidebarPanel is the window's sidebar panel, this Mac's own; applied once, at store load, before the catalog.
+    public var sidebarPanel: SidebarPanelSnapshot?
 
     public init(selectedSessionID: UUID? = nil, collapsedWorkspaces: [UUID] = [], sessions: [UUID: SessionView] = [:],
                 detachedSessions: [UUID] = [], detachedWorkspaces: [UUID] = [], focusedWorkspaces: [UUID] = [],
@@ -97,7 +99,7 @@ public struct RemoteWindowViewState: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case selectedSessionID, collapsedWorkspaces, sessions, detachedSessions, detachedWorkspaces, focusedWorkspaces,
-             workspaceFilter, flaggedOrder, workspaceDirectories
+             workspaceFilter, flaggedOrder, workspaceDirectories, sidebarPanel
     }
 
     public init(from decoder: Decoder) throws {
@@ -111,6 +113,7 @@ public struct RemoteWindowViewState: Codable, Equatable, Sendable {
         workspaceFilter = try container.decodeIfPresent(Bool.self, forKey: .workspaceFilter) ?? false
         flaggedOrder = try container.decodeIfPresent([UUID].self, forKey: .flaggedOrder) ?? []
         workspaceDirectories = (try? container.decodeIfPresent([UUID: String].self, forKey: .workspaceDirectories)) ?? [:]
+        sidebarPanel = (try? container.decodeIfPresent(SidebarPanelSnapshot.self, forKey: .sidebarPanel)) ?? nil
     }
 
     /// capture reads the view state of `store`'s rows, and keeps the views of rows its detach hides. A session whose
@@ -127,6 +130,7 @@ public struct RemoteWindowViewState: Codable, Equatable, Sendable {
                                               + store.catalogHiddenFocus.sorted { $0.uuidString < $1.uuidString },
                                           workspaceFilter: store.focusEnabled, flaggedOrder: store.flaggedOrder,
                                           workspaceDirectories: store.catalogWorkspaceDirectories)
+        state.sidebarPanel = store.sidebarPanelSnapshot
         for session in store.workspaces.flatMap(\.sessions) {
             let view = SessionView(of: session)
             if !view.isEmpty { state.sessions[session.id] = view }
