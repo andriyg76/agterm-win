@@ -148,10 +148,11 @@ public enum AgentHooksSetup {
     }
 
     /// output is the program at `executable`'s stdout when it exits 0 within `seconds`.
-    static func output(of executable: String, arguments: [String], seconds: Double) -> String? {
+    static func output(of executable: String, arguments: [String], seconds: Double, environment: [String: String]? = nil) -> String? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
+        if let environment { process.environment = environment }
         let output = Pipe()
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
