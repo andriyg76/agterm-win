@@ -35,6 +35,30 @@ jobs:
       - id: version
         run: echo "version=$(tr -d '[:space:]' < agterm-windows/VERSION)-agw.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
 
+  # a pull request that leaves the core and the files its tests read alone skips the core tests: they spend ~6 min compiling,
+  # and a push to the branch still runs them
+  changes:
+    name: Detect core changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      core: ${{ github.event_name != 'pull_request' || steps.filter.outputs.core == 'true' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v4
+        id: filter
+        if: github.event_name == 'pull_request'
+        with:
+          filters: |
+            core:
+              - "agtermCore/**"
+              - "agterm/Resources/**"
+              - "plugins/**"
+              - ".claude-plugin/**"
+              - ".agents/**"
+              - "scripts/**"
+              - ".github/workflows/windows.yml"
+
   server:
     needs: server-version
     uses: ./.github/workflows/server.yml
@@ -47,7 +71,7 @@ jobs:
   # the real window on the runner's interactive desktop, as tests/integration/README.md runs it locally
   app:
     name: app (${{ matrix.arch }})
-    needs: server
+    needs: [server, changes]
     strategy:
       fail-fast: false
       matrix:
@@ -97,7 +121,7 @@ jobs:
           AGTERM_WEBVIEW2_ARCH: ${{ matrix.arch }}
       # ci.yml, which tests the core upstream, does not run on this fork, so the Windows jobs gate it
       - name: agtermCore tests
-        if: matrix.tests
+        if: matrix.tests && needs.changes.outputs.core == 'true'
         working-directory: agtermCore
         # libdispatch workers take the exe's default stack (1 MiB), which the Debug overlay dispatch path outgrows;
         # upstream gave the musl server 8 MiB for the same path (#1058)

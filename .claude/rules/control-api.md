@@ -310,8 +310,7 @@ staging contract. `session.paste` is in `waitsOnNetwork`, since a paste into a r
 file and never opens the socket, so a candidate file can be checked with no app running. Unlike `KeymapStore.load`,
 a missing file fails: the path was named, so a typo must not read as a clean keymap.
 
-The hidden `test-hooks` is another: it prints the `TestHooks` this agtermctl honors (`AGTERM_TEST_HOOKS`; every hook in a
-debug build), so a case checks a seam is on before relying on it. Test seams are runtime hooks there, never `#if DEBUG`,
+The hidden `test-hooks` is another: it prints the `TestHooks` this agtermctl honors (`AGTERM_TEST_HOOKS`, in every build), so a case checks a seam is on before relying on it. Test seams are runtime hooks there, never `#if DEBUG`,
 so the release build CI tests runs them (#670).
 
 `phone pair|list|remove` and the hidden `phone redeem` are another. They read or edit this user's `~/.ssh/authorized_keys` through
