@@ -552,10 +552,15 @@ final class NativeTerminal {
     private func link(x: Int32, y: Int32) -> (text: String, web: Bool)? {
         guard let terminal else { return nil }
         var column: Int32 = 0
-        let count = nt_row_runes(terminal, x, y, nil, 0, &column)
-        var runes = [UInt32](repeating: 0, count: Int(count))
-        nt_row_runes(terminal, x, y, &runes, count, &column)
-        let row = TerminalLink.row(runes, column: Int(column))
+        let here = nt_point_line(terminal, x, y, &column)
+        let lines = nt_line_count(terminal)
+        let row = TerminalLink.logical(at: Int(here), column: Int(column)) { line in
+            guard line >= 0, line < lines else { return nil }
+            let count = nt_line_runes(terminal, Int32(line), nil, 0)
+            var runes = [UInt32](repeating: 0, count: Int(count))
+            nt_line_runes(terminal, Int32(line), &runes, count)
+            return TerminalLink.Line(runes: runes, wrapped: nt_line_wrapped(terminal, Int32(line)) != 0)
+        }
         if let url = TerminalLink.url(in: row.text, at: row.index) { return (url, true) }
         return TerminalLink.path(in: row.text, at: row.index).map { ($0, false) }
     }
