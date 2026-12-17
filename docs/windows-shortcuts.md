@@ -88,6 +88,8 @@ Show Attention moved from Ctrl+Alt+I to Ctrl+Shift+I, which no longer pastes; Da
 Ctrl+Shift+M so Ctrl+Shift+G can flag the session, and Open Directory from Ctrl+O to Ctrl+Shift+O, leaving
 Custom Commands keyless; Ctrl+Shift+T opens a new session (Reopen Last Closed Item is keyless) and Ctrl+Shift+J
 toggles Scratch, Overlay moving to Ctrl+Alt+J: all matching agterm-linux.
+Ctrl+Shift+Q stays Quit, unlike agterm-linux's Close Session: quitting keeps Live sessions and confirms running
+ones otherwise, so a stray press loses nothing, while closing a session would end its shell.
 
 Ctrl+D (EOF), Ctrl+J (line feed), and Ctrl+Z (suspend) are not application shortcuts. The fixed editing and Settings
 aliases share the same conflict reservations as their primary shortcuts. Text fields, palettes, embedded pages,
