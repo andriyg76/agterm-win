@@ -38,9 +38,10 @@ extension ServerShell {
 }
 
 extension ServerShell {
-    /// editorLine edits `file` in a console editor as this shell runs a creation command: `%EDITOR%`, else Microsoft
+    /// editorLine edits the file at `path` in a console editor as this shell runs a creation command: `%EDITOR%`, else Microsoft
     /// Edit, on Windows; `$VISUAL`, `$EDITOR`, else vim, elsewhere, through `sh` so an editor with arguments splits.
-    func editorLine(_ file: String) -> String {
+    func editorLine(_ path: String) -> String {
+        let file = path.replacingOccurrences(of: "/", with: "\\")
         switch self {
         case .cmd: return #"if defined EDITOR (%EDITOR% "\#(file)") else (edit "\#(file)")"#
         case .powerShell:
@@ -48,7 +49,7 @@ extension ServerShell {
             let expanded = quoted.replacingOccurrences(of: "`", with: "``").replacingOccurrences(of: "$", with: "`$")
             return #"if ($env:EDITOR) { Invoke-Expression "$env:EDITOR \#(expanded)" } else { edit \#(quoted) }"#
         case .zsh, .bash, .fish:
-            let quoted = "'" + file.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
+            let quoted = "'" + path.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
             return #"sh -c '${VISUAL:-${EDITOR:-vim}} "$1"' agterm-edit-profiles "# + quoted
         }
     }

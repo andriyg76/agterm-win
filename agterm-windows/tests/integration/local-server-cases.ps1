@@ -269,7 +269,9 @@ $shellCases["server-new-session"] = {
     if ($titles[-1] -ne "Edit Profiles…") { $failures += "New Session ends with '$($titles[-1])', not Edit Profiles…" }
     $before = (& $sessions).Count
     if (-not (Choose-MenuItem $Shell $menu $titles[0])) { return $failures + "New Session has no $($titles[0])" }
-    $started = Wait-Until { $s = & $sessions; if ($s.Count -gt $before) { $s | ? { $_.profile -eq $titles[0] } | Select-Object -First 1 } } 30
+    # the catalog this window mirrors carries no profile, so the server's own tree answers which one started
+    $serverProfiles = { @(((Invoke-LocalServerCtl @("tree", "--json")).Out | ConvertFrom-Json).result.tree.workspaces | % { $_.sessions } | ? { $_ } | % { $_.profile }) }
+    $started = Wait-Until { if ((& $sessions).Count -gt $before -and ((& $serverProfiles) -contains $titles[0])) { $true } } 30
     if (-not $started) { $failures += "picking $($titles[0]) started no session of that profile on the server" }
 
     Note "Edit Profiles… edits the server's profiles.properties there"
