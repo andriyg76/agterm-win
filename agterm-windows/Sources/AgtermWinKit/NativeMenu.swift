@@ -293,6 +293,11 @@ public enum NativeMenu {
         }
     }
 
+    /// overflow is the title bar's "…" tab: each menu the bar had no room for, as a submenu under its own title.
+    public static func overflow(_ menus: [(title: String, entries: [Entry])]) -> [Entry] {
+        menus.map { Entry(title: $0.title, shortcut: "", pick: nil, enabled: !$0.entries.isEmpty, children: $0.entries) }
+    }
+
     /// Shortcuts are the labels the keymap gives commands, "" for one it left unbound; a missing command shows its
     /// shipped `shortcut`.
     public typealias Shortcuts = [Command: String]

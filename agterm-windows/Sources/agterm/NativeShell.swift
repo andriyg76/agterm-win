@@ -4147,6 +4147,8 @@ final class NativeShell {
         case 3: return NativeMenu.navigate(viewState, sessionCount: tagged.count, shortcuts: shortcuts)
         case 4: return windowMenu
         case 5: return NativeMenu.help(canCheckForUpdates: NativeUpdates.shared.available)
+        case MenuBarLayout.overflow:
+            return NativeMenu.overflow(MenuBarLayout.hidden(in: titleBar.menuSpans).map { (MenuBarLayout.titles[$0], menuBarEntries(tab: $0)) })
         default: return []
         }
     }
@@ -4157,7 +4159,9 @@ final class NativeShell {
         guard let span = bar.menuSpans.first(where: { $0.index == index })?.span else { return }
         var corner = POINT(x: span.left, y: bar.contentTop)
         ClientToScreen(window, &corner)
-        if index == 0 { servers.first?.remote.refreshProfiles() }
+        if index == 0 || (index == MenuBarLayout.overflow && MenuBarLayout.hidden(in: bar.menuSpans).contains(0)) {
+            servers.first?.remote.refreshProfiles()
+        }
         run(showMenu(menuBarEntries(tab: index), owner: window, at: corner))
     }
 
@@ -4950,7 +4954,7 @@ final class NativeShell {
                                    color: button == .attention && anyBlocked ? blockedColor : button == .update ? accentColor : UInt32.max)
         }
         let spans = bar.menuSpans
-        var labels = spans.map { Array(MenuBarLayout.titles[$0.index].utf16) + [0] }
+        var labels = spans.map { Array(MenuBarLayout.title($0.index).utf16) + [0] }
         var tabs = spans.enumerated().map { offset, entry in
             nt_menu_tab(left: entry.span.left, right: entry.span.right, label: nil,
                         lit: menuBarHighlight == entry.index || pressedMenuTab == entry.index ? 1 : 0)
