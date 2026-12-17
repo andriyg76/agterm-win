@@ -101,6 +101,7 @@ do {
     ServerCommand.exit(withError: error)
 }
 if let install = parsed as? InstallHooks { installHooks(install) }
+if let update = parsed as? Update { exit(SelfUpdater.run(check: update.check, executableDirectory: executableDirectory())) }
 #if os(Windows)
 if parsed is Install { exit(WindowsInstaller.run(executableDirectory: executableDirectory())) }
 if parsed is Start { exit(WindowsInstaller.startInstalled()) }

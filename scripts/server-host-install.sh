@@ -18,15 +18,17 @@ fi
 
 # a detached server, the old one stopped first: its binary may already be the unpack's deleted `.old` copy
 start_detached() {
-  local pid exe
+  local pid exe stopped=()
   if ((start_only)) && "$lib/agtermctl" version >/dev/null 2>&1; then return 0; fi
   for exe in /proc/[0-9]*/exe; do
     pid="${exe#/proc/}"
     pid="${pid%/exe}"
-    [[ "$(readlink "$exe" 2>/dev/null)" == "$lib"*/agterm-server* ]] && kill "$pid" 2>/dev/null || true
+    [[ "$(readlink "$exe" 2>/dev/null)" == "$lib"*/agterm-server* ]] && kill "$pid" 2>/dev/null && stopped+=("$pid") || true
   done
+  # until they exit, not until the socket goes: a stopping server closes its socket first and holds the state
+  # directory's lock until it exits, and a new server started in between finds the lock held and exits
   for _ in $(seq 50); do
-    "$lib/agtermctl" version >/dev/null 2>&1 || break
+    kill -0 "${stopped[@]}" 2>/dev/null || break
     sleep 0.2
   done
   command -v setsid >/dev/null 2>&1 || { echo "install-server: no systemd and no setsid to start agterm-server with" >&2; exit 1; }

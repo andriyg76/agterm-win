@@ -64,12 +64,12 @@ public enum ServerInstall {
     /// unpackScript is the host side of the unpack, with the tarball on stdin: unpacked beside the live directory and swapped in by
     /// rename, so a running server keeps its open binary. One line, because the account's login shell parses the
     /// quoted command first and tcsh rejects a quoted newline.
-    static let unpackScript = #"set -e; lib="$HOME/.local/lib/agterm-server"; mkdir -p "$HOME/.local/lib"; "#
+    public static let unpackScript = #"set -e; lib="$HOME/.local/lib/agterm-server"; mkdir -p "$HOME/.local/lib"; "#
         + #"rm -rf "$lib.new" "$lib.old"; mkdir "$lib.new"; tar -xzf - -C "$lib.new"; "#
         + #"if [ -e "$lib" ]; then mv "$lib" "$lib.old"; fi; mv "$lib.new" "$lib"; rm -rf "$lib.old""#
 
     /// installerCommand runs the tarball's installer from where the unpack put it.
-    static let installerCommand = #"bash "$HOME/.local/lib/agterm-server/install.sh""#
+    public static let installerCommand = #"bash "$HOME/.local/lib/agterm-server/install.sh""#
 
     public static func probeCommand(_ connection: TerminfoInstall.Connection, ssh: String = "ssh",
                                     remotes: RemoteCommands = .current) throws -> [String] {
