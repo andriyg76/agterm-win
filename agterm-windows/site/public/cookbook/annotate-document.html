@@ -84,7 +84,16 @@
             <li>The page is an agterm HTML overlay opened from WSL. webrev builds its scripts and styles into the page, so it works on agterm-server.</li>
             <li>The script runs without the skill too, from any shell: <code>~/.claude/skills/webrev/scripts/webrev.py review notes.md</code>.</li>
             <li>Claude Code was the live agent in these shots, in an agterm-server session.</li>
+            <li>Claude Code for Windows runs it too, with Python from python.org or <code>winget install Python.Python.3.12</code>. Its Bash tool finds the Microsoft Store's <code>python3</code> stub first, so add a <code>python3</code> of your own to <code>~/bin</code>, which that tool puts first on its PATH.</li>
           </ul>
+          <pre><span class="prompt">PS&gt; </span>New-Item -ItemType Directory -Force $HOME\.claude\skills\webrev, $HOME\bin
+<span class="prompt">PS&gt; </span>Copy-Item -Recurse SKILL.md, scripts, assets $HOME\.claude\skills\webrev\
+<span class="prompt">PS&gt; </span>Set-Content -NoNewline $HOME\bin\python3 "#!/bin/sh`nexec py -3 `"`$@`"`n"</pre>
+          <figure class="docshot" id="shot-windows">
+            <a href="../assets/cookbook/agent-webrev-3.webp"><img src="../assets/cookbook/agent-webrev-3.webp" width="1813" height="1020" loading="lazy"
+              alt="Claude Code for Windows reopening a lockout plan with its edit marked after the review note" /></a>
+            <figcaption>Claude Code for Windows, asked to review <code>plan.md</code> with webrev and apply the notes, reopens the page with its edit marked.</figcaption>
+          </figure>
           <p>The recipe, with how it works and its limits: <a href="https://github.com/andriyg76/agterm-win/tree/windows-port/cookbook/annotate-document">cookbook/annotate-document</a>.</p>
           <p class="toc">← <a href="session-snapshot">Session snapshot</a> · <a href="./">All recipes</a> · <a href="backlog-picker">Backlog picker</a> →</p>
         </div>

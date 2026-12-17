@@ -299,6 +299,32 @@
               </figure>
             </div>
           </div>
+          <div class="strip">
+            <h3>From an agent</h3>
+            <div role="group" aria-label="From an agent"><button type="button" aria-pressed="true">Asks</button><button type="button" aria-pressed="false">Picture</button><button type="button" aria-pressed="false">File</button><button type="button" aria-pressed="false">Diff</button><button type="button" aria-pressed="false">Review</button></div>
+            <div aria-live="polite">
+              <figure>
+                <a class="stage" href="assets/cookbook/agent-ask-1.webp"><img src="assets/cookbook/agent-ask-1.webp" width="1813" height="1020" loading="lazy" alt="Claude Code asking which build folders to delete, in a checklist over its session" /></a>
+                <figcaption><p>Ask Claude Code to clean a project and let you choose: it puts the folders in a checklist over its session and deletes only the ones you tick. Claude Code for Windows with the agterm skill, given one plain request.</p><p class="where">agtermctl ask --choice --multiple</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/cookbook/agent-show-image-1.webp"><img src="assets/cookbook/agent-show-image-1.webp" width="1813" height="1020" loading="lazy" alt="A latency chart in a floating panel over Claude Code" /></a>
+                <figcaption><p>Ask it to show you a picture and it floats the image over its session, so you still see what it says.</p><p class="where">agtermctl session overlay open --image --size-percent</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/cookbook/agent-show-file-1.webp"><img src="assets/cookbook/agent-show-file-1.webp" width="1813" height="1020" loading="lazy" alt="Release notes rendered as a page over Claude Code" /></a>
+                <figcaption><p>A markdown file rendered as a page over the session, tables and task lists included.</p><p class="where">agtermctl session overlay open --markdown</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/cookbook/agent-diff-1.webp"><img src="assets/cookbook/agent-diff-1.webp" width="1813" height="1020" loading="lazy" alt="Uncommitted changes as a diff page over Claude Code" /></a>
+                <figcaption><p>Your uncommitted changes as a diff page, with the files listed and a button for each change.</p><p class="where">agtermctl session overlay open --text changes.diff</p></figcaption>
+              </figure>
+              <figure hidden>
+                <a class="stage" href="assets/cookbook/agent-webrev-3.webp"><img src="assets/cookbook/agent-webrev-3.webp" width="1813" height="1020" loading="lazy" alt="A plan reopened with Claude Code's edit marked after a review note" /></a>
+                <figcaption><p>The <a href="cookbook/annotate-document">annotate document</a> recipe: note a plan's lines on a rendered page, and Claude Code applies the notes and reopens the page with its edits marked.</p><p class="where">/webrev plan.md</p></figcaption>
+              </figure>
+            </div>
+          </div>
         </div>
       </section>
 
