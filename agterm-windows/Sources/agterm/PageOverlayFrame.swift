@@ -302,7 +302,7 @@ final class PageOverlayFrame {
     /// load(document:) shows HTML the app generated. It goes through a file because NavigateToString stops at 2 MB,
     /// under a text page's budget.
     func load(document html: String) {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("agterm-pages", isDirectory: true)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(Self.generatedFolder, isDirectory: true)
             .appendingPathComponent(UUID().uuidString + ".html")
         do {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -413,9 +413,16 @@ final class PageOverlayFrame {
             return servesLocalFile ? URL(fileURLWithPath: WirePath.local(windows: path)) : nil
         }
         guard let text = documentSource(), let url = URL(string: text) else { return nil }
-        if let generated, url.isFileURL, url.lastPathComponent == generated.lastPathComponent { return nil }
+        // any document written to the generated folder stands for its source, not only the latest: a regenerated page
+        // (a theme change, a reload) still shows the one before it until its navigation commits (#730)
+        if url.isFileURL, url.deletingLastPathComponent().lastPathComponent.caseInsensitiveCompare(Self.generatedFolder) == .orderedSame {
+            return nil
+        }
         return url
     }
+
+    /// generatedFolder is the temporary folder `load(document:)` writes its documents to.
+    static let generatedFolder = "agterm-pages"
 
     /// history is where the page's history can go.
     var history: (back: Bool, forward: Bool) {
