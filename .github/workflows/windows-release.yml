@@ -57,6 +57,17 @@ jobs:
           "base=$($next.Base)" >> $env:GITHUB_OUTPUT
           "base-line=$($next.BaseLine)" >> $env:GITHUB_OUTPUT
           "latest=$($next.Latest.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          # a major's release commit, and its release/v<major>.0 branch, carry its own line
+          if ($next.Retarget) {
+            $line = ($next.Version -split '\.')[0..1] -join '.'
+            Set-Content agterm-windows/VERSION "$line.0"
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -am "agterm-windows: version $line.0 for the $($next.Version) release"
+            if ($LASTEXITCODE) { throw "committing VERSION $line.0 failed" }
+            git push origin "HEAD:$env:BRANCH"
+            if ($LASTEXITCODE) { throw "pushing the VERSION bump to $env:BRANCH failed" }
+          }
           "sha=$(git rev-parse HEAD)" >> $env:GITHUB_OUTPUT
           "releasing $($next.Version) ($env:KIND after $($next.Base))"
 

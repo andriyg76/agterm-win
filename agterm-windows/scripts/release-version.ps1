@@ -55,7 +55,10 @@ $next = switch ($Kind) {
 }
 if (git -C $root tag --list "v$next") { throw "v$next is already tagged" }
 $nextLine = ($next -split '\.')[0..1] -join '.'
-if ($stored -and $stored -ne "$nextLine.0") { throw "VERSION is $stored; $Branch releases $next only with VERSION $nextLine.0" }
+# a major from windows-port skips the minor line VERSION holds there; the release commit takes the major's line
+$skipped = "$major.$($minor + 1).0"
+$retarget = $Kind -eq "major" -and $stored -eq $skipped
+if ($stored -and $stored -ne "$nextLine.0" -and -not $retarget) { throw "VERSION is $stored; $Branch releases $next only with VERSION $nextLine.0" }
 # a new line's release creates its branch at the release commit, so the branch must not exist yet
 if ($Kind -ne "incremental") {
     if (git -C $root ls-remote --heads origin "release/v$nextLine") { throw "release/v$nextLine exists; the $nextLine line has been released" }
@@ -64,4 +67,4 @@ if ($Kind -ne "incremental") {
 $newest = git -C $root tag --list "v[0-9]*" | Where-Object { $_ -match '^v(\d+)\.(\d+)\.\d+(?:\.\d+)?$' } |
     ForEach-Object { [version]"$($Matches[1]).$($Matches[2])" } | Sort-Object -Descending | Select-Object -First 1
 $latest = -not $maintenance -or -not $newest -or [version]$baseLine -ge $newest
-[pscustomobject]@{ Version = $next; Base = $base; BaseLine = $baseLine; Latest = $latest; NewLine = $Kind -ne "incremental" }
+[pscustomobject]@{ Version = $next; Base = $base; BaseLine = $baseLine; Latest = $latest; NewLine = $Kind -ne "incremental"; Retarget = $retarget }
