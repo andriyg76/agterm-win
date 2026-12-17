@@ -554,7 +554,7 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">statusChangedAt</span> (when the status was last set,
                 in epoch seconds on the same clock as an event's
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">ts</span>; omitted before any set, refreshed by every set
-                including idle and repeated values, and never persisted),
+                including idle and repeated values, and retained for a restored or promoted completion),
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">lastSelectedAt</span> (when the session last became or
                 stopped being its window's selected session, in epoch seconds; persisted, omitted when no selection has been recorded,
                 including a session restored from a build that did not record it),
@@ -2037,6 +2037,7 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--if-idle</span> applies the status only while the
                 session is idle and otherwise leaves it untouched and still succeeds, which is how a background subagent's
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">active</span> avoids overwriting the main agent's status.
+                An uncleared completion on a primary or split pane returns silently when its window reopens, agterm relaunches or its agterm-server restarts, but only on a pane whose program kept running, as in Live sessions mode or on an agterm-server (macOS and agterm-server for now).
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--sound</span> plays a one-shot sound:
@@ -2118,7 +2119,7 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">completed</span> that auto-reset clears right after is
                 still seen. A status set before the wait started also matches: after reusing a session, wait for
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">active</span> first, or the previous run's
-                <span style="font-family: &quot;Fragment Mono&quot;, monospace">completed</span> answers immediately.
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">completed</span> answers immediately. A <span style="font-family: &quot;Fragment Mono&quot;, monospace">completed</span> agterm restores after a restart sends no status event; the wait reads it from the tree.
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
                 Prints the matched status, or <span style="font-family: &quot;Fragment Mono&quot;, monospace">{"id":"…","status":"…"}</span>

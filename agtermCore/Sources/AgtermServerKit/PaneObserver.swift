@@ -88,6 +88,11 @@ final class PaneObserver {
         for (session, gone) in missing { gone.forEach { session.daemonBackedPanes.remove($0) } }
         for (session, gone) in missing { settle(session, gone: gone) }
         settleScratches(listed, listedAt: listedAt)
+        store.settleRestoredCompletions { pane in
+            guard let record = listed[panes.zmxName(for: pane)] else { return .absent }
+            guard record.clients != nil, let shell = record.leaderPID.flatMap({ panes.daemonShell($0) }) else { return .unknown }
+            return .running(leader: shell)
+        }
         captureIfDue(records, listedAt: listedAt)
         onApplied?()
     }
