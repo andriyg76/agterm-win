@@ -180,6 +180,7 @@ public protocol ControlActions {
     func setDialogStyle(_ mode: ControlDialogStyleMode) -> ControlResponse
     /// `app.icon` sets the app icon's color, answering the color it set; only agterm-win serves it.
     func setAppIcon(_ color: AppIconColor) -> ControlResponse
+    func setSidebarWorkspaceWeight(_ weight: SidebarWorkspaceWeight) -> ControlResponse
     func expandSidebar(window: String?) -> ControlResponse
     func collapseSidebar(window: String?) -> ControlResponse
     func setSidebarWidth(_ points: Double, window: String?) -> ControlResponse

@@ -782,6 +782,24 @@ struct SnapshotRoundTripTests {
         #expect(restored.session(withID: page.id)?.overlayBackgroundColor == nil)
     }
 
+    @Test func aMarkdownPageRowRoundTripsWithItsLinks() throws {
+        let store = makeStore()
+        let ws = store.addWorkspace(name: "work")
+        let path = "/tmp/docs/guide.md"
+        let grant = try #require(MarkdownPage.linkGrant(for: path))
+        let overlay = HtmlOverlay(source: .markdown(path: path), navigation: true, markdownLinks: grant)
+        let page = try addPageRow(to: store, workspace: ws.id, overlay: overlay)
+
+        let snapshot = try throughDisk(store.snapshot())
+        let restored = makeStore()
+        restored.restore(from: snapshot)
+
+        let shown = try #require(restored.session(withID: page.id)?.htmlOverlay)
+        #expect(shown.source == .markdown(path: path))
+        #expect(shown.navigation)
+        #expect(shown.markdownLinks == grant)
+    }
+
     @Test func aPageParentRoundTripsWithTerminalAndPageCompanions() throws {
         let store = makeStore()
         let ws = store.addWorkspace(name: "work")
@@ -900,7 +918,7 @@ struct SnapshotRoundTripTests {
     @Test func aPageRowShowingAnotherKindOfPageIsNotSaved() throws {
         let store = makeStore()
         let ws = store.addWorkspace(name: "work")
-        _ = try addPageRow(to: store, workspace: ws.id, overlay: HtmlOverlay(source: .markdown(path: "/tmp/notes.md")))
+        _ = try addPageRow(to: store, workspace: ws.id, overlay: HtmlOverlay(source: .image(path: "/tmp/shot.png")))
 
         #expect(store.snapshot().workspaces.first { $0.id == ws.id }?.sessions.isEmpty == true)
     }

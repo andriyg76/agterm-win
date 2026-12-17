@@ -145,6 +145,10 @@ public extension ControlActions {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("sidebar.density"))
     }
 
+    func setSidebarWorkspaceWeight(_: SidebarWorkspaceWeight) -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message("sidebar.workspace-weight"))
+    }
+
     func setDialogStyle(_: ControlDialogStyleMode) -> ControlResponse {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("dialog.style"))
     }
