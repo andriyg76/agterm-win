@@ -371,7 +371,7 @@ $shellCases["attention-close-shortcuts"] = {
 
     # Exercise the real message loop with the tree focused when the desktop grants foreground access.
     if ($script:InFront) {
-        $tree = [AgtermWin32]::VisibleChildren($window, "SysTreeView32") | Select-Object -First 1
+        $tree = Get-SidebarView $window
         if (-not $tree) { return @("no sidebar tree") }
         [AgtermInput]::FocusOn($tree)
         Send-Chord $window 0x49 $false $true
@@ -390,8 +390,8 @@ $shellCases["attention-close-shortcuts"] = {
 }
 
 function Get-TreeCount([IntPtr]$Window) {
-    $tree = [AgtermWin32]::VisibleChildren($Window, "SysTreeView32") | Select-Object -First 1
-    if ($tree) { [int][AgtermWin32]::SendMessageW($tree, 0x1105, [IntPtr]::Zero, [IntPtr]::Zero) } else { -1 }   # TVM_GETCOUNT
+    $view = Get-SidebarView $Window
+    if ($view) { @(Get-SidebarEntries $view).Count } else { -1 }
 }
 
 function Get-Flagged([string]$State) { @(Get-SessionNodes $State | ? { $_.flagged } | % { $_.name } | Sort-Object) -join "," }

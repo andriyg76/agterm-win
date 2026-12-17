@@ -2,12 +2,11 @@
 # title-bar-cases.ps1, whose AgtermWin32 helpers it uses.
 
 # Open-RowMenu opens the context menu of the sidebar's `Row`-th row from the top and returns the menu window.
-function Open-RowMenu($Shell, [IntPtr]$Window, [double]$Row) {
-    $tree = [AgtermWin32]::VisibleChildren($Window, "SysTreeView32") | Select-Object -First 1
-    if (-not $tree) { return $null }
-    $height = 2 * [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)   # TVM_GETITEMHEIGHT, half a row
-    $point = Get-ScreenPoint $tree 40 ([int](($Row + 0.5) * $height))
-    [AgtermWin32]::PostMessageW($Window, 0x007B, $tree, [AgtermWin32]::At($point.X, $point.Y)) | Out-Null
+function Open-RowMenu($Shell, [IntPtr]$Window, [int]$Row) {
+    $view = Get-SidebarView $Window
+    $point = Get-RowPoint $Window $Row
+    if (-not $view -or -not $point) { return $null }
+    [AgtermWin32]::PostMessageW($Window, 0x007B, $view, [AgtermWin32]::At($point.X, $point.Y)) | Out-Null
     Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32768") | Select-Object -First 1 } 5
 }
 
@@ -183,18 +182,14 @@ function Choose-Tint($Shell, [IntPtr]$Window, [int]$Row, [string]$Title) {
 
 # Get-TealSpan is how wide the teal pixels (macOS teal, light or dark) of the sidebar's `Row`-th row spread, 0 with none.
 function Get-TealSpan($Shell, [IntPtr]$Window, [int]$Row) {
-    $tree = [AgtermWin32]::VisibleChildren($Window, "SysTreeView32") | Select-Object -First 1
-    $height = 2 * [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)
-    $rect = New-Object AgtermWin32+Rect
-    [AgtermWin32]::GetClientRect($tree, [ref]$rect) | Out-Null
-    $origin = Get-ScreenPoint $tree 0 0
+    $box = Get-RowRect $Window $Row
     $client = Get-ScreenPoint $Window 0 0
     $shot = Get-Shot $Window
     $left = $null
     $right = $null
-    for ($x = 0; $x -lt $rect.Right; $x++) {
-        for ($y = $Row * $height; $y -lt ($Row + 1) * $height; $y++) {
-            $c = $shot.Bitmap.GetPixel($origin.X - $client.X + $x + $shot.X, $origin.Y - $client.Y + $y + $shot.Y)
+    for ($x = 0; $x -lt [int]$box.Width; $x++) {
+        for ($y = 0; $y -lt [int]$box.Height; $y++) {
+            $c = $shot.Bitmap.GetPixel([int]$box.X - $client.X + $x + $shot.X, [int]$box.Y - $client.Y + $y + $shot.Y)
             $light = [Math]::Abs($c.R - 0x30) + [Math]::Abs($c.G - 0xB0) + [Math]::Abs($c.B - 0xC7)
             $dark = [Math]::Abs($c.R - 0x40) + [Math]::Abs($c.G - 0xC8) + [Math]::Abs($c.B - 0xE0)
             if ([Math]::Min($light, $dark) -le 24) {
@@ -330,19 +325,15 @@ $shellCases["companion-moves"] = {
 # Drag-Row drags the `From`-th tree row onto the `To`-th, at `At` of its height: under a third drops before it, the middle
 # third on it, over two thirds after it.
 function Drag-Row([IntPtr]$Window, [int]$From, [int]$To, [double]$At, [switch]$Hold) {
-    $tree = [AgtermWin32]::VisibleChildren($Window, "SysTreeView32") | Select-Object -First 1
-    $height = 2 * [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)   # TVM_GETITEMHEIGHT, half a row
-    $grab = Get-ScreenPoint $tree 40 ([int](($From + 0.5) * $height))
-    $drop = Get-ScreenPoint $tree 40 ([int](($To + $At) * $height))
+    $grab = Get-RowPoint $Window $From
+    $drop = Get-RowPoint $Window $To $At
     Bring-Front $Window | Out-Null
     if ($Hold) { [AgtermInput]::Hold($grab.X, $grab.Y, $drop.X, $drop.Y) } else { [AgtermInput]::Drag($grab.X, $grab.Y, $drop.X, $drop.Y) }
 }
 
 # Click-Row clicks the `Row`-th tree row, with Ctrl (0x11) or Shift (0x10) held when `Key` names one.
 function Click-Row([IntPtr]$Window, [int]$Row, [byte]$Key = 0) {
-    $tree = [AgtermWin32]::VisibleChildren($Window, "SysTreeView32") | Select-Object -First 1
-    $height = 2 * [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)   # TVM_GETITEMHEIGHT, half a row
-    $point = Get-ScreenPoint $tree 40 ([int](($Row + 0.5) * $height))
+    $point = Get-RowPoint $Window $Row
     Bring-Front $Window | Out-Null
     if ($Key) { [AgtermInput]::ModifiedClick($point.X, $point.Y, $Key) } else { [AgtermInput]::Click($point.X, $point.Y) }
     Start-Sleep -Milliseconds 300

@@ -346,7 +346,7 @@ function Drag-Bar([IntPtr]$Bar, [int]$X, [int]$Y, [int]$By) {
     [AgtermWin32]::PostMessageW($Bar, 0x0202, [IntPtr]::Zero, [AgtermWin32]::At($X, $Y + $By)) | Out-Null
 }
 
-# the unreachable distribution's error shows in the notice bar under the title bar, with Retry and Open Log; a drag takes
+# the unreachable distribution's error shows in the notice bar under the title bar, with Retry, Edit Remotes… and Open Log; a drag takes
 # it to the bottom and another brings it back, the terminal reflowing each time; Retry probes again; the close dismisses
 # it; its colors follow the theme
 $shellPreparations["notice-bar"] = {
@@ -381,7 +381,7 @@ $shellCases["notice-bar"] = {
     if (-not ($stripe.R -gt $stripe.G + 40 -and $stripe.R -gt $stripe.B)) { $failures += "the error stripe is not red: $stripe" }
     if ((Get-Brightness $background) -gt 0x60) { $failures += "the bar is not dark under Dracula: $background" }
     $buttons = @(Get-BarButtons $window $bar)
-    if ($buttons.Count -ne 2) { $failures += "the error shows $($buttons.Count) action button(s), not Retry and Open Log" }
+    if ($buttons.Count -ne 3) { $failures += "the error shows $($buttons.Count) action button(s), not Retry, Edit Remotes… and Open Log" }
     Save-Snapshot $Shell "notice-top"
 
     Note "drag to the bottom"

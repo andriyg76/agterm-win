@@ -55,7 +55,7 @@ public enum StatusGlyph {
 
 }
 
-/// SidebarInfoLine is an info line as nt_tree_decorate takes it: the spans' text, NUL-terminated, and four words per run,
+/// SidebarInfoLine is an info line as NtSidebarEntry takes it: the spans' text, NUL-terminated, and four words per run,
 /// its UTF-16 length, style flags, and color for the light and the dark chrome. A run is a span, or the part of one that
 /// `symbol` marks: characters a Mac draws as text that Windows' font fallback would draw as color emoji (✔ without VS16).
 public struct SidebarInfoLine: Equatable, Sendable {

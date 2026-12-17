@@ -41,11 +41,7 @@ $shellCases["sidebar-icons"] = {
     }
     # a flagged session selected, so a snapshot shows the filled backing on the highlight too
     Invoke-Ctl $state @("session", "select", "--target", $ids["web"]) | Out-Null
-    $tree = [AgtermWin32]::VisibleChildren($window, "SysTreeView32") | Select-Object -First 1
-    if (-not $tree) { return $failures + "no visible sidebar tree" }
-    if ([AgtermWin32]::SendMessageW($tree, 0x1108, [IntPtr]::Zero, [IntPtr]::Zero) -eq [IntPtr]::Zero) {   # TVM_GETIMAGELIST, TVSIL_NORMAL
-        $failures += "the sidebar has no icon column"
-    }
+    if (-not (Get-SidebarView $window)) { return $failures + "no visible sidebar" }
     foreach ($theme in @(@{ Name = "Dracula"; Label = "dark" }, @{ Name = "Atom One Light"; Label = "light" })) {
         $set = Invoke-Ctl $state @("theme", "set", $theme.Name, "--always-dark", "off")
         if (-not $set.ok) { $failures += "theme set $($theme.Name) replied $($set | ConvertTo-Json -Compress)"; continue }

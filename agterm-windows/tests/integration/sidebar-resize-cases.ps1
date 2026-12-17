@@ -16,7 +16,7 @@ $shellCases["sidebar-resize"] = {
         if (-not [AgtermInput]::Front($window, $caption.X, $caption.Y)) { return @("could not bring the test window to the foreground for real mouse input") }
         $scale = [AgtermWin32]::GetDpiForWindow($window) / 96.0
         $y = $bar.ContentTop + [int](80 * $scale)
-        $tree = [AgtermWin32]::VisibleChildren($window, "SysTreeView32") | Select-Object -First 1
+        $tree = Get-SidebarView $window
         $terminal = Get-Panes $window | Select-Object -First 1
         if (-not $tree -or -not $terminal) { return @("the sidebar or local terminal is not visible") }
         Save-Snapshot $Shell "sidebar-before-drag"
