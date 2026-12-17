@@ -23,6 +23,11 @@
   `<GUID>.html` instead of the file the page was opened with, after a theme change in particular.
 - **Sidebar fixes from the drawn sidebar** (#717, #718, #719). An info line set on a shown session makes its entry
   taller at once, the sidebar has no horizontal scroll bar, and a tip anywhere over an entry cut short shows it in full.
+- **No Windows PowerShell profile on a Restricted PC** (#739, #740). agterm-win started from a shell run with
+  `-ExecutionPolicy Bypass` took that for the PC's policy and added its block to the Windows PowerShell profile, so
+  every later Windows PowerShell window printed "running scripts is disabled". It now reads the policy a new window
+  runs with. If a window shows that error, delete the `agterm agent-status` block (or the whole file, if that is all it
+  holds) from `Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1`.
 
 ## From agterm 0.47.1 and 0.47.2
 
@@ -47,4 +52,5 @@ New
 Fixes
 - A remote window's connection error offers Edit Remotes… to fix the host's record.
 - Markdown and diff pages name their file instead of a temporary one.
+- No Windows PowerShell profile that fails on a PC where scripts are disabled.
 - A session waiting for an answer no longer alerts the phone every few seconds.
