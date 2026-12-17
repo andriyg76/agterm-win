@@ -155,8 +155,24 @@ public struct AgentHooksFiles {
         let fm = FileManager.default
         guard fm.fileExists(atPath: source.path) else { throw Failure(message: "The agent-status scripts are missing at \(source.path).") }
         try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? fm.removeItem(at: destination)
+        try Self.removeTree(destination)
         try DirectoryCopy.copy(source, to: destination)
+    }
+
+    // Windows can still hold a just-written script open (a scan), so the old tree outlives `removeItem` for a moment
+    // and the copy over it fails with "already exists"
+    private static func removeTree(_ url: URL) throws {
+        let fm = FileManager.default
+        var pause = 0.01
+        while true {
+            do { try fm.removeItem(at: url) } catch {
+                guard fm.fileExists(atPath: url.path) else { return }
+                guard pause < 1 else { throw Failure(message: "Cannot replace \(url.path): \(error.localizedDescription)") }
+            }
+            guard fm.fileExists(atPath: url.path) else { return }
+            Thread.sleep(forTimeInterval: pause)
+            pause *= 2
+        }
     }
 
     // the Claude status adapter never calls agtermctl, it execs the generic wrapper, which carries the baked path; Cursor's
