@@ -14,10 +14,12 @@
   refuses, or its WSL distribution cannot be reached, the notice bar offers Retry, Edit Remotes… and Open Log, so the
   host's `remotes.conf` record is one click away.
 
-## From agterm 0.47.2
+## From agterm 0.47.1 and 0.47.2
 
 agterm-win now follows agterm 0.47.2 (2026-12-16).
 
+- **A markdown file as a page session or page companion** (agterm #1244). `session overlay open --markdown FILE`
+  takes `--page` or `--companion`, so a rendered markdown file gets a sidebar row of its own, as an HTML page does.
 - **The phone is alerted once per wait** (agterm #1247). A session waiting for an answer no longer alerts the paired
   phone again every few seconds: it alerts once per wait, and not within 10 minutes of an answered alert unless it asks
   a new question.
@@ -29,6 +31,7 @@ What's new since 0.47.1
 New
 - A new sidebar drawn by agterm itself: smooth scrolling, type-ahead search, F2 to rename, marks and drags of several
   sessions, and tooltips for cut-off names.
+- Scripts can open a markdown file as a sidebar row of its own.
 
 Fixes
 - A remote window's connection error offers Edit Remotes… to fix the host's record.
