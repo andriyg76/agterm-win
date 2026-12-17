@@ -7,7 +7,7 @@ import agtermCore
 
 /// NativeShell is one application window: a Win32 sidebar beside the selected native terminal. A local window holds
 /// local sessions started from launch profiles, each with a terminal of its own; a server window holds the catalog of the
-/// agterm-server on one `remotes.conf` remote, whose sessions share one terminal that attaches whichever is selected.
+/// agterm-server on one `remotes.conf` remote, whose sessions each keep their own attached terminals (`serverDeck`).
 /// What the windows share is NativeApp's.
 @MainActor
 final class NativeShell {
@@ -2637,14 +2637,14 @@ final class NativeShell {
         }
         for (sessionID, overlay) in serverOverlays {
             let zoomed = zoomSurface(of: sessionID)
-            let shown = sessionID == selected && running == sessionID && !overlay.state.hidden && (zoomed == nil || zoomed == .overlay)
+            let shown = sessionID == selected && running == sessionID && !overlay.state.hidden && dashboard == nil && (zoomed == nil || zoomed == .overlay)
             let sizePercent = zoomed == .overlay ? nil : overlay.state.sizePercent
             let floating = (sizePercent ?? 100) < 100
             overlay.frame.place(NativeOverlay.panel(in: area, sizePercent: sizePercent), border: floating ? scaled(1) : 0, shown: shown)
         }
         for (sessionID, page) in serverPageOverlays {
             refreshServerPageOverlayState(sessionID)
-            let shown = sessionID == selected && running == sessionID && !page.hidden && zoomSurface(of: sessionID) == nil
+            let shown = sessionID == selected && running == sessionID && !page.hidden && dashboard == nil && zoomSurface(of: sessionID) == nil
             let floating = (page.sizePercent ?? 100) < 100
             page.frame.place(NativeOverlay.panel(in: area, sizePercent: page.sizePercent), border: floating ? scaled(1) : 0, shown: shown,
                              strip: pageStrip(serverPageOverlays[sessionID]?.page ?? page.page), colors: stripColors)
@@ -2656,12 +2656,13 @@ final class NativeShell {
             if let session = local(id) {
                 placeLocalHud(session, in: area)
             } else {
-                placeHud(id, in: area, under: remoteTerminal, shown: id == selected && running == id)
+                placeHud(id, in: area, under: remoteTerminal, shown: id == selected && running == id && dashboard == nil)
             }
         }
         if let running, let overlay = serverOverlays[running], selected == running, !overlay.state.hidden,
            zoomSurface(of: running) == nil || zoomSurface(of: running) == .overlay { remoteEnabled = false }
-        enableServerDeck(remoteEnabled)
+        // the grid takes every click and key, as a local session's terminals give way to it above
+        enableServerDeck(remoteEnabled && dashboard == nil)
         // an ask draws above the overlays, and the find bar and the palette stay above both
         syncAskPanels()
         for panel in [findBar, palette?.assumingMemoryBound(to: HWND__.self)] where panel.map({ IsWindowVisible($0) }) == true {

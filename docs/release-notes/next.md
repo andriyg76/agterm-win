@@ -13,6 +13,9 @@
   status color, the one the sidebar's glyph has; a blinking status pulses, an idle one takes the theme's selection
   colors. A click rings the card for a moment before entering it, and a pane its session covers with a page or a
   program shows what covers it.
+- **A server window's sessions are on the dashboard** (#722). The dashboard button, Navigate ▸ Dashboard and
+  `agtermctl dashboard` take the sessions of an agterm-server window, in WSL or over ssh, as they take local ones:
+  each session's terminal is a card with its agent status chip, a split session gives two, and a click enters it.
 
 ## Fixes
 
@@ -42,6 +45,7 @@ New
 - A new sidebar drawn by agterm itself: smooth scrolling, type-ahead search, F2 to rename, marks and drags of several
   sessions, and tooltips for cut-off names.
 - The dashboard looks like agterm's on the Mac: a card per session with its status in a chip.
+- The dashboard shows the sessions of a WSL or ssh server window too.
 - Scripts can open a markdown file as a sidebar row of its own.
 
 Fixes

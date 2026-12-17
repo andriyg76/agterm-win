@@ -177,3 +177,58 @@ $shellCases["server-holds-state"] = {
     if ($version.Code -ne 0) { $failures += "the server stopped answering after the refused launch: $($version.Out)" }
     $failures
 }
+
+# server-dashboard (#722): a server window's sessions are dashboard cells, each its own terminal, a split's two panes
+# included; a click on a card enters that server session
+$shellPreparations["server-dashboard"] = { param($state) Start-LocalServer $state }
+$shellLaunches["server-dashboard"] = $localServerLaunch
+$shellCaseLimits["server-dashboard"] = 300
+$shellTeardowns["server-dashboard"] = { param($Shell) Stop-LocalServer $Shell }
+$shellCases["server-dashboard"] = {
+    param($Shell)
+    if ($localServer.Failure) { return @($localServer.Failure) }
+    [AgtermWin32]::SetThreadDpiAwarenessContext([IntPtr](-4)) | Out-Null
+    $state = $Shell.State
+    $open = Open-ServerWindow $Shell $localServerName
+    if ($open.Failure) { return @($open.Failure) }
+    $window = $open.Window
+    if ([AgtermWin32]::IsZoomed($window)) { [AgtermWin32]::ShowWindow($window, 9) | Out-Null }
+    $remote = (Get-RemoteWindow $state $localServerName).id
+    $ids = @()
+    foreach ($name in @("agent-working", "agent-waiting-on-you")) {
+        $created = Invoke-Ctl $state @("session", "new", "--window", $remote)
+        if (-not $created.ok) { return @("session new on the server window replied $($created | ConvertTo-Json -Compress)") }
+        $id = $created.result.id
+        if (-not (Wait-SessionText $state $id $localServerPrompt)) { return @("server session $id never reached its prompt") }
+        Invoke-Ctl $state @("session", "rename", "--target", $id, $name) | Out-Null
+        $ids += $id
+    }
+    $a, $b = $ids
+    $failures = @()
+    Invoke-Ctl $state @("session", "split", "--target", $a) | Out-Null
+    if (-not (Wait-Until { (Get-Node $state $a).split } 30)) { return @("the server session did not split") }
+    Invoke-Ctl $state @("session", "status", "blocked", "--target", $b) | Out-Null
+
+    Note "open"
+    $reply = Invoke-Ctl $state @("dashboard", $a, $b, "--window", $remote)
+    if (-not $reply.ok -or $reply.result.text) { return @("dashboard on server sessions replied $($reply | ConvertTo-Json -Compress)") }
+    $members = @((Invoke-Ctl $state @("tree", "--window", $remote)).result.tree.dashboardMembers) -join ","
+    if ($members -ne "$($a):left,$($a):right,$($b):left") { $failures += "dashboardMembers are '$members'" }
+    if (-not (Wait-Until { @(Get-Panes $window).Count -eq 3 } 10)) { $failures += "the grid shows $(@(Get-Panes $window).Count) terminals, not 3" }
+    Start-Sleep -Milliseconds 300
+    Save-Snapshot $Shell "server-dashboard" $window
+    $client = New-Object AgtermWin32+Rect
+    [AgtermWin32]::GetClientRect($window, [ref]$client) | Out-Null
+    $bar = Get-Bar $window
+    $middleY = [int](($bar.Height + $client.Bottom) / 2)
+    # three cards lay out 2x2: the blocked session's is the bottom left, its chip in the Blocked color
+    if ((Get-OrangeCount $window 0 $middleY ([int]($client.Right / 2)) $client.Bottom) -lt 10) { $failures += "the blocked server session's chip is not in the Blocked color" }
+
+    Note "click"
+    Send-Click $window ([int]($client.Right / 4)) ([int](($middleY + $client.Bottom) / 2))
+    if (-not (Wait-Until { -not (Invoke-Ctl $state @("tree", "--window", $remote)).result.tree.dashboardMembers } 5)) { $failures += "a click on a server session's card did not enter it" }
+    elseif (-not (Wait-Until { (Get-Node $state $b).active } 5)) { $failures += "a click on the blocked server session's card did not select it" }
+    Save-Snapshot $Shell "server-dashboard-entered" $window
+    Invoke-Ctl $state @("session", "status", "idle", "--target", $b) | Out-Null
+    $failures
+}
