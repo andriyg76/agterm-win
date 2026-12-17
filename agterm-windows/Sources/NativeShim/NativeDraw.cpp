@@ -478,12 +478,14 @@ void comboBox(HWND combo, HDC dc, COLORREF background, bool hot, HFONT font) {
     Colors palette = colors(background);
     RECT client;
     GetClientRect(combo, &client);
-    bool enabled = IsWindowEnabled(combo), focused = GetFocus() == combo;
+    bool editable = (GetWindowLongW(combo, GWL_STYLE) & 0x3) == CBS_DROPDOWN;
+    bool enabled = IsWindowEnabled(combo), focused = GetFocus() == combo || (editable && IsChild(combo, GetFocus()));
     float radius = static_cast<float>(scaled(combo, 4));
     {
         Painter painter(dc, client);
         painter.fill(client, background);
-        COLORREF fill = hot && enabled ? mix(palette.field, palette.text, 0.06) : palette.field;
+        // an edit fills most of an editable combo in the field color, which hover would leave as a ring
+        COLORREF fill = hot && enabled && !editable ? mix(palette.field, palette.text, 0.06) : palette.field;
         painter.round(client, radius, fill, focused ? palette.accent : palette.border, 1);
         if (focused) {
             RECT line = client;
@@ -493,11 +495,17 @@ void comboBox(HWND combo, HDC dc, COLORREF background, bool hot, HFONT font) {
         }
     }
     int chevron = scaled(combo, 28);
-    wchar_t text[256];
-    windowText(combo, text, 256);
-    RECT textRect{client.left + scaled(combo, 10), client.top, client.right - chevron, client.bottom};
-    label(dc, font, enabled ? palette.text : palette.disabled, text, textRect, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     RECT glyph{client.right - chevron, client.top, client.right - scaled(combo, 4), client.bottom};
+    COMBOBOXINFO info{sizeof(info)};
+    if (editable && GetComboBoxInfo(combo, &info)) {
+        // the edit reaches the combo's own button, so the chevron sits in that button, clear of the text
+        glyph = RECT{info.rcButton.left, client.top, info.rcButton.right, client.bottom};
+    } else {
+        wchar_t text[256];
+        windowText(combo, text, 256);
+        RECT textRect{client.left + scaled(combo, 10), client.top, client.right - chevron, client.bottom};
+        label(dc, font, enabled ? palette.text : palette.disabled, text, textRect, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    }
     label(dc, glyphs(combo, 10), enabled ? palette.dim : palette.disabled, L"\xE70D", glyph, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 }
 

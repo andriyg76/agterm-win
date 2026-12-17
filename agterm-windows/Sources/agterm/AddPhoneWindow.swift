@@ -11,6 +11,8 @@ import agtermCore
 @MainActor
 final class AddPhoneWindow {
     private(set) static var current: AddPhoneWindow?
+    /// handle is the window the message loop gives Tab, Enter and Esc to, as in a dialog.
+    var handle: HWND? { window }
 
     private enum Control: Int32 {
         case prompt = 601, address, endpoint, status, caution, renew, copy, cancel, added, check, connects, decline, confirm
@@ -23,6 +25,8 @@ final class AddPhoneWindow {
     private var faces: [SettingsWindow.Face: HFONT] = [:]
     private var placed: [(control: HWND, frame: RECT, face: SettingsWindow.Face)] = []
     private var addresses: [String] = []
+    /// committed is the address the code on screen was asked for, picked or typed; nil before the first code.
+    private var committed: String?
     private var showing: Task<Void, Never>?
     private var qr: [[Bool]]?
 
@@ -85,7 +89,8 @@ final class AddPhoneWindow {
         add("STATIC", "\u{2714}", centered, 20, 150, 380, 40, id: .check, face: .heading)
         add("STATIC", "", centered, 20, 196, 380, 60, id: .added)
         add("STATIC", "Connects to", Int32(SS_NOPREFIX), 40, 322, 80, 20, id: .connects)
-        add("COMBOBOX", "", SettingsWindow.dropList, 122, 318, 150, 200, id: .address)
+        // editable: the phone may dial a name, address or port this PC cannot detect (a VPN, a forwarded port)
+        let address = add("COMBOBOX", "", Self.editableList, 122, 318, 150, 200, id: .address)
         add("STATIC", "", Int32(SS_NOPREFIX), 280, 322, 130, 20, id: .endpoint)
         add("STATIC", "", centered, 20, 354, 380, 20, id: .status)
         add("STATIC", "", centered, 20, 376, 380, 36, id: .caution, face: .caption)
@@ -96,6 +101,7 @@ final class AddPhoneWindow {
         add("BUTTON", "Add Phone", SettingsWindow.push, 316, 458, 92, 28, id: .confirm)
         nt_skin_controls_end(skinned)
         nt_skin_window(UnsafeMutableRawPointer(window))
+        if let address { setEditMargins(address) }
 
         if let owner { EnableWindow(owner, false) }
         model.changed = { [weak self] in self?.render() }
@@ -110,6 +116,32 @@ final class AddPhoneWindow {
     }
 
     private func scaled(_ value: Int32) -> Int32 { MulDiv(value, dpi, 96) }
+
+    private static let editableList = Int32(CBS_DROPDOWN) | Int32(CBS_AUTOHSCROLL) | Int32(WS_VSCROLL) | Int32(WS_TABSTOP)
+
+    /// setEditMargins insets the editable combo's text as the drawn drop-down lists inset theirs, at the window's DPI.
+    private func setEditMargins(_ combo: HWND) {
+        guard let edit = FindWindowExW(combo, nil, Array("Edit".utf16) + [0], nil) else { return }
+        SendMessageW(edit, UINT(EM_SETMARGINS), WPARAM(EC_LEFTMARGIN), LPARAM(scaled(6)))
+    }
+
+    private var typedAddress: String {
+        var text = [WCHAR](repeating: 0, count: 256)
+        GetWindowTextW(item(.address), &text, Int32(text.count))
+        return String(decodingCString: text, as: UTF16.self).trimmingCharacters(in: .whitespaces)
+    }
+
+    /// commit asks for a code for `text` when it is not the address the code on screen was asked for; empty puts that
+    /// address back in the field.
+    private func commit(_ text: String) {
+        guard !text.isEmpty else {
+            SetWindowTextW(item(.address), Array((committed ?? "").utf16) + [0])
+            return
+        }
+        guard text != committed else { return }
+        committed = text
+        showCode(address: text)
+    }
 
     @discardableResult
     private func add(_ className: String, _ text: String, _ style: Int32, _ x: Int32, _ y: Int32, _ width: Int32, _ height: Int32,
@@ -144,24 +176,31 @@ final class AddPhoneWindow {
         faces = made.compactMapValues { $0 }
     }
 
-    /// showCode asks for a new code for `address`, replacing the one on screen; nil takes the picked one, empty the
+    /// showCode asks for a new code for `address`, host or host:port, replacing the one on screen; empty takes the
     /// flow's default.
-    private func showCode(address: String? = nil) {
-        let row = Int(SendMessageW(item(.address), UINT(CB_GETCURSEL), 0, 0))
-        let picked = address ?? (addresses.indices.contains(row) ? addresses[row] : "")
+    private func showCode(address: String) {
         showing?.cancel()
-        showing = Task { @MainActor in await model.show(address: picked) }
+        showing = Task { @MainActor in await model.show(address: address) }
     }
 
-    /// syncAddresses refills the address list when the flow's choices change and selects the one the code dials.
+    /// syncAddresses refills the address list when the flow's choices change, puts the first code's address in the field
+    /// and leaves the field to the user after that.
     private func syncAddresses() {
         let combo = item(.address)
         if model.addresses != addresses {
             addresses = model.addresses
             SendMessageW(combo, UINT(CB_RESETCONTENT), 0, 0)
             for address in addresses { addString(address, to: combo, message: CB_ADDSTRING) }
+            if let committed { SetWindowTextW(combo, Array(committed.utf16) + [0]) }
         }
-        if let row = addresses.firstIndex(of: model.address) { SendMessageW(combo, UINT(CB_SETCURSEL), WPARAM(row), 0) }
+        if committed == nil, !model.address.isEmpty {
+            committed = model.address
+            if let row = addresses.firstIndex(of: model.address) {
+                SendMessageW(combo, UINT(CB_SETCURSEL), WPARAM(row), 0)
+            } else {
+                SetWindowTextW(combo, Array(model.address.utf16) + [0])
+            }
+        }
         setText(.endpoint, model.address.isEmpty ? "" : "port \(model.port) as \(model.user)")
     }
 
@@ -196,7 +235,7 @@ final class AddPhoneWindow {
         EnableWindow(item(.copy), qr != nil)
         setText(.cancel, added ? "Done" : "Cancel")
         switch step {
-        case .expired, .closed, .declined: ShowWindow(item(.renew), SW_SHOW)
+        case .expired, .closed, .declined, .refused: ShowWindow(item(.renew), SW_SHOW)
         default: ShowWindow(item(.renew), SW_HIDE)
         }
         tick()
@@ -214,7 +253,7 @@ final class AddPhoneWindow {
             setText(.status, "Preparing the code\u{2026}")
             setText(.caution, "")
         case .refused(let reason):
-            setText(.status, "No pairing code:")
+            setText(.status, "No phone was paired:")
             setText(.caution, "\(reason).")
         case .expired:
             setText(.status, "This code expired.")
@@ -259,8 +298,11 @@ final class AddPhoneWindow {
 
     fileprivate func command(_ id: Int32, notification: Int32) {
         switch Control(rawValue: id) {
-        case .address where notification == CBN_SELCHANGE: showCode()
-        case .renew: showCode()
+        case .address where notification == CBN_SELCHANGE:
+            let row = Int(SendMessageW(item(.address), UINT(CB_GETCURSEL), 0, 0))
+            if addresses.indices.contains(row) { commit(addresses[row]) }
+        case .address where notification == CBN_KILLFOCUS: commit(typedAddress)
+        case .renew: showCode(address: committed ?? "")
         case .confirm: model.answer(add: true)
         case .decline: model.answer(add: false)
         case .copy:
@@ -268,6 +310,8 @@ final class AddPhoneWindow {
         case .cancel: close()
         default:
             if id == Int32(IDCANCEL) { close() }
+            // Enter, which the message loop turns into IDOK, takes the address typed
+            if id == Int32(IDOK) { commit(typedAddress) }
         }
     }
 
@@ -286,6 +330,7 @@ final class AddPhoneWindow {
             SendMessageW(control, UINT(WM_SETFONT), WPARAM(UInt(bitPattern: Int(bitPattern: faces[face]))), 0)
             MoveWindow(control, scaled(frame.left), scaled(frame.top), scaled(frame.right - frame.left), scaled(frame.bottom - frame.top), true)
         }
+        if let combo = item(.address) { setEditMargins(combo) }
         for font in previous.values { DeleteObject(font) }
         InvalidateRect(window, nil, true)
     }

@@ -23,13 +23,17 @@ public final class PhonesModel {
     /// redeemer is the agtermctl a pairing login runs; nil when agterm-win cannot find one.
     public let redeemer: String?
     public let invites: LiveInvites
+    /// logs are where a phone's redeem says how it ended (`PhonePairingLog.readers`).
+    public let logs: [PhonePairingLog]
 
-    public init(store: AuthorizedPhones, identity: HostIdentity, redeemer: String?, invites: LiveInvites = .shared) {
+    public init(store: AuthorizedPhones, identity: HostIdentity, redeemer: String?, invites: LiveInvites = .shared,
+                logs: [PhonePairingLog] = []) {
         self.store = store
         system = identity
         pairing = Pairing(identity: identity, port: nil)
         self.redeemer = redeemer
         self.invites = invites
+        self.logs = logs
     }
 
     /// Pairing is an sshd to pair through and the port a phone dials, nil for the one that sshd's config reports.
@@ -54,7 +58,8 @@ public final class PhonesModel {
 
     public static func live(redeemer: String?) -> PhonesModel {
         let identity = HostIdentity.current()
-        return PhonesModel(store: AuthorizedPhones(file: identity.defaultKeysFile), identity: identity, redeemer: redeemer)
+        return PhonesModel(store: AuthorizedPhones(file: identity.defaultKeysFile), identity: identity, redeemer: redeemer,
+                           logs: PhonePairingLog.readers())
     }
 
     public func refresh() async {
@@ -127,6 +132,12 @@ public final class PhonesModel {
         return await Self.offMain { try? store.inviteState(id) }
     }
 
+    /// logged is what the pairing log says became of invite `id`'s redeem, nil when it says nothing.
+    public func logged(_ id: UUID) async -> PhonePairingLog.Entry? {
+        let logs = logs
+        return await Self.offMain { PhonePairingLog.last(for: id, in: logs) }
+    }
+
     // a probe holds its thread for seconds, too long for the shared pool
     private nonisolated static func offMain<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
         await withCheckedContinuation { continuation in
@@ -189,6 +200,8 @@ public final class AddPhoneModel: PhonePairingFlow {
     public private(set) var address = ""
     public private(set) var port = 22
     public var changed: () -> Void = {}
+    /// sshdPort is the port sshd reports, which an address typed without one dials.
+    private var sshdPort = 22
     private var live: PairingInvite?
     private var attempt = 0
     private let settings: PhonesModel
@@ -207,10 +220,20 @@ public final class AddPhoneModel: PhonePairingFlow {
         let choices = await settings.endpointChoices()
         addresses = choices.addresses.isEmpty ? ["localhost"] : choices.addresses
         port = choices.port
+        sshdPort = choices.port
     }
 
+    /// show takes `address` as `PairingAddress` reads it, host or host:port; empty is the first address found.
     public func show(address: String) async {
-        await show(address: address.isEmpty ? addresses.first ?? "localhost" : address, port: port)
+        guard !address.isEmpty else { return await show(address: addresses.first ?? "localhost", port: sshdPort) }
+        if let typed = PairingAddress.parse(address) { return await show(address: typed.host, port: typed.port ?? sshdPort) }
+        // the code on screen dials another address, so it goes too
+        self.address = address
+        attempt += 1
+        let mine = attempt
+        step = .preparing
+        if let previous = live, await settings.cancelInvite(previous) == nil, live?.id == previous.id { live = nil }
+        if mine == attempt { step = .refused("\(address) is not one IP address or DNS name, with an optional :port") }
     }
 
     /// This PC adds a phone that uses its code without asking, so there is nothing to answer.
@@ -220,6 +243,7 @@ public final class AddPhoneModel: PhonePairingFlow {
     /// A previous code that cannot be removed stops it, since two codes would then be valid.
     public func show(address: String, port: Int) async {
         self.address = address
+        self.port = port
         attempt += 1
         let mine = attempt
         step = .preparing
@@ -256,6 +280,7 @@ public final class AddPhoneModel: PhonePairingFlow {
     // past the deadline the invite is removed under the file lock before its state is read, so a redeem that committed
     // first shows as added and none lands after
     private func watch(_ invite: PairingInvite, _ mine: Int) async {
+        var unexplained = 0
         while mine == attempt, !Task.isCancelled {
             let expired = now() >= invite.expires
             if expired { await settings.dropInvite(invite.id) }
@@ -267,15 +292,24 @@ public final class AddPhoneModel: PhonePairingFlow {
                 await settings.refresh()
                 return
             }
+            let logged = expired || state == .gone ? await settings.logged(invite.id) : nil
+            guard mine == attempt else { return }
+            if let logged, logged.outcome == .refused {
+                settings.invites.release(invite.id)
+                finish(.refused(logged.reason ?? "the phone's request was refused"))
+                return
+            }
             if expired {
                 finish(.expired)
                 return
             }
-            if state == .gone {
+            // the redeem writes its log line just after the keys file, so a code gone with no line waits a poll for it
+            if state == .gone, logged != nil || unexplained >= 2 {
                 settings.invites.release(invite.id)
                 finish(.closed)
                 return
             }
+            if state == .gone { unexplained += 1 }
             try? await Task.sleep(for: poll)
         }
     }

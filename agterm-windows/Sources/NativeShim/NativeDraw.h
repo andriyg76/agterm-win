@@ -69,6 +69,8 @@ void pushButton(HWND button, HDC dc, COLORREF background, bool hot, bool pressed
                 bool destructive = false);
 void checkBox(HWND box, HDC dc, COLORREF background, bool hot, HFONT font);
 void radio(HWND box, HDC dc, COLORREF background, bool hot, HFONT font);
+// comboBox also draws an editable combo (CBS_DROPDOWN) around its edit, which paints its own text; the combo then needs
+// WS_CLIPCHILDREN, or its repaint covers the edit
 void comboBox(HWND combo, HDC dc, COLORREF background, bool hot, HFONT font);
 // toggle draws a check box as a switch: its label on the left, the switch at its right edge
 void toggle(HWND box, HDC dc, COLORREF background, bool hot, HFONT font);

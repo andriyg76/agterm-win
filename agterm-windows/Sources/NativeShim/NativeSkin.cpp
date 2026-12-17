@@ -267,6 +267,13 @@ LRESULT CALLBACK controlProcedure(HWND window, UINT message, WPARAM wParam, LPAR
         position->cy -= 2 * inset.cy;
         break;
     }
+    case WM_COMMAND: {
+        // an editable combo's edit reports its focus to the combo, whose frame shows it
+        if (control->kind != Kind::combo) break;
+        LRESULT result = DefSubclassProc(window, message, wParam, lParam);
+        InvalidateRect(window, nullptr, FALSE);
+        return result;
+    }
     case WM_SETFOCUS:
     case WM_KILLFOCUS:
     case WM_SHOWWINDOW:
@@ -393,7 +400,12 @@ BOOL CALLBACK skinChild(HWND child, LPARAM) {
     const wchar_t *explorer = dark ? L"DarkMode_Explorer" : L"Explorer";
     if (isClass(child, L"ComboBox")) {
         SetWindowTheme(child, dark ? L"DarkMode_CFD" : L"CFD", nullptr);
-        if ((GetWindowLongW(child, GWL_STYLE) & 0x3) == CBS_DROPDOWNLIST) subclass(child, Kind::combo);
+        LONG style = GetWindowLongW(child, GWL_STYLE);
+        if ((style & 0x3) == CBS_DROPDOWNLIST) subclass(child, Kind::combo);
+        if ((style & 0x3) == CBS_DROPDOWN) {
+            SetWindowLongW(child, GWL_STYLE, style | WS_CLIPCHILDREN);
+            subclass(child, Kind::combo);
+        }
     } else if (isClass(child, L"Edit")) {
         SetWindowTheme(child, dark ? L"DarkMode_CFD" : L"CFD", nullptr);
         bool multiline = GetWindowLongW(child, GWL_STYLE) & ES_MULTILINE;
