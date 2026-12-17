@@ -231,6 +231,11 @@ final class SettingsModel {
         settings.sidebarDensity = density == .standard ? nil : density.rawValue
         persistAndApply()
     }
+    func setSidebarWorkspaceWeight(_ weight: SidebarWorkspaceWeight) {
+        guard weight != settings.effectiveSidebarWorkspaceWeight else { return }
+        settings.sidebarWorkspaceWeight = weight == .medium ? nil : weight.rawValue
+        persistAndApply()
+    }
     func setInterfaceFontSize(_ value: Double?) { settings.interfaceFontSize = value; persistAndApply() }
     func setQuickTerminalSizePercent(_ value: Int?) {
         settings.quickTerminalSizePercent = value
@@ -375,6 +380,7 @@ final class SettingsModel {
     /// Persist that the first-run welcome has been shown, so it never appears again on this state directory.
     func setWelcomeShown(_ value: Bool?) { settings.welcomeShown = value; try? save() }
     func setMacIdleMinutes(_ value: Int?) { settings.macIdleMinutes = value; try? save() }
+    func setPhonesUseTheme(_ value: Bool) { settings.phonesUseTheme = value ? true : nil; persistAndApply() }
     func setPairingSshd<Value>(field: WritableKeyPath<PairingSshd, Value>, to value: Value) {
         var server = settings.pairingSshd ?? PairingSshd()
         server[keyPath: field] = value
@@ -945,6 +951,7 @@ final class SettingsModel {
     private func applySidebarFontSize() {
         GhosttyApp.shared.setSidebarFontSize(settings.effectiveSidebarFontSize)
         GhosttyApp.shared.setSidebarDensity(settings.effectiveSidebarDensity)
+        GhosttyApp.shared.setSidebarWorkspaceWeight(settings.effectiveSidebarWorkspaceWeight)
     }
 
     private func applyInterfaceFontSize() {
