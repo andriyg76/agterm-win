@@ -216,6 +216,8 @@ extension NativeShell {
             serverDeck[id] = entry
             syncServerPanes(of: found.row, hostLabel: found.label, in: entry)
         }
+        // a card whose session or split went away leaves the grid
+        if dashboard != nil { dashboardSessionsChanged() }
         placeSessions()
     }
 

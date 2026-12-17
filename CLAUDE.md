@@ -138,6 +138,10 @@ C-boundary concurrency before changing the bridge.
 - The app build's Bundle helper executables phase runs `swift build` on `agtermCore/.build`, so any SwiftPM
   process holding that directory (a hung `swift test` included) stalls `xcodebuild` there with no output;
   check `ps` for one before reading a quiet build as compiling.
+- After an Xcode update, `make test-ios` can stall with no output at its `simctl list` step: Xcode's `simctl` is a
+  wrapper that runs `xcodebuild -runFirstLaunch` while the installed CoreSimulator is older than it expects, which sat
+  idle for 10 minutes in one run; ask Eugene to run it. The unsigned device build in `scripts/test-ios.sh` needs no
+  simulator and still runs.
 - Every `xcodebuild` hosted run, `make test-app` or `-only-testing`, rewrites `agtermCore/Package.resolved`'s Sparkle
   pin and hash; `xcodebuild -showBuildSettings` rewrites the hash.
   Revert it with `git checkout -- agtermCore/Package.resolved` before committing; it is never part of a
@@ -195,6 +199,10 @@ function, branch or parameter, or a coverage percentage.
   A chat peer's copy ends “`chat.py say` replies excepted.”, since that is its only way to answer.
 - Never kill or relaunch the live app (`/Applications/agterm.app` or `~/Applications/agterm.app`).
   Never run `pkill agterm` or `osascript … to quit` (both also reach dev instances).
+  Never use System Events to drive a Debug instance.
+  Even a process lookup by Unix PID can end up acting on the live app.
+  For UI scripting, use `AXUIElementCreateApplication` with the verified Debug PID and act only on
+  its controls.
   Deployment replaces files but the user decides when to restart.
 - Manual Debug UI work uses a separate `open -n` instance with isolated state and short socket. Address
   its CLI with `--socket` after the subcommand. Stop only its known PID with SIGTERM; clean quit triggers

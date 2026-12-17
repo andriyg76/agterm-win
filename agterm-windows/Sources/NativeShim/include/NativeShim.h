@@ -143,93 +143,90 @@ int32_t nt_toast_show(const uint16_t *xml, const uint16_t *tag, const uint16_t *
 void nt_toast_remove_group(const uint16_t *group);
 void nt_toast_free(void *text);
 
-// The sidebar: a dark Win32 tree whose items carry a caller's tag.
-// The tree and the terminals beside it ask their parent NT_DIVIDER_HIT with WM_NCHITTEST's screen point; a nonzero answer
-// passes the pointer through to the parent, which owns the sidebar divider's grab zone over both of them.
+// The sidebar and the terminals beside it ask their parent NT_DIVIDER_HIT with WM_NCHITTEST's screen point; a nonzero
+// answer passes the pointer through to the parent, which owns the sidebar divider's grab zone over both of them.
 #define NT_DIVIDER_HIT 0x8106
-void *nt_tree_create(void *parent, uint32_t dpi);
-void nt_tree_set_dpi(void *tree, uint32_t dpi);
-// nt_tree_set_metrics sets the sidebar's text size and row height, in pixels at 96 DPI; `compact` also narrows the indent.
-void nt_tree_set_metrics(void *tree, double font, double row, int32_t compact);
-// nt_tree_clear starts a rebuild with redrawing off; nt_tree_end_rebuild ends it, painting the new rows at once, scrolled
-// as they were unless the selection moved.
-void nt_tree_clear(void *tree);
-void nt_tree_end_rebuild(void *tree);
-void *nt_tree_add(void *tree, void *parent, const uint16_t *text, int64_t tag, int32_t expanded);
-void nt_tree_select(void *tree, void *item);
-// nt_tree_selection_changed reads a WM_NOTIFY lParam: 1 with the item's tag when the user moved the selection.
-int32_t nt_tree_selection_changed(intptr_t notification, int64_t *tag);
-// nt_tree_selection_changing reads a WM_NOTIFY lParam: 1 when the user moves onto a group row, which the caller refuses by
-// answering 1; `tag` is the session row an arrow key reaches past it, else 0.
-int32_t nt_tree_selection_changing(intptr_t notification, int64_t *tag);
-// nt_tree_label_edit reads a WM_NOTIFY lParam for in-place renaming: 1 an edit begins (answer 1 to refuse it), 2 it
-// ended with the new name in `text`, 3 it was cancelled, 0 any other notification; `tag` is the item's.
-int32_t nt_tree_label_edit(intptr_t notification, int64_t *tag, uint16_t *text, int32_t capacity);
-void nt_tree_edit(void *tree, void *item);
-// nt_tree_expanded reads a WM_NOTIFY lParam: 1 with the item's tag and its new state after a row was folded or unfolded.
-int32_t nt_tree_expanded(intptr_t notification, int64_t *tag, int32_t *expanded);
-// nt_tree_set_edit_text replaces the text an in-place edit starts from (the label without its marks).
-void nt_tree_set_edit_text(void *tree, const uint16_t *text);
-// A sidebar drag. nt_tree_begin_drag reads a WM_NOTIFY lParam: 1 with the dragged row's tag; the caller runs the drag with
-// nt_tree_drag. The tree then sends its parent NT_TREE_DRAG with an NtTreeDrag: zone 0, 1, 2 is the pointer over the
-// row's top third, middle or bottom third. Phase 0 asks what to show, answered 0 to refuse, 1 before the row, 2 on it,
-// 3 right after it, 4 after its whole open group; phase 1 drops on the last row the parent accepted. Esc or a right click cancels.
-#define NT_TREE_DRAG 0x8107
-typedef struct {
-    int64_t source;
-    int64_t target;
-    int32_t zone;
-    int32_t phase;
-} NtTreeDrag;
-int32_t nt_tree_begin_drag(intptr_t notification, int64_t *tag);
-// Marked rows, for a drag of several sessions: a Ctrl or Shift click on a session row sends the tree's parent NT_TREE_MARK
-// with wParam 1 (Ctrl, toggle) or 2 (Shift, range) and the row's tag in lParam, leaving the selection where it is; Esc
-// sends wParam 0. nt_tree_mark paints a row as selected or not; the selected row stays painted.
-#define NT_TREE_MARK 0x8108
-void nt_tree_mark(void *tree, void *item, int32_t marked);
-void nt_tree_drag(void *tree, int64_t tag);
-// nt_tree_item_at returns the row's tag, or 0 off any row. For a keyboard menu it moves the point to the caret row.
-int64_t nt_tree_item_at(void *tree, int32_t *x, int32_t *y);
-// Positive tags index the dimmed sessions.
-intptr_t nt_tree_custom_draw(intptr_t notification, const uint8_t *dimmed, int64_t count);
-// nt_tree_decorate gives a row its icon, an icon font (draw::iconFace) code point (0 none) drawn in the icon column
-// nt_tree_set_icons opens, `icon_style` 1 on a filled backing and 2 dimmed; and a session row an agent's status glyph
-// (0xRRGGBB, pulsing when `blink`) at its right edge and an info line under its title, which makes it one and a half rows tall;
-// null or empty strings draw nothing. A clear drops them. `runs` styles the info line, four words per run (SidebarInfoLine).
-// A session or workspace row's tint (0xRRGGBB for light and dark chrome) shows on the parts `tint_parts` names:
-// 1 the icon, 2 the title, 0 none.
-void nt_tree_decorate(void *tree, void *item, uint16_t icon, int32_t icon_style, const uint16_t *glyph, uint32_t rgb, int32_t blink,
-                      const uint16_t *info, const uint32_t *runs, int32_t run_count, uint32_t tint_light, uint32_t tint_dark,
-                      int32_t tint_parts);
-// nt_tree_update redraws one row in place outside a rebuild: its title when `text` is not null, and its decoration as
-// nt_tree_decorate takes it, all of it replaced.
-void nt_tree_update(void *tree, void *item, const uint16_t *text, uint16_t icon, int32_t icon_style, const uint16_t *glyph,
-                    uint32_t rgb, int32_t blink, const uint16_t *info, const uint32_t *runs, int32_t run_count, uint32_t tint_light,
-                    uint32_t tint_dark, int32_t tint_parts);
-// nt_tree_set_icons opens the icon column before every row's title, or closes it; it follows the tree's DPI.
-void nt_tree_set_icons(void *tree, int32_t shown);
-// nt_tree_set_chevrons shows or hides workspace rows' fold buttons, Settings ▸ Interface's Workspace chevrons.
-void nt_tree_set_chevrons(void *tree, int32_t shown);
-// nt_tree_progress shows a session row's OSC 9;4 bar in place, without touching the rest of the row: `state` 0 none,
-// 1 running, 2 error, 3 indeterminate, 4 paused; `percent` -1 fills the track; `label` is the row's tooltip line.
-// A clear drops it.
-void nt_tree_progress(void *tree, void *item, int32_t state, int32_t percent, const uint16_t *label);
-// nt_tree_progress_frame moves the indeterminate bars' segment to `phase` (0-999 along the slide, -1 held in the middle)
-// and repaints them; 1 while any row shows one.
-int32_t nt_tree_progress_frame(void *tree, int32_t phase);
-// nt_tree_infotip answers the tree's TVN_GETINFOTIP with a progress row's title and progress line; 1 when it was one.
-int32_t nt_tree_infotip(intptr_t notification);
-// nt_tree_busy is 1 while the tree tracks a click or a drag, when a rebuild would delete the row under the pointer, and
-// 2 while a row is being renamed; 0 when idle.
-int32_t nt_tree_busy(void *tree);
-// nt_tree_blink sets the pulse frame, 0 opaque to 255 faded into the row's background, and repaints the pulsing glyphs;
-// 1 while any row pulses.
-int32_t nt_tree_blink(void *tree, int32_t level);
 // nt_animations_enabled is Windows' Settings ▸ Accessibility ▸ Animation effects, 1 when on.
 int32_t nt_animations_enabled(void);
 // The find bar: an edit control posting NT_FIND_NEXT (wParam 1 with Shift) on Enter and NT_FIND_CLOSE on Escape to
 // its parent; its text changes arrive as the parent's EN_CHANGE.
 // The shim's messages sit at WM_APP + 0x100 and up; the Swift side numbers its own WM_APP + n below that.
+// The sidebar drawn from SidebarLayout (#720), shown instead of the TreeView with AGTERM_SIDEBAR=own. Rects are in 96-DPI
+// units from the content's top, {x, y, width, height}, a zero width for a part the entry lacks.
+#define NT_SIDEBAR_SELECTED 1
+#define NT_SIDEBAR_MARKED 2
+#define NT_SIDEBAR_ENDED 4
+#define NT_SIDEBAR_EXPANDED 8
+#define NT_SIDEBAR_BLINK 16
+// NT_SIDEBAR_TIPPED: the entry is drawn cut short, so hovering it shows its whole name and info line.
+#define NT_SIDEBAR_TIPPED 32
+// NT_SIDEBAR_PARENT: the entry has entries under it, shown or folded.
+#define NT_SIDEBAR_PARENT 64
+typedef struct NtSidebarEntry {
+    int32_t flags;
+    double frame[4], chevron[4], icon[4], name[4], info[4], glyph[4], progress[4];
+    const uint16_t *title;
+    const uint16_t *info_text;
+    const uint32_t *runs;
+    int32_t run_count;
+    uint16_t icon_code;
+    int32_t icon_style;
+    const uint16_t *glyph_text;
+    uint32_t glyph_rgb, tint_light, tint_dark;
+    int32_t tint_parts, progress_state, progress_percent;
+    // for UI Automation: the entry's lasting identity, and how deep it is nested
+    int64_t tag;
+    int32_t depth;
+} NtSidebarEntry;
+// NT_SIDEBAR_CLICK goes to the parent with lParam an NtSidebarPoint: content coordinates, `kind` 1 a click, 2 a double
+// click, `keys` 1 Ctrl and 2 Shift; a click is sent on release, when the press did not become a drag. A right click
+// reaches it as WM_CONTEXTMENU. NT_SIDEBAR_SCROLLED tells it the view moved.
+typedef struct NtSidebarPoint {
+    double x, y;
+    int32_t kind, keys;
+} NtSidebarPoint;
+#define NT_SIDEBAR_CLICK 0x8109
+#define NT_SIDEBAR_SCROLLED 0x810A
+// NT_SIDEBAR_KEY passes a WM_KEYDOWN's virtual key in wParam, NT_SIDEBAR_CHAR a WM_CHAR's UTF-16 unit, both from the
+// focused sidebar; the parent does what they mean.
+#define NT_SIDEBAR_KEY 0x810B
+#define NT_SIDEBAR_CHAR 0x810C
+void *nt_sidebar_create(void *parent, uint32_t dpi);
+void nt_sidebar_set_dpi(void *view, uint32_t dpi);
+// nt_sidebar_set replaces every entry and the content's height, and scrolls to `offset`, clamped.
+void nt_sidebar_set(void *view, const NtSidebarEntry *entries, int32_t count, double content_height, double font_size,
+                    double info_size, double offset);
+double nt_sidebar_offset(void *view);
+// nt_sidebar_scroll_to moves the view to `offset`, clamped: gliding there when `animated` and Windows' animations are on.
+void nt_sidebar_scroll_to(void *view, double offset, int32_t animated);
+void nt_sidebar_focus(void *view);
+// nt_sidebar_edit opens a rename's field over `name` (an entry's name rect) holding `text`. Enter, or the field losing the
+// keyboard or the view scrolling, sends the parent NT_SIDEBAR_EDITED with wParam 1 and lParam the text; Escape with 0.
+#define NT_SIDEBAR_EDITED 0x810D
+// NT_SIDEBAR_DRAG asks the parent about a drag, lParam an NtSidebarDrag at a content point. Phase 0: the press there may
+// start one, answered 1 to allow; 1: the pointer is over (x, y), filled in with what to show, `ring` an entry index the
+// drag would go into, or a line at `line_y` from `line_x` where it would be put, both -1 when it would land nowhere;
+// 2 drops there; 3 cancels (Esc, a right click, the mouse lost).
+#define NT_SIDEBAR_DRAG 0x810E
+typedef struct NtSidebarDrag {
+    double x, y;
+    int32_t phase;
+    int32_t ring;
+    double line_x, line_y;
+} NtSidebarDrag;
+void nt_sidebar_edit(void *view, const double name[4], const uint16_t *text);
+int32_t nt_sidebar_editing(void *view);
+int32_t nt_sidebar_has_focus(void *view);
+double nt_sidebar_viewport(void *view);
+void nt_sidebar_blink(void *view, int32_t level);
+// nt_sidebar_progress_frame moves the indeterminate bars' segment to `phase` (0-999 along the slide, -1 held in the
+// middle) and repaints them; 1 while any entry shows one.
+int32_t nt_sidebar_progress_frame(void *view, int32_t phase);
+// nt_sidebar_apply_colors repaints the sidebar, its scroll bar and a rename's field in the chrome's current colors.
+void nt_sidebar_apply_colors(void *view);
+// nt_sidebar_measure gives a line's width and height in 96-DPI units at `size`, its runs styled as an info line's are.
+void nt_sidebar_measure(const uint16_t *text, double size, const uint32_t *runs, int32_t run_count, double *width, double *line_height);
+
 #define NT_FIND_NEXT 0x8100
 #define NT_FIND_CLOSE 0x8101
 void *nt_find_bar_create(void *parent, uint32_t dpi);
@@ -314,7 +311,6 @@ typedef struct {
 void nt_set_chrome_colors(const nt_chrome_palette *palette);
 // nt_set_frame_colors colors the title bar and the sidebar footer, which may keep dark under a light selected theme.
 void nt_set_frame_colors(const nt_chrome_palette *palette);
-void nt_tree_apply_colors(void *tree);
 void nt_palette_apply_chrome(void *palette);
 
 // The window's own title bar. A button's `kind` is 0 an action icon, 1 a caption button, 2 close; `state` is 0 at
@@ -336,11 +332,35 @@ typedef struct {
 /// `mark_*` is the window's mark in `[mark_left, mark_right)`: `mark_label` the window's name or NULL, `mark_parts` 0 untinted,
 /// 1 a dot of the tint beside the name, 2 the name in a capsule of the tint, the tint being `mark_light`/`mark_dark` RGB.
 /// `footer_*` is the sidebar footer's strip, painted in the footer's color; an empty one when the sidebar is hidden.
+/// `dashboard`, when not NULL, is the open dashboard drawn below the bar in place of the plain background.
+typedef struct nt_dashboard nt_dashboard;
 void nt_title_bar_paint(void *window, uint32_t dpi, int32_t height, int32_t menu_bottom, int32_t icon_width, int32_t icon_lit,
                         const uint16_t *title, int32_t title_left, int32_t title_right, const nt_title_button *buttons,
                         int32_t count, int32_t active, const nt_menu_tab *tabs, int32_t tab_count, int32_t mark_left,
                         int32_t mark_right, uint32_t mark_light, uint32_t mark_dark, int32_t mark_parts, const uint16_t *mark_label,
-                        int32_t footer_right, int32_t footer_top, int32_t footer_bottom);
+                        int32_t footer_right, int32_t footer_top, int32_t footer_bottom, const nt_dashboard *dashboard);
+
+// The dashboard's cards in client pixels, colors 0xRRGGBB. A card is rounded and framed in `border`, or ringed in
+// `foreground` when highlighted; its chip, an empty rectangle for none, is a capsule of `chip_fill` with `chip_label`
+// centred in `chip_text`. `cover` 1 (a page) or 2 (a program) draws what hides the pane in its session, with its
+// `cover_source` and a page's `cover_title`, in place of the terminal.
+typedef struct {
+    int32_t left, top, right, bottom;
+    int32_t highlighted;
+    int32_t chip_left, chip_top, chip_right, chip_bottom;
+    uint32_t chip_fill, chip_text;
+    const uint16_t *chip_label;
+    int32_t cover;
+    const uint16_t *cover_source, *cover_title;
+} nt_dashboard_card;
+struct nt_dashboard {
+    uint32_t background, foreground, border;
+    float radius, ring;
+    const nt_dashboard_card *cards;
+    int32_t count;
+};
+// nt_dashboard_text_width is `text`'s width in a chip's font at `dpi`.
+int32_t nt_dashboard_text_width(uint32_t dpi, const uint16_t *text);
 // A tooltip over rectangles of `parent`'s client; nt_tooltip_set with an empty text removes the tool `id`.
 void *nt_tooltip_create(void *parent);
 void nt_tooltip_for_control(void *tip, void *parent, void *control, const uint16_t *text);

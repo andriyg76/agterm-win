@@ -32,11 +32,20 @@ extension AgentHooksSetup {
     }
 
     /// windowsPowerShellPolicy is Windows PowerShell's effective `Get-ExecutionPolicy`, nil when it fails or takes over
-    /// `seconds`.
+    /// `seconds`. The probe runs without the Process scope agterm was started with, so it reads the policy a
+    /// PowerShell window opened later runs its profile under.
     public static func windowsPowerShellPolicy(seconds: Double = 10) -> String? {
-        let root = ProcessInfo.processInfo.environment["SystemRoot"] ?? #"C:\Windows"#
+        let environment = ProcessInfo.processInfo.environment
+        let root = environment["SystemRoot"] ?? #"C:\Windows"#
         return output(of: root + #"\System32\WindowsPowerShell\v1.0\powershell.exe"#, arguments: ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "Get-ExecutionPolicy"],
-                      seconds: seconds)
+                      seconds: seconds, environment: policyProbeEnvironment(environment))
+    }
+
+    /// policyProbeEnvironment is `environment` without `PSExecutionPolicyPreference`, the Process scope a parent started
+    /// with `-ExecutionPolicy` hands to its children: inherited, it made a Restricted machine read as Bypass, and a
+    /// profile was written that every later Windows PowerShell window refused with an error.
+    static func policyProbeEnvironment(_ environment: [String: String]) -> [String: String] {
+        environment.filter { $0.key.caseInsensitiveCompare("PSExecutionPolicyPreference") != .orderedSame }
     }
 
     /// bashShim stands in for upstream's `agterm-agent-status.sh`, which integration.sh runs from the folder above it.

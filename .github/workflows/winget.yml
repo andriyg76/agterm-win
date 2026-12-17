@@ -1,9 +1,10 @@
 name: winget
 
 # Submits agterm-win's manifests for a published release, rendered from this ref's packaging\winget, as a
-# microsoft/winget-pkgs PR. windows-release calls it with the new version. A version whose PR needs a fix is resubmitted
-# as the same version: branch version-winget/v<version> from tag v<version>, fix it there, and run this workflow by
-# hand on that branch, which names the version.
+# microsoft/winget-pkgs PR, or as a new commit on the pending new-package PR while the package is not in winget yet.
+# windows-release calls it with the new version. A version whose PR needs a fix is resubmitted as the same version:
+# branch version-winget/v<version> from tag v<version>, fix it there, and run this workflow by hand on that branch,
+# which names the version.
 on:
   workflow_call:
     inputs:
@@ -40,11 +41,55 @@ jobs:
           WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_CREATE_GITHUB_TOKEN }}
         run: |
           $ErrorActionPreference = 'Stop'
-          if (-not $env:WINGET_CREATE_GITHUB_TOKEN) { throw 'Set the WINGET_CREATE_GITHUB_TOKEN repository secret.' }
+          $token = $env:WINGET_CREATE_GITHUB_TOKEN
+          if (-not $token) { throw 'Set the WINGET_CREATE_GITHUB_TOKEN repository secret.' }
+          $env:GH_TOKEN = $token
+          $id = 'andriyg76.agterm-win'
+          $pkgPath = 'manifests/a/andriyg76/agterm-win'
+          $manifests = "agterm-windows/build/package-managers/$env:VERSION/winget"
+          $login = gh api user --jq .login
+          if ($LASTEXITCODE) { throw 'WINGET_CREATE_GITHUB_TOKEN cannot read its own user' }
+
+          # Until moderators merge the first version, a release updates the pending new-package PR instead of opening
+          # a second one, which they close as a duplicate.
+          gh api "repos/microsoft/winget-pkgs/contents/$pkgPath" --silent 2>$null
+          if ($LASTEXITCODE) {
+            $pending = gh api -X GET search/issues -f "q=repo:microsoft/winget-pkgs is:pr is:open author:$login in:title $id" `
+              --jq '.items[0].number // empty'
+            if ($pending) {
+              $pr = gh api "repos/microsoft/winget-pkgs/pulls/$pending" | ConvertFrom-Json
+              $fork = $pr.head.repo.full_name
+              $branch = $pr.head.ref
+              $dir = Join-Path $env:RUNNER_TEMP 'winget-pr'
+              git clone -q --depth 1 --filter=blob:none --no-checkout --branch $branch "https://x-access-token:$token@github.com/$fork" $dir
+              if ($LASTEXITCODE) { throw "cloning $fork $branch failed" }
+              git -C $dir sparse-checkout set --no-cone "/$pkgPath/"
+              git -C $dir checkout -q $branch
+              git -C $dir rm -q -r --ignore-unmatch $pkgPath
+              New-Item -ItemType Directory -Force (Join-Path $dir "$pkgPath/$env:VERSION") | Out-Null
+              Copy-Item "$manifests/*" (Join-Path $dir "$pkgPath/$env:VERSION")
+              git -C $dir add -A $pkgPath
+              git -C $dir -c user.name=$login -c user.email="$login@users.noreply.github.com" commit -q -m "Update $id to $env:VERSION"
+              if ($LASTEXITCODE) { "PR #$pending already holds $env:VERSION"; exit 0 }
+              git -C $dir push -q origin "HEAD:$branch"
+              if ($LASTEXITCODE) { throw "pushing $env:VERSION to PR #$pending ($fork $branch) failed" }
+              gh api -X PATCH "repos/microsoft/winget-pkgs/pulls/$pending" -f "title=New package: $id version $env:VERSION" --silent
+              if ($LASTEXITCODE) { "::warning::Updated PR #$pending to $env:VERSION but could not retitle it" }
+              "Updated pending new-package PR https://github.com/microsoft/winget-pkgs/pull/$pending to $env:VERSION"
+              exit 0
+            }
+            $title = "New package: $id version $env:VERSION"
+          } else {
+            $title = "New version: $id version $env:VERSION"
+          }
+
+          # wingetcreate's own fork sync gives no reason when it fails; GitHub refuses it when upstream changed workflow
+          # files and the token lacks the workflow scope.
+          gh api -X POST "repos/$login/winget-pkgs/merge-upstream" -f branch=master --silent
+          if ($LASTEXITCODE) { throw "syncing $login/winget-pkgs with upstream failed; the token needs the public_repo and workflow scopes" }
           $wingetCreate = Join-Path $env:RUNNER_TEMP 'wingetcreate.exe'
           Invoke-WebRequest 'https://aka.ms/wingetcreate/latest' -OutFile $wingetCreate
-          & $wingetCreate submit --prtitle "New version: andriyg76.agterm-win version $env:VERSION" --no-open `
-            "agterm-windows/build/package-managers/$env:VERSION/winget"
+          & $wingetCreate submit --prtitle $title --no-open $manifests
           if ($LASTEXITCODE) { throw 'WinGet manifest submission failed' }
       - uses: actions/upload-artifact@v7
         if: always()

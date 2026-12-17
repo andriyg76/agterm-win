@@ -239,8 +239,8 @@ $shellCases["settings"] = {
         $failures += "native.json keeps sidebar font $($saved.appearance.sidebarFontSize) and palette font $($saved.appearance.interfaceFontSize)"
     }
     # macOS's sidebar row: the font size plus 15, in pixels at 96 DPI
-    $tree = [AgtermWin32]::VisibleChildren($window, "SysTreeView32") | Select-Object -First 1
-    $rowHeight = 2 * [int][AgtermWin32]::SendMessageW($tree, 0x111C, [IntPtr]::Zero, [IntPtr]::Zero)   # TVM_GETITEMHEIGHT, half a row
+    # an entry without an info line is one row
+    $rowHeight = [int](@(Get-SidebarEntries (Get-SidebarView $window) | ? { -not $_.Info } | % { $_.Rect.Height } | Sort-Object)[0])
     $expectedRow = [int][Math]::Round(31 * [AgtermWin32]::GetDpiForWindow($window) / 96)
     if ([Math]::Abs($rowHeight - $expectedRow) -gt 1) { $failures += "a 16 px sidebar font left rows $rowHeight px high, not $expectedRow" }
     $sizes = @((Get-SessionNodes $state).fontSize | Select-Object -Unique)

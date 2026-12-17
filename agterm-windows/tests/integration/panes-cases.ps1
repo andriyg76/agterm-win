@@ -134,7 +134,6 @@ $shellCases["panes-ui"] = {
     $members = Wait-Until { $m = (Invoke-Ctl $state @("tree")).result.tree.dashboardMembers; if ($m) { , $m } } 5
     if (@($members).Count -ne 2) { $failures += "Ctrl+Shift+G opened a dashboard of '$($members -join ', ')', not the split's two panes" }
     else {
-        if ([AgtermWin32]::VisibleChildren($window, "Static").Count -lt 2) { $failures += "the dashboard's cells have no name strips" }
         Save-Snapshot $Shell "dashboard"
         Send-Escape $window
         if (-not (Wait-Until { -not (Invoke-Ctl $state @("tree")).result.tree.dashboardMembers } 5)) { $failures += "Esc did not close the dashboard" }
@@ -241,9 +240,97 @@ $shellCases["dashboard"] = {
     $failures
 }
 
+# Get-OrangeCount counts the pixels of the default Blocked color (#FF9F0A) in a client rectangle of a window capture.
+function Get-OrangeCount([IntPtr]$Window, [int]$Left, [int]$Top, [int]$Right, [int]$Bottom) {
+    $rect = Get-Rect $Window
+    $origin = Get-ScreenPoint $Window 0 0
+    $bitmap = New-Object System.Drawing.Bitmap ([Math]::Max(1, $rect.Right - $rect.Left)), ([Math]::Max(1, $rect.Bottom - $rect.Top))
+    $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+    $dc = $graphics.GetHdc()
+    [AgtermSnapshot]::PrintWindow($Window, $dc, 2) | Out-Null
+    $graphics.ReleaseHdc($dc)
+    $graphics.Dispose()
+    $dx = $origin.X - $rect.Left; $dy = $origin.Y - $rect.Top
+    $count = 0
+    for ($y = $Top; $y -lt $Bottom; $y += 2) {
+        for ($x = $Left; $x -lt $Right; $x += 2) {
+            if (($x + $dx) -ge $bitmap.Width -or ($y + $dy) -ge $bitmap.Height) { continue }
+            $p = $bitmap.GetPixel($x + $dx, $y + $dy)
+            if ($p.R -gt 230 -and $p.G -gt 130 -and $p.G -lt 175 -and $p.B -lt 50) { $count++ }
+        }
+    }
+    $bitmap.Dispose()
+    $count
+}
+
+# the dashboard as upstream draws it (#723): the window body with the sidebar hidden and a stripped title bar, a card per
+# pane whose chip carries its session's status (active and blinking, blocked, idle, a split's two panes), the highlight
+# moved by the arrows and a click that rings a card before entering it
+$shellCases["dashboard-cards"] = {
+    param($Shell)
+    [AgtermWin32]::SetThreadDpiAwarenessContext([IntPtr](-4)) | Out-Null
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    if ([AgtermWin32]::IsZoomed($window)) { [AgtermWin32]::ShowWindow($window, 9) | Out-Null }
+    $a = New-PowerShellSession $state
+    $b = New-PowerShellSession $state @("--no-select")
+    $c = New-PowerShellSession $state @("--no-select")
+    if (-not $a -or -not $b -or -not $c) { return @("session new failed") }
+    foreach ($id in @($a, $b, $c)) { if (-not (Wait-Prompt $state $id)) { return @("a session never reached its prompt") } }
+    $failures = @()
+    Invoke-Ctl $state @("session", "split", "--target", $a) | Out-Null
+    Invoke-Ctl $state @("session", "rename", "--target", $a, "agent-working") | Out-Null
+    Invoke-Ctl $state @("session", "rename", "--target", $b, "agent-waiting-on-you") | Out-Null
+    Invoke-Ctl $state @("session", "rename", "--target", $c, "idle-shell") | Out-Null
+    Invoke-Ctl $state @("session", "status", "active", "--blink", "--target", $a) | Out-Null
+    Invoke-Ctl $state @("session", "status", "blocked", "--target", $b) | Out-Null
+
+    Note "open"
+    $reply = Invoke-Ctl $state @("dashboard", $a, $b, $c)
+    if (-not $reply.ok) { return @("dashboard replied $($reply | ConvertTo-Json -Compress)") }
+    $members = @((Invoke-Ctl $state @("tree")).result.tree.dashboardMembers) -join ","
+    if ($members -ne "$($a):left,$($a):right,$($b):left,$($c):left") { $failures += "dashboardMembers are '$members'" }
+    if (-not (Wait-Until { -not (Get-Sidebar $window) } 5)) { $failures += "the sidebar stayed beside the grid" }
+    if (@(Get-Panes $window).Count -ne 4) { $failures += "the grid shows $(@(Get-Panes $window).Count) terminals, not 4" }
+    $client = New-Object AgtermWin32+Rect
+    [AgtermWin32]::GetClientRect($window, [ref]$client) | Out-Null
+    $bar = Get-Bar $window
+    $middleX = [int]($client.Right / 2); $middleY = [int](($bar.Height + $client.Bottom) / 2)
+    Start-Sleep -Milliseconds 300
+    Save-Snapshot $Shell "dashboard-cards"
+    # the blocked session's card is the grid's third, bottom left: its chip is filled with the Blocked color
+    if ((Get-OrangeCount $window 0 $middleY $middleX $client.Bottom) -lt 10) { $failures += "the blocked session's chip is not in the Blocked color" }
+    if ((Get-OrangeCount $window $middleX $middleY $client.Right $client.Bottom) -gt 0) { $failures += "the idle session's chip took the Blocked color" }
+    Start-Sleep -Milliseconds 220
+    Save-Snapshot $Shell "dashboard-cards-pulse"
+
+    Note "highlight"
+    $before = "$((Invoke-Ctl $state @("tree")).result.tree.dashboardHighlighted)"
+    [AgtermWin32]::PostMessageW($window, 0x0100, [IntPtr]0x28, [IntPtr]::Zero) | Out-Null  # VK_DOWN
+    if (-not (Wait-Until { "$((Invoke-Ctl $state @("tree")).result.tree.dashboardHighlighted)" -ne $before } 5)) { $failures += "Down did not move the highlight from '$before'" }
+    Save-Snapshot $Shell "dashboard-cards-highlight"
+    Invoke-Ctl $state @("session", "status", "idle", "--target", $b) | Out-Null
+    if (-not (Wait-Until { (Get-OrangeCount $window 0 $middleY $middleX $client.Bottom) -lt 10 } 5)) { $failures += "the chip kept the Blocked color after the status cleared" }
+    Invoke-Ctl $state @("session", "status", "blocked", "--target", $b) | Out-Null
+    if (-not (Wait-Until { (Get-OrangeCount $window 0 $middleY $middleX $client.Bottom) -ge 10 } 5)) { $failures += "the chip did not take a status set while the grid was open" }
+
+    Note "click"
+    Send-Click $window ([int]($client.Right / 4)) ([int](($middleY + $client.Bottom) / 2))
+    Start-Sleep -Milliseconds 60
+    if ("$((Invoke-Ctl $state @("tree")).result.tree.dashboardHighlighted)" -ne "$($b):left") { $failures += "a click did not ring the blocked session's card first" }
+    Save-Snapshot $Shell "dashboard-cards-click"
+    if (-not (Wait-Until { -not (Invoke-Ctl $state @("tree")).result.tree.dashboardMembers } 5)) { $failures += "a click on a card did not enter it" }
+    elseif (-not (Get-Node $state $b).active) { $failures += "a click on the blocked session's card did not select it" }
+    if (-not (Wait-Until { Get-Sidebar $window } 5)) { $failures += "the sidebar did not come back" }
+    Save-Snapshot $Shell "dashboard-cards-entered"
+    Invoke-Ctl $state @("session", "status", "idle", "--target", $a) | Out-Null
+    Invoke-Ctl $state @("session", "status", "idle", "--target", $b) | Out-Null
+    $failures
+}
+
 function Get-Zoomed([string]$State) { "$((Invoke-Ctl $State @("tree")).result.tree.zoomedSurface)" }
 
-function Get-Sidebar([IntPtr]$Window) { [AgtermWin32]::VisibleChildren($Window, "SysTreeView32") | Select-Object -First 1 }
+function Get-Sidebar([IntPtr]$Window) { Get-SidebarView $Window }
 
 # terminal zoom fills the window with one surface, by its chord, the title bar button and surface zoom: the sidebar
 # and the other pane step aside, leaving puts the split back at its ratio, and closing the zoomed split ends the zoom

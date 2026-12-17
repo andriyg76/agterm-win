@@ -42,13 +42,79 @@ struct NativeSplitTests {
 }
 
 struct NativeDashboardTests {
-    @Test func cellsFillTheGridRowByRow() {
-        let cells = NativeDashboard.cells(in: .init(x: 0, y: 0, width: 306, height: 206), count: 3, gap: 2, caption: 20)
+    @Test func cardsFillTheGridRowByRowWithTheGapAroundThem() {
+        let metrics = NativeDashboard.Metrics(dpi: 96)
+        let cells = NativeDashboard.cells(in: .init(x: 0, y: 40, width: 336, height: 236), count: 3, metrics: metrics)
         #expect(cells.count == 3)
-        #expect(cells[0].frame == .init(x: 2, y: 2, width: 150, height: 100))
-        #expect(cells[1].frame.x == 154 && cells[2].frame.y == 104)
-        #expect(cells[0].caption.height == 20 && cells[0].terminal == .init(x: 2, y: 22, width: 150, height: 80))
-        #expect(NativeDashboard.cell(at: 160, 10, in: cells) == 1 && NativeDashboard.cell(at: 153, 10, in: cells) == nil)
+        #expect(cells[0].frame == .init(x: 12, y: 52, width: 150, height: 100))
+        #expect(cells[1].frame.x == 174 && cells[2].frame.y == 164 && cells[2].frame.width == 150)
+        // inside the rounded corners, and above the chip's upper half
+        #expect(cells[0].terminal == .init(x: 15, y: 55, width: 144, height: 86))
+        #expect(NativeDashboard.cell(at: 175, 60, in: cells) == 1 && NativeDashboard.cell(at: 165, 60, in: cells) == nil)
+    }
+
+    @Test func lengthsScaleWithTheWindowsDPI() {
+        let metrics = NativeDashboard.Metrics(dpi: 192)
+        #expect(metrics.gap == 24 && metrics.chipHeight == 36 && metrics.chipDrop == 16)
+        #expect(metrics.radius == 12 && metrics.ring == 3)
+        let large = NativeDashboard.cells(in: .init(x: 0, y: 0, width: 672, height: 472), count: 3, metrics: metrics)
+        #expect(large[0].frame == .init(x: 24, y: 24, width: 300, height: 200))
+    }
+
+    @Test func theChipStraddlesTheBottomRightFrameLine() {
+        let metrics = NativeDashboard.Metrics(dpi: 96)
+        let cell = NativeDashboard.cells(in: .init(x: 0, y: 0, width: 324, height: 224), count: 1, metrics: metrics)[0]
+        let chip = NativeDashboard.chip(of: cell, textWidth: 40, metrics: metrics)
+        #expect(chip == .init(x: 254, y: 202, width: 52, height: 18))
+        #expect(chip.y < cell.frame.y + cell.frame.height && chip.y + chip.height > cell.frame.y + cell.frame.height)
+        #expect(chip.y >= cell.terminal.y + cell.terminal.height)
+        #expect(NativeDashboard.chip(of: cell, textWidth: 1000, metrics: metrics).width == 288)
+        #expect(NativeDashboard.labelLimit(of: cell, metrics: metrics) == 276)
+    }
+
+    @Test func aLongNameLosesItsMiddleAndKeepsThePaneArrow() {
+        let width = { (text: String) in Int32(text.count) }
+        #expect(NativeDashboard.middleTruncated("short", limit: 10, width: width) == "short")
+        let cut = NativeDashboard.middleTruncated("a-very-long-session-name \u{25B6}", limit: 11, width: width)
+        #expect(cut == "a-ver\u{2026}ame \u{25B6}" && cut.count == 11)
+        #expect(NativeDashboard.middleTruncated("abc", limit: 0, width: width) == "\u{2026}")
+    }
+
+    @Test func aStatusFillsTheChipWithTheSidebarsColorUnderReadableText() {
+        let blocked = NativeDashboard.chip(indicator: AgentIndicator(status: .blocked), statusRGB: 0xFF9F0A, highlighted: false,
+                                           idleFill: 0x264F78, idleText: 0xFFFFFF)
+        #expect(blocked == .init(fill: 0xFF9F0A, text: 0x000000, wash: nil))
+        let dark = NativeDashboard.chip(indicator: AgentIndicator(status: .active, blink: true), statusRGB: 0x202060, highlighted: true,
+                                        idleFill: 0x264F78, idleText: 0xFFFFFF)
+        #expect(dark.text == 0xFFFFFF && dark.wash == 0x000000)
+        #expect(dark.fill(wash: 0) == 0x202060 && dark.fill(wash: 1) == 0x000000)
+        let settings = AgentStatusSettings()
+        let indicator = AgentIndicator(status: .completed, color: "#123456")
+        #expect(settings.glyph(indicator)?.rgb == 0x123456)
+    }
+
+    @Test func anIdleChipTakesTheSelectionColorsMutedOffTheHighlight() {
+        let lit = NativeDashboard.chip(indicator: AgentIndicator(), statusRGB: nil, highlighted: true, idleFill: 0x000000, idleText: 0xFFFFFF)
+        #expect(lit == .init(fill: 0x000000, text: 0xFFFFFF, wash: nil))
+        let unlit = NativeDashboard.chip(indicator: AgentIndicator(blink: true), statusRGB: 0x30D158, highlighted: false,
+                                         idleFill: 0x000000, idleText: 0xFFFFFF)
+        #expect(unlit.fill == 0x000000 && unlit.text == 0x8C8C8C && unlit.wash == nil)
+        var theme = TerminalTheme()
+        theme.selectionBackground = 0x264F78
+        theme.selectionForeground = 0xEEEEEE
+        let selection = NativeDashboard.idleColors(theme: theme, background: 0, chromeText: 0xFFFFFF)
+        #expect(selection.fill == 0x264F78 && selection.text == 0xEEEEEE)
+        let wash = NativeDashboard.idleColors(theme: nil, background: 0, chromeText: 0xFFFFFF)
+        #expect(wash.fill == 0x383838 && wash.text == 0xFFFFFF)
+        #expect(NativeDashboard.border(background: 0, chromeText: 0xFFFFFF) == 0x1F1F1F)
+    }
+
+    @Test func theWashPulsesInAndOutOnTheClock() {
+        #expect(NativeDashboard.washLevel(milliseconds: 0) == 0)
+        #expect(abs(NativeDashboard.washLevel(milliseconds: 450) - 0.75) < 1e-9)
+        #expect(abs(NativeDashboard.washLevel(milliseconds: 225) - 0.375) < 1e-9)
+        #expect(NativeDashboard.washLevel(milliseconds: 900) == 0)
+        #expect(NativeDashboard.washLevel(milliseconds: 1350) == NativeDashboard.washLevel(milliseconds: 450))
     }
 
     @Test func membersExpandSplitsDropRepeatsAndCapAtNine() {
@@ -60,10 +126,14 @@ struct NativeDashboardTests {
         #expect(many.members.count == 9 && many.dropped == 3)
     }
 
-    @Test func aSplitCellSaysWhichPaneItShows() {
-        let member = DashboardMember(session: UUID(), surface: .split)
-        #expect(NativeDashboard.caption(name: "api", member: member, split: .topBottom) == "api · bottom")
-        #expect(NativeDashboard.caption(name: "api", member: member, split: nil) == "api")
+    @Test func aSplitCellsChipPointsAtItsPane() {
+        let id = UUID()
+        let split = DashboardMember(session: id, surface: .split), primary = DashboardMember(session: id, surface: .primary)
+        #expect(NativeDashboard.label(name: "api", member: split, split: .topBottom) == "api \u{25BC}")
+        #expect(NativeDashboard.label(name: "api", member: primary, split: .topBottom) == "api \u{25B2}")
+        #expect(NativeDashboard.label(name: "api", member: primary, split: .leftRight) == "api \u{25C0}")
+        #expect(NativeDashboard.label(name: "api", member: split, split: .leftRight) == "api \u{25B6}")
+        #expect(NativeDashboard.label(name: "api", member: primary, split: nil) == "api")
     }
 
     @Test func theQuickPanelSitsOnTheMonitorCappedAsOnAMac() {

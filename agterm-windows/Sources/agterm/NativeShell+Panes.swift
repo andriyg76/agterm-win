@@ -45,8 +45,7 @@ extension NativeShell {
     /// hasDashboardContent is whether the MRU grid has a terminal session in scope to open over, the same pull
     /// `toggleDashboard` opens from; the button and Navigate ▸ Dashboard are disabled without one (umputun/agterm#1240).
     var hasDashboardContent: Bool {
-        let ids = Set(locals.map(\.id))
-        return NativeDashboard.mruSessions(recent: recentSessions, store: localStore, fill: true).contains(where: ids.contains)
+        !dashboardMRU.isEmpty
     }
 
     /// enabled is whether a title bar button can act now; one that cannot stays in place, drawn dimmed.
@@ -95,10 +94,10 @@ extension NativeShell {
         case .scratch: viewState.scratchShown
         case .split: local(selected)?.split?.shown == true || serverRowInView != nil && serverSplit?.shown == true
         case .overlays: selectedOverlayHidden == true
-        case .dashboard: viewState.dashboardOpen
         case .quick: viewState.quickShown
         case .zoom: zoomed
         case .attention: paletteMode == .attention
+        // the open dashboard's button is its exit, not a lit toggle
         default: false
         }
     }
@@ -432,9 +431,8 @@ extension NativeShell {
             SetCapture(window)
             return true
         }
-        if let dashboard {
-            let cells = NativeDashboard.cells(in: sessionArea, count: dashboard.members.count, gap: scaled(6), caption: scaled(22))
-            if let index = NativeDashboard.cell(at: x, y, in: cells) { jump(to: dashboard.members[index]) }
+        if dashboard != nil {
+            dashboardClick(x: x, y: y)
             return true
         }
         guard let shown = selectedLayout, shown.layout.onDivider(x: x, y: y, slop: scaled(2)) else { return false }
@@ -544,139 +542,6 @@ extension NativeShell {
         localStore.closeScratch(id)
         placeSessions()
         if hadFocus { focus() }
-    }
-
-    // MARK: dashboard
-
-    /// toggleDashboard opens the grid on the most recently used local terminal sessions in the navigation scope (the
-    /// flagged view, the workspace filter), the cell font scaled to it, or closes it; with none in scope it does nothing.
-    func toggleDashboard() {
-        if dashboard != nil {
-            closeDashboard()
-            return
-        }
-        let ids = Set(locals.map(\.id))
-        let ordered = NativeDashboard.mruSessions(recent: recentSessions, store: localStore, fill: true).filter(ids.contains)
-        let members = NativeDashboard.members(for: ordered.map { .init(session: $0, pane: nil) }, hasSplit: { local($0)?.splitTerminal != nil }).members
-        guard !members.isEmpty else { return }
-        openDashboard(members, fontMode: .auto)
-    }
-
-    func openDashboard(_ members: [DashboardMember], fontMode: DashboardFontMode) {
-        zoom.clear()
-        if dashboard != nil { closeDashboard(refocus: false) }
-        quick?.hide()
-        let inView = local(selected).map { DashboardMember(session: $0.id, surface: $0.split?.focused == true && $0.splitTerminal != nil ? .split : .primary) }
-        let size = fontMode.appliedFontSize(memberCount: members.count, base: Double(terminalPoints))
-        dashboard = NativeControl.Dashboard(members: members, highlighted: inView.flatMap { members.contains($0) ? $0 : nil } ?? members.first,
-                                            fontMode: fontMode, fontSize: size)
-        if let size { members.compactMap(memberTerminal).forEach { $0.setFontSize(Float(size)) } }
-        let instance = GetModuleHandleW(nil)
-        captions = members.map { _ in
-            CreateWindowExW(0, Array("STATIC".utf16) + [0], nil, DWORD(WS_CHILD) | DWORD(SS_LEFT) | DWORD(SS_CENTERIMAGE) | DWORD(SS_ENDELLIPSIS),
-                            0, 0, 1, 1, window, nil, instance, nil)
-        }.compactMap { $0 }
-        captions.forEach { SendMessageW($0, UINT(WM_SETFONT), WPARAM(UInt(bitPattern: Int(bitPattern: captionFont))), 0) }
-        log("native shell: dashboard of \(members.count) pane(s)")
-        placeSessions()
-        focus()
-    }
-
-    func closeDashboard() { closeDashboard(refocus: true) }
-
-    func closeDashboard(refocus: Bool) {
-        guard let open = dashboard else { return }
-        dashboard = nil
-        if open.fontSize != nil { open.members.compactMap(memberTerminal).forEach { $0.setFontSize(terminalPoints) } }
-        captions.forEach { DestroyWindow($0) }
-        captions = []
-        placeSessions()
-        if refocus { focus() }
-    }
-
-    /// dashboardSessionsChanged drops the cells whose pane is gone, and closes a grid left with none.
-    func dashboardSessionsChanged() {
-        guard let open = dashboard else { return }
-        let survivors = open.members.filter { memberTerminal($0) != nil }
-        guard survivors != open.members else { return }
-        closeDashboard(refocus: false)
-        if !survivors.isEmpty { openDashboard(survivors, fontMode: open.fontMode) }
-    }
-
-    private func memberTerminal(_ member: DashboardMember) -> NativeTerminal? {
-        local(member.session)?.pane(member.surface == .split ? .split : .primary)
-    }
-
-    private func placeDashboard(_ dashboard: NativeControl.Dashboard, in area: Rect) {
-        let shown = Set(dashboard.members.compactMap { memberTerminal($0).map(ObjectIdentifier.init) })
-        for terminal in terminalsShown where !shown.contains(ObjectIdentifier(terminal)) { show(terminal, false) }
-        let cells = NativeDashboard.cells(in: area, count: dashboard.members.count, gap: scaled(6), caption: scaled(22))
-        for (index, member) in dashboard.members.enumerated() where cells.indices.contains(index) {
-            guard let terminal = memberTerminal(member) else { continue }
-            placePane(terminal, cells[index].terminal, shown: true)
-            guard captions.indices.contains(index), let session = local(member.session) else { continue }
-            let strip = cells[index].caption
-            let text = " " + NativeDashboard.caption(name: session.name, member: member, split: session.splitTerminal == nil ? nil : session.split?.axis)
-            SetWindowTextW(captions[index], Array(text.utf16) + [0])
-            MoveWindow(captions[index], strip.x, strip.y, strip.width, strip.height, true)
-            ShowWindow(captions[index], SW_SHOW)
-            InvalidateRect(captions[index], nil, true)
-        }
-    }
-
-    /// dashboardKey answers a key while the grid has the keyboard: arrows move the highlight, Enter jumps, Esc closes,
-    /// and the keymap's chords run their commands.
-    func dashboardKey(_ key: Int32) -> Bool {
-        guard var open = dashboard else { return false }
-        let direction: DashboardLayout.Direction? = switch key {
-        case VK_LEFT: .left
-        case VK_RIGHT: .right
-        case VK_UP: .up
-        case VK_DOWN: .down
-        default: nil
-        }
-        if let direction, let highlighted = open.highlighted, let from = open.members.firstIndex(of: highlighted) {
-            let (columns, _) = DashboardLayout.grid(count: open.members.count)
-            open.highlighted = open.members[DashboardLayout.move(from: from, direction: direction, cols: columns, count: open.members.count)]
-            dashboard = open
-            captions.forEach { InvalidateRect($0, nil, true) }
-            return true
-        }
-        switch key {
-        case VK_RETURN:
-            if let highlighted = open.highlighted { jump(to: highlighted) }
-            return true
-        case VK_ESCAPE:
-            closeDashboard()
-            return true
-        default:
-            guard let chord = Keys.chord(virtualKey: key) else { return false }
-            if let command = WindowsKeymap.fixedWindowCommand(for: chord) {
-                windowCommand(command)
-                return true
-            }
-            switch Keys.keymap.press(chord) {
-            case .command(let command):
-                windowCommand(command)
-                return true
-            case .custom(let command):
-                runCustomCommand(command, sessionless: true)
-                return true
-            case .consumed: return true
-            case .pass: return false
-            }
-        }
-    }
-
-    /// jump closes the grid into `member`'s session with that pane focused.
-    private func jump(to member: DashboardMember) {
-        closeDashboard(refocus: false)
-        select(member.session, records: true)
-        if let session = local(member.session), session.stored.hasSplit {
-            session.stored.splitFocused = member.surface == .split
-            panesChanged(member.session)
-        }
-        focus()
     }
 
     // MARK: quick terminal
