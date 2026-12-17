@@ -361,6 +361,9 @@ parse the matching CLI command's argv and send its request, so validation and er
 socket command or read-back. Typing tools are offered only with `--allow-write` and ask over the target session first
 unless `--no-confirm`; a declined, escaped or timed-out ask must type nothing. Calls run one at a time, so a
 `wait_status` holds the server until it answers.
+The MSIX registers it with Windows' on-device agent registry (`com.microsoft.windows.ai.mcpServer`); the hidden
+`mcp --registration-manifest VERSION` writes that MCPB manifest at packaging, since its `static_responses` must equal
+what the packaged run (`Mcp.packagedArgs`) serves.
 
 `debug.appearance` is a private `Command` case, absent from the list above, read by `RestoreCommandUITests`.
 It reads `lastAppliedIsDark`. Refuse it outside XCUITest; provide no CLI or skill entry.

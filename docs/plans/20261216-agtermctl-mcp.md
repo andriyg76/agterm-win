@@ -42,5 +42,21 @@ any MCP client (Claude Code, Copilot CLI, the Windows agent connector) typed too
    [x] Windows (win11 VM): build, MCP tests, stdio handshake, a socket failure as a tool error.
    [x] The confirmation ask on the win11 console with a person answering: Allow typed, timeout and Esc typed nothing.
 5. [x] Docs: skill, reference.md, commands.html, docs.html, control-api.md. No cookbook recipe: the command is the recipe.
-6. [ ] Stage 2 research (separate plan): ODR registration from the MSIX, agent-workspace account vs the
-   user's control pipe ACL.
+6. [x] Stage 2 prototype: the MSIX registers `agtermctl mcp --allow-write` with Windows' on-device agent registry
+   (ODR) through a uap3 appExtension `com.microsoft.windows.ai.mcpServer`, `PublicFolder="mcp"`, `Registration` →
+   `mcp\manifest.json`. `msix.ps1` has the packaged agtermctl write that MCPB manifest (`--registration-manifest`,
+   hidden), so `_meta["com.microsoft.windows"].static_responses` is what that build answers. makeappx accepts the
+   package (win11 VM, 2026-12-17).
+   [ ] End to end: the VM (26300.10251, 26H2 Pro) has no `odr.exe`; ODR needs 26220.7262+ and seems gated further.
+
+## Stage 2: open questions
+
+- Containment: an ODR server from an MSIX runs in a separate session under an agent account and cannot reach the
+  user's apps, so the contained agtermctl cannot open the user's control socket. Choices: agterm opens a second,
+  opt-in endpoint whose ACL admits the agent account (a deliberate hole in containment, needs the same
+  confirmations), or the user's "Reduce protections for agent connectors" test setting. Undecided.
+- Consumers: Learn lists Windows Settings and File Explorer connectors, VS / VS Code Copilot agent mode and the
+  Agent Framework as ODR hosts; Copilot Actions in the agent workspace is not named.
+- The Store has not seen this extension; check its review before a release carries it.
+- Sources: learn.microsoft.com/windows/ai/mcp (servers/mcp-containment, servers/mcp-windows-identity,
+  servers/mcp-mcpb, odr-tool), github.com/microsoft/mcp-on-windows-samples `mcp-server-csharp/msix`.
