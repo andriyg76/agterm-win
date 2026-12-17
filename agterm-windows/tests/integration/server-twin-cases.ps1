@@ -54,7 +54,7 @@ function Invoke-ServerDetach($Shell, $Backend) {
     $failures
 }
 
-# server-pickers (#72): File > Open Remote Window... opens the only remote's window without asking, and File > New Remote
+# server-pickers (#72): Window > Open Remote Window... opens the only remote's window without asking, and Session > Remote > New Remote
 # Session... from a local window starts a session there, in the server workspace named like the local window's current one
 function Invoke-ServerPickers($Shell, $Backend) {
     $state = $Shell.State

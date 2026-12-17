@@ -58,7 +58,7 @@
           <pre><span class="prompt">$ </span>mkdir -p ~/bin
 <span class="prompt">$ </span>cp window-switcher.sh ~/bin/
 <span class="prompt">$ </span>printf '#!/bin/sh\nexec jq.exe -b "$@"\n' &gt; ~/bin/jq</pre>
-          <p>Then in <code>keymap.conf</code> (File ▸ Edit Keymap), one line for the picker and one per number, and reload it:</p>
+          <p>Then in <code>keymap.conf</code> (Edit ▸ Preferences ▸ Edit Keymap), one line for the picker and one per number, and reload it:</p>
           <pre>command "Pick Window"  ctrl+alt+=  "C:\Program Files\Git\bin\bash.exe" -lc "$HOME/bin/window-switcher.sh pick"
 command "Window 1"     ctrl+alt+1  "C:\Program Files\Git\bin\bash.exe" -lc "$HOME/bin/window-switcher.sh goto 1"</pre>
           <p>Off a Mac the picker shows the numbers as Ctrl+Alt+N; <code>KEY_LABEL</code> changes that if you bind them otherwise.</p>

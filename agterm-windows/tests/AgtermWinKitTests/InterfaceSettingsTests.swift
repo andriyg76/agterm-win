@@ -55,7 +55,7 @@ struct InterfaceSettingsTests {
 
     @Test func onlyTheElementsWindowsDrawsGetAToggle() {
         #expect(InterfaceSettings.elements(in: .titleBar)
-            == [.sessionName, .windowName, .sessionContext, .sidebarToggle, .backForward, .recentSessions, .scratch, .split, .overlayToggle, .dashboard, .quickTerminal, .customCommands, .updates])
+            == [.sessionName, .windowName, .sessionContext, .sidebarToggle, .backForward, .recentSessions, .scratch, .split, .overlayToggle, .dashboard, .quickTerminal, .customCommands, .updates, .settingsButton])
         #expect(InterfaceSettings.elements(in: .sidebar) == [.newWorkspace, .newSession, .flaggedView, .focusFilter, .workspaceIcons, .sessionIcons,
                                                                   .workspaceChevrons, .sessionProgress])
     }
@@ -82,11 +82,11 @@ struct InterfaceSettingsTests {
     @Test func hiddenButtonsCloseUpAndTheCaptionDropsItsParts() {
         let full = TitleBar(width: 1300, sidebarWidth: 240, dpi: 96)
         let bar = TitleBar(width: 1300, sidebarWidth: 240, dpi: 96, elements: [.scratch, .sidebarToggle, .dashboard, .quickTerminal, .backForward])
-        #expect(bar.trailing == [.recent, .split, .overlays, .zoom, .customCommands] && !bar.shows(.scratch) && !bar.shows(.sidebar) && bar.shows(.close))
-        #expect(bar.span(of: .customCommands).right == bar.span(of: .minimize).left && bar.title.right > full.title.right)
+        #expect(bar.trailing == [.recent, .split, .overlays, .zoom, .customCommands, .settings] && !bar.shows(.scratch) && !bar.shows(.sidebar) && bar.shows(.close))
+        #expect(bar.span(of: .settings).right == bar.span(of: .minimize).left && bar.title.right > full.title.right)
         #expect(bar.span(of: .sidebar).isEmpty && bar.menuSpans.first!.span.left == full.menuSpans.first!.span.left)
         #expect(bar.hit(x: full.span(of: .sidebar).left + 1, y: 20, topBorder: 6) != .button(.sidebar))
-        let none = TitleBar(width: 1300, sidebarWidth: 240, dpi: 96, elements: [.scratch, .split, .overlayToggle, .dashboard, .quickTerminal, .customCommands])
+        let none = TitleBar(width: 1300, sidebarWidth: 240, dpi: 96, elements: [.scratch, .split, .overlayToggle, .dashboard, .quickTerminal, .customCommands, .settingsButton])
         #expect(none.trailing == [.recent, .zoom] && !none.title.isEmpty)
         #expect(TitleBar.caption(name: "build", context: "PR 12", hidden: [.sessionName]) == "PR 12")
         #expect(!full.shows(.update))

@@ -73,7 +73,7 @@ public struct AppDialog: Equatable, Sendable {
         if terminateBlocked == nil { buttons.append(ControlAskButton(id: "terminate", label: "Terminate")) }
         buttons.append(ControlAskButton(id: "cancel", label: "Cancel"))
         return AppDialog(title: "Close \(name) on \(host)?",
-                         message: "Detach hides it on this computer and leaves it running on \(host); File > Detached Sessions brings it back. "
+                         message: "Detach hides it on this computer and leaves it running on \(host); Session > Remote > Detached Sessions brings it back. "
                              + terminate,
                          buttons: buttons, defaultID: "detach", cancelID: "cancel", destructiveID: terminateBlocked == nil ? "terminate" : nil)
     }

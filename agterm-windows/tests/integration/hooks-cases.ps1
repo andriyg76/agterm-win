@@ -1,5 +1,5 @@
 # hooks.conf: a hook line runs under cmd.exe with the event on stdin and AGT_* set, `hooks list`/`hooks reload` read
-# it back, File > Settings > Edit Hooks... writes the commented starter when the file is missing, and Reload Hooks
+# it back, Edit > Preferences > Edit Hooks... writes the commented starter when the file is missing, and Reload Hooks
 # applies an edit. Dot-sourced by shell-cases.ps1; it posts menu commands as edit-remotes-cases.ps1 does.
 
 $editHooksCommand = 80    # NativeMenu.Command.editHooks

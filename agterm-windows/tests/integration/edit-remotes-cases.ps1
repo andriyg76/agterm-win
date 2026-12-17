@@ -1,4 +1,4 @@
-# File > Settings > Edit Remotes... writes remotes.conf's commented starter when it is missing and opens it with the
+# Edit > Preferences > Edit Remotes... writes remotes.conf's commented starter when it is missing and opens it with the
 # program Windows associates with .conf, else the Open with dialog. Dot-sourced by shell-cases.ps1; it posts the
 # menu command as settings-cases.ps1 does, with its $commandMessage.
 

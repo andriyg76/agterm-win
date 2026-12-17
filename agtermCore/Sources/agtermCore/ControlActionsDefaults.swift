@@ -6,6 +6,7 @@ import Foundation
 // delegate to the older form.
 public extension ControlActions {
     func launchProfiles() -> [ControlLaunchProfile]? { nil }
+    func launchProfilesEditor() -> String? { nil }
 
     func resolveMessagePane(_: MessageAddress) -> Result<MessageRecipient, MessagePaneError> {
         .failure(.unsupported)

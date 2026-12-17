@@ -2,18 +2,14 @@ import AgtermWinKit
 import Testing
 
 struct MenuBarLayoutTests {
-    @Test func allFiveMenusFitOnAWideBar() {
-        let limit: Int32 = 1200
-        let start: Int32 = 100
-        let spans = MenuBarLayout.menuSpans(origin: start, limit: limit, dpi: 96)
-        #expect(spans.count == MenuBarLayout.titles.count)
-        #expect(spans[0].index == 0 && spans[0].span.left == start)
+    @Test func everyMenuFitsOnAWideBar() {
+        let spans = MenuBarLayout.menuSpans(origin: 100, limit: 1200, dpi: 96)
+        #expect(spans.map(\.index) == Array(MenuBarLayout.titles.indices) && MenuBarLayout.hidden(in: spans).isEmpty)
     }
 
-    @Test func dropsMenusThatWouldOverlapTheRightGroup() {
-        let start: Int32 = 10
-        let limit: Int32 = 80
-        let spans = MenuBarLayout.menuSpans(origin: start, limit: limit, dpi: 96)
-        #expect(spans.count < MenuBarLayout.titles.count)
+    @Test func aNarrowBarGathersTheMenusItHasNoRoomForUnderTheOverflowTab() {
+        let spans = MenuBarLayout.menuSpans(origin: 230, limit: 586, dpi: 96)
+        #expect(spans.last?.index == MenuBarLayout.overflow && spans.last!.span.right <= 586 - 120)
+        #expect(spans.map(\.index).dropLast() + MenuBarLayout.hidden(in: spans) == Array(MenuBarLayout.titles.indices))
     }
 }

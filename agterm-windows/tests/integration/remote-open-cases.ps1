@@ -1,4 +1,4 @@
-# remote-open-unanswered (#588): File > Open Remote Window... on a remote whose command never ends shows the probe in a HUD
+# remote-open-unanswered (#588): Window > Open Remote Window... on a remote whose command never ends shows the probe in a HUD
 # over the selected session, gives up after upstream's 15 s deadline, and opens the remote's window anyway, as upstream
 # opens a host that does not answer; its "Checking ..." notice offers Stop, asks after 30 s whether to keep waiting, and
 # agtermctl's --timeout gives up without asking. The short-deadlines hook cuts both waits to 4.5 s and 9 s.

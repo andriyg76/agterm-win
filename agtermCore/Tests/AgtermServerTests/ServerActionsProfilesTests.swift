@@ -31,10 +31,32 @@ struct ServerActionsProfilesTests {
         #expect(node?.profile == "Top")
     }
 
+    @Test func theProfilesFileIsReadOverTheDetectedOnesOnEveryAsk() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("profiles-\(UUID().uuidString).properties")
+        defer { try? FileManager.default.removeItem(at: file) }
+        harness.actions.profilesFile = file
+        try Data("Top =\nHtop = htop\n".utf8).write(to: file)
+        let edited = await harness.actions.serve(ControlRequest(cmd: .version))
+        #expect(edited.result?.profiles == [ControlLaunchProfile(name: "Z shell", default: true), ControlLaunchProfile(name: "Htop")])
+        #expect(edited.result?.profilesEditor?.hasSuffix("'\(file.path)'") == true)
+        #expect(try await newSession(profile: "htop").initialCommand == "htop")
+        try Data("Z shell =\nTop =\n".utf8).write(to: file)
+        #expect(await harness.actions.serve(ControlRequest(cmd: .version)).result?.profiles == [])
+    }
+
     @Test(arguments: ["z shell", nil] as [String?])
     func theDefaultProfileRunsTheIntegratedShell(profile: String?) async throws {
         let session = try await newSession(profile: profile)
         #expect(session.initialCommand == nil && session.launchProfile == "Z shell")
         #expect(harness.runner.launches.last?.argv.isEmpty == true)
+    }
+
+    @Test func theEditorLineQuotesTheFileForEachShell() {
+        #expect(ServerShell.cmd("cmd.exe").editorLine(#"C:\A&B(1)\p.properties"#)
+            == #"if defined EDITOR (%EDITOR% C:\A^&B^(1^)\p.properties) else (edit C:\A^&B^(1^)\p.properties)"#)
+        #expect(ServerShell.powerShell("pwsh.exe").editorLine(#"C:\o'k$x\p"#)
+            == #"if ($env:EDITOR) { Invoke-Expression "$env:EDITOR 'C:\o''k`$x\p'" } else { edit 'C:\o''k$x\p' }"#)
+        #expect(ServerShell.fish("/usr/bin/fish").editorLine("/home/o'k/p")
+            == #"sh -c '${VISUAL:-${EDITOR:-vim}} "$1"' agterm-edit-profiles '/home/o'\''k/p'"#)
     }
 }

@@ -40,6 +40,7 @@ extension ControlDispatcher {
         var response = identity
         var result = response.result ?? ControlResult()
         result.profiles = profiles
+        result.profilesEditor = actions.launchProfilesEditor()
         response.result = result
         return response
     }

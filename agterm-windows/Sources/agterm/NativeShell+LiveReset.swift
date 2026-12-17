@@ -4,7 +4,7 @@ import NativeShim
 import WinSDK
 import agtermCore
 
-/// File ▸ Reset Live Sessions… and `zmx.reset`: confirm, quit every window, write the marker after the last window's
+/// Edit ▸ Preferences ▸ Reset Live Sessions… and `zmx.reset`: confirm, quit every window, write the marker after the last window's
 /// save, and start the next agterm-win, which waits for this one to exit; that launch consumes the marker before its reap.
 extension NativeApp {
     /// outdatedBefore is this launch's `ZmxBuildRecord` cutoff; liveResetPending is the reset confirmed for the quit, and

@@ -8,6 +8,7 @@ $shellPreparations["custom-commands"] = {
     $note = Join-Path $state "note.txt"
     Set-Content (Join-Path $config "keymap.conf") @(
         "command `"note`" ctrl+alt+k echo %AGT_SESSION_ID% %AGT_PANE% {AGT_WINDOW_NAME}>`"$note`""
+        "map ctrl+shift+u custom_command_palette"
         "command `"fail`" --error-hud --error-position bottom-right echo boom 1>&2 & exit /b 3"
     )
 }
@@ -43,9 +44,9 @@ $shellCases["custom-commands"] = {
     Note "the Custom Commands palette lists and runs them"
     Remove-Item $note -ErrorAction SilentlyContinue
     if ($script:InFront -and -not (Bring-Front $window)) { $script:InFront = $false }
-    Send-Chord $window ([byte]0x4F) $true
+    Send-Chord $window ([byte]0x55) $true
     $palette = Wait-Until { Get-Palette $window } 5
-    if (-not $palette) { return $failures + @("Ctrl+Shift+O opened no palette") }
+    if (-not $palette) { return $failures + @("a mapped Ctrl+Shift+U opened no palette") }
     Wait-Until { @(Get-Rows $palette).Count -ge 2 } 5 | Out-Null
     $rows = Get-Rows $palette
     if (-not ($rows[0] -like "note*") -or -not ($rows[1] -like "fail*")) { $failures += "the palette lists '$($rows -join "|")'" }

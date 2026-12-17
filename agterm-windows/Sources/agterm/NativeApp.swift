@@ -43,7 +43,7 @@ enum NativeApp {
     /// ensuring are the remotes whose server a probe, question or install is preparing: one at a time per remote, since two
     /// installs would race on one `.new` folder.
     static var ensuring: Set<String> = []
-    // set while File ▸ Quit closes every window, which then all stay open in the library for the next launch
+    // set while Session ▸ Quit closes every window, which then all stay open in the library for the next launch
     private static var quitting = false
     // the hidden window banners and the global hotkey answer to, which outlives any one agterm window
     private static var messageWindow: HWND?
@@ -420,7 +420,7 @@ enum NativeApp {
             if !shells.contains(where: { $0.serverName.map { NativeControl.serverParts($0).name } == name }) { RemoteForwards.stop(name) }
         }
         if active === shell { active = shells.last }
-        // the last window stays open in the library, as every window does on File ▸ Quit, so the next launch has it back
+        // the last window stays open in the library, as every window does on Session ▸ Quit, so the next launch has it back
         if !quitting, !shells.isEmpty {
             if let name = shell.serverName { book.setServerOpen(name, false) } else { book.setOpen(shell.windowID, false) }
             saveBook()

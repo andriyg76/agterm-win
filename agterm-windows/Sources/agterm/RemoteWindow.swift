@@ -83,11 +83,30 @@ final class RemoteWindow: RemoteCatalogEffects {
         mirror.onCatalogMoved = { [weak self] whole in
             actionsMoved?(whole)
             log("catalog moved (snapshot: \(whole)), \(self?.store.workspaces.count ?? 0) workspace(s)")
+            if whole { self?.refreshProfiles() }
             self?.changed()
         }
     }
 
     var connected: Bool { mirror.state == .connected }
+
+    /// profiles are what the server's `version` last listed; nil for a host without launch profiles, or until it answered.
+    private(set) var profiles: RemoteProfiles?
+
+    /// refreshProfiles asks the server's `version` again; the catalog connecting and each menu opening call it, so an
+    /// edit of the server's file shows by the open after the one that asked.
+    func refreshProfiles() {
+        let runner = transport.runner, name = host.name
+        Task { @MainActor [weak self] in
+            guard let argv = try? RemoteSession.controlCommand(host: name, arguments: ["version"]) else { return }
+            let reply = await runner(argv)
+            let response = try? JSONDecoder().decode(ControlResponse.self, from: Data(reply.stdout.utf8))
+            let fresh = RemoteProfiles(response?.result)
+            guard let self, fresh != profiles else { return }
+            profiles = fresh
+            changed()
+        }
+    }
 
     /// answerPresentation sends one frame upstream on `id`'s presentation stream, for replica overlay close and the like.
     func answerPresentation(_ id: UUID, _ body: PresentationFrame.Body) {

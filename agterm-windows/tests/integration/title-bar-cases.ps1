@@ -137,19 +137,26 @@ function Get-Bar([IntPtr]$Window, [double]$SidebarWidthPts = 220, [switch]$Overl
     $sidebar = [int][Math]::Round($SidebarWidthPts * $dpi / 96)
     $gap = [int][Math]::Floor($action / 4)
     $toggle = [Math]::Max($action, $sidebar - $action)
-    $x = [Math]::Max($sidebar, $toggle + $action) + $gap
+    $start = [Math]::Max($sidebar, $toggle + $action) + $gap
     $edge = $width - 3 * $caption
     $actions = @("recent", "scratch", "split") + $(if ($Overlays) { @("overlays") } else { @() }) + @("zoom")
-    $n = $actions.Count + 2
+    $n = $actions.Count + 3
     $labelW = { param($t) & $scaled ($t.Length * 7 + 20) }
     $menuGap = [Math]::Floor((& $labelW " ") / 5)
-    $menus = [ordered]@{}
-    foreach ($label in @("File", "Edit", "View", "Navigate", "Help")) {
-        $w = & $labelW $label
-        if (($x + $w) -gt ($edge - $n * $action - 2 * $gap)) { break }
-        $menus[$label.ToLowerInvariant()] = @($x, ($x + $w))
-        $x += $w + $menuGap
+    # MenuBarLayout: the tabs that leave 120 px of title before the actions; the rest go under a closing "…" tab
+    $all = @("Session", "Edit", "View", "Navigate", "Window", "Help")
+    $end = $edge - $n * $action - 2 * $gap - (& $scaled 120)
+    for ($count = $all.Count; $count -ge 0; $count--) {
+        $labels = @($all | Select-Object -First $count) + $(if ($count -lt $all.Count) { @("…") } else { @() })
+        $menus = [ordered]@{}; $x = $start
+        foreach ($label in $labels) {
+            $w = & $labelW $label
+            $menus[$(if ($label -eq "…") { "more" } else { $label.ToLowerInvariant() })] = @($x, ($x + $w))
+            $x += $w + $menuGap
+        }
+        if (-not $menus.Count -or @($menus.Values)[-1][1] -le $end) { break }
     }
+    $hidden = @($all | Select-Object -Skip $(if ($menus.Contains("more")) { $menus.Count - 1 } else { $all.Count }))
     $edge = $width - 3 * $caption
     $menuEnd = if ($menus.Count) { @($menus.Values)[-1][1] } else { [Math]::Max($sidebar, $toggle + $action) }
     $titleLeft = $menuEnd + $gap
@@ -160,14 +167,15 @@ function Get-Bar([IntPtr]$Window, [double]$SidebarWidthPts = 220, [switch]$Overl
     for ($i = 0; $i -lt $actions.Count; $i++) {
         $spans[$actions[$i]] = @(($edge - ($n - $i) * $action - $gap), ($edge - ($n - $i - 1) * $action - $gap))
     }
-    $spans.dashboard = @(($edge - 2 * $action), ($edge - $action))
-    $spans.quick = @(($edge - $action), $edge)
+    $spans.dashboard = @(($edge - 3 * $action), ($edge - 2 * $action))
+    $spans.quick = @(($edge - 2 * $action), ($edge - $action))
+    $spans.settings = @(($edge - $action), $edge)
     $spans.minimize = @(($width - 3 * $caption), ($width - 2 * $caption))
     $spans.maximize = @(($width - 2 * $caption), ($width - $caption))
     $spans.close = @(($width - $caption), $width)
     [pscustomobject]@{ Height = $height; Width = $width; Action = $action; Caption = $caption; Middle = [int]($height / 2)
                        MenuMiddle = [int]($height / 2); ContentTop = $height
-                       Spans = $spans; Title = @($titleLeft, $titleRight) }
+                       Spans = $spans; Title = @($titleLeft, $titleRight); Hidden = $hidden }
 }
 
 function Get-Centre($Bar, [string]$Part) { [int](($Bar.Spans[$Part][0] + $Bar.Spans[$Part][1]) / 2) }
@@ -276,9 +284,10 @@ $shellCases["title-bar"] = {
     $origin = Get-ScreenPoint $window 0 0
     if ($origin.Y -ne $rect.Top) { $failures += "the client starts $($origin.Y - $rect.Top) px below the window's top: Windows' caption is still there" }
 
-    $expected = [ordered]@{ sidebar = $hitClient; scratch = $hitClient; split = $hitClient; zoom = $hitClient; dashboard = $hitClient; quick = $hitClient
+    $expected = [ordered]@{ sidebar = $hitClient; scratch = $hitClient; split = $hitClient; zoom = $hitClient; dashboard = $hitClient; quick = $hitClient; settings = $hitClient
                             minimize = $hitMinimize; maximize = $hitMaximize; close = $hitClose }
-    foreach ($label in @("file", "edit", "view", "navigate", "help")) {
+    foreach ($label in @("session", "edit", "view", "navigate", "window", "help", "more")) {
+        if ($bar.Hidden -contains $label -or ($label -eq "more" -and -not $bar.Hidden)) { continue }
         if (-not $bar.Spans[$label] -or (Get-Hit $window (Get-Centre $bar $label) $bar.MenuMiddle) -ne $hitClient) {
             $failures += "the hit test on the $label menu tab is not client"
         }
@@ -310,7 +319,7 @@ $shellCases["title-bar"] = {
             $failures += "the bar's background is #{0:X2}{1:X2}{2:X2}, expected dark chrome from the terminal theme" -f $c.R, $c.G, $c.B
         }
         foreach ($part in $bar.Spans.Keys) {
-            if ($part -match '^(file|edit|view|navigate|help)$') { continue }
+            if ($part -match '^(session|edit|view|navigate|window|help|more)$') { continue }
             $span = $bar.Spans[$part]
             if ((Get-InkCount $shot $span[0] $span[1] 0 $bar.Height) -lt 4) {
                 $failures += "the $part button drew no glyph"
@@ -450,7 +459,24 @@ $shellCases["title-bar-menus"] = {
     if (-not $sidebarPts) { $sidebarPts = 220 }
     $bar = Get-Bar $window $sidebarPts
 
+    # Test-OverflowMenu opens `$Label` as a submenu of the "…" tab, which holds the menus the bar has no room for
+    function Test-OverflowMenu([string]$Label) {
+        $title = (Get-Culture).TextInfo.ToTitleCase($Label)
+        Send-Click $window (Get-Centre $bar "more") $bar.MenuMiddle
+        $more = Wait-Until { [AgtermWin32]::Visible($processId, "#32768") | Select-Object -First 1 } 5
+        if (-not $more) { return ,@(@("… opened no menu"), @()) }
+        $holds = @([AgtermWin32]::MenuTitles($more) | ? { $_ })
+        $menu = Open-Submenu $Shell $more $title
+        if (-not $menu) { Send-Escape $more; return ,@(@("… holds $($holds -join ','), not $title"), @()) }
+        $titles = [AgtermWin32]::MenuTitles($menu)
+        Save-ScreenSnapshot $Shell "$Label-menu"
+        Send-Escape $menu; Send-Escape $more
+        if (-not (Wait-Until { [AgtermWin32]::Visible($processId, "#32768").Count -eq 0 } 5)) { return ,@(@("Escape did not close …"), $titles) }
+        return ,@(@(), $titles)
+    }
+
     function Test-MenuTab([string]$Label) {
+        if ($bar.Hidden -contains $Label) { return Test-OverflowMenu $Label }
         if (-not $bar.Spans[$Label]) { return @("no $Label tab in the layout") }
         Send-Click $window (Get-Centre $bar $Label) $bar.MenuMiddle
         $menu = Wait-Until { [AgtermWin32]::Visible($processId, "#32768") | Select-Object -First 1 } 5
@@ -474,13 +500,14 @@ $shellCases["title-bar-menus"] = {
         return ,@($out, $titles)
     }
 
-    foreach ($expected in @(@("file", "Settings"), @("edit", "Copy"), @("view", "Find…"), @("navigate", "Go to Attention…"), @("help", "About"))) {
+    foreach ($expected in @(@("session", "Quit"), @("edit", "Preferences"), @("view", "Find…"), @("navigate", "Go to Attention…"), @("window", "Close Window"), @("help", "About"))) {
         $label = $expected[0]
         $result = Test-MenuTab $label
         if ($result[0].Count -gt 0) { $failures += $result[0] }
         elseif ($result[1] -notcontains $expected[1]) { $failures += "$label lacks $($expected[1]): $($result[1] -join ',')" }
         elseif ($label -eq "help" -and (@($result[1]) -join ",") -ne "Check for Updates…,Open Log,About") { $failures += "Help holds $($result[1] -join ',')" }
         elseif ($label -eq "navigate" -and $result[1] -contains "Find…") { $failures += "Find is still in Navigate" }
+        elseif ($label -eq "session" -and ($result[1] -contains "Close Window" -or $result[1] -notcontains "Remote")) { $failures += "Session holds $($result[1] -join ',')" }
     }
 
     Note "window menu"
@@ -516,8 +543,9 @@ $shellCases["title-bar-menus"] = {
     Start-Sleep -Milliseconds 1500
     if ([AgtermWin32]::Visible($processId, "#32768").Count -gt 0) { $failures += "a right click on Split opened a menu" }
     Note "Help opens About"
-    Send-Click $window (Get-Centre $bar "help") $bar.MenuMiddle
+    Send-Click $window (Get-Centre $bar $(if ($bar.Hidden -contains "help") { "more" } else { "help" })) $bar.MenuMiddle
     $helpMenu = Wait-Until { [AgtermWin32]::Visible($processId, "#32768") | Select-Object -First 1 } 5
+    if ($helpMenu -and $bar.Hidden -contains "help") { $helpMenu = Open-Submenu $Shell $helpMenu "Help" }
     if ($helpMenu) {
         if (-not (Click-MenuItem $helpMenu 2)) { $failures += "could not click Help → About" }
         $about = Wait-Until {

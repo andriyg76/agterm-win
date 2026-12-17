@@ -113,8 +113,7 @@ struct WindowsKeymapTests {
         for chord in [Chord(mods: [.control, .shift], key: "c"), Chord(mods: [.control], key: "insert")] {
             #expect(WindowsKeymap.fixedCommand(for: chord, hasSelection: false) == .copy)
         }
-        for chord in [Chord(mods: [.control, .shift], key: "v"), Chord(mods: [.shift], key: "insert"),
-                      Chord(mods: [.control, .shift], key: "i")] {
+        for chord in [Chord(mods: [.control, .shift], key: "v"), Chord(mods: [.shift], key: "insert")] {
             #expect(WindowsKeymap.fixedCommand(for: chord, hasSelection: false) == .paste)
         }
         let copyOrInterrupt = Chord(mods: [.control], key: "c")
@@ -136,22 +135,24 @@ struct WindowsKeymapTests {
         #expect(press(&keymap, "n", control: true) == .command(.newSession))
         #expect(press(&keymap, "w", control: true) == .command(.closeSession))
         #expect(keymap.press(Chord(mods: [.control], key: "f4")) == .command(.closeSession))
-        #expect(keymap.shortcuts[.closeSession] == "Ctrl+W / Ctrl+F4")
-        #expect(press(&keymap, "f", control: true) == .command(.find))
+        #expect(keymap.shortcuts[.closeSession] == "Ctrl+W")
+        #expect(press(&keymap, "f", control: true, shift: true) == .command(.find))
         #expect(keymap.shortcuts[.nextSession] == "Ctrl+Alt+Right" && keymap.shortcuts[.fontBigger] == "Ctrl+Shift+=")
         #expect(keymap.shortcuts[.renameSession] == "" && keymap.diagnostics.isEmpty)
         #expect(press(&keymap, "p", control: true) == .command(.sessionPalette))
         #expect(press(&keymap, "p", control: true, shift: true) == .command(.commandPalette))
-        #expect(press(&keymap, "i", control: true, alt: true) == .command(.attentionPalette))
-        #expect(WindowsKeymap.fixedCommand(for: Chord(mods: [.control, .option], key: "i"), hasSelection: false) == nil)
-        #expect(press(&keymap, "g", control: true, shift: true) == .command(.dashboard))
-        #expect(press(&keymap, "j", control: true, shift: true) == .command(.toggleOverlay))
+        #expect(press(&keymap, "i", control: true, shift: true) == .command(.attentionPalette))
+        #expect(press(&keymap, "g", control: true, shift: true) == .command(.toggleFlag))
+        #expect(press(&keymap, "m", control: true, shift: true) == .command(.dashboard))
+        #expect(press(&keymap, "j", control: true, shift: true) == .command(.toggleScratch))
+        #expect(press(&keymap, "j", control: true, alt: true) == .command(.toggleOverlay))
         #expect(press(&keymap, "d", control: true, shift: true) == .command(.toggleSplit))
         #expect(press(&keymap, "1", control: true) == .command(.focusLeftPane))
         #expect(press(&keymap, "2", control: true) == .command(.focusRightPane))
         #expect(keymap.press(Chord(mods: [.control, .option], key: "left")) == .command(.previousSession))
         #expect(keymap.press(Chord(mods: [.control], key: "`")) == .command(.quickTerminal))
-        #expect(press(&keymap, "t", control: true, shift: true) == .command(.reopenRecent))
+        #expect(press(&keymap, "t", control: true, shift: true) == .command(.newSession))
+        #expect(keymap.shortcuts[.newSession] == "Ctrl+N" && keymap.shortcuts[.reopenRecent] == "")
         #expect(press(&keymap, "z", control: true, shift: true) == .command(.undoClose))
         #expect(keymap.press(Chord(mods: [.control, .option], key: "up")) == .command(.previousAttention))
         #expect(keymap.press(Chord(mods: [.control, .option], key: "down")) == .command(.nextAttention))
@@ -162,7 +163,7 @@ struct WindowsKeymapTests {
         var keymap = defaults()
         for chord in [Chord(mods: [.control], key: "d"), Chord(mods: [.control], key: "j"), Chord(mods: [.control], key: "z"),
                       Chord(mods: [.control, .shift], key: "n"),
-                      Chord(mods: [.control, .shift], key: "w"), Chord(mods: [.control, .shift], key: "f"),
+                      Chord(mods: [.control, .shift], key: "w"), Chord(mods: [.control], key: "f"),
                       Chord(mods: [.control], key: "="), Chord(mods: [.control], key: "tab"),
                       Chord(mods: [.control, .shift], key: "tab"), Chord(mods: [], key: "f2"),
                       Chord(mods: [.option], key: "left"), Chord(mods: [.option], key: "right"),
@@ -185,10 +186,13 @@ struct WindowsKeymapTests {
         #expect(press(&keymap, "w", control: true, alt: true) == .command(.closeSession))
     }
 
-    @Test func anExplicitBindingTakesPrecedenceOverTheCloseAlias() {
-        var keymap = WindowsKeymap(text: "map ctrl+f4 new_session")
+    @Test func anExplicitBindingTakesPrecedenceOverAnAlias() {
+        var keymap = WindowsKeymap(text: "map ctrl+f4 new_session\nmap ctrl+shift+t reopen_recent")
         #expect(keymap.press(Chord(mods: [.control], key: "f4")) == .command(.newSession))
-        #expect(keymap.shortcuts[.closeSession] == "Ctrl+W")
+        #expect(keymap.press(Chord(mods: [.control, .shift], key: "t")) == .command(.reopenRecent))
+        #expect(keymap.shortcuts[.closeSession] == "Ctrl+W" && keymap.shortcuts[.newSession] == "Ctrl+F4")
+        var custom = WindowsKeymap(text: "command \"x\" ctrl+shift+t echo x")
+        #expect(custom.press(Chord(mods: [.control, .shift], key: "t")) == .custom(custom.command(named: "x")!))
     }
     #endif
 }

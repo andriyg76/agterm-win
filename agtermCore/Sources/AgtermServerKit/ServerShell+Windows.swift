@@ -36,3 +36,25 @@ extension ServerShell {
         return shell + (script.exits ? [] : ["-NoExit"]) + ["-EncodedCommand", WindowsShellPrompt.encoded(script.text)]
     }
 }
+
+extension ServerShell {
+    /// editorLine edits the file at `path` in a console editor as this shell runs a creation command: `%EDITOR%`, else Microsoft
+    /// Edit, on Windows; `$VISUAL`, `$EDITOR`, else vim, elsewhere, through `sh` so an editor with arguments splits.
+    func editorLine(_ path: String) -> String {
+        let file = path.replacingOccurrences(of: "/", with: "\\")
+        switch self {
+        case .cmd:
+            // a quote in `cmd /c`'s argument reaches cmd as \", so the file goes bare, `^`-escaped; a space in it splits
+            // (`launchProfilesEditor` passes the short name)
+            let bare = String(file.flatMap { "&|<>^()%!".contains($0) ? ["^", $0] : [$0] })
+            return "if defined EDITOR (%EDITOR% \(bare)) else (edit \(bare))"
+        case .powerShell:
+            let quoted = "'" + file.replacingOccurrences(of: "'", with: "''") + "'"
+            let expanded = quoted.replacingOccurrences(of: "`", with: "``").replacingOccurrences(of: "$", with: "`$")
+            return #"if ($env:EDITOR) { Invoke-Expression "$env:EDITOR \#(expanded)" } else { edit \#(quoted) }"#
+        case .zsh, .bash, .fish:
+            let quoted = "'" + path.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
+            return #"sh -c '${VISUAL:-${EDITOR:-vim}} "$1"' agterm-edit-profiles "# + quoted
+        }
+    }
+}

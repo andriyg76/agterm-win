@@ -26,7 +26,7 @@ public struct WindowsKeymap: Sendable {
     /// reserved are the fixed chords of commands with no built-in action; a binding on one never fires.
     public static let reserved: [Chord: NativeMenu.Command] = [
         Chord(mods: [.control, .shift], key: "c"): .copy, Chord(mods: [.control, .shift], key: "v"): .paste,
-        Chord(mods: [.control, .shift], key: "a"): .selectAll, Chord(mods: [.control, .shift], key: "i"): .paste,
+        Chord(mods: [.control, .shift], key: "a"): .selectAll,
         Chord(mods: [.control], key: "insert"): .copy, Chord(mods: [.shift], key: "insert"): .paste,
         Chord(mods: [.option], key: "f4"): .closeWindow, Chord(mods: [.control, .shift], key: "q"): .quit,
         Chord(mods: [.control], key: ","): .settings,
@@ -49,7 +49,10 @@ public struct WindowsKeymap: Sendable {
     public let path: String
     private var matcher: KeybindMatcher
     private let binds: [(keybind: Keybind, action: BuiltinAction)]
-    static let closeSessionAlias = Chord(mods: [.control], key: "f4")
+    /// aliases are second shipped chords, each kept while its action is bound and nothing else in the file uses the chord.
+    static let aliases: [(action: BuiltinAction, chord: Chord)] = [
+        (.closeSession, Chord(mods: [.control], key: "f4")), (.newSession, Chord(mods: [.control, .shift], key: "t")),
+    ]
 
     public init(text: String, path: String = "keymap.conf") {
         let (keymap, diagnostics) = parseKeymap(text)
@@ -63,8 +66,10 @@ public struct WindowsKeymap: Sendable {
                 binds.append((keybind, action))
             }
         }
-        if !keymap.builtinUnbound.contains(.closeSession), !binds.contains(where: { $0.keybind.first == Self.closeSessionAlias }) {
-            binds.append(([Self.closeSessionAlias], .closeSession))
+        let commandChords = Set(keymap.commands.flatMap { parseKeybinds($0.shortcut) ?? [] }.compactMap(\.first))
+        for (action, chord) in Self.aliases where !keymap.builtinUnbound.contains(action) && !commandChords.contains(chord)
+            && !binds.contains(where: { $0.keybind.first == chord }) {
+            binds.append(([chord], action))
         }
         let notes = diagnostics + WindowsKeymapRules.diagnostics(for: keymap)
         let available = Set(Self.actions.map(\.action))
@@ -104,16 +109,12 @@ public struct WindowsKeymap: Sendable {
         actions.first { $0.action == action }?.command
     }
 
-    /// shortcuts are the menu labels: each action's chord, and its first sequence when it has no chord.
+    /// shortcuts are the menu labels: each action's first keybind only, so an alias or alternative never lengthens one.
     public var shortcuts: NativeMenu.Shortcuts {
         var labels: NativeMenu.Shortcuts = [:]
         for (command, action) in Self.actions {
             let keybind = binds.first { $0.action == action }?.keybind
             labels[command] = keybind.map { $0.map(Self.label).joined(separator: ", ") } ?? ""
-        }
-        if let primary = labels[.closeSession], primary != Self.label(Self.closeSessionAlias),
-           binds.contains(where: { $0.action == .closeSession && $0.keybind == [Self.closeSessionAlias] }) {
-            labels[.closeSession] = "\(primary) / \(Self.label(Self.closeSessionAlias))"
         }
         return labels
     }
