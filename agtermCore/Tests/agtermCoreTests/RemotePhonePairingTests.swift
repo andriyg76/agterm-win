@@ -49,4 +49,11 @@ struct RemotePhonePairingTests {
         pairing.answer(add: true)
         #expect(transport.links[1].sent == ["y\n"] && transport.links[0].sent.isEmpty)
     }
+
+    // #752: a port typed in Pair Phone's field reached the host as part of --address, which refused it
+    @Test func theTypedPortReachesTheHostAsPort() throws {
+        let argv = try RemoteSession.phonePairCommand(host: "box", address: "relay.example.com:22022", remotes: RemoteCommands())
+        let line = argv.joined(separator: " ")
+        #expect(line.contains("--address=relay.example.com") && line.contains("--port=22022") && !line.contains(":22022"))
+    }
 }
