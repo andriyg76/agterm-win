@@ -202,9 +202,11 @@ enum SelfUpdater {
         defer { posix_spawn_file_actions_destroy(&actions) }
         posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, input ?? "/dev/null", O_RDONLY, 0)
         let arguments = argv.map { strdup($0) } + [nil]
-        defer { arguments.forEach { free($0) } }
+        // the musl SDK's `environ` is not concurrency-safe, so the environment is copied from ProcessInfo
+        let environment = ProcessInfo.processInfo.environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
+        defer { (arguments + environment).forEach { free($0) } }
         var pid = pid_t()
-        guard posix_spawn(&pid, argv[0], &actions, nil, arguments, environ) == 0 else { return -1 }
+        guard posix_spawn(&pid, argv[0], &actions, nil, arguments, environment) == 0 else { return -1 }
         var status: Int32 = 0
         while waitpid(pid, &status, 0) == -1 {
             guard errno == EINTR else { return -1 }
