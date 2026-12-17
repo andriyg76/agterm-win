@@ -1179,17 +1179,14 @@ extern "C" int32_t nt_screen_text(nt_terminal *terminal, uint16_t *out, int32_t 
     return give(text, out, capacity);
 }
 
-extern "C" int32_t nt_row_runes(nt_terminal *terminal, int32_t x, int32_t y, uint32_t *runes, int32_t capacity, int32_t *column) {
-    Info state = terminal->info();
+extern "C" int32_t nt_point_line(nt_terminal *terminal, int32_t x, int32_t y, int32_t *column) {
     Point at = terminal->point(x, y);
-    Buffer<Cell> cells;
-    terminal->rowCells(state, at.line, cells);
     *column = at.column;
-    int32_t count = static_cast<int32_t>(cells.size());
-    for (int32_t i = 0; i < lesser(count, capacity); i++) {
-        runes[i] = cells[i].width == 0 ? UINT32_MAX : static_cast<uint32_t>(greater(cells[i].rune, 0));
-    }
-    return count;
+    return static_cast<int32_t>(at.line);
+}
+
+extern "C" int32_t nt_line_wrapped(nt_terminal *terminal, int32_t line) {
+    return terminal->wrapped(terminal->info(), line) ? 1 : 0;
 }
 
 extern "C" int32_t nt_line_count(nt_terminal *terminal) {

@@ -109,9 +109,11 @@ void nt_select_all(nt_terminal *terminal);
 int32_t nt_line_count(nt_terminal *terminal);
 int32_t nt_line_runes(nt_terminal *terminal, int32_t line, uint32_t *runes, int32_t capacity);
 void nt_select_cells(nt_terminal *terminal, int32_t line, int32_t column, int32_t cells);
-// nt_row_runes writes the row under a client pixel, one rune a cell (0 blank, UINT32_MAX a wide character's second
-// cell), and that pixel's 0-based column; it returns the row's cell count.
-int32_t nt_row_runes(nt_terminal *terminal, int32_t x, int32_t y, uint32_t *runes, int32_t capacity, int32_t *column);
+// nt_point_line is the buffer line under a client pixel, as nt_line_runes counts it, and that pixel's 0-based column.
+// nt_line_runes writes one rune a cell: 0 blank, UINT32_MAX a wide character's second cell.
+int32_t nt_point_line(nt_terminal *terminal, int32_t x, int32_t y, int32_t *column);
+// nt_line_wrapped is 1 when the terminal wrapped `line` onto the next one.
+int32_t nt_line_wrapped(nt_terminal *terminal, int32_t line);
 // nt_clear_scrollback drops the scrollback the way ED 3 does, leaving the screen and the program alone.
 void nt_clear_scrollback(nt_terminal *terminal);
 // nt_set_font_size remeasures the cell; the caller resizes to get the grid that now fits.
