@@ -213,7 +213,7 @@ struct NativeMenuTests {
         #expect(recent.map(\.title) == ["Open Recent", "Reopen Last Closed Item", "Reopen Closed Item"])
         #expect(recent[0].children.map(\.title) == ["build - dev", "docs", "", "dev", "", "Clear Menu"])
         #expect(recent[0].children.map(\.pick) == [.recent(1), .recent(2), nil, .recent(0), nil, .command(.clearRecent)])
-        #expect(recent[1].enabled && !recent[2].enabled && recent[1].shortcut == "Ctrl+Shift+T" && recent[2].shortcut == "Ctrl+Shift+Z")
+        #expect(recent[1].enabled && !recent[2].enabled && recent[1].shortcut.isEmpty && recent[2].shortcut == "Ctrl+Shift+Z")
         #expect(NativeMenu.Pick(id: NativeMenu.Pick.recent(2).id) == .recent(2))
         let empty = NativeMenu.recent([], canUndoClose: true)
         #expect(!empty[0].enabled && empty[0].children.isEmpty && !empty[1].enabled && empty[2].enabled)

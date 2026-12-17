@@ -110,15 +110,15 @@ $shellCases["overlay-keys"] = {
     $terminal = [AgtermWin32]::VisibleChildren($frame, "agterm-native") | Select-Object -First 1
     Save-Snapshot $Shell "overlay-open"
     [AgtermInput]::FocusOn($terminal)
-    [AgtermInput]::SendChord($terminal, 0x4A, $true)
+    [AgtermInput]::SendChord($terminal, 0x4A, $false, $true)
     if (-not (Wait-Until { @((Get-Node $state $id).hiddenOverlays) -contains "session" } 5)) {
-        $failures += "Ctrl+Shift+J did not hide the overlay"
+        $failures += "Ctrl+Alt+J did not hide the overlay"
     }
     $primary = [AgtermWin32]::VisibleChildren($window, "agterm-native") | Select-Object -First 1
     [AgtermInput]::FocusOn($primary)
-    [AgtermInput]::SendChord($primary, 0x4A, $true)
+    [AgtermInput]::SendChord($primary, 0x4A, $false, $true)
     if (-not (Wait-Until { @((Get-Node $state $id).hiddenOverlays) -notcontains "session" } 5)) {
-        $failures += "Ctrl+Shift+J did not restore the overlay"
+        $failures += "Ctrl+Alt+J did not restore the overlay"
     }
     [AgtermInput]::FocusOn($terminal)
     [AgtermInput]::SendChord($terminal, 0x57, $false)

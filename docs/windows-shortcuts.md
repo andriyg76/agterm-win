@@ -12,7 +12,7 @@ These defaults are applied by this change. Existing menu/control actions stay av
 
 | Action | macOS default | Windows default | Behavior / scope |
 |---|---|---|---|
-| New Session | Command+N | Ctrl+N | In the selected session's workspace: Local, or that session's server workspace. With no selected session, use the local default profile. |
+| New Session | Command+N | Ctrl+N; Ctrl+Shift+T | In the selected session's workspace: Local, or that session's server workspace. With no selected session, use the local default profile. |
 | Close Session | Command+W | Ctrl+W; Ctrl+F4 | Dismiss a visible overlay first; otherwise close the session. Ctrl+F4 is available when it is free in the keymap. |
 | Previous / next session | Command+Option+Up / Down | Ctrl+Alt+Left / Right | Sidebar order, wrapping; distinct from the recent-session switcher. |
 | Back / forward | Command+[ / Command+] | Ctrl+Shift+[ / Ctrl+Shift+] | The sessions this window showed, as a browser's history (`session_back` / `session_forward`). Ctrl+[ is Esc in a terminal, and Alt+Left/Right stay the shell's. |
@@ -22,8 +22,8 @@ These defaults are applied by this change. Existing menu/control actions stay av
 | Split side by side | Command+D | Ctrl+Shift+D | Show/hide a side-by-side split; Ctrl+D remains available to the shell. |
 | Split top and bottom | Command+Shift+D | None | Menu/control action. |
 | Focus primary / second pane | Command+Option+Left / Right; Ctrl+1 / 2 | Ctrl+1 / Ctrl+2 | Primary = left/top; second = right/bottom. |
-| Scratch | Command+J | None | Menu/control action. |
-| Overlay | Command+Shift+J | Ctrl+Shift+J | Show/hide an existing local or server session overlay. Does not create an overlay when none exists. Page content with keyboard focus may own its keys. |
+| Scratch | Command+J | Ctrl+Shift+J | Show/hide the session's scratch terminal; agterm-linux's chord. |
+| Overlay | Command+Shift+J | Ctrl+Alt+J | Show/hide an existing local or server session overlay. Does not create an overlay when none exists. Page content with keyboard focus may own its keys. |
 | Close a viewer page | Esc; Command+. | Esc; Ctrl+. | On a picture, markdown, text, log, diff or JSONL page, one layer per press: an open diff file list, then the search, then the page. Web pages keep Esc for their own forms, and a page companion stays open. Ctrl+. stands for Command+., since Windows has no Command key and Ctrl+. is free in a page; held keys do not repeat. A page that failed to load leaves every app shortcut to the window and closes on a bare Esc or Ctrl+.; its document gets no keys. |
 | Quick Terminal | Ctrl+backtick | Ctrl+backtick | In-app toggle; a system-wide shortcut requires an explicit `global-hotkey` configuration. |
 | Session Palette | Ctrl+P | Ctrl+P | Intentionally takes Ctrl+P from shell history navigation. |
@@ -56,7 +56,7 @@ These defaults are applied by this change. Existing menu/control actions stay av
 | Duplicate Session / Duplicate as Companion | None | None | File menu, session row menu and palette: a copy in the source's folder with its launch program, right after it or as its companion. Keymap actions `duplicate_session` and `duplicate_companion`. |
 | Rename Session | None | None | Menu/control action; F2 reaches the terminal. |
 | Clear Scrollback | Terminal backend | None | Menu action; Ctrl+Shift+K is removed. |
-| Reopen Last Closed Item | Command+Shift+T | Ctrl+Shift+T | Reopen the newest local session or workspace in File ▸ Open Recent. Keymap action `reopen_recent`. |
+| Reopen Last Closed Item | Command+Shift+T | None | Reopen the newest local session or workspace in File ▸ Open Recent. Keymap action `reopen_recent`. |
 | Open link | Command+click; Command+Shift+click | Ctrl+click; Ctrl+Shift+click | A web link in a session's pane opens where Settings ▸ General ▸ Open links in says, the browser by default; with a session overlay chosen, Ctrl+Shift+click opens the browser instead. A clicked file path (`C:\…`, relative to the pane's folder, `path:line`) opens an image, markdown, text, HTML or PDF file as the session's page, and reveals any other file in Explorer; Ctrl+Shift+click reveals it. A keymap `open` rule naming the file runs instead, and a server pane's path opens the server's page. |
 | Reopen Closed Item | Command+Z | Ctrl+Shift+Z | Undo a local close within its grace period, the same terminals coming back, when Settings ▸ General allows undo. Keymap action `undo_close`; Ctrl+Z stays the shell's. |
 
@@ -80,13 +80,14 @@ change for installations without an explicit override. Existing `keymap.conf` fi
 binding keeps its chord when a new default would otherwise displace it. Removed defaults are not compatibility aliases;
 a user can still explicitly map a supported action to an old combination.
 
-Retired defaults include Ctrl+Shift+T/N/W/F for New Session / New Session on Server / Close Session / Find,
+Retired defaults include Ctrl+Shift+N/W/F for New Session on Server / Close Session / Find,
 Ctrl+= for increasing font size, Alt+Shift+=/- for splits, Alt+Left/Right for pane focus, F2 for Rename,
-Ctrl+Shift+R for Restart, and Ctrl+Shift+K for Clear Scrollback. Ctrl+Shift+J now toggles Overlay instead of Scratch.
+Ctrl+Shift+R for Restart, and Ctrl+Shift+K for Clear Scrollback.
 Ctrl+Tab no longer steps through sidebar neighbors; it is the recent-session switcher.
 Show Attention moved from Ctrl+Alt+I to Ctrl+Shift+I, which no longer pastes; Dashboard moved from Ctrl+Shift+G to
 Ctrl+Shift+M so Ctrl+Shift+G can flag the session, and Open Directory from Ctrl+O to Ctrl+Shift+O, leaving
-Custom Commands keyless: all matching agterm-linux.
+Custom Commands keyless; Ctrl+Shift+T opens a new session (Reopen Last Closed Item is keyless) and Ctrl+Shift+J
+toggles Scratch, Overlay moving to Ctrl+Alt+J: all matching agterm-linux.
 
 Ctrl+D (EOF), Ctrl+J (line feed), and Ctrl+Z (suspend) are not application shortcuts. The fixed editing and Settings
 aliases share the same conflict reservations as their primary shortcuts. Text fields, palettes, embedded pages,

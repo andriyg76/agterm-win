@@ -137,7 +137,7 @@ public enum NativeMenu {
             if let action = WindowsKeymap.actions.first(where: { $0.command == self })?.action {
                 guard let chord = action.windowsDefaultChord else { return "" }
                 let label = WindowsKeymap.label(chord)
-                return self == .closeSession ? "\(label) / \(WindowsKeymap.label(WindowsKeymap.closeSessionAlias))" : label
+                return WindowsKeymap.aliases.first { $0.action == action }.map { "\(label) / \(WindowsKeymap.label($0.chord))" } ?? label
             }
             switch self {
             case .copy: return "Ctrl+Shift+C / Ctrl+Insert"

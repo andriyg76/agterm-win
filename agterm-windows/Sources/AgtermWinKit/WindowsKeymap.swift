@@ -49,7 +49,10 @@ public struct WindowsKeymap: Sendable {
     public let path: String
     private var matcher: KeybindMatcher
     private let binds: [(keybind: Keybind, action: BuiltinAction)]
-    static let closeSessionAlias = Chord(mods: [.control], key: "f4")
+    /// aliases are second shipped chords, each kept while its action is bound and nothing else in the file uses the chord.
+    static let aliases: [(action: BuiltinAction, chord: Chord)] = [
+        (.closeSession, Chord(mods: [.control], key: "f4")), (.newSession, Chord(mods: [.control, .shift], key: "t")),
+    ]
 
     public init(text: String, path: String = "keymap.conf") {
         let (keymap, diagnostics) = parseKeymap(text)
@@ -63,8 +66,10 @@ public struct WindowsKeymap: Sendable {
                 binds.append((keybind, action))
             }
         }
-        if !keymap.builtinUnbound.contains(.closeSession), !binds.contains(where: { $0.keybind.first == Self.closeSessionAlias }) {
-            binds.append(([Self.closeSessionAlias], .closeSession))
+        let commandChords = Set(keymap.commands.flatMap { parseKeybinds($0.shortcut) ?? [] }.compactMap(\.first))
+        for (action, chord) in Self.aliases where !keymap.builtinUnbound.contains(action) && !commandChords.contains(chord)
+            && !binds.contains(where: { $0.keybind.first == chord }) {
+            binds.append(([chord], action))
         }
         let notes = diagnostics + WindowsKeymapRules.diagnostics(for: keymap)
         let available = Set(Self.actions.map(\.action))
@@ -111,9 +116,10 @@ public struct WindowsKeymap: Sendable {
             let keybind = binds.first { $0.action == action }?.keybind
             labels[command] = keybind.map { $0.map(Self.label).joined(separator: ", ") } ?? ""
         }
-        if let primary = labels[.closeSession], primary != Self.label(Self.closeSessionAlias),
-           binds.contains(where: { $0.action == .closeSession && $0.keybind == [Self.closeSessionAlias] }) {
-            labels[.closeSession] = "\(primary) / \(Self.label(Self.closeSessionAlias))"
+        for (action, chord) in Self.aliases {
+            guard let command = Self.command(for: action), let primary = labels[command], primary != Self.label(chord),
+                  binds.contains(where: { $0.action == action && $0.keybind == [chord] }) else { continue }
+            labels[command] = "\(primary) / \(Self.label(chord))"
         }
         return labels
     }
