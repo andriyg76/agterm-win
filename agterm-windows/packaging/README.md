@@ -40,7 +40,9 @@ MSIX takes the version with a `.0` fourth part, as the Store requires.
 - **winget / Chocolatey**: `scripts\package-managers.ps1 -Version <version>` renders `winget/` and `chocolatey/` for
   that release's two installers into `build\package-managers\<version>`. The winget folder goes to a `microsoft/winget-pkgs` PR as
   `manifests/a/andriyg76/agterm-win/<version>`; the `winget.yml` workflow submits it with `wingetcreate submit` and
-  `WINGET_CREATE_GITHUB_TOKEN`, and a manual run on `version-winget/v<version>` resubmits that version from the branch.
+  `WINGET_CREATE_GITHUB_TOKEN` (classic PAT with `public_repo` and `workflow`, which syncing the fork needs), and a manual
+  run on `version-winget/v<version>` resubmits that version from the branch. Until the package is in winget-pkgs, it
+  replaces the version on the token owner's open new-package PR instead of opening another.
   The `chocolatey.yml` workflow runs it, attaches the `.nupkg` to the
   release and pushes it with `CHOCOLATEY_API_KEY`; `windows-release.yml` calls it. Moderation wants a rejected version
   resubmitted as the same version: branch `version-choco/v<version>` from the tag, fix the packaging there, run `chocolatey`
