@@ -313,8 +313,15 @@ a missing file fails: the path was named, so a typo must not read as a clean key
 The hidden `test-hooks` is another: it prints the `TestHooks` this agtermctl honors (`AGTERM_TEST_HOOKS`, in every build), so a case checks a seam is on before relying on it. Test seams are runtime hooks there, never `#if DEBUG`,
 so the release build CI tests runs them (#670).
 
-`phone pair|list|remove` and the hidden `phone redeem` are another. They read or edit this user's `~/.ssh/authorized_keys` through
+`phone pair|list|remove|log` and the hidden `phone redeem` are another. They read or edit this user's `~/.ssh/authorized_keys` through
 `AuthorizedPhones` and open no socket.
+Every address field that pairs (`--address`, Pair Phone's field, Add Phone's editable combo) takes `PairingAddress`: host or
+host:port, `[v6]:port`, the port defaulting to sshd's; `phone pair` refuses a `--port` that contradicts it, and
+`RemoteSession.phonePairCommand` sends the port as `--port`.
+Each redeem appends one line to `PhonePairingLog` (`phone-pairing.log`, resolved as `PhonePushBook.standard`, last 200 lines):
+invite id, phone name, key fingerprint, outcome and the exact refusal. `phone log` reads it, and a waiting `phone pair` or Add
+Phone whose invite ends with a refusal reports it (`refused` with `reason` in `--json`) instead of closed or expired, reading
+the default state directory too, since sshd runs redeem without `AGTERM_STATE_DIR`.
 `phone pair` issues a confirm invite: redeem writes a `#agterm-confirm:` request row sshd ignores, prints its digits as the
 first line, and holds the one ssh connection until `confirm`, `decline` or the request's deadline, since repeated logins
 trip OpenSSH's PerSourcePenalties. The Mac's Add Phone sheet issues plain invites; the sheet is its confirmation.

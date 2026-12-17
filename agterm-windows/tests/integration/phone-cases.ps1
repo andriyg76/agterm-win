@@ -650,17 +650,57 @@ $shellCases["server-phone-pair"] = {
 
 # --- settings-phone-pair: Settings ▸ Phones on a GitHub-hosted runner's own sshd ---
 
-$addPhoneIds = @{ copy = 607; done = 608; added = 609 }
+$addPhoneIds = @{ address = 602; status = 604; caution = 605; renew = 606; copy = 607; done = 608; added = 609 }
 
-function Get-AddPhoneText([IntPtr]$Dialog, [string]$Name) { [AgtermSettings]::Text([AgtermSettings]::GetDlgItem($Dialog, $addPhoneIds[$Name])) }
+function Get-AddPhoneControl([IntPtr]$Dialog, [string]$Name) { [AgtermSettings]::GetDlgItem($Dialog, $addPhoneIds[$Name]) }
+function Get-AddPhoneText([IntPtr]$Dialog, [string]$Name) { [AgtermSettings]::Text((Get-AddPhoneControl $Dialog $Name)) }
 
 function Push-AddPhoneButton([IntPtr]$Dialog, [string]$Name) {
     [AgtermSettings]::SendMessageW($Dialog, 0x0111, [IntPtr]$addPhoneIds[$Name], [AgtermSettings]::GetDlgItem($Dialog, $addPhoneIds[$Name])) | Out-Null
 }
 
-# settings-phone-pair: Add Phone… in Settings ▸ Phones shows a code without a confirmation step, as on macOS; the phone
-# takes it through Copy Code (where a camera would read the QR), logs in to the runner's sshd and is added at once, the
-# dialog says so, and Remove takes the phone off the list again.
+# Copy-AddPhoneCode presses Copy Code until it copies a code other than `$Old`, the one a new code replaces
+function Copy-AddPhoneCode([IntPtr]$Dialog, [string]$Old) {
+    Wait-Until {
+        Push-AddPhoneButton $Dialog "copy"
+        $text = "$(Get-Clipboard -Raw)".Trim()
+        if ($text -like "agterm://host?*" -and $text -ne $Old) { $text }
+    } 30
+}
+
+# Invoke-DirectLogin logs a phone in with the direct (unconfirmed) code `$Url` and returns what its login printed
+function Invoke-DirectLogin($Shell, [string]$Url) {
+    $code = Read-PairingCode $Url
+    $line = Get-Content -LiteralPath $phoneKeys.File | ? { $_ -match 'phone redeem' } | Select-Object -Last 1
+    $invite = [regex]::Match("$line", 'ssh-ed25519 ([A-Za-z0-9+/=]+)').Groups[1].Value
+    if (-not $invite) { return "no invite line in authorized_keys" }
+    $blob = [Convert]::FromBase64String($invite)
+    $key = Join-Path $Shell.Dir "invite-key"
+    New-InviteKey ([Convert]::FromBase64String($code.k)) ([byte[]]$blob[($blob.Length - 32)..($blob.Length - 1)]) $key
+    $known = Join-Path $Shell.Dir "phone-known-hosts"
+    & ssh-keyscan.exe 127.0.0.1 2>$null | Set-Content $known
+    $info = New-Object Diagnostics.ProcessStartInfo "ssh.exe"
+    $info.Arguments = "-T -i `"$key`" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes " +
+        "-o `"UserKnownHostsFile=$known`" $runnerUser@127.0.0.1"
+    $info.UseShellExecute = $false
+    $info.RedirectStandardInput = $info.RedirectStandardOutput = $info.RedirectStandardError = $true
+    $redeem = [Diagnostics.Process]::Start($info)
+    $redeem.StandardInput.Write("{`"key`": `"$phoneKey`", `"name`": `"$phoneName`"}")
+    $redeem.StandardInput.Close()
+    $out = $redeem.StandardOutput.ReadToEndAsync()
+    $ended = $out.Wait(30000)
+    if (-not $ended) { $redeem.Kill() }
+    # the results upload stops on a file it cannot read, and a private key has no place in it
+    Remove-Item -LiteralPath $key -Force -ErrorAction SilentlyContinue
+    if (-not $ended) { return "the phone's login did not end" }
+    "$($out.Result) $($redeem.StandardError.ReadToEnd())"
+}
+
+# settings-phone-pair: Add Phone… in Settings ▸ Phones shows a code without a confirmation step, as on macOS. Its address
+# box takes a typed host:port (#752) and Enter makes a code for it; a phone whose key is already on a line agterm did not
+# write is refused, and the dialog shows the redeem's reason, read from the pairing log. Show New Code then gives a code
+# the phone takes through Copy Code (where a camera would read the QR), logs in to the runner's sshd and is added at once,
+# the dialog says so, and Remove takes the phone off the list again.
 $shellPreparations["settings-phone-pair"] = { param($state) Save-PhoneKeys; Enable-RunnerSshd }
 $shellCaseLimits["settings-phone-pair"] = 300
 $shellTeardowns["settings-phone-pair"] = { param($Shell) Restore-PhoneKeys }
@@ -685,6 +725,30 @@ $shellCases["settings-phone-pair"] = {
         return @("Add Phone showed no code: $(Get-AddPhoneText $dialog 'added')")
     }
     Save-Snapshot $Shell "settings-phone-qr" $dialog
+
+    Note "a typed host:port and Enter make a code for it"
+    Set-Clipboard -Value ""
+    $first = Copy-AddPhoneCode $dialog ""
+    [AgtermInput]::SetText((Get-AddPhoneControl $dialog "address"), "127.0.0.1:22")
+    [AgtermSettings]::PostMessageW($dialog, 0x0111, [IntPtr]1, [IntPtr]::Zero) | Out-Null  # IDOK, as Enter in the box
+    $typed = Wait-Until { $url = Copy-AddPhoneCode $dialog $first; if ($url -and (Read-PairingCode $url).h -eq "127.0.0.1") { $url } } 60
+    if (-not $typed) { return @("the typed address made no code for it") }
+    Save-Snapshot $Shell "settings-phone-address" $dialog
+
+    Note "a refused phone: the dialog says why"
+    [IO.File]::AppendAllText($phoneKeys.File, "$phoneKey foreign-phone`n")
+    $refusedLogin = Invoke-DirectLogin $Shell $typed
+    if ($refusedLogin -notmatch "already in authorized_keys") { $failures += "the phone's login was not refused for its foreign line: $refusedLogin" }
+    if (-not (Wait-Until { (Get-AddPhoneText $dialog "caution") -match "already in authorized_keys" } 15)) {
+        $failures += "Add Phone does not show the refusal: $(Get-AddPhoneText $dialog 'status') $(Get-AddPhoneText $dialog 'caution')"
+    }
+    Save-Snapshot $Shell "settings-phone-refused" $dialog
+    $logged = & $ctl phone log --json 2>&1 | Out-String
+    if ($logged -notmatch '"outcome":"refused"') { $failures += "phone log has no refusal: $logged" }
+    $kept = @(Get-Content -LiteralPath $phoneKeys.File | ? { $_ -notmatch 'foreign-phone' })
+    [IO.File]::WriteAllText($phoneKeys.File, (($kept + "") -join "`n"))
+    Push-AddPhoneButton $dialog "renew"
+    if (-not (Copy-AddPhoneCode $dialog $typed)) { return $failures + "Show New Code after the refusal made no code" }
 
     Note "phone scans"
     Set-Clipboard -Value ""
@@ -827,7 +891,8 @@ $shellCases["pair-phone-window"] = {
     Note "classic: an address typed under the code makes a code for it"
     $field = [AgtermSettings]::GetDlgItem($card, 0xFFFC)
     if ($field -eq [IntPtr]::Zero) { return $failures + "the code card has no address field" }
-    [AgtermInput]::SetText($field, "127.0.0.1")
+    # host:port reaches the server's phone pair as --address and --port (#752)
+    [AgtermInput]::SetText($field, "127.0.0.1:22")
     Save-Snapshot $Shell "pair-phone-classic-address" $card
     [AgtermSettings]::PostMessageW($card, 0x0111, [IntPtr]101, [IntPtr]::Zero) | Out-Null  # Use Address
     $card = Wait-Until { Get-PairCard $Shell $card } 60

@@ -191,10 +191,14 @@
           <p class="sub">The same pairing in a terminal on the host, for one without a window or a script.</p>
           <pre><span class="prompt">$ </span>agtermctl phone pair
 <span class="prompt">$ </span>agtermctl phone pair --address 192.168.1.20 --show-code
-<span class="prompt">$ </span>agtermctl phone list</pre>
+<span class="prompt">$ </span>agtermctl phone pair --address relay.example.com:22022
+<span class="prompt">$ </span>agtermctl phone list
+<span class="prompt">$ </span>agtermctl phone log</pre>
           <p><code>phone pair</code> prints the code and waits; when the phone uses it, it asks
             <code>NAME asks to pair</code> with the digits, and <code>y</code> adds the phone. <code>--address</code>
-            names the address the code dials, and <code>--show-code</code> prints the code's text for Paste.</p>
+            names the address the code dials, as <code>host</code> or <code>host:port</code> for a forwarded port, and
+            <code>--show-code</code> prints the code's text for Paste. When the host refuses the phone, <code>phone pair</code>
+            and the dialogs say why, and <code>phone log</code> lists every use of a code with its outcome.</p>
         </div>
       </section>
     </main>
