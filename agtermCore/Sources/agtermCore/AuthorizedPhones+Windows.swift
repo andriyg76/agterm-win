@@ -45,7 +45,7 @@ extension AuthorizedPhones {
     /// redeemCommand is the invite's forced command, `redeemer phone redeem ID`, written for `shell` and escaped for the
     /// options' double quotes. cmd expands `%` even inside quotes and PowerShell's single quotes double a quote, so a
     /// path one form cannot carry is nil.
-    static func redeemCommand(_ redeemer: String, id: UUID, shell: ForcedShell) -> String? {
+    static func redeemCommand(_ redeemer: String, id: Foundation.UUID, shell: ForcedShell) -> String? {
         let arguments = " phone redeem \(id.uuidString.lowercased())"
         let windows = redeemer.wholeMatch(of: /[A-Za-z]:\\[^"\n]+/) != nil
         switch shell {
