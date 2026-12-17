@@ -53,6 +53,12 @@ The script finds `assets/` relative to its own directory, so the three must stay
 
 Set `AGTERMCTL` in the environment Claude Code starts from if your `agtermctl` is not on its `PATH`.
 
+On agterm for Windows with Claude Code for Windows, copy the same three into `%USERPROFILE%\.claude\skills\webrev` and install Python from python.org or winget. Claude Code's Bash tool finds the Microsoft Store's `python3` stub before it, so put a `python3` of your own in `~/bin`, which that tool puts first on its `PATH`:
+
+```sh
+mkdir -p ~/bin && printf '#!/bin/sh\nexec py -3 "$@"\n' > ~/bin/python3
+```
+
 To review every draft before it goes out, not only when you ask, add a line like this to your `~/.claude/CLAUDE.md`:
 
 ```markdown

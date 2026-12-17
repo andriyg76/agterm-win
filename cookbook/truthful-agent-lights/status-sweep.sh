@@ -152,7 +152,7 @@ set_status() { # session-id pane args…
 
 file_age() { # path -> seconds since mtime, or a huge number when unreadable
   local m
-  m=$(stat -f %m "$1" 2>/dev/null) || { echo 999999; return; }
+  m=$(agt_mtime "$1" 2>/dev/null) || { echo 999999; return; }
   echo $((now - m))
 }
 
@@ -173,14 +173,14 @@ own_turn_live() { # session-id -> 0 when a turn started after the last turn end
   local tf="$AGT_LIGHTS_STATE/transcript/$1"
   local sm em tp tm
   [ -f "$ts" ] || return 1
-  sm=$(stat -f %m "$ts" 2>/dev/null) || return 1
+  sm=$(agt_mtime "$ts" 2>/dev/null) || return 1
   em=0
-  [ -f "$te" ] && { em=$(stat -f %m "$te" 2>/dev/null) || em=0; }
+  [ -f "$te" ] && { em=$(agt_mtime "$te" 2>/dev/null) || em=0; }
   [ "$sm" -gt "$em" ] || return 1
   tp=""
   [ -f "$tf" ] && tp=$(cat "$tf" 2>/dev/null)
   if [ -n "$tp" ] && [ -f "$tp" ]; then
-    tm=$(stat -f %m "$tp" 2>/dev/null) || return 1
+    tm=$(agt_mtime "$tp" 2>/dev/null) || return 1
     [ $((now - tm)) -lt "$AGT_OWN_LIVE_SECS" ]
   else
     [ $((now - sm)) -lt "$AGT_OWN_LIVE_SECS" ]
@@ -420,8 +420,8 @@ for w in $windows; do
             fi
           elif [ "$total" -eq 0 ] &&
                [ -f "$AGT_LIGHTS_STATE/turnstart/$sid" ] && [ -f "$AGT_LIGHTS_STATE/turnend/$sid" ] &&
-               [ "$(stat -f %m "$AGT_LIGHTS_STATE/turnend/$sid" 2>/dev/null || echo 0)" -gt \
-                 "$(stat -f %m "$AGT_LIGHTS_STATE/turnstart/$sid" 2>/dev/null || echo 1)" ]; then
+               [ "$(agt_mtime "$AGT_LIGHTS_STATE/turnend/$sid" 2>/dev/null || echo 0)" -gt \
+                 "$(agt_mtime "$AGT_LIGHTS_STATE/turnstart/$sid" 2>/dev/null || echo 1)" ]; then
             # the stamps prove no turn is running and the scan found nothing:
             # the background work this glyph stood for has drained
             set_status "$sid" "$pane" completed --auto-reset

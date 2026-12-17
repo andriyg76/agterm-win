@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HTML doc overlay · agterm-win cookbook</title>
+    <meta name="description" content="A Claude Code skill: /agdoc turns a plan, a review or a PR into a designed HTML page and shows it over the session, reloading it in place as you ask for changes." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="HTML doc overlay · agterm-win cookbook" />
+    <meta property="og:description" content="A Claude Code skill: /agdoc turns a plan, a review or a PR into a designed HTML page and shows it over the session, reloading it in place as you ask for changes." />
+    <meta property="og:image" content="../assets/cookbook/html-doc-overlay-1.webp" />
+    <meta property="og:site_name" content="agterm-win" />
+    <link rel="icon" href="../assets/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32.png" />
+    <link rel="apple-touch-icon" href="../assets/icon-180.png" />
+    <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="stylesheet" href="../style.css?v=12" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="wrap">
+        <a class="brand" href="../"><img src="../assets/icon-180.png" alt="" />agterm-win</a>
+        <nav>
+          <a href="../#install" class="keep">install</a>
+          <a href="../#features">features</a>
+          <a href="../wsl">wsl</a>
+          <a href="../phone">iphone</a>
+          <a href="../cookbook/">cookbook</a>
+          <a href="../gallery">screens</a>
+          <a href="https://github.com/andriyg76/agterm-win" class="keep">github</a>
+        </nav>
+      </div>
+    </header>
+    <main class="doc">
+      <div class="hero wrap">
+        <div class="eyebrow">agterm-win 0.47.1 · <a href="./">cookbook</a></div>
+        <h1>HTML doc overlay</h1>
+        <p class="lede">A Claude Code skill: /agdoc turns a plan, a review or a PR into a designed HTML page and shows it over the session, reloading it in place as you ask for changes.</p>
+        <p class="toc"><a href="#shots">In agterm-win</a> · <a href="#setup">Set it up</a> · <a href="#agents">With agents</a> · <a href="https://github.com/umputun/agterm/tree/master/cookbook/html-doc-overlay">The recipe</a></p>
+      </div>
+      <section id="shots">
+        <div class="wrap">
+          <h2><a class="anchor" href="#shots">In agterm-win</a></h2>
+          <p class="sub">An agterm-server session in an Ubuntu distribution, with the Nordic Blue Dark theme. The page is one /agdoc writes from <code>docs/plan.md</code> with its <em>brief</em> template; the skill's <code>show.sh</code> puts it over the session as Claude Code would.</p>
+          <figure class="docshot" id="shot-1">
+            <a href="../assets/cookbook/html-doc-overlay-1.webp"><img src="../assets/cookbook/html-doc-overlay-1.webp" width="1813" height="1020" loading="lazy"
+              alt="A brief page titled Login lockout over a WSL session, with its numbers, bottom line and change list" /></a>
+            <figcaption>The plan as a brief: the numbers, the bottom line, what changes and what is still open. Back, forward, reload and the close button sit in the page's bar.</figcaption>
+          </figure>
+        </div>
+      </section>
+      <section id="setup">
+        <div class="wrap">
+          <h2><a class="anchor" href="#setup">Set it up</a></h2>
+          <p class="sub">In the distribution, where Claude Code runs, from a copy of the recipe's folder:</p>
+          <pre><span class="prompt">$ </span>mkdir -p ~/.claude/skills/agdoc
+<span class="prompt">$ </span>cp -R SKILL.md scripts assets ~/.claude/skills/agdoc/</pre>
+          <p>It needs <code>jq</code> (<code>sudo apt install jq</code>); agterm-server's <code>agtermctl</code> shows the page, and agterm-win draws it over the session as it does a local one.</p>
+          <p>Sharing a page needs <code>cloudflared</code> in the distribution, set up as the recipe describes; in WSL the shared link goes to the Windows clipboard through <code>clip.exe</code>. Sharing was not tried for this page.</p>
+        </div>
+      </section>
+      <section id="agents">
+        <div class="wrap">
+          <h2><a class="anchor" href="#agents">With agents</a></h2>
+          <ul>
+            <li>Ask Claude Code for <code>/agdoc</code>, or "show this as a doc": it picks a template with you, writes the page beside the work and opens it over its own session.</li>
+            <li>Say what to change and the page reloads in place; the overlay closes with the button in its bar and the agent carries on underneath.</li>
+            <li>A page an agent made in WSL reads as well as one made on the PC: agterm-server serves the file to agterm-win, so no browser and no port is involved.</li>
+          </ul>
+          <p>The recipe, with how it works and its limits: <a href="https://github.com/umputun/agterm/tree/master/cookbook/html-doc-overlay">cookbook/html-doc-overlay</a>.</p>
+          <p class="toc"><a href="./">All recipes</a></p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <span class="grow">agterm-win is the Windows port of <a href="https://agterm.com">agterm</a> by Umputun, with a UI design inspired by <a href="https://github.com/yeroo/agwinterm">agwinterm</a> and the host approach of <a href="https://github.com/melonamin/agterm-linux">agterm-linux</a>. MIT license.</span>
+        <a href="https://github.com/andriyg76/agterm-win">Source</a>
+        <a href="https://github.com/andriyg76/agterm-win/issues">Issues</a>
+        <a href="https://github.com/andriyg76/agterm-win/releases">Releases</a>
+        <a href="https://community.chocolatey.org/packages/agterm-win">Chocolatey</a>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -67,7 +67,43 @@ announce() {
 	fi
 	# say pronounces punctuation, so "umputun.dev" comes out as "umputun dot dev".
 	# Flattening the separators is the difference between a name and a spelling.
-	say "$(printf '%s' "$phrase" | tr '._-' '   ')"
+	speak "$(printf '%s' "$phrase" | tr '._-' '   ')"
+}
+
+# speak says one phrase: macOS say; Windows' own voice from Git Bash or WSL, where
+# powershell.exe is reachable through interop even with the Windows PATH left out;
+# else spd-say or espeak on a Linux desktop. The phrase goes over stdin, so no
+# name needs quoting for PowerShell.
+speak() {
+	if command -v say >/dev/null 2>&1; then
+		say "$1"
+		return
+	fi
+	ps=$(command -v powershell.exe 2>/dev/null) ||
+		ps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe
+	if [ -x "$ps" ]; then
+		printf '%s' "$1" | "$ps" -NoProfile -NonInteractive -Command \
+			'Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis.SpeechSynthesizer).Speak([Console]::In.ReadToEnd())'
+		return
+	fi
+	for tts in spd-say espeak-ng espeak; do
+		command -v "$tts" >/dev/null 2>&1 && { "$tts" "$1"; return; }
+	done
+}
+
+# login_shell is the shell the announcer session runs its loop under: zsh where
+# there is one (macOS), else bash. In Git Bash the app starts the command itself,
+# so bash goes by its Windows path, or System32's bash.exe (WSL) would answer.
+login_shell() {
+	if [ -n "${ANNOUNCER_SHELL:-}" ]; then
+		printf '%s' "$ANNOUNCER_SHELL"
+	elif [ -x /bin/zsh ]; then
+		printf '/bin/zsh'
+	elif command -v cygpath >/dev/null 2>&1; then
+		cygpath -w "$(command -v bash)"
+	else
+		printf '/bin/bash'
+	fi
 }
 
 # Read the status stream and speak each transition. jq filters the whole stream in
@@ -102,7 +138,7 @@ toggle() {
 	# background thing; being yanked into it every time you start it is a nuisance.
 	script=$(self_path)
 	"$AGTERMCTL" session new --name "$ANNOUNCER_NAME" --no-select \
-		--command "/bin/zsh -lc \"'$script' loop\""
+		--command "$(login_shell) -lc \"'$script' loop\""
 }
 
 case ${1:-toggle} in

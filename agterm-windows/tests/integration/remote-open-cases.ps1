@@ -61,7 +61,7 @@ $shellCases["remote-open-unanswered"] = {
         Click-Bar $bar ([int](($buttons[1].Left + $buttons[1].Right) / 2)) ([int]($height / 2))
         $bar = Wait-Until { $b = Get-NoticeBar $window; if ($b -and [AgtermWin32]::TextOf($b) -match "stopped") { $b } } 15
         if (-not $bar) { $failures += "Stop did not end the connect" }
-        elseif (@(Get-BarButtons $window $bar).Count -ne 2) { $failures += "the stopped connect does not offer Retry and Open Log" }
+        elseif (@(Get-BarButtons $window $bar).Count -ne 3) { $failures += "the stopped connect does not offer Retry, Edit Remotes... and Open Log" }
         else { Save-Snapshot $Shell "stopped" $window }
     }
 

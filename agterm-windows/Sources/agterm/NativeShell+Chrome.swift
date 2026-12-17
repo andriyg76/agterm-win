@@ -70,7 +70,7 @@ extension NativeShell {
         frame.applyToShim(frame: true)
         nt_set_app_dark(colors.isDark ? 1 : 0)
         for top in [window, quick?.window] { if let top { nt_dark_title_bar(UnsafeMutableRawPointer(top), frame.isDark ? 1 : 0) } }
-        if let tree { nt_tree_apply_colors(tree) }
+        if let ownSidebar { nt_sidebar_apply_colors(ownSidebar) }
         if let palette { nt_palette_apply_chrome(palette) }
         SettingsWindow.current?.applyChrome()
         noticeWindow?.invalidate()
@@ -130,9 +130,9 @@ extension NativeShell {
         invalidateTitleBar()
     }
 
-    /// setSidebarVisible shows or hides the tree; a hidden tree keeps no keyboard focus, which goes to the terminal.
+    /// setSidebarVisible shows or hides the sidebar; a hidden sidebar keeps no keyboard focus, which goes to the terminal.
     func setSidebarVisible(_ visible: Bool) {
-        let focused = !visible && tree.map { GetFocus() == HWND(bitPattern: UInt(bitPattern: $0)) } == true
+        let focused = !visible && ownSidebar.map { nt_sidebar_has_focus($0) != 0 } == true
         settings.sidebarVisible = visible
         saveSettings()
         layout()

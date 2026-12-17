@@ -197,7 +197,10 @@ for w in windows:
         tree = json.load(f)["result"]["tree"]
     win = {"id": w["id"], "name": w.get("name") or "window", "workspaces": []}
     for ws in tree.get("workspaces", []):
-        wsn = {"id": ws["id"], "name": ws.get("name", ""), "sessions": [],
+        # an agterm-server's root workspace holds its top-level sessions; empty, it is not a group to restore
+        if ws.get("root") and not ws.get("sessions"):
+            continue
+        wsn = {"id": ws["id"], "name": ws.get("name") or ("top level" if ws.get("root") else ""), "sessions": [],
                "snippet": shlex.join([restore_bin, snap_path, "--workspace", ws["id"]])}
         for s in ws.get("sessions", []):
             fg, cwd = s.get("foreground") or [], s.get("cwd") or home

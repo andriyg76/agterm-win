@@ -71,6 +71,12 @@ struct NoticeBarTests {
         #expect(normal.part(x: 980) == .close && normal.part(x: normal.actions[0].left + 1) == .action(0) && normal.part(x: 300) == .body)
     }
 
+    // #588: a remote that fails or does not answer offers its remotes.conf record for editing
+    @Test func editRemotesNamesTheFile() {
+        #expect(NoticeBar.Action.editRemotes.title == "Edit Remotes…")
+        #expect(NoticeBar.Action(rawValue: "editRemotes") == .editRemotes)
+    }
+
     @Test func buttonsThatDoNotFitAreLeftToTheMenu() {
         let narrow = NoticeBar.Layout(width: 320, dpi: 96, labelWidths: [60, 60], countWidth: 0)
         #expect(narrow.actions.count < 2)

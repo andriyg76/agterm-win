@@ -243,6 +243,12 @@ extern "C" void nt_title_bar_paint(void *window, uint32_t dpi, int32_t height, i
                                      : button.state == 3 ? nt_chrome_title_glyph(1, 1)
                                      : button.color != 0xFFFFFFFF ? static_cast<COLORREF>(button.color)
                                                                   : nt_chrome_title_glyph(active, 0));
+            if (button.kind == 0) {
+                const int side = MulDiv(16, static_cast<int>(dpi), 96);
+                const int x = (rect.left + rect.right - side) / 2, y = (rect.top + rect.bottom - side) / 2;
+                draw::Painter painter(memory, rect);
+                if (painter.symbol(button.glyph, RECT{x, y, x + side, y + side}, GetTextColor(memory), fill(button))) continue;
+            }
             wchar_t character = static_cast<wchar_t>(button.glyph);
             DrawTextW(memory, &character, 1, &rect, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
         }
@@ -301,22 +307,30 @@ extern "C" void nt_sidebar_button_paint(intptr_t notification, uint32_t dpi, uin
     // a checked button keeps its glyph readable: the accent fill once hid a glyph drawn in the same light text color
     const bool lit = (!disabled && (pressed || hovered)) || checked;
     const auto color = lit ? nt_frame_footer_highlight() : nt_frame_footer_bg();
+    // High Contrast's accent is its highlight, which a checked button is also filled with
+    const COLORREF accent = nt_frame_footer_selected() == color ? nt_frame_footer_sel_text() : nt_frame_footer_selected();
+    // as on a Mac, the view toggles on the right rest dimmer than the new buttons on the left
+    const bool toggle = glyph == 0xF0E2 || glyph == 0xE7C1 || glyph == 0xEB4B;
+    const COLORREF ink = disabled ? nt_frame_footer_dim() : checked ? accent
+                       : toggle && !lit ? draw::mix(nt_frame_footer_bg(), nt_frame_footer_text(), 0.6) : nt_frame_footer_text();
+    RECT rect = item.rcItem;
+    bool drawn = false;
     {
         draw::Painter painter(item.hDC, item.rcItem);
         painter.fill(item.rcItem, nt_frame_footer_bg());
         if (lit) painter.round(item.rcItem, static_cast<float>(MulDiv(4, static_cast<int>(dpi), 96)), color, 0, 0);
+        const int side = MulDiv(16, static_cast<int>(dpi), 96);
+        const int x = (rect.left + rect.right - side) / 2, y = (rect.top + rect.bottom - side) / 2;
+        drawn = painter.symbol(glyph, RECT{x, y, x + side, y + side}, ink, lit ? color : nt_frame_footer_bg());
     }
 
     loadFonts(dpi);
     int saved = SaveDC(item.hDC);
     SelectObject(item.hDC, fonts.icons);
     SetBkMode(item.hDC, TRANSPARENT);
-    // High Contrast's accent is its highlight, which a checked button is also filled with
-    const COLORREF accent = nt_frame_footer_selected() == color ? nt_frame_footer_sel_text() : nt_frame_footer_selected();
-    SetTextColor(item.hDC, disabled ? nt_frame_footer_dim() : checked ? accent : nt_frame_footer_text());
-    RECT rect = item.rcItem;
+    SetTextColor(item.hDC, ink);
     const wchar_t character = static_cast<wchar_t>(glyph);
-    DrawTextW(item.hDC, &character, 1, &rect, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    if (!drawn) DrawTextW(item.hDC, &character, 1, &rect, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
     if (item.itemState & ODS_FOCUS) DrawFocusRect(item.hDC, &rect);
     RestoreDC(item.hDC, saved);
 }

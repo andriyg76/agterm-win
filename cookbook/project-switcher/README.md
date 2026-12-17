@@ -33,6 +33,12 @@ command "only A"  ~/bin/agt-only.sh "A"
 command "only B"  ctrl+alt+1  ~/bin/agt-only.sh "B"
 ```
 
+On agterm for Windows, with Git Bash and the `jq` wrapper the [cookbook index](../README.md) describes:
+
+```
+command "only A"  ctrl+alt+1  "C:\Program Files\Git\bin\bash.exe" -lc "$HOME/bin/agt-only.sh A"
+```
+
 The token after the quoted name is a key chord when it carries a modifier. Leave it out and the entry is palette-only, which scales better than chords once there are more than two or three projects. Apply the file with File ▸ Reload Keymap or `agtermctl keymap reload`.
 
 Fired from a key chord or the palette, the script runs under the app's `PATH` rather than your shell's. That is the launchd default: `/usr/local/bin` plus the system directories, with no `/opt/homebrew/bin` and nothing else your profile adds. Every binary the script calls has to resolve there or be written in full, `jq` as much as `agtermctl`. `agtermctl` normally does, because **Help ▸ Install Command Line Tool…** symlinks it into `/usr/local/bin`. `jq` does only if it is a system one; recent macOS ships `/usr/bin/jq`, but a Homebrew `jq` is out of reach and needs its absolute path written into the script. Set `AGTERMCTL` to the binary's full path if yours sits somewhere unusual.

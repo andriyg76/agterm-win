@@ -28,6 +28,15 @@ TAB=$(printf '\t')
 # font: "⌘N" plus PAD_SHORTCUT, ● plus PAD_CURRENT and PAD_NONE alone come out the same
 # width. The subtitle is set in a smaller font, so no whole number of spaces lines it up
 # with the name and it is deliberately not indented.
+# KEY_LABEL is the modifier the numbers are bound with, shown before N: ⌘ on a Mac, Ctrl+Alt+ elsewhere
+# (agterm for Windows), to match the keymap lines in the README.
+# The wider label needs wider padding on the other rows, measured against Segoe UI.
+if [ "$(uname -s)" != Darwin ]; then
+	KEY_LABEL=${KEY_LABEL:-Ctrl+Alt+}
+	PAD_CURRENT=${PAD_CURRENT:-'                    '}
+	PAD_NONE=${PAD_NONE:-'                      '}
+fi
+KEY_LABEL=${KEY_LABEL:-⌘}
 PAD_SHORTCUT=${PAD_SHORTCUT:-'   '}   # after ⌘N
 PAD_CURRENT=${PAD_CURRENT:-'     '}   # after ●, which replaces the shortcut on the current window
 PAD_NONE=${PAD_NONE:-'          '}    # windows past the ninth, which get no shortcut
@@ -84,7 +93,7 @@ windows_info() {
 # rest fold into "+N".
 items() {
 	windows_info | jq -c \
-		--arg pad "$PAD_SHORTCUT" --arg padCur "$PAD_CURRENT" --arg padNone "$PAD_NONE" '
+		--arg pad "$PAD_SHORTCUT" --arg padCur "$PAD_CURRENT" --arg padNone "$PAD_NONE" --arg key "$KEY_LABEL" '
 		def age: [.now - .at, 0] | max | floor
 		  | if . < 60 then "\(.)s"
 		    elif . < 3600 then "\(. / 60 | floor)m"
@@ -95,7 +104,7 @@ items() {
 		  | {
 		      id: .id,
 		      label: ((if .active then "●" + $padCur
-		               elif .slot < 9 then "⌘\(.slot + 1)" + $pad
+		               elif .slot < 9 then "\($key)\(.slot + 1)" + $pad
 		               else $padNone end)
 		              + .name
 		              + (if (.attn | length) > 0 then "  ◆ \(.attn | length)" else "" end)),
