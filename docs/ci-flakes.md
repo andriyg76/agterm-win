@@ -713,6 +713,19 @@ Causes not found, left as backlog items with their capture steps:
 - **Also seen as:** three PR #589 runs in a row (jobs 150546272516, 150553537967, 150575028775), each in a different
   agent hooks test, once on the test's own fixture write.
 
+### `AgentHooksFilesTests`: a reinstall fails with `Code=516`
+
+- **Log:** `Caught error: ... Code=516 "A file with the same name already exists."` with `Win32Error(code: 183)` naming the
+  fixture's `agent-hooks-*/.config/agterm/agent-status`, after about 13 s.
+- **Runs:** `unreadVersionKeepsAnInterruptHookAnEarlierInstallAdded` on `windows-port` at eb88fb9d (job 154514237238);
+  `copilotHomeOverridesTheDefaultRootWithoutFallback` (job 152146883125).
+- **Demonstrated cause:** `copyScripts` removed the old scripts folder with `try?`; when Windows still held a just-written
+  script open the removal failed silently, and the copy over the folder left behind failed.
+  A user reinstalling the hooks could hit the same.
+- **Fix:** `removeTree` retries the removal briefly and reports a folder it cannot replace.
+- **Not covered:** `installWritesScriptsConfigsAndBakedTool` reading a bundled script with `Win32Error(code: 6)`
+  (job 154131848185, `release/v0.47`) is the invalid-handle read of `aHeaderLineOverTheCapIsRefusedBeforeItIsParsed` below.
+
 ### `PasteBundleTests.theReaderRefusesWhatItCannotPlaceSafely(raw:failure:)`
 
 - **Log:** for the `"agterm-paste 1\n"` argument, `expected error "nothing to paste"` but
