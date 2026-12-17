@@ -698,7 +698,7 @@ function Invoke-DirectLogin($Shell, [string]$Url) {
 
 # settings-phone-pair: Add Phone… in Settings ▸ Phones shows a code without a confirmation step, as on macOS. Its address
 # box takes a typed host:port (#752) and Enter makes a code for it; a phone whose key is already on a line agterm did not
-# write is refused, and the dialog shows the redeem's reason, read from the pairing log. Show New Code then gives a code
+# write is refused, and the dialog shows the redeem's reason, read from the redeem's line in agterm-win.log. Show New Code then gives a code
 # the phone takes through Copy Code (where a camera would read the QR), logs in to the runner's sshd and is added at once,
 # the dialog says so, and Remove takes the phone off the list again.
 $shellPreparations["settings-phone-pair"] = { param($state) Save-PhoneKeys; Enable-RunnerSshd }
@@ -743,8 +743,10 @@ $shellCases["settings-phone-pair"] = {
         $failures += "Add Phone does not show the refusal: $(Get-AddPhoneText $dialog 'status') $(Get-AddPhoneText $dialog 'caution')"
     }
     Save-Snapshot $Shell "settings-phone-refused" $dialog
-    $logged = & $ctl phone log --json 2>&1 | Out-String
-    if ($logged -notmatch '"outcome":"refused"') { $failures += "phone log has no refusal: $logged" }
+    # sshd runs the redeem without AGTERM_STATE_DIR, so its line is in the default state directory's log
+    $hostLog = Join-Path $env:USERPROFILE ".local\state\agterm-win\agterm-win.log"
+    $logged = if (Test-Path -LiteralPath $hostLog) { Get-Content -LiteralPath $hostLog | Select-String "phone redeem: .*outcome=refused" } else { $null }
+    if (-not $logged) { $failures += "agterm-win.log has no refused redeem line" }
     $kept = @(Get-Content -LiteralPath $phoneKeys.File | ? { $_ -notmatch 'foreign-phone' })
     [IO.File]::WriteAllText($phoneKeys.File, (($kept + "") -join "`n"))
     Push-AddPhoneButton $dialog "renew"

@@ -3186,8 +3186,8 @@ only a `remotes.conf` name.
 
 ## phone
 
-`agtermctl phone pair|list|remove|log|push` — the iPhones allowed to reach this host over ssh. Local-only: it edits this user's
-own `~/.ssh/authorized_keys` and the state directory's `phone-push.json` and `phone-pairing.log`, never opens the socket and needs no running agterm; it works on a Mac and on an
+`agtermctl phone pair|list|remove|push` — the iPhones allowed to reach this host over ssh. Local-only: it edits this user's
+own `~/.ssh/authorized_keys` and the state directory's `phone-push.json`, never opens the socket and needs no running agterm; it works on a Mac and on an
 agterm-server host. A Mac's Settings ▸ Phones does the same.
 
 - `phone pair [--address HOST[:PORT]] [--port PORT] [--sshd PATH] [--sshd-config FILE] [--show-code] [--json]` prints a QR pairing code, waits until the iPhone app scans
@@ -3217,10 +3217,9 @@ agterm-server host. A Mac's Settings ▸ Phones does the same.
   removed the host while this host kept its key pairs again with the same entry, and the code ends. When a phone's use of
   the code is refused (its key is on a line agterm did not write, the code expired, the request does not parse), the
   waiting command prints that reason instead of a plain ended or expired code.
-- `phone log [--json] [--lines N]` shows how each use of a pairing code ended, from `phone-pairing.log` in the state
-  directory: the time in UTC, the invite id, the phone's name and key fingerprint, and `added`, `already-added`,
-  `declined` or `refused` with the reason. `--json` prints one object per line (`time`, `invite`, `name`, `key`, `outcome`,
-  `reason`). The file keeps the last 200 lines and holds no key material.
+  Each use of a code also writes a `phone redeem:` line to the host's log (`agterm-win.log` in the state directory on
+  Windows, `agterm-server.log` on Linux, the system log on a Mac): `invite=`, `outcome=` (`added`, `already-added`,
+  `declined`, `refused`), `name=`, `key=` (the `SHA256:` fingerprint) and `reason=`.
 - `phone list [--json]` lists the entries agterm wrote: name, paired date, id; `--json` adds `push`, true while the
   phone has given this host a registration for alerts.
 - `phone push --key KEY [--clear]` is run by the iPhone app over its own ssh connection: it files the relay registration

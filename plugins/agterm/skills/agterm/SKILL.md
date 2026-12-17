@@ -889,10 +889,9 @@ through; other connection settings belong in `~/.ssh/config` under a host alias,
 settings (no pty, stdin kept, plain session, no fork, no `RemoteCommand`) are the installer's and win
 over the config. The remote needs `tic` (ncurses) and says so when it is missing.
 
-**phone** — `phone pair`, `phone list`, `phone remove PHONE`, `phone log` — pair, list and remove the
+**phone** — `phone pair`, `phone list`, `phone remove PHONE` — pair, list and remove the
 iPhones allowed to reach this host over ssh, in this user's `~/.ssh/authorized_keys`; `pair` prints a one-time QR code the
-iPhone app scans (`--address host:port` for a forwarded port), and waits for it; `log` shows how each use of a code
-ended, with the reason a phone was refused. `phone push` is the app's own call that files its alert registration. Local-only like
+iPhone app scans (`--address host:port` for a forwarded port), and waits for it, printing the reason when the host refused the phone. `phone push` is the app's own call that files its alert registration. Local-only like
 `terminfo`, on a Mac or an agterm-server host (reference.md "phone").
 
 **update** — `agtermctl update check` — asks the app serving the socket's feed for a newer version with no alert,

@@ -8,7 +8,7 @@ import QRCodeGenerator
 struct Phone: ParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Phones allowed to reach this host over ssh.",
-        subcommands: [Pair.self, Redeem.self, List.self, Remove.self, Log.self, Push.self, Upgrade.self]
+        subcommands: [Pair.self, Redeem.self, List.self, Remove.self, Push.self, Upgrade.self]
     )
 
     struct Pair: ParsableCommand {
@@ -56,8 +56,8 @@ struct Phone: ParsableCommand {
                 throw SocketClientError("cannot tell where agtermctl is installed")
             }
             var context = Context(identity: identity, store: store, redeemer: redeemer)
-            let logs = PhonePairingLog.readers()
-            context.outcome = { PhonePairingLog.last(for: $0, in: logs) }
+            let logs = HostLog.files()
+            context.outcome = { PhoneRedeemRecord.last(for: $0, in: HostLog.tail(logs)) }
             let output: (String) -> Void = { FileHandle.standardOutput.write(Data(($0 + "\n").utf8)) }
             guard json else { return try execute(context, output: output) }
             let input = PairInput.standardInput()
@@ -86,8 +86,8 @@ struct Phone: ParsableCommand {
             var isTerminal: () -> Bool = { isatty(STDIN_FILENO) != 0 }
             /// answer reads one typed line, nil at end of input or once `deadline` passes.
             var answer: (_ deadline: Date) -> String? = { Pair.readAnswer(from: STDIN_FILENO, until: $0) }
-            /// outcome is what `phone-pairing.log` says became of an invite's redeem, nil when it says nothing.
-            var outcome: (Foundation.UUID) -> PhonePairingLog.Entry? = { _ in nil }
+            /// outcome is what the host log says became of an invite's redeem, nil when it says nothing.
+            var outcome: (Foundation.UUID) -> PhoneRedeemRecord? = { _ in nil }
         }
 
         func execute(_ context: Context, output: (String) -> Void) throws {
@@ -187,7 +187,7 @@ struct Phone: ParsableCommand {
 
         static let logWaits = 2
 
-        private func refused(_ entry: PhonePairingLog.Entry, output: (String) -> Void) throws {
+        private func refused(_ entry: PhoneRedeemRecord, output: (String) -> Void) throws {
             let reason = entry.reason ?? "the phone's request was refused"
             guard json else { throw SocketClientError("\(entry.name ?? "a phone") used the code and was refused: \(reason)") }
             output(PhonePairEvent(.refused, name: entry.name, reason: reason).line)
@@ -318,29 +318,29 @@ struct Phone: ParsableCommand {
             alarm(0)
             #endif
             let store = AuthorizedPhones(file: HostIdentity.current().defaultKeysFile)
-            try execute(store: store, input: input, log: .standard(), output: { FileHandle.standardOutput.write(Data(($0 + "\n").utf8)) })
+            try execute(store: store, input: input, log: { HostLog.write($0) }, output: { FileHandle.standardOutput.write(Data(($0 + "\n").utf8)) })
         }
 
         /// execute redeems with the request the phone sent and closed; `input` past `inputLimit` is refused unread. A
         /// request that needs the host's confirmation prints its digits first, then waits on this connection for the
-        /// answer, checking every `pause`, and declines it itself once its deadline passes. How it ended goes to `log`,
-        /// whose own failure changes nothing.
-        func execute(store: AuthorizedPhones, input: Data, log: PhonePairingLog? = nil, now: @escaping () -> Date = Date.init,
+        /// answer, checking every `pause`, and declines it itself once its deadline passes. How it ended goes to `log` as a
+        /// `PhoneRedeemRecord` line.
+        func execute(store: AuthorizedPhones, input: Data, log: (String) -> Void = { _ in }, now: @escaping () -> Date = Date.init,
                      pause: @escaping () -> Void = { Thread.sleep(forTimeInterval: 0.5) }, output: (String) -> Void) throws {
-            var entry = PhonePairingLog.Entry(time: now(), invite: invite)
+            var entry = PhoneRedeemRecord(invite: invite)
             do {
                 entry.outcome = try redeem(store: store, input: input, entry: &entry, clock: (now, pause), output: output)
             } catch {
                 entry.reason = String(describing: error)
-                try? log?.append(entry)
+                log(entry.message)
                 throw error
             }
-            try? log?.append(entry)
+            log(entry.message)
             if entry.outcome == .declined { throw ExitCode(1) }
         }
 
-        private func redeem(store: AuthorizedPhones, input: Data, entry: inout PhonePairingLog.Entry,
-                            clock: (now: () -> Date, pause: () -> Void), output: (String) -> Void) throws -> PhonePairingLog.Outcome {
+        private func redeem(store: AuthorizedPhones, input: Data, entry: inout PhoneRedeemRecord,
+                            clock: (now: () -> Date, pause: () -> Void), output: (String) -> Void) throws -> PhoneRedeemRecord.Outcome {
             guard let id = Foundation.UUID(uuidString: invite) else { throw SocketClientError("not an invite id: \(invite)") }
             guard input.count <= Self.inputLimit else { throw SocketClientError("the request is over \(Self.inputLimit) bytes") }
             guard let request = try? JSONDecoder().decode(Request.self, from: input) else {
@@ -349,7 +349,7 @@ struct Phone: ParsableCommand {
             entry.name = AuthorizedPhones.cleanName(request.name)
             do {
                 let key = try PhoneKey.parse(request.key)
-                entry.key = PhonePairingLog.fingerprint(key)
+                entry.key = PhoneRedeemRecord.fingerprint(key)
                 switch try store.redeem(id, key: key, name: request.name, now: clock.now) {
                 case .added(let phone):
                     try output(json(["added": true, "phone": phoneObject(phone)]))
@@ -370,7 +370,7 @@ struct Phone: ParsableCommand {
 
         // the request's own deadline plus a margin for the host's clock; a confirm that lands before the decline counts
         private func waitForAnswer(_ pending: PendingPhone, key: PhoneKey, store: AuthorizedPhones,
-                                   clock: (now: () -> Date, pause: () -> Void), output: (String) -> Void) throws -> PhonePairingLog.Outcome {
+                                   clock: (now: () -> Date, pause: () -> Void), output: (String) -> Void) throws -> PhoneRedeemRecord.Outcome {
             var declined = false
             while true {
                 switch try store.confirmation(pending.id, key: key) {
@@ -466,43 +466,6 @@ struct Phone: ParsableCommand {
                 }
             } catch let failure as AuthorizedPhones.Failure {
                 throw SocketClientError(failure.message)
-            }
-        }
-    }
-}
-
-extension Phone {
-    struct Log: ParsableCommand {
-        static let configuration = CommandConfiguration(
-            abstract: "Show how the phones' pairing logins ended, refusals included.",
-            discussion: """
-            Each time a phone uses a pairing code, the host appends one line to phone-pairing.log in the agterm state \
-            directory: the time (UTC), the code's invite id, the phone's name and key fingerprint, and whether it was \
-            added, already added, declined or refused, with the reason. The file keeps the last 200 lines.
-            """)
-        @Flag(help: "Print JSON, one object per line.") var json = false
-        @Option(help: "Show only the last N lines.") var lines: Int?
-
-        func validate() throws {
-            if let lines, lines < 1 { throw ValidationError("--lines must be at least 1") }
-        }
-
-        func run() throws {
-            execute(log: .standard(), output: { print($0) })
-        }
-
-        func execute(log: PhonePairingLog, output: (String) -> Void) {
-            let entries = log.entries().suffix(lines ?? Int.max)
-            if json {
-                let encoder = JSONEncoder()
-                encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-                return entries.forEach { output(String(decoding: (try? encoder.encode($0)) ?? Data(), as: UTF8.self)) }
-            }
-            guard !entries.isEmpty else { return output("no pairing logins in \(log.file.path)") }
-            for entry in entries {
-                let phone = [entry.name, entry.key].compactMap { $0 }.joined(separator: " ")
-                output("\(entry.time)  \(entry.outcome.rawValue)  invite \(entry.invite)" + (phone.isEmpty ? "" : "  \(phone)")
-                    + (entry.reason.map { ": \($0)" } ?? ""))
             }
         }
     }

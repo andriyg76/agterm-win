@@ -334,8 +334,8 @@ enum WindowsInstaller {
         try? FileManager.default.createDirectory(atPath: layout.state, withIntermediateDirectories: true)
         guard let input = openInheritable("NUL", access: DWORD(GENERIC_READ), disposition: DWORD(OPEN_EXISTING)) else { return nil }
         defer { CloseHandle(input) }
-        guard let output = openInheritable(layout.state + #"\agterm-server.log"#, access: DWORD(GENERIC_WRITE),
-                                           disposition: DWORD(CREATE_ALWAYS)) else { return nil }
+        guard let output = openInheritable(layout.state + #"\agterm-server.log"#, access: DWORD(FILE_APPEND_DATA),
+                                           disposition: DWORD(OPEN_ALWAYS)) else { return nil }
         defer { CloseHandle(output) }
         var size: SIZE_T = 0
         _ = InitializeProcThreadAttributeList(nil, 1, 0, &size)

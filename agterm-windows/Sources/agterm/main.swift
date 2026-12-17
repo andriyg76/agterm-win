@@ -24,19 +24,10 @@ let legacyStateDirectory = isolatedState ?? URL(fileURLWithPath: environment["LO
 private let configDirectory = ConfigPaths.configDirectory(setting: nil, stateDir: isolatedState?.path,
                                                           home: FileManager.default.homeDirectoryForCurrentUser)
 private let logURL = stateDirectory.appendingPathComponent("agterm-win.log")
-private let logLock = NSLock()
 
+/// log appends to agterm-win.log, which a phone's redeem also writes (`HostLog`).
 func log(_ message: String) {
-    let line = "\(ISO8601DateFormatter().string(from: Date())) \(message)\n"
-    logLock.lock()
-    defer { logLock.unlock() }
-    if let handle = try? FileHandle(forWritingTo: logURL) {
-        handle.seekToEndOfFile()
-        handle.write(Data(line.utf8))
-        try? handle.close()
-    } else {
-        try? Data(line.utf8).write(to: logURL)
-    }
+    HostLog.append(message, to: logURL)
 }
 
 // the module's own path: launched through an MSIX App Execution Alias, argv[0] is the alias in WindowsApps

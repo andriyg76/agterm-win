@@ -23,11 +23,11 @@ public final class PhonesModel {
     /// redeemer is the agtermctl a pairing login runs; nil when agterm-win cannot find one.
     public let redeemer: String?
     public let invites: LiveInvites
-    /// logs are where a phone's redeem says how it ended (`PhonePairingLog.readers`).
-    public let logs: [PhonePairingLog]
+    /// logs are where a phone's redeem says how it ended (`HostLog.files`).
+    public let logs: [URL]
 
     public init(store: AuthorizedPhones, identity: HostIdentity, redeemer: String?, invites: LiveInvites = .shared,
-                logs: [PhonePairingLog] = []) {
+                logs: [URL] = []) {
         self.store = store
         system = identity
         pairing = Pairing(identity: identity, port: nil)
@@ -59,7 +59,7 @@ public final class PhonesModel {
     public static func live(redeemer: String?) -> PhonesModel {
         let identity = HostIdentity.current()
         return PhonesModel(store: AuthorizedPhones(file: identity.defaultKeysFile), identity: identity, redeemer: redeemer,
-                           logs: PhonePairingLog.readers())
+                           logs: HostLog.files())
     }
 
     public func refresh() async {
@@ -133,9 +133,9 @@ public final class PhonesModel {
     }
 
     /// logged is what the pairing log says became of invite `id`'s redeem, nil when it says nothing.
-    public func logged(_ id: UUID) async -> PhonePairingLog.Entry? {
+    public func logged(_ id: UUID) async -> PhoneRedeemRecord? {
         let logs = logs
-        return await Self.offMain { PhonePairingLog.last(for: id, in: logs) }
+        return await Self.offMain { PhoneRedeemRecord.last(for: id, in: HostLog.tail(logs)) }
     }
 
     // a probe holds its thread for seconds, too long for the shared pool
