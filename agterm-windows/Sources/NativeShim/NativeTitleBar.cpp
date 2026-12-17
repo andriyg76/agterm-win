@@ -9,6 +9,10 @@
 #include <math.h>
 #include <wchar.h>
 
+namespace dashboard {
+void paint(HWND window, HDC dc, const RECT &dirty, uint32_t dpi, const nt_dashboard &dashboard);  // NativeDashboard.cpp
+}
+
 namespace {
 
 struct Fonts {
@@ -165,7 +169,8 @@ extern "C" void nt_title_bar_paint(void *window, uint32_t dpi, int32_t height, i
                                    const uint16_t *text, int32_t title_left, int32_t title_right, const nt_title_button *buttons,
                                    int32_t count, int32_t active, const nt_menu_tab *tabs, int32_t tab_count, int32_t mark_left,
                                    int32_t mark_right, uint32_t mark_light, uint32_t mark_dark, int32_t mark_parts,
-                                   const uint16_t *mark_label, int32_t footer_right, int32_t footer_top, int32_t footer_bottom) {
+                                   const uint16_t *mark_label, int32_t footer_right, int32_t footer_top, int32_t footer_bottom,
+                                   const nt_dashboard *dashboard) {
     auto hwnd = static_cast<HWND>(window);
     PAINTSTRUCT paint;
     HDC dc = BeginPaint(hwnd, &paint);
@@ -175,10 +180,15 @@ extern "C" void nt_title_bar_paint(void *window, uint32_t dpi, int32_t height, i
     const COLORREF barBg = nt_chrome_title_bg();
     HBRUSH backgroundBrush = CreateSolidBrush(barBg);
 
-    int saved = SaveDC(dc);
-    ExcludeClipRect(dc, bar.left, bar.top, bar.right, bar.bottom);
-    FillRect(dc, &paint.rcPaint, backgroundBrush);
-    RestoreDC(dc, saved);
+    RECT body{0, menu_bottom, client.right, client.bottom}, below;
+    if (dashboard) {
+        if (IntersectRect(&below, &paint.rcPaint, &body)) dashboard::paint(hwnd, dc, below, dpi, *dashboard);
+    } else {
+        int saved = SaveDC(dc);
+        ExcludeClipRect(dc, bar.left, bar.top, bar.right, bar.bottom);
+        FillRect(dc, &paint.rcPaint, backgroundBrush);
+        RestoreDC(dc, saved);
+    }
     // the sidebar footer's strip takes its buttons' color, so the row reads as one bar as on macOS
     RECT footer{0, footer_top, footer_right, footer_bottom}, under;
     if (IntersectRect(&under, &paint.rcPaint, &footer)) {
