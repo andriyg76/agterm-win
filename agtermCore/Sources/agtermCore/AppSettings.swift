@@ -171,6 +171,8 @@ public enum InterfaceElement: String, Codable, Sendable, CaseIterable {
     case sessionIcons
     case workspaceChevrons
     case sessionProgress
+    // title bar, last so earlier cases keep their index (agterm-win's Settings control ids)
+    case settingsButton
 
     /// Which chrome surface the element belongs to — the Settings tab groups the toggles by this.
     public enum Section: Sendable { case titleBar, sidebar }
@@ -207,6 +209,7 @@ public enum InterfaceElement: String, Codable, Sendable, CaseIterable {
         case .dashboard: return "Dashboard"
         case .quickTerminal: return "Quick terminal"
         case .customCommands: return "Custom commands"
+        case .settingsButton: return "Settings"
         case .updates: return "Update available"
         case .newWorkspace: return "New workspace"
         case .newSession: return "New session"
@@ -237,6 +240,7 @@ public enum InterfaceElement: String, Codable, Sendable, CaseIterable {
         case .dashboard: return "Title-bar button that opens the dashboard of recently used sessions"
         case .quickTerminal: return "Title-bar button that opens the quick terminal"
         case .customCommands: return "Title-bar button listing the custom commands from keymap.conf"
+        case .settingsButton: return "Title-bar gear button that opens Settings"
         case .updates: return "Title-bar arrow that appears while a new version is waiting to install"
         case .newWorkspace: return "Sidebar footer button that adds a workspace"
         case .newSession: return "Sidebar footer button that adds a session"
@@ -250,9 +254,12 @@ public enum InterfaceElement: String, Codable, Sendable, CaseIterable {
         }
     }
 
+    /// windowsOnly are agterm-win's elements, which a Mac's Settings does not list.
+    public static let windowsOnly: Set<InterfaceElement> = [.settingsButton]
+
     /// The section's elements as Settings lists them: the text-only ones first, so the glyph rows stay together.
-    public static func settingsOrder(in section: Section) -> [InterfaceElement] {
-        let all = allCases.filter { $0.section == section }
+    public static func settingsOrder(in section: Section, windows: Bool = false) -> [InterfaceElement] {
+        let all = allCases.filter { $0.section == section && (windows || !windowsOnly.contains($0)) }
         return all.filter { $0.symbolName == nil } + all.filter { $0.symbolName != nil }
     }
 
@@ -271,6 +278,7 @@ public enum InterfaceElement: String, Codable, Sendable, CaseIterable {
         case .dashboard: return "rectangle.split.2x2"
         case .quickTerminal: return "terminal"
         case .customCommands: return "ellipsis.circle"
+        case .settingsButton: return "gearshape"
         case .updates: return "arrow.down.circle.fill"
         case .newWorkspace: return "rectangle.stack.badge.plus"
         case .newSession: return "plus.rectangle"

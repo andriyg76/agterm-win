@@ -20,6 +20,7 @@ public struct TitleBar: Equatable, Sendable {
             case .quick: .quickTerminal
             case .update: .updates
             case .customCommands: .customCommands
+            case .settings: .settingsButton
             case .recent: .recentSessions
             case .back, .forward: .backForward
             default: nil
