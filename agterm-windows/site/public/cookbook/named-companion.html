@@ -61,7 +61,7 @@
           <h2><a class="anchor" href="#setup">Set it up</a></h2>
           <p class="sub">Natively, with Python for Windows (<code>winget install Python.Python.3.12</code>):</p>
           <pre><span class="prompt">&gt; </span>mkdir $HOME\bin; copy companion.py $HOME\bin\</pre>
-          <p>Then add the key to <code>keymap.conf</code> (File ▸ Edit Keymap) and reload it; <code>cmd.exe</code> runs the line, so <code>%USERPROFILE%</code> expands:</p>
+          <p>Then add the key to <code>keymap.conf</code> (Edit ▸ Preferences ▸ Edit Keymap) and reload it; <code>cmd.exe</code> runs the line, so <code>%USERPROFILE%</code> expands:</p>
           <pre>command "Companion" ctrl+alt+h --error-hud py -3 "%USERPROFILE%\bin\companion.py"</pre>
         </div>
       </section>

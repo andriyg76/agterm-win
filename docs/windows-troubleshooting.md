@@ -13,9 +13,9 @@ Every install type, the Microsoft Store app included, uses the same two folders:
   too (#637), so whichever of the two starts first serves, and the other says so and does not start. A server installed
   before that kept `state\agterm-server`; the upgrade ends its sessions and leaves the folder on disk.
 - **Config**, `%USERPROFILE%\.config\agterm`, upstream agterm's config folder:
-  - **Keymap**: `keymap.conf`. **File ▸ Settings ▸ Edit Keymap…** opens it.
-  - **Launch profiles**: `profiles.properties`. **File ▸ Settings ▸ Edit Launch Profiles…** opens it, and Reload Keymap applies it. `Work = remote:work` opens a plain terminal on the `remotes.conf` record `work` (ssh, putty, wsl or docker), with a login shell; a name the file lacks is skipped with a log line.
-  - **WSL and remote hosts**: `remotes.conf`. **File ▸ Settings ▸ Edit Remotes…** opens it, writing a commented
+  - **Keymap**: `keymap.conf`. **Edit ▸ Preferences ▸ Edit Keymap…** opens it.
+  - **Launch profiles**: `profiles.properties`. **Edit ▸ Preferences ▸ Edit Launch Profiles…** opens it, and Reload Keymap applies it. `Work = remote:work` opens a plain terminal on the `remotes.conf` record `work` (ssh, putty, wsl or docker), with a login shell; a name the file lacks is skipped with a log line.
+  - **WSL and remote hosts**: `remotes.conf`. **Edit ▸ Preferences ▸ Edit Remotes…** opens it, writing a commented
     starter first when it is missing; menus read it again on each open.
   - **Themes**: `themes`.
   - **Agent status scripts**: `agent-status`.
@@ -43,7 +43,7 @@ started end at that start, and their `zmx` folder is removed.
 
 Changes to `keymap.conf` apply after a reload.
 
-- **File ▸ Settings ▸ Reload Keymap**, or `agtermctl keymap reload`, re-reads the file. The command prints how many problems it found; `0` means a clean reload.
+- **Edit ▸ Preferences ▸ Reload Keymap**, or `agtermctl keymap reload`, re-reads the file. The command prints how many problems it found; `0` means a clean reload.
 - `agtermctl keymap list` shows what is actually bound, with each problem in full.
 - `agtermctl keymap check FILE` checks a file before it replaces `keymap.conf`, agterm-win running or not: it prints the same problems, Windows-only ones included (a chord Windows keeps, an action agterm-win lacks), or `ok`, and exits 1 on any.
 - [windows-shortcuts.md](windows-shortcuts.md) lists the Windows defaults and how `cmd` maps to keys.

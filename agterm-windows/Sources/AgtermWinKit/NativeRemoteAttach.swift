@@ -1,7 +1,7 @@
 import Foundation
 import agtermCore
 
-/// NativeRemoteAttach is the host-free part of File ▸ Attach Remote… and `zmx attach`, ported from macOS
+/// NativeRemoteAttach is the host-free part of Session ▸ Remote ▸ Attach Remote… and `zmx attach`, ported from macOS
 /// `AppActions+RemoteAttach` and agterm-linux `attachRemoteSession`/`attachRemoteGroup`. agterm-win reaches only
 /// `remotes.conf` remotes, so a host is one of those names.
 public enum NativeRemoteAttach {

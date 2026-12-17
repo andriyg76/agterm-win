@@ -1,4 +1,4 @@
-# File > Reset Live Sessions... and `zmx reset --force` reset a Live session whose daemon predates the recorded zmx change:
+# Edit > Preferences > Reset Live Sessions... and `zmx reset --force` reset a Live session whose daemon predates the recorded zmx change:
 # the app quits, relaunches itself, and the next launch kills the outdated daemon before the session attaches a new one.
 # Dot-sourced by shell-cases.ps1; it posts the menu command as settings-cases.ps1 does, with its $commandMessage.
 

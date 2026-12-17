@@ -518,7 +518,7 @@ final class NativeShell {
                                canEditProfiles: connected && remote.editorCommand != nil, canLaunch: connected)
     }
 
-    /// elsewhere is File ▸ New Session Elsewhere: this PC's profiles from a server window, and the other servers.
+    /// elsewhere is Session ▸ New Session Elsewhere: this PC's profiles from a server window, and the other servers.
     private var elsewhere: NativeMenu.Elsewhere {
         NativeMenu.Elsewhere(localProfiles: serverName == nil ? [] : profiles.map(\.name), servers: serverEntries)
     }
@@ -2039,7 +2039,7 @@ final class NativeShell {
         return picked.result == .picked ? picked : nil
     }
 
-    /// openRemoteWindowFromUI is File ▸ Open Remote Window…: the picked remote's window opens, or the one already showing it
+    /// openRemoteWindowFromUI is Window ▸ Open Remote Window…: the picked remote's window opens, or the one already showing it
     /// comes forward. It opens the window `serverKey` probed, as upstream's `openRemoteWindow(_:in:)` does, so a host that
     /// does not answer is waited for once.
     private func openRemoteWindowFromUI() {
@@ -2052,7 +2052,7 @@ final class NativeShell {
         }
     }
 
-    /// recreateContainerFromUI is File ▸ Recreate Container…: after a confirmation, the picked docker record's container is
+    /// recreateContainerFromUI is Session ▸ Remote ▸ Recreate Container…: after a confirmation, the picked docker record's container is
     /// removed and created again from its `create` table, as `agtermctl server recreate` does, and its open server window
     /// connects again, installing agterm-server into the new container.
     private func recreateContainerFromUI() {
@@ -2077,7 +2077,7 @@ final class NativeShell {
         }
     }
 
-    /// newRemoteSessionFromUI is File ▸ New Remote Session…: a session on the picked remote, through `session.remote.new` in
+    /// newRemoteSessionFromUI is Session ▸ Remote ▸ New Remote Session…: a session on the picked remote, through `session.remote.new` in
     /// its server window. The destination is captured when the item is chosen, as on macOS: the session goes into the
     /// server workspace named like this window's current one, else where the server's sidebar is.
     private func newRemoteSessionFromUI() {
@@ -4131,7 +4131,7 @@ final class NativeShell {
         let shortcuts = menuShortcuts
         switch tab {
         case 0:
-            return NativeMenu.file(host: windowHost, elsewhere: elsewhere, canCloseSession: canClose(selected),
+            return NativeMenu.sessionMenu(host: windowHost, elsewhere: elsewhere, canCloseSession: canClose(selected),
                                    canRenameSession: canRename(selected), canRestartSession: canRestart(selected),
                                    canRevealSession: revealDirectory(selected) != nil,
                                    canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
@@ -4139,9 +4139,10 @@ final class NativeShell {
                                    canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
                                    canOpenDetached: canOpenDetached, canNewRemoteSession: canNewRemoteSession,
                                    canAttachRemote: canNewRemoteSession, canRecreateContainer: canRecreateContainer,
-                                   canResetLive: canResetLive, shortcuts: shortcuts)
+                                   shortcuts: shortcuts)
         case 1:
-            return NativeMenu.edit(hasSelection: visibleTerminal.hasSelection, canPaste: IsClipboardFormatAvailable(UINT(CF_UNICODETEXT)))
+            return NativeMenu.edit(hasSelection: visibleTerminal.hasSelection, canPaste: IsClipboardFormatAvailable(UINT(CF_UNICODETEXT)),
+                                   canResetLive: canResetLive)
         case 2: return NativeMenu.view(viewState, structure: activeStructure, shortcuts: shortcuts)
         case 3: return NativeMenu.navigate(viewState, sessionCount: tagged.count, shortcuts: shortcuts)
         case 4: return windowMenu
@@ -4874,7 +4875,7 @@ final class NativeShell {
         case .maximize: ShowWindow(window, IsZoomed(window) ? SW_RESTORE : SW_MAXIMIZE)
         case .close: PostMessageW(window, UINT(WM_CLOSE), 0, 0)
         case .split: if enabled(button) { splitKey(nil) }
-        case .sidebar, .quick, .dashboard, .scratch, .overlays, .zoom, .attention, .update, .back, .forward:
+        case .sidebar, .quick, .dashboard, .scratch, .overlays, .zoom, .attention, .update, .back, .forward, .settings:
             if enabled(button), let command = button.command { windowCommand(command) }
         case .customCommands: if enabled(button) { showCustomCommands(under: button) }
         case .recent: if enabled(button) { showRecentSessions(under: button) }
@@ -5034,6 +5035,7 @@ private extension TitleBar.Button {
         case .attention: 0xEA8F
         case .update: 0xE896
         case .customCommands: 0xE712
+        case .settings: 0xE713
         case .recent: 0xE81C
         case .back: 0xE72B
         case .forward: 0xE72A
@@ -5257,7 +5259,7 @@ extension NativeShell: NativeControlHost {
         }
     }
 
-    /// clearStatus is File ▸ Clear Status and a row's Clear Status: `agtermctl session status idle` by hand, as on a Mac.
+    /// clearStatus is Session ▸ Clear Status and a row's Clear Status: `agtermctl session status idle` by hand, as on a Mac.
     private func clearStatus(_ id: Foundation.UUID?) {
         guard let id, let store = hudStore(id) else { return }
         store.clearStatus(id)

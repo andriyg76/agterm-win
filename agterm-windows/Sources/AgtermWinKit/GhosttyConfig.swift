@@ -102,7 +102,7 @@ public struct GhosttyConfig: Equatable, Sendable {
     /// starter is the commented ghostty.conf written when there is none, so a fresh one changes nothing.
     public static let starter = """
         # agterm-win ghostty.conf: terminal settings in Ghostty's `key = value` form, read only by agterm.
-        # File > Settings > Reload Config, or `agtermctl config reload`, applies an edit made here.
+        # Edit > Preferences > Reload Config, or `agtermctl config reload`, applies an edit made here.
         # Settings > Appearance wins where it chooses a theme, a font or a size other than the default.
         # agterm-win draws its own terminal, so these keys apply and any other is reported:
         #

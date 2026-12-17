@@ -1,4 +1,4 @@
-# Clear Status (#76): the command palette's Clear Status (File > Clear Status) clears the selected session's status, and a
+# Clear Status (#76): the command palette's Clear Status (Session > Clear Status) clears the selected session's status, and a
 # row with a status offers Clear Status in its menu while an idle one does not. Dot-sourced by shell-cases.ps1 after
 # attention-cases.ps1, whose Run-Command, Open-RowMenu and Choose-MenuItem it uses.
 
@@ -17,7 +17,7 @@ $shellCases["clear-status"] = {
     Invoke-Ctl $state @("session", "status", "blocked", "--target", $b) | Out-Null
     $failures = @()
 
-    Note "File > Clear Status from the command palette"
+    Note "Session > Clear Status from the command palette"
     if (-not (Run-Command $window "clear status" "Clear Status")) { return @("the command palette has no Clear Status") }
     if (-not (Wait-Until { @("idle", "", $null) -contains (Get-Node $state $a).status } 5)) { $failures += "Clear Status left the selected a '$((Get-Node $state $a).status)'" }
     if ((Get-Node $state $b).status -ne "blocked") { $failures += "Clear Status reached b too: '$((Get-Node $state $b).status)'" }

@@ -1,7 +1,7 @@
 import Foundation
 import agtermCore
 
-/// WindowsLiveReset is File ▸ Reset Live Sessions… and `zmx.reset` on Windows, macOS's reset with one reason:
+/// WindowsLiveReset is Edit ▸ Preferences ▸ Reset Live Sessions… and `zmx.reset` on Windows, macOS's reset with one reason:
 /// with no session host, `staleHost` cannot occur, and every daemon is the app's, which `unsupervised` would select
 /// whole. Only a daemon created before the recorded zmx change is `outdated`.
 public enum WindowsLiveReset {
@@ -75,7 +75,7 @@ public enum WindowsLiveReset {
 
     public static func notificationText(_ outcome: LiveReset.Outcome) -> String? {
         LiveReset.notificationText(outcome: outcome)?
-            .replacingOccurrences(of: "Agterm ▸ Reset Live Sessions…", with: "File ▸ Reset Live Sessions…")
+            .replacingOccurrences(of: "Agterm ▸ Reset Live Sessions…", with: "Edit ▸ Preferences ▸ Reset Live Sessions…")
     }
 
     /// consume is the launch half, before the reap: a Live launch consumes the marker, narrows it against this launch's

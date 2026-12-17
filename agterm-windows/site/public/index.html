@@ -134,7 +134,7 @@
             <div aria-live="polite">
               <figure>
                 <a class="stage" href="assets/crops/sidebar.webp"><img class="crop" src="assets/crops/sidebar.webp" width="221" height="287" loading="lazy" alt="The workspaces api and web with their sessions, companions and tints" /></a>
-                <figcaption><p>Sessions sit under named workspaces, with companions under the session they belong to. Drag them between workspaces, tint the ones that belong together, focus the sidebar on what you work on now.</p><p class="where">File ▸ New Workspace · View ▸ Focus</p></figcaption>
+                <figcaption><p>Sessions sit under named workspaces, with companions under the session they belong to. Drag them between workspaces, tint the ones that belong together, focus the sidebar on what you work on now.</p><p class="where">Session ▸ New Workspace · View ▸ Focus</p></figcaption>
               </figure>
               <figure hidden>
                 <a class="stage" href="assets/crops/sidebar-status.webp"><img class="crop" src="assets/crops/sidebar-status.webp" width="221" height="213" loading="lazy" alt="Sessions marked active, blocked and completed" /></a>
@@ -185,8 +185,8 @@
                 <figcaption><p>The agent skill teaches Claude Code or Codex the control model, so an agent in agterm-win messages other sessions and opens its own panes without you explaining the API.</p><p class="where">agtermctl msg send · msg read --wait</p></figcaption>
               </figure>
               <figure hidden>
-                <a class="stage" href="assets/gallery/menu-new-session.webp"><img src="assets/gallery/menu-new-session.webp" width="1813" height="1049" loading="lazy" alt="File ▸ New Session listing each launch profile and agterm-server" /></a>
-                <figcaption><p>Windows PowerShell, PowerShell 7, Command Prompt, Git Bash or any WSL distribution from a launch profile, or your own in <code>profiles.properties</code>.</p><p class="where">File ▸ New Session (Ctrl+N for the default profile)</p></figcaption>
+                <a class="stage" href="assets/gallery/menu-new-session.webp"><img src="assets/gallery/menu-new-session.webp" width="1813" height="1049" loading="lazy" alt="Session ▸ New Session listing each launch profile and agterm-server" /></a>
+                <figcaption><p>Windows PowerShell, PowerShell 7, Command Prompt, Git Bash or any WSL distribution from a launch profile, or your own in <code>profiles.properties</code>.</p><p class="where">Session ▸ New Session (Ctrl+N for the default profile)</p></figcaption>
               </figure>
             </div>
           </div>
@@ -203,11 +203,11 @@
             <div aria-live="polite">
               <figure>
                 <a class="stage" href="assets/crops/restore.webp"><img class="crop" src="assets/crops/restore.webp" width="487" height="163" loading="lazy" alt="Restore sessions with undo after closing" /></a>
-                <figcaption><p>With Live sessions on, local shells keep running when agterm-win closes, an agent mid-turn included, and come back with their screen. Close one by mistake and File ▸ Reopen Last Closed Item brings the same shell back.</p><p class="where">Settings ▸ General ▸ Restore sessions</p></figcaption>
+                <figcaption><p>With Live sessions on, local shells keep running when agterm-win closes, an agent mid-turn included, and come back with their screen. Close one by mistake and Session ▸ Reopen Last Closed Item brings the same shell back.</p><p class="where">Settings ▸ General ▸ Restore sessions</p></figcaption>
               </figure>
               <figure hidden>
                 <a class="stage" href="assets/cookbook/new-session-in-workspace-3.webp"><img src="assets/cookbook/new-session-in-workspace-3.webp" width="1813" height="1020" loading="lazy" alt="The window of an agterm-server in Ubuntu with its workspaces and sessions" /></a>
-                <figcaption><p>agterm-server, the same server agterm uses for Linux hosts, runs inside a distribution. Its sessions keep running when agterm-win closes, in a window of its own.</p><p class="where">File ▸ New Session ▸ Start agterm-server in</p></figcaption>
+                <figcaption><p>agterm-server, the same server agterm uses for Linux hosts, runs inside a distribution. Its sessions keep running when agterm-win closes, in a window of its own.</p><p class="where">Session ▸ New Session ▸ Start agterm-server in</p></figcaption>
               </figure>
               <figure hidden>
                 <a class="stage" href="assets/phone/local-code.webp"><img src="assets/phone/local-code.webp" width="1024" height="720" loading="lazy" alt="The pairing code for this PC over agterm-win&#x27;s window" /></a>
@@ -240,7 +240,7 @@
               </figure>
               <figure hidden>
                 <a class="stage" href="assets/gallery/companions.webp"><img src="assets/gallery/companions.webp" width="1813" height="1020" loading="lazy" alt="Companions under the session they belong to" /></a>
-                <figcaption><p>Pin a log tail, a watcher, a second shell or a page under a session. Companions move, fold and close with it.</p><p class="where">File ▸ New Companion · agtermctl session new --parent</p></figcaption>
+                <figcaption><p>Pin a log tail, a watcher, a second shell or a page under a session. Companions move, fold and close with it.</p><p class="where">Session ▸ New Companion · agtermctl session new --parent</p></figcaption>
               </figure>
             </div>
           </div>
@@ -360,18 +360,18 @@
       <section id="integrations">
         <div class="wrap">
           <h2>First-class integrations</h2>
-          <p class="sub">Run agterm-server in an environment of its own, with its own tooling: a WSL distribution, a Linux or Windows container in Docker, or a host over ssh. Its sessions sit in the same sidebar as PowerShell and Command Prompt, in a window that outlives the app, and each environment is a record in <code>remotes.conf</code> (File ▸ Settings ▸ Edit Remotes…). <a href="wsl">Read the WSL guide</a>, or see <a href="cookbook/">cookbook recipes running in WSL</a>.</p>
+          <p class="sub">Run agterm-server in an environment of its own, with its own tooling: a WSL distribution, a Linux or Windows container in Docker, or a host over ssh. Its sessions sit in the same sidebar as PowerShell and Command Prompt, in a window that outlives the app, and each environment is a record in <code>remotes.conf</code> (Edit ▸ Preferences ▸ Edit Remotes…). <a href="wsl">Read the WSL guide</a>, or see <a href="cookbook/">cookbook recipes running in WSL</a>.</p>
           <div class="strip">
             <h3>Isolated environments</h3>
             <div role="group" aria-label="Isolated environments"><button type="button" aria-pressed="true">WSL distribution</button><button type="button" aria-pressed="false">Linux container</button><button type="button" aria-pressed="false">Ask an agent</button><button type="button" aria-pressed="false">Recreate</button><button type="button" aria-pressed="false">Windows container</button></div>
             <div aria-live="polite">
               <figure>
                 <a class="stage" href="assets/cookbook/new-session-in-workspace-3.webp"><img src="assets/cookbook/new-session-in-workspace-3.webp" width="1813" height="1020" loading="lazy" alt="The window of an agterm-server in Ubuntu with its workspaces and sessions" /></a>
-                <figcaption><p>A distribution with its own packages and toolchains hosts agterm-server. agterm-win installs the server when it is missing, checked against a hash built into the app, and its sessions keep running when agterm-win closes, in a window of their own.</p><p class="where">File ▸ New Session ▸ Start agterm-server in</p></figcaption>
+                <figcaption><p>A distribution with its own packages and toolchains hosts agterm-server. agterm-win installs the server when it is missing, checked against a hash built into the app, and its sessions keep running when agterm-win closes, in a window of their own.</p><p class="where">Session ▸ New Session ▸ Start agterm-server in</p></figcaption>
               </figure>
               <figure hidden>
                 <a class="stage" href="assets/cookbook/container-remote-host-agent-2.webp"><img src="assets/cookbook/container-remote-host-agent-2.webp" width="1813" height="1020" loading="lazy" alt="Claude Code&#x27;s summary after bringing a Linux box up from the container remote host recipe" /></a>
-                <figcaption><p>A container in Docker Desktop is an environment you can throw away and build again. Ask an agent for one and the <a href="https://github.com/andriyg76/agterm-win/tree/windows-port/cookbook/container-remote-host">container remote host</a> recipe builds Ubuntu with systemd, installs agterm-server in it and opens its window; a <code>docker</code> record reaches it through <code>docker exec</code>, with no ssh. With <code>create.*</code> in the record, agterm-win runs the container from its image itself.</p><p class="where">box-up.ps1 · remotes.conf · File ▸ Open Remote Window…</p></figcaption>
+                <figcaption><p>A container in Docker Desktop is an environment you can throw away and build again. Ask an agent for one and the <a href="https://github.com/andriyg76/agterm-win/tree/windows-port/cookbook/container-remote-host">container remote host</a> recipe builds Ubuntu with systemd, installs agterm-server in it and opens its window; a <code>docker</code> record reaches it through <code>docker exec</code>, with no ssh. With <code>create.*</code> in the record, agterm-win runs the container from its image itself.</p><p class="where">box-up.ps1 · remotes.conf · Window ▸ Open Remote Window…</p></figcaption>
               </figure>
               <figure hidden>
                 <div class="stage code"><pre>&gt; add my WSL distribution Debian to agterm
@@ -381,8 +381,8 @@
                 <figcaption><p>The <a href="https://github.com/andriyg76/agterm-win/tree/windows-port/cookbook/windows-remote-hosts">Windows remote hosts</a> recipe's skill teaches Claude Code or Codex <code>remotes.conf</code>: it asks which client you use, checks it is installed, prepares the distribution, container or host, writes the record without touching yours, and checks it with <code>agtermctl</code>.</p><p class="where">Copy its SKILL.md into %USERPROFILE%\.claude\skills\windows-remote-hosts</p></figcaption>
               </figure>
               <figure hidden>
-                <a class="stage" href="assets/crops/menu-remote.webp"><img class="crop" src="assets/crops/menu-remote.webp" width="343" height="130" loading="lazy" alt="The File menu&#x27;s remote commands, Recreate Container among them" /></a>
-                <figcaption><p>Build a container afresh from its <code>create</code> table when its image moved on. What it holds outside its mounts is lost, and agterm-win asks first.</p><p class="where">File ▸ Recreate Container… · agtermctl server recreate NAME</p></figcaption>
+                <a class="stage" href="assets/crops/menu-remote.webp"><img class="crop" src="assets/crops/menu-remote.webp" width="343" height="130" loading="lazy" alt="The Session menu&#x27;s remote commands, Recreate Container among them" /></a>
+                <figcaption><p>Build a container afresh from its <code>create</code> table when its image moved on. What it holds outside its mounts is lost, and agterm-win asks first.</p><p class="where">Session ▸ Remote ▸ Recreate Container… · agtermctl server recreate NAME</p></figcaption>
               </figure>
               <figure hidden>
                 <a class="stage" href="assets/cookbook/windows-container-remote-host-agent-2.webp"><img src="assets/cookbook/windows-container-remote-host-agent-2.webp" width="1813" height="1020" loading="lazy" alt="Claude Code&#x27;s summary after bringing a Windows Server Core box up from the Windows container remote host recipe" /></a>
@@ -396,7 +396,7 @@
             <div aria-live="polite">
               <figure>
                 <a class="stage" href="assets/cookbook/long-commands-status-1.webp"><img src="assets/cookbook/long-commands-status-1.webp" width="1813" height="1020" loading="lazy" alt="A test run in a WSL session, its sidebar entry marked active" /></a>
-                <figcaption><p>Each installed WSL distribution is a launch profile and a record of its own. Open Ubuntu, Debian or Arch next to your Windows shells and split them side by side.</p><p class="where">File ▸ New Session ▸ WSL …</p></figcaption>
+                <figcaption><p>Each installed WSL distribution is a launch profile and a record of its own. Open Ubuntu, Debian or Arch next to your Windows shells and split them side by side.</p><p class="where">Session ▸ New Session ▸ WSL …</p></figcaption>
               </figure>
               <figure hidden>
                 <a class="stage" href="assets/crops/server-at-launch.webp"><img class="crop" src="assets/crops/server-at-launch.webp" width="487" height="53" loading="lazy" alt="Start agterm-server at launch in a distribution" /></a>
@@ -420,7 +420,7 @@
                 <div class="stage code"><pre>[remote.box]
 ssh = &#x27;box&#x27;          # a Host in ~/.ssh/config
 forward = [&#x27;3000:localhost:3000&#x27;]</pre></div>
-                <figcaption><p>An ssh record runs Windows OpenSSH; ports, keys and jump hosts stay in <code>~/.ssh/config</code>. agterm-win installs agterm-server on the host when it is missing, and its sessions keep running when the PC sleeps or the network drops.</p><p class="where">File ▸ Open Remote Window… · agtermctl server install box</p></figcaption>
+                <figcaption><p>An ssh record runs Windows OpenSSH; ports, keys and jump hosts stay in <code>~/.ssh/config</code>. agterm-win installs agterm-server on the host when it is missing, and its sessions keep running when the PC sleeps or the network drops.</p><p class="where">Window ▸ Open Remote Window… · agtermctl server install box</p></figcaption>
               </figure>
               <figure hidden>
                 <div class="stage code"><pre>[remote.build]
@@ -451,8 +451,8 @@ putty = &#x27;lab&#x27;        # a saved PuTTY session</pre></div>
                 <figcaption><p>A putty record runs <code>plink</code> with a saved PuTTY session, for hosts you already keep there.</p><p class="where">remotes.conf</p></figcaption>
               </figure>
               <figure hidden>
-                <a class="stage" href="assets/crops/menu-remote.webp"><img class="crop" src="assets/crops/menu-remote.webp" width="343" height="130" loading="lazy" alt="The File menu&#x27;s remote commands" /></a>
-                <figcaption><p>Attach a single session running elsewhere as an entry in this sidebar, or start one on a remote host from here.</p><p class="where">File ▸ Attach Remote… (Ctrl+Shift+R) · New Remote Session…</p></figcaption>
+                <a class="stage" href="assets/crops/menu-remote.webp"><img class="crop" src="assets/crops/menu-remote.webp" width="343" height="130" loading="lazy" alt="The Session menu&#x27;s remote commands" /></a>
+                <figcaption><p>Attach a single session running elsewhere as an entry in this sidebar, or start one on a remote host from here.</p><p class="where">Session ▸ Remote ▸ Attach Remote… (Ctrl+Shift+R) · New Remote Session…</p></figcaption>
               </figure>
             </div>
           </div>

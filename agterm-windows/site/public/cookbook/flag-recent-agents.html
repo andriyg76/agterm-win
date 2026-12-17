@@ -63,7 +63,7 @@
           <pre><span class="prompt">$ </span>mkdir -p ~/bin
 <span class="prompt">$ </span>cp agt-flag-recent.sh ~/bin/
 <span class="prompt">$ </span>printf '#!/bin/sh\nexec jq.exe -b "$@"\n' &gt; ~/bin/jq</pre>
-          <p>The last line is the <code>jq</code> wrapper Git Bash needs: a native <code>jq.exe</code> ends its lines with CRLF, and the <code>\r</code> would reach the dialog as a control character. Then add the key to <code>keymap.conf</code> (File ▸ Edit Keymap) and reload it:</p>
+          <p>The last line is the <code>jq</code> wrapper Git Bash needs: a native <code>jq.exe</code> ends its lines with CRLF, and the <code>\r</code> would reach the dialog as a control character. Then add the key to <code>keymap.conf</code> (Edit ▸ Preferences ▸ Edit Keymap) and reload it:</p>
           <pre>command "Flag Recent" ctrl+shift+u --error-hud "C:\Program Files\Git\bin\bash.exe" -lc "$HOME/bin/agt-flag-recent.sh"</pre>
           <p><code>FLAG_RECENT_MINUTES=60</code> before the script's path widens the window.</p>
         </div>

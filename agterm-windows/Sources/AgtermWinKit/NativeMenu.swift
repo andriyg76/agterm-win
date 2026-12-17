@@ -301,8 +301,15 @@ public enum NativeMenu {
         edit(hasSelection: hasSelection, canPaste: canPaste) + [.separator] + fontSizing(shortcuts)
     }
 
-    public static func edit(hasSelection: Bool, canPaste: Bool) -> [Entry] {
-        [.command(.copy, enabled: hasSelection), .command(.paste, enabled: canPaste), .command(.selectAll), .command(.clearScrollback)]
+    /// edit is Edit: the terminal's clipboard and scrollback, then Preferences, Windows' place for Settings and the
+    /// config files.
+    public static func edit(hasSelection: Bool, canPaste: Bool, canResetLive: Bool = false) -> [Entry] {
+        let preferences = Entry(title: "Preferences", shortcut: "", pick: nil, enabled: true,
+                                children: [.command(.settings), .command(.editKeymap), .command(.editProfiles), .command(.editRemotes),
+                                           .command(.editGhosttyConfig), .command(.editHooks), .command(.reloadKeymap), .command(.reloadConfig),
+                                           .command(.reloadHooks), .separator, .command(.resetLiveSessions, enabled: canResetLive)])
+        return [.command(.copy, enabled: hasSelection), .command(.paste, enabled: canPaste), .command(.selectAll), .command(.clearScrollback),
+                .separator, preferences]
     }
 
     private static func fontSizing(_ shortcuts: Shortcuts) -> [Entry] {
@@ -367,7 +374,7 @@ public enum NativeMenu {
         }
     }
 
-    /// Window is a window library entry as File ▸ Open Window lists it, checked while open.
+    /// Window is a window library entry as Window ▸ Open Window lists it, checked while open.
     public struct Window: Equatable, Sendable {
         public var name: String
         public var open: Bool
@@ -402,6 +409,7 @@ public enum NativeMenu {
                 .command(.renameWindow, enabled: canRename, shortcuts)]
             + paletteHidden(windowTint(tint, enabled: canTint))
             + [.command(.deleteWindow, enabled: canDelete, shortcuts), .command(.pairPhone, enabled: canPairPhone, shortcuts), .separator,
+               .command(.closeWindow, shortcuts), .separator,
                .command(.previousWindow, enabled: canStepWindows, shortcuts), .command(.nextWindow, enabled: canStepWindows, shortcuts)]
             + open
     }
@@ -433,7 +441,7 @@ public enum NativeMenu {
     }
 
     /// sidebar is the sidebar's menu for a row or the New Session button: New Session in the row's place, with this PC's
-    /// profiles in a local one; other hosts are File ▸ New Session Elsewhere's.
+    /// profiles in a local one; other hosts are Session ▸ New Session Elsewhere's.
     public static func sidebar(profiles: [LaunchProfile], defaultProfile: Int, destination: String?,
                                canLaunch: Bool, canRename: Bool?, canRestart: Bool, canClose: Bool, canReveal: Bool = false,
                                canOpenDirectory: Bool = false, canMarkForAttention: Bool = false, canClearStatus: Bool = false,
@@ -464,7 +472,7 @@ public enum NativeMenu {
         return menu
     }
 
-    /// sessions is the File menu's session section: New Session on the window's own host, New Session Elsewhere on any
+    /// sessions is the Session menu's session section: New Session on the window's own host, New Session Elsewhere on any
     /// other, the Remote submenu, then the selected session's actions ending with Close Session.
     public static func sessions(host: Host = Host(), elsewhere: Elsewhere = Elsewhere(), canCloseSession: Bool,
                                 canRenameSession: Bool = false, canRestartSession: Bool = false, canRevealSession: Bool = false,
@@ -596,19 +604,15 @@ public enum NativeMenu {
                 zoom, .separator, .command(.find, shortcuts), quick, fullscreen(view, shortcuts)]
     }
 
-    /// File groups workspace and session actions, then Recent and Settings, and ends as Windows' File menus do: Close
-    /// Window, then Exit.
-    public static func file(host: Host = Host(), elsewhere: Elsewhere = Elsewhere(), canCloseSession: Bool,
+    /// sessionMenu is the menu bar's first menu: workspace and session actions, then Recent, then Quit; Close Window is
+    /// the Window menu's, Settings Edit's.
+    public static func sessionMenu(host: Host = Host(), elsewhere: Elsewhere = Elsewhere(), canCloseSession: Bool,
                             canRenameSession: Bool = false, canRestartSession: Bool = false, canRevealSession: Bool = false,
                             canNewRootSession: Bool = false, structure: Structure = Structure(), recent: [RecentClosedItem] = [],
                             remoteRecent: [RemoteRecentClosedItem] = [], canUndoClose: Bool = false, canClearStatus: Bool = false,
                             canOpenDetached: Bool = false, canNewRemoteSession: Bool = false, canAttachRemote: Bool = false,
-                            canRecreateContainer: Bool = false, canResetLive: Bool = false, shortcuts: Shortcuts = [:]) -> [Entry] {
+                            canRecreateContainer: Bool = false, shortcuts: Shortcuts = [:]) -> [Entry] {
         let named = structure.workspace == true
-        let settings = Entry(title: "Settings", shortcut: "", pick: nil, enabled: true,
-                             children: [.command(.settings), .command(.editKeymap), .command(.editProfiles), .command(.editRemotes),
-                                        .command(.editGhosttyConfig), .command(.editHooks), .command(.reloadKeymap), .command(.reloadConfig),
-                                        .command(.reloadHooks), .separator, .command(.resetLiveSessions, enabled: canResetLive)])
         return [.command(.newWorkspace, shortcuts), .command(.renameWorkspace, enabled: named, shortcuts),
                 .command(.deleteWorkspace, enabled: named, shortcuts), .separator]
             + sessions(host: host, elsewhere: elsewhere, canCloseSession: canCloseSession, canRenameSession: canRenameSession,
@@ -617,10 +621,10 @@ public enum NativeMenu {
                        canAttachRemote: canAttachRemote, canRecreateContainer: canRecreateContainer, canClearStatus: canClearStatus,
                        shortcuts: shortcuts)
             + [.separator] + Self.recent(recent, remote: remoteRecent, canUndoClose: canUndoClose, shortcuts: shortcuts)
-            + [.separator, settings, .separator, .command(.closeWindow, shortcuts), .command(.quit)]
+            + [.separator, .command(.quit)]
     }
 
-    /// recent is the File menu's Recent Closed section, as on a Mac: Open Recent lists the closed sessions, then the closed
+    /// recent is the Session menu's Recent Closed section, as on a Mac: Open Recent lists the closed sessions, then the closed
     /// workspaces, then the closed rows attached from other hosts as `name - host`, newest first, then Clear Menu; Reopen
     /// Last Closed Item reopens the newest, and Reopen Closed Item undoes a close still inside its grace period.
     public static func recent(_ items: [RecentClosedItem], remote: [RemoteRecentClosedItem] = [], canUndoClose: Bool,
@@ -848,12 +852,12 @@ public enum NativeMenu {
                               canOpenDetached: Bool = false, canNewRemoteSession: Bool = false, canAttachRemote: Bool = false,
                               canRecreateContainer: Bool = false, windows: [Entry] = [], canResetLive: Bool = false,
                               canCheckForUpdates: Bool = false, shortcuts: Shortcuts = [:]) -> [Entry] {
-        file(host: host, elsewhere: elsewhere, canCloseSession: canCloseSession, canRenameSession: canRenameSession,
+        sessionMenu(host: host, elsewhere: elsewhere, canCloseSession: canCloseSession, canRenameSession: canRenameSession,
              canRestartSession: canRestartSession, canRevealSession: canRevealSession, canNewRootSession: canNewRootSession,
              structure: structure, recent: recent, remoteRecent: remoteRecent, canUndoClose: canUndoClose, canClearStatus: canClearStatus,
              canOpenDetached: canOpenDetached, canNewRemoteSession: canNewRemoteSession, canAttachRemote: canAttachRemote,
-             canRecreateContainer: canRecreateContainer, canResetLive: canResetLive, shortcuts: shortcuts)
-            + edit(hasSelection: hasSelection, canPaste: canPaste)
+             canRecreateContainer: canRecreateContainer, shortcuts: shortcuts)
+            + edit(hasSelection: hasSelection, canPaste: canPaste, canResetLive: canResetLive)
             + [Entry(title: "View", shortcut: "", pick: nil, enabled: true, children: Self.view(view, structure: structure, shortcuts: shortcuts))]
             + navigate(view, sessionCount: sessionCount, shortcuts: shortcuts) + windows
             + help(canCheckForUpdates: canCheckForUpdates)

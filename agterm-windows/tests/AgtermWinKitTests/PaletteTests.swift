@@ -93,7 +93,7 @@ struct PaletteTests {
         let titles = rows.map(\.title)
         #expect(titles == titles.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending })
         #expect(titles.contains("New Session › Windows PowerShell") && titles.contains("Default Profile › Windows PowerShell")
-                && titles.contains("New Session › Edit Profiles…") && titles.contains("Settings › Edit Launch Profiles…"))
+                && titles.contains("New Session › Edit Profiles…") && titles.contains("Preferences › Edit Launch Profiles…"))
         #expect(titles.contains("Go to Session…") && !titles.contains("Command Palette…"))
         #expect(rows.first { $0.title == "Close Session" }?.enabled == false)
         #expect(rows.first { $0.title == "View › Find…" }?.detail == "Ctrl+Shift+F")

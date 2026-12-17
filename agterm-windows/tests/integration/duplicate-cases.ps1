@@ -22,7 +22,7 @@ $shellCases["duplicate-session"] = {
     if (-not (Wait-Until { (Get-Node $state $source).cwd -eq (ConvertTo-WirePath $folder) } 15)) { return @("the source never reported $folder") }
     $failures = @()
 
-    Note "File > Duplicate Session"
+    Note "Session > Duplicate Session"
     Invoke-Ctl $state @("session", "select", "--target", $source) | Out-Null
     $before = @(Get-SessionNodes $state | % { $_.id })
     if (-not (Run-Command $window "duplicate session" "Duplicate Session")) { return @("the command palette has no Duplicate Session") }

@@ -35,7 +35,7 @@ struct NativeMenuTests {
         let servers = [NativeMenu.Server(label: "WSL Ubuntu", started: true, connected: true, own: true),
                        NativeMenu.Server(label: "WSL Debian", started: true, connected: false),
                        NativeMenu.Server(label: "WSL Arch")]
-        let file = NativeMenu.file(host: host, elsewhere: NativeMenu.Elsewhere(localProfiles: profiles.map(\.name), servers: servers),
+        let file = NativeMenu.sessionMenu(host: host, elsewhere: NativeMenu.Elsewhere(localProfiles: profiles.map(\.name), servers: servers),
                                    canCloseSession: false)
         let newSession = try! #require(file.first { $0.title == "New Session" })
         #expect(newSession.children.prefix(2).map(\.title) == ["bash", "zsh"] && newSession.children[1].shortcut == "Ctrl+N")
@@ -46,27 +46,28 @@ struct NativeMenuTests {
         #expect(sessions.map(\.title) == ["WSL Debian (agterm-server)"] && sessions.map(\.pick) == [.serverSession(1)])
         #expect(sessions.map(\.enabled) == [false])
         #expect(elsewhere.last?.title == "Start agterm-server in" && elsewhere.last?.children.map(\.enabled) == [false, false, true])
-        let local = NativeMenu.file(host: .local(profiles, defaultProfile: 0), elsewhere: NativeMenu.Elsewhere(servers: servers),
+        let local = NativeMenu.sessionMenu(host: .local(profiles, defaultProfile: 0), elsewhere: NativeMenu.Elsewhere(servers: servers),
                                     canCloseSession: false)
         #expect(local.first { $0.title == "New Session Elsewhere" }?.children.first?.title == "WSL Debian (agterm-server)")
     }
     @Test func fileGroupsWorkspaceAndCompanionActionsAndOwnsSettings() {
         let state = NativeMenu.Structure(workspace: true, flagged: false, canConvert: true)
-        let file = NativeMenu.file(canCloseSession: true, structure: state)
+        let file = NativeMenu.sessionMenu(canCloseSession: true, structure: state)
         #expect(file.prefix(3).map(\.pick) == [.command(.newWorkspace), .command(.renameWorkspace), .command(.deleteWorkspace)])
         #expect(file.first { $0.pick == .command(.newCompanion) }?.enabled == true)
         #expect(file.first { $0.pick == .command(.convertCompanion) }?.enabled == true)
-        #expect(file.suffix(2).map(\.pick) == [.command(.closeWindow), .command(.quit)])
-        #expect(file.first { $0.title == "Settings" }?.children.compactMap(\.pick) == [
+        #expect(file.last?.pick == .command(.quit) && !file.contains { $0.pick == .command(.closeWindow) })
+        #expect(!file.contains { $0.title == "Preferences" || $0.title == "Settings" })
+        #expect(NativeMenu.edit(hasSelection: false, canPaste: false).last?.children.compactMap(\.pick) == [
             .command(.settings), .command(.editKeymap), .command(.editProfiles), .command(.editRemotes), .command(.editGhosttyConfig),
             .command(.editHooks), .command(.reloadKeymap), .command(.reloadConfig), .command(.reloadHooks), .command(.resetLiveSessions),
         ])
         #expect(!file.contains { $0.pick == .command(.copy) || $0.pick == .command(.nextSession) })
     }
 
-    @Test func resetLiveSessionsEndsSettingsAndIsEnabledOnlyInLive() {
+    @Test func resetLiveSessionsEndsPreferencesAndIsEnabledOnlyInLive() {
         func reset(_ live: Bool) -> NativeMenu.Entry? {
-            NativeMenu.file(canCloseSession: true, canResetLive: live).first { $0.title == "Settings" }?.children.last
+            NativeMenu.edit(hasSelection: false, canPaste: false, canResetLive: live).first { $0.title == "Preferences" }?.children.last
         }
         #expect(reset(true)?.pick == .command(.resetLiveSessions) && reset(true)?.enabled == true)
         #expect(reset(false)?.enabled == false)
@@ -74,6 +75,7 @@ struct NativeMenuTests {
     @Test func editAndHelpOwnTheirActions() {
         let edit = NativeMenu.edit(hasSelection: true, canPaste: true)
         #expect(edit.compactMap(\.pick) == [.command(.copy), .command(.paste), .command(.selectAll), .command(.clearScrollback)])
+        #expect(edit.last?.title == "Preferences" && edit.last?.children.first?.shortcut == "Ctrl+,")
         #expect(NativeMenu.help().map(\.title) == ["Check for Updates…", "Open Log", "About"])
         #expect(NativeMenu.help().compactMap(\.pick) == [.command(.checkForUpdates), .command(.openLog), .command(.about)])
         #expect(NativeMenu.help().map(\.enabled) == [false, true, true] && NativeMenu.help(canCheckForUpdates: true)[0].enabled)
@@ -188,7 +190,7 @@ struct NativeMenuTests {
     }
 
     @Test func clearStatusPrecedesCloseSessionAndARowWithAStatusOffersIt() {
-        let file = { (status: Bool) in NativeMenu.file(canCloseSession: true, canClearStatus: status) }
+        let file = { (status: Bool) in NativeMenu.sessionMenu(canCloseSession: true, canClearStatus: status) }
         let picks = file(true).map(\.pick)
         let close = picks.firstIndex(of: .command(.closeSession))
         #expect(close.map { picks[$0 - 1] } == .command(.clearStatus))
@@ -230,7 +232,7 @@ struct NativeMenuTests {
         #expect(NativeMenu.Pick(id: NativeMenu.Pick.recent(2).id) == .recent(2))
         let empty = NativeMenu.recent([], canUndoClose: true)
         #expect(!empty[0].enabled && empty[0].children.isEmpty && !empty[1].enabled && empty[2].enabled)
-        let file = NativeMenu.file(canCloseSession: false, recent: items)
+        let file = NativeMenu.sessionMenu(canCloseSession: false, recent: items)
         #expect(file.contains { $0.title == "Open Recent" })
     }
 
@@ -246,9 +248,9 @@ struct NativeMenuTests {
     }
 
     @Test func newTopLevelSessionFollowsNewSessionInFile() {
-        let titles = NativeMenu.file(canCloseSession: false, canNewRootSession: true).map(\.title)
+        let titles = NativeMenu.sessionMenu(canCloseSession: false, canNewRootSession: true).map(\.title)
         #expect(titles.firstIndex(of: "New Top-Level Session") == titles.firstIndex(of: "New Session").map { $0 + 1 })
-        #expect(NativeMenu.file(canCloseSession: false).first { $0.pick == .command(.newRootSession) }?.enabled == false)
+        #expect(NativeMenu.sessionMenu(canCloseSession: false).first { $0.pick == .command(.newRootSession) }?.enabled == false)
         #expect(WindowsKeymap.actions.contains { $0.command == .newRootSession && $0.action == .newRootSession })
         let palette = NativeMenu.window(canCloseSession: false, sessionCount: 1, hasSelection: false, canPaste: false,
                                         canNewRootSession: true)
@@ -325,7 +327,7 @@ struct NativeMenuTests {
                                      canRename: true, canRestart: false, canClose: true, canReveal: true)
         #expect(Array(row.compactMap(\.pick).suffix(2)) == [.command(.revealSession), .command(.closeSession)])
         #expect(row.first { $0.pick == .command(.revealSession) }?.enabled == true)
-        let file = NativeMenu.file(canCloseSession: true).compactMap { $0.pick == .command(.revealSession) ? $0 : nil }
+        let file = NativeMenu.sessionMenu(canCloseSession: true).compactMap { $0.pick == .command(.revealSession) ? $0 : nil }
         #expect(file.count == 1 && file.first?.enabled == false)
     }
 
@@ -463,7 +465,7 @@ struct NativeMenuTests {
         let open = AppDialog.detachOrTerminate("“api”", host: "WSL Ubuntu", terminateBlocked: nil, undoable: true)
         #expect(open.title == "Close “api” on WSL Ubuntu?")
         #expect(open.buttons.map(\.id) == ["detach", "terminate", "cancel"] && open.defaultID == "detach" && open.cancelID == "cancel")
-        #expect(open.destructiveID == "terminate" && open.message?.contains("File > Detached Sessions brings it back") == true)
+        #expect(open.destructiveID == "terminate" && open.message?.contains("Session > Remote > Detached Sessions brings it back") == true)
         let offline = AppDialog.detachOrTerminate("“api”", host: "WSL Ubuntu", terminateBlocked: "Terminate needs a connection to WSL Ubuntu.",
                                                   undoable: true)
         #expect(offline.buttons.map(\.id) == ["detach", "cancel"] && offline.destructiveID == nil)
@@ -551,6 +553,7 @@ struct NativeMenuTests {
 
     @Test func theWindowMenuOpensWithTheWindowLibrary() {
         let menu = NativeMenu.windows([.init(name: "window 1", open: true), .init(name: "notes", open: false)], canDelete: false)
+        #expect(menu.contains { $0.pick == .command(.closeWindow) })
         #expect(menu.compactMap(\.pick).prefix(4) == [.command(.newWindow), .command(.openRemoteWindow), .command(.renameWindow),
                                                        .command(.deleteWindow)])
         let library = menu[1].children
@@ -559,7 +562,7 @@ struct NativeMenuTests {
         #expect(menu.first { $0.pick == .command(.deleteWindow) }?.enabled == false)
         let server = NativeMenu.windows([.init(name: "window 1", open: true)], canRename: false, canDelete: false)
         #expect(server.first { $0.pick == .command(.renameWindow) }?.enabled == false)
-        #expect(!NativeMenu.file(canCloseSession: false).contains { $0.pick == .command(.newWindow) || $0.pick == .command(.pairPhone) })
+        #expect(!NativeMenu.sessionMenu(canCloseSession: false).contains { $0.pick == .command(.newWindow) || $0.pick == .command(.pairPhone) })
     }
     @Test func openWindowPicksRoundTripThroughTheirMenuIDs() {
         for pick: NativeMenu.Pick in [.openWindow(0), .openWindow(7), .goToWindow(0), .goToWindow(3), .moveUnder(2), .command(.nextWindow)] {

@@ -3,8 +3,8 @@
 # Dot-sourced by shell-cases.ps1 after server-twin-cases.ps1.
 
 # attach-remote (#380): `zmx attach --companions` attaches a remotes.conf remote's session and its companion as local
-# rows whose panes run zmx attach on the server; closing a row leaves the session running there. File > Attach Remote...
-# shows the remote's sessions in the picker, File > Attach Remote Attention... only those reporting a status (#404);
+# rows whose panes run zmx attach on the server; closing a row leaves the session running there. Session > Remote > Attach Remote...
+# shows the remote's sessions in the picker, Session > Remote > Attach Remote Attention... only those reporting a status (#404);
 # a companion created after the attach follows in, a page companion as a page, a rename reaches the origin and comes back
 # from it (#623), and a closed row reopens from Recent Closed (#492)
 function Invoke-ServerAttach($Shell, $Backend) {
@@ -202,7 +202,7 @@ function Invoke-ServerAttach($Shell, $Backend) {
         }
     }
 
-    Note "File > Attach Remote... lists the remote's sessions"
+    Note "Session > Remote > Attach Remote... lists the remote's sessions"
     Bring-Front $local | Out-Null
     [AgtermSettings]::PostMessageW($local, $commandMessage, [IntPtr]$attachRemoteCommand, [IntPtr]::Zero) | Out-Null
     $pending = Wait-Until { $p = (Invoke-Ctl $state @("tree")).result.tree.pickPending; if ($p) { $p } } 30
@@ -216,7 +216,7 @@ function Invoke-ServerAttach($Shell, $Backend) {
     }
 
     # upstream #1143 (#404): only the sessions reporting a status, a companion still named under its idle parent
-    Note "File > Attach Remote Attention... lists only the blocked companion"
+    Note "Session > Remote > Attach Remote Attention... lists only the blocked companion"
     & $Backend.Ctl @("session", "status", "blocked", "--target", $child) | Out-Null
     if (-not (Wait-Until { $t = Invoke-Ctl $state @("zmx", "tree", $Backend.Name); @($t.result.remote.sessions | ? { $_.id -eq $child -and $_.status -eq "blocked" }).Count -eq 1 } 30)) {
         $failures += "the server's tree never reported the companion blocked"

@@ -140,11 +140,11 @@ function Get-Bar([IntPtr]$Window, [double]$SidebarWidthPts = 220, [switch]$Overl
     $x = [Math]::Max($sidebar, $toggle + $action) + $gap
     $edge = $width - 3 * $caption
     $actions = @("recent", "scratch", "split") + $(if ($Overlays) { @("overlays") } else { @() }) + @("zoom")
-    $n = $actions.Count + 2
+    $n = $actions.Count + 3
     $labelW = { param($t) & $scaled ($t.Length * 7 + 20) }
     $menuGap = [Math]::Floor((& $labelW " ") / 5)
     $menus = [ordered]@{}
-    foreach ($label in @("File", "Edit", "View", "Navigate", "Window", "Help")) {
+    foreach ($label in @("Session", "Edit", "View", "Navigate", "Window", "Help")) {
         $w = & $labelW $label
         if (($x + $w) -gt ($edge - $n * $action - 2 * $gap)) { break }
         $menus[$label.ToLowerInvariant()] = @($x, ($x + $w))
@@ -160,8 +160,9 @@ function Get-Bar([IntPtr]$Window, [double]$SidebarWidthPts = 220, [switch]$Overl
     for ($i = 0; $i -lt $actions.Count; $i++) {
         $spans[$actions[$i]] = @(($edge - ($n - $i) * $action - $gap), ($edge - ($n - $i - 1) * $action - $gap))
     }
-    $spans.dashboard = @(($edge - 2 * $action), ($edge - $action))
-    $spans.quick = @(($edge - $action), $edge)
+    $spans.dashboard = @(($edge - 3 * $action), ($edge - 2 * $action))
+    $spans.quick = @(($edge - 2 * $action), ($edge - $action))
+    $spans.settings = @(($edge - $action), $edge)
     $spans.minimize = @(($width - 3 * $caption), ($width - 2 * $caption))
     $spans.maximize = @(($width - 2 * $caption), ($width - $caption))
     $spans.close = @(($width - $caption), $width)
@@ -276,9 +277,9 @@ $shellCases["title-bar"] = {
     $origin = Get-ScreenPoint $window 0 0
     if ($origin.Y -ne $rect.Top) { $failures += "the client starts $($origin.Y - $rect.Top) px below the window's top: Windows' caption is still there" }
 
-    $expected = [ordered]@{ sidebar = $hitClient; scratch = $hitClient; split = $hitClient; zoom = $hitClient; dashboard = $hitClient; quick = $hitClient
+    $expected = [ordered]@{ sidebar = $hitClient; scratch = $hitClient; split = $hitClient; zoom = $hitClient; dashboard = $hitClient; quick = $hitClient; settings = $hitClient
                             minimize = $hitMinimize; maximize = $hitMaximize; close = $hitClose }
-    foreach ($label in @("file", "edit", "view", "navigate", "help")) {
+    foreach ($label in @("session", "edit", "view", "navigate", "window", "help")) {
         if (-not $bar.Spans[$label] -or (Get-Hit $window (Get-Centre $bar $label) $bar.MenuMiddle) -ne $hitClient) {
             $failures += "the hit test on the $label menu tab is not client"
         }
@@ -474,14 +475,14 @@ $shellCases["title-bar-menus"] = {
         return ,@($out, $titles)
     }
 
-    foreach ($expected in @(@("file", "Settings"), @("edit", "Copy"), @("view", "Find…"), @("navigate", "Go to Attention…"), @("window", "New Window"), @("help", "About"))) {
+    foreach ($expected in @(@("session", "Quit"), @("edit", "Preferences"), @("view", "Find…"), @("navigate", "Go to Attention…"), @("window", "Close Window"), @("help", "About"))) {
         $label = $expected[0]
         $result = Test-MenuTab $label
         if ($result[0].Count -gt 0) { $failures += $result[0] }
         elseif ($result[1] -notcontains $expected[1]) { $failures += "$label lacks $($expected[1]): $($result[1] -join ',')" }
         elseif ($label -eq "help" -and (@($result[1]) -join ",") -ne "Check for Updates…,Open Log,About") { $failures += "Help holds $($result[1] -join ',')" }
         elseif ($label -eq "navigate" -and $result[1] -contains "Find…") { $failures += "Find is still in Navigate" }
-        elseif ($label -eq "file" -and ($result[1] -contains "New Window" -or $result[1] -notcontains "Remote")) { $failures += "File holds $($result[1] -join ',')" }
+        elseif ($label -eq "session" -and ($result[1] -contains "Close Window" -or $result[1] -notcontains "Remote")) { $failures += "Session holds $($result[1] -join ',')" }
     }
 
     Note "window menu"

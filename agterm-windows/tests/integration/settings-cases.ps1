@@ -429,17 +429,17 @@ $shellCases["settings-always-dark"] = {
     $bar = Get-Bar $window
     $titleX = [int](($bar.Title[0] + $bar.Title[1]) / 2)
 
-    # Test-Light opens File and checks the menu is light, then the terminal and title bar are `$Dark` or not
+    # Test-Light opens Session and checks the menu is light, then the terminal and title bar are `$Dark` or not
     function Test-Light([string]$Label, [bool]$Dark) {
         $out = @()
-        Send-Click $window (Get-Centre $bar "file") $bar.MenuMiddle
+        Send-Click $window (Get-Centre $bar "session") $bar.MenuMiddle
         $menu = Wait-Until { [AgtermWin32]::Visible($processId, "#32768") | Select-Object -First 1 } 5
-        if (-not $menu) { return @("$Label File opened no menu") }
+        if (-not $menu) { return @("$Label Session opened no menu") }
         Save-ScreenSnapshot $Shell "always-dark-$Label-menu"
         $rect = New-Object AgtermWin32+Rect
         [AgtermWin32]::GetWindowRect($menu, [ref]$rect) | Out-Null
         $shade = Get-Shade $menu ([int](($rect.Right - $rect.Left) / 2)) 2 -Screen
-        if ($shade -lt 0x90) { $out += "$Label the File menu is dark ($shade) under a light theme" }
+        if ($shade -lt 0x90) { $out += "$Label the Session menu is dark ($shade) under a light theme" }
         Send-Escape $menu
         Wait-Until { [AgtermWin32]::Visible($processId, "#32768").Count -eq 0 } 5 | Out-Null
         $terminal = Get-TerminalBackground $window

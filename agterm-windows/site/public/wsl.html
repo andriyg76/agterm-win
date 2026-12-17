@@ -64,8 +64,8 @@
           <div class="table-scroll"><table>
             <thead><tr><th></th><th>Local WSL session</th><th>agterm-server session</th></tr></thead>
             <tbody>
-              <tr><th>Start it from</th><td>File ▸ New Session ▸ <em>WSL &lt;distribution&gt;</em></td>
-                <td>File ▸ New Session Elsewhere ▸ Start agterm-server in ▸ <em>&lt;distribution&gt;</em></td></tr>
+              <tr><th>Start it from</th><td>Session ▸ New Session ▸ <em>WSL &lt;distribution&gt;</em></td>
+                <td>Session ▸ New Session Elsewhere ▸ Start agterm-server in ▸ <em>&lt;distribution&gt;</em></td></tr>
               <tr><th>Shows up in</th><td>The main window, next to PowerShell and Command Prompt</td>
                 <td>A window of its own, one per distribution</td></tr>
               <tr><th>Runs as</th><td><code>wsl.exe -d &lt;distribution&gt; --cd ~</code> in a local pane</td>
@@ -89,14 +89,14 @@
           <h2><a class="anchor" href="#local">Local WSL sessions</a></h2>
           <p class="sub">Each installed distribution is a launch profile named <em>WSL &lt;distribution&gt;</em>.</p>
           <ul>
-            <li><strong>Open one</strong> from File ▸ New Session or a session's menu ▸ Local Profiles. Make it the default
-              with File ▸ New Session ▸ Default Profile, so new sessions open it.</li>
+            <li><strong>Open one</strong> from Session ▸ New Session or a session's menu ▸ Local Profiles. Make it the default
+              with Session ▸ New Session ▸ Default Profile, so new sessions open it.</li>
             <li><strong>The sidebar follows the folder.</strong> agterm-win hands bash a <code>PROMPT_COMMAND</code> that
               reports the current folder, so the session is named after it and Reveal in Explorer opens it as
               <code>\\wsl.localhost\…</code>.</li>
             <li><strong>Drop files</strong> on the session and they are typed as Linux paths, <code>/mnt/c/…</code>.</li>
             <li><strong>Your own profile</strong>, such as another user or a start folder, goes in
-              <code>profiles.properties</code> (File ▸ Settings ▸ Edit Launch Profiles…), for example
+              <code>profiles.properties</code> (Edit ▸ Preferences ▸ Edit Launch Profiles…), for example
               <code>Ubuntu as root = wsl.exe -d Ubuntu -u root --cd ~</code>.</li>
           </ul>
           <p>Gallery: <a href="gallery#menu-new-session">New Session with the WSL profiles</a> ·
@@ -157,7 +157,7 @@
           <p class="sub">The server agterm uses for Linux hosts, installed in a WSL distribution and attached from a window of its own.</p>
           <h3>Start it</h3>
           <ol>
-            <li>Choose <strong>File ▸ New Session Elsewhere ▸ Start agterm-server in ▸ <em>&lt;distribution&gt;</em></strong>.</li>
+            <li>Choose <strong>Session ▸ New Session Elsewhere ▸ Start agterm-server in ▸ <em>&lt;distribution&gt;</em></strong>.</li>
             <li>The first time, agterm-win asks whether to start it whenever agterm-win opens. Change this later under
               <a href="gallery#settings-general">Settings ▸ General ▸ Start agterm-server at launch in</a>.</li>
             <li>A window titled after the distribution opens. Its sidebar holds the server's workspaces and sessions;
@@ -180,7 +180,7 @@
             <code>agtermctl server install &lt;name&gt; --from &lt;file&gt;</code>; it must still match the sha256.</p>
           <h3>Which distributions it offers</h3>
           <p>Every distribution <code>wsl.exe --list</code> shows, through <code>remotes.conf</code>
-            (File ▸ Settings ▸ Edit Remotes…). When the file does not exist yet, agterm-win writes it with one record
+            (Edit ▸ Preferences ▸ Edit Remotes…). When the file does not exist yet, agterm-win writes it with one record
             per distribution:</p>
           <pre>[remote.Ubuntu]
 wsl = 'Ubuntu'

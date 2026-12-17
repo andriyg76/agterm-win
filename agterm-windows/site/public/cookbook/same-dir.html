@@ -61,7 +61,7 @@
           <h2><a class="anchor" href="#setup">Set it up</a></h2>
           <p class="sub">Natively, with the recipe's PowerShell script; no other tools needed:</p>
           <pre><span class="prompt">&gt; </span>mkdir $HOME\.agterm-cookbook-bin; copy same-dir.ps1 $HOME\.agterm-cookbook-bin\</pre>
-          <p>Then add the key to <code>keymap.conf</code> (File ▸ Edit Keymap) and reload it:</p>
+          <p>Then add the key to <code>keymap.conf</code> (Edit ▸ Preferences ▸ Edit Keymap) and reload it:</p>
           <pre>command "Same Dir" ctrl+a&gt;c powershell -NoProfile -ExecutionPolicy Bypass -File "%USERPROFILE%\.agterm-cookbook-bin\same-dir.ps1"</pre>
           <p>A custom PowerShell prompt has to keep reporting its folder (agterm's wraps it and does); one that replaces <code>prompt</code> from scratch writes <code>ESC ]9;9;&lt;path&gt; ESC \</code> itself.</p>
         </div>

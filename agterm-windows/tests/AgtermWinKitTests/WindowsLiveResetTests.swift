@@ -95,7 +95,7 @@ struct WindowsLiveResetTests {
                                                             isAlive: { alive.contains($0) }, pause: { alive = [] }))
         #expect(calls.filter { $0.first == "kill" } == [["kill", daemons[0], "--force"]])
         #expect(outcome.panes == LiveReset.PaneCounts(confirmed: 3, killed: 1, gone: 1, skipped: 1) && outcome.unconfirmed.isEmpty)
-        #expect(WindowsLiveReset.notificationText(outcome)?.contains("File ▸ Reset Live Sessions…") == true)
+        #expect(WindowsLiveReset.notificationText(outcome)?.contains("Edit ▸ Preferences ▸ Reset Live Sessions…") == true)
         #expect(try markers.consume() == nil)
         #expect(!FileManager.default.fileExists(atPath: directory.appendingPathComponent(LiveReset.consumedFilename).path))
     }

@@ -3,11 +3,11 @@ import agtermCore
 /// Application menu, sidebar toggle and caption controls sharing one title row in client pixels.
 public struct TitleBar: Equatable, Sendable {
     public enum Button: Int, CaseIterable, Sendable {
-        case minimize, maximize, close, scratch, split, overlays, zoom, dashboard, quick, sidebar, attention, update, customCommands, recent, back, forward
+        case minimize, maximize, close, scratch, split, overlays, zoom, dashboard, quick, sidebar, attention, update, customCommands, recent, back, forward, settings
 
         /// trailing are the action buttons before the caption buttons, left to right; the recent-sessions button and the
         /// attention indicator lead them, as macOS's first group, and one announcing an update puts its button last, as macOS's sits at the far right.
-        public static let trailing: [Button] = [.scratch, .split, .overlays, .zoom, .dashboard, .quick, .customCommands]
+        public static let trailing: [Button] = [.scratch, .split, .overlays, .zoom, .dashboard, .quick, .customCommands, .settings]
 
         /// element is the Settings ▸ Interface toggle that hides the button; caption buttons, zoom and the attention indicator have none.
         public var element: InterfaceElement? {
@@ -43,6 +43,7 @@ public struct TitleBar: Equatable, Sendable {
             case .attention: .attentionPalette
             case .update: .checkForUpdates
             case .customCommands: .customCommandPalette
+            case .settings: .settings
             case .back: .sessionBack
             case .forward: .sessionForward
             default: nil
@@ -138,7 +139,7 @@ public struct TitleBar: Equatable, Sendable {
     public func span(of button: Button) -> Span {
         if let index = trailing.firstIndex(of: button) {
             // the window-wide dashboard and quick terminal stand apart from the session's buttons
-            let windowWide: Set<Button> = [.dashboard, .quick, .customCommands, .update]
+            let windowWide: Set<Button> = [.dashboard, .quick, .customCommands, .settings, .update]
             let groupGap = !windowWide.contains(button) && trailing.contains(where: windowWide.contains) ? actionWidth / 4 : 0
             let right = width - 3 * captionWidth - Int32(trailing.count - 1 - index) * actionWidth - groupGap
             return Span(left: right - actionWidth, right: right)

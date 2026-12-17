@@ -63,7 +63,7 @@
           <pre><span class="prompt">$ </span>mkdir -p ~/bin
 <span class="prompt">$ </span>cp agt-only.sh ~/bin/
 <span class="prompt">$ </span>printf '#!/bin/sh\nexec jq.exe -b "$@"\n' &gt; ~/bin/jq</pre>
-          <p>Then one line per project in <code>keymap.conf</code> (File ▸ Edit Keymap), and reload it:</p>
+          <p>Then one line per project in <code>keymap.conf</code> (Edit ▸ Preferences ▸ Edit Keymap), and reload it:</p>
           <pre>command "only A" ctrl+alt+1 "C:\Program Files\Git\bin\bash.exe" -lc "$HOME/bin/agt-only.sh A"
 command "only B" ctrl+alt+2 "C:\Program Files\Git\bin\bash.exe" -lc "$HOME/bin/agt-only.sh B"</pre>
           <p>View ▸ Toggle Workspace Filter, or <code>agtermctl workspace filter off</code>, shows everything again and keeps the set.</p>

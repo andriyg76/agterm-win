@@ -81,7 +81,7 @@ public final class NativeHooks {
         let kinds = ControlEventKind.allCases.map(\.rawValue).joined(separator: ", ")
         return """
         # agterm hooks — run a command line when a control event fires. Edit this file and run
-        # File ▸ Settings ▸ Reload Hooks (or `agtermctl hooks reload`) to apply. Blank lines and lines starting
+        # Edit ▸ Preferences ▸ Reload Hooks (or `agtermctl hooks reload`) to apply. Blank lines and lines starting
         # with `#` are ignored.
         #
         #   on <kind> <command line...>
