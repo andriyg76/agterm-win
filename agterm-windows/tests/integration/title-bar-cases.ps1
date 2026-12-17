@@ -144,7 +144,7 @@ function Get-Bar([IntPtr]$Window, [double]$SidebarWidthPts = 220, [switch]$Overl
     $labelW = { param($t) & $scaled ($t.Length * 7 + 20) }
     $menuGap = [Math]::Floor((& $labelW " ") / 5)
     $menus = [ordered]@{}
-    foreach ($label in @("File", "Edit", "View", "Navigate", "Help")) {
+    foreach ($label in @("File", "Edit", "View", "Navigate", "Window", "Help")) {
         $w = & $labelW $label
         if (($x + $w) -gt ($edge - $n * $action - 2 * $gap)) { break }
         $menus[$label.ToLowerInvariant()] = @($x, ($x + $w))
@@ -474,13 +474,14 @@ $shellCases["title-bar-menus"] = {
         return ,@($out, $titles)
     }
 
-    foreach ($expected in @(@("file", "Settings"), @("edit", "Copy"), @("view", "Find…"), @("navigate", "Go to Attention…"), @("help", "About"))) {
+    foreach ($expected in @(@("file", "Settings"), @("edit", "Copy"), @("view", "Find…"), @("navigate", "Go to Attention…"), @("window", "New Window"), @("help", "About"))) {
         $label = $expected[0]
         $result = Test-MenuTab $label
         if ($result[0].Count -gt 0) { $failures += $result[0] }
         elseif ($result[1] -notcontains $expected[1]) { $failures += "$label lacks $($expected[1]): $($result[1] -join ',')" }
         elseif ($label -eq "help" -and (@($result[1]) -join ",") -ne "Check for Updates…,Open Log,About") { $failures += "Help holds $($result[1] -join ',')" }
         elseif ($label -eq "navigate" -and $result[1] -contains "Find…") { $failures += "Find is still in Navigate" }
+        elseif ($label -eq "file" -and ($result[1] -contains "New Window" -or $result[1] -notcontains "Remote")) { $failures += "File holds $($result[1] -join ',')" }
     }
 
     Note "window menu"

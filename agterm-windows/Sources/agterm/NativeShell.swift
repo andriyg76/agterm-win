@@ -504,8 +504,63 @@ final class NativeShell {
         return names.map { name in
             let started = startedServer(name)
             return NativeMenu.Server(label: name, started: started != nil, connected: started?.remote.connected == true,
-                                     current: name == current)
+                                     current: name == current, own: name == serverName)
         }
+    }
+
+    /// windowHost is what File's and the title bar's New Session start on: this PC in a local window, the window's server
+    /// in a server window, never the other.
+    private var windowHost: NativeMenu.Host {
+        guard serverName != nil else { return .local(profiles, defaultProfile: defaultProfile) }
+        let own = servers.first, connected = own?.remote.connected == true
+        guard let own, let remote = own.remote.profiles else { return NativeMenu.Host(canLaunch: connected) }
+        return NativeMenu.Host(profiles: remote.names, defaultProfile: remote.defaultIndex(chosen: settings.remoteDefaultProfiles[own.name]),
+                               canEditProfiles: connected && remote.editorCommand != nil, canLaunch: connected)
+    }
+
+    /// elsewhere is File ▸ New Session Elsewhere: this PC's profiles from a server window, and the other servers.
+    private var elsewhere: NativeMenu.Elsewhere {
+        NativeMenu.Elsewhere(localProfiles: serverName == nil ? [] : profiles.map(\.name), servers: serverEntries)
+    }
+
+    /// chosenProfile is the default picked on this PC for `server`'s remote while it still lists it; nil leaves the
+    /// server's own default.
+    private func chosenProfile(on server: Server) -> String? {
+        guard let remote = server.remote.profiles, let chosen = settings.remoteDefaultProfiles[server.name],
+              let index = remote.defaultIndex(chosen: chosen), remote.names[index].caseInsensitiveCompare(chosen) == .orderedSame
+        else { return nil }
+        return remote.names[index]
+    }
+
+    /// newHostSession starts profile `index` of the window's own host, as `windowHost` listed it.
+    private func newHostSession(profile index: Int) {
+        guard serverName != nil else {
+            if profiles.indices.contains(index) { newSession(profiles[index]) }
+            return
+        }
+        guard let server = servers.first, let names = server.remote.profiles?.names, names.indices.contains(index) else { return }
+        newServerSession(on: server, shell: RemoteShellOptions(profile: names[index]))
+    }
+
+    /// setHostDefault makes profile `index` the window's host default: the setting in a local window, the remote's own
+    /// entry, kept on this PC, in a server window.
+    private func setHostDefault(_ index: Int) {
+        if serverName == nil {
+            guard profiles.indices.contains(index) else { return }
+            settings.defaultProfile = profiles[index].name
+        } else {
+            guard let server = servers.first, let names = server.remote.profiles?.names, names.indices.contains(index) else { return }
+            settings.remoteDefaultProfiles[server.name] = names[index]
+        }
+        saveSettings()
+    }
+
+    /// editHostProfiles edits the window's host's profiles.properties: here in its editor, on a server in a new session
+    /// running the server's console editor.
+    private func editHostProfiles() {
+        guard serverName != nil else { return editProfiles() }
+        guard let server = servers.first, server.remote.connected, let command = server.remote.profiles?.editorCommand else { return }
+        newServerSession(on: server, shell: RemoteShellOptions(name: "profiles.properties", command: command))
     }
 
     /// startServer opens `name`'s server window, as Start agterm-server in does; a Live sessions host opens the window
@@ -1765,10 +1820,11 @@ final class NativeShell {
     /// The quick terminal runs the default local profile.
     var quickProfileCommandLine: String? { profiles.indices.contains(defaultProfile) ? profiles[defaultProfile].commandLine : nil }
 
-    private func newServerSession(on server: Server?, workspace: Foundation.UUID? = nil) {
+    private func newServerSession(on server: Server?, workspace: Foundation.UUID? = nil, shell: RemoteShellOptions? = nil) {
         guard let server else { return }
+        let shell = shell ?? RemoteShellOptions(profile: chosenProfile(on: server))
         Task { @MainActor in
-            let response = await newSession(on: server, workspace: workspace)
+            let response = await newSession(on: server, workspace: workspace, shell: shell)
             log("native shell: new session on \(server.label): \(response.ok ? "ok" : response.error ?? "failed")")
             if !response.ok {
                 present(.notice("New session on \(server.label) failed: \(response.error ?? "")"))
@@ -1776,13 +1832,14 @@ final class NativeShell {
         }
     }
 
-    private func newSession(on server: Server, workspace target: Foundation.UUID? = nil) async -> ControlResponse {
+    private func newSession(on server: Server, workspace target: Foundation.UUID? = nil,
+                            shell: RemoteShellOptions = RemoteShellOptions()) async -> ControlResponse {
         guard server.remote.connected else { return ControlResponse(ok: false, error: "no connection to \(server.label)") }
         let store = server.remote.store
         guard let workspace = target ?? store.currentWorkspaceID, store.workspaces.contains(where: { $0.id == workspace }) else {
             return ControlResponse(ok: false, error: "workspace is unavailable on \(server.label)")
         }
-        let response = await server.remote.perform(.newSession(workspace: workspace))
+        let response = await server.remote.perform(.newSession(workspace: workspace, shell: shell))
         if response.ok, let created = response.result?.id.flatMap(Foundation.UUID.init(uuidString:)) {
             pendingCreatedSession = (server.group, created, true)
             selectCreatedSession()
@@ -4074,25 +4131,21 @@ final class NativeShell {
         let shortcuts = menuShortcuts
         switch tab {
         case 0:
-            return NativeMenu.file(profiles: profiles, defaultProfile: defaultProfile, servers: serverEntries, canCloseSession: canClose(selected),
+            return NativeMenu.file(host: windowHost, elsewhere: elsewhere, canCloseSession: canClose(selected),
                                    canRenameSession: canRename(selected), canRestartSession: canRestart(selected),
                                    canRevealSession: revealDirectory(selected) != nil,
                                    canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
                                    recent: localRecent.list, remoteRecent: localRecent.remote, canUndoClose: localStore.pendingCloseSummary != nil,
                                    canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
-                                   canOpenDetached: canOpenDetached, canPairPhone: canPairPhone,
-                                   canNewRemoteSession: canNewRemoteSession, canOpenRemoteWindow: canOpenRemoteWindow,
+                                   canOpenDetached: canOpenDetached, canNewRemoteSession: canNewRemoteSession,
                                    canAttachRemote: canNewRemoteSession, canRecreateContainer: canRecreateContainer,
-                                   localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu, canResetLive: canResetLive,
-                                   shortcuts: shortcuts)
+                                   canResetLive: canResetLive, shortcuts: shortcuts)
         case 1:
             return NativeMenu.edit(hasSelection: visibleTerminal.hasSelection, canPaste: IsClipboardFormatAvailable(UINT(CF_UNICODETEXT)))
         case 2: return NativeMenu.view(viewState, structure: activeStructure, shortcuts: shortcuts)
-        case 3:
-            let open = openWindows
-            return NativeMenu.navigate(viewState, sessionCount: tagged.count, canStepWindows: NativeApp.shells.count > 1,
-                                       openWindows: open.names, currentWindow: open.current, shortcuts: shortcuts)
-        case 4: return NativeMenu.help(canCheckForUpdates: NativeUpdates.shared.available)
+        case 3: return NativeMenu.navigate(viewState, sessionCount: tagged.count, shortcuts: shortcuts)
+        case 4: return windowMenu
+        case 5: return NativeMenu.help(canCheckForUpdates: NativeUpdates.shared.available)
         default: return []
         }
     }
@@ -4103,6 +4156,7 @@ final class NativeShell {
         guard let span = bar.menuSpans.first(where: { $0.index == index })?.span else { return }
         var corner = POINT(x: span.left, y: bar.contentTop)
         ClientToScreen(window, &corner)
+        if index == 0 { servers.first?.remote.refreshProfiles() }
         run(showMenu(menuBarEntries(tab: index), owner: window, at: corner))
     }
 
@@ -4139,38 +4193,35 @@ final class NativeShell {
     }
 
     private var windowEntries: [NativeMenu.Entry] {
-        let open = openWindows
-        return NativeMenu.window(profiles: profiles, defaultProfile: defaultProfile, servers: serverEntries,
-                                 canCloseSession: canClose(selected), sessionCount: tagged.count, canRenameSession: canRename(selected),
-                                 canRestartSession: canRestart(selected), canRevealSession: revealDirectory(selected) != nil,
-                                 hasSelection: visibleTerminal.hasSelection,
-                                 canPaste: IsClipboardFormatAvailable(UINT(CF_UNICODETEXT)), view: viewState,
-                                 canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
-                                 recent: localRecent.list, remoteRecent: localRecent.remote, canUndoClose: localStore.pendingCloseSummary != nil,
-                                 canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
-                                 canOpenDetached: canOpenDetached, canPairPhone: canPairPhone,
-                                 canNewRemoteSession: canNewRemoteSession, canOpenRemoteWindow: canOpenRemoteWindow,
-                                 canAttachRemote: canNewRemoteSession, canRecreateContainer: canRecreateContainer,
-                                 localDefaultShortcut: activeSidebarDestination.isLocal, windows: windowMenu, canResetLive: canResetLive,
-                                 canStepWindows: NativeApp.shells.count > 1, openWindows: open.names, currentWindow: open.current,
-                                 canCheckForUpdates: NativeUpdates.shared.available,
-                                 shortcuts: menuShortcuts)
+        NativeMenu.window(host: windowHost, elsewhere: elsewhere, canCloseSession: canClose(selected), sessionCount: tagged.count,
+                          canRenameSession: canRename(selected), canRestartSession: canRestart(selected),
+                          canRevealSession: revealDirectory(selected) != nil, hasSelection: visibleTerminal.hasSelection,
+                          canPaste: IsClipboardFormatAvailable(UINT(CF_UNICODETEXT)), view: viewState,
+                          canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
+                          recent: localRecent.list, remoteRecent: localRecent.remote, canUndoClose: localStore.pendingCloseSummary != nil,
+                          canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
+                          canOpenDetached: canOpenDetached, canNewRemoteSession: canNewRemoteSession,
+                          canAttachRemote: canNewRemoteSession, canRecreateContainer: canRecreateContainer, windows: windowMenu,
+                          canResetLive: canResetLive, canCheckForUpdates: NativeUpdates.shared.available, shortcuts: menuShortcuts)
     }
 
-    /// openWindows names Navigate's window items in `NativeApp.windowOrder`, a server window after its server.
+    /// openWindows names the Window menu's window items in `NativeApp.windowOrder`, a server window after its server.
     private var openWindows: (names: [String], current: Int?) {
         let order = NativeApp.windowOrder
         return (order.map { $0.serverName.map(NativeApp.serverLabel) ?? NativeApp.book.entry($0.windowID)?.name ?? "" }, order.firstIndex { $0 === self })
     }
 
-    /// windowMenu is File's window section; a server window is named after its server and kept by it, not the library.
+    /// windowMenu is the Window menu; a server window is named after its server and kept by it, not the library.
     private var windowMenu: [NativeMenu.Entry] {
         let windows = NativeApp.book.entries.map { entry in
             NativeMenu.Window(name: entry.name, open: NativeApp.shells.contains { $0.windowID == entry.id })
         }
         let local = serverName == nil
+        let open = openWindows
         return NativeMenu.windows(windows, canRename: local, canDelete: local && NativeApp.book.canRemove, tint: NativeApp.tint(windowID),
-                                  canTint: canTintWindow, shortcuts: menuShortcuts)
+                                  canTint: canTintWindow, canOpenRemoteWindow: canOpenRemoteWindow, canPairPhone: canPairPhone,
+                                  canStepWindows: NativeApp.shells.count > 1, openWindows: open.names, currentWindow: open.current,
+                                  shortcuts: menuShortcuts)
     }
 
     private func renameWindowFromUI() {
@@ -4280,8 +4331,7 @@ final class NativeShell {
                 return server.label
             }
         }
-        return NativeMenu.sidebar(profiles: profiles, defaultProfile: defaultProfile, servers: serverEntries(for: names),
-                                         destination: destinationName, canLaunch: canLaunchInSidebar(destination),
+        return NativeMenu.sidebar(profiles: profiles, defaultProfile: defaultProfile, destination: destinationName, canLaunch: canLaunchInSidebar(destination),
                                          canRename: session.map { canRename($0) }, canRestart: canRestart(session),
                                          canClose: canClose(session), canReveal: revealDirectory(session) != nil,
                                          canOpenDirectory: canOpenDirectory(destination),
@@ -4325,9 +4375,6 @@ final class NativeShell {
             tint(choice, session: session, workspace: session == nil ? structureWorkspace(destination) : nil, in: storeOf(destination),
                  startingOn: tintPlacement)
         case .command(.closeSession)?: closeFromUI(session)
-        case .serverSession(let index)? where names.indices.contains(index):
-            if let server = server(names[index]) { launchInSidebar(.server(server.group, workspace: nil)) }
-        case .startServer(let index)? where names.indices.contains(index): startServer(names[index])
         case nil: break
         default: run(pick)
         }
@@ -4341,11 +4388,11 @@ final class NativeShell {
         userMoves += 1
         defer { userMoves -= 1 }
         switch pick {
+        case .command(.editHostProfiles)?: editHostProfiles()
         case .command(let command)?: windowCommand(command)
-        case .profile(let index)? where profiles.indices.contains(index): newSession(profiles[index])
-        case .defaultProfile(let index)? where profiles.indices.contains(index):
-            settings.defaultProfile = profiles[index].name
-            saveSettings()
+        case .profile(let index)?: newHostSession(profile: index)
+        case .defaultProfile(let index)?: setHostDefault(index)
+        case .localProfile(let index)? where profiles.indices.contains(index): newSession(profiles[index])
         case .startServer(let index)? where menuServers.indices.contains(index): startServer(menuServers[index])
         case .serverSession(let index)? where menuServers.indices.contains(index): serverSessionPicked(menuServers[index])
         case .openWindow(let index)? where NativeApp.book.entries.indices.contains(index): NativeApp.openWindow(NativeApp.book.entries[index].id)
@@ -4863,7 +4910,8 @@ final class NativeShell {
     /// windowContextMenu shows the caption's menu for this window at a WM_CONTEXTMENU's point.
     fileprivate func windowContextMenu(_ lParam: LPARAM) {
         let local = serverName == nil
-        let entries = NativeMenu.windowContext(canRename: local, canDelete: local && NativeApp.book.canRemove, tint: NativeApp.tint(windowID),
+        servers.first?.remote.refreshProfiles()
+        let entries = NativeMenu.windowContext(host: windowHost, canRename: local, canDelete: local && NativeApp.book.canRemove, tint: NativeApp.tint(windowID),
                                                canTint: canTintWindow, shortcuts: menuShortcuts)
         run(showMenu(entries, owner: window, at: POINT(x: Int32(Int16(truncatingIfNeeded: lParam)), y: Int32(Int16(truncatingIfNeeded: lParam >> 16)))))
     }

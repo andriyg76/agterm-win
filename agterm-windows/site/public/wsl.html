@@ -65,7 +65,7 @@
             <thead><tr><th></th><th>Local WSL session</th><th>agterm-server session</th></tr></thead>
             <tbody>
               <tr><th>Start it from</th><td>File ▸ New Session ▸ <em>WSL &lt;distribution&gt;</em></td>
-                <td>File ▸ New Session ▸ Start agterm-server in ▸ <em>&lt;distribution&gt;</em></td></tr>
+                <td>File ▸ New Session Elsewhere ▸ Start agterm-server in ▸ <em>&lt;distribution&gt;</em></td></tr>
               <tr><th>Shows up in</th><td>The main window, next to PowerShell and Command Prompt</td>
                 <td>A window of its own, one per distribution</td></tr>
               <tr><th>Runs as</th><td><code>wsl.exe -d &lt;distribution&gt; --cd ~</code> in a local pane</td>
@@ -90,7 +90,7 @@
           <p class="sub">Each installed distribution is a launch profile named <em>WSL &lt;distribution&gt;</em>.</p>
           <ul>
             <li><strong>Open one</strong> from File ▸ New Session or a session's menu ▸ Local Profiles. Make it the default
-              with File ▸ Default Profile, so new sessions open it.</li>
+              with File ▸ New Session ▸ Default Profile, so new sessions open it.</li>
             <li><strong>The sidebar follows the folder.</strong> agterm-win hands bash a <code>PROMPT_COMMAND</code> that
               reports the current folder, so the session is named after it and Reveal in Explorer opens it as
               <code>\\wsl.localhost\…</code>.</li>
@@ -157,7 +157,7 @@
           <p class="sub">The server agterm uses for Linux hosts, installed in a WSL distribution and attached from a window of its own.</p>
           <h3>Start it</h3>
           <ol>
-            <li>Choose <strong>File ▸ New Session ▸ Start agterm-server in ▸ <em>&lt;distribution&gt;</em></strong>.</li>
+            <li>Choose <strong>File ▸ New Session Elsewhere ▸ Start agterm-server in ▸ <em>&lt;distribution&gt;</em></strong>.</li>
             <li>The first time, agterm-win asks whether to start it whenever agterm-win opens. Change this later under
               <a href="gallery#settings-general">Settings ▸ General ▸ Start agterm-server at launch in</a>.</li>
             <li>A window titled after the distribution opens. Its sidebar holds the server's workspaces and sessions;

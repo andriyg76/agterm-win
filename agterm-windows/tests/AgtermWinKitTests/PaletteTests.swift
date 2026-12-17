@@ -88,11 +88,12 @@ struct PaletteTests {
 
     @Test func commandsAreTheWindowMenuFlattenedAToZ() {
         let profiles = [LaunchProfile(name: "Windows PowerShell", commandLine: "powershell.exe")]
-        let rows = Palette.commandRows(NativeMenu.window(profiles: profiles, canCloseSession: false, sessionCount: 1, hasSelection: false,
+        let rows = Palette.commandRows(NativeMenu.window(host: .local(profiles, defaultProfile: 0), canCloseSession: false, sessionCount: 1, hasSelection: false,
                                                          canPaste: false))
         let titles = rows.map(\.title)
         #expect(titles == titles.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending })
-        #expect(titles.contains("New Session › Windows PowerShell") && titles.contains("Default Profile › Windows PowerShell"))
+        #expect(titles.contains("New Session › Windows PowerShell") && titles.contains("Default Profile › Windows PowerShell")
+                && titles.contains("New Session › Edit Profiles…") && titles.contains("Settings › Edit Launch Profiles…"))
         #expect(titles.contains("Go to Session…") && !titles.contains("Command Palette…"))
         #expect(rows.first { $0.title == "Close Session" }?.enabled == false)
         #expect(rows.first { $0.title == "View › Find…" }?.detail == "Ctrl+Shift+F")
@@ -100,10 +101,10 @@ struct PaletteTests {
     }
 
     @Test func anOpenWindowIsOneWindowRowAndAClosedOneStaysUnderOpenWindow() {
-        let windows = NativeMenu.windows([.init(name: "window 1", open: true), .init(name: "notes", open: false)], canDelete: true)
-        let rows = Palette.commandRows(NativeMenu.window(profiles: [], canCloseSession: false, sessionCount: 1, hasSelection: false,
-                                                         canPaste: false, windows: windows, canStepWindows: true,
-                                                         openWindows: ["window 1", "Ubuntu"], currentWindow: 0))
+        let windows = NativeMenu.windows([.init(name: "window 1", open: true), .init(name: "notes", open: false)], canDelete: true,
+                                         canStepWindows: true, openWindows: ["window 1", "Ubuntu"], currentWindow: 0)
+        let rows = Palette.commandRows(NativeMenu.window(canCloseSession: false, sessionCount: 1, hasSelection: false, canPaste: false,
+                                                         windows: windows))
         let titles = rows.map(\.title)
         #expect(titles.contains("Window: window 1") && titles.contains("Window: Ubuntu"))
         #expect(!titles.contains("Open Window › window 1") && titles.contains("Open Window › notes"))
@@ -133,7 +134,7 @@ struct PaletteTests {
     }
 
     @Test func thePalettesAreInTheWindowMenuWithTheirChords() {
-        let menu = NativeMenu.window(profiles: [], canCloseSession: false, sessionCount: 0, hasSelection: false, canPaste: false)
+        let menu = NativeMenu.window(canCloseSession: false, sessionCount: 0, hasSelection: false, canPaste: false)
         #expect(menu.first { $0.pick == .command(.sessionPalette) }?.shortcut == "Ctrl+P")
         #expect(menu.first { $0.pick == .command(.commandPalette) }?.shortcut == "Ctrl+Shift+P")
         #expect(menu.first { $0.pick == .command(.attentionPalette) }?.shortcut == "Ctrl+Shift+I")

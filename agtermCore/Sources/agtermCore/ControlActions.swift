@@ -164,8 +164,8 @@ public protocol ControlActions {
     func appIdentity() -> ControlResponse
     /// launchProfiles are the shells a Windows host starts by name; nil where the account's login shell is the only one.
     func launchProfiles() -> [ControlLaunchProfile]?
-    /// launchProfilesFile is the file over the detected profiles, as a wire path; nil where `launchProfiles` is.
-    func launchProfilesFile() -> String?
+    /// launchProfilesEditor is `ControlResult.profilesEditor`; nil where `launchProfiles` is.
+    func launchProfilesEditor() -> String?
     /// `update.check` asks the app's updater to check now; a host with no updater refuses.
     func checkForUpdates() async -> ControlResponse
     /// `remote.list` answers `remotes.conf` with this Mac's entry marked, once the pending self check settles.

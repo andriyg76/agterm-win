@@ -15,7 +15,7 @@ public enum NativeMenu {
              markForAttention, editRemotes, resetLiveSessions, editGhosttyConfig, reloadConfig, newWindow, renameWindow, deleteWindow,
              previousWindow, nextWindow, editHooks, reloadHooks, checkForUpdates, closeWindow, clearStatus, detachedSessions, customCommandPalette,
              newRemoteSession, openRemoteWindow, attachRemote, attachRemoteAttention, chooseDefaultFolder, clearDefaultFolder, setDefaultFolder,
-             sessionBack, sessionForward, recreateContainer, openLog, pairPhone
+             sessionBack, sessionForward, recreateContainer, openLog, pairPhone, editHostProfiles
 
         public var title: String {
             switch self {
@@ -117,6 +117,7 @@ public enum NativeMenu {
             case .resetLiveSessions: "Reset Live Sessions…"
             case .detachedSessions: "Detached Sessions…"
             case .pairPhone: "Pair Phone to Current Window…"
+            case .editHostProfiles: "Edit Profiles…"
             }
         }
 
@@ -176,6 +177,8 @@ public enum NativeMenu {
         case recentSession(Int)
         /// recentRemote is an Open Recent Remote Sessions item, by its index among the attached rows' entries the menu was given.
         case recentRemote(Int)
+        /// localProfile is New Session Elsewhere's Local Profiles item, by its index among this PC's profiles.
+        case localProfile(Int)
 
         static let sidebarSessionID = 999
         static let profileBase = 1000
@@ -192,6 +195,7 @@ public enum NativeMenu {
         static let recentSessionBase = 12000
         static let windowTintBase = 13000
         static let recentRemoteBase = 14000
+        static let localProfileBase = 15000
 
         /// id is the Win32 menu item id; 0 is reserved for a dismissed menu.
         public var id: Int {
@@ -212,12 +216,15 @@ public enum NativeMenu {
             case .customCommand(let index): Self.customCommandBase + index
             case .recentSession(let index): Self.recentSessionBase + index
             case .recentRemote(let index): Self.recentRemoteBase + index
+            case .localProfile(let index): Self.localProfileBase + index
             }
         }
 
         public init?(id: Int) {
             if id == Self.sidebarSessionID {
                 self = .sidebarSession
+            } else if id >= Self.localProfileBase {
+                self = .localProfile(id - Self.localProfileBase)
             } else if id >= Self.recentRemoteBase {
                 self = .recentRemote(id - Self.recentRemoteBase)
             } else if id >= Self.windowTintBase {
@@ -309,18 +316,54 @@ public enum NativeMenu {
     }
 
     /// Server is a WSL distribution's agterm-server as the menu shows it: its label, whether it was started this launch
-    /// and is connected, and whether New Session on Server's shortcut opens a session on it.
+    /// and is connected, whether New Session on Server's shortcut opens a session on it, and whether it is the server
+    /// of the window the menu belongs to, which New Session itself covers.
     public struct Server: Equatable, Sendable {
         public var label: String
         public var started: Bool
         public var connected: Bool
         public var current: Bool
+        public var own: Bool
 
-        public init(label: String, started: Bool = false, connected: Bool = false, current: Bool = false) {
+        public init(label: String, started: Bool = false, connected: Bool = false, current: Bool = false, own: Bool = false) {
             self.label = label
             self.started = started
             self.connected = connected
             self.current = current
+            self.own = own
+        }
+    }
+
+    /// Host is the window's own host as New Session offers it: its launch profiles by name, nil for a host that starts
+    /// only its shell, which gets a plain New Session.
+    public struct Host: Equatable, Sendable {
+        public var profiles: [String]?
+        public var defaultProfile: Int?
+        public var canEditProfiles: Bool
+        public var canLaunch: Bool
+
+        public init(profiles: [String]? = nil, defaultProfile: Int? = nil, canEditProfiles: Bool = false, canLaunch: Bool = true) {
+            self.profiles = profiles
+            self.defaultProfile = defaultProfile
+            self.canEditProfiles = canEditProfiles
+            self.canLaunch = canLaunch
+        }
+
+        /// local is this PC in a local window: its profiles, the setting's default, and its profiles.properties.
+        public static func local(_ profiles: [LaunchProfile], defaultProfile: Int) -> Host {
+            Host(profiles: profiles.map(\.name), defaultProfile: profiles.indices.contains(defaultProfile) ? defaultProfile : nil,
+                 canEditProfiles: true)
+        }
+    }
+
+    /// Elsewhere is what New Session Elsewhere starts on: this PC's profiles from a server window, and the servers.
+    public struct Elsewhere: Equatable, Sendable {
+        public var localProfiles: [String]
+        public var servers: [Server]
+
+        public init(localProfiles: [String] = [], servers: [Server] = []) {
+            self.localProfiles = localProfiles
+            self.servers = servers
         }
     }
 
@@ -335,26 +378,39 @@ public enum NativeMenu {
         }
     }
 
-    /// windows is the File menu's window section, as a Mac's: Open Window picks a closed window to open or an open one
-    /// to raise, and Delete is disabled with one window left. The palette offers an open one as Navigate's `Window:` row.
-    /// `tint` is this window's tint, offered as the Tint submenu sessions have.
+    /// windows is the Window menu, as a Mac's: Open Window picks a closed window to open or an open one to raise, Delete is
+    /// disabled with one window left, and the open windows follow Previous/Next Window once there are two, the palette
+    /// offering each as a `Window:` row. `tint` is this window's tint, offered as the Tint submenu sessions have;
+    /// `currentWindow` indexes `openWindows`.
     public static func windows(_ windows: [Window], canRename: Bool = true, canDelete: Bool, tint: SidebarTint? = nil, canTint: Bool = true,
-                               shortcuts: Shortcuts = [:]) -> [Entry] {
+                               canOpenRemoteWindow: Bool = false, canPairPhone: Bool = false, canStepWindows: Bool = false,
+                               openWindows: [String] = [], currentWindow: Int? = nil, shortcuts: Shortcuts = [:]) -> [Entry] {
         let library = windows.enumerated().map { index, window in
             var entry = Entry(title: window.name, shortcut: "", pick: .openWindow(index), enabled: true, children: [])
             entry.checked = window.open
             entry.inPalette = !window.open
             return entry
         }
+        let open: [Entry] = openWindows.count < 2 ? [] : [.separator] + openWindows.enumerated().map { index, name -> Entry in
+            var entry = Entry(title: name, shortcut: "", pick: .goToWindow(index), enabled: true, children: [])
+            entry.checked = index == currentWindow
+            entry.paletteTitle = "Window: \(name)"
+            return entry
+        }
         return [.command(.newWindow, shortcuts), Entry(title: "Open Window", shortcut: "", pick: nil, enabled: !library.isEmpty, children: library),
+                .command(.openRemoteWindow, enabled: canOpenRemoteWindow, shortcuts), .separator,
                 .command(.renameWindow, enabled: canRename, shortcuts)]
             + paletteHidden(windowTint(tint, enabled: canTint))
-            + [.command(.deleteWindow, enabled: canDelete, shortcuts), .command(.closeWindow, shortcuts), .separator]
+            + [.command(.deleteWindow, enabled: canDelete, shortcuts), .command(.pairPhone, enabled: canPairPhone, shortcuts), .separator,
+               .command(.previousWindow, enabled: canStepWindows, shortcuts), .command(.nextWindow, enabled: canStepWindows, shortcuts)]
+            + open
     }
 
-    /// windowContext is the title bar's right-click menu for its own window; the app icon keeps the system menu.
-    public static func windowContext(canRename: Bool, canDelete: Bool, tint: SidebarTint?, canTint: Bool, shortcuts: Shortcuts = [:]) -> [Entry] {
-        [.command(.newSession, shortcuts), .command(.newWindow, shortcuts), .separator, .command(.renameWindow, enabled: canRename, shortcuts)]
+    /// windowContext is the title bar's right-click menu for its own window; the app icon keeps the system menu. Its New
+    /// Session is File's, on the window's own host.
+    public static func windowContext(host: Host = Host(), canRename: Bool, canDelete: Bool, tint: SidebarTint?, canTint: Bool,
+                                     shortcuts: Shortcuts = [:]) -> [Entry] {
+        [newSession(host, shortcuts), .command(.newWindow, shortcuts), .separator, .command(.renameWindow, enabled: canRename, shortcuts)]
             + windowTint(tint, enabled: canTint)
             + [.separator, .command(.closeWindow, shortcuts), .command(.deleteWindow, enabled: canDelete, shortcuts)]
     }
@@ -376,44 +432,25 @@ public enum NativeMenu {
         }
     }
 
-    public static func sidebar(profiles: [LaunchProfile], defaultProfile: Int, servers: [Server], destination: String?,
+    /// sidebar is the sidebar's menu for a row or the New Session button: New Session in the row's place, with this PC's
+    /// profiles in a local one; other hosts are File ▸ New Session Elsewhere's.
+    public static func sidebar(profiles: [LaunchProfile], defaultProfile: Int, destination: String?,
                                canLaunch: Bool, canRename: Bool?, canRestart: Bool, canClose: Bool, canReveal: Bool = false,
                                canOpenDirectory: Bool = false, canMarkForAttention: Bool = false, canClearStatus: Bool = false,
                                shortcuts: Shortcuts = [:]) -> [Entry] {
-        let local = profiles.enumerated().map { index, profile in
-            Entry(title: profile.name, shortcut: "", pick: .profile(index), enabled: true, children: [])
-        }
-        let defaults = profiles.enumerated().map { index, profile in
-            Entry(title: profile.name, shortcut: "", pick: .defaultProfile(index), enabled: true,
-                  children: [], checked: index == defaultProfile)
-        }
-        let serverSessions = servers.enumerated().filter { $0.element.started }.map { index, server in
-            Entry(title: server.label, shortcut: "", pick: .serverSession(index), enabled: server.connected, children: [])
-        }
-        let starts = servers.enumerated().map { index, server in
-            Entry(title: server.label, shortcut: "", pick: .startServer(index), enabled: !server.started, children: [])
-        }
-        let localProfiles = Entry(title: "Local Profiles", shortcut: "", pick: nil, enabled: !local.isEmpty, children: local)
         var menu = [Entry(title: destination.map { "New Session in \($0)" } ?? "New Local Session", shortcut: "",
                           pick: .sidebarSession, enabled: canLaunch, children: [])]
-        var elsewhere: [Entry] = []
         if destination == nil {
-            menu += [.command(.openDirectory, enabled: canOpenDirectory, shortcuts), localProfiles, Entry(title: "Default Local Profile", shortcut: "", pick: nil, enabled: !defaults.isEmpty,
-                                          children: defaults)]
-        } else if !local.isEmpty {
-            elsewhere.append(localProfiles)
-        }
-        if !serverSessions.isEmpty {
-            if !elsewhere.isEmpty { elsewhere.append(.separator) }
-            elsewhere += serverSessions
-        }
-        if !starts.isEmpty {
-            if !elsewhere.isEmpty { elsewhere.append(.separator) }
-            elsewhere.append(Entry(title: "Start WSL Server", shortcut: "", pick: nil, enabled: starts.contains(where: \.enabled),
-                                   children: starts))
-        }
-        if !elsewhere.isEmpty {
-            menu.append(Entry(title: "New Session Elsewhere", shortcut: "", pick: nil, enabled: true, children: elsewhere))
+            let local = profiles.enumerated().map { index, profile in
+                Entry(title: profile.name, shortcut: "", pick: .profile(index), enabled: true, children: [])
+            }
+            let defaults = profiles.enumerated().map { index, profile in
+                Entry(title: profile.name, shortcut: "", pick: .defaultProfile(index), enabled: true,
+                      children: [], checked: index == defaultProfile)
+            }
+            menu += [.command(.openDirectory, enabled: canOpenDirectory, shortcuts),
+                     Entry(title: "Local Profiles", shortcut: "", pick: nil, enabled: !local.isEmpty, children: local),
+                     Entry(title: "Default Local Profile", shortcut: "", pick: nil, enabled: !defaults.isEmpty, children: defaults)]
         }
         if let canRename {
             // a row with a status offers Clear Status, an idle one Mark for Attention, as on a Mac
@@ -427,53 +464,74 @@ public enum NativeMenu {
         return menu
     }
 
-    /// sessions is the File menu's session section: New Session lists the profiles, the default one on New Session's shortcut, then
-    /// a session on each started server, enabled while it is connected, and Start agterm-server in, which lists every
-    /// server, enabled until it is started; Default Profile picks that default.
-    public static func sessions(profiles: [LaunchProfile], defaultProfile: Int = 0, servers: [Server] = [], canCloseSession: Bool,
+    /// sessions is the File menu's session section: New Session on the window's own host, New Session Elsewhere on any
+    /// other, the Remote submenu, then the selected session's actions ending with Close Session.
+    public static func sessions(host: Host = Host(), elsewhere: Elsewhere = Elsewhere(), canCloseSession: Bool,
                                 canRenameSession: Bool = false, canRestartSession: Bool = false, canRevealSession: Bool = false,
                                 canNewRootSession: Bool = false, structure: Structure = Structure(), canOpenDetached: Bool = false,
-                                canPairPhone: Bool = false,
-                                canNewRemoteSession: Bool = false, canOpenRemoteWindow: Bool = false, canAttachRemote: Bool = false,
-                                canRecreateContainer: Bool = false, localDefaultShortcut: Bool = true, shortcuts: Shortcuts = [:]) -> [Entry] {
-        let newSessionShortcut = shortcuts[.newSession] ?? Command.newSession.shortcut
-        var launches = profiles.enumerated().map { index, profile in
-            Entry(title: profile.name, shortcut: localDefaultShortcut && index == defaultProfile ? newSessionShortcut : "", pick: .profile(index),
-                  enabled: true, children: [])
+                                canNewRemoteSession: Bool = false, canAttachRemote: Bool = false, canRecreateContainer: Bool = false,
+                                canClearStatus: Bool = false, shortcuts: Shortcuts = [:]) -> [Entry] {
+        var launch = [newSession(host, shortcuts), .command(.newRootSession, enabled: canNewRootSession, shortcuts),
+                      .command(.openDirectory, enabled: structure.canOpenDirectory, shortcuts)]
+        if let elsewhere = newSessionElsewhere(elsewhere) { launch.append(elsewhere) }
+        let remote = Entry(title: "Remote", shortcut: "", pick: nil, enabled: true, children: [
+            .command(.newRemoteSession, enabled: canNewRemoteSession, shortcuts), .command(.attachRemote, enabled: canAttachRemote, shortcuts),
+            .command(.attachRemoteAttention, enabled: canAttachRemote, shortcuts), .command(.detachedSessions, enabled: canOpenDetached, shortcuts),
+            .separator, .command(.recreateContainer, enabled: canRecreateContainer, shortcuts),
+        ])
+        return launch + [remote, .separator,
+                         .command(.renameSession, enabled: canRenameSession, shortcuts), .command(.restartSession, enabled: canRestartSession, shortcuts),
+                         .command(.newCompanion, enabled: structure.flagged != nil, shortcuts),
+                         .command(.duplicateSession, enabled: structure.flagged != nil, shortcuts),
+                         .command(.duplicateCompanion, enabled: structure.flagged != nil, shortcuts),
+                         .command(.convertCompanion, enabled: structure.canConvert, shortcuts),
+                         .command(.revealSession, enabled: canRevealSession, shortcuts), .command(.clearStatus, enabled: canClearStatus, shortcuts),
+                         .command(.closeSession, enabled: canCloseSession, shortcuts)]
+    }
+
+    /// newSession starts a session on the window's own host: one of its profiles, the default on New Session's shortcut,
+    /// then Default Profile and Edit Profiles, which a host with profiles keeps even when it lists none.
+    public static func newSession(_ host: Host, _ shortcuts: Shortcuts = [:]) -> Entry {
+        guard let names = host.profiles else { return .command(.newSession, enabled: host.canLaunch, shortcuts) }
+        let shortcut = shortcuts[.newSession] ?? Command.newSession.shortcut
+        var children = names.enumerated().map { index, name in
+            Entry(title: name, shortcut: index == host.defaultProfile ? shortcut : "", pick: .profile(index), enabled: host.canLaunch, children: [])
         }
-        let defaults = profiles.enumerated().map { index, profile in
-            Entry(title: profile.name, shortcut: "", pick: .defaultProfile(index), enabled: true, children: [], checked: index == defaultProfile)
-        }
-        if !servers.isEmpty {
-            let serverShortcut = shortcuts[.newServerSession] ?? Command.newServerSession.shortcut
-            let started = servers.enumerated().filter { $0.element.started }.map { index, server in
-                Entry(title: "\(server.label) (agterm-server)", shortcut: server.current ? serverShortcut : "", pick: .serverSession(index),
-                      enabled: server.connected, children: [])
+        if !names.isEmpty {
+            let defaults = names.enumerated().map { index, name in
+                Entry(title: name, shortcut: "", pick: .defaultProfile(index), enabled: true, children: [], checked: index == host.defaultProfile)
             }
-            let starts = servers.enumerated().map { index, server in
-                Entry(title: server.label, shortcut: "", pick: .startServer(index), enabled: !server.started, children: [])
-            }
-            launches += [.separator] + started
-                + [Entry(title: "Start agterm-server in", shortcut: "", pick: nil, enabled: true, children: starts)]
+            children += [.separator, Entry(title: "Default Profile", shortcut: "", pick: nil, enabled: true, children: defaults), .separator]
         }
-        return [Entry(title: Command.newSession.title, shortcut: "", pick: nil, enabled: !launches.isEmpty, children: launches),
-                .command(.newRootSession, enabled: canNewRootSession, shortcuts), .command(.openDirectory, enabled: structure.canOpenDirectory, shortcuts),
-                .separator,
-                .command(.attachRemote, enabled: canAttachRemote, shortcuts),
-                .command(.attachRemoteAttention, enabled: canAttachRemote, shortcuts),
-                .command(.newRemoteSession, enabled: canNewRemoteSession, shortcuts),
-                .command(.openRemoteWindow, enabled: canOpenRemoteWindow, shortcuts),
-                .command(.recreateContainer, enabled: canRecreateContainer, shortcuts),
-                .separator,
-                .command(.detachedSessions, enabled: canOpenDetached, shortcuts),
-                .command(.pairPhone, enabled: canPairPhone, shortcuts),
-                Entry(title: "Default Profile", shortcut: "", pick: nil, enabled: !defaults.isEmpty, children: defaults),
-                .command(.renameSession, enabled: canRenameSession, shortcuts), .command(.restartSession, enabled: canRestartSession),
-                .command(.newCompanion, enabled: structure.flagged != nil, shortcuts),
-                .command(.duplicateSession, enabled: structure.flagged != nil, shortcuts),
-                .command(.duplicateCompanion, enabled: structure.flagged != nil, shortcuts),
-                .command(.convertCompanion, enabled: structure.canConvert, shortcuts),
-                .command(.revealSession, enabled: canRevealSession, shortcuts), .command(.closeSession, enabled: canCloseSession, shortcuts)]
+        children.append(.command(.editHostProfiles, enabled: host.canEditProfiles, shortcuts))
+        return Entry(title: Command.newSession.title, shortcut: "", pick: nil, enabled: true, children: children)
+    }
+
+    /// newSessionElsewhere starts a session on another host than the window's: this PC's profiles, each other started
+    /// server while connected, and Start agterm-server in, enabled until a server is started. nil with nothing to offer.
+    static func newSessionElsewhere(_ elsewhere: Elsewhere) -> Entry? {
+        var items: [Entry] = []
+        if !elsewhere.localProfiles.isEmpty {
+            items.append(Entry(title: "Local Profiles", shortcut: "", pick: nil, enabled: true,
+                               children: elsewhere.localProfiles.enumerated().map { index, name in
+                                   Entry(title: name, shortcut: "", pick: .localProfile(index), enabled: true, children: [])
+                               }))
+        }
+        let started = elsewhere.servers.enumerated().filter { $0.element.started && !$0.element.own }.map { index, server in
+            Entry(title: "\(server.label) (agterm-server)", shortcut: "", pick: .serverSession(index), enabled: server.connected, children: [])
+        }
+        if !started.isEmpty {
+            if !items.isEmpty { items.append(.separator) }
+            items += started
+        }
+        let starts = elsewhere.servers.enumerated().map { index, server in
+            Entry(title: server.label, shortcut: "", pick: .startServer(index), enabled: !server.started, children: [])
+        }
+        if !starts.isEmpty {
+            if !items.isEmpty { items.append(.separator) }
+            items.append(Entry(title: "Start agterm-server in", shortcut: "", pick: nil, enabled: starts.contains(where: \.enabled), children: starts))
+        }
+        return items.isEmpty ? nil : Entry(title: "New Session Elsewhere", shortcut: "", pick: nil, enabled: true, children: items)
     }
 
     /// View is what the View submenu reads from the window: what the selected session can do and what is shown.
@@ -538,30 +596,28 @@ public enum NativeMenu {
                 zoom, .separator, .command(.find, shortcuts), quick, fullscreen(view, shortcuts)]
     }
 
-    /// File groups workspace and session actions, followed by configuration.
-    public static func file(profiles: [LaunchProfile], defaultProfile: Int = 0, servers: [Server] = [], canCloseSession: Bool,
+    /// File groups workspace and session actions, then Recent and Settings, and ends as Windows' File menus do: Close
+    /// Window, then Exit.
+    public static func file(host: Host = Host(), elsewhere: Elsewhere = Elsewhere(), canCloseSession: Bool,
                             canRenameSession: Bool = false, canRestartSession: Bool = false, canRevealSession: Bool = false,
                             canNewRootSession: Bool = false, structure: Structure = Structure(), recent: [RecentClosedItem] = [],
-                            remoteRecent: [RemoteRecentClosedItem] = [], canUndoClose: Bool = false, canClearStatus: Bool = false, canOpenDetached: Bool = false,
-                            canPairPhone: Bool = false,
-                            canNewRemoteSession: Bool = false, canOpenRemoteWindow: Bool = false, canAttachRemote: Bool = false,
-                            canRecreateContainer: Bool = false, localDefaultShortcut: Bool = true, windows: [Entry] = [],
-                            canResetLive: Bool = false, shortcuts: Shortcuts = [:]) -> [Entry] {
+                            remoteRecent: [RemoteRecentClosedItem] = [], canUndoClose: Bool = false, canClearStatus: Bool = false,
+                            canOpenDetached: Bool = false, canNewRemoteSession: Bool = false, canAttachRemote: Bool = false,
+                            canRecreateContainer: Bool = false, canResetLive: Bool = false, shortcuts: Shortcuts = [:]) -> [Entry] {
         let named = structure.workspace == true
         let settings = Entry(title: "Settings", shortcut: "", pick: nil, enabled: true,
                              children: [.command(.settings), .command(.editKeymap), .command(.editProfiles), .command(.editRemotes),
                                         .command(.editGhosttyConfig), .command(.editHooks), .command(.reloadKeymap), .command(.reloadConfig),
-                                        .command(.reloadHooks)])
-        return windows + [.command(.newWorkspace, shortcuts), .command(.renameWorkspace, enabled: named, shortcuts),
+                                        .command(.reloadHooks), .separator, .command(.resetLiveSessions, enabled: canResetLive)])
+        return [.command(.newWorkspace, shortcuts), .command(.renameWorkspace, enabled: named, shortcuts),
                 .command(.deleteWorkspace, enabled: named, shortcuts), .separator]
-            + sessions(profiles: profiles, defaultProfile: defaultProfile, servers: servers, canCloseSession: canCloseSession,
-                       canRenameSession: canRenameSession, canRestartSession: canRestartSession, canRevealSession: canRevealSession,
-                       canNewRootSession: canNewRootSession, structure: structure, canOpenDetached: canOpenDetached, canPairPhone: canPairPhone,
-                       canNewRemoteSession: canNewRemoteSession, canOpenRemoteWindow: canOpenRemoteWindow, canAttachRemote: canAttachRemote,
-                       canRecreateContainer: canRecreateContainer, localDefaultShortcut: localDefaultShortcut, shortcuts: shortcuts)
-            // Clear Status follows Reopen Closed Item, as on a Mac
+            + sessions(host: host, elsewhere: elsewhere, canCloseSession: canCloseSession, canRenameSession: canRenameSession,
+                       canRestartSession: canRestartSession, canRevealSession: canRevealSession, canNewRootSession: canNewRootSession,
+                       structure: structure, canOpenDetached: canOpenDetached, canNewRemoteSession: canNewRemoteSession,
+                       canAttachRemote: canAttachRemote, canRecreateContainer: canRecreateContainer, canClearStatus: canClearStatus,
+                       shortcuts: shortcuts)
             + [.separator] + Self.recent(recent, remote: remoteRecent, canUndoClose: canUndoClose, shortcuts: shortcuts)
-            + [.command(.clearStatus, enabled: canClearStatus, shortcuts), .separator, .command(.resetLiveSessions, enabled: canResetLive), settings]
+            + [.separator, settings, .separator, .command(.closeWindow, shortcuts), .command(.quit)]
     }
 
     /// recent is the File menu's Recent Closed section, as on a Mac: Open Recent lists the closed sessions, then the closed
@@ -608,16 +664,8 @@ public enum NativeMenu {
         rows.enumerated().map { index, row in Entry(title: row.title, shortcut: row.detail, pick: .recentSession(index), enabled: true, children: []) }
     }
 
-    /// navigate lists the open windows after Previous/Next Window, as a Mac's Window menu does, once there are two;
-    /// `currentWindow` indexes `openWindows`.
-    public static func navigate(_ view: View, sessionCount: Int, canStepWindows: Bool = false, openWindows: [String] = [],
-                                currentWindow: Int? = nil, shortcuts: Shortcuts = [:]) -> [Entry] {
-        let windows: [Entry] = openWindows.count < 2 ? [] : openWindows.enumerated().map { index, name -> Entry in
-            var entry = Entry(title: name, shortcut: "", pick: .goToWindow(index), enabled: true, children: [])
-            entry.checked = index == currentWindow
-            entry.paletteTitle = "Window: \(name)"
-            return entry
-        } + [.separator]
+    /// navigate moves between sessions, workspaces and panes; the Window menu steps between windows.
+    public static func navigate(_ view: View, sessionCount: Int, shortcuts: Shortcuts = [:]) -> [Entry] {
         let dashboard = toggle(.dashboard, checked: view.dashboardOpen, enabled: view.canDashboard || view.dashboardOpen, shortcuts)
         return [.command(.sessionPalette, shortcuts), .command(.commandPalette, shortcuts), .command(.customCommandPalette, shortcuts),
                 .command(.attentionPalette, shortcuts), dashboard,
@@ -626,9 +674,8 @@ public enum NativeMenu {
                 .command(.sessionBack, enabled: view.canGoBack, shortcuts), .command(.sessionForward, enabled: view.canGoForward, shortcuts),
                 .command(.previousAttention, enabled: sessionCount > 0, shortcuts),
                 .command(.nextAttention, enabled: sessionCount > 0, shortcuts), .separator,
-                .command(.previousWorkspace, shortcuts), .command(.nextWorkspace, shortcuts),
-                .command(.previousWindow, enabled: canStepWindows, shortcuts), .command(.nextWindow, enabled: canStepWindows, shortcuts), .separator]
-            + windows + [.command(.focusLeftPane, enabled: view.hasSplit, shortcuts), .command(.focusRightPane, enabled: view.hasSplit, shortcuts)]
+                .command(.previousWorkspace, shortcuts), .command(.nextWorkspace, shortcuts), .separator,
+                .command(.focusLeftPane, enabled: view.hasSplit, shortcuts), .command(.focusRightPane, enabled: view.hasSplit, shortcuts)]
     }
 
     /// Structure is what the sidebar's workspace section acts on: a workspace row (`workspace` not nil, true for a named
@@ -792,28 +839,24 @@ public enum NativeMenu {
         [.command(.checkForUpdates, enabled: canCheckForUpdates), .command(.openLog), .command(.about)]
     }
 
-    /// The command palette lists the same actions as the menu bar, plus native Quit.
-    public static func window(profiles: [LaunchProfile], defaultProfile: Int = 0, servers: [Server] = [], canCloseSession: Bool,
-                              sessionCount: Int, canRenameSession: Bool = false, canRestartSession: Bool = false,
-                              canRevealSession: Bool = false, hasSelection: Bool,
-                              canPaste: Bool, view: View = View(), canNewRootSession: Bool = false, structure: Structure = Structure(),
-                              recent: [RecentClosedItem] = [], remoteRecent: [RemoteRecentClosedItem] = [], canUndoClose: Bool = false,
-                              canClearStatus: Bool = false, canOpenDetached: Bool = false, canPairPhone: Bool = false,
-                              canNewRemoteSession: Bool = false, canOpenRemoteWindow: Bool = false, canAttachRemote: Bool = false,
-                              canRecreateContainer: Bool = false, localDefaultShortcut: Bool = true, windows: [Entry] = [],
-                              canResetLive: Bool = false, canStepWindows: Bool = false, openWindows: [String] = [],
-                              currentWindow: Int? = nil, canCheckForUpdates: Bool = false, shortcuts: Shortcuts = [:]) -> [Entry] {
-        file(profiles: profiles, defaultProfile: defaultProfile, servers: servers, canCloseSession: canCloseSession,
-             canRenameSession: canRenameSession, canRestartSession: canRestartSession, canRevealSession: canRevealSession,
-             canNewRootSession: canNewRootSession, structure: structure, recent: recent, remoteRecent: remoteRecent, canUndoClose: canUndoClose,
-             canClearStatus: canClearStatus, canOpenDetached: canOpenDetached, canPairPhone: canPairPhone, canNewRemoteSession: canNewRemoteSession,
-             canOpenRemoteWindow: canOpenRemoteWindow, canAttachRemote: canAttachRemote, canRecreateContainer: canRecreateContainer,
-             localDefaultShortcut: localDefaultShortcut, windows: windows, canResetLive: canResetLive, shortcuts: shortcuts)
+    /// window is every menu-bar menu in one list, which the command palette reads.
+    public static func window(host: Host = Host(), elsewhere: Elsewhere = Elsewhere(), canCloseSession: Bool, sessionCount: Int,
+                              canRenameSession: Bool = false, canRestartSession: Bool = false, canRevealSession: Bool = false,
+                              hasSelection: Bool, canPaste: Bool, view: View = View(), canNewRootSession: Bool = false,
+                              structure: Structure = Structure(), recent: [RecentClosedItem] = [],
+                              remoteRecent: [RemoteRecentClosedItem] = [], canUndoClose: Bool = false, canClearStatus: Bool = false,
+                              canOpenDetached: Bool = false, canNewRemoteSession: Bool = false, canAttachRemote: Bool = false,
+                              canRecreateContainer: Bool = false, windows: [Entry] = [], canResetLive: Bool = false,
+                              canCheckForUpdates: Bool = false, shortcuts: Shortcuts = [:]) -> [Entry] {
+        file(host: host, elsewhere: elsewhere, canCloseSession: canCloseSession, canRenameSession: canRenameSession,
+             canRestartSession: canRestartSession, canRevealSession: canRevealSession, canNewRootSession: canNewRootSession,
+             structure: structure, recent: recent, remoteRecent: remoteRecent, canUndoClose: canUndoClose, canClearStatus: canClearStatus,
+             canOpenDetached: canOpenDetached, canNewRemoteSession: canNewRemoteSession, canAttachRemote: canAttachRemote,
+             canRecreateContainer: canRecreateContainer, canResetLive: canResetLive, shortcuts: shortcuts)
             + edit(hasSelection: hasSelection, canPaste: canPaste)
             + [Entry(title: "View", shortcut: "", pick: nil, enabled: true, children: Self.view(view, structure: structure, shortcuts: shortcuts))]
-            + navigate(view, sessionCount: sessionCount, canStepWindows: canStepWindows, openWindows: openWindows,
-                       currentWindow: currentWindow, shortcuts: shortcuts)
-            + help(canCheckForUpdates: canCheckForUpdates) + [.command(.quit)]
+            + navigate(view, sessionCount: sessionCount, shortcuts: shortcuts) + windows
+            + help(canCheckForUpdates: canCheckForUpdates)
     }
 
     /// closeLocalQuestion is what closing a local session asks while Settings ▸ General asks first.

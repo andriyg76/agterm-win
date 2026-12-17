@@ -34,10 +34,10 @@ struct TitleBarTests {
     }
 
     @Test func titleClearsTheMenuInTheCombinedCaption() {
-        #expect(bar.title == .init(left: 548, right: 862))
-        #expect(TitleBar(width: 1300, sidebarWidth: 0, dpi: 96).title.left == 388)
+        #expect(bar.title == .init(left: 615, right: 862))
+        #expect(TitleBar(width: 1300, sidebarWidth: 0, dpi: 96).title.left == 455)
         #expect(TitleBar(width: 200, sidebarWidth: 240, dpi: 96).title.isEmpty)
-        #expect(bar.menuSpans.map { MenuBarLayout.titles[$0.index] } == ["File", "Edit", "View", "Navigate", "Help"])
+        #expect(bar.menuSpans.map { MenuBarLayout.titles[$0.index] } == ["File", "Edit", "View", "Navigate", "Window", "Help"])
     }
 
     @Test func theToggleEndsTheSidebarAndTheMenuStartsOverTheTerminal() {
@@ -52,7 +52,7 @@ struct TitleBarTests {
     @Test func spansScaleWithTheMonitor() {
         let scaled = TitleBar(width: 2600, sidebarWidth: 480, dpi: 192)
         #expect(scaled.height == 80 && scaled.contentTop == 80)
-        #expect(scaled.title.left == 1096 && scaled.span(of: .sidebar) == .init(left: 400, right: 480))
+        #expect(scaled.title.left == 1230 && scaled.span(of: .sidebar) == .init(left: 400, right: 480))
         #expect(scaled.span(of: .close) == .init(left: 2508, right: 2600))
     }
 
@@ -61,7 +61,7 @@ struct TitleBarTests {
         #expect(bar.hit(x: 260, y: 20, topBorder: 6) == .menuTab(0))
         #expect(bar.hit(x: 260, y: 40, topBorder: 6) == .outside)
         #expect(bar.hit(x: 100, y: 20, topBorder: 6) == .caption)
-        #expect(bar.hit(x: 600, y: 20, topBorder: 6) == .caption)
+        #expect(bar.hit(x: 700, y: 20, topBorder: 6) == .caption)
         for button in TitleBar.Button.allCases where bar.shows(button) {
             let span = bar.span(of: button)
             #expect(bar.hit(x: (span.left + span.right) / 2, y: 20, topBorder: 6) == .button(button))

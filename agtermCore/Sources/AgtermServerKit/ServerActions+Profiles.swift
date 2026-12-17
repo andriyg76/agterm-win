@@ -11,7 +11,7 @@ extension ServerActions {
         return launchable.isEmpty && profilesFile == nil ? nil : LaunchProfiles.control(launchable, defaultName: defaultProfile?.name)
     }
 
-    public func launchProfilesFile() -> String? { profilesFile.map { WirePath.toWire($0.path) } }
+    public func launchProfilesEditor() -> String? { profilesFile.flatMap { panes.shell?.editorLine($0.path) } }
 
     /// launchable are the detected profiles with `profilesFile` over them.
     var launchable: [LaunchProfile] {

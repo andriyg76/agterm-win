@@ -78,6 +78,9 @@ public struct NativeSettings: Codable, Equatable, Sendable {
     public var localSessions: [LocalSession] = []
     /// defaultProfile names the launch profile New Session's shortcut starts; nil is the first.
     public var defaultProfile: String?
+    /// remoteDefaultProfiles is New Session's default on each remote with launch profiles, by remote name; a remote
+    /// without one starts the profile its server reports as default.
+    public var remoteDefaultProfiles: [String: String] = [:]
     public var selectedLocal: Int?
     /// serverLaunch is the choice made for each WSL distribution's agterm-server, by distribution name.
     public var serverLaunch: [String: ServerLaunch] = [:]
@@ -190,6 +193,7 @@ public struct NativeSettings: Codable, Equatable, Sendable {
         localSessions = try container.decodeIfPresent([LocalSession].self, forKey: .localSessions) ?? []
         selectedLocal = try container.decodeIfPresent(Int.self, forKey: .selectedLocal)
         defaultProfile = try container.decodeIfPresent(String.self, forKey: .defaultProfile)
+        remoteDefaultProfiles = try container.decodeIfPresent([String: String].self, forKey: .remoteDefaultProfiles) ?? [:]
         serverLaunch = try container.decodeIfPresent([String: ServerLaunch].self, forKey: .serverLaunch) ?? [:]
         sidebarWidthPoints = try container.decodeIfPresent(Double.self, forKey: .sidebarWidthPoints) ?? SidebarWidthLimits.defaultPoints
         sidebarVisible = try container.decodeIfPresent(Bool.self, forKey: .sidebarVisible) ?? true
@@ -216,6 +220,7 @@ public struct NativeSettings: Codable, Equatable, Sendable {
         if !placements.isEmpty { try container.encode(placements, forKey: .placements) }
         try container.encode(fullscreen, forKey: .fullscreen)
         try container.encodeIfPresent(defaultProfile, forKey: .defaultProfile)
+        if !remoteDefaultProfiles.isEmpty { try container.encode(remoteDefaultProfiles, forKey: .remoteDefaultProfiles) }
         try container.encode(serverLaunch, forKey: .serverLaunch)
         try container.encode(sidebarWidthPoints, forKey: .sidebarWidthPoints)
         try container.encode(sidebarVisible, forKey: .sidebarVisible)
@@ -229,7 +234,7 @@ public struct NativeSettings: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case fontPoints, appearance, notifications, general, interface, agentStatus, keyMapping, frame, maximized, fullscreen, placements,
-             localSessions, selectedLocal, defaultProfile,
+             localSessions, selectedLocal, defaultProfile, remoteDefaultProfiles,
              serverLaunch, sidebarWidthPoints, sidebarVisible, sidebarTint, noticeBarPosition, blockedStatusSound, updates,
              phoneIdleMinutes, pairingSshd
     }

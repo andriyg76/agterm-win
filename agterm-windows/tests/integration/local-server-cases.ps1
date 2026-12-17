@@ -232,3 +232,55 @@ $shellCases["server-dashboard"] = {
     Invoke-Ctl $state @("session", "status", "idle", "--target", $b) | Out-Null
     $failures
 }
+
+# server-new-session: a server window's File ▸ New Session lists the server's own launch profiles, starts one there,
+# and its Edit Profiles… opens the server's profiles.properties in a new session there, through the server's %EDITOR%
+$shellPreparations["server-new-session"] = { param($state) Start-LocalServer $state -Environment @{ EDITOR = "cmd /k type" } }
+$shellLaunches["server-new-session"] = $localServerLaunch
+$shellCaseLimits["server-new-session"] = 300
+$shellTeardowns["server-new-session"] = { param($Shell) Stop-LocalServer $Shell }
+$shellCases["server-new-session"] = {
+    param($Shell)
+    if ($localServer.Failure) { return @($localServer.Failure) }
+    [AgtermWin32]::SetThreadDpiAwarenessContext([IntPtr](-4)) | Out-Null
+    $state = $Shell.State
+    $open = Open-ServerWindow $Shell $localServerName
+    if ($open.Failure) { return @($open.Failure) }
+    $window = $open.Window
+    $remote = (Get-RemoteWindow $state $localServerName).id
+    $sessions = { @((Invoke-Ctl $state @("tree", "--window", $remote)).result.tree.workspaces | % { $_.sessions } | ? { $_ }) }
+    $failures = @()
+
+    # Open-NewSession opens File ▸ New Session in the server window and returns its submenu
+    function Open-NewSession {
+        $sidebarPts = (Invoke-Ctl $state @("tree", "--window", $remote)).result.tree.sidebarWidth
+        $bar = Get-Bar $window $(if ($sidebarPts) { $sidebarPts } else { 220 })
+        Send-Click $window (Get-Centre $bar "file") $bar.MenuMiddle
+        $file = Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "#32768") | Select-Object -First 1 } 5
+        if (-not $file) { return $null }
+        Open-Submenu $Shell $file "New Session"
+    }
+
+    Note "File > New Session lists the server's profiles"
+    $menu = Wait-Until { $m = Open-NewSession; if ($m -and ([AgtermWin32]::MenuTitles($m) -contains "Default Profile")) { $m } elseif ($m) { Send-Escape $m; Send-Escape $m; $null } } 30
+    if (-not $menu) { return @("the server window's File > New Session never listed the server's profiles") }
+    $titles = @([AgtermWin32]::MenuTitles($menu) | ? { $_ })
+    Save-ScreenSnapshot $Shell "server-new-session-menu"
+    if ($titles[-1] -ne "Edit Profiles…") { $failures += "New Session ends with '$($titles[-1])', not Edit Profiles…" }
+    $before = (& $sessions).Count
+    if (-not (Choose-MenuItem $Shell $menu $titles[0])) { return $failures + "New Session has no $($titles[0])" }
+    $started = Wait-Until { $s = & $sessions; if ($s.Count -gt $before) { $s | ? { $_.profile -eq $titles[0] } | Select-Object -First 1 } } 30
+    if (-not $started) { $failures += "picking $($titles[0]) started no session of that profile on the server" }
+
+    Note "Edit Profiles… edits the server's profiles.properties there"
+    $menu = Open-NewSession
+    if (-not $menu) { return $failures + "File > New Session did not open again" }
+    if (-not (Choose-MenuItem $Shell $menu "Edit Profiles…")) { return $failures + "New Session has no Edit Profiles…" }
+    $editor = Wait-Until { & $sessions | ? { $_.name -eq "profiles.properties" } | Select-Object -First 1 } 30
+    if (-not $editor) { return $failures + "Edit Profiles… started no profiles.properties session on the server" }
+    if (-not (Wait-SessionText $state $editor.id "profiles.properties: agterm-win's launch profiles")) {
+        $failures += "the editor session shows: $((Invoke-Ctl $state @("session", "text", "--target", $editor.id)).result.text)"
+    }
+    Save-Snapshot $Shell "server-edit-profiles" $window
+    $failures
+}
