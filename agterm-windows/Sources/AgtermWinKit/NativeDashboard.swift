@@ -48,7 +48,14 @@ public enum NativeDashboard {
     /// `fill`, the scope's other sessions follow it in sidebar order, as the GUI toggle fills its grid.
     @MainActor
     public static func mruSessions(recent: [UUID], store: AppStore, fill: Bool = false) -> [UUID] {
-        let scope = store.navigableSessions.filter { $0.content == .terminal }.map(\.id)
+        mruSessions(recent: recent, stores: [store], fill: fill)
+    }
+
+    /// mruSessions(recent:stores:fill:) is the same over several trees, as a server window grids its catalogs' sessions;
+    /// the fill follows the trees in order.
+    @MainActor
+    public static func mruSessions(recent: [UUID], stores: [AppStore], fill: Bool = false) -> [UUID] {
+        let scope = stores.flatMap { $0.navigableSessions.filter { $0.content == .terminal }.map(\.id) }
         let inScope = Set(scope)
         let ordered = recent.filter(inScope.contains)
         return fill ? ordered + scope.filter { !ordered.contains($0) } : ordered

@@ -45,8 +45,7 @@ extension NativeShell {
     /// hasDashboardContent is whether the MRU grid has a terminal session in scope to open over, the same pull
     /// `toggleDashboard` opens from; the button and Navigate ▸ Dashboard are disabled without one (umputun/agterm#1240).
     var hasDashboardContent: Bool {
-        let ids = Set(locals.map(\.id))
-        return NativeDashboard.mruSessions(recent: recentSessions, store: localStore, fill: true).contains(where: ids.contains)
+        !dashboardMRU.isEmpty
     }
 
     /// enabled is whether a title bar button can act now; one that cannot stays in place, drawn dimmed.

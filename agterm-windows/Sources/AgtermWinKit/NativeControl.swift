@@ -215,6 +215,12 @@ public protocol NativeControlHost: AnyObject {
     func typeQuick(_ text: String) -> Bool
     var quickScreen: (lines: [String], rows: Int)? { get }
     var dashboard: NativeControl.Dashboard? { get }
+    /// dashboardStores are the trees whose terminal sessions the dashboard grids: the local window's, or a server
+    /// window's catalogs; dashboardSessions are their sessions with a terminal here, and dashboardHasSplit whether one's
+    /// split has its own terminal to be a cell.
+    var dashboardStores: [AppStore] { get }
+    var dashboardSessions: [UUID] { get }
+    func dashboardHasSplit(_ id: UUID) -> Bool
     /// recentSessions are the window's sessions, most recently selected first.
     var recentSessions: [UUID] { get }
     /// sidebarWidthPoints is the stored divider position echoed by `sidebar.width`.
@@ -908,6 +914,9 @@ public enum NativeControl {
 
 extension NativeControlHost {
     public var windowID: UUID { LocalWindow.id }
+    public var dashboardStores: [AppStore] { [localStore] }
+    public var dashboardSessions: [UUID] { localSessions.map(\.id) }
+    public func dashboardHasSplit(_ id: UUID) -> Bool { localStore.session(withID: id)?.hasSplit == true }
     public func openRemoteOverlay(_ id: UUID, _ open: NativeOverlay.Open) -> ControlResponse? { nil }
     public func openRemotePage(_ id: UUID, _ overlay: HtmlOverlay, sizePercent: Int?, color: String?, follow: Bool) -> ControlResponse? { nil }
 }
