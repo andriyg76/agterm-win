@@ -32,6 +32,13 @@ $shellCases["clipboard-search"] = {
         $failures += "copy after select-all replied $($copied | ConvertTo-Json -Compress)"
     }
     if ((Read-Clipboard) -ne "clip-124") { $failures += "copy changed the clipboard to '$(Read-Clipboard)'" }
+    # #737: a line the terminal wrapped copies as one line
+    $long = "w737-" * 80
+    Invoke-Ctl $state @("session", "type", "--target", $id, "echo ('w737-' * 80)`r") | Out-Null
+    if (-not (Wait-Until { ((& $screen) -replace '\s', '') -match [regex]::Escape($long) } 15)) { $failures += "the long echo never showed: $(& $screen)" }
+    Invoke-Ctl $state @("session", "select-all", "--target", $id) | Out-Null
+    $wrapped = Invoke-Ctl $state @("session", "copy", "--target", $id)
+    if (-not $wrapped.ok -or $wrapped.result.text -notmatch [regex]::Escape($long)) { $failures += "a wrapped line copied as $($wrapped | ConvertTo-Json -Compress)" }
 
     Note "search counts the matches from the newest and steps older"
     $found = Invoke-Ctl $state @("session", "search", "marker-124", "--target", $id)
