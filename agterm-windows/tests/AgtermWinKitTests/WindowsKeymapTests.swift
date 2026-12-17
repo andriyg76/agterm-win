@@ -136,7 +136,7 @@ struct WindowsKeymapTests {
         #expect(press(&keymap, "w", control: true) == .command(.closeSession))
         #expect(keymap.press(Chord(mods: [.control], key: "f4")) == .command(.closeSession))
         #expect(keymap.shortcuts[.closeSession] == "Ctrl+W / Ctrl+F4")
-        #expect(press(&keymap, "f", control: true) == .command(.find))
+        #expect(press(&keymap, "f", control: true, shift: true) == .command(.find))
         #expect(keymap.shortcuts[.nextSession] == "Ctrl+Alt+Right" && keymap.shortcuts[.fontBigger] == "Ctrl+Shift+=")
         #expect(keymap.shortcuts[.renameSession] == "" && keymap.diagnostics.isEmpty)
         #expect(press(&keymap, "p", control: true) == .command(.sessionPalette))
@@ -163,7 +163,7 @@ struct WindowsKeymapTests {
         var keymap = defaults()
         for chord in [Chord(mods: [.control], key: "d"), Chord(mods: [.control], key: "j"), Chord(mods: [.control], key: "z"),
                       Chord(mods: [.control, .shift], key: "n"),
-                      Chord(mods: [.control, .shift], key: "w"), Chord(mods: [.control, .shift], key: "f"),
+                      Chord(mods: [.control, .shift], key: "w"), Chord(mods: [.control], key: "f"),
                       Chord(mods: [.control], key: "="), Chord(mods: [.control], key: "tab"),
                       Chord(mods: [.control, .shift], key: "tab"), Chord(mods: [], key: "f2"),
                       Chord(mods: [.option], key: "left"), Chord(mods: [.option], key: "right"),

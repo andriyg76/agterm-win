@@ -57,7 +57,7 @@ public enum BuiltinAction: String, CaseIterable, Sendable {
         // macOS's Cmd-[ / Cmd-] as agterm-win's Cmd chords go: Ctrl+[ is Esc in a terminal, and Alt+Left/Right stay the shell's
         case .sessionBack: Chord(mods: [.control, .shift], key: "[")
         case .sessionForward: Chord(mods: [.control, .shift], key: "]")
-        case .toggleSearch: Chord(mods: [.control], key: "f")
+        case .toggleSearch: Chord(mods: [.control, .shift], key: "f")
         case .increaseFontSize: Chord(mods: [.control, .shift], key: "=")
         case .decreaseFontSize: Chord(mods: [.control], key: "-")
         case .resetFontSize: Chord(mods: [.control], key: "0")

@@ -16,7 +16,7 @@ These defaults are applied by this change. Existing menu/control actions stay av
 | Close Session | Command+W | Ctrl+W; Ctrl+F4 | Dismiss a visible overlay first; otherwise close the session. Ctrl+F4 is available when it is free in the keymap. |
 | Previous / next session | Command+Option+Up / Down | Ctrl+Alt+Left / Right | Sidebar order, wrapping; distinct from the recent-session switcher. |
 | Back / forward | Command+[ / Command+] | Ctrl+Shift+[ / Ctrl+Shift+] | The sessions this window showed, as a browser's history (`session_back` / `session_forward`). Ctrl+[ is Esc in a terminal, and Alt+Left/Right stay the shell's. |
-| Find | Command+F | Ctrl+F | Search terminal output. |
+| Find | Command+F | Ctrl+Shift+F | Search terminal output; agterm-linux's chord, so Ctrl+F stays the shell's. |
 | Increase font size | Command++ | Ctrl++ | The plus key is Ctrl+Shift+= (`ctrl+shift+=` in keymap.conf); Ctrl+= is not an alias. |
 | Decrease / reset font size | Command+- / Command+0 | Ctrl+- / Ctrl+0 | Focused terminal. |
 | Split side by side | Command+D | Ctrl+Shift+D | Show/hide a side-by-side split; Ctrl+D remains available to the shell. |
@@ -80,7 +80,7 @@ change for installations without an explicit override. Existing `keymap.conf` fi
 binding keeps its chord when a new default would otherwise displace it. Removed defaults are not compatibility aliases;
 a user can still explicitly map a supported action to an old combination.
 
-Retired defaults include Ctrl+Shift+N/W/F for New Session on Server / Close Session / Find,
+Retired defaults include Ctrl+Shift+N/W for New Session on Server / Close Session, Ctrl+F for Find,
 Ctrl+= for increasing font size, Alt+Shift+=/- for splits, Alt+Left/Right for pane focus, F2 for Rename,
 Ctrl+Shift+R for Restart, and Ctrl+Shift+K for Clear Scrollback.
 Ctrl+Tab no longer steps through sidebar neighbors; it is the recent-session switcher.
