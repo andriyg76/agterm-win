@@ -599,6 +599,15 @@ above. That it follows the drag and paste tests releasing their named pasteboard
   `clients=0`. A loop of the gate script on one distribution failed on its second run.
 - **Fix.** The case closes the server's sessions before it starts; 8 of 8 runs passed on the distribution that failed.
 
+### `HostSessionsTests.anAnswerTravelsOnStandardInputAndItsCommandNamesOnlyThePane`: "Unexpected end of file"
+
+- **Symptom.** `Caught error: .dataCorrupted(... "The given data was not valid JSON." ... "Unexpected end of file")` at
+  the line decoding `server.seen.stdin`.
+- **Runs.** A local `make test-ios`, 2026-12-17; not yet seen on CI.
+- **Cause, from the code.** The test's `TestSSHServer` answered with `.exit`, which writes its reply and closes the
+  channel at once, so the client's answer on stdin could still be in flight when the server recorded nothing more.
+- **Fix.** The test answers with `.exitAfterInput`, which replies only after the client closes its input.
+
 ### `WindowContentViewTitlebarTests.testTitlebarShowsMirroredContextWithoutALocalValue`
 
 - **Symptom.** `XCTAssertGreaterThan failed: ("0") is not greater than ("20")` at the context pixel check.
