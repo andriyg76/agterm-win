@@ -22,6 +22,17 @@ struct TitleBarTests {
         #expect(TitleBar.Button.attention.command == .attentionPalette)
     }
 
+    @Test func theDashboardStripsTheBarToItsTitleAndExit() {
+        let stripped = TitleBar(width: 1300, sidebarWidth: 0, dpi: 96, attention: true, update: true,
+                                windowMark: WindowMark(tint: nil, name: "api"), dashboard: true)
+        #expect(stripped.trailing == [.dashboard] && stripped.menuSpans.isEmpty)
+        #expect(stripped.span(of: .dashboard) == .init(left: 1122, right: 1162))
+        #expect(!stripped.shows(.sidebar) && !stripped.shows(.back) && !stripped.shows(.split) && stripped.shows(.close))
+        #expect(stripped.title == .init(left: 50, right: 1112))
+        #expect(stripped.hit(x: 300, y: 10, topBorder: 0) == .caption)
+        #expect(stripped.hit(x: 1130, y: 10, topBorder: 0) == .button(.dashboard))
+    }
+
     @Test func titleClearsTheMenuInTheCombinedCaption() {
         #expect(bar.title == .init(left: 548, right: 862))
         #expect(TitleBar(width: 1300, sidebarWidth: 0, dpi: 96).title.left == 388)

@@ -332,11 +332,35 @@ typedef struct {
 /// `mark_*` is the window's mark in `[mark_left, mark_right)`: `mark_label` the window's name or NULL, `mark_parts` 0 untinted,
 /// 1 a dot of the tint beside the name, 2 the name in a capsule of the tint, the tint being `mark_light`/`mark_dark` RGB.
 /// `footer_*` is the sidebar footer's strip, painted in the footer's color; an empty one when the sidebar is hidden.
+/// `dashboard`, when not NULL, is the open dashboard drawn below the bar in place of the plain background.
+typedef struct nt_dashboard nt_dashboard;
 void nt_title_bar_paint(void *window, uint32_t dpi, int32_t height, int32_t menu_bottom, int32_t icon_width, int32_t icon_lit,
                         const uint16_t *title, int32_t title_left, int32_t title_right, const nt_title_button *buttons,
                         int32_t count, int32_t active, const nt_menu_tab *tabs, int32_t tab_count, int32_t mark_left,
                         int32_t mark_right, uint32_t mark_light, uint32_t mark_dark, int32_t mark_parts, const uint16_t *mark_label,
-                        int32_t footer_right, int32_t footer_top, int32_t footer_bottom);
+                        int32_t footer_right, int32_t footer_top, int32_t footer_bottom, const nt_dashboard *dashboard);
+
+// The dashboard's cards in client pixels, colors 0xRRGGBB. A card is rounded and framed in `border`, or ringed in
+// `foreground` when highlighted; its chip, an empty rectangle for none, is a capsule of `chip_fill` with `chip_label`
+// centred in `chip_text`. `cover` 1 (a page) or 2 (a program) draws what hides the pane in its session, with its
+// `cover_source` and a page's `cover_title`, in place of the terminal.
+typedef struct {
+    int32_t left, top, right, bottom;
+    int32_t highlighted;
+    int32_t chip_left, chip_top, chip_right, chip_bottom;
+    uint32_t chip_fill, chip_text;
+    const uint16_t *chip_label;
+    int32_t cover;
+    const uint16_t *cover_source, *cover_title;
+} nt_dashboard_card;
+struct nt_dashboard {
+    uint32_t background, foreground, border;
+    float radius, ring;
+    const nt_dashboard_card *cards;
+    int32_t count;
+};
+// nt_dashboard_text_width is `text`'s width in a chip's font at `dpi`.
+int32_t nt_dashboard_text_width(uint32_t dpi, const uint16_t *text);
 // A tooltip over rectangles of `parent`'s client; nt_tooltip_set with an empty text removes the tool `id`.
 void *nt_tooltip_create(void *parent);
 void nt_tooltip_for_control(void *tip, void *parent, void *control, const uint16_t *text);
