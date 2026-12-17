@@ -18,6 +18,60 @@ public enum TerminalLink {
         return (text, index)
     }
 
+    /// Line is one buffer row: its cells as `row` reads them, and whether the terminal wrapped it onto the next.
+    public struct Line {
+        public var runes: [UInt32]
+        public var wrapped: Bool
+        public init(runes: [UInt32], wrapped: Bool) {
+            self.runes = runes
+            self.wrapped = wrapped
+        }
+    }
+
+    /// logical is the text of the line holding cell `column` of buffer line `at`, joined with the rows it runs over:
+    /// one the terminal wrapped, and one a program broke at the right edge (within `margin` cells) before a row that
+    /// starts indented, its indent dropped, as Claude Code breaks a long address. `line` gives nil past the buffer.
+    public static func logical(at: Int, column: Int, margin: Int = 3, span: Int = 8,
+                               line: (Int) -> Line?) -> (text: [Character], index: Int) {
+        guard let here = line(at) else { return ([], -1) }
+        func indent(_ runes: [UInt32]) -> Int { runes.prefix { $0 == 0 || $0 == 32 }.count }
+        /// joins is the number of leading cells `next` drops to continue `row`, nil when it starts a line of its own
+        func joins(_ row: Line, _ next: Line) -> Int? {
+            if row.wrapped { return 0 }
+            guard let last = row.runes.lastIndex(where: { $0 != 0 && $0 != 32 }), last >= row.runes.count - 1 - margin else { return nil }
+            let skip = indent(next.runes)
+            return skip > 0 && skip < next.runes.count ? skip : nil
+        }
+        var rows = [(runes: here.runes, skip: 0)]
+        var first = at, current = here
+        while first > at - span, let previous = line(first - 1), let skip = joins(previous, current) {
+            rows[0].skip = skip
+            rows.insert((previous.runes, 0), at: 0)
+            first -= 1
+            current = previous
+        }
+        current = here
+        var last = at
+        while last < at + span, let next = line(last + 1), let skip = joins(current, next) {
+            rows.append((next.runes, skip))
+            last += 1
+            current = next
+        }
+        var text: [Character] = []
+        var index = -1
+        for (offset, row) in rows.enumerated() {
+            let cells = Array(row.runes.dropFirst(row.skip))
+            let isHere = first + offset == at
+            let part = self.row(cells, column: isHere ? column - row.skip : 0)
+            if isHere { index = column < row.skip ? -1 : text.count + part.index }
+            // a row's trailing blanks end it unless the terminal wrapped it
+            var piece = part.text
+            if offset + 1 < rows.count, rows[offset + 1].skip > 0 { while piece.last == " " { piece.removeLast() } }
+            text += piece
+        }
+        return (text, index)
+    }
+
     /// url is the address whose characters include `index`, with `www.` given https and closing punctuation trimmed.
     public static func url(in text: [Character], at index: Int) -> String? {
         guard text.indices.contains(index), !separates(text[index]) else { return nil }

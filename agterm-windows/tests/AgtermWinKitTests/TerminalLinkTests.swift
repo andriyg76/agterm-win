@@ -32,6 +32,42 @@ struct TerminalLinkTests {
         #expect(url("x=https://a.io", at: 3) == "https://a.io")
     }
 
+    /// screen lays `rows` out `width` cells wide, the ones ending in `\` wrapped by the terminal
+    private func screen(_ rows: [String], width: Int) -> (Int) -> TerminalLink.Line? {
+        { index in
+            guard rows.indices.contains(index) else { return nil }
+            var row = rows[index]
+            let wrapped = row.hasSuffix("\\")
+            if wrapped { row.removeLast() }
+            let runes = row.unicodeScalars.map(\.value) + Array(repeating: 0, count: max(0, width - row.unicodeScalars.count))
+            return TerminalLink.Line(runes: runes, wrapped: wrapped)
+        }
+    }
+
+    private func link(_ rows: [String], width: Int, row: Int, column: Int) -> String? {
+        let line = TerminalLink.logical(at: row, column: column, line: screen(rows, width: width))
+        return TerminalLink.url(in: line.text, at: line.index)
+    }
+
+    @Test func anAddressAProgramBrokeAtTheEdgeJoinsItsIndentedRest() {
+        let rows = ["  files, including Abstract.java",
+                    "  (https://stash.example/browse/src/main/Abstr",
+                    "  act.java?at=539a). Workspace rules require",
+                    "  definitions."]
+        #expect(link(rows, width: 46, row: 1, column: 10) == "https://stash.example/browse/src/main/Abstract.java?at=539a")
+        #expect(link(rows, width: 46, row: 2, column: 5) == "https://stash.example/browse/src/main/Abstract.java?at=539a")
+        #expect(link(rows, width: 46, row: 2, column: 30) == nil)
+    }
+
+    @Test func anAddressTheTerminalWrappedJoinsAsIs() {
+        #expect(link(["see https://a.io/lo\\", "ng/x done"], width: 19, row: 1, column: 1) == "https://a.io/long/x")
+    }
+
+    @Test func aRowShortOfTheEdgeOrAnUnindentedNextRowStaysAlone() {
+        #expect(link(["see https://a.io/x", "  more"], width: 40, row: 0, column: 6) == "https://a.io/x")
+        #expect(link(["see https://a.io/x", "more"], width: 18, row: 0, column: 6) == "https://a.io/x")
+    }
+
     private func path(_ line: String, at index: Int) -> String? { TerminalLink.path(in: Array(line), at: index) }
 
     @Test func findsThePathUnderTheClick() {
