@@ -401,13 +401,7 @@ public struct AuthorizedPhones: Sendable {
     }
 
     // UTC with `Z`, which OpenSSH reads from 9.1; an invite is issued only by sshd 9.3 or later, see `matchedConfig`
-    static func expiryText(_ date: Date) -> String {
-        let format = DateFormatter()
-        format.locale = Locale(identifier: "en_US_POSIX")
-        format.timeZone = TimeZone(identifier: "UTC")
-        format.dateFormat = "yyyyMMddHHmmss'Z'"
-        return format.string(from: date)
-    }
+    static func expiryText(_ date: Date) -> String { UTCTime.compact(date) }
 
     /// cleanName drops control characters, whitespace and quotes: the name ends agterm's marker comment, which must stay
     /// one unquoted field for the entry to read back as agterm's.
