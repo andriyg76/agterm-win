@@ -826,6 +826,8 @@ public struct ControlResult: Codable, Sendable, Equatable {
     public var macCatalog: CatalogVersions?
     /// profiles are the shells a Windows host starts, for `version`; a Mac or Linux host omits them.
     public var profiles: [ControlLaunchProfile]?
+    /// profilesFile is the host's `profiles.properties` as a wire path, beside `profiles`, for a viewer to edit there.
+    public var profilesFile: String?
     /// receipt answers a command sent with an operation id, and `catalog.op`.
     public var receipt: CatalogReceipt?
     /// The restore-mode policy for `restore.mode`, and the header `zmx list` repeats so its rows can be

@@ -44,8 +44,11 @@ public final class ServerActions: ControlActions {
     var pendingCloses: PendingCloseJournal?
     /// recentItems caches `recentClosed` for the catalog, which projects it on every refresh; a served command drops it.
     var recentItems: [ControlRecentItem]?
-    /// profiles are the shells a Windows server starts by name (`ServerProfiles`); empty elsewhere.
+    /// profiles are the shells a Windows server detects (`ServerProfiles`); empty elsewhere. `launchable` puts
+    /// `profilesFile` over them.
     var profiles: [LaunchProfile] = []
+    /// profilesFile is a Windows server's `profiles.properties`, reread on every ask so an edit needs no restart.
+    var profilesFile: URL?
     /// phonePaired says whether this user has paired a phone, the only viewer an agent question is held for.
     var phonePaired: () -> Bool = { AuthorizedPhones.anyPaired(file: HostIdentity.current().defaultKeysFile) }
     var heldSweep: Task<Void, Never>?
