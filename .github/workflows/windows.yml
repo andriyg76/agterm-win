@@ -43,6 +43,8 @@ jobs:
       ref: ${{ github.sha }}
       # server.yml runs the server tests itself when the server or the core changed
       tests: false
+      # a package built from the same server inputs is taken from the cache with the version it was stamped with
+      reuse: true
 
   # the real window on the runner's interactive desktop, as tests/integration/README.md runs it locally
   app:
