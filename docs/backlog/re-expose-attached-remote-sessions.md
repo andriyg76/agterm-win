@@ -80,8 +80,11 @@ Cross-cutting:
 - Echo, decided: by window id, no host identity. A relayed window carries its origin's window id (a UUID, unique
   across hosts), so when A relays B's own window back, B sees one of its own window ids and drops it. S, one
   predicate test.
-- Teardown: unexposing the window, closing it, or losing A–C ends every spliced stream of it, and B shows its normal
-  disconnected state, never a stale replica. M; this is the one place that earns tests (race).
+- Teardown, decided: when A goes down, the B–A link drops, the A–C link drops, or A unexposes or closes the window,
+  B shows the relayed window as unavailable / offline, the way it shows a remote window whose host is unreachable,
+  never a stale replica. C is not affected: its sessions and daemons keep running, B was only one more viewer there.
+  When the relay is back B reconnects as for any remote window. A ends every spliced stream of the window it lost.
+  M; this is the one place that earns tests (race).
 - One-hop refusal: a relayed row is never listed by B's catalog to anyone. S, one predicate test.
 - agterm-win as A: the leg to C is `wsl.exe` (`WSLTransport`), so the splice takes a transport argv, not an ssh
   argv; agterm-win already serves streams (`StreamBridge+Windows`).
