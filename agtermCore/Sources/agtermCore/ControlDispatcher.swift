@@ -32,6 +32,10 @@ public struct ControlDispatcher {
             return dispatchTint(request)
         case .workspaceDefaultDir:
             return dispatchWorkspaceDefaultDir(request)
+        case .sessionSnooze:
+            return dispatchSessionSnooze(request)
+        case .sessionUnsnooze:
+            return actions.unsnoozeSession(request.target, window: request.args?.window)
         case .sessionRestart:
             return await dispatchSessionRestart(request)
         case .sessionSplit, .sessionSplitClose, .sessionSwap, .sessionLead, .sessionScratch, .sessionFocus,

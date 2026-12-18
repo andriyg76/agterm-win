@@ -117,6 +117,9 @@ public struct ControlTree: Codable, Sendable, Equatable {
     /// older app.
     public let canGoBack: Bool?
     public let canGoForward: Bool?
+    /// snoozeWakeMode is the wake mode a snooze naming none takes here (`never`, `while-blocked`, `on-blocked`), the read
+    /// side of Settings ▸ Notifications.
+    public let snoozeWakeMode: String?
 
     public init(workspaces: [ControlWorkspaceNode], idleMs: Int? = nil, autoFollowMs: Int? = nil,
                 attentionIncludesActive: Bool? = nil, attentionNavigationAcrossWindows: Bool? = nil,
@@ -130,11 +133,12 @@ public struct ControlTree: Codable, Sendable, Equatable {
                 indexUnsaved: Bool? = nil, snapshotUnsaved: Bool? = nil, linkOpenMode: String? = nil,
                 sidebarDensity: String? = nil, sidebarWorkspaceWeight: String? = nil, dialogStyle: String? = nil,
                 appIcon: String? = nil, serverUpdates: String? = nil, canGoBack: Bool? = nil, canGoForward: Bool? = nil,
-                sidebarPanel: ControlSidebarPanelNode? = nil) {
+                sidebarPanel: ControlSidebarPanelNode? = nil, snoozeWakeMode: String? = nil) {
         self.workspaces = workspaces
         self.dialogStyle = dialogStyle
         self.appIcon = appIcon
         self.serverUpdates = serverUpdates
+        self.snoozeWakeMode = snoozeWakeMode
         self.canGoBack = canGoBack
         self.canGoForward = canGoForward
         self.sidebarPanel = sidebarPanel

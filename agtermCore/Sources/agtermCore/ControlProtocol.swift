@@ -30,6 +30,8 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case sessionType = "session.type"
     case sessionStatus = "session.status"
     case sessionFlag = "session.flag"
+    case sessionSnooze = "session.snooze"
+    case sessionUnsnooze = "session.unsnooze"
     case sessionContext = "session.context"
     case sessionInfo = "session.info"
     case sessionProgress = "session.progress"
@@ -598,6 +600,10 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     public var viewer: String?
     /// context is an excerpt of the agent's text leading to an `ask.agent` question, shown with it in the phone list.
     public var context: String?
+    /// until is the epoch time a `session.snooze` returns the session at, absolute so every hop keeps one time.
+    public var until: Double?
+    /// wake is a `session.snooze` wake mode by its public name (`never`, `while-blocked`, `on-blocked`).
+    public var wake: String?
 
     public init(name: String? = nil, cwd: String? = nil, targets: [String]? = nil,
                 workspace: String? = nil, workspaceName: String? = nil,

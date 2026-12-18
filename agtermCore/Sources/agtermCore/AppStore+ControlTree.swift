@@ -136,7 +136,11 @@ extension AppStore {
                                           collapsed: !session.isExpanded && parents.contains(session.id) ? true : nil,
                                           content: session.content == .page ? "page" : nil, info: session.effectiveInfo,
                                           remoteSessionID: session.remoteSessionID, followsCompanions: session.parentID == nil && session.remotePresentation?.followsCompanions == true ? true : nil,
-                                          progress: progressNodes(of: session))
+                                          progress: progressNodes(of: session),
+                                          snoozedUntil: activeSnooze(session)?.until.timeIntervalSince1970,
+                                          snoozeEffectiveUntil: snoozeReturn(of: session)?.timeIntervalSince1970,
+                                          snoozeWake: snoozeMode(of: session)?.rawValue,
+                                          snoozeShowing: isSnoozed(session) ? session.snoozeShowing : nil)
             }
             return ControlWorkspaceNode(id: workspace.id.uuidString, name: workspace.name,
                                         active: workspace.id == activeWorkspaceID,
@@ -166,7 +170,7 @@ extension AppStore {
                            appIcon: appIcon?.rawValue, serverUpdates: serverUpdates?.rawValue,
                            canGoBack: headless ? nil : canNavigateHistory(.back),
                            canGoForward: headless ? nil : canNavigateHistory(.forward),
-                           sidebarPanel: sidebarPanelNode())
+                           sidebarPanel: sidebarPanelNode(), snoozeWakeMode: snoozeWakeDefault.rawValue)
     }
 
     /// The tree's `paneOverlays`: the panes covered by their own overlay, omitted when neither is.
