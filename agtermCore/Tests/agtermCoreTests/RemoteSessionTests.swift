@@ -490,6 +490,7 @@ struct RemoteSessionTests {
     }
     #endif
 
+    #if !os(Windows) // runs POSIX ssh and zmx stubs
     @Test func screenReachesZmxWithShellPunctuationIntact() throws {
         let fake = try FakeRemote()
         defer { fake.cleanUp() }
@@ -504,6 +505,7 @@ struct RemoteSessionTests {
         #expect(try fake.recordedZmxDir() == "/tmp/z dir;$(touch pwned)'`x`")
         #expect(try fake.recordedZmxSessionEnv().hasPrefix("session=[] prefix=[]"))
     }
+    #endif
 
     @Test func screenRefusesWhatItCannotPassSafely() {
         #expect(throws: RemoteSession.InvocationError.invalidSession) {
