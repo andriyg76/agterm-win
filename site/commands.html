@@ -5458,7 +5458,8 @@
                 its absence as unknown, never as a match. A release build adds
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">result.updates</span>: <span style="font-family: &quot;Fragment Mono&quot;, monospace">automaticChecks</span> and
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">lastCheck</span> (epoch seconds, omitted before the first check); a build without an update feed
-                omits it.
+                omits it. A Windows host, agterm for Windows or agterm-server there, adds
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">result.kind</span> <span style="font-family: &quot;Fragment Mono&quot;, monospace">windows</span>; macOS and Linux omit it.
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
                 Human output is the version, or <span style="font-family: &quot;Fragment Mono&quot;, monospace">version (commit)</span>,

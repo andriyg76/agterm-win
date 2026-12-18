@@ -138,6 +138,9 @@ public final class ServerActions: ControlActions {
         var result = ControlResult(app: identity)
         result.headless = true
         result.versions = catalogVersions
+        #if os(Windows)
+        result.kind = "windows"
+        #endif
         return ControlResponse(ok: true, result: result)
     }
 

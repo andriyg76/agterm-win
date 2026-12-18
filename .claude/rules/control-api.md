@@ -397,6 +397,8 @@ whichever of agterm-win and agterm-server holds the shared state directory (#637
 serving its own. agterm-win's `RemoteHost.inspect` asks
 `version` first and takes a reply listing `profiles` (only Windows hosts list them) as an answered Windows host:
 no install, start or #333 question, only the connect's protocol check.
+Both Windows hosts also answer `version` with `kind: "windows"`, for a viewer naming the host's platform; Mac and
+Linux omit it.
 
 ## Organization commands
 

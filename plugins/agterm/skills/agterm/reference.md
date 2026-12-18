@@ -3270,6 +3270,9 @@ It is build metadata, not a comparison of the executables: a rebuild from the sa
 `installed` is omitted when the bundle cannot be read and by an older app; treat its absence as unknown,
 never as a match.
 
+A Windows host, agterm for Windows or agterm-server there, also returns `result.kind: "windows"`; macOS and Linux
+omit it.
+
 A release build also returns `result.updates`: `automaticChecks` and `lastCheck` (epoch seconds, omitted
 before the first check). A build without an update feed omits it.
 
