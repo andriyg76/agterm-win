@@ -96,7 +96,7 @@ extension Session {
             case .matched(let id, let status):
                 FileHandle.standardOutput.write(Data((try output(id: id, status: status) + "\n").utf8))
             case .closed:
-                FileHandle.standardError.write(Data("session closed\n".utf8))
+                StandardError.write("session closed\n")
                 throw ExitCode(Self.closedExitCode)
             case .timedOut:
                 Self.reportTimeout()
@@ -182,7 +182,7 @@ extension Session {
         }
 
         private static func reportTimeout() {
-            FileHandle.standardError.write(Data("timed out\n".utf8))
+            StandardError.write("timed out\n")
         }
     }
 }

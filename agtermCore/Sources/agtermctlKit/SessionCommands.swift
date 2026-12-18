@@ -791,7 +791,7 @@ struct Session: ParsableCommand {
                         if options.json { SocketClient.printResponse(res, json: true) }
                         // a successful result must carry the status; its absence is a protocol violation, not success.
                         guard let code = res.response.result?.exitCode else {
-                            FileHandle.standardError.write(Data("error: result missing exit code\n".utf8))
+                            StandardError.write("error: result missing exit code\n")
                             throw ExitCode.failure
                         }
                         throw ExitCode(rawValue: Int32(code))

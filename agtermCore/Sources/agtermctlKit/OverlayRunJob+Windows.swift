@@ -179,7 +179,7 @@ extension Session.Overlay {
             do {
                 context = try runner.claim(job, token: token)
             } catch {
-                FileHandle.standardError.write(Data("error: \(error)\n".utf8))
+                StandardError.write("error: \(error)\n")
                 throw ExitCode.failure
             }
             consoleRunner = runner
