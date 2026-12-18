@@ -25,6 +25,8 @@ final class SettingsWindow {
         var phoneIdleMinutes: Int?
         /// pairingSshd is Settings ▸ Phones' Non-standard ssh server, nil for the system sshd.
         var pairingSshd: PairingSshd?
+        /// phonesUseTheme is Settings ▸ Phones' Use this terminal's theme on phones.
+        var phonesUseTheme = false
         /// liveUnavailable is why this launch could not use Live sessions; shown, never edited.
         var liveUnavailable: String?
     }
@@ -74,6 +76,7 @@ final class SettingsWindow {
         case hooksDiagnostics, reloadHooks, alwaysDark, dialogStyle, serverUpdates, appIcon, inputLayoutMode
         case phonesSshd, openSshSettings, phonesList, addPhone, removePhone, phonesNote, phoneIdle
         case pairingEnabled, pairingProgram, choosePairingProgram, pairingConfig, choosePairingConfig, pairingPort, pairingProblem
+        case phonesTheme
     }
 
     static let tabStop = Int32(WS_TABSTOP)
@@ -317,7 +320,7 @@ final class SettingsWindow {
     private var values: Values {
         Values(appearance: appearance, points: points, notifications: notifications, general: general, interface: interface,
                agentStatus: agentStatus, keyMapping: keyMapping, blockedStatusSound: blockedSoundName, serverAtLaunch: serverAtLaunch,
-               phoneIdleMinutes: phoneIdleMinutes, pairingSshd: pairingSshd)
+               phoneIdleMinutes: phoneIdleMinutes, pairingSshd: pairingSshd, phonesUseTheme: phonesUseTheme)
     }
 
     fileprivate func command(_ id: Int32, notification: Int32) {
