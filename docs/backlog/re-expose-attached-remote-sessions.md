@@ -17,7 +17,7 @@ Decided: one **exposed** property per window, with a default by kind.
 
 - A local window is exposed by default, as today, and the user can hide it: its sessions leave the catalog other
   hosts read, and an attach or operation naming them is refused.
-- A remote window (or a window holding attached sessions) is hidden by default, as today, and the user can expose
+- A remote window is hidden by default, as today, and the user can expose
   it: a host attaching to A then sees its sessions and reaches them through A's terminal (relay shape below).
 
 The property needs the usual coverage: a menu / palette toggle, a `window` control command and CLI flag, read-back on
@@ -96,16 +96,12 @@ Cross-cutting:
 First slice with most of the value: exposed flag + catalog + pane attach + presentation, operations refused with a
 reason. Remaining slices: page/overlay/paste splices, then operations.
 
-Scope, decided: the first slice covers remote windows and sessions attached into a local window.
-A remote window's rows come from A's mirror of C, which already holds C's eligibility; an attached session in a local
-window is only a row on A, so A reads C's catalog for it (the same read Attach Remote runs) before listing it, and
-keeps it fresh on that session's presentation link. Adds about an S–M to the catalog row above.
+Decided: window level only, for now. The flag is per window and there is no per-session mark: exposing a remote
+window exposes all its sessions, exposing a local window exposes its local sessions. A session attached into a local
+window stays hidden whatever that window's flag says, so nobody who can ssh into A reaches C without the user
+exposing a remote window. The first slice therefore covers remote windows (rows from A's mirror of C, eligibility
+already C's) and local windows.
 
-Decided: in a local window the window flag covers only its local sessions. An attached session stays hidden even
-in an exposed window until the user marks that session exposed itself, so nobody who can ssh into A reaches C without
-an explicit grant. The per-session mark gets the same coverage as the window flag (toggle, control command,
-read-back, saved with the session) and is disabled on a relayed session (one hop).
-A remote window has no per-session mark: exposing it exposes every one of its sessions, and hiding it hides them all.
-In a local window the per-session mark only adds: any session there, local or attached, can be exposed on its own,
-including in a hidden window. A session is visible when its own mark is set, or when it is local and its window is
-exposed; the mark never hides a session the window flag exposes.
+Later, if asked for: a per-session mark that only adds (exposes one session, local or attached, even in a hidden
+local window) and never hides one the window flag exposes. An attached session listed that way is only a row on A,
+so A would read C's catalog for it (the read Attach Remote runs) and keep it fresh on its presentation link.
