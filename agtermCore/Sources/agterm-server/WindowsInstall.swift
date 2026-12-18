@@ -110,10 +110,7 @@ enum WindowsInstaller {
             return fail("agterm-server did not answer on \(socketPath(layout)) within \(Int(answerWait)) s")
         }
         say("agterm-server answers on \(socketPath(layout))")
-        if autostart == .stale {
-            return fail("the logon task \(ServerWindowsInstall.taskName) still starts an older agterm-server at logon; "
-                        + "remove it as an administrator (schtasks /Delete /TN \(ServerWindowsInstall.taskName) /F) and install again")
-        }
+        if autostart == .stale { return fail(staleTask) }
         if test {
             say("AGTERM_SERVER_HOME is a test home: the agent hooks and skill stay the user's server's")
             return 0
@@ -285,6 +282,9 @@ enum WindowsInstaller {
 
     enum Autostart { case none, task, runValue, stale }
 
+    private static let staleTask = "the logon task \(ServerWindowsInstall.taskName) still starts an older agterm-server at logon; remove it "
+        + "as an administrator (schtasks /Delete /TN \(ServerWindowsInstall.taskName) /F) and install again"
+
     /// registerAutostart points the logon start at the installed server: the logon task, else, for a user who may not
     /// register one, the Run value. A task an older install left, which names that install's exe, is changed, or deleted
     /// when it cannot be; `stale` is one that stays, which would start the older server.
@@ -304,7 +304,8 @@ enum WindowsInstaller {
                 _ = execute(reg, ServerWindowsInstall.deleteRunValueArguments)
                 return .task
             }
-            if execute(schtasks, ["/Delete", "/F", "/TN", name]).status != 0 { return .stale }
+            // said now as well, since agterm-win holding the state folder ends the install before its last word
+            if execute(schtasks, ["/Delete", "/F", "/TN", name]).status != 0 { say(staleTask); return .stale }
         }
         if execute(reg, ServerWindowsInstall.addRunValueArguments(layout)).status == 0 {
             say("no logon task (\(reason)); agterm-server starts at logon from \(ServerWindowsInstall.runKey)")
