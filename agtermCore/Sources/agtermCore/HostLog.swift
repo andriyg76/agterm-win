@@ -89,18 +89,10 @@ public enum HostLog {
         #endif
     }
 
-    /// tail is the last lines of each of `files`, up to `bytes` of each.
-    public static func tail(_ files: [URL], bytes: Int = 256 << 10) -> [String] {
-        files.flatMap { file -> [String] in
-            guard let data = read(file.path, last: bytes) else { return [] }
-            return String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline).map(String.init)
-        }
-    }
-
     /// rotateIfFull moves the text of `path` to `path.1` and empties `path` once it is over `limit`; the caller holds the lock.
     static func rotateIfFull(_ path: String) {
         guard let size = (try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? NSNumber,
-              size.intValue > limit, let text = read(path, last: nil),
+              size.intValue > limit, let text = read(path),
               (try? text.write(to: URL(fileURLWithPath: path + ".1"))) != nil else { return }
         #if os(Windows)
         let handle = path.withCString(encodedAs: UTF16.self) {
@@ -128,13 +120,10 @@ public enum HostLog {
         #endif
     }
 
-    /// read is the end of the file at `path`, its last `last` bytes or all of it, opened shared with its writers.
-    private static func read(_ path: String, last: Int?) -> Data? {
+    /// read is the file at `path`, opened shared with its writers.
+    private static func read(_ path: String) -> Data? {
         guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
         defer { try? handle.close() }
-        let end = (try? handle.seekToEnd()) ?? 0
-        let start = last.map { end > UInt64($0) ? end - UInt64($0) : 0 } ?? 0
-        try? handle.seek(toOffset: start)
         return try? handle.readToEnd() ?? Data()
     }
 }

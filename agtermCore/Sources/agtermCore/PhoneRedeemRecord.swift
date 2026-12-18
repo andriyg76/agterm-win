@@ -37,30 +37,6 @@ public struct PhoneRedeemRecord: Equatable, Sendable {
         return Self.prefix + fields.map { "\($0)=\($1.isEmpty ? "-" : $1)" }.joined(separator: " ") + reason
     }
 
-    /// init(line:) reads a log line, its time first; nil for any other line.
-    public init?(line: String) {
-        guard let start = line.range(of: Self.prefix) else { return nil }
-        var text = line[start.upperBound...]
-        var reason: String?
-        if let cut = text.range(of: " reason=") {
-            reason = String(text[cut.upperBound...])
-            text = text[..<cut.lowerBound]
-        }
-        var fields: [String: String] = [:]
-        for pair in text.split(separator: " ") {
-            let parts = pair.split(separator: "=", maxSplits: 1).map(String.init)
-            if parts.count == 2, parts[1] != "-" { fields[parts[0]] = parts[1] }
-        }
-        guard let invite = fields["invite"], let outcome = fields["outcome"].flatMap(Outcome.init(rawValue:)) else { return nil }
-        self.init(invite: invite, name: fields["name"], key: fields["key"], outcome: outcome, reason: reason)
-    }
-
-    /// last is the newest record for invite `id` among `lines`.
-    public static func last(for id: UUID, in lines: [String]) -> PhoneRedeemRecord? {
-        let wanted = id.uuidString.lowercased()
-        return lines.reversed().lazy.compactMap { PhoneRedeemRecord(line: $0) }.first { $0.invite == wanted }
-    }
-
     /// fingerprint is `key`'s `SHA256:` fingerprint, as ssh-keygen -l prints it.
     public static func fingerprint(_ key: PhoneKey) -> String {
         "SHA256:" + Data(ZmxSupport.sha256(Array(key.blob))).base64EncodedString().replacingOccurrences(of: "=", with: "")

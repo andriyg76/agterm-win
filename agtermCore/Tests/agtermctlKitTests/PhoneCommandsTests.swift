@@ -292,8 +292,8 @@ struct PhoneCommandsTests {
         let code = try #require(events.first?.url.flatMap(PairingCode.init(url:)))
         #expect(code.host == "box.example" && code.port == 2200)
         #expect(events.last == PhonePairEvent(.refused, name: "Pocket", reason: AuthorizedPhones.Failure.keyAddedElsewhere.message))
-        let entry = try #require(HostLog.tail([log]).last.flatMap(PhoneRedeemRecord.init(line:)))
-        #expect(entry.outcome == .refused && entry.key?.hasPrefix("SHA256:") == true)
+        let logged = try String(contentsOf: log, encoding: .utf8)
+        #expect(logged.contains("outcome=refused") && logged.contains("key=SHA256:"))
     }
 
     // a refusal that leaves the code valid is reported at once, and the code still adds the next phone

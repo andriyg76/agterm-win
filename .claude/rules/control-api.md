@@ -324,10 +324,13 @@ by words as a parse error, and an unknown shell refuses the code.
 On Windows a dropped ssh connection never ends the session's stdin, so `phone pair --json` also ends when its nearest sshd
 ancestor exits (`PairInput.sshSession`).
 Each redeem writes one `PhoneRedeemRecord` line (invite id, phone name, key fingerprint, outcome, the exact refusal) to
-`HostLog`, the host's ordinary log: `agterm-win.log` on Windows, never `agterm-server.log`'s long-lived handle there;
-`agterm-server.log` on Linux; syslog on macOS. A waiting `phone pair` or Add Phone whose invite ends reads the newest record
-for it from the log's tail, the default state directory's too since sshd runs redeem without `AGTERM_STATE_DIR`, and reports a
-refusal (`refused` with `reason` in `--json`) instead of closed or expired. `HostLog` also owns every log's size rule:
+`HostLog`, the host's ordinary log, for people only: `agterm-win.log` on Windows, never `agterm-server.log`'s long-lived
+handle there; `agterm-server.log` on Linux; syslog on macOS. No code reads it back. A refused redeem also writes a
+`#agterm-refused` comment row beside the invite (`AuthorizedPhones.refuse`, the same lock), kept `refusalLife` past the
+invite's deadline; a waiting `phone pair` or Add Phone reads it there. A refusal that leaves the code valid (a bad request,
+key or name) is reported at once (`attempt` in `--json`, which an older reader skips) and the wait goes on; one whose
+invite ends is reported as `refused` with `reason` instead of closed or expired.
+`HostLog` also owns every log's size rule:
 past 4 MB the text moves to `NAME.1`, replacing it, and the file is truncated, never renamed, so agterm-server's redirected
 standard handles stay valid; agterm-server checks before each `ServerLog` line, other writers before each append under
 `NAME.lock`.

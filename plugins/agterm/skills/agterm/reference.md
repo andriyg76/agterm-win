@@ -3205,7 +3205,7 @@ agterm-server host. A Mac's Settings ▸ Phones does the same.
   build there neither lists nor removes it. The code works once; Ctrl-C removes it. `--json` is for a program
   over ssh (File ▸ Pair Phone to Current Window… in a remote window): no terminal needed, one JSON object per line with `event`
   `code` (`url`, `addresses`, `expires` in Unix seconds), `confirm` (`name`, `digits`), `added`, `declined`, `expired`,
-  `closed` or `refused` (`reason`, and `name` when a phone used the code and its redeem was refused); answer a confirm with a `y` or `n` line on stdin, and closing stdin withdraws the code. No code is
+  `closed` or `refused` (`reason`, and `name` when a phone used the code and its redeem was refused), and `attempt` (`name`, `reason`) for a refused request that leaves the code valid, after which the wait goes on; answer a confirm with a `y` or `n` line on stdin, and closing stdin withdraws the code. No code is
   printed, only the reason, when no ssh server answers with this host's ed25519 or ECDSA keys, sshd is older than
   OpenSSH 9.3 or cannot read its config as this account, or it runs a `ForceCommand`, allows tunnel forwarding or reads another `AuthorizedKeysFile` for this
   account. Only the sshd on the code's port is checked, so any other sshd reading the same keys file must also honor
