@@ -95,5 +95,10 @@ Cross-cutting:
 First slice with most of the value: exposed flag + catalog + pane attach + presentation, operations refused with a
 reason. Remaining slices: page/overlay/paste splices, then operations.
 
-Scope to confirm: only remote windows (whose mirror gives C's eligibility for free), or also sessions attached into a
-local window (A holds just the row, so eligibility would need a fresh read from C).
+Scope, decided: the first slice covers remote windows and sessions attached into a local window.
+A remote window's rows come from A's mirror of C, which already holds C's eligibility; an attached session in a local
+window is only a row on A, so A reads C's catalog for it (the same read Attach Remote runs) before listing it, and
+keeps it fresh on that session's presentation link. Adds about an S–M to the catalog row above.
+
+Open: the default for a local window that holds both local and attached sessions. The window default says exposed,
+the attached-session default says hidden, and one window flag cannot say both.
