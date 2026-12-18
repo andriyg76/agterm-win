@@ -101,5 +101,7 @@ A remote window's rows come from A's mirror of C, which already holds C's eligib
 window is only a row on A, so A reads C's catalog for it (the same read Attach Remote runs) before listing it, and
 keeps it fresh on that session's presentation link. Adds about an S–M to the catalog row above.
 
-Open: the default for a local window that holds both local and attached sessions. The window default says exposed,
-the attached-session default says hidden, and one window flag cannot say both.
+Decided: in a local window the window flag covers only its local sessions. An attached session stays hidden even
+in an exposed window until the user marks that session exposed itself, so nobody who can ssh into A reaches C without
+an explicit grant. The per-session mark gets the same coverage as the window flag (toggle, control command,
+read-back, saved with the session) and is disabled on a relayed session (one hop).
