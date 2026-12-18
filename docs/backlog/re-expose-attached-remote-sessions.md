@@ -13,6 +13,12 @@ So with A attached to C, a host B that attaches to A sees only A's own sessions,
 Idea: let A expose its attached sessions too, so B reaches C through A (a jump host the user already has a working
 path to, e.g. agterm-win's WSL server or a Mac behind NAT reached only via another Mac).
 
+Decided: opt-in per window. A remote window (or a window holding attached sessions) stays hidden by default, as
+today; the user marks it **exposable**, and only then does a host attaching to A see its sessions and reach them
+through A's terminal (relay shape below). The mark is a window property, so it needs the usual coverage: a menu /
+palette toggle, a `window` control command and CLI flag, read-back on the window node, and persistence with the
+window. Unmarking it while B is attached must end or detach B's view of those sessions, never leave a stale one.
+
 Two shapes, to pick before any code:
 
 - **Forward the origin.** A lists the row with C as its real origin plus the hop (`via: A`); B attaches straight to C
@@ -26,7 +32,6 @@ Two shapes, to pick before any code:
 Open questions:
 
 - loops and depth: A↔B mutual attachment must not list each other's rows back; cap at one hop or carry a path;
-- who decides exposure: per host in `remotes.conf`, a setting, or always on;
 - eligibility: the catalog's `backedByZmx`/claimed-daemon checks run on the owning side, so for a forwarded row they
   must still run on C, not be trusted from A's replica;
 - read-back: the tree node needs the full chain, not just `remoteHost`;
