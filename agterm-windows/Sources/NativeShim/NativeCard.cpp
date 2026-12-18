@@ -440,6 +440,22 @@ HWND add(Card &card, const wchar_t *className, const wchar_t *text, DWORD style,
                            reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), GetModuleHandleW(nullptr), nullptr);
 }
 
+// restale compares the field with the text the QR was made for, then hides the QR and disables the buttons it names, or
+// gives them back
+void restale(Card &card) {
+    const Spec &spec = *card.spec;
+    if (!card.field || !spec.qr || !spec.qrText) return;
+    wchar_t text[1024];
+    GetWindowTextW(card.field, text, 1024);
+    bool stale = lstrcmpW(text, spec.qrText) != 0;
+    if (stale == card.stale) return;
+    card.stale = stale;
+    for (int index = 0; index < spec.count; ++index) {
+        if (spec.staleButtons & (1u << index)) EnableWindow(card.buttons[index], !stale);
+    }
+    InvalidateRect(card.dialog, &card.qrFrame, TRUE);
+}
+
 void build(Card &card) {
     Spec &spec = *card.spec;
     SetWindowTextW(card.dialog, spec.caption);
@@ -493,22 +509,6 @@ void build(Card &card) {
         first = spec.choice >= 0 ? card.radios[spec.choice] : nullptr;
     }
     if (first) SendMessageW(card.dialog, WM_NEXTDLGCTL, reinterpret_cast<WPARAM>(first), TRUE);
-}
-
-// restale compares the field with the text the QR was made for, then hides the QR and disables the buttons it names, or
-// gives them back
-void restale(Card &card) {
-    const Spec &spec = *card.spec;
-    if (!card.field || !spec.qr || !spec.qrText) return;
-    wchar_t text[1024];
-    GetWindowTextW(card.field, text, 1024);
-    bool stale = lstrcmpW(text, spec.qrText) != 0;
-    if (stale == card.stale) return;
-    card.stale = stale;
-    for (int index = 0; index < spec.count; ++index) {
-        if (spec.staleButtons & (1u << index)) EnableWindow(card.buttons[index], !stale);
-    }
-    InvalidateRect(card.dialog, &card.qrFrame, TRUE);
 }
 
 void finish(Card &card, int index) {
