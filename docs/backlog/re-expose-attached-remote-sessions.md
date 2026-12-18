@@ -26,12 +26,14 @@ The value is stored locally, on the host that shows the window, never on the rem
 mirrors C keeps its flag in A's window state, C never learns it, and C's own windows keep their own flags on C.
 Hiding a window while another host is attached must end or detach that host's view of its sessions, never leave a stale one.
 
-Two shapes, to pick before any code:
+Decided: relay through A. Forwarding was considered and rejected; it is kept below for the record.
 
-- **Forward the origin.** A lists the row with C as its real origin plus the hop (`via: A`); B attaches straight to C
+The two shapes:
+
+- **Forward the origin** (rejected). A lists the row with C as its real origin plus the hop (`via: A`); B attaches straight to C
   over `ssh -J A C` (ProxyJump), runs its own presentation/page-serve/overlay ssh to C, and A is only a directory.
   Every protocol stays one origin to one viewer; B needs credentials that reach C through A.
-- **Relay through A.** B attaches to A's attached row; A forwards pane bytes, presentation frames, page serving and
+- **Relay through A** (chosen). B attaches to A's attached row; A forwards pane bytes, presentation frames, page serving and
   `AttachedForward` operations to C. Works without B ever holding a path to C, but every origin contract
   (`PresentationHub.route`, presenter grant, lead reports, overlay jobs, page serve) gains a middle hop, and leadership
   and replies must survive A or the A–C link dropping.
