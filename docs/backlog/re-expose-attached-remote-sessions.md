@@ -54,3 +54,44 @@ Open questions:
 - eligibility: the catalog's `backedByZmx`/claimed-daemon checks run on the owning side, so for a forwarded row they
   must still run on C, not be trusted from A's replica;
 - read-back: the tree node needs the full chain, not just `remoteHost`;
+
+## Estimate (2026-12-18, from reading the code, nothing prototyped)
+
+Everything B does to A arrives as `ssh A agtermctl <stream command>` (`RemoteSession.*Command`), bridged into A's app by
+`StreamBridge`. The relay is therefore one mechanism reused per channel: for a relayed row A runs its own leg to C
+(the same `RemoteSession` argv it already uses, or `WSLTransport` on agterm-win) and splices it to B's claimed
+connection. C then sees B as one more viewer, so presenter grant, lead reports, ask/pick/page routing and the
+daemon-vanished guard keep working on C unchanged, with C's ids.
+
+Per channel B opens to A (S/M/L = relative size):
+
+| Channel | Today on A | Needed | Size |
+|---|---|---|---|
+| Catalog (`CatalogHub`/`CatalogStream`, tree) | `CatalogProjection.row` drops `remoteHost` rows | list rows of exposed remote windows from A's `RemoteCatalogMirror` of C (eligibility already decided on C), marked relayed with the chain; drop rows whose origin is the requester; republish on mirror change | M |
+| Pane attach | `zmx attach` of a local daemon; a relayed pane has none | an `agtermctl` relay-attach on A that execs A's attach argv toward C under the tty; B's attach argv picks it for relayed rows | S–M |
+| Presentation (`zmx present`) | hub serves A's own sessions | for a relayed row spawn A's present command to C and splice | M |
+| Page serve, overlay run-job, paste receive | served by A | same splice, C's tokens | S each after the splice exists |
+| Operations (rename, close, new, restart, flag…) | `OriginCatalogScope` refuses | forward through A's existing remote-window operation path to C; a first slice may keep refusing, with the reason | M |
+| Port forwards (`PooledForward`), phone push | per host | double hop; leave out of the first slice | L / out |
+| `msg.*` | not cross-host at all (see `local-to-server-messaging.md`) | out | — |
+
+Cross-cutting:
+
+- `exposed` window property: model, persistence, control command and read-back, menu/palette toggle disabled on a
+  relayed window, refusal text. S–M.
+- Echo needs a host identity B sends with its catalog request; none exists today (`HostIdentity` is phone/sshd
+  pairing, not an instance id). S.
+- Teardown: unexposing the window, closing it, or losing A–C ends every spliced stream of it, and B shows its normal
+  disconnected state, never a stale replica. M; this is the one place that earns tests (race).
+- One-hop refusal: a relayed row is never listed by B's catalog to anyone. S, one predicate test.
+- agterm-win as A: the leg to C is `wsl.exe` (`WSLTransport`), so the splice takes a transport argv, not an ssh
+  argv; agterm-win already serves streams (`StreamBridge+Windows`).
+- Trust: exposing a window lets every host that can ssh into A act on C with A's credentials; say so where the toggle
+  is documented.
+- Docs: `control-api.md` (the "never listed" rule), `site/docs.html`, `site/commands.html`, the agent skill. S–M.
+
+First slice with most of the value: exposed flag + catalog + pane attach + presentation, operations refused with a
+reason. Remaining slices: page/overlay/paste splices, then operations.
+
+Scope to confirm: only remote windows (whose mirror gives C's eligibility for free), or also sessions attached into a
+local window (A holds just the row, so eligibility would need a fresh read from C).
