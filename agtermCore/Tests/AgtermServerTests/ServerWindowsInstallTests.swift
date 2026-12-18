@@ -29,7 +29,7 @@ struct ServerWindowsInstallTests {
 
     @Test func theLogonTaskServesAgtermWinsStateWithEveryPathQuoted() {
         let arguments = ServerWindowsInstall.createTaskArguments(layout, user: "jo")
-        #expect(arguments.prefix(10) == ["/Create", "/F", "/TN", "agterm-server", "/SC", "ONLOGON", "/RU", "jo", "/IT", "/TR"])
+        #expect(arguments.prefix(10) == ["/Create", "/F", "/TN", "agterm-server-jo", "/SC", "ONLOGON", "/RU", "jo", "/IT", "/TR"])
         #expect(arguments.last == #""C:\Users\Jo Smith\.local\lib\agterm-server\agterm-server.exe" serve --state-dir "C:\Users\Jo Smith\.local\state\agterm-win""#)
     }
 

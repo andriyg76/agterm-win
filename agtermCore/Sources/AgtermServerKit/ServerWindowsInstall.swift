@@ -35,7 +35,12 @@ public enum ServerWindowsInstall {
         testHome(environment) ?? environment["USERPROFILE"].flatMap { $0.isEmpty ? nil : $0 }
     }
 
-    public static let taskName = "agterm-server"
+    /// taskName is the user's own logon task: Task Scheduler's names are the machine's, and each user's server has one.
+    public static func taskName(user: String) -> String { "agterm-server-\(user)" }
+    /// sharedTaskName is the one task an install before #759 registered for whoever installed last.
+    public static let sharedTaskName = "agterm-server"
+    /// runValueName names the Run value, which is the user's own (HKCU).
+    public static let runValueName = "agterm-server"
     /// binFiles are what `.local\bin` takes: the CLI, and the C++ runtime it loads from its own directory with the
     /// vcruntime DLLs that runtime imports.
     public static let binFiles = ["agtermctl.exe", "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"]
@@ -50,12 +55,8 @@ public enum ServerWindowsInstall {
 
     /// createTaskArguments register the logon task in the user's session, systemd's `enable`; `/Run` is its `start`.
     public static func createTaskArguments(_ layout: Layout, user: String) -> [String] {
-        ["/Create", "/F", "/TN", taskName, "/SC", "ONLOGON", "/RU", user, "/IT", "/TR", startCommand(layout)]
+        ["/Create", "/F", "/TN", taskName(user: user), "/SC", "ONLOGON", "/RU", user, "/IT", "/TR", startCommand(layout)]
     }
-
-    /// changeTaskArguments point an existing logon task at `layout`'s server, for a user who may change the task an older
-    /// install registered but not create one.
-    public static func changeTaskArguments(_ layout: Layout) -> [String] { ["/Change", "/TN", taskName, "/TR", startCommand(layout)] }
 
     /// taskRunsAs is whether the task `schtasks /Query /XML` printed runs as this account: its `UserId` is `sid`, as Task
     /// Scheduler stores it, or `account` (`DOMAIN\user`), or its bare user name when the task names no domain.
@@ -79,10 +80,10 @@ public enum ServerWindowsInstall {
     public static let runKey = #"HKCU\Software\Microsoft\Windows\CurrentVersion\Run"#
 
     public static func addRunValueArguments(_ layout: Layout) -> [String] {
-        ["add", runKey, "/v", taskName, "/t", "REG_SZ", "/d", startCommand(layout), "/f"]
+        ["add", runKey, "/v", runValueName, "/t", "REG_SZ", "/d", startCommand(layout), "/f"]
     }
 
-    public static let deleteRunValueArguments = ["delete", runKey, "/v", taskName, "/f"]
+    public static let deleteRunValueArguments = ["delete", runKey, "/v", runValueName, "/f"]
 
     /// retiredName is where a file still in use goes: Windows renames a running exe but does not delete it.
     public static func retiredName(_ path: String, stamp: String) -> String { "\(path).old-\(stamp)" }

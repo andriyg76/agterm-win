@@ -12,7 +12,7 @@ struct Install: ParsableCommand {
         discussion: """
         Run from %USERPROFILE%\\.local\\lib\\agterm-server.new, where `agtermctl server install` unpacks the release zip. \
         Stops the running server, moves the files into .local\\lib\\agterm-server and agtermctl.exe into .local\\bin, \
-        registers the logon task agterm-server and runs it (a detached process when no task comes up), waits for the \
+        registers the logon task agterm-server-USERNAME and runs it (a detached process when no task comes up), waits for the \
         server to answer and installs the agent hooks. Exits 0 when installed, 3 when installed but the agent hooks are \
         incomplete, 1 on failure. With AGTERM_SERVER_HOME set, that folder takes %USERPROFILE%'s place for a test's server, \
         which gets no logon task, Run value or agent hooks.
@@ -160,7 +160,7 @@ enum WindowsInstaller {
     /// stopServer ends the task's run, then every process running the installed server's image; the
     /// zmx daemons it started are separate processes and keep their sessions, as they do across `systemctl restart` on Linux.
     private static func stopServer(_ layout: ServerWindowsInstall.Layout, task: Bool) {
-        if task { _ = execute(system32 + "schtasks.exe", ["/End", "/TN", ServerWindowsInstall.taskName]) }
+        if task { _ = execute(system32 + "schtasks.exe", ["/End", "/TN", ServerWindowsInstall.taskName(user: user)]) }
         for pid in processes(image: layout.server) {
             guard let process = OpenProcess(DWORD(PROCESS_TERMINATE) | DWORD(SYNCHRONIZE), false, pid) else { continue }
             TerminateProcess(process, 1)
@@ -266,7 +266,7 @@ enum WindowsInstaller {
         }
         if heldByAgtermWin(layout) { return fail(agtermWinServes(layout)) }
         if ServerWindowsInstall.testHome(environment) == nil,
-           execute(system32 + "schtasks.exe", ["/Run", "/TN", ServerWindowsInstall.taskName]).status == 0, answers(layout) {
+           execute(system32 + "schtasks.exe", ["/Run", "/TN", ServerWindowsInstall.taskName(user: user)]).status == 0, answers(layout) {
             say("agterm-server answers on \(socketPath(layout))")
             return 0
         }
@@ -282,40 +282,46 @@ enum WindowsInstaller {
 
     enum Autostart { case none, task, runValue, stale }
 
-    private static let staleTask = "the logon task \(ServerWindowsInstall.taskName) still starts an older agterm-server at logon; remove it "
-        + "as an administrator (schtasks /Delete /TN \(ServerWindowsInstall.taskName) /F) and install again"
+    private static var user: String { ProcessInfo.processInfo.environment["USERNAME"] ?? "" }
 
-    /// registerAutostart points the logon start at the installed server: the logon task, else, for a user who may not
-    /// register one, the Run value. A task an older install left, which names that install's exe, is changed, or deleted
-    /// when it cannot be; `stale` is one that stays, which would start the older server.
+    private static let staleTask = "the logon task \(ServerWindowsInstall.sharedTaskName) an older install registered still starts "
+        + "an older agterm-server at logon; remove it as an administrator "
+        + "(schtasks /Delete /TN \(ServerWindowsInstall.sharedTaskName) /F)"
+
+    /// registerAutostart points the logon start at the installed server: this user's logon task, else, for a user who may
+    /// not register one, the Run value. The task an install before #759 shared, which names that install's exe, is deleted
+    /// when it runs as this user; `stale` is one that stays, which would start the older server.
     private static func registerAutostart(_ layout: ServerWindowsInstall.Layout) -> Autostart {
-        let schtasks = system32 + "schtasks.exe", reg = system32 + "reg.exe", name = ServerWindowsInstall.taskName
-        let user = ProcessInfo.processInfo.environment["USERNAME"] ?? ""
+        let schtasks = system32 + "schtasks.exe", reg = system32 + "reg.exe", name = ServerWindowsInstall.taskName(user: user)
         let created = execute(schtasks, ServerWindowsInstall.createTaskArguments(layout, user: user))
+        var autostart = Autostart.none
         if created.status == 0 {
             say("registered the logon task \(name)")
             _ = execute(reg, ServerWindowsInstall.deleteRunValueArguments)
-            return .task
-        }
-        let reason = created.output.trimmingCharacters(in: .whitespacesAndNewlines)
-        // the task name is the machine's: another user's task is theirs, and this user starts from the Run value
-        let existing = execute(schtasks, ["/Query", "/TN", name, "/XML"])
-        let account = ServerWindowsInstall.account(whoami: execute(system32 + "whoami.exe", ["/user", "/fo", "csv", "/nh"]).output)
-        if existing.status == 0, ServerWindowsInstall.taskRunsAs(account: account.name, sid: account.sid, xml: existing.output) {
-            if execute(schtasks, ServerWindowsInstall.changeTaskArguments(layout)).status == 0 {
-                say("pointed the logon task \(name) at \(layout.server)")
-                _ = execute(reg, ServerWindowsInstall.deleteRunValueArguments)
-                return .task
+            autostart = .task
+        } else {
+            let reason = created.output.trimmingCharacters(in: .whitespacesAndNewlines)
+            if execute(reg, ServerWindowsInstall.addRunValueArguments(layout)).status == 0 {
+                say("no logon task (\(reason)); agterm-server starts at logon from \(ServerWindowsInstall.runKey)")
+                autostart = .runValue
+            } else {
+                say("no logon task (\(reason)) and no Run value")
             }
-            // said now as well, since agterm-win holding the state folder ends the install before its last word
-            if execute(schtasks, ["/Delete", "/F", "/TN", name]).status != 0 { say(staleTask); return .stale }
         }
-        if execute(reg, ServerWindowsInstall.addRunValueArguments(layout)).status == 0 {
-            say("no logon task (\(reason)); agterm-server starts at logon from \(ServerWindowsInstall.runKey)")
-            return .runValue
+        // another user's shared task is theirs until their own install replaces it
+        let shared = ServerWindowsInstall.sharedTaskName
+        let existing = execute(schtasks, ["/Query", "/TN", shared, "/XML"])
+        let account = ServerWindowsInstall.account(whoami: execute(system32 + "whoami.exe", ["/user", "/fo", "csv", "/nh"]).output)
+        guard existing.status == 0, ServerWindowsInstall.taskRunsAs(account: account.name, sid: account.sid, xml: existing.output) else {
+            return autostart
         }
-        say("no logon task (\(reason)) and no Run value")
-        return .none
+        if execute(schtasks, ["/Delete", "/F", "/TN", shared]).status == 0 {
+            say("removed the logon task \(shared) an older install registered")
+            return autostart
+        }
+        // said now as well, since agterm-win holding the state folder ends the install before its last word
+        say(staleTask)
+        return .stale
     }
 
     /// start runs the logon task, or a detached server when there is no task (no Task Scheduler, as in a container) or it
@@ -324,7 +330,7 @@ enum WindowsInstaller {
         if test {
             say("AGTERM_SERVER_HOME is a test home: no logon task or Run value; starting agterm-server detached")
         } else if task {
-            _ = execute(system32 + "schtasks.exe", ["/Run", "/TN", ServerWindowsInstall.taskName])
+            _ = execute(system32 + "schtasks.exe", ["/Run", "/TN", ServerWindowsInstall.taskName(user: user)])
             if answers(layout) { return true }
             say("the task did not start agterm-server; starting it detached")
         } else {
