@@ -16,7 +16,7 @@ path to, e.g. agterm-win's WSL server or a Mac behind NAT reached only via anoth
 Decided: one **exposed** property per window, with a default by kind.
 
 - A local window is exposed by default, as today, and the user can hide it: its sessions leave the catalog other
-  hosts read, and an attach or operation naming them is refused.
+  hosts read, and another host's GUI cannot open it (console control stays, see below).
 - A remote window is hidden by default, as today, and the user can expose
   it: a host attaching to A then sees its sessions and reaches them through A's terminal (relay shape below).
 
@@ -116,7 +116,7 @@ Facts that move the size:
 | Piece | Size |
 |---|---|
 | `exposed` flag: model, persistence, control command, read-back, toggle (disabled on a relayed window), in core + 2 apps | M |
-| hide a local window: drop it from both listings, refuse operations on it, B shows it gone | S–M |
+| hide a local window: drop it from both listings, refuse `catalog.subscribe`, B shows it gone | S |
 | list exposed remote windows from A's mirror in both listings, marked relayed with origin window id and chain, republished on mirror change | M–L, the largest |
 | echo drop by window id, one-hop refusal | S |
 | relay pane attach: `agtermctl` command (Unix and Windows), app request for the onward argv, B-side attach builders ×2 | M |
@@ -169,8 +169,8 @@ What A adds (the "terminal" side):
    (as for any custom-command remote).
 3. The `exposed` window flag: model, persistence, control command, read-back, toggle disabled on a relayed window.
 4. Listing: the window/tree listing other hosts read includes exposed remote windows, each with
-   `relay: {window: W, originWindowID, originName}`, and drops hidden local windows; `catalog.subscribe` and control
-   operations on a hidden local window are refused.
+   `relay: {window: W, originWindowID, originName}`, and drops hidden local windows; `catalog.subscribe`, which is how another host's GUI
+   opens a window, refuses a hidden one. Console control commands are not refused.
 
 What B adds:
 
