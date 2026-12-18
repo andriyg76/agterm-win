@@ -29,6 +29,9 @@ public struct PaletteContext: Sendable, Equatable {
     /// not the store: window stepping is app-global, so this is the one term here that outlives the frontmost
     /// window's own state.
     public let canStepWindows: Bool
+    /// Whether Back/Forward has a reachable target in the frontmost window's history (`AppStore.canNavigateHistory`).
+    public let canGoBack: Bool
+    public let canGoForward: Bool
     public let activeSessionHasSplit: Bool
     public let activeSplitAxis: SplitAxis?
     public let hasPendingClose: Bool
@@ -45,6 +48,9 @@ public struct PaletteContext: Sendable, Equatable {
     public let hasRemotes: Bool
     public let terminalZoomActive: Bool
     public let dashboardOpen: Bool
+    /// hasDashboardContent says the MRU grid has a recent terminal session in scope to open over.
+    /// defaults to true to keep Dashboard enabled for callers without recency information.
+    public let hasDashboardContent: Bool
     /// pickerActive covers either a control picker or an ask dialog in the window.
     public let pickerActive: Bool
     /// activeSessionHasOverlay says the active session holds a program or page that can be hidden or shown.
@@ -68,6 +74,11 @@ public struct PaletteContext: Sendable, Equatable {
     public let activeWorkspaceIsRoot: Bool
     /// hasRootWorkspace is whether the window has a root container, empty or not; a server window's catalog may mark none.
     public let hasRootWorkspace: Bool
+    /// hasSnoozed is whether any open window holds a snoozed session.
+    public let hasSnoozed: Bool
+    /// hasNavigableSessions is whether session navigation has somewhere to land, which a snooze can leave true with
+    /// nothing selected.
+    public let hasNavigableSessions: Bool
     /// focusNoun is what the focus commands name.
     public var focusNoun: String { activeWorkspaceIsRoot ? ControlWorkspaceNode.rootLabel : "Workspace" }
     /// Any cover over the deck. Behind it a keystroke or a menu pick must not mutate what it hides, so all
@@ -84,6 +95,8 @@ public struct PaletteContext: Sendable, Equatable {
                 activeWorkspaceCollapsed: Bool = false,
                 canStepWorkspaces: Bool = false,
                 canStepWindows: Bool = false,
+                canGoBack: Bool = false,
+                canGoForward: Bool = false,
                 activeSessionHasSplit: Bool = false,
                 activeSplitAxis: SplitAxis? = nil,
                 hasPendingClose: Bool = false,
@@ -95,6 +108,7 @@ public struct PaletteContext: Sendable, Equatable {
                 hasRemotes: Bool = false,
                 terminalZoomActive: Bool = false,
                 dashboardOpen: Bool = false,
+                hasDashboardContent: Bool = true,
                 pickerActive: Bool = false,
                 activeSessionHasOverlay: Bool = false,
                 activeSessionIsPage: Bool = false,
@@ -105,7 +119,11 @@ public struct PaletteContext: Sendable, Equatable {
                 remoteHasDetached: Bool = false,
                 marksBlocked: Bool = false,
                 activeWorkspaceIsRoot: Bool = false,
-                hasRootWorkspace: Bool = false) {
+                hasRootWorkspace: Bool = false,
+                hasSnoozed: Bool = false,
+                hasNavigableSessions: Bool = false) {
+        self.hasSnoozed = hasSnoozed
+        self.hasNavigableSessions = hasNavigableSessions
         self.activeSessionIsPage = activeSessionIsPage
         self.activeSessionIsCompanion = activeSessionIsCompanion
         self.activeSessionIsRemote = activeSessionIsRemote
@@ -126,6 +144,8 @@ public struct PaletteContext: Sendable, Equatable {
         self.activeWorkspaceCollapsed = activeWorkspaceCollapsed
         self.canStepWorkspaces = canStepWorkspaces
         self.canStepWindows = canStepWindows
+        self.canGoBack = canGoBack
+        self.canGoForward = canGoForward
         self.activeSessionHasSplit = activeSessionHasSplit
         self.activeSplitAxis = activeSplitAxis
         self.hasPendingClose = hasPendingClose
@@ -137,6 +157,7 @@ public struct PaletteContext: Sendable, Equatable {
         self.hasRemotes = hasRemotes
         self.terminalZoomActive = terminalZoomActive
         self.dashboardOpen = dashboardOpen
+        self.hasDashboardContent = hasDashboardContent
         self.pickerActive = pickerActive
         self.activeSessionHasOverlay = activeSessionHasOverlay
     }
@@ -149,16 +170,17 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
     case previousSession, nextSession, previousAttentionSession, nextAttentionSession
     case previousWorkspace, nextWorkspace
     case previousWindow, nextWindow
-    case firstSession, lastSession, showAttention
+    case firstSession, lastSession, sessionBack, sessionForward, showAttention
     case toggleSplit, toggleHorizontalSplit, closeSplit, swapPanes, toggleScratch, toggleOverlay, toggleTerminalZoom
     case toggleSidebar, toggleFlag, focusWorkspace
     case find, quickTerminal, dashboard, toggleFullscreen
     case increaseFontSize, decreaseFontSize, resetFontSize, selectTheme
-    case attachRemote, openRemoteWindow, detachedSessions, newRemoteSession
-    case editKeymap, reloadKeymap, editHooks, reloadHooks, editGhosttyConfig, reloadConfig
+    case attachRemote, attachRemoteAttention, openRemoteWindow, detachedSessions, newRemoteSession
+    case editKeymap, reloadKeymap, editHooks, reloadHooks, editGhosttyConfig, reloadConfig, editRemotes
     case deleteWorkspace, toggleFlaggedView, clearFlagged, editFlaggedSessions, clearFocus, editFocusedWorkspaces
     case addWorkspaceToFocus, toggleWorkspaceFilter
     case expandWorkspaces, collapseWorkspaces, toggleWorkspaceCollapse, focusLeftPane, focusRightPane
+    case snooze1h, snooze4h, snooze8h, snooze1d, snooze2d, snooze1w, goToSnoozed
 
     /// Whether the command can RUN right now — the single owner of menu enablement, read by the menu item's
     /// `.disabled(…)`, by the palette row (which stays listed but renders inert) and by the key monitor's
@@ -173,11 +195,18 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
         switch self {
         case .renameSession, .duplicateSession, .clearStatus, .toggleFlag, .toggleSplit,
              .toggleHorizontalSplit, .toggleScratch,
-             .find, .previousSession, .nextSession, .firstSession, .lastSession:
+             .find, .snooze1h, .snooze4h, .snooze8h, .snooze1d, .snooze2d, .snooze1w:
             return context.hasActiveSession
+        case .previousSession, .nextSession, .firstSession, .lastSession:
+            return context.hasActiveSession || context.hasNavigableSessions
+        case .goToSnoozed:
+            return context.hasSnoozed
         case .previousAttentionSession, .nextAttentionSession:
-            return context.hasActiveSession || context.attentionNavigationAcrossWindows
+            return context.hasActiveSession || context.hasNavigableSessions || context.attentionNavigationAcrossWindows
         case .newCompanion, .duplicateCompanion:
+            return context.hasActiveSession
+        case .editKeymap, .editHooks, .editGhosttyConfig, .editRemotes:
+            // the editor opens as an overlay over the active session, so a window with none has nowhere to show it
             return context.hasActiveSession
         case .convertCompanion:
             // a remote row is converted where it runs: by its server or by the host it was attached from
@@ -202,12 +231,18 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
         case .previousWindow, .nextWindow:
             // same rule one level up: a single open window has nowhere to step to
             return context.canStepWindows
-        case .attachRemote, .newRemoteSession:
+        case .sessionBack:
+            return context.canGoBack
+        case .sessionForward:
+            return context.canGoForward
+        case .attachRemote, .attachRemoteAttention, .newRemoteSession:
             return context.hasRemotes && context.hasCurrentWorkspace
         case .openRemoteWindow:
             return context.hasRemotes
         case .detachedSessions:
             return context.remoteWindow && context.remoteHasDetached
+        case .dashboard:
+            return context.dashboardOpen || context.hasDashboardContent
         default:
             return true
         }
@@ -220,12 +255,13 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
     ]
 
     /// localOnly make a shell or a row on this Mac, which a remote window shows only from its server.
-    private static let localOnly: Set<PaletteCommand> = [.openDirectory, .attachRemote, .reopenRecent, .newRemoteSession]
+    private static let localOnly: Set<PaletteCommand> = [.openDirectory, .attachRemote, .attachRemoteAttention, .reopenRecent, .newRemoteSession]
 
     // terminal zoom stays: it exits a zoom of another session's terminal, and entering one over a page finds none
     private static let terminalOnly: Set<PaletteCommand> = [
         .toggleSplit, .toggleHorizontalSplit, .closeSplit, .swapPanes, .toggleScratch, .find,
         .focusLeftPane, .focusRightPane, .duplicateCompanion,
+        .editKeymap, .editHooks, .editGhosttyConfig, .editRemotes,
     ]
 
     /// Whether a cover blocks the command. Most menu items mirror the whole cover; the font sizes, both
@@ -317,6 +353,8 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
         case .nextWindow: return "Next Window"
         case .firstSession: return "First Session"
         case .lastSession: return "Last Session"
+        case .sessionBack: return "Back"
+        case .sessionForward: return "Forward"
         case .showAttention: return "Show Attention"
         case .toggleSplit: return "Toggle Vertical Split"
         case .toggleHorizontalSplit: return "Toggle Horizontal Split"
@@ -337,6 +375,7 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
         case .resetFontSize: return "Actual Font Size"
         case .selectTheme: return "Select Theme…"
         case .attachRemote: return "Attach Remote…"
+        case .attachRemoteAttention: return "Attach Remote Attention…"
         case .openRemoteWindow: return "Open Remote Window…"
         case .detachedSessions: return "Detached Sessions…"
         case .newRemoteSession: return "New Remote Session…"
@@ -346,6 +385,7 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
         case .reloadHooks: return "Reload Hooks"
         case .editGhosttyConfig: return "Edit ghostty.conf"
         case .reloadConfig: return "Reload Config"
+        case .editRemotes: return "Edit Remotes"
         case .deleteWorkspace: return "Delete Workspace"
         case .toggleFlaggedView: return context.sidebarShowsFlaggedOnly ? "Show All Sessions" : "Show Flagged Sessions"
         case .clearFlagged: return "Clear Flagged"
@@ -359,6 +399,9 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
         case .toggleWorkspaceCollapse: return context.activeWorkspaceCollapsed ? "Expand Workspace" : "Collapse Workspace"
         case .focusLeftPane: return context.activeSplitAxis == .topBottom ? "Focus Top Pane" : "Focus Left Pane"
         case .focusRightPane: return context.activeSplitAxis == .topBottom ? "Focus Bottom Pane" : "Focus Right Pane"
+        case .snooze1h, .snooze4h, .snooze8h, .snooze1d, .snooze2d, .snooze1w:
+            return "Snooze for \(SessionSnooze.presetTitle(snoozePreset ?? ""))"
+        case .goToSnoozed: return "Go to Snoozed…"
         }
     }
 
@@ -389,6 +432,8 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
         case .toggleWorkspaceCollapse: return .toggleWorkspaceCollapse
         case .firstSession: return .firstSession
         case .lastSession: return .lastSession
+        case .sessionBack: return .sessionBack
+        case .sessionForward: return .sessionForward
         case .showAttention: return .showAttention
         case .toggleSplit: return .toggleSplit
         case .toggleHorizontalSplit: return .toggleHorizontalSplit
@@ -412,15 +457,38 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
         case .focusLeftPane: return .focusLeftPane
         case .focusRightPane: return .focusRightPane
         case .attachRemote: return .attachRemote
+        case .attachRemoteAttention: return .attachRemoteAttention
         case .openRemoteWindow: return .openRemoteWindow
         case .detachedSessions: return .detachedSessions
         case .newRemoteSession: return .newRemoteSession
         case .editFlaggedSessions: return .editFlaggedSessions
         case .editFocusedWorkspaces: return .editFocusedWorkspaces
-        case .editKeymap, .reloadKeymap, .editHooks, .reloadHooks, .editGhosttyConfig, .reloadConfig,
+        case .snooze1h: return .snooze1h
+        case .snooze4h: return .snooze4h
+        case .snooze8h: return .snooze8h
+        case .snooze1d: return .snooze1d
+        case .snooze2d: return .snooze2d
+        case .snooze1w: return .snooze1w
+        case .goToSnoozed: return .goToSnoozed
+        case .editKeymap, .reloadKeymap, .editHooks, .reloadHooks, .editGhosttyConfig, .reloadConfig, .editRemotes,
              .clearFlagged, .clearFocus, .addWorkspaceToFocus, .expandWorkspaces, .collapseWorkspaces,
              .closeSplit, .swapPanes:
             return nil
+        }
+    }
+}
+
+extension PaletteCommand {
+    /// snoozePreset is the `SessionSnooze.presets` name a snooze row applies; nil for every other row.
+    public var snoozePreset: String? {
+        switch self {
+        case .snooze1h: "1h"
+        case .snooze4h: "4h"
+        case .snooze8h: "8h"
+        case .snooze1d: "1d"
+        case .snooze2d: "2d"
+        case .snooze1w: "1w"
+        default: nil
         }
     }
 }

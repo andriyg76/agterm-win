@@ -26,7 +26,9 @@ ZMX_TARGET="aarch64-macos.14.0"
 ZMX_TARGET=${AGTERM_ZMX_TARGET:-$ZMX_TARGET}
 # Pin the Homebrew minor line and the Linux CI release.
 ZIG_FORMULA="zig@0.17"
+# shellcheck disable=SC2034 # read by ci.yml's linux job, not by this script
 ZIG_LINUX_VERSION="0.17.1"
+# shellcheck disable=SC2034
 ZIG_LINUX_SHA256="3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a"  # zig-x86_64-linux-0.17.1.tar.xz
 XCFRAMEWORK_DIR="GhosttyKit.xcframework"
 # terminfo/ is the marker: it must extract as a SIBLING of ghostty/ so libghostty's
@@ -122,7 +124,7 @@ if $need_xc || $need_res; then
   echo "fetching ghostty $GHOSTTY_REV..."
   git init -q "$ghostty_build"
   git -C "$ghostty_build" remote add origin "$GHOSTTY_REPO"
-  git -C "$ghostty_build" fetch -q --depth 1 origin "$GHOSTTY_REV"
+  git -C "$ghostty_build" -c http.followRedirects=false fetch -q --depth 1 origin "$GHOSTTY_REV"
   git -C "$ghostty_build" -c advice.detachedHead=false checkout -q FETCH_HEAD
 
   for ghostty_patch in "$GHOSTTY_PATCH_DIR"/*.patch; do
@@ -161,7 +163,7 @@ if $need_zmx; then
   echo "fetching zmx $ZMX_REV..."
   git init -q "$zmx_build"
   git -C "$zmx_build" remote add origin "$ZMX_REPO"
-  git -C "$zmx_build" fetch -q --depth 1 origin "$ZMX_REV"
+  git -C "$zmx_build" -c http.followRedirects=false fetch -q --depth 1 origin "$ZMX_REV"
   git -C "$zmx_build" -c advice.detachedHead=false checkout -q FETCH_HEAD
 
   for zmx_patch in "$ZMX_PATCH_DIR"/*.patch; do

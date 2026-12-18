@@ -7,7 +7,8 @@ public struct ServerHookInstall {
     public var resourcesDirectory: String
     public var home: URL
     public var toolPath: String
-    /// environment supplies PATH, for jq and opencode, OpenCode's config directory variables and `CODEX_HOME`.
+    /// environment supplies PATH, for jq, claude and opencode, OpenCode's config directory variables, `CODEX_HOME` and
+    /// `COPILOT_HOME`.
     public var environment: [String: String]
     /// openCode is the version the caller named; nil reads `opencode --version`.
     public var openCode: AgentHooksInstall.OpenCode.Version?
@@ -32,18 +33,19 @@ public struct ServerHookInstall {
         let codexHome = AgentHooksInstall.Codex.home(codexHome: environment["CODEX_HOME"],
                                                      workingDirectory: FileManager.default.currentDirectoryPath)
         let codexRoot = codexHome.map { URL(fileURLWithPath: $0) }
+        let copilotHome = AgentHooksInstall.Copilot.home(copilotHome: environment["COPILOT_HOME"],
+                                                         workingDirectory: FileManager.default.currentDirectoryPath)
         let files = AgentHooksFiles(source: resources.appendingPathComponent("agent-status"), home: home, toolPath: toolPath,
-                                    codexHome: codexRoot)
-        let outcome = try files.install(jqAvailable: executable(named: "jq") != nil)
+                                    codexHome: codexRoot, copilotHome: copilotHome.map { URL(fileURLWithPath: $0) })
+        let outcome = try files.install(jqAvailable: executable(named: "jq") != nil, claudeVersion: versionOutput(of: "claude"))
         let openCodeResult = try installOpenCode(files)
         let skill = try SkillInstall.install(source: resources.appendingPathComponent("skill/\(SkillInstall.skillName)"), home: home,
                                              codexHome: codexRoot)
         var lines = ["Scripts installed to \(files.destination.path).", outcome.claudeText, outcome.codex.text(codexHome: codexHome),
-                     outcome.pi.text, openCodeResult.text]
+                     outcome.pi.text, outcome.agy.text, outcome.copilot.text(copilotHome: copilotHome), openCodeResult.text]
         lines += skill.installed.map { "agterm skill installed for \($0.agent) at \($0.skillDirectory)." }
         lines += skill.skipped.map { "agterm skill not installed for \($0.agent): \($0.reason)." }
-        lines.append("The source line was added to ~/.zshrc and ~/.bashrc (and config.fish when fish is set up); "
-            + "open a new shell for it to take effect.")
+        lines.append(outcome.rcText + " Open a new shell for it to take effect.")
         return Report(lines: lines, complete: !outcome.isWarning && !openCodeResult.warning && skill.skipped.isEmpty)
     }
 
@@ -57,7 +59,7 @@ public struct ServerHookInstall {
             let result = AgentHooksFiles.OpenCodeResult.noOpenCode(directory: legacy)
             return (result.text, result.isWarning)
         }
-        guard let version = openCode ?? detectedOpenCodeVersion() else {
+        guard let version = openCode ?? versionOutput(of: "opencode").flatMap(AgentHooksInstall.OpenCode.Version.init(versionOutput:)) else {
             return ("OpenCode's version could not be read from `opencode --version`, so its status plugin was skipped. "
                 + "Run `agterm-server install-hooks --opencode v1` or `--opencode v2`.", true)
         }
@@ -72,26 +74,12 @@ public struct ServerHookInstall {
         return (result.text, result.isWarning)
     }
 
-    private func detectedOpenCodeVersion() -> AgentHooksInstall.OpenCode.Version? {
-        guard let opencode = executable(named: "opencode") else { return nil }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: opencode)
-        process.arguments = ["--version"]
-        process.environment = environment
-        let output = Pipe()
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
-        process.standardInput = FileHandle.nullDevice
-        let finished = DispatchSemaphore(value: 0)
-        process.terminationHandler = { _ in finished.signal() }
-        do { try process.run() } catch { return nil }
-        guard finished.wait(timeout: .now() + 5) == .success else {
-            process.terminate()
-            return nil
-        }
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        guard process.terminationStatus == 0, let text = String(data: data, encoding: .utf8) else { return nil }
-        return AgentHooksInstall.OpenCode.Version(versionOutput: text)
+    // `name --version`'s stdout from PATH, nil when missing, failing, cut short or still running after 5 s
+    private func versionOutput(of name: String) -> String? {
+        guard let tool = executable(named: name),
+              let output = try? ServerProcess.run([tool, "--version"], environment: environment, timeout: 5),
+              output.status == 0, output.stdoutComplete else { return nil }
+        return output.stdout
     }
 
     private func executable(named name: String) -> String? {

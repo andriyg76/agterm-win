@@ -1,5 +1,8 @@
 import Foundation
 import agtermCore
+import os
+
+private let snoozeLogger = Logger(subsystem: "com.umputun.agterm", category: "ControlServer")
 
 /// `ControlServer`'s target-bearing action arms; the app-global ones (tree, sidebar, keymap/config reload,
 /// theme, quick terminal) are in `ControlServer+AppCommands.swift`, split for the swiftlint size limit.
@@ -44,10 +47,12 @@ extension ControlServer: ControlActions {
             if let path = options.page?.imagePath { return openImageFile(in: store, sessionID: id, path: path, options: options) }
             if let path = options.page?.markdownPath {
                 if let refusal = markdownFileRefusal(path) { return refusal }
-                let links = options.navigation ? MarkdownPage.linkGrant(for: path) : nil
-                return openHtmlOverlay(in: store, sessionID: id, page: .markdown(path: path), options: options.with(markdownLinks: links))
+                return openHtmlOverlay(in: store, sessionID: id, page: .markdown(path: path), options: withMarkdownLinks(options))
             }
             if let path = options.page?.textPath, let refusal = textFileRefusal(path, log: options.textLog) { return refusal }
+            if let path = options.page?.pdfPath, case .failure(let failure) = PdfPage.check(path: path) {
+                return ControlResponse(ok: false, error: "session.overlay.open: \(failure)")
+            }
             if let page = options.page {
                 return openHtmlOverlay(in: store, sessionID: id, page: page, options: options)
             }
@@ -71,7 +76,7 @@ extension ControlServer: ControlActions {
             // both overlay kinds run in the per-session eager deck whatever is active, so opening never
             // needs an implicit select — this is `--follow`, a no-op when the target is already active.
             if options.follow {
-                store.selectSession(id)
+                store.followSession(id)
             }
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }
@@ -82,9 +87,10 @@ extension ControlServer: ControlActions {
     func openHtmlOverlay(in store: AppStore, sessionID id: UUID, page: HtmlSource,
                          options: ControlSessionOverlayOpenOptions) -> ControlResponse {
         let alreadyOpen = options.pane == nil ? "overlay already open" : PaneOverlayError.alreadyOpen
-        if let refusal = textLogRefusal(in: store, sessionID: id, options: options) { return refusal }
+        if let refusal = textLogRefusal(in: store, sessionID: id, options: options)
+            ?? acceptFilesRefusal(in: store, sessionID: id, options: options) { return refusal }
         let overlay = HtmlOverlay(source: page, navigation: options.navigation, javascript: options.javascript,
-                                  chromeless: options.chromeless, persistent: options.persistent, browse: options.browse,
+                                  acceptFiles: options.acceptFiles, chromeless: options.chromeless, persistent: options.persistent, browse: options.browse,
                                   clicked: options.clicked, textLog: options.textLog, markdownLinks: options.markdownLinks,
                                   imagePixels: options.imagePixels)
         switch store.openRemotePage(id, overlay: overlay, options: options) {
@@ -114,7 +120,7 @@ extension ControlServer: ControlActions {
         if options.persistent {
             _ = HtmlOverlayRegistry.shared.page(for: overlay, store: store, backgroundColor: options.backgroundColor)
         }
-        if options.follow { store.selectSession(id) }
+        if options.follow { store.followSession(id) }
         return ControlResponse(ok: true, result: ControlResult(id: id.uuidString, pageID: overlay.id.uuidString))
     }
 
@@ -301,7 +307,7 @@ extension ControlServer: ControlActions {
     /// (primary) `tree.cwd` when the source is a split focused off its primary.
     func duplicateSession(_ target: String?, window: String?) -> ControlResponse {
         resolver.resolveSession(target, window: window) { store, id in
-            guard let session = store.duplicateSession(id) else {
+            guard let session = store.duplicateSession(id, recordsHistory: false) else {
                 return ControlResponse(ok: false, error: "could not duplicate session")
             }
             if store === library.activeStore { actions.focusActiveSession() }
@@ -311,7 +317,7 @@ extension ControlServer: ControlActions {
 
     func selectSession(_ target: String?, window: String?) -> ControlResponse {
         resolver.resolveSession(target, window: window) { store, id in
-            store.selectSession(id)
+            store.openSession(id, recordsHistory: false)
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }
     }
@@ -320,7 +326,7 @@ extension ControlServer: ControlActions {
         // relative nav acts on the store's current selection: no session target, just the frontmost/`--window` store.
         resolver.resolvePlacementStore(window) { store in
             if let error = store.navigationError(direction) { return ControlResponse(ok: false, error: error) }
-            store.navigateSession(direction)
+            store.navigateSession(direction, recordsHistory: false)
             guard let id = store.selectedSessionID else {
                 return ControlResponse(ok: false, error: "no session to navigate")
             }
@@ -328,9 +334,11 @@ extension ControlServer: ControlActions {
         }
     }
 
-    func renameSession(_ target: String?, window: String?, name: String) -> ControlResponse {
-        resolver.resolveSession(target, window: window) { store, id in
-            store.renameSession(id, to: name)
+    func renameSession(_ target: String?, window: String?, name: String) async -> ControlResponse {
+        switch resolver.resolveSessionTarget(target, window: window) {
+        case .failure(let response): return response
+        case .success(let (store, id)):
+            if let reason = await renameSession(id, to: name, in: store) { return ControlResponse(ok: false, error: reason) }
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }
     }
@@ -432,7 +440,7 @@ extension ControlServer: ControlActions {
                 store.replaceScratch(id, emitVisibility: !respawningVisible)
                 session.scratchCommand = command
             }
-            if want, follow, store.selectedSessionID != id { store.selectSession(id) }
+            if want, follow, store.selectedSessionID != id { store.followSession(id) }
             if want != session.scratchActive {
                 store.toggleScratch(id, emitVisibility: !respawningVisible)
             }
@@ -544,6 +552,11 @@ extension ControlServer: ControlActions {
            store.presentStatusSoundRemotely(PresentationSound(name: explicit), in: session, pane: resolvedPane) {
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }
+        // a snooze here holds only this Mac's sound; a presenting viewer applies its own snooze
+        if store.snoozeHoldsDelivery(session) {
+            snoozeLogger.notice("status: session \(id, privacy: .public) is snoozed; no sound")
+            return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+        }
         if let name = update.sound, let prepared {
             statusSoundPlayer.play(name, using: prepared)
         } else if let name = update.status.effectiveSound(perCall: nil,
@@ -566,7 +579,7 @@ extension ControlServer: ControlActions {
     /// baked role `update.pane`, defaulting to main) with ONE divergence: an unresolvable `--pane-id`
     /// WITHOUT an explicit `--pane` is an ERROR here, since a bad fallback would overwrite the MAIN pane's
     /// persisted command when a hook meant the split (a status only puts a glyph on the wrong row).
-    /// `.scratch` and a `.right` without a split are rejected too. `set` and `none` outside rerun mode still
+    /// `.scratch` and a `.right` without a split are rejected too. `set` and `none` in fresh-shell mode still
     /// save policy and return a note naming the active mode; either clear form remains mode-independent.
     func setSessionRestore(_ target: String?, window: String?,
                            update: ControlSessionRestoreUpdate) -> ControlResponse {
@@ -596,8 +609,8 @@ extension ControlServer: ControlActions {
                                        error: "failed to save the restore override, the previous value is still in effect")
             }
             var result = ControlResult(id: id.uuidString, pane: pane.rawValue)
-            if update.pin != .unpin, self.launchRestoreMode != .rerun {
-                result.text = "saved for rerun mode; active restore mode is \(self.launchRestoreMode.rawValue)"
+            if update.pin != .unpin, self.launchRestoreMode == .none {
+                result.text = "saved for rerun and live modes; active restore mode is none"
             }
             return ControlResponse(ok: true, result: result)
         }
@@ -811,7 +824,9 @@ extension ControlServer: ControlActions {
                 return ControlResponse(ok: false, error: "session's window is not open")
             }
             var result = ControlResult(id: id.uuidString)
-            if !NotificationManager.shared.bannersEnabled {
+            if store.snoozeHoldsDelivery(session) {
+                result.text = ControlNotify.snoozedNote
+            } else if !NotificationManager.shared.bannersEnabled {
                 result.text = ControlNotify.bannersOffNote
             }
             return ControlResponse(ok: true, result: result)

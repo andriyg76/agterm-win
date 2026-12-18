@@ -29,7 +29,8 @@ extension ControlServer {
         let client = RemotePresentationClient(argv: argv, presentationVersion: observer ? PresentationCodec.version : binding.presentationVersion,
                                               transport: transport ?? remoteTransport,
                                               effects: observer ? observerEffects(for: id) : remoteEffects(for: id),
-                                              now: hudClock, observer: observer)
+                                              now: hudClock, observer: observer, acceptsFiles: true,
+                                              firstFrameAfter: transport == nil ? Self.sshLoginWait : nil)
         remoteClients[id] = client
         renewOpenerConnection(id)
         // a row back from Undo keeps the flag its old stream set; a new stream follows nothing before its snapshot
@@ -37,12 +38,27 @@ extension ControlServer {
         library.store(forSession: id)?.onOriginFrame = { [weak self] session, body in
             MainActor.assumeIsolated { self?.sendToOrigin(body, forSession: session) ?? false }
         }
-        ZmxLeadBook.shared.onChange = { [weak self] in
-            guard let self else { return }
-            for client in remoteClients.values { client.refreshLeads() }
-        }
+        ZmxLeadBook.shared.onChange = { [weak self] in self?.paneLeadsChanged() }
         client.start()
         startRemoteTick()
+    }
+
+    /// sshLoginWait bounds a direct stream's wait for its hello, which includes a login that may wait on the user at an
+    /// agent prompt; a pooled stream's login is the pool's, with its own limit.
+    static let sshLoginWait: TimeInterval = 120
+
+    func reconnectSession(_ target: String?, window: String?) -> ControlResponse {
+        resolver.resolveSession(target, window: window) { store, id in
+            if let pool = catalogPool(forSession: id), pool.paused {
+                let window = library.windowID(for: store)?.uuidString ?? ""
+                return ControlResponse(ok: false, error: "the window's logins to \(pool.host) are paused after the SSH agent refused one: "
+                                                         + "run window remote reconnect \(window)")
+            }
+            guard reconnectStream(id) else {
+                return ControlResponse(ok: false, error: "session has no stream to its origin to reconnect")
+            }
+            return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+        }
     }
 
     /// sendToOrigin hands a `status.clear` or `status.seen` to an origin that agreed the kind, from the presenter or
@@ -121,8 +137,12 @@ extension ControlServer {
     private func observerEffects(for id: UUID) -> RemotePresentationEffects {
         RemotePresentationEffects(
             status: { _ in }, snapshotStatus: { _ in }, hud: { _ in }, notify: { _ in },
-            connection: { [weak self] connection in self?.companionStreamChanged(connection, forSession: id) },
+            connection: { [weak self] connection in
+                self?.companionStreamChanged(connection, forSession: id)
+                self?.library.store(forSession: id)?.setRemoteStreamPaused(connection.pausesStream, forSession: id)
+            },
             companions: { [weak self] companions in self?.applyOriginCompanions(companions, forSession: id) },
+            inUse: { [weak self] in self?.macInUse() },
             ended: { [weak self] in self?.forgetCompanionFollow(id) },
             warn: { reason in remoteLogger.info("membership stream for \(id, privacy: .public): \(reason, privacy: .public)") })
     }
@@ -150,10 +170,12 @@ extension ControlServer {
                 }
                 self?.companionStreamChanged(connection, forSession: id)
                 self?.library.store(forSession: id)?.setRemoteConnection(connection, forSession: id)
+                self?.library.store(forSession: id)?.setRemoteStreamPaused(connection.pausesStream, forSession: id)
             },
             context: { [weak self] context in
                 self?.library.store(forSession: id)?.applyRemoteContext(context, forSession: id)
             },
+            name: { [weak self] name in self?.library.store(forSession: id)?.applyRemoteName(name, forSession: id) },
             info: { [weak self] info in self?.library.store(forSession: id)?.applyRemoteInfo(info, forSession: id) },
             mode: { [weak self] mode in self?.library.store(forSession: id)?.setRemoteMode(mode, forSession: id) },
             askRequest: { [weak self] ask in self?.showReplicaAsk(ask, forSession: id) ?? false },
@@ -185,10 +207,21 @@ extension ControlServer {
             message: { [weak self] message in self?.library.store(forSession: id)?.emitRemoteMessage(message, forSession: id) },
             mail: { [weak self] mail in self?.library.store(forSession: id)?.applyRemoteMail(mail, forSession: id) },
             companions: { [weak self] companions in self?.applyOriginCompanions(companions, forSession: id) },
+            progress: { [weak self] progress in self?.applyRemoteProgress(progress, forSession: id) },
+            jobProgress: { [weak self] progress in self?.applyRemoteJobProgress(progress, forSession: id) },
+            leadDevices: { [weak self] devices in
+                self?.library.store(forSession: id)?.applyRemoteLeadDevices(devices, forSession: id)
+            },
             leads: { [weak self] in
                 guard let store = self?.library.store(forSession: id), let session = store.session(withID: id) else { return [] }
                 return store.originLeads(of: session)
             },
+            viewed: { [weak self] in
+                guard let self, let store = library.store(forSession: id), let session = store.session(withID: id) else { return [] }
+                let panes = [session.paneIdentity] + [session.splitPaneIdentity].compactMap { $0 }
+                return store.originPanes(panes.filter { paneViewed(session, pane: $0) }, of: session)
+            },
+            inUse: { [weak self] in self?.macInUse() },
             ended: { [weak self] in
                 guard let self else { return }
                 stopRemotePresentation(id)
@@ -197,6 +230,7 @@ extension ControlServer {
                 agtermApp.closeEndedRemoteRow(store: store, sessionID: id, library: library)
             },
             acked: { [weak self] in self?.resolveRemoteEnd(id) },
+            renamed: { [weak self] name in self?.library.store(forSession: id)?.applyAcceptedRename(name, forSession: id) },
             warn: { reason in
                 remoteLogger.warning("presentation stream for \(id, privacy: .public): \(reason, privacy: .public)")
             })
@@ -242,7 +276,7 @@ extension ControlServer {
     }
 
     private func playRemoteSound(_ sound: PresentationSound, forSession id: UUID) {
-        guard library.store(forSession: id)?.session(withID: id) != nil,
+        guard let store = library.store(forSession: id), let session = store.session(withID: id), !store.snoozeHoldsDelivery(session),
               let name = sound.name ?? settingsModel.settings.blockedStatusSoundName, !name.isEmpty else { return }
         let player = statusSoundPlayer
         // the origin stays silent, so an unavailable sound falls back to the system alert

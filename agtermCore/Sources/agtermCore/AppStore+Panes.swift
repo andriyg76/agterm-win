@@ -27,19 +27,32 @@ extension AppStore {
     /// `alreadyFinalized` names a pane whose daemon the CALLER has destroyed, so the teardown does not ask
     /// the finalizer to kill a name that is already gone. Only `zmx kill` passes one.
     func finalizePaneIdentities(_ sessions: [Session], alreadyFinalized: UUID? = nil) {
+        let held = heldElsewhere?() ?? HeldElsewhere()
         // before the kill below, so a viewer's `ended` is queued ahead of the attach exit the kill causes
-        endPresentations(of: sessions.map(\.id))
+        let ended = sessions.map(\.id).filter { !held.sessions.contains($0) }
+        if !ended.isEmpty { endPresentations(of: ended) }
         // every pane, an attached one included: its daemon is not ours to kill, its lead state is
         for session in sessions {
-            ([session.paneIdentity] + [session.splitPaneIdentity, session.localScratchIdentity].compactMap { $0 }).forEach {
-                ZmxLeadBook.shared.forget(pane: $0)
-                RemoteEndBook.shared.clear(pane: $0)
-                // a reattach reusing the pane id would otherwise inherit the old wait and save its reclaim
-                RemoteReconnectBook.shared.cancel(pane: $0)
-            }
+            ([session.paneIdentity] + [session.splitPaneIdentity, session.localScratchIdentity].compactMap { $0 })
+                .filter { !held.panes.contains($0) }
+                .forEach {
+                    ZmxLeadBook.shared.forget(pane: $0)
+                    RemoteEndBook.shared.clear(pane: $0)
+                    // a reattach reusing the pane id would otherwise inherit the old wait and save its reclaim
+                    RemoteReconnectBook.shared.cancel(pane: $0)
+                }
         }
-        let identities = PaneIdentityInventory.identities(in: sessions).filter { $0 != alreadyFinalized }
+        let identities = PaneIdentityInventory.identities(in: sessions)
+            .filter { $0 != alreadyFinalized && !held.panes.contains($0) }
         if !identities.isEmpty { paneFinalizer?(identities) }
+    }
+
+    /// HeldElsewhere is what the library's other windows hold, open or closed, live or pending undo. An older
+    /// build could persist one session, pane identities included, in two windows, and one daemon and one
+    /// presentation serve both, so a close here leaves them to the last holder.
+    struct HeldElsewhere {
+        var panes: Set<UUID> = []
+        var sessions: Set<UUID> = []
     }
 
     /// endPresentations records `ids` as removed for good and ends their viewers' streams with `ended`.
@@ -151,8 +164,10 @@ extension AppStore {
         session.splitCwd = primaryCwd
         session.initialSplitCwd = primaryCwd
         (session.oscTitle, session.splitTitle) = (session.splitTitle, session.oscTitle)
+        let sampled = session.sampledDirectories
         (session.foregroundCommand, session.splitForegroundCommand) =
             (session.splitForegroundCommand, session.foregroundCommand)
+        (session.sampledDirectories[.left], session.sampledDirectories[.right]) = (sampled[.right], sampled[.left])
         (session.restoreCommand, session.splitRestoreCommand) =
             (session.splitRestoreCommand, session.restoreCommand)
         (session.pendingRestoreCommand, session.pendingSplitRestoreCommand) =
@@ -207,21 +222,29 @@ extension AppStore {
         clearPaneStatus(.scratch, of: session)
         dropPaneBackground(.scratch, of: session)
         disposeMailbox(token: token)
+        clearProgress(token: token, reason: .closed)
         session.scratchCwd = nil
     }
 
     /// clearPaneOwnedState drops what the program in `pane` owned when its shell is replaced in place: its
-    /// status, and a HUD, ask or pane overlay anchored to it. The pane, its identity and its persisted pins stay.
+    /// status, a HUD, ask or pane overlay anchored to it, and its captured command, saved at once when there was one.
+    /// The pane, its identity and its persisted pins stay.
     public func clearPaneOwnedState(_ sessionID: UUID, pane: StatusPane) {
         guard let session = session(withID: sessionID), pane != .scratch else { return }
         let identity = pane == .left ? session.paneIdentity : session.splitPaneIdentity
         if let identity, session.hudPaneIdentity == identity { closeHud(sessionID) }
         if let identity, session.askPaneIdentity == identity { session.cancelPendingAsk() }
+        if let identity { heldQuestions?.handBack(pane: identity) }
         let slot: OverlayPane = pane == .left ? .left : .right
         closePaneOverlay(sessionID, pane: slot)
         // one handed to another Mac lives in the remote slot only, and the pane's kill does not end its job
         closeRemoteOverlay(sessionID, pane: slot)
         clearPaneStatus(pane, of: session)
+        if let token = session.progressToken(of: pane == .left ? .primary : .split) {
+            clearProgress(token: token, reason: .replaced)
+        }
+        // saved at once: an idle shell in the new program's place gives the next sample nothing to write
+        if session.recordForegroundSample(nil, pane: pane) { save() }
     }
 
     // drops a departing pane's override and its text file; call it before the identity naming the file goes.
@@ -240,17 +263,21 @@ extension AppStore {
            session.hudPaneIdentity == splitIdentity { closeHud(sessionID) }
         if let splitIdentity = session.splitPaneIdentity,
            session.askPaneIdentity == splitIdentity { session.cancelPendingAsk() }
+        if let splitIdentity = session.splitPaneIdentity { heldQuestions?.handBack(pane: splitIdentity) }
         // through the ownership projection, not the raw identity: a remote split's daemon is on another
         // machine and this finalizer only ever kills local ones
-        if let splitPaneIdentity = session.splitPaneIdentity, splitPaneIdentity != alreadyFinalized,
+        let splitHeldElsewhere = session.splitPaneIdentity.map { heldElsewhere?().panes.contains($0) ?? false } ?? false
+        if let splitPaneIdentity = session.splitPaneIdentity, splitPaneIdentity != alreadyFinalized, !splitHeldElsewhere,
            session.locallyManagedPaneIdentities.contains(splitPaneIdentity) {
             paneFinalizer?([splitPaneIdentity])
         }
         if let split = session.splitPaneIdentity {
             launchPaneDrop?([split])
-            ZmxLeadBook.shared.forget(pane: split)
-            RemoteEndBook.shared.clear(pane: split)
-            MessageBus.shared.dispose(pane: split)
+            if !splitHeldElsewhere {
+                ZmxLeadBook.shared.forget(pane: split)
+                RemoteEndBook.shared.clear(pane: split)
+                disposeMailboxes([split])
+            }
             session.daemonBackedPanes.remove(split)
         }
         let wasShown = session.isSplit
@@ -258,6 +285,7 @@ extension AppStore {
         session.hasSplit = false
         session.splitFocused = false
         session.splitAxis = .leftRight
+        if let token = session.progressToken(of: .split) { clearProgress(token: token, reason: .closed) }
         session.splitSurface?.teardown()
         session.splitSurface = nil
         session.splitCwd = nil
@@ -276,6 +304,7 @@ extension AppStore {
         session.splitRatio = nil // tearing down the split clears its geometry too, so a fresh split opens even
         // the right pane is gone, so its overlay has nothing left to cover and nobody left to read its status.
         if session.paneOverlay(.right) != nil { scheduleTreeChanged() }
+        clearProgress(of: session.rightOverlaySurface, reason: .closed)
         session.teardownPaneOverlay(.right)
         dropRemoteOverlay(.right, of: session)
         // a search bar pinned to the torn-down split surface would stay stuck (the weak `searchSurface`
@@ -290,11 +319,12 @@ extension AppStore {
     /// The primary pane's shell exited: a live split is PROMOTED into the primary slot and the session
     /// survives as a single pane, otherwise the session closes. The survivor MOVES from `splitSurface` into
     /// `surface` (cwd, title and foreground command migrate too, and `promoteToPrimaryPane` turns off its
-    /// split-role reporting so future pwd/title reports write to the main fields), leaving `surface != nil`,
+    /// split-role reporting so future pwd/title reports write to the main fields), leaving
     /// `splitSurface == nil`, `hasSplit == false`, `splitFocused == false` — so the promoted pane is
     /// addressable as the MAIN/left pane everywhere: `session.type`/`session.text --pane left` (and omitted)
     /// reach it, `{AGT_PANE}` reports `left`, and a later `session.split` opens a fresh RIGHT pane instead of
-    /// displacing it. Called by the primary surface's `onExit`.
+    /// displacing it. Called by the primary surface's `onExit`. A Live split with no surface moves the same way,
+    /// and the primary factory may create the survivor's view.
     /// A local parent with companions respawns when its last pane exits.
     @discardableResult
     public func closePrimaryPane(_ sessionID: UUID, alreadyFinalized: UUID? = nil, now: Date = Date()) -> PrimaryPaneExit {
@@ -320,7 +350,9 @@ extension AppStore {
         defer { savePaneLayout(session) }
         if session.hudPaneIdentity == session.paneIdentity { closeHud(session.id) }
         if session.askPaneIdentity == session.paneIdentity { session.cancelPendingAsk() }
+        heldQuestions?.handBack(pane: session.paneIdentity)
         let priorPrimary = session.surface // the exiting pane, torn down below; scopes the search reset
+        if let token = session.progressToken(of: .primary) { clearProgress(token: token, reason: .closed) }
         priorPrimary?.teardown()
         survivor?.promoteToPrimaryPane()
         session.surface = survivor
@@ -328,7 +360,7 @@ extension AppStore {
         session.daemonBackedPanes.remove(session.paneIdentity)
         ZmxLeadBook.shared.forget(pane: session.paneIdentity)
         RemoteEndBook.shared.clear(pane: session.paneIdentity)
-        MessageBus.shared.dispose(pane: session.paneIdentity)
+        disposeMailboxes([session.paneIdentity])
         // the survivor's override moves left with it; its text file is keyed by the identity promoted below
         dropPaneBackground(.left, of: session)
         (session.paneBackgrounds.left, session.paneBackgrounds.right) = (session.paneBackgrounds.right, nil)
@@ -349,12 +381,18 @@ extension AppStore {
         // OUTRIGHT (nil clears it) so the dead primary's can't linger, likewise foregroundCommand.
         session.currentCwd = session.splitCwd ?? session.initialSplitCwd ?? session.currentCwd
         session.oscTitle = session.splitTitle
+        let sampledDirectory = session.sampledDirectories[.right]
         session.foregroundCommand = session.splitForegroundCommand
+        session.sampledDirectories[.left] = sampledDirectory
         // the restore-command override follows the survivor, BOTH halves: the persisted pin (so the next
         // launch restores the promoted pane's command, not the dead primary's) and the payload still armed
         // for this launch (so a surface built after promotion still runs it).
         session.restoreCommand = session.splitRestoreCommand
         session.pendingRestoreCommand = session.pendingSplitRestoreCommand
+        session.pendingForegroundCommand = session.pendingSplitForegroundCommand
+        session.pendingSplitForegroundCommand = nil
+        // with no survivor surface the primary factory attaches the pane, and starts it here if its daemon is gone
+        if survivor == nil, session.remoteHost == nil, let cwd = session.currentCwd { session.initialCwd = cwd }
         session.splitCwd = nil
         session.splitTitle = nil
         session.initialSplitCwd = nil
@@ -368,6 +406,7 @@ extension AppStore {
         // a torn-down left overlay and a right one changing role both move the tree's pane slots
         if holdsPaneOverlay(session) { scheduleTreeChanged() }
         if let page = session.paneOverlay(.left)?.html { dropPageCandidate(page.id.uuidString, in: session) }
+        clearProgress(of: session.leftOverlaySurface, reason: .closed)
         session.teardownPaneOverlay(.left)
         session.promotePaneOverlay()
         dropRemoteOverlay(.left, of: session)
@@ -397,14 +436,18 @@ extension AppStore {
         if wasShown { emitPaneVisibility(.paneSplit, session: session, shown: false) }
     }
 
-    /// hasLiveSplit is whether a split pane is still running to take the primary slot: its surface on the Mac, its
-    /// daemon on a headless store, where a split identity is minted before any daemon is provisioned for it.
+    /// hasLiveSplit is whether a split pane is still running to take the primary slot: its surface on the Mac, or with
+    /// none a Live split whose socket is not known gone; its daemon on a headless store, where a split identity is
+    /// minted before any daemon is provisioned for it.
     private func hasLiveSplit(_ session: Session, survivor: (any TerminalSurface)?) -> Bool {
         // a hidden split the origin added has no surface until shown, and still runs there
         guard headless else {
-            guard survivor == nil, let split = session.splitPaneIdentity, let state = session.remotePresentation,
-                  !state.binding.catalogOwned else { return survivor != nil }
-            return state.binding.remotePane(forLocal: split) != nil
+            guard survivor == nil, let split = session.splitPaneIdentity else { return survivor != nil }
+            // a split hidden since a Live launch has no surface either; only its socket gone proves it ended
+            guard let state = session.remotePresentation else {
+                return session.locallyManagedPaneIdentities.contains(split) && daemonProbe.map { $0(split) != .absent } == true
+            }
+            return !state.binding.catalogOwned && state.binding.remotePane(forLocal: split) != nil
         }
         return session.splitPaneIdentity.map(session.daemonBackedPanes.contains) ?? false
     }
@@ -414,6 +457,7 @@ extension AppStore {
     public func markSessionEnded(_ sessionID: UUID) {
         guard let session = session(withID: sessionID), !session.ended else { return }
         session.ended = true
+        clearPaneProgress(of: session, reason: .exited)
         disposeMailboxes([session.paneIdentity] + [session.splitPaneIdentity].compactMap { $0 })
         session.daemonBackedPanes.removeAll()
         scheduleTreeChanged()
@@ -562,6 +606,7 @@ extension AppStore {
         session.overlayActive = false
         session.overlayHidden = false
         session.forgetSessionCoverHolds()
+        clearProgress(of: session.overlaySurface, reason: .closed)
         session.overlaySurface?.teardown()
         session.overlaySurface = nil
         HtmlOverlayReleases.shared.release(session.htmlOverlay)
@@ -677,6 +722,7 @@ extension AppStore {
         if let page = overlay.html { dropPageCandidate(page.id.uuidString, in: session) }
         HtmlOverlayReleases.shared.release(overlay.html)
         session.setPaneOverlay(nil, pane: pane)
+        clearProgress(of: session.paneOverlaySurface(pane), reason: .closed)
         session.paneOverlaySurface(pane)?.teardown()
         session.setPaneOverlaySurface(nil, pane: pane)
         if let replica = overlay.replica { session.onReplicaOverlayClosed?(replica.job) }
@@ -749,8 +795,10 @@ extension AppStore {
     }
 
     private func endLiveScratch(_ identity: UUID, of session: Session) {
-        ZmxLeadBook.shared.forget(pane: identity)
-        paneFinalizer?([identity])
+        if heldElsewhere?().panes.contains(identity) != true {
+            ZmxLeadBook.shared.forget(pane: identity)
+            paneFinalizer?([identity])
+        }
         session.scratchDaemon = nil
         savePaneLayout(session)
         scheduleTreeChanged()

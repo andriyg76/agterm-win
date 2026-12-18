@@ -75,7 +75,7 @@ final class SettingsModel {
         applyFlaggedViewLayout()
         GhosttyApp.shared.setSessionInfoDisplay(settings.effectiveSessionInfoDisplay)
         applyHtmlOverlayZoom()
-        TerminalInputSource.shared.setTarget(settings.terminalInputSource)
+        TerminalInputSource.shared.setTarget(settings.terminalInputSource, mode: settings.effectiveInputSourceMode)
         ensureStarterKeymap()
         loadKeymap()
         ensureStarterHooks()
@@ -99,7 +99,7 @@ final class SettingsModel {
     /// The appearance side the last config feed applied, suppressing same-side reloads (KVO `[.initial]` at
     /// launch, plus coalesced bursts). Starts `false` because a host-loaded config always resolves LIGHT: a
     /// light launch skips the seeding reload, a dark launch takes exactly one (re-siding the chrome colors
-    /// via the CONFIG_CHANGE clone). Read outside only by the UI-test `debug.appearance` probe (bare form).
+    /// via the CONFIG_CHANGE clone). Read outside only by the UI-test `debug.appearance` probe.
     private(set) var lastAppliedIsDark = false
 
     /// appearanceChanged records a macOS appearance flip in libghostty with any theme, for its color
@@ -135,7 +135,7 @@ final class SettingsModel {
     func setLightTheme(_ value: String?) {
         settings.theme = value
         if value == nil { settings.darkTheme = nil; settings.followSystemAppearance = nil }
-        persistAndApply()
+        commitThemeAndApply()
     }
 
     /// Set the dark slot — the control channel's `theme set --dark`. A name turns syncing on, seeding the
@@ -150,7 +150,7 @@ final class SettingsModel {
             settings.darkTheme = nil
             settings.followSystemAppearance = nil
         }
-        persistAndApply()
+        commitThemeAndApply()
     }
 
     /// Set both sides at once, in a single apply — the control channel's `theme set --light --dark`.
@@ -158,13 +158,13 @@ final class SettingsModel {
         settings.theme = light
         settings.darkTheme = dark
         settings.followSystemAppearance = true
-        persistAndApply()
+        commitThemeAndApply()
     }
 
     /// Settings picker 1: the theme for the CURRENT appearance (`rendersDarkSlot`), with no relabel.
     func setThemeForCurrentAppearance(_ value: String?) {
         if rendersDarkSlot { settings.darkTheme = value } else { settings.theme = value }
-        persistAndApply()
+        commitThemeAndApply()
     }
 
     /// Settings alternate picker (shown only while following): the theme for the OTHER appearance. Clearing
@@ -178,7 +178,7 @@ final class SettingsModel {
         } else {
             settings.darkTheme = value
         }
-        persistAndApply()
+        commitThemeAndApply()
     }
 
     /// Settings "Follow system appearance" toggle. ON seeds the other slot from the current theme (a
@@ -193,7 +193,7 @@ final class SettingsModel {
             settings.darkTheme = nil
             settings.followSystemAppearance = nil
         }
-        persistAndApply()
+        commitThemeAndApply()
     }
 
     /// The light side seeded when a dark theme is chosen while `theme` is nil/empty (ghostty's built-in
@@ -230,6 +230,11 @@ final class SettingsModel {
         settings.sidebarDensity = density == .standard ? nil : density.rawValue
         persistAndApply()
     }
+    func setSidebarWorkspaceWeight(_ weight: SidebarWorkspaceWeight) {
+        guard weight != settings.effectiveSidebarWorkspaceWeight else { return }
+        settings.sidebarWorkspaceWeight = weight == .medium ? nil : weight.rawValue
+        persistAndApply()
+    }
     func setInterfaceFontSize(_ value: Double?) { settings.interfaceFontSize = value; persistAndApply() }
     func setQuickTerminalSizePercent(_ value: Int?) {
         settings.quickTerminalSizePercent = value
@@ -247,7 +252,7 @@ final class SettingsModel {
         settings.restoreMode = value
         settings.restoreRunningCommand = nil
         do {
-            try settingsStore.save(settings)
+            try save()
             return true
         } catch {
             settings.restoreMode = previousMode
@@ -292,13 +297,20 @@ final class SettingsModel {
         persistAndApply()
     }
 
-    /// setTerminalInputSource persists the keyboard input source held while an agterm window has the
+    /// setTerminalInputSource persists the keyboard input source selected while an agterm window has the
     /// keyboard, nil for off, and applies it at once.
     func setTerminalInputSource(_ id: String?) {
         guard id != settings.terminalInputSource else { return }
         settings.terminalInputSource = id
-        try? settingsStore.save(settings)
-        TerminalInputSource.shared.setTarget(id)
+        try? save()
+        TerminalInputSource.shared.setTarget(id, mode: settings.effectiveInputSourceMode)
+    }
+
+    func setInputSourceMode(_ mode: InputSourceMode) {
+        guard mode != settings.effectiveInputSourceMode else { return }
+        settings.inputSourceMode = mode == .lock ? nil : mode.rawValue
+        try? save()
+        TerminalInputSource.shared.setTarget(settings.terminalInputSource, mode: mode)
     }
 
     /// Show or hide one title-bar / sidebar-footer chrome element (an empty result maps back to nil so
@@ -324,7 +336,7 @@ final class SettingsModel {
     /// nil/false = off: agterm stays self-contained, with the scoped `ghostty.conf` for customizations.
     func setInheritGlobalGhosttyConfig(_ value: Bool?) {
         settings.inheritGlobalGhosttyConfig = value
-        try? settingsStore.save(settings)
+        try? save()
         reloadGhosttyConfig()
     }
     func setActiveStatusColorHex(_ hex: String?) { settings.activeStatusColorHex = hex; persistAndApply() }
@@ -337,56 +349,71 @@ final class SettingsModel {
     func setCompletedStatusShape(_ shape: StatusShape?) { settings.completedStatusShape = shape?.rawValue; persistAndApply() }
     /// Persist the system sound played when a session enters `blocked` (nil/empty = none). Not a ghostty
     /// key and nothing renders it continuously, so it only saves — `ControlServer` reads it on demand.
-    func setBlockedStatusSoundName(_ name: String?) { settings.blockedStatusSoundName = name; try? settingsStore.save(settings) }
+    func setBlockedStatusSoundName(_ name: String?) { settings.blockedStatusSoundName = name; try? save() }
     /// nil restores the default (clear on the first key), keeping the stored file minimal.
     func setStatusReset(_ mode: StatusReset?) { settings.statusReset = mode?.rawValue; persistAndApply() }
     /// nil restores the default (clear the unseen badge on the first key).
     func setBadgeReset(_ mode: StatusReset?) { settings.badgeReset = mode?.rawValue; persistAndApply() }
     /// Persist where a new (⌘T) session opens (nil = home). Read only at the next `AppActions.newSession()`,
     /// so it just saves — no config rewrite or surface reload.
-    func setNewSessionDirectory(_ value: String?) { settings.newSessionDirectory = value; try? settingsStore.save(settings) }
+    func setNewSessionDirectory(_ value: String?) { settings.newSessionDirectory = value; try? save() }
     /// Persist the fixed directory used when `newSessionDirectory` is `custom` (nil/empty falls back to home).
-    func setNewSessionCustomDirectory(_ value: String?) { settings.newSessionCustomDirectory = value; try? settingsStore.save(settings) }
+    func setNewSessionCustomDirectory(_ value: String?) { settings.newSessionCustomDirectory = value; try? save() }
     /// setNewSessionPlacement persists placement for future session creation; nil restores `end`.
-    func setNewSessionPlacement(_ value: String?) { settings.newSessionPlacement = value; try? settingsStore.save(settings) }
+    func setNewSessionPlacement(_ value: String?) { settings.newSessionPlacement = value; try? save() }
     /// Persist whether a GUI session close first asks for confirmation (nil = off). `AppActions` reads it on
     /// demand at close time, so it just saves.
-    func setConfirmCloseSession(_ value: Bool?) { settings.confirmCloseSession = value; try? settingsStore.save(settings) }
+    func setConfirmCloseSession(_ value: Bool?) { settings.confirmCloseSession = value; try? save() }
+    /// Persist whether quitting asks first (nil = on). `AppDelegate` reads it at quit time.
+    func setConfirmQuit(_ value: Bool?) { settings.confirmQuit = value; try? save() }
     /// Persist whether GUI closes use the short undo grace period. nil = on; false = close immediately.
-    func setCloseGraceUndoEnabled(_ value: Bool?) { settings.closeGraceUndoEnabled = value; try? settingsStore.save(settings) }
+    func setCloseGraceUndoEnabled(_ value: Bool?) { settings.closeGraceUndoEnabled = value; try? save() }
     /// stepHtmlOverlayZoom moves every HTML page's zoom by a font binding action and persists it. Saves and
     /// mirrors only: no chrome or config depends on it.
     func stepHtmlOverlayZoom(_ action: String) {
         guard let zoom = HtmlZoom.applying(fontAction: action, to: settings.effectiveHtmlOverlayZoom) else { return }
         settings.htmlOverlayZoom = zoom == 1 ? nil : zoom
-        try? settingsStore.save(settings)
+        try? save()
         applyHtmlOverlayZoom()
     }
     /// Persist that the first-run welcome has been shown, so it never appears again on this state directory.
-    func setWelcomeShown(_ value: Bool?) { settings.welcomeShown = value; try? settingsStore.save(settings) }
+    func setWelcomeShown(_ value: Bool?) { settings.welcomeShown = value; try? save() }
+    func setMacIdleMinutes(_ value: Int?) { settings.macIdleMinutes = value; try? save() }
+    func setPhonesUseTheme(_ value: Bool) { settings.phonesUseTheme = value ? true : nil; persistAndApply() }
+    func setPairingSshd<Value>(field: WritableKeyPath<PairingSshd, Value>, to value: Value) {
+        var server = settings.pairingSshd ?? PairingSshd()
+        server[keyPath: field] = value
+        settings.pairingSshd = server == PairingSshd() ? nil : server
+        try? save()
+    }
     /// Persist the user-idle auto-follow timeout (nil = off) and push it into every open window's `AppStore`
     /// (a newly opened window seeds itself via `applyWindowSettings(to:)`).
     func setAutoFollowAttention(_ value: String?) {
         settings.autoFollowAttention = value
-        try? settingsStore.save(settings)
+        try? save()
         applyWindowSettingsToAllWindows()
     }
     /// Persist whether auto-follow stays put on a running (`active`) session (nil/false = off) and fan it out.
     func setAutoFollowStayOnActive(_ value: Bool?) {
         settings.autoFollowStayOnActive = value
-        try? settingsStore.save(settings)
+        try? save()
         applyWindowSettingsToAllWindows()
     }
     /// Persist whether attention navigation also stops on `active` sessions (nil = off) and fan it out.
     func setAttentionIncludesActive(_ value: Bool?) {
         settings.attentionIncludesActive = value
-        try? settingsStore.save(settings)
+        try? save()
+        applyWindowSettingsToAllWindows()
+    }
+    func setSnoozeWakeMode(_ mode: SnoozeWakeMode) {
+        settings.snoozeWakeMode = mode == .quiet ? nil : mode.rawValue
+        try? save()
         applyWindowSettingsToAllWindows()
     }
     /// Persist whether attention navigation walks every open window (nil = off) and fan it out.
     func setAttentionNavigationAcrossWindows(_ value: Bool?) {
         settings.attentionNavigationAcrossWindows = value
-        try? settingsStore.save(settings)
+        try? save()
         applyWindowSettingsToAllWindows()
     }
 
@@ -411,13 +438,7 @@ final class SettingsModel {
 
     private func scheduleBackgroundSave() {
         backgroundSaveDebouncer.schedule(after: Self.backgroundSaveInterval) { [weak self] in
-            guard let self else { return }
-            // pin the theme to the last committed value — a live preview mutates it in place without
-            // persisting. opacity/blur, what this save is for, keep their live values.
-            var snapshot = settings
-            snapshot.theme = committedTheme
-            snapshot.darkTheme = committedDarkTheme
-            try? settingsStore.save(snapshot)
+            try? self?.save()
         }
     }
 
@@ -457,9 +478,9 @@ final class SettingsModel {
             settings.darkTheme = nonActiveOriginal.dark
         }
         if restored { apply() }
-        try? settingsStore.save(settings)
         committedTheme = settings.theme
         committedDarkTheme = settings.darkTheme
+        try? save()
     }
 
     /// Flush pending debounced settings writes synchronously, from `applicationWillTerminate`: a KEYBOARD
@@ -487,7 +508,7 @@ final class SettingsModel {
     /// posts its own diagnostics banner). nil falls back to what `ConfigPaths.configDirectory` resolves.
     func setConfigDirectory(_ value: String?) {
         settings.configDirectory = value
-        try? settingsStore.save(settings)
+        try? save()
         reloadKeymap()
         reloadHooks()
         reloadGhosttyConfig()
@@ -506,6 +527,22 @@ final class SettingsModel {
 
     /// remotesURL is the resolved `remotes.conf`, beside `keymap.conf`.
     var remotesURL: URL { ConfigPaths.remotesPath(configDirectory: configDirectoryURL()) }
+
+    /// Write the commented starter `remotes.conf` (and its directory) when none exists. Only Edit Remotes
+    /// calls it; a launch never creates the file.
+    func ensureStarterRemotes() {
+        let url = remotesURL
+        // a symlink whose target is missing counts as present: the atomic write would replace the link
+        if (try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)) != nil { return }
+        if FileManager.default.fileExists(atPath: url.path) { return }
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
+                                                    withIntermediateDirectories: true)
+            try ConfigPaths.starterRemotesConf().write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            logger.notice("could not write starter remotes at \(url.path, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
+    }
 
     /// remotes follows `remotes.conf` on disk; File ▸ Attach Remote lists its entries.
     @ObservationIgnored private(set) lazy var remotes = RemotesWatcher(url: remotesURL) {
@@ -568,7 +605,7 @@ final class SettingsModel {
     }
 
     /// The resolved keymap file path: `<config dir>/keymap.conf`.
-    private func keymapURL() -> URL {
+    func keymapURL() -> URL {
         ConfigPaths.keymapPath(configDirectory: configDirectoryURL())
     }
 
@@ -576,7 +613,7 @@ final class SettingsModel {
     var keymapPath: String { keymapURL().path }
 
     /// The resolved agterm-scoped `ghostty.conf` path: `<config dir>/ghostty.conf`, beside `keymap.conf`.
-    private func ghosttyConfigURL() -> URL {
+    func ghosttyConfigURL() -> URL {
         ConfigPaths.ghosttyConfigPath(configDirectory: configDirectoryURL())
     }
 
@@ -584,7 +621,7 @@ final class SettingsModel {
     var ghosttyConfigPath: String { ghosttyConfigURL().path }
 
     /// The resolved restore-denylist path: `<config dir>/restore-denylist.conf`.
-    private func restoreDenylistURL() -> URL {
+    func restoreDenylistURL() -> URL {
         ConfigPaths.restoreDenylistPath(configDirectory: configDirectoryURL())
     }
 
@@ -593,40 +630,6 @@ final class SettingsModel {
     private func loadRestoreDenylist() {
         let text = (try? String(contentsOf: restoreDenylistURL(), encoding: .utf8)) ?? ""
         GhosttyApp.shared.setRestoreDenylist(CommandRestore.parseDenylist(text))
-    }
-
-    /// Write a commented starter `restore-denylist.conf` (and its directory) when none exists, listing the
-    /// terminal multiplexers — the one class of program that just starts a fresh empty session on re-run.
-    private func ensureStarterRestoreDenylist() {
-        let url = restoreDenylistURL()
-        if FileManager.default.fileExists(atPath: url.path) { return }
-        do {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
-                                                    withIntermediateDirectories: true)
-            try starterRestoreDenylistText().write(to: url, atomically: true, encoding: .utf8)
-        } catch {
-            logger.notice("could not write starter restore-denylist at \(url.path, privacy: .public): \(error.localizedDescription, privacy: .public)")
-        }
-    }
-
-    /// The commented starter `restore-denylist.conf` text.
-    private func starterRestoreDenylistText() -> String {
-        """
-        # restore-denylist.conf: programs NOT to re-run in rerun restore mode. One command name per line,
-        # matched on the command's basename. Blank lines and lines
-        # starting with # are ignored. Read at launch; edits take effect on the next launch.
-        #
-        # Terminal multiplexers just start a fresh, empty session when re-run (your old session is gone),
-        # so they are listed by default — delete a line to let it restore:
-        tmux
-        screen
-        zellij
-        #
-        # Add anything else you would rather start fresh, e.g. an editor or pager:
-        # vim
-        # less
-
-        """
     }
 
     /// Rebuild the ghostty config from all sources (re-reading the externally edited agterm-scoped
@@ -660,7 +663,15 @@ final class SettingsModel {
         // open windows reset live, closed ones by rewriting their snapshot file (the shared config reset
         // every surface to the default size, so a closed window mustn't reopen later overriding the new default).
         library.resetSessionFontSizesAllWindows()
-        return GhosttyApp.shared.reloadConfig(surfaces: liveSurfaces(), isDark: isDark)
+        let count = GhosttyApp.shared.reloadConfig(surfaces: liveSurfaces(), isDark: isDark)
+        clearProgressIfDisabled()
+        return count
+    }
+
+    // reports already shown stay until expiry otherwise, since only new ones are dropped while it is off
+    private func clearProgressIfDisabled() {
+        guard !GhosttyApp.shared.progressStyle else { return }
+        for id in library.openIDs() { library.store(for: id)?.clearAllProgress(reason: .disabled) }
     }
 
     /// The appearance-flip variant: re-feeds the config so libghostty re-resolves the dual theme but KEEPS
@@ -670,6 +681,7 @@ final class SettingsModel {
     /// actually applied.
     private func reloadConfigPreservingSessionZoom(isDark: Bool) {
         GhosttyApp.shared.reloadConfig(surfaces: liveSurfaces(), isDark: isDark)
+        clearProgressIfDisabled()
         lastAppliedIsDark = isDark
     }
 
@@ -682,70 +694,25 @@ final class SettingsModel {
         keymapDiagnostics = loaded.diagnostics
     }
 
-    /// Write a commented starter `keymap.conf` (and its directory) when none exists, documenting every
-    /// built-in action name + default, the `map`/`command` syntax, and the `{AGT_X}` tokens.
-    private func ensureStarterKeymap() {
-        let url = keymapURL()
-        if FileManager.default.fileExists(atPath: url.path) { return }
-        do {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
-                                                    withIntermediateDirectories: true)
-            try ConfigPaths.starterKeymapConf().write(to: url, atomically: true, encoding: .utf8)
-        } catch {
-            logger.notice("could not write starter keymap at \(url.path, privacy: .public): \(error.localizedDescription, privacy: .public)")
-        }
-    }
-
-    /// Write a commented starter `ghostty.conf` (and its directory) when none exists. Seeded AFTER
-    /// GhosttyApp's first `loadConfig`, but harmless: the starter is all comments, a no-op.
-    private func ensureStarterGhosttyConfig() {
-        let url = ghosttyConfigURL()
-        if FileManager.default.fileExists(atPath: url.path) { return }
-        do {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
-                                                    withIntermediateDirectories: true)
-            try starterGhosttyConfigText().write(to: url, atomically: true, encoding: .utf8)
-        } catch {
-            logger.notice("could not write starter ghostty.conf at \(url.path, privacy: .public): \(error.localizedDescription, privacy: .public)")
-        }
-    }
-
-    /// The commented starter `ghostty.conf` text; every line is a comment, so a fresh file is a no-op.
-    private func starterGhosttyConfigText() -> String {
-        """
-        # agterm-scoped ghostty config — applies ONLY to agterm, not the standalone Ghostty.app.
-        # Put any ghostty terminal config key here to override agterm's bundled defaults and your global
-        # ~/.config/ghostty/config. Full key reference: https://ghostty.org/docs/config
-        # Keys for Ghostty.app's own window and split chrome are mostly not read; split-divider-color is.
-        #
-        # Edit this file and run File ▸ Reload Config (or relaunch) to apply. Blank lines and lines
-        # starting with `#` are ignored. Most keys apply to open terminals on reload, but layout keys
-        # (window-padding-*) and shell-spawn keys (term, shell-integration-features) only take effect in
-        # a new session/window or after a relaunch.
-        #
-        # Example — make the macOS Option key send Alt (uncomment to enable):
-        # macos-option-as-alt = true
-        #
-        # NOTE: Values agterm emits from Settings load after this file and win. See the current list at
-        # https://agterm.com/docs#ghostty; put other keys here.
-        #
-        # NOT SUPPORTED: the `ssh-env` and `ssh-terminfo` shell-integration features. They work by
-        # wrapping `ssh` as a call to the `ghostty` CLI absent from agterm's bundle,
-        # so agterm forces them back off. Your other shell-integration-features flags are kept.
-        # To install the terminfo entry on a remote host once: agtermctl terminfo install <host>
-        #
-        # NO EFFECT: an `env` line naming a variable agterm injects into the shell (`TERM_PROGRAM`,
-        # `TERM_PROGRAM_VERSION`, `AGTERM_*`). agterm applies those after this file. Other `env` keys
-        # reach every new shell.
-
-        """
-    }
-
     private func persistAndApply() {
-        try? settingsStore.save(settings)
+        try? save()
+        apply()
+    }
+
+    private func commitThemeAndApply() {
         committedTheme = settings.theme
         committedDarkTheme = settings.darkTheme
+        try? save()
         apply()
+    }
+
+    /// Every settings write goes through here. The theme slots come from the last commit, because a palette
+    /// preview writes them in place and must never reach disk through an unrelated setter.
+    private func save() throws {
+        var snapshot = settings
+        snapshot.theme = committedTheme
+        snapshot.darkTheme = committedDarkTheme
+        try settingsStore.save(snapshot)
     }
 
     /// Apply the current `settings` to the running app WITHOUT persisting: rewrite the ghostty config and
@@ -861,6 +828,7 @@ final class SettingsModel {
         store.attentionIncludesActive = settings.attentionIncludesActive ?? false
         let acrossWindows = settings.attentionNavigationAcrossWindows ?? false
         if store.attentionNavigationAcrossWindows != acrossWindows { store.attentionNavigationAcrossWindows = acrossWindows }
+        store.snoozeWakeDefault = settings.effectiveSnoozeWakeMode
     }
 
     /// Fan the per-window settings out to every open window's store — the settings-change broadcast and the
@@ -886,6 +854,7 @@ final class SettingsModel {
     private func applySidebarFontSize() {
         GhosttyApp.shared.setSidebarFontSize(settings.effectiveSidebarFontSize)
         GhosttyApp.shared.setSidebarDensity(settings.effectiveSidebarDensity)
+        GhosttyApp.shared.setSidebarWorkspaceWeight(settings.effectiveSidebarWorkspaceWeight)
     }
 
     private func applyInterfaceFontSize() {

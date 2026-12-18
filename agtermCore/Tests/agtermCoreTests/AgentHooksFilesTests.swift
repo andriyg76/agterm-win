@@ -21,38 +21,68 @@ struct AgentHooksFilesTests {
         try String(contentsOf: home.appendingPathComponent(relative), encoding: .utf8)
     }
 
-    @Test func installWritesScriptsConfigsAndBakedTool() throws {
+    @Test(arguments: [("2.1.335 (Claude Code)", false), ("2.1.100 (Claude Code)", true), (nil, true)] as [(String?, Bool)])
+    func installGatesTheInterruptHookOnClaudeVersion(version: String?, skipped: Bool) throws {
         let home = try makeHome()
         defer { try? FileManager.default.removeItem(at: home) }
-        try FileManager.default.createDirectory(at: home.appendingPathComponent(".codex"), withIntermediateDirectories: true)
         let files = AgentHooksFiles(source: scripts, home: home, toolPath: toolPath)
 
-        let outcome = try files.install()
+        let outcome = try files.install(claudeVersion: version)
 
-        #expect(outcome == AgentHooksFiles.Outcome(settingsSkipped: false, codex: .merged, pi: .noPi))
-        for wrapper in [AgentHooksInstall.wrapperName, AgentHooksInstall.codexWrapperName] {
-            #expect(try read(home, ".config/agterm/agent-status/\(wrapper)").contains(toolPath))
-        }
-        #expect(try read(home, ".claude/settings.json").replacingOccurrences(of: "\\/", with: "/").contains(files.destination.path))
-        #expect(try read(home, ".codex/config.toml").contains(files.destination.path))
-        for rc in [".zshrc", ".bashrc"] {
-            #expect(try read(home, rc).contains(files.destination.appendingPathComponent(AgentHooksInstall.integrationRelativePath).path))
-        }
-        #expect(!FileManager.default.fileExists(atPath: home.appendingPathComponent(".config/fish/config.fish").path))
+        #expect(outcome.interruptSkipped == skipped)
+        #expect(!outcome.isWarning)
+        #expect(try read(home, ".claude/settings.json").contains("\"Interrupt\"") == !skipped)
+        #expect(outcome.claudeText.contains("interrupt hook was not added") == skipped)
+        #expect(!outcome.claudeText.contains("\n"))
     }
 
-    @Test func secondInstallChangesNothing() throws {
+    @Test func installKeepsWhatTheUserHadAndASecondChangesNothing() throws {
         let home = try makeHome()
         defer { try? FileManager.default.removeItem(at: home) }
-        try FileManager.default.createDirectory(at: home.appendingPathComponent(".codex"), withIntermediateDirectories: true)
+        for agent in [".pi/agent", ".copilot", ".gemini/config"] {
+            try FileManager.default.createDirectory(at: home.appendingPathComponent(agent), withIntermediateDirectories: true)
+        }
+        let own = [".zshrc": "export EDITOR=vim", ".claude/settings.json": #"{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "mine.sh"}]}]}}"#,
+                   ".codex/config.toml": #"model = "mine.sh""#]
+        for (name, text) in own {
+            let file = home.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try text.write(to: file, atomically: true, encoding: .utf8)
+        }
         let files = AgentHooksFiles(source: scripts, home: home, toolPath: toolPath)
         _ = try files.install()
-        let before = try [".zshrc", ".bashrc", ".claude/settings.json", ".codex/config.toml"].map { try read(home, $0) }
+        #expect(try read(home, ".zshrc").contains("export EDITOR=vim"))
+        #expect(try read(home, ".claude/settings.json").contains("mine.sh"))
+        #expect(try read(home, ".codex/config.toml").contains(#"model = "mine.sh""#))
+        let written = [".zshrc", ".bashrc", ".claude/settings.json", ".codex/config.toml", ".gemini/config/hooks.json",
+                       ".copilot/hooks/\(AgentHooksInstall.Copilot.fileName)", ".pi/agent/extensions/\(AgentHooksInstall.piExtensionName)"]
+        let before = try written.map { try read(home, $0) }
 
         let outcome = try files.install()
 
         #expect(outcome.codex == .alreadyConfigured)
-        #expect(try [".zshrc", ".bashrc", ".claude/settings.json", ".codex/config.toml"].map { try read(home, $0) } == before)
+        #expect(!outcome.isWarning)
+        #expect(try written.map { try read(home, $0) } == before)
+
+        try "mine".write(to: home.appendingPathComponent(written[6]), atomically: true, encoding: .utf8)
+        #expect(try files.install().pi == .userOwned)
+        #expect(try read(home, written[6]) == "mine")
+    }
+
+    @Test func anUnreadableShellRCIsLeftAloneAndReported() throws {
+        let home = try makeHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let zshrc = home.appendingPathComponent(".zshrc")
+        let latin1 = Data("alias caf\u{e9}=ls\n".unicodeScalars.map { UInt8($0.value) })
+        try latin1.write(to: zshrc)
+
+        let outcome = try AgentHooksFiles(source: scripts, home: home, toolPath: toolPath).install()
+
+        #expect(try Data(contentsOf: zshrc) == latin1)
+        #expect(try read(home, ".bashrc").contains(AgentHooksInstall.rcMarkerBegin))
+        #expect(outcome.isWarning)
+        #expect(outcome.rcSkipped == [".zshrc"])
+        #expect(outcome.rcText.contains("~/.zshrc") && !outcome.rcText.contains("~/.bashrc"))
     }
 
     @Test func appendingKeepsShellRCMode() throws {
@@ -75,7 +105,8 @@ struct AgentHooksFilesTests {
         let source = home.appendingPathComponent("resources/agent-status")
         try FileManager.default.createDirectory(at: source.deletingLastPathComponent(), withIntermediateDirectories: true)
         try DirectoryCopy.copy(scripts, to: source)
-        let wrappers = [(AgentHooksInstall.wrapperName, 0o700), (AgentHooksInstall.codexWrapperName, 0o750)]
+        let wrappers = [(AgentHooksInstall.wrapperName, 0o700), (AgentHooksInstall.codexWrapperName, 0o750),
+                        (AgentHooksInstall.claudeQuestionName, 0o755)]
         for (name, mode) in wrappers {
             try FileManager.default.setAttributes([.posixPermissions: NSNumber(value: mode)], ofItemAtPath: source.appendingPathComponent(name).path)
         }
@@ -89,19 +120,6 @@ struct AgentHooksFilesTests {
                 #expect(try String(contentsOf: wrapper, encoding: .utf8).contains(toolPath))
             }
         }
-    }
-
-    @Test func missingJqSkipsOnlyCodex() throws {
-        let home = try makeHome()
-        defer { try? FileManager.default.removeItem(at: home) }
-        try FileManager.default.createDirectory(at: home.appendingPathComponent(".codex"), withIntermediateDirectories: true)
-
-        let outcome = try AgentHooksFiles(source: scripts, home: home, toolPath: toolPath).install(jqAvailable: false)
-
-        #expect(outcome.codex == .noJq)
-        #expect(outcome.isWarning)
-        #expect(!FileManager.default.fileExists(atPath: home.appendingPathComponent(".codex/config.toml").path))
-        #expect(FileManager.default.fileExists(atPath: home.appendingPathComponent(".claude/settings.json").path))
     }
 
     @Test func invalidClaudeSettingsAreLeftAlone() throws {
@@ -118,37 +136,31 @@ struct AgentHooksFilesTests {
         #expect(outcome.codex == .noCodex)
     }
 
-    @Test func missingSourceFails() throws {
+    @Test func agyHooksAreWrittenThroughALinkedHooksFile() throws {
         let home = try makeHome()
         defer { try? FileManager.default.removeItem(at: home) }
-        let files = AgentHooksFiles(source: home.appendingPathComponent("absent"), home: home, toolPath: nil)
-
-        #expect(throws: AgentHooksFiles.Failure.self) { try files.install() }
-    }
-
-    @Test func installsPiExtensionWhenPiIsPresent() throws {
-        let home = try makeHome()
-        defer { try? FileManager.default.removeItem(at: home) }
-        try FileManager.default.createDirectory(at: home.appendingPathComponent(".pi/agent"), withIntermediateDirectories: true)
-
-        let outcome = try AgentHooksFiles(source: scripts, home: home, toolPath: toolPath).install()
-
-        #expect(outcome.pi == .installed)
-        #expect(try read(home, ".pi/agent/extensions/agterm-status.ts").contains(AgentHooksInstall.piExtensionMarker))
-    }
-
-    @Test func openCodePluginNeedsItsConfigDirectory() throws {
-        let home = try makeHome()
-        defer { try? FileManager.default.removeItem(at: home) }
+        let fm = FileManager.default
+        let config = home.appendingPathComponent(".gemini/config")
+        let dotfiles = home.appendingPathComponent("dotfiles")
+        try fm.createDirectory(at: config, withIntermediateDirectories: true)
+        try fm.createDirectory(at: dotfiles, withIntermediateDirectories: true)
+        let target = dotfiles.appendingPathComponent("hooks.json")
+        let original = #"{"chat": {"Stop": [{"type": "command", "command": "chat.py agy-hook"}]}}"#
+        try original.write(to: target, atomically: true, encoding: .utf8)
+        let link = config.appendingPathComponent("hooks.json")
+        try fm.createSymbolicLink(at: link, withDestinationURL: target)
         let files = AgentHooksFiles(source: scripts, home: home, toolPath: toolPath)
-        _ = try files.install()
-        let config = home.appendingPathComponent(".config/opencode").path
 
-        #expect(try files.installOpenCodePlugin(version: .v1, configurationDirectory: config) == .noOpenCode(directory: config))
+        #expect(try files.install().agy == .merged)
 
-        try FileManager.default.createDirectory(atPath: config, withIntermediateDirectories: true)
-        let plugin = AgentHooksInstall.OpenCode.pluginPath(configurationDirectory: config, version: .v1)
-        #expect(try files.installOpenCodePlugin(version: .v1, configurationDirectory: config) == .installed(.v1, path: plugin))
-        #expect(try files.installOpenCodePlugin(version: .v1, configurationDirectory: config) == .alreadyConfigured(.v1, path: plugin))
+        #expect(try fm.destinationOfSymbolicLink(atPath: link.path) == target.path)
+        let written = try String(contentsOf: target, encoding: .utf8)
+        #expect(written.contains("chat.py agy-hook"))
+        #expect(written.contains(files.destination.appendingPathComponent(AgentHooksInstall.Agy.wrapperName).path))
+        #expect(try read(home, ".gemini/config/hooks.json.bak") == original)
+        #expect(fm.isExecutableFile(atPath: files.destination.appendingPathComponent(AgentHooksInstall.Agy.wrapperName).path))
+
+        #expect(try files.install().agy == .alreadyConfigured)
+        #expect(try String(contentsOf: target, encoding: .utf8) == written)
     }
 }

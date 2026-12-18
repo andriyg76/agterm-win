@@ -71,10 +71,12 @@ public struct RemotePageOptions: Equatable, Sendable {
         let page: [String] = switch source {
         case .file(let path, let grant): ["--html=" + path] + (grant.map { ["--cwd=" + $0] } ?? [])
         case .url(let url): ["--url=" + url.absoluteString]
+        case .markdown(let path): ["--markdown=" + path]
         default: []
         }
-        let flags = [(options.navigation, "--navigation"), (options.javascript, "--js"), (options.chromeless, "--chromeless"),
-                     (options.persistent, "--persistent"), (options.browse, "--browse")].filter(\.0).map(\.1)
+        let flags = [(options.navigation, "--navigation"), (options.javascript, "--js"), (options.acceptFiles, "--accept-files"),
+                     (options.chromeless, "--chromeless"), (options.persistent, "--persistent"),
+                     (options.browse, "--browse")].filter(\.0).map(\.1)
         return page + flags + (options.backgroundColor.map { ["--background-color=" + $0] } ?? [])
     }
 }
@@ -478,8 +480,9 @@ public final class RemoteCatalogActions {
     /// send runs a prepared operation on the server and answers with the server's reply, the created ids and errors
     /// included. It is refused, sending nothing, while the window is not connected or the same action on the same row
     /// is still pending. `selectingCreated` selects the row it created once the window shows it, unless the selection
-    /// moved after the operation was asked for.
-    public func send(_ prepared: PreparedRemoteOperation, selectingCreated: Bool = false) async -> ControlResponse {
+    /// moved after the operation was asked for; `recordsHistory` says whether that select is a user move.
+    public func send(_ prepared: PreparedRemoteOperation, selectingCreated: Bool = false,
+                     recordsHistory: Bool = true) async -> ControlResponse {
         let operation = prepared.operation
         guard !stopped, mirror.state == .connected else { return ControlResponse(ok: false, error: "\(host) is not connected") }
         if entries.values.contains(where: { $0.operation.key == operation.key && $0.holdsRepeat }) {
@@ -500,7 +503,7 @@ public final class RemoteCatalogActions {
         if prepared.attachesPane, case .refusedArguments = outcome {
             outcome = await run(words, operands: operation.operands)
         }
-        if let (command, what) = operation.ownCommand, Self.tooOld(outcome, for: command) {
+        if let what = Self.tooOld(outcome, for: operation) {
             entries[opID] = nil
             let app = mirror.originIsMac ? "agterm" : "agterm-server"
             return ControlResponse(ok: false, error: "the \(app) on \(host) is too old for \(what)")
@@ -513,7 +516,7 @@ public final class RemoteCatalogActions {
             settle(opID, reply.result?.receipt)
             if reply.ok { claimLead(operation.claimedRows(reply.result) + undone, newSplit: newSplit) }
             if selectingCreated, reply.ok, let id = reply.result?.id.flatMap(UUID.init(uuidString:)) {
-                mirror.selectWhenShown(id, from: prepared.selection)
+                mirror.selectWhenShown(id, from: prepared.selection, recordsHistory: recordsHistory)
             }
             if case .newWorkspace(_, true, _) = operation, reply.ok, let id = reply.result?.id.flatMap(UUID.init(uuidString:)) {
                 mirror.collapseWhenShown(id)
@@ -679,6 +682,17 @@ public final class RemoteCatalogActions {
             settle(entry.opID, receipt)
         }
         return asked
+    }
+
+    // what an origin too old for `operation` lacks: its own command, or a page row flag its CLI refused;
+    // an older running server can silently ignore --accept-files, so only a CLI refusal settles that case
+    private static func tooOld(_ outcome: Outcome, for operation: RemoteOperation) -> String? {
+        if let (command, what) = operation.ownCommand, tooOld(outcome, for: command) { return what }
+        if case .refusedArguments = outcome, case .newPage(_, let companion, let page) = operation {
+            if page.options.acceptFiles { return "--accept-files" }
+            if case .markdown = page.source { return companion ? "--markdown with --companion" : "--markdown with --page" }
+        }
+        return nil
     }
 
     // an older CLI refuses `--parent` or `--top-level`, a newer CLI's request is refused by an older running server:

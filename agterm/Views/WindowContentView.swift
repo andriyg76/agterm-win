@@ -78,6 +78,7 @@ struct WindowContentView: View {
     /// The terminal theme's foreground, used for the chrome text (title bar text + buttons, sidebar bottom
     /// bar) so non-terminal text tracks the theme.
     @State var chromeText: Color = WindowContentView.resolvedChromeText()
+    @State private var sidebarColumnHeight: CGFloat = 0
     @State var splitDividerColor: NSColor = GhosttyApp.shared.splitDividerColor
     /// When true the title bar shows the attention bell.
     @State var attentionButtonEnabled: Bool = WindowContentView.resolvedAttentionButtonEnabled()
@@ -92,6 +93,8 @@ struct WindowContentView: View {
     /// The attention popover's measured row-stack height, 0 until its preference lands; the popover sizes to
     /// it up to a cap so a long cross-window list scrolls instead of running off the screen.
     @State var attentionRowsHeight: Double = 0
+    @State var snoozedPopoverShown = false
+    @State var snoozedRowsHeight: Double = 0
     /// Whether the custom-commands popover (the mouse form of the ⌃⇧O palette) is shown, anchored on its
     /// title-bar button. Non-private so the `+CustomCommands` extension's button/rows can toggle it.
     @State var customCommandsShown = false
@@ -338,7 +341,16 @@ struct WindowContentView: View {
             WorkspaceSidebar(store: store, actions: actions)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
-        .safeAreaInset(edge: .bottom) { bottomBar }
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 0) {
+                if let panel = store.sidebarPanel, !store.sidebarPanelReleased {
+                    SidebarPanelView(store: store, panel: panel, maxHeight: sidebarColumnHeight * SidebarPanel.maxShare,
+                                     tint: chromeText)
+                }
+                bottomBar
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sidebarColumnHeight = $0 }
         // sits behind the transparent outline + bottom bar so the column reads as one surface, behind the
         // content (never tints row text) and over the window background (composes with translucency/blur).
         .background(sidebarTintWash)
@@ -427,7 +439,11 @@ struct WindowContentView: View {
     @ViewBuilder private var remoteConnectionLayer: some View {
         if let state = store.catalogState, let host = library.windows.first(where: { $0.id == windowID })?.source?.host {
             VStack(spacing: 6) {
-                if let notice = state.windowNotice(host: host) {
+                if store.catalogPaused, !state.isRefused {
+                    RemoteConnectionStrip(notice: RemoteCatalogMirror.pausedNotice(host: host), symbol: "exclamationmark.icloud",
+                                          action: ("Retry", { actions.retryRemoteWindow(windowID) }),
+                                          chromeText: chromeText, terminalColor: terminalColor)
+                } else if let notice = state.windowNotice(host: host) {
                     RemoteConnectionStrip(notice: notice, symbol: state.isRefused ? "exclamationmark.icloud" : "icloud.slash",
                                           chromeText: chromeText, terminalColor: terminalColor)
                 }
@@ -473,7 +489,9 @@ struct WindowContentView: View {
     func primarySurfaceID(_ session: Session) -> String {
         // the revision is not observed, and a fresh attach bumps it with nothing else changing
         _ = ZmxLeadBook.shared.attachments
-        return "\(session.id.uuidString)-primary-\(session.primarySurfaceHostRevision)-\(session.primaryRespawns)"
+        // the pane identity remounts the host when a split with no surface is promoted: the slot goes nil, which
+        // bumps no revision, and the host would keep the torn-down primary
+        return "\(session.id.uuidString)-primary-\(session.paneIdentity.uuidString)-\(session.primarySurfaceHostRevision)-\(session.primaryRespawns)"
     }
 
     /// Opacity of the mute wash, shared by the inactive split pane and the backdrop behind a floating panel
@@ -736,24 +754,11 @@ struct WindowContentView: View {
             }
 
             if shows(.newSession) {
-                Menu {
-                    Button("New Session") { actions.newSession() }
-                    Button("Open Directory…") { actions.openDirectory() }
-                        .disabled(store.isRemoteWindow)
-                } label: {
-                    Image(systemName: InterfaceElement.newSession.symbolName!)
-                        .frame(width: 24, height: 22)
-                        .contentShape(Rectangle())
-                }
-                .menuStyle(.borderlessButton)
-                // a borderless Menu ignores foregroundStyle on its glyph but follows the accent tint.
-                .tint(chromeText)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .disabled(store.serverActionsBlocked)
-                .toolTip(helpHint("New Session", .newSession), isShown: tipsShown)
-                .accessibilityLabel("Add session")
-                .accessibilityIdentifier("add-session")
+                FooterAddSessionButton(tint: NSColor(chromeText), openDirectoryEnabled: !store.isRemoteWindow,
+                                       newSession: { actions.newSession() }, openDirectory: { actions.openDirectory() })
+                    .frame(width: 24, height: 22)
+                    .disabled(store.serverActionsBlocked)
+                    .toolTip(helpHint("New Session", .newSession), isShown: tipsShown)
             }
 
             Spacer()

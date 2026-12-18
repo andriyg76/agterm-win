@@ -33,6 +33,8 @@ extension AppActions {
             activeWorkspaceCollapsed: activeStore?.isCurrentWorkspaceCollapsed == true,
             canStepWorkspaces: activeStore?.canStepWorkspaces == true,
             canStepWindows: library.canStepWindows,
+            canGoBack: activeStore?.canNavigateHistory(.back) == true,
+            canGoForward: activeStore?.canNavigateHistory(.forward) == true,
             activeSessionHasSplit: activeStore?.activeSession?.hasSplit == true,
             activeSplitAxis: activeStore?.activeSession?.splitAxis,
             hasPendingClose: activeStore?.pendingCloseSummary != nil || activeStore?.remoteActions?.undoIDs.isEmpty == false
@@ -46,6 +48,7 @@ extension AppActions {
             hasRemotes: !configuredRemotes.isEmpty,
             terminalZoomActive: terminalZoomActive,
             dashboardOpen: frontmostDashboard?.isOpen == true,
+            hasDashboardContent: activeStore?.recentSessions(limit: 1).isEmpty == false,
             pickerActive: pickActive(for: library.activeWindowID),
             activeSessionHasOverlay: activeStore?.activeSession?.hideableOverlaySlots(nil).isEmpty == false,
             activeSessionIsPage: activeStore?.activeSession?.content == .page,
@@ -56,7 +59,9 @@ extension AppActions {
             remoteHasDetached: activeStore?.remoteActions?.mirror.detachedItems.isEmpty == false,
             marksBlocked: activeStore?.marksBlocked == true,
             activeWorkspaceIsRoot: activeStore?.isCurrentWorkspaceRoot == true,
-            hasRootWorkspace: activeStore?.rootWorkspace != nil
+            hasRootWorkspace: activeStore?.rootWorkspace != nil,
+            hasSnoozed: hasSnoozedAcrossWindows,
+            hasNavigableSessions: activeStore?.navigableSessions.isEmpty == false
         )
     }
 
@@ -106,6 +111,8 @@ extension AppActions {
         case .nextWindow: selectNextWindow()
         case .firstSession: selectFirstSession()
         case .lastSession: selectLastSession()
+        case .sessionBack: selectSessionBack()
+        case .sessionForward: selectSessionForward()
         case .showAttention: openAttentionPalette()
         case .toggleSplit: toggleSplit()
         case .toggleHorizontalSplit: toggleHorizontalSplit()
@@ -126,6 +133,7 @@ extension AppActions {
         case .resetFontSize: resetFontSize()
         case .selectTheme: openThemePalette()
         case .attachRemote: attachRemote()
+        case .attachRemoteAttention: attachRemote(scope: .attention)
         case .newRemoteSession: newRemoteSession()
         case .openRemoteWindow: openRemoteWindow()
         case .detachedSessions: openDetachedSessions()
@@ -135,6 +143,7 @@ extension AppActions {
         case .reloadHooks: reloadHooks()
         case .editGhosttyConfig: editGhosttyConfig()
         case .reloadConfig: reloadGhosttyConfig()
+        case .editRemotes: editRemotes()
         case .deleteWorkspace: deleteActiveWorkspace()
         case .toggleFlaggedView: toggleFlaggedView()
         case .clearFlagged: clearFlags()
@@ -148,6 +157,9 @@ extension AppActions {
         case .toggleWorkspaceCollapse: toggleActiveWorkspaceCollapse()
         case .focusLeftPane: focusPane(.main)
         case .focusRightPane: focusPane(.split)
+        case .snooze1h, .snooze4h, .snooze8h, .snooze1d, .snooze2d, .snooze1w:
+            if let preset = command.snoozePreset { snoozeActiveSession(preset: preset) }
+        case .goToSnoozed: openSnoozedPalette()
         }
     }
 
@@ -321,7 +333,7 @@ extension AppActions {
             // a palette pick is user-initiated: note activity so it buys the full idle grace before
             // auto-follow can pull the selection back.
             store.noteUserActivity()
-            let indicator = store.selectSession(id)
+            let indicator = store.openSession(id)
             // reveal the picked session's blocked pane (no-op without a pane-tagged block), async so it runs
             // AFTER the palette closes and its focus-restore, winning the focus race.
             DispatchQueue.main.async { self?.revealActiveBlockedPane(captured: indicator) }
@@ -371,7 +383,7 @@ extension AppActions {
 
     // defer until the launching action palette has dismissed: its runItem closes the controller right after
     // the launcher returns, so a synchronous open would be undone.
-    private func openDeferred(_ mode: PaletteMode) {
+    func openDeferred(_ mode: PaletteMode) {
         guard !terminalZoomActive, !pickActive(for: library.activeWindowID) else { return }
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.terminalZoomActive,

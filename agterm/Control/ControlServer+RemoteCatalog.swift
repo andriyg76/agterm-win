@@ -18,7 +18,7 @@ extension ControlServer {
         guard library.onRemoteStoreOpened == nil else { return }
         library.onRemoteStoreOpened = { [weak self] id, store in self?.startRemoteCatalog(window: id, store: store) }
         library.onRemoteStoreClosed = { [weak self] id in self?.stopRemoteCatalog(window: id) }
-        PaneLead.scratchStopped = { [weak self] view in self?.remoteScratchStopped(view) ?? false }
+        PaneLead.scratchStopped = { [weak self] view, reason in self?.remoteScratchStopped(view, reason: reason) ?? false }
         for (id, store) in library.openRemoteStores { startRemoteCatalog(window: id, store: store) }
     }
 
@@ -26,9 +26,9 @@ extension ControlServer {
         guard remoteCatalogs[id] == nil, let source = library.windows.first(where: { $0.id == id })?.source else { return }
         let host = source.host
         let runner = remoteRunner
-        let pool = SshConnectionPool(host: host, root: Self.sshPoolRoot, key: "\(socketPath)|\(id.uuidString)") { argv in
-            await runner.run(argv, deadline: 15).status
-        }
+        let pool = SshConnectionPool(host: host, root: Self.sshPoolRoot, key: "\(socketPath)|\(id.uuidString)",
+                                     login: { await runner.run($0, deadline: Self.sshLoginWait).status },
+                                     runner: { await runner.run($0, deadline: 15).status })
         let effects = RemoteCatalogWindow(window: id, server: self, pool: pool)
         let mirror = RemoteCatalogMirror(host: host, store: store, effects: effects, viewState: library.remoteViewState(for: id),
                                          pool: pool, originWindow: source.originWindow, claimOnOpen: library.takeOpenClaim(id))

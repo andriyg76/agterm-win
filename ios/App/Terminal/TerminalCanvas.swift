@@ -1,0 +1,336 @@
+import CoreText
+import UIKit
+
+/// TerminalCanvas draws a terminal's viewport with CoreText, with a margin one row tall at either edge for the rows
+/// beyond it. Each row's drawing is kept while the row it was drawn for, found by id, still has the same cells.
+@MainActor
+final class TerminalCanvas: UIView {
+    var terminal: VTerminal? {
+        didSet {
+            guard terminal !== oldValue else { return }
+            drawn = [:]
+            selection = nil
+            setNeedsDisplay()
+        }
+    }
+    var selection: TerminalSelection? {
+        didSet { setNeedsDisplay() }
+    }
+    /// visibleHeight is how much of the canvas the keyboard leaves; the drawing moves up so the cursor row shows in it.
+    var visibleHeight: CGFloat? {
+        didSet { if visibleHeight != oldValue { setNeedsDisplay() } }
+    }
+    private(set) var shift: CGFloat = 0
+    /// framed is told the terminal's background and where its last row ends in the host after every draw.
+    var framed: (_ background: CGColor, _ bottom: CGFloat) -> Void = { _, _ in }
+    /// size is the font's point size; a change rebuilds the fonts, the cell and every cached row.
+    var size: CGFloat {
+        didSet {
+            guard size != oldValue else { return }
+            face = Face(size: size)
+            drawn = [:]
+            setNeedsDisplay()
+        }
+    }
+    var cell: CGSize { face.cell }
+    /// blinks is whether a blinking cursor may blink now; the host sets it while input is open.
+    var blinks = false {
+        didSet { if blinks != oldValue { syncBlink() } }
+    }
+    private var drawn: [VTRowID: (cells: [VTCell], row: Row)] = [:]
+    private var drawnColors: Colors?
+    private var face: Face
+    // the cursor has a layer of its own so a blink toggles it without redrawing the rows
+    private let cursorLayer = CAShapeLayer()
+    private var cursorBlinks = false
+    private var blinkTimer: Timer?
+
+    /// Run is text drawn from column `x`, scaled down when a glyph is wider than its cells.
+    private struct Run {
+        let x: Int
+        let line: CTLine
+        let scale: CGFloat
+    }
+
+    private struct Colors: Equatable {
+        let fg: UInt32
+        let bg: UInt32
+        let readable: Bool
+    }
+
+    /// Row is one row's drawing: merged backgrounds, text runs and box-drawing cells.
+    private struct Row {
+        var backgrounds: [(from: Int, to: Int, color: CGColor)] = []
+        var runs: [Run] = []
+        var boxes: [(x: Int, arms: BoxDrawing.Arms, color: CGColor)] = []
+    }
+
+    init(size: CGFloat = TerminalFontSize.standard) {
+        self.size = size
+        face = Face(size: size)
+        super.init(frame: .zero)
+        isOpaque = true
+        contentMode = .redraw
+        layer.addSublayer(cursorLayer)
+    }
+
+    /// Face is the three fonts of one size and the cell they share.
+    private struct Face {
+        let regular: CTFont
+        let bold: CTFont
+        let italic: CTFont
+        let cell: CGSize
+
+        init(size: CGFloat) {
+            regular = CTFontCreateWithFontDescriptor(UIFont.monospacedSystemFont(ofSize: size, weight: .regular).fontDescriptor as CTFontDescriptor,
+                                                     size, nil)
+            bold = CTFontCreateCopyWithSymbolicTraits(regular, size, nil, .traitBold, .traitBold) ?? regular
+            italic = CTFontCreateCopyWithSymbolicTraits(regular, size, nil, .traitItalic, .traitItalic) ?? regular
+            var glyph = CGGlyph()
+            var character: UniChar = 0x4D
+            CTFontGetGlyphsForCharacters(regular, &character, &glyph, 1)
+            var advance = CGSize.zero
+            CTFontGetAdvancesForGlyphs(regular, .horizontal, &glyph, &advance, 1)
+            cell = CGSize(width: advance.width, height: (CTFontGetAscent(regular) + CTFontGetDescent(regular) + CTFontGetLeading(regular)).rounded(.up))
+        }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    /// place lays the canvas over a host of `size`, its margins outside it, and keeps any transform the host set.
+    func place(in size: CGSize) {
+        bounds = CGRect(x: 0, y: 0, width: size.width, height: size.height + 2 * cell.height)
+        center = CGPoint(x: size.width / 2, y: size.height / 2)
+    }
+
+    override func draw(_ rect: CGRect) {
+        guard let context = UIGraphicsGetCurrentContext(), let terminal else { return }
+        let frame = terminal.frame()
+        context.setFillColor(Self.color(frame.background))
+        context.fill(bounds)
+        shift = TerminalGrid.shift(cursorRow: frame.cursor?.y, cell: cell, visible: visibleHeight ?? bounds.height - 2 * cell.height)
+        context.translateBy(x: 0, y: cell.height - shift)
+        context.textMatrix = .identity
+        for (y, row) in prepare(frame) {
+            draw(row, at: CGFloat(y) * cell.height, in: context)
+        }
+        drawSelection(frame, in: context)
+        drawCursor(frame)
+        framed(Self.color(frame.background), CGFloat(frame.cells.count) * cell.height - shift)
+    }
+
+    private func drawCursor(_ frame: VTFrame) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        cursorBlinks = frame.cursor?.blinking ?? false
+        syncBlink()
+        guard let cursor = frame.cursor else {
+            cursorLayer.path = nil
+            return
+        }
+        let color = Self.color(cursor.color ?? frame.foreground)
+        let box = CGRect(x: CGFloat(cursor.x) * cell.width, y: CGFloat(cursor.y + 1) * cell.height - shift, width: cell.width, height: cell.height)
+        let line = max(1, (cell.height / 10).rounded())
+        cursorLayer.lineWidth = 1
+        switch cursor.shape {
+        case .block:
+            cursorLayer.path = CGPath(rect: box.insetBy(dx: 0.5, dy: 0.5), transform: nil)
+            cursorLayer.strokeColor = color
+            cursorLayer.fillColor = nil
+        case .bar:
+            cursorLayer.path = CGPath(rect: CGRect(x: box.minX, y: box.minY, width: line, height: box.height), transform: nil)
+            cursorLayer.strokeColor = nil
+            cursorLayer.fillColor = color
+        case .underline:
+            cursorLayer.path = CGPath(rect: CGRect(x: box.minX, y: box.maxY - line, width: box.width, height: line), transform: nil)
+            cursorLayer.strokeColor = nil
+            cursorLayer.fillColor = color
+        }
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        syncBlink()
+    }
+
+    // 0.6 s is Ghostty's blink interval
+    private func syncBlink() {
+        let run = cursorBlinks && blinks && window != nil
+        guard run != (blinkTimer != nil) else { return }
+        blinkTimer?.invalidate()
+        blinkTimer = nil
+        setCursorHidden(false)
+        guard run else { return }
+        blinkTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.setCursorHidden(!(self?.cursorLayer.isHidden ?? true)) }
+        }
+    }
+
+    private func setCursorHidden(_ hidden: Bool) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        cursorLayer.isHidden = hidden
+        CATransaction.commit()
+    }
+
+    private func prepare(_ frame: VTFrame) -> [(y: Int, row: Row)] {
+        let colors = Colors(fg: frame.foreground, bg: frame.background, readable: frame.readable)
+        if colors != drawnColors { drawn = [:] }
+        drawnColors = colors
+        var lines = Array(frame.cells.enumerated()).map { (y: $0.offset, cells: $0.element) }
+        if let above = frame.above { lines.insert((-1, above), at: 0) }
+        if let below = frame.below { lines.append((frame.cells.count, below)) }
+        var next: [VTRowID: (cells: [VTCell], row: Row)] = [:]
+        // every scroll marks every row dirty, so a row's id only finds the drawing its cells are checked against
+        let placed = zip(lines, frame.ids).map { line, id in
+            let row = drawn[id].flatMap { $0.cells == line.cells ? $0.row : nil } ?? build(line.cells, colors: colors)
+            next[id] = (line.cells, row)
+            return (y: line.y, row: row)
+        }
+        drawn = next
+        return placed
+    }
+
+    private func build(_ cells: [VTCell], colors: Colors) -> Row {
+        var row = Row()
+        for (x, cell) in cells.enumerated() {
+            guard let bg = cell.inverse ? (cell.fg ?? colors.fg) : cell.bg else { continue }
+            let color = Self.color(bg)
+            if let last = row.backgrounds.last, last.to == x, last.color == color {
+                row.backgrounds[row.backgrounds.count - 1].to = x + (cell.wide ? 2 : 1)
+            } else {
+                row.backgrounds.append((x, x + (cell.wide ? 2 : 1), color))
+            }
+        }
+        var x = 0
+        while x < cells.count {
+            x = addRun(cells, at: x, colors: colors, to: &row)
+        }
+        return row
+    }
+
+    /// addRun adds the text that starts at `x` and returns the column after it. Narrow ASCII cells of one style join one
+    /// run; a wide or non-ASCII glyph is drawn alone at its own column.
+    private func addRun(_ cells: [VTCell], at x: Int, colors: Colors, to row: inout Row) -> Int {
+        let cell = cells[x]
+        let span = cell.wide ? 2 : 1
+        // concealed text (SGR 8) keeps its background and draws nothing, as the Mac's Ghostty does
+        guard !cell.spacer, !cell.invisible, !cell.text.isEmpty, cell.text != " " else { return x + 1 }
+        let fg = Self.ink(cell, colors: colors)
+        if let scalar = cell.text.unicodeScalars.first, cell.text.unicodeScalars.count == 1, let arms = BoxDrawing.arms(scalar) {
+            row.boxes.append((x, arms, fg))
+            return x + 1
+        }
+        var end = x + span
+        var text = cell.text
+        if !cell.wide, Self.ascii(cell.text) {
+            while end < cells.count, Self.joins(cells[end], cell) {
+                text += cells[end].text.isEmpty ? " " : cells[end].text
+                end += 1
+            }
+        }
+        // a narrow symbol such as the record mark is text in a terminal; without VS15 iOS draws the color emoji
+        if !cell.wide, text.unicodeScalars.count == 1, let only = text.unicodeScalars.first, only.value > 0xff,
+           only.properties.isEmoji, !only.properties.isEmojiPresentation {
+            text += "\u{fe0e}"
+        }
+        let attributes: [NSAttributedString.Key: Any] = [
+            .init(kCTFontAttributeName as String): cell.bold ? face.bold : (cell.italic ? face.italic : face.regular),
+            .init(kCTForegroundColorAttributeName as String): fg,
+            .init(kCTUnderlineStyleAttributeName as String): cell.underline ? CTUnderlineStyle.single.rawValue : 0,
+        ]
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attributes))
+        let room = CGFloat(end - x) * self.cell.width
+        let width = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+        row.runs.append(Run(x: x, line: line, scale: end - x <= 2 && width > room ? room / width : 1))
+        return end
+    }
+
+    private func draw(_ row: Row, at top: CGFloat, in context: CGContext) {
+        let scale = window?.screen.scale ?? 3
+        for background in row.backgrounds {
+            // both edges on device pixels, so neighboring cells share an edge and no seam shows between them
+            let left = (CGFloat(background.from) * cell.width * scale).rounded(.down) / scale
+            let right = (CGFloat(background.to) * cell.width * scale).rounded(.down) / scale
+            context.setFillColor(background.color)
+            context.fill(CGRect(x: left, y: top, width: right - left, height: cell.height))
+        }
+        let ascent = CTFontGetAscent(face.regular)
+        for run in row.runs {
+            context.saveGState()
+            context.translateBy(x: CGFloat(run.x) * cell.width, y: top + ascent)
+            context.scaleBy(x: run.scale, y: -run.scale)
+            context.textPosition = .zero
+            CTLineDraw(run.line, context)
+            context.restoreGState()
+        }
+        for box in row.boxes {
+            let left = (CGFloat(box.x) * cell.width * scale).rounded(.down) / scale
+            let right = (CGFloat(box.x + 1) * cell.width * scale).rounded(.down) / scale
+            BoxDrawing.draw(box.arms, in: CGRect(x: left, y: top, width: right - left, height: cell.height), color: box.color, scale: scale,
+                            context: context)
+        }
+    }
+
+    private func drawSelection(_ frame: VTFrame, in context: CGContext) {
+        guard let selection else { return }
+        context.setFillColor(UIColor.systemBlue.withAlphaComponent(0.35).cgColor)
+        for span in selection.spans(cols: frame.cols, rows: frame.cells.count) {
+            context.fill(CGRect(x: CGFloat(span.from) * cell.width, y: CGFloat(span.y) * cell.height,
+                                width: CGFloat(span.to - span.from + 1) * cell.width, height: cell.height))
+        }
+    }
+
+    /// point is the viewport cell under a location in the view.
+    func point(at location: CGPoint) -> TerminalSelection.Point {
+        let cols = terminal?.cols ?? 1
+        let rows = terminal?.rows ?? 1
+        return TerminalSelection.Point(x: min(cols - 1, max(0, Int(location.x / cell.width))),
+                                       y: min(rows - 1, max(0, Int((location.y - cell.height + shift) / cell.height))))
+    }
+
+    /// ink is the color a cell's text is drawn in. Faint is blended before the raise, since it is the blend that has to read.
+    private static func ink(_ cell: VTCell, colors: Colors) -> CGColor {
+        let pair = (cell.fg ?? colors.fg, cell.bg ?? colors.bg)
+        let (fg, bg) = cell.inverse ? (pair.1, pair.0) : pair
+        guard colors.readable, !cell.blended, !isFill(cell.text) else {
+            return cell.faint ? color(fg).copy(alpha: 0.5) ?? color(fg) : color(fg)
+        }
+        return color(ContrastFloor.raise(cell.faint ? (fg & 0xfefefe) >> 1 + (bg & 0xfefefe) >> 1 : fg, on: bg))
+    }
+
+    /// isFill is whether `text` is a block element or a powerline shape, whose color matches a neighboring background.
+    private static func isFill(_ text: String) -> Bool {
+        guard let value = text.unicodeScalars.first?.value else { return false }
+        return (0x2580...0x259f).contains(value) || (0xe0b0...0xe0d4).contains(value)
+    }
+
+    private static func joins(_ next: VTCell, _ first: VTCell) -> Bool {
+        !next.wide && !next.spacer && !next.invisible && next.fg == first.fg && next.bg == first.bg && next.bold == first.bold && next.italic == first.italic
+            && next.faint == first.faint && next.inverse == first.inverse && next.underline == first.underline && next.blended == first.blended && ascii(next.text)
+            && !(next.text.unicodeScalars.first.map { BoxDrawing.arms($0) != nil } ?? false)
+    }
+
+    private static func ascii(_ text: String) -> Bool { text.unicodeScalars.allSatisfy { $0.value < 0x80 } }
+
+    static func color(_ rgb: UInt32) -> CGColor {
+        CGColor(red: CGFloat(rgb >> 16 & 0xff) / 255, green: CGFloat(rgb >> 8 & 0xff) / 255, blue: CGFloat(rgb & 0xff) / 255, alpha: 1)
+    }
+}
+
+/// TerminalFontSize is the terminal's point size, one setting for every pane, stored in `defaults`.
+enum TerminalFontSize {
+    static let standard: CGFloat = 11
+    static let range: ClosedRange<CGFloat> = 8...20
+    static let key = "terminalFontSize"
+
+    static func clamped(_ size: CGFloat) -> CGFloat { min(max(size.rounded(), range.lowerBound), range.upperBound) }
+
+    static func stored(in defaults: UserDefaults) -> CGFloat {
+        defaults.object(forKey: key) == nil ? standard : clamped(CGFloat(defaults.double(forKey: key)))
+    }
+
+    static func store(_ size: CGFloat, in defaults: UserDefaults) { defaults.set(Double(size), forKey: key) }
+}

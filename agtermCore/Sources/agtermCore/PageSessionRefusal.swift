@@ -3,7 +3,7 @@
 public enum PageSessionRefusal {
     // a page session's page is the row: these act on a terminal, or would cover or float the page
     private static let refused: Set<Command> = [
-        .sessionType, .sessionText, .sessionCopy, .sessionPaste, .sessionSelectAll, .sessionSearch, .sessionBackground,
+        .sessionType, .sessionText, .sessionCopy, .sessionPaste, .sessionPasteText, .sessionSelectAll, .sessionSearch, .sessionBackground,
         .sessionLead, .sessionSwap, .sessionFocus, .sessionResize, .sessionSplit, .sessionSplitClose, .sessionScratch,
         .sessionRestart, .sessionRestore, .sessionOverlayOpen, .sessionHudOpen,
     ]
@@ -14,7 +14,7 @@ public enum PageSessionRefusal {
     public static func refusal(_ request: ControlRequest,
                                isPageSession: (_ target: String?, _ window: String?) -> Bool) -> ControlResponse? {
         let floats = request.cmd == .sessionOverlayResize && request.args?.full != true
-        let terminalAsk = request.cmd == .askOpen && request.args?.style != "gui"
+        let terminalAsk = [.askOpen, .askAgent].contains(request.cmd) && request.args?.style != "gui"
         let namedSurface = (request.cmd == .surfaceCursor || (request.cmd == .surfaceZoom && request.args?.mode != "hide"))
             && request.target.map { $0 != "active" } == true
         guard refused.contains(request.cmd) || floats || terminalAsk || namedSurface,

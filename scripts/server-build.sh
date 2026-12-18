@@ -5,13 +5,14 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SWIFT_IMAGE=swift:6.3.2-noble
+# ci.yml's container.image carries the same digest and both change together; docker ignores the tag once a digest is set
+SWIFT_IMAGE=swift:6.3.2-noble@sha256:c4336909a71b2e69b884f4078cdf98c0cd081911632cb349ef72abc4cbed69fc
 SDK=swift-6.3.2-RELEASE_static-linux-0.1.0
 SDK_URL="https://download.swift.org/swift-6.3.2-release/static-sdk/swift-6.3.2-RELEASE/$SDK.artifactbundle.tar.gz"
 # swift.org's published checksum for this bundle (api/v1/install/releases.json, 6.3.2, static-sdk)
 SDK_SHA256=3fd798bef6f4408f1ea5a6f94ce4d4052830c4326ab85ebc04f983f01b3da407
 # runs the built binary for its --version check; a static musl binary needs nothing from the image
-CHECK_IMAGE=alpine:3.20
+CHECK_IMAGE=alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
 # musl gives a thread 128 KiB of stack unless PT_GNU_STACK asks for more, up to 8 MiB; libdispatch's workers, which
 # drain the server's main actor, take that default, and a release build outgrows it
 STACK_SIZE=8388608
@@ -39,7 +40,7 @@ mkdir -p "$out"
 # the scratch path are per architecture, so two builds can run at once
 docker run --rm --cpus 8 -v "$ROOT:/src:ro" -v "$bundle:/sdk.tar.gz:ro" -v agterm-server-build:/build -v "$out:/out" \
   -e SDK="$SDK" -e ARCH="$arch" -e VERSION="$version" -e STACK_SIZE="$STACK_SIZE" "$SWIFT_IMAGE" bash -euo pipefail -c '
-    swift sdk list --swift-sdks-path /build/sdks | grep -qx "$SDK" \
+    grep -qx "$SDK" <<<"$(swift sdk list --swift-sdks-path /build/sdks)" \
       || swift sdk install --swift-sdks-path /build/sdks /sdk.tar.gz >/dev/null
     rm -rf "/build/tree-$ARCH"
     mkdir -p "/build/tree-$ARCH"

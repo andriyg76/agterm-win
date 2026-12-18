@@ -89,6 +89,8 @@ public final class WindowLibrary {
     /// presentationHub is the hub every open store publishes to, here so a deleted closed window's viewers are ended.
     @ObservationIgnored public var presentationHub: PresentationHub?
     @ObservationIgnored private let launchPaneDrop: (([UUID]) -> Void)?
+    /// daemonProbe is every store's `AppStore.daemonProbe`.
+    @ObservationIgnored private let daemonProbe: ((UUID) -> DaemonProbe)?
     @ObservationIgnored private let launchInventorySink: ((Set<UUID>?) -> Void)?
     @ObservationIgnored private var launchInventoryComplete = true
     @ObservationIgnored private var treeEventDebouncers: [UUID: Debouncer]
@@ -133,6 +135,7 @@ public final class WindowLibrary {
                 paneFinalizer: (([UUID]) -> Void)?,
                 launchInventorySink: ((Set<UUID>?) -> Void)? = nil,
                 launchPaneDrop: (([UUID]) -> Void)? = nil,
+                daemonProbe: ((UUID) -> DaemonProbe)? = nil,
                 controlEventRing: ControlEventRing? = nil,
                 flaggedLayout: FlaggedViewLayout = .flat) {
         self.directory = directory
@@ -142,6 +145,7 @@ public final class WindowLibrary {
         self.paneFinalizer = paneFinalizer
         self.launchInventorySink = launchInventorySink
         self.launchPaneDrop = launchPaneDrop
+        self.daemonProbe = daemonProbe
         self.treeEventDebouncers = [:]
         self.stores = [:]
         self.windows = []
@@ -272,13 +276,18 @@ public final class WindowLibrary {
         openIDs().compactMap { stores[$0] }.flatMap { $0.workspaces.flatMap(\.sessions) }
     }
 
+    /// sweepSnoozes checks every open window's snooze return times; see `AppStore.sweepSnoozes`.
+    public func sweepSnoozes() {
+        openIDs().compactMap { store(for: $0) }.forEach { $0.sweepSnoozes() }
+    }
+
     /// The total unseen count across every session in every OPEN window — what the Dock badge shows,
-    /// rolling up the `Session.unseenCount` the sidebar's red pills track. Reads only observable state
-    /// (`windows`, each store's `workspaces`, `unseenCount`), so a `withObservationTracking` observer
+    /// rolling up the `Session.unseenCount` the sidebar's red pills track, less what a snooze holds. Reads only observable state
+    /// (`windows`, each store's `workspaces`, `unseenCount`, snooze state), so a `withObservationTracking` observer
     /// re-fires on a bump, a focus/select clear, and a session add/remove. A window CLOSE drops a store,
     /// which is NOT observable — the app refreshes the badge explicitly in the `willClose` teardown.
     public var totalUnseenCount: Int {
-        allOpenSessions().reduce(0) { $0 + $1.unseenCount }
+        openIDs().compactMap { stores[$0] }.reduce(0) { $0 + $1.countedUnseen($1.workspaces.flatMap(\.sessions)) }
     }
 
     /// Open-window count plus total sessions across them — the counts the quit confirmation reports.
@@ -388,7 +397,9 @@ public final class WindowLibrary {
         store.ensureRoot()
         let atRoot = source.map { !$0.isRemoteWindow && $0.selectedSessionID.flatMap($0.workspace(forSession:))?.isRoot == true } ?? false
         let destination = (atRoot ? store.rootWorkspace : nil) ?? store.addWorkspace(name: "workspace 1")
+        #if !os(iOS)
         store.addSession(toWorkspace: destination.id, cwd: FileManager.default.homeDirectoryForCurrentUser.path)
+        #endif
         windows.append(info)
         stores[info.id] = store
         openSetVersion += 1
@@ -460,8 +471,7 @@ public final class WindowLibrary {
         var stripped = snapshot
         for workspaceIndex in stripped.workspaces.indices {
             for sessionIndex in stripped.workspaces[workspaceIndex].sessions.indices {
-                stripped.workspaces[workspaceIndex].sessions[sessionIndex].foregroundCommand = nil
-                stripped.workspaces[workspaceIndex].sessions[sessionIndex].splitForegroundCommand = nil
+                stripped.workspaces[workspaceIndex].sessions[sessionIndex].dropCapturedCommands()
             }
         }
         do {
@@ -493,6 +503,7 @@ public final class WindowLibrary {
             }
         }
         store.scheduleTreeChanged()
+        store.releaseSidebarPanel()
         stores[id] = nil
         openSetVersion += 1
         // the persisted `frontmost` is what the next launch's `reopen` fallback picks, and nil there
@@ -547,6 +558,7 @@ public final class WindowLibrary {
         // being closed) and would land after removeItem, re-creating windows/<id>.json as an orphan that a
         // future index loss resurrects via recoverOrphanedWindows().
         stores[id]?.cancelPendingSave()
+        stores[id]?.releaseSidebarPanel()
         // sweep each session's rendered `.text` watermark PNG before dropping the store: window-DELETE
         // destroys its sessions permanently and has no later sweep, unlike window-CLOSE. Ids come from the
         // live store when open, the persisted snapshot when closed — else a closed window's PNGs orphan in
@@ -742,10 +754,13 @@ public final class WindowLibrary {
                 self.onControlEvent?(event)
             },
             paneFinalizer: paneFinalizer,
-            launchPaneDrop: launchPaneDrop
+            launchPaneDrop: launchPaneDrop,
+            daemonProbe: daemonProbe
         )
         store.flaggedLayout = flaggedLayout
         store.recentClosedWindow = windowID
+        // a remote window's panes are daemons on its server, never killed here
+        if !remote { store.heldElsewhere = { [weak self] in self?.held(outside: windowID) ?? AppStore.HeldElsewhere() } }
         return store
     }
 
@@ -829,23 +844,34 @@ public final class WindowLibrary {
 
     private func finalizeWindowPanes(_ id: UUID) {
         guard windows.first(where: { $0.id == id })?.isRemote != true else { return }
+        let held = held(outside: id)
         // each window's sessions are ended before the kill, as `finalizePaneIdentities` does
         if let store = stores[id] {
             let sessions = store.workspaces.flatMap(\.sessions)
-            endPresentations(of: sessions.map(\.id))
-            let identities = PaneIdentityInventory.identities(in: sessions)
+            endPresentations(of: sessions.map(\.id).filter { !held.sessions.contains($0) })
+            let identities = PaneIdentityInventory.identities(in: sessions).filter { !held.panes.contains($0) }
             if let paneFinalizer, !identities.isEmpty { paneFinalizer(identities) }
             return
         }
         do {
             var snapshot = try persistenceStore(for: id).loadChecked()
             // a closed window's session can still have subscribed viewers
-            endPresentations(of: snapshot.workspaces.flatMap(\.sessions).map(\.id))
-            let identities = PaneIdentityInventory.upgrade(&snapshot).identities
+            endPresentations(of: snapshot.workspaces.flatMap(\.sessions).map(\.id).filter { !held.sessions.contains($0) })
+            let identities = PaneIdentityInventory.upgrade(&snapshot).identities.filter { !held.panes.contains($0) }
             if let paneFinalizer, !identities.isEmpty { paneFinalizer(Array(identities)) }
         } catch {
             log("window delete could not inventory panes for \(id): \(error)")
         }
+    }
+
+    /// held gathers what every window but `windowID` claims, through the walk `paneClaims` reports.
+    private func held(outside windowID: UUID) -> AppStore.HeldElsewhere {
+        var held = AppStore.HeldElsewhere()
+        for claim in paneClaims().claims where claim.windowID != windowID {
+            held.panes.insert(claim.paneIdentity)
+            held.sessions.insert(claim.sessionID)
+        }
+        return held
     }
 
     private func scheduleTreeChanged(for windowID: UUID) {

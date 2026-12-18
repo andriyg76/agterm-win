@@ -73,20 +73,24 @@ extension AppStore {
         session(withID: recordedParent)?.parentID ?? recordedParent
     }
 
+    #if !os(iOS)
     /// addCompanion creates a companion after the parent's last one; a companion target means its parent.
     @discardableResult
-    public func addCompanion(to targetID: UUID, options: CompanionOptions = CompanionOptions()) -> Result<Session, CompanionRefusal> {
+    public func addCompanion(to targetID: UUID, options: CompanionOptions = CompanionOptions(),
+                             recordsHistory: Bool = true) -> Result<Session, CompanionRefusal> {
         companionSlot(for: targetID, cwd: options.cwd).flatMap { slot in
             addSession(toWorkspace: slot.workspace, cwd: slot.cwd, command: options.command, name: options.name,
                        wait: options.wait, at: slot.index, select: options.select, tint: options.tint,
-                       parentID: slot.parent).map(Result.success) ?? .failure(.noSuchSession)
+                       parentID: slot.parent, recordsHistory: recordsHistory).map(Result.success) ?? .failure(.noSuchSession)
         }
     }
+    #endif
 
     /// convertToCompanion nests a local top-level session and its companions under a fresh session opened in its
-    /// slot and focused cwd, then selects the converted session. Returns the fresh parent.
+    /// slot and focused cwd, then opens the converted session, waking a snooze that holds its alerts. With `opens`
+    /// false, for a convert a viewer asked for, the selection stays. Returns the fresh parent.
     @discardableResult
-    public func convertToCompanion(_ id: UUID) -> Result<Session, ConvertRefusal> {
+    public func convertToCompanion(_ id: UUID, recordsHistory: Bool = true, opens: Bool = true) -> Result<Session, ConvertRefusal> {
         guard let session = session(withID: id), let location = location(ofSession: id) else { return .failure(.noSuchSession) }
         guard session.parentID == nil else { return .failure(.alreadyCompanion) }
         guard session.remoteHost == nil else { return .failure(.remoteSession) }
@@ -95,7 +99,12 @@ extension AppStore {
         guard let parent = addSession(toWorkspace: workspaces[location.workspaceIndex].id, cwd: session.focusedCwd,
                                       at: location.sessionIndex, select: false) else { return .failure(.noSuchSession) }
         group.forEach { $0.parentID = parent.id }
-        if selectedSessionID != id { selectSession(id) }
+        if opens {
+            wakeForOpen(id)
+            if selectedSessionID != id { selectSession(id, recordsHistory: recordsHistory) }
+        } else {
+            holdSnoozeHiddenSelection()
+        }
         scheduleTreeChanged()
         save()
         return .success(parent)
@@ -105,6 +114,7 @@ extension AppStore {
     public func nest(_ id: UUID, under parentID: UUID) {
         let group = Set([id] + companions(of: id).map(\.id))
         for session in workspaces.flatMap(\.sessions) where group.contains(session.id) { session.parentID = parentID }
+        holdSnoozeHiddenSelection()
         scheduleTreeChanged()
         save()
     }
@@ -130,11 +140,12 @@ extension AppStore {
         for session in workspaces.flatMap(\.sessions) where session.parentID == parentID {
             session.parentID = session.id == targetID ? nil : targetID
         }
-        if selectedSessionID != selected { selectSession(selected) }
+        if selectedSessionID != selected { selectSession(selected, recordsHistory: false) }
         scheduleTreeChanged()
         save()
     }
 
+    #if !os(iOS)
     /// addPageCompanion creates a page companion showing `overlay` full size, with no shell under it; a page the
     /// slot refuses removes the row again.
     @discardableResult
@@ -159,11 +170,13 @@ extension AppStore {
                                parent: nil, cwd: cwd)
         return addPage(overlay, in: slot, name: nil, select: select, backgroundColor: backgroundColor)
     }
+    #endif
 
     private func addPage(_ overlay: HtmlOverlay, in slot: SessionSlot, name: String?, select: Bool,
                          backgroundColor: String?) -> Result<Session, CompanionRefusal> {
+        // only control creates page rows
         guard let page = addSession(toWorkspace: slot.workspace, cwd: slot.cwd, name: name, at: slot.index, select: select,
-                                    parentID: slot.parent, content: .page) else {
+                                    parentID: slot.parent, content: .page, recordsHistory: false) else {
             return .failure(.noSuchSession)
         }
         if let failure = openHtmlOverlay(page.id, pane: nil, overlay: overlay, sizePercent: nil,
@@ -175,17 +188,18 @@ extension AppStore {
         return .success(page)
     }
 
+    #if !os(iOS)
     /// duplicateAsCompanion creates a companion copying a layout: `left` as its primary pane and, with `right`, a
     /// shown split on `axis` at `ratio`. A program plan becomes that pane's creation command, so the copy runs it
     /// like a `--command` session, with the source's session and pane ids in its arguments replaced by the copy's.
     @discardableResult
     public func duplicateAsCompanion(of sourceID: UUID, left: DuplicateReplay.Plan, right: DuplicateReplay.Plan?,
                                      axis: SplitAxis = .leftRight, ratio: Double? = nil,
-                                     select: Bool = true) -> Result<Session, CompanionRefusal> {
+                                     select: Bool = true, recordsHistory: Bool = true) -> Result<Session, CompanionRefusal> {
         companionSlot(for: sourceID, cwd: left.workingDirectory).flatMap { slot in
             guard let source = session(withID: sourceID),
                   let copy = addSession(toWorkspace: slot.workspace, cwd: slot.cwd, at: slot.index,
-                                        select: select, parentID: slot.parent) else {
+                                        select: select, parentID: slot.parent, recordsHistory: recordsHistory) else {
                 return .failure(.noSuchSession)
             }
             if let right {
@@ -202,6 +216,7 @@ extension AppStore {
             return .success(copy)
         }
     }
+    #endif
 
     /// identityRebinding maps each id of `source` an argument may carry, including a pane's zmx daemon name, to
     /// the matching id of `copy`.
@@ -223,6 +238,7 @@ extension AppStore {
         let cwd: String
     }
 
+    #if !os(iOS)
     private func companionSlot(for targetID: UUID, cwd: String?) -> Result<SessionSlot, CompanionRefusal> {
         guard let target = session(withID: targetID) else { return .failure(.noSuchSession) }
         let parent = parent(of: target) ?? target
@@ -234,6 +250,7 @@ extension AppStore {
         return .success(SessionSlot(workspace: workspace.id, index: Self.groupEnd(from: location.sessionIndex, in: workspace.sessions),
                                       parent: parent.id, cwd: cwd))
     }
+    #endif
 
     /// setSessionExpanded folds or unfolds a parent's companions and saves; false for a session without any.
     @discardableResult
@@ -247,17 +264,19 @@ extension AppStore {
     }
 
     /// companionsNeedingAttention lists a parent's companions that are blocked, completed or carry unseen
-    /// notifications, the ones a folded parent row must still surface.
+    /// notifications, the ones a folded parent row must still surface, less those a snooze holds.
     public func companionsNeedingAttention(of parentID: UUID) -> [Session] {
         companions(of: parentID).filter {
-            $0.agentIndicator.status == .blocked || $0.agentIndicator.status == .completed || $0.unseenCount > 0
+            !snoozeHoldsDelivery($0)
+                && ($0.agentIndicator.status == .blocked || $0.agentIndicator.status == .completed || $0.unseenCount > 0)
         }
     }
 
     /// companionsByStatus lists a parent's companions that show an agent status, most urgent first by
-    /// `attentionRank` and in sidebar order within one status, so the first decides a folded parent's marker.
+    /// `attentionRank` and in sidebar order within one status, so the first decides a folded parent's marker. A companion
+    /// a snooze holds is left out.
     public func companionsByStatus(of parentID: UUID) -> [Session] {
-        companions(of: parentID).filter { $0.agentIndicator.status != .idle }
+        companions(of: parentID).filter { $0.agentIndicator.status != .idle && !snoozeHoldsDelivery($0) }
             .sorted { $0.agentIndicator.status.attentionRank < $1.agentIndicator.status.attentionRank }
     }
 
@@ -277,7 +296,9 @@ extension AppStore {
         session.lastRespawnAt = now
         if session.hudPaneIdentity == session.paneIdentity { closeHud(session.id) }
         if session.askPaneIdentity == session.paneIdentity { session.cancelPendingAsk() }
+        for pane in [session.paneIdentity] + [session.splitPaneIdentity].compactMap({ $0 }) { heldQuestions?.handBack(pane: pane) }
         let exited = [session.surface, session.splitSurface].compactMap { $0 }
+        clearPaneProgress(of: session, reason: .exited)
         exited.forEach { $0.teardown() }
         session.surface = nil
         session.splitSurface = nil
@@ -296,6 +317,7 @@ extension AppStore {
         session.foregroundCommand = nil
         session.clearPendingRestoreOverrides()
         session.oscTitle = nil
+        clearProgress(of: session.leftOverlaySurface, reason: .closed)
         session.teardownPaneOverlay(.left)
         session.paneActivity[.left] = nil
         session.paneActivity[.right] = nil

@@ -10,6 +10,7 @@ paths:
   - "agterm/Views/TerminalView.swift"
   - "agterm/Views/TerminalSearchBar.swift"
   - "scripts/setup.sh"
+  - "project.yml"
 ---
 
 ## libghostty gotchas
@@ -67,7 +68,6 @@ paths:
   `GhosttyConfigText` owns ghostty's quote, empty-reset and last-valid-wins rules for those keys.
   Selected rows use selection background/foreground, black/white luminance text over a background with no
   foreground, and the theme foreground for both when neither is set.
-  Tint borderless New Session through `.tint`; its label ignores foreground style.
 - Pass `theme = light:X,dark:Y` raw. The pinned libghostty supports conditional themes, but
   `set_color_scheme` does not re-resolve the theme: it changes conditional state and emits an
   unhandled soft reload. agterm must set app and surface schemes, then call `update_config`.
@@ -101,7 +101,9 @@ paths:
   `didAddSubview`. Builder-time row lookup can be -1 during reload/animation, making inverted-selection
   themes render invisible text. Rename restoration also uses row-view selection.
 - `SidebarOutlineView.acceptsFirstResponder` is false so clicks select without terminal-to-outline focus
-  bounce and pill flicker. Reconcile `TreeShape` changes with full reload and `RowContent` changes per row.
+  bounce and pill flicker. Reconcile `TreeShape` changes with full reload and `RowContent` changes per row,
+  except rows only added or removed under unchanged containers, which go in place
+  (`WorkspaceSidebar+RowInsertion.swift` owns why).
   Inline rename uses theme foreground/background, then restores selection-aware colors. Visual tint cases
   are manual-only.
 
@@ -111,9 +113,13 @@ paths:
   `Contents/Resources/terminfo`. Never set `TERMINFO`; libghostty derives and overwrites it at spawn.
 - Sessions own surfaces. The eager detail deck mounts every session once in a ZStack and toggles only
   opacity, hit testing, and active state. Rehosting through identity changes invalidates Metal drawables.
-- `dismantleNSView` is a no-op. Free only through `destroySurface`, or `retireSurface` for a pane swapped out
-  while the app may be hidden (scripts/ghostty-patches 0003). After reading overlay exit status,
-  nil every store-capturing callback to break the store/session/surface/closure cycle.
+- `dismantleNSView` is a no-op. Every close and pane swap frees through `retireSurface` (scripts/ghostty-patches
+  0003); `destroySurface` is the synchronous free. Both run `releaseCallbacksAndFiles` before the free: it reads
+  the overlay exit status, deletes the HUD body file, then nils every store-capturing callback to break the
+  store/session/surface/closure cycle, so none of it waits on a retired surface.
+  A retired surface takes no config, binding or IO pushes (the 0003 README says why).
+  Quit runs `SurfaceRetirement.drainForQuitOnceWindowless` from the last window's `willClose` and from
+  `applicationWillTerminate`, and only the later of the two finds no window left; its doc owns why and how long.
 - Create surfaces only with nonzero backing size; otherwise Metal stays blank. Defer through
   `pendingSurfaceCreation` until `setFrameSize`.
 - After the size guard `createSurface()` asks the launch `SpawnPacer` for a permit, then resolves the
@@ -134,10 +140,14 @@ paths:
   delete therefore calls the store's `launchPaneDrop`, wired to `SpawnPacer.discard`, so the key is
   dropped even when no view exists. A new removal path owes the same call; a drop after a view's teardown
   is harmless.
-- `ghostty_surface_new` returns NULL for as long as the DISPLAY is asleep, with a valid backing size —
-  measured 21 consecutive failures over 40s, then success within ~2s of wake while the screen was still
-  LOCKED. Unlock is irrelevant; display wake is the earliest moment creation can succeed, so retrying
-  during sleep is pure spin. Nothing in the deck re-attempts on its own: every other retry path rides
+- On Ghostty `4dcb09a` (#416), `ghostty_surface_new` returned NULL for as long as the DISPLAY was asleep,
+  with a valid backing size — measured 21 consecutive failures over 40s, then success within ~2s of wake
+  while the screen was still LOCKED. In that measurement unlock was irrelevant and display wake was the
+  earliest moment creation succeeded, so retrying during sleep was pure spin.
+  On `83fb956` (2026-12-17) a Live-mode session created 16 s into display sleep, screen locked, appeared
+  in the activity catalog in the same second with `realized` true and echoed typed input before the wake.
+  Why the two differ is unproven, and hours of display sleep are unmeasured on `83fb956`.
+  Nothing in the deck re-attempts on its own: every other retry path rides
   SwiftUI layout, which does not run for an off-display window, so `updateNSView` never fires. That is why
   a session a scheduled job creates overnight realized no surface and never ran its `--command`, while
   `session.new` had already answered `ok` (#416). `SystemWakeObserver` posts `.agtermScreensDidWake` and
@@ -180,6 +190,9 @@ paths:
   character through the Command table, per [[keymap]]), so a non-Latin layout's V position reaches it. On a Latin
   alternative layout the V position types its own letter and falls to the bundled physical `super+key_v`, which
   is libghostty's paste and copies no files to a remote pane.
+- A page opened with `--accept-files` takes drops and pastes by the same pane rule but through
+  `HtmlOverlayFileDrop`, not this seam: it reads `GhosttyCallbacks.pasteOffer` and hands the page paths.
+  `control-api.md` owns that contract.
 - `readClipboard` never copies: it runs inside a libghostty tick, and a copy needs ssh and a panel. For a file
   offer outside the selection clipboard it answers one main turn later and hands a program on another host no
   text, since the paths name this Mac's files; a ghostty.conf paste binding therefore pastes text only there.
@@ -310,6 +323,9 @@ paths:
   is by design, while a report that it still installs an `ssh` wrapper or breaks `ssh` is a regression.
 - A one-shot local OSC 2 is cleared by the next prompt. Hold the shell with
   `printf '\033]2;X\007'; cat` to test; SSH works because it blocks the local prompt cycle.
+- zmx replays each daemon's terminal title in the attach snapshot (since v0.8.0), so a Live reattach
+  restores pane titles with no prompt. A label that changes after relaunch comes from split focus returning
+  to the primary pane, which the snapshot does not save (PR #515 plan), not from a lost title (#1093).
 - `liveFocus` is key window and first responder. The key gate is essential because AppKit retains one
   responder per inactive window. Observe all didBecomeKey/didResignKey events and reevaluate this window.
   Push directly from responder callbacks because AppKit has not updated `window.firstResponder` yet.
@@ -359,8 +375,7 @@ paths:
   runloop turn re-reading live hover state: a replacement lands after a synchronous `.set()` returns, and a
   deferred pass that captured hover instead strands the shape over live terminal.
 - Reproduce manually with stacked sessions and `printf '\033]22;crosshair\007'`. What libghostty asks for
-  is verified by eye. The divider writer is not: `SplitRatioAccessorTests` drives `mouseMoved` and asserts
-  `NSCursor.current`, so its gates are pinned and must stay that way.
+  and what the divider paints are both verified by eye.
 
 ## OSC 52 clipboard
 
@@ -386,3 +401,34 @@ paths:
   the sheet was open, skip completion rather than use the freed raw pointer; freeing already discards the
   request. Keep request state `nonisolated(unsafe)` under the same lifetime check.
 - AppKit dialog behavior is manual-only; unit-test `ClipboardPromptPolicy`.
+
+## GhosttyKit
+
+- `scripts/setup.sh` builds upstream `ghostty-org/ghostty` at `GHOSTTY_REV` using
+  `zig build -Demit-xcframework=true -Dxcframework-target=native`, after applying
+  `scripts/ghostty-patches/*.patch`, then runs the patches' Zig tests before staging anything.
+  That directory documents each backport, its tests and its removal.
+- `GHOSTTY_REV` is `83fb956` (v1.4.0, 2026-10-27), a plain reproducibility pin carrying upstream's
+  hidden-surface GPU release.
+  It sat at `4dcb09ada` (2026-04-30) from June while later builds blanked scrollback on a font-size
+  increase; upstream fixed that and the case was re-verified by hand before the bump. Re-test the
+  font-increase case when moving it, and check `minimum_zig_version` in `build.zig.zon` against
+  `ZIG_FORMULA`, which zmx shares: the compiler is part of zmx's stamp and cache keys, so a jump
+  rebuilds zmx too.
+- `.ghostty-build-stamp` records the revision and patch digest the staged artifacts came from
+  and is what decides a rebuild.
+  Presence alone would serve an xcframework built from a different rev silently, so a `GHOSTTY_REV`
+  change costs everyone exactly one libghostty rebuild and nobody keeps a stale core by accident.
+- Setup stages the xcframework and `zig-out/share/{ghostty,terminfo}`. All are ignored build artifacts.
+- Link the xcframework with `embed: false`; embedding breaks non-Developer-ID signatures.
+
+## Callbacks
+
+- `GhosttyCallbacks` is `@unchecked Sendable`, not `@MainActor`. C closures capture nothing and reach
+  `GhosttyApp.shared`. Copy `char*` before hopping; every main-actor touch uses
+  `DispatchQueue.main.async`.
+- Wakeup coalesces through an `OSAllocatedUnfairLock` into one main-queue `ghostty_app_tick`. Painting is
+  libghostty's own render thread, not an app callback: the embedded apprt cannot emit
+  `GHOSTTY_ACTION_RENDER`, so agterm handles no draw action. Never restore the rejected continuous 120Hz
+  poll or use `assumeIsolated`.
+- `close_surface_cb` only recovers the view and dispatches; it never frees synchronously.

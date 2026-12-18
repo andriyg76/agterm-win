@@ -7,6 +7,12 @@ enum AttachIntent {
     @TaskLocal static var pending = false
 }
 
+/// CatalogIntent marks a request a catalog viewer sent with an operation id, a Mac's server window, as opposed to a
+/// command run on this host or the phone's.
+enum CatalogIntent {
+    @TaskLocal static var operation = false
+}
+
 /// ServerPanes starts and ends the zmx daemons behind the server's panes. A pane joins
 /// `Session.daemonBackedPanes` only once its daemon was created.
 @MainActor
@@ -21,13 +27,16 @@ final class ServerPanes {
     let programVersion: String
     /// The server's own environment, without the variables a pane gets from the server itself.
     let baseEnvironment: [String: String]
-    /// leaders is each listed pane's shell pid from the last applied listing, which the tree's foreground reads start at.
-    var leaders: [UUID: Int32] = [:]
     /// restartHolds counts, per pane, the restarts replacing its shell that have not yet confirmed or given up on the new
     /// one, which no listing may settle meanwhile; each restart releases only its own hold.
     private var restartHolds: [UUID: Int] = [:]
     /// processes is the host's process table, through which a kill hangs up the pane's foreground job.
     var processes: any ProcessTable = ProcProcessTable()
+    /// daemonLeaders maps every daemon of a socket directory and zmx executable to its shell pid, nil when unreadable.
+    var daemonLeaders: @Sendable (_ directory: String, _ executable: String) -> [String: Int32]? = ProcDaemon.leaders
+    /// listing is `PaneObserver`'s last successful `zmx list` and when it began, read by a request that must not wait
+    /// on zmx.
+    var listing: (records: [ZmxSessionRecord], at: Date)?
     private var startedAt: [UUID: Date] = [:]
     /// scratches are the identities this run started under a scratch daemon name, which `end` kills by that name.
     private var scratches: Set<UUID> = []
@@ -134,30 +143,44 @@ final class ServerPanes {
 
     /// end kills the daemons of panes the store finalized before the command that closed them replies, so a
     /// restart right after the reply cannot leave one running unbooked. A failed kill is logged; the pane stays
-    /// closed, as on the Mac. A killed pane's foreground job gets the SIGHUP a closed terminal sends: `zmx kill`
-    /// signals only the shell's own process group, and a creation command runs in another.
+    /// closed, as on the Mac. A pane zmx confirmed killed has its foreground job hung up at once, as a closed terminal
+    /// does: `zmx kill` signals only the shell's own process group, and a creation command runs in another. A
+    /// stale-socket cleanup may leave the shell running, so it signals nothing.
     func end(_ identities: [UUID]) {
         let names = identities.map(daemonName(for:))
-        let jobs = foregroundJobs(of: names)
+        let captured = hangups(of: names)
+        var killed: [Hangup] = []
         for (identity, name) in zip(identities, names) {
             scratches.remove(identity)
-            guard runner.kill(name) else {
+            switch runner.kill(name) {
+            case .killed:
+                guard let hangup = captured[name] else { continue }
+                processes.send(SIGHUP, to: hangup.job)
+                killed.append(hangup)
+            case .staleSocket:
+                break
+            case .failed:
                 FileHandle.standardError.write(Data("agterm-server: could not end daemon \(name)\n".utf8))
-                continue
             }
-            if let job = jobs[name] { processes.send(SIGHUP, to: job) }
         }
+        processes.continueStopped(killed)
     }
 
-    /// foregroundJobs reads each named daemon's foreground job before a kill ends its shell; empty when the listing
+    /// daemonShells is the shell pid of every daemon this server runs, from `ProcDaemon.leaders`; nil when `/proc`
     /// cannot be read.
-    private func foregroundJobs(of names: [String]) -> [String: [ProcessRecord]] {
-        guard !names.isEmpty, let listed = try? runner.list() else { return [:] }
-        var jobs: [String: [ProcessRecord]] = [:]
-        for record in listed where names.contains(record.name) {
-            if let leader = record.leaderPID, let job = processes.foregroundJob(of: leader) { jobs[record.name] = job }
+    func daemonShells() -> [String: Int32]? {
+        daemonLeaders(configuration.zmxSocketDirectory, configuration.zmxPath)
+    }
+
+    /// hangups reads each named daemon's foreground job before a kill ends its shell; empty when the daemons' shells
+    /// cannot be read.
+    private func hangups(of names: [String]) -> [String: Hangup] {
+        guard !names.isEmpty, let shells = daemonShells() else { return [:] }
+        var hangups: [String: Hangup] = [:]
+        for name in names {
+            if let leader = shells[name], let hangup = processes.hangup(of: leader) { hangups[name] = hangup }
         }
-        return jobs
+        return hangups
     }
 
     /// endUnownedScratches kills every listed scratch daemon this run does not own: one a previous run left, since a
@@ -165,7 +188,8 @@ final class ServerPanes {
     func endUnownedScratches(_ records: [ZmxSessionRecord]) -> [ZmxSessionRecord] {
         let owned = Set(scratches.map(ZmxSupport.scratchDaemonName(for:)))
         let unowned = records.filter { ZmxSupport.isScratchDaemonName($0.name) && !owned.contains($0.name) }
-        for record in unowned where !runner.kill(record.name) {
+        for record in unowned {
+            guard case .failed = runner.kill(record.name) else { continue }
             FileHandle.standardError.write(Data("agterm-server: could not end daemon \(record.name)\n".utf8))
         }
         let ended = Set(unowned.map(\.name))

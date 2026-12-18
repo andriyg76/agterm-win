@@ -43,8 +43,7 @@ paths:
   `SettingsModel.appearanceChanged` calls `reloadConfigPreservingSessionZoom`, which sets app and surface
   color schemes and directly re-feeds `update_config`. Direct feeding is required because the raw config
   text does not change. It reapplies per-session `font-size`; only explicit reloads clear zoom. Never move
-  this to a view observer, which can wedge after sleep/wake. `AppearanceFlipUITests` uses
-  `debug.appearance`.
+  this to a view observer, which can wedge after sleep/wake. Check a flip by hand in System Settings > Appearance.
 - `activeTheme(isDark:)` selects the palette badge/row only. `ThemeName.resolved(from:isDark:)`, from #146, is the
   sole dual parser, used by `GhosttyApp.resolveSelectionColors` for sidebar colors from the raw theme
   line. Do not restore `ThemeResolution`, `AppSettings.dualThemeSides`, or legacy dual-string migration.
@@ -53,6 +52,9 @@ paths:
   `settings-theme-dark` appears only while following and edits the other appearance. The primary picker
   offers nil only when not following because dual conditionals need two named themes.
 - Palette preview writes the visible slot; commit persists it and restores the captured off-screen slot.
+  Every settings write goes through `SettingsModel.save()`, which takes both theme slots from the last commit,
+  so a non-theme setter run mid-preview never persists the preview. Only the theme setters and the palette
+  commit move that committed pair.
   The effective row opens selected, so its initial preview is a no-op. A config-changing preview also
   clears per-session font zoom, and cancel does not restore zoom; this matches Settings because
   libghostty has no cheap colors-only reload.

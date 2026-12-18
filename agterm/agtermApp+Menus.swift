@@ -54,6 +54,25 @@ extension agtermApp {
         return "\(item.title) - \(subtitle)"
     }
 
+    /// snoozedMenu is Navigate ▸ Snoozed (N): every open window's snoozed sessions, soonest return first, each with
+    /// its actions; disabled as "Snoozed" when none is.
+    @ViewBuilder private func snoozedMenu(modalActive: Bool) -> some View {
+        let entries = library.snoozedAcrossWindows
+        Menu(entries.isEmpty ? "Snoozed" : "Snoozed (\(entries.count))") {
+            ForEach(entries) { entry in
+                let row = SnoozedRow(entry)
+                Menu {
+                    SnoozedActionsMenu(row: row, actions: actions)
+                } label: {
+                    Text(library.attentionLabel(entry))
+                    Text(actions.snoozedDetail(entry))
+                }
+                .disabled(!actions.canActOnSnoozed(row))
+            }
+        }
+        .disabled(entries.isEmpty || modalActive)
+    }
+
     /// localRecentMenu lists this Mac's closed sessions and workspaces, and the closed rows attached from other hosts.
     @ViewBuilder private var localRecentMenu: some View {
         let recentSessions = library.recentClosedItems.filter { $0.kind == .session }
@@ -193,15 +212,20 @@ extension agtermApp {
                 Button("Open Directory…") { actions.openDirectory() }
                     .keyboardShortcut(shortcut(for: .openDirectory))
                     .disabled(!PaletteCommand.openDirectory.isEnabled(in: context))
+                Divider()
                 Button("Attach Remote…") { actions.attachRemote() }
                     .keyboardShortcut(shortcut(for: .attachRemote))
                     .disabled(!PaletteCommand.attachRemote.isEnabled(in: context))
+                Button("Attach Remote Attention…") { actions.attachRemote(scope: .attention) }
+                    .keyboardShortcut(shortcut(for: .attachRemoteAttention))
+                    .disabled(!PaletteCommand.attachRemoteAttention.isEnabled(in: context))
                 Button("New Remote Session…") { actions.newRemoteSession() }
                     .keyboardShortcut(shortcut(for: .newRemoteSession))
                     .disabled(!PaletteCommand.newRemoteSession.isEnabled(in: context))
                 Button("Open Remote Window…") { actions.openRemoteWindow() }
                     .keyboardShortcut(shortcut(for: .openRemoteWindow))
                     .disabled(!PaletteCommand.openRemoteWindow.isEnabled(in: context))
+                Divider()
                 Button("Detached Sessions…") { actions.openDetachedSessions() }
                     .keyboardShortcut(shortcut(for: .detachedSessions))
                     .disabled(!PaletteCommand.detachedSessions.isEnabled(in: context))
@@ -263,6 +287,16 @@ extension agtermApp {
                 Button("Clear Status") { actions.clearActiveSessionStatus() }
                     .keyboardShortcut(shortcut(for: .clearStatus))
                     .disabled(!PaletteCommand.clearStatus.isEnabled(in: context))
+                Menu("Snooze") {
+                    ForEach(PaletteCommand.allCases.filter { $0.snoozePreset != nil }, id: \.self) { command in
+                        Button(SessionSnooze.presetTitle(command.snoozePreset ?? "")) {
+                            actions.snoozeActiveSession(preset: command.snoozePreset ?? "")
+                        }
+                        .keyboardShortcut(command.builtinAction.flatMap(shortcut(for:)))
+                        .disabled(!command.isEnabled(in: context))
+                    }
+                }
+                .disabled(!PaletteCommand.snooze1h.isEnabled(in: context))
                 Divider()
                 // open keymap.conf in $EDITOR in a 95% overlay over the active session; reloads when the
                 // editor exits. keyless, like Reload Keymap.
@@ -281,6 +315,9 @@ extension agtermApp {
                 // re-read ghostty.conf and rebroadcast to every surface; banner-warns on a malformed file.
                 Button { actions.reloadGhosttyConfig() } label: { Label("Reload Config", systemImage: "arrow.clockwise") }
                     .disabled(!PaletteCommand.reloadConfig.isEnabled(in: context))
+                // remotes.conf is watched, so it has no Reload item.
+                Button { actions.editRemotes() } label: { Label("Edit Remotes…", systemImage: "network") }
+                    .disabled(!PaletteCommand.editRemotes.isEnabled(in: context))
             }
             // View: font zoom (on the focused terminal), the status-bar toggle, split / quick terminal /
             // palettes. Every item needs an SF Symbol: one iconless item renders as a blank, indented slot
@@ -448,6 +485,10 @@ extension agtermApp {
                 Button { actions.toggleAttentionPalette() } label: { Label("Go to Attention…", systemImage: "bell") }
                     .keyboardShortcut(shortcut(for: .showAttention))
                     .disabled(!PaletteCommand.showAttention.isEnabled(in: context))
+                Button { actions.toggleSnoozedPalette() } label: { Label("Go to Snoozed…", systemImage: "moon.zzz") }
+                    .keyboardShortcut(shortcut(for: .goToSnoozed))
+                    .disabled(!PaletteCommand.goToSnoozed.isEnabled(in: context))
+                snoozedMenu(modalActive: modalActive)
                 Button { actions.toggleDashboard() } label: { Label("Dashboard", systemImage: "rectangle.split.2x2") }
                     .keyboardShortcut(shortcut(for: .dashboard))
                     // the predicate spares this one the dashboard's own term: its shortcut stays the open grid's
@@ -478,6 +519,12 @@ extension agtermApp {
                 Button { actions.selectLastSession() } label: { Label("Last Session", systemImage: "arrow.down.to.line") }
                     .keyboardShortcut(shortcut(for: .lastSession))
                     .disabled(!PaletteCommand.lastSession.isEnabled(in: context))
+                Button { actions.selectSessionBack() } label: { Label("Back", systemImage: "chevron.left") }
+                    .keyboardShortcut(shortcut(for: .sessionBack))
+                    .disabled(!PaletteCommand.sessionBack.isEnabled(in: context))
+                Button { actions.selectSessionForward() } label: { Label("Forward", systemImage: "chevron.right") }
+                    .keyboardShortcut(shortcut(for: .sessionForward))
+                    .disabled(!PaletteCommand.sessionForward.isEnabled(in: context))
                 // step between WORKSPACES, landing on each one's first session. keyless, rebindable via
                 // previous_workspace/next_workspace; control workspace.go. ordinary tree only, narrower than
                 // the expansion items in View: `AppStore.canStepWorkspaces` owns why.

@@ -126,14 +126,16 @@ Check these in order:
   restore mode as a header. `claimed` with zero clients is a CLOSED window's resting state, not a leak;
   `orphan` is what `zmx prune` takes. `unknown` means the pane inventory was incomplete, so nothing
   can be pruned until that is resolved.
-- **A missing daemon is recreated, running the captured command.** A reboot or a stale daemon leaves nothing
-  to attach, so agterm creates one under the saved name and replays the command that pane was running at the
-  last clean quit. A fresh shell instead means no capture applied: the window was closed before the quit, the
-  machine lost power or was force-quit, the process exited before quitting, SIGTERM was used, or the command
-  is refused by `restore-denylist.conf`. `agtermctl zmx kill` is not one of these — it closes a shown split
+- **A missing daemon is recreated, running the pin or the captured command.** A reboot or a stale daemon leaves nothing
+  to attach, so agterm creates one under the saved name and runs the pane's `session restore` pin, or else replays the
+  command that pane was running at the last capture, taken every 5 minutes and at a clean quit. A fresh shell
+  instead means no pin or capture applied: the window was closed before the quit, or the pane has no pin and the
+  process had exited, it started after the last capture, it ran outside its pane's
+  directory when that capture was taken, its directory no longer exists, or the command is refused by `restore-denylist.conf`.
+  `agtermctl zmx kill` is not one of these — it closes a shown split
   or promotes a primary rather than leaving a daemon to recreate. To check what was captured, read
   `foregroundCommand` in `windows/<id>.json` while agterm is STOPPED: the next launch moves it into memory
-  and rewrites the file with nil, so a running app always shows null there.
+  and rewrites the file with nil, so a running app shows null there until its first 5-minute capture.
 - **A tool asks for the microphone again after every update.** The pane was created before the session
   host and reads `orphaned` in `agtermctl tree --json`, so macOS charges each tool version separately. Agterm ▸
   Reset Live Sessions… (or `agtermctl zmx reset --force`) ends those sessions' processes at the next launch
@@ -144,11 +146,22 @@ Check these in order:
   session keeps the zmx it was created with through app updates. `agtermctl zmx list` marks such rows
   `outdated`; Agterm ▸ Reset Live Sessions… (or `agtermctl zmx reset --force`) recreates them on the current
   zmx, with the same cost as any reset: running work stops and agent conversations need resuming.
-- **An older live session cannot reach the local network after an update, or reports `No user exists for
-  uid 501` after a forced logout.** A changed helper build or a new login gets its own session host, and a session
-  keeps the host it started under; `agtermctl tree --json` marks it `liveHostStale`. Agterm ▸ Reset Live
-  Sessions… (or `agtermctl zmx reset --force`) moves it to the current host, with the same cost as any reset;
+- **An older live session cannot use the microphone or reach the local network after an update, or after a
+  logout cannot reach services of the ended login** (`No user exists for uid 501`, no keychain or codesign
+  identities, `pgrep` reports `sysmond service not found`, `launchctl managername` prints
+  `Could not get manager name`). A changed helper build or a new login gets its own session host, and a session
+  keeps the host it started under while that host runs; `agtermctl tree --json` marks a pane still supervised by
+  an earlier host `liveHostStale` (or `splitLiveHostStale` for its right pane). On macOS 27 and later the host can run inside the login session
+  and end with it at logout; a surviving session then reads `orphaned`, and the same reset or restart moves it. An update deletes the earlier host's program file, and macOS can then
+  refuse that session's microphone requests; a new live session still works. The mark alone is no reason to
+  reset. Agterm ▸ Reset Live Sessions… (or `agtermctl zmx reset --force`) moves it to the current host: it ends
+  and recreates the panes it selects, which can include working panes, with the same cost as any reset;
   at every launch agterm asks each earlier host to stop, and one stops once no live session runs under it.
+  One pane moves alone with `agtermctl session restart --target 'SESSION_ID' --pane left --command 'COMMAND'`,
+  the session's ID from `agtermctl tree` and the command to start (`--pane right` for the split), run from
+  another pane: it ends that pane's shell and program and starts the
+  command in a new shell; without `--command` it refuses a pane at a shell prompt. After a successful
+  restart the pane should read `supervisor` with no stale mark.
 - **Live sessions close about 30 seconds after a GUI program starts from one.** macOS force-quits a program
   switched off in System Settings ▸ General ▸ Login Items ▸ Allow in the Background, together with the
   coalition it started in (#985). On macOS 27 and later the session host runs as its own launchd job, so
@@ -188,8 +201,11 @@ after its neighbours came up is a different fault, not pacing.
 You set `session restore` but the pane came back as a plain shell (or re-ran the old captured command).
 Check, in order:
 
-- **The launch is not in `rerun` mode.** A `set`/`--none` still saves policy, and `result.text` names the
-  active mode. Select Re-run commands in General settings and restart agterm.
+- **The launch is in fresh-shell mode.** A `set`/`--none` still saves policy, and `result.text` names the
+  active mode. Select Re-run commands or Live sessions in General settings and restart agterm.
+- **The pane's live shell survived.** In live mode the pin runs only when the pane's live shell is gone, as
+  after a Mac restart. A surviving shell reconnects instead, even when the program it ran has exited, and the
+  pin waits for a launch that finds it gone.
 - **The pane resolved to the scratch, or you pinned `--pane right` on a session with no split.** Both are
   rejected at set time (`the scratch terminal is never restored` / `session has no split`), so nothing was
   pinned — re-read the command's output.
@@ -197,12 +213,12 @@ Check, in order:
   with the pane you meant.
 - **It already fired once this launch.** The override is consumed once per launch: after it runs, a second
   surface for the same pane in the SAME session (e.g. opening a fresh split with ⌘D) gets a plain shell. It
-  is still pinned — `tree` reports `restoreCommand` — and fires again on the NEXT restart.
+  is still pinned — `tree` reports `restoreCommand` — and the next launch arms it again.
 - **The split is still hidden.** Its identity and pin survive restart, but the surface is created only when
-  the split is shown; the saved rerun policy applies then.
+  the split is shown; the saved policy applies then.
 - **You reopened a closed session or a closed window, not relaunched the app.** The override fires only on
   an app-launch restore — Reopen Closed Item and reopening a closed window deliberately do NOT arm it. Quit
-  and relaunch agterm to see it fire.
+  and relaunch agterm to arm it; in live mode it then runs only if the pane's live shell is gone.
 - **It is not the denylist.** `restore-denylist.conf` is deliberately bypassed for overrides — an override
   names its command on purpose — so a denylisted basename is never the reason it did not run.
 
@@ -216,7 +232,8 @@ Check **Settings ▸ Notifications ▸ Show notification banners** first. With i
 the unseen badge still rises, but nothing is handed to macOS — the command answers `ok` with
 `result.text` = `badge updated, but "Show notification banners" is off, so no banner was posted`
 (a delivered notification carries no `result.text`). macOS must also have granted permission (System
-Settings ▸ Notifications ▸ agterm), and Do Not Disturb / a Focus mode suppresses banners system-wide.
+Settings ▸ Notifications ▸ Agterm), and Do Not Disturb / a Focus mode suppresses banners system-wide.
+A snoozed target holds its alerts: `result.text` then says the session is snoozed here; `session unsnooze` ends it.
 
 To separate "never posted" from "posted but not shown": `tree --json` shows a rising `unseen` on the
 target session whenever the command reached the notification path, and the log above records both the
@@ -292,6 +309,14 @@ The selected directory must already exist. An empty `OPENCODE_CONFIG_DIR` skips 
 Re-run it after switching major versions: v2 removes the marked v1 plugin in its selected directory; v1 leaves the v2 directory alone.
 User-owned or unreadable v1 files are preserved and reported in the install result.
 The v2 CLI plugin follows the selected session and its descendants, excluding background tabs and headless runs.
+For agy (Antigravity CLI), restart it to load the `agterm-status` hook in `~/.gemini/config/hooks.json`; it installs only
+after agy has created `~/.gemini/config`. A session held active by agy's background work releases when that work ends,
+but not when agy exits first: press Esc or Ctrl-C in that pane, or clear the status. Export
+`AGTERM_AGY_IGNORE_BACKGROUND=1` before starting agy to complete each turn regardless. A subagent's finish reports completed,
+even over a pending question, so the session can show completed while the main agent or another subagent still works.
+For GitHub Copilot CLI, restart it to load `~/.copilot/hooks/agterm-status.json` (under `COPILOT_HOME` when set); it
+installs only after Copilot has created that directory. A cookbook `copilot-status-hooks.json` beside it reports every
+status twice; the installer moves an unchanged one aside.
 The installed wrapper resolves the bundled `agtermctl` itself; a bare development build instead needs
 `agtermctl` on `PATH`. Moving or replacing agterm.app invalidates the path the installer baked in — the
 wrapper then falls back to `agtermctl` on `PATH`, and with nothing there the glyph silently stops
@@ -372,7 +397,8 @@ Claude Code's hyperlink allowlist lacks that name, so it prints the URL. agterm 
 Workaround: `FORCE_HYPERLINK=1 claude` (Claude Code reads it before any terminal check), or
 `env = FORCE_HYPERLINK=1` in `~/.config/agterm/ghostty.conf` for every new shell, after a config reload
 (`agtermctl config reload` or File ▸ Reload Config) and a new session; that form also forces links into
-redirected output. `env = TERM_PROGRAM=ghostty` there does nothing: agterm applies its identity after the
+redirected output. Open rules skip OSC 8 file links, so `FORCE_HYPERLINK=0 claude` keeps printed paths
+reaching them. `env = TERM_PROGRAM=ghostty` there does nothing: agterm applies its identity after the
 config file. Do not file an agterm issue for it; the fix belongs upstream (Claude Code recognizing `agterm`
 or `TERM=xterm-ghostty`).
 

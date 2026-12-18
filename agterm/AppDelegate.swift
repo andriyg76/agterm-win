@@ -337,9 +337,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let coldTarget { actions.takeFrontmost(coldTarget) }
         NSApp.activate()
         let beforeCount = pendingOpenDirectories.count
-        while let directory = pendingOpenDirectories.first, actions.openSession(atDirectory: directory) {
-            pendingOpenDirectories.removeFirst()
+        // one Back step for the whole batch: folders queued while a window was still loading were never shown apart
+        let drain = {
+            while let directory = self.pendingOpenDirectories.first, actions.openSession(atDirectory: directory, recordsHistory: false) {
+                self.pendingOpenDirectories.removeFirst()
+            }
         }
+        if let store = actions.store { store.recordingVisit(true, drain) } else { drain() }
         // raise the window the session landed in: `NSApp.activate()` only fronts the app, so a minimized
         // last-active window would stay in the Dock. `raise` deminiaturizes + makes key, a frontmost no-op.
         if pendingOpenDirectories.count < beforeCount, let windowID = library?.activeWindowID {
@@ -445,7 +449,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Confirm a user-initiated quit (menu Quit / ⌘Q) when windows are open. Skip system shutdown,
-    /// restart, logout, XCUITest, auto-quit after the last window closes, or an unwired library.
+    /// restart, logout, XCUITest, auto-quit after the last window closes, an unwired library, or
+    /// `AppSettings.confirmQuit` off.
     func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
         guard !ContentView.isUITestLaunch, let library else { return .terminateNow }
         if QuitReason.isSystemQuit(NSAppleEventManager.shared().currentAppleEvent) { return .terminateNow }
@@ -457,6 +462,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .restart: return confirmRestart(library: library)
         case .quit: break
         }
+        if settingsModel?.settings.confirmQuit == false { return .terminateNow }
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = "Quit Agterm?"
@@ -464,7 +470,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                    mode: GhosttyApp.shared.restoreLaunchDecision.active)
         alert.addButton(withTitle: "Quit")
         alert.addButton(withTitle: "Cancel")
-        return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+        alert.showsSuppressionButton = true
+        alert.suppressionButton?.title = "Don't ask again"
+        guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
+        // Cancel ignores the box: it was not a quit, so nothing was confirmed to stop asking about.
+        if alert.suppressionButton?.state == .on { settingsModel?.setConfirmQuit(false) }
+        return .terminateNow
     }
 
     private func confirmRestart(library: WindowLibrary) -> NSApplication.TerminateReply {
@@ -486,6 +497,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // resolve in-memory pickers and asks before closing the socket: a client already polling may observe
         // cancellation, but a later poll can still race socket teardown at process exit.
         actions?.cancelAllPendingModals()
+        // an Add Phone sheet's code would otherwise stay a working login until it expires
+        LiveInvites.shared.revokeAll()
         controlServer?.stop()
         customCommandRunner?.stop()
         TerminalInputSource.shared.stop()
@@ -512,6 +525,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // flush pending debounced settings writes (a keyboard-driven opacity/blur change holds a ~0.3s save
         // no drag-end commit fires) so they survive ⌘Q.
         settingsModel?.flushPendingSaves()
+        SurfaceRetirement.shared.drainForQuitOnceWindowless()
     }
 
     struct ExitFlushSteps {
@@ -620,6 +634,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     ? commandReader(split, shellBasename, zmxForeground) : nil
                 if read != nil { captured += 1 }
                 session.splitForegroundCommand = read ?? pendingSplit
+            } else if preserveUnconsumedPending, session.splitSurface == nil, timeRemaining(),
+                      let pid = session.splitPaneIdentity.flatMap({ zmxForeground?.foregroundPID(ZmxSupport.daemonName(for: $0)) }) {
+                // a split hidden since the launch: its pending argv is from the previous run, so an answer from its
+                // daemon wins even when that answer is an idle shell
+                let read = ForegroundProcess.program(of: pid, in: session.launchDirectory(of: .right), shellBasename: shellBasename)
+                if read != nil { captured += 1 }
+                session.splitForegroundCommand = read
             } else {
                 session.splitForegroundCommand = pendingSplit
             }

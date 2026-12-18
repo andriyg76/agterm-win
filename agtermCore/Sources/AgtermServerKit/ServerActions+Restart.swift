@@ -47,7 +47,7 @@ extension ServerActions {
             }
         }
         // read before the kill: without it the restart could not tell when the old program is gone
-        guard let program = processes.foregroundJob(of: oldPid) else {
+        guard let hangup = processes.hangup(of: oldPid) else {
             return Self.restartFailure("the process table cannot be read, so the old program could not be tracked; nothing was changed")
         }
         let runner = panes.runner
@@ -56,13 +56,13 @@ extension ServerActions {
         defer { if !heldByFollow { panes.releaseRestart(pane.identity) } }
         switch await Task.detached(operation: { runner.killConfirmed(daemon, force: true) }).value {
         case .killed:
-            processes.send(SIGHUP, to: program)
+            processes.hangUp([hangup])
             restartFollows[pane.identity] = nil
         case .staleSocket: return Self.restartFailure("\(daemon) did not confirm the kill; nothing was started")
         case .failed(let reason): return Self.restartFailure("could not end the pane's shell: \(reason); nothing was started")
         }
         // the new shell starts only once the old program is gone, so it cannot meet a held port or lock
-        guard await programEnded(program) else {
+        guard await programEnded(hangup.job) else {
             endKilledPane(session, identity: pane.identity)
             return Self.restartFailure("the old shell ended (pid \(oldPid)) but its program is still running; "
                 + "nothing was started and the pane was closed")
@@ -132,13 +132,15 @@ extension ServerActions {
         }
     }
 
-    /// leader is the pid `zmx list` reports for `daemon` once it differs from `otherThan`, polled until `wait` ends.
+    /// leader is `daemon`'s shell pid from `ServerPanes.daemonShells` once it differs from `otherThan`, polled until
+    /// `wait` ends.
     func leader(of daemon: String, otherThan: Int32?, within wait: Duration) async -> Int32? {
-        let runner = panes.runner
+        let scan = panes.daemonLeaders
+        let (directory, executable) = (panes.configuration.zmxSocketDirectory, panes.configuration.zmxPath)
         let deadline = ContinuousClock.now + wait
         while true {
-            let records = await Task.detached(operation: { try? runner.list() }).value
-            if let pid = records?.first(where: { $0.name == daemon })?.leaderPID, pid != otherThan { return pid }
+            let shells = await Task.detached(operation: { scan(directory, executable) }).value
+            if let pid = shells?[daemon], pid != otherThan { return pid }
             guard ContinuousClock.now < deadline else { return nil }
             try? await Task.sleep(for: restartWaits.poll)
         }

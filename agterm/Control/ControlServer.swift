@@ -33,7 +33,16 @@ final class ControlServer {
     let resolver: ControlTargetResolver
 
     /// The accept loop that owns the listening socket, nil when not listening. `start()` is idempotent on this.
-    private var listener: ControlAcceptLoop?
+    private var listener: ControlAcceptLoop? {
+        didSet { holdNapActivity(listener != nil) }
+    }
+
+    /// Keeps App Nap off while the socket is bound: a napped app runs at priority 4, and under CPU load
+    /// its threads wait seconds for a core, so every caller, agent hooks included, times out.
+    private var napActivity: NSObjectProtocol?
+
+    /// holdsNapActivity reports whether the App Nap opt-out is held, true exactly while the socket is bound.
+    var holdsNapActivity: Bool { napActivity != nil }
 
     /// The held ownership lock fd, or -1 when this process does not own `socketPath`.
     private var lockFD: Int32 = -1
@@ -77,6 +86,14 @@ final class ControlServer {
     /// Presentation streams to attached viewers. `ControlServer+Presentation` owns the logic; the state sits
     /// here because an extension cannot hold it. Main-actor only.
     let presentationHub = PresentationHub(staleTimeout: 30)
+    /// Agents' questions held for the phone list; `ControlServer+HeldQuestions` owns the logic.
+    let heldBook = HeldQuestions()
+    var heldQuestionSweep: Task<Void, Never>?
+    /// phonePaired says whether this user has paired a phone, the only viewer an agent question is held for.
+    var phonePaired: () -> Bool = { AuthorizedPhones.anyPaired(file: HostIdentity.current().defaultKeysFile) }
+    /// macActivity reads this Mac's display, lock and input state for `macInUse`.
+    var macActivity: () -> MacActivity = { ControlServer.readMacActivity() }
+    lazy var phonePush = makePhonePush()
     var presentationStreams: [PresentationStream] = []
     lazy var mailRelay = PresentationMailRelay { [unowned self] in
         publishPresentationMail()
@@ -121,6 +138,8 @@ final class ControlServer {
     /// originEvidence is the last inventory read's evidence, which a window's new catalog starts from.
     var originEvidence: CatalogPaneEvidence?
     var originEventsWired = false
+    /// originWindows is the window list all-windows viewers were last sent, tracked from their first hello on.
+    var originWindows: [CatalogWindowEntry]?
     /// originLiveActive is whether this launch runs Live sessions, which serving a window needs; hosted tests set it.
     var originLiveActive: () -> Bool = { GhosttyApp.shared.launchRestoreMode == .live }
 
@@ -254,6 +273,8 @@ final class ControlServer {
     var remoteCompanionPause: () async -> Void = { try? await Task.sleep(for: .seconds(1)) }
     /// The last launch's reset outcome for the read-back; injectable so a hosted test stages one.
     var liveResetOutcome: () -> LiveReset.Outcome? = { GhosttyApp.shared.liveResetOutcome }
+    /// progressBarsOn is the config's `progress-style`, read per call; injectable so a hosted test turns it off.
+    var progressBarsOn: () -> Bool = { GhosttyApp.shared.progressStyle }
 
     init(library: WindowLibrary, actions: AppActions, settingsModel: SettingsModel, identity: AppIdentity,
          bundleURL: URL = Bundle.main.bundleURL,
@@ -308,6 +329,13 @@ final class ControlServer {
         NotificationCenter.default.addObserver(forName: .agtermSidebarVisibilityChanged, object: nil, queue: nil) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshWindowCache() }
         }
+        // a config reload, theme flip or the Phones colors switch changes what a phone draws with; each posts this
+        NotificationCenter.default.addObserver(forName: .agtermAppearanceChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.presentationHub.publishAppearance(self.phoneAppearance)
+            }
+        }
         // refresh before a catalog-changing GUI action returns
         NotificationCenter.default.addObserver(forName: .agtermWindowCatalogChanged, object: nil, queue: nil) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshWindowCache() }
@@ -339,6 +367,10 @@ final class ControlServer {
         }
         HtmlOverlayRegistry.shared.windowID = { [weak library] store in library?.windowID(for: store)?.uuidString }
         HtmlOverlayRegistry.shared.closePageSession = { [weak actions] store, id in actions?.closePageSession(id, in: store) ?? false }
+        HtmlOverlayFileDrop.copy = { [weak self] offer, row, viaOrigin in
+            await self?.pageFilePaths(offer, row: row, viaOrigin: viaOrigin) ?? .failure(PasteFailure("control is unavailable"))
+        }
+        HtmlOverlayFileDrop.refuse = { [weak self] reason, row in self?.reportPageFileRefusal(reason, row: row) }
     }
 
     /// The socket path the app and the CLI rendezvous on. `AGTERM_CONTROL_SOCKET` wins (tests need it —
@@ -432,6 +464,18 @@ final class ControlServer {
         loop.stop()
         listener = nil
         unlink(socketPath)
+    }
+
+    private func holdNapActivity(_ hold: Bool) {
+        if hold, napActivity == nil {
+            napActivity = ProcessInfo.processInfo.beginActivity(
+                options: .userInitiatedAllowingIdleSystemSleep, reason: "control socket serves agterm clients")
+            return
+        }
+        if !hold, let activity = napActivity {
+            ProcessInfo.processInfo.endActivity(activity)
+            napActivity = nil
+        }
     }
 
     /// Take the exclusive advisory lock that marks this process the owner of `socketPath`, held from init
@@ -602,49 +646,45 @@ final class ControlServer {
         // runs from a worker and never reaches the remote route below
         if request.args?.opID != nil {
             handedOff = true
-            let worker = Thread {
+            // type the worker separately because swift 6.2 can import the thread block as @MainActor
+            let runOperation: @Sendable () -> Void = {
                 defer { close(conn) }
                 let response = runBlocking { await server.originOperation(request) }
                 _ = server.responseWriter(conn, response ?? ControlResponse(ok: false, error: "no operation id"))
             }
+            let worker = Thread(block: runOperation)
             worker.name = "com.umputun.agterm.control.catalog"
             worker.start()
             return
         }
 
-        // a remote window's structural command is decided here and sent from a worker, so the accept thread
-        // never waits on ssh while local structural commands keep their inline order
-        if let route = runBlocking({ await server.remoteRoute(request) }) {
-            if case .refused = route {
-                _ = server.responseWriter(conn, runBlocking { await server.runRemoteRoute(route) })
-                return
-            }
+        // one main-actor entry, blocking this background thread. dispatch refreshes the window cache in that same
+        // execution, so the fast path sees this command's mutations without a second, stallable hop.
+        let response: ControlResponse
+        switch runBlocking({ await server.inlineDisposition(request) }) {
+        case .reply(let reply):
+            response = reply
+        case .remote(let route):
             handedOff = true
-            let worker = Thread {
+            let runRoute: @Sendable () -> Void = {
                 defer { close(conn) }
                 _ = server.responseWriter(conn, runBlocking { await server.runRemoteRoute(route) })
             }
+            let worker = Thread(block: runRoute)
             worker.name = "com.umputun.agterm.control.remote"
             worker.start()
             return
-        }
-
-        // `zmx tree <this machine>` would otherwise deadlock against itself: the far side's own agtermctl
-        // waits in this server's backlog while this connection holds the only accept thread.
-        if Self.waitsOnNetwork(request.cmd) {
+        case .network:
             handedOff = true
-            let worker = Thread {
+            let runRequest: @Sendable () -> Void = {
                 defer { close(conn) }
                 _ = server.responseWriter(conn, runBlocking { await server.dispatch(request) })
             }
+            let worker = Thread(block: runRequest)
             worker.name = "com.umputun.agterm.control.remote"
             worker.start()
             return
         }
-
-        // hop to the main actor, blocking this background thread. dispatch refreshes the window cache in that
-        // same execution, so the fast path sees this command's mutations without a second, stallable hop.
-        let response = runBlocking { await server.dispatch(request) }
         let written = server.responseWriter(conn, response)
         // the quit after a confirmed reset waits for THIS reply to be on the wire, decided from this request
         // and this response so a remote worker finishing another reply in parallel can never trigger it
@@ -663,9 +703,10 @@ final class ControlServer {
     /// `session.restart` waits on process exits for seconds, while the shell it starts calls this socket.
     nonisolated private static func waitsOnNetwork(_ cmd: Command) -> Bool {
         // companion creation may ssh to a remote parent's origin, which can be this Mac's own socket;
-        // update.check waits on the feed, and session.paste may copy files to an origin
-        [.zmxTree, .zmxAttach, .zmxAttachGroup, .sessionRestart, .sessionCompanionNew, .sessionCompanionDuplicate,
-         .sessionCompanionPage, .sessionRemoteNew, .windowRemoteOpen, .updateCheck, .sessionPaste].contains(cmd)
+        // update.check waits on the feed, session.paste may copy files to an origin, session.rename may wait on
+        // an origin's answer, and remote.list on a self check that runs ssh -G
+        [.zmxTree, .zmxAttach, .zmxAttachGroup, .sessionRestart, .sessionRename, .sessionCompanionNew, .sessionCompanionDuplicate,
+         .sessionCompanionPage, .sessionRemoteNew, .windowRemoteOpen, .updateCheck, .sessionPaste, .remoteList].contains(cmd)
     }
 
     // these polling reads cannot change window nodes; skip the AppKit rebuild
@@ -734,6 +775,28 @@ final class ControlServer {
         var value: T?
     }
 
+    /// Where the accept thread's single main-actor entry sends a request.
+    private enum InlineDisposition: Sendable {
+        case reply(ControlResponse)
+        /// a remote window's route, captured now and sent from a worker so the accept thread never waits on ssh
+        case remote(RemoteRoute)
+        /// dispatched from a worker: `zmx tree <this machine>` would otherwise deadlock, the far side's own
+        /// agtermctl waiting in this server's backlog while this connection holds the only accept thread
+        case network
+    }
+
+    /// inlineDisposition decides the remote route before anything else, so a route is captured against the state
+    /// this request arrived to. A request that neither routes nor waits on the network is dispatched in that same entry;
+    /// for a network one its worker starts dispatch later, and dispatch resolves the target it executes on.
+    private func inlineDisposition(_ request: ControlRequest) async -> InlineDisposition {
+        if let route = remoteRoute(request) {
+            if case .refused(let response) = route { return .reply(response) }
+            return .remote(route)
+        }
+        if Self.waitsOnNetwork(request.cmd) { return .network }
+        return .reply(await dispatch(request))
+    }
+
     // MARK: - Dispatch
 
     /// Execute a request against the store/actions seam. Never throws across the socket: any failure is a
@@ -749,7 +812,7 @@ final class ControlServer {
             return response
         }
         switch request.cmd {
-        case .tree, .eventsRead, .sessionNew, .sessionDuplicate, .sessionSelect, .sessionGo, .sessionClose, .sessionTerminate, .sessionUndo,
+        case .tree, .eventsRead, .sessionNew, .sessionDuplicate, .sessionSelect, .sessionGo, .sessionClose, .sessionCloseChecked, .sessionTerminate, .sessionUndo,
                 .sessionRename, .sessionReveal, .sessionMove,
                 .workspaceNew, .workspaceSelect, .workspaceGo, .workspaceRename, .workspaceDelete, .workspaceMove,
                 .workspaceFocus,
@@ -759,13 +822,15 @@ final class ControlServer {
                 .sessionSplit, .sessionSplitClose, .sessionSwap, .sessionLead, .sessionRestart, .sessionScratch, .sessionFocus,
                 .sessionResize, .surfaceZoom,
                 .surfaceCursor,
-                .sessionStatus, .sessionFlag, .sessionContext, .sessionInfo, .sessionTint, .workspaceTint, .sessionSeen, .sessionRestore, .notify,
-                .fontInc, .fontDec, .fontReset, .keymapReload, .keymapList, .keymapRun, .hooksReload, .hooksList, .browserClear,
+                .sessionStatus, .sessionFlag, .sessionSnooze, .sessionUnsnooze, .sessionContext, .sessionInfo, .sessionProgress, .sessionTint,
+                .workspaceTint, .sessionSeen, .sessionRestore, .notify,
+                .fontInc, .fontDec, .fontReset, .keymapReload, .keymapList, .keymapRun, .keymapRunPane, .hooksReload, .hooksList, .browserClear,
                 .browserLinks,
                 .configReload, .themeSet, .themeList,
-                .sidebar, .sidebarMode, .sidebarFlaggedLayout, .sidebarDensity, .sidebarExpand, .sidebarCollapse,
-                .sidebarWidth, .sessionType, .sessionCopy,
-                .sessionPaste, .sessionSelectAll,
+                .sidebar, .sidebarMode, .sidebarFlaggedLayout, .sidebarDensity, .sidebarWorkspaceWeight, .sidebarExpand,
+                .sidebarCollapse, .sidebarWidth, .sidebarPanelOpen, .sidebarPanelClose, .sidebarPanelReload,
+                .sidebarPanelCollapse, .sidebarPanelExpand, .sessionType, .sessionCopy,
+                .sessionPaste, .sessionPasteText, .sessionSelectAll,
                 .sessionSearch, .sessionOverlayOpen, .sessionOverlayClose, .sessionOverlayResize,
                 .sessionOverlayReload, .sessionOverlayNavigate,
                 .sessionOverlayResult, .sessionOverlaySubmit, .sessionOverlayCopy, .sessionOverlayText,
@@ -774,17 +839,17 @@ final class ControlServer {
                 .sessionBackground, .sessionText, .quick, .quickType, .quickText,
                 .windowNew, .windowList, .windowSelect, .windowGo,
                 .windowClose, .windowRename, .windowDelete, .windowResize, .windowMove, .windowZoom,
-                .windowFullscreen, .windowMinimize, .windowRemoteOpen, .windowRemoteDismiss,
-                .sessionDetach, .sessionReattach, .workspaceDetach, .workspaceReattach,
+                .windowFullscreen, .windowMinimize, .windowRemoteOpen, .windowRemoteDismiss, .windowRemoteReconnect,
+                .sessionDetach, .sessionReattach, .sessionReconnect, .workspaceDetach, .workspaceReattach,
                 .restoreClear, .restoreCapture, .restoreMode, .zmxList, .zmxPrune, .zmxKill, .zmxKillPane, .zmxReset, .zmxTree,
-                .zmxAttach, .zmxAttachGroup, .zmxPresent, .zmxScreen, .catalogSubscribe, .catalogOp, .sessionOverlayJobRun, .sessionOverlayPageServe, .dashboard, .version, .updateCheck,
-                .recentList, .recentOpen, .recentClear, .sessionRemoteNew:
+                .zmxAttach, .zmxAttachGroup, .zmxPresent, .zmxScreen, .catalogSubscribe, .catalogOp, .sessionOverlayJobRun, .sessionOverlayPageServe, .dashboard, .version, .updateCheck, .remoteList,
+                .recentList, .recentOpen, .recentClear, .sessionRemoteNew, .questionAnswer, .questionPresence:
             return ControlResponse(ok: false, error: "control dispatcher did not handle \(request.cmd.rawValue)")
         case .debugAppearance:
-            return setDebugAppearance(args: request.args)
+            return debugAppearance()
         case .pickOpen, .pickResult, .pickCancel:
             preconditionFailure("pick command returned nil from ControlDispatcher")
-        case .askOpen, .askResult, .askCancel:
+        case .askOpen, .askAgent, .askResult, .askCancel:
             preconditionFailure("ask command returned nil from ControlDispatcher")
         case .msgSend, .msgRead, .msgAck:
             preconditionFailure("msg command returned nil from ControlDispatcher")
@@ -793,33 +858,13 @@ final class ControlServer {
         }
     }
 
-    /// UI-TEST-ONLY seam: forces the app-level appearance so an XCUITest can simulate a macOS light/dark flip
-    /// deterministically (XCUITest has no API for it). `NSApp.appearance` moves `effectiveAppearance`, and
-    /// this arm ALSO posts `.agtermSystemAppearanceChanged` so the REAL flip path (scheme sync → debounced
-    /// zoom-preserving reload) runs end to end without waiting on KVO, which production relies on for a
-    /// genuine system flip. Refused outside an XCUITest launch, and EXEMPT from the four-point keep-in-sync
-    /// as test scaffolding — no `agtermctl` subcommand, absent from the catalog/skill. A set echoes the
-    /// effective side in `result.text`; the BARE form reads `SettingsModel.lastAppliedIsDark`, which a test
-    /// polls to prove the flip drove the reload — a suppressed flip leaves it on the old side.
-    private func setDebugAppearance(args: ControlArgs?) -> ControlResponse {
+    /// UI-TEST-ONLY seam: reads the appearance side the last config feed applied, refused outside an XCUITest
+    /// launch and EXEMPT from the four-point keep-in-sync.
+    private func debugAppearance() -> ControlResponse {
         guard ContentView.isUITestLaunch else {
             return ControlResponse(ok: false, error: "debug.appearance is a UI-test-only seam")
         }
-        guard args?.name != nil else {
-            return ControlResponse(ok: true, result: ControlResult(
-                text: settingsModel.lastAppliedIsDark ? "dark" : "light"))
-        }
-        guard let side = trimmed(args?.name), side == "light" || side == "dark" else {
-            return ControlResponse(ok: false, error: "debug.appearance requires light|dark")
-        }
-        // take the validated `side`, never re-read `currentIsDark()` — `effectiveAppearance` may not have
-        // settled right after the set (the production `SystemAppearanceObserver`'s never-re-read rule).
-        let isDark = side == "dark"
-        NSApp.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
-        // drive the flip pipeline directly (a duplicate KVO post, if any, is same-side-suppressed).
-        NotificationCenter.default.post(name: .agtermSystemAppearanceChanged, object: nil,
-                                        userInfo: ["isDark": isDark])
-        return ControlResponse(ok: true, result: ControlResult(text: isDark ? "dark" : "light"))
+        return ControlResponse(ok: true, result: ControlResult(text: settingsModel.lastAppliedIsDark ? "dark" : "light"))
     }
 
     /// Project a window's workspace tree into the wire `ControlTree`, marking the active session and the
@@ -899,7 +944,8 @@ final class ControlServer {
             flaggedLayout: GhosttyApp.shared.flaggedViewLayout,
             htmlZoom: HtmlOverlayRegistry.shared.zoom,
             linkOpenMode: settingsModel.settings.effectiveLinkOpenMode,
-            sidebarDensity: GhosttyApp.shared.sidebarDensity
+            sidebarDensity: GhosttyApp.shared.sidebarDensity,
+            sidebarWorkspaceWeight: GhosttyApp.shared.sidebarWorkspaceWeight
         )
         tree.remote = windowID.flatMap(library.remoteNode(for:))
         tree.catalogViewers = windowID.flatMap(originViewers)
@@ -918,7 +964,7 @@ final class ControlServer {
         guard let session = store.addSession(toWorkspace: workspaceID, cwd: cwd,
                                              command: options.command, name: options.name,
                                              wait: options.wait ?? false, at: index, select: !options.noSelect,
-                                             tint: tint) else {
+                                             tint: tint, recordsHistory: false) else {
             return ControlResponse(ok: false, error: "could not create session")
         }
         if !options.noSelect, store === library.activeStore { actions.focusActiveSession() }

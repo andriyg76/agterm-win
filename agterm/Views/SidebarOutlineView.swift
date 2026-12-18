@@ -29,14 +29,23 @@ final class SidebarOutlineView: NSOutlineView {
     /// listsSessionsFlat is true for the flat and plain flagged lists.
     var listsSessionsFlat = false
 
+    /// alignsTopLevelLeaves is true while either workspace glyph is hidden: a top-level leaf then lines its icon up
+    /// with the workspace row's first visible glyph, the chevron, the workspace icon or the name, on every version.
+    var alignsTopLevelLeaves = false
+
     /// selectionMinX is where a row's selection pill starts. A flat list has no strip to leave room for, and a
-    /// top-level session's pill spans the strip, where its companions' triangle sits.
+    /// top-level session's pill spans the strip, where its companions' triangle sits. It is negative for a row whose
+    /// first glyph sits at the outline's edge, whose pill then hangs into the scroll view's left inset.
     func selectionMinX(atRow row: Int) -> CGFloat {
+        if overhangsLeadingEdge(row) { return -Self.edgePillOverhang }
         if listsSessionsFlat { return 0 }
         guard reservesDisclosureColumn, row >= 0, level(forRow: row) == 0,
               (item(atRow: row) as? SidebarNode)?.kind == .session else { return 8 }
         return 0
     }
+
+    // fits both scroll insets, 8 with the strip and 6 without
+    private static let edgePillOverhang: CGFloat = 4
 
     // with the cell's 2pt icon inset, puts the icon 8pt inside a pill starting at 0, as in the tree
     private static let flatContentX: CGFloat = 6
@@ -45,7 +54,7 @@ final class SidebarOutlineView: NSOutlineView {
     /// against a triangle ending at 14 — leaving the row icon stranded mid-gap. Trim the surplus, computed
     /// from the frame rather than fixed so a release that lays out at `contentX` keeps its own geometry,
     /// and gated on the version because the earlier layout is already tight and cannot be tested here.
-    /// Without the reserved strip the trim runs on every version, toward `contentMinX`.
+    /// Without the reserved strip, and for an aligned top-level leaf, the trim runs on every version.
     override func frameOfCell(atColumn column: Int, row: Int) -> NSRect {
         var frame = super.frameOfCell(atColumn: column, row: row)
         guard !frame.isEmpty, tableColumns.indices.contains(column), tableColumns[column] === outlineTableColumn,
@@ -73,8 +82,9 @@ final class SidebarOutlineView: NSOutlineView {
         guard level >= 0 else { return nil }
         let indent = CGFloat(level) * indentationPerLevel
         if listsSessionsFlat { return Self.flatContentX + indent }
+        if isAlignedTopLevelLeaf(row) { return topLevelLeafMinX }
         guard reservesDisclosureColumn else {
-            return max(0, Self.contentX - indentationPerLevel) + indent + CGFloat(rootBlockShift(atRow: row)) * indentationPerLevel
+            return striplessContentX + indent + CGFloat(rootBlockShift(atRow: row)) * indentationPerLevel
         }
         guard #available(macOS 27.0, *) else { return nil }
         return Self.contentX + indent
@@ -86,6 +96,81 @@ final class SidebarOutlineView: NSOutlineView {
         var top = item(atRow: row)
         while let up = parent(forItem: top) { top = up }
         return (top as? SidebarNode)?.kind == .session ? 1 : 0
+    }
+
+    private var striplessContentX: CGFloat { max(0, Self.contentX - indentationPerLevel) }
+
+    // the leaf follows AppKit's native disclosure inset with the strip, the workspace row's content without it
+    private var topLevelLeafMinX: CGFloat {
+        guard reservesDisclosureColumn else { return striplessContentX }
+        let row = triangleAnchor.map { self.row(forItem: $0) } ?? -1
+        let triangle = row >= 0 ? super.frameOfOutlineCell(atRow: row) : .zero
+        return triangle.isEmpty ? 0 : max(0, triangle.minX - SidebarCellView.iconInset)
+    }
+
+    /// triangleAnchor is the first level-0 row that draws a triangle, found once per reload rather than per frame.
+    private weak var triangleAnchor: SidebarNode?
+
+    override func reloadData() {
+        super.reloadData()
+        triangleAnchor = (0..<numberOfRows).lazy.filter { self.level(forRow: $0) == 0 }
+            .compactMap { self.item(atRow: $0) as? SidebarNode }.first { self.isExpandable($0) }
+    }
+
+    /// overhangsLeadingEdge is true for a top-level session while either workspace glyph is hidden, and for a
+    /// companion parent without the strip, whose triangle then hangs at the outline's edge.
+    private func overhangsLeadingEdge(_ row: Int) -> Bool {
+        guard !listsSessionsFlat, row >= 0, let node = item(atRow: row) as? SidebarNode, node.kind == .session else {
+            return false
+        }
+        if alignsTopLevelLeaves, level(forRow: row) == 0 { return true }
+        return !reservesDisclosureColumn && isExpandable(node)
+    }
+
+    /// isAlignedTopLevelLeaf is false while a top-level session draws a triangle, whose icon then gives the column: a
+    /// leaf under the chevron would read as that session's parent. The root block comes first, so such a session is
+    /// the anchor.
+    private func isAlignedTopLevelLeaf(_ row: Int) -> Bool {
+        guard alignsTopLevelLeaves, triangleAnchor?.kind != .session, row >= 0, level(forRow: row) == 0,
+              let node = item(atRow: row) as? SidebarNode, node.kind == .session else { return false }
+        return !isExpandable(node)
+    }
+
+    /// One detached template, so AppKit's per-button observer leak (seen on macOS 27.0.1 and 27.2) hits it alone.
+    private static var disclosureTemplate: NSButton?
+
+    override func makeView(withIdentifier identifier: NSUserInterfaceItemIdentifier, owner: Any?) -> NSView? {
+        guard #available(macOS 27.0, *), identifier == NSOutlineView.disclosureButtonIdentifier else {
+            return super.makeView(withIdentifier: identifier, owner: owner)
+        }
+        // NSTableView's lookup only dequeues a button AppKit set aside; NSOutlineView's makes a new one when none is
+        if let queued = dequeueFromTableView(identifier, owner: owner) { return queued }
+        if Self.disclosureTemplate == nil {
+            Self.disclosureTemplate = super.makeView(withIdentifier: identifier, owner: owner) as? NSButton
+        }
+        guard let template = Self.disclosureTemplate, let copy = Self.copy(of: template) else {
+            return super.makeView(withIdentifier: identifier, owner: owner)
+        }
+        copy.target = self
+        return copy
+    }
+
+    private func dequeueFromTableView(_ identifier: NSUserInterfaceItemIdentifier, owner: Any?) -> NSView? {
+        typealias Make = @convention(c) (AnyObject, Selector, NSUserInterfaceItemIdentifier, Any?) -> NSView?
+        let selector = #selector(NSTableView.makeView(withIdentifier:owner:))
+        guard let imp = class_getMethodImplementation(NSTableView.self, selector) else { return nil }
+        return unsafeBitCast(imp, to: Make.self)(self, selector, identifier, owner)
+    }
+
+    private static func copy(of button: NSButton) -> NSButton? {
+        guard let data = try? NSKeyedArchiver.archivedData(withRootObject: button, requiringSecureCoding: false),
+              let unarchiver = try? NSKeyedUnarchiver(forReadingFrom: data) else { return nil }
+        unarchiver.requiresSecureCoding = false
+        let copy = unarchiver.decodeObject(forKey: NSKeyedArchiveRootObjectKey) as? NSButton
+        copy?.imagePosition = button.imagePosition
+        // the template's tint is whatever the last key change left; nothing would ever update a copy's
+        copy?.contentTintColor = nil
+        return copy
     }
 
     override func draggingExited(_ sender: NSDraggingInfo?) {

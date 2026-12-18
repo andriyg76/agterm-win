@@ -23,6 +23,28 @@ extension AppStore {
         if previous != session.effectiveContext { scheduleTreeChanged() }
     }
 
+    /// applyRemoteName records the origin's manual name of an attached terminal session, saved and kept while a local
+    /// name hides it; nil, from an origin that predates names, forgets one recorded earlier.
+    public func applyRemoteName(_ name: String?, forSession id: UUID) {
+        guard let session = session(withID: id), session.mirrorsOriginName else { return }
+        let shown = session.displayName, local = session.customName, mirrored = session.mirroredName
+        session.mirroredName = name.map { TerminalText.sanitized($0).trimmedOrNil ?? "" }
+        session.dropCopiedName()
+        guard local != session.customName || mirrored != session.mirroredName else { return }
+        save()
+        if shown != session.displayName { scheduleTreeChanged() }
+    }
+
+    /// applyAcceptedRename records a rename the origin accepted from this Mac: its name replaces any local one here.
+    public func applyAcceptedRename(_ name: String, forSession id: UUID) {
+        guard let session = session(withID: id), session.mirrorsOriginName else { return }
+        let shown = session.displayName
+        session.mirroredName = TerminalText.sanitized(name).trimmedOrNil ?? ""
+        session.customName = nil
+        save()
+        if shown != session.displayName { scheduleTreeChanged() }
+    }
+
     /// applyRemoteInfo records the origin's info line, kept even while a local line hides it; one that does not
     /// parse here reads as none.
     public func applyRemoteInfo(_ info: PresentationInfo?, forSession id: UUID) {
@@ -38,6 +60,12 @@ extension AppStore {
     public func applyRemoteMail(_ mail: PresentationMail?, forSession id: UUID) {
         guard let session = session(withID: id), session.remotePresentation != nil else { return }
         session.remotePresentation?.mail = mail
+    }
+
+    /// applyRemoteLeadDevices records the devices leading the origin's panes, which a covered pane's title names.
+    public func applyRemoteLeadDevices(_ devices: [UUID: PresentationDevice], forSession id: UUID) {
+        guard let session = session(withID: id), session.remotePresentation != nil else { return }
+        session.remotePresentation?.leadDevices = devices
     }
 
     /// Applies the origin's status, nil for idle. Bypasses `applyControlStatus`: that rule arbitrates
@@ -77,7 +105,17 @@ extension AppStore {
         if state.connection != connection { session.remoteConnectionRevision += 1 }
         if connection == .connected { armRemoteSeen(forSession: id) }
         guard state.connection == .connected, connection != .connected else { return }
+        // the glyph goes with the stream, but the wait it showed goes on; the reconnect snapshot decides
+        snoozeEpisodeKept = true
         withdrawRemoteReplicas(of: session)
+        snoozeEpisodeKept = false
+    }
+
+    /// setRemoteStreamPaused records whether `id`'s stream waits for an explicit retry.
+    public func setRemoteStreamPaused(_ paused: Bool, forSession id: UUID) {
+        guard let session = session(withID: id), let state = session.remotePresentation, state.streamPaused != paused else { return }
+        session.remotePresentation?.streamPaused = paused
+        session.remoteConnectionRevision += 1
     }
 
     /// sendToOrigin hands `body` to the origin of a session this Mac presents or leads a pane of; false when it does
@@ -94,6 +132,12 @@ extension AppStore {
         guard let binding = session.remotePresentation?.binding else { return [] }
         let panes = [session.paneIdentity] + [session.splitPaneIdentity].compactMap { $0 }
         return Set(panes.filter { ZmxLeadBook.shared.role(pane: $0) == .leader }.compactMap { binding.remotePane(forLocal: $0) })
+    }
+
+    /// originPanes maps `panes` of `session` to the origin's panes; a pane with no origin twin maps to nothing.
+    public func originPanes(_ panes: [UUID], of session: Session) -> Set<UUID> {
+        guard let binding = session.remotePresentation?.binding else { return [] }
+        return Set(panes.compactMap { binding.remotePane(forLocal: $0) })
     }
 
     /// markSeen lowers the badge of a session the user is looking at, and asks an attached row's origin to lower its own.
@@ -171,11 +215,14 @@ extension AppStore {
         applyRemoteContext(nil, forSession: id)
         applyRemoteInfo(nil, forSession: id)
         session.remotePresentation?.mail = nil
+        session.remotePresentation?.leadDevices = [:]
         if session.remotePresentation?.statusBridged == true { showRemainingActivity(of: session) }
         session.remotePresentation?.activePanes = nil
         closeBridgedHud(forSession: id)
         // the origin takes a handed-over ask back when the stream goes, so the replica must not answer it
         if session.askReplica { session.releaseAsk() }
+        // an ended session also ends a wait an earlier dropped stream kept; a dropped stream skips this
+        noteSnoozeEpisode(session)
         SessionPickBook.shared.dropReplicas(forSession: id)
         orphanReplicaOverlays(of: session)
         closeReplicaPages(of: session)
@@ -200,7 +247,7 @@ extension AppStore {
         }
         session.setOverlayReplica(OverlayReplica(job: overlay.job), pane: pane)
         session.onReplicaOverlayClosed = closed
-        if overlay.follow { selectSession(id) }
+        if overlay.follow { followSession(id) }
         return true
     }
 
@@ -212,6 +259,18 @@ extension AppStore {
         } else {
             closeOverlay(id)
         }
+    }
+
+    /// applyRemoteJobProgress applies the origin's write for `job` to the replica showing it, in whichever slot it
+    /// moved to; a job not shown here, a surface not yet realized and a program held at its exit drop it.
+    public func applyRemoteJobProgress(_ progress: PresentationJobProgress, forSession id: UUID, now: Date = Date()) {
+        guard let session = session(withID: id), let slot = session.overlayReplicas.first(where: { $0.replica.job == progress.job }),
+              let surface = slot.pane.map({ session.paneOverlaySurface($0) }) ?? session.overlaySurface,
+              surface.isRealized, !surface.progressToken.isEmpty else { return }
+        guard let state = progress.state else { return clearProgress(token: surface.progressToken, reason: .remove) }
+        let lifetime = min(progress.remaining, ProgressBook.lifetime)
+        guard lifetime > 0, !surface.childExitHeld, let report = PaneProgress(mirroredState: state, percent: progress.percent) else { return }
+        recordProgress(report, token: surface.progressToken, session: session, now: now, lifetime: lifetime)
     }
 
     public func resizeReplicaOverlay(_ change: PresentationOverlayChange, forSession id: UUID) {
@@ -299,12 +358,13 @@ extension AppStore {
     /// The `tree` read-back of this Mac's stream to `session`'s origin, nil for a local session.
     func presentationNode(of session: Session) -> ControlPresentationNode? {
         guard let state = session.remotePresentation else { return nil }
+        let paused: Bool? = state.streamPaused ? true : nil
         switch state.connection {
-        case .connecting: return ControlPresentationNode(state: "connecting", mode: state.mode.rawValue)
-        case .connected: return ControlPresentationNode(state: "connected", mode: state.mode.rawValue)
-        case .unsupported: return ControlPresentationNode(state: "unsupported", mode: state.mode.rawValue)
+        case .connecting: return ControlPresentationNode(state: "connecting", mode: state.mode.rawValue, paused: paused)
+        case .connected: return ControlPresentationNode(state: "connected", mode: state.mode.rawValue, paused: paused)
+        case .unsupported: return ControlPresentationNode(state: "unsupported", mode: state.mode.rawValue, paused: paused)
         case .failed(let reason):
-            return ControlPresentationNode(state: "failed", mode: state.mode.rawValue, error: reason)
+            return ControlPresentationNode(state: "failed", mode: state.mode.rawValue, error: reason, paused: paused)
         }
     }
 
@@ -321,7 +381,7 @@ extension AppStore {
     /// next work to an attached Mac; nil for any other pane and when it does not.
     func remotelyPresented(_ session: Session, pane: UUID?) -> Bool? {
         guard let pane, pane == session.paneIdentity || pane == session.splitPaneIdentity,
-              remoteRecipient(session, paneIdentity: pane) != nil else { return nil }
+              remoteRecipient(session, paneIdentity: pane, for: .overlay) != nil else { return nil }
         return true
     }
 
@@ -356,11 +416,50 @@ extension Session {
         return remotePresentation?.connection
     }
 
+    /// remoteStreamPaused is `RemotePresentationState.streamPaused`, read so a change redraws.
+    var remoteStreamPaused: Bool {
+        _ = remoteConnectionRevision
+        return remotePresentation?.streamPaused == true
+    }
+
     /// remoteRowNotice is the line under a remote row: an ended session names its host, others say what their
     /// presentation stream is doing, nil when there is nothing to say.
     public var remoteRowNotice: String? {
         guard let host = remoteHost, remotePresentation?.originEnded != true else { return nil }
         if ended { return "Ended on \(host)" }
+        if remoteStreamPaused {
+            return "The SSH agent refused to sign the login to \(host), so agterm stopped retrying. "
+                + "Choose Retry Connection from the session's menu to try again."
+        }
+        // a page row's failure can come from its page channel, which Retry Connection does not reopen
+        if content != .terminal, case .failed(let reason) = remoteConnection {
+            return "Lost the connection to \(host) (\(reason)), retrying. Close and reattach the session to retry now."
+        }
         return remoteConnection?.rowNotice(host: host)
+    }
+
+    /// mirrorsOriginName is whether the session is a terminal attached from another host, the only kind whose name
+    /// follows its origin; page rows and a server window's rows keep their own naming.
+    var mirrorsOriginName: Bool {
+        guard content == .terminal, let binding = remotePresentation?.binding else { return false }
+        return !binding.catalogOwned && binding.origin != nil
+    }
+
+    /// dropCopiedName clears a `customName` that is only the label attach copied from the origin, once the origin's
+    /// own name is known; a different `customName` is a local alias and stays.
+    func dropCopiedName() {
+        guard mirroredName != nil, let label = remotePresentation?.binding.origin?.sessionName,
+              customName != nil, customName == TerminalText.sanitized(label).trimmedOrNil else { return }
+        customName = nil
+    }
+}
+
+extension AppStore {
+    /// remoteRowNotice is `session`'s notice, except that a row of a remote window whose new logins are paused says so
+    /// while its stream is down: its own Retry Connection cannot start that login.
+    public func remoteRowNotice(for session: Session) -> String? {
+        guard catalogPaused, let host = session.remoteHost, session.remotePresentation?.binding.catalogOwned == true,
+              !session.ended, case .failed = session.remoteConnection else { return session.remoteRowNotice }
+        return RemoteCatalogMirror.pausedNotice(host: host)
     }
 }

@@ -146,6 +146,8 @@ extension AppStore {
         if session.currentCwd != fields.cwd { session.currentCwd = TerminalText.sanitized(fields.cwd) }
         // a promotion that keeps the flat order moves no row, so nothing else reports the regroup
         if session.parentID != fields.parent {
+            // a companion with no snooze of its own leaves its old parent's episode behind
+            if activeSnooze(session) == nil { session.snoozeShowing = false }
             session.parentID = fields.parent
             scheduleTreeChanged()
         }
@@ -200,6 +202,7 @@ extension AppStore {
                     if session.surface == nil, Self.attachable(primary, in: fields) { needsAttach.append(primary.identity) }
                 }
             } else {
+                if let token = session.progressToken(of: .primary) { clearProgress(token: token, reason: .replaced) }
                 session.surface?.teardown()
                 session.surface = nil
                 session.paneIdentity = primary.identity
@@ -307,6 +310,7 @@ extension AppStore {
     func replaceScratchSurface(_ session: Session, command: String) {
         if let old = session.scratchSurface {
             if session.searchSurface === old { session.clearSearch() }
+            clearProgress(token: old.paneToken, reason: .replaced)
             old.teardown()
         }
         session.scratchSurface = nil

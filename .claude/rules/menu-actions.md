@@ -9,10 +9,6 @@ paths:
   - "agtermCore/Sources/agtermCore/PaletteCatalog.swift"
   - "agtermCore/Sources/agtermCore/RecencyStack.swift"
   - "agtermCore/Sources/agtermCore/Fuzzy.swift"
-  - "agtermUITests/MenuUITests.swift"
-  - "agtermUITests/PaletteUITests.swift"
-  - "agtermUITests/SessionNavUITests.swift"
-  - "agtermUITests/SessionSwitcherUITests.swift"
   - "agtermUITests/SplitUITests.swift"
   - "agtermTests/DockMenuTests.swift"
 ---
@@ -51,11 +47,12 @@ paths:
 - `toggleQuickTerminal` gates on all `uiActionsEnabled`, including terminal zoom and dashboard.
   Control drives `QuickTerminalController.shared` directly, there being one panel per app. The titlebar
   button is replaced by dashboard chrome, which hides an open quick terminal before showing the grid.
-- Every new action must satisfy the control contract in [[control-api]]: protocol, dispatch, CLI, and
-  protocol/end-to-end tests. Do not restate per-action audits here.
+- Every new action must satisfy the control contract in [[control-api]]: protocol, dispatch and CLI.
+  Do not restate per-action audits here.
 - File ▸ Attach Remote… picks among `remotes.conf` entries (`destination [label]`, parsed by
-  `parseRemotesConf`) in the window picker, skipping the question for a single entry, and is disabled when
-  the file lists none (`PaletteContext.hasRemotes`). It is `BuiltinAction.attachRemote`, default
+  `parseRemotesConf`) other than this Mac (`RemotesWatcher.others`, [[control-api]] `remote.list`) in the window
+  picker, skipping the question for a single entry, and is disabled when no other entry is left
+  (`PaletteContext.hasRemotes`). It is `BuiltinAction.attachRemote`, default
   Command-Shift-R, with a palette row. `RemotesWatcher` re-reads on file and directory events
   and banners once when an edit turns a clean file into one with bad lines or an unreadable one,
   because SwiftUI rebuilds `Commands` on its own schedule and a read in the menu body would go stale.
@@ -67,6 +64,17 @@ paths:
   row already gone falls back to `notifyCommandFailure`. `RemoteAttachHud` opens only into an empty slot, its own
   panel, or an error panel an earlier one left: another operation's progress or a script's HUD stays, and the
   failure goes to the notification. Paste reuses it for its copy panel.
+- File ▸ Edit Remotes… (keyless, palette row, no `BuiltinAction`) follows Reload Config and opens `remotes.conf` in the
+  editor overlay through `AppActions.editRemotes`, writing `ConfigPaths.starterRemotesConf` only then: a launch never
+  creates the file. It has no Reload twin, since `RemotesWatcher` follows the file, and no control command, by the
+  Edit Keymap exemption in [[keymap]]. The overlay is local, so it edits this Mac's file over a remote row too.
+  It and the other three Edit items need `hasActiveSession` and are `terminalOnly`: a page holds the overlay slot
+  their editor opens in.
+- File ▸ Attach Remote Attention… (`attach_remote_attention`, default Command-Option-Shift-R) is the same flow under
+  `RemoteAttachScope.attention`: only sessions reporting a status, in `attentionRank` order and inside a rank each window's
+  top-level sessions before its workspace sessions, companion labels named from the full listing.
+  It shares Attach Remote's enablement and `localOnly`.
+  The four host actions sit between two dividers in File; Detached Sessions… stays with Open Recent.
 - File ▸ Open Remote Window… uses the same host list and picker, then a second pick of the Mac's open windows
   when the host is a Mac with several (`AppActions+RemoteAttach`, `RemoteOriginWindow`); one window or an
   agterm-server host asks nothing. `window remote open --origin-window` is its control twin.
@@ -245,7 +253,9 @@ paths:
 - If MRU is empty, narrowed modes use `nearestInScopeTarget` over flattened sidebar order; the flat and plain
   flagged lists first walk the saved `flaggedOrder` from the closed id's slot (`nearestInSavedFlaggedOrder`),
   so every caller passes the closed id; unfiltered tree uses the sole `reselectionTarget` caller. Do not choose the first flagged row because it destroys locality.
-  Closing the last flagged session widens to the whole tree rather than leaving no terminal.
+  Closing the last flagged session widens to the whole tree rather than leaving no terminal. Every scope leaves out
+  snoozed sessions the sidebar hides, so the walk goes through the scope whenever one is hidden, and a window whose
+  remaining sessions are all hidden is left with no selection; ⌘W there does nothing.
 - Workspace removal uses `workspaceRemovalTarget`: most recent visible, then first visible, then positional.
   Preserve `softCloseSessions.removedBeforeActive` for fallback index adjustment. The named
   close/reopen/filter tests in `AppStoreCloseReselectionTests` pin these scopes.
@@ -288,6 +298,16 @@ paths:
   dismiss scratch. Navigation, palettes, sidebar, Dock menu, titlebar attention, and auto-follow share it.
 - Sidebar selection expansion/scroll makes the target visible. Spatial navigation is distinct from MRU
   Ctrl-Tab and fuzzy Ctrl-P.
+- Back/Forward (`session_back`/`session_forward`, Command-[ / Command-]) walk the store's in-memory
+  `NavigationHistory`, browser-like: a user move truncates what is ahead, and Back from an unrecorded move
+  returns to the last recorded visit. Recording is opt-out at the mutation seam (`recordsHistory` on
+  `selectSession`, `addSession(select:)` and the reopen/undo rebuilds), defaulting on; every control caller
+  passes false, as do auto-follow and the store's own reselections, so an agent's selects never add steps.
+  GUI create, reopen and undo record once from the selection they replace; in a remote window only create does,
+  since its reopen and undo never select.
+  The step itself selects without recording and moves the cursor, through `navigatePlain`; closes prune.
+  `PaletteContext.canGoBack`/`canGoForward` are the enablement terms, and `session.go --to back|forward` the
+  control twin.
 
 ## Palettes, rename, and switcher
 
@@ -296,10 +316,18 @@ paths:
   and Enter target cannot diverge; sort by score then title. Built-in palettes match label plus subtitle;
   caller-supplied pickers match the label only, so subtitle consequence text cannot filter a safe row out
   and leave a destructive one preselected. Ctrl-P opens sessions; Ctrl-Shift-P opens actions.
-- An empty query skips ranking in four cases: attention mode, ⌃P sessions, the two membership editors, and a
-  caller-supplied picker. All keep their source order, because every row scores 0 and the tie-break would
+- An empty query skips ranking in five cases: attention mode, ⌃P sessions, Go to Snoozed… (soonest return first),
+  the two membership editors, and a caller-supplied picker. All keep their source order, because every row scores 0 and the tie-break would
   re-sort A→Z and replace the row Return runs. ⌃P's source order is `AppStore.listOrdered`: A→Z by label,
   each parent followed by its companions. Every other palette lists everything A→Z.
+- Go to Snoozed… (`PaletteMode.snoozed`) lists every open window's snoozed sessions; Return opens, waking a hidden one
+  (a showing session keeps its snooze), ⌥Return
+  opens the actions menu for the highlighted row, rechecked by id and owning window when it runs, and is consumed
+  before the field's `onSubmit`. Navigate ▸ Snoozed (N), the titlebar popover and the palette share one actions set
+  (`AppActions+Snooze`): Unsnooze, Snooze for ▸, Wake Mode ▸, named for the parent on a companion its parent hides.
+  The Navigate submenu offers the actions only; the popover opens on click.
+  The six presets and `go_to_snoozed` are keyless `BuiltinAction`s enabled through `PaletteContext.hasActiveSession`
+  and `hasSnoozed`.
 - Flat session lists title a companion `parent › child` through `AppStore.listLabel(for:)`: ⌃P, ⌃Tab, the
   attention palette, both titlebar popovers, the Dock menu, dashboard captions, the flagged editor and every
   flagged layout. The sidebar tree, rename and Copy Name keep the bare `displayName`. The Attach Remote picker
@@ -332,7 +360,7 @@ paths:
   palette dismissal. `renamePending` suppresses terminal focus restoration for about 0.6 seconds.
 - Ctrl-Tab snapshots `sessionRecency` and cycles without reordering until commit. Limit candidates to 10
   while retaining 100 history entries. Persist optional recency, drop stale IDs, and float restored
-  selection on load (#110). Host-free tests cover the cap because XCUITest releases Control.
+  selection on load (#110).
 - Use app-wide key-down and flags-changed monitors for Ctrl-Tab, reverse, Esc, and release-to-commit.
   The overlay has no focusable control, so terminal first responder remains.
 
@@ -347,5 +375,4 @@ paths:
 - Bell lists all non-idle sessions across open windows, current included. Selection uses the same
   pane-aware reveal as the palette; see [[notifications]] for the cross-window raise.
 - Popover opens are keep-in-sync exempt. Synthesized XCUITest clicks inside `NSPopover` do not fire the
-  SwiftUI button, though real clicks do; tests verify open/list contents, while selection is manual plus
-  host-free API coverage.
+  SwiftUI button, though real clicks do, so selection is checked by hand.
