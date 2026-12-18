@@ -39,6 +39,16 @@ struct ServerWindowsInstallTests {
         #expect(arguments[7] == ServerWindowsInstall.createTaskArguments(layout, user: "jo").last)
     }
 
+    @Test func onlyThisUsersLogonTaskIsChanged() {
+        let sid = ServerWindowsInstall.sid(whoami: "\"win11\\jo\",\"S-1-5-21-40-84-30-1000\"\r\n")
+        #expect(sid == "S-1-5-21-40-84-30-1000")
+        let task = { (id: String) in "<Task><Principals><Principal id=\"Author\"><UserId>\(id)</UserId></Principal></Principals></Task>" }
+        #expect(ServerWindowsInstall.taskRunsAs(user: "jo", sid: sid, xml: task("S-1-5-21-40-84-30-1000")))
+        #expect(ServerWindowsInstall.taskRunsAs(user: "jo", sid: sid, xml: task(#"WIN11\Jo"#)))
+        #expect(!ServerWindowsInstall.taskRunsAs(user: "jo", sid: sid, xml: task("S-1-5-21-40-84-30-1001")))
+        #expect(!ServerWindowsInstall.taskRunsAs(user: "jo", sid: sid, xml: task(#"WIN11\ann"#)))
+    }
+
     @Test func onlyARetiredNameIsCleanedUp() {
         let retired = ServerWindowsInstall.retiredName(#"C:\bin\agtermctl.exe"#, stamp: "1765000000")
         #expect(retired == #"C:\bin\agtermctl.exe.old-1765000000"#)
