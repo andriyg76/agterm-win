@@ -31,6 +31,9 @@ Decided: relay through A. Forwarding was considered and rejected; it is kept bel
 Decided: one hop. Only a session A attached directly from its origin can be exposed; a session A reaches through
 another host's relay stays hidden whatever its window's flag says, so B sees C through A but never a host behind C.
 
+Decided: no iPhone rule. The phone asks A for windows and sessions like any other client, so it sees exactly what
+the exposure flags give B.
+
 The two shapes:
 
 - **Forward the origin** (rejected). A lists the row with C as its real origin plus the hop (`via: A`); B attaches straight to C
@@ -48,4 +51,3 @@ Open questions:
 - eligibility: the catalog's `backedByZmx`/claimed-daemon checks run on the owning side, so for a forwarded row they
   must still run on C, not be trusted from A's replica;
 - read-back: the tree node needs the full chain, not just `remoteHost`;
-- the iPhone (or any viewer of A) seeing C's sessions under the same rule, per the Mac/iPhone parity norm.
