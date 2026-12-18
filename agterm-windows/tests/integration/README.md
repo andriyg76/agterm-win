@@ -1,7 +1,7 @@
 # agterm-win integration tests
 
 The cases launch the real window and read the terminal's text back, so they need an interactive desktop.
-Build, fetch, and stage a self-contained app folder first:
+Build, fetch, and stage a self-contained app folder first (`stage.ps1` builds agterm-sh, which needs Go):
 
 ```powershell
 cd agterm-windows

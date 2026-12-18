@@ -9,7 +9,7 @@
 #   AGTERM_SIGN_DLIB + AGTERM_SIGN_METADATA        Azure Trusted Signing's dlib and its metadata.json
 # AGTERM_SIGN_TIMESTAMP overrides the RFC 3161 server. With neither, the build stops unless AGTERM_ALLOW_UNSIGNED=1,
 # which makes an unsigned dry run (and an unsigned -Publish).
-# Needs Inno Setup 6 (ISCC, or AGTERM_ISCC), the Windows SDK's signtool (or AGTERM_SIGNTOOL), Zig 0.17,
+# Needs Inno Setup 6 (ISCC, or AGTERM_ISCC), the Windows SDK's signtool (or AGTERM_SIGNTOOL), Zig 0.17, Go (agterm-sh),
 # 7-Zip for the DMG check (-SkipDmgCheck skips it), and gh for -Publish.
 param(
     [Parameter(Mandatory)][string]$Version,
@@ -96,7 +96,7 @@ if ($Step -ne "package") {
         Remove-Item Env:AGTERM_WEBVIEW2_ARCH -ErrorAction SilentlyContinue
     }
     if (Test-Path $out) { Remove-Item -Recurse -Force $out }
-    & (Join-Path $PSScriptRoot "stage.ps1") -Configuration release -Output $stage -Version $Version
+    & (Join-Path $PSScriptRoot "stage.ps1") -Configuration release -Output $stage -Version $Version -Arch $Arch
     if ($signArguments) {
         $unsigned = Get-ChildItem $stage -Recurse -Include *.exe, *.dll | Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -eq "NotSigned" }
         foreach ($file in $unsigned) {

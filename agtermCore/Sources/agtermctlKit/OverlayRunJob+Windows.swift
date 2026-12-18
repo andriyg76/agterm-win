@@ -183,7 +183,7 @@ extension Session.Overlay {
                 throw ExitCode.failure
             }
             consoleRunner = runner
-            // agterm-sh.exe ignores Ctrl-C, which children inherit; the program must take it again
+            // a parent that ignores Ctrl-C (agterm-sh.exe before #764) hands that to its children; the program must take it again
             SetConsoleCtrlHandler(nil, false)
             SetConsoleCtrlHandler({ event in
                 if event != DWORD(CTRL_C_EVENT), event != DWORD(CTRL_BREAK_EVENT) { consoleRunner?.cancel() }

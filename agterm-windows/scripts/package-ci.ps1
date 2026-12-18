@@ -12,7 +12,7 @@ $agterm = Get-Content (Join-Path $root "AGTERM_VERSION") -TotalCount 1
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "VERSION must be a.b.c, got $Version" }
 
 $build = Join-Path $root ".build\release"
-foreach ($exe in "agterm.exe", "agtermctl.exe", "agterm-sh.exe") {
+foreach ($exe in "agterm.exe", "agtermctl.exe") {
     if (-not (Test-Path (Join-Path $build $exe))) {
         throw "no $build\$exe; run scripts\swift-build-static.ps1 and scripts\swift-build-static.ps1 --product agtermctl"
     }
@@ -23,7 +23,7 @@ New-Item -ItemType Directory -Force $Output | Out-Null
 
 $stage = Join-Path $env:TEMP "agterm-release-stage-$Arch"
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
-& (Join-Path $PSScriptRoot "stage.ps1") -Configuration release -Output $stage -Version $Version
+& (Join-Path $PSScriptRoot "stage.ps1") -Configuration release -Output $stage -Version $Version -Arch $Arch
 $zmxRev = (Get-Content (Join-Path $stage "zmx\current") -TotalCount 1).Trim()
 if (-not $zmxRev) { throw "staged without zmx; run scripts\fetch-zmx.ps1 -Arch $Arch" }
 
