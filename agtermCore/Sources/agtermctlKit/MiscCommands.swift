@@ -741,7 +741,7 @@ struct ModalCommandRunner {
     }
 
     static func writeStandardError(_ line: String) {
-        FileHandle.standardError.write(Data("\(line)\n".utf8))
+        StandardError.write("\(line)\n")
     }
 }
 

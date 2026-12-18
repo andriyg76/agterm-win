@@ -210,7 +210,7 @@ struct SocketClient {
             return
         }
         if !reply.response.ok {
-            FileHandle.standardError.write(Data((formatResponse(reply.response) + "\n").utf8))
+            StandardError.write(formatResponse(reply.response) + "\n")
             return
         }
         print(formatResponse(reply.response, echoID: echoID))

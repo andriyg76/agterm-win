@@ -100,7 +100,7 @@ struct Phone: ParsableCommand {
                     try store.removeInvite(invite.id)
                     try store.decline(invite.id)
                 } catch {
-                    FileHandle.standardError.write(Data((Self.stillValid(invite, error) + "\n").utf8))
+                    StandardError.write(Self.stillValid(invite, error) + "\n")
                 }
             }
             do {
@@ -111,7 +111,7 @@ struct Phone: ParsableCommand {
                     do {
                         try store.removeInvite(invite.id)
                     } catch let removal {
-                        FileHandle.standardError.write(Data((Self.stillValid(invite, removal) + "\n").utf8))
+                        StandardError.write(Self.stillValid(invite, removal) + "\n")
                     }
                 }
                 _ = try? store.decline(invite.id)
