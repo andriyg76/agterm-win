@@ -105,3 +105,4 @@ Decided: in a local window the window flag covers only its local sessions. An at
 in an exposed window until the user marks that session exposed itself, so nobody who can ssh into A reaches C without
 an explicit grant. The per-session mark gets the same coverage as the window flag (toggle, control command,
 read-back, saved with the session) and is disabled on a relayed session (one hop).
+A remote window has no per-session mark: exposing it exposes every one of its sessions, and hiding it hides them all.
