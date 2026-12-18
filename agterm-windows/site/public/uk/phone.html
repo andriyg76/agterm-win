@@ -3,16 +3,16 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Сполучення iPhone з agterm-win</title>
+    <title>Приєднання iPhone до agterm-win</title>
     <meta
       name="description"
-      content="Як сполучити застосунок agterm для iPhone з ПК на Windows або з вікном agterm-server в agterm-win: код, адреса, яку набирає телефон, підтвердження і керування сполученими телефонами."
+      content="Як приєднати застосунок agterm для iPhone до ПК на Windows або до вікна agterm-server в agterm-win: код, адреса, яку набирає телефон, підтвердження і керування приєднаними телефонами."
     />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Сполучення iPhone з agterm-win" />
+    <meta property="og:title" content="Приєднання iPhone до agterm-win" />
     <meta
       property="og:description"
-      content="Як сполучити застосунок agterm для iPhone з ПК на Windows або з вікном agterm-server в agterm-win: код, адреса, яку набирає телефон, підтвердження і керування сполученими телефонами."
+      content="Як приєднати застосунок agterm для iPhone до ПК на Windows або до вікна agterm-server в agterm-win: код, адреса, яку набирає телефон, підтвердження і керування приєднаними телефонами."
     />
     <meta property="og:image" content="../assets/phone/server-code.webp" />
     <meta property="og:site_name" content="agterm-win" />
@@ -50,16 +50,16 @@
     <main class="doc">
       <div class="hero wrap">
         <div class="eyebrow">agterm-win · посібник</div>
-        <h1>Сполучіть свій iPhone</h1>
+        <h1>Приєднайте свій iPhone</h1>
         <p class="lede">
           Застосунок agterm для iPhone показує список ваших сесій і відкриває по одній панелі, щоб читати й вводити текст.
           Він дістається до хоста через ssh із власним ключем, тож на вашому ПК не слухає нічого нового. Одна команда
-          сполучає його з тим, що показує вікно перед вами: цим ПК або хостом agterm-server, до якого під'єднане серверне вікно.
+          приєднує його до того, що показує вікно перед вами: цього ПК або хоста agterm-server, до якого під'єднане серверне вікно.
         </p>
         <p class="toc">
           <a href="#before">Перед початком</a> · <a href="#this-pc">Доступ до цього ПК</a> ·
           <a href="#server">Доступ до серверного вікна</a> · <a href="#address">Адреса, яку набирає телефон</a> ·
-          <a href="#style">Картки чи панелі</a> · <a href="#phones">Сполучені телефони</a> · <a href="#cli">З командного рядка</a>
+          <a href="#style">Картки чи панелі</a> · <a href="#phones">Приєднані телефони</a> · <a href="#cli">З командного рядка</a>
         </p>
       </div>
 
@@ -77,7 +77,7 @@
 <span class="prompt">PS&gt; </span>New-ItemProperty HKLM:\SOFTWARE\OpenSSH DefaultShell -Value "$app\agterm-sh.exe" -PropertyType String -Force
 <span class="prompt">PS&gt; </span>New-ItemProperty HKLM:\SOFTWARE\OpenSSH DefaultShellCommandOption -Value "-c" -PropertyType String -Force</pre>
               Інсталятор кладе <code>agterm-sh.exe</code> у <code>%LOCALAPPDATA%\Programs\agterm</code>; для
-              портативного ZIP використайте теку, куди його розпаковано. Коли жоден ssh-сервер не відповідає, Settings ▸ Phones
+              переносимого ZIP використайте теку, куди його розпаковано. Коли жоден ssh-сервер не відповідає, Settings ▸ Phones
               про це повідомляє, а <strong>OpenSSH Server Settings…</strong> відкриває додаткові компоненти Windows.</li>
             <li><strong>Звичайний обліковий запис.</strong> OpenSSH для Windows читає ключі адміністратора з
               <code>C:\ProgramData\ssh\administrators_authorized_keys</code>, тож для такого облікового запису код не показується.</li>
@@ -101,7 +101,7 @@
           </ol>
           <figure class="docshot">
             <img src="../assets/phone/local-code.webp" width="1024" height="720" loading="lazy"
-              alt="Код сполучення для цього ПК поверх головного вікна agterm-win, під ним адреса, яку набирає телефон" />
+              alt="Код приєднання для цього ПК поверх головного вікна agterm-win, під ним адреса, яку набирає телефон" />
             <figcaption>Код для цього ПК з адресою, яку він набирає, під QR-кодом.</figcaption>
           </figure>
           <figure class="docshot">
@@ -127,7 +127,7 @@
           </ol>
           <figure class="docshot">
             <img src="../assets/phone/server-code.webp" width="1024" height="720" loading="lazy"
-              alt="Серверне вікно показує код сполучення для свого хоста agterm-server" />
+              alt="Серверне вікно показує код приєднання для свого хоста agterm-server" />
             <figcaption>Код для хоста, що стоїть за серверним вікном.</figcaption>
           </figure>
           <figure class="docshot">
@@ -160,12 +160,12 @@
       <section id="style">
         <div class="wrap">
           <h2><a class="anchor" href="#style">Картки чи панелі</a></h2>
-          <p class="sub">Сполучення дотримується Settings ▸ Interface ▸ Dialog style, як і всі інші діалоги agterm-win.</p>
+          <p class="sub">Приєднання дотримується Settings ▸ Interface ▸ Dialog style, як і всі інші діалоги agterm-win.</p>
           <p><strong>Terminal</strong>, як вище, малює кожен крок панеллю поверх вікна шрифтом термінала.
             <strong>Classic</strong> показує ті самі кроки картками:</p>
           <figure class="docshot">
             <img src="../assets/phone/classic-code.webp" width="472" height="660" loading="lazy"
-              alt="Код сполучення як картка Classic, з полем адреси і кнопками Copy Code, Use Address та Cancel" />
+              alt="Код приєднання як картка Classic, з полем адреси і кнопками Copy Code, Use Address та Cancel" />
             <figcaption>Код як картка Classic.</figcaption>
           </figure>
           <figure class="docshot">
@@ -178,16 +178,16 @@
 
       <section id="phones">
         <div class="wrap">
-          <h2><a class="anchor" href="#phones">Сполучені телефони</a></h2>
+          <h2><a class="anchor" href="#phones">Приєднані телефони</a></h2>
           <ul>
-            <li><strong>Settings ▸ Phones</strong> показує телефони, сполучені з цим ПК, із датами сполучення;
+            <li><strong>Settings ▸ Phones</strong> показує телефони, приєднані до цього ПК, із датами приєднання;
               <strong>Remove</strong> видаляє телефон. Уже відкрите з'єднання працює, доки телефон його не закриє.</li>
             <li>Для серверного хоста запустіть <code>agtermctl phone list</code> і <code>agtermctl phone remove</code> в одній
               із його сесій.</li>
             <li>Ключ телефона зберігається в його Secure Enclave і ніколи його не залишає; для використання потрібен Face ID або код-пароль.
               Він відкриває оболонку під вашим обліковим записом і переадресовує лише на власний loopback хоста.</li>
             <li>Хост, який згодом пред'явить інший ключ хоста, зупиняється з <strong>The host's identity changed</strong>. Якщо
-              хост перевстановили, видаліть його на телефоні й сполучіть знову.</li>
+              хост перевстановили, видаліть його на телефоні й приєднайте знову.</li>
           </ul>
         </div>
       </section>
@@ -195,7 +195,7 @@
       <section id="cli">
         <div class="wrap">
           <h2><a class="anchor" href="#cli">З командного рядка</a></h2>
-          <p class="sub">Те саме сполучення в терміналі на хості — для хоста без вікна або для скрипта.</p>
+          <p class="sub">Те саме приєднання в терміналі на хості — для хоста без вікна або для скрипта.</p>
           <pre><span class="prompt">$ </span>agtermctl phone pair
 <span class="prompt">$ </span>agtermctl phone pair --address 192.168.1.20 --show-code
 <span class="prompt">$ </span>agtermctl phone list</pre>

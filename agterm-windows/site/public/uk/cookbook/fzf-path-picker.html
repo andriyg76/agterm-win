@@ -4,10 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Вибір шляху через FZF · рецепти agterm-win</title>
-    <meta name="description" content="Виберіть файл чи теку через fzf в оверлеї, і шлях буде введено в запрошення командного рядка як аргумент до того, що ви набирали." />
+    <meta name="description" content="Виберіть файл чи теку через fzf в оверлеї, і шлях буде введено в промпт як аргумент до того, що ви набирали." />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Вибір шляху через FZF · рецепти agterm-win" />
-    <meta property="og:description" content="Виберіть файл чи теку через fzf в оверлеї, і шлях буде введено в запрошення командного рядка як аргумент до того, що ви набирали." />
+    <meta property="og:description" content="Виберіть файл чи теку через fzf в оверлеї, і шлях буде введено в промпт як аргумент до того, що ви набирали." />
     <meta property="og:image" content="../../assets/cookbook/fzf-path-picker-1.webp" />
     <meta property="og:site_name" content="agterm-win" />
     <link rel="icon" href="../../assets/favicon.ico" sizes="any" />
@@ -44,7 +44,7 @@
       <div class="hero wrap">
         <div class="eyebrow">agterm-win 0.47.1 · <a href="./">рецепти</a></div>
         <h1>Вибір шляху через FZF</h1>
-        <p class="lede">Виберіть файл чи теку через fzf в оверлеї, і шлях буде введено в запрошення командного рядка як аргумент до того, що ви набирали.</p>
+        <p class="lede">Виберіть файл чи теку через fzf в оверлеї, і шлях буде введено в промпт як аргумент до того, що ви набирали.</p>
         <p class="toc"><a href="#shots">В agterm-win</a> · <a href="#setup">Налаштування у WSL</a> · <a href="#windows">У Windows</a> · <a href="https://github.com/andriyg76/agterm-win/tree/windows-port/cookbook/fzf-path-picker">Рецепт</a></p>
       </div>
 
@@ -59,8 +59,8 @@
           </figure>
           <figure class="docshot" id="shot-2">
             <a href="../../assets/cookbook/fzf-path-picker-2.webp"><img src="../../assets/cookbook/fzf-path-picker-2.webp" width="1920" height="1080" loading="lazy"
-              alt="Тепер у запрошенні командного рядка sqlite3 -box і шлях до invoices.db" /></a>
-            <figcaption>Enter вводить вибраний шлях у запрошення командного рядка, не натискаючи Return.</figcaption>
+              alt="Тепер у промпті sqlite3 -box і шлях до invoices.db" /></a>
+            <figcaption>Enter вводить вибраний шлях у промпт, не натискаючи Return.</figcaption>
           </figure>
         </div>
       </section>
@@ -86,7 +86,7 @@
           <h2><a class="anchor" href="#windows">У Windows</a></h2>
           <ul>
             <li>Ubuntu встановлює fd як <code>fdfind</code>. Зробіть посилання <code>fd</code>, як показано вище.</li>
-            <li>На знімках оверлей відкрито через <code>agtermctl</code> ззовні сесії, у запрошенні якої ви набираєте. У README рецепта є рядки <code>keymap.conf</code>, що натомість прив'язують його до клавіші.</li>
+            <li>На знімках оверлей відкрито через <code>agtermctl</code> ззовні сесії, у промпті якої ви набираєте. У README рецепта є рядки <code>keymap.conf</code>, що натомість прив'язують його до клавіші.</li>
             <li>Поза WSL рецепт також працює в Git Bash (<code>fzf-insert.sh</code>) і Windows PowerShell 5.1 (<code>fzf-insert.ps1</code>) з fzf та fd для Windows. Рядки keymap для обох є в розділі agterm-win у README.</li>
           </ul>
           <p>Рецепт, як він працює і його обмеження: <a href="https://github.com/andriyg76/agterm-win/tree/windows-port/cookbook/fzf-path-picker">cookbook/fzf-path-picker</a>.</p>

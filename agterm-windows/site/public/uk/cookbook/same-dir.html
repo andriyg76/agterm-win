@@ -4,10 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Та сама тека · рецепти agterm-win</title>
-    <meta name="description" content="Одна клавіша вводить cd в іншу панель розділення — у теку, де перебуває активна панель, якщо та панель простоює на запрошенні." />
+    <meta name="description" content="Одна клавіша вводить cd в іншу панель розділення — у теку, де перебуває активна панель, якщо та панель простоює на промпті." />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Та сама тека · рецепти agterm-win" />
-    <meta property="og:description" content="Одна клавіша вводить cd в іншу панель розділення — у теку, де перебуває активна панель, якщо та панель простоює на запрошенні." />
+    <meta property="og:description" content="Одна клавіша вводить cd в іншу панель розділення — у теку, де перебуває активна панель, якщо та панель простоює на промпті." />
     <meta property="og:image" content="../../assets/cookbook/same-dir-1.webp" />
     <meta property="og:site_name" content="agterm-win" />
     <link rel="icon" href="../../assets/favicon.ico" sizes="any" />
@@ -44,7 +44,7 @@
       <div class="hero wrap">
         <div class="eyebrow">agterm-win 0.47.1 · <a href="./">рецепти</a></div>
         <h1>Та сама тека</h1>
-        <p class="lede">Одна клавіша вводить cd в іншу панель розділення — у теку, де перебуває активна панель, якщо та панель простоює на запрошенні.</p>
+        <p class="lede">Одна клавіша вводить cd в іншу панель розділення — у теку, де перебуває активна панель, якщо та панель простоює на промпті.</p>
         <p class="toc"><a href="#shots">В agterm-win</a> · <a href="#setup">Налаштування</a> · <a href="#agents">З агентами</a> · <a href="https://github.com/umputun/agterm/tree/master/cookbook/same-dir">Рецепт</a></p>
       </div>
       <section id="shots">
@@ -70,7 +70,7 @@
           <pre><span class="prompt">&gt; </span>mkdir $HOME\.agterm-cookbook-bin; copy same-dir.ps1 $HOME\.agterm-cookbook-bin\</pre>
           <p>Потім додайте клавішу в <code>keymap.conf</code> (Edit ▸ Preferences ▸ Edit Keymap) і перезавантажте його:</p>
           <pre>command "Same Dir" ctrl+a&gt;c powershell -NoProfile -ExecutionPolicy Bypass -File "%USERPROFILE%\.agterm-cookbook-bin\same-dir.ps1"</pre>
-          <p>Власне запрошення PowerShell має й далі повідомляти свою теку (обгортка agterm це робить); якщо ви повністю замінюєте <code>prompt</code>, виводьте <code>ESC ]9;9;&lt;path&gt; ESC \</code> самі.</p>
+          <p>Власний промпт PowerShell має й далі повідомляти свою теку (обгортка agterm це робить); якщо ви повністю замінюєте <code>prompt</code>, виводьте <code>ESC ]9;9;&lt;path&gt; ESC \</code> самі.</p>
         </div>
       </section>
       <section id="agents">
