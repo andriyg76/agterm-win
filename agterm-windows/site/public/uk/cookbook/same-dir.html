@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Та сама тека · рецепти agterm-win</title>
+    <meta name="description" content="Одна клавіша вводить cd в іншу панель розділення — у теку, де перебуває активна панель, якщо та панель простоює на промпті." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Та сама тека · рецепти agterm-win" />
+    <meta property="og:description" content="Одна клавіша вводить cd в іншу панель розділення — у теку, де перебуває активна панель, якщо та панель простоює на промпті." />
+    <meta property="og:image" content="../../assets/cookbook/same-dir-1.webp" />
+    <meta property="og:site_name" content="agterm-win" />
+    <link rel="icon" href="../../assets/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../../assets/favicon-32.png" />
+    <link rel="apple-touch-icon" href="../../assets/icon-180.png" />
+    <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="alternate" hreflang="en" href="https://agterm-win.gushuley.com/cookbook/same-dir" />
+    <link rel="alternate" hreflang="uk" href="https://agterm-win.gushuley.com/uk/cookbook/same-dir" />
+    <link rel="alternate" hreflang="x-default" href="https://agterm-win.gushuley.com/cookbook/same-dir" />
+    <script src="../../site.js"></script>
+    <link rel="stylesheet" href="../../style.css?v=13" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="wrap">
+        <a class="brand" href="../"><img src="../../assets/icon-180.png" alt="" />agterm-win</a>
+        <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">меню</button>
+        <nav id="site-nav">
+          <a href="../#install" class="keep">встановлення</a>
+          <a href="../#features">можливості</a>
+          <a href="../wsl">wsl</a>
+          <a href="../phone">iphone</a>
+          <a href="../cookbook/">рецепти</a>
+          <a href="../gallery">знімки</a>
+          <a href="https://github.com/andriyg76/agterm-win" class="keep">github</a>
+          <a href="../../cookbook/same-dir" class="lang" hreflang="en" lang="en">EN</a>
+          <a href="same-dir" class="lang" hreflang="uk" lang="uk" aria-current="true">УКР</a>
+        </nav>
+      </div>
+    </header>
+    <main class="doc">
+      <div class="hero wrap">
+        <div class="eyebrow">agterm-win 0.47.1 · <a href="./">рецепти</a></div>
+        <h1>Та сама тека</h1>
+        <p class="lede">Одна клавіша вводить cd в іншу панель розділення — у теку, де перебуває активна панель, якщо та панель простоює на промпті.</p>
+        <p class="toc"><a href="#shots">В agterm-win</a> · <a href="#setup">Налаштування</a> · <a href="#agents">З агентами</a> · <a href="https://github.com/umputun/agterm/tree/master/cookbook/same-dir">Рецепт</a></p>
+      </div>
+      <section id="shots">
+        <div class="wrap">
+          <h2><a class="anchor" href="#shots">В agterm-win</a></h2>
+          <p class="sub">Сесія PowerShell, розділена на дві панелі поруч у власному вікні agterm-win, PowerShell-скрипт рецепта запускається клавішею, тема Nordic Blue Dark.</p>
+          <figure class="docshot" id="shot-1">
+            <a href="../../assets/cookbook/same-dir-1.webp"><img src="../../assets/cookbook/same-dir-1.webp" width="1813" height="1020" loading="lazy"
+              alt="Розділена сесія: ліва панель у services\billing, права ще в корені репозиторію" /></a>
+            <figcaption>Ліва панель перейшла в <em>services\billing</em>; права ще в корені репозиторію.</figcaption>
+          </figure>
+          <figure class="docshot" id="shot-2">
+            <a href="../../assets/cookbook/same-dir-2.webp"><img src="../../assets/cookbook/same-dir-2.webp" width="1813" height="1020" loading="lazy"
+              alt="Права панель після того, як рецепт ввів cd у services\billing" /></a>
+            <figcaption>Ctrl+A, потім C вводить у праву панель <code>cd</code> з лапками для PowerShell, і вона переходить туди ж.</figcaption>
+          </figure>
+        </div>
+      </section>
+      <section id="setup">
+        <div class="wrap">
+          <h2><a class="anchor" href="#setup">Налаштування</a></h2>
+          <p class="sub">Нативно, з PowerShell-скриптом рецепта; інші інструменти не потрібні:</p>
+          <pre><span class="prompt">&gt; </span>mkdir $HOME\.agterm-cookbook-bin; copy same-dir.ps1 $HOME\.agterm-cookbook-bin\</pre>
+          <p>Потім додайте клавішу в <code>keymap.conf</code> (Edit ▸ Preferences ▸ Edit Keymap) і перезавантажте його:</p>
+          <pre>command "Same Dir" ctrl+a&gt;c powershell -NoProfile -ExecutionPolicy Bypass -File "%USERPROFILE%\.agterm-cookbook-bin\same-dir.ps1"</pre>
+          <p>Власний промпт PowerShell має й далі повідомляти свою теку (обгортка agterm це робить); якщо ви повністю замінюєте <code>prompt</code>, виводьте <code>ESC ]9;9;&lt;path&gt; ESC \</code> самі.</p>
+        </div>
+      </section>
+      <section id="agents">
+        <div class="wrap">
+          <h2><a class="anchor" href="#agents">З агентами</a></h2>
+          <ul>
+            <li>Тримайте агента в одній половині розділення, а оболонку — в іншій: коли агент забереться в підтеку, одна клавіша переведе туди оболонку, щоб запустити тести чи переглянути diff.</li>
+            <li>Рецепт ніколи не вводить текст у зайняту панель: якщо натиснути клавішу, коли з іншого боку працює агент, він покаже, що панель зайнята, і агент нічого не отримає.</li>
+          </ul>
+          <p>Рецепт, як він працює і його обмеження: <a href="https://github.com/umputun/agterm/tree/master/cookbook/same-dir">cookbook/same-dir</a>.</p>
+          <p class="toc"><a href="./">Усі рецепти</a></p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <span class="grow">agterm-win — порт <a href="https://agterm.com">agterm</a> від Umputun для Windows; дизайн інтерфейсу натхненний <a href="https://github.com/yeroo/agwinterm">agwinterm</a>, а підхід до хоста — <a href="https://github.com/melonamin/agterm-linux">agterm-linux</a>. Ліцензія MIT.</span>
+        <a href="https://github.com/andriyg76/agterm-win">Вихідний код</a>
+        <a href="https://github.com/andriyg76/agterm-win/issues">Задачі</a>
+        <a href="https://github.com/andriyg76/agterm-win/releases">Релізи</a>
+        <a href="https://community.chocolatey.org/packages/agterm-win">Chocolatey</a>
+      </div>
+    </footer>
+  </body>
+</html>
