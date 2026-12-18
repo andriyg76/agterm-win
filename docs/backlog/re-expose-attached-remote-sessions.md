@@ -102,7 +102,5 @@ window stays hidden whatever that window's flag says, so nobody who can ssh into
 exposing a remote window. The first slice therefore covers remote windows (rows from A's mirror of C, eligibility
 already C's) and local windows.
 
-Declined: a session is never visible while its window is hidden; no per-session mark may expose one there.
-Later, if asked for: a mark that exposes an attached session inside an already exposed local window. Such a session
-is only a row on A, so A would read C's catalog for it (the read Attach Remote runs) and keep it fresh on its
-presentation link.
+Declined: any per-session mark. A session is never visible while its window is hidden, and a session attached into
+a local window is never exposed on its own, even when that window is exposed.
