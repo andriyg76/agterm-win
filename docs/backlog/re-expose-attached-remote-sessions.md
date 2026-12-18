@@ -140,3 +140,60 @@ already C's) and local windows.
 
 Declined: any per-session mark. A session is never visible while its window is hidden, and a session attached into
 a local window is never exposed on its own, even when that window is exposed.
+
+## Architecture (supersedes the per-channel splice above)
+
+Key fact: every remote call B makes already goes through one funnel, `RemoteSession.invocation(host:command:…)`, and
+that funnel already supports a remote reached by its own command instead of `ssh <host>` (`RemoteCommands`: a name
+mapped to an argv template with `{tty}` and `{cmd}`, from `remotes.conf` / `remote.properties`; agterm-win uses it for
+`wsl.exe`). So a relayed window is, for B, just one more named remote whose command is "ssh to A, then relay":
+
+```
+C-via-A  =  ssh {tty} A agtermctl relay --window <W> -- {cmd}
+```
+
+B's catalog stream, presentation, page serve, overlay run-job, paste, one-shot control commands and pane attach all
+run through it unchanged. They carry C's frames, C's ids and C's zmx endpoints end to end, because the bytes come
+from C; operations from B's remote window reach C's catalog too, so they work instead of being refused.
+
+What A adds (the "terminal" side):
+
+1. `agtermctl relay --window <W> -- <words…>` in `agtermctlKit` (Unix and Windows). It asks A's app for the route,
+   starts the onward command with the words, and passes stdio (and the tty for an attach) through. It stays the
+   parent rather than exec-ing, holding a control connection to A's app, and kills the onward process when the app
+   says the window is no longer relayable or the connection ends (A's app quit or crashed). That is the stop condition
+   a long-lived spawned process needs.
+2. A control command, `window relay-route --window <W>`, in `agtermCore` (dispatcher) with a small app adapter ×2.
+   It refuses unless W is an open remote window, exposed, and not itself relayed (one hop). It answers with A's own
+   argv to C: the ssh line on a Mac, the `remotes.conf` / `wsl.exe` command on agterm-win. Without a pool/ControlMaster
+   (as for any custom-command remote).
+3. The `exposed` window flag: model, persistence, control command, read-back, toggle disabled on a relayed window.
+4. Listing: the window/tree listing other hosts read includes exposed remote windows, each with
+   `relay: {window: W, originWindowID, originName}`, and drops hidden local windows; `catalog.subscribe` and control
+   operations on a hidden local window are refused.
+
+What B adds:
+
+5. When the user opens a relayed window from A's listing, B registers the in-memory named remote `C-via-A` from the
+   `relay` record, saves that record with the window so relaunch rebuilds it, and opens an ordinary remote window on
+   it. Echo: B drops a listed window whose `originWindowID` is one of its own.
+6. Offline needs nothing new: if A, the B–A link or A's route goes away, the relay process exits and B's remote window
+   shows its usual unreachable state and reconnects later.
+
+Not carried: port forwards (`PooledForward` adds `-L` to a pooled ssh master, which a custom-command remote lacks),
+as for any custom-command remote today. To verify before coding: that every channel of a remote window really goes
+through `invocation` (the pool's `ssh -O`, keepalive `ssh -G` and forwards are the known exceptions).
+
+### First slice under this architecture
+
+| Piece | Size |
+|---|---|
+| `agtermctl relay` with supervision, Unix + Windows | M |
+| `window relay-route` command, checks, app adapter ×2 | S–M |
+| `exposed` flag end to end | M |
+| listing: relay records, hidden local windows, refusals | S–M |
+| B: named remote from the relay record, persistence, echo drop | S–M |
+| docs (`control-api.md`, `site/docs.html`, `site/commands.html`, skill) | S–M |
+
+No presentation splice, no app-level byte copying, and operations come with it. The 1a/1b split is no longer needed.
+Tests: the route's refusals (not exposed, relayed, one hop), echo drop, and the relay process ending when A's app goes.
