@@ -24,7 +24,8 @@ struct Phone: ParsableCommand {
             code's command and refuse it tunnels. For an ssh server other than the system one, such as Homebrew's \
             OpenSSH, name it with --sshd and, when it runs with -f, its --sshd-config; pass --port when its port comes \
             from -p or a ListenAddress. Pairing checks the policy of the config named, so it must be the one the \
-            listener runs, with no -o overriding it.
+            listener runs, with no -o overriding it. With --json it needs no terminal: it prints one JSON event per \
+            line and reads the answer, y or n, as a line on stdin; closing stdin cancels the code.
             """)
         @Option(help: "Address the phone dials. Default: the Tailscale name, else this host's name.") var address: String?
         @Option(help: "ssh port the phone dials. Default: the port sshd reports, else 22.") var port: Int?
@@ -32,6 +33,8 @@ struct Phone: ParsableCommand {
         @Option(help: "Absolute path of the config that sshd runs with. Default: that sshd's own.") var sshdConfig: String?
         @Flag(help: "Also print the code as text, for a phone without a camera; it stays in the terminal's scrollback.")
         var showCode = false
+        @Flag(help: "Print each step as a JSON line and read the answer on stdin, for a program pairing through ssh.")
+        var json = false
 
         func validate() throws {
             if let port, !PairingSshd.ports.contains(port) { throw ValidationError("--port must be 1 to 65535") }
@@ -46,8 +49,20 @@ struct Phone: ParsableCommand {
             guard let redeemer = Bundle.main.executableURL?.resolvingSymlinksInPath().path else {
                 throw SocketClientError("cannot tell where agtermctl is installed")
             }
-            try execute(Context(identity: identity, store: store, redeemer: redeemer),
-                        output: { FileHandle.standardOutput.write(Data(($0 + "\n").utf8)) })
+            var context = Context(identity: identity, store: store, redeemer: redeemer)
+            let output: (String) -> Void = { FileHandle.standardOutput.write(Data(($0 + "\n").utf8)) }
+            guard json else { return try execute(context, output: output) }
+            let input = PairInput.standardInput()
+            context.wait = { try input.wait(seconds: 1) }
+            context.answer = { input.line(until: $0) }
+            do {
+                try execute(context, output: output)
+            } catch let error as SocketClientError {
+                output(PhonePairEvent(.refused, reason: error.description).line)
+                throw ExitCode.failure
+            } catch is PairInput.Closed {
+                throw ExitCode.failure
+            }
         }
 
         /// Context is what a pairing touches, replaceable in tests: the host, its keys file, the redeem path and time.
@@ -56,7 +71,8 @@ struct Phone: ParsableCommand {
             let store: AuthorizedPhones
             let redeemer: String
             var now: () -> Date = Date.init
-            var wait: () -> Void = { Thread.sleep(forTimeInterval: 1) }
+            /// wait pauses between reads of the invite's state; it throws to cancel the code.
+            var wait: () throws -> Void = { Thread.sleep(forTimeInterval: 1) }
             var interrupted: (@escaping @Sendable () -> Void) -> Void = Pair.onInterrupt
             var isTerminal: () -> Bool = { isatty(STDIN_FILENO) == 1 }
             /// answer reads one typed line, nil at end of input or once `deadline` passes.
@@ -64,7 +80,9 @@ struct Phone: ParsableCommand {
         }
 
         func execute(_ context: Context, output: (String) -> Void) throws {
-            guard context.isTerminal() else { throw SocketClientError("phone pair asks you to confirm the phone, so it needs a terminal") }
+            guard json || context.isTerminal() else {
+                throw SocketClientError("phone pair asks you to confirm the phone, so it needs a terminal or --json")
+            }
             var identity = context.identity
             if sshd != nil || sshdConfig != nil { identity = identity.serving(sshd: sshd ?? "sshd", config: sshdConfig) }
             let dialed = address ?? identity.addresses().first ?? "localhost"
@@ -85,7 +103,7 @@ struct Phone: ParsableCommand {
                 }
             }
             do {
-                try show(code, invite, output: output)
+                try show(code, invite, addresses: json ? identity.addresses() : [], output: output)
                 try waitForPhone(invite, context, output: output)
             } catch {
                 if context.now() < invite.expires {
@@ -106,7 +124,13 @@ struct Phone: ParsableCommand {
             return "could not remove the pairing code (\(reason)), so it stays valid until \(clock(invite.expires))"
         }
 
-        private func show(_ code: PairingCode, _ invite: PairingInvite, output: (String) -> Void) throws {
+        private func show(_ code: PairingCode, _ invite: PairingInvite, addresses: [String], output: (String) -> Void) throws {
+            if json {
+                var event = PhonePairEvent(.code, expires: invite.expires)
+                event.url = code.url
+                event.addresses = addresses
+                return output(event.line)
+            }
             guard let qr = Self.terminalQR(code.url) else { throw SocketClientError("cannot draw the pairing code as a QR code") }
             output(qr.joined(separator: "\n"))
             if showCode { output(code.url) }
@@ -129,34 +153,44 @@ struct Phone: ParsableCommand {
                     return
                 }
                 if case .added(let phone) = state {
-                    output("added \(phone.name)")
+                    output(json ? PhonePairEvent(.added, name: phone.name).line : "added \(phone.name)")
                     return
                 }
-                if expired { throw SocketClientError("the pairing code expired; run agtermctl phone pair again") }
+                if expired {
+                    guard json else { throw SocketClientError("the pairing code expired; run agtermctl phone pair again") }
+                    return output(PhonePairEvent(.expired).line)
+                }
                 if state == .gone {
-                    output("the code ended without adding a phone")
+                    output(json ? PhonePairEvent(.closed).line : "the code ended without adding a phone")
                     return
                 }
-                context.wait()
+                try context.wait()
             }
         }
 
         // the request stays inert until the answer: a decline, no answer and Ctrl-C all leave the phone out
         private func confirm(_ pending: PendingPhone, _ context: Context, output: (String) -> Void) throws {
             let digits = "\(pending.digits.prefix(3)) \(pending.digits.suffix(3))"
-            output("""
-            \(pending.name) asks to pair. Check that the phone shows \(digits).
-            Add it? Type y and Return to add it; any other answer declines (until \(Self.clock(pending.expires))):
-            """)
+            if json {
+                var event = PhonePairEvent(.confirm, name: pending.name, expires: pending.expires)
+                event.digits = pending.digits
+                output(event.line)
+            } else {
+                output("""
+                \(pending.name) asks to pair. Check that the phone shows \(digits).
+                Add it? Type y and Return to add it; any other answer declines (until \(Self.clock(pending.expires))):
+                """)
+            }
             let answer = context.answer(pending.expires)
             guard let answer, ["y", "yes"].contains(answer.trimmingCharacters(in: .whitespaces).lowercased()) else {
                 try context.store.decline(pending.id)
+                guard !json else { return output(PhonePairEvent(.declined, name: pending.name).line) }
                 output(answer == nil ? "no answer: \(pending.name) was not added" : "declined: \(pending.name) was not added")
                 return
             }
             switch try context.store.confirm(pending.id, now: context.now) {
-            case .added(let phone): output("added \(phone.name)")
-            case .alreadyAdded(let phone): output("\(phone.name) was already added")
+            case .added(let phone): output(json ? PhonePairEvent(.added, name: phone.name).line : "added \(phone.name)")
+            case .alreadyAdded(let phone): output(json ? PhonePairEvent(.added, name: phone.name).line : "\(phone.name) was already added")
             case .awaitingConfirmation: break
             }
         }

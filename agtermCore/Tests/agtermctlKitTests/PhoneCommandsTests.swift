@@ -122,6 +122,17 @@ struct PhoneCommandsTests {
         #expect(lines.last == "the code ended without adding a phone")
     }
 
+    @Test func aJSONClientGoingAwayRemovesTheCode() throws {
+        var context = Phone.Pair.Context(identity: identity(), store: phones, redeemer: Self.redeemer)
+        context.isTerminal = { false }
+        context.wait = { throw PairInput.Closed() }
+        var lines: [String] = []
+        #expect(throws: PairInput.Closed.self) { try Phone.Pair.parse(["--json"]).execute(context, output: { lines.append($0) }) }
+        let event = try JSONDecoder().decode(PhonePairEvent.self, from: Data(try #require(lines.first).utf8))
+        #expect(event.event == .code && event.url.flatMap(PairingCode.init(url:))?.confirm == true)
+        #expect(!keysText.contains("agterm-pairing"))
+    }
+
     @Test func pairAddsThePhoneOnlyOnceTheHostConfirmsIt() throws {
         var deadline: Date?
         let lines = try pair(answer: { deadline = $0; return " Y " }, duringWait: { clock in
@@ -236,6 +247,35 @@ struct PhoneCommandsTests {
         #expect(forced == "no pairing code: sshd runs ForceCommand /usr/libexec/sftp-server for me, which would replace the pairing login's own command")
         #expect(!queried.withLock { $0 }.isEmpty)
         #expect(queried.withLock { $0 }.allSatisfy { $0 == "\(program) -f \(config)" })
+    }
+
+    private func events(_ lines: [String]) throws -> [PhonePairEvent] {
+        try lines.map { try JSONDecoder().decode(PhonePairEvent.self, from: Data($0.utf8)) }
+    }
+
+    @Test(arguments: [("y", PhonePairEvent.Kind.added), ("n", .declined)])
+    func aJSONPairSendsTheDigitsThenTheAnswer(_ answer: String, _ outcome: PhonePairEvent.Kind) throws {
+        let lines = try pair(["--json"], terminal: false, answer: { _ in answer }, duringWait: { clock in
+            clock = clock.addingTimeInterval(60)
+            ask(try? inviteID(), name: "Pocket", at: clock)
+        })
+        let sent = try events(lines)
+        #expect(sent.map(\.event) == [.code, .confirm, outcome])
+        #expect(sent[1].digits == "482913" && sent[1].name == "Pocket" && sent[2].name == "Pocket")
+        #expect(try phones.list().map(\.name) == (outcome == .added ? ["Pocket"] : []))
+    }
+
+    @Test func aJSONPairReportsAnExpiredCodeAsAnEventAndRemovesIt() throws {
+        let lines = try pair(["--json"], terminal: false) { clock in clock = clock.addingTimeInterval(PairingInvite.lifetime + 1) }
+        #expect(try events(lines).map(\.event) == [.code, .expired])
+        #expect(!keysText.contains("agterm-pairing"))
+    }
+
+    @Test func aJSONPairReportsACodeRemovedElsewhereAsClosed() throws {
+        let lines = try pair(["--json"], terminal: false) { _ in
+            if let id = (try? inviteID()).flatMap(UUID.init(uuidString:)) { _ = try? phones.removeInvite(id) }
+        }
+        #expect(try events(lines).map(\.event) == [.code, .closed])
     }
 }
 

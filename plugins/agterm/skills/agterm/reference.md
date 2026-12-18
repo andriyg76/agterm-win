@@ -2542,7 +2542,7 @@ Built-in action names for `map` include: `new_window`, `new_workspace`, `new_ses
 `open_directory`, `rename_session`, `duplicate_session`, `new_companion`, `duplicate_companion`, `convert_companion`, `close_session`, `reopen_recent`, `undo_close`, `clear_status`, `snooze_1h` … `snooze_1w` (`1h`, `4h`, `8h`, `1d`, `2d`, `1w`), `go_to_snoozed`, `increase_font_size`,
 `decrease_font_size`, `reset_font_size`, `toggle_split`, `toggle_horizontal_split`, `toggle_scratch`, `toggle_sidebar`,
 `focus_workspace`, `toggle_workspace_filter`, `edit_flagged_sessions`, `edit_focused_workspaces`, `quick_terminal`,
-`session_palette`, `command_palette`, `custom_command_palette`, `dashboard`, `attach_remote`, `attach_remote_attention`, `new_remote_session`, and the navigation actions (`previous_session`, `next_session`,
+`session_palette`, `command_palette`, `custom_command_palette`, `dashboard`, `attach_remote`, `attach_remote_attention`, `new_remote_session`, `pair_phone`, and the navigation actions (`previous_session`, `next_session`,
 `first_session`, `last_session`, `session_back`, `session_forward`, `previous_attention_session`, `next_attention_session`,
 `previous_window`, `next_window`, `focus_left_pane`, `focus_right_pane`, `select_theme`). Editing the keymap from a terminal: open
 `keymap.conf` in `$EDITOR`, then `agtermctl keymap reload`.
@@ -3156,7 +3156,7 @@ same four ssh options, the same installer-owned execution settings and the same 
 own `~/.ssh/authorized_keys` and the state directory's `phone-push.json`, never opens the socket and needs no running agterm; it works on a Mac and on an
 agterm-server host. A Mac's Settings ▸ Phones does the same.
 
-- `phone pair [--address HOST] [--port PORT] [--sshd PATH] [--sshd-config FILE] [--show-code]` prints a QR pairing code, waits until the iPhone app scans
+- `phone pair [--address HOST] [--port PORT] [--sshd PATH] [--sshd-config FILE] [--show-code] [--json]` prints a QR pairing code, waits until the iPhone app scans
   it, asks on the terminal to confirm the phone, which shows the same six digits, and prints `added NAME` on `y` or `yes`, NAME being the name shown on the phone's Add Host screen; any
   other answer, two minutes without one, or Ctrl-C leaves the phone out. It needs a terminal on stdin. The address
   defaults to the Tailscale name, else the host name, and the port to the one sshd reports, else 22; `--show-code`
@@ -3166,7 +3166,10 @@ agterm-server host. A Mac's Settings ▸ Phones does the same.
   with a terminal under this account, forwarding only to this host's loopback ports (for pages on its
   `localhost`) and TCP reverse listens on its loopback unless sshd sets `GatewayPorts yes`, no agent or X11 forwarding. A
   phone paired by an older agterm updates its own line the first time it needs a forward, after which an older agterm
-  build there neither lists nor removes it. The code works once; Ctrl-C removes it. No code is
+  build there neither lists nor removes it. The code works once; Ctrl-C removes it. `--json` is for a program
+  over ssh (File ▸ Pair Phone to Current Window… in a remote window): no terminal needed, one JSON object per line with `event`
+  `code` (`url`, `addresses`, `expires` in Unix seconds), `confirm` (`name`, `digits`), `added`, `declined`, `expired`,
+  `closed` or `refused` (`reason`); answer a confirm with a `y` or `n` line on stdin, and closing stdin withdraws the code. No code is
   printed, only the reason, when no ssh server answers with this host's ed25519 or ECDSA keys, sshd is older than
   OpenSSH 9.3 or cannot read its config as this account, or it runs a `ForceCommand`, allows tunnel forwarding or reads another `AuthorizedKeysFile` for this
   account. Only the sshd on the code's port is checked, so any other sshd reading the same keys file must also honor

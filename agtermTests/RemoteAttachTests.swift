@@ -212,6 +212,7 @@ private final class FakeAttacher: RemoteAttaching {
     }
 
     func renameSession(_: UUID, to _: String, in _: AppStore) async -> String? { nil }
+    func phonePairing(forWindow _: UUID) -> (pairing: RemotePhonePairing, release: @MainActor () -> Void)? { nil }
     func streamWaiting(_: UUID) -> Bool { false }
     func reconnectStream(_: UUID) -> Bool { false }
     func reconnectRemoteWindow(window _: String?) -> ControlResponse { ControlResponse(ok: false) }

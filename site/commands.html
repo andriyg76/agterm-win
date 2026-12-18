@@ -4697,7 +4697,7 @@
 
           <div class="cmd">
             <div class="sig">
-              agtermctl phone pair [--address HOST] [--port PORT] [--sshd PATH] [--sshd-config FILE] [--show-code]
+              agtermctl phone pair [--address HOST] [--port PORT] [--sshd PATH] [--sshd-config FILE] [--show-code] [--json]
             </div>
             <p>
               Print a pairing code as a QR code in the terminal, wait until the agterm iPhone app scans it, ask you to
@@ -4717,6 +4717,14 @@
               camera; it stays in the terminal's scrollback. A phone that already lists the host leaves the code unused.
               One that removed the host while this host kept its key pairs again with the same entry, and the reply says
               the code ended without adding a phone.
+            </p>
+            <p class="note">
+              <code>--json</code> is for a program pairing over ssh, as <strong>File ▸ Pair Phone to Current Window…</strong>
+              does in a remote window: it needs no terminal and prints one JSON object per line, with <code>event</code> one of
+              <code>code</code> (with <code>url</code>, <code>addresses</code> and <code>expires</code> in Unix seconds),
+              <code>confirm</code> (<code>name</code>, <code>digits</code>), <code>added</code>, <code>declined</code>,
+              <code>expired</code>, <code>closed</code> or <code>refused</code> (<code>reason</code>). Answer a confirm with a
+              <code>y</code> or <code>n</code> line on stdin; closing stdin withdraws the code.
             </p>
             <p class="note">
               The code is a throwaway ssh key installed in <code>~/.ssh/authorized_keys</code> that may run only

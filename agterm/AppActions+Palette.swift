@@ -137,6 +137,7 @@ extension AppActions {
         case .newRemoteSession: newRemoteSession()
         case .openRemoteWindow: openRemoteWindow()
         case .detachedSessions: openDetachedSessions()
+        case .pairPhone: pairPhoneToCurrentWindow()
         case .editKeymap: editKeymap()
         case .reloadKeymap: reloadKeymap()
         case .editHooks: editHooks()
