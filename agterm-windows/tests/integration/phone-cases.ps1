@@ -698,7 +698,7 @@ function Invoke-DirectLogin($Shell, [string]$Url) {
 
 # settings-phone-pair: Add Phone… in Settings ▸ Phones shows a code without a confirmation step, as on macOS. Its address
 # box takes a typed host:port (#752) and Enter makes a code for it; a phone whose key is already on a line agterm did not
-# write is refused, and the dialog shows the redeem's reason, read from the redeem's line in agterm-win.log. Show New Code then gives a code
+# write is refused, and the dialog shows the redeem's reason, read from the refusal row it wrote beside the invite. Show New Code then gives a code
 # the phone takes through Copy Code (where a camera would read the QR), logs in to the runner's sshd and is added at once,
 # the dialog says so, and Remove takes the phone off the list again.
 $shellPreparations["settings-phone-pair"] = { param($state) Save-PhoneKeys; Enable-RunnerSshd }
