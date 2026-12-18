@@ -21,7 +21,9 @@ Decided: one **exposed** property per window, with a default by kind.
   it: a host attaching to A then sees its sessions and reaches them through A's terminal (relay shape below).
 
 The property needs the usual coverage: a menu / palette toggle, a `window` control command and CLI flag, read-back on
-the window node, and persistence with the window (an unset value means the kind's default). Hiding a window while
+the window node, and persistence with the window (an unset value means the kind's default).
+The value is stored locally, on the host that shows the window, never on the remote side: a remote window on A that
+mirrors C keeps its flag in A's window state, C never learns it, and C's own windows keep their own flags on C. Hiding a window while
 another host is attached must end or detach that host's view of its sessions, never leave a stale one.
 
 Two shapes, to pick before any code:
