@@ -1,8 +1,8 @@
 # agterm-win versions are its own major.minor.patch, independent of AGTERM_VERSION (the upstream pin the build is locked to).
 # windows-port releases a minor or major, which opens a line; the release workflow then creates release/v<major>.<minor>
 # at that release's commit, and the line's patches (incremental) are released only from there.
-# agterm-windows\VERSION holds the line as major.minor.0 for unreleased builds, so a line's first release is .1;
-# a minor or major release rewrites it.
+# agterm-windows\VERSION holds the line a branch builds as major.minor.0, so a line's first release is .1: release/vX.Y
+# holds X.Y.0, windows-port the next line, which a minor or major release opens and then moves past.
 #   scripts\release-version.ps1 -Kind major|minor|incremental [-Branch <name>]   the next version and its base tag
 #   scripts\release-version.ps1 -Version 0.44.1012 [-Branch <name>]             throws unless the branch may release it
 param(
@@ -42,7 +42,6 @@ if ($Version) {
     exit 0
 }
 
-if ($stored -and $stored -ne "$baseLine.0") { throw "VERSION is $stored, but the last release $base is on the $baseLine line" }
 if ($maintenance -and $Kind -ne "incremental") { throw "$Branch releases only incremental; $Kind runs from windows-port" }
 # a line's patches come from its branch
 if (-not $maintenance -and $Kind -eq "incremental") {
@@ -50,18 +49,23 @@ if (-not $maintenance -and $Kind -eq "incremental") {
 }
 
 $next = switch ($Kind) {
-    "major" { "$($major + 1).0.1" }
+    # a major's first line is .1, as a line's first release is: x.0 is never released
+    "major" { "$($major + 1).1.1" }
     "minor" { "$major.$($minor + 1).1" }
     "incremental" { "$major.$minor.$($patch + 1)" }
 }
 if (git -C $root tag --list "v$next") { throw "v$next is already tagged" }
+$nextLine = ($next -split '\.')[0..1] -join '.'
+# a major from windows-port skips the minor line VERSION holds there; the release commit takes the major's line
+$skipped = "$major.$($minor + 1).0"
+$retarget = $Kind -eq "major" -and $stored -eq $skipped
+if ($stored -and $stored -ne "$nextLine.0" -and -not $retarget) { throw "VERSION is $stored; $Branch releases $next only with VERSION $nextLine.0" }
 # a new line's release creates its branch at the release commit, so the branch must not exist yet
 if ($Kind -ne "incremental") {
-    $nextLine = ($next -split '\.')[0..1] -join '.'
     if (git -C $root ls-remote --heads origin "release/v$nextLine") { throw "release/v$nextLine exists; the $nextLine line has been released" }
 }
 # a patch takes GitHub's Latest only while its line is the newest released one
 $newest = git -C $root tag --list "v[0-9]*" | Where-Object { $_ -match '^v(\d+)\.(\d+)\.\d+(?:\.\d+)?$' } |
     ForEach-Object { [version]"$($Matches[1]).$($Matches[2])" } | Sort-Object -Descending | Select-Object -First 1
 $latest = -not $maintenance -or -not $newest -or [version]$baseLine -ge $newest
-[pscustomobject]@{ Version = $next; Base = $base; BaseLine = $baseLine; Latest = $latest; NewLine = $Kind -ne "incremental" }
+[pscustomobject]@{ Version = $next; Base = $base; BaseLine = $baseLine; Latest = $latest; NewLine = $Kind -ne "incremental"; Retarget = $retarget }

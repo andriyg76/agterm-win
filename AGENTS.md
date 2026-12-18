@@ -17,9 +17,10 @@ Host transports (how to reach a remote) stay local configuration and never trave
 # Upstream version labels
 
 Every issue and PR for an upstream sync, a port of upstream behavior, a fix or a feature carries the label
-`agterm-v<major>.<minor>` of the upstream release `agterm-windows/AGTERM_VERSION` names when it is opened, such as
-`agterm-v0.45`. A sync PR and the ports it brings take the release they merge. The first sync to a new release creates
-its label.
+`agterm-v<major>.<minor>` of the line its base branch builds, `agterm-windows/VERSION` there when it is opened:
+`windows-port` holds the next line, which upstream syncs merge into, and `release/v<major>.<minor>` its own line.
+The release that opens a line moves `windows-port` on (`agterm-windows/packaging/README.md`); the first PR for the new
+line creates its label.
 
 # Shared host adapters in agtermCore
 
