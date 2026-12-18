@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Позначити недавніх агентів · рецепти agterm-win</title>
+    <meta name="description" content="Одна клавіша показує сесії, агенти яких нещодавно повідомили статус, і над чим працює кожен. Зніміть позначку з будь-яких — решту буде позначено прапорцем, і бічна панель покаже лише їх." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Позначити недавніх агентів · рецепти agterm-win" />
+    <meta property="og:description" content="Одна клавіша показує сесії, агенти яких нещодавно повідомили статус, і над чим працює кожен. Зніміть позначку з будь-яких — решту буде позначено прапорцем, і бічна панель покаже лише їх." />
+    <meta property="og:image" content="../assets/cookbook/flag-recent-agents-1.webp" />
+    <meta property="og:site_name" content="agterm-win" />
+    <link rel="icon" href="../assets/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32.png" />
+    <link rel="apple-touch-icon" href="../assets/icon-180.png" />
+    <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="alternate" hreflang="en" href="https://agterm-win.gushuley.com/cookbook/flag-recent-agents" />
+    <link rel="alternate" hreflang="uk" href="https://agterm-win.gushuley.com/uk/cookbook/flag-recent-agents" />
+    <link rel="alternate" hreflang="x-default" href="https://agterm-win.gushuley.com/cookbook/flag-recent-agents" />
+    <script src="../site.js"></script>
+    <link rel="stylesheet" href="../style.css?v=13" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="wrap">
+        <a class="brand" href="../"><img src="../assets/icon-180.png" alt="" />agterm-win</a>
+        <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">menu</button>
+        <nav id="site-nav">
+          <a href="../#install" class="keep">встановлення</a>
+          <a href="../#features">можливості</a>
+          <a href="../wsl">wsl</a>
+          <a href="../phone">iphone</a>
+          <a href="../cookbook/">рецепти</a>
+          <a href="../gallery">знімки</a>
+          <a href="https://github.com/andriyg76/agterm-win" class="keep">github</a>
+          <a href="flag-recent-agents" class="lang" hreflang="en" lang="en" aria-current="true">EN</a>
+          <a href="../uk/cookbook/flag-recent-agents" class="lang" hreflang="uk" lang="uk">УКР</a>
+        </nav>
+      </div>
+    </header>
+    <main class="doc">
+      <div class="hero wrap">
+        <div class="eyebrow">agterm-win 0.47.1 · <a href="./">рецепти</a></div>
+        <h1>Позначити недавніх агентів</h1>
+        <p class="lede">Одна клавіша показує сесії, агенти яких нещодавно повідомили статус, і над чим працює кожен. Зніміть позначку з будь-яких — решту буде позначено прапорцем, і бічна панель покаже лише їх.</p>
+        <p class="toc"><a href="#shots">В agterm-win</a> · <a href="#setup">Налаштування</a> · <a href="#agents">З агентами</a> · <a href="https://github.com/umputun/agterm/tree/master/cookbook/flag-recent-agents">Рецепт</a></p>
+      </div>
+      <section id="shots">
+        <div class="wrap">
+          <h2><a class="anchor" href="#shots">В agterm-win</a></h2>
+          <p class="sub">Сесії PowerShell у власному вікні agterm-win, рецепт запущено клавішею через Git Bash, тема Nordic Blue Dark. Статуси й рядки контексту опубліковано через <code>agtermctl session status</code> і <code>session context</code> — ті самі виклики, що роблять хуки агента.</p>
+          <figure class="docshot" id="shot-1">
+            <a href="../assets/cookbook/flag-recent-agents-1.webp"><img src="../assets/cookbook/flag-recent-agents-1.webp" width="1813" height="1020" loading="lazy"
+              alt="Діалог Flag recent sessions зі списком трьох сесій агентів, кожна зі статусом, давністю та рядком контексту" /></a>
+            <figcaption>Ctrl+Shift+U показує всі сесії, які активні або змінили статус за останні 30 хвилин, усі позначені, з рядком, у якому кожен агент описує, що робить. Звичайна <em>shell</em> до списку не потрапляє.</figcaption>
+          </figure>
+          <figure class="docshot" id="shot-2">
+            <a href="../assets/cookbook/flag-recent-agents-2.webp"><img src="../assets/cookbook/flag-recent-agents-2.webp" width="1813" height="1020" loading="lazy"
+              alt="Бічна панель у поданні позначених, що показує лише три сесії агентів" /></a>
+            <figcaption>Після OK позначені сесії отримують прапорець, а бічна панель перемикається на подання позначених: агенти й нічого більше.</figcaption>
+          </figure>
+        </div>
+      </section>
+      <section id="setup">
+        <div class="wrap">
+          <h2><a class="anchor" href="#setup">Налаштування</a></h2>
+          <p class="sub">Нативно, з Git for Windows і jq (<code>winget install jqlang.jq</code>). У Git Bash:</p>
+          <pre><span class="prompt">$ </span>mkdir -p ~/bin
+<span class="prompt">$ </span>cp agt-flag-recent.sh ~/bin/
+<span class="prompt">$ </span>printf '#!/bin/sh\nexec jq.exe -b "$@"\n' &gt; ~/bin/jq</pre>
+          <p>Останній рядок — обгортка <code>jq</code>, потрібна Git Bash: нативний <code>jq.exe</code> завершує рядки CRLF, і <code>\r</code> потрапив би в діалог як керівний символ. Далі додайте клавішу в <code>keymap.conf</code> (Edit ▸ Preferences ▸ Edit Keymap) і перезавантажте його:</p>
+          <pre>command "Flag Recent" ctrl+shift+u --error-hud "C:\Program Files\Git\bin\bash.exe" -lc "$HOME/bin/agt-flag-recent.sh"</pre>
+          <p><code>FLAG_RECENT_MINUTES=60</code> перед шляхом до скрипта розширює часове вікно.</p>
+        </div>
+      </section>
+      <section id="agents">
+        <div class="wrap">
+          <h2><a class="anchor" href="#agents">З агентами</a></h2>
+          <ul>
+            <li>Один раз встановіть хуки статусу (Help ▸ Install Agent Status Hooks…): тоді Claude Code, Codex, Copilot CLI та agy самі показують статуси active, blocked і completed на своїх сесіях у бічній панелі — нативно й у WSL.</li>
+            <li>Попросіть агента вести рядок контексту сесії (<code>agtermctl session context "…"</code>) або встановіть рецепт session-context-nudge: саме цей рядок діалог показує під кожною сесією.</li>
+            <li>Коли працює з пів дюжини агентів, одна клавіша збирає тих, хто щось робив за останні пів години, у подання позначених; сітка дашборда позначених показує їх поруч.</li>
+            <li>Рецепт працює з власним вікном ПК: agterm-server у WSL не надає подання бічної панелі, тож запускайте його нативно, де звітують агенти в локальних сесіях.</li>
+          </ul>
+          <p>Рецепт, як він працює і його обмеження: <a href="https://github.com/umputun/agterm/tree/master/cookbook/flag-recent-agents">cookbook/flag-recent-agents</a>.</p>
+          <p class="toc"><a href="./">Усі рецепти</a></p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <span class="grow">agterm-win — порт <a href="https://agterm.com">agterm</a> від Umputun для Windows; дизайн інтерфейсу натхненний <a href="https://github.com/yeroo/agwinterm">agwinterm</a>, а підхід до хоста — <a href="https://github.com/melonamin/agterm-linux">agterm-linux</a>. Ліцензія MIT.</span>
+        <a href="https://github.com/andriyg76/agterm-win">Вихідний код</a>
+        <a href="https://github.com/andriyg76/agterm-win/issues">Задачі</a>
+        <a href="https://github.com/andriyg76/agterm-win/releases">Релізи</a>
+        <a href="https://community.chocolatey.org/packages/agterm-win">Chocolatey</a>
+      </div>
+    </footer>
+  </body>
+</html>

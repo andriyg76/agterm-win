@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>agterm-win і WSL</title>
+    <meta
+      name="description"
+      content="Як agterm-win працює з WSL: локальні сесії WSL, змінні AGTERM у WSL bash, agterm-server і його сесії, команди та розв'язання проблем."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="agterm-win і WSL" />
+    <meta
+      property="og:description"
+      content="Як agterm-win працює з WSL: локальні сесії WSL, змінні AGTERM у WSL bash, agterm-server і його сесії, команди та розв'язання проблем."
+    />
+    <meta property="og:image" content="assets/screenshot-control-api.webp" />
+    <meta property="og:site_name" content="agterm-win" />
+    <link rel="icon" href="assets/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png" />
+    <link rel="apple-touch-icon" href="assets/icon-180.png" />
+    <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="alternate" hreflang="en" href="https://agterm-win.gushuley.com/wsl" />
+    <link rel="alternate" hreflang="uk" href="https://agterm-win.gushuley.com/uk/wsl" />
+    <link rel="alternate" hreflang="x-default" href="https://agterm-win.gushuley.com/wsl" />
+    <script src="site.js"></script>
+    <link rel="stylesheet" href="style.css?v=13" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="wrap">
+        <a class="brand" href="./"><img src="assets/icon-180.png" alt="" />agterm-win</a>
+        <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">menu</button>
+        <nav id="site-nav">
+          <a href="./#install" class="keep">встановлення</a>
+          <a href="./#features">можливості</a>
+          <a href="wsl">wsl</a>
+          <a href="phone">iphone</a>
+          <a href="cookbook/">рецепти</a>
+          <a href="./#agents">API керування</a>
+          <a href="gallery">знімки</a>
+          <a href="https://github.com/andriyg76/agterm-win" class="keep">github</a>
+          <a href="wsl" class="lang" hreflang="en" lang="en" aria-current="true">EN</a>
+          <a href="uk/wsl" class="lang" hreflang="uk" lang="uk">УКР</a>
+        </nav>
+      </div>
+    </header>
+    <main class="doc">
+      <div class="hero wrap">
+        <div class="eyebrow">agterm-win 0.45.1 · посібник</div>
+        <h1>WSL в agterm-win</h1>
+        <p class="lede">
+          Саме у WSL agterm-win найбільше відрізняється від agterm на macOS. Оболонки Linux працюють поруч із PowerShell
+          на тій самій бічній панелі, а agterm-server тримає Linux-сесії живими всередині дистрибутиву — там, де на
+          Windows зазвичай і працюють агенти для програмування.
+        </p>
+        <p class="toc">
+          <a href="#two-ways">Два способи запустити Linux</a> · <a href="#local">Локальні сесії WSL</a> ·
+          <a href="#environment">Змінні AGTERM у WSL bash</a> · <a href="#server">agterm-server</a> ·
+          <a href="#server-sessions">Робота в серверній сесії</a> · <a href="#commands">Команди</a> ·
+          <a href="#troubleshooting">Розв'язання проблем</a>
+        </p>
+      </div>
+
+      <section id="two-ways">
+        <div class="wrap">
+          <h2><a class="anchor" href="#two-ways">Два способи запустити Linux</a></h2>
+          <p class="sub">Дистрибутив може бути звичайною оболонкою в головному вікні або сервером, чиї сесії переживають застосунок.</p>
+          <div class="table-scroll"><table>
+            <thead><tr><th></th><th>Локальна сесія WSL</th><th>Сесія agterm-server</th></tr></thead>
+            <tbody>
+              <tr><th>Як запустити</th><td>Session ▸ New Session ▸ <em>WSL &lt;distribution&gt;</em></td>
+                <td>Session ▸ New Session Elsewhere ▸ Start agterm-server in ▸ <em>&lt;distribution&gt;</em></td></tr>
+              <tr><th>Де з'являється</th><td>У головному вікні, поруч із PowerShell і Command Prompt</td>
+                <td>В окремому вікні, по одному на дистрибутив</td></tr>
+              <tr><th>Як працює</th><td><code>wsl.exe -d &lt;distribution&gt; --cd ~</code> у локальній панелі</td>
+                <td>Оболонка у власному демоні сесій дистрибутиву, під користувацьким сервісом systemd agterm-server</td></tr>
+              <tr><th>Коли agterm-win закривається</th><td>Завершується разом із застосунком, як будь-яка локальна сесія, якщо її не зберігає Settings ▸ General ▸ Restore sessions</td>
+                <td>Продовжує працювати; наступний запуск знову під'єднується до неї</td></tr>
+              <tr><th>agtermctl з Linux</th><td><code>agtermctl.exe</code>, CLI для Windows, через interop WSL</td>
+                <td><code>agtermctl</code>, CLI для Linux, який встановлює agterm-server</td></tr>
+              <tr><th>Статус агента і skill</th><td>У Linux не встановлені; агент там не повідомляє статусу</td>
+                <td>Встановлені для Claude Code, Codex та інших у дистрибутиві</td></tr>
+              <tr><th>Потрібно</th><td>Будь-який дистрибутив WSL</td><td>WSL 2 із systemd, x86_64 або arm64</td></tr>
+            </tbody>
+          </table></div>
+          <p>Запускайте агентів для програмування в серверних сесіях: їхній статус потрапляє на бічну панель, і вони
+            переживають закриття застосунку. Локальна сесія годиться для швидкої оболонки.</p>
+        </div>
+      </section>
+
+      <section id="local">
+        <div class="wrap">
+          <h2><a class="anchor" href="#local">Локальні сесії WSL</a></h2>
+          <p class="sub">Кожен встановлений дистрибутив — це профіль запуску з назвою <em>WSL &lt;distribution&gt;</em>.</p>
+          <ul>
+            <li><strong>Відкрийте його</strong> через Session ▸ New Session або меню сесії ▸ Local Profiles. Зробіть його
+              типовим через Session ▸ New Session ▸ Default Profile, щоб нові сесії відкривали саме його.</li>
+            <li><strong>Бічна панель стежить за текою.</strong> agterm-win передає bash <code>PROMPT_COMMAND</code>, що
+              повідомляє поточну теку, тож сесія називається за нею, а Reveal in Explorer відкриває її як
+              <code>\\wsl.localhost\…</code>.</li>
+            <li><strong>Перетягніть файли</strong> на сесію — і вони вводяться як шляхи Linux, <code>/mnt/c/…</code>.</li>
+            <li><strong>Власний профіль</strong>, наприклад з іншим користувачем чи початковою текою, додається в
+              <code>profiles.properties</code> (Edit ▸ Preferences ▸ Edit Launch Profiles…), наприклад
+              <code>Ubuntu as root = wsl.exe -d Ubuntu -u root --cd ~</code>.</li>
+          </ul>
+          <p>Галерея: <a href="gallery#menu-new-session">New Session із профілями WSL</a> ·
+            <a href="gallery#settings-general">Settings ▸ General</a>.</p>
+        </div>
+      </section>
+
+      <section id="environment">
+        <div class="wrap">
+          <h2><a class="anchor" href="#environment">Змінні AGTERM у WSL bash</a></h2>
+          <p class="sub">agtermctl.exe працює з WSL bash як є. Щоб бачити ідентифікатори сесії в самому bash, один раз експортуйте їх через WSLENV.</p>
+          <p>Кожна панель отримує змінні <code>AGTERM_*</code>, які підказують <code>agtermctl</code>, в якому agterm-win і
+            в якій сесії він працює. <code>wsl.exe</code> передає змінні Windows у Linux лише тоді, коли їх названо в
+            <code>WSLENV</code>, тож типово bash у локальній сесії WSL не має жодної з них. Проте програми Windows,
+            запущені з цього bash, працюють із повним середовищем Windows панелі.</p>
+          <div class="table-scroll"><table>
+            <thead><tr><th>Змінна</th><th>У bash, типово</th><th>У bash, із WSLENV нижче</th><th>У програмі Windows, запущеній із bash</th></tr></thead>
+            <tbody>
+              <tr><td><code>AGTERM_SESSION_ID</code>, <code>AGTERM_PANE_ID</code>, <code>AGTERM_PANE</code></td><td>ні</td><td>так</td><td>так</td></tr>
+              <tr><td><code>AGTERM_WINDOW_ID</code>, <code>AGTERM_WORKSPACE_ID</code>, <code>AGTERM_ENABLED</code></td><td>ні</td><td>так</td><td>так</td></tr>
+              <tr><td><code>AGTERM_SOCKET</code>, <code>AGTERM_STATE_DIR</code></td><td>ні</td><td>як шляхи <code>/mnt/c/…</code></td><td>так</td></tr>
+            </tbody>
+          </table></div>
+          <h3>Керування agterm-win з WSL bash</h3>
+          <p>Викликайте CLI для Windows, <code>agtermctl.exe</code>. Він працює із середовищем Windows панелі, тож
+            дістається до agterm-win, якому належить панель, і типово діє на цю сесію — точно як у PowerShell. Без налаштувань.</p>
+          <pre><span class="prompt">$ </span>agtermctl.exe session rename "build in WSL"
+<span class="prompt">$ </span>agtermctl.exe session status blocked
+<span class="prompt">$ </span>agtermctl.exe session context "waiting for review"
+<span class="prompt">$ </span>agtermctl.exe notify "tests done"
+<span class="prompt">$ </span>agtermctl.exe tree --json | jq '.result.tree.workspaces[].sessions[].name'</pre>
+          <figure class="docshot" id="local-agtermctl">
+            <img src="assets/docs/wsl-local-agtermctl.webp" width="1286" height="753" loading="lazy"
+              alt="agtermctl.exe, запущений із bash у локальній сесії WSL, перейменовує її, позначає як blocked і задає її контекст" />
+            <figcaption>agtermctl.exe із bash у локальній сесії WSL: бічна панель і заголовок оновлюються одразу.</figcaption>
+          </figure>
+          <p><code>agtermctl.exe</code> знаходиться за назвою, поки дистрибутив додає PATH Windows
+            (<code>appendWindowsPath</code> у <code>/etc/wsl.conf</code>, типово увімкнено). Інсталятор і Chocolatey
+            додають теку agterm-win до PATH користувача, а застосунок із Microsoft Store додає псевдонім <code>agtermctl.exe</code>.
+            Щоб писати <code>agtermctl</code>, як на інших платформах, створіть псевдонім:</p>
+          <pre><span class="prompt">$ </span>echo 'alias agtermctl=agtermctl.exe' &gt;&gt; ~/.bashrc</pre>
+          <h3>Експорт середовища agterm-win у WSL bash</h3>
+          <p>Для Linux-скрипта, якому потрібен ідентифікатор сесії, наприклад <code>--target "$AGTERM_SESSION_ID"</code> чи
+            повідомлення іншій панелі, один раз назвіть змінні у <code>WSLENV</code> свого користувача Windows, а потім
+            перезапустіть agterm-win, щоб його сесії стартували з ним. <code>/u</code> передає змінну з Windows у Linux,
+            а <code>/up</code> ще й перетворює шлях Windows на шлях <code>/mnt/c/…</code>:</p>
+          <pre><span class="prompt">PS&gt; </span>setx WSLENV "AGTERM_ENABLED/u:AGTERM_SESSION_ID/u:AGTERM_PANE/u:AGTERM_PANE_ID/u:AGTERM_WINDOW_ID/u:AGTERM_WORKSPACE_ID/u:AGTERM_SOCKET/up:AGTERM_STATE_DIR/up"</pre>
+          <p>Якщо <code>WSLENV</code> уже має записи, допишіть ці до них через <code>:</code>, а не замінюйте їх;
+            перевірте командою <code>echo $env:WSLENV</code>. agterm-win додає власний <code>PROMPT_COMMAND/u</code> до
+            того, що ви задали. Програма Linux не може під'єднатися до сокета керування Windows, тож і далі викликайте
+            <code>agtermctl.exe</code>; шляхи в bash — для скриптів, які їх логують або передають далі.</p>
+        </div>
+      </section>
+
+      <section id="server">
+        <div class="wrap">
+          <h2><a class="anchor" href="#server">agterm-server</a></h2>
+          <p class="sub">Сервер, який agterm використовує для Linux-хостів, встановлений у дистрибутиві WSL і під'єднаний з окремого вікна.</p>
+          <h3>Запуск</h3>
+          <ol>
+            <li>Виберіть <strong>Session ▸ New Session Elsewhere ▸ Start agterm-server in ▸ <em>&lt;distribution&gt;</em></strong>.</li>
+            <li>Першого разу agterm-win запитає, чи запускати його щоразу, коли відкривається agterm-win. Змінити це можна
+              згодом у <a href="gallery#settings-general">Settings ▸ General ▸ Start agterm-server at launch in</a>.</li>
+            <li>Відкривається вікно з назвою дистрибутиву. Його бічна панель містить робочі простори й сесії сервера;
+              Ctrl+N у ньому запускає там Linux-сесію.</li>
+          </ol>
+          <h3>Що робить встановлення</h3>
+          <p>Коли в дистрибутиві немає agterm-server або стоїть інша версія, agterm-win встановлює ту, що зібрана для його
+            власного релізу, показуючи кожен крок у вікні:</p>
+          <ul>
+            <li>дізнається в дистрибутиву його архітектуру, завантажує tarball цього релізу з
+              <a href="https://github.com/andriyg76/agterm-win/releases">GitHub</a> і звіряє його із sha256, вбудованим
+              в agterm-win;</li>
+            <li>розпаковує його в <code>~/.local/lib/agterm-server</code> і запускає його інсталятор від вашого користувача:
+              користувацький сервіс systemd, <code>agtermctl</code> для Linux у <code>~/.local/bin</code>, хуки статусу
+              агентів для Claude Code і Codex (та інших, які знайде), skill agterm для агентів і рядок у <code>~/.bashrc</code> та
+              <code>~/.zshrc</code>, що їх завантажує;</li>
+            <li>у дистрибутиві, який WSL щойно завантажив, чекає на користувацький менеджер systemd і повторює невдале встановлення.</li>
+          </ul>
+          <p>Права root не потрібні. Без мережі завантажте tarball самостійно й запустіть
+            <code>agtermctl server install &lt;name&gt; --from &lt;file&gt;</code>; він однаково має збігатися із sha256.</p>
+          <h3>Які дистрибутиви пропонуються</h3>
+          <p>Кожен дистрибутив, який показує <code>wsl.exe --list</code>, через <code>remotes.conf</code>
+            (Edit ▸ Preferences ▸ Edit Remotes…). Коли файлу ще немає, agterm-win створює його з одним записом
+            на дистрибутив:</p>
+          <pre>[remote.Ubuntu]
+wsl = 'Ubuntu'
+
+[remote.Debian]
+wsl = 'Debian'</pre>
+          <p>Назву в <code>[remote.NAME]</code> використовують меню, заголовок вікна і <code>--remote</code>.
+            Для дистрибутиву, встановленого пізніше, додайте окремий запис.</p>
+          <h3>Час життя</h3>
+          <p>Кожна сесія живе у власному демоні всередині дистрибутиву, тож закриття agterm-win чи його серверного вікна
+            залишає сесії працювати, а наступний запуск під'єднується до них. Сесія, чия оболонка завершилася, лишається на
+            бічній панелі як завершена, доки ви її не закриєте. Вимкнення дистрибутиву (<code>wsl --shutdown</code>,
+            перезапуск Windows) завершує його сесії.</p>
+          <p>Галерея: <a href="gallery#wsl-editor">редактор у серверній сесії</a> ·
+            <a href="gallery#agents">два агенти в серверних сесіях</a>.</p>
+        </div>
+      </section>
+
+      <section id="server-sessions">
+        <div class="wrap">
+          <h2><a class="anchor" href="#server-sessions">Робота в серверній сесії</a></h2>
+          <p class="sub">Серверна сесія — це login-оболонка Linux з agtermctl для Linux і заданими змінними AGTERM.</p>
+          <ul>
+            <li><strong>agtermctl</strong> — це збірка для Linux у <code>PATH</code>. Він спілкується з agterm-server, який
+              передає agterm-win усе, що потребує екрана: сповіщення, HUD чи запитання.</li>
+            <li><strong>Агенти повідомляють статус.</strong> Claude Code і Codex, запущені в серверній сесії, задають
+              індикатор сесії через хуки, додані встановленням; у Windows нічого налаштовувати не треба.</li>
+            <li><strong>Skill agterm</strong> встановлено для Claude Code, тож агент там може перейменувати свою сесію,
+              написати іншій сесії або поставити вам запитання.</li>
+            <li><strong>Сесії спілкуються між собою</strong> через <code>agtermctl msg send --to SESSION:PANE</code> і
+              <code>agtermctl msg read --wait</code>; <a href="./#agents">демо</a> показує, як це роблять два агенти.</li>
+          </ul>
+          <pre><span class="prompt">$ </span>agtermctl session rename "fix login test" --target "$AGTERM_SESSION_ID"
+<span class="prompt">$ </span>agtermctl session status active --target "$AGTERM_SESSION_ID"
+<span class="prompt">$ </span>agtermctl ask "Deploy?" --button y=Yes --button n=No --target "$AGTERM_SESSION_ID"
+<span class="prompt">$ </span>echo "tests passed" | agtermctl msg send --to "$OTHER_SESSION:$OTHER_PANE" --stdin</pre>
+          <h3>Відомі обмеження у 0.45.1</h3>
+          <ul>
+            <li>Передавайте <code>--target "$AGTERM_SESSION_ID"</code>: без нього команди, що діють на сесію, відповідають
+              <code>no such session: active</code> (<a href="https://github.com/andriyg76/agterm-win/issues/272">#272</a>).
+              Хуки агентів це вже роблять.</li>
+            <li><code>ask</code> із <code>--pane-id</code> ніколи не показується; не вказуйте його
+              (<a href="https://github.com/andriyg76/agterm-win/issues/278">#278</a>).</li>
+            <li><code>session type</code> і <code>session text</code> дістаються лише до сесії, вибраної в серверному
+              вікні (<a href="https://github.com/andriyg76/agterm-win/issues/277">#277</a>).</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="commands">
+        <div class="wrap">
+          <h2><a class="anchor" href="#commands">Команди</a></h2>
+          <p class="sub">Те саме, що й у меню, з PowerShell або з WSL через agtermctl.exe.</p>
+          <div class="table-scroll"><table>
+            <thead><tr><th>Команда</th><th>Що робить</th></tr></thead>
+            <tbody>
+              <tr><td><code>agtermctl window remote open Ubuntu</code></td><td>Запускає agterm-server у цьому дистрибутиві, за потреби встановлюючи його, і відкриває його вікно</td></tr>
+              <tr><td><code>agtermctl window list</code></td><td>Перелічує вікна; серверне вікно показує <code>remote.host</code> і <code>remote.state</code> (<code>connected</code> після під'єднання)</td></tr>
+              <tr><td><code>agtermctl session new --remote Ubuntu</code></td><td>Запускає сесію на цьому сервері; назвіть її потім через <code>session rename</code>, бо <code>--remote</code> не приймає <code>--name</code></td></tr>
+              <tr><td><code>agtermctl tree --window &lt;id&gt;</code></td><td>Робочі простори й сесії серверного вікна</td></tr>
+              <tr><td><code>agtermctl server install Ubuntu [--from FILE]</code></td><td>Встановлює чи оновлює там agterm-server, не відкриваючи вікна</td></tr>
+              <tr><td><code>agtermctl session new --command "wsl.exe -d Ubuntu --cd ~"</code></td><td>Локальна сесія WSL зі скрипта</td></tr>
+            </tbody>
+          </table></div>
+          <p>Усі інші команди: <a href="commands">команди agterm-win</a>.</p>
+        </div>
+      </section>
+
+      <section id="troubleshooting">
+        <div class="wrap">
+          <h2><a class="anchor" href="#troubleshooting">Розв'язання проблем</a></h2>
+          <p class="sub">Панель повідомлень серверного вікна каже, що саме не вдалося; її Open Log відкриває <code>agterm-win.log</code>.</p>
+          <ul>
+            <li><strong>systemd вимкнено.</strong> agterm-server — це користувацький сервіс systemd. Увімкніть systemd у
+              дистрибутиві, а потім перезапустіть його з PowerShell:
+              <pre><span class="prompt">$ </span>printf '[boot]\nsystemd=true\n' | sudo tee -a /etc/wsl.conf
+<span class="prompt">PS&gt; </span>wsl --terminate Ubuntu</pre></li>
+            <li><strong>«WSLg hides the systemd user bus».</strong> Встановлення завершилося, але сервіс не зміг запуститися;
+              скористайтеся кнопкою Restart Distribution у повідомленні або <code>wsl --terminate &lt;distribution&gt;</code>.</li>
+            <li><strong>«agent hooks are incomplete».</strong> Запустіть <code>agterm-server install-hooks</code> у
+              дистрибутиві після того, як агента там уже було запущено.</li>
+            <li><strong>Завантаження не вдається.</strong> agterm-win потребує github.com раз на реліз; за проксі використовуйте
+              <code>agtermctl server install &lt;name&gt; --from &lt;file&gt;</code>.</li>
+            <li><strong><code>agtermctl.exe: command not found</code> у локальній сесії.</strong> Дистрибутив не додає
+              PATH Windows; викликайте його за повним шляхом або створіть псевдонім, як описано вище.</li>
+            <li><strong>32-бітна чи інша архітектура.</strong> agterm-server зібрано лише для x86_64 і arm64.</li>
+          </ul>
+          <p>Більше: <a href="https://github.com/andriyg76/agterm-win/blob/windows-port/docs/windows-troubleshooting.md">розв'язання проблем у Windows</a> ·
+            <a href="https://github.com/andriyg76/agterm-win/issues">повідомити про проблему</a>.</p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <span class="grow">agterm-win — порт для Windows термінала <a href="https://agterm.com">agterm</a> від Umputun, з дизайном інтерфейсу за мотивами <a href="https://github.com/yeroo/agwinterm">agwinterm</a> і підходом до хостів з <a href="https://github.com/melonamin/agterm-linux">agterm-linux</a>. Ліцензія MIT.</span>
+        <a href="https://github.com/andriyg76/agterm-win">Код</a>
+        <a href="https://github.com/andriyg76/agterm-win/issues">Issues</a>
+        <a href="https://github.com/andriyg76/agterm-win/releases">Релізи</a>
+        <a href="https://community.chocolatey.org/packages/agterm-win">Chocolatey</a>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Перемикач вікон · рецепти agterm-win</title>
+    <meta name="description" content="Клавіша на кожен номер вікна та вікно вибору з усіма вікнами, яке показує, де ви в кожному з них і які агенти там завершили роботу чи чекають на вас." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Перемикач вікон · рецепти agterm-win" />
+    <meta property="og:description" content="Клавіша на кожен номер вікна та вікно вибору з усіма вікнами, яке показує, де ви в кожному з них і які агенти там завершили роботу чи чекають на вас." />
+    <meta property="og:image" content="../assets/cookbook/window-switcher-1.webp" />
+    <meta property="og:site_name" content="agterm-win" />
+    <link rel="icon" href="../assets/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32.png" />
+    <link rel="apple-touch-icon" href="../assets/icon-180.png" />
+    <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="alternate" hreflang="en" href="https://agterm-win.gushuley.com/cookbook/window-switcher" />
+    <link rel="alternate" hreflang="uk" href="https://agterm-win.gushuley.com/uk/cookbook/window-switcher" />
+    <link rel="alternate" hreflang="x-default" href="https://agterm-win.gushuley.com/cookbook/window-switcher" />
+    <script src="../site.js"></script>
+    <link rel="stylesheet" href="../style.css?v=13" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="wrap">
+        <a class="brand" href="../"><img src="../assets/icon-180.png" alt="" />agterm-win</a>
+        <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">menu</button>
+        <nav id="site-nav">
+          <a href="../#install" class="keep">встановлення</a>
+          <a href="../#features">можливості</a>
+          <a href="../wsl">wsl</a>
+          <a href="../phone">iphone</a>
+          <a href="../cookbook/">рецепти</a>
+          <a href="../gallery">знімки</a>
+          <a href="https://github.com/andriyg76/agterm-win" class="keep">github</a>
+          <a href="window-switcher" class="lang" hreflang="en" lang="en" aria-current="true">EN</a>
+          <a href="../uk/cookbook/window-switcher" class="lang" hreflang="uk" lang="uk">УКР</a>
+        </nav>
+      </div>
+    </header>
+    <main class="doc">
+      <div class="hero wrap">
+        <div class="eyebrow">agterm-win 0.47.1 · <a href="./">рецепти</a></div>
+        <h1>Перемикач вікон</h1>
+        <p class="lede">Клавіша на кожен номер вікна та вікно вибору з усіма вікнами, яке показує, де ви в кожному з них і які агенти там завершили роботу чи чекають на вас.</p>
+        <p class="toc"><a href="#shots">В agterm-win</a> · <a href="#setup">Налаштування</a> · <a href="#agents">З агентами</a> · <a href="https://github.com/umputun/agterm/tree/master/cookbook/window-switcher">Рецепт</a></p>
+      </div>
+      <section id="shots">
+        <div class="wrap">
+          <h2><a class="anchor" href="#shots">В agterm-win</a></h2>
+          <p class="sub">Три вікна PowerShell і вікно agterm-server з WSL в agterm-win, рецепт запускається клавішею через Git Bash, тема Nordic Blue Dark. Статуси виставлено через <code>agtermctl session status</code>, як це роблять хуки агента.</p>
+          <figure class="docshot" id="shot-1">
+            <a href="../assets/cookbook/window-switcher-1.webp"><img src="../assets/cookbook/window-switcher-1.webp" width="1813" height="1020" loading="lazy"
+              alt="Вікно вибору зі списком вікон shop, billing, docs і Ubuntu: заблокований агент у billing і завершений у docs" /></a>
+            <figcaption>Ctrl+Alt+= показує всі вікна з їхньою клавішею, сесією, яку видно у вікні, і ◆ для кожного агента, що там чекає: заблокований у <em>billing</em>, завершений у <em>docs</em>. Вікно agterm-server, <em>Ubuntu</em>, — таке саме вікно, як інші.</figcaption>
+          </figure>
+        </div>
+      </section>
+      <section id="setup">
+        <div class="wrap">
+          <h2><a class="anchor" href="#setup">Налаштування</a></h2>
+          <p class="sub">Нативно, з Git for Windows і jq (<code>winget install jqlang.jq</code>). У Git Bash:</p>
+          <pre><span class="prompt">$ </span>mkdir -p ~/bin
+<span class="prompt">$ </span>cp window-switcher.sh ~/bin/
+<span class="prompt">$ </span>printf '#!/bin/sh\nexec jq.exe -b "$@"\n' &gt; ~/bin/jq</pre>
+          <p>Потім у <code>keymap.conf</code> (Edit ▸ Preferences ▸ Edit Keymap) додайте рядок для вікна вибору й по рядку на кожен номер і перезавантажте його:</p>
+          <pre>command "Pick Window"  ctrl+alt+=  "C:\Program Files\Git\bin\bash.exe" -lc "$HOME/bin/window-switcher.sh pick"
+command "Window 1"     ctrl+alt+1  "C:\Program Files\Git\bin\bash.exe" -lc "$HOME/bin/window-switcher.sh goto 1"</pre>
+          <p>Не на Mac вікно вибору показує номери як Ctrl+Alt+N; якщо ви прив’язали інші клавіші, змініть це через <code>KEY_LABEL</code>.</p>
+        </div>
+      </section>
+      <section id="agents">
+        <div class="wrap">
+          <h2><a class="anchor" href="#agents">З агентами</a></h2>
+          <ul>
+            <li>Дайте кожному проєкту чи кожному довготривалому агентові окреме вікно: лічильник ◆ у вікні вибору покаже, у яких вікнах агент завершив роботу або заблокований і як давно, без переходу туди.</li>
+            <li>Агент вікна, на яке ви зараз дивитеся, не враховується, тож значки завжди вказують кудись в інше місце.</li>
+            <li>Рецепт працює зі списком вікон самого ПК: вікно agterm-server у ньому є, і його можна вибрати, але без показаної сесії та значків агентів — їх рецепт читає лише з локальних вікон.</li>
+          </ul>
+          <p>Рецепт, як він працює і його обмеження: <a href="https://github.com/umputun/agterm/tree/master/cookbook/window-switcher">cookbook/window-switcher</a>.</p>
+          <p class="toc"><a href="./">Усі рецепти</a></p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <span class="grow">agterm-win — порт <a href="https://agterm.com">agterm</a> від Umputun для Windows; дизайн інтерфейсу натхненний <a href="https://github.com/yeroo/agwinterm">agwinterm</a>, а підхід до хоста — <a href="https://github.com/melonamin/agterm-linux">agterm-linux</a>. Ліцензія MIT.</span>
+        <a href="https://github.com/andriyg76/agterm-win">Вихідний код</a>
+        <a href="https://github.com/andriyg76/agterm-win/issues">Задачі</a>
+        <a href="https://github.com/andriyg76/agterm-win/releases">Релізи</a>
+        <a href="https://community.chocolatey.org/packages/agterm-win">Chocolatey</a>
+      </div>
+    </footer>
+  </body>
+</html>
