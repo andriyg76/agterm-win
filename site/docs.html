@@ -1034,8 +1034,8 @@ agtermctl session new --remote srv --window &quot;$win&quot;                   #
 <h3 id="phone-pair">Pair the phone with a host</h3>
 <p>Pairing takes one scan of a code the host shows:</p>
 <ul>
-<li><strong>A Mac.</strong> Open <strong>Settings ▸ Phones ▸ Add Phone…</strong>. The sheet shows the code at once, with the address the phone dials; pick another from the menu when the phone reaches the Mac by another name.</li>
-<li><strong>An agterm-server host.</strong> Run <code>agtermctl phone pair</code> in a terminal. It prints the code and waits for the phone, then asks you to confirm it.</li>
+<li><strong>A Mac.</strong> Open <strong>Settings ▸ Phones ▸ Add Phone…</strong>. The sheet shows the code at once, with the address the phone dials; pick another from the menu when the phone reaches the Mac by another name. <strong>File ▸ Pair Phone to Current Window…</strong> in a local window opens the same sheet.</li>
+<li><strong>An agterm-server host.</strong> In a remote window on that host, choose <strong>File ▸ Pair Phone to Current Window…</strong>, also in the command palette (the <code>pair_phone</code> action). The sheet shows the host's code, then the six digits the phone shows, with <strong>Add Phone</strong> and <strong>Decline</strong>. Closing the sheet, or losing the connection, withdraws the code. Or run <code>agtermctl phone pair</code> in a terminal there: it prints the code and waits for the phone, then asks you to confirm it.</li>
 </ul>
 <p>On the phone, tap <strong>Add a host</strong>, check the name the host will list the phone as, and point the camera at the code. agterm gets the same name, iPhone, for every iPhone, so give each phone its own; the phone keeps it for the next host. The phone checks the host's identity, installs its own key and shows <strong>Paired</strong>; the Mac's sheet then names the phone. With <code>phone pair</code> the phone first shows six digits, and the terminal asks <code>NAME asks to pair</code> with the same digits: type <code>y</code> or <code>yes</code> when they match, and it prints <code>added NAME</code>. Any other answer, no answer within two minutes, or Ctrl-C leaves the phone out, and the phone says the host did not confirm it. Without a camera, press <strong>Copy Code</strong> on the Mac, or run <code>phone pair --show-code</code>, and tap <strong>Paste</strong> on the phone.</p>
 <p>A code expires after five minutes, works once, and can only add a phone. Anyone who scans it before then can add a phone to your account, so show it to your own phone only; closing the sheet, quitting agterm or pressing Ctrl-C removes it. A phone that already lists the host says so and leaves the code unused. A phone that removed the host while the host kept its key pairs again with the same entry, and the code ends.</p>
@@ -1328,6 +1328,7 @@ custom_command_palette   show_attention
 select_theme   toggle_fullscreen   toggle_terminal_zoom
 dashboard   attach_remote   attach_remote_attention
 new_remote_session   open_remote_window   detached_sessions
+pair_phone
 edit_flagged_sessions   edit_focused_workspaces</code></pre>
 <p><code>toggle_fullscreen</code> (⌃⌘F by default) has no menu item of its own: macOS adds its own Enter Full Screen item to the View menu and shows Globe+F there. Both work, and rebinding <code>toggle_fullscreen</code> changes agterm's chord as usual; it just does not appear next to that menu item.</p>
 <h3 id="keymap-commands">Custom commands</h3>

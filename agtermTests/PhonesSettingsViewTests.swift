@@ -135,4 +135,59 @@ struct PhonesSettingsViewTests {
         #expect(inviteRows == 0)
         #expect(settings.invites.ids.isEmpty)
     }
+
+    @Test func anAddressThatIsNotHostOrHostPortRevokesTheCodeOnScreen() async throws {
+        let settings = settings()
+        let model = AddPhoneModel(settings: settings, identity: settings.system, poll: .milliseconds(10))
+        let showing = Task { await model.show(address: "mac.local") }
+        #expect(await eventually { if case .issued = model.step { true } else { false } })
+        #expect(inviteRows == 1)
+
+        await model.show(address: "mac.local:99999")
+        await showing.value
+
+        #expect(model.step == .refused("mac.local:99999 is not a host or host:port"))
+        #expect(inviteRows == 0)
+    }
+
+    @Test func anAddressWithoutAPortGoesBackToSshdsPort() async throws {
+        let settings = settings()
+        let model = AddPhoneModel(settings: settings, identity: settings.system, poll: .milliseconds(10))
+        await model.prepare()
+        let forwarded = Task { await model.show(address: "relay.example.com:22022") }
+        #expect(await eventually { if case .issued(let code, _) = model.step { code.port == 22022 } else { false } })
+        let plain = Task { await model.show(address: "mac.local") }
+        #expect(await eventually { if case .issued(let code, _) = model.step { code.port == 22 && code.host == "mac.local" } else { false } })
+        await model.close()
+        await forwarded.value
+        await plain.value
+        #expect(inviteRows == 0)
+    }
+
+    @Test func aCodeThatCannotBeRemovedBlocksEveryNewAddressValidOrNot() async throws {
+        let settings = settings()
+        let model = AddPhoneModel(settings: settings, identity: settings.system, poll: .milliseconds(10))
+        let showing = Task { await model.show(address: "mac.local") }
+        #expect(await eventually { if case .issued = model.step { true } else { false } })
+        let directory = file.deletingLastPathComponent().path
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: directory)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory) }
+
+        await model.show(address: "mac.local:99999")
+        await showing.value
+        guard case .refused(let invalid) = model.step else { Issue.record("not refused: \(model.step)"); return }
+        #expect(invalid != "mac.local:99999 is not a host or host:port")
+        await model.show(address: "mac.local")
+        guard case .refused = model.step else { Issue.record("a second code: \(model.step)"); return }
+        #expect(inviteRows == 1)
+
+        // once removal works again, the next code replaces the one the model kept, leaving one valid code
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory)
+        let recovered = Task { await model.show(address: "mac.local") }
+        #expect(await eventually { if case .issued = model.step { true } else { false } })
+        #expect(inviteRows == 1)
+        await model.close()
+        await recovered.value
+        #expect(inviteRows == 0)
+    }
 }

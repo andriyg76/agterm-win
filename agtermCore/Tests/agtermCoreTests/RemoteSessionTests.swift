@@ -82,6 +82,22 @@ struct RemoteSessionTests {
         }
     }
 
+    @Test(arguments: [
+        ("relay.example.com:22022", ["--address=relay.example.com", "--port=22022"]),
+        ("[fd00::2]:2222", ["--address=fd00::2", "--port=2222"]),
+        ("box", ["--address=box"]),
+    ])
+    func aTypedPortReachesPhonePairAsItsOwnOption(typed: String, options: [String]) throws {
+        let fake = try FakeRemote()
+        defer { fake.cleanUp() }
+        try fake.installAgtermctl(exitCodes: [0])
+
+        let run = try fake.runRemote(RemoteSession.phonePairCommand(host: "buildbox", address: typed))
+
+        #expect(run.status == 0)
+        #expect(try fake.calls() == [["phone", "pair", "--json"] + options])
+    }
+
     // MARK: - the pane command
 
     private static let modeReset = "\u{1B}[0m\u{1B}[?1000l\u{1B}[?1002l\u{1B}[?1003l\u{1B}[?1006l\u{1B}[?1004l\u{1B}[?2004l\u{1B}[?2031l\u{1B}[?2048l"

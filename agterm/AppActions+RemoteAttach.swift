@@ -53,6 +53,9 @@ protocol RemoteAttaching: AnyObject {
     /// reconnectStream launches row `id`'s stream now when it has no link; true while it runs, false when it has none.
     func reconnectStream(_ id: UUID) -> Bool
     func reconnectRemoteWindow(window: String?) -> ControlResponse
+    /// phonePairing pairs a phone with remote window `windowID`'s host over that window's connection; `release` ends the
+    /// channel lease once the dialog closes. Nil for a window that is not a connected remote window.
+    func phonePairing(forWindow windowID: UUID) -> (pairing: RemotePhonePairing, release: @MainActor () -> Void)?
 }
 
 extension ControlServer: RemoteAttaching {
