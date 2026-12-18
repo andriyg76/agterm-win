@@ -20,6 +20,8 @@ public final class PhonePairingDialogs {
     private var finished = false
     /// problem is why the address typed last could not be used, shown under the code until the next one.
     private var problem: String?
+    /// typed is that address, kept in the field
+    private var typed: String?
 
     /// `host` names the machine in the titles: a server's name, or "this PC".
     public init(flow: any PhonePairingFlow, host: String, present: @escaping Present, copy: @escaping (String) -> Void,
@@ -49,7 +51,7 @@ public final class PhonePairingDialogs {
 
     private func show(_ step: PhonePairingStep, key: String) {
         shownKey = key
-        put(Self.dialog(step, host: host, address: flow.address, port: flow.port, user: flow.user, problem: problem)) { [weak self] answer in
+        put(Self.dialog(step, host: host, address: flow.address, port: flow.port, user: flow.user, problem: problem, typed: typed)) { [weak self] answer in
             self?.act(answer, on: step)
         }
     }
@@ -73,26 +75,20 @@ public final class PhonePairingDialogs {
         }
     }
 
-    /// act answers a dialog; a code's address field changed by any button but Cancel makes a code for the new address,
-    /// or says why it cannot.
+    /// act answers a dialog; Update QR makes a code for the address in the field, or says why it cannot.
     private func act(_ answer: AppDialog.Answer, on step: PhonePairingStep) {
-        let typed = answer.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if case .issued = step, answer.buttonID != "cancel", !typed.isEmpty,
-           typed != PairingAddress.text(host: flow.address, port: flow.port) {
-            guard PairingAddress.parse(typed) != nil else {
-                problem = "\(typed) is not one IP address or DNS name, with an optional :port."
-                return show(step, key: Self.key(step))
-            }
-            renew(typed)
-            return
-        }
         switch (answer.buttonID, step) {
         case ("copy", .issued(let code, _)):
             copy(code.url)
             show(step, key: Self.key(step))
         case ("address", .issued):
-            problem = nil
-            show(step, key: Self.key(step))
+            let text = answer.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard text.isEmpty || PairingAddress.parse(text) != nil else {
+                problem = "\(text) is not one IP address or DNS name, with an optional :port."
+                typed = text
+                return show(step, key: Self.key(step))
+            }
+            renew(text)
         case ("renew", _):
             renew(flow.address.isEmpty ? "" : PairingAddress.text(host: flow.address, port: flow.port))
         case ("add", .confirming):
@@ -107,6 +103,7 @@ public final class PhonePairingDialogs {
     private func renew(_ address: String) {
         shownKey = nil
         problem = nil
+        typed = nil
         Task { @MainActor in await flow.show(address: address) }
     }
 
@@ -137,8 +134,9 @@ public final class PhonePairingDialogs {
         }
     }
 
+    /// `typed` starts the code's address field with an address other than the code's.
     public static func dialog(_ step: PhonePairingStep, host: String, address: String, port: Int, user: String,
-                              problem: String? = nil) -> AppDialog {
+                              problem: String? = nil, typed: String? = nil) -> AppDialog {
         let title = "Pair a phone with \(host)"
         let cancel = ControlAskButton(id: "cancel", label: "Cancel")
         let renew = [ControlAskButton(id: "renew", label: "New Code", hotkey: "n"), ControlAskButton(id: "close", label: "Close")]
@@ -147,15 +145,17 @@ public final class PhonePairingDialogs {
             return AppDialog(title: title, message: "Preparing the code\u{2026}", buttons: [cancel], defaultID: "cancel", cancelID: "cancel")
         case let .issued(code, expires):
             let buttons = [ControlAskButton(id: "copy", label: "Copy Code", hotkey: "c"),
-                           ControlAskButton(id: "address", label: "Use Address", hotkey: "u"), cancel]
+                           ControlAskButton(id: "address", label: "Update QR", hotkey: "u"), cancel]
+            let shown = PairingAddress.text(host: address, port: port)
             // the phone may reach the host by a name, address or port it cannot detect (a VPN, a forwarded port's public one)
             var dialog = AppDialog(title: title, message: """
                 In the agterm app on the iPhone, tap Add a host and scan this code.
                 It expires at \(clock(expires)) and works once. Anyone who scans it before then can add a phone to your account.
-                It dials the address below as \(user). If the phone reaches this host by another name, address or port, type it as host or host:port and press Use Address.
+                It dials the address below as \(user). If the phone reaches this host by another name, address or port, type it as host or host:port and press Update QR.
                 """ + (problem.map { "\n" + $0 } ?? ""), buttons: buttons, defaultID: "address", cancelID: "cancel",
-                field: AskInputForm(mode: .line, value: PairingAddress.text(host: address, port: port), placeholder: "host or host:port"))
+                field: AskInputForm(mode: .line, value: typed ?? shown, placeholder: "host or host:port"))
             dialog.qr = PairingQR.modules(code.url)
+            dialog.staleQR = AppDialog.StaleQR(text: shown, notice: "Press Update QR for a code for this address.", disables: ["copy"])
             return dialog
         case let .confirming(name, digits, _):
             return AppDialog(title: "\(name) asks to pair with \(host)",

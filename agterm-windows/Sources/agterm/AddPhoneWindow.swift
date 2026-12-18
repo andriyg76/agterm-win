@@ -15,7 +15,7 @@ final class AddPhoneWindow {
     var handle: HWND? { window }
 
     private enum Control: Int32 {
-        case prompt = 601, address, endpoint, status, caution, renew, copy, cancel, added, check, connects, decline, confirm
+        case prompt = 601, address, endpoint, status, caution, renew, copy, cancel, added, check, connects, decline, confirm, update, stale
     }
 
     private let model: any PhonePairingFlow
@@ -29,6 +29,8 @@ final class AddPhoneWindow {
     private var committed: String?
     private var showing: Task<Void, Never>?
     private var qr: [[Bool]]?
+    /// stale is whether the address box holds other text than the code on screen was asked for, which hides the code.
+    private var stale = false
 
     /// qrFrame is where the code is drawn, in 96-DPI units.
     private static let qrFrame = RECT(left: 100, top: 84, right: 320, bottom: 304)
@@ -94,8 +96,10 @@ final class AddPhoneWindow {
         add("STATIC", "", Int32(SS_NOPREFIX), 280, 322, 130, 20, id: .endpoint)
         add("STATIC", "", centered, 20, 354, 380, 20, id: .status)
         add("STATIC", "", centered, 20, 376, 380, 36, id: .caution, face: .caption)
+        add("STATIC", "Press Update QR for a code for this address.", centered, 110, 170, 200, 48, id: .stale)
         add("BUTTON", "Show New Code", SettingsWindow.push, 150, 414, 120, 28, id: .renew)
-        add("BUTTON", "Copy Code", SettingsWindow.push, 208, 458, 100, 28, id: .copy)
+        add("BUTTON", "Copy Code", SettingsWindow.push, 100, 458, 100, 28, id: .copy)
+        add("BUTTON", "Update QR", SettingsWindow.push, 208, 458, 100, 28, id: .update)
         add("BUTTON", "Cancel", SettingsWindow.push, 316, 458, 92, 28, id: .cancel)
         add("BUTTON", "Decline", SettingsWindow.push, 208, 458, 100, 28, id: .decline)
         add("BUTTON", "Add Phone", SettingsWindow.push, 316, 458, 92, 28, id: .confirm)
@@ -131,16 +135,22 @@ final class AddPhoneWindow {
         return String(decodingCString: text, as: UTF16.self).trimmingCharacters(in: .whitespaces)
     }
 
-    /// commit asks for a code for `text` when it is not the address the code on screen was asked for; empty puts that
-    /// address back in the field.
-    private func commit(_ text: String) {
-        guard !text.isEmpty else {
-            SetWindowTextW(item(.address), Array((committed ?? "").utf16) + [0])
-            return
-        }
-        guard text != committed else { return }
-        committed = text
+    /// update asks for a new code for `text`, empty for the flow's default address.
+    private func update(_ text: String) {
+        committed = text.isEmpty ? nil : text
         showCode(address: text)
+    }
+
+    /// restale hides the code, and disables Copy Code, while the address box holds other text than it was asked for.
+    private func restale() {
+        guard let window else { return }
+        let now = qr != nil && committed != nil && typedAddress != committed
+        guard now != stale else { return }
+        stale = now
+        EnableWindow(item(.copy), qr != nil && !stale)
+        ShowWindow(item(.stale), stale ? SW_SHOW : SW_HIDE)
+        var area = qrPixels
+        InvalidateRect(window, &area, true)
     }
 
     @discardableResult
@@ -228,10 +238,14 @@ final class AddPhoneWindow {
         }
         let code = !added && !asking
         syncAddresses()
-        for control in [Control.prompt, .connects, .address, .endpoint, .status, .caution, .copy] { ShowWindow(item(control), code ? SW_SHOW : SW_HIDE) }
+        for control in [Control.prompt, .connects, .address, .endpoint, .status, .caution, .copy, .update] {
+            ShowWindow(item(control), code ? SW_SHOW : SW_HIDE)
+        }
         for control in [Control.added, .check] { ShowWindow(item(control), code ? SW_HIDE : SW_SHOW) }
         for control in [Control.decline, .confirm] { ShowWindow(item(control), asking ? SW_SHOW : SW_HIDE) }
         ShowWindow(item(.cancel), asking ? SW_HIDE : SW_SHOW)
+        stale = false
+        ShowWindow(item(.stale), SW_HIDE)
         EnableWindow(item(.copy), qr != nil)
         setText(.cancel, added ? "Done" : "Cancel")
         switch step {
@@ -241,6 +255,7 @@ final class AddPhoneWindow {
         tick()
         var area = qrPixels
         InvalidateRect(window, &area, true)
+        restale()
     }
 
     /// tick updates the status line, whose countdown moves each second.
@@ -281,6 +296,7 @@ final class AddPhoneWindow {
         defer { EndPaint(window, &paint) }
         if case .added = model.step { return }
         if case .confirming = model.step { return }
+        if stale { return }
         var area = qrPixels
         FillRect(dc, &area, HBRUSH(OpaquePointer(GetStockObject(WHITE_BRUSH))))
         guard let qr, !qr.isEmpty else { return }
@@ -298,10 +314,15 @@ final class AddPhoneWindow {
 
     fileprivate func command(_ id: Int32, notification: Int32) {
         switch Control(rawValue: id) {
+        // a pick from the list is a choice, so it makes a code at once; typing waits for Update QR
         case .address where notification == CBN_SELCHANGE:
             let row = Int(SendMessageW(item(.address), UINT(CB_GETCURSEL), 0, 0))
-            if addresses.indices.contains(row) { commit(addresses[row]) }
-        case .address where notification == CBN_KILLFOCUS: commit(typedAddress)
+            guard addresses.indices.contains(row) else { return }
+            SetWindowTextW(item(.address), Array(addresses[row].utf16) + [0])
+            if addresses[row] != committed { update(addresses[row]) }
+            restale()
+        case .address where notification == CBN_EDITCHANGE: restale()
+        case .update: update(typedAddress)
         case .renew: showCode(address: committed ?? "")
         case .confirm: model.answer(add: true)
         case .decline: model.answer(add: false)
@@ -310,8 +331,8 @@ final class AddPhoneWindow {
         case .cancel: close()
         default:
             if id == Int32(IDCANCEL) { close() }
-            // Enter, which the message loop turns into IDOK, takes the address typed
-            if id == Int32(IDOK) { commit(typedAddress) }
+            // Enter, which the message loop turns into IDOK, is Update QR
+            if id == Int32(IDOK), IsWindowVisible(item(.update)) { update(typedAddress) }
         }
     }
 

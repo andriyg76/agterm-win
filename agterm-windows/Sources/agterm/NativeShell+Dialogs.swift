@@ -84,20 +84,26 @@ enum AppDialogs {
         var choice = Int32(dialog.classicChoice)
         let qr = dialog.qr ?? []
         let modules = qr.flatMap { $0.map { UInt8($0 ? 1 : 0) } }
+        let qrText = dialog.staleQR.map { Array($0.text.utf16) + [0] }
+        let qrNotice = dialog.staleQR.map { Array($0.notice.utf16) + [0] }
+        let staleButtons = dialog.buttons.indices.reduce(UInt32(0)) { mask, index in
+            dialog.staleQR?.disables.contains(dialog.buttons[index].id) == true ? mask | 1 << UInt32(index) : mask
+        }
         let picked = modules.withUnsafeBufferPointer { qrModules in withWideStrings(labels) { buttons in
             // an empty array may lend no base address, and the card ignores a list of count 0
             withWideStrings(choices.isEmpty ? [[0]] : choices) { choiceLabels in
                 withOptionalWide(check) { check in
                     withOptionalWide(field) { field in
-                        withOptionalWide(instruction) { instruction in
+                        withOptionalWide(instruction) { instruction in withOptionalWide(qrText) { qrText in withOptionalWide(qrNotice) { qrNotice in
                             withOptionalIDs(classicIDs) { ids in
                                 nt_ask_dialog(UnsafeMutableRawPointer(owner), Array(dialog.caption.utf16) + [0], instruction,
                                               content, buttons, ids, Int32(labels.count), Int32(dialog.defaultIndex),
                                               Int32(dialog.cancelIndex), Int32(dialog.destructiveIndex), check, &checked, field, &text,
                                               Int32(text.count), choiceLabels, Int32(choices.count), &choice,
-                                              modules.isEmpty ? nil : qrModules.baseAddress, Int32(qr.count), token)
+                                              modules.isEmpty ? nil : qrModules.baseAddress, Int32(qr.count), qrText, qrNotice,
+                                              staleButtons, token)
                             }
-                        }
+                        } } }
                     }
                 }
             }

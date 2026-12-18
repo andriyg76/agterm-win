@@ -650,7 +650,7 @@ $shellCases["server-phone-pair"] = {
 
 # --- settings-phone-pair: Settings ▸ Phones on a GitHub-hosted runner's own sshd ---
 
-$addPhoneIds = @{ address = 602; status = 604; caution = 605; renew = 606; copy = 607; done = 608; added = 609 }
+$addPhoneIds = @{ address = 602; status = 604; caution = 605; renew = 606; copy = 607; done = 608; added = 609; update = 614; stale = 615 }
 
 function Get-AddPhoneControl([IntPtr]$Dialog, [string]$Name) { [AgtermSettings]::GetDlgItem($Dialog, $addPhoneIds[$Name]) }
 function Get-AddPhoneText([IntPtr]$Dialog, [string]$Name) { [AgtermSettings]::Text((Get-AddPhoneControl $Dialog $Name)) }
@@ -726,13 +726,20 @@ $shellCases["settings-phone-pair"] = {
     }
     Save-Snapshot $Shell "settings-phone-qr" $dialog
 
-    Note "a typed host:port and Enter make a code for it"
+    Note "typing an address hides the code until Update QR, which Enter is"
     Set-Clipboard -Value ""
     $first = Copy-AddPhoneCode $dialog ""
-    [AgtermInput]::SetText((Get-AddPhoneControl $dialog "address"), "127.0.0.1:22")
+    $box = Get-AddPhoneControl $dialog "address"
+    [AgtermInput]::SetText($box, "127.0.0.1:22")
+    # CBN_EDITCHANGE, which typing sends and WM_SETTEXT does not
+    [AgtermSettings]::SendMessageW($dialog, 0x0111, [IntPtr]((5 -shl 16) -bor $addPhoneIds.address), $box) | Out-Null
+    if ([AgtermSettings]::IsWindowEnabled((Get-AddPhoneControl $dialog "copy"))) { $failures += "Copy Code stayed enabled for a typed address" }
+    if (-not [AgtermWin32]::IsWindowVisible((Get-AddPhoneControl $dialog "stale"))) { $failures += "the typed address left the code up" }
+    Save-Snapshot $Shell "settings-phone-typed" $dialog
     [AgtermSettings]::PostMessageW($dialog, 0x0111, [IntPtr]1, [IntPtr]::Zero) | Out-Null  # IDOK, as Enter in the box
     $typed = Wait-Until { $url = Copy-AddPhoneCode $dialog $first; if ($url -and (Read-PairingCode $url).h -eq "127.0.0.1") { $url } } 60
-    if (-not $typed) { return @("the typed address made no code for it") }
+    if (-not $typed) { return $failures + "Update QR made no code for the typed address" }
+    if ([AgtermWin32]::IsWindowVisible((Get-AddPhoneControl $dialog "stale"))) { $failures += "the new code is still hidden" }
     Save-Snapshot $Shell "settings-phone-address" $dialog
 
     Note "a refused phone: the dialog says why"
@@ -890,13 +897,14 @@ $shellCases["pair-phone-window"] = {
     if (Get-AskPanel $window) { $failures += "the classic style also drew an ask panel" }
     Save-Snapshot $Shell "pair-phone-classic-code" $card
 
-    Note "classic: an address typed under the code makes a code for it"
+    Note "classic: an address typed under the code hides it until Update QR"
     $field = [AgtermSettings]::GetDlgItem($card, 0xFFFC)
     if ($field -eq [IntPtr]::Zero) { return $failures + "the code card has no address field" }
     # host:port reaches the server's phone pair as --address and --port (#752)
     [AgtermInput]::SetText($field, "127.0.0.1:22")
+    if ([AgtermSettings]::IsWindowEnabled([AgtermSettings]::GetDlgItem($card, 100))) { $failures += "Copy Code stayed enabled for a typed address" }
     Save-Snapshot $Shell "pair-phone-classic-address" $card
-    [AgtermSettings]::PostMessageW($card, 0x0111, [IntPtr]101, [IntPtr]::Zero) | Out-Null  # Use Address
+    [AgtermSettings]::PostMessageW($card, 0x0111, [IntPtr]101, [IntPtr]::Zero) | Out-Null  # Update QR
     $card = Wait-Until { Get-PairCard $Shell $card } 60
     if (-not $card) { return $failures + "the typed address brought no new code card" }
     Save-Snapshot $Shell "pair-phone-classic-new-code" $card
@@ -941,6 +949,30 @@ $shellCases["pair-phone-window"] = {
     $panel = Wait-Until { $next = Get-AskPanel $window; if ($next -and -not $pressed.Contains($next)) { $next } } 10
     if (-not $panel) { return $failures + "Copy Code did not bring the code panel back" }
     Save-Snapshot $Shell "pair-phone-terminal-code" $window
+
+    Note "terminal: an address typed under the code hides it until Update QR, which Enter is"
+    $edit = [AgtermInput]::Child($panel, "Edit")
+    if ($edit -eq [IntPtr]::Zero) { return $failures + "the code panel has no address field" }
+    [AgtermInput]::SetText($edit, "127.0.0.1:22")
+    Send-Key $panel 0x43
+    Start-Sleep -Milliseconds 500
+    if ((Get-AskPanel $window) -ne $panel) { $failures += "c copied a code hidden by the typed address" }
+    Save-Snapshot $Shell "pair-phone-terminal-address" $window
+    Set-Clipboard -Value ""
+    Send-Key $edit 0x0D
+    $pressed = New-Object Collections.Generic.List[IntPtr]
+    $pressed.Add($panel)
+    $url = Wait-Until {
+        $text = "$(Get-Clipboard -Raw)".Trim()
+        if ($text -like "agterm://host?*") { return $text }
+        $next = Get-AskPanel $window
+        if ($next -and -not $pressed.Contains($next)) { $pressed.Add($next); Send-Key $next 0x43 }
+    } 60
+    if (-not $url) { return $failures + "Update QR in the panel made no code" }
+    if ((Read-PairingCode $url).h -ne "127.0.0.1") { $failures += "the panel's new code does not name the address typed: $url" }
+    $panel = Wait-Until { $next = Get-AskPanel $window; if ($next -and -not $pressed.Contains($next)) { $next } } 10
+    if (-not $panel) { return $failures + "Copy Code did not bring the new code panel back" }
+    Save-Snapshot $Shell "pair-phone-terminal-new-code" $window
 
     Note "terminal: the phone logs in, Add Phone"
     $login = Start-PhoneLogin $Shell $url
