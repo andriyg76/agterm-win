@@ -197,3 +197,21 @@ through `invocation` (the pool's `ssh -O`, keepalive `ssh -G` and forwards are t
 
 No presentation splice, no app-level byte copying, and operations come with it. The 1a/1b split is no longer needed.
 Tests: the route's refusals (not exposed, relayed, one hop), echo drop, and the relay process ending when A's app goes.
+
+## What already works today: console control of A's remote windows
+
+`ssh A agtermctl …` reaches A's own control socket, and A's remote windows are ordinary windows there, so B can already
+drive C's sessions through A from a console, with no relay:
+
+- structural commands on a remote window's rows (`RemoteOperation.structuralCommands`: new, rename, close, split,
+  restart, move, flag, tint, kill, …) are sent by A to C as remote-window operations;
+- pane commands (`session type`, `session text`, keys, status, notify, overlay, …) act on A's surface, which is
+  attached to C's daemon, so they reach C's pane.
+
+What is missing is only the GUI view on B: a window B can open and look at, which is what the relay above adds.
+Two consequences:
+
+- `exposed` is visibility in B's GUI, not access control: anyone with ssh to A already controls A's remote windows
+  from a console (and can ssh to C with A's keys).
+- Open: whether a hidden window (local or remote) should also be refused to the console when the request comes from
+  another host. Today the control socket cannot tell a local caller from one over ssh.
