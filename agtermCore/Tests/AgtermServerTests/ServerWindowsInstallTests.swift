@@ -40,13 +40,13 @@ struct ServerWindowsInstallTests {
     }
 
     @Test func onlyThisUsersLogonTaskIsChanged() {
-        let sid = ServerWindowsInstall.sid(whoami: "\"win11\\jo\",\"S-1-5-21-40-84-30-1000\"\r\n")
-        #expect(sid == "S-1-5-21-40-84-30-1000")
-        let task = { (id: String) in "<Task><Principals><Principal id=\"Author\"><UserId>\(id)</UserId></Principal></Principals></Task>" }
-        #expect(ServerWindowsInstall.taskRunsAs(user: "jo", sid: sid, xml: task("S-1-5-21-40-84-30-1000")))
-        #expect(ServerWindowsInstall.taskRunsAs(user: "jo", sid: sid, xml: task(#"WIN11\Jo"#)))
-        #expect(!ServerWindowsInstall.taskRunsAs(user: "jo", sid: sid, xml: task("S-1-5-21-40-84-30-1001")))
-        #expect(!ServerWindowsInstall.taskRunsAs(user: "jo", sid: sid, xml: task(#"WIN11\ann"#)))
+        let me = ServerWindowsInstall.account(whoami: "\"win11\\jo\",\"S-1-5-21-40-84-30-1000\"\r\n")
+        #expect(me.name == #"win11\jo"# && me.sid == "S-1-5-21-40-84-30-1000")
+        let runs = { (id: String) in
+            ServerWindowsInstall.taskRunsAs(account: me.name, sid: me.sid, xml: "<Principals><Principal><UserId>\(id)</UserId></Principal></Principals>")
+        }
+        #expect(runs("S-1-5-21-40-84-30-1000") && runs(#"WIN11\Jo"#) && runs("jo"))
+        #expect(!runs("S-1-5-21-40-84-30-1001") && !runs(#"WIN11\ann"#) && !runs(#"CORP\jo"#))
     }
 
     @Test func onlyARetiredNameIsCleanedUp() {

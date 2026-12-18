@@ -300,8 +300,8 @@ enum WindowsInstaller {
         let reason = created.output.trimmingCharacters(in: .whitespacesAndNewlines)
         // the task name is the machine's: another user's task is theirs, and this user starts from the Run value
         let existing = execute(schtasks, ["/Query", "/TN", name, "/XML"])
-        let sid = ServerWindowsInstall.sid(whoami: execute(system32 + "whoami.exe", ["/user", "/fo", "csv", "/nh"]).output)
-        if existing.status == 0, ServerWindowsInstall.taskRunsAs(user: user, sid: sid, xml: existing.output) {
+        let account = ServerWindowsInstall.account(whoami: execute(system32 + "whoami.exe", ["/user", "/fo", "csv", "/nh"]).output)
+        if existing.status == 0, ServerWindowsInstall.taskRunsAs(account: account.name, sid: account.sid, xml: existing.output) {
             if execute(schtasks, ServerWindowsInstall.changeTaskArguments(layout)).status == 0 {
                 say("pointed the logon task \(name) at \(layout.server)")
                 _ = execute(reg, ServerWindowsInstall.deleteRunValueArguments)

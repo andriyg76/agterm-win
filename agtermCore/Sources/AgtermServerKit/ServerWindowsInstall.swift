@@ -57,20 +57,22 @@ public enum ServerWindowsInstall {
     /// install registered but not create one.
     public static func changeTaskArguments(_ layout: Layout) -> [String] { ["/Change", "/TN", taskName, "/TR", startCommand(layout)] }
 
-    /// taskRunsAs is whether the task `schtasks /Query /XML` printed runs as this user: its `UserId` is `sid`, as Task
-    /// Scheduler stores it, or `user` bare or as `DOMAIN\user`.
-    public static func taskRunsAs(user: String, sid: String, xml: String) -> Bool {
+    /// taskRunsAs is whether the task `schtasks /Query /XML` printed runs as this account: its `UserId` is `sid`, as Task
+    /// Scheduler stores it, or `account` (`DOMAIN\user`), or its bare user name when the task names no domain.
+    public static func taskRunsAs(account: String, sid: String, xml: String) -> Bool {
         guard let open = xml.range(of: "<UserId>"), let close = xml.range(of: "</UserId>", range: open.upperBound..<xml.endIndex) else {
             return false
         }
         let id = xml[open.upperBound..<close.lowerBound].trimmingCharacters(in: .whitespaces)
-        let name = id.split(separator: "\\").last.map(String.init) ?? id
-        return [sid, user].contains { !$0.isEmpty && $0.caseInsensitiveCompare(id.hasPrefix("S-1-") ? id : name) == .orderedSame }
+        let bare = account.split(separator: "\\").last.map(String.init) ?? account
+        let names = id.contains("\\") ? [sid, account] : [sid, bare]
+        return names.contains { !$0.isEmpty && $0.caseInsensitiveCompare(id) == .orderedSame }
     }
 
-    /// sid is the SID `whoami /user /fo csv /nh` printed, its last quoted field.
-    public static func sid(whoami output: String) -> String {
-        output.split(separator: ",").last.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "\" \r\n")) } ?? ""
+    /// account is the `DOMAIN\user` and SID `whoami /user /fo csv /nh` printed.
+    public static func account(whoami output: String) -> (name: String, sid: String) {
+        let fields = output.split(separator: ",").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "\" \r\n")) }
+        return fields.count == 2 ? (fields[0], fields[1]) : ("", "")
     }
 
     /// runKey holds the logon start of a user who may not register an ONLOGON task, which takes an administrator.
