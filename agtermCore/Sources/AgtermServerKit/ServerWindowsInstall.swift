@@ -53,6 +53,10 @@ public enum ServerWindowsInstall {
         ["/Create", "/F", "/TN", taskName, "/SC", "ONLOGON", "/RU", user, "/IT", "/TR", startCommand(layout)]
     }
 
+    /// changeTaskArguments point an existing logon task at `layout`'s server, for a user who may change the task an older
+    /// install registered but not create one.
+    public static func changeTaskArguments(_ layout: Layout) -> [String] { ["/Change", "/TN", taskName, "/TR", startCommand(layout)] }
+
     /// runKey holds the logon start of a user who may not register an ONLOGON task, which takes an administrator.
     public static let runKey = #"HKCU\Software\Microsoft\Windows\CurrentVersion\Run"#
 

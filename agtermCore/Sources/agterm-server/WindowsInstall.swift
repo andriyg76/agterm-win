@@ -102,9 +102,11 @@ enum WindowsInstaller {
         removeRetired(in: layout.bin)
         say("installed agterm-server into \(layout.lib) and agtermctl.exe into \(layout.bin)")
         if retiring { retireLegacyState(layout) }
+        // before anything can end the install: a logon start left naming an older exe brings that server back (#759)
+        let task = !test && registerAutostart(layout)
         if heldByAgtermWin(layout) { return fail(agtermWinServes(layout)) }
 
-        guard start(layout, autostart: !test) else {
+        guard start(layout, task: task, test: test) else {
             return fail("agterm-server did not answer on \(socketPath(layout)) within \(Int(answerWait)) s")
         }
         say("agterm-server answers on \(socketPath(layout))")
@@ -277,26 +279,48 @@ enum WindowsInstaller {
         return 0
     }
 
-    /// start registers and runs the logon task; a user who may not register one gets the Run value. A detached server covers
-    /// both a task that cannot be registered (no Task Scheduler, as in a container) and one that brings up nothing.
-    private static func start(_ layout: ServerWindowsInstall.Layout, autostart: Bool) -> Bool {
+    /// registerAutostart points the logon start at the installed server: the logon task, else, for a user who may not
+    /// register one, the Run value. It is true when the task is registered. A task an older install left, which names
+    /// that install's exe, is changed, or deleted when it cannot be, so it never starts the older server.
+    private static func registerAutostart(_ layout: ServerWindowsInstall.Layout) -> Bool {
+        let schtasks = system32 + "schtasks.exe", reg = system32 + "reg.exe", name = ServerWindowsInstall.taskName
         let user = ProcessInfo.processInfo.environment["USERNAME"] ?? ""
-        let created = autostart ? execute(system32 + "schtasks.exe", ServerWindowsInstall.createTaskArguments(layout, user: user))
-            : (status: Int32(-1), output: "")
-        if !autostart {
+        let created = execute(schtasks, ServerWindowsInstall.createTaskArguments(layout, user: user))
+        if created.status == 0 {
+            say("registered the logon task \(name)")
+            _ = execute(reg, ServerWindowsInstall.deleteRunValueArguments)
+            return true
+        }
+        let reason = created.output.trimmingCharacters(in: .whitespacesAndNewlines)
+        if execute(schtasks, ["/Query", "/TN", name]).status == 0 {
+            if execute(schtasks, ServerWindowsInstall.changeTaskArguments(layout)).status == 0 {
+                say("pointed the logon task \(name) at \(layout.server)")
+                _ = execute(reg, ServerWindowsInstall.deleteRunValueArguments)
+                return true
+            }
+            if execute(schtasks, ["/Delete", "/F", "/TN", name]).status != 0 {
+                say("the logon task \(name) could be neither updated nor removed; it may start an older agterm-server at logon")
+            }
+        }
+        if execute(reg, ServerWindowsInstall.addRunValueArguments(layout)).status == 0 {
+            say("no logon task (\(reason)); agterm-server starts at logon from \(ServerWindowsInstall.runKey)")
+        } else {
+            say("no logon task (\(reason)) and no Run value")
+        }
+        return false
+    }
+
+    /// start runs the logon task, or a detached server when there is no task (no Task Scheduler, as in a container) or it
+    /// brings up nothing.
+    private static func start(_ layout: ServerWindowsInstall.Layout, task: Bool, test: Bool) -> Bool {
+        if test {
             say("AGTERM_SERVER_HOME is a test home: no logon task or Run value; starting agterm-server detached")
-        } else if created.status == 0 {
-            say("registered the logon task \(ServerWindowsInstall.taskName)")
-            _ = execute(system32 + "reg.exe", ServerWindowsInstall.deleteRunValueArguments)
+        } else if task {
             _ = execute(system32 + "schtasks.exe", ["/Run", "/TN", ServerWindowsInstall.taskName])
             if answers(layout) { return true }
             say("the task did not start agterm-server; starting it detached")
-        } else if execute(system32 + "reg.exe", ServerWindowsInstall.addRunValueArguments(layout)).status == 0 {
-            say("no logon task (\(created.output.trimmingCharacters(in: .whitespacesAndNewlines))); "
-                + "agterm-server starts at logon from \(ServerWindowsInstall.runKey); starting it detached now")
         } else {
-            say("no logon task (\(created.output.trimmingCharacters(in: .whitespacesAndNewlines))) and no Run value; "
-                + "starting agterm-server detached")
+            say("starting agterm-server detached")
         }
         guard let detached = spawnDetached(layout) else {
             say("could not start agterm-server: error \(GetLastError())")
