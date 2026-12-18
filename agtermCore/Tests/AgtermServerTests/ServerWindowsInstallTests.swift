@@ -28,15 +28,15 @@ struct ServerWindowsInstallTests {
     }
 
     @Test func theLogonTaskServesAgtermWinsStateWithEveryPathQuoted() {
-        let arguments = ServerWindowsInstall.createTaskArguments(layout, user: "jo")
-        #expect(arguments.prefix(10) == ["/Create", "/F", "/TN", "agterm-server-jo", "/SC", "ONLOGON", "/RU", "jo", "/IT", "/TR"])
+        let arguments = ServerWindowsInstall.createTaskArguments(layout, account: #"WIN11\jo"#)
+        #expect(arguments.prefix(10) == ["/Create", "/F", "/TN", "agterm-server-WIN11.jo", "/SC", "ONLOGON", "/RU", #"WIN11\jo"#, "/IT", "/TR"])
         #expect(arguments.last == #""C:\Users\Jo Smith\.local\lib\agterm-server\agterm-server.exe" serve --state-dir "C:\Users\Jo Smith\.local\state\agterm-win""#)
     }
 
     @Test func aUserWithoutTheTaskRightStartsFromTheRunKeyWithTheSameLine() {
         let arguments = ServerWindowsInstall.addRunValueArguments(layout)
         #expect(arguments.prefix(6) == ["add", #"HKCU\Software\Microsoft\Windows\CurrentVersion\Run"#, "/v", "agterm-server", "/t", "REG_SZ"])
-        #expect(arguments[7] == ServerWindowsInstall.createTaskArguments(layout, user: "jo").last)
+        #expect(arguments[7] == ServerWindowsInstall.createTaskArguments(layout, account: #"WIN11\jo"#).last)
     }
 
     @Test func onlyThisUsersLogonTaskIsChanged() {

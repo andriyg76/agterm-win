@@ -35,8 +35,9 @@ public enum ServerWindowsInstall {
         testHome(environment) ?? environment["USERPROFILE"].flatMap { $0.isEmpty ? nil : $0 }
     }
 
-    /// taskName is the user's own logon task: Task Scheduler's names are the machine's, and each user's server has one.
-    public static func taskName(user: String) -> String { "agterm-server-\(user)" }
+    /// taskName is the account's own logon task: Task Scheduler's names are the machine's, and each account's server has
+    /// one. `account` is `DOMAIN\user`, whose `\` a task name takes as a folder.
+    public static func taskName(account: String) -> String { "agterm-server-" + account.replacingOccurrences(of: "\\", with: ".") }
     /// sharedTaskName is the one task an install before #759 registered for whoever installed last.
     public static let sharedTaskName = "agterm-server"
     /// runValueName names the Run value, which is the user's own (HKCU).
@@ -54,8 +55,8 @@ public enum ServerWindowsInstall {
     }
 
     /// createTaskArguments register the logon task in the user's session, systemd's `enable`; `/Run` is its `start`.
-    public static func createTaskArguments(_ layout: Layout, user: String) -> [String] {
-        ["/Create", "/F", "/TN", taskName(user: user), "/SC", "ONLOGON", "/RU", user, "/IT", "/TR", startCommand(layout)]
+    public static func createTaskArguments(_ layout: Layout, account: String) -> [String] {
+        ["/Create", "/F", "/TN", taskName(account: account), "/SC", "ONLOGON", "/RU", account, "/IT", "/TR", startCommand(layout)]
     }
 
     /// taskRunsAs is whether the task `schtasks /Query /XML` printed runs as this account: its `UserId` is `sid`, as Task
