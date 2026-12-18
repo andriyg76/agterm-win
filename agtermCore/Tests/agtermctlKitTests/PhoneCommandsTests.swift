@@ -78,7 +78,7 @@ struct PhoneCommandsTests {
 
     private func inviteID() throws -> String {
         let text = String(decoding: try Data(contentsOf: phones.file), as: UTF8.self)
-        let match = try #require(text.firstMatch(of: /agterm-pairing:([0-9a-f-]{36}):/))
+        guard let match = text.firstMatch(of: /agterm-pairing:([0-9a-f-]{36}):/) else { throw CancellationError() }
         return String(match.1)
     }
 
@@ -120,7 +120,7 @@ struct PhoneCommandsTests {
         var cleanup: (@Sendable () -> Void)?
         var installed = false
         let lines = try pair(interrupted: { cleanup = $0 }, duringWait: { _ in
-            installed = (try? inviteID()) != nil
+            installed = installed || (try? inviteID()) != nil
             cleanup?()
         })
         #expect(installed)
@@ -279,6 +279,7 @@ struct PhoneCommandsTests {
         let log = home.appendingPathComponent("agterm-win.log")
         var context = Phone.Pair.Context(identity: identity(), store: phones, redeemer: Self.redeemer)
         context.isTerminal = { false }
+        context.now = { Self.start }
         context.wait = {
             guard let id = try? inviteID() else { return }
             try Data((keysText + "ecdsa-sha2-nistp256 \(Self.p256.split(separator: " ")[1]) mine\n").utf8).write(to: phones.file)
