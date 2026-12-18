@@ -28,7 +28,7 @@ extension Session.Overlay {
             do {
                 try bridge.open(makeRequest())
             } catch {
-                FileHandle.standardError.write(Data("error: \(error)\n".utf8))
+                StandardError.write("error: \(error)\n")
                 throw ExitCode.failure
             }
             bridge.pump()

@@ -9,7 +9,7 @@ func companionSend(_ send: @escaping (ControlRequest) throws -> SocketReply, jso
     { request in
         let reply = try send(request)
         if !json, reply.response.refusesUnknown(request.cmd) {
-            FileHandle.standardError.write(Data("error: \(tooOld)\n".utf8))
+            StandardError.write("error: \(tooOld)\n")
             throw ExitCode.failure
         }
         return reply

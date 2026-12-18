@@ -57,13 +57,14 @@ jobs:
           "base=$($next.Base)" >> $env:GITHUB_OUTPUT
           "base-line=$($next.BaseLine)" >> $env:GITHUB_OUTPUT
           "latest=$($next.Latest.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
-          # a new line's release commit carries its major.minor.0, so unreleased builds after it show the new line
-          if ($next.NewLine) {
+          # a major's release commit, and its release/v<major>.0 branch, carry its own line
+          if ($next.Retarget) {
             $line = ($next.Version -split '\.')[0..1] -join '.'
             Set-Content agterm-windows/VERSION "$line.0"
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
             git commit -am "agterm-windows: version $line.0 for the $($next.Version) release"
+            if ($LASTEXITCODE) { throw "committing VERSION $line.0 failed" }
             git push origin "HEAD:$env:BRANCH"
             if ($LASTEXITCODE) { throw "pushing the VERSION bump to $env:BRANCH failed" }
           }
@@ -498,6 +499,12 @@ jobs:
             git switch -C server-release "origin/$branch"
             [IO.File]::WriteAllText("$PWD/agterm-windows/SERVER_RELEASE", "$env:GITHUB_REPOSITORY $env:SERVER_VERSION`n")
             git add agterm-windows/SERVER_RELEASE
+            # windows-port moves on to the next line once this one has its branch, so its builds and labels name that line
+            if ($branch -eq 'windows-port' -and $env:KIND -ne 'incremental') {
+              $parts = $env:VERSION -split '\.'
+              [IO.File]::WriteAllText("$PWD/agterm-windows/VERSION", "$($parts[0]).$([int]$parts[1] + 1).0`n")
+              git add agterm-windows/VERSION
+            }
             # the notes written as next.md become this release's numbered file, as release-notes.ps1 published them, so the
             # line's next patch needs notes of its own
             $next = "docs/release-notes/next.md"; $named = "docs/release-notes/v$env:VERSION.md"
@@ -510,6 +517,7 @@ jobs:
             git diff --cached --quiet
             if ($LASTEXITCODE) {
               git commit -m "agterm-windows: Install the agterm-server of the $env:VERSION release, and file its release notes"
+              if ($LASTEXITCODE) { throw "committing the post-release files on $branch failed" }
               git push origin "HEAD:$branch"
               if ($LASTEXITCODE) { throw "pushing SERVER_RELEASE and the release notes to $branch failed; commit them by hand" }
             }

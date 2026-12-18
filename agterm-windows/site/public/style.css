@@ -132,6 +132,33 @@ code {
   color: var(--text);
   text-decoration: none;
 }
+.nav nav a:not(.lang) + a.lang {
+  margin-left: 6px;
+  padding-left: 22px;
+  border-left: 1px solid var(--line);
+}
+.nav nav a.lang + a.lang {
+  margin-left: -10px;
+}
+.nav nav a[aria-current] {
+  color: var(--text);
+  font-weight: 700;
+}
+.menu-toggle {
+  display: none;
+  margin-left: auto;
+  min-height: 40px;
+  padding: 0 14px;
+  color: var(--text);
+  font: 14px var(--mono);
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.nav.open .menu-toggle {
+  border-color: var(--muted);
+}
 
 /* hero */
 .hero {
@@ -561,12 +588,66 @@ footer .grow {
     grid-template-columns: 1fr;
   }
 }
+/* Narrow screens: the menu folds into a dropdown under a toggle; without JS it wraps instead. */
+@media (max-width: 960px) {
+  .nav .wrap {
+    position: relative;
+  }
+  html:not(.js) .nav .wrap {
+    flex-wrap: wrap;
+    height: auto;
+    padding-block: 12px;
+  }
+  html:not(.js) .nav nav {
+    flex-wrap: wrap;
+    gap: 8px 18px;
+  }
+  .js .menu-toggle {
+    display: block;
+  }
+  .js .nav nav {
+    display: none;
+    position: absolute;
+    top: 60px;
+    right: 16px;
+    left: 16px;
+    max-height: calc(100dvh - 76px);
+    overflow-y: auto;
+    flex-direction: column;
+    gap: 0;
+    padding: 8px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+  }
+  .js .nav.open nav {
+    display: flex;
+  }
+  .js .nav nav a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 8px;
+  }
+  .js .nav nav a:hover {
+    background: var(--line);
+  }
+  .js .nav nav a:not(.lang) + a.lang {
+    margin: 6px 0 0;
+    padding-left: 12px;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0 0 8px 8px;
+  }
+  .js .nav nav a.lang + a.lang {
+    margin-left: 0;
+  }
+}
 @media (max-width: 620px) {
   .wrap {
     padding: 0 16px;
-  }
-  .nav nav a:not(.keep) {
-    display: none;
   }
   .hero {
     padding-top: 48px;

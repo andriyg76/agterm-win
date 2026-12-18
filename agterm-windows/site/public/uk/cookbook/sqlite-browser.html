@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Перегляд баз SQLite · рецепти agterm-win</title>
+    <meta name="description" content="Виберіть одну з баз SQLite у репозиторії (найновіші першими) і переглядайте її в оверлеї над сесією." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Перегляд баз SQLite · рецепти agterm-win" />
+    <meta property="og:description" content="Виберіть одну з баз SQLite у репозиторії (найновіші першими) і переглядайте її в оверлеї над сесією." />
+    <meta property="og:image" content="../../assets/cookbook/sqlite-browser-1.webp" />
+    <meta property="og:site_name" content="agterm-win" />
+    <link rel="icon" href="../../assets/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../../assets/favicon-32.png" />
+    <link rel="apple-touch-icon" href="../../assets/icon-180.png" />
+    <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="alternate" hreflang="en" href="https://agterm-win.gushuley.com/cookbook/sqlite-browser" />
+    <link rel="alternate" hreflang="uk" href="https://agterm-win.gushuley.com/uk/cookbook/sqlite-browser" />
+    <link rel="alternate" hreflang="x-default" href="https://agterm-win.gushuley.com/cookbook/sqlite-browser" />
+    <script src="../../site.js"></script>
+    <link rel="stylesheet" href="../../style.css?v=13" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="wrap">
+        <a class="brand" href="../"><img src="../../assets/icon-180.png" alt="" />agterm-win</a>
+        <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">меню</button>
+        <nav id="site-nav">
+          <a href="../#install" class="keep">встановлення</a>
+          <a href="../#features">можливості</a>
+          <a href="../wsl">wsl</a>
+          <a href="../phone">iphone</a>
+          <a href="../cookbook/">рецепти</a>
+          <a href="../gallery">знімки</a>
+          <a href="https://github.com/andriyg76/agterm-win" class="keep">github</a>
+          <a href="../../cookbook/sqlite-browser" class="lang" hreflang="en" lang="en">EN</a>
+          <a href="sqlite-browser" class="lang" hreflang="uk" lang="uk" aria-current="true">УКР</a>
+        </nav>
+      </div>
+    </header>
+    <main class="doc">
+      <div class="hero wrap">
+        <div class="eyebrow">agterm-win 0.47.1 · <a href="./">рецепти</a></div>
+        <h1>Перегляд баз SQLite</h1>
+        <p class="lede">Виберіть одну з баз SQLite у репозиторії (найновіші першими) і переглядайте її в оверлеї над сесією.</p>
+        <p class="toc"><a href="#shots">В agterm-win</a> · <a href="#setup">Налаштування у WSL</a> · <a href="#windows">У Windows</a> · <a href="https://github.com/andriyg76/agterm-win/tree/windows-port/cookbook/sqlite-browser">Рецепт</a></p>
+      </div>
+
+      <section id="shots">
+        <div class="wrap">
+          <h2><a class="anchor" href="#shots">В agterm-win</a></h2>
+          <p class="sub">Сесія agterm-server у дистрибутиві Ubuntu, у щойно встановленому agterm-win з темою Nordic Blue Dark.</p>
+          <figure class="docshot" id="shot-1">
+            <a href="../../assets/cookbook/sqlite-browser-1.webp"><img src="../../assets/cookbook/sqlite-browser-1.webp" width="1920" height="1080" loading="lazy"
+              alt="Вікно вибору зі списком data/events.db і invoices.db" /></a>
+            <figcaption>Вікно вибору показує бази репозиторію з їхнім розміром і віком.</figcaption>
+          </figure>
+          <figure class="docshot" id="shot-2">
+            <a href="../../assets/cookbook/sqlite-browser-2.webp"><img src="../../assets/cookbook/sqlite-browser-2.webp" width="1920" height="1080" loading="lazy"
+              alt="sqlite3 в оверлеї показує таблицю invoices" /></a>
+            <figcaption>Вибрана база відкривається в оверлеї, тут — в оболонці <code>sqlite3</code>.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="setup">
+        <div class="wrap">
+          <h2><a class="anchor" href="#setup">Налаштування у WSL</a></h2>
+          <p class="sub">У дистрибутиві, з копії теки рецепта.</p>
+          <pre><span class="prompt">$ </span>sudo apt install python3 sqlite3</pre>
+          <pre><span class="prompt">$ </span>mkdir -p ~/bin
+<span class="prompt">$ </span>cp sqlite-browser.py ~/bin/
+<span class="prompt">$ </span>chmod +x ~/bin/sqlite-browser.py</pre>
+          <p>Потім з оболонки в сесії agterm:</p>
+          <pre><span class="prompt">$ </span>cd ~/src/billing
+<span class="prompt">$ </span>SQLITE_OVERLAY_SHELL=bash SQLITE_VIEWER=sqlite3 SQLITE_VIEWER_ARGS=-box sqlite-browser.py</pre>
+        </div>
+      </section>
+
+      <section id="windows">
+        <div class="wrap">
+          <h2><a class="anchor" href="#windows">У Windows</a></h2>
+          <ul>
+            <li>За замовчуванням оверлей запускає переглядач через <code>zsh -c</code>. <code>SQLITE_OVERLAY_SHELL=bash</code> використовує bash, тож zsh у дистрибутиві не потрібен.</li>
+            <li>tabiew, переглядача з README, немає в пакетах Ubuntu 24.04. <code>SQLITE_VIEWER=sqlite3</code> з <code>SQLITE_VIEWER_ARGS=-box</code> працює з тим, що є в apt.</li>
+          </ul>
+          <p>Рецепт, як він працює і його обмеження: <a href="https://github.com/andriyg76/agterm-win/tree/windows-port/cookbook/sqlite-browser">cookbook/sqlite-browser</a>.</p>
+          <p class="toc">← <a href="project-launcher">Запуск проєкту</a> · <a href="./">Усі рецепти</a> · <a href="fzf-path-picker">Вибір шляху через FZF</a> →</p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <span class="grow">agterm-win — порт <a href="https://agterm.com">agterm</a> від Umputun для Windows; дизайн інтерфейсу натхненний <a href="https://github.com/yeroo/agwinterm">agwinterm</a>, а підхід до хоста — <a href="https://github.com/melonamin/agterm-linux">agterm-linux</a>. Ліцензія MIT.</span>
+        <a href="https://github.com/andriyg76/agterm-win">Вихідний код</a>
+        <a href="https://github.com/andriyg76/agterm-win/issues">Задачі</a>
+        <a href="https://github.com/andriyg76/agterm-win/releases">Релізи</a>
+        <a href="https://community.chocolatey.org/packages/agterm-win">Chocolatey</a>
+      </div>
+    </footer>
+  </body>
+</html>

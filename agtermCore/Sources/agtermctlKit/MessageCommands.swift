@@ -13,7 +13,7 @@ struct Msg: ParsableCommand {
     /// emit writes one reply's output and fails the command when the output says so.
     static func emit(_ output: MessageOutput) throws {
         if !output.stdout.isEmpty { FileHandle.standardOutput.write(Data(output.stdout.utf8)) }
-        if !output.stderr.isEmpty { FileHandle.standardError.write(Data(output.stderr.utf8)) }
+        if !output.stderr.isEmpty { StandardError.write(output.stderr) }
         if output.failed { throw ExitCode.failure }
     }
 
@@ -224,7 +224,7 @@ extension Msg {
         }
 
         private static func reportTimeout() {
-            FileHandle.standardError.write(Data("timed out\n".utf8))
+            StandardError.write("timed out\n")
         }
     }
 

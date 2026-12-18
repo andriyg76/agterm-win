@@ -72,10 +72,10 @@ struct Terminfo: ParsableCommand {
             case .exited(0):
                 print("installed \(TerminfoInstall.entry) on \(destination)")
             case .exited(let status):
-                FileHandle.standardError.write(Data("ssh exited \(status); \(TerminfoInstall.entry) was not installed\n".utf8))
+                StandardError.write("ssh exited \(status); \(TerminfoInstall.entry) was not installed\n")
                 throw ExitCode(status)
             case .signaled(let signal):
-                FileHandle.standardError.write(Data("ssh was killed by signal \(signal); \(TerminfoInstall.entry) was not installed\n".utf8))
+                StandardError.write("ssh was killed by signal \(signal); \(TerminfoInstall.entry) was not installed\n")
                 throw ExitCode(128 + signal)
             }
         }

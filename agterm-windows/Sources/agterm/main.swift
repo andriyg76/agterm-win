@@ -29,6 +29,8 @@ private let logURL = stateDirectory.appendingPathComponent("agterm-win.log")
 func log(_ message: String) {
     HostLog.append(message, to: logURL)
 }
+// agterm.exe has no usable standard error, so agtermCore's diagnostics go to the log (#757)
+CoreLog.setSink { log($0) }
 
 // the module's own path: launched through an MSIX App Execution Alias, argv[0] is the alias in WindowsApps
 private let executableFolder = (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).deletingLastPathComponent()
