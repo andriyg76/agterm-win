@@ -213,5 +213,5 @@ Two consequences:
 
 - `exposed` is visibility in B's GUI, not access control: anyone with ssh to A already controls A's remote windows
   from a console (and can ssh to C with A's keys).
-- Open: whether a hidden window (local or remote) should also be refused to the console when the request comes from
-  another host. Today the control socket cannot tell a local caller from one over ssh.
+- Decided: hiding affects only what another host's GUI lists. Console control over ssh is not refused for a hidden
+  window, local or remote; access is the ssh login's, as today.
