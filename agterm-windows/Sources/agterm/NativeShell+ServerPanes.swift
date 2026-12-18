@@ -211,9 +211,19 @@ extension NativeShell {
             entry.terminals.forEach { $0.teardown() }
             serverDeck[id] = nil
         }
+        var placed = true
         for (id, found) in rows {
-            let entry = serverDeck[id] ?? makeServerDeckEntry(id)
-            serverDeck[id] = entry
+            if serverDeck[id] == nil {
+                serverDeck[id] = makeServerDeckEntry(id)
+                placed = false
+            }
+            if found.row.hasSplit, found.row.splitInitialCommand != serverDeck[id]?.panes.split { placed = false }
+        }
+        // placed first, as local panes are, so each pane's console starts at its grid: a resize sent while its first
+        // program is still connecting can be lost on Windows Server 2025, leaving the console wider than the pane (#766)
+        if !placed { placeSessions() }
+        for (id, found) in rows {
+            guard let entry = serverDeck[id] else { continue }
             syncServerPanes(of: found.row, hostLabel: found.label, in: entry)
         }
         // a card whose session or split went away leaves the grid
