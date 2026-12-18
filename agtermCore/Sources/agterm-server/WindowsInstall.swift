@@ -12,7 +12,7 @@ struct Install: ParsableCommand {
         discussion: """
         Run from %USERPROFILE%\\.local\\lib\\agterm-server.new, where `agtermctl server install` unpacks the release zip. \
         Stops the running server, moves the files into .local\\lib\\agterm-server and agtermctl.exe into .local\\bin, \
-        registers the logon task agterm-server-DOMAIN.USER and runs it (a detached process when no task comes up), waits for the \
+        registers the logon task agterm-server-USER@DOMAIN and runs it (a detached process when no task comes up), waits for the \
         server to answer and installs the agent hooks. Exits 0 when installed, 3 when installed but the agent hooks are \
         incomplete, 1 on failure. With AGTERM_SERVER_HOME set, that folder takes %USERPROFILE%'s place for a test's server, \
         which gets no logon task, Run value or agent hooks.

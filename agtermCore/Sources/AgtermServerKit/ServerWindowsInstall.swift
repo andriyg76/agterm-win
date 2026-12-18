@@ -36,8 +36,11 @@ public enum ServerWindowsInstall {
     }
 
     /// taskName is the account's own logon task: Task Scheduler's names are the machine's, and each account's server has
-    /// one. `account` is `DOMAIN\user`, whose `\` a task name takes as a folder.
-    public static func taskName(account: String) -> String { "agterm-server-" + account.replacingOccurrences(of: "\\", with: ".") }
+    /// one. `account` is `DOMAIN\user`, spelled `user@DOMAIN`: a task name takes `\` as a folder, and neither part may hold `@`.
+    public static func taskName(account: String) -> String {
+        let parts = account.split(separator: "\\", maxSplits: 1).map(String.init)
+        return "agterm-server-" + (parts.count == 2 ? "\(parts[1])@\(parts[0])" : account)
+    }
     /// sharedTaskName is the one task an install before #759 registered for whoever installed last.
     public static let sharedTaskName = "agterm-server"
     /// runValueName names the Run value, which is the user's own (HKCU).
