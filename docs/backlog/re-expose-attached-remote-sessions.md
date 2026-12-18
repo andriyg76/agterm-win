@@ -1,0 +1,33 @@
+---
+worth: maybe
+where: agtermCore/Sources/agtermCore/CatalogProjection.swift:row, OriginCatalogScope.swift
+added: 2026-12-18
+---
+# re-expose attached remote sessions to further hosts
+
+Today a session attached from another host (`Session.remoteHost != nil`) is invisible to anyone attaching to this
+agterm: `CatalogProjection.row` drops it from the catalog, and `OriginCatalogScope` refuses it as a target or anchor
+from a remote window (control-api.md, "a row attached from another Mac (`remoteHost`) is never listed").
+So with A attached to C, a host B that attaches to A sees only A's own sessions, never C's.
+
+Idea: let A expose its attached sessions too, so B reaches C through A (a jump host the user already has a working
+path to, e.g. agterm-win's WSL server or a Mac behind NAT reached only via another Mac).
+
+Two shapes, to pick before any code:
+
+- **Forward the origin.** A lists the row with C as its real origin plus the hop (`via: A`); B attaches straight to C
+  over `ssh -J A C` (ProxyJump), runs its own presentation/page-serve/overlay ssh to C, and A is only a directory.
+  Every protocol stays one origin to one viewer; B needs credentials that reach C through A.
+- **Relay through A.** B attaches to A's attached row; A forwards pane bytes, presentation frames, page serving and
+  `AttachedForward` operations to C. Works without B ever holding a path to C, but every origin contract
+  (`PresentationHub.route`, presenter grant, lead reports, overlay jobs, page serve) gains a middle hop, and leadership
+  and replies must survive A or the A–C link dropping.
+
+Open questions:
+
+- loops and depth: A↔B mutual attachment must not list each other's rows back; cap at one hop or carry a path;
+- who decides exposure: per host in `remotes.conf`, a setting, or always on;
+- eligibility: the catalog's `backedByZmx`/claimed-daemon checks run on the owning side, so for a forwarded row they
+  must still run on C, not be trusted from A's replica;
+- read-back: the tree node needs the full chain, not just `remoteHost`;
+- the iPhone (or any viewer of A) seeing C's sessions under the same rule, per the Mac/iPhone parity norm.
