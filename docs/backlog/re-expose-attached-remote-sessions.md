@@ -106,3 +106,6 @@ in an exposed window until the user marks that session exposed itself, so nobody
 an explicit grant. The per-session mark gets the same coverage as the window flag (toggle, control command,
 read-back, saved with the session) and is disabled on a relayed session (one hop).
 A remote window has no per-session mark: exposing it exposes every one of its sessions, and hiding it hides them all.
+In a local window the per-session mark only adds: any session there, local or attached, can be exposed on its own,
+including in a hidden window. A session is visible when its own mark is set, or when it is local and its window is
+exposed; the mark never hides a session the window flag exposes.
