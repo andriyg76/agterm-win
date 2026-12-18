@@ -28,6 +28,9 @@ Hiding a window while another host is attached must end or detach that host's vi
 
 Decided: relay through A. Forwarding was considered and rejected; it is kept below for the record.
 
+Decided: one hop. Only a session A attached directly from its origin can be exposed; a session A reaches through
+another host's relay stays hidden whatever its window's flag says, so B sees C through A but never a host behind C.
+
 The two shapes:
 
 - **Forward the origin** (rejected). A lists the row with C as its real origin plus the hop (`via: A`); B attaches straight to C
@@ -40,7 +43,8 @@ The two shapes:
 
 Open questions:
 
-- loops and depth: A↔B mutual attachment must not list each other's rows back; cap at one hop or carry a path;
+- echo: with A and B attached to each other, A must not relay B's own sessions back to B; the catalog needs the
+  requesting host's identity to drop rows whose origin it is;
 - eligibility: the catalog's `backedByZmx`/claimed-daemon checks run on the owning side, so for a forwarded row they
   must still run on C, not be trusted from A's replica;
 - read-back: the tree node needs the full chain, not just `remoteHost`;
