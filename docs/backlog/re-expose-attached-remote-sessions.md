@@ -49,8 +49,6 @@ The two shapes:
 
 Open questions:
 
-- echo: with A and B attached to each other, A must not relay B's own sessions back to B; the catalog needs the
-  requesting host's identity to drop rows whose origin it is;
 - eligibility: the catalog's `backedByZmx`/claimed-daemon checks run on the owning side, so for a forwarded row they
   must still run on C, not be trusted from A's replica;
 - read-back: the tree node needs the full chain, not just `remoteHost`;
@@ -67,7 +65,7 @@ Per channel B opens to A (S/M/L = relative size):
 
 | Channel | Today on A | Needed | Size |
 |---|---|---|---|
-| Catalog (`CatalogHub`/`CatalogStream`, tree) | `CatalogProjection.row` drops `remoteHost` rows | list rows of exposed remote windows from A's `RemoteCatalogMirror` of C (eligibility already decided on C), marked relayed with the chain; drop rows whose origin is the requester; republish on mirror change | M |
+| Catalog (`CatalogHub`/`CatalogStream`, tree) | `CatalogProjection.row` drops `remoteHost` rows | list rows of exposed remote windows from A's `RemoteCatalogMirror` of C (eligibility already decided on C), marked relayed with the chain; rows of the requester's own windows are dropped by window id (below); republish on mirror change | M |
 | Pane attach | `zmx attach` of a local daemon; a relayed pane has none | an `agtermctl` relay-attach on A that execs A's attach argv toward C under the tty; B's attach argv picks it for relayed rows | S–M |
 | Presentation (`zmx present`) | hub serves A's own sessions | for a relayed row spawn A's present command to C and splice | M |
 | Page serve, overlay run-job, paste receive | served by A | same splice, C's tokens | S each after the splice exists |
@@ -79,8 +77,9 @@ Cross-cutting:
 
 - `exposed` window property: model, persistence, control command and read-back, menu/palette toggle disabled on a
   relayed window, refusal text. S–M.
-- Echo needs a host identity B sends with its catalog request; none exists today (`HostIdentity` is phone/sshd
-  pairing, not an instance id). S.
+- Echo, decided: by window id, no host identity. A relayed window carries its origin's window id (a UUID, unique
+  across hosts), so when A relays B's own window back, B sees one of its own window ids and drops it. S, one
+  predicate test.
 - Teardown: unexposing the window, closing it, or losing A–C ends every spliced stream of it, and B shows its normal
   disconnected state, never a stale replica. M; this is the one place that earns tests (race).
 - One-hop refusal: a relayed row is never listed by B's catalog to anyone. S, one predicate test.
