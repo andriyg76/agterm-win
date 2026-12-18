@@ -8,25 +8,25 @@
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Анотування документа · рецепти agterm-win" />
     <meta property="og:description" content="Попросіть Claude Code виконати /webrev для плану чи чернетки. Документ відкриється відрендереною сторінкою поверх сесії, ви прикріплюєте нотатки до абзаців і рядків, а Claude отримує їх назад і діє за ними." />
-    <meta property="og:image" content="../assets/cookbook/annotate-document-1.webp" />
+    <meta property="og:image" content="../../assets/cookbook/annotate-document-1.webp" />
     <meta property="og:site_name" content="agterm-win" />
-    <link rel="icon" href="../assets/favicon.ico" sizes="any" />
-    <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32.png" />
-    <link rel="apple-touch-icon" href="../assets/icon-180.png" />
+    <link rel="icon" href="../../assets/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../../assets/favicon-32.png" />
+    <link rel="apple-touch-icon" href="../../assets/icon-180.png" />
     <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
     <meta name="color-scheme" content="dark light" />
     <link rel="alternate" hreflang="en" href="https://agterm-win.gushuley.com/cookbook/annotate-document" />
     <link rel="alternate" hreflang="uk" href="https://agterm-win.gushuley.com/uk/cookbook/annotate-document" />
     <link rel="alternate" hreflang="x-default" href="https://agterm-win.gushuley.com/cookbook/annotate-document" />
-    <script src="../site.js"></script>
-    <link rel="stylesheet" href="../style.css?v=13" />
+    <script src="../../site.js"></script>
+    <link rel="stylesheet" href="../../style.css?v=13" />
   </head>
   <body>
     <header class="nav">
       <div class="wrap">
-        <a class="brand" href="../"><img src="../assets/icon-180.png" alt="" />agterm-win</a>
-        <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">menu</button>
+        <a class="brand" href="../"><img src="../../assets/icon-180.png" alt="" />agterm-win</a>
+        <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">меню</button>
         <nav id="site-nav">
           <a href="../#install" class="keep">встановлення</a>
           <a href="../#features">можливості</a>
@@ -35,8 +35,8 @@
           <a href="../cookbook/">рецепти</a>
           <a href="../gallery">знімки</a>
           <a href="https://github.com/andriyg76/agterm-win" class="keep">github</a>
-          <a href="annotate-document" class="lang" hreflang="en" lang="en" aria-current="true">EN</a>
-          <a href="../uk/cookbook/annotate-document" class="lang" hreflang="uk" lang="uk">УКР</a>
+          <a href="../../cookbook/annotate-document" class="lang" hreflang="en" lang="en">EN</a>
+          <a href="annotate-document" class="lang" hreflang="uk" lang="uk" aria-current="true">УКР</a>
         </nav>
       </div>
     </header>
@@ -53,17 +53,17 @@
           <h2><a class="anchor" href="#shots">В agterm-win</a></h2>
           <p class="sub">Сесія agterm-server у дистрибутиві Ubuntu, у щойно встановленому agterm-win з темою Nordic Blue Dark.</p>
           <figure class="docshot" id="shot-1">
-            <a href="../assets/cookbook/annotate-document-1.webp"><img src="../assets/cookbook/annotate-document-1.webp" width="1920" height="1080" loading="lazy"
+            <a href="../../assets/cookbook/annotate-document-1.webp"><img src="../../assets/cookbook/annotate-document-1.webp" width="1920" height="1080" loading="lazy"
               alt="План, відрендерений як сторінка в оверлеї поверх Claude Code" /></a>
             <figcaption><code>/webrev docs/plan.md</code> відкриває план як відрендерену сторінку поверх сесії Claude Code.</figcaption>
           </figure>
           <figure class="docshot" id="shot-2">
-            <a href="../assets/cookbook/annotate-document-2.webp"><img src="../assets/cookbook/annotate-document-2.webp" width="1920" height="1080" loading="lazy"
+            <a href="../../assets/cookbook/annotate-document-2.webp"><img src="../../assets/cookbook/annotate-document-2.webp" width="1920" height="1080" loading="lazy"
               alt="Нотатка, яку пишуть до абзацу Goal у плані" /></a>
             <figcaption><code>j</code>/<code>k</code> переходять між блоками, а <code>a</code> відкриває нотатку. <code>Ctrl+Enter</code> зберігає її, а <code>q</code> надсилає рецензію.</figcaption>
           </figure>
           <figure class="docshot" id="shot-3">
-            <a href="../assets/cookbook/annotate-document-3.webp"><img src="../assets/cookbook/annotate-document-3.webp" width="1920" height="1080" loading="lazy"
+            <a href="../../assets/cookbook/annotate-document-3.webp"><img src="../../assets/cookbook/annotate-document-3.webp" width="1920" height="1080" loading="lazy"
               alt="Сторінка, знову відкрита з правками Claude і карткою запитання з варіантами SQLite, Postgres або наявна база даних" /></a>
             <figcaption>Claude враховує нотатку й знову відкриває сторінку з позначеними правками та запитанням із варіантами, на яке потрібна відповідь.</figcaption>
           </figure>
@@ -97,7 +97,7 @@
 <span class="prompt">PS&gt; </span>Copy-Item -Recurse SKILL.md, scripts, assets $HOME\.claude\skills\webrev\
 <span class="prompt">PS&gt; </span>Set-Content -NoNewline $HOME\bin\python3 "#!/bin/sh`nexec py -3 `"`$@`"`n"</pre>
           <figure class="docshot" id="shot-windows">
-            <a href="../assets/cookbook/agent-webrev-3.webp"><img src="../assets/cookbook/agent-webrev-3.webp" width="1813" height="1020" loading="lazy"
+            <a href="../../assets/cookbook/agent-webrev-3.webp"><img src="../../assets/cookbook/agent-webrev-3.webp" width="1813" height="1020" loading="lazy"
               alt="Claude Code для Windows знову відкриває план блокування з позначеною правкою після нотатки рецензії" /></a>
             <figcaption>Claude Code для Windows, якого попросили переглянути <code>plan.md</code> через webrev і врахувати нотатки, знову відкриває сторінку з позначеною правкою.</figcaption>
           </figure>

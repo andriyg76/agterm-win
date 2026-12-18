@@ -14,25 +14,25 @@
       property="og:description"
       content="Як agterm-win працює з WSL: локальні сесії WSL, змінні AGTERM у WSL bash, agterm-server і його сесії, команди та розв'язання проблем."
     />
-    <meta property="og:image" content="assets/screenshot-control-api.webp" />
+    <meta property="og:image" content="../assets/screenshot-control-api.webp" />
     <meta property="og:site_name" content="agterm-win" />
-    <link rel="icon" href="assets/favicon.ico" sizes="any" />
-    <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png" />
-    <link rel="apple-touch-icon" href="assets/icon-180.png" />
+    <link rel="icon" href="../assets/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32.png" />
+    <link rel="apple-touch-icon" href="../assets/icon-180.png" />
     <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
     <meta name="color-scheme" content="dark light" />
     <link rel="alternate" hreflang="en" href="https://agterm-win.gushuley.com/wsl" />
     <link rel="alternate" hreflang="uk" href="https://agterm-win.gushuley.com/uk/wsl" />
     <link rel="alternate" hreflang="x-default" href="https://agterm-win.gushuley.com/wsl" />
-    <script src="site.js"></script>
-    <link rel="stylesheet" href="style.css?v=13" />
+    <script src="../site.js"></script>
+    <link rel="stylesheet" href="../style.css?v=13" />
   </head>
   <body>
     <header class="nav">
       <div class="wrap">
-        <a class="brand" href="./"><img src="assets/icon-180.png" alt="" />agterm-win</a>
-        <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">menu</button>
+        <a class="brand" href="./"><img src="../assets/icon-180.png" alt="" />agterm-win</a>
+        <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">меню</button>
         <nav id="site-nav">
           <a href="./#install" class="keep">встановлення</a>
           <a href="./#features">можливості</a>
@@ -42,8 +42,8 @@
           <a href="./#agents">API керування</a>
           <a href="gallery">знімки</a>
           <a href="https://github.com/andriyg76/agterm-win" class="keep">github</a>
-          <a href="wsl" class="lang" hreflang="en" lang="en" aria-current="true">EN</a>
-          <a href="uk/wsl" class="lang" hreflang="uk" lang="uk">УКР</a>
+          <a href="../wsl" class="lang" hreflang="en" lang="en">EN</a>
+          <a href="wsl" class="lang" hreflang="uk" lang="uk" aria-current="true">УКР</a>
         </nav>
       </div>
     </header>
@@ -136,7 +136,7 @@
 <span class="prompt">$ </span>agtermctl.exe notify "tests done"
 <span class="prompt">$ </span>agtermctl.exe tree --json | jq '.result.tree.workspaces[].sessions[].name'</pre>
           <figure class="docshot" id="local-agtermctl">
-            <img src="assets/docs/wsl-local-agtermctl.webp" width="1286" height="753" loading="lazy"
+            <img src="../assets/docs/wsl-local-agtermctl.webp" width="1286" height="753" loading="lazy"
               alt="agtermctl.exe, запущений із bash у локальній сесії WSL, перейменовує її, позначає як blocked і задає її контекст" />
             <figcaption>agtermctl.exe із bash у локальній сесії WSL: бічна панель і заголовок оновлюються одразу.</figcaption>
           </figure>
@@ -284,8 +284,8 @@ wsl = 'Debian'</pre>
     <footer>
       <div class="wrap">
         <span class="grow">agterm-win — порт для Windows термінала <a href="https://agterm.com">agterm</a> від Umputun, з дизайном інтерфейсу за мотивами <a href="https://github.com/yeroo/agwinterm">agwinterm</a> і підходом до хостів з <a href="https://github.com/melonamin/agterm-linux">agterm-linux</a>. Ліцензія MIT.</span>
-        <a href="https://github.com/andriyg76/agterm-win">Код</a>
-        <a href="https://github.com/andriyg76/agterm-win/issues">Issues</a>
+        <a href="https://github.com/andriyg76/agterm-win">Вихідний код</a>
+        <a href="https://github.com/andriyg76/agterm-win/issues">Задачі</a>
         <a href="https://github.com/andriyg76/agterm-win/releases">Релізи</a>
         <a href="https://community.chocolatey.org/packages/agterm-win">Chocolatey</a>
       </div>
