@@ -140,19 +140,15 @@ func interrupted(interrupts chan os.Signal) bool {
 // run starts application with commandLine on this process's console and standard handles, with assignments applied to
 // its environment, and returns its exit code.
 func run(application, commandLine string, assignments []string) int {
-	cmd := command(application, commandLine)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	var environ []string
 	if len(assignments) > 0 {
-		cmd.Env = assign(os.Environ(), assignments)
+		environ = assign(os.Environ(), assignments)
 	}
-	if err := cmd.Start(); err != nil {
+	code, err := spawn(application, commandLine, environ)
+	if err != nil {
 		return failed(application, err)
 	}
-	var exit *exec.ExitError
-	if err := cmd.Wait(); err != nil && !errors.As(err, &exit) {
-		return failed(application, err)
-	}
-	return cmd.ProcessState.ExitCode()
+	return code
 }
 
 func failed(application string, err error) int {
