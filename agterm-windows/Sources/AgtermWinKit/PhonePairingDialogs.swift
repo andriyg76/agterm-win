@@ -44,14 +44,16 @@ public final class PhonePairingDialogs {
 
     private func render() {
         guard !finished else { return }
-        let key = Self.key(flow.step)
+        let key = Self.key(flow.step) + (flow.refusedAttempt.map { "\n" + $0 } ?? "")
         guard key != shownKey else { return }
         show(flow.step, key: key)
     }
 
     private func show(_ step: PhonePairingStep, key: String) {
         shownKey = key
-        put(Self.dialog(step, host: host, address: flow.address, port: flow.port, user: flow.user, problem: problem, typed: typed)) { [weak self] answer in
+        put(Self.dialog(step, host: host, address: flow.address, port: flow.port, user: flow.user,
+                        problem: Self.notes([flow.refusedAttempt.map { $0 + "; the code still works." }, problem]),
+                        typed: typed)) { [weak self] answer in
             self?.act(answer, on: step)
         }
     }
@@ -174,6 +176,11 @@ public final class PhonePairingDialogs {
             return AppDialog(title: "This code can no longer be used, and no phone was added with it.", buttons: renew,
                              defaultID: "renew", cancelID: "close")
         }
+    }
+
+    static func notes(_ lines: [String?]) -> String? {
+        let present = lines.compactMap { $0 }
+        return present.isEmpty ? nil : present.joined(separator: "\n")
     }
 
     static func clock(_ date: Date) -> String {

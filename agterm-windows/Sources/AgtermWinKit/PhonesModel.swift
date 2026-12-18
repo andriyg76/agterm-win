@@ -23,17 +23,13 @@ public final class PhonesModel {
     /// redeemer is the agtermctl a pairing login runs; nil when agterm-win cannot find one.
     public let redeemer: String?
     public let invites: LiveInvites
-    /// logs are where a phone's redeem says how it ended (`HostLog.files`).
-    public let logs: [URL]
 
-    public init(store: AuthorizedPhones, identity: HostIdentity, redeemer: String?, invites: LiveInvites = .shared,
-                logs: [URL] = []) {
+    public init(store: AuthorizedPhones, identity: HostIdentity, redeemer: String?, invites: LiveInvites = .shared) {
         self.store = store
         system = identity
         pairing = Pairing(identity: identity, port: nil)
         self.redeemer = redeemer
         self.invites = invites
-        self.logs = logs
     }
 
     /// Pairing is an sshd to pair through and the port a phone dials, nil for the one that sshd's config reports.
@@ -58,8 +54,7 @@ public final class PhonesModel {
 
     public static func live(redeemer: String?) -> PhonesModel {
         let identity = HostIdentity.current()
-        return PhonesModel(store: AuthorizedPhones(file: identity.defaultKeysFile), identity: identity, redeemer: redeemer,
-                           logs: HostLog.files())
+        return PhonesModel(store: AuthorizedPhones(file: identity.defaultKeysFile), identity: identity, redeemer: redeemer)
     }
 
     public func refresh() async {
@@ -132,10 +127,10 @@ public final class PhonesModel {
         return await Self.offMain { try? store.inviteState(id) }
     }
 
-    /// logged is what the pairing log says became of invite `id`'s redeem, nil when it says nothing.
-    public func logged(_ id: UUID) async -> PhoneRedeemRecord? {
-        let logs = logs
-        return await Self.offMain { PhoneRedeemRecord.last(for: id, in: HostLog.tail(logs)) }
+    /// refusal is the latest refused redeem of invite `id`, nil when none was recorded or the keys file cannot be read.
+    public func refusal(_ id: UUID) async -> AuthorizedPhones.InviteRefusal? {
+        let store = store
+        return await Self.offMain { try? store.refusal(id) }
     }
 
     // a probe holds its thread for seconds, too long for the shared pool
@@ -200,6 +195,7 @@ public final class AddPhoneModel: PhonePairingFlow {
     public private(set) var address = ""
     public private(set) var port = 22
     public var changed: () -> Void = {}
+    public private(set) var refusedAttempt: String? { didSet { changed() } }
     /// sshdPort is the port sshd reports, which an address typed without one dials.
     private var sshdPort = 22
     private var live: PairingInvite?
@@ -262,6 +258,7 @@ public final class AddPhoneModel: PhonePairingFlow {
                 return
             }
             live = invite
+            refusedAttempt = nil
             step = .issued(code, expires: invite.expires)
             await watch(invite, mine)
         case .refused(let reason):
@@ -281,6 +278,7 @@ public final class AddPhoneModel: PhonePairingFlow {
     // first shows as added and none lands after
     private func watch(_ invite: PairingInvite, _ mine: Int) async {
         var unexplained = 0
+        var reported: Date?
         while mine == attempt, !Task.isCancelled {
             let expired = now() >= invite.expires
             if expired { await settings.dropInvite(invite.id) }
@@ -292,19 +290,23 @@ public final class AddPhoneModel: PhonePairingFlow {
                 await settings.refresh()
                 return
             }
-            let logged = expired || state == .gone ? await settings.logged(invite.id) : nil
+            let refusal = await settings.refusal(invite.id)
             guard mine == attempt else { return }
-            if let logged, logged.outcome == .refused {
+            if let refusal, expired || state == .gone {
                 settings.invites.release(invite.id)
-                finish(.refused(logged.reason ?? "the phone's request was refused"))
+                finish(.refused(refusal.reason))
                 return
+            }
+            if let refusal, refusal.at != reported {
+                reported = refusal.at
+                refusedAttempt = "\(refusal.name ?? "A phone") was refused: \(refusal.reason)"
             }
             if expired {
                 finish(.expired)
                 return
             }
-            // the redeem writes its log line just after the keys file, so a code gone with no line waits a poll for it
-            if state == .gone, logged != nil || unexplained >= 2 {
+            // a redeem records its refusal just after it removes the invite, so a code gone with none waits a poll for it
+            if state == .gone, unexplained >= 2 {
                 settings.invites.release(invite.id)
                 finish(.closed)
                 return

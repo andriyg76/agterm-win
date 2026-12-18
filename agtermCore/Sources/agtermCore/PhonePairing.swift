@@ -6,6 +6,8 @@ import Observation
 public struct PhonePairEvent: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable {
         case code, confirm, added, declined, expired, closed, refused
+        /// attempt is a phone the host refused while the code stays valid; an agterm before it skips the line.
+        case attempt
     }
 
     public var event: Kind
@@ -71,6 +73,12 @@ public protocol PhonePairingFlow: AnyObject {
     func answer(add: Bool)
     /// close withdraws a live code.
     func close() async
+    /// refusedAttempt is why the host refused the last phone that used the live code, which stays valid.
+    var refusedAttempt: String? { get }
+}
+
+public extension PhonePairingFlow {
+    var refusedAttempt: String? { nil }
 }
 
 /// RemotePhonePairing pairs a phone with a remote window's host: it runs the host's `agtermctl phone pair --json` over
@@ -83,6 +91,7 @@ public final class RemotePhonePairing: PhonePairingFlow {
     public private(set) var address = ""
     public private(set) var port = 22
     public private(set) var user = ""
+    public private(set) var refusedAttempt: String? { didSet { changed() } }
     @ObservationIgnored public var changed: () -> Void = {}
     public let host: String
 
@@ -148,7 +157,10 @@ public final class RemotePhonePairing: PhonePairingFlow {
             address = code.host
             port = code.port
             user = code.user
+            refusedAttempt = nil
             step = .issued(code, expires: expires)
+        case .attempt:
+            refusedAttempt = "\(event.name ?? "A phone") was refused: \(event.reason ?? "\(host) refused")"
         case .confirm:
             step = .confirming(name: event.name ?? "A phone", digits: event.digits ?? "", expires: expires)
         case .added: finish(.added(event.name ?? "The phone"))

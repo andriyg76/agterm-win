@@ -131,6 +131,7 @@ struct PhoneCommandsTests {
     @Test func aJSONClientGoingAwayRemovesTheCode() throws {
         var context = Phone.Pair.Context(identity: identity(), store: phones, redeemer: Self.redeemer)
         context.isTerminal = { false }
+        context.now = { Self.start }
         context.wait = { throw PairInput.Closed() }
         var lines: [String] = []
         #expect(throws: PairInput.Closed.self) { try Phone.Pair.parse(["--json"]).execute(context, output: { lines.append($0) }) }
@@ -278,7 +279,6 @@ struct PhoneCommandsTests {
         let log = home.appendingPathComponent("agterm-win.log")
         var context = Phone.Pair.Context(identity: identity(), store: phones, redeemer: Self.redeemer)
         context.isTerminal = { false }
-        context.outcome = { PhoneRedeemRecord.last(for: $0, in: HostLog.tail([log])) }
         context.wait = {
             guard let id = try? inviteID() else { return }
             try Data((keysText + "ecdsa-sha2-nistp256 \(Self.p256.split(separator: " ")[1]) mine\n").utf8).write(to: phones.file)
@@ -294,6 +294,24 @@ struct PhoneCommandsTests {
         #expect(events.last == PhonePairEvent(.refused, name: "Pocket", reason: AuthorizedPhones.Failure.keyAddedElsewhere.message))
         let entry = try #require(HostLog.tail([log]).last.flatMap(PhoneRedeemRecord.init(line:)))
         #expect(entry.outcome == .refused && entry.key?.hasPrefix("SHA256:") == true)
+    }
+
+    // a refusal that leaves the code valid is reported at once, and the code still adds the next phone
+    @Test func aRefusalThatKeepsTheCodeIsReportedAndTheWaitGoesOn() throws {
+        var tries = 0
+        let lines = try pair(["--json"], terminal: false, answer: { _ in "y" }, duringWait: { clock in
+            tries += 1
+            guard let id = try? inviteID() else { return }
+            if tries == 1 {
+                let now = clock
+                _ = try? redeem(id, input: #"{"key": "\#(Self.p256)", "name": ""}"#, now: { now })
+            } else if tries == 2 {
+                ask(id, name: "Pocket", at: clock)
+            }
+        })
+        let events = try lines.map { try JSONDecoder().decode(PhonePairEvent.self, from: Data($0.utf8)) }
+        #expect(events.map(\.event) == [.code, .attempt, .confirm, .added])
+        #expect(events[1].reason == AuthorizedPhones.Failure.emptyName.message)
     }
 
     @Test func aRedeemJustBeforeTheDeadlineCountsWhenTheWaitWakesAfterIt() throws {

@@ -56,8 +56,6 @@ struct Phone: ParsableCommand {
                 throw SocketClientError("cannot tell where agtermctl is installed")
             }
             var context = Context(identity: identity, store: store, redeemer: redeemer)
-            let logs = HostLog.files()
-            context.outcome = { PhoneRedeemRecord.last(for: $0, in: HostLog.tail(logs)) }
             let output: (String) -> Void = { FileHandle.standardOutput.write(Data(($0 + "\n").utf8)) }
             guard json else { return try execute(context, output: output) }
             let input = PairInput.standardInput()
@@ -86,8 +84,6 @@ struct Phone: ParsableCommand {
             var isTerminal: () -> Bool = { isatty(STDIN_FILENO) != 0 }
             /// answer reads one typed line, nil at end of input or once `deadline` passes.
             var answer: (_ deadline: Date) -> String? = { Pair.readAnswer(from: STDIN_FILENO, until: $0) }
-            /// outcome is what the host log says became of an invite's redeem, nil when it says nothing.
-            var outcome: (Foundation.UUID) -> PhoneRedeemRecord? = { _ in nil }
         }
 
         func execute(_ context: Context, output: (String) -> Void) throws {
@@ -155,9 +151,11 @@ struct Phone: ParsableCommand {
         }
 
         // an expired invite is removed, then read again: a phone that redeemed it just before the deadline still counts.
-        // A code that ends with no phone takes its reason from the log, which the redeem writes just after the keys file
+        // A refused redeem is recorded beside the invite (`AuthorizedPhones.refuse`): one that left the code valid is
+        // reported and the wait goes on, and a code that ends takes its reason from the latest one
         private func waitForPhone(_ invite: PairingInvite, _ context: Context, output: (String) -> Void) throws {
             var unexplained = 0
+            var reported: Date?
             while true {
                 let expired = context.now() >= invite.expires
                 if expired { try context.store.removeInvite(invite.id) }
@@ -170,13 +168,20 @@ struct Phone: ParsableCommand {
                     output(json ? PhonePairEvent(.added, name: phone.name).line : "added \(phone.name)")
                     return
                 }
-                let logged = expired || state == .gone ? context.outcome(invite.id) : nil
-                if let logged, logged.outcome == .refused { return try refused(logged, output: output) }
+                let refusal = try context.store.refusal(invite.id)
+                if let refusal, expired || state == .gone { return try refused(refusal, output: output) }
+                if let refusal, refusal.at != reported {
+                    reported = refusal.at
+                    let name = refusal.name ?? "a phone"
+                    output(json ? PhonePairEvent(.attempt, name: refusal.name, reason: refusal.reason).line
+                        : "\(name) used the code and was refused: \(refusal.reason); the code still works")
+                }
                 if expired {
                     guard json else { throw SocketClientError("the pairing code expired; run agtermctl phone pair again") }
                     return output(PhonePairEvent(.expired).line)
                 }
-                if state == .gone, logged != nil || unexplained >= Self.logWaits {
+                // a redeem records its refusal just after it removes the invite, so a code gone with none waits for it
+                if state == .gone, unexplained >= Self.refusalWaits {
                     output(json ? PhonePairEvent(.closed).line : "the code ended without adding a phone")
                     return
                 }
@@ -185,12 +190,12 @@ struct Phone: ParsableCommand {
             }
         }
 
-        static let logWaits = 2
+        static let refusalWaits = 2
 
-        private func refused(_ entry: PhoneRedeemRecord, output: (String) -> Void) throws {
-            let reason = entry.reason ?? "the phone's request was refused"
-            guard json else { throw SocketClientError("\(entry.name ?? "a phone") used the code and was refused: \(reason)") }
-            output(PhonePairEvent(.refused, name: entry.name, reason: reason).line)
+        private func refused(_ refusal: AuthorizedPhones.InviteRefusal, output: (String) -> Void) throws {
+            let reason = refusal.reason
+            guard json else { throw SocketClientError("\(refusal.name ?? "a phone") used the code and was refused: \(reason)") }
+            output(PhonePairEvent(.refused, name: refusal.name, reason: reason).line)
             throw ExitCode.failure
         }
 
@@ -324,7 +329,7 @@ struct Phone: ParsableCommand {
         /// execute redeems with the request the phone sent and closed; `input` past `inputLimit` is refused unread. A
         /// request that needs the host's confirmation prints its digits first, then waits on this connection for the
         /// answer, checking every `pause`, and declines it itself once its deadline passes. How it ended goes to `log` as a
-        /// `PhoneRedeemRecord` line.
+        /// `PhoneRedeemRecord` line for people, and a refusal also beside the invite for the host waiting on it.
         func execute(store: AuthorizedPhones, input: Data, log: (String) -> Void = { _ in }, now: @escaping () -> Date = Date.init,
                      pause: @escaping () -> Void = { Thread.sleep(forTimeInterval: 0.5) }, output: (String) -> Void) throws {
             var entry = PhoneRedeemRecord(invite: invite)
@@ -332,6 +337,7 @@ struct Phone: ParsableCommand {
                 entry.outcome = try redeem(store: store, input: input, entry: &entry, clock: (now, pause), output: output)
             } catch {
                 entry.reason = String(describing: error)
+                if let id = Foundation.UUID(uuidString: invite) { try? store.refuse(id, name: entry.name, reason: String(describing: error), now: now) }
                 log(entry.message)
                 throw error
             }
