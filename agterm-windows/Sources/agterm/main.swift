@@ -31,13 +31,15 @@ func log(_ message: String) {
     logLock.lock()
     defer { logLock.unlock() }
     if let handle = try? FileHandle(forWritingTo: logURL) {
-        handle.seekToEndOfFile()
-        handle.write(Data(line.utf8))
+        _ = try? handle.seekToEnd()
+        try? handle.write(contentsOf: Data(line.utf8))
         try? handle.close()
     } else {
         try? Data(line.utf8).write(to: logURL)
     }
 }
+// agterm.exe has no usable standard error, so agtermCore's diagnostics go to the log (#757)
+CoreLog.setSink { log($0) }
 
 // the module's own path: launched through an MSIX App Execution Alias, argv[0] is the alias in WindowsApps
 private let executableFolder = (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).deletingLastPathComponent()

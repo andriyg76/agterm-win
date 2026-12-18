@@ -3,12 +3,18 @@ import Foundation
 import os
 #endif
 
-/// CoreLog writes agtermCore's diagnostics: the unified log on macOS, stderr where there is none.
+/// CoreLog writes agtermCore's diagnostics: the unified log on macOS, else the host's sink or standard error.
 public struct CoreLog: Sendable {
     #if canImport(os)
     private let logger: Logger
     #else
     private let category: String
+    private static let sink = Locked<(@Sendable (String) -> Void)?>(nil)
+
+    /// setSink sends every line to `sink` instead of standard error, for a host without one (a GUI process).
+    public static func setSink(_ sink: (@Sendable (String) -> Void)?) {
+        Self.sink.withLock { $0 = sink }
+    }
     #endif
 
     public init(category: String) {
@@ -23,7 +29,7 @@ public struct CoreLog: Sendable {
         #if canImport(os)
         logger.notice("\(message, privacy: .public)")
         #else
-        FileHandle.standardError.write(Data("[\(category)] \(message)\n".utf8))
+        emit("[\(category)] \(message)")
         #endif
     }
 
@@ -31,7 +37,13 @@ public struct CoreLog: Sendable {
         #if canImport(os)
         logger.error("\(message, privacy: .public)")
         #else
-        FileHandle.standardError.write(Data("[\(category)] error: \(message)\n".utf8))
+        emit("[\(category)] error: \(message)")
         #endif
     }
+
+    #if !canImport(os)
+    private func emit(_ line: String) {
+        if let sink = Self.sink.withLock({ $0 }) { sink(line) } else { StandardError.line(line) }
+    }
+    #endif
 }
