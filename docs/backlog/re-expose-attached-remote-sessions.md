@@ -29,7 +29,10 @@ Hiding a window while another host is attached must end or detach that host's vi
 Decided: relay through A. Forwarding was considered and rejected; it is kept below for the record.
 
 Decided: one hop. Only a session A attached directly from its origin can be exposed; a session A reaches through
-another host's relay stays hidden whatever its window's flag says, so B sees C through A but never a host behind C.
+another host's relay can never be exposed, so B sees C through A but never a host behind C.
+The host knows which of its windows are relayed (the relay marks them, and read-back shows it), and has no right to
+relay them on: the menu / palette toggle stays visible and disabled there, and the control command refuses with the
+reason.
 
 Decided: no iPhone rule. The phone asks A for windows and sessions like any other client, so it sees exactly what
 the exposure flags give B.
