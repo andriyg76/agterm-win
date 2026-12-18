@@ -103,13 +103,17 @@ enum WindowsInstaller {
         say("installed agterm-server into \(layout.lib) and agtermctl.exe into \(layout.bin)")
         if retiring { retireLegacyState(layout) }
         // before anything can end the install: a logon start left naming an older exe brings that server back (#759)
-        let task = !test && registerAutostart(layout)
+        let autostart: Autostart = test ? .none : registerAutostart(layout)
         if heldByAgtermWin(layout) { return fail(agtermWinServes(layout)) }
 
-        guard start(layout, task: task, test: test) else {
+        guard start(layout, task: autostart == .task, test: test) else {
             return fail("agterm-server did not answer on \(socketPath(layout)) within \(Int(answerWait)) s")
         }
         say("agterm-server answers on \(socketPath(layout))")
+        if autostart == .stale {
+            return fail("the logon task \(ServerWindowsInstall.taskName) still starts an older agterm-server at logon; "
+                        + "remove it as an administrator (schtasks /Delete /TN \(ServerWindowsInstall.taskName) /F) and install again")
+        }
         if test {
             say("AGTERM_SERVER_HOME is a test home: the agent hooks and skill stay the user's server's")
             return 0
@@ -279,35 +283,35 @@ enum WindowsInstaller {
         return 0
     }
 
+    enum Autostart { case none, task, runValue, stale }
+
     /// registerAutostart points the logon start at the installed server: the logon task, else, for a user who may not
-    /// register one, the Run value. It is true when the task is registered. A task an older install left, which names
-    /// that install's exe, is changed, or deleted when it cannot be, so it never starts the older server.
-    private static func registerAutostart(_ layout: ServerWindowsInstall.Layout) -> Bool {
+    /// register one, the Run value. A task an older install left, which names that install's exe, is changed, or deleted
+    /// when it cannot be; `stale` is one that stays, which would start the older server.
+    private static func registerAutostart(_ layout: ServerWindowsInstall.Layout) -> Autostart {
         let schtasks = system32 + "schtasks.exe", reg = system32 + "reg.exe", name = ServerWindowsInstall.taskName
         let user = ProcessInfo.processInfo.environment["USERNAME"] ?? ""
         let created = execute(schtasks, ServerWindowsInstall.createTaskArguments(layout, user: user))
         if created.status == 0 {
             say("registered the logon task \(name)")
             _ = execute(reg, ServerWindowsInstall.deleteRunValueArguments)
-            return true
+            return .task
         }
         let reason = created.output.trimmingCharacters(in: .whitespacesAndNewlines)
         if execute(schtasks, ["/Query", "/TN", name]).status == 0 {
             if execute(schtasks, ServerWindowsInstall.changeTaskArguments(layout)).status == 0 {
                 say("pointed the logon task \(name) at \(layout.server)")
                 _ = execute(reg, ServerWindowsInstall.deleteRunValueArguments)
-                return true
+                return .task
             }
-            if execute(schtasks, ["/Delete", "/F", "/TN", name]).status != 0 {
-                say("the logon task \(name) could be neither updated nor removed; it may start an older agterm-server at logon")
-            }
+            if execute(schtasks, ["/Delete", "/F", "/TN", name]).status != 0 { return .stale }
         }
         if execute(reg, ServerWindowsInstall.addRunValueArguments(layout)).status == 0 {
             say("no logon task (\(reason)); agterm-server starts at logon from \(ServerWindowsInstall.runKey)")
-        } else {
-            say("no logon task (\(reason)) and no Run value")
+            return .runValue
         }
-        return false
+        say("no logon task (\(reason)) and no Run value")
+        return .none
     }
 
     /// start runs the logon task, or a detached server when there is no task (no Task Scheduler, as in a container) or it
