@@ -80,8 +80,9 @@ Cross-cutting:
 - Echo, decided: by window id, no host identity. A relayed window carries its origin's window id (a UUID, unique
   across hosts), so when A relays B's own window back, B sees one of its own window ids and drops it. S, one
   predicate test.
-- Teardown, decided: when A goes down, the B–A link drops, the A–C link drops, or A unexposes or closes the window,
-  B shows the relayed window as unavailable / offline, the way it shows a remote window whose host is unreachable,
+- Teardown, decided: B watches only its own link to A and never learns how A reaches C. When A goes down, the B–A
+  link drops, or A reports the window gone (A lost C, unexposed or closed it), B shows the relayed window as
+  unavailable / offline, the way it shows a remote window whose host is unreachable,
   never a stale replica. C is not affected: its sessions and daemons keep running, B was only one more viewer there.
   When the relay is back B reconnects as for any remote window. A ends every spliced stream of the window it lost.
   M; this is the one place that earns tests (race).
