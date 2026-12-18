@@ -59,6 +59,12 @@ struct TerminalLinkTests {
         #expect(link(rows, width: 46, row: 2, column: 30) == nil)
     }
 
+    @Test func aQuoteGutterBothRowsShareIsDroppedWithTheIndent() {
+        let quoted = ["  ▎ (https://stash.example/browse/Abstr", "  ▎ act.java?at=539a) rules"]
+        #expect(link(quoted, width: 40, row: 1, column: 6) == "https://stash.example/browse/Abstract.java?at=539a")
+        #expect(link(quoted, width: 40, row: 0, column: 10) == "https://stash.example/browse/Abstract.java?at=539a")
+    }
+
     @Test func anAddressTheTerminalWrappedJoinsAsIs() {
         #expect(link(["see https://a.io/lo\\", "ng/x done"], width: 19, row: 1, column: 1) == "https://a.io/long/x")
     }
