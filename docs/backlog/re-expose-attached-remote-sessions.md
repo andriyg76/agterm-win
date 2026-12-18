@@ -65,7 +65,7 @@ Per channel B opens to A (S/M/L = relative size):
 
 | Channel | Today on A | Needed | Size |
 |---|---|---|---|
-| Catalog (`CatalogHub`/`CatalogStream`, tree) | `CatalogProjection.row` drops `remoteHost` rows | list rows of exposed remote windows from A's `RemoteCatalogMirror` of C (eligibility already decided on C), marked relayed with the chain; rows of the requester's own windows are dropped by window id (below); republish on mirror change | M |
+| Catalog (`CatalogHub`/`CatalogStream`, tree) | `CatalogProjection.row` drops `remoteHost` rows | list rows of exposed remote windows from A's `RemoteCatalogMirror` of C (eligibility already decided on C), marked relayed with the chain; each relayed row carries its origin window id, so B can drop its own (below); republish on mirror change | M |
 | Pane attach | `zmx attach` of a local daemon; a relayed pane has none | an `agtermctl` relay-attach on A that execs A's attach argv toward C under the tty; B's attach argv picks it for relayed rows | S–M |
 | Presentation (`zmx present`) | hub serves A's own sessions | for a relayed row spawn A's present command to C and splice | M |
 | Page serve, overlay run-job, paste receive | served by A | same splice, C's tokens | S each after the splice exists |
