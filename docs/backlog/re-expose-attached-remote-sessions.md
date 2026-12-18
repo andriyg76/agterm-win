@@ -96,6 +96,42 @@ Cross-cutting:
 First slice with most of the value: exposed flag + catalog + pane attach + presentation, operations refused with a
 reason. Remaining slices: page/overlay/paste splices, then operations.
 
+### First slice, re-estimated (window level only)
+
+Facts that move the size:
+
+- A is a Mac (`agterm/`) or agterm-win (`agterm-windows/`), the two that hold remote windows; agterm-server holds none.
+  B is a Mac, agterm-win or the iPhone (its client is not in this repo). Shared logic goes in `agtermCore`, and each
+  app adds its adapter, so app-side rows below count twice.
+- Two listings must agree: the flat tree the Attach Remote picker reads (`ControlRemoteTree`), and the per-window
+  catalog stream a remote window mirrors (`CatalogHub`/`CatalogProjection`).
+- A pane is attached by B running zmx on A directly (`CatalogPane.endpoint` is A's zmx and `ZMX_DIR`), so A's app never
+  sees it. A relayed pane needs a different published route: B's attach builders (`RemoteSession.attachPaneCommand`
+  on a Mac, `attachCommandLine` on agterm-win) run an `agtermctl` relay command on A instead, which asks A's app for the
+  onward argv to C and execs it under the tty, passing the lead claim/reclaim (`ZmxLeadAttachment`) through.
+- Hiding is visibility, not access control: anyone who can ssh into A can still `zmx attach` A's daemons or ssh to C
+  with A's keys. So hiding a local window is a listing filter plus app-side refusals of control operations, with no
+  zmx-level enforcement, and docs must say so.
+
+| Piece | Size |
+|---|---|
+| `exposed` flag: model, persistence, control command, read-back, toggle (disabled on a relayed window), in core + 2 apps | M |
+| hide a local window: drop it from both listings, refuse operations on it, B shows it gone | S–M |
+| list exposed remote windows from A's mirror in both listings, marked relayed with origin window id and chain, republished on mirror change | M–L, the largest |
+| echo drop by window id, one-hop refusal | S |
+| relay pane attach: `agtermctl` command (Unix and Windows), app request for the onward argv, B-side attach builders ×2 | M |
+| presentation splice: `zmx present` on a relayed row spawns A's present leg to C and splices it, ×2 apps | M–L |
+| offline / teardown on B, A closing the spliced streams of a lost window | M |
+| docs (`control-api.md`, `site/docs.html`, `site/commands.html`, skill) | S–M |
+
+Tests, by the repo rules, only: the echo/one-hop predicate, the hidden-window listing filter, and the teardown race.
+
+Overall: two M–L pieces, four M, the rest S. About the size of one earlier remote feature such as page serving, not of
+the remote-window work itself. The risk is in the presentation splice and teardown, not in listing.
+
+A cheaper cut, if wanted: slice 1a = flag + hiding + listing + relay attach (B sees C's sessions and types into
+them, as plain terminals without C's status, layout or asks); slice 1b = presentation.
+
 Decided: window level only, for now. The flag is per window and there is no per-session mark: exposing a remote
 window exposes all its sessions, exposing a local window exposes its local sessions. A session attached into a local
 window stays hidden whatever that window's flag says, so nobody who can ssh into A reaches C without the user
