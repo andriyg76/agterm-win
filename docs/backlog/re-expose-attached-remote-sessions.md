@@ -2,6 +2,7 @@
 worth: maybe
 where: agtermCore/Sources/agtermCore/CatalogProjection.swift:row, OriginCatalogScope.swift
 added: 2026-12-18
+epic: https://github.com/andriyg76/agterm-win/issues/763
 ---
 # per-window exposure: hide local windows, re-expose attached remote sessions
 
