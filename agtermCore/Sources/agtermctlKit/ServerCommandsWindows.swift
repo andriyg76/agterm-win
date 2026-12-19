@@ -216,7 +216,10 @@ enum RemoteServerInstaller {
     /// and a build run from the source tree reads agterm-windows' own.
     static func capture(_ argv: [String]) throws -> (succeeded: Bool, output: Data) {
         let answer = try run(argv)
-        return (answer.status == 0, answer.output)
+        // a failure keeps stderr only where cmd.exe or PowerShell says it cannot run the POSIX line (`SshdShell.remoteShell`):
+        // any other stderr, such as wsl.exe's UTF-16, would change the reason every caller words from the output
+        let refusal = answer.status != 0 && SshdShell.remoteShell(refusing: answer.errors) != nil
+        return (answer.status == 0, refusal ? answer.output + Data(answer.errors.utf8) : answer.output)
     }
 
     /// docker runs a container step, keeping docker's stderr for the failure message.

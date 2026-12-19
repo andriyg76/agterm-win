@@ -395,6 +395,8 @@ paths:
 - `phonesUseTheme` is the Phones tab's "Use this Mac's theme on phones", nil = off, so a phone follows its own light or
   dark mode. Its setter posts `.agtermAppearanceChanged`, which publishes the look or `.empty` ([[control-api]]).
   Deliberate control exemption, like `macIdleMinutes`.
+  agterm-win keeps it as `NativeSettings.phonesUseTheme` in native.json, "Use this terminal's theme on phones", with the
+  same exemption.
 - `htmlOverlayZoom` is the one page zoom every HTML overlay shows at, nil = 1, stepped only by the font
   commands through `SettingsModel.stepHtmlOverlayZoom`, which saves and mirrors to `HtmlOverlayRegistry`
   without `persistAndApply`: nothing else renders it, so a keypress must not broadcast an appearance change.

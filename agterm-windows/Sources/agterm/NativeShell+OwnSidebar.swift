@@ -69,7 +69,12 @@ extension NativeShell {
             ownCursor = nil
         }
         // a selection made anywhere, a key, a command or the control API, scrolls into view
-        if selected != ownShownSelection { ownReveal = selected }
+        // ...except one `session select --no-reveal` chose, as a Mac's sidebar leaves it. The flag waits for the selection
+        // itself: closing a dashboard or a zoom first lays the sidebar out while the old session is still selected.
+        if selected != ownShownSelection {
+            ownReveal = selected == ownNoReveal ? nil : selected
+            ownNoReveal = nil
+        }
         ownShownSelection = selected
         var revealed = false
         if let reveal = ownReveal, let index = layout.entries.firstIndex(where: { $0.id == reveal }) {

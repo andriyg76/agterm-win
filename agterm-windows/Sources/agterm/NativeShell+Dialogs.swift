@@ -127,3 +127,60 @@ enum AppDialogs {
         return text.withUnsafeBufferPointer { body($0.baseAddress) }
     }
 }
+
+extension NativeShell {
+    func continueOnboarding() {
+        guard let completed = NativeApp.settings.lastOnboardingStep,
+              let step = OnboardingStep.next(after: completed) else { return }
+        switch step {
+        case .agents: showWelcome()
+        }
+    }
+
+    private func showWelcome() {
+        let dialog = AppDialog(title: FirstRunWelcome.title,
+            message: """
+            Status hooks update agent settings and shell profiles so the sidebar can show agent activity.
+
+            The skill copies instructions into agent skills folders so agents can control agterm with agtermctl. Your own same-named skill is preserved.
+
+            You can install either later in Settings → Agent Status.
+            """, buttons: [
+                ControlAskButton(id: "both", label: "Install both"),
+                ControlAskButton(id: "hooks", label: "Hooks only"),
+                ControlAskButton(id: "skill", label: "Skill only"),
+                ControlAskButton(id: "skip", label: "Skip"),
+            ], defaultID: "both", cancelID: "skip")
+        present(dialog) { [weak self] answer in
+            guard let choice = answer.buttonID else { return }
+            let hooks = choice == "both" || choice == "hooks"
+            let skill = choice == "both" || choice == "skill"
+            // Commit the choice and progress together before running either installer.
+            let canInstallHooks = hooks && Keys.isolatedState == nil
+            NativeApp.settings.installAgentHooks = canInstallHooks
+            NativeApp.settings.lastOnboardingStep = OnboardingStep.agents.rawValue
+            NativeApp.saveSettings()
+            let outcome = skill ? installAgentSkill() : nil
+            let message = outcome.map { $0.title + "\n" + $0.text } ?? ""
+            if canInstallHooks {
+                installAgentHooks(version: NativeApp.version) { [weak self] result in
+                    self?.finishWelcome(message.isEmpty ? result : result + "\n\n" + message)
+                }
+            } else if hooks {
+                self?.finishWelcome("Agent hooks are unavailable in isolated instances." + (skill ? "\n\n" + message : ""))
+            } else {
+                self?.finishWelcome(message)
+            }
+        }
+    }
+
+    private func finishWelcome(_ message: String) {
+        if message.isEmpty {
+            continueOnboarding()
+        } else {
+            present(.notice(message)) { [weak self] answer in
+                if answer.buttonID != nil { self?.continueOnboarding() }
+            }
+        }
+    }
+}

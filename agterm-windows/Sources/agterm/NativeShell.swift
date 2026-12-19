@@ -205,7 +205,7 @@ final class NativeShell {
     /// paletteScale is `InterfaceMetrics.scale` for the palettes' font size, which their width grows by.
     var paletteScale = 1.0
     private var findFailed = false
-    private var tooltip: UnsafeMutableRawPointer?
+    private(set) var tooltip: UnsafeMutableRawPointer?
     var palette: UnsafeMutableRawPointer?
     // the open palette, what it lists, and the rows its query leaves, which Enter's index refers to
     private(set) var paletteMode: Palette.Mode? {
@@ -276,6 +276,8 @@ final class NativeShell {
     /// ownCursor is the keyboard's entry in the drawn sidebar when it is not the selected session: a workspace.
     var ownCursor: Foundation.UUID?
     var ownShownSelection: Foundation.UUID?
+    /// ownNoReveal is the session a `session select --no-reveal` selected, which the drawn sidebar does not scroll to.
+    var ownNoReveal: Foundation.UUID?
     var ownReveal: Foundation.UUID?
     private var ownRenaming: Foundation.UUID?
     var ownDragSource: Int64?
@@ -305,6 +307,8 @@ final class NativeShell {
     private var footerButtons: [NativeMenu.Command: HWND] = [:]
     /// footerStrip is the sidebar footer's band in the client, empty while the sidebar is hidden.
     private var footerStrip = RECT()
+    /// sidebarPanelView is the page drawing the local store's sidebar panel (NativeShell+SidebarPanel).
+    var sidebarPanelView: SidebarPanelView?
     private var items: [Foundation.UUID: Int64] = [:]
     /// sidebarMarks are the session rows a Ctrl or Shift click marked with the selection, all in one tree, so a drag moves
     /// them together (#662); a selection the user makes, or Esc, clears them.
@@ -363,6 +367,8 @@ final class NativeShell {
     /// progressObserved lists the stores a sidebar pass is armed to watch for the next change to a shown progress report,
     /// nil when none is armed.
     private var progressObserved: Set<ObjectIdentifier>?
+    /// snoozeObserved is whether a sidebar pass is armed to watch which local sessions a snooze hides.
+    private var snoozeObserved = false
     private var catalogPosted = false
     private var sidebarSyncDeferred = false
     private var laidOutNotices: [NoticeBar.Message] = []
@@ -399,6 +405,8 @@ final class NativeShell {
         self.windowID = windowID
         self.serverName = serverName
         localStore = store
+        // a session a snooze newly holds says nothing on screen, as a Mac clears its delivered banners
+        store.onSnoozeHeld = { id in if NativeApp.toastsReady { nt_toast_remove_group(Array(id.uuidString.utf16) + [0]) } }
         applyChrome()
     }
 
@@ -707,7 +715,8 @@ final class NativeShell {
 
     /// reconnect probes a server window's server again while it is not connected.
     func reconnect(timeout: Double? = nil) {
-        guard let server = servers.first, !server.remote.connected else { return }
+        // the probe logs in on its own; after an agent refusal only the window's Retry starts one
+        guard let server = servers.first, !server.remote.connected, !server.remote.logins.paused else { return }
         if server.isOrigin { server.remote.start() } else { prepareAndConnect(server, forceInstall: false, giveUpAfter: timeout) }
     }
 
@@ -1195,6 +1204,7 @@ final class NativeShell {
                                                          blockedStatusSound: settings.blockedStatusSound,
                                                          serverAtLaunch: Set(ServerLaunch.atLaunch(settings.serverLaunch)),
                                                          phoneIdleMinutes: settings.effectivePhoneIdleMinutes, pairingSshd: settings.pairingSshd,
+                                                         phonesUseTheme: settings.phonesUseTheme == true,
                                                          liveUnavailable: zmx.decision.requested == .live ? zmx.decision.liveUnavailableReason : nil),
                             themes: TerminalAppearance.themes.catalog.names, fonts: TerminalAppearance.monospaceFonts,
                             distributions: listed, tab: tab,
@@ -1210,6 +1220,7 @@ final class NativeShell {
                                 settings.blockedStatusSound = kept.blockedStatusSound
                                 settings.phoneIdleMinutes = kept.phoneIdleMinutes
                                 settings.pairingSshd = kept.pairingSshd
+                                settings.phonesUseTheme = kept.phonesUseTheme ? true : nil
                                 settings.general = kept.general
                                 settings.interface = kept.interface
                                 nt_set_app_icon(appIcon.group)
@@ -1226,6 +1237,7 @@ final class NativeShell {
                                 settings.serverLaunch = ServerLaunch.choices(settings.serverLaunch, checked: kept.serverAtLaunch, listed: listed)
                                 applyGeneral()
                                 saveSettings()
+                                NativeOrigin.shared.publishAppearance()
                                 if moved {
                                     Keys.move(to: Keys.directory(settings.keyMapping))
                                     hooks.reload()
@@ -1336,6 +1348,7 @@ final class NativeShell {
             session.cancelPendingAsk()
         }
         PickRegistry.shared.unregister(windowID)
+        dropSidebarPanelView()
         for id in Array(huds.keys) {
             _ = server(of: id)?.remote.store.closeBridgedHud(forSession: id)
             dropHudPanel(id)
@@ -1496,6 +1509,7 @@ final class NativeShell {
     /// window's sessions.
     func applyGeneral() {
         localStore.attentionIncludesActive = settings.agentStatus.includesActive
+        localStore.snoozeWakeDefault = settings.notifications.effectiveSnoozeWakeMode
         NativeTerminal.rightClickPastes = settings.general.rightClickPastes
         NativeTerminal.scrollLines = settings.general.scrollLines
     }
@@ -1593,7 +1607,8 @@ final class NativeShell {
     }()
 
     /// paneRun takes pane `pane`'s `session.restore` pin and the argv it saved at the last quit, once, when this launch
-    /// re-runs commands or is Live (where only a daemon that did not survive runs the argv, and a pin never applies).
+    /// re-runs commands or is Live, where only a daemon that did not survive runs it: a surviving shell ignores the pin
+    /// too, as macOS Live mode runs it only as the daemon's creation command (upstream 1786c51a).
     func paneRun(_ stored: Session, pane: StatusPane) -> PaneRun? {
         let mode = zmx.decision.active
         guard [.rerun, .live].contains(mode) else { return nil }
@@ -1602,7 +1617,7 @@ final class NativeShell {
         let capture = stored.takePendingForegroundCommand(pane: pane).flatMap {
             WindowsRestore.directoryIsGone(stored.launchDirectory(of: pane)) ? nil : $0
         }
-        return WindowsRestore.paneRun(pin: mode == .rerun ? pin : nil, capture: capture, denylist: Self.restoreDenylist)
+        return WindowsRestore.paneRun(pin: pin, capture: capture, denylist: Self.restoreDenylist)
     }
 
     /// captureForegroundCommands fills each local pane's foreground slot from what its shell runs now, as macOS
@@ -1737,6 +1752,10 @@ final class NativeShell {
     /// while the window is in the background.
     func localAttention(_ id: Foundation.UUID) {
         guard let index = locals.firstIndex(where: { $0.id == id }) else { return }
+        guard !localStore.snoozeHoldsDelivery(locals[index].stored) else {
+            log("attention: session \(id) is snoozed; not marked")
+            return
+        }
         flashTaskbar()
         guard selected != id, !locals[index].attention else { return }
         locals[index].attention = true
@@ -1765,6 +1784,11 @@ final class NativeShell {
                 serverUnseen[id, default: 0] += 1
             }
             setNeedsRebuild()
+        }
+        // counted, never shown, as a Mac's `snoozeHolds`
+        if let owner, let session = owner.session(withID: id), owner.snoozeHoldsDelivery(session) {
+            log("notification: session \(id) is snoozed; counted, not delivered")
+            return ControlNotify.snoozedNote
         }
         flashTaskbar()
         guard settings.notifications.banners else {
@@ -1808,6 +1832,11 @@ final class NativeShell {
     /// reveal answers a clicked banner: the window comes to the front with the session selected; false when it does
     /// not list the session.
     func reveal(_ id: Foundation.UUID) -> Bool {
+        // a banner click is an explicit open, so a session snoozed since its banner wakes and comes back to the sidebar
+        if let session = localStore.session(withID: id), localStore.snoozeHoldsDelivery(session) {
+            localStore.wakeForOpen(id)
+            rebuild()
+        }
         guard tagged.contains(id) else { return false }
         NativeApp.raise(self)
         select(id, records: true)
@@ -2265,10 +2294,22 @@ final class NativeShell {
         if reopened { localsChanged(selectionMoved: true) }
     }
 
-    /// undoClose undoes the newest close still inside its grace period.
+    /// undoClose undoes the newest close still inside its grace period: a local one, else a server row's Terminate, as
+    /// a Mac's chord follows Reopen Closed Item (upstream ff0e37be). The selected session's server goes first.
     private func undoClose() {
-        guard localStore.undoPendingClose() else { return }
-        localsChanged(selectionMoved: true)
+        if localStore.undoPendingClose() { return localsChanged(selectionMoved: true) }
+        let owner = selected.flatMap(server(of:))
+        guard let server = ([owner].compactMap { $0 } + servers).first(where: { !$0.remote.actions.undoIDs.isEmpty }),
+              let undo = server.remote.actions.takeUndo() else { return }
+        Task { @MainActor in
+            let response = await server.remote.perform(.undoClose(undo))
+            log("native shell: undo close on \(server.label): \(response.ok ? "ok" : response.error ?? "failed")")
+        }
+    }
+
+    /// canUndoClose is whether Reopen Closed Item has a close to undo: a local one, or a server row's Terminate.
+    private var canUndoClose: Bool {
+        localStore.pendingCloseSummary != nil || servers.contains { !$0.remote.actions.undoIDs.isEmpty }
     }
 
     /// localsChanged follows a change to the local store: terminals start and end with their sessions, and when the
@@ -3510,7 +3551,9 @@ final class NativeShell {
         let content = contentSpan
         noticeWindow?.place(y: noticeWindow?.state.position == .bottom ? content.bottom : titleBar.contentTop, width: client.right)
         let footerTop = max(content.top, content.bottom - scaled(30))
-        MoveWindow(ownSidebar?.assumingMemoryBound(to: HWND__.self), 0, content.top, width, footerTop - content.top, true)
+        let panelTop = footerTop - sidebarPanelHeight(column: footerTop - content.top)
+        MoveWindow(ownSidebar?.assumingMemoryBound(to: HWND__.self), 0, content.top, width, panelTop - content.top, true)
+        placeSidebarPanel(RECT(left: 0, top: panelTop, right: width, bottom: footerTop))
         if ownSidebar != nil { pushOwnSidebar() }
         footerStrip = sidebarVisibility == SW_SHOW ? RECT(left: 0, top: footerTop, right: width, bottom: content.bottom) : RECT()
         layoutSidebarFooter(width: width, top: footerTop, height: content.bottom - footerTop)
@@ -3531,6 +3574,10 @@ final class NativeShell {
                 return NoticeBar.Message(source: bootstrap.source, text: bootstrap.text, severity: .progress, actions: bootstrap.actions + [.stop])
             }
             let state = server.remote.mirror.state
+            if server.remote.logins.paused, !state.isRefused {
+                return NoticeBar.Message(source: server.name, text: RemoteCatalogMirror.pausedNotice(host: server.label), severity: .error,
+                                         actions: [.retry, .openLog])
+            }
             guard let text = state.windowNotice(host: server.label) else { return nil }
             let connecting = state == .connecting
             return NoticeBar.Message(source: server.name, text: text, severity: connecting ? .progress : .error,
@@ -3564,6 +3611,7 @@ final class NativeShell {
             armOverdue(server, attempt, giveUpAfter: nil)
         case .retry, .install:
             guard let server = server(message.source) else { return }
+            if action == .retry, server.remote.logins.paused { return resumeServerLogins(server) }
             if let running = server.attempt, action == .retry {
                 server.retryAfterStop = true
                 running.end("restarted")
@@ -3607,7 +3655,8 @@ final class NativeShell {
         guard !locals.contains(where: { $0.id == selected }) else { return }
         let next = SessionSidebar.selection(current: selected, in: workspaces)
         log("native shell: \(workspaces.lazy.flatMap(\.sessions).count) session(s), selecting \(next?.uuidString ?? "none")")
-        if let next { select(next) } else if let local = locals.last { select(local.id) } else { selected = nil }
+        let hidden = localStore.snoozeHiddenIDs()
+        if let next { select(next) } else if let local = locals.last(where: { !hidden.contains($0.id) }) { select(local.id) } else { selected = nil }
     }
 
     /// setNeedsCatalogChanged takes a burst of a server's stream frames as one catalog change, once the current message is done.
@@ -3666,9 +3715,12 @@ final class NativeShell {
         let unseen = settings.notifications.unseenCount ? serverUnseen : [:]
         let counting = settings.notifications.unseenCount
         let runtimes = Dictionary(uniqueKeysWithValues: locals.map { ($0.id, $0) })
+        let store = localStore
         let local = SessionSidebar.items(localStore) { session in
             guard let run = runtimes[session.id] else { return (session.displayName, false, AgentIndicator(), nil) }
-            return (SessionSidebar.localTitle(run.name, exited: run.exited, attention: run.attention || run.unseen > 0, unseen: counting ? run.unseen : 0),
+            // a session shown only as a snoozed companion's context counts no unseen, as a Mac's `countedUnseen`
+            let unseen = store.countedUnseen(of: session)
+            return (SessionSidebar.localTitle(run.name, exited: run.exited, attention: run.attention || unseen > 0, unseen: counting ? unseen : 0),
                     run.exited, run.indicator, SidebarInfoLine(run.info))
         }
         // a server window's title names its server, so the server's tree is the window's top level, as on a Mac
@@ -3684,6 +3736,7 @@ final class NativeShell {
             item.children.forEach { flatten($0, server: server, depth: depth + 1) }
         }
         roots.forEach { flatten($0.item, server: $0.server, depth: 0) }
+        observeSnoozes()
         let progress = sessionProgress()
         for index in rows.indices where !rows[index].shape.workspace { rows[index].content.progress = progress[rows[index].shape.id] }
         ownSource = (roots, rows)
@@ -3744,6 +3797,28 @@ final class NativeShell {
                 setNeedsRebuild()
             }
         }
+    }
+
+    /// observeSnoozes arms one watch of which local sessions a snooze hides, so a return the store's own timer sweeps, an
+    /// episode or a hold redraws the sidebar, as a Mac's outline reads `snoozeHiddenIDs`.
+    private func observeSnoozes() {
+        guard !snoozeObserved else { return }
+        snoozeObserved = true
+        withObservationTracking {
+            _ = localStore.snoozeHiddenIDs()
+        } onChange: {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                snoozeObserved = false
+                setNeedsRebuild()
+            }
+        }
+    }
+
+    /// sweepSnoozes ends the snoozes whose time passed: the store's timer stands still while the PC sleeps, and a clock
+    /// change moves every return time, as a Mac sweeps at display wake and on a clock change.
+    func sweepSnoozes() {
+        localStore.sweepSnoozes()
     }
 
     /// folded keeps a row the user folded or unfolded that way in its window's tree, as `workspace.collapse` and
@@ -3917,7 +3992,10 @@ final class NativeShell {
         guard ownRenaming == nil else { return }
         showMarks([])
         guard tag > 0, Int(tag) <= tagged.count else { return }
-        select(tagged[Int(tag) - 1], records: true)
+        let id = tagged[Int(tag) - 1]
+        // a click is an explicit open: a parent shown only as a companion's context wakes, as on a Mac
+        localStore.wakeForOpen(id)
+        select(id, records: true)
         focus()
     }
 
@@ -3965,6 +4043,7 @@ final class NativeShell {
         case .command(let command):
             log("native shell: attaching \(session.displayName) [\(session.id)]")
             RemoteRespawnBook.shared.attachStarted(pane: session.paneIdentity, session: session.id)
+            serverAttachStarted(session.paneIdentity, entry.primary)
             entry.primary.start(command)
             armLaunchHud(session.id, entry.primary, name: session.displayName)
         case .notice(let text):
@@ -4138,7 +4217,7 @@ final class NativeShell {
                                    canRenameSession: canRename(selected), canRestartSession: canRestart(selected),
                                    canRevealSession: revealDirectory(selected) != nil,
                                    canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
-                                   recent: localRecent.list, remoteRecent: localRecent.remote, canUndoClose: localStore.pendingCloseSummary != nil,
+                                   recent: localRecent.list, remoteRecent: localRecent.remote, canUndoClose: canUndoClose,
                                    canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
                                    canOpenDetached: canOpenDetached, canNewRemoteSession: canNewRemoteSession,
                                    canAttachRemote: canNewRemoteSession, canRecreateContainer: canRecreateContainer,
@@ -4206,7 +4285,7 @@ final class NativeShell {
                           canRevealSession: revealDirectory(selected) != nil, hasSelection: visibleTerminal.hasSelection,
                           canPaste: IsClipboardFormatAvailable(UINT(CF_UNICODETEXT)), view: viewState,
                           canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
-                          recent: localRecent.list, remoteRecent: localRecent.remote, canUndoClose: localStore.pendingCloseSummary != nil,
+                          recent: localRecent.list, remoteRecent: localRecent.remote, canUndoClose: canUndoClose,
                           canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
                           canOpenDetached: canOpenDetached, canNewRemoteSession: canNewRemoteSession,
                           canAttachRemote: canNewRemoteSession, canRecreateContainer: canRecreateContainer, windows: windowMenu,
@@ -4464,7 +4543,8 @@ final class NativeShell {
         switch mode {
         case .sessions:
             let counting = settings.notifications.unseenCount
-            let localRows = locals.map { local in
+            let hidden = localStore.snoozeHiddenIDs()
+            let localRows = locals.filter { !hidden.contains($0.id) }.map { local in
                 let workspace = localStore.workspace(forSession: local.id)
                 return Palette.Local(id: local.id, name: local.name, exited: local.exited, attention: local.attention || local.unseen > 0,
                                      unseen: counting ? local.unseen : 0, workspace: workspace?.isRoot == false ? workspace?.name ?? "" : "",
@@ -5146,6 +5226,7 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
         case UINT(NT_PAGE_STATE):
             PageOverlayFrame.drainAll()
             shell.placeOverlays()
+            shell.sidebarPanelStateChanged()
             return 0
         case UINT(NT_PALETTE_QUERY):
             shell.paletteQueryChanged()
@@ -5188,8 +5269,14 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
         case UINT(WM_CLOSE):
             NativeApp.closeWindow(shell)
             return 0
+        case UINT(WM_POWERBROADCAST) where wParam == WPARAM(PBT_APMRESUMEAUTOMATIC):
+            shell.sweepSnoozes()
+            return 1
         case UINT(WM_POWERBROADCAST) where PCDisplay.powerBroadcast(wParam, lParam):
             return 1
+        case UINT(WM_TIMECHANGE):
+            shell.sweepSnoozes()
+            return 0
         case UINT(WM_SETTINGCHANGE):
             if let area = UnsafePointer<UInt16>(bitPattern: Int(lParam)), String(decodingCString: area, as: UTF16.self) == "ImmersiveColorSet" {
                 shell.systemAppearanceChanged()
@@ -5214,6 +5301,9 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             return 0
         case UINT(WM_TIMER) where wParam == NativeShell.sidebarSyncTimer:
             shell.sidebarSyncTick()
+            return 0
+        case UINT(WM_TIMER) where wParam == NativeShell.reconnectTimer:
+            shell.tickServerReconnects()
             return 0
         case UINT(WM_DESTROY):
             shell.appDialogs.dismissAll()
@@ -5279,7 +5369,9 @@ extension NativeShell: NativeControlHost {
         let indicator = AgentIndicator(status: update.status, blink: update.blink ?? false, autoReset: update.autoReset ?? false,
                                        color: update.color, shape: update.shape, statusPane: update.pane)
         guard store.applyControlStatus(indicator, forSession: id, ifIdle: update.ifIdle) != .skipped else { return false }
-        if let sound = StatusSound.played(update, wasBlocked: wasBlocked, blockedDefault: settings.blockedStatusSound) {
+        if store.snoozeHoldsDelivery(session) {
+            log("status: session \(id) is snoozed; no sound")
+        } else if let sound = StatusSound.played(update, wasBlocked: wasBlocked, blockedDefault: settings.blockedStatusSound) {
             StatusSoundPlayer.shared.play(sound, source: "session.status")
         }
         setNeedsRebuild()
@@ -5554,7 +5646,12 @@ extension NativeShell: NativeControlHost {
         zmxClient.listSessions()?.first { $0.name == daemon }?.leaderPID.map { UInt32(bitPattern: $0) }
     }
 
-    func selectSession(_ id: Foundation.UUID) { select(id, records: false) }
+    func selectSession(_ id: Foundation.UUID, reveals: Bool) {
+        // --no-reveal: pushOwnSidebar keeps the sidebar's scroll where it is for this selection; selecting the session
+        // already in view changes nothing, so the flag is not left waiting for a later selection of it
+        ownNoReveal = reveals || id == selected ? nil : id
+        select(id, records: false)
+    }
 
     /// terminal is the terminal showing `id`'s pane: a local session's own, or the server session's, in view or not.
     private func terminal(of id: Foundation.UUID, pane: NativePane?) -> NativeTerminal? {
@@ -5639,7 +5736,9 @@ extension NativeShell: NativeControlHost {
 
     func customCommand(named name: String) -> CustomCommand? { Keys.keymap.command(named: name) }
 
-    func startCustomCommand(_ command: CustomCommand, session id: Foundation.UUID) -> String? { runCustomCommand(command, session: id) }
+    func startCustomCommand(_ command: CustomCommand, session id: Foundation.UUID, pane: NativePane?) -> String? {
+        runCustomCommand(command, session: id, pane: pane)
+    }
 
     func reloadGhosttyConfig() -> Int { reloadConfig(quiet: true) }
 
@@ -5722,7 +5821,8 @@ extension NativeShell: NativeControlHost {
             let origin = NativeControl.serverParts(name).origin != nil
             return NativeControl.RemoteServer(name: name, started: started != nil, state: started?.state,
                                               label: origin ? NativeApp.serverLabel(name) : nil,
-                                              forward: RemoteForwards.readback(NativeControl.serverParts(name).name))
+                                              forward: RemoteForwards.readback(NativeControl.serverParts(name).name),
+                                              paused: started?.remote.logins.paused == true)
         }
     }
 
@@ -5743,6 +5843,7 @@ extension NativeShell: NativeControlHost {
 
     /// serverState is a server window's catalog stream.
     var serverState: RemoteCatalogMirror.State? { servers.first?.state }
+    var serverLoginsPaused: Bool { servers.first?.remote.logins.paused == true }
     var serverStore: AppStore? { servers.first?.remote.store }
     var serverOriginIsMac: Bool { servers.first?.remote.mirror.originIsMac ?? false }
     /// canTintWindow is false for a server window its server cannot tint now: not connected, or a Mac's window.

@@ -75,10 +75,13 @@ public protocol PhonePairingFlow: AnyObject {
     func close() async
     /// refusedAttempt is why the host refused the last phone that used the live code, which stays valid.
     var refusedAttempt: String? { get }
+    /// hostProblem is why a phone paired with the host would list no sessions there (`SshdShell`), nil when none.
+    var hostProblem: SshdShell.Problem? { get }
 }
 
 public extension PhonePairingFlow {
     var refusedAttempt: String? { nil }
+    var hostProblem: SshdShell.Problem? { nil }
 }
 
 /// RemotePhonePairing pairs a phone with a remote window's host: it runs the host's `agtermctl phone pair --json` over
@@ -92,6 +95,7 @@ public final class RemotePhonePairing: PhonePairingFlow {
     public private(set) var port = 22
     public private(set) var user = ""
     public private(set) var refusedAttempt: String? { didSet { changed() } }
+    public private(set) var hostProblem: SshdShell.Problem? { didSet { changed() } }
     @ObservationIgnored public var changed: () -> Void = {}
     public let host: String
 
@@ -158,6 +162,11 @@ public final class RemotePhonePairing: PhonePairingFlow {
             port = code.port
             user = code.user
             refusedAttempt = nil
+            // a code event's reason is the host's SshdShell problem, summary and fix on separate lines; older hosts send none
+            hostProblem = event.reason.flatMap {
+                let parts = $0.split(separator: "\n", maxSplits: 1).map(String.init)
+                return parts.first.map { SshdShell.Problem(summary: $0, fix: parts.count > 1 ? parts[1] : "") }
+            }
             step = .issued(code, expires: expires)
         case .attempt:
             refusedAttempt = "\(event.name ?? "A phone") was refused: \(event.reason ?? "\(host) refused")"

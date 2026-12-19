@@ -80,6 +80,7 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case sessionOverlaySubmit = "session.overlay.submit"
     case sessionOverlayCopy = "session.overlay.copy"
     case sessionOverlayText = "session.overlay.text"
+    case sessionOverlayPage = "session.overlay.page"
     case sessionOverlayHide = "session.overlay.hide"
     case sessionOverlayShow = "session.overlay.show"
     case sessionOverlayToggle = "session.overlay.toggle"
@@ -323,7 +324,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// background, same translucency), `session.hud.open`'s panel background (same rules; `session.hud.update`
     /// cannot change it — the surface reads it once at creation, so an update IGNORES this field and the live
     /// panel's color survives into the read-back), and `session.status`'s per-call glyph tint,
-    /// riding the ephemeral indicator so it lasts only to the next `session.status` without a color
+    /// lasting until the next `session.status` without a color
     /// (nil = the Settings color).
     public var color: String?
     /// The `#rrggbb` color of the HUD panel's TEXT for `session.hud.open`/`.update`; nil = the terminal
@@ -332,7 +333,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// place.
     public var textColor: String?
     /// The per-call glyph-SILHOUETTE override for `session.status`: a `StatusShape` raw value
-    /// (`StatusShape.validNamesList`), dispatcher-validated. Rides the ephemeral indicator,
+    /// (`StatusShape.validNamesList`), dispatcher-validated. Rides the indicator,
     /// lasting until the next `session.status` without a shape; nil = the Settings shape, else a circle.
     public var shape: String?
     /// The `background-image-opacity` for `session.background` (image + text), 0...1; nil = ghostty's 1.0.
@@ -544,6 +545,8 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     public var html: String?
     /// current makes `session.overlay.reload` reload the page the user navigated to, not the original file.
     public var current: Bool?
+    /// visibleText makes `session.overlay.page` return the page's rendered text instead of its HTML.
+    public var visibleText: Bool?
     /// navigation gives an `--html` or `--url` overlay its toolbar.
     public var navigation: Bool?
     /// url is the web page `session.overlay.open --url` shows instead of running `command`.
@@ -839,6 +842,8 @@ public struct ControlResult: Codable, Sendable, Equatable {
     public var token: String?
     /// The addressed surface's cursor position for `surface.cursor`.
     public var cursor: ControlCursor?
+    /// document is what an HTML overlay shows, as `session.overlay.page` read it.
+    public var document: ControlPageDocument?
     /// The app serving this socket, for `version`. The same value `tree` carries.
     public var app: AppIdentity?
     /// The build metadata of the bundle on disk, for `version`. Omitted when it cannot be read, which

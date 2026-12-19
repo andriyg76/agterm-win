@@ -84,6 +84,23 @@ enum NativeApp {
         let loaded = NativeSettings.loadChecked(from: url)
         settings = loaded.settings
         let directory = stateDirectory
+        let isolated = Keys.isolatedState != nil
+        let prior = FileManager.default.fileExists(atPath: url.path) || FirstRunWelcome.hasPriorState(in: directory)
+        let onboarding = loaded.restoreModeKnown && (!isolated || TestHooks.enabled(.welcome))
+        if onboarding {
+            let progress = OnboardingStep.progress(saved: settings.lastOnboardingStep,
+                                                   welcomeShown: settings.installAgentHooks != nil,
+                                                   hasPriorState: !isolated && prior)
+            if settings.lastOnboardingStep != progress {
+                settings.lastOnboardingStep = progress
+                if progress == 0 { settings.installAgentHooks = false }
+                saveSettings()
+            }
+        }
+        if loaded.restoreModeKnown,
+           OnboardingStep.shouldInstallHooks(progress: settings.lastOnboardingStep, choice: settings.installAgentHooks) {
+            installAgentHooks(version: version)
+        }
         // a broken settings.json reads as Fresh shells, which must not end the shells Live mode kept (umputun/agterm#1211)
         zmx = ZmxLaunch(executablePath: localZmx(), stateDirectory: directory.path, requested: settings.general.restoreMode,
                         modeKnown: loaded.restoreModeKnown)
@@ -174,6 +191,7 @@ enum NativeApp {
                 }
                 finishLaunch(version: version, requested: requested, requestedServer: requestedServer, installServer: installServer,
                              starting: starting, serversNow: serversNow)
+                if onboarding { front?.continueOnboarding() }
             }
         }
     }
@@ -411,6 +429,7 @@ enum NativeApp {
     /// closed runs once a window is destroyed: the library forgets it as open, and the app ends with the last window.
     static func closed(_ shell: NativeShell) {
         shells.removeAll { $0 === shell }
+        shells.forEach { $0.keepReconnectTimer() }
         if shell.serverName == nil {
             NativeOrigin.shared.windowClosed(shell.windowID)
             NativeOrigin.shared.windowsMayHaveChanged()
@@ -720,6 +739,13 @@ enum NativeApp {
 
     static func handle(_ request: ControlRequest) async -> ControlResponse {
         if let served = await NativeOrigin.shared.request(request) { return served }
+        var request = request
+        // its ID is a window, which routes it to that window's shell as `--window` does
+        if request.cmd == .windowRemoteReconnect, let window = request.target, window.lowercased() != "active", request.args?.window == nil {
+            var args = request.args ?? ControlArgs()
+            args.window = window
+            request.args = args
+        }
         if windowCommands.contains(request.cmd) {
             return await ControlDispatcher(actions: NativeStructure(store: libraryStore, windows: NativeWindowActions())).dispatch(request)
                 ?? ControlResponse(ok: false, error: "\(request.cmd.rawValue) is not supported on Windows")
@@ -736,7 +762,9 @@ enum NativeApp {
         // the window a request runs in is named by its id, which is all a window's own resolution knows; a server
         // window's tree is its server's, so its requests name that window even when they name none
         let named = routed.args?.window.map { $0.lowercased() != "active" } ?? false
-        if named || (target.serverName != nil && !appCommands.contains(request.cmd)) {
+        // a panel opened in every window names none, which a stamped id would refuse
+        let everyWindow = request.cmd == .sidebarPanelOpen && request.args?.allWindows == true
+        if named || (target.serverName != nil && !appCommands.contains(request.cmd) && !everyWindow) {
             var args = routed.args ?? ControlArgs()
             args.window = target.windowID.uuidString
             routed.args = args
@@ -805,7 +833,7 @@ enum NativeApp {
                                               detachedSessions: store?.catalogDetachedSessions ?? [],
                                               detachedWorkspaces: store?.catalogDetachedWorkspaces ?? [],
                                               origin: parts.origin == nil ? nil : "mac", originWindow: parts.origin,
-                                              forward: RemoteForwards.readback(parts.name))
+                                              forward: RemoteForwards.readback(parts.name), paused: open?.serverLoginsPaused == true)
             return node
         }
         return locals + servers

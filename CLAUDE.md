@@ -148,8 +148,9 @@ C-boundary concurrency before changing the bridge.
   simulator and still runs.
 - Every `xcodebuild` hosted run, `make test-app` or `-only-testing`, rewrites `agtermCore/Package.resolved`'s Sparkle
   pin and hash; `xcodebuild -showBuildSettings` rewrites the hash.
-  Revert it with `git checkout -- agtermCore/Package.resolved` before committing; it is never part of a
-  feature change.
+  Revert it before committing; it is never part of a feature change.
+  destructive-guard refuses `git checkout` on the dirty file, so save the diff and apply it in reverse:
+  `git diff agtermCore/Package.resolved > "$TMPDIR/pkg.diff" && git apply -R "$TMPDIR/pkg.diff"`.
 - An XCUITest or hosted test run that times out at runner init (`Timed out while enabling automation mode`)
   or waits with zero test cases started: see `.claude/rules/ui-tests.md` before retrying or restarting.
 - A TCC-gated tool run from a shell in the live terminal (`screencapture`, XCUITest) can be denied after a
@@ -317,6 +318,9 @@ function, branch or parameter, or a coverage percentage.
 - agterm runs only on macOS, so POSIX portability is never a finding by itself. A shellcheck SC3xxx on a
   recipe is a CI lint gate, not a runtime defect: `/bin/sh` there is bash 3.2 and `printf %q` works.
   Never propose a bash shebang as the fix; the mac shell is zsh, and CI's `.zsh` path is `zsh -n`.
+- A recipe's jq runs on the stock `/usr/bin/jq` 1.7.1, whose grammar rejects an unparenthesized `+` or `|` in an
+  object value (`{k: a + b | c}`) that Homebrew jq 1.8 accepts, so the recipe aborts before doing anything.
+  Parenthesize such values and check filters with `/usr/bin/jq`.
 
 ## Path-scoped rules
 

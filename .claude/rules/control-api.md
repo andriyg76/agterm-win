@@ -248,7 +248,7 @@ renumbering. Do not reintroduce a count anywhere.
   `.scratch`, `.focus`, `.resize`, `.go`, `.copy`, `.paste`, `.paste.text`, `.selectall`, `.text`, `.search`, `.status`,
   `.flag`, `.snooze`, `.unsnooze`, `.tint`, `.info`, `.progress`, `.seen`, `.restore`, `.restart`, `.background`, `.overlay.open`, `.overlay.close`, `.overlay.resize`,
   `.overlay.reload`, `.overlay.navigate`,
-  `.overlay.result`, `.overlay.submit`, `.overlay.copy`, `.overlay.text`, `.overlay.job.run`, `.overlay.page.serve`, `.overlay.hide`,
+  `.overlay.result`, `.overlay.submit`, `.overlay.copy`, `.overlay.text`, `.overlay.page`, `.overlay.job.run`, `.overlay.page.serve`, `.overlay.hide`,
   `.overlay.show`, `.overlay.toggle`, `.overlay.follow`, `.overlay.search`, `.overlay.changes`, `.overlay.files`, `.overlay.wrap`, `.overlay.expand`,
   `.hud.open`, `.hud.update`,
   `.hud.close`
@@ -375,7 +375,9 @@ while the book still holds it (`clear(_:sent:)`). Triggers are agterm's own stat
 opens the socket only for existing reads (`events.read`, `window.list`, `tree`), so there is no
 `session.wait` command and nothing new to read back. It cannot be a server command: the inline accept loop
 would hold the very status writes it waits for. It anchors the cursor BEFORE reading the tree, so a status
-set between the two is replayed, and resolves `--target` client-side with `ControlResolve.resolve`, the
+set between the two is replayed. A restored completion is silent, so a wait including `completed` also matches
+a status event whose `previous` is `completed`, and re-reads its window's tree after a batch holding that
+window's `tree.changed`, once the batch's own events are handled. It resolves `--target` client-side with `ControlResolve.resolve`, the
 server's own rule. `SocketClient` has no receive timeout and `runBlocking` waits indefinitely, so
 `SessionWaitWatchdog` enforces `--timeout` from a timer that exits 124 even while a send is blocked; a
 deadline check in the poll loop alone cannot.
@@ -503,12 +505,19 @@ no install, start or #333 question, only the connect's protocol check.
   says the pane was closed: its exit is claimed by then, so nothing else would ever close a pane left
   without a shell. A session soft-closed during the restart has ITS pending close made final for the
   same reason, since undo would restore that dead pane; `finalizePendingClose(ofSession:)` leaves batch
-  mates and every other record undoable. Two refusals come BEFORE the kill: a session no longer in an
-  open store and a process table that cannot be read (the old program could not be tracked). A sleeping
-  display is not one: `spawnFirst` creates the surface for a view outside any window, which libghostty
-  did with the display asleep for 60 seconds (measured), unlike the deck's creation in #416. A new view
-  that still fails to create its surface is destroyed and the pane closed, so nothing stays armed to run
-  the line at a later wake. An unreadable process
+  mates and every other record undoable. Three refusals come BEFORE the kill: a session no longer in an
+  open store (by identity, since a Recent Closed reopen is a new object under the same ids and daemon name), a
+  process table that cannot be read (the old program could not be tracked), and a realized old pane whose zmx client
+  reported no lead role within `restartWaits.attach`. A sleeping display is not one: `spawnFirst` creates the
+  surface for a view outside any window, which libghostty did with the display asleep for 60 seconds (measured),
+  unlike the deck's creation in #416. A new view that still fails to create its surface is destroyed and the pane
+  closed, so nothing stays armed to run the line at a later wake.
+  The attach refusal exists because a pane's launcher attaches with a bare `zmx attach`, which creates the daemon
+  when none exists: a kill before that attach lets it recreate a bare one, which the restart's own client then
+  joins without running the line. The leader and the role are read in the same pass, with no suspension before the
+  kill, since a view can mount during the wait; a terminal started against a daemon predating lead reports (0.32)
+  cannot report, so it is refused until Reset Live Sessions recreates the daemon. An unrealized old pane is retired
+  right after the kill, so a layout or spawn grant during the waits cannot start it. An unreadable process
   table counts as "still running" for the wait, never as the program's end.
   `replacePane(spawnFirst:)` gives the new view the old one's frame and creates its surface BEFORE the old
   surface is freed. libghostty routes a queued child-exit by surface address, so a surface created after
@@ -813,8 +822,10 @@ no install, start or #333 question, only the connect's protocol check.
   (`session.status`'s `parsePane`, so the role and position aliases resolve and a raw client gets the same
   pinned rejection) and the arm takes the parsed value, never a spelling. `.selectall` stays on main, its
   `session.copy` read-back having no pane either. Omitted, and for select-all always, the pane is
-  `Session.addressableSurface = surface ?? splitSurface`, never focus-aware `activeSurface`, so select-all
-  and copy share one pane. Read paste through text and select-all through copy.
+  `Session.addressableSurface`, never focus-aware `activeSurface`, so select-all and copy share one pane.
+  It is `surface` alone, as is an explicit left pane, by `--pane` or `--pane-id`, and `font.*`'s, so main-pane input
+  never reaches the split terminal; a promoted split survivor is already `surface`. Read paste through text and
+  select-all through copy.
 - `session.paste.text` (CLI `session paste --stdin`) is its own wire command, never a `text` field on
   `session.paste`: an older app already decodes `args.text` and would ignore it, pasting the clipboard instead.
   It goes through `bindingSurface` plus `--pane-id` (`Session.paneAddress`), then `insertPasted`, which is
@@ -933,6 +944,12 @@ no install, start or #333 question, only the connect's protocol check.
   a caller's program. `overlay.text` validates `--all`/`--lines` through the same `parseBufferExtent` as
   `session.text`, before the pane, so identical flags produce the identical first error. These are reads,
   so they add no read-back field.
+- `session.overlay.page` reads a file or URL page's main frame (`HtmlOverlayPage.readDocument`): one
+  `callAsyncJavaScript` in the `agterm-read` world, which runs no page code and so passes no user gesture on, returning
+  address, title and body together so `page` names the document read. Only where it renders: a slot with
+  `remoteOverlays[].page` (another Mac or the phone) is refused, never relayed, since the page carries that
+  device's logins; agterm-server refuses it by design. The read is bounded at 5 s because the serial accept loop waits
+  on it, and a body over `ControlPageDocument.maxBytes` is refused rather than cut. A read, so no read-back field.
 - `session.hud.*` puts a passive message panel in the SESSION-WIDE overlay slot rather than adding a cover,
   so the Command-W ladder, `coverHidesActiveSession`, `searchTarget`, and session-close teardown are
   unchanged. It is control-native: no menu item, chord, or palette entry, a deliberate exemption from
@@ -1370,6 +1387,7 @@ no install, start or #333 question, only the connect's protocol check.
   panel's file, dropping `current`), and its other own-overlay commands are refused `a sidebar panel has no overlay slot`.
   `zmx.present`, `zmx.reset`, `catalog.subscribe`, `session.overlay.job.run`, `session.overlay.page.serve` and
   `session.companion.page.attach` are refused: a stream hand-off and post-reply work do not fit one request and reply.
+  `session.overlay.page` is refused too: a file page shown on another Mac would read a page rendered here.
 - The theme, markdown renderer, adapter and helper scripts install as ONE set: removing user scripts removes them
   all, so a separate install would lose the adapter or the renderer at the next theme change. Theme styling
   (`styled`) and the bridge (`bridged`) are separate eligibilities: a markdown or text page wears the theme with no bridge. Release unregisters the handlers;
@@ -1609,8 +1627,12 @@ no install, start or #333 question, only the connect's protocol check.
   turns an unknown status into idle and an unknown shape into the Settings one.
   Picks share the window modal slot with GUI asks. Terminal asks use separate session slots.
   A background window is raised only when `follow` is set.
-- Caller-supplied rows match on their label only. Subtitles are displayed but never searched, so
-  consequence text cannot filter a safe row out and leave a destructive one preselected. An empty query
+- Caller-supplied rows match on their label and their hidden `search` text (`pickRank`). Subtitles are displayed
+  but never searched, so consequence text cannot filter a safe row out and leave a destructive one preselected.
+  A session-bound pick using `search` goes only to a presenter listing `PresentationHub.pickSearchKind`
+  (`pick.search`), through `supports(pick:owner:)` at every hand-off; an older one would drop the field and offer a
+  different row for the same query. `ZmxLead.takesInstead(.pick)` checks only `pick.request`, so a headless server can
+  pick an older lead, and the pick then waits for a capable viewer. An empty query
   preserves caller item order; a prefilled `query` re-ranks and drops that order. The palette trims
   whitespace and newlines before deciding, so a blank `query` counts as empty — `fuzzyScore` consumes a
   newline the trim would otherwise keep, scoring every row 0 and losing the order to the A→Z tie-break.
@@ -1736,7 +1758,7 @@ no install, start or #333 question, only the connect's protocol check.
 ## Status, notifications, and flags
 
 - `session.status` accepts idle/active/completed/blocked, blink, auto-reset, optional sound, `#rrggbb`
-  color, fixed shape set, and pane. Build a fresh ephemeral indicator so omitted overrides clear.
+  color, fixed shape set, and pane. Build a fresh indicator so omitted overrides clear.
   `ifIdle` makes a write on a non-idle row `StatusWriteResult.skipped`: ok, no change, stamp, event or sound.
   It is checked before pane precedence and records no pane activity.
 - Validate sound before mutation and target playback. `default`/`beep` beeps; named system/custom sounds
@@ -1761,7 +1783,7 @@ no install, start or #333 question, only the connect's protocol check.
   `ControlProtocol.swift` imports no Foundation. It shares the `ControlEvent.ts` clock so a poller can
   compare the two, and `setAgentIndicator` stamps it BEFORE the unchanged-indicator early return, which is
   what makes every set, including idle and repeated values, refresh the age. Automatic and manual clears
-  also count. Ephemeral: never persisted, absent before any set and after restore.
+  also count. The timestamp is retained for a restored or promoted completion. See [[notifications]].
 - Pane is left/right/scratch, nil meaning left. It controls pane-scoped keystroke clearing and GUI
   blocked/completed reveal. Control attention navigation changes selection only.
 - Pane also decides PRECEDENCE, and every write but an `ifIdle` skip is accepted. `Session.paneActivity` keeps the
@@ -2744,7 +2766,8 @@ no install, start or #333 question, only the connect's protocol check.
   `GhosttyApp.presentationAppearance` builds it on the side the Mac shows; `ControlServer.phoneAppearance` publishes
   it on attach and on each `.agtermAppearanceChanged` while `phonesUseTheme` is on, and `PresentationAppearance.empty`
   otherwise, which withdraws a look already sent without a frame a 0.47.1 phone cannot read; the hub sends only a
-  change. agterm-server sends none. Without a look the phone draws iOS's own light or dark colors
+  change. agterm-server sends none. agterm-win's `NativeOrigin.publishAppearance` sends `TerminalTheme.phoneLook` of
+  what its terminals draw on each `TerminalAppearance.use` and Settings Save, the same way. Without a look the phone draws iOS's own light or dark colors
   (`PresentationAppearance.phone`). The phone applies a look as libghostty-vt defaults, so a program's OSC colors and
   DECSCUSR still win, and sets the cursor defaults only when they change, since either setter undoes DEC mode 12.
 - A rename of an attached terminal row goes through `AppStore.renameSession(_:to:origin:)`: local for a page, an
@@ -2797,7 +2820,7 @@ no install, start or #333 question, only the connect's protocol check.
   hidden `agtermctl phone upgrade --key`, which gives a managed `restrict,pty` line `AuthorizedPhones.options`; only
   `changed` redials, while `current` or a failure pins the page's failure. An `--accept-files` page takes no files there.
 - A viewer's hello `device` names what it runs on; the origin publishes each pane leader's device in a
-  `lead.device` frame (`PresentationHub.publishLeadDevices`), which feeds the cover's "In use from iPhone"
+  `lead.device` frame (`PresentationHub.publishLeadDevices`), which feeds the cover's "In use from <device>"
   title and the tree's `surfaces[].device`.
 - A catalog hello with `activity` asks for status changes as they happen. They come from a separate
   `.activity` epoch hub (`OriginCatalog`), so they move no plain-catalog revision.
@@ -3173,7 +3196,7 @@ no install, start or #333 question, only the connect's protocol check.
   stays on the surface while the pane leads and moves to the daemon only while it is covered. That read
   alone keeps the one-hop window after a demotion.
 - Commands that act on the pane's OWN surface are refused while it is covered, with `pane is covered
-  while another Mac leads it; take the lead first (session lead)`: `session.paste`, `.selectall`, `.copy`,
+  while another device leads it; take the lead first (session lead)`: `session.paste`, `.selectall`, `.copy`,
   and a `session.search` that opens, updates or navigates, judged on the PINNED `searchSurface` when a
   search is open. They would otherwise answer ok for a paste the daemon drops or select text laid out
   for another grid. `session.search --to close` stays available, being cleanup. A pane that leads keeps

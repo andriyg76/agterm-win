@@ -60,6 +60,9 @@ func TestParse(t *testing.T) {
 		{"/usr/bin/env A=1 zmx.exe list", Plan{Kind: Passthrough}},
 		{"/usr/bin/env zmx.exe attach other /bin/sh -c x", Plan{Kind: Program, Executable: "zmx.exe",
 			Args: append([]string{"attach", "other"}, goneGuard...), Assignments: []string{}}},
+		{"/usr/bin/env ZMX_SESSION= ZMX_DIR=/z zmx.exe screen other", Plan{Kind: Program, Executable: "zmx.exe",
+			Args: []string{"screen", "other"}, Assignments: []string{"ZMX_SESSION=", "ZMX_DIR=/z"}}},
+		{"/usr/bin/env zmx.exe screen other --all", Plan{Kind: Passthrough}},
 	} {
 		if got := Parse(c.line); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("Parse(%q) = %+v, want %+v", c.line, got, c.want)

@@ -93,6 +93,13 @@ private final class FakeHost: NativeControlHost {
     func remoteStore(_ window: UUID) -> AppStore? { remotes[window] }
     var mirrors: [UUID: RemoteCatalogMirror] = [:]
     func remoteMirror(_ window: UUID) -> RemoteCatalogMirror? { mirrors[window] }
+    var reconnectedWindows: [UUID] = []
+    func reconnectRemoteWindow(_ window: UUID) -> String? {
+        reconnectedWindows.append(window)
+        return nil
+    }
+    var sessionReconnectRefusal: String?
+    func reconnectSession(_ id: UUID) -> String? { sessionReconnectRefusal }
 
     var structureChanges = 0
     func structureChanged(_ store: AppStore, selectionMoved: Bool) {
@@ -158,7 +165,11 @@ private final class FakeHost: NativeControlHost {
         revealed.append(id)
         return true
     }
-    func selectSession(_ id: UUID) { selectedSession = id }
+    var unrevealedSelections: [UUID] = []
+    func selectSession(_ id: UUID, reveals: Bool) {
+        selectedSession = id
+        if !reveals { unrevealedSelections.append(id) }
+    }
 
     var typedPanes: [NativePane?] = []
     func type(_ text: String, into id: UUID, pane: NativePane?) -> Bool {
@@ -234,10 +245,11 @@ private final class FakeHost: NativeControlHost {
 
     var customCommands: [CustomCommand] = []
     var started: [(name: String, session: UUID)] = []
+    var startedPanes: [NativePane?] = []
     var commandRefusal: String?
     func customCommand(named name: String) -> CustomCommand? { customCommands.first { $0.name == name } }
-    func startCustomCommand(_ command: CustomCommand, session id: UUID) -> String? {
-        if commandRefusal == nil { started.append((command.name, id)) }
+    func startCustomCommand(_ command: CustomCommand, session id: UUID, pane: NativePane?) -> String? {
+        if commandRefusal == nil { started.append((command.name, id)); startedPanes.append(pane) }
         return commandRefusal
     }
 
@@ -777,6 +789,31 @@ struct NativeControlTests {
         #expect(host.localStore.session(withID: session)?.tint == nil)
     }
 
+    @Test func snoozeIsReadBackAndUnsnoozeAndSelectWakeTheSession() async throws {
+        let host = FakeHost()
+        let held = host.add("a"), other = host.add("b")
+        let until = Date().addingTimeInterval(3600).timeIntervalSince1970.rounded()
+        var snooze = ControlArgs()
+        snooze.until = until
+        snooze.wake = "while-blocked"
+        #expect(await handle(ControlRequest(cmd: .sessionSnooze, target: held.uuidString, args: snooze), host).ok)
+        func node(_ id: UUID) async throws -> ControlSessionNode {
+            let tree = try #require(await handle(ControlRequest(cmd: .tree), host).result?.tree)
+            return try #require(tree.workspaces.flatMap(\.sessions).first { $0.id == id.uuidString })
+        }
+        let snoozed = try await node(held)
+        #expect(snoozed.snoozedUntil == until && snoozed.snoozeWake == "while-blocked")
+        var wakeOnly = ControlArgs()
+        wakeOnly.wake = "on-blocked"
+        let refused = await handle(ControlRequest(cmd: .sessionSnooze, target: other.uuidString, args: wakeOnly), host)
+        #expect(!refused.ok && refused.error?.contains("has no snooze of its own") == true)
+        #expect(await handle(ControlRequest(cmd: .sessionUnsnooze, target: held.uuidString), host).ok)
+        #expect(try await node(held).snoozedUntil == nil)
+        #expect(await handle(ControlRequest(cmd: .sessionSnooze, target: other.uuidString, args: snooze), host).ok)
+        #expect(await handle(ControlRequest(cmd: .sessionSelect, target: other.uuidString), host).ok)
+        #expect(try await node(other).snoozedUntil == nil && host.selectedSession == other)
+    }
+
     @Test func defaultDirRefusesARelativeOrMissingFolderAndChangesNothing() async {
         let host = FakeHost()
         let workspace = try! #require(await handle(ControlRequest(cmd: .workspaceNew, args: ControlArgs(name: "api")), host).result?.id)
@@ -932,6 +969,17 @@ struct NativeControlTests {
         host.selectedSession = b
         let response = await handle(ControlRequest(cmd: .sessionType, args: ControlArgs(text: "dir\n")), host)
         #expect(response.ok && host.typed.map(\.1) == [b] && host.typed.map(\.0) == ["dir\n"])
+    }
+
+    @Test func selectWithNoRevealSelectsWithoutScrollingTheSidebar() async {
+        let host = FakeHost()
+        let a = host.add("a")
+        let b = host.add("b")
+        #expect(await handle(ControlRequest(cmd: .sessionSelect, target: a.uuidString), host).ok)
+        #expect(host.selectedSession == a && host.unrevealedSelections.isEmpty)
+        let quiet = await handle(ControlRequest(cmd: .sessionSelect, target: b.uuidString, args: ControlArgs(noReveal: true)), host)
+        #expect(quiet.ok && quiet.result?.id == b.uuidString)
+        #expect(host.selectedSession == b && host.unrevealedSelections == [b])
     }
 
     @Test func revealShowsAnExistingFolderAndRefusesOneThatIsNotHere() async {
@@ -2103,7 +2151,7 @@ struct NativeControlRestoreTests {
         let id = host.add("cmd")
         let set = await restore(host, id, mode: "set", command: "ping -t localhost")
         #expect(set.ok && set.result?.id == id.uuidString && set.result?.pane == "left")
-        #expect(set.result?.text == "saved for rerun mode; active restore mode is live")
+        #expect(set.ok && set.result?.text == nil)  // Live runs a pin when its daemon must be made again (upstream 1786c51a)
         #expect(await node(host, id)?.restoreCommand == "ping -t localhost")
         #expect(await restore(host, id, mode: "none").ok)
         #expect(await node(host, id)?.restoreCommand == "")
@@ -2148,6 +2196,32 @@ struct NativeControlRestoreTests {
         let remote = NativeControl.remoteWindowID("Ubuntu")
         _ = host.startRemoteServer("Ubuntu", timeout: nil)
         #expect(await dismiss(remote.uuidString).error == "remote window is not connected")
+    }
+
+    @Test func reconnectReachesOnlyARemoteWindowAndReadsItsPauseBack() async {
+        let host = FakeHost()
+        let reconnect = { (target: String?, window: String?) in
+            await NativeControl.handle(ControlRequest(cmd: .windowRemoteReconnect, target: target, args: ControlArgs(window: window)),
+                                       host: host, version: "1")
+        }
+        #expect(await reconnect(nil, nil).error == "window.remote.reconnect acts only on a remote window")
+        let remote = NativeControl.remoteWindowID("Ubuntu")
+        host.remoteServers = [NativeControl.RemoteServer(name: "Ubuntu", started: true, state: .disconnected("refused"), paused: true)]
+        #expect(await reconnect(remote.uuidString, nil).ok)
+        // a server window in front answers with its own id in --window
+        #expect(await reconnect("active", remote.uuidString).ok)
+        #expect(host.reconnectedWindows == [remote, remote])
+        let listed = await NativeControl.handle(ControlRequest(cmd: .windowList), host: host, version: "1").result?.windows
+        #expect(listed?.first { $0.remote != nil }?.remote?.paused == true)
+    }
+
+    @Test func sessionReconnectPassesTheHostsRefusalOn() async {
+        let host = FakeHost()
+        let id = host.add("attached", remoteHost: "box")
+        let reconnect = { await NativeControl.handle(ControlRequest(cmd: .sessionReconnect, target: id.uuidString), host: host, version: "1") }
+        #expect(await reconnect().result?.id == id.uuidString)
+        host.sessionReconnectRefusal = "session has no stream to its origin to reconnect"
+        #expect(await reconnect().error == "session has no stream to its origin to reconnect")
     }
 }
 
@@ -2432,6 +2506,23 @@ struct NativeControlCustomCommandTests {
         #expect(await run(host, "lint").error == "lint did not start: cannot start")
         #expect(host.started.isEmpty)
     }
+
+    @Test func keymapRunPaneStartsTheCommandInThePaneItNames() async throws {
+        let host = FakeHost()
+        let a = host.add("a")
+        host.selectedSession = a
+        host.customCommands = [CustomCommand(name: "lint", command: "x", shortcut: "")]
+        let session = try #require(host.localStore.session(withID: a))
+        func runPane(_ paneID: String?) async -> ControlResponse {
+            await NativeControl.handle(ControlRequest(cmd: .keymapRunPane, target: a.uuidString, args: ControlArgs(name: "lint", paneID: paneID)),
+                                       host: host, version: "1")
+        }
+        #expect(await runPane(nil).error == "keymap.run.pane requires a pane id")
+        #expect(await runPane("nope").error == "unknown pane id: nope")
+        #expect(await runPane(session.paneIdentity.uuidString).result?.id == a.uuidString)
+        #expect(host.startedPanes == [.primary])
+        #expect(await run(host, "lint").ok && host.startedPanes == [.primary, nil])
+    }
 }
 
 private final class DetachEffects: RemoteCatalogEffects {
@@ -2506,5 +2597,46 @@ struct NativeControlDetachTests {
         #expect(await handle(.sessionDetach, ControlArgs(targets: [a.uuidString, local.uuidString])).error
             == "session.detach acts only on a remote window")
         #expect(mirror.detachedItems.isEmpty)
+    }
+}
+
+@MainActor
+struct NativeControlSidebarPanelTests {
+    private func panel(_ cmd: agtermCore.Command, _ host: FakeHost, _ args: ControlArgs? = nil) async -> ControlResponse {
+        await NativeControl.handle(ControlRequest(cmd: cmd, args: args), host: host, version: "1")
+    }
+
+    private func node(_ host: FakeHost) async -> ControlSidebarPanelNode? {
+        await NativeControl.handle(ControlRequest(cmd: .tree), host: host, version: "1").result?.tree?.sidebarPanel
+    }
+
+    @Test func aPanelOpensFoldsReloadsAndClosesInTheLocalTree() async {
+        let host = FakeHost()
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("panel.html").path
+        var args = ControlArgs()
+        args.html = file
+        args.height = 120
+        let opened = await panel(.sidebarPanelOpen, host, args)
+        #expect(opened.ok && opened.result?.pageID == host.localStore.sidebarPanel?.overlay.id.uuidString)
+        #expect(await node(host)?.file == WirePath.toWire(file))
+        #expect(await node(host)?.height == 120)
+        #expect(await panel(.sidebarPanelCollapse, host).ok)
+        #expect(await node(host)?.collapsed == true)
+        #expect(await panel(.sidebarPanelExpand, host).ok)
+        #expect(await node(host)?.collapsed == nil)
+        #expect(await panel(.sidebarPanelReload, host).ok)
+        #expect(await panel(.sidebarPanelClose, host).ok)
+        #expect(await node(host) == nil)
+        #expect(await panel(.sidebarPanelClose, host).error == AppStore.noSidebarPanel)
+    }
+
+    @Test func aServerWindowKeepsNoPanel() async {
+        let host = FakeHost()
+        let remote = NativeControl.remoteWindowID("Ubuntu")
+        host.remotes[remote] = scratchStore()
+        var args = ControlArgs(window: remote.uuidString)
+        args.html = FileManager.default.temporaryDirectory.appendingPathComponent("panel.html").path
+        #expect(await panel(.sidebarPanelOpen, host, args).error == NativeControl.serverWindowPanelRefusal)
+        #expect(host.localStore.sidebarPanel == nil)
     }
 }
