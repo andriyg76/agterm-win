@@ -11,8 +11,12 @@ public enum SshdShell {
         /// summary fits a dialog's caption.
         public let summary: String
         /// fix is the PowerShell that sets it right, to run as an administrator; nothing else, so it can be pasted.
+        /// Empty when no agterm-sh.exe was found to name: a guessed path would stop every ssh login to the PC.
         public let fix: String
-        public var text: String { summary + " In an administrator PowerShell run: " + fix }
+        public var text: String {
+            summary + (fix.isEmpty ? " An administrator must set sshd's DefaultShell to agterm-sh.exe from agterm's folder."
+                : " In an administrator PowerShell run: " + fix)
+        }
     }
 
     /// problem judges sshd's two registry values; `agtermSh` is the agterm-sh.exe to name in the fix, when known.
@@ -25,16 +29,20 @@ public enum SshdShell {
         if shellRight && optionRight { return nil }
         var fixes: [String] = []
         if !shellRight {
-            let path = agtermSh.map { "'\($0.replacingOccurrences(of: "'", with: "''"))'" } ?? "'<agterm folder>\\agterm-sh.exe'"
+            guard let agtermSh else { return Problem(summary: summary(shellRight: false, shell: shell, option: option), fix: "") }
+            let path = "'\(agtermSh.replacingOccurrences(of: "'", with: "''"))'"
             fixes.append("New-ItemProperty HKLM:\\SOFTWARE\\OpenSSH -Name DefaultShell -Value \(path) -PropertyType String -Force")
         }
         if !optionRight {
             fixes.append("New-ItemProperty HKLM:\\SOFTWARE\\OpenSSH -Name DefaultShellCommandOption -Value '-c' -PropertyType String -Force")
         }
-        let summary = shellRight
+        return Problem(summary: summary(shellRight: shellRight, shell: shell, option: option), fix: fixes.joined(separator: "; "))
+    }
+
+    private static func summary(shellRight: Bool, shell: String, option: String) -> String {
+        shellRight
             ? "sshd's DefaultShellCommandOption here is \(option), not -c, so a phone or Mac connects but lists no sessions."
             : "sshd here runs commands with \(shell.isEmpty ? "cmd.exe" : shell), not agterm-sh.exe, so a phone or Mac connects but lists no sessions."
-        return Problem(summary: summary, fix: fixes.joined(separator: "; "))
     }
 
     /// remoteShell names the Windows shell that printed `output` refusing a POSIX command line, nil for anything else:
@@ -48,12 +56,16 @@ public enum SshdShell {
     }
 
     /// current is this host's problem: nil off Windows, and on Windows nil while sshd is set up for phones and Macs.
-    /// The fix names `agtermSh`, by default the agterm-sh.exe beside this executable when there is one.
+    /// The fix names `agtermSh`, by default the first agterm-sh.exe found: beside this executable (agterm-win), then
+    /// agterm-server's install, whose `.local\bin` holds agtermctl but not the shim, then agterm-win's default install.
     public static func current(agtermSh named: String? = nil) -> Problem? {
         #if os(Windows)
-        let beside = Bundle.main.executableURL?.resolvingSymlinksInPath().deletingLastPathComponent()
-            .appendingPathComponent("agterm-sh.exe").path
-        let agtermSh = named ?? beside.flatMap { FileManager.default.fileExists(atPath: $0) ? $0.replacingOccurrences(of: "/", with: "\\") : nil }
+        let environment = ProcessInfo.processInfo.environment
+        let candidates = [Bundle.main.executableURL?.resolvingSymlinksInPath().deletingLastPathComponent().path,
+                          environment["USERPROFILE"].map { $0 + #"\.local\lib\agterm-server"# },
+                          environment["LOCALAPPDATA"].map { $0 + #"\Programs\agterm"# }]
+            .compactMap { $0.map { $0.replacingOccurrences(of: "/", with: "\\") + #"\agterm-sh.exe"# } }
+        let agtermSh = named ?? candidates.first { FileManager.default.fileExists(atPath: $0) }
         return problem(defaultShell: registry("DefaultShell"), commandOption: registry("DefaultShellCommandOption"), agtermSh: agtermSh)
         #else
         return nil

@@ -70,7 +70,7 @@ struct RemotePhonePairingTests {
         #expect(SshdShell.problem(defaultShell: #"C:\Users\a\.local\lib\agterm-server\AGTERM-SH.EXE"#, commandOption: nil, agtermSh: nil) == nil)
         #expect(SshdShell.problem(defaultShell: #"C:\agterm\agterm-sh.exe"#, commandOption: "-c", agtermSh: nil) == nil)
         #expect(SshdShell.problem(defaultShell: nil, commandOption: nil, agtermSh: #"C:\a\agterm-sh.exe"#)?.fix.contains(#"'C:\a\agterm-sh.exe'"#) == true)
-        #expect(SshdShell.problem(defaultShell: #"C:\agterm\agterm-ssh.exe"#, commandOption: nil, agtermSh: nil) != nil)
+        #expect(SshdShell.problem(defaultShell: #"C:\agterm\agterm-ssh.exe"#, commandOption: nil, agtermSh: nil)?.fix == "")
         #expect(SshdShell.problem(defaultShell: #"C:\agterm\agterm-sh.exe"#, commandOption: "-NoProfile -c", agtermSh: nil) != nil)
     }
 

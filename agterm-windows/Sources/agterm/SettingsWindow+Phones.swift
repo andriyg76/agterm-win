@@ -37,7 +37,7 @@ extension SettingsWindow {
         add("BUTTON", "Remove", Self.push, 146, 372, 92, 28, id: Control.removePhone.rawValue)
         // enabled while sshd would leave a paired phone with no sessions (#758); the note above says why
         sshdProblem = SshdShell.current()
-        EnableWindow(add("BUTTON", "Copy sshd Fix", Self.push, 246, 372, 120, 28, id: Control.copySshdFix.rawValue), sshdProblem != nil)
+        EnableWindow(add("BUTTON", "Copy sshd Fix", Self.push, 246, 372, 120, 28, id: Control.copySshdFix.rawValue), sshdProblem?.fix.isEmpty == false)
         add("STATIC", "", Int32(SS_NOPREFIX), 28, 406, 464, 32, id: Control.phonesNote.rawValue)
         add("STATIC", "Remove stops new logins with that phone's key; an open connection ends when the phone closes it.",
             Int32(SS_NOPREFIX), 28, 440, 464, 32)
