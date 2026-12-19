@@ -40,7 +40,7 @@ func Parse(line string) Plan {
 	case len(words) == 3 && words[0] == "/bin/sh" && words[1] == "-c":
 		return chain(words[2])
 	case len(words) > 0 && words[0] == "/usr/bin/env":
-		return attach(words[1:])
+		return zmx(words[1:])
 	}
 	return Plan{Kind: Passthrough}
 }
@@ -68,19 +68,24 @@ func chain(script string) Plan {
 	return Plan{Kind: Agtermctl, Args: words[1:]}
 }
 
-// attach reads `ZMX_…= … <zmx> attach <daemon> /bin/sh -c <guard>`, with the daemon by its portable name, which is
-// mapped back to this host's local one, and the POSIX guard swapped for a cmd one.
-func attach(words []string) Plan {
+// zmx reads the two zmx lines RemoteSession sends, each with the daemon by its portable name, which is mapped back
+// to this host's local one:
+//   - `ZMX_…= … <zmx> attach <daemon> /bin/sh -c <guard>`, the POSIX guard swapped for a cmd one;
+//   - `ZMX_…= … <zmx> screen <daemon>`, the screen the iPhone's Keep current size reads (upstream #1278).
+func zmx(words []string) Plan {
 	n := 0
 	for n < len(words) && isAssignment(words[n]) {
 		n++
 	}
 	rest := words[n:]
-	if len(rest) != 6 || rest[1] != "attach" || rest[3] != "/bin/sh" || rest[4] != "-c" {
-		return Plan{Kind: Passthrough}
+	switch {
+	case len(rest) == 6 && rest[1] == "attach" && rest[3] == "/bin/sh" && rest[4] == "-c":
+		return Plan{Kind: Program, Executable: rest[0], Args: append([]string{"attach", hostDaemonName(rest[2])}, goneGuard...),
+			Assignments: words[:n]}
+	case len(rest) == 3 && rest[1] == "screen":
+		return Plan{Kind: Program, Executable: rest[0], Args: []string{"screen", hostDaemonName(rest[2])}, Assignments: words[:n]}
 	}
-	return Plan{Kind: Program, Executable: rest[0], Args: append([]string{"attach", hostDaemonName(rest[2])}, goneGuard...),
-		Assignments: words[:n]}
+	return Plan{Kind: Passthrough}
 }
 
 func isAssignment(word string) bool {
