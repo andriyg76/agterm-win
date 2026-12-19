@@ -19,28 +19,33 @@ public enum SshdShell {
         }
     }
 
-    /// problem judges sshd's two registry values; `agtermSh` is the agterm-sh.exe to name in the fix, when known.
-    public static func problem(defaultShell: String?, commandOption: String?, agtermSh: String?) -> Problem? {
+    /// problem judges sshd's two registry values; `agtermSh` is the agterm-sh.exe to name in the fix, when known, and
+    /// `exists` says whether the configured shell is on disk: sshd refuses every login when it is not.
+    public static func problem(defaultShell: String?, commandOption: String?, agtermSh: String?,
+                               exists: (String) -> Bool = { _ in true }) -> Problem? {
         let shell = defaultShell?.trimmingCharacters(in: .whitespaces) ?? ""
         let name = shell.split(whereSeparator: { $0 == "\\" || $0 == "/" }).last.map { $0.lowercased() } ?? ""
         let option = commandOption?.trimmingCharacters(in: .whitespaces) ?? ""
-        let shellRight = name == "agterm-sh.exe" || name == "agterm-sh"
+        let missing = shell.contains(where: { $0 == "\\" || $0 == "/" }) && !exists(shell)
+        let shellRight = (name == "agterm-sh.exe" || name == "agterm-sh") && !missing
         let optionRight = option.isEmpty || option == "-c"
         if shellRight && optionRight { return nil }
         var fixes: [String] = []
         if !shellRight {
-            guard let agtermSh else { return Problem(summary: summary(shellRight: false, shell: shell, option: option), fix: "") }
+            guard let agtermSh else { return Problem(summary: summary(shellRight: false, shell: shell, option: option, missing: missing), fix: "") }
             let path = "'\(agtermSh.replacingOccurrences(of: "'", with: "''"))'"
             fixes.append("New-ItemProperty HKLM:\\SOFTWARE\\OpenSSH -Name DefaultShell -Value \(path) -PropertyType String -Force")
         }
         if !optionRight {
             fixes.append("New-ItemProperty HKLM:\\SOFTWARE\\OpenSSH -Name DefaultShellCommandOption -Value '-c' -PropertyType String -Force")
         }
-        return Problem(summary: summary(shellRight: shellRight, shell: shell, option: option), fix: fixes.joined(separator: "; "))
+        return Problem(summary: summary(shellRight: shellRight, shell: shell, option: option, missing: missing),
+                       fix: fixes.joined(separator: "; "))
     }
 
-    private static func summary(shellRight: Bool, shell: String, option: String) -> String {
-        shellRight
+    private static func summary(shellRight: Bool, shell: String, option: String, missing: Bool) -> String {
+        if missing { return "sshd's DefaultShell here is \(shell), which does not exist, so every ssh login to this PC fails." }
+        return shellRight
             ? "sshd's DefaultShellCommandOption here is \(option), not -c, so a phone or Mac connects but lists no sessions."
             : "sshd here runs commands with \(shell.isEmpty ? "cmd.exe" : shell), not agterm-sh.exe, so a phone or Mac connects but lists no sessions."
     }
@@ -66,7 +71,8 @@ public enum SshdShell {
                           environment["LOCALAPPDATA"].map { $0 + #"\Programs\agterm"# }]
             .compactMap { $0.map { $0.replacingOccurrences(of: "/", with: "\\") + #"\agterm-sh.exe"# } }
         let agtermSh = named ?? candidates.first { FileManager.default.fileExists(atPath: $0) }
-        return problem(defaultShell: registry("DefaultShell"), commandOption: registry("DefaultShellCommandOption"), agtermSh: agtermSh)
+        return problem(defaultShell: registry("DefaultShell"), commandOption: registry("DefaultShellCommandOption"), agtermSh: agtermSh,
+                       exists: { FileManager.default.fileExists(atPath: $0) })
         #else
         return nil
         #endif
