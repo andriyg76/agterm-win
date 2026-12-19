@@ -205,7 +205,7 @@ final class NativeShell {
     /// paletteScale is `InterfaceMetrics.scale` for the palettes' font size, which their width grows by.
     var paletteScale = 1.0
     private var findFailed = false
-    private var tooltip: UnsafeMutableRawPointer?
+    private(set) var tooltip: UnsafeMutableRawPointer?
     var palette: UnsafeMutableRawPointer?
     // the open palette, what it lists, and the rows its query leaves, which Enter's index refers to
     private(set) var paletteMode: Palette.Mode? {
@@ -307,6 +307,8 @@ final class NativeShell {
     private var footerButtons: [NativeMenu.Command: HWND] = [:]
     /// footerStrip is the sidebar footer's band in the client, empty while the sidebar is hidden.
     private var footerStrip = RECT()
+    /// sidebarPanelView is the page drawing the local store's sidebar panel (NativeShell+SidebarPanel).
+    var sidebarPanelView: SidebarPanelView?
     private var items: [Foundation.UUID: Int64] = [:]
     /// sidebarMarks are the session rows a Ctrl or Shift click marked with the selection, all in one tree, so a drag moves
     /// them together (#662); a selection the user makes, or Esc, clears them.
@@ -1339,6 +1341,7 @@ final class NativeShell {
             session.cancelPendingAsk()
         }
         PickRegistry.shared.unregister(windowID)
+        dropSidebarPanelView()
         for id in Array(huds.keys) {
             _ = server(of: id)?.remote.store.closeBridgedHud(forSession: id)
             dropHudPanel(id)
@@ -3523,7 +3526,9 @@ final class NativeShell {
         let content = contentSpan
         noticeWindow?.place(y: noticeWindow?.state.position == .bottom ? content.bottom : titleBar.contentTop, width: client.right)
         let footerTop = max(content.top, content.bottom - scaled(30))
-        MoveWindow(ownSidebar?.assumingMemoryBound(to: HWND__.self), 0, content.top, width, footerTop - content.top, true)
+        let panelTop = footerTop - sidebarPanelHeight(column: footerTop - content.top)
+        MoveWindow(ownSidebar?.assumingMemoryBound(to: HWND__.self), 0, content.top, width, panelTop - content.top, true)
+        placeSidebarPanel(RECT(left: 0, top: panelTop, right: width, bottom: footerTop))
         if ownSidebar != nil { pushOwnSidebar() }
         footerStrip = sidebarVisibility == SW_SHOW ? RECT(left: 0, top: footerTop, right: width, bottom: content.bottom) : RECT()
         layoutSidebarFooter(width: width, top: footerTop, height: content.bottom - footerTop)
@@ -5164,6 +5169,7 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
         case UINT(NT_PAGE_STATE):
             PageOverlayFrame.drainAll()
             shell.placeOverlays()
+            shell.sidebarPanelStateChanged()
             return 0
         case UINT(NT_PALETTE_QUERY):
             shell.paletteQueryChanged()

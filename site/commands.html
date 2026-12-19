@@ -682,7 +682,7 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">sidebarWidth</span> (the sidebar divider position in points, the read side
                 of <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">sidebar width</span>, reported here and not on
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">window list</span>),
-                <span style="font-family: &quot;Fragment Mono&quot;, monospace">sidebarPanel</span> (macOS only; the window's sidebar panel:
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">sidebarPanel</span> (the window's sidebar panel:
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">id</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">file</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">cwd</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">javascript</span> and <span style="font-family: &quot;Fragment Mono&quot;, monospace">collapsed</span>
                 (each present only when true), the requested <span style="font-family: &quot;Fragment Mono&quot;, monospace">height</span>, the page's <span style="font-family: &quot;Fragment Mono&quot;, monospace">title</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">state</span>
                 (<span style="font-family: &quot;Fragment Mono&quot;, monospace">loading</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">loaded</span> or <span style="font-family: &quot;Fragment Mono&quot;, monospace">failed</span>) and <span style="font-family: &quot;Fragment Mono&quot;, monospace">error</span>; omitted when
@@ -4263,7 +4263,7 @@
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">sidebar.panel.open</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
-                macOS only. Show an HTML file in a panel at the bottom of the window's sidebar, above its footer, replacing the panel
+                Show an HTML file in a panel at the bottom of the window's sidebar, above its footer, replacing the panel
                 the window had. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--js</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">--cwd</span> and the page's bridge work as for
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">session overlay open --html</span>, and the same grant checks apply; for the bridge's
                 targeting, see <a href="/docs#sidebar-panel" style="color: #b4cdf2">Sidebar panel</a>. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--height</span> is the panel's height in points, a
@@ -4271,8 +4271,8 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--all-windows</span> opens an independent copy in every window open now and prints how many; it
                 cannot be combined with <span style="font-family: &quot;Fragment Mono&quot;, monospace">--window</span>. A single open prints <span style="font-family: &quot;Fragment Mono&quot;, monospace">ok</span> and returns the page id as
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">pageID</span> in <span style="font-family: &quot;Fragment Mono&quot;, monospace">--json</span>. The panel never takes keyboard focus, is saved with its window,
-                and is read back from the tree's top-level <span style="font-family: &quot;Fragment Mono&quot;, monospace">sidebarPanel</span>. Refused on agterm-server, and where
-                this macOS cannot keep the panel from taking focus.
+                and is read back from the tree's top-level <span style="font-family: &quot;Fragment Mono&quot;, monospace">sidebarPanel</span>. Refused on agterm-server, in a server window
+                on agterm for Windows, and where this macOS cannot keep the panel from taking focus.
               </p>
             </div>
 
@@ -4282,7 +4282,7 @@
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">sidebar.panel.reload</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
-                macOS only. Load the panel's file again. Answers <span style="font-family: &quot;Fragment Mono&quot;, monospace">no sidebar panel</span> when the window has none, and is refused
+                Load the panel's file again. Answers <span style="font-family: &quot;Fragment Mono&quot;, monospace">no sidebar panel</span> when the window has none, and is refused
                 where this macOS cannot keep the panel from taking focus.
               </p>
             </div>
@@ -4293,7 +4293,7 @@
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">sidebar.panel.close</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
-                macOS only. Close the window's panel and stop its page. Answers <span style="font-family: &quot;Fragment Mono&quot;, monospace">no sidebar panel</span> when there is none.
+                Close the window's panel and stop its page. Answers <span style="font-family: &quot;Fragment Mono&quot;, monospace">no sidebar panel</span> when there is none.
               </p>
             </div>
 
@@ -4303,7 +4303,7 @@
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">sidebar.panel.collapse, sidebar.panel.expand</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
-                macOS only. Fold the panel to its header, or show it again without reloading; the page keeps running while folded.
+                Fold the panel to its header, or show it again without reloading; the page keeps running while folded.
                 Idempotent. Answers <span style="font-family: &quot;Fragment Mono&quot;, monospace">no sidebar panel</span> when the window has none. Read back from
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">sidebarPanel.collapsed</span>.
               </p>

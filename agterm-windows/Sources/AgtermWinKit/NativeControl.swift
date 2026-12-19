@@ -240,6 +240,12 @@ public protocol NativeControlHost: AnyObject {
     var fullscreen: Bool { get }
     func setFullscreen(_ on: Bool)
     func setSidebarWidth(points: Double)
+    /// sidebarPanelChanged draws the local window's sidebar panel as its store now holds it.
+    func sidebarPanelChanged()
+    /// reloadSidebarPanel loads the local window's panel page from its file again, once its store took the reload.
+    func reloadSidebarPanel()
+    /// panelHosts are every open local window's host, this one included, which `sidebar.panel.open --all-windows` reaches.
+    var panelHosts: [NativeControlHost] { get }
     /// flaggedLayout is Settings ▸ General's flagged view layout, app-wide as on a Mac.
     var flaggedLayout: FlaggedViewLayout { get }
     func setFlaggedLayout(_ layout: FlaggedViewLayout)
@@ -363,6 +369,7 @@ public enum NativeControl {
         if let refusal = coveredRefusal(request, host: host) { return failure(refusal) }
         if NativeStructure.commands.contains(request.cmd) { return await structure(request, host: host) }
         if NativeZmx.commands.contains(request.cmd) { return await NativeZmx.dispatch(request, context: host.zmxContext) }
+        if sidebarPanelCommands.contains(request.cmd) { return sidebarPanel(request, host: host) }
         switch request.cmd {
         case .sessionLead:
             return takeLead(request, host: host)
@@ -916,7 +923,15 @@ public enum NativeControl {
                            liveReset: host.zmxContext.liveReset, linkOpenMode: host.linkOpenMode.rawValue,
                            sidebarDensity: host.sidebarDensity.rawValue, dialogStyle: host.dialogStyle.rawValue,
                            appIcon: host.appIcon.rawValue, serverUpdates: host.serverUpdates.rawValue,
-                           canGoBack: host.historyTarget(forward: false) != nil, canGoForward: host.historyTarget(forward: true) != nil)
+                           canGoBack: host.historyTarget(forward: false) != nil, canGoForward: host.historyTarget(forward: true) != nil,
+                           sidebarPanel: shape.sidebarPanel.map(wirePanel))
+    }
+
+    /// wirePanel reports the panel's file and cwd in wire form, as every path a reply carries.
+    private static func wirePanel(_ panel: ControlSidebarPanelNode) -> ControlSidebarPanelNode {
+        ControlSidebarPanelNode(id: panel.id, file: panel.file.map(WirePath.toWire), cwd: panel.cwd.map(WirePath.toWire),
+                                javascript: panel.javascript, height: panel.height, collapsed: panel.collapsed, title: panel.title,
+                                state: panel.state, error: panel.error)
     }
 
     /// sessionNode is a local session as it runs here, with the store's flag, tint and companion fields.
@@ -960,6 +975,9 @@ extension NativeControlHost {
     public func dashboardHasSplit(_ id: UUID) -> Bool { localStore.session(withID: id)?.hasSplit == true }
     public func openRemoteOverlay(_ id: UUID, _ open: NativeOverlay.Open) -> ControlResponse? { nil }
     public func openRemotePage(_ id: UUID, _ overlay: HtmlOverlay, sizePercent: Int?, color: String?, follow: Bool) -> ControlResponse? { nil }
+    public func sidebarPanelChanged() {}
+    public func reloadSidebarPanel() {}
+    public var panelHosts: [NativeControlHost] { [self] }
 }
 
 @MainActor

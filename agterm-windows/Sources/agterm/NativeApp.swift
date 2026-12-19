@@ -743,7 +743,9 @@ enum NativeApp {
         // the window a request runs in is named by its id, which is all a window's own resolution knows; a server
         // window's tree is its server's, so its requests name that window even when they name none
         let named = routed.args?.window.map { $0.lowercased() != "active" } ?? false
-        if named || (target.serverName != nil && !appCommands.contains(request.cmd)) {
+        // a panel opened in every window names none, which a stamped id would refuse
+        let everyWindow = request.cmd == .sidebarPanelOpen && request.args?.allWindows == true
+        if named || (target.serverName != nil && !appCommands.contains(request.cmd) && !everyWindow) {
             var args = routed.args ?? ControlArgs()
             args.window = target.windowID.uuidString
             routed.args = args

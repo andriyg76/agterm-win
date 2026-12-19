@@ -7,6 +7,8 @@ import agtermCore
 public enum PageStrip {
     public enum Button: Equatable, Hashable, Sendable {
         case back, forward, reload, browser, reveal, copyLink, hide, close
+        /// collapse and expand fold a sidebar panel's page under its strip and show it again.
+        case collapse, expand
 
         public var label: String {
             switch self {
@@ -18,6 +20,8 @@ public enum PageStrip {
             case .copyLink: "Copy Link"
             case .hide: "Hide"
             case .close: "Close"
+            case .collapse: "Collapse"
+            case .expand: "Expand"
             }
         }
 
@@ -32,6 +36,8 @@ public enum PageStrip {
             case .copyLink: 0xE71B   // Link
             case .hide: 0xE921       // ChromeMinimize
             case .close: 0xE8BB      // ChromeClose
+            case .collapse: 0xE70D   // ChevronDown
+            case .expand: 0xE76C     // ChevronRight
             }
         }
     }

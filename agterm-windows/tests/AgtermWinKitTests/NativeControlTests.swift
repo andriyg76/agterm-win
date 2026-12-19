@@ -2574,3 +2574,44 @@ struct NativeControlDetachTests {
         #expect(mirror.detachedItems.isEmpty)
     }
 }
+
+@MainActor
+struct NativeControlSidebarPanelTests {
+    private func panel(_ cmd: agtermCore.Command, _ host: FakeHost, _ args: ControlArgs? = nil) async -> ControlResponse {
+        await NativeControl.handle(ControlRequest(cmd: cmd, args: args), host: host, version: "1")
+    }
+
+    private func node(_ host: FakeHost) async -> ControlSidebarPanelNode? {
+        await NativeControl.handle(ControlRequest(cmd: .tree), host: host, version: "1").result?.tree?.sidebarPanel
+    }
+
+    @Test func aPanelOpensFoldsReloadsAndClosesInTheLocalTree() async {
+        let host = FakeHost()
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("panel.html").path
+        var args = ControlArgs()
+        args.html = file
+        args.height = 120
+        let opened = await panel(.sidebarPanelOpen, host, args)
+        #expect(opened.ok && opened.result?.pageID == host.localStore.sidebarPanel?.overlay.id.uuidString)
+        #expect(await node(host)?.file == WirePath.toWire(file))
+        #expect(await node(host)?.height == 120)
+        #expect(await panel(.sidebarPanelCollapse, host).ok)
+        #expect(await node(host)?.collapsed == true)
+        #expect(await panel(.sidebarPanelExpand, host).ok)
+        #expect(await node(host)?.collapsed == nil)
+        #expect(await panel(.sidebarPanelReload, host).ok)
+        #expect(await panel(.sidebarPanelClose, host).ok)
+        #expect(await node(host) == nil)
+        #expect(await panel(.sidebarPanelClose, host).error == AppStore.noSidebarPanel)
+    }
+
+    @Test func aServerWindowKeepsNoPanel() async {
+        let host = FakeHost()
+        let remote = NativeControl.remoteWindowID("Ubuntu")
+        host.remotes[remote] = scratchStore()
+        var args = ControlArgs(window: remote.uuidString)
+        args.html = FileManager.default.temporaryDirectory.appendingPathComponent("panel.html").path
+        #expect(await panel(.sidebarPanelOpen, host, args).error == NativeControl.serverWindowPanelRefusal)
+        #expect(host.localStore.sidebarPanel == nil)
+    }
+}
