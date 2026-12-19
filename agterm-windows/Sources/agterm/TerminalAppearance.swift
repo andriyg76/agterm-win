@@ -27,6 +27,7 @@ enum TerminalAppearance {
         } else {
             NativeTerminal.theme = selected
         }
+        NativeOrigin.shared.publishAppearance()
         let family = appearance.fontFamily ?? config.fontFamily
         let refit = NativeTerminal.fontFamily != family
         NativeTerminal.fontFamily = family

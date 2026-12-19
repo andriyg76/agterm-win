@@ -131,6 +131,7 @@ extension NativeShell {
             connection: { [weak self] connection in
                 log("native shell: presentation for attached [\(id)]: \(connection)")
                 store.setRemoteConnection(connection, forSession: id)
+                store.setRemoteStreamPaused(connection.pausesStream, forSession: id)
                 if connection != .connected {
                     NativeCompanionFollower.shared.forget(id)
                     self?.dismissReplicaAsk(ifShownFor: id)

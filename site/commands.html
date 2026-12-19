@@ -533,7 +533,7 @@
                 the later of its own time and its snoozed parent's), <span style="font-family: &quot;Fragment Mono&quot;, monospace">snoozedUntil</span> (its own snooze's time,
                 omitted on a companion hidden only by its parent), <span style="font-family: &quot;Fragment Mono&quot;, monospace">snoozeWake</span> and
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">snoozeShowing</span> (its wake mode and whether it shows while blocked; all omitted when not
-                snoozed, the read side of <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">session snooze</span>; macOS and agterm-server only),
+                snoozed, the read side of <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">session snooze</span>; macOS, agterm-server and agterm for Windows),
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">parent</span> (a companion's parent session id, the read side of
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">session new --parent</span>; omitted for a top-level session),
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">collapsed</span> (<span style="font-family: &quot;Fragment Mono&quot;, monospace">true</span> only for a parent whose companions are folded, the read
@@ -596,7 +596,7 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">state</span> is <span style="font-family: &quot;Fragment Mono&quot;, monospace">connecting</span>,
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">connected</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">unsupported</span> (an origin too old to stream, or a page row from another Mac, which reads <span style="font-family: &quot;Fragment Mono&quot;, monospace">followsCompanions</span> instead) or
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">failed</span> with the reason in <span style="font-family: &quot;Fragment Mono&quot;, monospace">error</span>, and <span style="font-family: &quot;Fragment Mono&quot;, monospace">mode</span> is <span style="font-family: &quot;Fragment Mono&quot;, monospace">presenter</span> when this row's stream holds the presenter role
-                or <span style="font-family: &quot;Fragment Mono&quot;, monospace">mirror</span> when it does not; <span style="font-family: &quot;Fragment Mono&quot;, monospace">paused</span> (macOS only) is <span style="font-family: &quot;Fragment Mono&quot;, monospace">true</span> while the stream waits for
+                or <span style="font-family: &quot;Fragment Mono&quot;, monospace">mirror</span> when it does not; <span style="font-family: &quot;Fragment Mono&quot;, monospace">paused</span> is <span style="font-family: &quot;Fragment Mono&quot;, monospace">true</span> while the stream waits for
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">session reconnect</span> after the SSH agent refused its login, omitted otherwise; it reports the stream, not the panes' ssh connections),
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">presenters</span> (on an origin session:
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">viewers</span>, how many streams show it, one per attached row and not per Mac, a page root attached from another Mac included,
@@ -646,7 +646,7 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">idleMs</span> (ms since last user input; live, so
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">tree</span>-only),
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">autoFollowMs</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">snoozeWakeMode</span> (<span style="font-family: &quot;Fragment Mono&quot;, monospace">never</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">while-blocked</span>
-                or <span style="font-family: &quot;Fragment Mono&quot;, monospace">on-blocked</span>: the wake mode a new snooze takes, a Settings choice with no command; macOS only),
+                or <span style="font-family: &quot;Fragment Mono&quot;, monospace">on-blocked</span>: the wake mode a new snooze takes, a Settings choice with no command; macOS and agterm for Windows, whose native.json sets it),
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">attentionIncludesActive</span> (whether attention
                 navigation also stops on active sessions; a Settings toggle with no command),
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">attentionNavigationAcrossWindows</span> (whether the GUI attention keys walk
@@ -682,7 +682,7 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">sidebarWidth</span> (the sidebar divider position in points, the read side
                 of <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">sidebar width</span>, reported here and not on
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">window list</span>),
-                <span style="font-family: &quot;Fragment Mono&quot;, monospace">sidebarPanel</span> (macOS only; the window's sidebar panel:
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">sidebarPanel</span> (the window's sidebar panel:
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">id</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">file</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">cwd</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">javascript</span> and <span style="font-family: &quot;Fragment Mono&quot;, monospace">collapsed</span>
                 (each present only when true), the requested <span style="font-family: &quot;Fragment Mono&quot;, monospace">height</span>, the page's <span style="font-family: &quot;Fragment Mono&quot;, monospace">title</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">state</span>
                 (<span style="font-family: &quot;Fragment Mono&quot;, monospace">loading</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">loaded</span> or <span style="font-family: &quot;Fragment Mono&quot;, monospace">failed</span>) and <span style="font-family: &quot;Fragment Mono&quot;, monospace">error</span>; omitted when
@@ -1486,7 +1486,7 @@
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">session.close.checked</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
                 Close one session and its companions immediately if their current UUIDs match the exact set supplied, in
-                the macOS app for a local session and on agterm-server for any of its sessions.
+                the macOS app and agterm for Windows for a local session and on agterm-server for any of its sessions.
                 Pass full UUIDs separated by commas, or <span style="font-family: &quot;Fragment Mono&quot;, monospace">''</span> for none. Order does not matter. A mismatch or a companion
                 pending undo in the group leaves the group intact. Duplicate UUIDs for members in the selected window also cause a refusal.
                 Use <span style="font-family: &quot;Fragment Mono&quot;, monospace">--window</span> with the local window's full UUID, or on agterm-server its catalog id, the <span style="font-family: &quot;Fragment Mono&quot;, monospace">id</span> <span style="font-family: &quot;Fragment Mono&quot;, monospace">window list</span> reports.
@@ -1528,11 +1528,12 @@
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
                 Selecting another session opens the folded workspace or parent holding it and scrolls to it. If you fold
                 the active session away by hand, selecting it again leaves it folded.
-                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--no-reveal</span> (wire <span style="font-family: &quot;Fragment Mono&quot;, monospace">noReveal</span>; macOS only) skips that for this selection, also after the sidebar
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--no-reveal</span> (wire <span style="font-family: &quot;Fragment Mono&quot;, monospace">noReveal</span>) skips that for this selection, also after the sidebar
                 is hidden and shown or changes mode, until another selection or a change of its parent. A plain
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">session select</span> of the same session ends it and opens the fold. While the
                 session is folded away, no session is highlighted. It changes neither the filter suspension nor the snooze wake. An app predating it ignores
-                it and reveals. <strong style="color: #b5bbc6">Read back</strong> the selection through <span style="font-family: &quot;Fragment Mono&quot;, monospace">tree</span>'s <span style="font-family: &quot;Fragment Mono&quot;, monospace">active</span>.
+                it and reveals. agterm for Windows leaves a fold closed on any selection, so there it only keeps the sidebar from
+                scrolling to the session. <strong style="color: #b5bbc6">Read back</strong> the selection through <span style="font-family: &quot;Fragment Mono&quot;, monospace">tree</span>'s <span style="font-family: &quot;Fragment Mono&quot;, monospace">active</span>.
               </p>
             </div>
 
@@ -1943,7 +1944,7 @@
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">session.reconnect</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
-                macOS only. Start a session's stream to the Mac or agterm-server it was attached from now, without waiting for the
+                Start a session's stream to the Mac or agterm-server it was attached from now, without waiting for the
                 next retry. It is the only way, besides reattaching, to restart a stream that stopped retrying after the
                 SSH agent refused its login. A stream that is connecting or up answers ok and is left alone. In a remote
                 window that stopped opening connections after a refusal it is refused and names
@@ -2166,7 +2167,7 @@
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">session.snooze</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
-                macOS and agterm-server only. Hide a session and its companions from the sidebar until a return time, holding its banners, sounds,
+                macOS, agterm-server and agterm for Windows (its own window's sessions; a server window's are refused). Hide a session and its companions from the sidebar until a return time, holding its banners, sounds,
                 badges and phone alerts. At least one of <span style="font-family: &quot;Fragment Mono&quot;, monospace">--for</span> and <span style="font-family: &quot;Fragment Mono&quot;, monospace">--wake</span> is required.
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--for</span> snoozes or replaces the time, counted from now (1d is 24
                 hours); with no <span style="font-family: &quot;Fragment Mono&quot;, monospace">--wake</span> a new snooze takes the Settings default and an existing one keeps its
@@ -2191,7 +2192,7 @@
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">session.unsnooze</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
-                macOS and agterm-server only. End a session's snooze now; it returns in its place without taking the selection. On a companion its
+                macOS, agterm-server and agterm for Windows (its own window's sessions). End a session's snooze now; it returns in its place without taking the selection. On a companion its
                 snoozed parent hides, the parent's snooze ends too, bringing back the companions hidden only by it. A session that
                 is not snoozed answers ok and nothing changes. Read back as the absent
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">snoozeEffectiveUntil</span>.
@@ -2413,8 +2414,8 @@
                 as the captured foreground — a pinned line (or <span style="font-family: &quot;Fragment Mono&quot;, monospace">--none</span>)
                 suppresses it, so a restored command session no longer takes the exec path, nor in rerun mode its
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--wait</span> close-on-exit behavior. The pin runs in
-                <span style="font-family: &quot;Fragment Mono&quot;, monospace">rerun</span> mode, and in the macOS app in
-                <span style="font-family: &quot;Fragment Mono&quot;, monospace">live</span> mode when the pane's live shell is gone, as after a Mac restart; a shell that survived
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">rerun</span> mode, and in
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">live</span> mode when the pane's live shell is gone, as after a restart of the computer; a shell that survived
                 reconnects without running it. In fresh-shell mode,
                 a command or <span style="font-family: &quot;Fragment Mono&quot;, monospace">--none</span> still saves policy for a future
                 rerun or live launch and returns a note naming the active mode;
@@ -4262,7 +4263,7 @@
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">sidebar.panel.open</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
-                macOS only. Show an HTML file in a panel at the bottom of the window's sidebar, above its footer, replacing the panel
+                Show an HTML file in a panel at the bottom of the window's sidebar, above its footer, replacing the panel
                 the window had. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--js</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">--cwd</span> and the page's bridge work as for
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">session overlay open --html</span>, and the same grant checks apply; for the bridge's
                 targeting, see <a href="/docs#sidebar-panel" style="color: #b4cdf2">Sidebar panel</a>. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--height</span> is the panel's height in points, a
@@ -4270,8 +4271,8 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--all-windows</span> opens an independent copy in every window open now and prints how many; it
                 cannot be combined with <span style="font-family: &quot;Fragment Mono&quot;, monospace">--window</span>. A single open prints <span style="font-family: &quot;Fragment Mono&quot;, monospace">ok</span> and returns the page id as
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">pageID</span> in <span style="font-family: &quot;Fragment Mono&quot;, monospace">--json</span>. The panel never takes keyboard focus, is saved with its window,
-                and is read back from the tree's top-level <span style="font-family: &quot;Fragment Mono&quot;, monospace">sidebarPanel</span>. Refused on agterm-server, and where
-                this macOS cannot keep the panel from taking focus.
+                and is read back from the tree's top-level <span style="font-family: &quot;Fragment Mono&quot;, monospace">sidebarPanel</span>. Refused on agterm-server, in a server window
+                on agterm for Windows, and where this macOS cannot keep the panel from taking focus.
               </p>
             </div>
 
@@ -4281,7 +4282,7 @@
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">sidebar.panel.reload</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
-                macOS only. Load the panel's file again. Answers <span style="font-family: &quot;Fragment Mono&quot;, monospace">no sidebar panel</span> when the window has none, and is refused
+                Load the panel's file again. Answers <span style="font-family: &quot;Fragment Mono&quot;, monospace">no sidebar panel</span> when the window has none, and is refused
                 where this macOS cannot keep the panel from taking focus.
               </p>
             </div>
@@ -4292,7 +4293,7 @@
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">sidebar.panel.close</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
-                macOS only. Close the window's panel and stop its page. Answers <span style="font-family: &quot;Fragment Mono&quot;, monospace">no sidebar panel</span> when there is none.
+                Close the window's panel and stop its page. Answers <span style="font-family: &quot;Fragment Mono&quot;, monospace">no sidebar panel</span> when there is none.
               </p>
             </div>
 
@@ -4302,7 +4303,7 @@
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">sidebar.panel.collapse, sidebar.panel.expand</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
-                macOS only. Fold the panel to its header, or show it again without reloading; the page keeps running while folded.
+                Fold the panel to its header, or show it again without reloading; the page keeps running while folded.
                 Idempotent. Answers <span style="font-family: &quot;Fragment Mono&quot;, monospace">no sidebar panel</span> when the window has none. Read back from
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">sidebarPanel.collapsed</span>.
               </p>
@@ -4554,7 +4555,7 @@
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">keymap.run, keymap.run.pane</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
                 Start one of your custom commands by its exact name, as <span style="font-family: &quot;Fragment Mono&quot;, monospace">keymap list</span> prints it. It runs as it does from the command palette, with the target session's focused pane, primary or split and never its scratch or an overlay, supplying the working directory, the selection and the context tokens; the default target is the active session.
-                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--pane-id</span> (macOS only) runs it in the left or right pane with that
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--pane-id</span> runs it in the left or right pane with that
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">AGTERM_PANE_ID</span> instead, sent as <span style="font-family: &quot;Fragment Mono&quot;, monospace">keymap.run.pane</span> with <span style="font-family: &quot;Fragment Mono&quot;, monospace">args.paneID</span> so an
                 app without it refuses the request; an unknown id is an error.
               </p>
@@ -5189,7 +5190,7 @@
                 Open a window mirroring HOST's agterm-server or a window of the Mac HOST, or raise the one already showing it. HOST is an ssh destination. Prints the window id. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--origin-window</span> names the Mac's window by id or unique prefix; a Mac with one open window needs none, and one with several is refused with their names. agterm-server refuses the flag, and a Mac not in Live sessions mode is refused.
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
-                The window's node in <span style="font-family: &quot;Fragment Mono&quot;, monospace">tree</span> and <span style="font-family: &quot;Fragment Mono&quot;, monospace">window list</span> carries <span style="font-family: &quot;Fragment Mono&quot;, monospace">remote</span>: <span style="font-family: &quot;Fragment Mono&quot;, monospace">host</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">catalogID</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">state</span> (<span style="font-family: &quot;Fragment Mono&quot;, monospace">connecting</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">connected</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">disconnected</span> or <span style="font-family: &quot;Fragment Mono&quot;, monospace">refused</span>, with <span style="font-family: &quot;Fragment Mono&quot;, monospace">reason</span> for the last two; omitted for a closed window), <span style="font-family: &quot;Fragment Mono&quot;, monospace">detachedSessions</span> and <span style="font-family: &quot;Fragment Mono&quot;, monospace">detachedWorkspaces</span> (ids hidden here and still running on the server), <span style="font-family: &quot;Fragment Mono&quot;, monospace">origin</span> (<span style="font-family: &quot;Fragment Mono&quot;, monospace">mac</span> for a Mac's window) with <span style="font-family: &quot;Fragment Mono&quot;, monospace">originWindow</span> (the Mac's window id), both omitted for agterm-server, <span style="font-family: &quot;Fragment Mono&quot;, monospace">paused</span> (macOS only; <span style="font-family: &quot;Fragment Mono&quot;, monospace">true</span> while the window opens no new connections after the SSH agent refused a login, omitted otherwise), and <span style="font-family: &quot;Fragment Mono&quot;, monospace">operations</span>, each <span style="font-family: &quot;Fragment Mono&quot;, monospace">{id, action, session?, workspace?, state}</span> for an action still on its way or whose outcome was lost. Each list is omitted when empty. Its session rows add <span style="font-family: &quot;Fragment Mono&quot;, monospace">ended</span> (the server lost the primary and split panes; a scratch may still run), <span style="font-family: &quot;Fragment Mono&quot;, monospace">pending</span> (<span style="font-family: &quot;Fragment Mono&quot;, monospace">pending</span> or <span style="font-family: &quot;Fragment Mono&quot;, monospace">unknown</span>) and <span style="font-family: &quot;Fragment Mono&quot;, monospace">scratchBacked</span> (the scratch is the server's daemon), each omitted otherwise. A row with a server scratch also carries <span style="font-family: &quot;Fragment Mono&quot;, monospace">scratchPaneID</span> and <span style="font-family: &quot;Fragment Mono&quot;, monospace">scratchPendingMessages</span> (see <a href="#msg" style="color: #b4cdf2">msg</a>).
+                The window's node in <span style="font-family: &quot;Fragment Mono&quot;, monospace">tree</span> and <span style="font-family: &quot;Fragment Mono&quot;, monospace">window list</span> carries <span style="font-family: &quot;Fragment Mono&quot;, monospace">remote</span>: <span style="font-family: &quot;Fragment Mono&quot;, monospace">host</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">catalogID</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">state</span> (<span style="font-family: &quot;Fragment Mono&quot;, monospace">connecting</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">connected</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">disconnected</span> or <span style="font-family: &quot;Fragment Mono&quot;, monospace">refused</span>, with <span style="font-family: &quot;Fragment Mono&quot;, monospace">reason</span> for the last two; omitted for a closed window), <span style="font-family: &quot;Fragment Mono&quot;, monospace">detachedSessions</span> and <span style="font-family: &quot;Fragment Mono&quot;, monospace">detachedWorkspaces</span> (ids hidden here and still running on the server), <span style="font-family: &quot;Fragment Mono&quot;, monospace">origin</span> (<span style="font-family: &quot;Fragment Mono&quot;, monospace">mac</span> for a Mac's window) with <span style="font-family: &quot;Fragment Mono&quot;, monospace">originWindow</span> (the Mac's window id), both omitted for agterm-server, <span style="font-family: &quot;Fragment Mono&quot;, monospace">paused</span> (<span style="font-family: &quot;Fragment Mono&quot;, monospace">true</span> while the window opens no new connections after the SSH agent refused a login, omitted otherwise), and <span style="font-family: &quot;Fragment Mono&quot;, monospace">operations</span>, each <span style="font-family: &quot;Fragment Mono&quot;, monospace">{id, action, session?, workspace?, state}</span> for an action still on its way or whose outcome was lost. Each list is omitted when empty. Its session rows add <span style="font-family: &quot;Fragment Mono&quot;, monospace">ended</span> (the server lost the primary and split panes; a scratch may still run), <span style="font-family: &quot;Fragment Mono&quot;, monospace">pending</span> (<span style="font-family: &quot;Fragment Mono&quot;, monospace">pending</span> or <span style="font-family: &quot;Fragment Mono&quot;, monospace">unknown</span>) and <span style="font-family: &quot;Fragment Mono&quot;, monospace">scratchBacked</span> (the scratch is the server's daemon), each omitted otherwise. A row with a server scratch also carries <span style="font-family: &quot;Fragment Mono&quot;, monospace">scratchPaneID</span> and <span style="font-family: &quot;Fragment Mono&quot;, monospace">scratchPendingMessages</span> (see <a href="#msg" style="color: #b4cdf2">msg</a>).
               </p>
             </div>
             <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
@@ -5207,7 +5208,7 @@
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">window.remote.reconnect</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
-                macOS only. Let a remote window open new connections again after the SSH agent refused a login, and connect at once
+                Let a remote window open new connections again after the SSH agent refused a login, and connect at once
                 the sidebar and the session streams that wait for one. It is the Retry button in the window's connection
                 strip. ID defaults to <span style="font-family: &quot;Fragment Mono&quot;, monospace">active</span>; a window that is not remote is refused.
               </p>

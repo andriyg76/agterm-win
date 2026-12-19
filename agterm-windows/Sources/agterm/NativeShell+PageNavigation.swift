@@ -84,7 +84,7 @@ extension NativeShell {
         case .browser: _ = navigatePage(id, .browser)
         case .reveal: _ = navigatePage(id, .finder)
         case .copyLink: copyPageLink(id)
-        case .hide, .close: break
+        case .hide, .close, .collapse, .expand: break
         }
     }
 
