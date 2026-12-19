@@ -3962,6 +3962,7 @@ final class NativeShell {
         case .command(let command):
             log("native shell: attaching \(session.displayName) [\(session.id)]")
             RemoteRespawnBook.shared.attachStarted(pane: session.paneIdentity, session: session.id)
+            serverAttachStarted(session.paneIdentity, entry.primary)
             entry.primary.start(command)
             armLaunchHud(session.id, entry.primary, name: session.displayName)
         case .notice(let text):
@@ -5211,6 +5212,9 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             return 0
         case UINT(WM_TIMER) where wParam == NativeShell.sidebarSyncTimer:
             shell.sidebarSyncTick()
+            return 0
+        case UINT(WM_TIMER) where wParam == NativeShell.reconnectTimer:
+            shell.tickServerReconnects()
             return 0
         case UINT(WM_DESTROY):
             shell.appDialogs.dismissAll()

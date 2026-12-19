@@ -411,6 +411,7 @@ enum NativeApp {
     /// closed runs once a window is destroyed: the library forgets it as open, and the app ends with the last window.
     static func closed(_ shell: NativeShell) {
         shells.removeAll { $0 === shell }
+        shells.forEach { $0.keepReconnectTimer() }
         if shell.serverName == nil {
             NativeOrigin.shared.windowClosed(shell.windowID)
             NativeOrigin.shared.windowsMayHaveChanged()
