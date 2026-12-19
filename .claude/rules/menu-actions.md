@@ -293,9 +293,10 @@ paths:
   commands then stay enabled without an active session, so an empty window can step out. A target in
   another window goes through `selectAttention` one main-queue tick later, as the attention palette does;
   a same-window target selects at once. `session.go` never crosses windows.
-- `revealActiveBlockedPane` focuses right only when the split surface exists, explicitly chooses primary
-  for left/nil, and shows/focuses scratch. Promotion retags right to left. Idle/active never change pane or
-  dismiss scratch. Navigation, palettes, sidebar, Dock menu, titlebar attention, and auto-follow share it.
+- `revealActiveBlockedPane` focuses right only while the split exists, realized or not,
+  explicitly chooses primary for left/nil, and shows/focuses scratch. Promotion retags right to left.
+  Idle/active never change pane or dismiss scratch.
+  Navigation, palettes, sidebar, Dock menu, titlebar attention, and auto-follow share it.
 - Sidebar selection expansion/scroll makes the target visible. Spatial navigation is distinct from MRU
   Ctrl-Tab and fuzzy Ctrl-P.
 - Back/Forward (`session_back`/`session_forward`, Command-[ / Command-]) walk the store's in-memory
@@ -314,8 +315,8 @@ paths:
 - `PaletteController`/`CommandPalette` consume `paletteActions`, `paletteSessions`, and host-free
   `fuzzyScore`/`paletteSearchKeys`. Store the visible results in state on query/mode changes so rendering
   and Enter target cannot diverge; sort by score then title. Built-in palettes match label plus subtitle;
-  caller-supplied pickers match the label only, so subtitle consequence text cannot filter a safe row out
-  and leave a destructive one preselected. Ctrl-P opens sessions; Ctrl-Shift-P opens actions.
+  caller-supplied pickers never match the subtitle, so its consequence text cannot filter a safe row out
+  and leave a destructive one preselected; they rank through `pickRank`, label plus hidden `search` text. Ctrl-P opens sessions; Ctrl-Shift-P opens actions.
 - An empty query skips ranking in five cases: attention mode, ⌃P sessions, Go to Snoozed… (soonest return first),
   the two membership editors, and a caller-supplied picker. All keep their source order, because every row scores 0 and the tie-break would
   re-sort A→Z and replace the row Return runs. ⌃P's source order is `AppStore.listOrdered`: A→Z by label,

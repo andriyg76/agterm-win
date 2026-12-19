@@ -7,9 +7,9 @@ struct ProcTableTests {
     @Test func aStatLineGivesGroupForegroundAndStartTimeAfterTheName() throws {
         let stat = "4242 (my (odd) prog) S 1 4240 4240 34816 4300 4194304 120 0 0 0 1 2 0 0 20 0 1 0 250 1000 200"
 
-        let record = try #require(ProcProcessTable.record(pid: 4242, stat: stat, bootTime: 1_700_000_000, ticksPerSecond: 100))
+        let record = try #require(ProcProcessTable.record(pid: 4242, stat: stat))
 
-        #expect(record == ProcessRecord(pid: 4242, started: 1_700_000_000_000_000 + 2_500_000, group: 4240, foreground: 4300))
+        #expect(record == ProcessRecord(pid: 4242, started: 250, group: 4240, foreground: 4300))
     }
 
     @Test func aStatLineWhoseNameTheKernelCutMidCharacterStillParses() throws {
@@ -22,7 +22,8 @@ struct ProcTableTests {
         let line = try #require(ProcFile.text(atPath: path))
 
         #expect(ProcDaemon.row(pid: 100, stat: line) == ZmxDaemonLeader.Row(parent: 10, ownsTerminal: true, foreground: 120))
-        #expect(ProcProcessTable.record(pid: 100, stat: line, bootTime: 0, ticksPerSecond: 100)?.foreground == 120)
+        #expect(ProcProcessTable.record(pid: 100, stat: line)?.foreground == 120)
+        #expect(ProcProcessTable.record(pid: 100, stat: line)?.started == 98765)
         #expect(ProcCwd.parseForegroundGroup(line) == 120)
         #expect(ProcFile.text(atPath: path + "-missing") == nil)
     }
@@ -30,7 +31,7 @@ struct ProcTableTests {
     @Test func aStatLineInStateTIsAStoppedProcess() throws {
         let stat = "4242 (claude) T 1 4240 4240 0 -1 4194304 120 0 0 0 1 2 0 0 20 0 1 0 250 1000 200"
 
-        #expect(try #require(ProcProcessTable.record(pid: 4242, stat: stat, bootTime: 0, ticksPerSecond: 100)).stopped)
+        #expect(try #require(ProcProcessTable.record(pid: 4242, stat: stat)).stopped)
     }
 
     @Test func hangUpContinuesAStoppedJobOnceItsShellIsGone() async throws {
@@ -49,18 +50,18 @@ struct ProcTableTests {
     }
 
     @Test func aTruncatedStatLineIsNoRecord() {
-        #expect(ProcProcessTable.record(pid: 1, stat: "1 (init) S 0 1", bootTime: 0, ticksPerSecond: 100) == nil)
+        #expect(ProcProcessTable.record(pid: 1, stat: "1 (init) S 0 1") == nil)
     }
 
     @Test func aProcessWithoutATerminalHasNoForegroundGroup() throws {
         let stat = "7 (daemon) S 1 7 7 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 50 1000 200"
 
-        #expect(try #require(ProcProcessTable.record(pid: 7, stat: stat, bootTime: 0, ticksPerSecond: 100)).foreground == 0)
+        #expect(try #require(ProcProcessTable.record(pid: 7, stat: stat)).foreground == 0)
     }
 
     @Test func bootTimeIsTheBtimeLine() {
-        #expect(ProcProcessTable.bootTime("cpu  1 2 3\nbtime 1700000000\nprocesses 9\n") == 1_700_000_000)
-        #expect(ProcProcessTable.bootTime("cpu  1 2 3\n") == nil)
+        #expect(ProcBoot.bootTime("cpu  1 2 3\nbtime 1700000000\nprocesses 9\n") == 1_700_000_000)
+        #expect(ProcBoot.bootTime("cpu  1 2 3\n") == nil)
     }
 
     @Test func searchPathIsThePathEntry() {

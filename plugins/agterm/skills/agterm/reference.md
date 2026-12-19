@@ -203,7 +203,7 @@ Mac, a page root attached from another Mac included; `mirrors`, those without th
 `followsCompanions` (on an attached top-level row: true while it holds its origin's companion list and attaches
 new companions under itself; omitted for an origin too old to send one and while the stream is down),
 `remoteOverlays` (on an origin session: its reserved overlay slots, held by a presenting Mac or a phone or waiting for one, each `{pane?,
-sizePercent?, pageID?, device?}`, `pageID` for a page, `device` (`iphone`) when a phone holds it, while the session itself stays uncovered here; omitted when
+sizePercent?, pageID?, device?}`, `pageID` for a page, `device` (`iphone` or `android`) when a phone holds it, while the session itself stays uncovered here; omitted when
 there are no reservations),
 `hasSplit` (whether a second pane exists at all, shown or hidden with ⌘D; omitted when there is none —
 read THIS to decide whether a session has a split, because a hidden split reports `split: false` while
@@ -277,7 +277,7 @@ absent), `statusChangedAt` (when the status was last SET, in epoch seconds — t
 change of state, so a hook re-pushing `active` refreshes it and
 `now - statusChangedAt` reads as how long ago the status was last WRITTEN, including idle.
 Automatic and manual clears and pane promotion also count.
-Ephemeral like `unseen`: never persisted, so it is absent after a restart even for a restored session),
+A restored or promoted completion keeps this timestamp),
 `lastSelectedAt` (when the session last became or stopped being its window's selected session, in epoch
 seconds on the same clock; persisted, omitted when no selection has been recorded, which includes a
 session restored from a build that did not record it, so absence is not proof of never being used.
@@ -315,12 +315,12 @@ kept while Settings hides the sidebar bar; omitted when none reports, and never 
 when zero), `fontSize`/`splitFontSize`/`scratchFontSize` (the LIVE font size in points of each pane —
 the read side of `font --pane`; each omitted when that pane isn't realized. `fontSize` tracks the
 default/left target (the main pane, or the promoted split survivor once the primary exits — the same pane
-`font --pane left` writes); only the main pane's size survives a relaunch, so the split/scratch sizes and a
+`font --pane left` writes), never the split pane while both exist; only the main pane's size survives a relaunch, so the split/scratch sizes and a
 promoted survivor are live-only — read them back here rather than from the snapshot), and `surfaces` (array
 of `{id, kind, active, visible, backedByZmx?, lead?, device?, reconnect?, attachEnded?, paneID?, originPaneID?, pendingMessages?, remote?}` where `kind` is
 `left`|`right`|`scratch`|`overlay`|`overlay-left`|`overlay-right`).
 Primary/split surfaces report `backedByZmx`, a Live scratch reports `true`, and other scratches and overlays omit it.
-`device` is `iphone` while a phone leads the pane, omitted for a Mac and while this Mac leads it. `paneID` is the surface's
+`device` is `iphone` or `android` while a phone leads the pane, omitted for a Mac and while this Mac leads it. `paneID` is the surface's
 stable token, the value `--pane-id` takes; it follows the terminal through a swap and is omitted for an
 overlay or a pane whose surface is not created yet. In Live mode a split hidden since a relaunch reports it
 while its program runs. That id names the pane even before its surface exists: `msg` and `zmx kill --pane-id` reach it,
@@ -899,7 +899,10 @@ error keeps those names for compatibility.
   read the program from `tree`'s `foreground`/`splitForeground`. Live sessions mode, a local pane or a row of
   an agterm-server window (its server restarts it; an Ended row there restarts both panes from the left: `--command` for the left, else each pane's pin, capture or creation command), or a
   session attached from another host (that host restarts it, and this pane follows the new shell; an agterm there too
-  old for it refuses), no scratch. A confirmed restart of a remote pane this window lays out makes this Mac its leader. An unresolved `--pane-id` is an error even beside `--pane`. LINE is one shell line, at most
+  old for it refuses), no scratch. A confirmed restart of a remote pane this window lays out makes this Mac its leader. An unresolved `--pane-id` is an error even beside `--pane`. A local pane whose terminal started but has not attached to
+  its shell yet (right after `session new`) is waited for up to 10 s before anything ends, then refused with nothing
+  changed; a terminal started against a shell from before 0.32.0 cannot report its attachment, so it is refused until
+  Reset Live Sessions recreates that shell. LINE is one shell line, at most
   4096 bytes. Clears that pane's status, ask, HUD and pane overlay; keeps its restore pin. A
   background or disowned job of the old shell is not ended. An error naming the old shell's pid means its
   daemon kill was confirmed. If the old foreground job survives SIGKILL or the pane cannot be rebuilt, the
@@ -947,7 +950,8 @@ error keeps those names for compatibility.
   under `--json`). Errors when the session has no split. Resizing a hidden split updates the stored
   fraction; it takes effect when the split is next shown.
 - `session status <idle|active|completed|blocked> [--blink] [--auto-reset] [--if-idle] [--sound NAME] [--color #rrggbb] [--shape circle|square|triangle|triangle-down|play|diamond|capsule|seal|star|bolt|bell|checkmark] [--pane left|right|scratch] [--pane-id TOKEN] [--target] [--window W]` —
-  set the sidebar agent-status glyph. Every APPLIED write stamps the session node's
+  set the sidebar agent-status glyph. An uncleared completion on a primary or split pane returns silently when its window reopens, agterm relaunches or its agterm-server restarts, but only on a pane whose program kept running, as in Live sessions mode or on an agterm-server.
+  Every APPLIED write stamps the session node's
   `statusChangedAt`, including idle and one that re-pushes the same status, so a poller can read the last
   set time without keeping state of its own; a call another pane's status keeps off the row
   leaves the stamp alone. `--blink` requests an attention pulse; macOS Reduce Motion
@@ -1013,7 +1017,9 @@ error keeps those names for compatibility.
   anchors the event cursor, reads the current status from `tree` (absent means idle) and returns at once on
   a match, otherwise on the first later `status` event for the session that matches, so a `completed`
   cleared by auto-reset right after is still seen. A status set before the call also matches: in a reused
-  session wait for `active` first, or the previous run's `completed` answers at once. Prints the status, or
+  session wait for `active` first, or the previous run's `completed` answers at once. A `completed` agterm
+  restores after a restart has no `status` event; the wait reads it from its window's `tree` on
+  `tree.changed`. Prints the status, or
   `{"id":"<uuid>","status":"<status>"}` with `--json`. Exit 0 on a match; 2 on `session.closed` for it,
   which also fires on soft close and window close, so it means "left the open tree", not that the process
   ended; 124 when `--timeout` passes, enforced even while the app does not answer; 1 on any other failure,
@@ -1359,7 +1365,8 @@ error keeps those names for compatibility.
   page and explicit full UUIDs in `target` and `args.window`, with the companion UUIDs in `args.expectCompanions` (`[]` for none). A page's `reload`
   defaults to `--current`. `sidebar` and `sidebar.mode` act on the frontmost window. Refused from a page:
   `zmx.present`, `zmx.reset`, `catalog.subscribe`, `session.overlay.job.run`, `session.overlay.page.serve`,
-  `session.companion.page.attach`, and any request from a frame. Escape outside text you put in a page: it
+  `session.companion.page.attach`, `session.overlay.page` (it would read a page this Mac renders with its logins for a
+  page shown on another Mac), and any request from a frame. Escape outside text you put in a page: it
   can run commands.
 - `session overlay open --url URL [--navigation | --chromeless] [--js] [--persistent] [--browse] [--size-percent N [--width PT] [--height PT]] [--background-color #rrggbb] [--follow] [--pane left|right] [--target] [--window W]`
   — show a web page by URL in the overlay slot, typically a dev server you are running
@@ -1630,6 +1637,18 @@ error keeps those names for compatibility.
   file. Errors `no overlay`, `overlay not realized` and `no overlay to read: the slot holds a hud` as
   `session overlay copy` does, plus `failed to read surface buffer` on a real read failure. It has no
   `no selection`: a blank realized screen is `ok` with an empty string.
+- `session overlay page [--text] [--pane left|right] [--target] [--window W]` — returns `result.document` for the
+  `--html` or `--url` page in the slot: `page` (the address of the document read, a file page's path as `tree`
+  shows it), `title` (omitted when empty) and `html` (`outerHTML`), or with `--text` (wire `args.visibleText`)
+  `text` (the body's `innerText`), all from one read of the
+  main frame as it is now. Plain output prints only the body (to a terminal, control characters other than LF, TAB
+  and CR print as U+FFFD; a pipe gets the bytes unchanged); `--json` carries all of it. Hidden pages and
+  unselected sessions read the same. A page shown on another Mac or the phone is refused with
+  `page content can only be read on the device showing it`; agterm-server and the page bridge refuse the command.
+  Errors `no overlay`, `the overlay is not an html page`, `session.overlay.page reads only --html and --url pages`,
+  `page not loaded`, `page failed to load: ERROR`,
+  `page is N bytes, over the 4194304-byte limit; try --text` (never truncated), `the page did not answer`
+  after 5 s and `the page could not be read` when the read itself fails.
 - `session hud [open] <message>|--file FILE [--markdown] [--font-size PT] [--detail T] [--spinner] [--spinner-style S] [--position P] [--background-color #rrggbb] [--text-color #rrggbb] [--size-percent N] [--sticky] [--no-frame] [--hide-after SECONDS] [--pane P] [--pane-id ID] [--target] [--window W]`
   — post a PASSIVE message panel over the session and return its id. It occupies the same session-wide slot
   as `session overlay open`, but carries a message rather than a program: it takes no input, the session
@@ -2025,7 +2044,7 @@ that session is presented, a remote window included, and reads back as `pick` on
 `--timeout SECONDS` (at most 86400) cancels it unanswered after that long.
 
 The first non-whitespace input byte selects the format. `[` starts a JSON array of objects with required
-`id` and `label` strings plus an optional `subtitle` and an optional trailing status glyph: `status`
+`id` and `label` strings plus an optional `subtitle`, an optional hidden `search` string, and an optional trailing status glyph: `status`
 (`idle|active|completed|blocked`, idle drawing none), `statusColor` (`#rrggbb`) and `statusShape` (a
 `session status --shape` name), the values `session status` takes; any other input is split into lines, blank and
 whitespace-only lines are dropped, and each remaining line becomes both the id and label. Item ids must
@@ -2035,8 +2054,13 @@ unless `--allow-custom` is set, which accepts it and opens a plain text prompt. 
 is rejected with `pick.open requires items`, reachable only over the raw protocol: the CLI always sends the
 list it parsed, empty or not.
 
-The query matches item labels only; a subtitle is displayed but never searched, so consequence text on one
-row cannot filter out its safer neighbour. An empty query lists the items in the order the caller supplied
+The query matches item labels; a subtitle is displayed but never searched, so consequence text on one
+row cannot filter out its safer neighbour. `search` is never displayed: each query word matches the label as usual
+or appears in `search` as a literal case-insensitive substring, and rows matched through it rank after label
+matches. The 1 MiB request cap covers search text too, and a pick shown on another Mac must also fit its 256 KiB
+presentation frame: over that, agterm-server refuses it (`pick is too large to send to a Mac`) and a Mac shows it
+in its own window. A session-bound pick with search text goes only to a presenting Mac that matches it, and
+otherwise stays local or waits. An empty query lists the items in the order the caller supplied
 them, so without `--select` the first item is the one Return runs on open.
 
 `--prompt` sets the query field's placeholder text. `--query` prefills it and filters on open, which ranks
@@ -3062,7 +3086,7 @@ behavior keeps leaving the lead where it is until it ends.
 On the Mac the session RUNS on, a covered pane stays fully drivable: `session type`, `session text` and
 `surface cursor` go through the session's daemon and answer for the real layout, so pane-to-pane
 automation is unaffected by who leads. On the ATTACHING Mac a covered pane refuses those three with
-`pane is in use on the Mac it runs on`; run `session lead` first.
+`pane is in use on another device`; run `session lead` first.
 
 Both commands run ssh non-interactively (`BatchMode`), so key-based auth must already work for the host —
 a password or host-key prompt is a failure, not a question. Against an origin whose agterm predates the
