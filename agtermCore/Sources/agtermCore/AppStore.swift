@@ -198,7 +198,11 @@ public final class AppStore {
     @ObservationIgnored public internal(set) var catalogMirrored = false
     /// catalogState is a remote window's connection to its server, nil for a local window. Observed: the window
     /// strip draws it.
-    public internal(set) var catalogState: RemoteCatalogMirror.State?
+    public internal(set) var catalogState: RemoteCatalogMirror.State? {
+        didSet { if catalogState == .connected, oldValue != .connected { catalogConnects += 1 } }
+    }
+    /// catalogConnects counts the catalog's connects, so a caller sampling `catalogState` still sees a drop it missed.
+    @ObservationIgnored public private(set) var catalogConnects = 0
     /// catalogPaused is set while a remote window's pool holds new logins after the SSH agent refused one. Observed: the
     /// window strip and the rows' notices draw it.
     public internal(set) var catalogPaused = false

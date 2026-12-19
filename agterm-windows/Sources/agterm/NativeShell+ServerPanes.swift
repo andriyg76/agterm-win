@@ -77,10 +77,14 @@ extension NativeShell {
             terminal.reattach = { [unowned self, unowned terminal] lead in reattachServerPane(terminal, of: id, lead: lead) }
             // a clean attach exit is the daemon ending, which a restart on the server follows with a respawn
             terminal.onExit = { [unowned self, unowned terminal] code in
-                guard code == 0, let (pane, _) = leadPane(of: terminal), RemoteRespawnBook.shared.held(pane: pane, session: id) else { return }
+                guard code == 0 else { return serverPaneEnded(terminal, of: id, code: code) }
+                guard let (pane, _) = leadPane(of: terminal), RemoteRespawnBook.shared.held(pane: pane, session: id) else { return }
                 log("native shell: server pane \(pane) of [\(id)] attaches its respawned shell")
                 terminal.reattach?(ZmxLeadAttachment(claim: false))
             }
+        }
+        if pane == nil {
+            terminal.onExit = { [unowned self, unowned terminal] code in serverPaneEnded(terminal, of: id, code: code) }
         }
         if let pane, let named = CommandContext.Pane(rawValue: pane.rawValue) {
             terminal.onNaming = { [unowned self, unowned terminal] in serverNaming(id, terminal, pane: named) }
@@ -236,10 +240,12 @@ extension NativeShell {
         let split = row.hasSplit ? row.splitInitialCommand : nil
         if let split, split != entry.panes.split, let identity = row.splitPaneIdentity {
             RemoteRespawnBook.shared.attachStarted(pane: identity, session: row.id)
+            serverAttachStarted(identity, entry.split)
         }
         attach(entry.split, split, &entry.panes.split)
         // a hidden scratch keeps its attach, and the row names it again only once its daemon changes
         let scratch = row.scratchDaemon == nil ? nil : row.scratchCommand ?? entry.panes.scratch
+        if scratch != nil, scratch != entry.panes.scratch { serverAttachStarted(row.scratchDaemon?.identity, entry.scratch) }
         attach(entry.scratch, scratch, &entry.panes.scratch)
     }
 
@@ -268,6 +274,7 @@ extension NativeShell {
         } else if identity == row.scratchDaemon?.identity {
             guard let command = row.scratchCommand ?? entry.panes.scratch else { return }
             entry.panes.scratch = command
+            serverAttachStarted(identity, entry.scratch)
             entry.scratch.start(command)
         } else {
             attachServerPrimary(row, hostLabel: owner.label, in: entry, again: true)

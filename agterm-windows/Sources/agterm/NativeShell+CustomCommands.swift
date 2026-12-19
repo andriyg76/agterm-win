@@ -13,7 +13,8 @@ extension NativeShell {
     /// `openerLine` the line the click named.
     @discardableResult
     func runCustomCommand(_ command: CustomCommand, from terminal: NativeTerminal? = nil, session id: Foundation.UUID? = nil,
-                          sessionless: Bool = false, openerPath: String? = nil, openerLine: Int? = nil) -> String? {
+                          sessionless: Bool = false, openerPath: String? = nil, openerLine: Int? = nil,
+                          pane named: NativePane? = nil) -> String? {
         let origin = terminal.flatMap(paneOrigin)
         let sessionID = id ?? origin?.session ?? selected
         let row = sessionID.flatMap { paneRow($0) ?? serverRow($0) }
@@ -25,7 +26,8 @@ extension NativeShell {
             }
         }
         let session = row?.row
-        let pane = origin?.pane ?? (session?.splitFocused == true ? .split : .primary)
+        // `keymap.run.pane` names its pane; otherwise the clicked terminal's, else the one in view
+        let pane = named ?? origin?.pane ?? (session?.splitFocused == true ? .split : .primary)
         let contextPane = CommandContext.Pane(rawValue: pane.rawValue) ?? .left
         let workspace = session.flatMap { row?.store.workspace(forSession: $0.id) }
         let reported = session?.cwd(for: contextPane) ?? ""

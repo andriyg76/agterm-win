@@ -55,7 +55,7 @@ final class NativeTerminal {
     /// shellProcessID is the pane's own program, nil under a Live sessions daemon, whose shell is not this process's child.
     var shellProcessID: UInt32? { backedByZmx ? nil : console.map { UInt32($0.processID) } }
     /// running is whether a program runs here or is being started.
-    private var running: Bool { console != nil || launching }
+    var running: Bool { console != nil || launching }
     /// onCloseKey, once the program has exited, takes the next key instead of dropping it: `overlay open --wait`.
     var onCloseKey: (() -> Void)?
     /// background is this terminal's own background as 0xRRGGBB over the theme's: an overlay's `--color`.

@@ -76,6 +76,25 @@ function Invoke-ServerPanes($Shell, $Backend) {
     $scratchLead = Invoke-Ctl $state @("session", "lead", "--pane", "scratch", "--target", $id)
     if ($scratchLead.error -ne "the scratch terminal has no lead") { $failures += "session lead --pane scratch replied $($scratchLead | ConvertTo-Json -Compress)" }
 
+    Note "a server pane whose link drops attaches again"
+    # Stop-Process ends with -1, what Windows OpenSSH reports when the server drops the connection
+    $attaches = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($Shell.Process.Id)" |
+        ? { $_.CommandLine -match "'attach' 'agterm-[0-9a-f]{32}'" })
+    if ($attaches.Count -lt 2) { $failures += "found $($attaches.Count) pane attach process(es), not 2: $(@($attaches | % CommandLine) -join ' | ')" }
+    $attaches | % { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    if (Wait-Until { (Get-PaneText $state $id "left") -match "Reconnecting" -or (Get-PaneText $state $id "left") -match "exited with code" } 10) {
+        Save-Snapshot $Shell "server-pane-link-lost" $window
+    }
+    foreach ($kind in "left", "right") {
+        $probe = & $Backend.Probe "back-$kind"
+        if (-not (Wait-Until {
+            if ((Get-PaneText $state $id $kind) -match [regex]::Escape($probe.Expect)) { return $true }
+            Invoke-Ctl $state @("session", "type", "--target", $id, "--pane", $kind, "$($probe.Line)`r") | Out-Null
+            $false
+        } 45)) { $failures += "the server's $kind pane did not attach again after its link dropped: $(Get-PaneText $state $id $kind)" }
+    }
+    Save-Snapshot $Shell "server-pane-reattached" $window
+
     Note "a restarted server pane leads its new shell (#594)"
     # a pane at its shell prompt has nothing to replay, so the restart names a line; the shell comes back after it
     $restart = Invoke-Ctl $state @("session", "restart", "--pane", "left", "--command", "echo restarted-left", "--target", $id)
