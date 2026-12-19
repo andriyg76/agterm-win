@@ -339,6 +339,8 @@ $shellTeardowns = @{}
 # after $shellPreparations, which they fill
 . (Join-Path $PSScriptRoot "sidebar-chevrons-cases.ps1")
 . (Join-Path $PSScriptRoot "sidebar-own-cases.ps1")
+. (Join-Path $PSScriptRoot "sidebar-panel-cases.ps1")
+. (Join-Path $PSScriptRoot "snooze-cases.ps1")
 . (Join-Path $PSScriptRoot "session-history-cases.ps1")
 . (Join-Path $PSScriptRoot "updates-cases.ps1")
 . (Join-Path $PSScriptRoot "modal-cases.ps1")
@@ -359,6 +361,7 @@ $shellTeardowns = @{}
 . (Join-Path $PSScriptRoot "local-server-version-cases.ps1")
 . (Join-Path $PSScriptRoot "server-presentation-cases.ps1")
 . (Join-Path $PSScriptRoot "server-click-cases.ps1")
+. (Join-Path $PSScriptRoot "server-agent-pause-cases.ps1")
 . (Join-Path $PSScriptRoot "default-folder-cases.ps1")
 . (Join-Path $PSScriptRoot "phone-cases.ps1")
 . (Join-Path $PSScriptRoot "remote-open-cases.ps1")

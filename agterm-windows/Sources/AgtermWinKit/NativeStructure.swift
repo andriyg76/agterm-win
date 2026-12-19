@@ -11,6 +11,7 @@ public struct NativeStructure: ControlActions {
     public static let commands: Set<Command> = [
         .workspaceNew, .workspaceRename, .workspaceDelete, .workspaceSelect, .workspaceGo, .workspaceMove, .workspaceFocus,
         .workspaceFilter, .workspaceCollapse, .workspaceExpand, .workspaceFlag, .workspaceTint, .workspaceDefaultDir, .sessionMove, .sessionFlag, .sessionTint,
+        .sessionSnooze, .sessionUnsnooze,
         .sessionCollapse, .sessionExpand, .sessionDuplicate, .sessionCompanionNew, .sessionCompanionPage, .sessionPage, .sessionCompanionDuplicate, .sessionCompanionConvert,
         .sessionCompanionMove, .sessionCompanionPromote, .sidebarMode, .sidebarExpand, .sidebarCollapse,
     ]
@@ -292,6 +293,22 @@ public struct NativeStructure: ControlActions {
             default: return failure("invalid flag mode: \(mode)")
             }
             store.setFlag(want, forSession: id)
+            return ok(id)
+        }
+    }
+
+    /// snoozeSession snoozes a local session as a Mac's `ControlServer+Snooze` does; a new snooze naming no mode takes
+    /// the store's `snoozeWakeDefault`.
+    public func snoozeSession(_ target: String?, window: String?, until: Date?, wake: SnoozeWakeMode?) -> ControlResponse {
+        withSession(target) { id in
+            if let refusal = store.applySnooze(id, until: until, mode: wake) { return failure(refusal) }
+            return ok(id)
+        }
+    }
+
+    public func unsnoozeSession(_ target: String?, window: String?) -> ControlResponse {
+        withSession(target) { id in
+            store.unsnooze([id])
             return ok(id)
         }
     }

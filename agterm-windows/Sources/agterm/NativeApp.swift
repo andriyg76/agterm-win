@@ -721,6 +721,13 @@ enum NativeApp {
 
     static func handle(_ request: ControlRequest) async -> ControlResponse {
         if let served = await NativeOrigin.shared.request(request) { return served }
+        var request = request
+        // its ID is a window, which routes it to that window's shell as `--window` does
+        if request.cmd == .windowRemoteReconnect, let window = request.target, window.lowercased() != "active", request.args?.window == nil {
+            var args = request.args ?? ControlArgs()
+            args.window = window
+            request.args = args
+        }
         if windowCommands.contains(request.cmd) {
             return await ControlDispatcher(actions: NativeStructure(store: libraryStore, windows: NativeWindowActions())).dispatch(request)
                 ?? ControlResponse(ok: false, error: "\(request.cmd.rawValue) is not supported on Windows")
@@ -737,7 +744,9 @@ enum NativeApp {
         // the window a request runs in is named by its id, which is all a window's own resolution knows; a server
         // window's tree is its server's, so its requests name that window even when they name none
         let named = routed.args?.window.map { $0.lowercased() != "active" } ?? false
-        if named || (target.serverName != nil && !appCommands.contains(request.cmd)) {
+        // a panel opened in every window names none, which a stamped id would refuse
+        let everyWindow = request.cmd == .sidebarPanelOpen && request.args?.allWindows == true
+        if named || (target.serverName != nil && !appCommands.contains(request.cmd) && !everyWindow) {
             var args = routed.args ?? ControlArgs()
             args.window = target.windowID.uuidString
             routed.args = args
@@ -806,7 +815,7 @@ enum NativeApp {
                                               detachedSessions: store?.catalogDetachedSessions ?? [],
                                               detachedWorkspaces: store?.catalogDetachedWorkspaces ?? [],
                                               origin: parts.origin == nil ? nil : "mac", originWindow: parts.origin,
-                                              forward: RemoteForwards.readback(parts.name))
+                                              forward: RemoteForwards.readback(parts.name), paused: open?.serverLoginsPaused == true)
             return node
         }
         return locals + servers
