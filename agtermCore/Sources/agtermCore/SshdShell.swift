@@ -10,9 +10,9 @@ public enum SshdShell {
     public struct Problem: Equatable, Sendable {
         /// summary fits a dialog's caption.
         public let summary: String
-        /// fix is the administrator command that sets it right.
+        /// fix is the PowerShell that sets it right, to run as an administrator; nothing else, so it can be pasted.
         public let fix: String
-        public var text: String { summary + " " + fix }
+        public var text: String { summary + " In an administrator PowerShell run: " + fix }
     }
 
     /// problem judges sshd's two registry values; `agtermSh` is the agterm-sh.exe to name in the fix, when known.
@@ -34,7 +34,7 @@ public enum SshdShell {
         let summary = shellRight
             ? "sshd's DefaultShellCommandOption here is \(option), not -c, so a phone or Mac connects but lists no sessions."
             : "sshd here runs commands with \(shell.isEmpty ? "cmd.exe" : shell), not agterm-sh.exe, so a phone or Mac connects but lists no sessions."
-        return Problem(summary: summary, fix: "In an administrator PowerShell run: " + fixes.joined(separator: "; "))
+        return Problem(summary: summary, fix: fixes.joined(separator: "; "))
     }
 
     /// remoteShell names the Windows shell that printed `output` refusing a POSIX command line, nil for anything else:

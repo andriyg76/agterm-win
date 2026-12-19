@@ -61,6 +61,9 @@ struct RemotePhonePairingTests {
         event.reason = "runs cmd.exe\nset it"
         transport.lines[0](Data(event.line.utf8))
         #expect(pairing.hostProblem == SshdShell.Problem(summary: "runs cmd.exe", fix: "set it"))
+        event.reason = "\n"
+        transport.lines[0](Data(event.line.utf8))
+        #expect(pairing.hostProblem == nil)
     }
 
     @Test func onlyAgtermShWithDashCServesPhones() {

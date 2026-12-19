@@ -163,9 +163,9 @@ public final class RemotePhonePairing: PhonePairingFlow {
             user = code.user
             refusedAttempt = nil
             // a code event's reason is the host's SshdShell problem, summary and fix on separate lines; older hosts send none
-            hostProblem = event.reason.map {
+            hostProblem = event.reason.flatMap {
                 let parts = $0.split(separator: "\n", maxSplits: 1).map(String.init)
-                return SshdShell.Problem(summary: parts[0], fix: parts.count > 1 ? parts[1] : "")
+                return parts.first.map { SshdShell.Problem(summary: $0, fix: parts.count > 1 ? parts[1] : "") }
             }
             step = .issued(code, expires: expires)
         case .attempt:
