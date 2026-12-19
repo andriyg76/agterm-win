@@ -29,6 +29,17 @@ struct RemoteReconnectBookTests {
         #expect(book.isEmpty)
     }
 
+    @Test func aProbeFromACancelledWaitCannotFinishTheNextOne() throws {
+        let book = waiting()
+        _ = book.due(now: t0)
+        let stale = try #require(book.entries[pane]).probe
+        book.cancel(pane: pane)
+        book.wait(pane: pane, session: session, host: "mini", cover: false, now: t0)
+        _ = book.due(now: t0)
+        #expect(book.finished(pane: pane, probe: stale, ok: true, now: t0) == nil)
+        #expect(book.finished(pane: pane, probe: book.entries[pane]?.probe, ok: true, now: t0) != nil)
+    }
+
     @Test func aPaneThatLosesTheLinkSoonAfterAttachingKeepsItsBackoff() {
         let book = waiting()
         _ = book.due(now: t0)
