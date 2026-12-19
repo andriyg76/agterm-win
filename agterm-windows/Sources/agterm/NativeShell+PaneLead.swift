@@ -62,6 +62,10 @@ extension NativeShell {
     func syncLeadCover(_ terminal: NativeTerminal) {
         let found = leadPane(of: terminal)
         let pane = found?.pane
+        if let pane, RemoteReconnectBook.shared.entries[pane] != nil {
+            terminal.leadCover = ("Reconnecting…", nil)
+            return
+        }
         guard ZmxLeadBook.shared.covered(pane: pane), let state = pane.flatMap({ ZmxLeadBook.shared.states[$0] }) else {
             terminal.leadCover = nil
             return
@@ -86,15 +90,20 @@ extension NativeShell {
         return (split, store)
     }
 
-    /// reattachServerPane attaches a server session's pane again with `lead`, in the same terminal.
-    func reattachServerPane(_ terminal: NativeTerminal, of id: Foundation.UUID, lead: ZmxLeadAttachment) {
+    /// reattachServerPane attaches a server session's pane again with `lead`, in the same terminal; false when the
+    /// catalog does not list the pane yet.
+    @discardableResult
+    func reattachServerPane(_ terminal: NativeTerminal, of id: Foundation.UUID, lead: ZmxLeadAttachment) -> Bool {
         guard let remote = server(of: id)?.remote, let (pane, store) = leadPane(of: terminal),
-              let listed = remote.listedPane(pane, of: id), let line = remote.attachLine(listed, lead: lead) else { return }
+              let listed = remote.listedPane(pane, of: id), let line = remote.attachLine(listed, lead: lead) else { return false }
         ZmxLeadBook.shared.begin(lead, pane: pane, reattaching: true)
         RemoteRespawnBook.shared.attachStarted(pane: pane, session: id)
+        // only an outstanding wait: a probe that just answered keeps its history, so a pane that drops again backs off
+        if RemoteReconnectBook.shared.entries[pane] != nil { RemoteReconnectBook.shared.cancel(pane: pane) }
         terminal.start(line)
         syncLeadCover(terminal)
         store.leadRoleChanged()
+        return true
     }
 
     /// leadRestartedPane is the shell side of the host requirement, for an attached row and a server session alike.

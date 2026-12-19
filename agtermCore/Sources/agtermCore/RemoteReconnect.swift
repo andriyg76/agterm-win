@@ -57,10 +57,13 @@ public final class RemoteReconnectBook {
         fileprivate(set) var reason: String?
         fileprivate(set) var retryAt: Date
         fileprivate(set) var probing = false
+        /// probe numbers the running probe, so a result from a wait cancelled meanwhile cannot finish a later one.
+        public fileprivate(set) var probe = 0
     }
 
     public private(set) var entries: [UUID: Entry] = [:]
     @ObservationIgnored private var resumed: [UUID: (at: Date, failures: Int)] = [:]
+    private var probes = 0
     static let reasonLimit = 200
 
     init() {}
@@ -84,14 +87,18 @@ public final class RemoteReconnectBook {
     public func due(now: Date) -> [UUID] {
         resumed = resumed.filter { now.timeIntervalSince($0.value.at) < Self.settle }
         let panes = entries.filter { !$0.value.probing && $0.value.retryAt <= now }.map(\.key)
-        for pane in panes { entries[pane]?.probing = true }
+        for pane in panes {
+            probes += 1
+            entries[pane]?.probing = true
+            entries[pane]?.probe = probes
+        }
         return panes
     }
 
     /// A failed probe schedules the next one. One that answered ends the wait and returns the entry to
     /// attach again; a result for a pane cancelled meanwhile returns nil.
-    public func finished(pane: UUID, ok: Bool, stderr: String = "", now: Date) -> Entry? {
-        guard var entry = entries[pane], entry.probing else { return nil }
+    public func finished(pane: UUID, probe: Int? = nil, ok: Bool, stderr: String = "", now: Date) -> Entry? {
+        guard var entry = entries[pane], entry.probing, probe == nil || entry.probe == probe else { return nil }
         guard ok else {
             entry.probing = false
             entry.failures += 1
