@@ -91,15 +91,17 @@ func serverRelease() throws -> (version: String, checksums: String) {
     return (release.version, checksums)
 }
 
-/// installAgentHooks puts the Claude Code and Codex status adapters in place on the first run and on each new version
-/// or agtermctl path. An isolated instance never writes the user's agent config, as a Mac's Debug build must not.
-private func installAgentHooks(version: String) {
+// Manual installs can overlap a version refresh. Serialize writes to agent configuration.
+private let agentHookQueue = DispatchQueue(label: "agterm.agent-hooks", qos: .utility)
+
+/// Explicit installs report their result even when the current version is already installed.
+func installAgentHooks(version: String, completion: (@MainActor @Sendable (String) -> Void)? = nil) {
     guard isolatedState == nil else { return }
     let home = FileManager.default.homeDirectoryForCurrentUser
     // a packaged install's own folder is not on PATH and not readable by the agents' shells; its alias is
     let alias = URL(fileURLWithPath: environment["LOCALAPPDATA"] ?? "").appendingPathComponent("Microsoft/WindowsApps/agtermctl.exe")
     let tool = executableFolder.path.contains("WindowsApps") ? alias.path : executableFolder.appendingPathComponent("agtermctl.exe").path
-    guard AgentHooksSetup.needsInstall(home: home, version: version, tool: tool) else { return }
+    guard completion != nil || AgentHooksSetup.needsInstall(home: home, version: version, tool: tool) else { return }
     let source = bundled("agent-status", source: "Resources/agent-status")
     let codexHome = environment["CODEX_HOME"].map { URL(fileURLWithPath: $0) }
     let copilotHome = environment["COPILOT_HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
@@ -109,7 +111,7 @@ private func installAgentHooks(version: String) {
     let gitBash = LaunchProfiles.gitBash(environment: environment, fileExists: exists) != nil
     let powerShell7 = LaunchProfiles.powerShell7(environment: environment, fileExists: exists) != nil
     let shellSource = bundled("agent-status/shell", source: "../agterm/Resources/agent-status/shell")
-    DispatchQueue.global(qos: .utility).async {
+    agentHookQueue.async {
         let policy = AgentHooksSetup.windowsPowerShellPolicy()
         let shells = AgentHooksSetup.Shells(documents: documents, gitBash: gitBash, powerShell7: powerShell7,
                                             windowsPowerShellRunsProfiles: AgentHooksSetup.runsProfiles(executionPolicy: policy))
@@ -117,6 +119,10 @@ private func installAgentHooks(version: String) {
                                              version: version, tool: tool, claudeVersion: AgentHooksSetup.claudeVersion(),
                                              shells: shells, shellSource: shellSource)
         log("agent hooks: \(report.installed ? "installed" : "incomplete") for \(version) with \(tool): \(report.lines.joined(separator: " "))")
+        if let completion {
+            let result = report.installed ? L10n.t("welcome.agents.installed") : L10n.t("welcome.agents.incomplete")
+            DispatchQueue.main.async { completion(result) }
+        }
     }
 }
 
@@ -220,7 +226,6 @@ MainActor.assumeIsolated {
             .filter { arguments[$0] == "--profile" && $0 + 1 < arguments.count }
             .map { arguments[$0 + 1] }
         let version = (try? serverRelease().version) ?? "dev"
-        installAgentHooks(version: version)
         NativeApp.launch(settings: stateDirectory.appendingPathComponent("native.json"), profiles: profiles,
                          version: version, server: server, installServer: installServer)
     }

@@ -18,6 +18,7 @@ extension SettingsWindow {
         add("STATIC", "Teaches Claude Code, Codex, Grok Build and Cursor to drive agterm with agtermctl, in each agent's skills "
             + "folder; a same-named skill of your own is left alone.", 0, 28, 70, 464, 36)
         add("BUTTON", "Install Agent Skill\u{2026}", Self.push, 28, 112, 180, 28, id: Control.installSkill.rawValue)
+        add("BUTTON", L10n.t("welcome.agents.installHooks"), Self.push, 220, 112, 180, 28, id: Control.installHooks.rawValue)
         addCaption("Colors and Shapes", 28, 158, 464)
         for (index, (status, color, shape)) in Self.statusControls.enumerated() {
             let top = 184 + Int32(index) * 30
@@ -105,6 +106,16 @@ extension SettingsWindow {
     /// agentStatusCommand answers Agent Status's controls; false for another section's.
     func agentStatusCommand(_ id: Int32, notification: Int32) -> Bool {
         switch id {
+        case Control.installHooks.rawValue where notification == BN_CLICKED:
+            guard Keys.isolatedState == nil else {
+                AppDialogs.present(.notice(L10n.t("welcome.agents.unavailable")), owner: window)
+                return true
+            }
+            NativeApp.settings.installAgentHooks = true
+            NativeApp.saveSettings()
+            installAgentHooks(version: NativeApp.version) { [weak self] result in
+                AppDialogs.present(.notice(result), owner: self?.window)
+            }
         case Control.installSkill.rawValue where notification == BN_CLICKED:
             let outcome = installAgentSkill()
             nt_message_box(UnsafeMutableRawPointer(window), Array(outcome.text.utf16) + [0], Array(outcome.title.utf16) + [0],

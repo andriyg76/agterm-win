@@ -317,6 +317,7 @@ $shellPreparations = @{
 }
 # what a case's window is started with, when not the bare window
 $shellLaunches = @{}
+. (Join-Path $PSScriptRoot "welcome-cases.ps1")
 # a case's own time limit, when not $ShellCaseSeconds, and what it removes after its window stops, whether it ran or not
 $shellCaseLimits = @{}
 $shellTeardowns = @{}

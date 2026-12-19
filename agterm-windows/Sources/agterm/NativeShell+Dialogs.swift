@@ -127,3 +127,54 @@ enum AppDialogs {
         return text.withUnsafeBufferPointer { body($0.baseAddress) }
     }
 }
+
+extension NativeShell {
+    func continueOnboarding() {
+        guard let completed = NativeApp.settings.lastOnboardingStep,
+              let step = OnboardingStep.next(after: completed) else { return }
+        switch step {
+        case .agents: showWelcome()
+        }
+    }
+
+    private func showWelcome() {
+        let dialog = AppDialog(title: L10n.t("welcome.agents.title"),
+                               message: L10n.t("welcome.agents.plan"), buttons: [
+                ControlAskButton(id: "both", label: L10n.t("welcome.agents.both")),
+                ControlAskButton(id: "hooks", label: L10n.t("welcome.agents.hooks")),
+                ControlAskButton(id: "skill", label: L10n.t("welcome.agents.skill")),
+                ControlAskButton(id: "skip", label: L10n.t("welcome.agents.skip")),
+            ], defaultID: "both", cancelID: "skip")
+        present(dialog) { [weak self] answer in
+            guard let choice = answer.buttonID else { return }
+            let hooks = choice == "both" || choice == "hooks"
+            let skill = choice == "both" || choice == "skill"
+            // Commit the choice and progress together before running either installer.
+            let canInstallHooks = hooks && Keys.isolatedState == nil
+            NativeApp.settings.installAgentHooks = canInstallHooks
+            NativeApp.settings.lastOnboardingStep = OnboardingStep.agents.rawValue
+            NativeApp.saveSettings()
+            let outcome = skill ? installAgentSkill() : nil
+            let message = outcome.map { $0.title + "\n" + $0.text } ?? ""
+            if canInstallHooks {
+                installAgentHooks(version: NativeApp.version) { [weak self] result in
+                    self?.finishWelcome(message.isEmpty ? result : result + "\n\n" + message)
+                }
+            } else if hooks {
+                self?.finishWelcome(L10n.t("welcome.agents.unavailable") + (skill ? "\n\n" + message : ""))
+            } else {
+                self?.finishWelcome(message)
+            }
+        }
+    }
+
+    private func finishWelcome(_ message: String) {
+        if message.isEmpty {
+            continueOnboarding()
+        } else {
+            present(.notice(message)) { [weak self] answer in
+                if answer.buttonID != nil { self?.continueOnboarding() }
+            }
+        }
+    }
+}

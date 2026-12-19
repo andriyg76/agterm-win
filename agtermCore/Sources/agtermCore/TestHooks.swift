@@ -3,6 +3,8 @@ import Foundation
 /// TestHook is a seam a test or demo instance turns on at run time, so a release build runs the cases a debug one does
 /// (#670). New seams join this list instead of hiding behind `#if DEBUG`.
 public enum TestHook: String, CaseIterable, Sendable {
+    /// Show the welcome in an isolated Windows test instance with preconfigured dialog style.
+    case welcome = "welcome"
     /// `AGTERM_SSH_FIXTURE` stands in for the home, host key directory and sshd_config (`HostIdentity.current`)
     case sshFixture = "ssh-fixture"
     /// the waits `TestHooks.deadline` reads take `shortDeadlineScale` of their time, so a case reaches a timeout's
