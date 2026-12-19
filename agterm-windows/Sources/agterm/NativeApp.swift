@@ -720,6 +720,13 @@ enum NativeApp {
 
     static func handle(_ request: ControlRequest) async -> ControlResponse {
         if let served = await NativeOrigin.shared.request(request) { return served }
+        var request = request
+        // its ID is a window, which routes it to that window's shell as `--window` does
+        if request.cmd == .windowRemoteReconnect, let window = request.target, window.lowercased() != "active", request.args?.window == nil {
+            var args = request.args ?? ControlArgs()
+            args.window = window
+            request.args = args
+        }
         if windowCommands.contains(request.cmd) {
             return await ControlDispatcher(actions: NativeStructure(store: libraryStore, windows: NativeWindowActions())).dispatch(request)
                 ?? ControlResponse(ok: false, error: "\(request.cmd.rawValue) is not supported on Windows")
@@ -805,7 +812,7 @@ enum NativeApp {
                                               detachedSessions: store?.catalogDetachedSessions ?? [],
                                               detachedWorkspaces: store?.catalogDetachedWorkspaces ?? [],
                                               origin: parts.origin == nil ? nil : "mac", originWindow: parts.origin,
-                                              forward: RemoteForwards.readback(parts.name))
+                                              forward: RemoteForwards.readback(parts.name), paused: open?.serverLoginsPaused == true)
             return node
         }
         return locals + servers

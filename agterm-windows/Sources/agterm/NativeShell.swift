@@ -709,7 +709,8 @@ final class NativeShell {
 
     /// reconnect probes a server window's server again while it is not connected.
     func reconnect(timeout: Double? = nil) {
-        guard let server = servers.first, !server.remote.connected else { return }
+        // the probe logs in on its own; after an agent refusal only the window's Retry starts one
+        guard let server = servers.first, !server.remote.connected, !server.remote.logins.paused else { return }
         if server.isOrigin { server.remote.start() } else { prepareAndConnect(server, forceInstall: false, giveUpAfter: timeout) }
     }
 
@@ -3543,6 +3544,10 @@ final class NativeShell {
                 return NoticeBar.Message(source: bootstrap.source, text: bootstrap.text, severity: .progress, actions: bootstrap.actions + [.stop])
             }
             let state = server.remote.mirror.state
+            if server.remote.logins.paused, !state.isRefused {
+                return NoticeBar.Message(source: server.name, text: RemoteCatalogMirror.pausedNotice(host: server.label), severity: .error,
+                                         actions: [.retry, .openLog])
+            }
             guard let text = state.windowNotice(host: server.label) else { return nil }
             let connecting = state == .connecting
             return NoticeBar.Message(source: server.name, text: text, severity: connecting ? .progress : .error,
@@ -3576,6 +3581,7 @@ final class NativeShell {
             armOverdue(server, attempt, giveUpAfter: nil)
         case .retry, .install:
             guard let server = server(message.source) else { return }
+            if action == .retry, server.remote.logins.paused { return resumeServerLogins(server) }
             if let running = server.attempt, action == .retry {
                 server.retryAfterStop = true
                 running.end("restarted")
@@ -5741,7 +5747,8 @@ extension NativeShell: NativeControlHost {
             let origin = NativeControl.serverParts(name).origin != nil
             return NativeControl.RemoteServer(name: name, started: started != nil, state: started?.state,
                                               label: origin ? NativeApp.serverLabel(name) : nil,
-                                              forward: RemoteForwards.readback(NativeControl.serverParts(name).name))
+                                              forward: RemoteForwards.readback(NativeControl.serverParts(name).name),
+                                              paused: started?.remote.logins.paused == true)
         }
     }
 
@@ -5762,6 +5769,7 @@ extension NativeShell: NativeControlHost {
 
     /// serverState is a server window's catalog stream.
     var serverState: RemoteCatalogMirror.State? { servers.first?.state }
+    var serverLoginsPaused: Bool { servers.first?.remote.logins.paused == true }
     var serverStore: AppStore? { servers.first?.remote.store }
     var serverOriginIsMac: Bool { servers.first?.remote.mirror.originIsMac ?? false }
     /// canTintWindow is false for a server window its server cannot tint now: not connected, or a Mac's window.

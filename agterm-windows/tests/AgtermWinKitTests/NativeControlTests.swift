@@ -93,6 +93,13 @@ private final class FakeHost: NativeControlHost {
     func remoteStore(_ window: UUID) -> AppStore? { remotes[window] }
     var mirrors: [UUID: RemoteCatalogMirror] = [:]
     func remoteMirror(_ window: UUID) -> RemoteCatalogMirror? { mirrors[window] }
+    var reconnectedWindows: [UUID] = []
+    func reconnectRemoteWindow(_ window: UUID) -> String? {
+        reconnectedWindows.append(window)
+        return nil
+    }
+    var sessionReconnectRefusal: String?
+    func reconnectSession(_ id: UUID) -> String? { sessionReconnectRefusal }
 
     var structureChanges = 0
     func structureChanged(_ store: AppStore, selectionMoved: Bool) {
@@ -2164,6 +2171,32 @@ struct NativeControlRestoreTests {
         let remote = NativeControl.remoteWindowID("Ubuntu")
         _ = host.startRemoteServer("Ubuntu", timeout: nil)
         #expect(await dismiss(remote.uuidString).error == "remote window is not connected")
+    }
+
+    @Test func reconnectReachesOnlyARemoteWindowAndReadsItsPauseBack() async {
+        let host = FakeHost()
+        let reconnect = { (target: String?, window: String?) in
+            await NativeControl.handle(ControlRequest(cmd: .windowRemoteReconnect, target: target, args: ControlArgs(window: window)),
+                                       host: host, version: "1")
+        }
+        #expect(await reconnect(nil, nil).error == "window.remote.reconnect acts only on a remote window")
+        let remote = NativeControl.remoteWindowID("Ubuntu")
+        host.remoteServers = [NativeControl.RemoteServer(name: "Ubuntu", started: true, state: .disconnected("refused"), paused: true)]
+        #expect(await reconnect(remote.uuidString, nil).ok)
+        // a server window in front answers with its own id in --window
+        #expect(await reconnect("active", remote.uuidString).ok)
+        #expect(host.reconnectedWindows == [remote, remote])
+        let listed = await NativeControl.handle(ControlRequest(cmd: .windowList), host: host, version: "1").result?.windows
+        #expect(listed?.first { $0.remote != nil }?.remote?.paused == true)
+    }
+
+    @Test func sessionReconnectPassesTheHostsRefusalOn() async {
+        let host = FakeHost()
+        let id = host.add("attached", remoteHost: "box")
+        let reconnect = { await NativeControl.handle(ControlRequest(cmd: .sessionReconnect, target: id.uuidString), host: host, version: "1") }
+        #expect(await reconnect().result?.id == id.uuidString)
+        host.sessionReconnectRefusal = "session has no stream to its origin to reconnect"
+        #expect(await reconnect().error == "session has no stream to its origin to reconnect")
     }
 }
 

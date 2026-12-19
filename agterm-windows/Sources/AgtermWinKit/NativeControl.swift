@@ -32,6 +32,11 @@ public protocol NativeControlHost: AnyObject {
     func remoteStore(_ window: UUID) -> AppStore?
     /// remoteMirror is the catalog mirror behind remote window `window`, which keeps what it detached.
     func remoteMirror(_ window: UUID) -> RemoteCatalogMirror?
+    /// reconnectRemoteWindow lifts remote window `window`'s hold on new logins after an SSH agent refusal and connects
+    /// what waits for one; nil once done, else why not.
+    func reconnectRemoteWindow(_ window: UUID) -> String?
+    /// reconnectSession launches row `id`'s stream to its origin now when it has no link; nil while it runs, else why not.
+    func reconnectSession(_ id: UUID) -> String?
     /// structureChanged follows a command that changed `store`: terminals start or end for the sessions that came or
     /// went, the sidebar is drawn again, and with `selectionMoved` the store's selection is shown.
     func structureChanged(_ store: AppStore, selectionMoved: Bool)
@@ -333,14 +338,17 @@ public enum NativeControl {
         public let label: String?
         /// forward is the remote's tunnel process, nil when it has none.
         public let forward: ControlRemoteForward?
+        /// paused is set while the window starts no new login after the SSH agent refused one.
+        public let paused: Bool
 
         public init(name: String, started: Bool, state: RemoteCatalogMirror.State?, label: String? = nil,
-                    forward: ControlRemoteForward? = nil) {
+                    forward: ControlRemoteForward? = nil, paused: Bool = false) {
             self.name = name
             self.started = started
             self.state = state
             self.label = label
             self.forward = forward
+            self.paused = paused
         }
     }
 
@@ -619,6 +627,15 @@ public enum NativeControl {
             return await openRemoteWindow(request.args?.host, originWindow: request.args?.originWindow, timeout: request.args?.timeout, host: host)
         case .windowRemoteDismiss:
             return dismissRemoteUnknown(request.target, host: host)
+        case .windowRemoteReconnect:
+            // a server window answering for itself names its own id in `--window`
+            let named = request.target.flatMap { $0.lowercased() == "active" ? nil : $0 } ?? request.args?.window
+            return reconnectRemoteWindow(named, host: host)
+        case .sessionReconnect:
+            return await withSession(request.target, host: host) { id in
+                if let refusal = host.reconnectSession(id) { return failure(refusal) }
+                return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+            }
         case .sessionRestore:
             return await restore(request, host: host)
         case .sessionRemoteNew:
@@ -797,7 +814,7 @@ public enum NativeControl {
                                               detachedSessions: store?.catalogDetachedSessions ?? [],
                                               detachedWorkspaces: store?.catalogDetachedWorkspaces ?? [],
                                               origin: parts.origin == nil ? nil : "mac", originWindow: parts.origin,
-                                              forward: server.forward)
+                                              forward: server.forward, paused: server.paused)
             return node
         }
     }
