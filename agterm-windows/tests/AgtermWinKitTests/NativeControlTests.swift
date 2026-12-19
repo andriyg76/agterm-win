@@ -234,10 +234,11 @@ private final class FakeHost: NativeControlHost {
 
     var customCommands: [CustomCommand] = []
     var started: [(name: String, session: UUID)] = []
+    var startedPanes: [NativePane?] = []
     var commandRefusal: String?
     func customCommand(named name: String) -> CustomCommand? { customCommands.first { $0.name == name } }
-    func startCustomCommand(_ command: CustomCommand, session id: UUID) -> String? {
-        if commandRefusal == nil { started.append((command.name, id)) }
+    func startCustomCommand(_ command: CustomCommand, session id: UUID, pane: NativePane?) -> String? {
+        if commandRefusal == nil { started.append((command.name, id)); startedPanes.append(pane) }
         return commandRefusal
     }
 
@@ -2431,6 +2432,23 @@ struct NativeControlCustomCommandTests {
         host.commandRefusal = "cannot start"
         #expect(await run(host, "lint").error == "lint did not start: cannot start")
         #expect(host.started.isEmpty)
+    }
+
+    @Test func keymapRunPaneStartsTheCommandInThePaneItNames() async throws {
+        let host = FakeHost()
+        let a = host.add("a")
+        host.selectedSession = a
+        host.customCommands = [CustomCommand(name: "lint", command: "x", shortcut: "")]
+        let session = try #require(host.localStore.session(withID: a))
+        func runPane(_ paneID: String?) async -> ControlResponse {
+            await NativeControl.handle(ControlRequest(cmd: .keymapRunPane, target: a.uuidString, args: ControlArgs(name: "lint", paneID: paneID)),
+                                       host: host, version: "1")
+        }
+        #expect(await runPane(nil).error == "keymap.run.pane requires a pane id")
+        #expect(await runPane("nope").error == "unknown pane id: nope")
+        #expect(await runPane(session.paneIdentity.uuidString).result?.id == a.uuidString)
+        #expect(host.startedPanes == [.primary])
+        #expect(await run(host, "lint").ok && host.startedPanes == [.primary, nil])
     }
 }
 
