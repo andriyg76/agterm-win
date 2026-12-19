@@ -5,8 +5,9 @@ import WinSDK
 import agtermCore
 
 /// Settings ▸ Phones: the phones allowed to reach this PC over ssh, Add Phone… and Remove, as on macOS. They act at once,
-/// as Reload and Install do; Save and Cancel keep no phone state. The inactivity timer and the Non-standard ssh server
-/// (another sshd.exe, its config and port, #625) are settings Save keeps; Add Phone pairs through the server as entered.
+/// as Reload and Install do; Save and Cancel keep no phone state. The theme switch, the inactivity timer and the Non-standard
+/// ssh server (another sshd.exe, its config and port, #625) are settings Save keeps; Add Phone pairs through the server as
+/// entered.
 extension SettingsWindow {
     func addPhones() {
         let model = PhonesModel.live(redeemer: Self.phoneRedeemer)
@@ -31,23 +32,26 @@ extension SettingsWindow {
             exStyle: Int32(WS_EX_CLIENTEDGE))
         add("STATIC", "", Int32(SS_NOPREFIX), 188, 218, 304, 20, id: Control.pairingProblem.rawValue)
         addCaption("Phones", 28, 252, 464)
-        add("LISTBOX", "", Int32(LBS_NOTIFY) | Int32(LBS_NOINTEGRALHEIGHT) | Int32(WS_VSCROLL) | Self.tabStop, 28, 276, 464, 88,
+        add("LISTBOX", "", Int32(LBS_NOTIFY) | Int32(LBS_NOINTEGRALHEIGHT) | Int32(WS_VSCROLL) | Self.tabStop, 28, 276, 464, 56,
             id: Control.phonesList.rawValue, exStyle: Int32(WS_EX_CLIENTEDGE))
-        add("BUTTON", "Add Phone\u{2026}", Self.push, 28, 372, 110, 28, id: Control.addPhone.rawValue)
-        add("BUTTON", "Remove", Self.push, 146, 372, 92, 28, id: Control.removePhone.rawValue)
-        // enabled while sshd would leave a paired phone with no sessions (#758); the note above says why
+        add("BUTTON", "Add Phone\u{2026}", Self.push, 28, 340, 110, 28, id: Control.addPhone.rawValue)
+        add("BUTTON", "Remove", Self.push, 146, 340, 92, 28, id: Control.removePhone.rawValue)
+        // enabled while sshd would leave a paired phone with no sessions (#758); the note below says why
         sshdProblem = SshdShell.current()
-        EnableWindow(add("BUTTON", "Copy sshd Fix", Self.push, 246, 372, 120, 28, id: Control.copySshdFix.rawValue), sshdProblem?.fix.isEmpty == false)
-        add("STATIC", "", Int32(SS_NOPREFIX), 28, 406, 464, 32, id: Control.phonesNote.rawValue)
+        EnableWindow(add("BUTTON", "Copy sshd Fix", Self.push, 246, 340, 120, 28, id: Control.copySshdFix.rawValue), sshdProblem?.fix.isEmpty == false)
+        add("STATIC", "", Int32(SS_NOPREFIX), 28, 374, 464, 32, id: Control.phonesNote.rawValue)
         add("STATIC", "Remove stops new logins with that phone's key; an open connection ends when the phone closes it.",
-            Int32(SS_NOPREFIX), 28, 440, 464, 32)
-        addCaption("Alerts", 28, 480, 464)
-        add("STATIC", "Inactivity timer", Int32(SS_NOPREFIX), 28, 508, 120, 20)
-        let idle = add("COMBOBOX", "", Self.dropList, 152, 504, 180, 200, id: Control.phoneIdle.rawValue)
+            Int32(SS_NOPREFIX), 28, 408, 464, 32)
+        addCaption("Appearance", 28, 448, 464)
+        check(add("BUTTON", "Use this terminal's theme on phones", Self.toggle, 28, 472, 464, 20, id: Control.phonesTheme.rawValue),
+              original.phonesUseTheme)
+        addCaption("Alerts", 28, 500, 464)
+        add("STATIC", "Inactivity timer", Int32(SS_NOPREFIX), 28, 528, 120, 20)
+        let idle = add("COMBOBOX", "", Self.dropList, 152, 524, 180, 200, id: Control.phoneIdle.rawValue)
         fill(idle, ["Off"] + MacActivity.idleChoices.map { "\($0) minutes" },
              selected: original.phoneIdleMinutes.flatMap { MacActivity.idleChoices.firstIndex(of: $0) }.map { $0 + 1 })
         add("STATIC", "Also count this PC as away after this long without keyboard or mouse input. Off leaves it to the lock and the display turning off.",
-            Int32(SS_NOPREFIX), 28, 534, 464, 36)
+            Int32(SS_NOPREFIX), 28, 552, 464, 36)
         model.use(custom)
         model.changed = { [weak self] in self?.showPhones() }
         showPhones()
@@ -60,6 +64,9 @@ extension SettingsWindow {
         let picked = row(.phoneIdle)
         return picked > 0 && picked <= MacActivity.idleChoices.count ? MacActivity.idleChoices[picked - 1] : nil
     }
+
+    /// phonesUseTheme is whether phones take this terminal's theme.
+    var phonesUseTheme: Bool { item(.phonesTheme) == nil ? original.phonesUseTheme : checked(.phonesTheme) }
 
     /// showPhones lists the model's phones and its warning and note.
     func showPhones() {

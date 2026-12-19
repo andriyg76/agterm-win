@@ -32,6 +32,11 @@ public protocol NativeControlHost: AnyObject {
     func remoteStore(_ window: UUID) -> AppStore?
     /// remoteMirror is the catalog mirror behind remote window `window`, which keeps what it detached.
     func remoteMirror(_ window: UUID) -> RemoteCatalogMirror?
+    /// reconnectRemoteWindow lifts remote window `window`'s hold on new logins after an SSH agent refusal and connects
+    /// what waits for one; nil once done, else why not.
+    func reconnectRemoteWindow(_ window: UUID) -> String?
+    /// reconnectSession launches row `id`'s stream to its origin now when it has no link; nil while it runs, else why not.
+    func reconnectSession(_ id: UUID) -> String?
     /// structureChanged follows a command that changed `store`: terminals start or end for the sessions that came or
     /// went, the sidebar is drawn again, and with `selectionMoved` the store's selection is shown.
     func structureChanged(_ store: AppStore, selectionMoved: Bool)
@@ -67,7 +72,9 @@ public protocol NativeControlHost: AnyObject {
     func restartSession(_ id: UUID, pane: ZmxPaneRole, command: String?) async -> ControlResponse
     /// revealSession shows a local session's focused-pane folder in Explorer; false when it has no existing one here.
     func revealSession(_ id: UUID) -> Bool
-    func selectSession(_ id: UUID)
+    /// selectSession selects `id`; `reveals` false is `session select --no-reveal`, which leaves the sidebar where it is
+    /// rather than scrolling the row into view (a folded workspace or parent stays folded either way here).
+    func selectSession(_ id: UUID, reveals: Bool)
     /// type sends `text` to the session's program in `pane`, the one on screen when nil; false when that pane has no
     /// terminal running here.
     func type(_ text: String, into id: UUID, pane: NativePane?) -> Bool
@@ -109,8 +116,9 @@ public protocol NativeControlHost: AnyObject {
     func reloadKeymap() -> Int
     /// customCommand is keymap.conf's command named `name`.
     func customCommand(named name: String) -> CustomCommand?
-    /// startCustomCommand runs `command` against session `id`, answering why it did not start.
-    func startCustomCommand(_ command: CustomCommand, session id: UUID) -> String?
+    /// startCustomCommand runs `command` against session `id`, in `pane` (`keymap.run.pane`'s `--pane-id`) or, when nil,
+    /// the pane in view; it answers why it did not start.
+    func startCustomCommand(_ command: CustomCommand, session id: UUID, pane: NativePane?) -> String?
     /// reloadGhosttyConfig reads ghostty.conf again, redraws the terminals and returns how many problems it found.
     func reloadGhosttyConfig() -> Int
     /// linkOpenMode is where a Ctrl+clicked web link opens, Settings ▸ General ▸ Open links in.
@@ -232,6 +240,12 @@ public protocol NativeControlHost: AnyObject {
     var fullscreen: Bool { get }
     func setFullscreen(_ on: Bool)
     func setSidebarWidth(points: Double)
+    /// sidebarPanelChanged draws the local window's sidebar panel as its store now holds it.
+    func sidebarPanelChanged()
+    /// reloadSidebarPanel loads the local window's panel page from its file again, once its store took the reload.
+    func reloadSidebarPanel()
+    /// panelHosts are every open local window's host, this one included, which `sidebar.panel.open --all-windows` reaches.
+    var panelHosts: [NativeControlHost] { get }
     /// flaggedLayout is Settings ▸ General's flagged view layout, app-wide as on a Mac.
     var flaggedLayout: FlaggedViewLayout { get }
     func setFlaggedLayout(_ layout: FlaggedViewLayout)
@@ -330,14 +344,17 @@ public enum NativeControl {
         public let label: String?
         /// forward is the remote's tunnel process, nil when it has none.
         public let forward: ControlRemoteForward?
+        /// paused is set while the window starts no new login after the SSH agent refused one.
+        public let paused: Bool
 
         public init(name: String, started: Bool, state: RemoteCatalogMirror.State?, label: String? = nil,
-                    forward: ControlRemoteForward? = nil) {
+                    forward: ControlRemoteForward? = nil, paused: Bool = false) {
             self.name = name
             self.started = started
             self.state = state
             self.label = label
             self.forward = forward
+            self.paused = paused
         }
     }
 
@@ -352,6 +369,7 @@ public enum NativeControl {
         if let refusal = coveredRefusal(request, host: host) { return failure(refusal) }
         if NativeStructure.commands.contains(request.cmd) { return await structure(request, host: host) }
         if NativeZmx.commands.contains(request.cmd) { return await NativeZmx.dispatch(request, context: host.zmxContext) }
+        if sidebarPanelCommands.contains(request.cmd) { return sidebarPanel(request, host: host) }
         switch request.cmd {
         case .sessionLead:
             return takeLead(request, host: host)
@@ -449,7 +467,9 @@ public enum NativeControl {
             }
         case .sessionSelect:
             return await withSession(request.target, host: host) { id in
-                host.selectSession(id)
+                // an explicit open wakes a session a snooze holds, as a Mac's `session select` does
+                host.localStore.wakeForOpen(id)
+                host.selectSession(id, reveals: request.args?.noReveal != true)
                 return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
             }
         case .sessionGo:
@@ -560,12 +580,27 @@ public enum NativeControl {
             return ControlResponse(ok: true, result: ControlResult(keymap: host.keymap))
         case .keymapReload:
             return ControlResponse(ok: true, result: ControlResult(count: host.reloadKeymap()))
-        case .keymapRun:
+        case .keymapRun, .keymapRunPane:
             // matched exactly, as the Mac's dispatcher does: a name differing only by spaces is another name
-            guard let name = request.args?.name, !name.isEmpty else { return failure("keymap.run requires a command name") }
+            guard let name = request.args?.name, !name.isEmpty else { return failure("\(request.cmd.rawValue) requires a command name") }
+            var token: String?
+            if request.cmd == .keymapRunPane {
+                // the phone's custom commands (#773, upstream #1272) name the pane they were picked in
+                guard let paneID = request.args?.paneID, !paneID.isEmpty else { return failure("keymap.run.pane requires a pane id") }
+                token = paneID
+            }
             guard let command = host.customCommand(named: name) else { return failure("no custom command named \(name)") }
             return await withSession(request.target, host: host) { id in
-                if let reason = host.startCustomCommand(command, session: id) { return failure("\(name) did not start: \(reason)") }
+                var pane: NativePane?
+                if let token {
+                    guard let session = host.interactionSession(id) else { return failure("no such session") }
+                    switch session.panePlacement(nil, paneID: token, requireVisible: false,
+                                                 invalidPaneError: "a custom command runs in the left or right pane") {
+                    case .resolved(_, let resolved): pane = resolved == .right ? .split : .primary
+                    case .rejected(let response): return response
+                    }
+                }
+                if let reason = host.startCustomCommand(command, session: id, pane: pane) { return failure("\(name) did not start: \(reason)") }
                 return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
             }
         case .configReload:
@@ -601,6 +636,15 @@ public enum NativeControl {
             return await openRemoteWindow(request.args?.host, originWindow: request.args?.originWindow, timeout: request.args?.timeout, host: host)
         case .windowRemoteDismiss:
             return dismissRemoteUnknown(request.target, host: host)
+        case .windowRemoteReconnect:
+            // a server window answering for itself names its own id in `--window`
+            let named = request.target.flatMap { $0.lowercased() == "active" ? nil : $0 } ?? request.args?.window
+            return reconnectRemoteWindow(named, host: host)
+        case .sessionReconnect:
+            return await withSession(request.target, host: host) { id in
+                if let refusal = host.reconnectSession(id) { return failure(refusal) }
+                return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+            }
         case .sessionRestore:
             return await restore(request, host: host)
         case .sessionRemoteNew:
@@ -779,7 +823,7 @@ public enum NativeControl {
                                               detachedSessions: store?.catalogDetachedSessions ?? [],
                                               detachedWorkspaces: store?.catalogDetachedWorkspaces ?? [],
                                               origin: parts.origin == nil ? nil : "mac", originWindow: parts.origin,
-                                              forward: server.forward)
+                                              forward: server.forward, paused: server.paused)
             return node
         }
     }
@@ -881,7 +925,15 @@ public enum NativeControl {
                            liveReset: host.zmxContext.liveReset, linkOpenMode: host.linkOpenMode.rawValue,
                            sidebarDensity: host.sidebarDensity.rawValue, dialogStyle: host.dialogStyle.rawValue,
                            appIcon: host.appIcon.rawValue, serverUpdates: host.serverUpdates.rawValue,
-                           canGoBack: host.historyTarget(forward: false) != nil, canGoForward: host.historyTarget(forward: true) != nil)
+                           canGoBack: host.historyTarget(forward: false) != nil, canGoForward: host.historyTarget(forward: true) != nil,
+                           sidebarPanel: shape.sidebarPanel.map(wirePanel), snoozeWakeMode: shape.snoozeWakeMode)
+    }
+
+    /// wirePanel reports the panel's file and cwd in wire form, as every path a reply carries.
+    private static func wirePanel(_ panel: ControlSidebarPanelNode) -> ControlSidebarPanelNode {
+        ControlSidebarPanelNode(id: panel.id, file: panel.file.map(WirePath.toWire), cwd: panel.cwd.map(WirePath.toWire),
+                                javascript: panel.javascript, height: panel.height, collapsed: panel.collapsed, title: panel.title,
+                                state: panel.state, error: panel.error)
     }
 
     /// sessionNode is a local session as it runs here, with the store's flag, tint and companion fields.
@@ -904,7 +956,8 @@ public enum NativeControl {
                            splitCwd: shape.splitCwd, scratchCwd: shape.scratchCwd, presentation: shape.presentation,
                            htmlOverlays: shape.htmlOverlays, hiddenOverlays: shape.hiddenOverlays,
                            tint: shape.tint, tintOn: shape.tintOn, parent: shape.parent, collapsed: shape.collapsed, content: shape.content, info: local.info,
-                           remoteSessionID: shape.remoteSessionID, progress: shape.progress)
+                           remoteSessionID: shape.remoteSessionID, progress: shape.progress, snoozedUntil: shape.snoozedUntil,
+                           snoozeEffectiveUntil: shape.snoozeEffectiveUntil, snoozeWake: shape.snoozeWake, snoozeShowing: shape.snoozeShowing)
     }
 
     /// text is what `session.text` reads: the screen by default, every line with `all`, or the last `last` lines once
@@ -925,10 +978,16 @@ extension NativeControlHost {
     public func dashboardHasSplit(_ id: UUID) -> Bool { localStore.session(withID: id)?.hasSplit == true }
     public func openRemoteOverlay(_ id: UUID, _ open: NativeOverlay.Open) -> ControlResponse? { nil }
     public func openRemotePage(_ id: UUID, _ overlay: HtmlOverlay, sizePercent: Int?, color: String?, follow: Bool) -> ControlResponse? { nil }
+    public func sidebarPanelChanged() {}
+    public func reloadSidebarPanel() {}
+    public var panelHosts: [NativeControlHost] { [self] }
 }
 
 @MainActor
 extension NativeControlHost {
+    /// selectSession selects `id` and scrolls its sidebar row into view, as every selection but `--no-reveal` does.
+    public func selectSession(_ id: UUID) { selectSession(id, reveals: true) }
+
     /// historyTarget is the window's Back (`forward` false) or Forward target in `navigationOrder`, nil with none.
     public func historyTarget(forward: Bool) -> UUID? { historyPlace(forward: forward)?.id }
 

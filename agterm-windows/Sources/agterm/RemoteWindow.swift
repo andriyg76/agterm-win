@@ -14,6 +14,17 @@ final class RemoteWindow: RemoteCatalogEffects {
     private var client: RemoteCatalogClient!
     private(set) var actions: RemoteCatalogActions!
     private let transport: RemoteTransport
+    /// logins is the hold on new logins after the SSH agent refused one, which `resumeLogins` lifts.
+    let logins: LoginPause
+    private var started = false
+    /// reconnectPausedStreams launches the streams the hold paused once the catalog is back after `resumeLogins`, so a
+    /// still-refusing agent is asked once rather than once per session.
+    private var reconnectPausedStreams = false
+    /// drainingStreams relaunches waiting streams one at a time after a retry: the next starts once the last one's login
+    /// got through, so an agent that still refuses is asked once.
+    private var drainingStreams = false
+    /// drained are the streams this drain already relaunched; a stream that failed for another reason retries on its own.
+    private var drained: Set<UUID> = []
     /// changed runs whenever what the sidebar shows may have moved.
     var changed: () -> Void = {}
     /// onNotification runs with a notification a server session posted, from its program or a `notify` there.
@@ -62,7 +73,9 @@ final class RemoteWindow: RemoteCatalogEffects {
         let host = RemoteHost(name: parts.name)
         self.host = host
         self.key = key
-        transport = RemoteTransport(host: host)
+        let logins = LoginPause()
+        self.logins = logins
+        transport = RemoteTransport(host: host, pause: logins)
         let windows = stateDirectory.appendingPathComponent("windows")
         try? FileManager.default.createDirectory(at: windows, withIntermediateDirectories: true)
         let id = NativeControl.remoteWindowID(key).uuidString
@@ -86,6 +99,7 @@ final class RemoteWindow: RemoteCatalogEffects {
             if whole { self?.refreshProfiles() }
             self?.changed()
         }
+        logins.onChange = { [weak self] in self?.changed() }
     }
 
     var connected: Bool { mirror.state == .connected }
@@ -122,7 +136,49 @@ final class RemoteWindow: RemoteCatalogEffects {
     }
 
     func start() {
+        started = true
         client.start()
+    }
+
+    /// resumeLogins is `window.remote.reconnect` and the paused notice's Retry: logins start again, the catalog connects
+    /// now, and the session streams that wait follow once it is up.
+    func resumeLogins() {
+        logins.resume()
+        if connected {
+            reconnectWaitingStreams()
+        } else {
+            reconnectPausedStreams = true
+            if started { client.reconnect() }
+        }
+    }
+
+    /// reconnectPresentation is `session.reconnect` on row `id`: true while its stream runs, false when it has none.
+    func reconnectPresentation(_ id: UUID) -> Bool { presenters[id]?.reconnect() == true }
+
+    private func reconnectWaitingStreams() {
+        reconnectPausedStreams = false
+        drainingStreams = true
+        drained = []
+        reconnectNextWaitingStream()
+    }
+
+    private func drainStep(_ id: UUID, _ connection: RemotePresentationConnection) {
+        guard drainingStreams, drained.contains(id) else { return }
+        switch connection {
+        case .connecting: break
+        case .failed where connection.pausesStream: drainingStreams = false
+        case .connected, .failed, .unsupported: reconnectNextWaitingStream()
+        }
+    }
+
+    private func reconnectNextWaitingStream() {
+        guard drainingStreams, !logins.paused else { drainingStreams = false; return }
+        guard let next = presenters.first(where: { $0.value.waiting && !drained.contains($0.key) }) else {
+            drainingStreams = false
+            return
+        }
+        drained.insert(next.key)
+        _ = next.value.reconnect()
     }
 
     /// stop ends the catalog stream and every presentation stream, as the server's window closes.
@@ -216,6 +272,8 @@ final class RemoteWindow: RemoteCatalogEffects {
             connection: { [weak self] connection in
                 log("presentation for \(id): \(connection)")
                 self?.store.setRemoteConnection(connection, forSession: id)
+                self?.store.setRemoteStreamPaused(connection.pausesStream, forSession: id)
+                self?.drainStep(id, connection)
                 self?.changed()
             },
             context: { [weak self] context in
@@ -362,6 +420,7 @@ final class RemoteWindow: RemoteCatalogEffects {
 
     func catalogStateChanged(_ state: RemoteCatalogMirror.State) {
         log("catalog state: \(state)")
+        if state == .connected, reconnectPausedStreams { reconnectWaitingStreams() }
         changed()
     }
 }

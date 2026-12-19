@@ -25,8 +25,11 @@ extension NativeControl {
     private static let sessionTargeted: Set<Command> = [
         .sessionRestore,
         .sessionMove, .sessionFlag, .sessionTint, .sessionCollapse, .sessionExpand, .sessionDuplicate, .sessionCompanionNew,
-        .sessionCompanionDuplicate, .sessionCompanionConvert, .sessionCompanionMove, .sessionCompanionPromote,
+        .sessionCompanionDuplicate, .sessionCompanionConvert, .sessionCompanionMove, .sessionCompanionPromote, .sessionSnooze, .sessionUnsnooze,
     ]
+
+    /// localOnly are served for the local window's sessions alone: a server window's snooze is not kept here yet.
+    private static let localOnly: Set<Command> = [.sessionSnooze, .sessionUnsnooze]
 
     private static let workspaceTargeted: Set<Command> = [
         .workspaceRename, .workspaceDelete, .workspaceSelect, .workspaceMove, .workspaceFocus, .workspaceCollapse,
@@ -90,6 +93,7 @@ extension NativeControl {
             host.structureChanged(store, selectionMoved: store.selectedSessionID != before)
             return response
         case .success(.remote(let window, let store)):
+            if localOnly.contains(request.cmd) { return failure("\(request.cmd.rawValue) for a server window is not supported on Windows yet") }
             if RemoteOperation.structuralCommands.contains(request.cmd), !RemoteOperation.runsLocally(request, in: store) {
                 switch RemoteOperation.parse(request, in: store) {
                 case .refused(let response): return response

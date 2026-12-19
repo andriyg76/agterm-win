@@ -66,7 +66,8 @@ Hosted CI skips the WSL and Docker cases. The agent working on a change runs the
 - Run it on the box, then post `gate-summary.md` on the PR and tick its test-plan line. A failure is fixed like red CI.
   A cloud session runs it with `scripts/azure-vm.sh gate` and stops the box after (`docs/windows-gate.md`).
   When the box is not attached to the session, say so on the PR once and ask the user to attach it.
-- On the shared box, run every build, test run and test app instance through `scripts/azure-vm/heavy.ps1`
+- On the shared box, run every build and test run through `scripts/azure-vm/heavy.ps1`, and every console case or test app
+  instance through its `-Lock console`
   (`docs/windows-gate.md`), one at a time; `azure-vm.sh gate` already does.
 - A session's own clone on the box goes under the box user's profile, `%USERPROFILE%\src\<session>`, never in a drive
   root such as `C:\<name>` (`docs/windows-gate.md`).
@@ -81,3 +82,12 @@ Native Win32 work in `agterm-windows/` follows `.claude/rules/windows-native.md`
 A seam a test or demo instance needs (a fixture path, a stand-in for a system file) is a `TestHook` in agtermCore,
 turned on at run time by `AGTERM_TEST_HOOKS`, never `#if DEBUG`: CI tests the release portable zip (#670), which a
 debug-only seam is missing from. A case checks `agtermctl test-hooks` before it relies on one.
+
+# Screenshots in the issue
+
+Whoever works on an issue and takes screenshots of what it changes (an experiment, a check that a feature works, an
+integration case's `Save-Snapshot`s) puts them in that issue, with one line each on what it shows; work done without an
+issue puts them in its PR. Screenshots left on a VM or in a scratch folder do not count.
+GitHub's API cannot attach images to an issue, so they go to the `issue-assets` branch, one folder per issue or PR
+(`issue-<N>-<topic>-<date>` or `pr-<N>-<topic>-<date>`), and the comment shows them by their
+`https://raw.githubusercontent.com/andriyg76/agterm-win/issue-assets/...` URLs. Never merge `issue-assets` into a code branch.

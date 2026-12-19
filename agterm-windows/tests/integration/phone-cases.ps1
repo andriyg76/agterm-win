@@ -1153,3 +1153,61 @@ $shellCases["phone-forward"] = {
     }
     $failures
 }
+
+# phone-theme (#756, upstream umputun/agterm#1251): a phone's presentation snapshot carries no look while Settings ▸ Phones ▸
+# Use this terminal's theme on phones is off, the theme the terminal draws once Save turns it on, a theme change after,
+# and none again once it is off. Settings is the one window Dialog style leaves alone, so one style's snapshots cover it.
+$shellPreparations["phone-theme"] = {
+    param($state)
+    Set-Content (Join-Path $state "native.json") '{"general": {"restoreMode": "live"}, "appearance": {"theme": "Atom One Light"}}'
+}
+$shellTeardowns["phone-theme"] = { param($Shell) Stop-LiveDaemons $Shell }
+$shellCases["phone-theme"] = {
+    param($Shell)
+    $state = $Shell.State
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $Shell | Add-Member -Force -NotePropertyName ZmxEndpoint -NotePropertyValue (Invoke-Ctl $state @("zmx", "list")).result.zmx.endpoint
+    $hello = @{ version = 1; kinds = @("status", "appearance"); mode = "mirror" }
+    $look = { (Get-StreamSnapshot $state "agtermctl zmx present $id" $hello).appearance }
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no shell window") }
+    $failures = @()
+
+    Note "off: the phone keeps its own look"
+    $off = & $look
+    if ($off.background -or $off.foreground -or @($off.palette).Count) { $failures += "the switch is off but a phone gets a look: $($off | ConvertTo-Json -Compress)" }
+
+    Note "on"
+    $settings = Open-Settings $Shell $window "phones"
+    if (-not $settings) { return $failures + "Settings did not open" }
+    if (-not [AgtermWin32]::IsWindowVisible((Get-Control $settings "phonesTheme"))) { return $failures + "the Phones tab shows no theme switch" }
+    if ([AgtermSettings]::SendMessageW((Get-Control $settings "phonesTheme"), 0x00F0, [IntPtr]::Zero, [IntPtr]::Zero) -ne [IntPtr]::Zero) {  # BM_GETCHECK
+        $failures += "the theme switch is on by default"
+    }
+    Save-Snapshot $Shell "phone-theme-off" $settings
+    Set-Check $settings "phonesTheme" $true
+    Save-Snapshot $Shell "phone-theme-on" $settings
+    if (-not (Close-Settings $settings $true)) { return $failures + "Save did not close Settings" }
+    if ((Get-Saved $state).phonesUseTheme -ne $true) { $failures += "native.json does not keep phonesUseTheme" }
+    $on = & $look
+    $palette = @($on.palette)
+    if ($on.background -ne "#f9f9f9" -or $on.foreground -ne "#2a2c33" -or $on.cursor -ne "#bbbbbb" -or $palette.Count -ne 16 -or
+        $palette[4] -ne "#2f5af3" -or $on.cursorStyle -ne "block" -or $on.cursorBlink -ne $false) {
+        $failures += "a phone does not get Atom One Light: $($on | ConvertTo-Json -Compress)"
+    }
+
+    Note "a theme change reaches the phone"
+    Invoke-Ctl $state @("theme", "set", "Atom One Dark", "--always-dark", "off") | Out-Null
+    $dark = & $look
+    if ($dark.background -ne "#21252b") { $failures += "a phone does not get Atom One Dark after theme set: $($dark | ConvertTo-Json -Compress)" }
+
+    Note "off again withdraws the look"
+    $settings = Open-Settings $Shell $window "phones"
+    if (-not $settings) { return $failures + "Settings did not open again" }
+    Set-Check $settings "phonesTheme" $false
+    if (-not (Close-Settings $settings $true)) { return $failures + "Save did not close Settings" }
+    $withdrawn = & $look
+    if ($withdrawn.background -or @($withdrawn.palette).Count) { $failures += "turning the switch off left a phone the look: $($withdrawn | ConvertTo-Json -Compress)" }
+    $failures
+}

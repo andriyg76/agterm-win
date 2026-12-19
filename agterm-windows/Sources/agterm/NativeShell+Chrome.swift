@@ -75,6 +75,7 @@ extension NativeShell {
         SettingsWindow.current?.applyChrome()
         noticeWindow?.invalidate()
         rethemePages()
+        sidebarPanelChromeChanged()
         placeOverlays()   // the page strips take the new theme
         refreshClientBrushes(colors)
         invalidateTitleBar()
