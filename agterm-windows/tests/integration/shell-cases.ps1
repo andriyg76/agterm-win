@@ -340,6 +340,7 @@ $shellTeardowns = @{}
 . (Join-Path $PSScriptRoot "sidebar-chevrons-cases.ps1")
 . (Join-Path $PSScriptRoot "sidebar-own-cases.ps1")
 . (Join-Path $PSScriptRoot "sidebar-panel-cases.ps1")
+. (Join-Path $PSScriptRoot "snooze-cases.ps1")
 . (Join-Path $PSScriptRoot "session-history-cases.ps1")
 . (Join-Path $PSScriptRoot "updates-cases.ps1")
 . (Join-Path $PSScriptRoot "modal-cases.ps1")

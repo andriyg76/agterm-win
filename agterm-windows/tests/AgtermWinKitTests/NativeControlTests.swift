@@ -789,6 +789,31 @@ struct NativeControlTests {
         #expect(host.localStore.session(withID: session)?.tint == nil)
     }
 
+    @Test func snoozeIsReadBackAndUnsnoozeAndSelectWakeTheSession() async throws {
+        let host = FakeHost()
+        let held = host.add("a"), other = host.add("b")
+        let until = Date().addingTimeInterval(3600).timeIntervalSince1970.rounded()
+        var snooze = ControlArgs()
+        snooze.until = until
+        snooze.wake = "while-blocked"
+        #expect(await handle(ControlRequest(cmd: .sessionSnooze, target: held.uuidString, args: snooze), host).ok)
+        func node(_ id: UUID) async throws -> ControlSessionNode {
+            let tree = try #require(await handle(ControlRequest(cmd: .tree), host).result?.tree)
+            return try #require(tree.workspaces.flatMap(\.sessions).first { $0.id == id.uuidString })
+        }
+        let snoozed = try await node(held)
+        #expect(snoozed.snoozedUntil == until && snoozed.snoozeWake == "while-blocked")
+        var wakeOnly = ControlArgs()
+        wakeOnly.wake = "on-blocked"
+        let refused = await handle(ControlRequest(cmd: .sessionSnooze, target: other.uuidString, args: wakeOnly), host)
+        #expect(!refused.ok && refused.error?.contains("has no snooze of its own") == true)
+        #expect(await handle(ControlRequest(cmd: .sessionUnsnooze, target: held.uuidString), host).ok)
+        #expect(try await node(held).snoozedUntil == nil)
+        #expect(await handle(ControlRequest(cmd: .sessionSnooze, target: other.uuidString, args: snooze), host).ok)
+        #expect(await handle(ControlRequest(cmd: .sessionSelect, target: other.uuidString), host).ok)
+        #expect(try await node(other).snoozedUntil == nil && host.selectedSession == other)
+    }
+
     @Test func defaultDirRefusesARelativeOrMissingFolderAndChangesNothing() async {
         let host = FakeHost()
         let workspace = try! #require(await handle(ControlRequest(cmd: .workspaceNew, args: ControlArgs(name: "api")), host).result?.id)

@@ -533,7 +533,7 @@
                 the later of its own time and its snoozed parent's), <span style="font-family: &quot;Fragment Mono&quot;, monospace">snoozedUntil</span> (its own snooze's time,
                 omitted on a companion hidden only by its parent), <span style="font-family: &quot;Fragment Mono&quot;, monospace">snoozeWake</span> and
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">snoozeShowing</span> (its wake mode and whether it shows while blocked; all omitted when not
-                snoozed, the read side of <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">session snooze</span>; macOS and agterm-server only),
+                snoozed, the read side of <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">session snooze</span>; macOS, agterm-server and agterm for Windows),
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">parent</span> (a companion's parent session id, the read side of
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">session new --parent</span>; omitted for a top-level session),
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">collapsed</span> (<span style="font-family: &quot;Fragment Mono&quot;, monospace">true</span> only for a parent whose companions are folded, the read
@@ -646,7 +646,7 @@
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">idleMs</span> (ms since last user input; live, so
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">tree</span>-only),
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">autoFollowMs</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">snoozeWakeMode</span> (<span style="font-family: &quot;Fragment Mono&quot;, monospace">never</span>, <span style="font-family: &quot;Fragment Mono&quot;, monospace">while-blocked</span>
-                or <span style="font-family: &quot;Fragment Mono&quot;, monospace">on-blocked</span>: the wake mode a new snooze takes, a Settings choice with no command; macOS only),
+                or <span style="font-family: &quot;Fragment Mono&quot;, monospace">on-blocked</span>: the wake mode a new snooze takes, a Settings choice with no command; macOS and agterm for Windows, whose native.json sets it),
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">attentionIncludesActive</span> (whether attention
                 navigation also stops on active sessions; a Settings toggle with no command),
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">attentionNavigationAcrossWindows</span> (whether the GUI attention keys walk
@@ -2167,7 +2167,7 @@
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">session.snooze</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
-                macOS and agterm-server only. Hide a session and its companions from the sidebar until a return time, holding its banners, sounds,
+                macOS, agterm-server and agterm for Windows (its own window's sessions; a server window's are refused). Hide a session and its companions from the sidebar until a return time, holding its banners, sounds,
                 badges and phone alerts. At least one of <span style="font-family: &quot;Fragment Mono&quot;, monospace">--for</span> and <span style="font-family: &quot;Fragment Mono&quot;, monospace">--wake</span> is required.
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--for</span> snoozes or replaces the time, counted from now (1d is 24
                 hours); with no <span style="font-family: &quot;Fragment Mono&quot;, monospace">--wake</span> a new snooze takes the Settings default and an existing one keeps its
@@ -2192,7 +2192,7 @@
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">session.unsnooze</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
-                macOS and agterm-server only. End a session's snooze now; it returns in its place without taking the selection. On a companion its
+                macOS, agterm-server and agterm for Windows (its own window's sessions). End a session's snooze now; it returns in its place without taking the selection. On a companion its
                 snoozed parent hides, the parent's snooze ends too, bringing back the companions hidden only by it. A session that
                 is not snoozed answers ok and nothing changes. Read back as the absent
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">snoozeEffectiveUntil</span>.

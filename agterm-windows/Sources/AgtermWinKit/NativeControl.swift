@@ -467,6 +467,8 @@ public enum NativeControl {
             }
         case .sessionSelect:
             return await withSession(request.target, host: host) { id in
+                // an explicit open wakes a session a snooze holds, as a Mac's `session select` does
+                host.localStore.wakeForOpen(id)
                 host.selectSession(id, reveals: request.args?.noReveal != true)
                 return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
             }
@@ -924,7 +926,7 @@ public enum NativeControl {
                            sidebarDensity: host.sidebarDensity.rawValue, dialogStyle: host.dialogStyle.rawValue,
                            appIcon: host.appIcon.rawValue, serverUpdates: host.serverUpdates.rawValue,
                            canGoBack: host.historyTarget(forward: false) != nil, canGoForward: host.historyTarget(forward: true) != nil,
-                           sidebarPanel: shape.sidebarPanel.map(wirePanel))
+                           sidebarPanel: shape.sidebarPanel.map(wirePanel), snoozeWakeMode: shape.snoozeWakeMode)
     }
 
     /// wirePanel reports the panel's file and cwd in wire form, as every path a reply carries.
@@ -954,7 +956,8 @@ public enum NativeControl {
                            splitCwd: shape.splitCwd, scratchCwd: shape.scratchCwd, presentation: shape.presentation,
                            htmlOverlays: shape.htmlOverlays, hiddenOverlays: shape.hiddenOverlays,
                            tint: shape.tint, tintOn: shape.tintOn, parent: shape.parent, collapsed: shape.collapsed, content: shape.content, info: local.info,
-                           remoteSessionID: shape.remoteSessionID, progress: shape.progress)
+                           remoteSessionID: shape.remoteSessionID, progress: shape.progress, snoozedUntil: shape.snoozedUntil,
+                           snoozeEffectiveUntil: shape.snoozeEffectiveUntil, snoozeWake: shape.snoozeWake, snoozeShowing: shape.snoozeShowing)
     }
 
     /// text is what `session.text` reads: the screen by default, every line with `all`, or the last `last` lines once
