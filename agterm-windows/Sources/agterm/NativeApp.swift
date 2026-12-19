@@ -97,7 +97,8 @@ enum NativeApp {
                 saveSettings()
             }
         }
-        if OnboardingStep.shouldInstallHooks(progress: settings.lastOnboardingStep, choice: settings.installAgentHooks) {
+        if loaded.restoreModeKnown,
+           OnboardingStep.shouldInstallHooks(progress: settings.lastOnboardingStep, choice: settings.installAgentHooks) {
             installAgentHooks(version: version)
         }
         // a broken settings.json reads as Fresh shells, which must not end the shells Live mode kept (umputun/agterm#1211)
