@@ -22,11 +22,13 @@ public enum WindowsPresentation {
     /// server file), point-sized overlays, a markdown page's links,
     /// and a page on the origin's own loopback (ports in #398). The session's manual name with `rename` back to the
     /// origin (upstream #1196, #623) comes to an attached row only: a server window's rows rename through the server.
+    /// A pick's hidden search text (upstream #1287, #799) is not matched yet, so such a pick stays on the origin.
     public static let unhandled: Set<String> = [
         "layout",
         PresentationHub.companionsKind,
         PresentationHub.linkSnapshotKind, PresentationHub.overlayPointsKind,
         PresentationHub.pageLinksKind, PresentationHub.pageForwardKind, PresentationHub.nameKind,
+        PresentationHub.pickSearchKind,
     ]
 
     /// kinds is the hello's list, in core's order.

@@ -3701,7 +3701,7 @@
                 Read choices from stdin and open the target window's native picker. Nonblank input lines become items whose id equals
                 the label. Input whose first non-whitespace byte is
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">[</span> is a JSON array of
-                <span style="font-family: &quot;Fragment Mono&quot;, monospace">{id,label,subtitle?}</span> objects. An item may also
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">{id,label,subtitle?,search?}</span> objects. An item may also
                 carry a trailing status glyph through
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">status</span>,
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">statusColor</span> and
@@ -3713,7 +3713,7 @@
                 plain text prompt.
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
-                Typing matches item labels only; a subtitle is displayed but never searched. An empty query lists the items in the
+                Typing matches item labels; a subtitle is displayed but never searched. An item's optional <span style="font-family: &quot;Fragment Mono&quot;, monospace">search</span> string is never displayed: each typed word matches the label as usual or appears in it as plain text, and rows matched through it rank after label matches (macOS for now; agterm for Windows matches labels only). An empty query lists the items in the
                 order the caller supplied them, so without
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--select</span> the first item is the one Return
                 runs on open.
@@ -3739,7 +3739,7 @@
                 while it waits and is omitted after resolution.
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
-                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--session S</span> binds the picker to a session, so it shows wherever that session is presented, a remote window included; the session row reports it as <span style="font-family: &quot;Fragment Mono&quot;, monospace">pick</span> in <span style="font-family: &quot;Fragment Mono&quot;, monospace">tree</span>. On agterm-server a pane's own session is used when <span style="font-family: &quot;Fragment Mono&quot;, monospace">--session</span> is omitted. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--timeout SECONDS</span> cancels the picker unanswered after that long, at most 86400; otherwise <span style="font-family: &quot;Fragment Mono&quot;, monospace">timeout must be more than 0 and at most 86400 seconds</span>.
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--session S</span> binds the picker to a session, so it shows wherever that session is presented, a remote window included; the session row reports it as <span style="font-family: &quot;Fragment Mono&quot;, monospace">pick</span> in <span style="font-family: &quot;Fragment Mono&quot;, monospace">tree</span>. On agterm-server a pane's own session is used when <span style="font-family: &quot;Fragment Mono&quot;, monospace">--session</span> is omitted. A picker whose items carry <span style="font-family: &quot;Fragment Mono&quot;, monospace">search</span> text opens on another Mac only when that Mac's agterm can match it, and otherwise stays here or waits. <span style="font-family: &quot;Fragment Mono&quot;, monospace">--timeout SECONDS</span> cancels the picker unanswered after that long, at most 86400; otherwise <span style="font-family: &quot;Fragment Mono&quot;, monospace">timeout must be more than 0 and at most 86400 seconds</span>.
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
                 <strong style="color: #b5bbc6">Errors:</strong>
