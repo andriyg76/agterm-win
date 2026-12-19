@@ -23,6 +23,8 @@ final class AddPhoneWindow {
     private var window: HWND?
     private var dpi: Int32 = 96
     private var faces: [SettingsWindow.Face: HFONT] = [:]
+    /// icon draws the faint QR mark in the square once a code can no longer be used, as the Mac does.
+    private var icon: HFONT?
     private var placed: [(control: HWND, frame: RECT, face: SettingsWindow.Face)] = []
     private var addresses: [String] = []
     /// committed is the address the code on screen was asked for, picked or typed; nil before the first code.
@@ -184,6 +186,34 @@ final class AddPhoneWindow {
         let made: [SettingsWindow.Face: HFONT?] = [.body: font(points: 9, weight: FW_NORMAL), .heading: font(points: 24, weight: FW_SEMIBOLD),
                                                    .caption: font(points: 8, weight: FW_NORMAL)]
         faces = made.compactMapValues { $0 }
+        icon = Self.iconFont(height: -MulDiv(48, dpi, 72))
+    }
+
+    /// iconFont is Segoe Fluent Icons (Windows 11), else Segoe MDL2 Assets (Windows 10): both carry QRCode at U+ED14.
+    private static func iconFont(height: Int32) -> HFONT? {
+        for name in ["Segoe Fluent Icons", "Segoe MDL2 Assets"] {
+            guard let font = CreateFontW(height, 0, 0, 0, FW_NORMAL, 0, 0, 0, DWORD(DEFAULT_CHARSET), DWORD(OUT_DEFAULT_PRECIS),
+                                         DWORD(CLIP_DEFAULT_PRECIS), DWORD(CLEARTYPE_QUALITY), DWORD(DEFAULT_PITCH),
+                                         Array(name.utf16) + [0]) else { continue }
+            // GDI substitutes a missing face silently, so ask which one it chose
+            let dc = GetDC(nil)
+            let previous = SelectObject(dc, font)
+            var chosen = [WCHAR](repeating: 0, count: Int(LF_FACESIZE))
+            GetTextFaceW(dc, Int32(chosen.count), &chosen)
+            SelectObject(dc, previous)
+            ReleaseDC(nil, dc)
+            if String(decodingCString: chosen, as: UTF16.self) == name { return font }
+            DeleteObject(font)
+        }
+        return nil
+    }
+
+    /// ended is a step whose code can no longer be used, which Show New Code replaces.
+    private var ended: Bool {
+        switch model.step {
+        case .expired, .closed, .declined, .refused: true
+        default: false
+        }
     }
 
     /// showCode asks for a new code for `address`, host or host:port, replacing the one on screen; empty takes the
@@ -238,9 +268,11 @@ final class AddPhoneWindow {
         }
         let code = !added && !asking
         syncAddresses()
-        for control in [Control.prompt, .connects, .address, .endpoint, .status, .caution, .copy, .update] {
+        for control in [Control.prompt, .connects, .address, .endpoint, .status, .caution, .copy] {
             ShowWindow(item(control), code ? SW_SHOW : SW_HIDE)
         }
+        // an ended code has one way on, Show New Code, which takes the address in the box
+        ShowWindow(item(.update), code && !ended ? SW_SHOW : SW_HIDE)
         for control in [Control.added, .check] { ShowWindow(item(control), code ? SW_HIDE : SW_SHOW) }
         for control in [Control.decline, .confirm] { ShowWindow(item(control), asking ? SW_SHOW : SW_HIDE) }
         ShowWindow(item(.cancel), asking ? SW_HIDE : SW_SHOW)
@@ -248,10 +280,7 @@ final class AddPhoneWindow {
         ShowWindow(item(.stale), SW_HIDE)
         EnableWindow(item(.copy), qr != nil)
         setText(.cancel, added ? "Done" : "Cancel")
-        switch step {
-        case .expired, .closed, .declined, .refused: ShowWindow(item(.renew), SW_SHOW)
-        default: ShowWindow(item(.renew), SW_HIDE)
-        }
+        ShowWindow(item(.renew), ended ? SW_SHOW : SW_HIDE)
         tick()
         var area = qrPixels
         InvalidateRect(window, &area, true)
@@ -300,6 +329,14 @@ final class AddPhoneWindow {
         if stale { return }
         var area = qrPixels
         FillRect(dc, &area, HBRUSH(OpaquePointer(GetStockObject(WHITE_BRUSH))))
+        if qr == nil, ended, let icon {
+            let previous = SelectObject(dc, icon)
+            SetBkMode(dc, TRANSPARENT)
+            SetTextColor(dc, 0x00C8C8C8)
+            var glyph: [WCHAR] = [0xED14, 0]
+            DrawTextW(dc, &glyph, 1, &area, UINT(DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX))
+            SelectObject(dc, previous)
+        }
         guard let qr, !qr.isEmpty else { return }
         let module = (area.right - area.left) / Int32(qr.count)
         let inset = (area.right - area.left - module * Int32(qr.count)) / 2
@@ -324,7 +361,7 @@ final class AddPhoneWindow {
             restale()
         case .address where notification == CBN_EDITCHANGE: restale()
         case .update: update(typedAddress)
-        case .renew: showCode(address: committed ?? "")
+        case .renew: update(typedAddress)
         case .confirm: model.answer(add: true)
         case .decline: model.answer(add: false)
         case .copy:
@@ -332,8 +369,8 @@ final class AddPhoneWindow {
         case .cancel: close()
         default:
             if id == Int32(IDCANCEL) { close() }
-            // Enter, which the message loop turns into IDOK, is Update QR
-            if id == Int32(IDOK), IsWindowVisible(item(.update)) { update(typedAddress) }
+            // Enter, which the message loop turns into IDOK, is Update QR, or Show New Code once the code ended
+            if id == Int32(IDOK), IsWindowVisible(item(.update)) || IsWindowVisible(item(.renew)) { update(typedAddress) }
         }
     }
 
@@ -343,7 +380,7 @@ final class AddPhoneWindow {
     fileprivate func dpiChanged(_ newDPI: UInt32, suggested: RECT) {
         guard let window else { return }
         dpi = Int32(newDPI)
-        let previous = faces
+        let previous = faces, previousIcon = icon
         makeFonts()
         SetWindowPos(window, nil, suggested.left, suggested.top, suggested.right - suggested.left, suggested.bottom - suggested.top,
                      UINT(SWP_NOZORDER | SWP_NOACTIVATE))
@@ -354,6 +391,7 @@ final class AddPhoneWindow {
         }
         if let combo = item(.address) { setEditMargins(combo) }
         for font in previous.values { DeleteObject(font) }
+        if let previousIcon { DeleteObject(previousIcon) }
         InvalidateRect(window, nil, true)
     }
 
@@ -373,6 +411,8 @@ final class AddPhoneWindow {
         DestroyWindow(window)
         for font in faces.values { DeleteObject(font) }
         faces = [:]
+        if let icon { DeleteObject(icon) }
+        icon = nil
         Self.current = nil
     }
 }
