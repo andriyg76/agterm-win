@@ -265,6 +265,52 @@ $shellCases["sidebar-own-keys"] = {
     @($failures)
 }
 
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class AgtermSidebarScroll {
+    [DllImport("user32.dll")] public static extern int GetScrollPos(IntPtr window, int bar);
+}
+'@
+
+# session select --no-reveal (#772, upstream #1279) leaves the drawn sidebar's scroll where it is; a plain select of the
+# same off-screen session scrolls it into view. A folded workspace stays folded either way on Windows.
+$shellCases["sidebar-own-no-reveal"] = {
+    param($Shell)
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no visible agterm-shell window") }
+    $state = $Shell.State
+    New-ShowcaseScene $state
+    # a short window, so the last entry is below the fold
+    [AgtermSidebarKeys]::MoveWindow($window, 40, 40, 900, 320, $true) | Out-Null
+    Start-Sleep -Milliseconds 400
+    $view = Get-SidebarView $window
+    if (-not $view) { return @("no drawn sidebar") }
+    $nodes = Get-SessionNodes $state
+    $top = @($nodes | ? { $_.name -eq "sidebar polish" })[0].id
+    $last = @($nodes | ? { $_.name -eq "docs preview" })[0].id
+    if (-not $top -or -not $last) { return @("the showcase scene has no 'sidebar polish' or 'docs preview'") }
+    $failures = @()
+    $scroll = { [AgtermSidebarScroll]::GetScrollPos($view, 1) }  # SB_VERT
+    Invoke-Ctl $state @("session", "select", "--target", $top) | Out-Null
+    Start-Sleep -Milliseconds 500
+    $start = & $scroll
+    Save-Snapshot $Shell "no-reveal-01-top"
+    $quiet = Invoke-Ctl $state @("session", "select", "--no-reveal", "--target", $last)
+    if (-not $quiet.ok) { return @("session select --no-reveal replied $($quiet | ConvertTo-Json -Compress)") }
+    Start-Sleep -Milliseconds 500
+    Save-Snapshot $Shell "no-reveal-02-selected-unrevealed"
+    if ((Get-SelectedName $state) -ne "docs preview") { $failures += "--no-reveal selected '$(Get-SelectedName $state)', not 'docs preview'" }
+    if ((& $scroll) -ne $start) { $failures += "--no-reveal scrolled the sidebar from $start to $(& $scroll)" }
+    Invoke-Ctl $state @("session", "select", "--target", $top) | Out-Null
+    Start-Sleep -Milliseconds 500
+    Invoke-Ctl $state @("session", "select", "--target", $last) | Out-Null
+    $revealed = Wait-Until { (& $scroll) -gt $start } 5
+    Save-Snapshot $Shell "no-reveal-03-plain-select"
+    if (-not $revealed) { $failures += "a plain select left the sidebar at $(& $scroll), not past $start" }
+    $failures
+}
+
 # a host without the desktop runtime fails only the cases that read the sidebar through UI Automation
 try { Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes } catch { }
 

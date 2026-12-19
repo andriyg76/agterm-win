@@ -1528,11 +1528,12 @@
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
                 Selecting another session opens the folded workspace or parent holding it and scrolls to it. If you fold
                 the active session away by hand, selecting it again leaves it folded.
-                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--no-reveal</span> (wire <span style="font-family: &quot;Fragment Mono&quot;, monospace">noReveal</span>; macOS only) skips that for this selection, also after the sidebar
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--no-reveal</span> (wire <span style="font-family: &quot;Fragment Mono&quot;, monospace">noReveal</span>) skips that for this selection, also after the sidebar
                 is hidden and shown or changes mode, until another selection or a change of its parent. A plain
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace; white-space: nowrap">session select</span> of the same session ends it and opens the fold. While the
                 session is folded away, no session is highlighted. It changes neither the filter suspension nor the snooze wake. An app predating it ignores
-                it and reveals. <strong style="color: #b5bbc6">Read back</strong> the selection through <span style="font-family: &quot;Fragment Mono&quot;, monospace">tree</span>'s <span style="font-family: &quot;Fragment Mono&quot;, monospace">active</span>.
+                it and reveals. agterm for Windows leaves a fold closed on any selection, so there it only keeps the sidebar from
+                scrolling to the session. <strong style="color: #b5bbc6">Read back</strong> the selection through <span style="font-family: &quot;Fragment Mono&quot;, monospace">tree</span>'s <span style="font-family: &quot;Fragment Mono&quot;, monospace">active</span>.
               </p>
             </div>
 

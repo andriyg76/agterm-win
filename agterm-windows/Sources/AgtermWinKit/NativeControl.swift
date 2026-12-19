@@ -67,7 +67,9 @@ public protocol NativeControlHost: AnyObject {
     func restartSession(_ id: UUID, pane: ZmxPaneRole, command: String?) async -> ControlResponse
     /// revealSession shows a local session's focused-pane folder in Explorer; false when it has no existing one here.
     func revealSession(_ id: UUID) -> Bool
-    func selectSession(_ id: UUID)
+    /// selectSession selects `id`; `reveals` false is `session select --no-reveal`, which leaves the sidebar where it is
+    /// rather than scrolling the row into view (a folded workspace or parent stays folded either way here).
+    func selectSession(_ id: UUID, reveals: Bool)
     /// type sends `text` to the session's program in `pane`, the one on screen when nil; false when that pane has no
     /// terminal running here.
     func type(_ text: String, into id: UUID, pane: NativePane?) -> Bool
@@ -450,7 +452,7 @@ public enum NativeControl {
             }
         case .sessionSelect:
             return await withSession(request.target, host: host) { id in
-                host.selectSession(id)
+                host.selectSession(id, reveals: request.args?.noReveal != true)
                 return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
             }
         case .sessionGo:
@@ -945,6 +947,9 @@ extension NativeControlHost {
 
 @MainActor
 extension NativeControlHost {
+    /// selectSession selects `id` and scrolls its sidebar row into view, as every selection but `--no-reveal` does.
+    public func selectSession(_ id: UUID) { selectSession(id, reveals: true) }
+
     /// historyTarget is the window's Back (`forward` false) or Forward target in `navigationOrder`, nil with none.
     public func historyTarget(forward: Bool) -> UUID? { historyPlace(forward: forward)?.id }
 

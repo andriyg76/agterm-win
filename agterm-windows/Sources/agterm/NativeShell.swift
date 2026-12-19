@@ -276,6 +276,8 @@ final class NativeShell {
     /// ownCursor is the keyboard's entry in the drawn sidebar when it is not the selected session: a workspace.
     var ownCursor: Foundation.UUID?
     var ownShownSelection: Foundation.UUID?
+    /// ownNoReveal is the session a `session select --no-reveal` selected, which the drawn sidebar does not scroll to.
+    var ownNoReveal: Foundation.UUID?
     var ownReveal: Foundation.UUID?
     private var ownRenaming: Foundation.UUID?
     var ownDragSource: Int64?
@@ -5551,7 +5553,12 @@ extension NativeShell: NativeControlHost {
         zmxClient.listSessions()?.first { $0.name == daemon }?.leaderPID.map { UInt32(bitPattern: $0) }
     }
 
-    func selectSession(_ id: Foundation.UUID) { select(id, records: false) }
+    func selectSession(_ id: Foundation.UUID, reveals: Bool) {
+        // --no-reveal: pushOwnSidebar keeps the sidebar's scroll where it is for this selection; selecting the session
+        // already in view changes nothing, so the flag is not left waiting for a later selection of it
+        ownNoReveal = reveals || id == selected ? nil : id
+        select(id, records: false)
+    }
 
     /// terminal is the terminal showing `id`'s pane: a local session's own, or the server session's, in view or not.
     private func terminal(of id: Foundation.UUID, pane: NativePane?) -> NativeTerminal? {

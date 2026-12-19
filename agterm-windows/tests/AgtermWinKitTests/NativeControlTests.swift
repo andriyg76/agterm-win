@@ -158,7 +158,11 @@ private final class FakeHost: NativeControlHost {
         revealed.append(id)
         return true
     }
-    func selectSession(_ id: UUID) { selectedSession = id }
+    var unrevealedSelections: [UUID] = []
+    func selectSession(_ id: UUID, reveals: Bool) {
+        selectedSession = id
+        if !reveals { unrevealedSelections.append(id) }
+    }
 
     var typedPanes: [NativePane?] = []
     func type(_ text: String, into id: UUID, pane: NativePane?) -> Bool {
@@ -933,6 +937,17 @@ struct NativeControlTests {
         host.selectedSession = b
         let response = await handle(ControlRequest(cmd: .sessionType, args: ControlArgs(text: "dir\n")), host)
         #expect(response.ok && host.typed.map(\.1) == [b] && host.typed.map(\.0) == ["dir\n"])
+    }
+
+    @Test func selectWithNoRevealSelectsWithoutScrollingTheSidebar() async {
+        let host = FakeHost()
+        let a = host.add("a")
+        let b = host.add("b")
+        #expect(await handle(ControlRequest(cmd: .sessionSelect, target: a.uuidString), host).ok)
+        #expect(host.selectedSession == a && host.unrevealedSelections.isEmpty)
+        let quiet = await handle(ControlRequest(cmd: .sessionSelect, target: b.uuidString, args: ControlArgs(noReveal: true)), host)
+        #expect(quiet.ok && quiet.result?.id == b.uuidString)
+        #expect(host.selectedSession == b && host.unrevealedSelections == [b])
     }
 
     @Test func revealShowsAnExistingFolderAndRefusesOneThatIsNotHere() async {
