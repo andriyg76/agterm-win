@@ -5,7 +5,7 @@
 # hosts without the VC++ runtime.
 # usage: scripts\package-server.ps1 -Arch x64|arm64 -Version VERSION -Output DIR
 #   -> DIR\agterm-server-VERSION-windows-x86_64|aarch64.zip and its .sha256
-# needs scripts\fetch-zmx.ps1 -Arch ARCH and scripts\fetch-ghostty-vt.ps1 -Arch ARCH (agterm-sh); builds agtermCore's release products and agterm-sh itself.
+# needs scripts\fetch-zmx.ps1 -Arch ARCH and Go; builds agtermCore's release products and agterm-sh (scripts\build-agterm-sh.ps1).
 param(
     [ValidateSet("x64", "arm64")][string]$Arch = "x64",
     [Parameter(Mandatory)][string]$Version,
@@ -32,19 +32,14 @@ try {
     if ($LASTEXITCODE) { throw "swift build agtermctl failed" }
     $build = (& $static --show-bin-path | Select-Object -Last 1).Trim()
 } finally { Pop-Location; [IO.File]::WriteAllText($stamp, $original) }
-Push-Location $root
-try {
-    & $static --product agterm-sh
-    if ($LASTEXITCODE) { throw "swift build agterm-sh failed" }
-    $shim = Join-Path (& $static --show-bin-path | Select-Object -Last 1).Trim() "agterm-sh.exe"
-} finally { Pop-Location }
 $reported = (& (Join-Path $build "agterm-server.exe") --version | Select-Object -First 1).Trim()
 if ($reported -ne $Version) { throw "agterm-server reports version $reported, not $Version" }
 
 $stage = Join-Path $env:TEMP "agterm-server-stage-$Arch"
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 New-Item -ItemType Directory (Join-Path $stage "resources\skill"), (Join-Path $stage "licenses\zmx") | Out-Null
-Copy-Item (Join-Path $build "agterm-server.exe"), (Join-Path $build "agtermctl.exe"), $shim, (Join-Path $zmx "zmx.exe") $stage
+Copy-Item (Join-Path $build "agterm-server.exe"), (Join-Path $build "agtermctl.exe"), (Join-Path $zmx "zmx.exe") $stage
+& (Join-Path $PSScriptRoot "build-agterm-sh.ps1") -Output $stage -Arch $Arch
 Get-ChildItem $build -Directory -Filter "*.resources" | % { Copy-Item -Recurse $_.FullName $stage }
 "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll" | % { Copy-Item (Join-Path $env:SystemRoot "System32\$_") $stage }
 Copy-Item -Recurse (Join-Path $root "Resources\agent-status") (Join-Path $stage "resources\agent-status")

@@ -90,7 +90,10 @@ The event kinds and payloads are:
   `transition` (`started`, `resumed` after a pause or error, `paused`, `error`, `cleared`), the resulting
   `state` (`set`|`error`|`indeterminate`|`pause`, absent on `cleared`), `percent` when the report carried one,
   and on `cleared` the `reason`: `remove` (the program asked to remove the bar or reset the terminal, or `session progress clear` ran),
-  `expired` (15 s with no report), `exited`, `closed`, `replaced` (a restart or reattach gave the pane a new
+  `expired` (15 s with no report), `exited` (the pane stayed after its program or its attach process ended: a `--wait` hold, a remote pane,
+  a companion parent's restart, an agterm-server session kept as Ended because the server lost its last pane's
+  program, a remote scratch), `closed` (the pane or overlay went away, which is also how a pane's own shell exit
+  reports on a Mac or an agterm-server host: a split side, a sole pane, a promotion), `replaced` (a restart or reattach gave the pane a new
   terminal, or a page took over from a program overlay), `link-lost` (a remote pane's connection dropped) or `disabled` (`progress-style = false`).
   A percent-only change emits nothing in any state, nor does a switch between `set` and `indeterminate`;
   read the tree's `progress` for those. A clear carries no exit status: cargo clears a failed build the same
@@ -252,7 +255,10 @@ a message for one. A HUD opening or closing emits `tree.changed`; an update emit
 `ask` (the session's pending question as `{id, pane?, remote?, replica?}` (a terminal question, or one of
 either style handed over for a remote session), with `pane` omitted for session-wide placement, `remote: true` on an origin while the Mac presenting the session draws it, and
 `replica: true` on that Mac for the copy it draws; omitted when the session ask slot is empty), `scratch` (scratch shown), `flagged` (in the
-flagged working-set), `context` (what the session is about — the `session context` value, or on an attached row without
+flagged working-set), `snoozeEffectiveUntil` (epoch seconds when a snoozed session returns: the later
+of its own time and its snoozed parent's), `snoozedUntil` (its own snooze's time, absent on a companion hidden only
+by its parent), `snoozeWake` (`never`, `while-blocked` or `on-blocked`) and `snoozeShowing` (shown while blocked),
+all omitted when not snoozed, `context` (what the session is about — the `session context` value, or on an attached row without
 one the origin's mirrored context; omitted when neither is set), `info`/`infoMarkdown`/`infoHideAfter` (the sidebar info line from `session info`: its source, whether it is markdown, and its configured `--hide-after` seconds; on an attached row without one, the origin's; all omitted when there is no line), `tint`/`tintOn` (the sidebar row's tint color
 and the parts it colors, e.g. `["icon"]` or `["icon","name"]`, the read side of `session tint`; both omitted when
 untinted), `status` (the agent-status — `active`|`completed`|`blocked` — omitted when
@@ -359,7 +365,8 @@ shows first in the sidebar; omitted on every named workspace).
 
 The tree object itself carries these top-level read-only fields: `idleMs` (milliseconds since the last
 user input in the window, omitted before any activity), `autoFollowMs` (the window's Auto-follow
-timeout in milliseconds, omitted when the setting is Disabled), `attentionIncludesActive` (whether
+timeout in milliseconds, omitted when the setting is Disabled), `snoozeWakeMode` (`never`, `while-blocked` or
+`on-blocked`: the mode a new snooze takes, Settings ▸ Notifications; no command sets it), `attentionIncludesActive` (whether
 next-attention/prev-attention also stop on `active` sessions, Settings ▸ Agent Status; no command sets it),
 `attentionNavigationAcrossWindows` (whether the GUI attention keys walk every open window, Settings ▸ Agent
 Status; no command sets it, and `session go` stays in its window either way),
@@ -374,7 +381,9 @@ of `sidebar flagged-layout`; app-wide, so every window reports the same value, u
 too), `sidebarDensity` (`default` or `compact` — the sidebar row spacing, the read side of `sidebar density`;
 app-wide), `sidebarWorkspaceWeight` (`light`, `regular`, `medium`, `semibold` or `bold`, macOS only — the font weight of workspace names, the read side of `sidebar workspace-weight`; app-wide), `dialogStyle` (`classic` or `terminal`, agterm for Windows only, the read side of `dialog style`), `appIcon` (`indigo`, `emerald`, `blue`, `terracotta`, `red`, `crimson`, `navy`, `ocean` or `lime`, agterm for Windows only, the read side of `app icon`), `serverUpdates` (`ask`, `replace` or `older`, agterm for Windows only, the read side of `server updates`), `flaggedOrder` (the window's flagged session ids in the flat list's saved order, the read side of
 `session flag move`; omitted when nothing is flagged), `sidebarWidth` (the sidebar divider position in points, the read side of
-`sidebar width`, reported here and nowhere else), `workspaceFilter` (whether the window's workspace focus filter is currently APPLIED —
+`sidebar width`, reported here and nowhere else), `sidebarPanel` (the window's sidebar panel: `id`, `file`, `cwd`,
+`javascript` and `collapsed` (each present only when true), the requested `height`, the page's untrusted `title`, `state` — `loading`, `loaded` or
+`failed` — and `error`; omitted when the window has none), `workspaceFilter` (whether the window's workspace focus filter is currently APPLIED —
 the flag half of the focus set, whose member half is each workspace node's `focused`; the read side of
 `workspace filter`, so a script can record the filter state, restore it, or make the toggle idempotent),
 `quickVisible` (whether the quick terminal is currently shown — the read
@@ -597,7 +606,7 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
   `--command` comes back as a plain shell); a shell that exits within 2 seconds of such a restart closes the group
   instead, so a broken shell cannot restart forever. A parent without companions closes on exit as before. A row attached
   from another Mac whose parent respawned there attaches to the new shell instead of stopping at its exit line. The GUI
-  twin is New Companion in the session row's context menu and the Session menu, an action-palette row, and
+  twin is New Companion in the session row's context menu and the File menu, an action-palette row, and
   the keyless `new_companion` keymap action. Read back from the tree session node's `parent` field.
   A page companion shows an HTML page instead of a terminal and never starts a shell; it is created with
   `session overlay open --html FILE --companion` or `--url URL --companion` (see that entry). A top-level page
@@ -645,7 +654,7 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
   required. Refused `already a companion` for a companion. On a session attached from another host, that host
   converts it and its new parent attaches here at the row's place, with the row under it. Wire command `session.companion.convert`; returns `result.id` (the converted
   session) and `result.parent` (the fresh one), and the human output prints the fresh id. Read back as both
-  nodes' `parent`. GUI twin: Convert to Companion in the row context menu and the Session menu, a palette row,
+  nodes' `parent`. GUI twin: Convert to Companion in the row context menu and the File menu, a palette row,
   and the keyless `convert_companion` action.
 - `session move --parent SID [--index N] [--target T] [--window W]` - move a session under another top-level
   session of the same window, any workspace, keeping its id and running panes; a top-level target brings its companions. `--index` is its 0-based place
@@ -715,20 +724,25 @@ workspace (rename, delete, select, move, collapse, expand, tint and detach) refu
   closed closes; a companion it did not end stays here at top level. Any other session closes as without it. Several targets send one close per host; when a host fails or gives no
   answer, the error names it and what did close, and an unanswered host is never asked again. An app too old for
   it refuses with `the running app is too old for terminate`.
-- `session close --window W --target UUID --expect-companions UUIDS` — close a local session and its
-  companions immediately if their IDs match the supplied set. Pass full UUIDs for the local window and
+- `session close --window W --target UUID --expect-companions UUIDS` — close a session and its
+  companions immediately if their IDs match the supplied set: a local session on a Mac, or any session on
+  agterm-server, whose one window is the id `window list` reports. Pass full UUIDs for the window and
   target, then comma-separated companion UUIDs, including folded companions and pages. Pass `''` for none.
   A changed set, group member's UUID duplicated in the selected window, or companion pending undo causes a refusal.
   This form excludes `--undoable`, `--terminate`, and catalog operation options. The `session.close.checked`
   wire command requires `target`, `args.window`, and `args.expectCompanions` (an array of UUID strings,
-  `[]` for none). Older apps and remote pages reject it. Use the same window UUID for the initial
+  `[]` for none). Older apps and servers and remote pages reject it; a catalog from a host serving it
+  carries `versions.checkedClose: true`. Use the same window UUID for the initial
   `tree --json`, the close and the final `tree --json`.
 - `session undo --target UNDO_ID [--window W]` — undo a close still inside its grace. `UNDO_ID` is the
   `result.undoID` an undoable close answered; the whole close comes back with its running shells. Once the grace
   ended or the close was undone it errors `the close is no longer undoable`, and the sessions stay in Recent Closed
   for `recent open`. `--window` naming a server window runs it on that server. An app too old for it refuses with
   `the running app is too old for session undo`.
-- `session select [--target] [--window W]`.
+- `session select [--no-reveal] [--target] [--window W]`. `--no-reveal` selects without opening the folded
+  workspace or parent that holds the session and without scrolling the sidebar (a hotkey to a companion kept
+  folded away); it lasts until another selection, a plain `session select` of it included, or a change of its
+  parent. An app predating it reveals as before.
 - `session rename <name> [--target] [--window W]`. For an attached terminal session see Remote sessions.
 - `session reveal [--target] [--window W]` — select the target session's focused-pane working
   directory in Finder. Errors when that directory no longer exists.
@@ -1006,6 +1020,23 @@ error keeps those names for compatibility.
   including an app that quits or relaunches mid-wait. `--target` resolves like other session commands across
   every open window and is pinned to that id for the whole wait. CLI only: it uses `events.read`,
   `window.list` and `tree`, and there is no `session.wait` socket command.
+- `session snooze [--for 1h|4h|8h|1d|2d|1w] [--wake never|while-blocked|on-blocked] [--target] [--window W]` — hide a
+  session and its companions from the sidebar until a return time; its banners, sounds, bounces, badges, attention
+  marks and phone alerts are held, while its status and unseen count keep updating, and nothing replays on return.
+  At least one of `--for` and `--wake` is required. `--for` snoozes or replaces the time, counted from now (1d is 24
+  hours); without `--wake` a new snooze takes the Settings default (top-level `snoozeWakeMode`) and an existing one
+  keeps its mode. `--wake` alone changes a session's own snooze and is refused on one without one, a companion hidden
+  only by its parent included: target the parent. `never` stays quiet; `while-blocked` shows the session
+  while it is blocked or holds a question, then hides it again; `on-blocked` ends the snooze then. Return never takes
+  the selection. A companion returns at the later of its own time and its parent's, and one with no snooze of its
+  own follows its parent's mode; a companion whose wake ends its snooze wakes the parent hiding it too. `session select`,
+  `dashboard <ids>`, session links, and `session search` and `session type --select` when they select the session end
+  the snooze of a target whose alerts it holds, a parent shown only as a companion's context included (one showing
+  while blocked keeps it); automatic selection skips hidden sessions. A session shown from another Mac or a server window is snoozed in this window only. Wire: `session.snooze` with `until`
+  (absolute epoch seconds, finite and in the future) and/or `wake`.
+- `session unsnooze [--target] [--window W]` — end a session's snooze now; on a companion its snoozed parent hides,
+  the parent's ends too, bringing back the companions hidden only by it. A session that is not snoozed answers ok and nothing
+  changes. Read back as the absent `snoozeEffectiveUntil`.
 - `session flag [on|off|toggle|clear|move] [--before S | --after S] [--target] [--window W]` — flag/unflag a session for the flagged
   working-set view (a durable, persisted membership). `on`/`off`/`toggle` act on `--target` (default
   `active`) and are idempotent; `clear` ignores the target and unflags every session in the window.
@@ -1112,14 +1143,18 @@ error keeps those names for compatibility.
   Tri-state, read back on the tree node as `restoreCommand` (main pane) / `splitRestoreCommand` (split
   pane): omitted = auto-capture, `""` = pinned to nothing, a command = the pinned line.
   The override is written NOW and consumed on the next launch — it never touches the running session — and
-  it is STICKY: it fires again on every restart until cleared. It wins over EVERYTHING else the pane could
+  it is STICKY: it stays set until cleared. It wins over EVERYTHING else the pane could
   restore: the captured foreground AND the session's own `session new --command`, which a pinned line (or
-  `--none`) suppresses — so a restored `--command` session runs the pinned line instead, as typed input
-  rather than the exec path, and its `--wait` close-on-exit behavior no longer applies.
-  It runs only in `rerun` mode. In fresh-shell or live mode, a command or `--none` still saves policy for a
-  future rerun launch and returns a note in `result.text` naming the active mode; `--clear` works in every
-  mode. A pin never opts one session out of live mode. Deliberate pins bypass `restore-denylist.conf`
-  (it names its command deliberately, so the denylist is never the reason it does not fire). It is typed
+  `--none`) suppresses — so a restored `--command` session runs the pinned line instead, as a shell line
+  rather than the exec path, and in rerun mode its `--wait` close-on-exit behavior no longer applies.
+  It runs in `rerun` mode, and in `live` mode when the pane's live shell is gone (after a Mac restart, say):
+  the new live shell runs it, before its interactive prompt, so aliases, functions and unexported variables
+  the line sets do not carry over. A shell that survived reconnects and the pin does not run, even when the
+  program it ran has exited. In fresh-shell
+  mode, a command or `--none` still saves policy for a future rerun or live launch and returns a note in
+  `result.text` naming the active mode; `--clear` works in every mode. A pin never opts one session out of
+  live mode. Deliberate pins bypass `restore-denylist.conf`
+  (it names its command deliberately, so the denylist is never the reason it does not fire). It runs
   verbatim as a shell line, so `cd x && claude --resume y` works as written.
   On agterm-win the line is in the pane's shell's own syntax, PowerShell, Git Bash or cmd; a session of
   any other shell (a WSL profile) is refused when it is set.
@@ -1313,15 +1348,15 @@ error keeps those names for compatibility.
   result or rejects with the error. What the page leaves out comes from where it sits NOW. A request with no
   target, targets or window gets defaults: a session command (every `session.*` name except `new`,
   `remote.new`, `go`, `undo`, `close.checked`, `overlay.job.run` and `overlay.page.serve`, plus `notify`,
-  `font.*`, `keymap.run` and a non-GUI `ask.open` or `ask.agent`) gets the page's session, and a
+  `font.*`, `keymap.run`, `keymap.run.pane` and a non-GUI `ask.open` or `ask.agent`) gets the page's session, and a
   `session.overlay.*` command other than `open`, `result`, `copy` and `text` without `--pane` also gets the
   page's pane when the page sits on one;
   `window.close|select|rename|delete|resize|move|zoom|fullscreen|minimize` get the page's window as target;
   anything else gets `--window`, except the app-global `hooks.*`, `browser.*`, `recent list`, `recent clear`
   and `update.check`, which get none. An explicit target, `active`, window or batch is used as given.
-  `zmx.attach`, `zmx.attach.group`, `dashboard` and `recent open` keep their ids and get the page's window
-  when they name none. `session.close.checked` needs a local page and explicit full UUIDs in `target` and
-  `args.window`, with the companion UUIDs in `args.expectCompanions` (`[]` for none). A page's `reload`
+  `zmx.attach`, `zmx.attach.group`, `dashboard`, `recent open` and `session flag clear` (which ignores its
+  target) keep their ids and get the page's window when they name none. `session.close.checked` needs a local
+  page and explicit full UUIDs in `target` and `args.window`, with the companion UUIDs in `args.expectCompanions` (`[]` for none). A page's `reload`
   defaults to `--current`. `sidebar` and `sidebar.mode` act on the frontmost window. Refused from a page:
   `zmx.present`, `zmx.reset`, `catalog.subscribe`, `session.overlay.job.run`, `session.overlay.page.serve`,
   `session.companion.page.attach`, and any request from a frame. Escape outside text you put in a page: it
@@ -1825,6 +1860,10 @@ the Mac showing it; `catalog` is served by agterm-server and by that other Mac.
   expires there, `surface cursor` reads the daemon's screen, and `zmx list` and `zmx screen` cover its daemons.
 - `window remote dismiss [ID]`: drop the marks for actions whose outcome was lost; it neither undoes nor
   resends them. The window settles a mark through `catalog op` by itself when the server still knows it.
+- `window remote reconnect [ID]`: after the SSH agent refused the window's login, the window opens no new
+  connections to the host (`remote.paused` reads `true`, connections already up keep working); this lets it log in
+  again and connects what waits (the Retry button in its connection strip). `session reconnect` on its sessions
+  is refused while paused.
 - `session detach [--target T ...]` / `workspace detach [--target T]`: hide a remote window's rows on this
   Mac, leaving them running on the server; a parent takes its companions. `session close` ends them instead.
 - `session reattach --target ID` / `workspace reattach --target ID`: show a detached row again; ID as
@@ -2227,6 +2266,39 @@ is how a caller shrinks the terminal below what the window's own minimum width a
 column count, so a caller fitting an exact number of columns measures its own grid and corrects; do not
 expect points to convert to columns without one.
 
+### Sidebar panel
+
+`agtermctl sidebar panel open --html FILE [--js] [--cwd DIR] [--height N] [--window W | --all-windows]` shows an
+HTML file in a panel docked at the bottom of a window's sidebar, above its footer. One panel per window; an open on
+a window that has one replaces it. `--all-windows` opens an independent copy in every window open now (windows
+opened later are not affected) and is refused beside `--window`; it prints `opened in N window(s)`. A single open returns
+the page id as `pageID`. `--height` is a positive whole number of points (default 180), shown at most 40% of the sidebar; the page scrolls
+inside. `--js`, `--cwd` and the bridge work as for `session overlay open --html`, with the same grant checks.
+
+The panel takes clicks (buttons, tabs, `data-agterm`) and never the keyboard: typing stays with whatever had it, and a
+text field in the page takes no typing, paste or drop, so a panel page uses buttons for input. A command that
+takes a session and names none acts on the window's selected session and is refused when the window has none; the page's own
+`session.overlay.close` and `.reload` act on the panel (the reload always loads the panel's file, `current` does not
+apply), and its other own-overlay commands are refused.
+
+`sidebar panel reload|close|collapse|expand [--window W]` reload the file, close the panel, fold it to its header
+(the page keeps running) and show it again; each answers `no sidebar panel` on a window without one. The header's
+context menu has Reload and Close. The panel is saved with its window, folded state included, and reopens with it;
+a missing file shows its error in the panel. Read back from `tree`'s top-level `sidebarPanel`.
+
+A remote window shows this Mac's panel; agterm-server refuses the commands, and another Mac's panel never shows in
+the windows viewing its sessions. Where macOS lacks the WebKit switch that keeps the panel from taking focus, open
+and reload are refused and a restored panel reports `failed` with that reason. A panel page reopens with the same
+powers at every launch, so point it only at files you trust.
+
+A page refreshes itself with its own JavaScript, or a script rewrites the file and reloads it, naming the window so a
+change of frontmost window cannot reload another one's panel:
+
+```sh
+agtermctl sidebar panel open --html ~/panels/usage.html --cwd ~/panels --js --height 150 --window "$W"
+make-usage-page > ~/panels/usage.html && agtermctl sidebar panel reload --window "$W"
+```
+
 ## notify
 
 `agtermctl notify <body> [--title T] [--target] [--window W]` — post a macOS desktop notification
@@ -2241,7 +2313,8 @@ own toggle below it, **Show notification badges**, which hides the sidebar pill 
 count keeps tracking and reads back on `tree` as `unseen`. With banners off the command still succeeds and
 still raises the badge, but nothing reaches macOS — so it answers `ok` with an advisory `result.text`
 (`badge updated, but "Show notification banners" is off, so no banner was posted`) instead of a bare `ok`.
-Treat the presence of `result.text` as "no banner appeared"; a delivered notification carries none.
+Treat the presence of `result.text` as "no banner appeared"; a delivered notification carries none. A snoozed
+session answers the same way (`badge updated, but the session is snoozed here, so nothing was delivered on this host`).
 
 For agentic attention (waiting on input, or a finished result), prefer `session status` over `notify`
 and OSC 9/777. The two overlap, either can raise an "I need you" signal, but a notification is a
@@ -2324,10 +2397,10 @@ instead of the terminal: one page zoom shared by every HTML overlay, kept across
 `agtermctl keymap reload` — re-read and apply `keymap.conf`; returns `result.count` = the number of
 parse diagnostics (0 = clean). App-global (no `--window`).
 
-`agtermctl keymap run NAME [--target T] [--window W]` — start a custom command from `keymap.conf` by its
-exact name, as `keymap list` prints it. It runs as it does from the command palette, with the target
-session's focused pane, primary or split and never its scratch or an overlay, supplying the working
-directory, the selection and the `AGT_*` context; the default target is the active session, and from an
+`agtermctl keymap run NAME [--target T] [--window W] [--pane-id ID]` — start a custom command from `keymap.conf`
+by its exact name, as `keymap list` prints it. It runs as it does from the command palette, with the target
+session's focused pane, primary or split and never its scratch or an overlay, or the left or right pane whose
+`AGTERM_PANE_ID` is `--pane-id`, supplying the working directory, the selection and the `AGT_*` context; the default target is the active session, and from an
 HTML page the page's own session. `result.id` is that session. Ok means the process started: the
 command is detached, so its exit status and output are not reported, though a command with `--error-hud`
 still shows its panel. An unknown name answers `no custom command named NAME`.
@@ -2502,7 +2575,7 @@ so `{AGT_SESSION_NAME}` and `{AGT_SESSION_PWD}` are as untrusted as `{AGT_SELECT
 - Plus the other `$AGT_*` context vars the runner exports.
 
 Built-in action names for `map` include: `new_window`, `new_workspace`, `new_session`,
-`open_directory`, `rename_session`, `duplicate_session`, `new_companion`, `duplicate_companion`, `convert_companion`, `close_session`, `reopen_recent`, `undo_close`, `clear_status`, `increase_font_size`,
+`open_directory`, `rename_session`, `duplicate_session`, `new_companion`, `duplicate_companion`, `convert_companion`, `close_session`, `reopen_recent`, `undo_close`, `clear_status`, `snooze_1h` … `snooze_1w` (`1h`, `4h`, `8h`, `1d`, `2d`, `1w`), `go_to_snoozed`, `increase_font_size`,
 `decrease_font_size`, `reset_font_size`, `toggle_split`, `toggle_horizontal_split`, `toggle_scratch`, `toggle_sidebar`,
 `focus_workspace`, `toggle_workspace_filter`, `edit_flagged_sessions`, `edit_focused_workspaces`, `quick_terminal`,
 `session_palette`, `command_palette`, `custom_command_palette`, `dashboard`, `attach_remote`, `attach_remote_attention`, `new_remote_session`, `pair_phone`, and the navigation actions (`previous_session`, `next_session`,
@@ -2860,7 +2933,12 @@ Nothing has to be set up beyond the `agtermctl` PATH precondition above. What to
   about the panes' ssh connections. An origin too old for it reads `unsupported` and the attach still works.
 - When the stream drops, the mirrored status, context, info line and HUD are cleared here and come back on reconnect. Retries
   run after 1, 2, 4, 8, 16 then 30 seconds, slow to every 5 minutes after eight failures in a row, and
-  never stop; a wake or a network change retries at once and starts that schedule over.
+  keep going until it is back, except after an agent refusal (next item); a wake or a network change retries at once and starts that schedule over.
+- A stream whose ssh login the SSH agent refused stops retrying, so a
+  confirming agent is not asked again every few minutes; `presentation.paused` reads `true` and a wake does
+  not retry it. `agtermctl session reconnect --target ID` (Retry Connection in the session's menu) or a reattach
+  starts it again; the command also starts any other stream that is down, leaves one connecting or up alone, and
+  refuses a session with no stream.
 - A notification raised while the stream is down is never shown here; status, context, info line and HUD are restored.
 - A terminal notification (OSC 9/777) is not mirrored: it already arrives in the pane's bytes and is
   raised here once. A mirrored `notify` records a `notify` event on each app.

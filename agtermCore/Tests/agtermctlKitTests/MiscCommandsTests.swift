@@ -103,4 +103,12 @@ struct MiscCommandsTests {
         #expect(try command.makeRequest(input: Data("a\n".utf8)).args?.timeout == 10)
         #expect(throws: (any Error).self) { try Pick.Open.parse(["--timeout", "-1"]) }
     }
+
+    // an app predating the pane must refuse a pinned run rather than run it in the focused pane
+    @Test func aPinnedCustomCommandRunUsesItsOwnWireCommand() throws {
+        let plain = try Keymap.Run.parse(["Deploy", "--target", "s1"]).makeRequest()
+        #expect(plain == ControlRequest(cmd: .keymapRun, target: "s1", args: ControlArgs(name: "Deploy")))
+        let pinned = try Keymap.Run.parse(["Deploy", "--target", "s1", "--pane-id", "tok"]).makeRequest()
+        #expect(pinned == ControlRequest(cmd: .keymapRunPane, target: "s1", args: ControlArgs(name: "Deploy", paneID: "tok")))
+    }
 }

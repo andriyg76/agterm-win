@@ -1990,4 +1990,16 @@ struct ControlDispatcherTests {
         ])
     }
 
+    // an agterm-linux host that implements only the unpinned run must refuse a pinned one, never run it in the focused pane
+    @Test func aHostThatCannotPlacePanesRefusesAPinnedCustomCommand() async {
+        let actions = MockControlActions()
+        let dispatcher = ControlDispatcher(actions: actions)
+
+        let pinned = await dispatcher.dispatch(ControlRequest(cmd: .keymapRunPane, target: "a", args: ControlArgs(name: "Deploy", paneID: "P")))
+        #expect(pinned == ControlResponse(ok: false, error: ControlActionsUnsupported.message("keymap.run.pane")))
+        #expect(actions.calls.isEmpty)
+
+        let plain = await dispatcher.dispatch(ControlRequest(cmd: .keymapRun, target: "a", args: ControlArgs(name: "Deploy")))
+        #expect(plain?.ok == true)
+    }
 }

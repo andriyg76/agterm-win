@@ -1,4 +1,4 @@
-# Stages a self-contained agterm-win folder: the built exe and agtermctl, the native terminal core, the agterm version
+# Stages a self-contained agterm-win folder: the built exe and agtermctl, agterm-sh (built here for -Arch), the native terminal core, the agterm version
 # it is locked to, the agterm-server release it installs (SERVER_RELEASE) with its tarballs' sha256, zmx, and the runtime DLLs it loads, so it runs on a machine
 # with no Swift toolchain (Windows Sandbox, a package). A release build links the Swift runtime and vcruntime into the exes
 # (scripts\swift-build-static.ps1) and needs only msvcp140.dll and the vcruntime DLLs it imports; a debug build loads the whole Swift and MSVC runtime.
@@ -6,7 +6,8 @@ param(
     [ValidateSet("debug", "release")][string]$Configuration = "debug",
     [Parameter(Mandatory)][string]$Output,
     [string]$SwiftRuntime,
-    [string]$Version
+    [string]$Version,
+    [ValidateSet("x64", "arm64")][string]$Arch = $(if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" })
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -15,7 +16,7 @@ $build = Join-Path $root ".build\$Configuration"
 $agterm = (Get-Content (Join-Path $root "AGTERM_VERSION") -TotalCount 1).Trim()
 if (-not $Version) { $Version = (Get-Content (Join-Path $root "VERSION") -TotalCount 1).Trim() }
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version must be a.b.c, got $Version" }
-foreach ($exe in "agterm.exe", "agtermctl.exe", "agterm-sh.exe") {
+foreach ($exe in "agterm.exe", "agtermctl.exe") {
     if (-not (Test-Path (Join-Path $build $exe))) { throw "build $Configuration first: no $build\$exe (swift build --product agtermctl builds the CLI)" }
 }
 if ($Configuration -eq "debug" -and -not $SwiftRuntime) {
@@ -26,7 +27,8 @@ if ($Configuration -eq "debug" -and -not $SwiftRuntime) {
 }
 if (Test-Path $Output) { Remove-Item -Recurse -Force $Output }
 New-Item -ItemType Directory $Output | Out-Null
-Copy-Item (Join-Path $build "agterm.exe"), (Join-Path $build "agtermctl.exe"), (Join-Path $build "agterm-sh.exe") $Output
+Copy-Item (Join-Path $build "agterm.exe"), (Join-Path $build "agtermctl.exe") $Output
+& (Join-Path $PSScriptRoot "build-agterm-sh.ps1") -Output $Output -Arch $Arch
 Copy-Item (Join-Path $root "AGTERM_VERSION"), (Join-Path $root "SERVER_RELEASE"), (Join-Path $root "vendor\server\agterm-server.sha256") $Output
 # a CI build's own agterm-server, which no release carries (windows.yml puts it there)
 $assets = Join-Path $root "vendor\server\assets"

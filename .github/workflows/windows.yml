@@ -104,6 +104,11 @@ jobs:
           swift-build: ${{ env.SWIFT_BUILD }}
           build_arch: ${{ matrix.swift-arch }}
           cache: true
+      # agterm-sh is Go (#764); windows-11-arm has none preinstalled
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: agterm-windows/agterm-sh/go.mod
+          cache: false
       - uses: actions/cache@v6
         with:
           # not .build: its debug link comes back from the cache unreadable, and stage.ps1 copies through it
@@ -121,6 +126,9 @@ jobs:
         run: swift test --skip-build
         env:
           AGTERM_WEBVIEW2_ARCH: ${{ matrix.arch }}
+      - if: matrix.tests
+        working-directory: agterm-windows/agterm-sh
+        run: go test ./...
       # ci.yml, which tests the core upstream, does not run on this fork, so the Windows jobs gate it
       - name: agtermCore tests
         if: matrix.tests && needs.changes.outputs.core == 'true'

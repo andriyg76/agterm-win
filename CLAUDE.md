@@ -20,6 +20,9 @@ C-boundary concurrency before changing the bridge.
 - The iPhone app follows the Mac's visual rules: order, icons, labels, colors and status marks.
   A difference needs a reason that comes from iOS or from data the phone is not sent; a phone or sidebar change
   checks the other side.
+- A change to how the phone feels under the finger (scrolling, gestures, animation) is judged by Eugene on an
+  ad-hoc build on his phone (`.claude/rules/local-builds.md`), installed as soon as a candidate exists;
+  simulator numbers only size it.
 - Judge any change that can leave a long-standing visual artifact by what the user is left looking at,
   never by whether the mechanism is sound. A panel, badge, marker or overlay that outlives the thing it
   describes is a defect however correct the code that posted it. Give it a way to clear itself, and put
@@ -53,6 +56,7 @@ C-boundary concurrency before changing the bridge.
   It also points "can you add X" requests to Discussions ▸ Ideas instead of issues.
 - Text a user reads (replies, docs, UI strings) names a sidebar entry a session or a companion;
   `row` is the rules files' internal shorthand and never appears there.
+  It places a session by its workspace or parent session, never by its directory on disk.
 - Custom forks are not supported. An answer, recipe or decision is made for agterm itself and is never limited or
   adjusted for what a reporter's fork has or lacks. agterm-linux stays in view only as `agtermCore`'s downstream
   consumer (module boundaries below).
@@ -205,8 +209,12 @@ function, branch or parameter, or a coverage percentage.
   its controls.
   Deployment replaces files but the user decides when to restart.
 - Manual Debug UI work uses a separate `open -n` instance with isolated state and short socket. Address
-  its CLI with `--socket` after the subcommand. Stop only its known PID with SIGTERM; clean quit triggers
-  the visible quit-confirmation alert. Use clean quit only when testing its final cwd/running-command flush.
+  its CLI with `--socket` after the subcommand.
+  The session that starts a Debug instance, server or simulator owns its whole teardown as soon as its testing
+  ends, not at PR time: reuse one instance per build, stop its known PID with SIGTERM, `launchctl remove` its
+  `com.umputun.agterm.debug.session-host.*` label in Live mode, end its `zmx` daemons, delete its `/tmp` state,
+  and confirm with `ps` and `lsappinfo` that nothing of it is left.
+  Clean quit triggers the visible quit-confirmation alert; use it only when testing the final cwd/running-command flush.
 - A stopped Debug instance can leave its Dock tile; a click on it relaunches the bundle with no
   `AGTERM_STATE_DIR`, which a current build answers from `agterm-debug` and a build predating
   `DebugStateDirectory` answers from the live state and daemons. After SIGTERM, confirm the tile is gone

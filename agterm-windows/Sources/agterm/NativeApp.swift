@@ -626,7 +626,7 @@ enum NativeApp {
         var size = DWORD(units.count * 2)
         let read = RegGetValueW(HKEY(bitPattern: Int(Int32(bitPattern: 0x8000_0002))), Array(#"SOFTWARE\OpenSSH"#.utf16) + [0], Array("DefaultShell".utf16) + [0],
                                 DWORD(RRF_RT_REG_SZ), nil, &units, &size) == 0
-        let text = SshCommandShim.formerShellNotice(defaultShell: read ? String(decoding: units.prefix { $0 != 0 }, as: UTF16.self) : nil)
+        let text = SshDefaultShell.formerNotice(defaultShell: read ? String(decoding: units.prefix { $0 != 0 }, as: UTF16.self) : nil)
         return text.map { NoticeBar.Message(source: "sshd", text: $0, severity: .error) }
     }()
 
