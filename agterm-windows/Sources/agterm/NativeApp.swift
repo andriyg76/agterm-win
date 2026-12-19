@@ -84,6 +84,23 @@ enum NativeApp {
         let loaded = NativeSettings.loadChecked(from: url)
         settings = loaded.settings
         let directory = stateDirectory
+        let isolated = Keys.isolatedState != nil
+        let prior = FileManager.default.fileExists(atPath: url.path) || FirstRunWelcome.hasPriorState(in: directory)
+        let onboarding = loaded.restoreModeKnown && (!isolated || TestHooks.enabled(.welcome))
+        if onboarding {
+            let progress = OnboardingStep.progress(saved: settings.lastOnboardingStep,
+                                                   welcomeShown: settings.installAgentHooks != nil,
+                                                   hasPriorState: !isolated && prior)
+            if settings.lastOnboardingStep != progress {
+                settings.lastOnboardingStep = progress
+                if progress == 0 { settings.installAgentHooks = false }
+                saveSettings()
+            }
+        }
+        if loaded.restoreModeKnown,
+           OnboardingStep.shouldInstallHooks(progress: settings.lastOnboardingStep, choice: settings.installAgentHooks) {
+            installAgentHooks(version: version)
+        }
         // a broken settings.json reads as Fresh shells, which must not end the shells Live mode kept (umputun/agterm#1211)
         zmx = ZmxLaunch(executablePath: localZmx(), stateDirectory: directory.path, requested: settings.general.restoreMode,
                         modeKnown: loaded.restoreModeKnown)
@@ -174,6 +191,7 @@ enum NativeApp {
                 }
                 finishLaunch(version: version, requested: requested, requestedServer: requestedServer, installServer: installServer,
                              starting: starting, serversNow: serversNow)
+                if onboarding { front?.continueOnboarding() }
             }
         }
     }

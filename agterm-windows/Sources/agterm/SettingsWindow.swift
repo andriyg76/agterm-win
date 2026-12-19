@@ -78,7 +78,7 @@ final class SettingsWindow {
         case hooksDiagnostics, reloadHooks, alwaysDark, dialogStyle, serverUpdates, appIcon, inputLayoutMode
         case phonesSshd, openSshSettings, phonesList, addPhone, removePhone, phonesNote, phoneIdle
         case pairingEnabled, pairingProgram, choosePairingProgram, pairingConfig, choosePairingConfig, pairingPort, pairingProblem
-        case phonesTheme, copySshdFix
+        case phonesTheme, installHooks, copySshdFix
     }
 
     static let tabStop = Int32(WS_TABSTOP)

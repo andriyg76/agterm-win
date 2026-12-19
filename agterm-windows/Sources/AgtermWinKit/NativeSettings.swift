@@ -64,6 +64,9 @@ public struct NativeSettings: Codable, Equatable, Sendable {
     public var notifications = NotificationSettings()
     public var general = GeneralSettings()
     public var interface = InterfaceSettings()
+    public var lastOnboardingStep: Int?
+    /// nil preserves updates for existing hook installations predating the welcome.
+    public var installAgentHooks: Bool?
     public var agentStatus = AgentStatusSettings()
     public var keyMapping = KeyMappingSettings()
     /// frame is the first window's restored (not maximized) rectangle in screen pixels.
@@ -187,6 +190,8 @@ public struct NativeSettings: Codable, Equatable, Sendable {
         notifications = try container.decodeIfPresent(NotificationSettings.self, forKey: .notifications) ?? NotificationSettings()
         general = try container.decodeIfPresent(GeneralSettings.self, forKey: .general) ?? GeneralSettings()
         interface = try container.decodeIfPresent(InterfaceSettings.self, forKey: .interface) ?? InterfaceSettings()
+        lastOnboardingStep = try container.decodeIfPresent(Int.self, forKey: .lastOnboardingStep)
+        installAgentHooks = try container.decodeIfPresent(Bool.self, forKey: .installAgentHooks)
         agentStatus = try container.decodeIfPresent(AgentStatusSettings.self, forKey: .agentStatus) ?? AgentStatusSettings()
         keyMapping = try container.decodeIfPresent(KeyMappingSettings.self, forKey: .keyMapping) ?? KeyMappingSettings()
         frame = try container.decodeIfPresent(Frame.self, forKey: .frame)
@@ -217,6 +222,8 @@ public struct NativeSettings: Codable, Equatable, Sendable {
         try container.encode(notifications, forKey: .notifications)
         try container.encode(general, forKey: .general)
         try container.encode(interface, forKey: .interface)
+        try container.encodeIfPresent(lastOnboardingStep, forKey: .lastOnboardingStep)
+        try container.encodeIfPresent(installAgentHooks, forKey: .installAgentHooks)
         try container.encode(agentStatus, forKey: .agentStatus)
         try container.encode(keyMapping, forKey: .keyMapping)
         try container.encodeIfPresent(frame, forKey: .frame)
@@ -238,7 +245,7 @@ public struct NativeSettings: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case fontPoints, appearance, notifications, general, interface, agentStatus, keyMapping, frame, maximized, fullscreen, placements,
+        case fontPoints, appearance, notifications, general, interface, agentStatus, lastOnboardingStep, installAgentHooks, keyMapping, frame, maximized, fullscreen, placements,
              localSessions, selectedLocal, defaultProfile, remoteDefaultProfiles,
              serverLaunch, sidebarWidthPoints, sidebarVisible, sidebarTint, noticeBarPosition, blockedStatusSound, updates,
              phoneIdleMinutes, pairingSshd, phonesUseTheme
