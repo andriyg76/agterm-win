@@ -16,13 +16,18 @@
     <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
     <meta name="color-scheme" content="dark light" />
-    <link rel="stylesheet" href="../style.css?v=12" />
+    <link rel="alternate" hreflang="en" href="https://agterm-win.gushuley.com/cookbook/backlog-picker" />
+    <link rel="alternate" hreflang="uk" href="https://agterm-win.gushuley.com/uk/cookbook/backlog-picker" />
+    <link rel="alternate" hreflang="x-default" href="https://agterm-win.gushuley.com/cookbook/backlog-picker" />
+    <script src="../site.js"></script>
+    <link rel="stylesheet" href="../style.css?v=13" />
   </head>
   <body>
     <header class="nav">
       <div class="wrap">
         <a class="brand" href="../"><img src="../assets/icon-180.png" alt="" />agterm-win</a>
-        <nav>
+        <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">menu</button>
+        <nav id="site-nav">
           <a href="../#install" class="keep">install</a>
           <a href="../#features">features</a>
           <a href="../wsl">wsl</a>
@@ -30,6 +35,8 @@
           <a href="../cookbook/">cookbook</a>
           <a href="../gallery">screens</a>
           <a href="https://github.com/andriyg76/agterm-win" class="keep">github</a>
+          <a href="backlog-picker" class="lang" hreflang="en" lang="en" aria-current="true">EN</a>
+          <a href="../uk/cookbook/backlog-picker" class="lang" hreflang="uk" lang="uk">УКР</a>
         </nav>
       </div>
     </header>

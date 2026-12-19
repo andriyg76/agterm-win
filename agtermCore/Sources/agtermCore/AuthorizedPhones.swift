@@ -214,15 +214,21 @@ public struct AuthorizedPhones: Sendable {
     /// addInvite installs `invite`'s throwaway key, accepted by sshd only until it expires and only to run
     /// `redeemer phone redeem <id>`, after sweeping expired invites and requests. `redeemer` is an absolute agtermctl
     /// path. With `confirm` a redeem only records the phone's request, which `confirm` must accept.
-    func addInvite(_ invite: PairingInvite, redeemer: String, confirm: Bool = false, now: Date = Date()) throws {
-        guard Self.redeemerWord(redeemer) != nil else { throw Failure.io("cannot use \(redeemer) in an authorized_keys command") }
+    /// `shell` runs the command (`ForcedShell.configured` when pairing); nil takes the redeemer's own platform's.
+    func addInvite(_ invite: PairingInvite, redeemer: String, confirm: Bool = false, shell: ForcedShell? = nil,
+                   now: Date = Date()) throws {
+        let shell = shell ?? (redeemer.hasPrefix("/") ? .posix : .cmd)
+        guard let command = Self.redeemCommand(redeemer, id: invite.id, shell: shell) else {
+            throw Failure.io(Self.redeemRefusal(redeemer, shell: shell))
+        }
         guard let target = try resolve(creating: true) else { throw Failure.io("cannot create \(file.path)") }
         try locked(target) {
             let current = try read(target)
             var lines = AuthorizedKeysLines(current?.bytes ?? Data())
             lines.removeInvites { $0.expires <= now }
             lines.removePendings { $0.phone.expires <= now }
-            let options = "\(Self.inviteOptions(redeemer: redeemer, id: invite.id)),expiry-time=\"\(Self.expiryText(invite.expires))\""
+            lines.removeRefusals { $0.expires <= now }
+            let options = "restrict,command=\"\(command)\",expiry-time=\"\(Self.expiryText(invite.expires))\""
             let marker = "\(Self.inviteMarker):\(invite.id.uuidString.lowercased()):\(Int(invite.expires.timeIntervalSince1970))"
                 + (confirm ? ":\(Self.confirmFlag)" : "")
             lines.append(Data("\(options) ssh-ed25519 \(invite.publicKey) \(marker)".utf8))
@@ -263,6 +269,43 @@ public struct AuthorizedPhones: Sendable {
         return .gone
     }
 
+    /// InviteRefusal is a redeem of an invite that was refused: who asked, when the refusal was written, why, and whether
+    /// it ended the invite or left the code usable.
+    public struct InviteRefusal: Equatable, Sendable {
+        public let name: String?
+        public let reason: String
+        public let at: Date
+        public let ended: Bool
+    }
+
+    /// refusalLife is how long a refusal outlives its invite, so a host whose wait ends with the invite still reads it.
+    public static let refusalLife: TimeInterval = 600
+
+    /// refuse records that a redeem of invite `id` was refused, replacing an earlier refusal of it, as a comment row
+    /// sshd ignores. It lives until `refusalLife` past the invite's deadline, or past `now` once the invite is gone.
+    public func refuse(_ id: UUID, name: String?, reason: String, now: () -> Date = Date.init) throws {
+        guard let target = try resolve(creating: false) else { return }
+        try locked(target) {
+            guard let current = try read(target) else { return }
+            var lines = AuthorizedKeysLines(current.bytes)
+            let now = now()
+            lines.removeRefusals { $0.id == id || $0.expires <= now }
+            let invite = lines.invites.first(where: { $0.id == id })
+            let refusal = InviteRefusal(name: name.map(Self.cleanName).flatMap { $0.isEmpty ? nil : $0 },
+                                        reason: reason.split(whereSeparator: \.isNewline).joined(separator: " "), at: now,
+                                        ended: invite == nil)
+            let deadline = invite?.expires ?? now
+            lines.append(Self.refusalLine(id, refusal, expires: deadline.addingTimeInterval(Self.refusalLife)))
+            try write(lines.bytes, to: target, mode: current.mode)
+        }
+    }
+
+    /// refusal is the latest refused redeem of invite `id`, nil when none was recorded.
+    public func refusal(_ id: UUID) throws -> InviteRefusal? {
+        guard let target = try resolve(creating: false), let current = try read(target) else { return nil }
+        return AuthorizedKeysLines(current.bytes).refusals.first(where: { $0.id == id })?.refusal
+    }
+
     /// redeem replaces invite `id`'s row with the phone entry for `key` in one write, the entry taking the invite's id; an
     /// invite that needs confirmation gets a request row instead, with fresh `digits` and `confirmWindow` to accept it.
     /// A key agterm already installed keeps its entry and only the row goes; a key on a line agterm did not write is
@@ -279,6 +322,7 @@ public struct AuthorizedPhones: Sendable {
             var lines = AuthorizedKeysLines(current.bytes)
             let now = now()
             let expired = lines.removeInvites { $0.expires <= now && $0.id != id } + lines.removePendings { $0.phone.expires <= now }
+                + lines.removeRefusals { $0.expires <= now }
             guard let invite = lines.invites.first(where: { $0.id == id }) else {
                 if expired > 0 { try write(lines.bytes, to: target, mode: current.mode) }
                 throw Failure.noInvite
@@ -390,15 +434,20 @@ public struct AuthorizedPhones: Sendable {
         return Data("\(marker) \(PhoneKey.type) \(blob.base64EncodedString()) \(pending.name)".utf8)
     }
 
+    static let refusalMarker = "#agterm-refused"
+
+    // a comment line: the marker with the invite, its deadline and when it was written, then the name or `-`, then the reason
+    static func refusalLine(_ id: UUID, _ refusal: InviteRefusal, expires: Date) -> Data {
+        let marker = "\(refusalMarker):\(id.uuidString.lowercased()):\(Int(expires.timeIntervalSince1970)):\(Int(refusal.at.timeIntervalSince1970)):\(refusal.ended ? "ended" : "kept")"
+        return Data("\(marker) \(refusal.name ?? "-") \(refusal.reason)".utf8)
+    }
+
     static func entryLine(_ phone: AuthorizedPhone, blob: Data) -> Data {
         Data("\(options) \(PhoneKey.type) \(blob.base64EncodedString()) \(comment(phone))".utf8)
     }
 
     static let inviteMarker = "agterm-pairing"
 
-    static func inviteOptions(redeemer: String, id: UUID) -> String {
-        "restrict,command=\"\(redeemerWord(redeemer) ?? redeemer) phone redeem \(id.uuidString.lowercased())\""
-    }
 
     // UTC with `Z`, which OpenSSH reads from 9.1; an invite is issued only by sshd 9.3 or later, see `matchedConfig`
     static func expiryText(_ date: Date) -> String {
@@ -586,7 +635,7 @@ struct AuthorizedKeysLines {
             guard marker.count == 3 || (marker.count == 4 && marker[3] == AuthorizedPhones.confirmFlag),
                   marker[0] == AuthorizedPhones.inviteMarker, let id = UUID(uuidString: marker[1]),
                   let deadline = TimeInterval(marker[2]),
-                  let shape = fields[0].wholeMatch(of: /restrict,command="(?:'\/[^'"\\]+'|\\"[A-Za-z]:\\[^'"%\n]+\\") phone redeem ([0-9a-f-]{36})",expiry-time="\d{14}Z"/),
+                  let shape = fields[0].wholeMatch(of: /restrict,command="(?:[^"\\\n]|\\[^\n])+ phone redeem ([0-9a-f-]{36})",expiry-time="\d{14}Z"/),
                   UUID(uuidString: String(shape.1)) == id else { return nil }
             return Invite(index: index, id: id, expires: Date(timeIntervalSince1970: deadline), confirm: marker.count == 4)
         }
@@ -611,6 +660,34 @@ struct AuthorizedKeysLines {
             let phone = PendingPhone(id: id, name: fields[3], digits: marker[3], expires: Date(timeIntervalSince1970: deadline))
             return Pending(index: index, phone: phone, blob: blob)
         }
+    }
+
+    /// Refusal is a refusal row agterm wrote.
+    struct Refusal {
+        let index: Int
+        let id: UUID
+        let expires: Date
+        let refusal: AuthorizedPhones.InviteRefusal
+    }
+
+    var refusals: [Refusal] {
+        lines.enumerated().compactMap { index, line in
+            let text = String(decoding: line, as: UTF8.self)
+            let parts = text.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+            guard parts.count == 3 else { return nil }
+            let marker = parts[0].split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+            guard marker.count == 5, marker[0] == AuthorizedPhones.refusalMarker, let id = UUID(uuidString: marker[1]),
+                  let deadline = TimeInterval(marker[2]), let at = TimeInterval(marker[3]) else { return nil }
+            let refusal = AuthorizedPhones.InviteRefusal(name: parts[1] == "-" ? nil : parts[1], reason: parts[2],
+                                                         at: Date(timeIntervalSince1970: at), ended: marker[4] == "ended")
+            return Refusal(index: index, id: id, expires: Date(timeIntervalSince1970: deadline), refusal: refusal)
+        }
+    }
+
+    /// removeRefusals drops the refusal rows `matching` selects and returns how many went.
+    @discardableResult
+    mutating func removeRefusals(where matching: (Refusal) -> Bool) -> Int {
+        remove(Set(refusals.filter(matching).map(\.index)))
     }
 
     /// removeInvites drops the invite rows `matching` selects and returns how many went.

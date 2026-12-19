@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>agterm-win: знімки екрана</title>
+    <meta
+      name="description"
+      content="Знімок екрана кожного вікна, меню, діалогу та сторінки Settings в agterm-win і як їх відкрити."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="agterm-win: знімки екрана" />
+    <meta
+      property="og:description"
+      content="Знімок екрана кожного вікна, меню, діалогу та сторінки Settings в agterm-win і як їх відкрити."
+    />
+    <meta property="og:image" content="../assets/screenshot-control-api.webp" />
+    <meta property="og:site_name" content="agterm-win" />
+    <link rel="icon" href="../assets/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../assets/favicon-32.png" />
+    <link rel="apple-touch-icon" href="../assets/icon-180.png" />
+    <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="alternate" hreflang="en" href="https://agterm-win.gushuley.com/gallery" />
+    <link rel="alternate" hreflang="uk" href="https://agterm-win.gushuley.com/uk/gallery" />
+    <link rel="alternate" hreflang="x-default" href="https://agterm-win.gushuley.com/gallery" />
+    <script src="../site.js"></script>
+    <link rel="stylesheet" href="../style.css?v=13" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="wrap">
+        <a class="brand" href="./"><img src="../assets/icon-180.png" alt="" />agterm-win</a>
+        <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">меню</button>
+        <nav id="site-nav">
+          <a href="./#install" class="keep">встановлення</a>
+          <a href="./#features">можливості</a>
+          <a href="wsl">wsl</a>
+          <a href="phone">iphone</a>
+          <a href="cookbook/">рецепти</a>
+          <a href="./#agents">API керування</a>
+          <a href="gallery">знімки</a>
+          <a href="https://github.com/andriyg76/agterm-win" class="keep">github</a>
+          <a href="../gallery" class="lang" hreflang="en" lang="en">EN</a>
+          <a href="gallery" class="lang" hreflang="uk" lang="uk" aria-current="true">УКР</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="screens">
+      <div class="hero wrap">
+        <div class="eyebrow">agterm-win 0.47.1</div>
+        <h1>Знімки екрана</h1>
+        <p class="lede">Кожне вікно, меню, діалог і сторінка Settings та як їх відкрити. Кожен знімок має власне посилання.</p>
+        <p class="toc"><a href="#sessions">Робочі простори і сесії</a> · <a href="#status">Статус агентів і увага</a> · <a href="#agents">Агенти спілкуються між собою</a> · <a href="#sidebar">Режими бічної панелі</a> · <a href="#panes">Панелі й шари</a> · <a href="#palettes">Палітри</a> · <a href="#dialogs">Діалоги від скриптів</a> · <a href="#wsl">WSL і API керування</a> · <a href="#menus">Меню і вікна</a> · <a href="#settings">Налаштування</a></p>
+        <p class="toc">Рецепти, нативно і в сесії WSL, мають <a href="cookbook/">окремі сторінки</a>.</p>
+      </div>
+
+      <section id="sessions">
+        <div class="wrap">
+          <h2><a class="anchor" href="#sessions">Робочі простори і сесії</a></h2>
+          <p class="sub">Бічна панель містить робочі простори, а кожен робочий простір — сесії: оболонку PowerShell, Command Prompt, Git Bash або WSL з власною назвою і текою. Супутник — це сесія, вкладена в іншу, для її логів, вотчерів і серверів. Ctrl+N відкриває сесію в робочому просторі вибраної сесії, Ctrl+Shift+N — новий робочий простір, а контекстне меню сесії містить усе, що з нею можна зробити.</p>
+          <div class="gallery">
+          <figure id="workspace">
+            <a href="../assets/screenshot-workspace.webp"><img src="../assets/screenshot-workspace.webp" width="1920" height="1080" loading="lazy" alt="Робочий простір із розділеною сесією" /></a>
+            <figcaption><a class="anchor" href="#workspace">Робочий простір із розділеною сесією</a><span class="how">Session ▸ New Session (Ctrl+N), View ▸ Split Side by Side (Ctrl+Shift+D)</span></figcaption>
+          </figure>
+          <figure id="companions">
+            <a href="../assets/gallery/companions.webp"><img src="../assets/gallery/companions.webp" width="1813" height="1020" loading="lazy" alt="Супутники під своєю сесією" /></a>
+            <figcaption><a class="anchor" href="#companions">Супутники під своєю сесією</a><span class="how">Session ▸ New Companion · agtermctl session new --parent</span></figcaption>
+          </figure>
+          <figure id="menu-session">
+            <a href="../assets/gallery/menu-session.webp"><img src="../assets/gallery/menu-session.webp" width="1813" height="1020" loading="lazy" alt="Меню сесії" /></a>
+            <figcaption><a class="anchor" href="#menu-session">Меню сесії</a><span class="how">Клацніть правою кнопкою на сесії в бічній панелі</span></figcaption>
+          </figure>
+          <figure id="menu-new-session">
+            <a href="../assets/gallery/menu-new-session.webp"><img src="../assets/gallery/menu-new-session.webp" width="1813" height="1049" loading="lazy" alt="New Session пропонує кожен профіль запуску та agterm-server" /></a>
+            <figcaption><a class="anchor" href="#menu-new-session">New Session пропонує кожен профіль запуску, профіль за замовчуванням і Edit Profiles…</a><span class="how">Session ▸ New Session</span></figcaption>
+          </figure>
+          <figure id="tints">
+            <a href="../assets/gallery/tints.webp"><img src="../assets/gallery/tints.webp" width="1813" height="1020" loading="lazy" alt="Сесії з кольоровим відтінком" /></a>
+            <figcaption><a class="anchor" href="#tints">Сесії з кольоровим відтінком</a><span class="how">Session menu ▸ Tint · agtermctl session tint</span></figcaption>
+          </figure>
+          </div>
+        </div>
+      </section>
+
+      <section id="status">
+        <div class="wrap">
+          <h2><a class="anchor" href="#status">Статус агентів і увага</a></h2>
+          <p class="sub">Агенти для програмування і скрипти повідомляють, що вони роблять, а бічна панель це показує: active, blocked або completed, з рядком контексту під назвою та інформаційним рядком від скрипта. Палітра Attention показує сесії, які чекають на вас, а коли agterm у фоні, сповіщення приходять у Windows.</p>
+          <div class="gallery">
+          <figure id="sidebar-status">
+            <a href="../assets/gallery/sidebar-status.webp"><img src="../assets/gallery/sidebar-status.webp" width="1813" height="1020" loading="lazy" alt="Статус, контекст та info у бічній панелі" /></a>
+            <figcaption><a class="anchor" href="#sidebar-status">Статус, контекст та info у бічній панелі</a><span class="how">agtermctl session status / context / info; їх задають хуки агентів</span></figcaption>
+          </figure>
+          <figure id="sidebar-progress">
+            <a href="../assets/gallery/sidebar-progress.webp"><img src="../assets/gallery/sidebar-progress.webp" width="1813" height="1020" loading="lazy" alt="Інформаційний рядок у markdown і смуги прогресу" /></a>
+            <figcaption><a class="anchor" href="#sidebar-progress">Інформаційний рядок у markdown і смуги прогресу</a><span class="how">agtermctl session info --markdown / session progress; задають програми, що повідомляють про прогрес</span></figcaption>
+          </figure>
+          <figure id="attention-palette">
+            <a href="../assets/gallery/attention-palette.webp"><img src="../assets/gallery/attention-palette.webp" width="1813" height="1020" loading="lazy" alt="Палітра Attention" /></a>
+            <figcaption><a class="anchor" href="#attention-palette">Палітра Attention</a><span class="how">Navigate ▸ Go to Attention… (Ctrl+Shift+I)</span></figcaption>
+          </figure>
+          <figure id="notification">
+            <a href="../assets/gallery/notification.webp"><img src="../assets/gallery/notification.webp" width="360" height="128" loading="lazy" alt="Сповіщення Windows" /></a>
+            <figcaption><a class="anchor" href="#notification">Сповіщення Windows</a><span class="how">agtermctl notify або OSC-сповіщення програми</span></figcaption>
+          </figure>
+          <figure id="notification-sidebar">
+            <a href="../assets/gallery/notification-sidebar.webp"><img src="../assets/gallery/notification-sidebar.webp" width="1813" height="1020" loading="lazy" alt="Лічильник сповіщень біля сесії" /></a>
+            <figcaption><a class="anchor" href="#notification-sidebar">Лічильник сповіщень біля сесії</a><span class="how">Settings ▸ Notifications ▸ Count notifications</span></figcaption>
+          </figure>
+          </div>
+        </div>
+      </section>
+
+      <section id="agents">
+        <div class="wrap">
+          <h2><a class="anchor" href="#agents">Агенти спілкуються між собою</a></h2>
+          <p class="sub">Дві сесії Claude Code for Windows в agterm-win. Та, що виправляє dashboard, просить іншу запустити тести через agtermctl msg, отримує результат і питає вас, як діяти далі, через agtermctl ask. Крапка кожної сесії показує статус її агента.</p>
+          <div class="gallery">
+          <figure id="claude-tests">
+            <a href="../assets/gallery/claude-tests.webp"><img src="../assets/gallery/claude-tests.webp" width="1286" height="753" loading="lazy" alt="core tests запустила тести на прохання іншої сесії" /></a>
+            <figcaption><a class="anchor" href="#claude-tests">core tests запустила тести на прохання іншої сесії</a><span class="how">agtermctl msg read --wait · agtermctl msg send</span></figcaption>
+          </figure>
+          <figure id="claude-ask">
+            <a href="../assets/gallery/claude-ask.webp"><img src="../assets/gallery/claude-ask.webp" width="1286" height="753" loading="lazy" alt="dashboard cap питає користувача, з результатом тестів у запитанні" /></a>
+            <figcaption><a class="anchor" href="#claude-ask">dashboard cap питає користувача, з результатом тестів у запитанні</a><span class="how">agtermctl ask --choice --choice-subtitle --other</span></figcaption>
+          </figure>
+          <figure id="claude-answered">
+            <a href="../assets/gallery/claude-answered.webp"><img src="../assets/gallery/claude-answered.webp" width="1286" height="753" loading="lazy" alt="Відповідь повертається до агента, і він продовжує" /></a>
+            <figcaption><a class="anchor" href="#claude-answered">Відповідь повертається до агента, і він продовжує</a></figcaption>
+          </figure>
+          </div>
+        </div>
+      </section>
+
+      <section id="sidebar">
+        <div class="wrap">
+          <h2><a class="anchor" href="#sidebar">Режими бічної панелі</a></h2>
+          <p class="sub">Позначте прапорцем сесії, з якими працюєте, і показуйте лише їх, зосередьте бічну панель на кількох робочих просторах або зробіть записи компактними, коли їх багато.</p>
+          <div class="gallery">
+          <figure id="flagged">
+            <a href="../assets/gallery/flagged.webp"><img src="../assets/gallery/flagged.webp" width="1813" height="1020" loading="lazy" alt="Перегляд позначених сесій" /></a>
+            <figcaption><a class="anchor" href="#flagged">Перегляд позначених сесій</a><span class="how">View ▸ Show Flagged Sessions · кнопка з прапорцем унизу бічної панелі</span></figcaption>
+          </figure>
+          <figure id="edit-flagged">
+            <a href="../assets/gallery/edit-flagged.webp"><img src="../assets/gallery/edit-flagged.webp" width="1813" height="1020" loading="lazy" alt="Edit Flagged Sessions" /></a>
+            <figcaption><a class="anchor" href="#edit-flagged">Edit Flagged Sessions</a><span class="how">View ▸ Edit Flagged Sessions…</span></figcaption>
+          </figure>
+          <figure id="workspace-focus">
+            <a href="../assets/gallery/workspace-focus.webp"><img src="../assets/gallery/workspace-focus.webp" width="1813" height="1020" loading="lazy" alt="Бічна панель, відфільтрована до робочого простору у фокусі" /></a>
+            <figcaption><a class="anchor" href="#workspace-focus">Бічна панель, відфільтрована до робочого простору у фокусі</a><span class="how">View ▸ Focus · кнопка фільтра внизу бічної панелі</span></figcaption>
+          </figure>
+          <figure id="edit-focused">
+            <a href="../assets/gallery/edit-focused.webp"><img src="../assets/gallery/edit-focused.webp" width="1813" height="1020" loading="lazy" alt="Edit Focused Workspaces" /></a>
+            <figcaption><a class="anchor" href="#edit-focused">Edit Focused Workspaces</a><span class="how">View ▸ Edit Focused Workspaces…</span></figcaption>
+          </figure>
+          <figure id="sidebar-compact">
+            <a href="../assets/gallery/sidebar-compact.webp"><img src="../assets/gallery/sidebar-compact.webp" width="1813" height="1020" loading="lazy" alt="Компактна щільність бічної панелі" /></a>
+            <figcaption><a class="anchor" href="#sidebar-compact">Компактна щільність бічної панелі</a><span class="how">Settings ▸ Appearance ▸ Sidebar density</span></figcaption>
+          </figure>
+          </div>
+        </div>
+      </section>
+
+      <section id="panes">
+        <div class="wrap">
+          <h2><a class="anchor" href="#panes">Панелі й шари</a></h2>
+          <p class="sub">Сесію можна розділити на дві панелі, поруч або одна над одною, і тримати над її терміналом чорнеткову оболонку та оверлей. Швидкий термінал випадає згори вікна, а dashboard показує всі панелі одночасно.</p>
+          <div class="gallery">
+          <figure id="split-horizontal">
+            <a href="../assets/gallery/split-horizontal.webp"><img src="../assets/gallery/split-horizontal.webp" width="1813" height="1020" loading="lazy" alt="Сесія, розділена згори донизу" /></a>
+            <figcaption><a class="anchor" href="#split-horizontal">Сесія, розділена згори донизу</a><span class="how">View ▸ Split Top and Bottom</span></figcaption>
+          </figure>
+          <figure id="scratch">
+            <a href="../assets/gallery/scratch.webp"><img src="../assets/gallery/scratch.webp" width="1813" height="1020" loading="lazy" alt="Чорнеткова оболонка над сесією" /></a>
+            <figcaption><a class="anchor" href="#scratch">Чорнеткова оболонка над сесією</a><span class="how">View ▸ Scratch · agtermctl session scratch</span></figcaption>
+          </figure>
+          <figure id="overlay">
+            <a href="../assets/gallery/overlay.webp"><img src="../assets/gallery/overlay.webp" width="1813" height="1020" loading="lazy" alt="Програма в оверлеї" /></a>
+            <figcaption><a class="anchor" href="#overlay">Програма в оверлеї</a><span class="how">agtermctl session overlay open · View ▸ Overlay (Ctrl+Alt+J) показує або ховає його</span></figcaption>
+          </figure>
+          <figure id="quick-terminal">
+            <a href="../assets/gallery/quick-terminal.webp"><img src="../assets/gallery/quick-terminal.webp" width="1813" height="1020" loading="lazy" alt="Швидкий термінал" /></a>
+            <figcaption><a class="anchor" href="#quick-terminal">Швидкий термінал</a><span class="how">View ▸ Quick Terminal (Ctrl+`)</span></figcaption>
+          </figure>
+          <figure id="dashboard">
+            <a href="../assets/gallery/dashboard.webp"><img src="../assets/gallery/dashboard.webp" width="1813" height="1020" loading="lazy" alt="Dashboard" /></a>
+            <figcaption><a class="anchor" href="#dashboard">Dashboard</a><span class="how">Navigate ▸ Dashboard (Ctrl+Shift+M)</span></figcaption>
+          </figure>
+          <figure id="find">
+            <a href="../assets/gallery/find.webp"><img src="../assets/gallery/find.webp" width="1813" height="1020" loading="lazy" alt="Пошук у виводі термінала" /></a>
+            <figcaption><a class="anchor" href="#find">Пошук у виводі термінала</a><span class="how">View ▸ Find… (Ctrl+Shift+F)</span></figcaption>
+          </figure>
+          <figure id="page-overlay">
+            <a href="../assets/gallery/page-overlay.webp"><img src="../assets/gallery/page-overlay.webp" width="1813" height="1020" loading="lazy" alt="Сторінка над сесією зі смугою: назва, заголовок, Hide і Close" /></a>
+            <figcaption><a class="anchor" href="#page-overlay">Сторінка над сесією зі смугою: назва, заголовок, Hide і Close</a><span class="how">agtermctl session overlay open --markdown-file · --html · --url · --image</span></figcaption>
+          </figure>
+          </div>
+        </div>
+      </section>
+
+      <section id="palettes">
+        <div class="wrap">
+          <h2><a class="anchor" href="#palettes">Палітри</a></h2>
+          <p class="sub">Переходьте до будь-якої сесії за назвою або запускайте будь-яку команду з клавіатури.</p>
+          <div class="gallery">
+          <figure id="session-palette">
+            <a href="../assets/gallery/session-palette.webp"><img src="../assets/gallery/session-palette.webp" width="1813" height="1020" loading="lazy" alt="Палітра сесій" /></a>
+            <figcaption><a class="anchor" href="#session-palette">Палітра сесій</a><span class="how">Navigate ▸ Go to Session… (Ctrl+P)</span></figcaption>
+          </figure>
+          <figure id="command-palette">
+            <a href="../assets/gallery/command-palette.webp"><img src="../assets/gallery/command-palette.webp" width="1813" height="1020" loading="lazy" alt="Палітра команд" /></a>
+            <figcaption><a class="anchor" href="#command-palette">Палітра команд</a><span class="how">Navigate ▸ Command Palette… (Ctrl+Shift+P)</span></figcaption>
+          </figure>
+          </div>
+        </div>
+      </section>
+
+      <section id="dialogs">
+        <div class="wrap">
+          <h2><a class="anchor" href="#dialogs">Діалоги від скриптів</a></h2>
+          <p class="sub">Скрипт або агент може спитати користувача, не виходячи з термінала: HUD над сесією, вікно вибору, запитання з кнопками, список із прапорцями або текстове поле. Кожен повертає відповідь скрипту.</p>
+          <div class="gallery">
+          <figure id="hud">
+            <a href="../assets/gallery/hud.webp"><img src="../assets/gallery/hud.webp" width="1813" height="1020" loading="lazy" alt="HUD з індикатором очікування" /></a>
+            <figcaption><a class="anchor" href="#hud">HUD з індикатором очікування</a><span class="how">agtermctl session hud</span></figcaption>
+          </figure>
+          <figure id="pick">
+            <a href="../assets/gallery/pick.webp"><img src="../assets/gallery/pick.webp" width="1813" height="1020" loading="lazy" alt="Вікно вибору" /></a>
+            <figcaption><a class="anchor" href="#pick">Вікно вибору</a><span class="how">agtermctl pick</span></figcaption>
+          </figure>
+          <figure id="ask">
+            <a href="../assets/gallery/ask.webp"><img src="../assets/gallery/ask.webp" width="1813" height="1020" loading="lazy" alt="Запитання з кнопками" /></a>
+            <figcaption><a class="anchor" href="#ask">Запитання з кнопками</a><span class="how">agtermctl ask --button</span></figcaption>
+          </figure>
+          <figure id="ask-choice">
+            <a href="../assets/gallery/ask-choice.webp"><img src="../assets/gallery/ask-choice.webp" width="1813" height="1020" loading="lazy" alt="Список із прапорцями" /></a>
+            <figcaption><a class="anchor" href="#ask-choice">Список із прапорцями</a><span class="how">agtermctl ask --choice --multiple</span></figcaption>
+          </figure>
+          <figure id="ask-input">
+            <a href="../assets/gallery/ask-input.webp"><img src="../assets/gallery/ask-input.webp" width="1813" height="1020" loading="lazy" alt="Текстове поле" /></a>
+            <figcaption><a class="anchor" href="#ask-input">Текстове поле</a><span class="how">agtermctl ask --input line</span></figcaption>
+          </figure>
+          <figure id="dialog-terminal">
+            <a href="../assets/gallery/dialog-terminal.webp"><img src="../assets/gallery/dialog-terminal.webp" width="1813" height="1020" loading="lazy" alt="Власні діалоги agterm поверх термінала" /></a>
+            <figcaption><a class="anchor" href="#dialog-terminal">Власні діалоги agterm поверх термінала</a><span class="how">Settings ▸ Interface ▸ Dialog style · agtermctl dialog style terminal</span></figcaption>
+          </figure>
+          </div>
+        </div>
+      </section>
+
+      <section id="wsl">
+        <div class="wrap">
+          <h2><a class="anchor" href="#wsl">WSL і API керування</a></h2>
+          <p class="sub">agterm-server працює в дистрибутиві WSL і тримає свої сесії живими; agterm-win показує їх в окремому вікні. agtermctl працює в них так само, як локально.</p>
+          <div class="gallery">
+          <figure id="wsl-editor">
+            <a href="../assets/screenshot-wsl-editor.webp"><img src="../assets/screenshot-wsl-editor.webp" width="1920" height="1080" loading="lazy" alt="Редактор у сесії WSL" /></a>
+            <figcaption><a class="anchor" href="#wsl-editor">Редактор у сесії WSL</a><span class="how">Session ▸ New Session Elsewhere ▸ Start agterm-server in</span></figcaption>
+          </figure>
+          <figure id="control-api">
+            <a href="../assets/screenshot-control-api.webp"><img src="../assets/screenshot-control-api.webp" width="1920" height="1080" loading="lazy" alt="agtermctl перейменовує сесію, в якій працює" /></a>
+            <figcaption><a class="anchor" href="#control-api">agtermctl перейменовує сесію, в якій працює</a><span class="how">agtermctl session rename</span></figcaption>
+          </figure>
+          <figure id="far-manager">
+            <a href="../assets/screenshot-far-manager.webp"><img src="../assets/screenshot-far-manager.webp" width="1286" height="753" loading="lazy" alt="Far Manager у локальній сесії" /></a>
+            <figcaption><a class="anchor" href="#far-manager">Far Manager у локальній сесії</a></figcaption>
+          </figure>
+          <figure id="edit">
+            <a href="../assets/screenshot-edit.webp"><img src="../assets/screenshot-edit.webp" width="1920" height="1080" loading="lazy" alt="Microsoft Edit у локальній сесії" /></a>
+            <figcaption><a class="anchor" href="#edit">Microsoft Edit у локальній сесії</a></figcaption>
+          </figure>
+          </div>
+        </div>
+      </section>
+
+      <section id="menus">
+        <div class="wrap">
+          <h2><a class="anchor" href="#menus">Меню і вікна</a></h2>
+          <p class="sub">Кожна команда є в меню заголовка вікна, поруч зі своїм скороченням. Кожне вікно має власні робочі простори; між вікнами перемикають Navigate і палітра команд.</p>
+          <div class="gallery">
+          <figure id="menu-file">
+            <a href="../assets/gallery/menu-file.webp"><img src="../assets/gallery/menu-file.webp" width="1813" height="1049" loading="lazy" alt="File" /></a>
+            <figcaption><a class="anchor" href="#menu-file">File</a></figcaption>
+          </figure>
+          <figure id="menu-file-settings">
+            <a href="../assets/gallery/menu-file-settings.webp"><img src="../assets/gallery/menu-file-settings.webp" width="1813" height="1049" loading="lazy" alt="Edit ▸ Preferences: файли конфігурації та їх перезавантаження" /></a>
+            <figcaption><a class="anchor" href="#menu-file-settings">Edit ▸ Preferences: файли конфігурації та їх перезавантаження</a></figcaption>
+          </figure>
+          <figure id="menu-edit">
+            <a href="../assets/gallery/menu-edit.webp"><img src="../assets/gallery/menu-edit.webp" width="1813" height="1020" loading="lazy" alt="Edit" /></a>
+            <figcaption><a class="anchor" href="#menu-edit">Edit</a></figcaption>
+          </figure>
+          <figure id="menu-view">
+            <a href="../assets/gallery/menu-view.webp"><img src="../assets/gallery/menu-view.webp" width="1813" height="1020" loading="lazy" alt="View" /></a>
+            <figcaption><a class="anchor" href="#menu-view">View</a></figcaption>
+          </figure>
+          <figure id="menu-navigate">
+            <a href="../assets/gallery/menu-navigate.webp"><img src="../assets/gallery/menu-navigate.webp" width="1813" height="1020" loading="lazy" alt="Navigate" /></a>
+            <figcaption><a class="anchor" href="#menu-navigate">Navigate</a></figcaption>
+          </figure>
+          <figure id="menu-help">
+            <a href="../assets/gallery/menu-help.webp"><img src="../assets/gallery/menu-help.webp" width="1813" height="1020" loading="lazy" alt="Help" /></a>
+            <figcaption><a class="anchor" href="#menu-help">Help</a></figcaption>
+          </figure>
+          <figure id="menu-terminal">
+            <a href="../assets/gallery/menu-terminal.webp"><img src="../assets/gallery/menu-terminal.webp" width="1813" height="1020" loading="lazy" alt="Меню термінала" /></a>
+            <figcaption><a class="anchor" href="#menu-terminal">Меню термінала</a><span class="how">Клацніть правою кнопкою в терміналі</span></figcaption>
+          </figure>
+          <figure id="menu-navigate-windows">
+            <a href="../assets/gallery/menu-navigate-windows.webp"><img src="../assets/gallery/menu-navigate-windows.webp" width="1813" height="1020" loading="lazy" alt="Navigate показує відкриті вікна, коли їх щонайменше два" /></a>
+            <figcaption><a class="anchor" href="#menu-navigate-windows">Navigate показує відкриті вікна, коли їх щонайменше два</a></figcaption>
+          </figure>
+          <figure id="window-palette">
+            <a href="../assets/gallery/window-palette.webp"><img src="../assets/gallery/window-palette.webp" width="1813" height="1020" loading="lazy" alt="Окремий рядок для кожного відкритого вікна в палітрі команд" /></a>
+            <figcaption><a class="anchor" href="#window-palette">Окремий рядок для кожного відкритого вікна в палітрі команд</a><span class="how">Command Palette, потім введіть Window:</span></figcaption>
+          </figure>
+          <figure id="close-window">
+            <a href="../assets/gallery/close-window.webp"><img src="../assets/gallery/close-window.webp" width="1813" height="1020" loading="lazy" alt="Закриття вікна спершу запитує підтвердження; закриття останнього завершує роботу" /></a>
+            <figcaption><a class="anchor" href="#close-window">Закриття вікна спершу запитує підтвердження; закриття останнього завершує роботу</a><span class="how">Window ▸ Close Window · Alt+F4</span></figcaption>
+          </figure>
+          <figure id="rename-window">
+            <a href="../assets/gallery/rename-window.webp"><img src="../assets/gallery/rename-window.webp" width="688" height="335" loading="lazy" alt="Rename Window" /></a>
+            <figcaption><a class="anchor" href="#rename-window">Rename Window</a><span class="how">Window ▸ Rename Window…</span></figcaption>
+          </figure>
+          <figure id="about">
+            <a href="../assets/gallery/about.webp"><img src="../assets/gallery/about.webp" width="688" height="490" loading="lazy" alt="About" /></a>
+            <figcaption><a class="anchor" href="#about">About</a><span class="how">Help ▸ About</span></figcaption>
+          </figure>
+          </div>
+        </div>
+      </section>
+
+      <section id="settings">
+        <div class="wrap">
+          <h2><a class="anchor" href="#settings">Налаштування</a></h2>
+          <p class="sub">Settings (Ctrl+, або Ctrl+Alt+S) має шість сторінок. Select Theme відкриває сторінку Appearance.</p>
+          <div class="gallery">
+          <figure id="settings-general">
+            <a href="../assets/gallery/settings-general.webp"><img src="../assets/gallery/settings-general.webp" width="1000" height="1007" loading="lazy" alt="General: де відкриваються сесії і куди переходять, відновлення, посилання, agterm-server під час запуску" /></a>
+            <figcaption><a class="anchor" href="#settings-general">General: де відкриваються сесії і куди переходять, відновлення, посилання, agterm-server під час запуску</a></figcaption>
+          </figure>
+          <figure id="settings-appearance">
+            <a href="../assets/gallery/settings-appearance.webp"><img src="../assets/gallery/settings-appearance.webp" width="1000" height="1007" loading="lazy" alt="Appearance: тема, шрифт, щільність бічної панелі та розміри шрифтів" /></a>
+            <figcaption><a class="anchor" href="#settings-appearance">Appearance: тема, шрифт, щільність бічної панелі та розміри шрифтів</a><span class="how">View ▸ Select Theme…</span></figcaption>
+          </figure>
+          <figure id="settings-interface">
+            <a href="../assets/gallery/settings-interface.webp"><img src="../assets/gallery/settings-interface.webp" width="1000" height="1007" loading="lazy" alt="Interface: кнопки заголовка вікна та бічної панелі, інформація про сесію, розмір швидкого термінала" /></a>
+            <figcaption><a class="anchor" href="#settings-interface">Interface: кнопки заголовка вікна та бічної панелі, інформація про сесію, розмір швидкого термінала</a></figcaption>
+          </figure>
+          <figure id="settings-notifications">
+            <a href="../assets/gallery/settings-notifications.webp"><img src="../assets/gallery/settings-notifications.webp" width="1000" height="1007" loading="lazy" alt="Notifications: сповіщення Windows, звук, лічильники, панель завдань" /></a>
+            <figcaption><a class="anchor" href="#settings-notifications">Notifications: сповіщення Windows, звук, лічильники, панель завдань</a></figcaption>
+          </figure>
+          <figure id="settings-agent-status">
+            <a href="../assets/gallery/settings-agent-status.webp"><img src="../assets/gallery/settings-agent-status.webp" width="1000" height="1007" loading="lazy" alt="Agent Status: skill агента, кольори й форми статусів, звуки" /></a>
+            <figcaption><a class="anchor" href="#settings-agent-status">Agent Status: skill агента, кольори й форми статусів, звуки</a></figcaption>
+          </figure>
+          <figure id="settings-key-mapping">
+            <a href="../assets/gallery/settings-key-mapping.webp"><img src="../assets/gallery/settings-key-mapping.webp" width="1000" height="1007" loading="lazy" alt="Key Mapping: розкладка клавіатури, тека конфігурації, діагностика keymap і хуків" /></a>
+            <figcaption><a class="anchor" href="#settings-key-mapping">Key Mapping: розкладка клавіатури, тека конфігурації, діагностика keymap і хуків</a></figcaption>
+          </figure>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <span class="grow">agterm-win — порт для Windows терміналу <a href="https://agterm.com">agterm</a> від Umputun; дизайн інтерфейсу натхненний <a href="https://github.com/yeroo/agwinterm">agwinterm</a>, а підхід до хостів — <a href="https://github.com/melonamin/agterm-linux">agterm-linux</a>. Ліцензія MIT.</span>
+        <a href="https://github.com/andriyg76/agterm-win">Вихідний код</a>
+        <a href="https://github.com/andriyg76/agterm-win/issues">Задачі</a>
+        <a href="https://github.com/andriyg76/agterm-win/releases">Релізи</a>
+        <a href="https://community.chocolatey.org/packages/agterm-win">Chocolatey</a>
+      </div>
+    </footer>
+  </body>
+</html>

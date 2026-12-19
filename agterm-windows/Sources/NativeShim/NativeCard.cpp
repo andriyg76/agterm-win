@@ -46,6 +46,9 @@ struct Spec {
     bool icon = false;  // the app icon beside the text
     const uint8_t *qr = nullptr;  // qrSize rows of qrSize modules, nonzero dark, drawn under the instruction
     int qrSize = 0;
+    const wchar_t *qrText = nullptr;  // non-null: the field text the QR was made for; other text shows qrNotice in its place
+    const wchar_t *qrNotice = nullptr;
+    unsigned staleButtons = 0;  // bit per button index, disabled while the QR is stale
     int token = 0;  // nonzero: nt_ask_dialog_close(token) takes the card down
     wchar_t *answer = nullptr;
     int capacity = 0;
@@ -77,6 +80,7 @@ struct Card {
     RECT fieldFrame{};
     RECT iconFrame{};
     RECT qrFrame{};
+    bool stale = false;
     int footerTop = 0;
 
     int scaled(int value) const { return MulDiv(value, static_cast<int>(dpi), 96); }
@@ -164,7 +168,9 @@ void paintBackground(Card &card, HDC target) {
     painter.fill(content, card.contentBg);
     painter.fill(footer, card.footerBg);
     if (card.field) draw::field(painter, card.field, card.fieldFrame, draw::colors(card.contentBg));
-    if (card.spec->qr) {
+    if (card.spec->qr && card.stale) {
+        painter.fill(card.qrFrame, card.fieldBg);
+    } else if (card.spec->qr) {
         // black on white whatever the palette, whole pixels a module, so a camera reads it
         const Spec &spec = *card.spec;
         int module = (card.qrFrame.right - card.qrFrame.left) / spec.qrSize;
@@ -180,6 +186,19 @@ void paintBackground(Card &card, HDC target) {
         }
     }
     painter.end();
+    if (card.spec->qr && card.stale) {
+        int inset = card.scaled(12);
+        RECT text{card.qrFrame.left + inset, card.qrFrame.top, card.qrFrame.right - inset, card.qrFrame.bottom};
+        HGDIOBJ previous = SelectObject(dc, card.body);
+        RECT measured = text;
+        UINT flags = DT_CENTER | DT_WORDBREAK | DT_NOPREFIX;
+        DrawTextW(dc, card.spec->qrNotice, -1, &measured, flags | DT_CALCRECT);
+        text.top += (text.bottom - text.top - (measured.bottom - measured.top)) / 2;
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, card.text);
+        DrawTextW(dc, card.spec->qrNotice, -1, &text, flags);
+        SelectObject(dc, previous);
+    }
     int size = card.iconFrame.right - card.iconFrame.left;
     if (HICON icon = card.spec->icon ? nt_app_icon(size) : nullptr) {
         DrawIconEx(dc, card.iconFrame.left, card.iconFrame.top, icon, size, size, 0, nullptr, DI_NORMAL);
@@ -421,6 +440,22 @@ HWND add(Card &card, const wchar_t *className, const wchar_t *text, DWORD style,
                            reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), GetModuleHandleW(nullptr), nullptr);
 }
 
+// restale compares the field with the text the QR was made for, then hides the QR and disables the buttons it names, or
+// gives them back
+void restale(Card &card) {
+    const Spec &spec = *card.spec;
+    if (!card.field || !spec.qr || !spec.qrText) return;
+    wchar_t text[1024];
+    GetWindowTextW(card.field, text, 1024);
+    bool stale = lstrcmpW(text, spec.qrText) != 0;
+    if (stale == card.stale) return;
+    card.stale = stale;
+    for (int index = 0; index < spec.count; ++index) {
+        if (spec.staleButtons & (1u << index)) EnableWindow(card.buttons[index], !stale);
+    }
+    InvalidateRect(card.dialog, &card.qrFrame, TRUE);
+}
+
 void build(Card &card) {
     Spec &spec = *card.spec;
     SetWindowTextW(card.dialog, spec.caption);
@@ -464,6 +499,7 @@ void build(Card &card) {
         SetWindowSubclass(card.buttons[index], buttonProcedure, cardSubclass, reinterpret_cast<DWORD_PTR>(&card.states[index]));
     }
     place(card, nullptr);
+    restale(card);
     HWND first = card.field;
     if (spec.initial >= 0) {
         SendMessageW(card.dialog, DM_SETDEFID, static_cast<WPARAM>(spec.ids[spec.initial]), 0);
@@ -531,17 +567,18 @@ INT_PTR CALLBACK cardProcedure(HWND dialog, UINT message, WPARAM wParam, LPARAM 
         int id = LOWORD(wParam), code = HIWORD(wParam);
         if (id == fieldId) {
             if (code == EN_SETFOCUS || code == EN_KILLFOCUS) InvalidateRect(dialog, &card->fieldFrame, TRUE);
+            if (code == EN_CHANGE) restale(*card);
             return TRUE;
         }
         if (code != BN_CLICKED || (id >= firstChoiceId && id < firstChoiceId + maxChoices)) return FALSE;
         int index = indexOf(*card->spec, id);
         if (index < 0 && id == IDCANCEL) index = card->spec->cancel;
-        if (index >= 0) finish(*card, index);
+        if (index >= 0 && IsWindowEnabled(card->buttons[index])) finish(*card, index);
         return TRUE;
     }
     case clickButton: {
         int index = indexOf(*card->spec, static_cast<int>(wParam));
-        if (index >= 0) finish(*card, index);
+        if (index >= 0 && IsWindowEnabled(card->buttons[index])) finish(*card, index);
         return answer(dialog, 0);
     }
     case WM_DPICHANGED:
@@ -630,7 +667,7 @@ extern "C" int32_t nt_ask_dialog(void *owner, const uint16_t *caption, const uin
                                  const uint16_t *const *buttons, const int32_t *ids, int32_t count, int32_t initial, int32_t cancel,
                                  int32_t destructive, const uint16_t *verification, int32_t *verified, const uint16_t *field, uint16_t *text, int32_t capacity,
                                  const uint16_t *const *choices, int32_t choiceCount, int32_t *choice, const uint8_t *qr, int32_t qrSize,
-                                 int32_t token) {
+                                 const uint16_t *qrText, const uint16_t *qrNotice, uint32_t staleButtons, int32_t token) {
     if (verified) *verified = 0;
     if (text && capacity > 0) text[0] = 0;
     Spec spec;
@@ -652,6 +689,9 @@ extern "C" int32_t nt_ask_dialog(void *owner, const uint16_t *caption, const uin
     if (qr && qrSize > 0) {
         spec.qr = qr;
         spec.qrSize = qrSize;
+        spec.qrText = wide(qrText);
+        spec.qrNotice = qrNotice ? wide(qrNotice) : L"";
+        spec.staleButtons = staleButtons;
     }
     spec.token = token;
     if (field && text && capacity > 0) {

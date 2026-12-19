@@ -131,7 +131,7 @@ extension Server {
                 capture: RemoteServerInstaller.capture,
                 run: { try RemoteServerInstaller.run($0, passthrough: true).status },
                 say: { print($0); fflush(stdout) },
-                refuse: { FileHandle.standardError.write(Data(($0 + "\n").utf8)) })
+                refuse: { StandardError.write($0 + "\n") })
             let code = try starter.start(TerminfoInstall.Connection(destination: destination),
                                          shipped: try? RemoteServerInstaller.release().version,
                                          options: .init(startServer: startServer, waitTerminal: waitTerminal))
@@ -161,7 +161,7 @@ enum RemoteServerInstaller {
             say("kept agterm-server \(version) on \(destination)")
             return 0
         case .refuse(let reason):
-            FileHandle.standardError.write(Data((reason + "\n").utf8))
+            StandardError.write(reason + "\n")
             return ServerInstall.refusedExitCode
         }
 

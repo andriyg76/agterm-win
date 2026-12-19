@@ -246,7 +246,7 @@ renumbering. Do not reintroduce a count anywhere.
 - `session.new`, `.duplicate`, `.remote.new`, `.companion.new`, `.companion.page`, `.companion.duplicate`, `.companion.convert`, `.companion.move`, `.companion.promote`, `.companion.page.attach`, `.page`, `.collapse`, `.expand`, `.close`, `.close.checked`, `.terminate`, `.select`, `.rename`, `.reveal`, `.move`, `.type`, `.split`,
   `.split.close`, `.swap`, `.lead`,
   `.scratch`, `.focus`, `.resize`, `.go`, `.copy`, `.paste`, `.paste.text`, `.selectall`, `.text`, `.search`, `.status`,
-  `.flag`, `.tint`, `.info`, `.progress`, `.seen`, `.restore`, `.restart`, `.background`, `.overlay.open`, `.overlay.close`, `.overlay.resize`,
+  `.flag`, `.snooze`, `.unsnooze`, `.tint`, `.info`, `.progress`, `.seen`, `.restore`, `.restart`, `.background`, `.overlay.open`, `.overlay.close`, `.overlay.resize`,
   `.overlay.reload`, `.overlay.navigate`,
   `.overlay.result`, `.overlay.submit`, `.overlay.copy`, `.overlay.text`, `.overlay.job.run`, `.overlay.page.serve`, `.overlay.hide`,
   `.overlay.show`, `.overlay.toggle`, `.overlay.follow`, `.overlay.search`, `.overlay.changes`, `.overlay.files`, `.overlay.wrap`, `.overlay.expand`,
@@ -257,13 +257,14 @@ renumbering. Do not reintroduce a count anywhere.
 - `quick`, `quick.type`, `quick.text`
 - `msg.send`, `msg.read`, `msg.ack`
 - `sidebar`, `sidebar.mode`, `sidebar.flagged-layout`, `sidebar.density`, `sidebar.workspace-weight`, `sidebar.expand`,
-  `sidebar.collapse`, `sidebar.width`,
+  `sidebar.collapse`, `sidebar.width`, `sidebar.panel.open`, `.reload`, `.close`, `.collapse`, `.expand`,
   `notify`
 - `font.inc`, `font.dec`, `font.reset`
 - `window.new`, `.list`, `.select`, `.go`, `.close`, `.rename`, `.delete`, `.resize`, `.move`, `.zoom`,
-  `.fullscreen`, `.minimize`, `.remote.open`, `.remote.dismiss`
+  `.fullscreen`, `.minimize`, `.remote.open`, `.remote.dismiss`, `.remote.reconnect`
 - `session.detach`, `session.reattach`, `workspace.detach`, `workspace.reattach`: a remote window's rows only
-- `keymap.reload`, `keymap.list`, `keymap.run`, `hooks.reload`, `hooks.list`, `browser.clear`, `browser.links`, `config.reload`, `theme.set`, `theme.list`,
+- `session.reconnect`
+- `keymap.reload`, `keymap.list`, `keymap.run`, `keymap.run.pane`, `hooks.reload`, `hooks.list`, `browser.clear`, `browser.links`, `config.reload`, `theme.set`, `theme.list`,
   `restore.capture`,
   `restore.clear`, `restore.mode`, `version`, `update.check`, `remote.list`
 - `recent.list`, `recent.open`, `recent.clear`, `session.undo`
@@ -315,6 +316,25 @@ so the release build CI tests runs them (#670).
 
 `phone pair|list|remove` and the hidden `phone redeem` are another. They read or edit this user's `~/.ssh/authorized_keys` through
 `AuthorizedPhones` and open no socket.
+Every address field that pairs (`--address`, Pair Phone's field, Add Phone's editable combo) takes `PairingAddress`: host or
+host:port, `[v6]:port`, the port defaulting to sshd's; `phone pair` refuses a `--port` that contradicts it, and
+`RemoteSession.phonePairCommand` sends the port as `--port`.
+Win32-OpenSSH runs a key's forced command as `DefaultShell -c COMMAND`, so the invite's command is written for the shell the
+registry names (`ForcedShell`): `"PATH"` for cmd and agterm-sh, `& 'PATH'` for PowerShell, which reads a quoted path followed
+by words as a parse error, and an unknown shell refuses the code.
+On Windows a dropped ssh connection never ends the session's stdin, so `phone pair --json` also ends when its nearest sshd
+ancestor exits (`PairInput.sshSession`).
+Each redeem writes one `PhoneRedeemRecord` line (invite id, phone name, key fingerprint, outcome, the exact refusal) to
+`HostLog`, the host's ordinary log, for people only: `agterm-win.log` on Windows, never `agterm-server.log`'s long-lived
+handle there; `agterm-server.log` on Linux; syslog on macOS. No code reads it back. A refused redeem also writes a
+`#agterm-refused` comment row beside the invite (`AuthorizedPhones.refuse`, the same lock), kept `refusalLife` past the
+invite's deadline; a waiting `phone pair` or Add Phone reads it there. A refusal that leaves the code valid (a bad request,
+key or name) is reported at once (`attempt` in `--json`, which an older reader skips) and the wait goes on; one whose
+invite ends is reported as `refused` with `reason` instead of closed or expired.
+`HostLog` also owns every log's size rule:
+past 4 MB the text moves to `NAME.1`, replacing it, and the file is truncated, never renamed, so agterm-server's redirected
+standard handles stay valid; agterm-server checks before each `ServerLog` line, other writers before each append under
+`NAME.lock`.
 `phone pair` issues a confirm invite: redeem writes a `#agterm-confirm:` request row sshd ignores, prints its digits as the
 first line, and holds the one ssh connection until `confirm`, `decline` or the request's deadline, since repeated logins
 trip OpenSSH's PerSourcePenalties. The Mac's Add Phone sheet issues plain invites; the sheet is its confirmation.
@@ -394,7 +414,10 @@ tunnels while its window is open (`window.list` `remote.forward`); a docker reco
 `RemoteHost.inspect` through `RemotesConf.ensureContainer`, and `server recreate` is a local-only CLI like `server install`.
 Core never detects Windows (#608): a Windows host is POSIX to every client through its `agterm-sh.exe`, which reaches
 whichever of agterm-win and agterm-server holds the shared state directory (#637), or with `--state-dir DIR` a server
-serving its own. agterm-win's `RemoteHost.inspect` asks
+serving its own.
+`agterm-sh` is a Go program (`agterm-windows/agterm-sh`, #764) that parses these builders' lines without agtermCore:
+its `testdata/lines.json` pins each line, and AgtermWinKitTests' `AgtermShLinesTests` fails when a builder changes one.
+agterm-win's `RemoteHost.inspect` asks
 `version` first and takes a reply listing `profiles` (only Windows hosts list them) as an answered Windows host:
 no install, start or #333 question, only the connect's protocol check.
 
@@ -406,6 +429,8 @@ no install, start or #333 question, only the connect's protocol check.
   `AppStore` checks the group's parent links on the main actor before closing it. Duplicate UUIDs of group members
   in that window and any pending companion close the operation would finalize cause a refusal. The command never forwards to
   another host or takes a catalog receipt. Read back removals through `tree` and `result.closed`.
+  agterm-server serves it too, with its catalog id as the window. Both hosts set `CatalogVersions.checkedClose`, which
+  the phone reads from a fresh snapshot before it offers Close Session.
 - `session.close` keeps legacy one-target hard close. Repeated targets are atomic and deduplicated; one
   unique target remains the legacy hard path. Multi-target close follows `closeGraceUndoEnabled`, creates
   one grouped undo/reopen record, and returns actual `affected`; selecting any recent group member restores
@@ -564,6 +589,15 @@ no install, start or #333 question, only the connect's protocol check.
   is `AppStore.navigationError`, never a wrap. The
   attention steps include `active` while the window's `attentionIncludesActive` tree field is true.
   They never cross windows; `attentionNavigationAcrossWindows` in the tree describes GUI navigation only.
+- `session.snooze` takes `until` (finite, future epoch seconds) and/or `wake`; `wake` alone is refused on a session
+  without a snooze of its own, so an expired snooze is never recreated. `session.unsnooze` on a companion its snoozed parent
+  hides clears the parent too. Both act per window: a remote-window row is saved in `RemoteWindowViewState.SessionView`,
+  an attached row in its snapshot, and neither reaches the server or origin, which keeps alerting. agterm-server serves
+  both for its own sessions, which is how the phone snoozes a server's session. The catalog's `CatalogSessionFields.snooze`
+  (`SnoozeWire`) is present on every session, since `showing` travels without a snooze of the session's own; the
+  phone tells a host predating snooze by its refusal of `session.snooze`.
+  Read back the node's `snoozedUntil`, `snoozeEffectiveUntil`, `snoozeWake`, `snoozeShowing`; [[sidebar]] owns
+  which callers wake a snoozed session.
 - `notify` requires body, defaults title and session, skips OSC focus suppression, increments unseen, and
   posts under the session's control slot (see [[notifications]]). When banners are disabled, return `ControlNotify.bannersOffNote` (#286); delivered
   requests omit text. Read through `unseen`.
@@ -1322,12 +1356,18 @@ no install, start or #333 question, only the connect's protocol check.
 - `HtmlBridge` speaks the wire protocol only (`{cmd, target, args}`, dotted names, typed fields) and
   fills only what a page left out: its session for session-targeted commands (the `session.` names bar
   `new`, `remote.new`, `go`, `undo`, `close.checked`, `overlay.job.run` and `overlay.page.serve`, plus `notify`,
-  the `font.*` trio, `keymap.run` and a non-GUI `ask.open` or `ask.agent`), its pane
+  the `font.*` trio, `keymap.run`, `keymap.run.pane` and a non-GUI `ask.open` or `ask.agent`), its pane
   for its own overlay commands, its window as `target` for the window-object commands and as `args.window`
   otherwise. An explicit target, `active`, window or batch resolves as over the socket; `zmx.attach`,
-  `zmx.attach.group`, `dashboard` and `recent.open` keep their ids and get the page's window when they name none, and `hooks.*`, which
+  `zmx.attach.group`, `dashboard`, `recent.open` and `session.flag clear` (`clearsFlags`: clear ignores its target, so it
+  would reach the frontmost window) keep their ids and get the page's window when they name none, and `hooks.*`, which
   refuse any window, and `browser.clear`, `browser.links`, `recent.list`, `recent.clear`, `update.check` and `remote.list` get none.
   `sidebar` and `sidebar.mode` read no window, so a page drives the frontmost one.
+  A `sidebar.panel.open` carrying `allWindows` gets no window either; an explicit one stays for the dispatcher to refuse.
+  A sidebar panel page builds through `request(from:panel:)`: its session default is its window's selected session
+  at request time, refused `no selected session in this window` with none, never another window's; its untargeted
+  `session.overlay.close` and `.reload` become `sidebar.panel.close` and `.reload` for its window (that reload loads the
+  panel's file, dropping `current`), and its other own-overlay commands are refused `a sidebar panel has no overlay slot`.
   `zmx.present`, `zmx.reset`, `catalog.subscribe`, `session.overlay.job.run`, `session.overlay.page.serve` and
   `session.companion.page.attach` are refused: a stream hand-off and post-reply work do not fit one request and reply.
 - The theme, markdown renderer, adapter and helper scripts install as ONE set: removing user scripts removes them
@@ -1837,8 +1877,10 @@ no install, start or #333 question, only the connect's protocol check.
   (`ProgressBook.lifetime`, 15 s after the last report, Ghostty's own figure), `exited` (`onExitHeld`, an overlay's
   held exit included, `respawnPrimaryPane`, `markSessionEnded` and a remote scratch's own exit; `handlePaneExit`
   otherwise reaches a close, promotion or reattach),
-  `closed` (`AppStore+Panes` split close and promotion, `closeOverlay`, `closePaneOverlay`, a pane overlay torn
-  down with its pane, `dropOriginScratch`), `replaced` (`replacePane`, a scratch reattach, a restart, a catalog replacement, a
+  `closed` (`releaseLeavingSession` for a hard or soft close, workspace removal and window close,
+  `releaseScratchOwnedState` for a scratch close and `dropScratchDaemon`, `AppStore+Panes` split close and
+  promotion, `closeOverlay`, `closePaneOverlay`, a pane overlay torn down with its pane, `dropOriginScratch`),
+  `replaced` (`replacePane`, a scratch reattach, a restart, a catalog replacement, a
   catalog page replacing a program in its row), `link-lost` (`ControlServer+RemoteReconnect`, a remote scratch
   through `PaneLead.linkLost`) and `disabled`
   (`SettingsModel.clearProgressIfDisabled`, `progress-style = false`, which also drops new reports).
@@ -1933,6 +1975,9 @@ no install, start or #333 question, only the connect's protocol check.
   command per name, so a name is the address; `CustomCommand.id` is minted per parse and never one.
   Ok means the process started: the command is detached, so its exit status is not the reply's, and a
   launch failure is an error carrying the reason.
+- `keymap.run.pane` is `keymap.run` in the left or right pane `args.paneID` names, resolved by
+  `Session.panePlacement`; a scratch or unknown id is refused. It is a separate name so an app predating it
+  refuses the request instead of running in the focused pane; `agtermctl keymap run --pane-id` sends it.
 - `keymap.reload` shares GUI reload and returns diagnostic count. `keymap.list` reports:
   resolved built-in actions and override state; live AppKit menu equivalents/menu/title/selector; path;
   custom commands with `repeats` and `errorHud` (booleans), `errorPosition` (canonical, default center), and optional
@@ -2150,13 +2195,15 @@ no install, start or #333 question, only the connect's protocol check.
 - `CommandRestore.restorePlan` owns precedence. Honor the immutable `rerun` launch mode, bypass
   denylist for deliberate pins, and type text verbatim. Document that persisted shell code may enter
   history and must not contain secrets.
+- A Live pane takes its pending pin in `ZmxLaunch.surfaceSeed` with the same precedence over capture and
+  creation command, as a create-only payload: an attach to a surviving or suppressed daemon consumes it unrun.
 - Reuse command/mode/pane/paneID. Validate mode, required set command, no control characters including tab,
   maximum 1024 UTF-8 bytes, and left/right/scratch. Shell metacharacters are allowed.
 - Pane ID resolves first. Unlike status, unknown pane ID without an explicit pane errors to avoid writing
   main accidentally. Reject scratch and right without a split.
 - Save checked and roll back memory on failure; report that the previous value remains. This durable shell
-  payload must never acknowledge an unsaved clear. Outside `rerun`, successful set and none save policy for
-  a future rerun launch and return a note naming the active mode; clear works without a note in every mode.
+  payload must never acknowledge an unsaved clear. In `none` mode, successful set and none save policy for
+  a future rerun or live launch and return a note naming the active mode; clear works without a note in every mode.
   None of these commands opts one session out of `live`.
 - Promotion moves persisted and pending right pins to main; split close clears both. Soft-close paths clear
   pending before retaining objects; duplicate copies neither.
@@ -2594,6 +2641,22 @@ no install, start or #333 question, only the connect's protocol check.
   on the origin and reaches the origin's socket, so without a stream the viewer sees terminal bytes only.
   Every terminal attach opens one; a page row has only its page channel. The viewer runs `ssh -T <host> agtermctl zmx present <session>`, whose far end
   bridges stdio to a `zmx.present` connection. The far-side `agtermctl` PATH precondition above applies.
+- A stream whose ssh exits 255 with `agent refused operation` and a `Permission denied (` line among its last stderr
+  lines closes with `RemotePresentationConnection.agentRefusedReason` (`refusedByAgent`, read by `ProcessLink`, which
+  drains stderr and waits for its end before closing) and stops retrying (#1253): a confirming agent such as Secretive
+  would otherwise prompt on every retry. The pause is the one exception to the stream's never-ending retry; a pane's
+  reconnect probe is still never classified. `RemotePresentationState.streamPaused` holds it apart from `connection`,
+  which a page root's page channel also writes, so its membership observer pauses with a notice too. A wake's
+  `retryNow` skips it; Retry Connection in the row menu and `session.reconnect` share `RemoteAttaching.reconnectStream`,
+  and a reattach builds a new client. Read back `presentation.paused`. Only a direct stream waits
+  `ControlServer.sshLoginWait` for its hello; a pooled one waits the 30 s stale limit, its login being the pool's.
+- A remote window's pool pauses instead: a master start that exits non-zero with the same two lines in what this start
+  appended to its `-E` log sets `SshConnectionPool.paused`, and `ready` then starts no master until `resume`. Every
+  pooled caller awaits `ready` before its own ssh, since `ControlMaster=auto` would log in itself with no master;
+  a pane attach waits on `-O check` and never logs in. `AppStore.catalogPaused` mirrors it (strip, row notices,
+  `remote.paused`), the catalog client waits for `reconnect` rather than retry, and `session.reconnect` on a row is
+  refused. `window.remote.reconnect` (the strip's Retry) resumes the pool and wakes the catalog and the row streams.
+  Only the master start gets `sshLoginWait`; other pool commands keep the runner's deadline.
 - The stream is newline-delimited JSON, `PresentationFrame` with `gen`, `rev` and a body. The hub registers
   a subscriber BEFORE it takes the snapshot and holds deltas until the snapshot is sent, so nothing falls
   between the two. A viewer drops a frame from another generation or an old revision, and skips an unknown

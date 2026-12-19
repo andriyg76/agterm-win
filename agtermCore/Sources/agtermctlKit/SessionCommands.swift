@@ -16,9 +16,9 @@ struct Session: ParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Session commands.",
         subcommands: [New.self, Duplicate.self, Close.self, Undo.self, Detach.self, Reattach.self, Select.self, Go.self, Rename.self, Reveal.self, Move.self, TypeText.self,
-                      Split.self, Swap.self, Lead.self, Scratch.self, Focus.self, Resize.self, Copy.self, Paste.self,
+                      Split.self, Swap.self, Lead.self, Reconnect.self, Scratch.self, Focus.self, Resize.self, Copy.self, Paste.self,
                       SelectAll.self,
-                      Text.self, Status.self, Restore.self, Restart.self, FlagCommand.self, Context.self, Info.self, ProgressCommand.self, Tint.self,
+                      Text.self, Status.self, Restore.self, Restart.self, FlagCommand.self, Snooze.self, Unsnooze.self, Context.self, Info.self, ProgressCommand.self, Tint.self,
                       Seen.self, Search.self, Background.self, Overlay.self, Hud.self, Wait.self,
                       Collapse.self, Expand.self, Convert.self]
     )
@@ -57,11 +57,14 @@ struct Session: ParsableCommand {
 
     struct Select: RequestCommand {
         static let configuration = CommandConfiguration(abstract: "Select a session.")
+        @Flag(name: .long, help: "Leave the folded workspace and parent holding it folded and the sidebar unscrolled.")
+        var noReveal = false
         @OptionGroup var target: TargetOptions
         @OptionGroup var options: ClientOptions
 
         func makeRequest() throws -> ControlRequest {
-            ControlRequest(cmd: .sessionSelect, target: target.target, args: options.withWindow())
+            ControlRequest(cmd: .sessionSelect, target: target.target,
+                           args: options.withWindow(noReveal ? ControlArgs(noReveal: true) : nil))
         }
     }
 
@@ -791,7 +794,7 @@ struct Session: ParsableCommand {
                         if options.json { SocketClient.printResponse(res, json: true) }
                         // a successful result must carry the status; its absence is a protocol violation, not success.
                         guard let code = res.response.result?.exitCode else {
-                            FileHandle.standardError.write(Data("error: result missing exit code\n".utf8))
+                            StandardError.write("error: result missing exit code\n")
                             throw ExitCode.failure
                         }
                         throw ExitCode(rawValue: Int32(code))

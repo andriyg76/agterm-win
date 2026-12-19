@@ -144,10 +144,10 @@ struct Zmx: ParsableCommand {
             if response.ok {
                 print(SocketClient.formatRemoteGroup(parent: response.result?.id, group: response.result?.remoteGroup))
             } else {
-                FileHandle.standardError.write(Data((SocketClient.formatResponse(response) + "\n").utf8))
+                StandardError.write(SocketClient.formatResponse(response) + "\n")
             }
             if response.result?.remoteGroup?.membershipKnown == false {
-                FileHandle.standardError.write(Data((SocketClient.remoteGroupNote(host: host) + "\n").utf8))
+                StandardError.write(SocketClient.remoteGroupNote(host: host) + "\n")
             }
         }
     }

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Знімок сесій · рецепти agterm-win</title>
+    <meta name="description" content="Зберігає всі відкриті сесії — з текою, командою, розмовою з Claude та останніми рядками екрана — у HTML-сторінку, яку можна переглядати. Для кожної сесії на сторінці є однорядкова команда відновлення." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Знімок сесій · рецепти agterm-win" />
+    <meta property="og:description" content="Зберігає всі відкриті сесії — з текою, командою, розмовою з Claude та останніми рядками екрана — у HTML-сторінку, яку можна переглядати. Для кожної сесії на сторінці є однорядкова команда відновлення." />
+    <meta property="og:image" content="../../assets/cookbook/session-snapshot-1.webp" />
+    <meta property="og:site_name" content="agterm-win" />
+    <link rel="icon" href="../../assets/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../../assets/favicon-32.png" />
+    <link rel="apple-touch-icon" href="../../assets/icon-180.png" />
+    <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="alternate" hreflang="en" href="https://agterm-win.gushuley.com/cookbook/session-snapshot" />
+    <link rel="alternate" hreflang="uk" href="https://agterm-win.gushuley.com/uk/cookbook/session-snapshot" />
+    <link rel="alternate" hreflang="x-default" href="https://agterm-win.gushuley.com/cookbook/session-snapshot" />
+    <script src="../../site.js"></script>
+    <link rel="stylesheet" href="../../style.css?v=13" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="wrap">
+        <a class="brand" href="../"><img src="../../assets/icon-180.png" alt="" />agterm-win</a>
+        <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">меню</button>
+        <nav id="site-nav">
+          <a href="../#install" class="keep">встановлення</a>
+          <a href="../#features">можливості</a>
+          <a href="../wsl">wsl</a>
+          <a href="../phone">iphone</a>
+          <a href="../cookbook/">рецепти</a>
+          <a href="../gallery">знімки</a>
+          <a href="https://github.com/andriyg76/agterm-win" class="keep">github</a>
+          <a href="../../cookbook/session-snapshot" class="lang" hreflang="en" lang="en">EN</a>
+          <a href="session-snapshot" class="lang" hreflang="uk" lang="uk" aria-current="true">УКР</a>
+        </nav>
+      </div>
+    </header>
+    <main class="doc">
+      <div class="hero wrap">
+        <div class="eyebrow">agterm-win 0.47.1 · <a href="./">рецепти</a></div>
+        <h1>Знімок сесій</h1>
+        <p class="lede">Зберігає всі відкриті сесії — з текою, командою, розмовою з Claude та останніми рядками екрана — у HTML-сторінку, яку можна переглядати. Для кожної сесії на сторінці є однорядкова команда відновлення.</p>
+        <p class="toc"><a href="#shots">В agterm-win</a> · <a href="#setup">Налаштування у WSL</a> · <a href="#windows">У Windows</a> · <a href="https://github.com/umputun/agterm/tree/master/cookbook/session-snapshot">Рецепт</a></p>
+      </div>
+
+      <section id="shots">
+        <div class="wrap">
+          <h2><a class="anchor" href="#shots">В agterm-win</a></h2>
+          <p class="sub">Сесія agterm-server у дистрибутиві Ubuntu, у щойно встановленому agterm-win з темою Nordic Blue Dark.</p>
+          <figure class="docshot" id="shot-1">
+            <a href="../../assets/cookbook/session-snapshot-1.webp"><img src="../../assets/cookbook/session-snapshot-1.webp" width="1920" height="1080" loading="lazy"
+              alt="Сторінка знімка agterm в оверлеї зі списком робочих просторів і сесій" /></a>
+            <figcaption>Сторінка знімка в HTML-оверлеї: усі робочі простори й сесії, у кожної — кнопка <em>copy</em> для її рядка відновлення.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="setup">
+        <div class="wrap">
+          <h2><a class="anchor" href="#setup">Налаштування у WSL</a></h2>
+          <p class="sub">У дистрибутиві, з копії теки рецепта.</p>
+          <pre><span class="prompt">$ </span>sudo apt install jq python3</pre>
+          <pre><span class="prompt">$ </span>mkdir -p ~/.local/share/agterm
+<span class="prompt">$ </span>cp -R session-snapshot ~/.local/share/agterm/
+<span class="prompt">$ </span>chmod +x ~/.local/share/agterm/session-snapshot/*.sh</pre>
+          <p>Потім з оболонки в сесії agterm:</p>
+          <pre><span class="prompt">$ </span>~/.local/share/agterm/session-snapshot/snapshot.sh
+<span class="prompt">$ </span>agtermctl session overlay open --html ~/agterm-snapshots/latest.html \
+    --size-percent 92 --target "$AGTERM_SESSION_ID"</pre>
+        </div>
+      </section>
+
+      <section id="windows">
+        <div class="wrap">
+          <h2><a class="anchor" href="#windows">У Windows</a></h2>
+          <ul>
+            <li><code>snapshot.sh --open</code> викликає <code>open</code> з macOS. У WSL показуйте сторінку натомість через <code>session overlay open --html</code>.</li>
+          </ul>
+          <p>Рецепт, як він працює і його обмеження: <a href="https://github.com/umputun/agterm/tree/master/cookbook/session-snapshot">cookbook/session-snapshot</a>.</p>
+          <p class="toc">← <a href="fzf-path-picker">Вибір шляху через FZF</a> · <a href="./">Усі рецепти</a> · <a href="annotate-document">Анотування документа</a> →</p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <span class="grow">agterm-win — порт <a href="https://agterm.com">agterm</a> від Umputun для Windows; дизайн інтерфейсу натхненний <a href="https://github.com/yeroo/agwinterm">agwinterm</a>, а підхід до хоста — <a href="https://github.com/melonamin/agterm-linux">agterm-linux</a>. Ліцензія MIT.</span>
+        <a href="https://github.com/andriyg76/agterm-win">Вихідний код</a>
+        <a href="https://github.com/andriyg76/agterm-win/issues">Задачі</a>
+        <a href="https://github.com/andriyg76/agterm-win/releases">Релізи</a>
+        <a href="https://community.chocolatey.org/packages/agterm-win">Chocolatey</a>
+      </div>
+    </footer>
+  </body>
+</html>

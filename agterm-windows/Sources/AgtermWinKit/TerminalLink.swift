@@ -30,16 +30,20 @@ public enum TerminalLink {
 
     /// logical is the text of the line holding cell `column` of buffer line `at`, joined with the rows it runs over:
     /// one the terminal wrapped, and one a program broke at the right edge (within `margin` cells) before a row that
-    /// starts indented, its indent dropped, as Claude Code breaks a long address. `line` gives nil past the buffer.
+    /// starts indented, its indent dropped, as Claude Code breaks a long address. An indent may end in a quote gutter
+    /// (`▎`) the broken row also starts with. `line` gives nil past the buffer.
     public static func logical(at: Int, column: Int, margin: Int = 3, span: Int = 8,
                                line: (Int) -> Line?) -> (text: [Character], index: Int) {
         guard let here = line(at) else { return ([], -1) }
-        func indent(_ runes: [UInt32]) -> Int { runes.prefix { $0 == 0 || $0 == 32 }.count }
+        func blanks(_ runes: [UInt32], from start: Int) -> Int { runes.dropFirst(start).prefix { $0 == 0 || $0 == 32 }.count }
         /// joins is the number of leading cells `next` drops to continue `row`, nil when it starts a line of its own
         func joins(_ row: Line, _ next: Line) -> Int? {
             if row.wrapped { return 0 }
             guard let last = row.runes.lastIndex(where: { $0 != 0 && $0 != 32 }), last >= row.runes.count - 1 - margin else { return nil }
-            let skip = indent(next.runes)
+            var skip = blanks(next.runes, from: 0)
+            if skip < next.runes.count, gutters.contains(next.runes[skip]), row.runes.prefix(skip + 1) == next.runes.prefix(skip + 1) {
+                skip += 1 + blanks(next.runes, from: skip + 1)
+            }
             return skip > 0 && skip < next.runes.count ? skip : nil
         }
         var rows = [(runes: here.runes, skip: 0)]
@@ -125,6 +129,9 @@ public enum TerminalLink {
         let characters = Array(path.prefix(3))
         return characters.count == 3 && characters[0].isASCII && characters[0].isLetter && characters[1] == ":" && characters[2] == "/"
     }
+
+    /// gutters are the bars a TUI draws down a quote's left edge
+    private static let gutters: Set<UInt32> = [0x2502, 0x2503, 0x258C, 0x258D, 0x258E, 0x258F]
 
     private static func separatesPath(_ character: Character) -> Bool {
         character.isWhitespace || "<>\"'`{}|^*?".contains(character)

@@ -340,12 +340,20 @@ import Testing
         #expect(try phones.list().isEmpty)
     }
 
-    @Test func aWindowsRedeemerIsDoubleQuotedAndItsInviteIsReadBack() throws {
+    // #752: sshd runs the command with OpenSSH's DefaultShell, and PowerShell rejected the quoted path cmd takes
+    @Test(arguments: [
+        (#"C:\Windows\System32\cmd.exe"#, #"restrict,command="\"C:\Program Files\agterm\agtermctl.exe\" phone redeem "#),
+        (#"C:\Users\a\.local\lib\agterm-server\agterm-sh.exe"#, #"restrict,command="\"C:\Program Files\agterm\agtermctl.exe\" phone redeem "#),
+        (#"C:\Program Files\PowerShell\7\pwsh.exe"#, #"restrict,command="& 'C:\Program Files\agterm\agtermctl.exe' phone redeem "#),
+        (#"C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe"#, #"restrict,command="& 'C:\Program Files\agterm\agtermctl.exe' phone redeem "#),
+        (#"C:\Program Files\Git\bin\bash.exe"#, #"restrict,command="'C:\Program Files\agterm\agtermctl.exe' phone redeem "#),
+    ])
+    func aWindowsInviteRunsUnderSshdsDefaultShellAndIsReadBack(defaultShell: String, prefix: String) throws {
         let id = UUID(uuidString: "11111111-2222-3333-4444-555555555555")!
-        let redeemer = #"C:\Program Files\agterm\agtermctl.exe"#
         let phones = AuthorizedPhones(file: file)
-        try phones.addInvite(invite(id), redeemer: redeemer, now: Self.day)
-        #expect(try contents().hasPrefix(#"restrict,command="\"C:\Program Files\agterm\agtermctl.exe\" phone redeem 11111111-2222-3333-4444-555555555555","#))
+        try phones.addInvite(invite(id), redeemer: #"C:\Program Files\agterm\agtermctl.exe"#,
+                             shell: ForcedShell.kind(defaultShell: defaultShell), now: Self.day)
+        #expect(try contents().hasPrefix(prefix + "11111111-2222-3333-4444-555555555555\","))
         #expect(try phones.inviteState(id) == .pending)
         try phones.removeInvite(id)
         #expect(try contents().isEmpty)
@@ -355,6 +363,10 @@ import Testing
         let phones = AuthorizedPhones(file: file)
         for path in ["agtermctl", "/a'b/agtermctl", "/a\"b/agtermctl", "/a\\b", #"C:\100%\agtermctl.exe"#, #"C:\a"b\agtermctl.exe"#] {
             #expect(throws: AuthorizedPhones.Failure.self) { try phones.addInvite(invite(), redeemer: path, now: Self.day) }
+        }
+        #expect(throws: AuthorizedPhones.Failure.self) {
+            try phones.addInvite(invite(), redeemer: #"C:\agterm\agtermctl.exe"#, shell: ForcedShell.kind(defaultShell: #"C:\tools\nu.exe"#),
+                                 now: Self.day)
         }
         #expect(!FileManager.default.fileExists(atPath: file.path))
     }

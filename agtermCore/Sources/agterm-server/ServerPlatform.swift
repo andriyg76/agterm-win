@@ -45,7 +45,8 @@ private func logToStateDirectory(_ stateDirectory: String) {
     try? FileManager.default.createDirectory(atPath: stateDirectory, withIntermediateDirectories: true)
     let path = (stateDirectory as NSString).appendingPathComponent("agterm-server.log")
     let log = path.withCString(encodedAs: UTF16.self) {
-        CreateFileW($0, DWORD(GENERIC_WRITE), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), nil, DWORD(CREATE_ALWAYS),
+        // appended across starts; `ServerLog` keeps it to `HostLog`'s two files
+        CreateFileW($0, DWORD(FILE_APPEND_DATA), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), nil, DWORD(OPEN_ALWAYS),
                     DWORD(FILE_ATTRIBUTE_NORMAL), nil)
     }
     let nulOut = "NUL".withCString(encodedAs: UTF16.self) {

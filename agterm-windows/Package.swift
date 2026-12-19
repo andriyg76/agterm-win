@@ -33,8 +33,6 @@ let package = Package(
         .target(name: "AgtermWinKit", dependencies: [.product(name: "agtermCore", package: "agtermCore"),
                                                      .product(name: "AgtermLaunchProfiles", package: "agtermCore"),
                                                      .product(name: "QRCodeGenerator", package: "swift-qrcode-generator")]),
-        // the ssh forced command that runs an upstream client's POSIX lines here (#331)
-        .executableTarget(name: "agterm-sh", dependencies: ["AgtermWinKit"], linkerSettings: [.linkedLibrary("kernel32")]),
         .testTarget(name: "AgtermWinKitTests", dependencies: ["AgtermWinKit"], path: "tests/AgtermWinKitTests"),
         .executableTarget(
             name: "agterm",

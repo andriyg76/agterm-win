@@ -27,6 +27,10 @@ public extension ControlActions {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("session.companion.page.attach"))
     }
 
+    func selectSession(_ target: String?, window: String?, reveal _: Bool) -> ControlResponse {
+        selectSession(target, window: window)
+    }
+
     // keeps an existing conformer's two-argument implementation answering
     func attachCompanionPage(_ target: String?, window: String?, acceptsFiles _: Bool) -> ControlResponse {
         attachCompanionPage(target, window: window)
@@ -207,6 +211,12 @@ public extension ControlActions {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("keymap.run"))
     }
 
+    /// `agterm-linux` may implement only the unpinned method; a pinned run it cannot place is refused.
+    func runCustomCommand(name: String, target: String?, window: String?, paneID: String?) -> ControlResponse {
+        guard paneID == nil else { return ControlResponse(ok: false, error: ControlActionsUnsupported.message("keymap.run.pane")) }
+        return runCustomCommand(name: name, target: target, window: window)
+    }
+
     func readRestoreMode() -> ControlResponse {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("restore.mode"))
     }
@@ -253,6 +263,11 @@ public extension ControlActions {
     func detachWorkspace(_: String?, window _: String?) -> ControlResponse { Self.remoteWindowOnly("workspace.detach") }
     func reattachWorkspace(_: String, window _: String?) -> ControlResponse { Self.remoteWindowOnly("workspace.reattach") }
     func dismissRemoteUnknown(window _: String?) -> ControlResponse { Self.remoteWindowOnly("window.remote.dismiss") }
+    func reconnectRemoteWindow(window _: String?) -> ControlResponse { Self.remoteWindowOnly("window.remote.reconnect") }
+
+    func reconnectSession(_: String?, window _: String?) -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message("session.reconnect"))
+    }
 
     static func remoteWindowOnly(_ command: String) -> ControlResponse {
         ControlResponse(ok: false, error: "\(command) acts only on a remote window")
@@ -364,6 +379,23 @@ public extension ControlActions {
         ControlResponse(ok: false, error: "sidebar.width is not supported by this control host")
     }
 
+    func openSidebarPanel(_: ControlSidebarPanelOpenOptions, window _: String?) -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message("sidebar.panel.open"))
+    }
+
+    func closeSidebarPanel(window _: String?) -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message("sidebar.panel.close"))
+    }
+
+    func reloadSidebarPanel(window _: String?) -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message("sidebar.panel.reload"))
+    }
+
+    func setSidebarPanelCollapsed(_ collapsed: Bool, window _: String?) -> ControlResponse {
+        let command = collapsed ? "sidebar.panel.collapse" : "sidebar.panel.expand"
+        return ControlResponse(ok: false, error: ControlActionsUnsupported.message(command))
+    }
+
     func closeSession(_ target: String?, window: String?, undoable: Bool) -> ControlResponse {
         guard !undoable else {
             return ControlResponse(ok: false, error: "session.close --undoable is not supported by this control host")
@@ -396,6 +428,14 @@ public extension ControlActions {
             return ControlResponse(ok: false, error: "session.overlay.resize: --width/--height are not supported by this control host")
         }
         return resizeSessionOverlay(target, window: window, sizePercent: sizePercent)
+    }
+
+    func snoozeSession(_: String?, window _: String?, until _: Date?, wake _: SnoozeWakeMode?) -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message("session.snooze"))
+    }
+
+    func unsnoozeSession(_: String?, window _: String?) -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message("session.unsnooze"))
     }
 
     func setSessionContext(_: String?, window _: String?, context _: String?) -> ControlResponse {

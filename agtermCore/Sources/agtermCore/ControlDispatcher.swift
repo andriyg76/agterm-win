@@ -32,6 +32,10 @@ public struct ControlDispatcher {
             return dispatchTint(request)
         case .workspaceDefaultDir:
             return dispatchWorkspaceDefaultDir(request)
+        case .sessionSnooze:
+            return dispatchSessionSnooze(request)
+        case .sessionUnsnooze:
+            return actions.unsnoozeSession(request.target, window: request.args?.window)
         case .sessionRestart:
             return await dispatchSessionRestart(request)
         case .sessionSplit, .sessionSplitClose, .sessionSwap, .sessionLead, .sessionScratch, .sessionFocus,
@@ -58,15 +62,20 @@ public struct ControlDispatcher {
                 .workspaceMove, .workspaceFocus, .workspaceFilter, .workspaceCollapse, .workspaceExpand,
                 .workspaceFlag:
             return dispatchWorkspaceCommand(request)
-        case .quick, .fontInc, .fontDec, .fontReset, .keymapReload, .keymapList, .keymapRun,
+        case .quick, .fontInc, .fontDec, .fontReset, .keymapReload, .keymapList, .keymapRun, .keymapRunPane,
                 .configReload, .notify, .themeSet, .themeList, .sidebar, .sidebarMode, .sidebarFlaggedLayout,
                 .sidebarDensity, .sidebarWorkspaceWeight, .sidebarExpand, .sidebarCollapse, .sidebarWidth, .restoreClear,
                 .restoreCapture, .version, .dialogStyle, .appIcon:
             return dispatchAppCommand(request)
         case .restoreMode, .zmxList, .zmxPrune, .zmxKill, .zmxKillPane, .zmxReset, .zmxTree, .zmxAttach, .zmxAttachGroup, .zmxPresent, .zmxScreen:
             return await dispatchZmxCommand(request)
-        case .sessionDetach, .sessionReattach, .workspaceDetach, .workspaceReattach, .windowRemoteDismiss:
+        case .sidebarPanelOpen, .sidebarPanelClose, .sidebarPanelReload, .sidebarPanelCollapse, .sidebarPanelExpand:
+            return dispatchSidebarPanelCommand(request)
+        case .sessionDetach, .sessionReattach, .workspaceDetach, .workspaceReattach, .windowRemoteDismiss,
+             .windowRemoteReconnect:
             return dispatchDetachCommand(request)
+        case .sessionReconnect:
+            return actions.reconnectSession(request.target, window: request.args?.window)
         case .catalogSubscribe:
             return await actions.catalogSubscribe()
         case .catalogOp:
@@ -248,7 +257,7 @@ public struct ControlDispatcher {
             // described by the target. The GUI half is the sidebar row's "Duplicate".
             return actions.duplicateSession(request.target, window: request.args?.window)
         case .sessionSelect:
-            return actions.selectSession(request.target, window: request.args?.window)
+            return actions.selectSession(request.target, window: request.args?.window, reveal: request.args?.noReveal != true)
         case .sessionGo:
             guard let dir = (request.args?.to).flatMap(SessionNavigation.init(wire:)) else {
                 return ControlResponse(ok: false, error: "session.go requires --to next|prev|first|last|next-attention|prev-attention|back|forward|N")
@@ -553,12 +562,19 @@ public struct ControlDispatcher {
             return actions.reloadKeymap()
         case .keymapList:
             return actions.listKeymap()
-        case .keymapRun:
+        case .keymapRun, .keymapRunPane:
             // matched exactly: trimming here would make a name that differs only by spaces unreachable
             guard let name = request.args?.name, !name.isEmpty else {
-                return ControlResponse(ok: false, error: "keymap.run requires a command name")
+                return ControlResponse(ok: false, error: "\(request.cmd.rawValue) requires a command name")
             }
-            return actions.runCustomCommand(name: name, target: request.target, window: request.args?.window)
+            var paneID: String?
+            if request.cmd == .keymapRunPane {
+                guard let token = request.args?.paneID, !token.isEmpty else {
+                    return ControlResponse(ok: false, error: "keymap.run.pane requires a pane id")
+                }
+                paneID = token
+            }
+            return actions.runCustomCommand(name: name, target: request.target, window: request.args?.window, paneID: paneID)
         case .version:
             return withLaunchProfiles(actions.appIdentity())
         case .configReload:

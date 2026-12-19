@@ -196,13 +196,16 @@ public struct HostIdentity: Sendable {
         }
     }
 
-    // the usable keys the listener presented; nil when nothing answered with a key of any type
+    // the usable keys the listener presented; nil when nothing answered with a key of any type. Asked twice: a first
+    // connection through a relay or hairpin NAT can go unanswered where the next one is not (#752)
     private func scan(address: String, port: Int) -> Set<Data>? {
-        guard PairingCode.isDialable(address),
-              let output = run(["ssh-keyscan", "-T", "3", "-p", String(port), address]) else { return nil }
-        let presented = String(decoding: output.stdout, as: UTF8.self).split(whereSeparator: \.isNewline)
-            .map { $0.split(separator: " ").map(String.init) }
-            .filter { $0.count >= 3 && !$0[0].hasPrefix("#") }
+        guard PairingCode.isDialable(address) else { return nil }
+        let presented = (0..<2).lazy.map { _ -> [[String]] in
+            guard let output = run(["ssh-keyscan", "-T", "5", "-p", String(port), address]) else { return [] }
+            return String(decoding: output.stdout, as: UTF8.self).split(whereSeparator: \.isNewline)
+                .map { $0.split(separator: " ").map(String.init) }
+                .filter { $0.count >= 3 && !$0[0].hasPrefix("#") }
+        }.first { !$0.isEmpty } ?? []
         guard !presented.isEmpty else { return nil }
         return Set(presented.compactMap { Self.publicKey(Array($0.dropFirst())) })
     }

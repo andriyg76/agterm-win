@@ -127,6 +127,12 @@ public final class PhonesModel {
         return await Self.offMain { try? store.inviteState(id) }
     }
 
+    /// refusal is the latest refused redeem of invite `id`, nil when none was recorded or the keys file cannot be read.
+    public func refusal(_ id: UUID) async -> AuthorizedPhones.InviteRefusal? {
+        let store = store
+        return await Self.offMain { try? store.refusal(id) }
+    }
+
     // a probe holds its thread for seconds, too long for the shared pool
     private nonisolated static func offMain<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
         await withCheckedContinuation { continuation in
@@ -189,6 +195,9 @@ public final class AddPhoneModel: PhonePairingFlow {
     public private(set) var address = ""
     public private(set) var port = 22
     public var changed: () -> Void = {}
+    public private(set) var refusedAttempt: String? { didSet { changed() } }
+    /// sshdPort is the port sshd reports, which an address typed without one dials.
+    private var sshdPort = 22
     private var live: PairingInvite?
     private var attempt = 0
     private let settings: PhonesModel
@@ -207,10 +216,20 @@ public final class AddPhoneModel: PhonePairingFlow {
         let choices = await settings.endpointChoices()
         addresses = choices.addresses.isEmpty ? ["localhost"] : choices.addresses
         port = choices.port
+        sshdPort = choices.port
     }
 
+    /// show takes `address` as `PairingAddress` reads it, host or host:port; empty is the first address found.
     public func show(address: String) async {
-        await show(address: address.isEmpty ? addresses.first ?? "localhost" : address, port: port)
+        guard !address.isEmpty else { return await show(address: addresses.first ?? "localhost", port: sshdPort) }
+        if let typed = PairingAddress.parse(address) { return await show(address: typed.host, port: typed.port ?? sshdPort) }
+        // the code on screen dials another address, so it goes too
+        self.address = address
+        attempt += 1
+        let mine = attempt
+        step = .preparing
+        if let previous = live, await settings.cancelInvite(previous) == nil, live?.id == previous.id { live = nil }
+        if mine == attempt { step = .refused("\(address) is not one IP address or DNS name, with an optional :port") }
     }
 
     /// This PC adds a phone that uses its code without asking, so there is nothing to answer.
@@ -220,6 +239,7 @@ public final class AddPhoneModel: PhonePairingFlow {
     /// A previous code that cannot be removed stops it, since two codes would then be valid.
     public func show(address: String, port: Int) async {
         self.address = address
+        self.port = port
         attempt += 1
         let mine = attempt
         step = .preparing
@@ -238,6 +258,7 @@ public final class AddPhoneModel: PhonePairingFlow {
                 return
             }
             live = invite
+            refusedAttempt = nil
             step = .issued(code, expires: invite.expires)
             await watch(invite, mine)
         case .refused(let reason):
@@ -256,6 +277,8 @@ public final class AddPhoneModel: PhonePairingFlow {
     // past the deadline the invite is removed under the file lock before its state is read, so a redeem that committed
     // first shows as added and none lands after
     private func watch(_ invite: PairingInvite, _ mine: Int) async {
+        var unexplained = 0
+        var reported: Date?
         while mine == attempt, !Task.isCancelled {
             let expired = now() >= invite.expires
             if expired { await settings.dropInvite(invite.id) }
@@ -267,15 +290,28 @@ public final class AddPhoneModel: PhonePairingFlow {
                 await settings.refresh()
                 return
             }
+            let refusal = await settings.refusal(invite.id)
+            guard mine == attempt else { return }
+            if let refusal, refusal.ended {
+                settings.invites.release(invite.id)
+                finish(.refused(refusal.reason))
+                return
+            }
+            if let refusal, refusal.at != reported {
+                reported = refusal.at
+                refusedAttempt = "\(refusal.name ?? "A phone") was refused: \(refusal.reason)"
+            }
             if expired {
                 finish(.expired)
                 return
             }
-            if state == .gone {
+            // a redeem records its refusal just after it removes the invite, so a code gone with none waits a poll for it
+            if state == .gone, unexplained >= 2 {
                 settings.invites.release(invite.id)
                 finish(.closed)
                 return
             }
+            if state == .gone { unexplained += 1 }
             try? await Task.sleep(for: poll)
         }
     }

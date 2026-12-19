@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Перемикач проєктів · рецепти agterm-win</title>
+    <meta name="description" content="Одна клавіша на проєкт: бічна панель показує лише робочі простори, назви яких починаються з префікса цього проєкту, а кнопка фільтра повертає решту." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Перемикач проєктів · рецепти agterm-win" />
+    <meta property="og:description" content="Одна клавіша на проєкт: бічна панель показує лише робочі простори, назви яких починаються з префікса цього проєкту, а кнопка фільтра повертає решту." />
+    <meta property="og:image" content="../../assets/cookbook/project-switcher-1.webp" />
+    <meta property="og:site_name" content="agterm-win" />
+    <link rel="icon" href="../../assets/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../../assets/favicon-32.png" />
+    <link rel="apple-touch-icon" href="../../assets/icon-180.png" />
+    <meta name="theme-color" content="#2e3440" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#eceff4" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="alternate" hreflang="en" href="https://agterm-win.gushuley.com/cookbook/project-switcher" />
+    <link rel="alternate" hreflang="uk" href="https://agterm-win.gushuley.com/uk/cookbook/project-switcher" />
+    <link rel="alternate" hreflang="x-default" href="https://agterm-win.gushuley.com/cookbook/project-switcher" />
+    <script src="../../site.js"></script>
+    <link rel="stylesheet" href="../../style.css?v=13" />
+  </head>
+  <body>
+    <header class="nav">
+      <div class="wrap">
+        <a class="brand" href="../"><img src="../../assets/icon-180.png" alt="" />agterm-win</a>
+        <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">меню</button>
+        <nav id="site-nav">
+          <a href="../#install" class="keep">встановлення</a>
+          <a href="../#features">можливості</a>
+          <a href="../wsl">wsl</a>
+          <a href="../phone">iphone</a>
+          <a href="../cookbook/">рецепти</a>
+          <a href="../gallery">знімки</a>
+          <a href="https://github.com/andriyg76/agterm-win" class="keep">github</a>
+          <a href="../../cookbook/project-switcher" class="lang" hreflang="en" lang="en">EN</a>
+          <a href="project-switcher" class="lang" hreflang="uk" lang="uk" aria-current="true">УКР</a>
+        </nav>
+      </div>
+    </header>
+    <main class="doc">
+      <div class="hero wrap">
+        <div class="eyebrow">agterm-win 0.47.1 · <a href="./">рецепти</a></div>
+        <h1>Перемикач проєктів</h1>
+        <p class="lede">Одна клавіша на проєкт: бічна панель показує лише робочі простори, назви яких починаються з префікса цього проєкту, а кнопка фільтра повертає решту.</p>
+        <p class="toc"><a href="#shots">В agterm-win</a> · <a href="#setup">Налаштування</a> · <a href="#agents">З агентами</a> · <a href="https://github.com/umputun/agterm/tree/master/cookbook/project-switcher">Рецепт</a></p>
+      </div>
+      <section id="shots">
+        <div class="wrap">
+          <h2><a class="anchor" href="#shots">В agterm-win</a></h2>
+          <p class="sub">Сесії PowerShell у власному вікні agterm-win, рецепт запускається клавішею через Git Bash, тема Nordic Blue Dark.</p>
+          <figure class="docshot" id="shot-1">
+            <a href="../../assets/cookbook/project-switcher-1.webp"><img src="../../assets/cookbook/project-switcher-1.webp" width="1813" height="1020" loading="lazy"
+              alt="Бічна панель з робочими просторами A / frontend, A / backend, B / billing, B / docs і scratch" /></a>
+            <figcaption>П’ять робочих просторів двох проєктів і один чернетковий.</figcaption>
+          </figure>
+          <figure class="docshot" id="shot-2">
+            <a href="../../assets/cookbook/project-switcher-2.webp"><img src="../../assets/cookbook/project-switcher-2.webp" width="1813" height="1020" loading="lazy"
+              alt="Бічна панель, відфільтрована до A / frontend і A / backend" /></a>
+            <figcaption>Ctrl+Alt+1 запускає <code>agt-only.sh A</code>: залишаються лише робочі простори проєкту A, а кнопка фільтра внизу бічної панелі підсвічується.</figcaption>
+          </figure>
+        </div>
+      </section>
+      <section id="setup">
+        <div class="wrap">
+          <h2><a class="anchor" href="#setup">Налаштування</a></h2>
+          <p class="sub">Нативно, з Git for Windows і jq (<code>winget install jqlang.jq</code>). У Git Bash:</p>
+          <pre><span class="prompt">$ </span>mkdir -p ~/bin
+<span class="prompt">$ </span>cp agt-only.sh ~/bin/
+<span class="prompt">$ </span>printf '#!/bin/sh\nexec jq.exe -b "$@"\n' &gt; ~/bin/jq</pre>
+          <p>Потім додайте по рядку на проєкт у <code>keymap.conf</code> (Edit ▸ Preferences ▸ Edit Keymap) і перезавантажте його:</p>
+          <pre>command "only A" ctrl+alt+1 "C:\Program Files\Git\bin\bash.exe" -lc "$HOME/bin/agt-only.sh A"
+command "only B" ctrl+alt+2 "C:\Program Files\Git\bin\bash.exe" -lc "$HOME/bin/agt-only.sh B"</pre>
+          <p>View ▸ Toggle Workspace Filter або <code>agtermctl workspace filter off</code> знову показує все й зберігає набір.</p>
+        </div>
+      </section>
+      <section id="agents">
+        <div class="wrap">
+          <h2><a class="anchor" href="#agents">З агентами</a></h2>
+          <ul>
+            <li>Називайте робочий простір кожного агента за його проєктом (<code>A / api</code>, <code>A / web</code>), і одна клавіша звузить бічну панель і MRU-панель до агентів цього проєкту: з версії 0.47.1 MRU-панель враховує фільтр робочих просторів.</li>
+            <li>Агент може перемкнути фільтр за вас: скіл agterm знає <code>workspace focus</code> і <code>workspace filter</code>, тож «покажи лише проєкт B» — це один запит.</li>
+            <li>Рецепт керує власним вікном ПК: agterm-server у WSL не підтримує фільтр робочих просторів (<a href="https://github.com/andriyg76/agterm-win/issues/336">#336</a>).</li>
+          </ul>
+          <p>Рецепт, як він працює і його обмеження: <a href="https://github.com/umputun/agterm/tree/master/cookbook/project-switcher">cookbook/project-switcher</a>.</p>
+          <p class="toc"><a href="./">Усі рецепти</a></p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <span class="grow">agterm-win — порт <a href="https://agterm.com">agterm</a> від Umputun для Windows; дизайн інтерфейсу натхненний <a href="https://github.com/yeroo/agwinterm">agwinterm</a>, а підхід до хоста — <a href="https://github.com/melonamin/agterm-linux">agterm-linux</a>. Ліцензія MIT.</span>
+        <a href="https://github.com/andriyg76/agterm-win">Вихідний код</a>
+        <a href="https://github.com/andriyg76/agterm-win/issues">Задачі</a>
+        <a href="https://github.com/andriyg76/agterm-win/releases">Релізи</a>
+        <a href="https://community.chocolatey.org/packages/agterm-win">Chocolatey</a>
+      </div>
+    </footer>
+  </body>
+</html>

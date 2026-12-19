@@ -176,6 +176,7 @@ final class AskPanel {
 
     private func run(_ key: NativeAsk.Key) {
         switch NativeAsk.apply(key, to: slot, navigation: &navigation) {
+        case .answer(let index) where !enabled(index): break
         case .answer(let index): finish { slot.answer(index) }
         case .escape: finish { slot.escape() }
         case .none:
@@ -192,7 +193,7 @@ final class AskPanel {
 
     fileprivate func click(x: Int32, y: Int32) {
         if let index = layout.buttons.firstIndex(where: { $0.contains(x: x, y: y) }) {
-            finish { slot.answer(index) }
+            if enabled(index) { finish { slot.answer(index) } }
             return
         }
         if let row = layout.rows.first(where: { $0.frame.contains(x: x, y: y) }) {
@@ -439,6 +440,18 @@ final class AskPanel {
         if case .app(let run) = slot { run.dialog.qr } else { nil }
     }
 
+    /// staleNotice stands in the QR's place while the field holds other text than the QR was made for.
+    private var staleNotice: String? {
+        guard case .app(let run) = slot, run.dialog.isStale(slot.draft?.text) else { return nil }
+        return run.dialog.staleQR?.notice
+    }
+
+    /// enabled is whether the button at `index` answers now: an app dialog's stale QR disables the buttons it names.
+    private func enabled(_ index: Int) -> Bool {
+        guard case .app(let run) = slot else { return true }
+        return run.dialog.enabled(askButton: index, text: slot.draft?.text)
+    }
+
     /// paintQR draws the code black on white whatever the theme, whole pixels a module, so a camera reads it.
     private func paintQR(_ qr: [[Bool]], in frame: Frame, context: HDC?) {
         let module = frame.width / Int32(qr.count)
@@ -482,7 +495,21 @@ final class AskPanel {
         }
         SetBkMode(context, TRANSPARENT)
         draw(ask.title, in: layout.title, font: boldFont, color: look.foreground, context: context)
-        if let qr, let frame = layout.qr { paintQR(qr, in: frame, context: context) }
+        if let notice = staleNotice, let frame = layout.qr {
+            fill(context, frame.rect, fieldColor)
+            frameRect(context, frame.rect, look.border)
+            let inset = cell
+            var text = RECT(left: frame.x + inset, top: frame.y, right: frame.x + frame.width - inset, bottom: frame.y + frame.height)
+            var measured = text
+            let flags = UINT(DT_CENTER) | UINT(DT_WORDBREAK) | UINT(DT_NOPREFIX)
+            SelectObject(context, font)
+            SetTextColor(context, ChromePalette.colorref(look.dim))
+            _ = withWide(notice) { DrawTextW(context, $0, -1, &measured, flags | UINT(DT_CALCRECT)) }
+            text.top += (frame.height - (measured.bottom - measured.top)) / 2
+            _ = withWide(notice) { DrawTextW(context, $0, -1, &text, flags) }
+        } else if let qr, let frame = layout.qr {
+            paintQR(qr, in: frame, context: context)
+        }
         if let message = ask.message, let frame = layout.message {
             draw(message, in: frame, font: font, color: look.dim, context: context)
         }
@@ -514,14 +541,15 @@ final class AskPanel {
         }
         for (index, frame) in layout.buttons.enumerated() where ask.buttons.indices.contains(index) {
             paintButton(ask.buttons[index], destructive: ask.buttons[index].id == ask.destructiveID,
-                        highlighted: navigation.highlighted == index, in: frame, context: context)
+                        highlighted: navigation.highlighted == index, enabled: enabled(index), in: frame, context: context)
         }
     }
 
-    private func paintButton(_ button: ControlAskButton, destructive: Bool, highlighted: Bool, in frame: Frame, context: HDC?) {
+    private func paintButton(_ button: ControlAskButton, destructive: Bool, highlighted: Bool, enabled: Bool, in frame: Frame, context: HDC?) {
         let label = NativeAsk.buttonLabel(button, destructive: !look.gui && destructive)
         let red = isDark ? Self.destructiveDark : Self.destructive
-        let fillColor: UInt32, textColor: UInt32
+        let fillColor: UInt32
+        var textColor: UInt32
         if look.gui {
             let tint = destructive ? red : look.accent
             fillColor = highlighted ? tint : blend(look.foreground, look.background, 0.1)
@@ -531,6 +559,7 @@ final class AskPanel {
             fillColor = highlighted ? look.foreground : blend(look.foreground, look.background, 0.12)
             textColor = highlighted ? look.background : look.foreground
         }
+        if !enabled { textColor = look.dim }
         var rect = frame.rect
         if look.gui {
             let brush = CreateSolidBrush(ChromePalette.colorref(fillColor))

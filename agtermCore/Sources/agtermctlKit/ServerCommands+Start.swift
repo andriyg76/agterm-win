@@ -101,7 +101,7 @@ extension Server {
                     }
                 },
                 say: { print($0) },
-                refuse: { FileHandle.standardError.write(Data(($0 + "\n").utf8)) })
+                refuse: { StandardError.write($0 + "\n") })
             let code = try starter.start(connection, shipped: try? ServerInstaller(effects: .live).releaseInfo().version,
                                          options: .init(startServer: startServer, waitTerminal: waitTerminal))
             if code != 0 { throw ExitCode(code) }

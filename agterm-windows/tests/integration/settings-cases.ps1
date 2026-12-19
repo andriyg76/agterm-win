@@ -37,7 +37,7 @@ $settingsIds = @{
     hooksDiagnostics = 151; reloadHooks = 152; alwaysDark = 153; dialogStyle = 154; serverUpdates = 155; appIcon = 156; inputLayoutMode = 157
     phonesSshd = 158; openSshSettings = 159; phonesList = 160; addPhone = 161; removePhone = 162; phonesNote = 163; phonesTheme = 172
     # SettingsWindow.elementBase plus the element's index in InterfaceElement.allCases
-    sessionName = 403; scratch = 408; overlayToggle = 410; newSession = 416; backForward = 401
+    sessionName = 403; scratch = 409; overlayToggle = 411; newSession = 417; backForward = 401
 }
 # NativeMenu.Command's raw values, which the shell's command message (WM_APP + 21, Keys.swift) carries
 $commandMessage = 0x8015; $newSessionCommand = 8; $settingsCommand = 19

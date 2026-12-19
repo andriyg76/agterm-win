@@ -186,7 +186,7 @@ public final class ControlStreamOwner: @unchecked Sendable {
         #if canImport(os)
         streamLogger.notice("\(message, privacy: .public)")
         #else
-        FileHandle.standardError.write(Data("control stream: \(message)\n".utf8))
+        CoreLog(category: "ControlStream").notice(message)
         #endif
     }
 

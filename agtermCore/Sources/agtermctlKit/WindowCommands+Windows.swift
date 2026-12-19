@@ -55,7 +55,7 @@ extension Window.Remote.Open {
         case .failed(let reason):
             // the app's reason already names the window
             let line = reason.hasPrefix("\(host):") ? reason : "\(host): \(reason)"
-            FileHandle.standardError.write(Data((line + "\n").utf8))
+            StandardError.write(line + "\n")
             throw ExitCode.failure
         }
     }
