@@ -32,6 +32,8 @@ public enum BuiltinAction: String, CaseIterable, Sendable {
     case newRemoteSession = "new_remote_session", attachRemoteAttention = "attach_remote_attention"
     case pairPhone = "pair_phone"
     case editFlaggedSessions = "edit_flagged_sessions", editFocusedWorkspaces = "edit_focused_workspaces"
+    case snooze1h = "snooze_1h", snooze4h = "snooze_4h", snooze8h = "snooze_8h", snooze1d = "snooze_1d", snooze2d = "snooze_2d",
+         snooze1w = "snooze_1w", goToSnoozed = "go_to_snoozed"
 
     /// The shipped default chord, or `nil` for a keyless action, which gains a key only when the user
     /// `map`s one. Every action that ships with a key returns it here, including the six arrow-bound ones —
@@ -125,7 +127,8 @@ public enum BuiltinAction: String, CaseIterable, Sendable {
              .clearStatus, .firstSession, .lastSession, .selectTheme, .toggleFlaggedView, .focusWorkspace,
              .toggleWorkspaceFilter, .previousWorkspace, .nextWorkspace, .toggleWorkspaceCollapse,
              .previousWindow, .nextWindow, .editFlaggedSessions, .editFocusedWorkspaces, .openRemoteWindow, .detachedSessions,
-             .newRemoteSession, .newRootSession, .pairPhone:
+             .newRemoteSession, .newRootSession, .pairPhone,
+             .snooze1h, .snooze4h, .snooze8h, .snooze1d, .snooze2d, .snooze1w, .goToSnoozed:
             return nil
         }
     }

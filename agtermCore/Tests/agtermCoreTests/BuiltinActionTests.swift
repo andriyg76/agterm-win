@@ -49,7 +49,9 @@ struct BuiltinActionTests {
         #expect(BuiltinAction.newRootSession.rawValue == "new_root_session")
         #expect(BuiltinAction.sessionBack.rawValue == "session_back")
         #expect(BuiltinAction.sessionForward.rawValue == "session_forward")
-        #expect(BuiltinAction.allCases.count == 63)
+        #expect(BuiltinAction.snooze1h.rawValue == "snooze_1h")
+        #expect(BuiltinAction.goToSnoozed.rawValue == "go_to_snoozed")
+        #expect(BuiltinAction.allCases.count == 70)
     }
 
     @Test func rejectsUnknownName() {
@@ -159,6 +161,7 @@ struct BuiltinActionTests {
             .newRemoteSession: nil,
             .newRootSession: nil,
             .pairPhone: nil,
+            .snooze1h: nil, .snooze4h: nil, .snooze8h: nil, .snooze1d: nil, .snooze2d: nil, .snooze1w: nil, .goToSnoozed: nil,
             .editFlaggedSessions: nil,
             .editFocusedWorkspaces: nil,
         ]
@@ -222,6 +225,7 @@ struct BuiltinActionTests {
             .toggleWorkspaceFilter, .previousWorkspace, .nextWorkspace, .toggleWorkspaceCollapse,
             .previousWindow, .nextWindow, .editFlaggedSessions, .editFocusedWorkspaces, .openRemoteWindow, .detachedSessions,
             .newRemoteSession, .newRootSession, .pairPhone,
+            .snooze1h, .snooze4h, .snooze8h, .snooze1d, .snooze2d, .snooze1w, .goToSnoozed,
         ]
         for action in keyless {
             #expect(action.macDefaultChord == nil, "expected nil default for \(action.rawValue)")

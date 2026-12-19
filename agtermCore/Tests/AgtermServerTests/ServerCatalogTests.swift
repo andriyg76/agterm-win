@@ -165,7 +165,7 @@ struct ServerCatalogTests {
         let reply = await serve(.version)
 
         #expect(reply.result?.versions == CatalogVersions(server: "1.2.3", protocolVersion: PresentationCodec.version,
-                                                          catalog: CatalogCodec.version, statusSince: true))
+                                                          catalog: CatalogCodec.version, statusSince: true, checkedClose: true))
     }
 
     @Test func theSnapshotCarriesTheCatalogItsVersionsAndEveryPane() async throws {

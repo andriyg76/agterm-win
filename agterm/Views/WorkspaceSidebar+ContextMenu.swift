@@ -209,6 +209,7 @@ extension WorkspaceSidebar.Coordinator {
             flag.representedObject = SessionBatchRequest(sessionIDs: sessionTargets)
             flag.isEnabled = !store.marksBlocked
             menu.addItem(flag)
+            menu.addItem(snoozeMenuItem(forSessions: sessionTargets))
             let tint = tintMenuItem(forSessions: sessionTargets)
             tint.isEnabled = !store.marksBlocked
             menu.addItem(tint)
@@ -218,6 +219,13 @@ extension WorkspaceSidebar.Coordinator {
                 reveal.representedObject = node
                 reveal.isEnabled = actions.canRevealSessionInFinder(node.id, in: store)
                 menu.addItem(reveal)
+                if store.session(withID: node.id)?.remotePresentation != nil {
+                    let retry = NSMenuItem(title: "Retry Connection", action: #selector(menuRetryConnection(_:)), keyEquivalent: "")
+                    retry.target = self
+                    retry.representedObject = node
+                    retry.isEnabled = actions.canRetryConnection(node.id)
+                    menu.addItem(retry)
+                }
             }
             let closeTitle = sessionCount == 1 ? "Close Session" : "Close \(sessionCount) Sessions"
             let close = NSMenuItem(title: closeTitle, action: #selector(menuClose(_:)), keyEquivalent: "")
@@ -358,7 +366,7 @@ extension WorkspaceSidebar.Coordinator {
         submenu.autoenablesItems = false
         for workspace in store.displayWorkspaces {
             let parents = workspace.sessions.filter { candidate in
-                guard candidate.parentID == nil, candidate.id != parentID else { return false }
+                guard candidate.parentID == nil, candidate.id != parentID, !store.isSnoozed(candidate) else { return false }
                 if case .success = store.canMoveCompanion(id, under: candidate.id) { return true }
                 return false
             }
@@ -403,6 +411,20 @@ extension WorkspaceSidebar.Coordinator {
         store.markForAttention(request.sessionIDs)
     }
 
+    /// snoozeMenuItem is the Snooze submenu for the menu's session targets, one return time for all of them.
+    private func snoozeMenuItem(forSessions ids: [UUID]) -> NSMenuItem {
+        let item = NSMenuItem(title: ids.count == 1 ? "Snooze" : "Snooze \(ids.count) Sessions", action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        for preset in SessionSnooze.presets {
+            submenu.addItem(SnoozeMenuTarget.item(SessionSnooze.presetTitle(preset.name)) { [weak self] in
+                guard let self else { return }
+                actions.snoozeSessions(ids, preset: preset.name, in: store)
+            })
+        }
+        item.submenu = submenu
+        return item
+    }
+
     @objc private func menuToggleFlag(_ sender: NSMenuItem) {
         guard let request = sender.representedObject as? SessionBatchRequest else { return }
         actions.toggleFlags(request.sessionIDs, in: store)
@@ -438,6 +460,11 @@ extension WorkspaceSidebar.Coordinator {
     @objc private func menuRevealInFinder(_ sender: NSMenuItem) {
         guard let node = sender.representedObject as? SidebarNode else { return }
         actions.revealSessionInFinder(node.id, in: store)
+    }
+
+    @objc private func menuRetryConnection(_ sender: NSMenuItem) {
+        guard let node = sender.representedObject as? SidebarNode else { return }
+        actions.retryConnection(node.id)
     }
 
     @objc private func menuNewSession(_ sender: NSMenuItem) {

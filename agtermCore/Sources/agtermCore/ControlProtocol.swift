@@ -30,6 +30,8 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case sessionType = "session.type"
     case sessionStatus = "session.status"
     case sessionFlag = "session.flag"
+    case sessionSnooze = "session.snooze"
+    case sessionUnsnooze = "session.unsnooze"
     case sessionContext = "session.context"
     case sessionInfo = "session.info"
     case sessionProgress = "session.progress"
@@ -105,6 +107,11 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case dialogStyle = "dialog.style"
     /// appIcon sets the app icon's color; fork delta, served only by agterm-win.
     case appIcon = "app.icon"
+    case sidebarPanelOpen = "sidebar.panel.open"
+    case sidebarPanelClose = "sidebar.panel.close"
+    case sidebarPanelReload = "sidebar.panel.reload"
+    case sidebarPanelCollapse = "sidebar.panel.collapse"
+    case sidebarPanelExpand = "sidebar.panel.expand"
     case notify
     case fontInc = "font.inc"
     case fontDec = "font.dec"
@@ -127,6 +134,9 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case windowRemoteOpen = "window.remote.open"
     /// windowRemoteDismiss drops a remote window's marks for actions whose outcome it could not learn.
     case windowRemoteDismiss = "window.remote.dismiss"
+    /// windowRemoteReconnect lets a remote window start new logins again after the SSH agent refused one, and
+    /// connects what waits for one now.
+    case windowRemoteReconnect = "window.remote.reconnect"
     /// sessionDetach hides a remote window's sessions on this Mac and leaves them running on its server; a parent
     /// takes its companions with it. sessionReattach shows a detached one again.
     case sessionDetach = "session.detach"
@@ -134,9 +144,14 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     /// workspaceDetach and workspaceReattach do the same for a remote window's workspace and everything in it.
     case workspaceDetach = "workspace.detach"
     case workspaceReattach = "workspace.reattach"
+    /// sessionReconnect launches a row's stream to its origin now, the way out of the pause a login refused by the
+    /// SSH agent leaves.
+    case sessionReconnect = "session.reconnect"
     case keymapReload = "keymap.reload"
     case keymapList = "keymap.list"
     case keymapRun = "keymap.run"
+    /// keymapRunPane is `keymap.run` in the pane `args.paneID` names, a separate name so an app predating it refuses it.
+    case keymapRunPane = "keymap.run.pane"
     case hooksReload = "hooks.reload"
     case hooksList = "hooks.list"
     case browserClear = "browser.clear"
@@ -280,6 +295,9 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// For `session.new`: create in the background without selecting or focusing (the CLI's `--no-select`);
     /// omitted/`false` keeps select-and-focus. Read back via the `tree` `active` flag — the new node is not it.
     public var noSelect: Bool?
+    /// noReveal is `session.select`'s `--no-reveal`: no expanding of the folded workspace or parent holding the
+    /// session and no scroll to it. A server predating it ignores it and reveals.
+    public var noReveal: Bool?
     /// Text to inject for `session.type` / `quick.type`; the search needle for `session.search`; the value
     /// for `session.context` mode `set`.
     public var text: String?
@@ -473,8 +491,8 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// width is window.resize width in points, ask.open width as an integer percent (10...100), or a floating
     /// overlay's content width in points for session.overlay.open/resize.
     public var width: Int?
-    /// height is window.resize height in points, or a floating overlay's content height in points for
-    /// session.overlay.open/resize.
+    /// height is window.resize height in points, a floating overlay's content height in points for
+    /// session.overlay.open/resize, or the requested height of a sidebar panel.
     public var height: Int?
     /// The sidebar divider position in points for `sidebar.width`, clamped server-side to
     /// `AppStore.sidebarWidthMin...sidebarWidthMax`. `Double`, not `width`'s `Int`: the divider drag writes a
@@ -521,8 +539,8 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// instead of explicit ids (the CLI's `--mru`). Mutually exclusive with
     /// `targets`/`close`, composes with the font flags; resolved app-side, which needs the store's recency.
     public var mru: Bool?
-    /// html is the absolute path of the page `session.overlay.open --html` shows instead of running `command`; `cwd`
-    /// is then WebKit's read grant.
+    /// html is the absolute path of the page `session.overlay.open --html` shows instead of running `command`, or the
+    /// page `sidebar.panel.open` shows; `cwd` is then WebKit's read grant.
     public var html: String?
     /// current makes `session.overlay.reload` reload the page the user navigated to, not the original file.
     public var current: Bool?
@@ -532,6 +550,8 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     public var url: String?
     /// javascript lets an `--html` or `--url` page run its own scripts (`--js`); off by default.
     public var javascript: Bool?
+    /// allWindows opens a `sidebar.panel.open` page in every window open now, each its own page; exclusive with `window`.
+    public var allWindows: Bool?
     /// acceptFiles hands a `--html --js` page the paths of files dropped or pasted on it (`--accept-files`); on
     /// `session.companion.page.attach` it says the asking Mac shows such a page.
     public var acceptFiles: Bool?
@@ -583,12 +603,16 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     public var viewer: String?
     /// context is an excerpt of the agent's text leading to an `ask.agent` question, shown with it in the phone list.
     public var context: String?
+    /// until is the epoch time a `session.snooze` returns the session at, absolute so every hop keeps one time.
+    public var until: Double?
+    /// wake is a `session.snooze` wake mode by its public name (`never`, `while-blocked`, `on-blocked`).
+    public var wake: String?
 
     public init(name: String? = nil, cwd: String? = nil, targets: [String]? = nil,
                 workspace: String? = nil, workspaceName: String? = nil,
                 createWorkspace: Bool? = nil, collapsed: Bool? = nil, minimized: Bool? = nil,
                 force: Bool? = nil, host: String? = nil,
-                noSelect: Bool? = nil,
+                noSelect: Bool? = nil, noReveal: Bool? = nil,
                 text: String? = nil, select: Bool? = nil, mode: String? = nil, axis: String? = nil,
                 command: String? = nil, wait: Bool? = nil, sizePercent: Int? = nil, full: Bool? = nil,
                 follow: Bool? = nil, message: String? = nil, detail: String? = nil, spinner: String? = nil,
@@ -618,7 +642,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
                 placeholder: String? = nil, choices: [ControlAskChoice]? = nil, multiple: Bool? = nil,
                 checked: [String]? = nil, other: String? = nil, undoable: Bool? = nil, expectCompanions: [String]? = nil,
                 tint: String? = nil, tintOn: [String]? = nil, recipients: [String]? = nil,
-                identity: String? = nil, ack: Bool? = nil, ids: [String]? = nil) {
+                identity: String? = nil, ack: Bool? = nil, ids: [String]? = nil, allWindows: Bool? = nil) {
         self.name = name
         self.cwd = cwd
         self.targets = targets
@@ -632,6 +656,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
         self.force = force
         self.host = host
         self.noSelect = noSelect
+        self.noReveal = noReveal
         self.text = text
         self.select = select
         self.mode = mode
@@ -730,6 +755,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
         self.identity = identity
         self.ack = ack
         self.ids = ids
+        self.allWindows = allWindows
     }
 }
 

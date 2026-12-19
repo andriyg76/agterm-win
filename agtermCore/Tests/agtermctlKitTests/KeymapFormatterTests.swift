@@ -172,6 +172,13 @@ struct KeymapFormatterTests {
             pair_phone                  -
             edit_flagged_sessions       -
             edit_focused_workspaces     -
+            snooze_1h                   -
+            snooze_4h                   -
+            snooze_8h                   -
+            snooze_1d                   -
+            snooze_2d                   -
+            snooze_1w                   -
+            go_to_snoozed               -
 
         commands:
             Deploy  cmd+shift+y
