@@ -292,7 +292,7 @@ public final class AddPhoneModel: PhonePairingFlow {
             }
             let refusal = await settings.refusal(invite.id)
             guard mine == attempt else { return }
-            if let refusal, expired || state == .gone {
+            if let refusal, refusal.ended {
                 settings.invites.release(invite.id)
                 finish(.refused(refusal.reason))
                 return

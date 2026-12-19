@@ -315,6 +315,20 @@ struct PhoneCommandsTests {
         #expect(events[1].reason == AuthorizedPhones.Failure.emptyName.message)
     }
 
+    @Test func aCodeThatOutlivesARefusedAttemptStillExpires() throws {
+        var tries = 0
+        let lines = try pair(["--json"], terminal: false, duringWait: { clock in
+            tries += 1
+            if tries == 1, let id = try? inviteID() {
+                let now = clock
+                _ = try? redeem(id, input: #"{"key": "\#(Self.p256)", "name": ""}"#, now: { now })
+            }
+            clock = clock.addingTimeInterval(120)
+        })
+        let events = try lines.map { try JSONDecoder().decode(PhonePairEvent.self, from: Data($0.utf8)) }
+        #expect(events.map(\.event) == [.code, .attempt, .expired])
+    }
+
     @Test func aRedeemJustBeforeTheDeadlineCountsWhenTheWaitWakesAfterIt() throws {
         let lines = try pair(answer: { _ in "y" }, duringWait: { clock in
             clock = clock.addingTimeInterval(PairingInvite.lifetime - 1)

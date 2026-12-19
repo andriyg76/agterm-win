@@ -269,11 +269,13 @@ public struct AuthorizedPhones: Sendable {
         return .gone
     }
 
-    /// InviteRefusal is a redeem of an invite that was refused: who asked, when the refusal was written, and why.
+    /// InviteRefusal is a redeem of an invite that was refused: who asked, when the refusal was written, why, and whether
+    /// it ended the invite or left the code usable.
     public struct InviteRefusal: Equatable, Sendable {
         public let name: String?
         public let reason: String
         public let at: Date
+        public let ended: Bool
     }
 
     /// refusalLife is how long a refusal outlives its invite, so a host whose wait ends with the invite still reads it.
@@ -288,9 +290,11 @@ public struct AuthorizedPhones: Sendable {
             var lines = AuthorizedKeysLines(current.bytes)
             let now = now()
             lines.removeRefusals { $0.id == id || $0.expires <= now }
-            let deadline = lines.invites.first(where: { $0.id == id })?.expires ?? now
+            let invite = lines.invites.first(where: { $0.id == id })
             let refusal = InviteRefusal(name: name.map(Self.cleanName).flatMap { $0.isEmpty ? nil : $0 },
-                                        reason: reason.split(whereSeparator: \.isNewline).joined(separator: " "), at: now)
+                                        reason: reason.split(whereSeparator: \.isNewline).joined(separator: " "), at: now,
+                                        ended: invite == nil)
+            let deadline = invite?.expires ?? now
             lines.append(Self.refusalLine(id, refusal, expires: deadline.addingTimeInterval(Self.refusalLife)))
             try write(lines.bytes, to: target, mode: current.mode)
         }
@@ -434,7 +438,7 @@ public struct AuthorizedPhones: Sendable {
 
     // a comment line: the marker with the invite, its deadline and when it was written, then the name or `-`, then the reason
     static func refusalLine(_ id: UUID, _ refusal: InviteRefusal, expires: Date) -> Data {
-        let marker = "\(refusalMarker):\(id.uuidString.lowercased()):\(Int(expires.timeIntervalSince1970)):\(Int(refusal.at.timeIntervalSince1970))"
+        let marker = "\(refusalMarker):\(id.uuidString.lowercased()):\(Int(expires.timeIntervalSince1970)):\(Int(refusal.at.timeIntervalSince1970)):\(refusal.ended ? "ended" : "kept")"
         return Data("\(marker) \(refusal.name ?? "-") \(refusal.reason)".utf8)
     }
 
@@ -672,10 +676,10 @@ struct AuthorizedKeysLines {
             let parts = text.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
             guard parts.count == 3 else { return nil }
             let marker = parts[0].split(separator: ":", omittingEmptySubsequences: false).map(String.init)
-            guard marker.count == 4, marker[0] == AuthorizedPhones.refusalMarker, let id = UUID(uuidString: marker[1]),
+            guard marker.count == 5, marker[0] == AuthorizedPhones.refusalMarker, let id = UUID(uuidString: marker[1]),
                   let deadline = TimeInterval(marker[2]), let at = TimeInterval(marker[3]) else { return nil }
             let refusal = AuthorizedPhones.InviteRefusal(name: parts[1] == "-" ? nil : parts[1], reason: parts[2],
-                                                         at: Date(timeIntervalSince1970: at))
+                                                         at: Date(timeIntervalSince1970: at), ended: marker[4] == "ended")
             return Refusal(index: index, id: id, expires: Date(timeIntervalSince1970: deadline), refusal: refusal)
         }
     }

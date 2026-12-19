@@ -169,7 +169,7 @@ struct Phone: ParsableCommand {
                     return
                 }
                 let refusal = try context.store.refusal(invite.id)
-                if let refusal, expired || state == .gone { return try refused(refusal, output: output) }
+                if let refusal, refusal.ended { return try refused(refusal, output: output) }
                 if let refusal, refusal.at != reported {
                     reported = refusal.at
                     let name = refusal.name ?? "a phone"
