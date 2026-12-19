@@ -1595,7 +1595,8 @@ final class NativeShell {
     }()
 
     /// paneRun takes pane `pane`'s `session.restore` pin and the argv it saved at the last quit, once, when this launch
-    /// re-runs commands or is Live (where only a daemon that did not survive runs the argv, and a pin never applies).
+    /// re-runs commands or is Live, where only a daemon that did not survive runs it: a surviving shell ignores the pin
+    /// too, as macOS Live mode runs it only as the daemon's creation command (upstream 1786c51a).
     func paneRun(_ stored: Session, pane: StatusPane) -> PaneRun? {
         let mode = zmx.decision.active
         guard [.rerun, .live].contains(mode) else { return nil }
@@ -1604,7 +1605,7 @@ final class NativeShell {
         let capture = stored.takePendingForegroundCommand(pane: pane).flatMap {
             WindowsRestore.directoryIsGone(stored.launchDirectory(of: pane)) ? nil : $0
         }
-        return WindowsRestore.paneRun(pin: mode == .rerun ? pin : nil, capture: capture, denylist: Self.restoreDenylist)
+        return WindowsRestore.paneRun(pin: pin, capture: capture, denylist: Self.restoreDenylist)
     }
 
     /// captureForegroundCommands fills each local pane's foreground slot from what its shell runs now, as macOS
@@ -2267,10 +2268,22 @@ final class NativeShell {
         if reopened { localsChanged(selectionMoved: true) }
     }
 
-    /// undoClose undoes the newest close still inside its grace period.
+    /// undoClose undoes the newest close still inside its grace period: a local one, else a server row's Terminate, as
+    /// a Mac's chord follows Reopen Closed Item (upstream ff0e37be). The selected session's server goes first.
     private func undoClose() {
-        guard localStore.undoPendingClose() else { return }
-        localsChanged(selectionMoved: true)
+        if localStore.undoPendingClose() { return localsChanged(selectionMoved: true) }
+        let owner = selected.flatMap(server(of:))
+        guard let server = ([owner].compactMap { $0 } + servers).first(where: { !$0.remote.actions.undoIDs.isEmpty }),
+              let undo = server.remote.actions.takeUndo() else { return }
+        Task { @MainActor in
+            let response = await server.remote.perform(.undoClose(undo))
+            log("native shell: undo close on \(server.label): \(response.ok ? "ok" : response.error ?? "failed")")
+        }
+    }
+
+    /// canUndoClose is whether Reopen Closed Item has a close to undo: a local one, or a server row's Terminate.
+    private var canUndoClose: Bool {
+        localStore.pendingCloseSummary != nil || servers.contains { !$0.remote.actions.undoIDs.isEmpty }
     }
 
     /// localsChanged follows a change to the local store: terminals start and end with their sessions, and when the
@@ -4137,7 +4150,7 @@ final class NativeShell {
                                    canRenameSession: canRename(selected), canRestartSession: canRestart(selected),
                                    canRevealSession: revealDirectory(selected) != nil,
                                    canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
-                                   recent: localRecent.list, remoteRecent: localRecent.remote, canUndoClose: localStore.pendingCloseSummary != nil,
+                                   recent: localRecent.list, remoteRecent: localRecent.remote, canUndoClose: canUndoClose,
                                    canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
                                    canOpenDetached: canOpenDetached, canNewRemoteSession: canNewRemoteSession,
                                    canAttachRemote: canNewRemoteSession, canRecreateContainer: canRecreateContainer,
@@ -4205,7 +4218,7 @@ final class NativeShell {
                           canRevealSession: revealDirectory(selected) != nil, hasSelection: visibleTerminal.hasSelection,
                           canPaste: IsClipboardFormatAvailable(UINT(CF_UNICODETEXT)), view: viewState,
                           canNewRootSession: canLaunchInSidebar(rootSidebarDestination), structure: activeStructure,
-                          recent: localRecent.list, remoteRecent: localRecent.remote, canUndoClose: localStore.pendingCloseSummary != nil,
+                          recent: localRecent.list, remoteRecent: localRecent.remote, canUndoClose: canUndoClose,
                           canClearStatus: selected.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
                           canOpenDetached: canOpenDetached, canNewRemoteSession: canNewRemoteSession,
                           canAttachRemote: canNewRemoteSession, canRecreateContainer: canRecreateContainer, windows: windowMenu,

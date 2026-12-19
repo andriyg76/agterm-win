@@ -29,8 +29,8 @@ extension NativeStructure {
                 return failure("failed to save the restore override, the previous value is still in effect")
             }
             var result = ControlResult(id: id.uuidString, pane: pane.rawValue)
-            if update.pin != .unpin, zmx.decision.active != .rerun {
-                result.text = "saved for rerun mode; active restore mode is \(zmx.decision.active.rawValue)"
+            if update.pin != .unpin, zmx.decision.active == .none {
+                result.text = "saved for rerun and live modes; active restore mode is none"
             }
             return ControlResponse(ok: true, result: result)
         }

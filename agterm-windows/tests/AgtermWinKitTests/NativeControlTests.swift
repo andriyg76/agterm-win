@@ -2119,7 +2119,7 @@ struct NativeControlRestoreTests {
         let id = host.add("cmd")
         let set = await restore(host, id, mode: "set", command: "ping -t localhost")
         #expect(set.ok && set.result?.id == id.uuidString && set.result?.pane == "left")
-        #expect(set.result?.text == "saved for rerun mode; active restore mode is live")
+        #expect(set.ok && set.result?.text == nil)  // Live runs a pin when its daemon must be made again (upstream 1786c51a)
         #expect(await node(host, id)?.restoreCommand == "ping -t localhost")
         #expect(await restore(host, id, mode: "none").ok)
         #expect(await node(host, id)?.restoreCommand == "")
