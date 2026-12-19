@@ -62,12 +62,13 @@ public enum MarkdownPage {
     }
 
     /// linkGrant is what a page opened on `path` may follow links within, nil when its links stay text: a relative
-    /// path, a target that is not markdown, or a folder that is `/` or `home`, all judged with symlinks resolved.
+    /// path, a target that is not markdown, or a folder that is `/`, a drive's root or `home`, all judged with symlinks resolved.
     public static func linkGrant(for path: String, home: String = NSHomeDirectory()) -> MarkdownLinkGrant? {
-        guard path.hasPrefix("/") else { return nil }
+        guard HtmlOverlay.isAbsolutePath(path) else { return nil }
         let file = real(path)
         let root = URL(fileURLWithPath: file).deletingLastPathComponent().path
-        guard isMarkdown(file), root != "/", root != real(home) else { return nil }
+        guard isMarkdown(file), !isBroad(root),
+              comparable(root, windows: foldsCase) != comparable(real(home), windows: foldsCase) else { return nil }
         return MarkdownLinkGrant(path: file, root: root)
     }
 
@@ -76,10 +77,10 @@ public enum MarkdownPage {
     /// the request and its symlink-resolved target are markdown strictly inside the grant's root, so a
     /// `guide.md` alias of a `.env` is refused.
     public static func linkedDocument(_ requested: String, grant: MarkdownLinkGrant) -> String? {
-        guard requested.hasPrefix("/"), isMarkdown(requested),
+        guard HtmlOverlay.isAbsolutePath(requested), isMarkdown(requested),
               let lexical = lexicalPath(requested, folder: grant.root) else { return nil }
         let file = real(lexical)
-        return isMarkdown(file) && file != grant.root && HtmlOverlay.contains(grant.root, file) ? lexical : nil
+        return isMarkdown(file) && strictlyInside(grant.root, file) ? lexical : nil
     }
 
     private static func isMarkdown(_ path: String) -> Bool {
@@ -114,25 +115,77 @@ public enum MarkdownPage {
     /// lexical check runs first, so a reference outside the folder is refused without touching the filesystem.
     static func localPath(_ reference: String, folder: String) -> String? {
         guard let lexical = lexicalPath(reference, folder: folder) else { return nil }
-        let realRoot = real(LinkPolicy.lexicallyNormalizedAbsolutePath(folder)), file = real(lexical)
-        return file != realRoot && HtmlOverlay.contains(realRoot, file) ? file : nil
+        guard let root = lexicalForm(folder).map({ styled(LinkPolicy.lexicallyNormalizedAbsolutePath($0), as: folder) }) else { return nil }
+        let realRoot = real(root), file = real(lexical)
+        return strictlyInside(realRoot, file) ? file : nil
     }
 
     /// lexicalPath joins one decoded reference to `folder` and normalizes it without reading the filesystem,
     /// nil unless the result lies strictly inside the folder: no `~`, no scheme, no `..` escape.
+    /// A Windows folder (`D:\docs`, `\\server\share\docs`, or `/D:/docs` as a URL path) takes `\` as a separator and
+    /// answers in the folder's own spelling.
     public static func lexicalPath(_ reference: String, folder: String) -> String? {
-        guard folder.hasPrefix("/"), !reference.isEmpty else { return nil }
+        guard let base = lexicalForm(folder), !reference.isEmpty else { return nil }
+        let windows = isWindows(folder)
+        let reference = windows ? reference.replacingOccurrences(of: "\\", with: "/") : reference
         let candidate: String
-        if reference.hasPrefix("/") {
-            candidate = reference
+        if reference.hasPrefix("/") || (windows && isDrive(reference.prefix { $0 != "/" })) {
+            guard let absolute = lexicalForm(reference) else { return nil }
+            candidate = absolute
         } else if reference.hasPrefix("~") || hasScheme(reference) {
             return nil
         } else {
-            candidate = folder + "/" + reference
+            candidate = base + "/" + reference
         }
-        let root = LinkPolicy.lexicallyNormalizedAbsolutePath(folder)
+        let root = comparable(LinkPolicy.lexicallyNormalizedAbsolutePath(base), windows: windows)
         let lexical = LinkPolicy.lexicallyNormalizedAbsolutePath(candidate)
-        return lexical != root && HtmlOverlay.contains(root, lexical) ? lexical : nil
+        let folded = comparable(lexical, windows: windows)
+        guard folded != root, folded.hasPrefix(root == "/" ? "/" : root + "/") else { return nil }
+        return styled(lexical, as: folder)
+    }
+
+    /// folder is the folder of `path`, a page's absolute path on its origin, split lexically so a Windows origin's
+    /// `D:\docs\page.md` gives `D:\docs` on any viewer; nil for a relative path.
+    public static func folder(of path: String) -> String? {
+        guard lexicalForm(path) != nil else { return nil }
+        let windows = isWindows(path)
+        guard let cut = path.lastIndex(where: { $0 == "/" || (windows && $0 == "\\") }), cut > path.startIndex else {
+            return path.hasPrefix("/") ? "/" : nil
+        }
+        return String(path[..<cut])
+    }
+
+    /// lexicalForm is `path` rooted at a single `/` for the lexical checks, nil when it is not absolute: a POSIX path
+    /// as is, `D:\docs` as `/D:/docs`, a UNC path `\\server\share` (or `//server/share`) as `/server/share`.
+    private static func lexicalForm(_ path: String) -> String? {
+        let forward = path.replacingOccurrences(of: "\\", with: "/")
+        if isUNC(path) { return "/" + forward.drop { $0 == "/" } }
+        if path.hasPrefix("/") { return path }
+        let drive = forward.prefix { $0 != "/" }
+        return isDrive(drive) && (forward.count == 2 || forward.dropFirst(2).first == "/") ? "/" + forward : nil
+    }
+
+    private static func isUNC(_ path: String) -> Bool { path.hasPrefix("\\\\") || path.hasPrefix("//") }
+
+    private static func isWindows(_ folder: String) -> Bool {
+        isUNC(folder) || !folder.hasPrefix("/") || folder.split(separator: "/").first.map(isDrive) == true
+    }
+
+    /// isBroad is true for `/`, a drive's root and a share's root, which no page's links may span.
+    private static func isBroad(_ folder: String) -> Bool {
+        guard let form = lexicalForm(folder) else { return true }
+        let parts = LinkPolicy.lexicallyNormalizedAbsolutePath(form).split(separator: "/")
+        return parts.isEmpty || (parts.count == 1 && isDrive(parts[0])) || (isUNC(folder) && parts.count <= 2)
+    }
+
+    /// styled answers a lexical result in the spelling of the folder it was judged against.
+    private static func styled(_ lexical: String, as folder: String) -> String {
+        if isUNC(folder) { return "/" + lexical }
+        return folder.hasPrefix("/") ? lexical : String(lexical.dropFirst())
+    }
+
+    private static func isDrive<S: StringProtocol>(_ component: S) -> Bool {
+        component.count == 2 && component.first?.isASCII == true && component.first?.isLetter == true && component.last == ":"
     }
 
     private static func hasScheme(_ reference: String) -> Bool {
@@ -141,6 +194,22 @@ public enum MarkdownPage {
         guard let first = scheme.first, first.isLetter else { return false }
         return scheme.allSatisfy { $0.isLetter || $0.isNumber || "+-.".contains($0) }
     }
+
+    /// strictlyInside is whether `file` lies under `root`, both resolved on this machine, in its own case rule.
+    private static func strictlyInside(_ root: String, _ file: String) -> Bool {
+        let root = comparable(root, windows: foldsCase), file = comparable(file, windows: foldsCase)
+        return file != root && HtmlOverlay.contains(root, file)
+    }
+
+    private static func comparable(_ path: String, windows: Bool) -> String { windows ? path.lowercased() : path }
+
+    /// foldsCase is whether this machine names a file in any case: a folder spelled like a drive (`/C:/docs`) is
+    /// still case-sensitive on Linux.
+    #if os(Windows)
+    private static let foldsCase = true
+    #else
+    private static let foldsCase = false
+    #endif
 
     private static func real(_ path: String) -> String {
         URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path

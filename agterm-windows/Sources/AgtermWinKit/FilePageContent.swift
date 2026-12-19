@@ -48,8 +48,27 @@ public struct FilePageContent: Equatable, Sendable {
     /// the page's budget; a picture left out renders as its alt text.
     public static func markdown(_ markdown: String, folder: String?, assets: PageAssets) -> Result<FilePageContent, PageFailure> {
         guard !assets.markdownScript.isEmpty, !assets.style.isEmpty else { return .failure(PageFailure("Markdown renderer resources are not bundled")) }
-        let images = folder.map { embed(imageReferences(in: markdown, folder: $0)) } ?? MarkdownPage.Embedded()
+        var embedding = PictureEmbedding()
+        for image in folder.map({ MarkdownPage.imageReferences(in: markdown, folder: $0) }) ?? [] {
+            guard let room = embedding.room(for: image) else { continue }
+            embedding.add(image, try? BoundedFile.read(path: image.path, maxBytes: room).get())
+        }
+        let images = embedding.embedded
         return .success(FilePageContent(html: MarkdownPage.html(markdown: markdown, images: images, style: assets.style),
+                                        scripts: assets.markdownScript, blockNetwork: false, pageScripts: true))
+    }
+
+    /// remoteMarkdown builds a page shown for another host from `markdown`, the file at `path` there; `fetch` reads one
+    /// of its pictures there, nil when it cannot, and fetching stops once the page's budget is spent.
+    public static func remoteMarkdown(_ markdown: String, path: String, assets: PageAssets,
+                                      fetch: (String) async -> Data?) async -> Result<FilePageContent, PageFailure> {
+        guard !assets.markdownScript.isEmpty, !assets.style.isEmpty else { return .failure(PageFailure("Markdown renderer resources are not bundled")) }
+        var embedding = PictureEmbedding()
+        for image in MarkdownPage.folder(of: path).map({ MarkdownPage.remoteImageReferences(in: markdown, folder: $0) }) ?? [] {
+            guard embedding.room(for: image) != nil else { continue }
+            embedding.add(image, await fetch(image.path))
+        }
+        return .success(FilePageContent(html: MarkdownPage.html(markdown: markdown, images: embedding.embedded, style: assets.style),
                                         scripts: assets.markdownScript, blockNetwork: false, pageScripts: true))
     }
 
@@ -79,51 +98,42 @@ public struct FilePageContent: Equatable, Sendable {
             PageFailure($0 == .tooLarge ? "html file too large (over \(DocumentPage.maxBytes >> 20) MB): \(path)" : "unreadable html file: \(path)")
         }
     }
+}
 
-    /// imageReferences is `MarkdownPage.imageReferences` for a drive-letter folder, which the core's POSIX check refuses:
-    /// references are judged lexically against a stand-in root, then mapped into `folder` and kept only while the
-    /// symlink-resolved file stays inside it.
-    static func imageReferences(in markdown: String, folder: String) -> [(reference: String, path: String)] {
-        let stand = "/agterm-page/"
-        let base = URL(fileURLWithPath: folder, isDirectory: true).standardizedFileURL
-        let inside = comparable(base.resolvingSymlinksInPath().path) + "/"
-        return MarkdownPage.remoteImageReferences(in: markdown, folder: String(stand.dropLast())).compactMap { image in
-            guard image.path.hasPrefix(stand) else { return nil }
-            let file = base.appendingPathComponent(String(image.path.dropFirst(stand.count))).standardizedFileURL
-            return comparable(file.resolvingSymlinksInPath().path).hasPrefix(inside) ? (image.reference, file.path) : nil
+/// PictureEmbedding embeds a markdown page's pictures as they are read, within the page's budget, as the Mac's
+/// `MarkdownEmbedding` does.
+struct PictureEmbedding {
+    private(set) var embedded = MarkdownPage.Embedded()
+    private var read: [String: Int?] = [:]
+    private var bytes = 0
+    private var pixels = 0
+
+    /// room is how many bytes reading `image` may take, nil when it needs no read: a file already read, whose
+    /// reference is recorded here, or a spent budget.
+    mutating func room(for image: MarkdownPage.Image) -> Int? {
+        if let known = read[image.path] {
+            if let known { embedded.references[image.reference] = known }
+            return nil
         }
+        guard read.count < MarkdownPage.maxImages, bytes < MarkdownPage.maxImageBytes, pixels < MarkdownPage.maxImagePixels else { return nil }
+        return MarkdownPage.maxImageBytes - bytes
     }
 
-    // NTFS paths compare case-insensitively, and Foundation hands them back with either separator
-    private static func comparable(_ path: String) -> String {
-        var path = path.replacingOccurrences(of: "\\", with: "/").lowercased()
-        while path.hasSuffix("/") { path.removeLast() }
-        return path
-    }
-
-    static func embed(_ references: [(reference: String, path: String)]) -> MarkdownPage.Embedded {
-        var embedded = MarkdownPage.Embedded(), read: [String: Int?] = [:]
-        var bytes = 0, pixels = 0
-        for image in references {
-            if let known = read[image.path] {
-                if let known { embedded.references[image.reference] = known }
-                continue
-            }
-            guard read.count < MarkdownPage.maxImages, bytes < MarkdownPage.maxImageBytes, pixels < MarkdownPage.maxImagePixels else { continue }
-            guard case .success(let data) = BoundedFile.read(path: image.path, maxBytes: MarkdownPage.maxImageBytes - bytes),
-                  let mime = ImagePage.mimeType(sniffing: data), let size = ImageHeader.size(data),
-                  ImagePage.allowsPixels(width: size.width, height: size.height),
-                  pixels + size.width * size.height <= MarkdownPage.maxImagePixels else {
-                read[image.path] = .some(nil)
-                continue
-            }
-            bytes += data.count
-            pixels += size.width * size.height
-            embedded.uris.append("data:\(mime);base64,\(data.base64EncodedString())")
-            read[image.path] = embedded.uris.count - 1
-            embedded.references[image.reference] = embedded.uris.count - 1
+    /// add records what reading `image` gave: a picture inside the budget is embedded, and anything else, a failed
+    /// read included, leaves the reference to its alt text.
+    mutating func add(_ image: MarkdownPage.Image, _ data: Data?) {
+        guard let data, data.count <= MarkdownPage.maxImageBytes - bytes,
+              let mime = ImagePage.mimeType(sniffing: data), let size = ImageHeader.size(data),
+              ImagePage.allowsPixels(width: size.width, height: size.height),
+              pixels + size.width * size.height <= MarkdownPage.maxImagePixels else {
+            read[image.path] = .some(nil)
+            return
         }
-        return embedded
+        bytes += data.count
+        pixels += size.width * size.height
+        embedded.uris.append("data:\(mime);base64,\(data.base64EncodedString())")
+        read[image.path] = embedded.uris.count - 1
+        embedded.references[image.reference] = embedded.uris.count - 1
     }
 }
 

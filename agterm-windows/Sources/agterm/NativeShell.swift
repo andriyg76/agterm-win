@@ -3282,7 +3282,10 @@ final class NativeShell {
                     guard let channel else { throw PageLoadFailure.noChannel }
                     let fetched = try await channel.fetch(path: path)
                     guard let markdown = String(data: fetched.data, encoding: .utf8) else { throw PageLoadFailure.unreadable }
-                    let content = try FilePageContent.markdown(markdown, folder: nil, assets: pageAssets).get()
+                    // pictures come over the page channel as the Mac's replica fetches them; the origin judges each
+                    let content = try await FilePageContent.remoteMarkdown(markdown, path: path, assets: pageAssets) {
+                        try? await channel.fetch(path: $0).data
+                    }.get()
                     frame.configure(scripts: content.scripts, pageScripts: content.pageScripts, blockNetwork: false)
                     frame.load(document: content.html)
                 case .document(let path):
