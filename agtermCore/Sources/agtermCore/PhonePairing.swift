@@ -17,6 +17,9 @@ public struct PhonePairEvent: Codable, Equatable, Sendable {
     public var digits: String?
     public var expires: Int?
     public var reason: String?
+    /// warning is something on the host that can stop the code from working, sent with `code`: a clock that is not
+    /// synchronized (#760).
+    public var warning: String?
 
     public init(_ event: Kind, name: String? = nil, expires: Date? = nil, reason: String? = nil) {
         self.event = event
@@ -75,10 +78,13 @@ public protocol PhonePairingFlow: AnyObject {
     func close() async
     /// refusedAttempt is why the host refused the last phone that used the live code, which stays valid.
     var refusedAttempt: String? { get }
+    /// warning is the host's word on what can stop its codes from working, such as an unsynchronized clock.
+    var warning: String? { get }
 }
 
 public extension PhonePairingFlow {
     var refusedAttempt: String? { nil }
+    var warning: String? { nil }
 }
 
 /// RemotePhonePairing pairs a phone with a remote window's host: it runs the host's `agtermctl phone pair --json` over
@@ -92,6 +98,7 @@ public final class RemotePhonePairing: PhonePairingFlow {
     public private(set) var port = 22
     public private(set) var user = ""
     public private(set) var refusedAttempt: String? { didSet { changed() } }
+    public private(set) var warning: String? { didSet { changed() } }
     @ObservationIgnored public var changed: () -> Void = {}
     public let host: String
 
@@ -158,6 +165,7 @@ public final class RemotePhonePairing: PhonePairingFlow {
             port = code.port
             user = code.user
             refusedAttempt = nil
+            warning = event.warning
             step = .issued(code, expires: expires)
         case .attempt:
             refusedAttempt = "\(event.name ?? "A phone") was refused: \(event.reason ?? "\(host) refused")"

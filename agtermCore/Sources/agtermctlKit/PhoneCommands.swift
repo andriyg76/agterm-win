@@ -84,12 +84,15 @@ struct Phone: ParsableCommand {
             var isTerminal: () -> Bool = { isatty(STDIN_FILENO) != 0 }
             /// answer reads one typed line, nil at end of input or once `deadline` passes.
             var answer: (_ deadline: Date) -> String? = { Pair.readAnswer(from: STDIN_FILENO, until: $0) }
+            var clockSynchronized: () -> Bool? = { ClockSync.synchronized() }
         }
 
         func execute(_ context: Context, output: (String) -> Void) throws {
             guard json || context.isTerminal() else {
                 throw SocketClientError("phone pair asks you to confirm the phone, so it needs a terminal or --json")
             }
+            let warning = context.clockSynchronized() == false ? ClockSync.warning : nil
+            if let warning, !json { StandardError.write("warning: \(warning)\n") }
             var identity = context.identity
             if sshd != nil || sshdConfig != nil { identity = identity.serving(sshd: sshd ?? "sshd", config: sshdConfig) }
             let typed = address.flatMap(PairingAddress.parse)
@@ -111,7 +114,7 @@ struct Phone: ParsableCommand {
                 }
             }
             do {
-                try show(code, invite, addresses: json ? identity.addresses() : [], output: output)
+                try show(code, invite, addresses: json ? identity.addresses() : [], warning: warning, output: output)
                 try waitForPhone(invite, context, output: output)
             } catch {
                 if context.now() < invite.expires {
@@ -132,11 +135,13 @@ struct Phone: ParsableCommand {
             return "could not remove the pairing code (\(reason)), so it stays valid until \(clock(invite.expires))"
         }
 
-        private func show(_ code: PairingCode, _ invite: PairingInvite, addresses: [String], output: (String) -> Void) throws {
+        private func show(_ code: PairingCode, _ invite: PairingInvite, addresses: [String], warning: String?,
+                          output: (String) -> Void) throws {
             if json {
                 var event = PhonePairEvent(.code, expires: invite.expires)
                 event.url = code.url
                 event.addresses = addresses
+                event.warning = warning
                 return output(event.line)
             }
             guard let qr = Self.terminalQR(code.url) else { throw SocketClientError("cannot draw the pairing code as a QR code") }
@@ -333,6 +338,8 @@ struct Phone: ParsableCommand {
         func execute(store: AuthorizedPhones, input: Data, log: (String) -> Void = { _ in }, now: @escaping () -> Date = Date.init,
                      pause: @escaping () -> Void = { Thread.sleep(forTimeInterval: 0.5) }, output: (String) -> Void) throws {
             var entry = PhoneRedeemRecord(invite: invite)
+            entry.expires = Foundation.UUID(uuidString: invite).flatMap { try? store.inviteDeadline($0) }
+            entry.checked = now()
             do {
                 entry.outcome = try redeem(store: store, input: input, entry: &entry, clock: (now, pause), output: output)
             } catch {

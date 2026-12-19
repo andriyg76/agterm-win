@@ -8,6 +8,8 @@ public enum TestHook: String, CaseIterable, Sendable {
     /// the waits `TestHooks.deadline` reads take `shortDeadlineScale` of their time, so a case reaches a timeout's
     /// outcome without waiting it out
     case shortDeadlines = "short-deadlines"
+    /// `ClockSync.synchronized` answers false, so a case shows a host's unsynchronized-clock warning (#760)
+    case unsynchronizedClock = "unsynchronized-clock"
 }
 
 /// TestHooks reads `AGTERM_TEST_HOOKS`, a comma-separated list of hook names, in every build.

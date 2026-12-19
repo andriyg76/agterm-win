@@ -72,6 +72,7 @@ struct PhoneCommandsTests {
         context.interrupted = interrupted
         context.isTerminal = { terminal }
         context.answer = answer
+        context.clockSynchronized = { nil }
         try Phone.Pair.parse(arguments).execute(context, output: { lines.append($0) })
         return lines.joined(separator: "\n").components(separatedBy: "\n")
     }
@@ -131,6 +132,7 @@ struct PhoneCommandsTests {
     @Test func aJSONClientGoingAwayRemovesTheCode() throws {
         var context = Phone.Pair.Context(identity: identity(), store: phones, redeemer: Self.redeemer)
         context.isTerminal = { false }
+        context.clockSynchronized = { nil }
         context.now = { Self.start }
         context.wait = { throw PairInput.Closed() }
         var lines: [String] = []
@@ -279,6 +281,7 @@ struct PhoneCommandsTests {
         let log = home.appendingPathComponent("agterm-win.log")
         var context = Phone.Pair.Context(identity: identity(), store: phones, redeemer: Self.redeemer)
         context.isTerminal = { false }
+        context.clockSynchronized = { nil }
         context.now = { Self.start }
         context.wait = {
             guard let id = try? inviteID() else { return }
@@ -295,6 +298,8 @@ struct PhoneCommandsTests {
         #expect(events.last == PhonePairEvent(.refused, name: "Pocket", reason: AuthorizedPhones.Failure.keyAddedElsewhere.message))
         let logged = try String(contentsOf: log, encoding: .utf8)
         #expect(logged.contains("outcome=refused") && logged.contains("key=SHA256:"))
+        let deadline = Self.start.addingTimeInterval(PairingInvite.lifetime).formatted(.iso8601)
+        #expect(logged.contains("expires=\(deadline) checked=\(Self.start.formatted(.iso8601))"))
     }
 
     // a refusal that leaves the code valid is reported at once, and the code still adds the next phone

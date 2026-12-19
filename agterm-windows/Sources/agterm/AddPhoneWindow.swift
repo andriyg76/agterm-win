@@ -293,6 +293,7 @@ final class AddPhoneWindow {
         case .issued(_, let expires):
             setText(.status, "Code expires in \(AddPhoneModel.remaining(until: expires, now: Date())) and works once.")
             setText(.caution, model.refusedAttempt.map { "\($0); the code still works." }
+                ?? model.warning.map { "Warning: \($0)." }
                 ?? "Anyone who scans it before then can add a phone to your account.")
         case .preparing:
             setText(.status, "Preparing the code\u{2026}")

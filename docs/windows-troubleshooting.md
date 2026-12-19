@@ -80,6 +80,14 @@ distribution again.
 `agterm-server heal-user-manager` in the distribution runs the repair by hand: exit 0 repaired, 4 still hidden,
 3 no user manager.
 
+## A pairing code reads as expired right after it was made
+
+The phone checks the code's deadline, which the host wrote with its own clock, against the phone's clock, so a host
+clock that is off makes a fresh code read as expired. Add Phone and `agtermctl phone pair` warn when this PC's clock is
+not synchronized (`w32tm /query /status`; `timedatectl` on a Linux host). Sync it with `w32tm /resync`, or turn on
+**Set time automatically** in Settings ▸ Time & language. The `phone redeem:` log line gives the code's `expires` and the
+host's time when it `checked` it.
+
 ## SmartScreen warns on first run
 
 The GitHub installer and portable ZIP are not code-signed yet, so SmartScreen shows a warning the first time.

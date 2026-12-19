@@ -133,6 +133,9 @@ public final class PhonesModel {
         return await Self.offMain { try? store.refusal(id) }
     }
 
+    /// clockSynchronized is `ClockSync.synchronized`, asked off the main actor.
+    public func clockSynchronized() async -> Bool? { await Self.offMain { ClockSync.synchronized() } }
+
     // a probe holds its thread for seconds, too long for the shared pool
     private nonisolated static func offMain<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
         await withCheckedContinuation { continuation in
@@ -196,6 +199,7 @@ public final class AddPhoneModel: PhonePairingFlow {
     public private(set) var port = 22
     public var changed: () -> Void = {}
     public private(set) var refusedAttempt: String? { didSet { changed() } }
+    public private(set) var warning: String? { didSet { changed() } }
     /// sshdPort is the port sshd reports, which an address typed without one dials.
     private var sshdPort = 22
     private var live: PairingInvite?
@@ -217,6 +221,7 @@ public final class AddPhoneModel: PhonePairingFlow {
         addresses = choices.addresses.isEmpty ? ["localhost"] : choices.addresses
         port = choices.port
         sshdPort = choices.port
+        if await settings.clockSynchronized() == false { warning = ClockSync.warning }
     }
 
     /// show takes `address` as `PairingAddress` reads it, host or host:port; empty is the first address found.

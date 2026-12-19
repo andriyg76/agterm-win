@@ -702,6 +702,8 @@ function Invoke-DirectLogin($Shell, [string]$Url) {
 # the phone takes through Copy Code (where a camera would read the QR), logs in to the runner's sshd and is added at once,
 # the dialog says so, and Remove takes the phone off the list again.
 $shellPreparations["settings-phone-pair"] = { param($state) Save-PhoneKeys; Enable-RunnerSshd }
+# the code also warns that this PC's clock is not synchronized (#760), which the hook stands in for
+$shellLaunches["settings-phone-pair"] = @{ Environment = { @{ AGTERM_TEST_HOOKS = "unsynchronized-clock" } } }
 $shellCaseLimits["settings-phone-pair"] = 300
 $shellTeardowns["settings-phone-pair"] = { param($Shell) Restore-PhoneKeys }
 $shellCases["settings-phone-pair"] = {
@@ -711,6 +713,10 @@ $shellCases["settings-phone-pair"] = {
         return @()
     }
     $failures = @()
+    # without the hook the warning would follow the runner's real clock
+    $env:AGTERM_TEST_HOOKS = "unsynchronized-clock"
+    try { $hooks = (& $ctl test-hooks 2>&1 | Out-String).Trim() } finally { Remove-Item Env:AGTERM_TEST_HOOKS }
+    if ($hooks -notmatch '"unsynchronized-clock"') { return @("this build does not honor the unsynchronized-clock test hook: $hooks") }
     $window = Get-ShellWindow $Shell
     if (-not $window) { return @("no shell window") }
     $settings = Open-Settings $Shell $window "phones"
@@ -723,6 +729,9 @@ $shellCases["settings-phone-pair"] = {
     if (-not $dialog) { return @("Add Phone did not open") }
     if (-not (Wait-Until { [AgtermSettings]::IsWindowEnabled([AgtermSettings]::GetDlgItem($dialog, $addPhoneIds.copy)) } 30)) {
         return @("Add Phone showed no code: $(Get-AddPhoneText $dialog 'added')")
+    }
+    if ((Get-AddPhoneText $dialog "caution") -notmatch "clock is not synchronized") {
+        $failures += "Add Phone does not warn of the unsynchronized clock: $(Get-AddPhoneText $dialog 'caution')"
     }
     Save-Snapshot $Shell "settings-phone-qr" $dialog
 
@@ -752,8 +761,8 @@ $shellCases["settings-phone-pair"] = {
     Save-Snapshot $Shell "settings-phone-refused" $dialog
     # sshd runs the redeem without AGTERM_STATE_DIR, so its line is in the default state directory's log
     $hostLog = Join-Path $env:USERPROFILE ".local\state\agterm-win\agterm-win.log"
-    $logged = if (Test-Path -LiteralPath $hostLog) { Get-Content -LiteralPath $hostLog | Select-String "phone redeem: .*outcome=refused" } else { $null }
-    if (-not $logged) { $failures += "agterm-win.log has no refused redeem line" }
+    $logged = if (Test-Path -LiteralPath $hostLog) { Get-Content -LiteralPath $hostLog | Select-String "phone redeem: .*outcome=refused .*expires=\S+Z checked=\S+Z" } else { $null }
+    if (-not $logged) { $failures += "agterm-win.log has no refused redeem line with the code's deadline and the check time" }
     $kept = @(Get-Content -LiteralPath $phoneKeys.File | ? { $_ -notmatch 'foreign-phone' })
     [IO.File]::WriteAllText($phoneKeys.File, (($kept + "") -join "`n"))
     Push-AddPhoneButton $dialog "renew"

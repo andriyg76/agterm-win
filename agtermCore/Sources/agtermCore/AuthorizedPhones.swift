@@ -269,6 +269,12 @@ public struct AuthorizedPhones: Sendable {
         return .gone
     }
 
+    /// inviteDeadline is invite `id`'s deadline as this host's clock reads it, nil once the invite is gone.
+    public func inviteDeadline(_ id: UUID) throws -> Date? {
+        guard let target = try resolve(creating: false), let current = try read(target) else { return nil }
+        return AuthorizedKeysLines(current.bytes).invites.first(where: { $0.id == id })?.expires
+    }
+
     /// InviteRefusal is a redeem of an invite that was refused: who asked, when the refusal was written, why, and whether
     /// it ended the invite or left the code usable.
     public struct InviteRefusal: Equatable, Sendable {
