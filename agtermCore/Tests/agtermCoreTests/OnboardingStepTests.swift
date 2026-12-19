@@ -19,4 +19,13 @@ struct OnboardingStepTests {
         #expect(OnboardingStep.next(after: completed) == nil)
         #expect(OnboardingStep.next(after: Int.max) == nil)
     }
+
+    @Test func hookInstallRespectsWelcomeAndRetriesMigratedProfiles() {
+        #expect(OnboardingStep.shouldInstallHooks(progress: 1, choice: nil))
+        #expect(OnboardingStep.shouldInstallHooks(progress: nil, choice: nil))
+        #expect(OnboardingStep.shouldInstallHooks(progress: 1, choice: true))
+        #expect(!OnboardingStep.shouldInstallHooks(progress: 1, choice: false))
+        #expect(!OnboardingStep.shouldInstallHooks(progress: 0, choice: nil))
+        #expect(!OnboardingStep.shouldInstallHooks(progress: 0, choice: true))
+    }
 }

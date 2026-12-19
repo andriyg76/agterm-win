@@ -97,10 +97,7 @@ enum NativeApp {
                 saveSettings()
             }
         }
-        if settings.lastOnboardingStep != 0,
-           settings.installAgentHooks ?? FileManager.default.fileExists(
-            atPath: AgentHooksSetup.folder(home: FileManager.default.homeDirectoryForCurrentUser).path
-        ) {
+        if OnboardingStep.shouldInstallHooks(progress: settings.lastOnboardingStep, choice: settings.installAgentHooks) {
             installAgentHooks(version: version)
         }
         // a broken settings.json reads as Fresh shells, which must not end the shells Live mode kept (umputun/agterm#1211)

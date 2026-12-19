@@ -13,4 +13,9 @@ public enum OnboardingStep: Int, CaseIterable, Sendable {
     public static func next(after completed: Int) -> Self? {
         allCases.first { $0.rawValue > completed }
     }
+
+    /// Existing profiles without a saved choice retain the pre-onboarding install retry.
+    public static func shouldInstallHooks(progress: Int?, choice: Bool?) -> Bool {
+        progress != 0 && (choice ?? true)
+    }
 }
