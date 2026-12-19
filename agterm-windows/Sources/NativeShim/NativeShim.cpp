@@ -374,20 +374,6 @@ struct nt_terminal {
         cursor = ghostty_terminal_get(emulator, GHOSTTY_TERMINAL_DATA_COLOR_CURSOR, &caret) == GHOSTTY_SUCCESS ? rgb(caret) : foreground;
     }
 
-    // wrapped is whether `line` continues on the next one because it overflowed, not because the program broke it
-    bool wrapped(const Info &state, int64_t line) {
-        line = clamped<int64_t>(line, 0, state.historyCount + state.rows - 1);
-        GhosttyPoint point{};
-        point.tag = line >= state.historyCount ? GHOSTTY_POINT_TAG_ACTIVE : GHOSTTY_POINT_TAG_SCREEN;
-        point.value.coordinate = {0, static_cast<uint32_t>(line >= state.historyCount ? line - state.historyCount : line)};
-        GhosttyGridRef reference{};
-        GhosttyRow row{};
-        bool wrap = false;
-        return ghostty_terminal_grid_ref(emulator, point, &reference) == GHOSTTY_SUCCESS &&
-               ghostty_grid_ref_row(&reference, &row) == GHOSTTY_SUCCESS &&
-               ghostty_row_get(row, GHOSTTY_ROW_DATA_WRAP, &wrap) == GHOSTTY_SUCCESS && wrap;
-    }
-
     void rowCells(const Info &state, int64_t line, Buffer<Cell> &out) {
         GhosttyColorRgb palette[256]{};
         ghostty_terminal_get(emulator, GHOSTTY_TERMINAL_DATA_COLOR_PALETTE, palette);
@@ -1123,8 +1109,8 @@ extern "C" int32_t nt_has_selection(nt_terminal *terminal) { return terminal->ha
 
 namespace {
 
-// appendRow appends cells first...last as UTF-16, wide-character tails skipped and, when `trim`, trailing blanks dropped
-void appendRow(Text &text, const Buffer<Cell> &cells, int32_t first, int32_t last, bool trim = true) {
+// appendRow appends cells first...last as UTF-16, wide-character tails skipped and trailing blanks dropped
+void appendRow(Text &text, const Buffer<Cell> &cells, int32_t first, int32_t last) {
     size_t start = text.size();
     for (int32_t column = first; column <= last; column++) {
         const Cell &cell = cells[column];
@@ -1137,7 +1123,7 @@ void appendRow(Text &text, const Buffer<Cell> &cells, int32_t first, int32_t las
         appendCodepoint(text, rune);
     }
     size_t end = text.size();
-    while (trim && end > start && text[end - 1] == L' ') end--;
+    while (end > start && text[end - 1] == L' ') end--;
     text.resize(end);
 }
 
@@ -1159,10 +1145,8 @@ extern "C" int32_t nt_selection_text(nt_terminal *terminal, uint16_t *out, int32
         terminal->rowCells(state, line, cells);
         int32_t first = line == start.line ? start.column : 0;
         int32_t last = lesser<int32_t>(line == end.line ? end.column : INT32_MAX, static_cast<int32_t>(cells.size()) - 1);
-        // a row the terminal wrapped joins the next, as Ghostty's own copy does; its trailing blanks are text
-        bool joins = line < end.line && terminal->wrapped(state, line);
-        appendRow(text, cells, first, last, !joins);
-        if (line < end.line && !joins) text.append(L"\r\n", 2);
+        appendRow(text, cells, first, last);
+        if (line < end.line) text.append(L"\r\n", 2);
     }
     return give(text, out, capacity);
 }
