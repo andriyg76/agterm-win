@@ -138,12 +138,18 @@ extension NativeShell {
     }
 
     private func showWelcome() {
-        let dialog = AppDialog(title: L10n.t("welcome.agents.title"),
-                               message: L10n.t("welcome.agents.plan"), buttons: [
-                ControlAskButton(id: "both", label: L10n.t("welcome.agents.both")),
-                ControlAskButton(id: "hooks", label: L10n.t("welcome.agents.hooks")),
-                ControlAskButton(id: "skill", label: L10n.t("welcome.agents.skill")),
-                ControlAskButton(id: "skip", label: L10n.t("welcome.agents.skip")),
+        let dialog = AppDialog(title: FirstRunWelcome.title,
+            message: """
+            Status hooks update agent settings and shell profiles so the sidebar can show agent activity.
+
+            The skill copies instructions into agent skills folders so agents can control agterm with agtermctl. Your own same-named skill is preserved.
+
+            You can install either later in Settings → Agent Status.
+            """, buttons: [
+                ControlAskButton(id: "both", label: "Install both"),
+                ControlAskButton(id: "hooks", label: "Hooks only"),
+                ControlAskButton(id: "skill", label: "Skill only"),
+                ControlAskButton(id: "skip", label: "Skip"),
             ], defaultID: "both", cancelID: "skip")
         present(dialog) { [weak self] answer in
             guard let choice = answer.buttonID else { return }
@@ -161,7 +167,7 @@ extension NativeShell {
                     self?.finishWelcome(message.isEmpty ? result : result + "\n\n" + message)
                 }
             } else if hooks {
-                self?.finishWelcome(L10n.t("welcome.agents.unavailable") + (skill ? "\n\n" + message : ""))
+                self?.finishWelcome("Agent hooks are unavailable in isolated instances." + (skill ? "\n\n" + message : ""))
             } else {
                 self?.finishWelcome(message)
             }

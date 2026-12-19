@@ -18,7 +18,7 @@ extension SettingsWindow {
         add("STATIC", "Teaches Claude Code, Codex, Grok Build and Cursor to drive agterm with agtermctl, in each agent's skills "
             + "folder; a same-named skill of your own is left alone.", 0, 28, 70, 464, 36)
         add("BUTTON", "Install Agent Skill\u{2026}", Self.push, 28, 112, 180, 28, id: Control.installSkill.rawValue)
-        add("BUTTON", L10n.t("welcome.agents.installHooks"), Self.push, 220, 112, 180, 28, id: Control.installHooks.rawValue)
+        add("BUTTON", "Install Agent Hooks…", Self.push, 220, 112, 180, 28, id: Control.installHooks.rawValue)
         addCaption("Colors and Shapes", 28, 158, 464)
         for (index, (status, color, shape)) in Self.statusControls.enumerated() {
             let top = 184 + Int32(index) * 30
@@ -108,7 +108,7 @@ extension SettingsWindow {
         switch id {
         case Control.installHooks.rawValue where notification == BN_CLICKED:
             guard Keys.isolatedState == nil else {
-                AppDialogs.present(.notice(L10n.t("welcome.agents.unavailable")), owner: window)
+                AppDialogs.present(.notice("Agent hooks are unavailable in isolated instances."), owner: window)
                 return true
             }
             NativeApp.settings.installAgentHooks = true

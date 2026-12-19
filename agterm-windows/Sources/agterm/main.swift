@@ -120,7 +120,7 @@ func installAgentHooks(version: String, completion: (@MainActor @Sendable (Strin
                                              shells: shells, shellSource: shellSource)
         log("agent hooks: \(report.installed ? "installed" : "incomplete") for \(version) with \(tool): \(report.lines.joined(separator: " "))")
         if let completion {
-            let result = report.installed ? L10n.t("welcome.agents.installed") : L10n.t("welcome.agents.incomplete")
+            let result = report.installed ? "Agent hooks installed." : "Agent hooks incomplete. Check agterm-win.log for details."
             DispatchQueue.main.async { completion(result) }
         }
     }

@@ -4,19 +4,5 @@
     "cancel": "Cancel",
     "save": "Save",
     "close": "Close"
-  },
-  "welcome": {
-    "agents": {
-      "title": "Welcome to agterm",
-      "plan": "Status hooks update agent settings and shell profiles so the sidebar can show agent activity.\n\nThe skill copies instructions into agent skills folders so agents can control agterm with agtermctl. Your own same-named skill is preserved.\n\nYou can install either later in Settings → Agent Status.",
-      "both": "Install both",
-      "hooks": "Hooks only",
-      "skill": "Skill only",
-      "skip": "Skip",
-      "installHooks": "Install Agent Hooks…",
-      "unavailable": "Agent hooks are unavailable in isolated instances.",
-      "installed": "Agent hooks installed.",
-      "incomplete": "Agent hooks incomplete. Check agterm-win.log for details."
-    }
   }
 }

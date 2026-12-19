@@ -4,19 +4,5 @@
     "cancel": "Button that closes a dialog without applying it.",
     "save": "Button that saves a dialog's changes and closes it.",
     "close": "Button that closes a window that has nothing to apply."
-  },
-  "welcome": {
-    "agents": {
-      "title": "Title of the local agent setup step.",
-      "plan": "Explain local changes before the user chooses what to install.",
-      "both": "Install the skill and status hooks together.",
-      "hooks": "Install only status hooks.",
-      "skill": "Install only the agterm skill.",
-      "skip": "Complete this step without installing anything.",
-      "installHooks": "Manual action under Settings, Agent Status.",
-      "unavailable": "Explain why a custom state directory prevents writes to agent settings.",
-      "installed": "Successful status hook installation.",
-      "incomplete": "Direct the user to the log when hook setup needs attention."
-    }
   }
 }
