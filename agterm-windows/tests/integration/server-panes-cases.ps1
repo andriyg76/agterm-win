@@ -77,10 +77,21 @@ function Invoke-ServerPanes($Shell, $Backend) {
     if ($scratchLead.error -ne "the scratch terminal has no lead") { $failures += "session lead --pane scratch replied $($scratchLead | ConvertTo-Json -Compress)" }
 
     Note "a server pane whose link drops attaches again"
-    # Stop-Process ends with -1, what Windows OpenSSH reports when the server drops the connection
-    $attaches = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($Shell.Process.Id)" |
-        ? { $_.CommandLine -match "'attach' 'agterm-[0-9a-f]{32}'" })
-    if ($attaches.Count -lt 2) { $failures += "found $($attaches.Count) pane attach process(es), not 2: $(@($attaches | % CommandLine) -join ' | ')" }
+    # Stop-Process ends with -1, what Windows OpenSSH reports when the server drops the connection; a record with {cmd}
+    # passes the attach as one shell-quoted line ('attach' 'agterm-...'), one without (the gate's docker) as bare words
+    # the attach may run under a wrapper (the gate's docker-tty.exe starts docker.exe), so look through every descendant
+    $all = @(Get-CimInstance Win32_Process)
+    $tree = @(); $parents = @($Shell.Process.Id)
+    while ($parents.Count) {
+        $children = @($all | ? { $_.ParentProcessId -in $parents -and $_.ProcessId -notin $tree.ProcessId })
+        # piped, not @($children.ProcessId): that is @($null) when nothing is left, and the walk never ends
+        $tree += $children; $parents = @($children | % ProcessId)
+    }
+    $attaches = @($tree | ? { $_.CommandLine -match "'?\battach'? '?agterm-[0-9a-f]{32}\b" })
+    $roots = @($attaches | ? { $_.ParentProcessId -notin $attaches.ProcessId })
+    if ($roots.Count -lt 2) {
+        $failures += "found $($roots.Count) pane attach process(es), not 2, among: $(@($tree | % { "$($_.ProcessId)<$($_.ParentProcessId) $($_.CommandLine)" }) -join ' | ')"
+    }
     $attaches | % { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     if (Wait-Until { (Get-PaneText $state $id "left") -match "Reconnecting" -or (Get-PaneText $state $id "left") -match "exited with code" } 10) {
         Save-Snapshot $Shell "server-pane-link-lost" $window
