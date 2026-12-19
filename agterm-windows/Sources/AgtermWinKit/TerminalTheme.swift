@@ -175,3 +175,19 @@ public struct Appearance: Codable, Equatable, Sendable {
         return .success(next)
     }
 }
+
+extension TerminalTheme {
+    /// builtInBackground is what `nt_set_theme` draws without a theme's background; `ChromePalette`'s darker one is the
+    /// chrome's.
+    static let builtInBackground: UInt32 = 0x1E1E1E
+
+    /// phoneLook is the terminal drawn with `theme`, nil for the built-in colors, as a phone takes it (a Mac's
+    /// `GhosttyApp.presentationAppearance`). The cursor is the steady block this terminal draws; a palette slot the theme
+    /// leaves out goes empty, so the phone keeps the libghostty-vt default this terminal draws there too.
+    public static func phoneLook(_ theme: TerminalTheme?) -> PresentationAppearance {
+        PresentationAppearance(foreground: PageTheme.hex(theme?.foreground ?? ChromePalette.defaultForeground),
+                               background: PageTheme.hex(theme?.background ?? builtInBackground),
+                               cursor: theme?.cursor.map(PageTheme.hex), palette: PageTheme.palette(theme),
+                               cursorStyle: "block", cursorBlink: false)
+    }
+}

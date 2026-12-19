@@ -15,6 +15,11 @@ extension NativeOrigin {
         store.mayHoldQuestion = { [weak self] session, pane in self?.mayHoldQuestion(session, pane: pane) ?? false }
         store.phonePush = phonePush
         guard heldBook.onChange == nil else { return }
+        // a question handed back may end the wait a snooze episode is about, as a Mac's `attachHeldQuestions` notes it
+        heldBook.onReleased = { [weak self] hold in
+            guard let store = self?.localStore(forSession: hold.session), let session = store.session(withID: hold.session) else { return }
+            store.noteSnoozeEpisode(session)
+        }
         heldBook.onChange = { [weak self] in
             guard let self else { return }
             markActivityDirty()

@@ -27,7 +27,8 @@ extension SettingsWindow {
         let flashRow = row(.flash)
         return NotificationSettings(banners: checked(.banners), sound: checked(.sound),
                                     flash: TaskbarFlash.allCases.indices.contains(flashRow) ? TaskbarFlash.allCases[flashRow] : .untilFocused,
-                                    unseenCount: checked(.unseenCount), attentionIndicator: checked(.attentionIndicator))
+                                    unseenCount: checked(.unseenCount), attentionIndicator: checked(.attentionIndicator),
+                                    snoozeWakeMode: original.notifications.snoozeWakeMode)
     }
 
     /// notificationsCommand answers Notifications' controls; false for another section's.

@@ -101,6 +101,9 @@ public struct NativeSettings: Codable, Equatable, Sendable {
     /// pairingSshd is Settings ▸ Phones' Non-standard ssh server, the sshd Add Phone pairs through in place of OpenSSH
     /// Server's (#625, a Mac's `AppSettings.pairingSshd`); nil for the system one.
     public var pairingSshd: PairingSshd?
+    /// phonesUseTheme is Settings ▸ Phones' Use this terminal's theme on phones, a Mac's `AppSettings.phonesUseTheme`;
+    /// nil is off, where a phone follows its own light or dark mode.
+    public var phonesUseTheme: Bool?
 
     /// effectivePhoneIdleMinutes is the timer, nil for none, which a value outside `MacActivity.idleChoices` resolves to.
     public var effectivePhoneIdleMinutes: Int? {
@@ -209,6 +212,7 @@ public struct NativeSettings: Codable, Equatable, Sendable {
         sidebarWidthPoints = SidebarWidthLimits.clamp(sidebarWidthPoints)
         phoneIdleMinutes = try container.decodeIfPresent(Int.self, forKey: .phoneIdleMinutes)
         pairingSshd = try? container.decodeIfPresent(PairingSshd.self, forKey: .pairingSshd)
+        phonesUseTheme = (try? container.decodeIfPresent(Bool.self, forKey: .phonesUseTheme)) ?? nil
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -237,12 +241,13 @@ public struct NativeSettings: Codable, Equatable, Sendable {
         try container.encode(updates, forKey: .updates)
         try container.encodeIfPresent(phoneIdleMinutes, forKey: .phoneIdleMinutes)
         try container.encodeIfPresent(pairingSshd, forKey: .pairingSshd)
+        try container.encodeIfPresent(phonesUseTheme, forKey: .phonesUseTheme)
     }
 
     private enum CodingKeys: String, CodingKey {
         case fontPoints, appearance, notifications, general, interface, agentStatus, lastOnboardingStep, installAgentHooks, keyMapping, frame, maximized, fullscreen, placements,
              localSessions, selectedLocal, defaultProfile, remoteDefaultProfiles,
              serverLaunch, sidebarWidthPoints, sidebarVisible, sidebarTint, noticeBarPosition, blockedStatusSound, updates,
-             phoneIdleMinutes, pairingSshd
+             phoneIdleMinutes, pairingSshd, phonesUseTheme
     }
 }
