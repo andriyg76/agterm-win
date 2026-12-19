@@ -120,6 +120,24 @@ struct MarkdownPageTests {
         #expect(MarkdownPage.lexicalPath(reference, folder: "/f") == nil)
     }
 
+    @Test func lexicalPathTakesAWindowsServersFolderInEitherSpelling() {
+        #expect(MarkdownPage.lexicalPath("img\\a.png", folder: "D:\\docs") == "D:/docs/img/a.png")
+        #expect(MarkdownPage.lexicalPath("/D:/docs/b.md", folder: "D:/docs") == "D:/docs/b.md")
+        #expect(MarkdownPage.lexicalPath("a.png", folder: "/D:/docs") == "/D:/docs/a.png")
+        #expect(MarkdownPage.lexicalPath("a.png", folder: "/d:/docs") == "/d:/docs/a.png")
+        #expect(MarkdownPage.lexicalPath("img\\a.png", folder: "\\\\srv\\share\\docs") == "//srv/share/docs/img/a.png")
+        #expect(MarkdownPage.lexicalPath("../../other/a.png", folder: "//srv/share/docs") == nil)
+        for escape in ["..\\x.png", "C:/docs/a.png", "D:/docsx/a.png", "/etc/hosts"] {
+            #expect(MarkdownPage.lexicalPath(escape, folder: "D:/docs") == nil)
+        }
+        #expect(MarkdownPage.lexicalPath("C:/a.png", folder: "/f") == nil)
+        #expect(MarkdownPage.lexicalPath("d:/Docs/a.png", folder: "D:/docs") == "d:/Docs/a.png")
+        #expect(MarkdownPage.lexicalPath("/Srv/a.png", folder: "/srv") == nil)
+        #expect(MarkdownPage.folder(of: "D:\\docs\\page.md") == "D:\\docs")
+        #expect(MarkdownPage.folder(of: "/srv/docs/page.md") == "/srv/docs")
+        #expect(MarkdownPage.folder(of: "/srv/a\\b.md") == "/srv")
+    }
+
     #if !os(Windows) // resolves POSIX paths; agterm-win's markdown pages are #156
     @Test func aSymlinkedFolderStillContainsItsOwnPictures() throws {
         let fm = FileManager.default
