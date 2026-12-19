@@ -1486,7 +1486,7 @@
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">session.close.checked</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
                 Close one session and its companions immediately if their current UUIDs match the exact set supplied, in
-                the macOS app for a local session and on agterm-server for any of its sessions.
+                the macOS app and agterm for Windows for a local session and on agterm-server for any of its sessions.
                 Pass full UUIDs separated by commas, or <span style="font-family: &quot;Fragment Mono&quot;, monospace">''</span> for none. Order does not matter. A mismatch or a companion
                 pending undo in the group leaves the group intact. Duplicate UUIDs for members in the selected window also cause a refusal.
                 Use <span style="font-family: &quot;Fragment Mono&quot;, monospace">--window</span> with the local window's full UUID, or on agterm-server its catalog id, the <span style="font-family: &quot;Fragment Mono&quot;, monospace">id</span> <span style="font-family: &quot;Fragment Mono&quot;, monospace">window list</span> reports.
@@ -4554,7 +4554,7 @@
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">keymap.run, keymap.run.pane</div>
               <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
                 Start one of your custom commands by its exact name, as <span style="font-family: &quot;Fragment Mono&quot;, monospace">keymap list</span> prints it. It runs as it does from the command palette, with the target session's focused pane, primary or split and never its scratch or an overlay, supplying the working directory, the selection and the context tokens; the default target is the active session.
-                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--pane-id</span> (macOS only) runs it in the left or right pane with that
+                <span style="font-family: &quot;Fragment Mono&quot;, monospace">--pane-id</span> runs it in the left or right pane with that
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">AGTERM_PANE_ID</span> instead, sent as <span style="font-family: &quot;Fragment Mono&quot;, monospace">keymap.run.pane</span> with <span style="font-family: &quot;Fragment Mono&quot;, monospace">args.paneID</span> so an
                 app without it refuses the request; an unknown id is an error.
               </p>

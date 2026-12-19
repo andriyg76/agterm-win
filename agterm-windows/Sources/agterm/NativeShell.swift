@@ -5636,7 +5636,9 @@ extension NativeShell: NativeControlHost {
 
     func customCommand(named name: String) -> CustomCommand? { Keys.keymap.command(named: name) }
 
-    func startCustomCommand(_ command: CustomCommand, session id: Foundation.UUID) -> String? { runCustomCommand(command, session: id) }
+    func startCustomCommand(_ command: CustomCommand, session id: Foundation.UUID, pane: NativePane?) -> String? {
+        runCustomCommand(command, session: id, pane: pane)
+    }
 
     func reloadGhosttyConfig() -> Int { reloadConfig(quiet: true) }
 
