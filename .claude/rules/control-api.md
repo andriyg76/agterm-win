@@ -394,7 +394,10 @@ tunnels while its window is open (`window.list` `remote.forward`); a docker reco
 `RemoteHost.inspect` through `RemotesConf.ensureContainer`, and `server recreate` is a local-only CLI like `server install`.
 Core never detects Windows (#608): a Windows host is POSIX to every client through its `agterm-sh.exe`, which reaches
 whichever of agterm-win and agterm-server holds the shared state directory (#637), or with `--state-dir DIR` a server
-serving its own. agterm-win's `RemoteHost.inspect` asks
+serving its own.
+`agterm-sh` is a Go program (`agterm-windows/agterm-sh`, #764) that parses these builders' lines without agtermCore:
+its `testdata/lines.json` pins each line, and AgtermWinKitTests' `AgtermShLinesTests` fails when a builder changes one.
+agterm-win's `RemoteHost.inspect` asks
 `version` first and takes a reply listing `profiles` (only Windows hosts list them) as an answered Windows host:
 no install, start or #333 question, only the connect's protocol check.
 
