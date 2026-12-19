@@ -10,7 +10,7 @@ description: >
   a closed window's screen; subscribe to status/notify/progress/lifecycle/selection/
   pane/tree/launch events; wait on agent status.
   Covers window/workspace/session addressing, session links, AGTERM_* variables,
-  other Macs' sessions/windows, agterm-server hosts, iPhone pairing, cookbook recipes, version/upgrades, troubleshooting,
+  remote sessions/windows/relay, agterm-server hosts, iPhone pairing, cookbook recipes, version/upgrades, troubleshooting,
   bug/feature reports.
 when_to_use: >
   Trigger on: agterm, agtermctl, AGTERM_SESSION_ID, and, from inside a session, plain requests such as
@@ -19,7 +19,8 @@ when_to_use: >
   show an image inline, show this markdown file rendered, show this PDF, show this source file or log at a line, show me the diff of a file or the changes as links, tail or follow this log file, search the log or text page in the overlay, wrap long lines in the text or log page, show a JSONL file or expand its records, show this HTML page or artifact, make an HTML page or explainer for this and show
   it, make a page that switches sessions or returns a choice, make a page that takes dropped or pasted files, preview the report you generated, show this URL or the running dev server, keep me logged in to a page shown in an overlay, put a session outside any workspace, make a top-level session, set the folder new sessions in a workspace or window start in, search the scrollback, flag every session in a workspace, snooze or park a session or companion for a while, unsnooze it, tint a session or workspace row a color, show status or activity under a session in the sidebar, show a panel at the bottom of the sidebar, keep my usage limits in view, make a companion session, keep a related program next to a session, duplicate this session with its programs as a companion, make this session a companion, move a companion or a session with its companions under another session, open a sub-session under this one, fold a session's companions, show a page as a companion of this session, open a page as its own session row in the sidebar, run my custom command, send a message to the other pane or another agent, read my messages, wait for a message, tell me when the selected session changes, wait until that worker session finishes, watch a build's progress, show a progress bar for my job or hook in the sidebar, bring back the session I just closed, attach a session from another Mac, attach a remote session with all its companions, start a new session on another Mac or server, list the hosts in remotes.conf or which one is this Mac, open a remote window for my Linux server, run sessions on a Linux host with agterm-server, watch events or wait for a session on the agterm-server host, install agterm-server on a Linux host, pair my iPhone with this Mac or server, list or remove paired phones, why my iPhone got or missed an alert, detach or reattach a remote session, copy this to the clipboard, paste a screenshot into Claude Code in a remote session, was agterm upgraded under the running app, check for an agterm update, upgrade agterm without losing sessions, check my keymap.conf for errors before reload, what recipes are there,
   the keymap editor will not open, add a launch profile or custom shell on Windows (Far Manager, another exe),
-  start a new agterm session with a named profile, edit profiles.properties — not Cursor integrated terminal and not agwinterm.
+  start a new agterm session with a named profile, edit profiles.properties, show or hide this window from other hosts,
+  let my Mac open the server window this PC shows — not Cursor integrated terminal and not agwinterm.
 allowed-tools: Bash(agtermctl *)
 ---
 
@@ -674,7 +675,11 @@ Previous/Next Window and the keyless `previous_window`/`next_window` keymap acti
 `window fullscreen <id>` (toggle native macOS full screen, the green-button / ⌃⌘F action) ·
 `window minimize <id> [on|off|toggle]` (minimize to the Dock or restore, the ⌘M / yellow-button action; default
 `toggle`, the id may be omitted so `window minimize on` targets the active window; errors on a full-screen
-window; read back as `minimized` on `window list`).
+window; read back as `minimized` on `window list`) ·
+`window expose <id> [on|off|toggle]` (show the window to other hosts' Open Remote Window and paired iPhones, or hide
+it; a local window starts shown; a remote window is refused on a Mac, while on agterm-win a server window starts hidden
+and, once shown, is relayed through this host (see Remote windows and agterm-server); a hidden window is left out and
+opening it is refused, while `ssh HOST agtermctl` still reaches it; read back as `exposed` on `window list`).
 
 `window resize` prints the applied width and height as `W H`, after clamping. JSON reports
 `result.width` and `result.height` in integer points, matching `window list` geometry.
@@ -1234,6 +1239,11 @@ A session that turns `blocked` or holds a question for the phone, while nobody v
 wait, and not again within 10 minutes unless it holds a new question, held back while the host or an attached Mac is in use (`HOST: SESSION needs you`) through agterm's push relay; `phone list --json` shows `push` per phone.
 The same `window remote open` also opens one window of another Mac in Live sessions mode (`--origin-window W`
 picks it when that Mac has several); reference.md "remote server" says what differs from agterm-server.
+Only windows a host shows to other hosts are offered (`window expose`). agterm-win can relay: a server window it shows
+(onto agterm-server or another host) is offered among its own windows, and a Mac, another PC or its paired iPhone opens
+it through that PC with no route of its own to the far host. Its sessions read back `kind: relayed`, `host` (the far
+host) and `via` (the PC) in `tree`, and the window `relay: true` in agterm-win's `window list`; a relay goes one hop, so a
+relayed window is never shown onward. User guide: agterm.com/docs#remote-window-relay.
 
 ## Troubleshooting and reporting
 

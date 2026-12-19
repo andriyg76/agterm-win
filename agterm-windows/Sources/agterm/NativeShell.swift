@@ -335,6 +335,8 @@ final class NativeShell {
         var icon: UInt16 = 0
         var iconStyle: Int32 = 0
         var progress: ShownProgress?
+        /// tip is NtSidebarEntry's tip_text.
+        var tip: String?
 
         /// state is the row's bar as NtSidebarEntry's progress_state takes it, 0 for none.
         var progressState: Int32 {
@@ -1071,6 +1073,10 @@ final class NativeShell {
     /// wirePaste points `terminal`'s paste at the host its program runs on and at the panel over its row.
     func wirePaste(_ terminal: NativeTerminal) {
         terminal.pasteOrigin = { [unowned self, unowned terminal] in pasteOrigin(terminal) }
+        terminal.pasteRelay = { [unowned self, unowned terminal] in
+            guard let id = paneOrigin(terminal)?.session else { return nil }
+            return (server(of: id)?.remote.session(id) ?? local(id)?.stored)?.relayWindow
+        }
         terminal.pasteHud = { [unowned self, unowned terminal] in
             NativeRemoteAttachHud(host: self, session: paneOrigin(terminal)?.session, action: "Paste") { [weak self] in
                 self?.present(.notice($0))
@@ -2068,6 +2074,10 @@ final class NativeShell {
         return picked.result == .picked ? picked : nil
     }
 
+    /// canExposeWindow is whether Show to Other Hosts acts on this window: any but a server window whose catalog its
+    /// server relays from another host, since a relay goes one hop (#763).
+    var canExposeWindow: Bool { serverRemote?.mirror.catalog?.relay != true }
+
     /// openRemoteWindowFromUI is Window ▸ Open Remote Window…: the picked remote's window opens, or the one already showing it
     /// comes forward. It opens the window `serverKey` probed, as upstream's `openRemoteWindow(_:in:)` does, so a host that
     /// does not answer is waited for once.
@@ -2421,6 +2431,7 @@ final class NativeShell {
         case .closeWindow: PostMessageW(window, UINT(WM_CLOSE), 0, 0)
         case .newWindow: NativeApp.newWindow()
         case .renameWindow: renameWindowFromUI()
+        case .exposeWindow: if canExposeWindow { _ = NativeApp.setExposed(windowID, !NativeApp.isExposed(windowID)) }
         case .deleteWindow: deleteWindowFromUI()
         case .previousWindow, .nextWindow: NativeApp.stepWindow(command == .nextWindow ? .next : .previous, from: self)
         case .settings: showSettings()
@@ -3256,7 +3267,9 @@ final class NativeShell {
                     // an accepting page's bridge runs on the server, so its files are copied there
                     let accepts = presentation.acceptFiles == true && presentation.javascript
                     frame.setStartScript(Self.pageStartScript(javascript: presentation.javascript, acceptsFiles: accepts))
-                    if accepts { frame.fileDrop = pageFileDrop(sessionID, frame: frame, origin: host) }
+                    if accepts {
+                        frame.fileDrop = pageFileDrop(sessionID, frame: frame, origin: host, relayWindow: store.session(withID: sessionID)?.relayWindow)
+                    }
                     frame.onMessage = bridge
                     // the server serves what the page's grant admits, as it does a Mac's
                     frame.load(page: pageID, path: path, local: false) { address in
@@ -3954,11 +3967,13 @@ final class NativeShell {
         let glyph = settings.agentStatus.glyph(item.status)
         let icon = item.icon.flatMap { settings.interface.hidden.contains(item.isWorkspace ? .workspaceIcons : .sessionIcons) ? nil : $0 }
         let parts = item.tint.map { ($0.shows(.icon) && icon != nil ? 1 : 0) | ($0.shows(.name) ? 2 : 0) } ?? 0
-        let style = (icon?.filled == true ? 1 : 0) | (icon?.shape == .remoteDisconnected ? 2 : 0)
+        // NativeSidebar.cpp's iconFilled, iconDim, iconTwin, iconBold, iconSlash
+        let style = (icon?.filled == true ? 1 : 0) | (icon?.dimmed == true ? 2 : 0) | (icon?.shape == .relayed ? 4 : 0)
+            | (icon?.bold == true ? 8 : 0) | (icon?.slashed == true ? 16 : 0)
         return SidebarDrawn(title: item.title, ended: item.ended, glyph: glyph?.character, rgb: glyph?.rgb ?? 0,
                             blink: glyph != nil && item.status.blink && item.status.status != .idle, info: shown ? item.info : nil,
                             tintLight: item.tint?.color.rgb(dark: false) ?? 0, tintDark: item.tint?.color.rgb(dark: true) ?? 0,
-                            tintParts: Int32(parts), icon: icon?.glyph ?? 0, iconStyle: Int32(style))
+                            tintParts: Int32(parts), icon: icon?.glyph ?? 0, iconStyle: Int32(style), tip: item.tip)
     }
 
     /// updateBlink runs the pulse timer only while some row's status blinks.
@@ -4306,7 +4321,7 @@ final class NativeShell {
         let local = serverName == nil
         let open = openWindows
         return NativeMenu.windows(windows, canRename: local, canDelete: local && NativeApp.book.canRemove, tint: NativeApp.tint(windowID),
-                                  canTint: canTintWindow, canOpenRemoteWindow: canOpenRemoteWindow, canPairPhone: canPairPhone,
+                                  canTint: canTintWindow, exposed: NativeApp.isExposed(windowID), canExpose: canExposeWindow, canOpenRemoteWindow: canOpenRemoteWindow, canPairPhone: canPairPhone,
                                   canStepWindows: NativeApp.shells.count > 1, openWindows: open.names, currentWindow: open.current,
                                   shortcuts: menuShortcuts)
     }
@@ -5000,7 +5015,7 @@ final class NativeShell {
         let local = serverName == nil
         servers.first?.remote.refreshProfiles()
         let entries = NativeMenu.windowContext(host: windowHost, canRename: local, canDelete: local && NativeApp.book.canRemove, tint: NativeApp.tint(windowID),
-                                               canTint: canTintWindow, shortcuts: menuShortcuts)
+                                               canTint: canTintWindow, exposed: NativeApp.isExposed(windowID), canExpose: canExposeWindow, shortcuts: menuShortcuts)
         run(showMenu(entries, owner: window, at: POINT(x: Int32(Int16(truncatingIfNeeded: lParam)), y: Int32(Int16(truncatingIfNeeded: lParam >> 16)))))
     }
 
@@ -5845,6 +5860,7 @@ extension NativeShell: NativeControlHost {
     var serverState: RemoteCatalogMirror.State? { servers.first?.state }
     var serverLoginsPaused: Bool { servers.first?.remote.logins.paused == true }
     var serverStore: AppStore? { servers.first?.remote.store }
+    var serverRemote: RemoteWindow? { servers.first?.remote }
     var serverOriginIsMac: Bool { servers.first?.remote.mirror.originIsMac ?? false }
     /// canTintWindow is false for a server window its server cannot tint now: not connected, or a Mac's window.
     var canTintWindow: Bool { serverName == nil || (servers.first?.remote.connected == true && !serverOriginIsMac) }
@@ -5999,8 +6015,8 @@ extension NativeShell: NativeControlHost {
 
     /// pageFileDrop hands session `id`'s accepting page in `frame` its files' paths, copied to `origin` when its bridge
     /// runs there; a refusal shows over the row, or as a notice while the page holds the slot, as on a Mac.
-    private func pageFileDrop(_ id: Foundation.UUID, frame: PageOverlayFrame, origin: String?) -> PageFileDrop {
-        PageFileDrop(origin: origin, owner: window, deliver: { [weak frame] script in
+    private func pageFileDrop(_ id: Foundation.UUID, frame: PageOverlayFrame, origin: String?, relayWindow: Foundation.UUID? = nil) -> PageFileDrop {
+        PageFileDrop(origin: origin, relayWindow: relayWindow, owner: window, deliver: { [weak frame] script in
             Task { @MainActor in _ = await frame?.execute(script) }
         }, refuse: { [weak self] reason in
             guard let self else { return }

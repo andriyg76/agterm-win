@@ -418,6 +418,11 @@ public struct ControlSessionNode: Codable, Sendable, Equatable {
     /// followsCompanions is true while an attached top-level row holds its origin's companion list and attaches new
     /// members under itself; omitted for an origin that does not send one, a companion row, and while the stream is down.
     public let followsCompanions: Bool?
+    /// kind is `relayed` for a session of a window its host shows from another host (#763), with `host` the server running
+    /// it and `via` the host relaying it; all three omitted otherwise.
+    public let kind: String?
+    public let host: String?
+    public let via: String?
     /// Overlay slots a viewer presenting this session holds, on the origin; omitted when none is held. Such
     /// an overlay covers nothing here, so `overlay` and `paneOverlays` leave it out.
     public let remoteOverlays: [ControlRemoteOverlayNode]?
@@ -467,7 +472,10 @@ public struct ControlSessionNode: Codable, Sendable, Equatable {
                 tint: String? = nil, tintOn: [String]? = nil, parent: String? = nil, collapsed: Bool? = nil,
                 content: String? = nil, info: SessionInfo? = nil, remoteSessionID: String? = nil, followsCompanions: Bool? = nil,
                 progress: [ControlPaneProgress]? = nil, snoozedUntil: Double? = nil, snoozeEffectiveUntil: Double? = nil,
-                snoozeWake: String? = nil, snoozeShowing: Bool? = nil) {
+                snoozeWake: String? = nil, snoozeShowing: Bool? = nil, relayed: RelayedChain? = nil) {
+        self.kind = relayed == nil ? nil : "relayed"
+        self.host = relayed?.host
+        self.via = relayed?.via
         self.progress = progress
         self.snoozedUntil = snoozedUntil
         self.snoozeEffectiveUntil = snoozeEffectiveUntil
@@ -854,6 +862,10 @@ public struct ControlWindowNode: Codable, Sendable, Equatable {
     /// tint and tintOn are `window.tint`'s read-back, spelled as a session node's; omitted when untinted.
     public var tint: String?
     public var tintOn: [String]?
+    /// exposed is `window.expose`'s read-back: whether other hosts' GUIs are offered this window.
+    public var exposed: Bool?
+    /// relay marks a remote window whose catalog its host serves from another host (#763): never shown on.
+    public var relay: Bool?
 
     public init(id: String, name: String, open: Bool, active: Bool, autoFollowMs: Int? = nil,
                 sidebarVisible: Bool? = nil, geometry: ControlWindowFrame? = nil,

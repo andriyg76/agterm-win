@@ -73,6 +73,9 @@ class SidebarCellView: NSTableCellView {
     static let iconWidth: CGFloat = 16
     static let iconGap: CGFloat = 6
 
+    /// iconDimmed draws the icon fainter, for a relayed session that is not attached.
+    var iconDimmed = false
+
     /// notice is the remote presentation warning.
     var notice: String? {
         didSet { applyNotice() }
@@ -160,7 +163,8 @@ class SidebarCellView: NSTableCellView {
         let tintColor = tint.map { NSColor.tint($0.color) }
         textField?.textColor = tint?.shows(.name) == true ? tintColor : color
         let iconAlpha: CGFloat = selected ? 0.85 : 0.6
-        imageView?.contentTintColor = tint?.shows(.icon) == true ? tintColor : color.withAlphaComponent(iconAlpha)
+        let icon = tint?.shows(.icon) == true ? tintColor : color.withAlphaComponent(iconAlpha)
+        imageView?.contentTintColor = iconDimmed ? icon.map { $0.withAlphaComponent($0.alphaComponent * 0.5) } : icon
         addButton?.contentTintColor = color.withAlphaComponent(iconAlpha)
     }
 

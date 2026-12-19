@@ -75,7 +75,7 @@ public struct CatalogRoot: Sendable, Equatable {
 public enum HeadlessCommandPolicy {
     static let physicalWindowCommands: Set<Command> = [
         .windowNew, .windowSelect, .windowGo, .windowClose, .windowRename, .windowDelete, .windowResize,
-        .windowMove, .windowZoom, .windowFullscreen, .windowMinimize, .windowRemoteOpen,
+        .windowMove, .windowZoom, .windowFullscreen, .windowMinimize, .windowExpose, .windowRemoteOpen,
         .sidebar, .sidebarMode, .sidebarFlaggedLayout, .sidebarDensity, .sidebarWorkspaceWeight, .sidebarExpand,
         .sidebarCollapse, .sidebarWidth, .sidebarPanelOpen, .sidebarPanelClose, .sidebarPanelReload,
         .sidebarPanelCollapse, .sidebarPanelExpand, .dialogStyle, .appIcon, .fontInc, .fontDec, .fontReset, .quick, .quickType,

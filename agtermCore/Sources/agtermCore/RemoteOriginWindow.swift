@@ -15,9 +15,11 @@ public enum RemoteOriginWindow {
         }
     }
 
-    /// offered is the windows a picker lists: open and the host's own, in its order.
+    /// offered is the windows a picker lists, in the host's order: open, not hidden by `window.expose`, and never a
+    /// relay. A host's own window older than the flag reports no `exposed` and is offered; its server window is
+    /// offered only once shown to other hosts (#763), which an older host never reports.
     public static func offered(_ windows: [ControlWindowNode]) -> [ControlWindowNode] {
-        windows.filter { $0.open && $0.remote == nil }
+        windows.filter { $0.open && $0.relay != true && ($0.remote == nil ? $0.exposed != false : $0.exposed == true) }
     }
 
     /// choose resolves `requested` (an id or unique prefix) among `windows`, or takes the one offered window when
@@ -35,7 +37,9 @@ public enum RemoteOriginWindow {
               let window = windows.first(where: { UUID(uuidString: $0.id) == id }) else {
             return .failure(.unknown("\(host) has no window \(requested)"))
         }
-        if window.remote != nil { return .failure(.unknown("window \(window.name) on \(host) is a remote window itself")) }
+        if window.relay == true { return .failure(.unknown("window \(window.name) on \(host) is relayed from another host: a relay goes one hop")) }
+        if window.remote != nil, window.exposed != true { return .failure(.unknown("window \(window.name) on \(host) is a remote window itself")) }
+        if window.exposed == false { return .failure(.unknown(OriginCatalogRefusal.hidden(window.name).message(host: host))) }
         if !window.open { return .failure(.unknown("window \(window.name) is closed on \(host)")) }
         return .success(window)
     }

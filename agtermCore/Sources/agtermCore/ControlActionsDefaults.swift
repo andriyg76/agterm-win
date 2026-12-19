@@ -167,6 +167,10 @@ public extension ControlActions {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("app.icon"))
     }
 
+    func windowExpose(_: String?, mode _: ControlToggleMode) async -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message("window.expose"))
+    }
+
     func setWindowTint(_: String?, update _: ControlTintUpdate) async -> ControlResponse {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("window.tint"))
     }
@@ -256,6 +260,10 @@ public extension ControlActions {
 
     func openPresentation(session _: String) -> ControlResponse {
         ControlResponse(ok: false, error: ControlActionsUnsupported.message("zmx.present"))
+    }
+
+    func zmxRelay(_: ControlZmxRelay) -> ControlResponse {
+        ControlResponse(ok: false, error: ControlActionsUnsupported.message("zmx.relay"))
     }
 
     // only a headless server owns a catalog; a remote window must never bind to a live Mac's windows

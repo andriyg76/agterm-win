@@ -140,7 +140,8 @@ extension AppStore {
                                           snoozedUntil: activeSnooze(session)?.until.timeIntervalSince1970,
                                           snoozeEffectiveUntil: snoozeReturn(of: session)?.timeIntervalSince1970,
                                           snoozeWake: snoozeMode(of: session)?.rawValue,
-                                          snoozeShowing: isSnoozed(session) ? session.snoozeShowing : nil)
+                                          snoozeShowing: isSnoozed(session) ? session.snoozeShowing : nil,
+                                          relayed: relayedChain(of: session))
             }
             return ControlWorkspaceNode(id: workspace.id.uuidString, name: workspace.name,
                                         active: workspace.id == activeWorkspaceID,

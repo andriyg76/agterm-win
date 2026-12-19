@@ -4,7 +4,7 @@
 /// `.commands`; `defaultChord` is the single source of truth for those shortcuts, read via `equivalent(for:)`.
 public enum BuiltinAction: String, CaseIterable, Sendable {
     case newWindow = "new_window", renameWindow = "rename_window", deleteWindow = "delete_window"
-    case previousWindow = "previous_window", nextWindow = "next_window"
+    case previousWindow = "previous_window", nextWindow = "next_window", exposeWindow = "expose_window"
     case newWorkspace = "new_workspace", renameWorkspace = "rename_workspace", deleteWorkspace = "delete_workspace"
     case newSession = "new_session", newRootSession = "new_root_session", openDirectory = "open_directory"
     case renameSession = "rename_session"
@@ -126,7 +126,7 @@ public enum BuiltinAction: String, CaseIterable, Sendable {
         case .renameWindow, .deleteWindow, .renameWorkspace, .deleteWorkspace, .renameSession, .duplicateSession, .newCompanion, .duplicateCompanion, .convertCompanion,
              .clearStatus, .firstSession, .lastSession, .selectTheme, .toggleFlaggedView, .focusWorkspace,
              .toggleWorkspaceFilter, .previousWorkspace, .nextWorkspace, .toggleWorkspaceCollapse,
-             .previousWindow, .nextWindow, .editFlaggedSessions, .editFocusedWorkspaces, .openRemoteWindow, .detachedSessions,
+             .previousWindow, .nextWindow, .exposeWindow, .editFlaggedSessions, .editFocusedWorkspaces, .openRemoteWindow, .detachedSessions,
              .newRemoteSession, .newRootSession, .pairPhone,
              .snooze1h, .snooze4h, .snooze8h, .snooze1d, .snooze2d, .snooze1w, .goToSnoozed:
             return nil

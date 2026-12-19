@@ -301,6 +301,64 @@ bool Painter::symbol(UINT32 code, const RECT &box, COLORREF color, COLORREF behi
     }
 }
 
+// The cloud and its placements are the #763 mock-up's, on the same 16 unit square; strokes keep their width at any scale.
+bool Painter::cloud(const RECT &box, COLORREF color, COLORREF behind, bool twin, bool filled, bool bold, bool slashed) {
+    if (!target || !factory()) return false;
+    const float width = static_cast<float>(box.right - box.left), height = static_cast<float>(box.bottom - box.top);
+    const float side = width < height ? width : height, k = side / 16;
+    const float left = box.left - bounds.left + (width - side) / 2, top = box.top - bounds.top + (height - side) / 2;
+    const float line = (bold ? 1.7f : 1.1f) * k;
+    // shape is the cloud moved by `dx`, `dy` and scaled by `scale`
+    auto shape = [&](float dx, float dy, float scale) -> ID2D1PathGeometry * {
+        ID2D1PathGeometry *path = nullptr;
+        ID2D1GeometrySink *sink = nullptr;
+        if (FAILED(factory()->CreatePathGeometry(&path))) return nullptr;
+        auto at = [&](float x, float y) { return D2D1::Point2F(left + (dx + x * scale) * k, top + (dy + y * scale) * k); };
+        auto arc = [&](float x, float y, float radius) {
+            const float r = radius * scale * k;
+            sink->AddArc(D2D1::ArcSegment(at(x, y), D2D1::SizeF(r, r), 0, D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE, D2D1_ARC_SIZE_SMALL));
+        };
+        if (SUCCEEDED(path->Open(&sink))) {
+            sink->BeginFigure(at(4.6f, 12.5f), D2D1_FIGURE_BEGIN_FILLED);
+            sink->AddLine(at(11.9f, 12.5f));
+            arc(12.1f, 6.7f, 2.9f);
+            arc(4.6f, 7.6f, 4.0f);
+            arc(4.6f, 12.5f, 2.5f);
+            sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+            sink->Close();
+            sink->Release();
+        }
+        return path;
+    };
+    // each cloud is filled first, so the front one hides the back one's edge where they overlap
+    auto stroke = [&](ID2D1PathGeometry *path, bool halo) {
+        if (!path) return;
+        if (halo) {
+            solid->SetColor(d2dColor(behind));
+            target->DrawGeometry(path, solid, line + 1.4f * k, roundStroke());
+        }
+        solid->SetColor(d2dColor(filled ? color : behind));
+        target->FillGeometry(path, solid);
+        solid->SetColor(d2dColor(color));
+        target->DrawGeometry(path, solid, line, roundStroke());
+        path->Release();
+    };
+    if (twin) {
+        stroke(shape(5.2f, -1.6f, 0.68f), false);
+        stroke(shape(-1.2f, 1.6f, 0.92f), filled);
+    } else {
+        stroke(shape(0, 0, 1), false);
+    }
+    if (slashed) {
+        const D2D1_POINT_2F from = D2D1::Point2F(left + 2.2f * k, top + 2.2f * k), to = D2D1::Point2F(left + 13.8f * k, top + 13.8f * k);
+        solid->SetColor(d2dColor(behind));
+        target->DrawLine(from, to, solid, 2.7f * k, roundStroke());
+        solid->SetColor(d2dColor(color));
+        target->DrawLine(from, to, solid, 1.1f * k, roundStroke());
+    }
+    return true;
+}
+
 void Painter::end() {
     if (solid) solid->Release();
     solid = nullptr;

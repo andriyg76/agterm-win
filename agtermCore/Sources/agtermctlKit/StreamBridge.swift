@@ -25,6 +25,7 @@ struct StreamBridge: Sendable {
         } catch {
             throw SocketClientError("could not decode the reply: \(error.localizedDescription)")
         }
+        if let command = response.result?.relay { throw RelayRedirect(command: command) }
         guard response.ok else { throw SocketClientError(response.error ?? "the app refused the stream") }
     }
 

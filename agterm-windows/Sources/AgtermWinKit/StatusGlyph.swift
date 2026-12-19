@@ -66,7 +66,16 @@ public struct SidebarInfoLine: Equatable, Sendable {
 
     /// nil for no info, or one with no text, which draws no line
     public init?(_ info: SessionInfo?) {
-        let spans = (info?.spans ?? []).filter { !$0.text.isEmpty }
+        self.init(spans: info?.spans ?? [])
+    }
+
+    /// init(plain:) is a line of `text` as written, nil when it is empty
+    public init?(plain text: String) {
+        self.init(spans: [SessionInfoSpan(text: text)])
+    }
+
+    private init?(spans all: [SessionInfoSpan]) {
+        let spans = all.filter { !$0.text.isEmpty }
         guard !spans.isEmpty else { return nil }
         text = spans.flatMap(\.text.utf16) + [0]
         var runs: [UInt32] = []

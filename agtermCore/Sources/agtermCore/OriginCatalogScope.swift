@@ -10,21 +10,37 @@ enum OriginCatalogScope {
 
     /// refusal answers why `request` reaches outside `store`, nil when it stays inside.
     static func refusal(_ request: ControlRequest, in store: AppStore) -> String? {
+        refusal(request, session: { sessionRefusal($0, in: store) }, workspace: { workspaceRefusal($0, in: store) },
+                delete: { deleteRefusal(request, target: $0, in: store) })
+    }
+
+    /// refusal(_:in:) for a relayed window (#763) holds the request to the rows of `catalog`, its host's snapshot,
+    /// whose own origin judges what a workspace delete leaves behind.
+    static func refusal(_ request: ControlRequest, in catalog: CatalogSnapshot) -> String? {
+        refusal(request, session: { reference in
+            UUID(uuidString: reference).flatMap(catalog.session) == nil ? "no session \(reference) in this window" : nil
+        }, workspace: { reference in
+            catalog.workspaces.contains { $0.id == UUID(uuidString: reference) } ? nil : "no workspace \(reference) in this window"
+        }, delete: { _ in nil })
+    }
+
+    private static func refusal(_ request: ControlRequest, session: (String) -> String?, workspace: (String) -> String?,
+                                delete: (String) -> String?) -> String? {
         guard !unscoped.contains(request.cmd) else { return nil }
         let args = request.args ?? ControlArgs()
         // an omitted target resolves the origin's own selection, which can be a row the catalog does not show
         let rowless = request.cmd == .sessionNew || (request.cmd == .sessionFlag && args.mode == "clear")
         if request.target == nil, !rowless { return "\(request.cmd.rawValue) from a remote window names its target" }
         if workspaceTargeted.contains(request.cmd), let target = request.target {
-            return workspaceRefusal(target, in: store) ?? deleteRefusal(request, target: target, in: store)
+            return workspace(target) ?? delete(target)
         }
         // a rowless command's target is the CLI's unused default, never a row
         let target = rowless ? nil : request.target
         let rows = [target].compactMap { $0 } + (args.targets ?? []) + [args.after, args.before, args.parent].compactMap { $0 }
         for row in rows {
-            if let refusal = sessionRefusal(row, in: store) { return refusal }
+            if let refusal = session(row) { return refusal }
         }
-        return args.workspace.flatMap { workspaceRefusal($0, in: store) }
+        return args.workspace.flatMap(workspace)
     }
 
     private static func sessionRefusal(_ reference: String, in store: AppStore) -> String? {

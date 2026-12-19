@@ -15,7 +15,7 @@ public enum NativeMenu {
              markForAttention, editRemotes, resetLiveSessions, editGhosttyConfig, reloadConfig, newWindow, renameWindow, deleteWindow,
              previousWindow, nextWindow, editHooks, reloadHooks, checkForUpdates, closeWindow, clearStatus, detachedSessions, customCommandPalette,
              newRemoteSession, openRemoteWindow, attachRemote, attachRemoteAttention, chooseDefaultFolder, clearDefaultFolder, setDefaultFolder,
-             sessionBack, sessionForward, recreateContainer, openLog, pairPhone, editHostProfiles
+             sessionBack, sessionForward, recreateContainer, openLog, pairPhone, editHostProfiles, exposeWindow
 
         public var title: String {
             switch self {
@@ -82,6 +82,7 @@ public enum NativeMenu {
             case .openDirectory: "Open Directory…"
             case .newWindow: "New Window"
             case .renameWindow: "Rename Window…"
+            case .exposeWindow: "Show to Other Hosts"
             case .deleteWindow: "Delete Window"
             case .closeWindow: "Close Window"
             case .customCommandPalette: "Custom Commands"
@@ -277,6 +278,8 @@ public enum NativeMenu {
         public var paletteTitle: String?
         /// inPalette is false for an entry another row already offers there.
         public var inPalette = true
+        /// help says why the entry is disabled; the palette shows it under the title, since a Win32 menu item has no tip.
+        public var help: String?
 
         public static let separator = Entry(title: "", shortcut: "", pick: nil, enabled: false, children: [])
 
@@ -395,6 +398,7 @@ public enum NativeMenu {
     /// offering each as a `Window:` row. `tint` is this window's tint, offered as the Tint submenu sessions have;
     /// `currentWindow` indexes `openWindows`.
     public static func windows(_ windows: [Window], canRename: Bool = true, canDelete: Bool, tint: SidebarTint? = nil, canTint: Bool = true,
+                               exposed: Bool = false, canExpose: Bool = true,
                                canOpenRemoteWindow: Bool = false, canPairPhone: Bool = false, canStepWindows: Bool = false,
                                openWindows: [String] = [], currentWindow: Int? = nil, shortcuts: Shortcuts = [:]) -> [Entry] {
         let library = windows.enumerated().map { index, window in
@@ -411,7 +415,7 @@ public enum NativeMenu {
         }
         return [.command(.newWindow, shortcuts), Entry(title: "Open Window", shortcut: "", pick: nil, enabled: !library.isEmpty, children: library),
                 .command(.openRemoteWindow, enabled: canOpenRemoteWindow, shortcuts), .separator,
-                .command(.renameWindow, enabled: canRename, shortcuts)]
+                .command(.renameWindow, enabled: canRename, shortcuts), exposeEntry(exposed, enabled: canExpose, shortcuts)]
             + paletteHidden(windowTint(tint, enabled: canTint))
             + [.command(.deleteWindow, enabled: canDelete, shortcuts), .command(.pairPhone, enabled: canPairPhone, shortcuts), .separator,
                .command(.closeWindow, shortcuts), .separator,
@@ -422,10 +426,21 @@ public enum NativeMenu {
     /// windowContext is the title bar's right-click menu for its own window; the app icon keeps the system menu. Its New
     /// Session is File's, on the window's own host.
     public static func windowContext(host: Host = Host(), canRename: Bool, canDelete: Bool, tint: SidebarTint?, canTint: Bool,
-                                     shortcuts: Shortcuts = [:]) -> [Entry] {
-        [newSession(host, shortcuts), .command(.newWindow, shortcuts), .separator, .command(.renameWindow, enabled: canRename, shortcuts)]
+                                     exposed: Bool = false, canExpose: Bool = true, shortcuts: Shortcuts = [:]) -> [Entry] {
+        [newSession(host, shortcuts), .command(.newWindow, shortcuts), .separator, .command(.renameWindow, enabled: canRename, shortcuts),
+         exposeEntry(exposed, enabled: canExpose, shortcuts)]
             + windowTint(tint, enabled: canTint)
             + [.separator, .command(.closeWindow, shortcuts), .command(.deleteWindow, enabled: canDelete, shortcuts)]
+    }
+
+    /// exposeEntry is Show to Other Hosts, checked while other hosts are offered the window and disabled for a relayed
+    /// window, since a relay goes one hop; the palette names the state it sets.
+    private static func exposeEntry(_ exposed: Bool, enabled: Bool, _ shortcuts: Shortcuts) -> Entry {
+        var entry = Entry.command(.exposeWindow, enabled: enabled, shortcuts)
+        entry.checked = exposed
+        entry.help = enabled ? nil : WindowInfo.relayedExposeHelp
+        entry.paletteTitle = exposed ? "Do Not Show to Other Hosts" : "Show to Other Hosts"
+        return entry
     }
 
     private static func windowTint(_ tint: SidebarTint?, enabled: Bool) -> [Entry] {
@@ -440,6 +455,7 @@ public enum NativeMenu {
             hidden.checked = entry.checked
             hidden.swatch = entry.swatch
             hidden.paletteTitle = entry.paletteTitle
+            hidden.help = entry.help
             hidden.inPalette = false
             return hidden
         }

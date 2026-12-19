@@ -62,6 +62,9 @@ final class RemoteWindow: RemoteCatalogEffects {
     var onPresentationStopped: (UUID) -> Void = { _ in }
     // a presentation stream per server session, as a Mac's remote window keeps them
     private var presenters: [UUID: RemotePresentationClient] = [:]
+    /// relayed folds each stream's frames, which this host's own viewers of the window take when it is shown to other
+    /// hosts (#763, NativeOrigin+Relay).
+    private var relayed: [UUID: RelayedPresentationState] = [:]
     private var ticking: Task<Void, Never>?
     /// viewStateFile keeps what this window detached and its workspace folders, as a Mac's window library does; the rest
     /// of a Mac's remote view state (fonts, ratios, folds) is not kept on Windows.
@@ -91,6 +94,7 @@ final class RemoteWindow: RemoteCatalogEffects {
         client = RemoteCatalogClient(mirror: mirror, transport: transport, runner: transport.runner)
         actions = RemoteCatalogActions(mirror: mirror, runner: transport.runner)
         store.remoteActions = actions
+        store.relayedHost = NativeApp.relayedHost(key)
         // RemoteCatalogActions installs its own hook; chain it, or deltas never redraw the sidebar
         let actionsMoved = mirror.onCatalogMoved
         mirror.onCatalogMoved = { [weak self] whole in
@@ -98,6 +102,8 @@ final class RemoteWindow: RemoteCatalogEffects {
             log("catalog moved (snapshot: \(whole)), \(self?.store.workspaces.count ?? 0) workspace(s)")
             if whole { self?.refreshProfiles() }
             self?.changed()
+            // a viewer of this window shown to other hosts takes the revision too (#763)
+            NativeOrigin.shared.serverCatalogMoved(key, snapshot: whole)
         }
         logins.onChange = { [weak self] in self?.changed() }
     }
@@ -124,7 +130,19 @@ final class RemoteWindow: RemoteCatalogEffects {
 
     /// answerPresentation sends one frame upstream on `id`'s presentation stream, for replica overlay close and the like.
     func answerPresentation(_ id: UUID, _ body: PresentationFrame.Body) {
+        NativeOrigin.shared.relayedWork.answeredHere(body, session: id)
         presenters[id]?.answer(body)
+    }
+
+    /// relayedSnapshot is what a viewer of server session `id` on another host starts from, as the server last said it.
+    func relayedSnapshot(_ id: UUID) -> PresentationSnapshot? { relayed[id]?.snapshot() }
+
+    /// refreshLeads tells the server at once which of session `id`'s panes this host and its viewers lead.
+    func refreshLeads(_ id: UUID) { presenters[id]?.refreshLeads() }
+
+    /// catalogPanes are server session `id`'s panes as the catalog lists them, its primary first.
+    func catalogPanes(_ id: UUID) -> [UUID] {
+        mirror.catalog?.workspaces.lazy.flatMap(\.sessions).first { $0.id == id }?.panes.map(\.identity) ?? []
     }
 
     /// perform sends a structural operation to the server; the catalog stream brings back what it changed.
@@ -256,7 +274,7 @@ final class RemoteWindow: RemoteCatalogEffects {
             log("presentation for \(id): \(error)")
             return
         }
-        let effects = RemotePresentationEffects(
+        var effects = RemotePresentationEffects(
             // the agents running on the server report there; its stream carries their status, context and info here
             status: { [weak self] status in
                 self?.store.applyRemoteStatus(status, forSession: id)
@@ -271,6 +289,8 @@ final class RemoteWindow: RemoteCatalogEffects {
             // the tree reads the stream's state back, and leaving connected withdraws what it put on screen
             connection: { [weak self] connection in
                 log("presentation for \(id): \(connection)")
+                // the server takes back what it handed this host, so viewers here lose what was handed on to them
+                if connection != .connected { NativeOrigin.shared.relayedWork.end(session: id) }
                 self?.store.setRemoteConnection(connection, forSession: id)
                 self?.store.setRemoteStreamPaused(connection.pausesStream, forSession: id)
                 self?.drainStep(id, connection)
@@ -288,43 +308,56 @@ final class RemoteWindow: RemoteCatalogEffects {
                 self?.store.setRemoteMode(mode, forSession: id)
                 self?.changed()
             },
+            // what the server hands this host goes on to the viewer here leading its pane (NativeOrigin+Relay)
             askRequest: { [weak self] ask in
                 guard let self else { return false }
-                return self.onReplicaAsk?(id, ask) ?? false
+                return self.handDown(.askRequest(ask), session: id) { self.onReplicaAsk?(id, ask) ?? false }
             },
             askDismiss: { [weak self] ref in
+                guard !NativeOrigin.shared.relayedWork.downstream(.askDismiss(ref), session: id) else { return }
                 self?.onReplicaAskDismiss?(id, ref)
             },
             pickRequest: { [weak self] pick in
                 guard let self else { return false }
-                return self.onReplicaPick?(id, pick) ?? false
+                return self.handDown(.pickRequest(pick), session: id) { self.onReplicaPick?(id, pick) ?? false }
             },
             pickDismiss: { [weak self] ref in
+                guard !NativeOrigin.shared.relayedWork.downstream(.pickDismiss(ref), session: id) else { return }
                 self?.onReplicaPickDismiss?(id, ref)
             },
             overlayRequest: { [weak self] overlay in
                 guard let self else { return false }
-                return self.onReplicaOverlay?(id, overlay) ?? false
+                return self.handDown(.overlayRequest(overlay), session: id) { self.onReplicaOverlay?(id, overlay) ?? false }
             },
             overlayClose: { [weak self] change in
+                guard !NativeOrigin.shared.relayedWork.downstream(.overlayClose(change), session: id) else { return }
                 self?.onReplicaOverlayClose?(id, change)
             },
             overlayResize: { [weak self] change in
+                guard !NativeOrigin.shared.relayedWork.downstream(.overlayResize(change), session: id) else { return }
                 self?.onReplicaOverlayResize?(id, change)
             },
             sound: { [weak self] sound in
                 guard let self, self.store.session(withID: id) != nil else { return }
+                guard !NativeOrigin.shared.relayedSound(sound, session: id, primary: self.catalogPanes(id).first) else { return }
                 self.onSound?(id, sound)
             },
             pageRequest: { [weak self] page in
                 // `onReplicaPage?(...) ?? refusal` would turn a shown page's nil into the refusal
-                guard let show = self?.onReplicaPage else { return RemotePresentationClient.pagesUnsupported }
-                return show(id, page)
+                guard let self, let show = self.onReplicaPage else { return RemotePresentationClient.pagesUnsupported }
+                var refusal: String?
+                _ = self.handDown(.pageRequest(page), session: id) {
+                    refusal = show(id, page)
+                    return refusal == nil
+                }
+                return refusal
             },
             pageClose: { [weak self] change in
+                guard !NativeOrigin.shared.relayedWork.downstream(.pageClose(change), session: id) else { return }
                 self?.onReplicaPageClose?(id, change)
             },
             pageCommand: { [weak self] command in
+                guard !NativeOrigin.shared.relayedWork.downstream(.pageCommand(command), session: id) else { return }
                 self?.onReplicaPageCommand?(id, command)
             },
             respawns: { [weak self] respawns, seed in self?.onRespawns(id, respawns, seed) },
@@ -340,6 +373,7 @@ final class RemoteWindow: RemoteCatalogEffects {
                 self?.store.applyRemoteProgress(progress, forSession: id)
             },
             jobProgress: { [weak self] progress in
+                guard !NativeOrigin.shared.relayedWork.downstream(.jobProgress(progress), session: id) else { return }
                 guard TerminalAppearance.config.progressStyle else { return }
                 self?.store.applyRemoteJobProgress(progress, forSession: id)
             },
@@ -348,14 +382,19 @@ final class RemoteWindow: RemoteCatalogEffects {
                 self?.onLeadDevices(id)
                 self?.changed()
             },
+            // the panes this host's viewers lead count as this host's, so the server hands their work here
             leads: { [weak self] in
-                guard let store = self?.store, let session = store.session(withID: id) else { return [] }
-                return store.originLeads(of: session)
+                guard let self, let session = self.store.session(withID: id) else { return [] }
+                return self.store.originLeads(of: session).union(NativeOrigin.shared.relayedLeads(id, panes: self.catalogPanes(id)))
             },
-            viewed: { [weak self] in self?.onViewed?(id) ?? [] },
-            // a PC in use defers the server's phone alerts, as an attached Mac's report does
-            inUse: { NativeOrigin.pcInUse() },
+            viewed: { [weak self] in
+                guard let self else { return [] }
+                return (self.onViewed?(id) ?? []).union(NativeOrigin.shared.relayedViewed(id, panes: self.catalogPanes(id)))
+            },
+            // a PC in use, or a viewer's Mac in use, defers the server's phone alerts, as an attached Mac's report does
+            inUse: { NativeOrigin.pcInUse() || NativeOrigin.shared.presentationHub.viewerInUse() },
             warn: { log("presentation for \(id): \($0)") })
+        effects.relay = { [weak self] body in self?.relayFrame(body, session: id) }
         let client = RemotePresentationClient(argv: argv, presentationVersion: binding.presentationVersion, transport: transport,
                                               effects: effects, presents: true, acceptsFiles: true,
                                               kinds: WindowsPresentation.kinds)
@@ -381,7 +420,30 @@ final class RemoteWindow: RemoteCatalogEffects {
 
     private func stopPresentation(_ id: UUID) {
         presenters.removeValue(forKey: id)?.stop()
+        relayed[id] = nil
+        NativeOrigin.shared.relayedWork.end(session: id)
         onPresentationStopped(id)
+    }
+
+    /// relayFrame folds what the server sent on session `id`'s stream and passes the change to this host's viewers.
+    private func relayFrame(_ body: PresentationFrame.Body, session id: UUID) {
+        if case .ended = body { return NativeOrigin.shared.relayedEnded(id) }
+        var state = relayed[id] ?? RelayedPresentationState()
+        let deltas = state.take(body)
+        relayed[id] = state
+        NativeOrigin.shared.publishRelayed(deltas, leadDevices: state.leadDevices, session: id)
+    }
+
+    /// handDown gives what the server handed this host to the viewer here leading its pane; else `here` shows it in this
+    /// window, false when it cannot.
+    private func handDown(_ request: PresentationFrame.Body, session id: UUID, here: () -> Bool) -> Bool {
+        let work = NativeOrigin.shared.relayedWork
+        guard work.handDown(request, session: id, window: NativeControl.remoteWindowID(key), primary: catalogPanes(id).first) == .host else {
+            return true
+        }
+        if here() { return true }
+        work.answeredHere(request, session: id)
+        return false
     }
 
     /// startTicking drives the streams' retries and liveness once a second while any is open.
@@ -422,5 +484,6 @@ final class RemoteWindow: RemoteCatalogEffects {
         log("catalog state: \(state)")
         if state == .connected, reconnectPausedStreams { reconnectWaitingStreams() }
         changed()
+        NativeOrigin.shared.serverCatalogStateChanged(key, state)
     }
 }

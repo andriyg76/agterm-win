@@ -193,6 +193,8 @@ local session; an attached row is saved and attached again at relaunch, while a 
 from the server's catalog),
 `remoteSessionID` (the origin's id for the session an attached row shows, companions and page rows included,
 the id `zmx attach` takes; on a remote window's row it equals the row's `id`; omitted for a local session),
+`kind`, `host` and `via` (on a session of a window another host shows from its server: `kind` is `relayed`, `host` the
+server running it and `via` the host showing it, the same as `remoteHost`; all three omitted otherwise),
 `presentation` (on an attached session only: `state` is `connecting`, `connected`, `unsupported` for an
 origin too old to stream and for a page row from another Mac, which reads `followsCompanions` instead, or `failed` with the reason in `error`, and `mode` is `presenter` when this
 row's stream holds the presenter role (see Remote sessions) or `mirror` when it does not; it says whether the stream is up,
@@ -1790,7 +1792,8 @@ shell (no controlling terminal — `/dev/tty` errors). See examples.md for usage
   record it, move/resize, then restore the exact frame), plus `fullscreen`, `zoomed` and `minimized`
   (whether the window is in native full screen / zoomed-to-screen / minimized to the Dock — the read side
   of `window fullscreen` / `window zoom` / `window minimize`, so a script can act idempotently; all omitted
-  for a closed window). A MINIMIZED window still reports its `geometry` — the frame it comes back to — so a
+  for a closed window), and `exposed` (the read side of `window expose`; on agterm-win a remote window whose host
+  relays it from another host adds `relay: true`). A MINIMIZED window still reports its `geometry` — the frame it comes back to — so a
   re-align script can include one. The `geometry`/`fullscreen`/`zoomed`/`minimized` fields stay current —
   the cache is refreshed when a window moves/resizes/zooms/enters or exits full screen/minimizes or
   restores, so a hand-drag or GUI toggle is reflected without needing another command. (`autoFollowMs`
@@ -1839,6 +1842,17 @@ shell (no controlling terminal — `/dev/tty` errors). See examples.md for usage
   is the control half of ⌘M, the yellow traffic-light button, and the Minimize title-bar double-click
   action. Read back as `minimized` on `window list`. The state is LIVE-ONLY: it is never persisted, so
   every window reopens un-minimized after a restart, and a Dock-icon click restores minimized windows.
+- `window expose <id> [on|off|toggle]` — show the window to other hosts or hide it: what their File ▸ Open Remote
+  Window picker, `window remote open --origin-window` and a paired iPhone may open. A window of this host's own starts
+  shown and the choice is saved with it. A remote window is refused on a Mac. On agterm-win a server window starts
+  hidden; shown, other hosts open it through this host as a relayed window (docs: agterm.com/docs#remote-window-relay),
+  and a window that is itself relayed is refused: a relay goes one hop. A hidden window is dropped from the picker and
+  opening it is refused with `window not found on HOST`, the same non-final answer as for a missing, closed or
+  remote window, so a viewer cannot tell it exists; agterm-win disconnects a host already
+  showing it, a Mac lets it stay until it reconnects, and either waits until it is shown again. It hides nothing from
+  `ssh HOST agtermctl …`. Mode defaults to `toggle`; same optional-positional rule as `window minimize`. Read back as
+  `exposed` on `window list` and `tree`. The Window menu's Show to Other Hosts and the keyless `expose_window` keymap
+  action toggle it.
 
 `window resize`/`move` are control-native (no GUI equivalent — the title bar already drags-to-resize).
 
@@ -1861,6 +1875,9 @@ the Mac showing it; `catalog` is served by agterm-server and by that other Mac.
   applies to a Mac's window with that Mac in the server's place, except that rows it attached from a third Mac are
   not shown, a workspace holding them is not deleted from the viewer, and asks, picks and pages follow the
   attached-session rules (docs: agterm.com/docs#remote-sessions-present) rather than the server's waiting ones.
+  Only windows HOST shows to other hosts (`window expose`) are offered; on agterm-win that includes a server window,
+  opened through HOST as a relayed window: everything, pane attaches included, goes through HOST, so this host needs no
+  route to the far server, and its sessions read back `kind: relayed`, `host` and `via` in `tree`.
   The lead rule is in docs: agterm.com/docs#remote-sessions-lead. The window's node in `tree` and `window list` carries
   `remote`: `host`, `catalogID`, `state` (`connecting`, `connected`, `disconnected`, `refused`, with
   `reason` for the last two; omitted for a closed window), `detachedSessions`, `detachedWorkspaces`, `origin`
@@ -2604,7 +2621,7 @@ Built-in action names for `map` include: `new_window`, `new_workspace`, `new_ses
 `focus_workspace`, `toggle_workspace_filter`, `edit_flagged_sessions`, `edit_focused_workspaces`, `quick_terminal`,
 `session_palette`, `command_palette`, `custom_command_palette`, `dashboard`, `attach_remote`, `attach_remote_attention`, `new_remote_session`, `pair_phone`, and the navigation actions (`previous_session`, `next_session`,
 `first_session`, `last_session`, `session_back`, `session_forward`, `previous_attention_session`, `next_attention_session`,
-`previous_window`, `next_window`, `focus_left_pane`, `focus_right_pane`, `select_theme`). Editing the keymap from a terminal: open
+`previous_window`, `next_window`, `expose_window`, `focus_left_pane`, `focus_right_pane`, `select_theme`). Editing the keymap from a terminal: open
 `keymap.conf` in `$EDITOR`, then `agtermctl keymap reload`.
 
 ## hooks

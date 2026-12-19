@@ -100,6 +100,8 @@ final class NativeTerminal {
     /// pasteOrigin names the host this pane's program runs on, an agterm-server or another agterm, nil for this PC: a paste
     /// of files or an image there is copied to it first (upstream #1035).
     var pasteOrigin: (() -> String?)?
+    /// pasteRelay names the relayed window (#763) this pane's program runs behind, which `pasteOrigin` hands the copy on to.
+    var pasteRelay: (() -> Foundation.UUID?)?
     /// pasteHud is the panel over the pane's row a copy shows its progress and failure in.
     var pasteHud: (() -> NativeRemoteAttachHud)?
     /// pasteCopying is set while a paste's files or image are copied, so a second paste is refused until it answers.

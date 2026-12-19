@@ -7,7 +7,7 @@ struct Window: ParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Window commands.",
         subcommands: [New.self, List.self, Select.self, Go.self, Close.self, Rename.self, Delete.self, Resize.self,
-                      Move.self, Zoom.self, Fullscreen.self, Minimize.self, Tint.self, Remote.self]
+                      Move.self, Zoom.self, Fullscreen.self, Minimize.self, Expose.self, Tint.self, Remote.self]
     )
 
     struct New: RequestCommand {
@@ -136,6 +136,23 @@ struct Window: ParsableCommand {
                 return ControlRequest(cmd: .windowMinimize, target: "active", args: ControlArgs(mode: id))
             }
             return ControlRequest(cmd: .windowMinimize, target: id, args: ControlArgs(mode: mode ?? "toggle"))
+        }
+    }
+
+    struct Expose: RequestCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "Offer a window to other hosts' Open Remote Window, or hide it from them. The console reaches it either way."
+        )
+        @Argument(help: "Window id, unique prefix, or 'active'.") var id: String = "active"
+        @Argument(help: "on, off, or toggle (default: toggle).") var mode: String?
+        @OptionGroup var options: BasicOptions
+
+        func makeRequest() throws -> ControlRequest {
+            // a bare `window expose off` binds the mode word to `id`, as `window minimize` does
+            if mode == nil, ControlToggleMode.parse(id) != nil {
+                return ControlRequest(cmd: .windowExpose, target: "active", args: ControlArgs(mode: id))
+            }
+            return ControlRequest(cmd: .windowExpose, target: id, args: ControlArgs(mode: mode ?? "toggle"))
         }
     }
 

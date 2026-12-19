@@ -66,7 +66,7 @@ extension ControlServer {
 
     // the origin's paths, one for an image and one per file URL, so a short reply never lets a viewer path through
     private func copyToOrigin(_ offer: PasteOffer, row: UUID, hud: RemoteAttachHud) async -> Result<[String], PasteFailure> {
-        guard let host = library.store(forSession: row)?.session(withID: row)?.remoteHost else {
+        guard let session = library.store(forSession: row)?.session(withID: row), let host = session.remoteHost else {
             return .failure(PasteFailure("the origin cannot be reached for this paste"))
         }
         let pool = catalogPool(forSession: row)
@@ -77,7 +77,7 @@ extension ControlServer {
         if let pool, let controlPath, await !pool.ready(controlPath) {
             return .failure(PasteFailure("the origin cannot be reached for this paste"))
         }
-        guard let command = try? RemoteSession.pasteReceiveCommand(host: host, controlPath: controlPath) else {
+        guard let command = try? RemoteSession.pasteReceiveCommand(host: host, relayWindow: session.relayWindow, controlPath: controlPath) else {
             return .failure(PasteFailure("the origin cannot be reached for this paste"))
         }
         hud.progress("copying to \(host)")

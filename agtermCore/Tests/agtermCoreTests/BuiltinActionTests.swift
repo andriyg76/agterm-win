@@ -51,7 +51,8 @@ struct BuiltinActionTests {
         #expect(BuiltinAction.sessionForward.rawValue == "session_forward")
         #expect(BuiltinAction.snooze1h.rawValue == "snooze_1h")
         #expect(BuiltinAction.goToSnoozed.rawValue == "go_to_snoozed")
-        #expect(BuiltinAction.allCases.count == 70)
+        #expect(BuiltinAction.exposeWindow.rawValue == "expose_window")
+        #expect(BuiltinAction.allCases.count == 71)
     }
 
     @Test func rejectsUnknownName() {
@@ -164,6 +165,7 @@ struct BuiltinActionTests {
             .snooze1h: nil, .snooze4h: nil, .snooze8h: nil, .snooze1d: nil, .snooze2d: nil, .snooze1w: nil, .goToSnoozed: nil,
             .editFlaggedSessions: nil,
             .editFocusedWorkspaces: nil,
+            .exposeWindow: nil,
         ]
         #expect(expected.count == BuiltinAction.allCases.count)
         for action in BuiltinAction.allCases {
@@ -223,7 +225,7 @@ struct BuiltinActionTests {
             .convertCompanion,
             .clearStatus, .firstSession, .lastSession, .selectTheme, .toggleFlaggedView, .focusWorkspace,
             .toggleWorkspaceFilter, .previousWorkspace, .nextWorkspace, .toggleWorkspaceCollapse,
-            .previousWindow, .nextWindow, .editFlaggedSessions, .editFocusedWorkspaces, .openRemoteWindow, .detachedSessions,
+            .previousWindow, .nextWindow, .exposeWindow, .editFlaggedSessions, .editFocusedWorkspaces, .openRemoteWindow, .detachedSessions,
             .newRemoteSession, .newRootSession, .pairPhone,
             .snooze1h, .snooze4h, .snooze8h, .snooze1d, .snooze2d, .snooze1w, .goToSnoozed,
         ]

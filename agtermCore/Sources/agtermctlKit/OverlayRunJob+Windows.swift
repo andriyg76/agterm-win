@@ -178,6 +178,8 @@ extension Session.Overlay {
             let context: OverlayLaunchContext
             do {
                 context = try runner.claim(job, token: token)
+            } catch let redirect as RelayRedirect {
+                throw ExitCode(RelayRun.run(redirect.command, socket: options.socketPath()))
             } catch {
                 StandardError.write("error: \(error)\n")
                 throw ExitCode.failure

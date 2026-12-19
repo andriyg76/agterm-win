@@ -15,7 +15,8 @@ final class NativeOrigin: CatalogStreamHost {
     var catalogStreams: [CatalogStream] = []
     var catalogHeartbeat: Task<Void, Never>?
     var catalogHelloDeadline: TimeInterval { 5 }
-    var catalogHubs: [CatalogHub] { catalogs.values.flatMap(\.hubs) }
+    var catalogHubs: [CatalogHub] { catalogs.values.flatMap(\.hubs) + relays.values.flatMap(\.hubs) }
+    var relayedWindows: [Foundation.UUID] { Array(relays.keys) }
 
     let presentationHub = PresentationHub(staleTimeout: 30)
     var presentationStreams: [PresentationStream] = []
@@ -35,6 +36,10 @@ final class NativeOrigin: CatalogStreamHost {
     var pendingPageClaims: [String: PendingPageClaim] = [:]
 
     private var catalogs: [Foundation.UUID: OriginCatalog] = [:]
+    /// relays serve the server windows shown to other hosts (#763), by window id.
+    private var relays: [Foundation.UUID: RelayCatalog] = [:]
+    /// relayedWork places the work relayed windows' hosts hand this host among its viewers (NativeOrigin+Relay).
+    lazy var relayedWork = RelayedWork(hub: presentationHub)
     private var evidence = CatalogPaneEvidence()
     private var evidenceLoop: Task<Void, Never>?
     private let epoch = Foundation.UUID().uuidString
@@ -50,20 +55,30 @@ final class NativeOrigin: CatalogStreamHost {
                         live: NativeApp.zmx.decision.active == .live, statusSince: true, windows: true)
     }
 
-    private var hostName: String { ProcessInfo.processInfo.hostName }
+    var hostName: String { ProcessInfo.processInfo.hostName }
 
-    private func origin(_ window: String?) -> Result<(id: Foundation.UUID, store: AppStore), OriginCatalogRefusal> {
-        NativeApp.book.originCatalogStore(window: window, liveActive: versions.live == true, servers: NativeApp.remoteNames) { id in
+    func origin(_ window: String?) -> Result<OriginCatalogSource, OriginCatalogRefusal> {
+        NativeApp.book.originCatalogStore(window: window, liveActive: versions.live == true, servers: NativeApp.remoteNames,
+                                          relay: Self.relaysItself) { id in
             NativeApp.shells.first { $0.windowID == id && $0.serverName == nil }?.localStore
         }
     }
 
     private var originWindows: [CatalogWindowEntry] {
-        NativeApp.book.originWindowEntries { id in NativeApp.shells.contains { $0.windowID == id && $0.serverName == nil } }
+        NativeApp.book.originWindowEntries(liveActive: versions.live == true, isOpen: { id in NativeApp.shells.contains { $0.windowID == id && $0.serverName == nil } },
+                                           relays: { Self.relaysItself($0) == false })
+    }
+
+    /// relaysItself is whether server window `key` relays a catalog itself, nil while it has none to serve: closed, not
+    /// connected, or not given a snapshot yet.
+    private static func relaysItself(_ key: String) -> Bool? {
+        guard let mirror = NativeApp.serverShell(key)?.serverRemote?.mirror, mirror.state == .connected, let catalog = mirror.catalog else {
+            return nil
+        }
+        return catalog.relay == true
     }
 
     func catalogWindows(for hello: CatalogHello) -> CatalogWindowsSubscription {
-        guard versions.live == true else { return .refuse(reason: OriginCatalogRefusal.notLive.message(host: hostName), final: true) }
         let entries = originWindows
         servedWindows = entries
         return .serve(versions, entries)
@@ -81,9 +96,12 @@ final class NativeOrigin: CatalogStreamHost {
     func catalogSubscription(for hello: CatalogHello) -> CatalogSubscription {
         switch origin(hello.window) {
         case .failure(let refusal): return .refuse(reason: refusal.message(host: hostName), final: refusal.final)
-        case .success(let origin):
-            let catalog = catalog(origin.id, store: origin.store)
+        case .success(.local(let id, let store)):
+            let catalog = catalog(id, store: store)
             return .serve(hello.activity == true ? catalog.activityHub : catalog.hub, versions)
+        case .success(.relay(let key)):
+            guard let relay = self.relay(key) else { return .refuse(reason: OriginCatalogRefusal.notOffered(host: hostName), final: false) }
+            return .serve(hello.activity == true ? relay.activityHub : relay.hub, versions)
         }
     }
 
@@ -96,6 +114,7 @@ final class NativeOrigin: CatalogStreamHost {
     /// settingsChanged republishes every window's catalogs, which carry Settings' status glyphs.
     func settingsChanged() {
         for catalog in catalogs.values { catalog.markDirty() }
+        for relay in relays.values { relay.activityPublisher.markDirty() }
     }
 
     /// markActivityDirty republishes every window's activity catalog, for a hold Observation cannot see.
@@ -105,6 +124,7 @@ final class NativeOrigin: CatalogStreamHost {
 
     func catalogViewersChanged() {
         for catalog in catalogs.values { catalog.activityPublisher.publish() }
+        for relay in relays.values { relay.activityPublisher.publish() }
         guard !catalogStreams.isEmpty, evidenceLoop == nil else { return }
         // the pane evidence follows daemons that start or end outside any operation, as the Linux host's heartbeat refreshes it
         evidenceLoop = Task { [weak self] in
@@ -117,14 +137,19 @@ final class NativeOrigin: CatalogStreamHost {
         }
     }
 
+    private var shape: CatalogProjection {
+        var shape = CatalogProjection(endpoint: NativeApp.zmxClient.endpoint) { pane in
+            let count = MessageBus.shared.pending(for: pane)
+            return count > 0 ? count : nil
+        }
+        shape.question = { [weak self] session in self?.heldBook.catalogQuestion(forSession: session) }
+        shape.configuredStatus = { state in NativeApp.settings.agentStatus.catalogStatus(state) }
+        return shape
+    }
+
     private func catalog(_ id: Foundation.UUID, store: AppStore) -> OriginCatalog {
         let catalog = catalogs[id] ?? {
-            var shape = CatalogProjection(endpoint: NativeApp.zmxClient.endpoint) { pane in
-                let count = MessageBus.shared.pending(for: pane)
-                return count > 0 ? count : nil
-            }
-            shape.question = { [weak self] session in self?.heldBook.catalogQuestion(forSession: session) }
-            shape.configuredStatus = { state in NativeApp.settings.agentStatus.catalogStatus(state) }
+            let shape = self.shape
             let options = OriginCatalog.Options(epoch: epoch, staleTimeout: 30, shape: shape, versions: versions,
                                                 recent: { window in
                 (NativeApp.shells.first { $0.windowID == window }?.localRecent.list ?? []).map(ControlRecentItem.init)
@@ -138,11 +163,56 @@ final class NativeOrigin: CatalogStreamHost {
         return catalog
     }
 
+    /// relay is server window `key`'s relayed catalog, bound to its open mirror; nil while it has none.
+    private func relay(_ key: String) -> RelayCatalog? {
+        guard let mirror = NativeApp.serverShell(key)?.serverRemote?.mirror else { return nil }
+        let id = NativeControl.remoteWindowID(key)
+        let relay = relays[id] ?? {
+            let created = RelayCatalog(window: id, agtermctl: SettingsWindow.phoneRedeemer ?? "agtermctl.exe", epoch: epoch + ".relay", staleTimeout: 30, shape: self.shape, versions: versions)
+            relays[id] = created
+            return created
+        }()
+        if relay.mirror !== mirror { relay.bind(mirror) }
+        return relay
+    }
+
     /// windowClosed refuses the closed window's viewers without ending their retries, since the window can open again.
     func windowClosed(_ id: Foundation.UUID) {
-        guard let catalog = catalogs[id] else { return }
-        catalog.bind(nil)
-        for stream in catalogStreams where catalog.hubs.contains(where: stream.serves) { stream.refuse(reason: "the origin window is closed", final: false) }
+        catalogs[id]?.bind(nil)
+        relays[id]?.bind(nil)
+        windowWithdrawn(id)
+    }
+
+    /// windowWithdrawn refuses the viewers of window `id`, hidden from other hosts, closed, or a server window whose
+    /// catalog is gone, without ending their retries, all with one answer that names no reason (see
+    /// `OriginCatalogRefusal.notOffered`). An all-windows viewer loses it from the list instead.
+    func windowWithdrawn(_ id: Foundation.UUID) {
+        let hubs = (catalogs[id]?.hubs ?? []) + (relays[id]?.hubs ?? [])
+        let reason = OriginCatalogRefusal.notOffered(host: hostName)
+        for stream in catalogStreams where hubs.contains(where: stream.serves) { stream.refuse(reason: reason, final: false) }
+        endRelayed(id)
+        windowsMayHaveChanged()
+    }
+
+    /// serverCatalogMoved republishes server window `key`'s relay once its mirror took a revision; a snapshot that
+    /// makes it a relay itself withdraws it.
+    func serverCatalogMoved(_ key: String, snapshot: Bool) {
+        let id = NativeControl.remoteWindowID(key)
+        guard let relay = relays[id] else {
+            if snapshot { windowsMayHaveChanged() }
+            return
+        }
+        relay.mirrorMoved()
+        if snapshot, relay.mirror?.catalog?.relay == true { windowWithdrawn(id) }
+        if snapshot { windowsMayHaveChanged() }
+    }
+
+    /// serverCatalogStateChanged withdraws server window `key` from its viewers once its stream to its server is down.
+    func serverCatalogStateChanged(_ key: String, _ state: RemoteCatalogMirror.State) {
+        switch state {
+        case .disconnected, .refused: windowWithdrawn(NativeControl.remoteWindowID(key))
+        case .connecting, .connected: windowsMayHaveChanged()
+        }
     }
 
     /// refreshEvidence joins `zmx list` with every window's claims, on the main actor as agterm-win's other `zmx list` reads.
@@ -162,12 +232,9 @@ final class NativeOrigin: CatalogStreamHost {
         let answer = DispatchSemaphore(value: 0)
         nonisolated(unsafe) var response = ControlResponse(ok: false, error: "internal")
         Task { @MainActor in
-            if shared.versions.live != true {
-                response = ControlResponse(ok: false, error: "Live sessions are required to serve a remote window")
-            } else {
-                let listed = shared.refreshEvidence()
-                response = ControlResponse(ok: listed, error: listed ? nil : "could not list live sessions")
-            }
+            // Outside Live sessions only server windows are served (`origin`), which need no local daemon listing.
+            let listed = shared.versions.live != true || shared.refreshEvidence()
+            response = ControlResponse(ok: listed, error: listed ? nil : "could not list live sessions")
             answer.signal()
         }
         answer.wait()
@@ -180,22 +247,22 @@ final class NativeOrigin: CatalogStreamHost {
     /// any other request.
     func request(_ request: ControlRequest) async -> ControlResponse? {
         guard request.args?.opID != nil || request.cmd == .catalogOp else { return nil }
-        let origin: (id: Foundation.UUID, store: AppStore)
+        let book: CatalogOperationBook
+        let host: any CatalogOperationHost
+        let local: Bool
         switch self.origin(request.args?.window) {
         case .failure(let refusal): return ControlResponse(ok: false, error: refusal.message(host: hostName))
-        case .success(let found): origin = found
-        }
-        refreshEvidence()
-        let catalog = catalog(origin.id, store: origin.store)
-        let window = origin.id
-        let host = catalog.operation(store: { NativeApp.shells.first { $0.windowID == window }?.localStore }) { request in
-            var plain = request
-            if [.sessionNew, .sessionCompanionNew, .sessionCompanionDuplicate].contains(request.cmd) {
-                var args = plain.args ?? ControlArgs()
-                args.noSelect = true
-                plain.args = args
-            }
-            return await NativeApp.handle(plain)
+        case .success(.local(let window, let store)):
+            refreshEvidence()
+            let catalog = catalog(window, store: store)
+            book = catalog.book
+            local = true
+            host = catalog.operation(store: { NativeApp.shells.first { $0.windowID == window }?.localStore }, run: Self.runUnselected)
+        case .success(.relay(let key)):
+            guard let relay = self.relay(key) else { return ControlResponse(ok: false, error: OriginCatalogRefusal.closed(key).message(host: hostName)) }
+            book = relay.book
+            local = false
+            host = relay.operation(run: Self.runUnselected)
         }
         if request.cmd == .catalogOp {
             guard let id = request.target, CatalogReceipt.isValidOpID(id) else {
@@ -205,12 +272,23 @@ final class NativeOrigin: CatalogStreamHost {
                 return ControlResponse(ok: false, error: "catalog.op takes epoch and rev together")
             }
             let position = request.args?.epoch.flatMap { epoch in request.args?.rev.map { CatalogPosition(epoch: epoch, rev: $0) } }
-            return catalog.book.lookup(id, sent: position, host: host)
+            return book.lookup(id, sent: position, host: host)
         }
         guard let opID = request.args?.opID else { return nil }
-        let response = await catalog.book.serve(request, opID: opID, host: host)
-        refreshEvidence()
+        let response = await book.serve(request, opID: opID, host: host)
+        if local { refreshEvidence() }
         return response
+    }
+
+    /// runUnselected runs a viewer's operation as a request here, leaving the window's selection where it is.
+    private static func runUnselected(_ request: ControlRequest) async -> ControlResponse {
+        var plain = request
+        if [.sessionNew, .sessionCompanionNew, .sessionCompanionDuplicate].contains(request.cmd) {
+            var args = plain.args ?? ControlArgs()
+            args.noSelect = true
+            plain.args = args
+        }
+        return await NativeApp.handle(plain)
     }
 }
 
@@ -221,7 +299,9 @@ extension NativeOrigin: OverlayJobStreamHost {
         let answer = DispatchSemaphore(value: 0)
         nonisolated(unsafe) var response = ControlResponse(ok: false, error: "internal")
         Task { @MainActor in
-            if let target, Foundation.UUID(uuidString: target) != nil {
+            if let target, let relayed = shared.relayedJob(target, token: token) {
+                response = relayed
+            } else if let target, Foundation.UUID(uuidString: target) != nil {
                 response = shared.claimJobStream(target, token: token)
             } else {
                 response = ControlResponse(ok: false, error: target == nil ? "session.overlay.job.run requires a job id" : "invalid job id")
@@ -331,7 +411,7 @@ extension NativeOrigin: PageServeHost {
         let answer = DispatchSemaphore(value: 0)
         nonisolated(unsafe) var response = ControlResponse(ok: false, error: "page not claimable")
         Task { @MainActor in
-            response = shared.claimPageStream(token)
+            response = shared.relayedPage(token) ?? shared.claimPageStream(token)
             answer.signal()
         }
         answer.wait()
@@ -355,12 +435,17 @@ extension NativeOrigin: PresentationStreamHost {
         localStores.first { $0.session(withID: id) != nil || $0.pendingCloseSession(withID: id) != nil }
     }
 
-    func presentationSourceExists(_ session: Foundation.UUID) -> Bool { localStore(forSession: session) != nil }
+    func presentationSourceExists(_ session: Foundation.UUID) -> Bool {
+        localStore(forSession: session) != nil || relayedRemote(forSession: session) != nil
+    }
 
-    /// presentationSnapshot carries an empty respawn count in this run's epoch: agterm-win does not watch a daemon's
-    /// owner respawn yet, so a viewer never sees a count go back.
+    /// presentationSnapshot carries an empty respawn count in this run's epoch for a local session: agterm-win does not
+    /// watch a daemon's owner respawn yet, so a viewer never sees a count go back. A relayed session's is the far host's.
     func presentationSnapshot(forSession id: Foundation.UUID) -> PresentationSnapshot {
-        var snapshot = localStore(forSession: id)?.presentationSnapshot(forSession: id) ?? PresentationSnapshot(status: nil, hud: nil)
+        guard let store = localStore(forSession: id) else {
+            return relayedRemote(forSession: id)?.relayedSnapshot(id) ?? PresentationSnapshot(status: nil, hud: nil)
+        }
+        var snapshot = store.presentationSnapshot(forSession: id)
         snapshot.respawns = PresentationRespawns(epoch: epoch, generations: [:])
         return snapshot
     }
@@ -383,6 +468,7 @@ extension NativeOrigin: PresentationStreamHost {
             presentationHub.onOwnerLost = { [weak self] id, owner in self?.presenterLost(forSession: id, owner: owner) }
             presentationHub.onPresenterFrame = { [weak self] id, sender, body in self?.receivePresenterFrame(body, forSession: id, from: sender) }
             presentationHub.onOpenWork = { [weak self] id in self?.reconcileOpenWork(forSession: id) }
+            presentationHub.kindCap = { [weak self] id in self?.relayedRemote(forSession: id) == nil ? nil : Self.relayedKinds }
             RemotePageEnds.shared.onEnd = { [weak self] page in self?.pageChannelEnded(page) }
             RemotePageEnds.shared.onWithdrawn = { [weak self] page in self?.pageChannelEnded(page) }
             overlayJobs.onFinished = { [weak self] job in
@@ -403,7 +489,7 @@ extension NativeOrigin: PresentationStreamHost {
     }
 
     private func presenterLost(forSession id: Foundation.UUID, owner: Int) {
-        guard let shell = localShell(forSession: id) else { return }
+        guard let shell = localShell(forSession: id) else { return relayedOwnerLost(forSession: id, owner: owner) }
         shell.localStore.remoteOverlayOwnerLost(forSession: id, owner: owner)
         shell.setNeedsRebuild()
     }
@@ -411,7 +497,7 @@ extension NativeOrigin: PresentationStreamHost {
     /// receivePresenterFrame applies what a viewer's presenter sent, as agterm-linux b1445afb's
     /// `LinuxPresenterFrameRouter` does.
     private func receivePresenterFrame(_ body: PresentationFrame.Body, forSession id: Foundation.UUID, from sender: Int) {
-        guard let shell = localShell(forSession: id) else { return }
+        guard let shell = localShell(forSession: id) else { return relayedPresenterFrame(body, forSession: id, from: sender) }
         let store = shell.localStore
         switch body {
         case .askResolve(let answer): store.resolveRemoteAsk(answer, forSession: id)
@@ -438,7 +524,7 @@ extension NativeOrigin: PresentationStreamHost {
     /// reconcileOpenWork moves a session's open ask, pick and overlays to where its pane lead now is, as agterm-linux's
     /// `LinuxOpenWork` does.
     private func reconcileOpenWork(forSession id: Foundation.UUID) {
-        guard let shell = localShell(forSession: id) else { return }
+        guard let shell = localShell(forSession: id) else { return reconcileRelayed(id) }
         if shell.localStore.reconcileOpenWork(forSession: id, local: shell.openWorkLocal).offered {
             scheduleOverlayJobExpiry(after: OverlayJobs.launchWindow)
             schedulePageClaimExpiry(after: AppStore.pageClaimWindow)
@@ -477,7 +563,12 @@ extension NativeOrigin: PresentationStreamHost {
         let answer = DispatchSemaphore(value: 0)
         nonisolated(unsafe) var response = ControlResponse(ok: false, error: "internal")
         Task { @MainActor in
-            response = NativeControl.openPresentation(target, in: shared.localStores)
+            // a relayed session is served by this hub too, from the server window's own stream to its host (NativeOrigin+Relay)
+            if let id = target.flatMap(Foundation.UUID.init(uuidString:)), shared.relayedRemote(forSession: id) != nil {
+                response = ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+            } else {
+                response = NativeControl.openPresentation(target, in: shared.localStores)
+            }
             answer.signal()
         }
         answer.wait()

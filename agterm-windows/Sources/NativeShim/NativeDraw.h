@@ -41,6 +41,9 @@ public:
     // symbol draws `code`, a Segoe icon or a status character, as the Mac's SF Symbol in a square centered in `box`;
     // false when it has no drawing for `code` or Direct2D is missing, for the caller's glyph
     bool symbol(UINT32 code, const RECT &box, COLORREF color, COLORREF behind);
+    // cloud draws a remote session's cloud as symbol() does, or a relayed one's twin cloud; `filled` for a flagged one,
+    // `bold` for a split one, `slashed` for one offline. False when Direct2D is missing.
+    bool cloud(const RECT &box, COLORREF color, COLORREF behind, bool twin, bool filled, bool bold, bool slashed);
     void end();
 
 private:
