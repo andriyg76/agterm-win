@@ -110,6 +110,8 @@ enum WindowsInstaller {
             return fail("agterm-server did not answer on \(socketPath(layout)) within \(Int(answerWait)) s")
         }
         say("agterm-server answers on \(socketPath(layout))")
+        // setting it needs an administrator, which this install is not, so it reports what a phone or Mac would meet (#758)
+        if let problem = SshdShell.current(agtermSh: layout.lib + #"\agterm-sh.exe"#) { say(problem.text) }
         if autostart == .stale { return fail("an older logon task still starts an older agterm-server; see above") }
         if test {
             say("AGTERM_SERVER_HOME is a test home: the agent hooks and skill stay the user's server's")

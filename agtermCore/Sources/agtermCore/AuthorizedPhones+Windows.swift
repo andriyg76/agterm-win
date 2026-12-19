@@ -28,12 +28,7 @@ public enum ForcedShell: Equatable, Sendable {
     /// configured is the shell sshd on this host runs forced commands with.
     static var configured: ForcedShell {
         #if os(Windows)
-        var units = [UInt16](repeating: 0, count: 1024)
-        var size = DWORD(units.count * 2)
-        let machine = HKEY(bitPattern: Int(Int32(bitPattern: 0x8000_0002)))  // HKEY_LOCAL_MACHINE
-        let read = RegGetValueW(machine, Array(#"SOFTWARE\OpenSSH"#.utf16) + [0], Array("DefaultShell".utf16) + [0],
-                                DWORD(RRF_RT_REG_SZ), nil, &units, &size) == 0
-        return kind(defaultShell: read ? String(decoding: units.prefix { $0 != 0 }, as: UTF16.self) : nil)
+        return kind(defaultShell: SshdShell.registry("DefaultShell"))
         #else
         return .posix
         #endif

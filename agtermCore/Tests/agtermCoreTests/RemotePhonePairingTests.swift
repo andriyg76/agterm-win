@@ -50,6 +50,27 @@ struct RemotePhonePairingTests {
         #expect(transport.links[1].sent == ["y\n"] && transport.links[0].sent.isEmpty)
     }
 
+    // #758: a host whose sshd would leave the phone with no sessions says so with its code; an older one says nothing
+    @Test func aCodesReasonIsTheHostsSshdProblem() async throws {
+        let transport = Transport()
+        let pairing = RemotePhonePairing(host: "box", transport: transport) { ["ssh", $0 ?? "-"] }
+        await pairing.show(address: "")
+        transport.lines[0](Self.code("box"))
+        #expect(pairing.hostProblem == nil)
+        var event = try JSONDecoder().decode(PhonePairEvent.self, from: Self.code("box"))
+        event.reason = "runs cmd.exe\nset it"
+        transport.lines[0](Data(event.line.utf8))
+        #expect(pairing.hostProblem == SshdShell.Problem(summary: "runs cmd.exe", fix: "set it"))
+    }
+
+    @Test func onlyAgtermShWithDashCServesPhones() {
+        #expect(SshdShell.problem(defaultShell: #"C:\Users\a\.local\lib\agterm-server\AGTERM-SH.EXE"#, commandOption: nil, agtermSh: nil) == nil)
+        #expect(SshdShell.problem(defaultShell: #"C:\agterm\agterm-sh.exe"#, commandOption: "-c", agtermSh: nil) == nil)
+        #expect(SshdShell.problem(defaultShell: nil, commandOption: nil, agtermSh: #"C:\a\agterm-sh.exe"#)?.fix.contains(#"'C:\a\agterm-sh.exe'"#) == true)
+        #expect(SshdShell.problem(defaultShell: #"C:\agterm\agterm-ssh.exe"#, commandOption: nil, agtermSh: nil) != nil)
+        #expect(SshdShell.problem(defaultShell: #"C:\agterm\agterm-sh.exe"#, commandOption: "-NoProfile -c", agtermSh: nil) != nil)
+    }
+
     // #752: a port typed in Pair Phone's field reached the host as part of --address, which refused it
     @Test func theTypedPortReachesTheHostAsPort() throws {
         let argv = try RemoteSession.phonePairCommand(host: "box", address: "relay.example.com:22022", remotes: RemoteCommands())

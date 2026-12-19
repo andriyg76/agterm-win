@@ -126,6 +126,12 @@ extension ServerProbe {
         do {
             return try RemoteHostProbe.run(connection, capture: capture)
         } catch RemoteHostProbe.Failure.unreadablePlatform(let printed) {
+            if let shell = SshdShell.remoteShell(refusing: printed) {
+                throw SocketClientError("""
+                    \(host) runs commands with \(shell), not agterm-sh.exe: sshd's DefaultShell there must be agterm-sh.exe \
+                    (an administrator sets it; see the Windows host section of the guide)
+                    """)
+            }
             throw SocketClientError("could not read \(host)'s system and architecture" + (printed.isEmpty ? "" : ": \(printed)"))
         }
     }
