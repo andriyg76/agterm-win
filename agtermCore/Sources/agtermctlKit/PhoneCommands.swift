@@ -137,6 +137,7 @@ struct Phone: ParsableCommand {
                 var event = PhonePairEvent(.code, expires: invite.expires)
                 event.url = code.url
                 event.addresses = addresses
+                event.reason = SshdShell.current().map { $0.summary + "\n" + $0.fix }
                 return output(event.line)
             }
             guard let qr = Self.terminalQR(code.url) else { throw SocketClientError("cannot draw the pairing code as a QR code") }
@@ -148,6 +149,7 @@ struct Phone: ParsableCommand {
             The first phone to scan it before \(Self.clock(invite.expires)) uses it up and waits for you to confirm it here. \
             Ctrl-C cancels it.
             """)
+            if let problem = SshdShell.current() { output("Warning: \(problem.text)") }
         }
 
         // an expired invite is removed, then read again: a phone that redeemed it just before the deadline still counts.

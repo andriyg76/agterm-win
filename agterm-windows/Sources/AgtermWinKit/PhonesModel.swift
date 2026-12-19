@@ -196,6 +196,8 @@ public final class AddPhoneModel: PhonePairingFlow {
     public private(set) var port = 22
     public var changed: () -> Void = {}
     public private(set) var refusedAttempt: String? { didSet { changed() } }
+    /// hostProblem is read once per dialog: changing sshd's registry needs an administrator, not this dialog.
+    public let hostProblem = SshdShell.current()
     /// sshdPort is the port sshd reports, which an address typed without one dials.
     private var sshdPort = 22
     private var live: PairingInvite?

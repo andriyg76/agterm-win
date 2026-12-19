@@ -36,6 +36,9 @@ extension SettingsWindow {
             id: Control.phonesList.rawValue, exStyle: Int32(WS_EX_CLIENTEDGE))
         add("BUTTON", "Add Phone\u{2026}", Self.push, 28, 340, 110, 28, id: Control.addPhone.rawValue)
         add("BUTTON", "Remove", Self.push, 146, 340, 92, 28, id: Control.removePhone.rawValue)
+        // enabled while sshd would leave a paired phone with no sessions (#758); the note below says why
+        sshdProblem = SshdShell.current()
+        EnableWindow(add("BUTTON", "Copy sshd Fix", Self.push, 246, 340, 120, 28, id: Control.copySshdFix.rawValue), sshdProblem?.fix.isEmpty == false)
         add("STATIC", "", Int32(SS_NOPREFIX), 28, 374, 464, 32, id: Control.phonesNote.rawValue)
         add("STATIC", "Remove stops new logins with that phone's key; an open connection ends when the phone closes it.",
             Int32(SS_NOPREFIX), 28, 408, 464, 32)
@@ -80,7 +83,7 @@ extension SettingsWindow {
         showPairing()
         let sshd = phones.unansweredPort.map { "No ssh server answers at 127.0.0.1 port \($0)." } ?? ""
         SetWindowTextW(item(.phonesSshd), Array(sshd.utf16) + [0])
-        SetWindowTextW(item(.phonesNote), Array((phones.note ?? "").utf16) + [0])
+        SetWindowTextW(item(.phonesNote), Array((phones.note ?? sshdProblem?.summary ?? "").utf16) + [0])
     }
 
     /// pairingSshd is the Non-standard ssh server as entered, nil while it is off and empty.
@@ -134,6 +137,8 @@ extension SettingsWindow {
                 let row = Int(SendMessageW(item(.phonesList), UINT(LB_GETCURSEL), 0, 0))
                 EnableWindow(item(.removePhone), phones.phones.indices.contains(row) ? true : false)
             }
+        case Control.copySshdFix.rawValue:
+            if let fix = sshdProblem?.fix { NativeTerminal.writeClipboard(Array(fix.utf16) + [0], owner: window) }
         case Control.removePhone.rawValue:
             let row = Int(SendMessageW(item(.phonesList), UINT(LB_GETCURSEL), 0, 0))
             guard phones.phones.indices.contains(row) else { return true }
