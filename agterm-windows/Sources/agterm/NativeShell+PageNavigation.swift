@@ -12,6 +12,17 @@ extension NativeShell {
         return local(id)?.pageOverlay.map { ($0.page, $0.frame) }
     }
 
+    /// readPage reads the document session `id`'s page shows; a page that does not answer within the deadline is
+    /// given up on, since the control socket waits on the reply.
+    func readPage(_ id: Foundation.UUID, visibleText: Bool) async -> OverlayPageRead.Outcome? {
+        guard let (page, frame) = shownPage(id) else { return nil }
+        guard let json = await frame.execute(WindowsPageRead.script(visibleText: visibleText), within: WindowsPageRead.deadline) else {
+            log("native shell: page read on session \(id) got no answer")
+            return .noAnswer
+        }
+        return WindowsPageRead.outcome(json: json, overlay: page, visibleText: visibleText, address: frame.address(of:))
+    }
+
     /// navigatePage runs `navigation` on session `id`'s page; the refusal, nil once done.
     func navigatePage(_ id: Foundation.UUID, _ navigation: HtmlNavigation) -> String? {
         guard let (page, frame) = shownPage(id) else { return OverlayHtmlError.notHtml }

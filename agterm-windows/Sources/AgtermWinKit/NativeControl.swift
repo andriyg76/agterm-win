@@ -204,6 +204,8 @@ public protocol NativeControlHost: AnyObject {
     func navigatePage(_ id: UUID, _ navigation: HtmlNavigation) -> String?
     /// reloadPage reloads session `id`'s page: the page shown with `current`, else its source; the refusal, nil once started.
     func reloadPage(_ id: UUID, current: Bool) -> String?
+    /// readPage reads the document session `id`'s page shows, `session.overlay.page`; nil when it has no web view yet.
+    func readPage(_ id: UUID, visibleText: Bool) async -> OverlayPageRead.Outcome?
     /// overlayScreen and overlaySelection read the overlay's terminal, as `screen(of:)` reads the session's.
     func overlayScreen(of id: UUID) -> (lines: [String], rows: Int)?
     func overlaySelection(of id: UUID) -> String?
@@ -625,7 +627,7 @@ public enum NativeControl {
             return ControlResponse(ok: true, result: ControlResult(text: host.serverUpdates.rawValue))
         case .sessionOverlayOpen, .sessionOverlayClose, .sessionOverlayResize, .sessionOverlayResult, .sessionOverlaySubmit, .sessionOverlayText,
              .sessionOverlayCopy, .sessionOverlayHide, .sessionOverlayShow, .sessionOverlayToggle, .sessionOverlayNavigate,
-             .sessionOverlayReload:
+             .sessionOverlayReload, .sessionOverlayPage:
             return await overlay(request, host: host)
         case .sessionOverlaySearch, .sessionOverlayFollow, .sessionOverlayChanges, .sessionOverlayFiles, .sessionOverlayWrap,
              .sessionOverlayExpand:
