@@ -5217,6 +5217,33 @@
 
             <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
+                agtermctl remote key add (--public-key FILE | --stdin) [--name LABEL]
+              </div>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                agterm for Windows only, run on the PC being reached. Add the public key to this user's <span style="font-family: &quot;Fragment Mono&quot;, monospace">authorized_keys</span> with this install's <span style="font-family: &quot;Fragment Mono&quot;, monospace">agterm-sh.exe</span> as its forced command, and print the line written, so a client using the key reaches agterm without changing sshd's DefaultShell (<a href="/docs#remote-sessions-windows" style="color: #b4cdf2">Set up a Windows PC</a>). OpenSSH for Windows gives every command on one connection the first one's line, so the key serves agterm for Windows on another PC, which opens a connection per command, and not a phone or a Mac. Refused when sshd reads another keys file for this user, as <span style="font-family: &quot;Fragment Mono&quot;, monospace">administrators_authorized_keys</span> for an administrator, runs a ForceCommand, or the key is already on a line agterm did not write. Opens no socket.
+              </p>
+            </div>
+
+            <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
+                agtermctl remote key list [--json]
+              </div>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                List the keys <span style="font-family: &quot;Fragment Mono&quot;, monospace">remote key add</span> installed: name, the day added, key type and id; <span style="font-family: &quot;Fragment Mono&quot;, monospace">--json</span> adds the command each runs. Opens no socket.
+              </p>
+            </div>
+
+            <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
+                agtermctl remote key remove KEY
+              </div>
+              <p style="font-size: 15px; line-height: 1.65; color: #c8ccd4; margin: 10px 0 0">
+                Remove a key <span style="font-family: &quot;Fragment Mono&quot;, monospace">remote key add</span> installed, by id or by a name no other such key has. New logins with it stop; an open connection goes on until the client closes it. Lines agterm did not write are never touched.
+              </p>
+            </div>
+
+            <div style="background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08); border-radius: 8px; padding: 18px 20px; margin-bottom: 12px">
+              <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 13.5px; color: #b4cdf2; line-height: 1.6; word-break: break-word">
                 agtermctl window remote open HOST [--origin-window W]
               </div>
               <div style="font-family: &quot;Fragment Mono&quot;, monospace; font-size: 11.5px; color: #949dac; margin-top: 6px">window.remote.open</div>

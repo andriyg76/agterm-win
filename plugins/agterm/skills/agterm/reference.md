@@ -1854,6 +1854,12 @@ the Mac showing it; `catalog` is served by agterm-server and by that other Mac.
   a loopback port forwarded to a container or VM stays remote. Human form: `destination  label  (this Mac)`, the label
   only when it differs. App-global, answered by this Mac with a remote window in front; target and `--window` are
   refused; agterm-server refuses it. Wire command `remote.list`.
+- `remote key add (--public-key FILE | --stdin) [--name LABEL]` (agterm for Windows, run on the PC reached), `remote key
+  list [--json]`, `remote key remove KEY`: keys in this user's `authorized_keys` whose forced command is this install's
+  `agterm-sh.exe`, so a client reaches agterm without sshd's DefaultShell. They serve only a client that opens a
+  connection per command (agterm for Windows); a phone or a Mac shares one connection, and OpenSSH for Windows gives
+  every command on it the first one's line. `add` prints the line written and refuses another keys file, a ForceCommand
+  or a key already on a line agterm did not write; `list` and `remove` see only lines `add` wrote. No socket.
 - `window remote open HOST [--origin-window W]`: open a window mirroring HOST's agterm-server or a window of the
   Mac HOST (an ssh destination), or raise the one already showing it; prints the window id. `--origin-window` names
   the Mac's window by id or unique prefix: a Mac with one open window needs none, one with several is refused with
