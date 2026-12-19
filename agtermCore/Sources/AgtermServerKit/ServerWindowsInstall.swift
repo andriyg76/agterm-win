@@ -35,7 +35,16 @@ public enum ServerWindowsInstall {
         testHome(environment) ?? environment["USERPROFILE"].flatMap { $0.isEmpty ? nil : $0 }
     }
 
-    public static let taskName = "agterm-server"
+    /// taskName is the account's own logon task: Task Scheduler's names are the machine's, and each account's server has
+    /// one. `account` is `DOMAIN\user`, spelled `user@DOMAIN`: a task name takes `\` as a folder, and neither part may hold `@`.
+    public static func taskName(account: String) -> String {
+        let parts = account.split(separator: "\\", maxSplits: 1).map(String.init)
+        return "agterm-server-" + (parts.count == 2 ? "\(parts[1])@\(parts[0])" : account)
+    }
+    /// sharedTaskName is the one task an install before #759 registered for whoever installed last.
+    public static let sharedTaskName = "agterm-server"
+    /// runValueName names the Run value, which is the user's own (HKCU).
+    public static let runValueName = "agterm-server"
     /// binFiles are what `.local\bin` takes: the CLI, and the C++ runtime it loads from its own directory with the
     /// vcruntime DLLs that runtime imports.
     public static let binFiles = ["agtermctl.exe", "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"]
@@ -49,18 +58,36 @@ public enum ServerWindowsInstall {
     }
 
     /// createTaskArguments register the logon task in the user's session, systemd's `enable`; `/Run` is its `start`.
-    public static func createTaskArguments(_ layout: Layout, user: String) -> [String] {
-        ["/Create", "/F", "/TN", taskName, "/SC", "ONLOGON", "/RU", user, "/IT", "/TR", startCommand(layout)]
+    public static func createTaskArguments(_ layout: Layout, account: String) -> [String] {
+        ["/Create", "/F", "/TN", taskName(account: account), "/SC", "ONLOGON", "/RU", account, "/IT", "/TR", startCommand(layout)]
+    }
+
+    /// taskRunsAs is whether the task `schtasks /Query /XML` printed runs as this account: its `UserId` is `sid`, as Task
+    /// Scheduler stores it, or `account` (`DOMAIN\user`), or its bare user name when the task names no domain.
+    public static func taskRunsAs(account: String, sid: String, xml: String) -> Bool {
+        guard let open = xml.range(of: "<UserId>"), let close = xml.range(of: "</UserId>", range: open.upperBound..<xml.endIndex) else {
+            return false
+        }
+        let id = xml[open.upperBound..<close.lowerBound].trimmingCharacters(in: .whitespaces)
+        let bare = account.split(separator: "\\").last.map(String.init) ?? account
+        let names = id.contains("\\") ? [sid, account] : [sid, bare]
+        return names.contains { !$0.isEmpty && $0.caseInsensitiveCompare(id) == .orderedSame }
+    }
+
+    /// account is the `DOMAIN\user` and SID `whoami /user /fo csv /nh` printed.
+    public static func account(whoami output: String) -> (name: String, sid: String) {
+        let fields = output.split(separator: ",").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "\" \r\n")) }
+        return fields.count == 2 ? (fields[0], fields[1]) : ("", "")
     }
 
     /// runKey holds the logon start of a user who may not register an ONLOGON task, which takes an administrator.
     public static let runKey = #"HKCU\Software\Microsoft\Windows\CurrentVersion\Run"#
 
     public static func addRunValueArguments(_ layout: Layout) -> [String] {
-        ["add", runKey, "/v", taskName, "/t", "REG_SZ", "/d", startCommand(layout), "/f"]
+        ["add", runKey, "/v", runValueName, "/t", "REG_SZ", "/d", startCommand(layout), "/f"]
     }
 
-    public static let deleteRunValueArguments = ["delete", runKey, "/v", taskName, "/f"]
+    public static let deleteRunValueArguments = ["delete", runKey, "/v", runValueName, "/f"]
 
     /// retiredName is where a file still in use goes: Windows renames a running exe but does not delete it.
     public static func retiredName(_ path: String, stamp: String) -> String { "\(path).old-\(stamp)" }

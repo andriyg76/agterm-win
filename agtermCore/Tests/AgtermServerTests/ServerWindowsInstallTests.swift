@@ -28,15 +28,25 @@ struct ServerWindowsInstallTests {
     }
 
     @Test func theLogonTaskServesAgtermWinsStateWithEveryPathQuoted() {
-        let arguments = ServerWindowsInstall.createTaskArguments(layout, user: "jo")
-        #expect(arguments.prefix(10) == ["/Create", "/F", "/TN", "agterm-server", "/SC", "ONLOGON", "/RU", "jo", "/IT", "/TR"])
+        let arguments = ServerWindowsInstall.createTaskArguments(layout, account: #"WIN11\jo"#)
+        #expect(arguments.prefix(10) == ["/Create", "/F", "/TN", "agterm-server-jo@WIN11", "/SC", "ONLOGON", "/RU", #"WIN11\jo"#, "/IT", "/TR"])
         #expect(arguments.last == #""C:\Users\Jo Smith\.local\lib\agterm-server\agterm-server.exe" serve --state-dir "C:\Users\Jo Smith\.local\state\agterm-win""#)
     }
 
     @Test func aUserWithoutTheTaskRightStartsFromTheRunKeyWithTheSameLine() {
         let arguments = ServerWindowsInstall.addRunValueArguments(layout)
         #expect(arguments.prefix(6) == ["add", #"HKCU\Software\Microsoft\Windows\CurrentVersion\Run"#, "/v", "agterm-server", "/t", "REG_SZ"])
-        #expect(arguments[7] == ServerWindowsInstall.createTaskArguments(layout, user: "jo").last)
+        #expect(arguments[7] == ServerWindowsInstall.createTaskArguments(layout, account: #"WIN11\jo"#).last)
+    }
+
+    @Test func onlyThisUsersLogonTaskIsChanged() {
+        let me = ServerWindowsInstall.account(whoami: "\"win11\\jo\",\"S-1-5-21-40-84-30-1000\"\r\n")
+        #expect(me.name == #"win11\jo"# && me.sid == "S-1-5-21-40-84-30-1000")
+        let runs = { (id: String) in
+            ServerWindowsInstall.taskRunsAs(account: me.name, sid: me.sid, xml: "<Principals><Principal><UserId>\(id)</UserId></Principal></Principals>")
+        }
+        #expect(runs("S-1-5-21-40-84-30-1000") && runs(#"WIN11\Jo"#) && runs("jo"))
+        #expect(!runs("S-1-5-21-40-84-30-1001") && !runs(#"WIN11\ann"#) && !runs(#"CORP\jo"#))
     }
 
     @Test func onlyARetiredNameIsCleanedUp() {
