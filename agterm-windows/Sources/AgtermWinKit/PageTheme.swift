@@ -10,11 +10,10 @@ public enum PageTheme {
         let own = overlayBackground.flatMap { WatermarkConfig.isValidColorHex($0) ? UInt32($0.dropFirst(), radix: 16) : nil }
         let background = own ?? terminal?.background ?? ChromePalette.defaultBackground
         let foreground = terminal?.foreground ?? ChromePalette.defaultForeground
-        let palette = terminal.map { theme in (0..<16).map { theme.palette[$0].map(hex) ?? "" } } ?? []
         return HtmlOverlayTheme(background: hex(background), foreground: hex(foreground),
                                 dark: ThemeBrightness.isDark(red: component(background, 16), green: component(background, 8),
                                                              blue: component(background, 0)),
-                                palette: palette)
+                                palette: palette(terminal))
     }
 
     /// script is `theme`'s document-start script for WebView2, which runs it before the parser creates `<html>`: it waits
@@ -35,6 +34,11 @@ public enum PageTheme {
           }).observe(document, {childList: true});
         })();
         """
+    }
+
+    /// palette is `terminal`'s first 16 slots, empty where it sets none, and no slots without a theme.
+    static func palette(_ terminal: TerminalTheme?) -> [String] {
+        terminal.map { theme in (0..<16).map { theme.palette[$0].map(hex) ?? "" } } ?? []
     }
 
     static func hex(_ color: UInt32) -> String { String(format: "#%06x", color & 0xFFFFFF) }

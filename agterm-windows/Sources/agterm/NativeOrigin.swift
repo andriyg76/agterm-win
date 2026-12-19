@@ -365,6 +365,12 @@ extension NativeOrigin: PresentationStreamHost {
         return snapshot
     }
 
+    /// publishAppearance gives phones the look terminals draw with now while Settings ▸ Phones shares it, and `.empty`,
+    /// the phone's own look, otherwise, as a Mac's `ControlServer.phoneAppearance`; the hub sends only a change.
+    func publishAppearance() {
+        presentationHub.publishAppearance(NativeApp.settings.phonesUseTheme == true ? TerminalTheme.phoneLook(NativeTerminal.theme) : .empty)
+    }
+
     /// prepareForPresentationStream puts the hub on every local window's store, as the Linux host's
     /// `attachPresentationHub` does on each adoption, so a window opened since publishes too.
     func prepareForPresentationStream() {
