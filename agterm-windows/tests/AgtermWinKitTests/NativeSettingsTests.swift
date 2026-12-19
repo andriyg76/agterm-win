@@ -5,6 +5,20 @@ import Testing
 struct NativeSettingsTests {
     private let url = FileManager.default.temporaryDirectory.appendingPathComponent("native-settings-\(UUID().uuidString).json")
 
+    @Test func welcomeChoiceSurvivesRelaunch() throws {
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data("{}".utf8).write(to: url)
+        var settings = NativeSettings.load(from: url)
+        #expect(settings.installAgentHooks == nil)
+        #expect(settings.lastOnboardingStep == nil)
+        for choice in [false, true] {
+            settings.lastOnboardingStep = choice ? 42 : 0
+            settings.installAgentHooks = choice
+            try settings.save(to: url)
+            #expect(NativeSettings.load(from: url) == settings)
+        }
+    }
+
     @Test func savedSettingsLoadBack() throws {
         var settings = NativeSettings()
         settings.fontPoints = 14
