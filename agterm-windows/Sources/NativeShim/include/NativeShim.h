@@ -248,13 +248,15 @@ int32_t nt_message_box(void *owner, const uint16_t *text, const uint16_t *captio
 // one-line field starting with that text, its content in `text` on any answer but `cancel`; `choiceCount` `choices` a
 // radio list starting with item `*choice` checked (-1: none), the checked one in `*choice` on an answer. `initial` -1
 // has no default button, so Enter answers nothing until a button has focus. `qrSize` rows of `qr` (one byte a module,
-// nonzero dark) draw a QR code under the title. A card closed by `nt_ask_dialog_close(token)` returns -2; any other
+// nonzero dark) draw a QR code under the title; while the field holds other text than a non-null `qrText`, `qrNotice`
+// stands in its place and the buttons whose index bit `staleButtons` sets are disabled. A card closed by `nt_ask_dialog_close(token)` returns -2; any other
 // token than 0 may be closed. Returns the picked index.
 int32_t nt_ask_dialog(void *owner, const uint16_t *caption, const uint16_t *instruction, const uint16_t *content,
                       const uint16_t *const *buttons, const int32_t *ids, int32_t count, int32_t initial, int32_t cancel,
                       int32_t destructive, const uint16_t *verification, int32_t *verified, const uint16_t *field,
                       uint16_t *text, int32_t capacity, const uint16_t *const *choices, int32_t choiceCount, int32_t *choice,
-                      const uint8_t *qr, int32_t qrSize, int32_t token);
+                      const uint8_t *qr, int32_t qrSize, const uint16_t *qrText, const uint16_t *qrNotice,
+                      uint32_t staleButtons, int32_t token);
 // nt_ask_dialog_close takes down the open card `nt_ask_dialog` showed with `token`, unanswered; nothing when none is open.
 void nt_ask_dialog_close(int32_t token);
 // nt_about_card shows the app icon, `title` and `details` (Static text), one link button per entry of `links` that

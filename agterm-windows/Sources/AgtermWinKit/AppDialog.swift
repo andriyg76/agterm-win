@@ -35,6 +35,8 @@ public struct AppDialog: Equatable, Sendable {
     public var links: [Link]
     /// qr is a QR code's modules, dark as true, drawn black on white between the title and the message.
     public var qr: [[Bool]]?
+    /// staleQR ties `qr` to the field's text it was made for.
+    public var staleQR: StaleQR?
     /// messageBoxIDs gives the classic card's OK and Cancel the command ids `MessageBoxW` gives them, which the
     /// integration tests send; other buttons are numbered from 100.
     public var messageBoxIDs = false
@@ -94,6 +96,32 @@ public struct AppDialog: Equatable, Sendable {
         return dialog
     }
 
+    /// StaleQR is a QR made for the field's `text`: while the field holds other text, `notice` stands in its place and
+    /// the buttons `disables` names are disabled.
+    public struct StaleQR: Equatable, Sendable {
+        public let text: String
+        public let notice: String
+        public let disables: [String]
+
+        public init(text: String, notice: String, disables: [String]) {
+            self.text = text
+            self.notice = notice
+            self.disables = disables
+        }
+    }
+
+    /// isStale is whether the field's `text` (its starting value for nil) is not the one the QR was made for.
+    public func isStale(_ text: String?) -> Bool {
+        guard qr != nil, let staleQR else { return false }
+        return (text ?? field?.value ?? "") != staleQR.text
+    }
+
+    /// enabled is whether the button at `index` of `buttons` can answer while the field holds `text`.
+    public func enabled(_ index: Int, text: String?) -> Bool {
+        guard buttons.indices.contains(index), let staleQR, staleQR.disables.contains(buttons[index].id) else { return true }
+        return !isStale(text)
+    }
+
     // MARK: the classic card
 
     /// defaultIndex is -1 for a dialog without a default.
@@ -151,6 +179,9 @@ public struct AppDialog: Equatable, Sendable {
         return PendingAsk(id: id, title: title, message: message, buttons: linkButtons + buttons, defaultID: hasDefault ? defaultID : nil,
                           destructiveID: destructiveID, style: .terminal, align: .right, form: form, cancelID: cancelID)
     }
+
+    /// enabled is whether the ask's button at `index`, after the links, can answer while the field holds `text`.
+    public func enabled(askButton index: Int, text: String?) -> Bool { enabled(index - links.count, text: text) }
 
     /// link is the target the ask's button at `index` opens instead of answering, nil for an answering button.
     public func link(atAskButton index: Int) -> String? {

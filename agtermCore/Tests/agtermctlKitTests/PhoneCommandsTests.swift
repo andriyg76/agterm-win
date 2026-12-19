@@ -78,7 +78,7 @@ struct PhoneCommandsTests {
 
     private func inviteID() throws -> String {
         let text = String(decoding: try Data(contentsOf: phones.file), as: UTF8.self)
-        let match = try #require(text.firstMatch(of: /agterm-pairing:([0-9a-f-]{36}):/))
+        guard let match = text.firstMatch(of: /agterm-pairing:([0-9a-f-]{36}):/) else { throw CancellationError() }
         return String(match.1)
     }
 
@@ -89,9 +89,9 @@ struct PhoneCommandsTests {
 
     private var keysText: String { (try? String(contentsOf: phones.file, encoding: .utf8)) ?? "" }
 
-    private func redeem(_ id: String, input: String, now: @escaping () -> Date = { Self.start }) throws -> [String] {
+    private func redeem(_ id: String, input: String, now: @escaping () -> Date = { Self.start }, log: @escaping (String) -> Void = { _ in }) throws -> [String] {
         var lines: [String] = []
-        try Phone.Redeem.parse([id]).execute(store: phones, input: Data(input.utf8), now: now, output: { lines.append($0) })
+        try Phone.Redeem.parse([id]).execute(store: phones, input: Data(input.utf8), log: log, now: now, output: { lines.append($0) })
         return lines
     }
 
@@ -120,7 +120,7 @@ struct PhoneCommandsTests {
         var cleanup: (@Sendable () -> Void)?
         var installed = false
         let lines = try pair(interrupted: { cleanup = $0 }, duringWait: { _ in
-            installed = (try? inviteID()) != nil
+            installed = installed || (try? inviteID()) != nil
             cleanup?()
         })
         #expect(installed)
@@ -131,6 +131,7 @@ struct PhoneCommandsTests {
     @Test func aJSONClientGoingAwayRemovesTheCode() throws {
         var context = Phone.Pair.Context(identity: identity(), store: phones, redeemer: Self.redeemer)
         context.isTerminal = { false }
+        context.now = { Self.start }
         context.wait = { throw PairInput.Closed() }
         var lines: [String] = []
         #expect(throws: PairInput.Closed.self) { try Phone.Pair.parse(["--json"]).execute(context, output: { lines.append($0) }) }
@@ -271,6 +272,61 @@ struct PhoneCommandsTests {
         })
         #expect(lines.last == "the code ended without adding a phone")
         #expect(try phones.list().map(\.name) == ["Pocket"])
+    }
+
+    // #752: a refusal only the phone saw over ssh reaches the host's waiting pair, which dials the typed host:port
+    @Test func aRefusedRedeemIsLoggedAndEndsTheWaitingPairWithItsReason() throws {
+        let log = home.appendingPathComponent("agterm-win.log")
+        var context = Phone.Pair.Context(identity: identity(), store: phones, redeemer: Self.redeemer)
+        context.isTerminal = { false }
+        context.now = { Self.start }
+        context.wait = {
+            guard let id = try? inviteID() else { return }
+            try Data((keysText + "ecdsa-sha2-nistp256 \(Self.p256.split(separator: " ")[1]) mine\n").utf8).write(to: phones.file)
+            _ = try? redeem(id, input: #"{"key": "\#(Self.p256)", "name": "Pocket"}"#, log: { HostLog.append($0, to: log) })
+        }
+        var lines: [String] = []
+        #expect(throws: ExitCode.self) {
+            try Phone.Pair.parse(["--json", "--address", "box.example:2200"]).execute(context, output: { lines.append($0) })
+        }
+        let events = try lines.map { try JSONDecoder().decode(PhonePairEvent.self, from: Data($0.utf8)) }
+        let code = try #require(events.first?.url.flatMap(PairingCode.init(url:)))
+        #expect(code.host == "box.example" && code.port == 2200)
+        #expect(events.last == PhonePairEvent(.refused, name: "Pocket", reason: AuthorizedPhones.Failure.keyAddedElsewhere.message))
+        let logged = try String(contentsOf: log, encoding: .utf8)
+        #expect(logged.contains("outcome=refused") && logged.contains("key=SHA256:"))
+    }
+
+    // a refusal that leaves the code valid is reported at once, and the code still adds the next phone
+    @Test func aRefusalThatKeepsTheCodeIsReportedAndTheWaitGoesOn() throws {
+        var tries = 0
+        let lines = try pair(["--json"], terminal: false, answer: { _ in "y" }, duringWait: { clock in
+            tries += 1
+            guard let id = try? inviteID() else { return }
+            if tries == 1 {
+                let now = clock
+                _ = try? redeem(id, input: #"{"key": "\#(Self.p256)", "name": ""}"#, now: { now })
+            } else if tries == 2 {
+                ask(id, name: "Pocket", at: clock)
+            }
+        })
+        let events = try lines.map { try JSONDecoder().decode(PhonePairEvent.self, from: Data($0.utf8)) }
+        #expect(events.map(\.event) == [.code, .attempt, .confirm, .added])
+        #expect(events[1].reason == AuthorizedPhones.Failure.emptyName.message)
+    }
+
+    @Test func aCodeThatOutlivesARefusedAttemptStillExpires() throws {
+        var tries = 0
+        let lines = try pair(["--json"], terminal: false, duringWait: { clock in
+            tries += 1
+            if tries == 1, let id = try? inviteID() {
+                let now = clock
+                _ = try? redeem(id, input: #"{"key": "\#(Self.p256)", "name": ""}"#, now: { now })
+            }
+            clock = clock.addingTimeInterval(120)
+        })
+        let events = try lines.map { try JSONDecoder().decode(PhonePairEvent.self, from: Data($0.utf8)) }
+        #expect(events.map(\.event) == [.code, .attempt, .expired])
     }
 
     @Test func aRedeemJustBeforeTheDeadlineCountsWhenTheWaitWakesAfterIt() throws {
@@ -485,7 +541,8 @@ struct PhoneCommandsTests {
         #expect(throws: (any Error).self) { try Phone.Pair.parse(arguments) }
     }
 
-    @Test(arguments: [["--port", "0"], ["--port", "65536"], ["a"], ["--address", "-oProxyCommand=x"], ["--address", "a,b"]])
+    @Test(arguments: [["--port", "0"], ["--port", "65536"], ["a"], ["--address", "-oProxyCommand=x"], ["--address", "a,b"],
+                      ["--address", "a:0"], ["--address", "a:22", "--port", "23"]])
     func pairRefusesABadPortAddressOrExtraArguments(_ arguments: [String]) {
         #expect(throws: (any Error).self) { try Phone.Pair.parse(arguments) }
     }

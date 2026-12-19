@@ -113,7 +113,7 @@ import Testing
     @Test func aCodeNamesOnlyTheHostKeysTheListenerPresented() {
         let pairing = identity(scanned: [Self.ed25519, Self.other]).pairing(address: "100.64.1.2", port: 2222, config: nil)
         #expect(pairing == .code(PairingCode(host: "100.64.1.2", port: 2222, user: "me", fingerprints: ["SHA256:ssh_host_ed25519_key.pub"])))
-        #expect(calls.withLock { $0.contains(["ssh-keyscan", "-T", "3", "-p", "2222", "100.64.1.2"]) })
+        #expect(calls.withLock { $0.contains(["ssh-keyscan", "-T", "5", "-p", "2222", "100.64.1.2"]) })
     }
 
     @Test func everyPresentedHostKeyIsAccepted() {

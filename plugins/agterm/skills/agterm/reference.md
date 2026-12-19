@@ -3268,10 +3268,12 @@ only a `remotes.conf` name.
 own `~/.ssh/authorized_keys` and the state directory's `phone-push.json`, never opens the socket and needs no running agterm; it works on a Mac and on an
 agterm-server host. A Mac's Settings ▸ Phones does the same.
 
-- `phone pair [--address HOST] [--port PORT] [--sshd PATH] [--sshd-config FILE] [--show-code] [--json]` prints a QR pairing code, waits until the iPhone app scans
+- `phone pair [--address HOST[:PORT]] [--port PORT] [--sshd PATH] [--sshd-config FILE] [--show-code] [--json]` prints a QR pairing code, waits until the iPhone app scans
   it, asks on the terminal to confirm the phone, which shows the same six digits, and prints `added NAME` on `y` or `yes`, NAME being the name shown on the phone's Add Host screen; any
   other answer, two minutes without one, or Ctrl-C leaves the phone out. It needs a terminal on stdin. The address
-  defaults to the Tailscale name, else the host name, and the port to the one sshd reports, else 22; `--show-code`
+  defaults to the Tailscale name, else the host name, and the port to the one sshd reports, else 22; `--address` also takes
+  `host:port` (`[v6]:port`), for a phone that reaches the host through a forwarded port, and a `--port` that differs from
+  it is refused. `--show-code`
   adds the code as text for a phone without a camera. The code carries a throwaway ssh key, installed until it expires
   five minutes later and restricted to running `agtermctl phone redeem`, which records the phone's
   `ecdsa-sha2-nistp256` key as a commented request until the confirmation makes it one entry: a shell
@@ -3281,7 +3283,7 @@ agterm-server host. A Mac's Settings ▸ Phones does the same.
   build there neither lists nor removes it. The code works once; Ctrl-C removes it. `--json` is for a program
   over ssh (File ▸ Pair Phone to Current Window… in a remote window): no terminal needed, one JSON object per line with `event`
   `code` (`url`, `addresses`, `expires` in Unix seconds), `confirm` (`name`, `digits`), `added`, `declined`, `expired`,
-  `closed` or `refused` (`reason`); answer a confirm with a `y` or `n` line on stdin, and closing stdin withdraws the code. No code is
+  `closed` or `refused` (`reason`, and `name` when a phone used the code and its redeem was refused), and `attempt` (`name`, `reason`) for a refused request that leaves the code valid, after which the wait goes on; answer a confirm with a `y` or `n` line on stdin, and closing stdin withdraws the code. No code is
   printed, only the reason, when no ssh server answers with this host's ed25519 or ECDSA keys, sshd is older than
   OpenSSH 9.3 or cannot read its config as this account, or it runs a `ForceCommand`, allows tunnel forwarding or reads another `AuthorizedKeysFile` for this
   account. Only the sshd on the code's port is checked, so any other sshd reading the same keys file must also honor
@@ -3290,7 +3292,12 @@ agterm-server host. A Mac's Settings ▸ Phones does the same.
   server's own; every check reads that config, so it must be the one the server runs, with no `-o` overriding it, and `--port` is needed when the
   port comes from `-p` or a `ListenAddress`. Settings ▸ Phones keeps its own choice (Use a non-standard ssh server), which the command does
   not read. A phone that already lists the host leaves the code unused; one that
-  removed the host while this host kept its key pairs again with the same entry, and the code ends.
+  removed the host while this host kept its key pairs again with the same entry, and the code ends. When a phone's use of
+  the code is refused (its key is on a line agterm did not write, the code expired, the request does not parse), the
+  waiting command prints that reason instead of a plain ended or expired code.
+  Each use of a code also writes a `phone redeem:` line to the host's log (`agterm-win.log` in the state directory on
+  Windows, `agterm-server.log` on Linux, the system log on a Mac): `invite=`, `outcome=` (`added`, `already-added`,
+  `declined`, `refused`), `name=`, `key=` (the `SHA256:` fingerprint) and `reason=`.
 - `phone list [--json]` lists the entries agterm wrote: name, paired date, id; `--json` adds `push`, true while the
   phone has given this host a registration for alerts.
 - `phone push --key KEY [--clear]` is run by the iPhone app over its own ssh connection: it files the relay registration

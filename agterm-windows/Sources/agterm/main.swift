@@ -24,19 +24,10 @@ let legacyStateDirectory = isolatedState ?? URL(fileURLWithPath: environment["LO
 private let configDirectory = ConfigPaths.configDirectory(setting: nil, stateDir: isolatedState?.path,
                                                           home: FileManager.default.homeDirectoryForCurrentUser)
 private let logURL = stateDirectory.appendingPathComponent("agterm-win.log")
-private let logLock = NSLock()
 
+/// log appends to agterm-win.log, which a phone's redeem also writes (`HostLog`).
 func log(_ message: String) {
-    let line = "\(ISO8601DateFormatter().string(from: Date())) \(message)\n"
-    logLock.lock()
-    defer { logLock.unlock() }
-    if let handle = try? FileHandle(forWritingTo: logURL) {
-        _ = try? handle.seekToEnd()
-        try? handle.write(contentsOf: Data(line.utf8))
-        try? handle.close()
-    } else {
-        try? Data(line.utf8).write(to: logURL)
-    }
+    HostLog.append(message, to: logURL)
 }
 // agterm.exe has no usable standard error, so agtermCore's diagnostics go to the log (#757)
 CoreLog.setSink { log($0) }
@@ -239,6 +230,7 @@ var message = MSG()
 while GetMessageW(&message, nil, 0, 0) {
     // Tab, Enter and Esc move through Settings' controls as in a dialog
     if let settings = MainActor.assumeIsolated({ SettingsWindow.current?.handle }), IsDialogMessageW(settings, &message) { continue }
+    if let addPhone = MainActor.assumeIsolated({ AddPhoneWindow.current?.handle }), IsDialogMessageW(addPhone, &message) { continue }
     if MainActor.assumeIsolated({ NativeShell.handleSessionSwitch(message) }) { continue }
     if MainActor.assumeIsolated({ NativeShell.handleSidebarShortcut(message) }) { continue }
     if MainActor.assumeIsolated({ AskPanel.handleKey(message) }) { continue }

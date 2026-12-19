@@ -316,6 +316,25 @@ so the release build CI tests runs them (#670).
 
 `phone pair|list|remove` and the hidden `phone redeem` are another. They read or edit this user's `~/.ssh/authorized_keys` through
 `AuthorizedPhones` and open no socket.
+Every address field that pairs (`--address`, Pair Phone's field, Add Phone's editable combo) takes `PairingAddress`: host or
+host:port, `[v6]:port`, the port defaulting to sshd's; `phone pair` refuses a `--port` that contradicts it, and
+`RemoteSession.phonePairCommand` sends the port as `--port`.
+Win32-OpenSSH runs a key's forced command as `DefaultShell -c COMMAND`, so the invite's command is written for the shell the
+registry names (`ForcedShell`): `"PATH"` for cmd and agterm-sh, `& 'PATH'` for PowerShell, which reads a quoted path followed
+by words as a parse error, and an unknown shell refuses the code.
+On Windows a dropped ssh connection never ends the session's stdin, so `phone pair --json` also ends when its nearest sshd
+ancestor exits (`PairInput.sshSession`).
+Each redeem writes one `PhoneRedeemRecord` line (invite id, phone name, key fingerprint, outcome, the exact refusal) to
+`HostLog`, the host's ordinary log, for people only: `agterm-win.log` on Windows, never `agterm-server.log`'s long-lived
+handle there; `agterm-server.log` on Linux; syslog on macOS. No code reads it back. A refused redeem also writes a
+`#agterm-refused` comment row beside the invite (`AuthorizedPhones.refuse`, the same lock), kept `refusalLife` past the
+invite's deadline; a waiting `phone pair` or Add Phone reads it there. A refusal that leaves the code valid (a bad request,
+key or name) is reported at once (`attempt` in `--json`, which an older reader skips) and the wait goes on; one whose
+invite ends is reported as `refused` with `reason` instead of closed or expired.
+`HostLog` also owns every log's size rule:
+past 4 MB the text moves to `NAME.1`, replacing it, and the file is truncated, never renamed, so agterm-server's redirected
+standard handles stay valid; agterm-server checks before each `ServerLog` line, other writers before each append under
+`NAME.lock`.
 `phone pair` issues a confirm invite: redeem writes a `#agterm-confirm:` request row sshd ignores, prints its digits as the
 first line, and holds the one ssh connection until `confirm`, `decline` or the request's deadline, since repeated logins
 trip OpenSSH's PerSourcePenalties. The Mac's Add Phone sheet issues plain invites; the sheet is its confirmation.
