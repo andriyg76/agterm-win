@@ -25,10 +25,15 @@ try {
     if (`$LASTEXITCODE) { throw "git fetch $Ref failed" }
     git -C '$checkout' checkout -q --detach FETCH_HEAD
     "checkout `$(git -C '$checkout' rev-parse --short HEAD) ($Ref); build $Build" | Out-File '$dir\gate.log' -Encoding utf8
-    # every gate takes the box's heavy-job lock, so it never runs beside an agent's build; a ref predating it runs bare
+    # every gate takes the box's heavy and console locks, so it never runs beside an agent's build or desktop case.
+    # The box keeps the newest heavy.ps1 that knows the console lock, so a ref predating it still takes both.
     `$heavy = '$checkout\scripts\azure-vm\heavy.ps1'
-    if (Test-Path `$heavy) {
-        Copy-Item `$heavy C:\ProgramData\agterm-heavy\heavy.ps1 -Force -ErrorAction SilentlyContinue
+    `$shared = 'C:\ProgramData\agterm-heavy\heavy.ps1'
+    `$both = { param(`$file) (Test-Path `$file) -and (Select-String -Path `$file -Pattern '"both"' -SimpleMatch -Quiet) }
+    if (& `$both `$heavy) { New-Item -ItemType Directory -Force (Split-Path `$shared) | Out-Null; Copy-Item `$heavy `$shared -Force -ErrorAction SilentlyContinue }
+    if (& `$both `$shared) {
+        & `$shared -Owner agterm-gate -Job 'gate $Build' -Lock both -Script '$dir\body.ps1' *> '$dir\heavy.log'
+    } elseif (Test-Path `$heavy) {
         & `$heavy -Owner agterm-gate -Job 'gate $Build' -Script '$dir\body.ps1' *> '$dir\heavy.log'
     } else {
         & '$dir\body.ps1'
