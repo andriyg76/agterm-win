@@ -40,21 +40,24 @@ public enum SessionSidebar {
 
     /// items lays out `store` as a Mac's sidebar does: in the tree, the root's sessions at the top level and each
     /// workspace the focus filter shows as a row, companions under their session, folds kept; in the flagged view,
-    /// the flagged sessions alone, in their saved order. `label` names a session, the server catalog's way when nil.
+    /// the flagged sessions alone, in their saved order. A session a snooze hides is left out, as a Mac's outline leaves
+    /// it. `label` names a session, the server catalog's way when nil.
     public static func items(_ store: AppStore, unseen: [UUID: Int] = [:], label: ((Session) -> Label)? = nil) -> [Item] {
         let name = label ?? { session in
             (catalogTitle(session, unseen: unseen), session.ended, session.agentIndicator, SidebarInfoLine(session.effectiveInfo))
         }
+        let hidden = store.snoozeHiddenIDs()
         if store.sidebarMode == .flagged {
             switch store.flaggedLayout {
             case .tree:
                 return store.displayWorkspaces.flatMap { workspace -> [Item] in
-                    let sessions = workspace.sessions.filter(\.flagged).map { row($0, name($0), flagged: false, children: []) }
+                    let sessions = workspace.sessions.filter { $0.flagged && !hidden.contains($0.id) }
+                        .map { row($0, name($0), flagged: false, children: []) }
                     guard !sessions.isEmpty else { return [] }
                     return workspace.isRoot ? sessions : [workspaceItem(workspace, store: store, children: sessions)]
                 }
             case .flat, .plain:
-                return store.orderedFlaggedSessions.map { session in
+                return store.orderedFlaggedSessions.filter { !hidden.contains($0.id) }.map { session in
                     var label = name(session)
                     if store.flaggedLayout == .flat, let workspace = store.workspace(forSession: session.id)?.name, !workspace.isEmpty {
                         label.title += " : \(workspace)"
@@ -64,7 +67,7 @@ public enum SessionSidebar {
             }
         }
         return store.visibleWorkspaces.flatMap { workspace in
-            let sessions = groupedItems(workspace.sessions, name: name)
+            let sessions = groupedItems(workspace.sessions.filter { !hidden.contains($0.id) }, name: name)
             return workspace.isRoot ? sessions : [workspaceItem(workspace, store: store, children: sessions)]
         }
     }

@@ -52,6 +52,15 @@ struct SessionSidebarTests {
         #expect(items.map(\.title) == ["api", "● 2 web"])
     }
 
+    @Test func aSnoozedSessionLeavesTheSidebarUntilItIsUnsnoozed() {
+        let api = session("api"), web = session("web")
+        let tree = store([Workspace(name: "", sessions: [api, web], isRoot: true)])
+        #expect(tree.snooze([web.id], until: Date().addingTimeInterval(3600)))
+        #expect(SessionSidebar.items(tree).map(\.title) == ["api"])
+        tree.unsnooze([web.id])
+        #expect(SessionSidebar.items(tree).map(\.title) == ["api", "web"])
+    }
+
     @Test func launchRunsTheAttachCommand() {
         #expect(SessionSidebar.launch(for: session("a", command: "wsl.exe -e zmx attach a"), hostLabel: "WSL Ubuntu")
             == .command("wsl.exe -e zmx attach a"))

@@ -28,14 +28,23 @@ public struct NotificationSettings: Codable, Equatable, Sendable {
     public var unseenCount = true
     /// attentionIndicator shows the title bar's attention button, off by default as on a Mac.
     public var attentionIndicator = false
+    /// snoozeWakeMode is the raw `SnoozeWakeMode` a snooze naming none takes, a Mac's `AppSettings.snoozeWakeMode`; nil
+    /// is quiet. No Settings row writes it yet; native.json does.
+    public var snoozeWakeMode: String?
 
     public init(banners: Bool = true, sound: Bool = true, flash: TaskbarFlash = .untilFocused, unseenCount: Bool = true,
-                attentionIndicator: Bool = false) {
+                attentionIndicator: Bool = false, snoozeWakeMode: String? = nil) {
         self.banners = banners
         self.sound = sound
         self.flash = flash
         self.unseenCount = unseenCount
         self.attentionIndicator = attentionIndicator
+        self.snoozeWakeMode = snoozeWakeMode
+    }
+
+    /// effectiveSnoozeWakeMode resolves `snoozeWakeMode` as a Mac's `AppSettings.effectiveSnoozeWakeMode` does.
+    public var effectiveSnoozeWakeMode: SnoozeWakeMode {
+        AppSettings(snoozeWakeMode: snoozeWakeMode).effectiveSnoozeWakeMode
     }
 
     public init(from decoder: Decoder) throws {
@@ -45,6 +54,7 @@ public struct NotificationSettings: Codable, Equatable, Sendable {
         flash = (try? container.decodeIfPresent(TaskbarFlash.self, forKey: .flash)) ?? .untilFocused
         unseenCount = try container.decodeIfPresent(Bool.self, forKey: .unseenCount) ?? true
         attentionIndicator = try container.decodeIfPresent(Bool.self, forKey: .attentionIndicator) ?? false
+        snoozeWakeMode = try container.decodeIfPresent(String.self, forKey: .snoozeWakeMode)
     }
 }
 
