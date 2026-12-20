@@ -5,7 +5,7 @@ import WinSDK
 import agtermCore
 
 extension NativeShell {
-    private static let dividerSlop: Int32 = 4
+    static let dividerSlop: Int32 = 4
 
     /// chromePalette colors menus, the sidebar, cards and palettes from the selected theme, or High Contrast's colors.
     var chromePalette: ChromePalette {

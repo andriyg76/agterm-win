@@ -91,6 +91,8 @@ final class RemoteWindow: RemoteCatalogEffects {
                                                                       detachedWorkspaces: saved?.detachedWorkspaces ?? [],
                                                                       workspaceDirectories: saved?.workspaceDirectories ?? [:]),
                                      originWindow: parts.origin, claimOnOpen: claimOnOpen)
+        // the panel is this PC's own, kept with the window's view state as a Mac's remote window keeps it
+        store.restoreSidebarPanel(saved?.sidebarPanel)
         client = RemoteCatalogClient(mirror: mirror, transport: transport, runner: transport.runner)
         actions = RemoteCatalogActions(mirror: mirror, runner: transport.runner)
         store.remoteActions = actions
@@ -472,15 +474,21 @@ final class RemoteWindow: RemoteCatalogEffects {
         return true
     }
     func catalogViewStateChanged() {
+        saveViewState()
+        changed()
+    }
+
+    /// saveViewState writes what this PC keeps of the window: its detached rows, workspace folders and sidebar panel.
+    func saveViewState() {
         let captured = RemoteWindowViewState.capture(from: store)
-        let kept = RemoteWindowViewState(detachedSessions: captured.detachedSessions, detachedWorkspaces: captured.detachedWorkspaces,
+        var kept = RemoteWindowViewState(detachedSessions: captured.detachedSessions, detachedWorkspaces: captured.detachedWorkspaces,
                                          workspaceDirectories: captured.workspaceDirectories)
+        kept.sidebarPanel = store.sidebarPanelSnapshot
         do {
             try JSONEncoder().encode(kept).write(to: viewStateFile, options: .atomic)
         } catch {
             log("remote \(host.name): saving the view state failed: \(error)")
         }
-        changed()
     }
 
     func catalogStateChanged(_ state: RemoteCatalogMirror.State) {

@@ -402,6 +402,8 @@ final class NativeShell {
     var dragging: (id: Foundation.UUID, area: NativeOverlay.Rect)?
     /// sidebarDragging moves the sidebar divider in client pixels.
     var sidebarDragging = false
+    /// sidebarPanelDragging moves the sidebar panel's top edge, setting its height (NativeShell+SidebarPanel).
+    var sidebarPanelDragging = false
     var menuBarHighlight: Int?
     var highlightBrush = CreateSolidBrush(0x784F26)
     /// closeSessionCoalesced swallows a second Close Session chord right after one dismissed an overlay; arm64 can deliver two.
@@ -493,7 +495,7 @@ final class NativeShell {
     /// startedServer is `name`'s started server, in whichever window holds it.
     private func startedServer(_ name: String) -> Server? { server(name) ?? NativeApp.serverShell(name)?.server(name) }
 
-    private func server(_ name: String) -> Server? { servers.first { $0.name == name } }
+    func server(_ name: String) -> Server? { servers.first { $0.name == name } }
 
     /// server(of:) is the server holding session `id`.
     func server(of id: Foundation.UUID) -> Server? { servers.first { $0.remote.session(id) != nil } }
@@ -5249,7 +5251,7 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             if let button = TitleBar.Button(rawValue: Int(wParam)) { shell.act(button) }
             return 0
         case UINT(NT_DIVIDER_HIT):
-            return shell.onSidebarDivider(screen: lParam) ? 1 : 0
+            return shell.onSidebarDivider(screen: lParam) || shell.onSidebarPanelEdge(screen: lParam) ? 1 : 0
         case UINT(NT_PAGE_STATE):
             PageOverlayFrame.drainAll()
             shell.placeOverlays()

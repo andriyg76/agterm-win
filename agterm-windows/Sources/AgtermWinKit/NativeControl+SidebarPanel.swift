@@ -3,13 +3,14 @@ import agtermCore
 
 /// `sidebar.panel.*` (umputun/agterm#1261): a local window's HTML file page docked above its sidebar footer. The window's
 /// store holds it, as a Mac's `ControlServer+SidebarPanel` keeps it, so the window's snapshot saves it and `tree` reads it
-/// back; the shell draws what the store holds. A server window keeps no panel on Windows.
+/// back; the shell draws what the store holds. A server window keeps its panel in its server's store, this PC's own as on
+/// a Mac, and `tree --window` reads it from there.
 extension NativeControl {
     static let sidebarPanelCommands: Set<agtermCore.Command> = [
         .sidebarPanelOpen, .sidebarPanelClose, .sidebarPanelReload, .sidebarPanelCollapse, .sidebarPanelExpand,
     ]
 
-    public static let serverWindowPanelRefusal = "a server window has no sidebar panel on Windows"
+    public static let serverWindowPanelRefusal = "the server window is not open"
 
     static func sidebarPanel(_ request: ControlRequest, host: NativeControlHost) -> ControlResponse {
         let args = request.args
@@ -32,34 +33,37 @@ extension NativeControl {
             let hosts = host.panelHosts
             guard !hosts.isEmpty else { return failure("no open window") }
             for shell in hosts {
-                shell.localStore.openSidebarPanel(panel(open.html, height: open.height))
+                shell.panelStore?.openSidebarPanel(panel(open.html, height: open.height))
                 shell.sidebarPanelChanged()
             }
             return ControlResponse(ok: true, result: ControlResult(text: "opened in \(hosts.count) window(s)"))
         }
+        let target: NativeControlHost
         switch window(args?.window, host: host) {
         case .failure(let refusal): return failure(refusal.message)
-        case .success(.some(_)): return failure(serverWindowPanelRefusal)
-        case .success(nil): break
+        case .success(.some(let id)):
+            guard let shell = host.panelHost(id) else { return failure(serverWindowPanelRefusal) }
+            target = shell
+        case .success(nil): target = host
         }
-        let store = host.localStore
+        guard let store = target.panelStore else { return failure(serverWindowPanelRefusal) }
         switch request.cmd {
         case .sidebarPanelOpen:
             guard let open else { return failure(AppStore.noSidebarPanel) }
             let opened = panel(open.html, height: open.height)
             store.openSidebarPanel(opened)
-            host.sidebarPanelChanged()
+            target.sidebarPanelChanged()
             return ControlResponse(ok: true, result: ControlResult(pageID: opened.overlay.id.uuidString))
         case .sidebarPanelClose:
             guard store.closeSidebarPanel() else { return failure(AppStore.noSidebarPanel) }
         case .sidebarPanelReload:
             guard store.sidebarPanel != nil else { return failure(AppStore.noSidebarPanel) }
             if let refusal = store.reloadSidebarPanel() { return failure(refusal.message) }
-            host.reloadSidebarPanel()
+            target.reloadSidebarPanel()
         default:
             guard store.setSidebarPanelCollapsed(request.cmd == .sidebarPanelCollapse) else { return failure(AppStore.noSidebarPanel) }
         }
-        host.sidebarPanelChanged()
+        target.sidebarPanelChanged()
         return ControlResponse(ok: true)
     }
 }
