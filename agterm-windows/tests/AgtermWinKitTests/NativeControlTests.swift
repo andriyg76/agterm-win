@@ -423,6 +423,12 @@ private final class FakeHost: NativeControlHost {
         pageReloads.append((id, current))
         return nil
     }
+    var pageReads: [(UUID, Bool)] = []
+    var pageReadOutcome: OverlayPageRead.Outcome? = .failed
+    func readPage(_ id: UUID, visibleText: Bool) async -> OverlayPageRead.Outcome? {
+        pageReads.append((id, visibleText))
+        return pageReadOutcome
+    }
     func overlayScreen(of id: UUID) -> (lines: [String], rows: Int)? { overlayScreens[id] }
     func overlaySelection(of id: UUID) -> String? { overlaySelections[id] }
 
@@ -1582,6 +1588,48 @@ struct NativeControlTests {
         #expect(await overlay(.sessionOverlayReload, host).ok)
         #expect(await overlay(.sessionOverlayReload, host, reload).ok)
         #expect(host.pageReloads.map(\.1) == [false, true])
+    }
+
+    @Test func pageReadsOnlyALoadedFileOrWebPage() async {
+        let host = FakeHost()
+        let a = host.add("a")
+        host.selectedSession = a
+        #expect(await overlay(.sessionOverlayPage, host).error == OverlayHtmlError.noOverlay)
+        _ = await overlay(.sessionOverlayOpen, host, ControlArgs(command: "top"))
+        #expect(await overlay(.sessionOverlayPage, host).error == OverlayHtmlError.notHtml)
+        _ = await overlay(.sessionOverlayClose, host)
+        let open = await overlay(.sessionOverlayOpen, host, ControlArgs(html: "C:\\page.html"))
+        let page = try! #require(open.result?.pageID.flatMap(UUID.init(uuidString:)))
+        #expect(await overlay(.sessionOverlayPage, host).error == OverlayHtmlError.pageNotLoaded)
+        host.localStore.setHtmlLoadState(page, state: .failed, error: "gone")
+        #expect(await overlay(.sessionOverlayPage, host).error == OverlayHtmlError.pageFailed("gone"))
+        host.localStore.setHtmlLoadState(page, state: .loaded, error: nil)
+        #expect(host.pageReads.isEmpty)
+        host.pageReadOutcome = nil
+        #expect(await overlay(.sessionOverlayPage, host).error == OverlayHtmlError.notRealized)
+        host.pageReadOutcome = .read(ControlPageDocument(page: "C:\\page.html", title: "Page", html: nil, text: "hello"))
+        var text = ControlArgs(html: nil)
+        text.visibleText = true
+        let read = await overlay(.sessionOverlayPage, host, text)
+        #expect(read.ok && read.result?.document?.text == "hello" && read.result?.id == a.uuidString)
+        #expect(host.pageReads.map(\.1) == [false, true])
+        host.pageReadOutcome = .tooLarge(5_000_000)
+        #expect(await overlay(.sessionOverlayPage, host).error == OverlayHtmlError.pageTooLarge(5_000_000, text: false))
+        host.pageReadOutcome = .noAnswer
+        #expect(await overlay(.sessionOverlayPage, host).error == OverlayHtmlError.pageNoAnswer)
+        var pane = ControlArgs(html: nil)
+        pane.pane = "left"
+        #expect(await overlay(.sessionOverlayPage, host, pane).error == NativeOverlay.paneRefusal)
+    }
+
+    @Test func pageRefusesAnImagePage() async {
+        let host = FakeHost()
+        host.selectedSession = host.add("a")
+        let open = await overlay(.sessionOverlayOpen, host, ControlArgs(image: "C:\\shot.png"))
+        let page = try! #require(open.result?.pageID.flatMap(UUID.init(uuidString:)))
+        host.localStore.setHtmlLoadState(page, state: .loaded, error: nil)
+        #expect(await overlay(.sessionOverlayPage, host).error == OverlayHtmlError.pageKind)
+        #expect(host.pageReads.isEmpty)
     }
 
     @Test func navigateAndReloadRefuseAProgramOverlay() async {

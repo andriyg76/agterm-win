@@ -3105,7 +3105,8 @@
                 sessions are read the same way.
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
-                macOS only for now: agterm for Windows does not serve it yet.
+                On agterm for Windows the read runs in the page's own script world, since WebView2 offers no separate one,
+                so the page's scripts can change what it returns, as they can change what it shows.
                 A page is read only on the Mac that renders it, with that Mac's logins: one shown on another Mac or on the
                 phone is refused with <span style="font-family: &quot;Fragment Mono&quot;, monospace">page content can only be read on the device showing it</span> (run the command
                 on that Mac), and agterm-server and a page's bridge refuse the command. Errors
@@ -3735,7 +3736,7 @@
                 plain text prompt.
               </p>
               <p style="font-size: 13.5px; line-height: 1.6; color: #a7afbb; margin: 8px 0 0">
-                Typing matches item labels; a subtitle is displayed but never searched. An item's optional <span style="font-family: &quot;Fragment Mono&quot;, monospace">search</span> string is never displayed: each typed word matches the label as usual or appears in it as plain text, and rows matched through it rank after label matches (macOS for now; agterm for Windows matches labels only). An empty query lists the items in the
+                Typing matches item labels; a subtitle is displayed but never searched. An item's optional <span style="font-family: &quot;Fragment Mono&quot;, monospace">search</span> string is never displayed: each typed word matches the label as usual or appears in it as plain text, and rows matched through it rank after label matches. An empty query lists the items in the
                 order the caller supplied them, so without
                 <span style="font-family: &quot;Fragment Mono&quot;, monospace">--select</span> the first item is the one Return
                 runs on open.
