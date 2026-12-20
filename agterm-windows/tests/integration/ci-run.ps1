@@ -219,10 +219,13 @@ $tracer = Start-Job -ArgumentList $procsLog {
         Remove-Event -EventIdentifier $event.EventIdentifier
         $e = $event.SourceEventArgs.NewEvent
         $id = [int]$e.ProcessID; $parentId = [int]$e.ParentProcessID
-        $command = (Get-CimInstance Win32_Process -Filter "ProcessId=$id" -ErrorAction SilentlyContinue).CommandLine
+        # a WMI query per start loads a runner the cases share, so only console programs get their command line
+        $command = if ($e.ProcessName -match '^(wsl|conhost|OpenConsole|WindowsTerminal)') {
+            (Get-CimInstance Win32_Process -Filter "ProcessId=$id" -ErrorAction SilentlyContinue).CommandLine
+        }
         if (-not $names.ContainsKey($parentId)) {
-            $parent = Get-CimInstance Win32_Process -Filter "ProcessId=$parentId" -ErrorAction SilentlyContinue
-            $names[$parentId] = if ($parent) { "$($parent.Name)[$parentId]" } else { "?[$parentId]" }
+            $parent = Get-Process -Id $parentId -ErrorAction SilentlyContinue
+            $names[$parentId] = if ($parent) { "$($parent.ProcessName).exe[$parentId]" } else { "?[$parentId]" }
         }
         $names[$id] = "$($e.ProcessName)[$id] <- $($names[$parentId])"
         "{0:HH:mm:ss.fff} {1}`n    command: {2}" -f (Get-Date), $names[$id], $command | Add-Content $log -Encoding UTF8
