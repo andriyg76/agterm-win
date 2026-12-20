@@ -15,7 +15,8 @@ public enum NativeMenu {
              markForAttention, editRemotes, resetLiveSessions, editGhosttyConfig, reloadConfig, newWindow, renameWindow, deleteWindow,
              previousWindow, nextWindow, editHooks, reloadHooks, checkForUpdates, closeWindow, clearStatus, detachedSessions, customCommandPalette,
              newRemoteSession, openRemoteWindow, attachRemote, attachRemoteAttention, chooseDefaultFolder, clearDefaultFolder, setDefaultFolder,
-             sessionBack, sessionForward, recreateContainer, openLog, pairPhone, editHostProfiles, exposeWindow
+             sessionBack, sessionForward, recreateContainer, openLog, pairPhone, editHostProfiles, exposeWindow, firstSession, lastSession,
+             developerDocumentation
 
         public var title: String {
             switch self {
@@ -97,6 +98,9 @@ public enum NativeMenu {
             case .nextWindow: "Next Window"
             case .sessionBack: "Back"
             case .sessionForward: "Forward"
+            case .firstSession: "First Session"
+            case .lastSession: "Last Session"
+            case .developerDocumentation: "Developer Documentation…"
             case .recreateContainer: "Recreate Container…"
             case .openLog: "Open Log"
             case .newRootSession: "New Top-Level Session"
@@ -698,7 +702,8 @@ public enum NativeMenu {
                 .command(.nextSession, enabled: sessionCount > 1, shortcuts),
                 .command(.sessionBack, enabled: view.canGoBack, shortcuts), .command(.sessionForward, enabled: view.canGoForward, shortcuts),
                 .command(.previousAttention, enabled: sessionCount > 0, shortcuts),
-                .command(.nextAttention, enabled: sessionCount > 0, shortcuts), .separator,
+                .command(.nextAttention, enabled: sessionCount > 0, shortcuts),
+                .command(.firstSession, enabled: sessionCount > 1, shortcuts), .command(.lastSession, enabled: sessionCount > 1, shortcuts), .separator,
                 .command(.previousWorkspace, shortcuts), .command(.nextWorkspace, shortcuts), .separator,
                 .command(.focusLeftPane, enabled: view.hasSplit, shortcuts), .command(.focusRightPane, enabled: view.hasSplit, shortcuts)]
     }
@@ -858,11 +863,17 @@ public enum NativeMenu {
         toggle(.toggleWorkspaceFilter, checked: structure.filtered, enabled: structure.canFilter, shortcuts)
     }
 
-    /// help is Check for Updates… and Open Log beside About; a build with no install channel has no updater, so that item is
-    /// disabled. Open Log is Windows-only: agterm-win logs to a file where macOS uses the unified log.
+    /// help is Developer Documentation…, then Check for Updates… and Open Log beside About; a build with no install channel
+    /// has no updater, so that item is disabled. Open Log is Windows-only: agterm-win logs to a file where macOS uses the
+    /// unified log.
     public static func help(canCheckForUpdates: Bool = false) -> [Entry] {
-        [.command(.checkForUpdates, enabled: canCheckForUpdates), .command(.openLog), .command(.about)]
+        [.command(.developerDocumentation), .separator, .command(.checkForUpdates, enabled: canCheckForUpdates), .command(.openLog),
+         .command(.about)]
     }
+
+    /// developerDocumentation is what Help ▸ Developer Documentation… opens: agterm-win's command reference.
+    public static let developerDocumentation = "https://agterm-win.gushuley.com/commands"
+
 
     /// window is every menu-bar menu in one list, which the command palette reads.
     public static func window(host: Host = Host(), elsewhere: Elsewhere = Elsewhere(), canCloseSession: Bool, sessionCount: Int,
