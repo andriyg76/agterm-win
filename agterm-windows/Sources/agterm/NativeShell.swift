@@ -2161,7 +2161,12 @@ final class NativeShell {
     }
 
     func name(of id: Foundation.UUID) -> String? {
-        locals.first { $0.id == id }?.name ?? serverSession(id)?.displayName ?? namedWorkspace(id)?.name
+        sessionName(id) ?? namedWorkspace(id)?.name
+    }
+
+    /// sessionName is the name of the local or server session `id`, the one a session link selects.
+    func sessionName(_ id: Foundation.UUID) -> String? {
+        locals.first { $0.id == id }?.name ?? serverSession(id)?.displayName
     }
 
     /// namedWorkspace is the named workspace `id`, the local window's or a server's.
