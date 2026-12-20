@@ -481,7 +481,7 @@ public struct AuthorizedPhones: Sendable {
     #if !os(Windows)
     // the real file the edit replaces, nil when it does not exist and `creating` is false. A symlink is followed to a
     // target this user owns, so the link stays; a dangling one is refused and left as it is
-    private func resolve(creating: Bool) throws -> URL? {
+    func resolve(creating: Bool) throws -> URL? {
         var info = stat()
         if lstat(file.path, &info) == 0 {
             guard let real = Self.realPath(file.path) else {
@@ -512,7 +512,7 @@ public struct AuthorizedPhones: Sendable {
     }
 
     // one lock file beside the target, shared by every writer and never removed: a later writer would lock a new inode
-    private func locked<T>(_ target: URL, _ body: () throws -> T) throws -> T {
+    func locked<T>(_ target: URL, _ body: () throws -> T) throws -> T {
         let path = target.path + ".agterm-lock"
         let fd = open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
         guard fd >= 0 else { throw Failure.io("cannot open \(path): \(Self.errorText())") }
@@ -524,7 +524,7 @@ public struct AuthorizedPhones: Sendable {
         return try body()
     }
 
-    private func read(_ target: URL) throws -> (bytes: Data, mode: mode_t)? {
+    func read(_ target: URL) throws -> (bytes: Data, mode: mode_t)? {
         var info = stat()
         guard stat(target.path, &info) == 0 else {
             if errno == ENOENT { return nil }
@@ -538,7 +538,7 @@ public struct AuthorizedPhones: Sendable {
     }
 
     // a temporary file beside the target, then a rename over it, so sshd never reads half a file
-    private func write(_ bytes: Data, to target: URL, mode: mode_t) throws {
+    func write(_ bytes: Data, to target: URL, mode: mode_t) throws {
         var template = Array(target.deletingLastPathComponent().appendingPathComponent(".\(target.lastPathComponent).agterm-XXXXXX").path.utf8CString)
         let fd = template.withUnsafeMutableBufferPointer { mkstemp($0.baseAddress!) }
         guard fd >= 0 else { throw Failure.io("cannot write beside \(target.path): \(Self.errorText())") }
@@ -584,7 +584,7 @@ struct AuthorizedKeysLines {
         let phone: AuthorizedPhone?
     }
 
-    private var lines: [Data]
+    private(set) var lines: [Data]
     private var endsWithNewline: Bool
 
     init(_ bytes: Data) {
@@ -702,7 +702,7 @@ struct AuthorizedKeysLines {
         remove(Set(pendings.filter(matching).map(\.index)))
     }
 
-    private mutating func remove(_ doomed: Set<Int>) -> Int {
+    mutating func remove(_ doomed: Set<Int>) -> Int {
         guard !doomed.isEmpty else { return 0 }
         let wasLast = doomed.contains(lines.count - 1)
         lines = lines.enumerated().filter { !doomed.contains($0.offset) }.map(\.element)
@@ -730,7 +730,7 @@ struct AuthorizedKeysLines {
         return changed
     }
 
-    fileprivate var entries: [Entry] {
+    var entries: [Entry] {
         lines.enumerated().compactMap { index, line in
             let fields = Self.fields(String(decoding: line, as: UTF8.self))
             guard let blob = Self.key(in: fields) else { return nil }
