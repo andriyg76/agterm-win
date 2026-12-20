@@ -49,6 +49,14 @@ Changes to `keymap.conf` apply after a reload.
 - `agtermctl keymap check FILE` checks a file before it replaces `keymap.conf`, agterm-win running or not: it prints the same problems, Windows-only ones included (a chord Windows keeps, an action agterm-win lacks), or `ok`, and exits 1 on any.
 - [windows-shortcuts.md](windows-shortcuts.md) lists the Windows defaults and how `cmd` maps to keys.
 
+## Settings are not saved
+
+When `native.json` cannot be read or names a restore mode this build does not know, agterm-win starts with default
+settings, keeps the Live sessions the file may have asked for, and saves nothing over it: a notice bar says so, with
+**Settings…**. Fix the file and restart, or pick a mode under **Settings ▸ General ▸ Restore sessions** and Save (or run
+`agtermctl restore mode MODE`): the original is first kept as `native.json.bak` (`.bak.2` and up past an existing
+one), then saving works again.
+
 ## Sessions ended after an update
 
 A Microsoft Store update ends the package's processes, so local sessions close and do not reattach.

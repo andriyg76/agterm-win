@@ -89,10 +89,10 @@ function Wait-Until([scriptblock]$Condition, [int]$Seconds = 20) {
 }
 
 # Set-ReplaceServerUpdates keeps the server version question (#333) out of test runs: a server of another version is
-# replaced, unless the case's own native.json chose a mode
+# replaced, unless the case's own native.json chose a mode or is one a case broke on purpose
 function Set-ReplaceServerUpdates([string]$State) {
     $path = Join-Path $State "native.json"
-    $settings = if (Test-Path $path) { [IO.File]::ReadAllText($path) | ConvertFrom-Json } else { [pscustomobject]@{} }
+    $settings = if (Test-Path $path) { try { [IO.File]::ReadAllText($path) | ConvertFrom-Json } catch { return } } else { [pscustomobject]@{} }
     if (-not $settings.general) { $settings | Add-Member general ([pscustomobject]@{}) -Force }
     if ($settings.general.serverUpdates) { return }
     $settings.general | Add-Member serverUpdates "replace" -Force
@@ -333,6 +333,7 @@ $shellTeardowns = @{}
 . (Join-Path $PSScriptRoot "overlay-cases.ps1")
 # after $shellPreparations and $shellTeardowns, which it fills
 . (Join-Path $PSScriptRoot "live-reset-cases.ps1")
+. (Join-Path $PSScriptRoot "unreadable-settings-cases.ps1")
 . (Join-Path $PSScriptRoot "zmx-origin-cases.ps1")
 . (Join-Path $PSScriptRoot "session-lead-cases.ps1")
 # after palette-cases.ps1, whose helpers it uses, and after $shellPreparations, which it fills

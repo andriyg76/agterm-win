@@ -54,7 +54,9 @@ extension SettingsWindow {
         add("STATIC", "Restore sessions", 0, 28, 226, 300, 18)
         let restore = add("COMBOBOX", "", Self.dropList, 28, 246, 220, 200, id: Control.restoreMode.rawValue)
         fill(restore, Self.restoreModes.map(\.displayName), selected: Self.restoreModes.firstIndex(of: general.restoreMode))
-        let restoreHint = ["Changes apply after restarting agterm.", original.liveUnavailable].compactMap { $0 }.joined(separator: " ")
+        if original.unreadableSettings != nil { SendMessageW(restore, UINT(CB_SETCURSEL), WPARAM(bitPattern: -1), 0) }
+        let restoreHint = original.unreadableSettings.map { "Unreadable \($0): pick a mode to save. A copy is kept." }
+            ?? ["Changes apply after restarting agterm.", original.liveUnavailable].compactMap { $0 }.joined(separator: " ")
         add("STATIC", restoreHint, 0, 260, 242, 232, 40)
         check(add("BUTTON", "Ask before closing a session", Self.toggle, 28, 286, 232, 22, id: Control.confirmClose.rawValue),
               general.confirmCloseSession)
@@ -98,7 +100,7 @@ extension SettingsWindow {
         let layout = Self.flaggedLayouts.indices.contains(layoutRow) ? Self.flaggedLayouts[layoutRow].0 : .flat
         general.flaggedViewLayout = layout == .flat ? nil : layout.rawValue
         let restoreRow = row(.restoreMode)
-        general.restoreMode = Self.restoreModes.indices.contains(restoreRow) ? Self.restoreModes[restoreRow] : .none
+        general.restoreMode = Self.restoreModes.indices.contains(restoreRow) ? Self.restoreModes[restoreRow] : original.general.restoreMode
         let clipboardRow = row(.clipboardWrite)
         general.clipboardWrite = Self.clipboardWrites.indices.contains(clipboardRow) ? Self.clipboardWrites[clipboardRow].0 : .allow
         let linkRow = row(.linkOpenMode)

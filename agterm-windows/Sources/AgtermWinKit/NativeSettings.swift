@@ -176,6 +176,19 @@ public struct NativeSettings: Codable, Equatable, Sendable {
         let general: General?
     }
 
+    /// backUp copies `url` to `<name>.bak`, or `<name>.bak.N` past one already there, so the recovery from a file
+    /// `loadChecked` could not read keeps the original before the first save replaces it (#832).
+    public static func backUp(_ url: URL) throws -> URL {
+        let manager = FileManager.default
+        var copy = URL(fileURLWithPath: url.path + ".bak"), next = 2
+        while manager.fileExists(atPath: copy.path) {
+            copy = URL(fileURLWithPath: url.path + ".bak.\(next)")
+            next += 1
+        }
+        try manager.copyItem(at: url, to: copy)
+        return copy
+    }
+
     public func save(to url: URL) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
