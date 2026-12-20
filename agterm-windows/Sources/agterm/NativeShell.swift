@@ -2754,10 +2754,20 @@ final class NativeShell {
 
     /// structureMenu is the sidebar menu's workspace section for the clicked row.
     /// structureMenu also returns what its Move to and Move Under items name: workspaces, and a companion's new parents.
-    private func structureMenu(session: Foundation.UUID?, destination: SidebarDestination)
+    private func structureMenu(session: Foundation.UUID?, destination: SidebarDestination, batch: [Foundation.UUID] = [])
         -> (entries: [NativeMenu.Entry], targets: [Workspace], parents: [Foundation.UUID]) {
         let store = storeOf(destination)
         var state = structureState(session: session, destination: destination)
+        if batch.count > 1 {
+            // several marked sessions: Move to lists every workspace, and Flag reads Unflag only when all are flagged
+            state.sessionCount = batch.count
+            state.workspace = nil
+            state.flagged = batch.allSatisfy { store.session(withID: $0)?.flagged == true }
+            state.moveTargets = store.displayWorkspaces.map { $0.isRoot ? "Top Level" : $0.name }
+            state.tints = batch.map { store.session(withID: $0)?.tint }
+            state.tintPlacement = tintPlacement
+            return (NativeMenu.structure(state, shortcuts: menuShortcuts), store.displayWorkspaces, [])
+        }
         var targets = session.flatMap { store.workspace(forSession: $0) }.map { home in store.workspaces.filter { $0.id != home.id } } ?? []
         var parents: [Foundation.UUID] = []
         if let session, let parent = store.session(withID: session)?.parentID {
@@ -4034,16 +4044,23 @@ final class NativeShell {
     }
 
     func structure(_ cmd: agtermCore.Command, target: Foundation.UUID?, _ args: ControlArgs = ControlArgs(),
-                   done: ((Foundation.UUID?) -> Void)? = nil) {
+                   done: ((Foundation.UUID?) -> Void)? = nil, settled: (() -> Void)? = nil) {
         let request = ControlRequest(cmd: cmd, target: target?.uuidString, args: args)
-        if let target, forwardAttached(request, row: target, action: NativeShell.attachedActionName(cmd)) { return }
+        if let target, forwardAttached(request, row: target, action: NativeShell.attachedActionName(cmd), settled: settled) { return }
         let origin = selected, records = userMoves > 0
         Task { @MainActor in
             let response = await NativeControl.structure(request, host: self)
             self.recordVisit(from: origin, records: records)
             log("native shell: \(cmd.rawValue) \(target?.uuidString ?? "-"): \(response.ok ? "ok" : response.error ?? "failed")")
             if response.ok { done?(response.result?.id.flatMap(Foundation.UUID.init(uuidString:))) }
+            settled?()
         }
+    }
+
+    /// structureInOrder runs `steps` one after another, so a server keeps the order they were asked in.
+    private func structureInOrder(_ steps: [(agtermCore.Command, Foundation.UUID, ControlArgs)]) {
+        guard let (cmd, target, args) = steps.first else { return }
+        structure(cmd, target: target, args, settled: { [self] in structureInOrder(Array(steps.dropFirst())) })
     }
 
     /// recordVisit records one move from `origin` to the selection once a user's asynchronous command has settled, as a
@@ -4512,14 +4529,108 @@ final class NativeShell {
         let session = tag > 0 && tag <= Int64(tagged.count) ? tagged[Int(tag) - 1] : nil
         let destination = sidebarGroup(tag) ?? session.map(sidebarDestination(for:)) ?? rootSidebarDestination
         let names = menuServers
-        let entries = sidebarEntries(destination: destination, names: names, session: session)
-        let section = structureMenu(session: session, destination: destination)
+        let batch = session.map { batchTargets(clicked: $0, in: storeOf(destination)) } ?? []
+        let entries = sidebarEntries(destination: destination, names: names, session: session, batch: batch)
+        let section = structureMenu(session: session, destination: destination, batch: batch)
         let pick = showMenu(entries + [.separator] + section.entries, owner: window, at: point)
         if pick == nil, keepsKeyboard { return }
+        if batch.count > 1, runBatchPick(pick, batch: batch, destination: destination, targets: section.targets) { return }
         runSidebarPick(pick, destination: destination, names: names, session: session, targets: section.targets, parents: section.parents)
     }
 
-    private func sidebarEntries(destination: SidebarDestination, names: [String], session: Foundation.UUID? = nil) -> [NativeMenu.Entry] {
+    /// batchTargets is what a session row's menu acts on: the marked rows in sidebar order when the clicked row is one of
+    /// several marked in its tree, otherwise the clicked row alone, as a Mac's right-click inside its selection keeps it.
+    private func batchTargets(clicked id: Foundation.UUID, in store: AppStore) -> [Foundation.UUID] {
+        guard sidebarMarks.count > 1, sidebarMarks.contains(id) else { return [id] }
+        let marked = Set(sidebarMarks.filter { store.session(withID: $0) != nil })
+        let ordered = store.displayWorkspaces.flatMap(\.sessions).map(\.id).filter(marked.contains)
+        return ordered.count > 1 ? ordered : [id]
+    }
+
+    /// runBatchPick runs a pick of a menu opened on several marked sessions for each of them, through the paths one row's
+    /// pick takes; it answers false for a pick it leaves to `runSidebarPick` (New Session, the view toggles).
+    private func runBatchPick(_ pick: NativeMenu.Pick?, batch: [Foundation.UUID], destination: SidebarDestination, targets: [Workspace]) -> Bool {
+        let store = storeOf(destination)
+        focus()
+        userMoves += 1
+        defer { userMoves -= 1 }
+        switch pick {
+        case .command(.toggleFlag)?:
+            var args = ControlArgs()
+            args.mode = batch.allSatisfy { store.session(withID: $0)?.flagged == true } ? "off" : "on"
+            batch.forEach { structure(.sessionFlag, target: $0, args) }
+        case .command(let command)? where command.snoozePreset != nil:
+            guard let seconds = command.snoozePreset.flatMap(SessionSnooze.preset) else { return true }
+            var args = ControlArgs()
+            args.until = Date().addingTimeInterval(seconds).timeIntervalSince1970
+            batch.forEach { structure(.sessionSnooze, target: $0, args) }
+        case .moveToWorkspace(let index)? where targets.indices.contains(index):
+            var args = ControlArgs()
+            args.workspace = targets[index].id.uuidString
+            // a companion whose parent is marked too goes with it, as in a Mac's drag
+            let moving = batch.filter { store.session(withID: $0)?.parentID.map { !batch.contains($0) } ?? true }
+            structureInOrder(moving.map { (store.session(withID: $0)?.parentID != nil ? .sessionCompanionPromote : .sessionMove, $0, args) })
+        case .tint(let choice)?:
+            if case .parts(let parts) = choice { tintPlacement = parts }
+            batch.forEach { tint(choice, session: $0, workspace: nil, in: store, startingOn: tintPlacement) }
+        case .command(.clearStatus)?: batch.forEach { clearStatus($0) }
+        case .command(.markForAttention)?:
+            // the idle ones only, as a Mac's Mark for Attention marks its idle targets
+            for id in batch where agentStatus(of: id) == .idle {
+                _ = setStatus(id, ControlSessionStatusUpdate(status: .completed, blink: nil, autoReset: false, sound: nil, ifIdle: true))
+            }
+        case .command(.closeSession)?: closeBatch(batch)
+        default: return false
+        }
+        return true
+    }
+
+    /// closeBatch closes several marked sessions after one question, as a Mac's Close N Sessions asks once.
+    private func closeBatch(_ ids: [Foundation.UUID]) {
+        let closable = ids.filter(canClose)
+        guard !closable.isEmpty else { return }
+        let onServer = closable.filter { serverSession($0) != nil }
+        guard onServer.isEmpty else { return closeServerBatch(onServer) }
+        // the marks go with the close, so a cancelled question leaves them for another try
+        let close = { [self] in
+            showMarks([])
+            closable.forEach(closeLocal)
+        }
+        let running = closable.contains { id in locals.first { $0.id == id }.map { !$0.exited } ?? false }
+        guard settings.general.confirmCloseSession, running else { return close() }
+        present(.confirm(NativeMenu.closeSessionsQuestion(count: closable.count))) { if $0.buttonID == "ok" { close() } }
+    }
+
+    /// closeServerBatch is closeServerSession for several server sessions: one Detach or Terminate question for those
+    /// still running, and those with nothing running go at once. Marks are all on one sidebar, so on one server.
+    private func closeServerBatch(_ ids: [Foundation.UUID]) {
+        guard let server = server(of: ids[0]) else { return }
+        let terminate: (Foundation.UUID) -> Void = { [self] id in Task { @MainActor in _ = await perform(.closeSession(id, undoable: true), on: id) } }
+        let connected = server.remote.connected
+        let idle = connected ? ids.filter { server.remote.mirror.closeScope(session: $0)?.live == false } : []
+        let live = ids.filter { !idle.contains($0) }
+        guard !live.isEmpty else {
+            showMarks([])
+            return idle.forEach(terminate)
+        }
+        let blocked = connected ? nil : "Terminate needs a connection to \(server.label)."
+        present(.detachOrTerminate("\(ids.count) sessions", host: server.label, terminateBlocked: blocked, undoable: true)) { [self] in
+            switch $0.buttonID {
+            case "detach":
+                showMarks([])
+                idle.forEach(terminate)
+                live.forEach { detachServerRow(.sessionDetach, $0) }
+            case "terminate":
+                showMarks([])
+                ids.forEach(terminate)
+            default: break
+            }
+        }
+    }
+
+    private func sidebarEntries(destination: SidebarDestination, names: [String], session: Foundation.UUID? = nil,
+                                batch: [Foundation.UUID] = []) -> [NativeMenu.Entry] {
+        let statuses = (batch.count > 1 ? batch : session.map { [$0] } ?? []).compactMap(agentStatus(of:))
         let destinationName: String?
         switch destination {
         case .local: destinationName = nil
@@ -4535,8 +4646,8 @@ final class NativeShell {
                                          canRename: session.map { canRename($0) }, canRestart: canRestart(session),
                                          canClose: canClose(session), canReveal: revealDirectory(session) != nil,
                                          canOpenDirectory: canOpenDirectory(destination),
-                                         canMarkForAttention: session.flatMap(agentStatus(of:)) == .idle,
-                                         canClearStatus: session.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false, shortcuts: menuShortcuts)
+                                         canMarkForAttention: statuses.contains(.idle), canClearStatus: statuses.contains { $0 != .idle },
+                                         count: max(1, batch.count), shortcuts: menuShortcuts)
     }
 
     private func runSidebarPick(_ pick: NativeMenu.Pick?, destination: SidebarDestination, names: [String],
