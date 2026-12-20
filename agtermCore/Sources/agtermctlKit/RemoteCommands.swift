@@ -4,7 +4,7 @@ import agtermCore
 struct Remote: ParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Hosts listed in remotes.conf.",
-        subcommands: [List.self]
+        subcommands: [List.self, Key.self]
     )
 
     struct List: RequestCommand {
