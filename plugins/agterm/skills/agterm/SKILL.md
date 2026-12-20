@@ -5,9 +5,9 @@ description: >
   manage/move/snooze sessions, companions, workspaces, top-level sessions; checked close; split panes; toggle scratch; run/hide/show overlays;
   read exit status; show HTML/file drops, URLs/dev servers in overlays/page rows, read page HTML;
   post a HUD/caption/notification/sidebar activity line/progress bar/HTML panel; message panes; show a picker/question/input dialog; show images/markdown/code/JSONL/PDF; type
-  into or restart a pane by id, copy selection, set clipboard, paste files/images, search scrollback; manage windows/font size/
+  into a pane by id or a page/question field, restart a pane, copy selection, set clipboard, paste files/images, search scrollback; manage windows/font size/
   theme; reload/edit keymap/event hooks/agterm-scoped ghostty config; run a custom command/file renderer; read
-  a closed window's screen; subscribe to status/notify/progress/lifecycle/selection/
+  a closed window's screen; subscribe to status/lifecycle/selection/
   pane/tree/launch events; wait on agent status.
   Covers window/workspace/session addressing, session links, AGTERM_* variables,
   remote sessions/windows/relay, agterm-server hosts, iPhone pairing, cookbook recipes, version/upgrades, troubleshooting,
@@ -793,6 +793,13 @@ but the sender. Inside a pane the CLI acts as that pane through `AGTERM_SESSION_
 overrides). `read` prints `ID from SENDER` then the body, oldest first, and removes nothing until `ack`; `read --ack` takes
 the batch in one step. Mail is in memory only and is dropped when the pane closes or restarts. Read back
 `pendingMessages` on the tree surface and the `message` event. See [reference.md](reference.md#msg).
+
+**insert** — `insert --window W (--page ID | --ask ID) (TEXT | --stdin)` types text into the focused field of an
+HTML page (`htmlOverlays[].id`) or a question (`ask` id), as typing does, only while that window is key, the page or
+question is on top and its field has the keyboard. On the Mac showing the field, `W` comes from `window list` and the page or ask id
+from `tree --window W --json`. Exit 1: refused, nothing typed; exit 2: unconfirmed, the field
+may hold the text, so check before retrying. Never fall back to `session type`/`session paste`: the target may be
+stale. See [reference.md](reference.md#insert).
 
 **font** — `font inc|dec|reset [--pane left|right|scratch]` — change a session pane's font size (omitted/`left` = main pane, `right` = the split pane, `scratch` = the scratch terminal). Read the resulting size back from `tree` (`fontSize`/`splitFontSize`/`scratchFontSize` per pane). A pane under an HTML overlay zooms the page instead, read back as `htmlOverlays[].zoom`.
 
