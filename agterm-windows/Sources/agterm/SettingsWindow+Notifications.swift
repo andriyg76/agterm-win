@@ -21,6 +21,23 @@ extension SettingsWindow {
         add("STATIC", "Flash the taskbar button", 0, 272, 48, 220, 18)
         let flash = add("COMBOBOX", "", Self.dropList, 272, 68, 220, 200, id: Control.flash.rawValue)
         fill(flash, TaskbarFlash.allCases.map(\.title), selected: TaskbarFlash.allCases.firstIndex(of: notifications.flash))
+        add("STATIC", "Snoozed sessions", 0, 28, 164, 220, 18)
+        let wake = add("COMBOBOX", "", Self.dropList, 28, 184, 220, 200, id: Control.snoozeWakeMode.rawValue)
+        fill(wake, Self.wakeModes.map(\.title), selected: Self.wakeModes.firstIndex { $0.mode == notifications.effectiveSnoozeWakeMode })
+        add("STATIC", "What a snoozed session does when it is blocked or asks a question. Applies to new snoozes.", 0, 28, 214, 464, 36)
+    }
+
+    /// wakeModes are the Snoozed sessions choices, titled as a Mac's Settings titles them.
+    private static let wakeModes: [(mode: SnoozeWakeMode, title: String)] = [
+        (.quiet, "Stay quiet"), (.whileBlocked, "Show while blocked"), (.onBlocked, "Wake when blocked"),
+    ]
+
+    /// snoozeWakeMode is the picked mode as settings store it: nil for quiet, as a Mac's `setSnoozeWakeMode` keeps it.
+    private var snoozeWakeMode: String? {
+        let picked = row(.snoozeWakeMode)
+        guard Self.wakeModes.indices.contains(picked) else { return original.notifications.snoozeWakeMode }
+        let mode = Self.wakeModes[picked].mode
+        return mode == .quiet ? nil : mode.rawValue
     }
 
     var notifications: NotificationSettings {
@@ -28,7 +45,7 @@ extension SettingsWindow {
         return NotificationSettings(banners: checked(.banners), sound: checked(.sound),
                                     flash: TaskbarFlash.allCases.indices.contains(flashRow) ? TaskbarFlash.allCases[flashRow] : .untilFocused,
                                     unseenCount: checked(.unseenCount), attentionIndicator: checked(.attentionIndicator),
-                                    snoozeWakeMode: original.notifications.snoozeWakeMode)
+                                    snoozeWakeMode: snoozeWakeMode)
     }
 
     /// notificationsCommand answers Notifications' controls; false for another section's.

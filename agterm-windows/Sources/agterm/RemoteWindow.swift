@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import AgtermWinKit
 import agtermCore
 
@@ -66,8 +67,8 @@ final class RemoteWindow: RemoteCatalogEffects {
     /// hosts (#763, NativeOrigin+Relay).
     private var relayed: [UUID: RelayedPresentationState] = [:]
     private var ticking: Task<Void, Never>?
-    /// viewStateFile keeps what this window detached and its workspace folders, as a Mac's window library does; the rest
-    /// of a Mac's remote view state (fonts, ratios, folds) is not kept on Windows.
+    /// viewStateFile keeps what this window detached, its workspace folders and its rows' snoozes, as a Mac's window
+    /// library does; the rest of a Mac's remote view state (fonts, ratios, folds) is not kept on Windows.
     private let viewStateFile: URL
 
     /// `claimOnOpen` is a user's open, whose first rows take the lead on a Mac origin; a relaunch or reconnect never claims.
@@ -87,7 +88,8 @@ final class RemoteWindow: RemoteCatalogEffects {
         viewStateFile = windows.appendingPathComponent("remote-\(id)-view.json")
         let saved = (try? Data(contentsOf: viewStateFile)).flatMap { try? JSONDecoder().decode(RemoteWindowViewState.self, from: $0) }
         mirror = RemoteCatalogMirror(host: host.name, store: store, effects: self,
-                                     viewState: RemoteWindowViewState(detachedSessions: saved?.detachedSessions ?? [],
+                                     viewState: RemoteWindowViewState(sessions: Self.snoozes(saved?.sessions),
+                                                                      detachedSessions: saved?.detachedSessions ?? [],
                                                                       detachedWorkspaces: saved?.detachedWorkspaces ?? [],
                                                                       workspaceDirectories: saved?.workspaceDirectories ?? [:]),
                                      originWindow: parts.origin, claimOnOpen: claimOnOpen)
@@ -106,6 +108,28 @@ final class RemoteWindow: RemoteCatalogEffects {
             NativeOrigin.shared.serverCatalogMoved(key, snapshot: whole)
         }
         logins.onChange = { [weak self] in self?.changed() }
+        watchSnoozes()
+    }
+
+    /// snoozes keeps each snoozed row's snooze and its context, which restoring the view sets back on the row.
+    private static func snoozes(_ views: [Foundation.UUID: RemoteWindowViewState.SessionView]?) -> [Foundation.UUID: RemoteWindowViewState.SessionView] {
+        (views ?? [:]).compactMapValues { view in
+            view.snooze == nil && view.snoozeWaiting != true ? nil
+                : RemoteWindowViewState.SessionView(context: view.context, snooze: view.snooze, snoozeWaiting: view.snoozeWaiting)
+        }
+    }
+
+    /// watchSnoozes saves the view state whenever a row's snooze changes, so a snooze outlives a restart as on a Mac;
+    /// a snoozed row's status too, since its waiting episode (saved as `snoozeWaiting`) follows it.
+    private func watchSnoozes() {
+        withObservationTracking {
+            for session in store.workspaces.flatMap(\.sessions) where session.snooze != nil { _ = session.agentIndicator.status }
+        } onChange: {
+            Task { @MainActor [weak self] in
+                self?.catalogViewStateChanged()
+                self?.watchSnoozes()
+            }
+        }
     }
 
     var connected: Bool { mirror.state == .connected }
@@ -470,7 +494,8 @@ final class RemoteWindow: RemoteCatalogEffects {
     }
     func catalogViewStateChanged() {
         let captured = RemoteWindowViewState.capture(from: store)
-        let kept = RemoteWindowViewState(detachedSessions: captured.detachedSessions, detachedWorkspaces: captured.detachedWorkspaces,
+        let kept = RemoteWindowViewState(sessions: Self.snoozes(captured.sessions),
+                                         detachedSessions: captured.detachedSessions, detachedWorkspaces: captured.detachedWorkspaces,
                                          workspaceDirectories: captured.workspaceDirectories)
         do {
             try JSONEncoder().encode(kept).write(to: viewStateFile, options: .atomic)

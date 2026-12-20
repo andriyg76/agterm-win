@@ -181,6 +181,8 @@ typedef struct NtSidebarEntry {
     int32_t depth;
     // tip_text is shown on hover whether or not the entry is cut short; empty for none
     const uint16_t *tip_text;
+    // add is a workspace's add-session "+", drawn only while the pointer is over the entry; empty for none
+    double add[4];
 } NtSidebarEntry;
 // NT_SIDEBAR_CLICK goes to the parent with lParam an NtSidebarPoint: content coordinates, `kind` 1 a click, 2 a double
 // click, `keys` 1 Ctrl and 2 Shift; a click is sent on release, when the press did not become a drag. A right click

@@ -58,7 +58,7 @@ extension NativeShell {
         let points = Double(sidebarWidth) * 96 / Double(max(dpi, 1)) - Double(GetSystemMetricsForDpi(SM_CXVSCROLL, 96))
         let metrics = SidebarLayout.Metrics(fontSize: ownFontSize, density: settings.interface.density, width: max(points, 40),
                                             icons: !(hidden.contains(.workspaceIcons) && hidden.contains(.sessionIcons)),
-                                            chevrons: !hidden.contains(.workspaceChevrons))
+                                            chevrons: !hidden.contains(.workspaceChevrons), addSession: !hidden.contains(.workspaceAddSession))
         let anchor = ownLayout?.anchor(at: nt_sidebar_offset(ownSidebar))
         let layout = SidebarLayout(roots.map { node($0.item) }, metrics: metrics, measure: NativeSidebarMeasure.shared)
         ownLayout = layout
@@ -117,6 +117,7 @@ extension NativeShell {
             value.info = rect(entry.info)
             value.glyph = rect(entry.glyph)
             value.progress = rect(entry.progress)
+            value.add = rect(entry.add)
             value.run_count = Int32((content?.info?.runs.count ?? 0) / 4)
             value.icon_code = content?.icon ?? 0
             value.icon_style = content?.iconStyle ?? 0
@@ -158,11 +159,13 @@ extension NativeShell {
         if revealed { nt_sidebar_scroll_to(ownSidebar, offset, 0) }
     }
 
-    /// ownSidebarClick does what a click on the drawn sidebar asks: a chevron folds, a session is selected.
+    /// ownSidebarClick does what a click on the drawn sidebar asks: a chevron folds, a workspace's "+" adds a session there,
+    /// a session is selected.
     func ownSidebarClick(_ point: NtSidebarPoint) {
         guard let layout = ownLayout, let hit = layout.hit(x: point.x, y: point.y) else { return }
         let entry = layout.entries[hit.index]
         guard let tag = ownTag(entry.id) else { return }
+        if hit.part == .add, point.kind == 1, launchInWorkspace(tag) { return }
         // a chevron folds, as a double click does; a click on a workspace only puts the keyboard on it, as on the TreeView
         if hit.part == .chevron || (point.kind == 2 && entry.hasChildren) {
             ownFold(tag, expanded: !entry.expanded)

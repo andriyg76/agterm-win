@@ -115,8 +115,8 @@ public enum SessionSidebar {
 
     /// selection keeps `current` while the catalog still has it, else falls to the first live session, else the first
     /// one at all, so the terminal says why there is nothing to show rather than staying blank.
-    public static func selection(current: UUID?, in workspaces: [Workspace]) -> UUID? {
-        let sessions = workspaces.lazy.flatMap(\.sessions)
+    public static func selection(current: UUID?, in workspaces: [Workspace], hidden: Set<UUID> = []) -> UUID? {
+        let sessions = workspaces.lazy.flatMap(\.sessions).filter { !hidden.contains($0.id) }
         if let current, sessions.contains(where: { $0.id == current }) { return current }
         return (sessions.first { !$0.ended } ?? sessions.first)?.id
     }
