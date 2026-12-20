@@ -84,6 +84,7 @@
 <!-- pending: PR not merged yet -->
 - **An unreadable settings file is kept** (#832). When `native.json` cannot be read, a notice says so at start and no
   setting overwrites it; choosing Restore sessions in Settings ▸ General first saves the original as `native.json.bak`.
+  Two settings saved a second apart no longer lose the second.
 
 ## Infrastructure
 
