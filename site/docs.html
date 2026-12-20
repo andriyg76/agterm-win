@@ -69,7 +69,7 @@
       .doc-v2 td:first-child, .doc-v2 th:first-child { width: 30%; color: #e9ede9; }
       .doc-v2 figure { width: fit-content; max-width: 100%; margin: 8px 0 24px; background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08);
         border-radius: 8px; overflow: hidden; }
-      .doc-v2 figure img { display: block; max-width: 100%; height: auto; border-bottom: 1px solid rgba(218, 229, 249, 0.06); }
+      .doc-v2 figure img, .doc-v2 figure video { display: block; max-width: 100%; height: auto; border-bottom: 1px solid rgba(218, 229, 249, 0.06); }
       .doc-v2 figcaption { contain: inline-size; padding: 12px 16px; font-size: 13.5px; color: #a7afbb; }
     </style>
   </head>
@@ -1191,6 +1191,10 @@ box = docker exec -i box</code></pre>
 </ul>
 <h3 id="remote-window-show">Show a window to other hosts</h3>
 <p>Each window decides whether other hosts may open it: in their <strong>File ▸ Open Remote Window…</strong> picker, with <code>window remote open HOST --origin-window W</code>, and in the list of a paired <a href="#phone">iPhone</a>. <strong>Window ▸ Show to Other Hosts</strong> turns it on or off for the front window and is checked while it is on; agterm for Windows also has it in the title bar's right-click menu. The command palette offers <strong>Show to Other Hosts</strong> or <strong>Do Not Show to Other Hosts</strong>, the <code>expose_window</code> keymap action toggles it with no default key, and <code>agtermctl window expose [ID] on|off|toggle</code> sets it from a script, read back as <code>exposed</code> on <code>window list</code> and <code>tree</code>.</p>
+<figure>
+<video src="/assets/docs-show-to-other-hosts-phone.mp4" width="420" controls muted playsinline preload="metadata"></video>
+<figcaption>A paired iPhone in a window agterm for Windows shows: hiding the window on the PC disconnects the phone and drops the window from its list; showing it again brings the session back.</figcaption>
+</figure>
 <table>
 <thead>
 <tr>
