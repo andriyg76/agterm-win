@@ -53,6 +53,10 @@ int32_t nt_cursor_column(nt_terminal *terminal);
 // picked its own: `style` is libghostty's GhosttyCursorStyle (0 bar, 1 block, 2 underline, 3 hollow block), `blink` 1 to
 // start blinking (DEC mode 12).
 void nt_set_cursor(nt_terminal *terminal, int32_t style, int32_t blink);
+// nt_set_mute washes the whole frame, the lead cover aside, with the terminal's background at `opacity` (0...1), which
+// fades the text and leaves the background as it was: an inactive split pane, or a pane behind a floating overlay. 0 is
+// none.
+void nt_set_mute(nt_terminal *terminal, float opacity);
 // nt_cursor_blink steps the blink: with `restart` it shows the cursor, else it flips the phase while the focused cursor
 // blinks and keeps it shown otherwise. The caller's timer paces it.
 void nt_cursor_blink(nt_terminal *terminal, int32_t restart);

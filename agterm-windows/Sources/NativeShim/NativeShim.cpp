@@ -272,6 +272,7 @@ struct nt_terminal {
     // phase, and cursorBlinking whether the last frame's cursor blinks, which nt_cursor_blink toggles the phase for
     int32_t defaultCursorStyle = -1, defaultCursorBlink = -1;
     bool cursorShown = true, cursorBlinking = false;
+    float mute = 0;  // nt_set_mute's wash of the background over the frame, 0 for none
     bool attention = false;  // a bell since nt_take_attention
     bool notified = false;   // an OSC 9 or 777 notification since nt_take_notification, the last one's text below
     Text notificationTitle, notificationBody;
@@ -1078,6 +1079,14 @@ extern "C" void nt_paint(nt_terminal *terminal) {
                                   1 / terminal->scale());
         }
     }
+    if (terminal->mute > 0) {
+        // the background over everything fades text toward it and leaves background pixels as they were
+        D2D1_COLOR_F wash = color(terminal->background);
+        wash.a = terminal->mute;
+        terminal->brush->SetColor(wash);
+        D2D1_SIZE_F size = target->GetSize();
+        target->FillRectangle(D2D1::RectF(0, 0, size.width, size.height), terminal->brush.Get());
+    }
     if (target->EndDraw() == D2DERR_RECREATE_TARGET) {
         terminal->markBitmap.Reset();
         terminal->brush.Reset();
@@ -1116,6 +1125,13 @@ extern "C" void nt_set_cursor(nt_terminal *terminal, int32_t style, int32_t blin
         bool value = blink != 0;
         ghostty_terminal_set(terminal->emulator, GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_BLINK, &value);
     }
+    InvalidateRect(terminal->window, nullptr, FALSE);
+}
+
+extern "C" void nt_set_mute(nt_terminal *terminal, float opacity) {
+    float mute = clamped(opacity, 0.0f, 1.0f);
+    if (mute == terminal->mute) return;
+    terminal->mute = mute;
     InvalidateRect(terminal->window, nullptr, FALSE);
 }
 

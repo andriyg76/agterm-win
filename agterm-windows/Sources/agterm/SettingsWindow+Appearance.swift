@@ -4,8 +4,8 @@ import NativeShim
 import WinSDK
 import agtermCore
 
-/// Settings ▸ Appearance: the themes and whether the terminal and title bar keep dark, the terminal font and cursor, and the sidebar's and palettes' text,
-/// previewed while the window is open.
+/// Settings ▸ Appearance: the themes and whether the terminal and title bar keep dark, the terminal font and cursor, the sidebar's and palettes' text,
+/// and the inactive pane and backdrop mute, previewed while the window is open.
 extension SettingsWindow {
     /// cursorStyles are Cursor shape's rows after Default, as macOS lists them. Default is a state of its own, not Block:
     /// it leaves ghostty.conf's `cursor-style` in charge, where Block overrides it.
@@ -52,6 +52,8 @@ extension SettingsWindow {
         addSpin(.interfaceFontSize, .interfaceFontArrows, 272, 416, width: 80,
                 range: Int(AppSettings.interfaceFontSizeRange.lowerBound)...Int(AppSettings.interfaceFontSizeRange.upperBound),
                 value: Int(appearance.effectiveInterfaceFontSize.rounded()))
+        add("STATIC", "Inactive pane and backdrop mute", 0, 28, 460, 300, 18)
+        addSpin(.paneMute, .paneMuteArrows, 28, 480, width: 80, range: 0...10, value: appearance.effectiveInactivePaneMuteStrength)
     }
 
     /// row(of:) is `theme`'s row, Default for nil or a theme no longer installed.
@@ -73,7 +75,13 @@ extension SettingsWindow {
         return picked > 0 && picked <= Self.cursorBlinks.count ? Self.cursorBlinks[picked - 1].blink : nil
     }
 
-    /// appearance reads the themes, fonts and cursor; a theme row past Default names `themes[row - 1]`.
+    /// paneMute is the mute as stored, nil for macOS's default, 5, as a Mac's slider keeps it.
+    private var paneMute: Int? {
+        let strength = min(10, max(0, spinValue(.paneMuteArrows)))
+        return strength == AppSettings.defaultInactivePaneMuteStrength ? nil : strength
+    }
+
+    /// appearance reads the themes, fonts, cursor and mute; a theme row past Default names `themes[row - 1]`.
     var appearance: Appearance {
         let theme = { (row: Int) in row > 0 && row <= self.themes.count ? self.themes[row - 1] : nil }
         let follows = checked(.follows), alwaysDark = checked(.alwaysDark)
@@ -84,7 +92,7 @@ extension SettingsWindow {
                           followsSystem: follows, alwaysDark: alwaysDark, fontFamily: fontRow > 0 && fontRow <= fonts.count ? fonts[fontRow - 1] : nil,
                           sidebarFontSize: Appearance.stored(fontSize: sidebarSize, default: AppSettings.defaultSidebarFontSize),
                           interfaceFontSize: Appearance.stored(fontSize: interfaceSize, default: AppSettings.defaultInterfaceFontSize),
-                          cursorStyle: cursorStyle, cursorBlink: cursorBlink)
+                          cursorStyle: cursorStyle, cursorBlink: cursorBlink, inactivePaneMuteStrength: paneMute)
     }
 
     /// points is the terminal font size.
@@ -101,7 +109,8 @@ extension SettingsWindow {
         case Control.theme.rawValue where notification == CBN_SELCHANGE, Control.darkTheme.rawValue where notification == CBN_SELCHANGE,
              Control.fontFamily.rawValue where notification == CBN_SELCHANGE, Control.size.rawValue where notification == EN_CHANGE,
              Control.cursorStyle.rawValue where notification == CBN_SELCHANGE, Control.cursorBlink.rawValue where notification == CBN_SELCHANGE,
-             Control.sidebarFontSize.rawValue where notification == EN_CHANGE, Control.interfaceFontSize.rawValue where notification == EN_CHANGE:
+             Control.sidebarFontSize.rawValue where notification == EN_CHANGE, Control.interfaceFontSize.rawValue where notification == EN_CHANGE,
+             Control.paneMute.rawValue where notification == EN_CHANGE:
             changed()
         default: return false
         }

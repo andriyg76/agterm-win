@@ -104,4 +104,15 @@ struct TerminalThemeTests {
         let bar = TerminalTheme.phoneLook(nil, cursor: TerminalCursorConfig(shape: .bar, blink: false))
         #expect(bar.cursorStyle == "bar" && bar.cursorBlink == false)
     }
+
+    @Test func theMuteIsStoredUnderTheMacKeyAndDefaultsTo5() throws {
+        #expect(Appearance().effectiveInactivePaneMuteStrength == 5)
+        #expect(Appearance(inactivePaneMuteStrength: 0).effectiveInactivePaneMuteStrength == 0)
+        #expect(Appearance(inactivePaneMuteStrength: 14).effectiveInactivePaneMuteStrength == 10)
+        let muted = Appearance(inactivePaneMuteStrength: 8)
+        let json = String(decoding: try JSONEncoder().encode(muted), as: UTF8.self)
+        #expect(json.contains(#""inactivePaneMuteStrength":8"#))
+        #expect(try JSONDecoder().decode(Appearance.self, from: Data(json.utf8)) == muted)
+        #expect(try JSONDecoder().decode(Appearance.self, from: Data("{}".utf8)).inactivePaneMuteStrength == nil)
+    }
 }

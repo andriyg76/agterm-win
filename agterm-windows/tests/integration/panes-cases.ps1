@@ -401,3 +401,79 @@ $shellCases["terminal-zoom"] = {
     if (-not (Wait-Until { Get-Sidebar $window } 5)) { $failures += "the sidebar did not come back after the split closed" }
     $failures
 }
+
+# Get-PanePeak is the brightest channel in the top band of a pane, where its prompt is, read off the window's shot: a
+# muted pane's text is fainter, its background the same.
+function Get-PanePeak([IntPtr]$Window, [IntPtr]$Pane) {
+    $shot = Get-Shot $Window
+    try {
+        $outer = Get-Rect $Window; $rect = Get-Rect $Pane
+        $width = [Math]::Min(360, $rect.Right - $rect.Left); $height = [Math]::Min(72, $rect.Bottom - $rect.Top)
+        $peak = 0
+        for ($y = 0; $y -lt $height; $y += 2) {
+            for ($x = 0; $x -lt $width; $x++) {
+                $c = $shot.Bitmap.GetPixel($rect.Left - $outer.Left + $x, $rect.Top - $outer.Top + $y)
+                $peak = [Math]::Max($peak, [Math]::Max([int]$c.R, [Math]::Max([int]$c.G, [int]$c.B)))
+            }
+        }
+        $peak
+    } finally { $shot.Bitmap.Dispose() }
+}
+
+# Settings > Appearance > Inactive pane and backdrop mute (#813): the unfocused pane of a split, and both panes behind a
+# floating overlay, fade toward their background by the strength native.json keeps as the Mac's inactivePaneMuteStrength.
+$shellCases["pane-mute"] = {
+    param($Shell)
+    [AgtermWin32]::SetThreadDpiAwarenessContext([IntPtr](-4)) | Out-Null
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no shell window") }
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $failures = @()
+
+    Note "the unfocused pane of a split"
+    Invoke-Ctl $state @("session", "split", "--target", $id) | Out-Null
+    $panes = Wait-Until { $p = @(Get-Panes $window | Sort-Object { (Get-Rect $_).Left }); if ($p.Count -eq 2) { , $p } } 5
+    if (-not $panes) { return @("the split did not show two panes") }
+    if (-not (Wait-Until { (Get-PaneText $state $id "right") -match ">" } 30)) { return @("the split's shell never showed a prompt") }
+    Start-Sleep -Milliseconds 300
+    $left = Get-PanePeak $window $panes[0]; $right = Get-PanePeak $window $panes[1]
+    if ($left -gt $right - 30) { $failures += "with the split focused the primary pane's text peaks at $left, the split's at $right" }
+    Save-Snapshot $Shell "pane-mute-split"
+    Invoke-Ctl $state @("session", "focus", "left", "--target", $id) | Out-Null
+    Start-Sleep -Milliseconds 300
+    $left = Get-PanePeak $window $panes[0]; $right = Get-PanePeak $window $panes[1]
+    if ($right -gt $left - 30) { $failures += "with the primary pane focused the split's text peaks at $right, the primary's at $left" }
+
+    Note "strength 0 turns it off"
+    $settings = Open-Settings $Shell $window "appearance"
+    if (-not $settings) { return $failures + @("Settings did not open") }
+    $shown = [int][AgtermSettings]::SendMessageW((Get-Control $settings "paneMuteArrows"), 0x0400 + 114, [IntPtr]::Zero, [IntPtr]::Zero)  # UDM_GETPOS32
+    if ($shown -ne 5) { $failures += "the mute starts at $shown, not the Mac's 5" }
+    Set-Arrows $settings "paneMuteArrows" 0
+    Send-Notification $settings "paneMute" 0x0300  # EN_CHANGE
+    Save-Snapshot $Shell "settings-pane-mute" $settings
+    if (-not (Close-Settings $settings $true)) { return $failures + @("OK did not close Settings") }
+    if ((Get-Saved $state).appearance.inactivePaneMuteStrength -ne 0) { $failures += "native.json keeps inactivePaneMuteStrength '$((Get-Saved $state).appearance.inactivePaneMuteStrength)'" }
+    Start-Sleep -Milliseconds 300
+    $left = Get-PanePeak $window $panes[0]; $right = Get-PanePeak $window $panes[1]
+    if ([Math]::Abs($left - $right) -gt 20) { $failures += "with the mute off the panes' text peaks at $left and $right" }
+    Save-Snapshot $Shell "pane-mute-off"
+
+    Note "a floating overlay mutes both panes at 10"
+    $settings = Open-Settings $Shell $window "appearance"
+    if (-not $settings) { return $failures + @("Settings did not open again") }
+    Set-Arrows $settings "paneMuteArrows" 10
+    Send-Notification $settings "paneMute" 0x0300
+    if (-not (Close-Settings $settings $true)) { return $failures + @("OK did not close Settings again") }
+    $clear = Get-PanePeak $window $panes[0]
+    Invoke-Ctl $state @("session", "overlay", "open", "ping -n 60 127.0.0.1", "--size-percent", "50", "--target", $id) | Out-Null
+    if (-not (Wait-Until { (Get-Node $state $id).overlay } 10)) { $failures += "the overlay never opened" }
+    Start-Sleep -Milliseconds 500
+    $left = Get-PanePeak $window $panes[0]; $right = Get-PanePeak $window $panes[1]
+    if ($left -gt $clear - 30 -or $right -gt $clear - 30) { $failures += "behind a floating overlay the panes' text peaks at $left and $right, $clear before it" }
+    Save-Snapshot $Shell "pane-mute-backdrop"
+    Invoke-Ctl $state @("session", "overlay", "close", "--target", $id) | Out-Null
+    $failures
+}

@@ -352,6 +352,7 @@ extension NativeShell {
         let inSplit = terminal === session.splitTerminal
         guard inSplit || terminal === session.terminal, inSplit != session.stored.splitFocused else { return }
         session.stored.splitFocused = inSplit
+        applyPaneMute()
         rebuild()
     }
 

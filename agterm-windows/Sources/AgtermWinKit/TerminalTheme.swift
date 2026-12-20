@@ -98,10 +98,14 @@ public struct Appearance: Codable, Equatable, Sendable {
     /// in charge. Read them through `cursor(config:)`.
     public var cursorStyle: String?
     public var cursorBlink: Bool?
+    /// inactivePaneMuteStrength is macOS's `AppSettings` field of the same name, 0...10 with 0 off: how strongly the
+    /// unfocused pane of a split, and the panes behind a floating overlay, fade toward their background. nil is 5; read it
+    /// through `effectiveInactivePaneMuteStrength`.
+    public var inactivePaneMuteStrength: Int?
 
     public init(theme: String? = nil, darkTheme: String? = nil, followsSystem: Bool = false, alwaysDark: Bool = false,
                 fontFamily: String? = nil, sidebarFontSize: Double? = nil, interfaceFontSize: Double? = nil,
-                cursorStyle: String? = nil, cursorBlink: Bool? = nil) {
+                cursorStyle: String? = nil, cursorBlink: Bool? = nil, inactivePaneMuteStrength: Int? = nil) {
         self.theme = theme
         self.darkTheme = darkTheme
         self.followsSystem = followsSystem
@@ -111,6 +115,7 @@ public struct Appearance: Codable, Equatable, Sendable {
         self.interfaceFontSize = interfaceFontSize
         self.cursorStyle = cursorStyle
         self.cursorBlink = cursorBlink
+        self.inactivePaneMuteStrength = inactivePaneMuteStrength
     }
 
     public init(from decoder: Decoder) throws {
@@ -124,6 +129,7 @@ public struct Appearance: Codable, Equatable, Sendable {
         interfaceFontSize = try container.decodeIfPresent(Double.self, forKey: .interfaceFontSize)
         cursorStyle = try container.decodeIfPresent(String.self, forKey: .cursorStyle)
         cursorBlink = try container.decodeIfPresent(Bool.self, forKey: .cursorBlink)
+        inactivePaneMuteStrength = try container.decodeIfPresent(Int.self, forKey: .inactivePaneMuteStrength)
     }
 
     public var effectiveSidebarFontSize: Double {
@@ -132,6 +138,11 @@ public struct Appearance: Codable, Equatable, Sendable {
 
     public var effectiveInterfaceFontSize: Double {
         AppSettings.clampInterfaceFontSize(interfaceFontSize ?? AppSettings.defaultInterfaceFontSize)
+    }
+
+    /// effectiveInactivePaneMuteStrength is the mute Settings shows, the default for nil and clamped to 0...10.
+    public var effectiveInactivePaneMuteStrength: Int {
+        min(10, max(0, inactivePaneMuteStrength ?? AppSettings.defaultInactivePaneMuteStrength))
     }
 
     /// effectiveCursorStyle is the Cursor shape Settings shows: nil for Default, and for a shape this version does not offer.

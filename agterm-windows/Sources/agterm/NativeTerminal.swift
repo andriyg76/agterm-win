@@ -64,6 +64,11 @@ final class NativeTerminal {
     var background: UInt32? {
         didSet { applyTheme() }
     }
+    /// mute is the wash of this terminal's background over it, 0...1 with 0 none, which fades its text: the inactive pane
+    /// of a split, or a pane behind a floating overlay (agtermCore `PaneMute`).
+    var mute: Double = 0 {
+        didSet { if mute != oldValue, let terminal { nt_set_mute(terminal, Float(mute)) } }
+    }
     /// watermark is the session background this pane renders (#126); a color replaces the theme's background under `background`.
     var watermark: BackgroundWatermark? {
         didSet { if watermark != oldValue { applyWatermark() } }

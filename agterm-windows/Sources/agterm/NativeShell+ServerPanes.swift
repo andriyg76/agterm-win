@@ -321,6 +321,7 @@ extension NativeShell {
         let inSplit = terminal === entry.split
         guard inSplit != row.splitFocused else { return }
         row.splitFocused = inSplit
+        applyPaneMute()
         rebuild()
         titleChanged()
     }
