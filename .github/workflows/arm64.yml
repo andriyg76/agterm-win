@@ -97,4 +97,5 @@ jobs:
       run-id: ${{ needs.latest.outputs.windows-run }}
       sha: ${{ needs.latest.outputs.windows-sha }}
       cases: ${{ inputs.cases || '' }}
-      repeat: ${{ inputs.repeat || 1 }}
+      # a dispatch's number input arrives as a string
+      repeat: ${{ fromJSON(inputs.repeat || '1') }}
