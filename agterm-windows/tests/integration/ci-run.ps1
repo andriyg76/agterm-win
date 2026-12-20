@@ -228,9 +228,10 @@ $tracer = Start-Job -ArgumentList $procsLog {
     }
 }
 
-# nothing under test uses the screen's hosts or a visible wsl.exe console, so they are closed on sight; the runner's
-# own hosted-compute-agent console cannot close with the job alive, and is minimized instead: windows-11-arm shows it,
-# and it took the foreground whenever an agterm window closed (#818)
+# whatever window sits behind agterm takes the foreground when an agterm window closes, and the case's next keys go there
+# (#818). Nothing under test uses the screen's hosts, the image's open System Properties or a visible wsl.exe console,
+# so they are closed on sight; the runner's own hosted-compute-agent console cannot close with the job alive, and is
+# minimized instead.
 $sweeper = Start-Job -ArgumentList $deskType {
     param($type)
     $minimize = $true
@@ -243,7 +244,7 @@ $sweeper = Start-Job -ArgumentList $deskType {
                     "$(Get-Date -Format HH:mm:ss) minimized $($_.ProcessName) $($_.Id) '$($_.MainWindowTitle)'"
                 }
         }
-        @(Get-Process WWAHost, CloudExperienceHostBroker -ErrorAction SilentlyContinue) +
+        @(Get-Process WWAHost, CloudExperienceHostBroker, SystemPropertiesPerformance -ErrorAction SilentlyContinue) +
             @(Get-Process wsl -ErrorAction SilentlyContinue | ? MainWindowHandle -ne 0) +
             @(Get-Process WindowsTerminal -ErrorAction SilentlyContinue | ? MainWindowTitle -like "*wsl.exe*") | % {
                 "$(Get-Date -Format HH:mm:ss) closed $($_.ProcessName) $($_.Id) '$($_.MainWindowTitle)'"
