@@ -50,7 +50,7 @@ extension NativeControl {
             guard let mode = ControlToggleMode.parse(args?.mode) else { return failure("invalid scratch mode: \(args?.mode ?? "toggle")") }
             let want = mode.desiredValue(current: session.scratchActive)
             let command = args?.command.flatMap { $0.isEmpty ? nil : $0 }
-            if want, args?.follow == true, host.selectedSession != id { host.selectSession(id) }
+            if want, args?.follow == true, host.selectedSession != id { host.followSession(id) }
             if want != session.scratchActive || want && command != nil { host.setScratch(id, shown: want, command: want ? command : nil) }
             return done
         default:

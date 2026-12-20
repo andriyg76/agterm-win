@@ -4,8 +4,8 @@ import NativeShim
 import WinSDK
 import agtermCore
 
-/// Settings ▸ Interface: which title-bar and sidebar elements show, the session info, the
-/// dialog style and the app icon.
+/// Settings ▸ Interface: which title-bar and sidebar elements show, whether only the frontmost window shows its sidebar,
+/// the session info, the dialog style and the app icon.
 extension SettingsWindow {
     // the check box for an Interface element has this id plus the element's index in `InterfaceElement.allCases`
     static let elementBase: Int32 = 400
@@ -19,14 +19,21 @@ extension SettingsWindow {
             addCaption(title, 28, top, 464)
             let elements = InterfaceSettings.elements(in: section)
             for (index, element) in elements.enumerated() {
-                let box = add("BUTTON", element.displayName, Self.toggle, 28 + Int32(index % 2) * 244, top + 24 + Int32(index / 2) * 24, 220, 22,
+                // rows 22 apart keep both sections and the rows under them above the Save button
+                let box = add("BUTTON", element.displayName, Self.toggle, 28 + Int32(index % 2) * 244, top + 24 + Int32(index / 2) * 22, 220, 22,
                               id: Self.elementId(element))
                 check(box, !original.interface.hidden.contains(element))
             }
-            return top + 24 + Int32((elements.count + 1) / 2) * 24
+            return top + 24 + Int32((elements.count + 1) / 2) * 22
         }
         let sidebarTop = elementBoxes("Title Bar", .titleBar, top: 48) + 16
-        let infoTop = elementBoxes("Sidebar", .sidebar, top: sidebarTop) + 8
+        // Active window only takes the next cell after the sidebar's elements, as on macOS
+        let sidebarCount = InterfaceSettings.elements(in: .sidebar).count
+        _ = elementBoxes("Sidebar", .sidebar, top: sidebarTop)
+        let activeOnly = add("BUTTON", "Active window only", Self.toggle, 28 + Int32(sidebarCount % 2) * 244, sidebarTop + 24 + Int32(sidebarCount / 2) * 24,
+                             220, 22, id: Control.activeWindowOnly.rawValue)
+        check(activeOnly, original.interface.activeWindowOnly)
+        let infoTop = sidebarTop + 24 + Int32(sidebarCount / 2 + 1) * 24 + 8
         add("STATIC", "Session info", 0, 28, infoTop + 4, 120, 18)
         let sessionInfo = add("COMBOBOX", "", Self.dropList, 152, infoTop, 220, 200, id: Control.sessionInfo.rawValue)
         fill(sessionInfo, SessionInfoDisplay.allCases.map(\.displayName),
@@ -67,6 +74,7 @@ extension SettingsWindow {
         interface.density = SidebarDensity.allCases.indices.contains(densityRow) ? SidebarDensity.allCases[densityRow] : .standard
         let dialogRow = row(.dialogStyle)
         interface.dialog = DialogStyle.allCases.indices.contains(dialogRow) ? DialogStyle.allCases[dialogRow] : .classic
+        interface.activeWindowOnly = checked(.activeWindowOnly)
         let iconRow = row(.appIcon)
         if AppIconColor.allCases.indices.contains(iconRow) { interface.setIcon(AppIconColor.allCases[iconRow], installed: NativeApp.installedIcon) }
         return interface

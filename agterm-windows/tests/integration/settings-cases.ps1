@@ -36,7 +36,9 @@ $settingsIds = @{
     sidebarFontSize = 147; sidebarFontArrows = 148; interfaceFontSize = 149; interfaceFontArrows = 150
     hooksDiagnostics = 151; reloadHooks = 152; alwaysDark = 153; dialogStyle = 154; serverUpdates = 155; appIcon = 156; inputLayoutMode = 157
     phonesSshd = 158; openSshSettings = 159; phonesList = 160; addPhone = 161; removePhone = 162; phonesNote = 163; phonesTheme = 172
-    acrossWindows = 175; autoFollow = 176; autoFollowAway = 177
+    cursorStyle = 175; cursorBlink = 176; paneMute = 177; paneMuteArrows = 178; badgeReset = 179
+    workspaceRowClick = 180; activeWindowOnly = 181; workspaceWeight = 182; sidebarTint = 183; snoozeWakeMode = 184
+    acrossWindows = 185; autoFollow = 186; autoFollowAway = 187
     # SettingsWindow.elementBase plus the element's index in InterfaceElement.allCases
     sessionName = 403; scratch = 409; overlayToggle = 411; newSession = 417; backForward = 401
 }
@@ -571,6 +573,207 @@ $shellCases["status-sound"] = {
     $refused = Invoke-Ctl $state @("session", "status", "active", "--sound", "Gong", "--target", $id)
     if ($refused.ok -or $refused.error -notmatch "^unknown sound: Gong .*Reminder") { $failures += "an unknown sound replied $($refused | ConvertTo-Json -Compress)" }
     if ((Get-Node $state $id).status -ne "completed") { $failures += "the refused sound changed the status to $((Get-Node $state $id).status)" }
+    $failures
+}
+
+# Settings ▸ Notifications ▸ Notification sound and Badge reset (#815): the sound picker lists None, Default and Windows'
+# toast sounds and native.json keeps the Mac's notificationSoundName and badgeReset. With On Enter a key typed into a
+# session leaves its unseen count and Enter clears it; `session type` clears nothing, as on a Mac. Settings in front
+# puts the window behind, so a note to the session in view counts.
+$shellCases["settings-badge-reset"] = {
+    param($Shell)
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no shell window") }
+    $failures = @()
+    $id = New-PowerShellSession $state
+    if (-not $id -or -not (Wait-Prompt $state $id)) { return @("the session never reached its prompt") }
+    $rowOf = { param($settings, $name) [int][AgtermSettings]::SendMessageW((Get-Control $settings $name), 0x0147, [IntPtr]::Zero, [IntPtr]::Zero) }  # CB_GETCURSEL
+    $settings = Open-Settings $Shell $window "notifications"
+    if (-not $settings) { return @("Settings did not open") }
+    if ((& $rowOf $settings "sound") -ne 1) { $failures += "the sound picker starts at row $(& $rowOf $settings 'sound'), not Default" }
+    if ((& $rowOf $settings "badgeReset") -ne 0) { $failures += "Badge reset starts at row $(& $rowOf $settings 'badgeReset'), not On first key" }
+    if ((Find-ComboRow $settings "sound" "None") -ne 0) { $failures += "the sound picker's first row is not None" }
+    $mail = Find-ComboRow $settings "sound" "Mail"
+    if ($mail -lt 2) { $failures += "the sound picker lacks Mail" } else { Set-Row $settings "sound" $mail }
+    Set-Row $settings "badgeReset" 1  # On Enter
+    Save-Snapshot $Shell "settings-notification-sound" $settings
+    if (-not (Close-Settings $settings $true)) { return $failures + @("OK did not close Settings") }
+    $saved = (Get-Saved $state).notifications
+    if ($saved.notificationSoundName -ne "Mail" -or $saved.badgeReset -ne "enter" -or $saved.sound -ne $true) {
+        $failures += "native.json keeps sound $($saved.sound) '$($saved.notificationSoundName)', badgeReset '$($saved.badgeReset)'"
+    }
+
+    $settings = Open-Settings $Shell $window "notifications"
+    if (-not $settings) { return $failures + @("Settings did not open again") }
+    Invoke-Ctl $state @("notify", "--target", $id, "behind") | Out-Null
+    if (-not (Wait-Until { (Get-Node $state $id).unseen -eq 1 } 5)) { $failures += "a note with Settings in front left unseen '$((Get-Node $state $id).unseen)'" }
+    Close-Settings $settings $false | Out-Null
+    $pane = [AgtermWin32]::VisibleChildren($window, "agterm-native") | Select-Object -First 1
+    if (-not $pane) { return $failures + @("no shown pane") }
+    # a comment, so the line Enter runs prints nothing
+    Invoke-Ctl $state @("session", "type", "--target", $id, "#") | Out-Null
+    [AgtermSettings]::PostMessageW($pane, 0x0102, [IntPtr][int][char]'#', [IntPtr]1) | Out-Null  # WM_CHAR
+    Start-Sleep -Milliseconds 500
+    if ((Get-Node $state $id).unseen -ne 1) { $failures += "a typed key under On Enter left unseen '$((Get-Node $state $id).unseen)', not 1" }
+    Save-Snapshot $Shell "badge-reset-key-kept"
+    [AgtermSettings]::PostMessageW($pane, 0x0102, [IntPtr]0x0D, [IntPtr]1) | Out-Null
+    if (-not (Wait-Until { -not (Get-Node $state $id).unseen } 5)) { $failures += "Enter under On Enter left unseen '$((Get-Node $state $id).unseen)'" }
+    Save-Snapshot $Shell "badge-reset-enter-cleared"
+    $failures
+}
+
+# Get-HexBrightness sums an rrggbb colour's channels; wsl-cases.ps1 has its own Get-Brightness for a Color
+function Get-HexBrightness([string]$Colour) { (0, 2, 4 | % { [Convert]::ToInt32($Colour.Substring($_, 2), 16) } | Measure-Object -Sum).Sum }
+
+# Get-SidebarColour is the drawn sidebar's background near its bottom left, below the last entry, as rrggbb.
+function Get-SidebarColour([IntPtr]$Window) {
+    $view = Get-SidebarView $Window
+    if (-not $view) { return "" }
+    $rect = New-Object AgtermWin32+Rect
+    [AgtermWin32]::GetWindowRect($view, [ref]$rect) | Out-Null
+    Get-ControlColour $Window $view 6 ($rect.Bottom - $rect.Top - 6)
+}
+
+# Settings ▸ Appearance ▸ Workspace name weight and Sidebar tint (#816): native.json keeps the Mac's
+# sidebarWorkspaceWeight and sidebarBackgroundShift, Darker 3 darkens the sidebar, and the defaults store nothing.
+$shellCases["settings-sidebar-look"] = {
+    param($Shell)
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no shell window") }
+    $failures = @()
+    $dev = (Invoke-Ctl $state @("workspace", "new", "dev")).result.id
+    if (-not $dev -or -not (New-PowerShellSession $state @("--workspace", $dev))) { return @("the case's workspace and session were not made") }
+    Start-Sleep -Milliseconds 500
+    $before = Get-SidebarColour $window
+    Save-Snapshot $Shell "sidebar-look-default"
+    $rowOf = { param($settings, $name) [int][AgtermSettings]::SendMessageW((Get-Control $settings $name), 0x0147, [IntPtr]::Zero, [IntPtr]::Zero) }  # CB_GETCURSEL
+    $settings = Open-Settings $Shell $window "appearance"
+    if (-not $settings) { return @("Settings did not open") }
+    if ((& $rowOf $settings "workspaceWeight") -ne 2) { $failures += "Workspace name weight starts at row $(& $rowOf $settings 'workspaceWeight'), not Medium" }
+    if ((& $rowOf $settings "sidebarTint") -ne 5) { $failures += "Sidebar tint starts at row $(& $rowOf $settings 'sidebarTint'), not None" }
+    if ((Find-ComboRow $settings "sidebarTint" "Darker 3") -ne 8) { $failures += "Sidebar tint does not list Darker 3 at row 8" }
+    Set-Row $settings "workspaceWeight" 4  # Bold
+    Set-Row $settings "sidebarTint" 8      # Darker 3
+    Save-Snapshot $Shell "settings-workspace-weight-tint" $settings
+    if (-not (Close-Settings $settings $true)) { return $failures + @("OK did not close Settings") }
+    $saved = (Get-Saved $state).appearance
+    if ($saved.sidebarWorkspaceWeight -ne "bold" -or $saved.sidebarBackgroundShift -ne 8) {
+        $failures += "native.json keeps sidebarWorkspaceWeight '$($saved.sidebarWorkspaceWeight)', sidebarBackgroundShift '$($saved.sidebarBackgroundShift)'"
+    }
+    Start-Sleep -Milliseconds 500
+    $after = Get-SidebarColour $window
+    if (-not $before -or -not $after -or (Get-HexBrightness $after) -ge (Get-HexBrightness $before)) { $failures += "Darker 3 left the sidebar #$after, from #$before" }
+    Save-Snapshot $Shell "sidebar-look-bold-darker"
+
+    $settings = Open-Settings $Shell $window "appearance"
+    if (-not $settings) { return $failures + @("Settings did not open again") }
+    if ((& $rowOf $settings "workspaceWeight") -ne 4 -or (& $rowOf $settings "sidebarTint") -ne 8) { $failures += "Settings reopened without Bold and Darker 3" }
+    Set-Row $settings "workspaceWeight" 2
+    Set-Row $settings "sidebarTint" 5
+    if (-not (Close-Settings $settings $true)) { return $failures + @("OK did not close Settings again") }
+    $saved = (Get-Saved $state).appearance
+    if ($null -ne $saved.sidebarWorkspaceWeight -or $null -ne $saved.sidebarBackgroundShift) { $failures += "the defaults kept '$($saved.sidebarWorkspaceWeight)', '$($saved.sidebarBackgroundShift)'" }
+    Start-Sleep -Milliseconds 500
+    $reset = Get-SidebarColour $window
+    if (-not (Test-Colour $reset $before)) { $failures += "None left the sidebar #$reset, not #$before" }
+
+    # agtermctl sidebar workspace-weight is the same setting from the control socket, read back by tree
+    $set = Invoke-Ctl $state @("sidebar", "workspace-weight", "semibold")
+    if (-not $set.ok -or $set.result.text -ne "semibold") { $failures += "sidebar workspace-weight replied $($set | ConvertTo-Json -Compress)" }
+    if ((Invoke-Ctl $state @("tree")).result.tree.sidebarWorkspaceWeight -ne "semibold") { $failures += "tree does not read back semibold" }
+    if ((Get-Saved $state).appearance.sidebarWorkspaceWeight -ne "semibold") { $failures += "native.json did not keep the socket's semibold" }
+    Invoke-Ctl $state @("sidebar", "workspace-weight", "medium") | Out-Null
+    $failures
+}
+
+# Settings ▸ General ▸ Click a workspace row to expand or collapse (#816): on by default, as on macOS, a click on a
+# workspace's name folds it once the double-click time passes and another unfolds it; off, the click only takes the
+# keyboard, and native.json keeps the Mac's workspaceRowClickExpands false.
+$shellCases["settings-workspace-row-click"] = {
+    param($Shell)
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no shell window") }
+    $failures = @()
+    $dev = (Invoke-Ctl $state @("workspace", "new", "dev")).result.id
+    if (-not $dev -or -not (New-PowerShellSession $state @("--workspace", $dev))) { return @("the case's workspace and session were not made") }
+    Start-Sleep -Milliseconds 500
+    $collapsed = { [bool]@((Invoke-Ctl $state @("tree")).result.tree.workspaces | ? { $_.id -eq $dev })[0].collapsed }
+    $clickDev = {
+        $view = Get-SidebarView $window
+        $entry = @(Get-SidebarEntries $view | ? { $_.Name -eq "dev" -or $_.Name -like "*dev" })[0]
+        if (-not $entry) { return $false }
+        $point = [AgtermSidebarKeys]::ToClient($view, [int]($entry.Rect.X + 60), [int]($entry.Rect.Y + $entry.Rect.Height / 2))
+        Click-Bar $view $point.X $point.Y
+        $true
+    }
+    $settings = Open-Settings $Shell $window "general"
+    if (-not $settings) { return @("Settings did not open") }
+    if (-not [AgtermSettings]::SendMessageW((Get-Control $settings "workspaceRowClick"), 0x00F0, [IntPtr]::Zero, [IntPtr]::Zero).ToInt32()) {  # BM_GETCHECK
+        $failures += "Click a workspace row starts off"
+    }
+    Save-Snapshot $Shell "settings-workspace-row-click" $settings
+    Close-Settings $settings $false | Out-Null
+
+    if (-not (& $clickDev)) { return $failures + @("the sidebar lists no dev row") }
+    if (-not (Wait-Until { & $collapsed } 3)) { $failures += "a click on dev's row did not fold it" }
+    Save-Snapshot $Shell "row-click-folded"
+    & $clickDev | Out-Null
+    if (-not (Wait-Until { -not (& $collapsed) } 3)) { $failures += "a second click on dev's row did not unfold it" }
+
+    $settings = Open-Settings $Shell $window "general"
+    if (-not $settings) { return $failures + @("Settings did not open again") }
+    Set-Check $settings "workspaceRowClick" $false
+    if (-not (Close-Settings $settings $true)) { return $failures + @("OK did not close Settings") }
+    if ((Get-Saved $state).general.workspaceRowClickExpands -ne $false) { $failures += "native.json keeps workspaceRowClickExpands '$((Get-Saved $state).general.workspaceRowClickExpands)'" }
+    & $clickDev | Out-Null
+    Start-Sleep -Milliseconds 1500
+    if (& $collapsed) { $failures += "with the setting off a click on dev's row folded it" }
+    Save-Snapshot $Shell "row-click-off-kept"
+    $failures
+}
+
+# Settings ▸ Interface ▸ Sidebar ▸ Active window only (#816): with two windows open only the frontmost shows its sidebar,
+# activating the other moves it there, and native.json keeps the Mac's autoHideSidebarInactiveWindows.
+$shellCases["settings-active-window-only"] = {
+    param($Shell)
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no shell window") }
+    $failures = @()
+    $settings = Open-Settings $Shell $window "interface"
+    if (-not $settings) { return @("Settings did not open") }
+    Set-Check $settings "activeWindowOnly" $true
+    Save-Snapshot $Shell "settings-active-window-only" $settings
+    if (-not (Close-Settings $settings $true)) { return @("OK did not close Settings") }
+    if ((Get-Saved $state).interface.autoHideSidebarInactiveWindows -ne $true) {
+        $failures += "native.json keeps autoHideSidebarInactiveWindows '$((Get-Saved $state).interface.autoHideSidebarInactiveWindows)'"
+    }
+    if (-not (Get-SidebarView $window)) { $failures += "a lone window hid its sidebar" }
+
+    $made = Invoke-Ctl $state @("window", "new", "second")
+    if (-not $made.ok) { return $failures + @("window new replied $($made | ConvertTo-Json -Compress)") }
+    $second = Wait-Until { [AgtermWin32]::Visible($Shell.Process.Id, "agterm-shell") | ? { $_ -ne $window } | Select-Object -First 1 } 10
+    if (-not $second) { return $failures + @("window new put no second window on screen") }
+    if (-not (Wait-Until { (Get-SidebarView $second) -and -not (Get-SidebarView $window) } 5)) {
+        $failures += "with the second window in front the sidebars show: first $([bool](Get-SidebarView $window)), second $([bool](Get-SidebarView $second))"
+    }
+    Save-Snapshot $Shell "active-only-second-front" $second
+    Save-Snapshot $Shell "active-only-first-behind" $window
+
+    Invoke-Ctl $state @("window", "select", "window 1") | Out-Null
+    if (-not (Wait-Until { (Get-SidebarView $window) -and -not (Get-SidebarView $second) } 5)) {
+        Bring-Front $window | Out-Null
+        if (-not (Wait-Until { (Get-SidebarView $window) -and -not (Get-SidebarView $second) } 5)) {
+            $failures += "with the first window in front the sidebars show: first $([bool](Get-SidebarView $window)), second $([bool](Get-SidebarView $second))"
+        }
+    }
+    Save-Snapshot $Shell "active-only-first-front" $window
+    Invoke-Ctl $state @("window", "close", $made.result.id) | Out-Null
+    if (-not (Wait-Until { -not [AgtermSettings]::IsWindow($second) } 10)) { $failures += "the second window did not close" }
+    if (-not (Get-SidebarView $window)) { $failures += "the window left alone did not show its sidebar" }
     $failures
 }
 

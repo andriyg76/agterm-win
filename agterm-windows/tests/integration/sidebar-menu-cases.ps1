@@ -451,3 +451,62 @@ $shellCases["sidebar-drag-several"] = {
     if (@(Get-SessionNodes $state | ? { @($ids.Values) -contains $_.id }).Count -ne 4) { $failures += "a dragged session is not the same session" }
     $failures
 }
+
+# sidebar-batch-menu (#830, umputun/agterm#1274): a row menu opened on one of several marked sessions acts on all of them,
+# as a Mac's selection does: Flag Sessions, Move to, Snooze N Sessions and Close N Sessions, without the one-session items.
+$shellCases["sidebar-batch-menu"] = {
+    param($Shell)
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no visible agterm-shell window") }
+    $ids = @{}
+    foreach ($name in @("a", "b", "c")) {
+        $reply = Invoke-Ctl $state @("session", "new", "--name", $name, "--command", "cmd.exe /d /k")
+        if (-not $reply.ok) { return @("session new $name failed: $($reply | ConvertTo-Json -Compress)") }
+        $ids[$name] = $reply.result.id
+    }
+    Invoke-Ctl $state @("workspace", "new", "dev") | Out-Null
+    Get-SessionNodes $state | ? { @($ids.Values) -notcontains $_.id } | % { Invoke-Ctl $state @("session", "close", "--target", $_.id) | Out-Null }
+    if (-not (Wait-Until { (Get-Order $state) -eq "top:a,b,c" } 10)) { return @("the window settled on '$(Get-Order $state)'") }
+    $failures = @()
+
+    # rows: a, b, c, dev
+    Note "select a, Ctrl+click b, open b's menu"
+    Click-Row $window 0
+    if (-not (Wait-Until { (Get-Node $state $ids.a).active } 5)) { return @("a click did not select a") }
+    Click-Row $window 1 0x11
+    $menu = Open-RowMenu $Shell $window 1
+    if (-not $menu) { return @("a right click on a marked row opened no menu") }
+    $titles = [AgtermWin32]::MenuTitles($menu)
+    foreach ($title in @("Flag Sessions", "Snooze 2 Sessions", "Close 2 Sessions", "Move to")) {
+        if ($titles -notcontains $title) { $failures += "the menu on two marked sessions has no '$title': $($titles -join ',')" }
+    }
+    foreach ($title in @("Rename Session", "Copy Name", "New Companion", "Duplicate Session")) {
+        if ($titles -contains $title) { $failures += "the menu on two marked sessions still offers '$title'" }
+    }
+    Save-ScreenSnapshot $Shell "batch-menu"
+    if (-not (Choose-MenuItem $Shell $menu "Flag Sessions")) { return $failures + "Flag Sessions could not be picked" }
+    if (-not (Wait-Until { (Get-Node $state $ids.a).flagged -and (Get-Node $state $ids.b).flagged } 5)) { $failures += "Flag Sessions did not flag a and b" }
+    if ((Get-Node $state $ids.c).flagged) { $failures += "Flag Sessions flagged c, which was not marked" }
+
+    Note "the marks stay: Unflag Sessions, then Move to dev"
+    $menu = Open-RowMenu $Shell $window 0
+    if (-not $menu) { return $failures + "a right click on a opened no menu" }
+    if ([AgtermWin32]::MenuTitles($menu) -notcontains "Unflag Sessions") { $failures += "two flagged marked sessions do not offer Unflag Sessions" }
+    $move = Open-Submenu $Shell $menu "Move to"
+    if (-not $move -or -not (Choose-MenuItem $Shell $move "dev")) { Send-Escape $menu; return $failures + "Move to > dev could not be picked" }
+    if (-not (Wait-Until { (Get-Order $state) -eq "top:c|dev:a,b" } 5)) { $failures += "Move to dev left '$(Get-Order $state)'" }
+
+    # rows: c, dev, a, b
+    Note "Snooze 2 Sessions > 1 Hour"
+    $menu = Open-RowMenu $Shell $window 3
+    if (-not $menu) { return $failures + "a right click on b opened no menu" }
+    $snooze = Open-Submenu $Shell $menu "Snooze 2 Sessions"
+    if (-not $snooze -or -not (Choose-MenuItem $Shell $snooze "1 Hour")) { Send-Escape $menu; return $failures + "Snooze 2 Sessions > 1 Hour could not be picked" }
+    if (-not (Wait-Until { (Get-Node $state $ids.a).snoozeEffectiveUntil -and (Get-Node $state $ids.b).snoozeEffectiveUntil } 5)) {
+        $failures += "Snooze 2 Sessions did not snooze a and b"
+    }
+    if ((Get-Node $state $ids.c).snoozeEffectiveUntil) { $failures += "Snooze 2 Sessions snoozed c, which was not marked" }
+    Save-Snapshot $Shell "batch-snoozed"
+    $failures
+}

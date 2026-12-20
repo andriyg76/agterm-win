@@ -32,6 +32,8 @@ final class PageOverlayFrame {
     private var servedPage: Foundation.UUID?
     private var servesLocalFile = false
     private var pending: [Int64: CheckedContinuation<String?, Never>] = [:]
+    // the executions `execute(_:within:)` gave up on, until their callers see it
+    private var timedOut: Set<Int64> = []
     private var nextToken: Int64 = 1
     /// generated is the file a generated document was written to, removed with the next one and with the frame.
     private var generated: URL?
@@ -350,6 +352,25 @@ final class PageOverlayFrame {
         }
     }
 
+    /// execute(_:within:) is `execute` given up on after `deadline`: nil when the page did not answer in time, the
+    /// reply otherwise. The wait is dropped, so a page that never answers keeps nothing pending.
+    func execute(_ script: String, within deadline: Duration) async -> String?? {
+        guard let page else { return .some(nil) }
+        let token = nextToken
+        nextToken += 1
+        let reply: String? = await withCheckedContinuation { continuation in
+            pending[token] = continuation
+            Self.nullTerminatedUTF16(script).withUnsafeBufferPointer { nt_page_execute(page, $0.baseAddress, token) }
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: deadline)
+                guard let self, let continuation = pending.removeValue(forKey: token) else { return }
+                timedOut.insert(token)
+                continuation.resume(returning: nil)
+            }
+        }
+        return timedOut.remove(token) != nil ? nil : .some(reply)
+    }
+
     /// drain hands out what the page queued since the last NT_PAGE_STATE.
     func drain() {
         guard let page else { return }
@@ -409,10 +430,15 @@ final class PageOverlayFrame {
     /// generated, which stands for its source (HtmlPageLocation). A local file page's origin reads as its file; a server's
     /// file has no address on this machine.
     func address() -> URL? {
-        if servedPage != nil, let path = servedPath() {
+        documentSource().flatMap(address(of:))
+    }
+
+    /// address(of:) is `address()` for a document address `text` the page reported, as a page read's script does.
+    func address(of text: String) -> URL? {
+        if let servedPage, let path = HtmlPageAddress.path(of: text, page: servedPage) {
             return servesLocalFile ? URL(fileURLWithPath: WirePath.local(windows: path)) : nil
         }
-        guard let text = documentSource(), let url = URL(string: text) else { return nil }
+        guard let url = URL(string: text) else { return nil }
         // any document written to the generated folder stands for its source, not only the latest: a regenerated page
         // (a theme change, a reload) still shows the one before it until its navigation commits (#730)
         if url.isFileURL, url.deletingLastPathComponent().lastPathComponent.caseInsensitiveCompare(Self.generatedFolder) == .orderedSame {

@@ -52,6 +52,8 @@ struct Sidebar {
     int scroll = 0;  // -1 or 1 while a drag holds the pointer by an edge
     HWND tip = nullptr;
     int tipEntry = -2;
+    int hover = -1;  // the entry under the pointer, which shows its "+"
+    bool leaveTracked = false;
     wchar_t tipText[1024]{};
     IRawElementProviderFragment *automation = nullptr;  // UI Automation's root, made when a client first asks
     HWND edit = nullptr;  // a rename's field over the entry's name
@@ -314,6 +316,10 @@ void paintEntry(Sidebar *sidebar, HDC dc, const Entry &entry, int clientWidth) {
         draw::Painter painter(dc, row);
         if (IDWriteTextLayout *layout = makeLayout(entry.title, static_cast<float>(sidebar->fontSize) * scale,
                                                    static_cast<float>(name.right - name.left))) {
+            if (source.name_weight > 0) {
+                layout->SetFontWeight(static_cast<DWRITE_FONT_WEIGHT>(source.name_weight),
+                                      DWRITE_TEXT_RANGE{0, static_cast<UINT32>(wcslen(entry.title))});
+            }
             DWRITE_TEXT_METRICS metrics{};
             layout->GetMetrics(&metrics);
             painter.text(layout, static_cast<float>(name.left), (name.top + name.bottom) / 2.0f - metrics.height / 2, titleColor);
@@ -332,6 +338,28 @@ void paintEntry(Sidebar *sidebar, HDC dc, const Entry &entry, int clientWidth) {
         }
     }
     if (has(source.progress) && source.progress_state) drawProgress(dc, pixels(sidebar, source.progress), source, sidebar->progressPhase);
+    if (has(source.add) && sidebar->hover >= 0 && sidebar->hover < sidebar->count && &sidebar->entries[sidebar->hover] == &entry) {
+        // over whatever the row drew at its trailing edge, as a Mac's hover button sits over the row
+        RECT at = pixels(sidebar, source.add);
+        fillRect(dc, at, behind);
+        const wchar_t plus = 0xE710;  // Add
+        const auto oldFont = SelectObject(dc, draw::glyphs(sidebar->window, 10));
+        SetTextColor(dc, text);
+        DrawTextW(dc, &plus, 1, &at, DT_SINGLELINE | DT_CENTER | DT_VCENTER | DT_NOPREFIX | DT_NOCLIP);
+        SelectObject(dc, oldFont);
+    }
+}
+
+// setHover repaints the entries the pointer left and entered, for the "+" only a hovered entry shows.
+void setHover(Sidebar *sidebar, int index) {
+    if (index == sidebar->hover) return;
+    const int changed[] = {sidebar->hover, index};
+    for (const int entry : changed) {
+        if (entry < 0 || entry >= sidebar->count || !has(sidebar->entries[entry].source.add)) continue;
+        RECT at = pixels(sidebar, sidebar->entries[entry].source.add);
+        InvalidateRect(sidebar->window, &at, FALSE);
+    }
+    sidebar->hover = index;
 }
 
 // paintDrop shows where a drag would land: a ring on the entry it would go into, or a line where it would be put.
@@ -1042,9 +1070,26 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wParam, LPARAM lPar
             }
             return 0;
         }
-        if (!sidebar->pressed) updateTip(sidebar, point.y);
+        if (!sidebar->pressed) {
+            const double at = point.y * 96.0 / sidebar->dpi + sidebar->offset;
+            int found = -1;
+            for (int index = 0; index < sidebar->count && found < 0; ++index) {
+                const double *frame = sidebar->entries[index].source.frame;
+                if (at >= frame[1] && at < frame[1] + frame[3]) found = index;
+            }
+            setHover(sidebar, found);
+            if (!sidebar->leaveTracked) {
+                TRACKMOUSEEVENT track{sizeof(track), TME_LEAVE, window, 0};
+                sidebar->leaveTracked = TrackMouseEvent(&track);
+            }
+            updateTip(sidebar, point.y);
+        }
         return 0;
     }
+    case WM_MOUSELEAVE:
+        sidebar->leaveTracked = false;
+        setHover(sidebar, -1);
+        return 0;
     case WM_LBUTTONUP:
         endDrag(sidebar, true, POINT{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)}, wParam);
         return 0;
@@ -1252,6 +1297,7 @@ extern "C" void nt_sidebar_set(void *view, const NtSidebarEntry *entries, int32_
     }
     sidebar->count = count;
     sidebar->tipEntry = -2;
+    if (sidebar->hover >= count) sidebar->hover = -1;
     sidebar->contentHeight = content_height;
     sidebar->fontSize = font_size;
     sidebar->infoSize = info_size;

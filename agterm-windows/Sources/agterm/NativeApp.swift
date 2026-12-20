@@ -184,6 +184,7 @@ enum NativeApp {
             }
             reapInBackground(client, known: launchKnown) {
                 guard !quitting else { return }
+                settleRestoredCompletions()
                 Startup.phase("Starting sessions")
                 Startup.background = false
                 Startup.blocking {
@@ -272,16 +273,34 @@ enum NativeApp {
     }
 
     /// loadWindow reads local window `id`'s tree; the first window imports the sessions a build before workspaces kept.
+    /// Only a Live launch gives the store a daemon probe, as a Mac's does.
     private static func loadWindow(_ id: Foundation.UUID) -> (store: AppStore, paneIdentities: Set<Foundation.UUID>?) {
         let client = zmxClient!
+        let directory = client.socketDirectory
         return LocalWindow.load(stateDirectory: stateDirectory, window: id, legacy: settings.localSessions, legacySelected: settings.selectedLocal,
                                 controlEventSink: events.sink(window: id),
-                                paneFinalizer: { identities in MainActor.assumeIsolated { _ = client.kill(paneIdentities: identities) } })
+                                paneFinalizer: { identities in MainActor.assumeIsolated { _ = client.kill(paneIdentities: identities) } },
+                                daemonProbe: zmx.decision.active == .live ? { ZmxDaemonProbe.probe(directory: directory, pane: $0) } : nil)
+    }
+
+    /// settleRestoredCompletions keeps each open local window's saved completions only where the daemon that wrote them
+    /// still runs, once the launch reap has ended the orphans, and before the windows' panes attach. The event ring
+    /// records nothing yet, and the sidebar's sync takes the restored status as its baseline, so no hook runs again.
+    private static func settleRestoredCompletions() {
+        for shell in localShells {
+            shell.localStore.settleRestoredCompletions()
+            shell.setNeedsRebuild()
+        }
     }
 
     @discardableResult
     private static func openLocal(_ id: Foundation.UUID, store: AppStore? = nil, starting: Bool = true) -> NativeShell {
-        let store = store ?? loadWindow(id).store
+        // a window reopened later has no launch reap to wait for, and settles before its shell first reads the tree
+        let store = store ?? {
+            let loaded = loadWindow(id).store
+            loaded.settleRestoredCompletions()
+            return loaded
+        }()
         NativeOrigin.shared.attachHeldQuestions(to: store)
         let shell = NativeShell(windowID: id, serverName: nil, store: store)
         open(shell, starting: starting)
@@ -295,6 +314,8 @@ enum NativeApp {
         creating = nil
         shells.append(shell)
         active = shell
+        // the window that was in front hides its sidebar now, even when Windows does not activate the new one
+        if settings.interface.activeWindowOnly { applyActiveWindowOnly(reshowing: false) }
         if starting { shell.started() }
         if shell.serverName == nil { NativeOrigin.shared.windowsMayHaveChanged() }
     }
@@ -321,10 +342,23 @@ enum NativeApp {
 
     /// activated records `shell` as the front window and the library's frontmost local one.
     static func activated(_ shell: NativeShell) {
+        let changed = active !== shell
         active = shell
+        if settings.interface.activeWindowOnly { applyActiveWindowOnly(reshowing: changed) }
         guard shell.serverName == nil, book.frontmost != shell.windowID else { return }
         book.frontmost = shell.windowID
         saveBook()
+    }
+
+    /// applyActiveWindowOnly lays every window out again for Settings ▸ Interface ▸ Active window only, after the frontmost
+    /// window or the window count changed; `reshowing` brings back a sidebar Hide Sidebar took away, as a Mac's frontmost
+    /// window shows its own (agtermCore `InactiveWindowSidebar.reshows`).
+    static func applyActiveWindowOnly(reshowing: Bool) {
+        if InactiveWindowSidebar.reshows(activeOnly: settings.interface.activeWindowOnly, frontmostChanged: reshowing), !settings.sidebarVisible {
+            settings.sidebarVisible = true
+            saveSettings()
+        }
+        shells.forEach { $0.layout() }
     }
 
     /// newWindow adds an empty local window to the library and opens it; nil when the name is blank.
@@ -462,6 +496,7 @@ enum NativeApp {
             if !shells.contains(where: { $0.serverName.map { NativeControl.serverParts($0).name } == name }) { RemoteForwards.stop(name) }
         }
         if active === shell { active = shells.last }
+        if settings.interface.activeWindowOnly { applyActiveWindowOnly(reshowing: false) }
         // the last window stays open in the library, as every window does on Session ▸ Quit, so the next launch has it back
         if !quitting, !shells.isEmpty {
             if let name = shell.serverName { book.setServerOpen(name, false) } else { book.setOpen(shell.windowID, false) }
@@ -649,7 +684,7 @@ enum NativeApp {
         DispatchQueue.global().async {
             // without WSL, or with no distribution, wsl.exe prints why on stdout and fails; that text names none
             var listing = Data()
-            if let wsl = try? HiddenProcess(commandLine: "wsl.exe --list --quiet", captureErrors: false) {
+            if WSLRegistry.hasDistributions(), let wsl = try? HiddenProcess(commandLine: "wsl.exe --list --quiet", captureErrors: false) {
                 wsl.closeInput()
                 let output = wsl.readToEnd()
                 wsl.waitUntilExit()

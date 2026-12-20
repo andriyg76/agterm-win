@@ -34,6 +34,7 @@ extension NativeControl {
             return failure("no such session: \(id.uuidString)")
         }
         let done = ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+        if request.cmd == .sessionOverlayPage { return await readPage(id, slot: slot, visibleText: args?.visibleText == true, host: host) }
         switch request.cmd {
         case .sessionOverlayOpen:
             if slot.pageHidden || slot.program?.hidden == true { return failure(OverlayVisibilityError.hidden) }
@@ -54,7 +55,7 @@ extension NativeControl {
                     if let handed = host.openRemotePage(id, page, sizePercent: args?.sizePercent, color: args?.color,
                                                         follow: args?.follow == true) { return handed }
                     host.openPageOverlay(id, page, sizePercent: args?.sizePercent)
-                    if args?.follow == true { host.selectSession(id) }
+                    if args?.follow == true { host.followSession(id) }
                     return ControlResponse(ok: true, result: ControlResult(id: id.uuidString, pageID: page.id.uuidString))
                 } else {
                     let open = NativeOverlay.Open(command: args?.command ?? "", cwd: args?.cwd, wait: args?.wait == true,
@@ -64,7 +65,7 @@ extension NativeControl {
                     if let handed = host.openRemoteOverlay(id, open) { return handed }
                     host.openOverlay(id, open)
                 }
-                if args?.follow == true { host.selectSession(id) }
+                if args?.follow == true { host.followSession(id) }
                 return done
             }
         case .sessionOverlaySubmit:
@@ -154,6 +155,19 @@ extension NativeControl {
             break
         }
         return done
+    }
+
+    /// readPage is `session.overlay.page` (upstream #1285): read only where the page renders, so one shown on another
+    /// device, which carries that device's logins, is refused rather than relayed.
+    private static func readPage(_ id: UUID, slot: OverlaySlot, visibleText: Bool, host: NativeControlHost) async -> ControlResponse {
+        if slot.remote {
+            let elsewhere = host.localStore.session(withID: id)?.remoteOverlays.slot(nil)?.page != nil
+            return failure(elsewhere ? OverlayHtmlError.pageElsewhere : OverlayHtmlError.notHtml)
+        }
+        guard let page = slot.page else { return failure(slot.program == nil ? OverlayHtmlError.noOverlay : OverlayHtmlError.notHtml) }
+        if let refusal = OverlayPageRead.refusal(page) { return failure(refusal) }
+        guard let outcome = await host.readPage(id, visibleText: visibleText) else { return failure(OverlayHtmlError.notRealized) }
+        return OverlayPageRead.response(outcome, session: id, visibleText: visibleText)
     }
 
     private struct OverlaySlot {

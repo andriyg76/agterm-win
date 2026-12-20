@@ -49,13 +49,17 @@ public struct SidebarLayout: Equatable {
         public var width: Double
         public var icons: Bool
         public var chevrons: Bool
+        /// addSession gives each workspace its hover "+" (`InterfaceElement.workspaceAddSession`).
+        public var addSession: Bool
 
-        public init(fontSize: Double, density: SidebarDensity, width: Double, icons: Bool = true, chevrons: Bool = true) {
+        public init(fontSize: Double, density: SidebarDensity, width: Double, icons: Bool = true, chevrons: Bool = true,
+                    addSession: Bool = false) {
             self.fontSize = fontSize
             self.density = density
             self.width = width
             self.icons = icons
             self.chevrons = chevrons
+            self.addSession = addSession
         }
 
         static let leading = 4.0, chevronColumn = 16.0, iconSize = 14.0, iconGap = 6.0, trailing = 8.0, progressHeight = 2.0, statusSide = 18.0
@@ -86,6 +90,8 @@ public struct SidebarLayout: Equatable {
         public let info: Rect?
         public let glyph: Rect?
         public let progress: Rect?
+        /// add is a workspace's "+", which the view draws over the row's trailing edge while the pointer is on the entry.
+        public let add: Rect?
         public let nameClipped: Bool
         public let infoClipped: Bool
 
@@ -93,7 +99,7 @@ public struct SidebarLayout: Equatable {
         public var tipped: Bool { nameClipped || infoClipped }
     }
 
-    public enum Part: Equatable { case chevron, icon, name, info, glyph, row }
+    public enum Part: Equatable { case chevron, icon, name, info, glyph, add, row }
 
     public struct Hit: Equatable {
         public let index: Int
@@ -103,6 +109,30 @@ public struct SidebarLayout: Equatable {
             self.index = index
             self.part = part
         }
+    }
+
+    /// Click is what a click on an entry does, as a Mac's sidebar answers one (`WorkspaceSidebar+ContextMenu`'s
+    /// `handleSingleClick` and `handleDoubleClick`).
+    public enum Click: Equatable {
+        /// fold folds or unfolds the entry at once.
+        case fold
+        /// foldLater puts the keyboard on a workspace and folds it once a double click can no longer follow, so the
+        /// double click, which folds, folds it once.
+        case foldLater
+        /// caret puts the keyboard on a workspace.
+        case caret
+        /// select selects a session, or marks it with Ctrl or Shift.
+        case select
+    }
+
+    /// click answers a click on `part` of an entry, `double` for a double click's second press. The chevron and a
+    /// workspace's icon fold at once, and a double click folds whatever has entries under it; a single click elsewhere on
+    /// a workspace folds it after the double-click time while `rowClickExpands` (a Mac's
+    /// `AppSettings.workspaceRowClickExpands`), else only takes the keyboard.
+    public static func click(_ part: Part, double: Bool, isWorkspace: Bool, hasChildren: Bool, rowClickExpands: Bool) -> Click {
+        if part == .chevron || (isWorkspace && hasChildren && part == .icon) || (double && hasChildren) { return .fold }
+        guard isWorkspace else { return .select }
+        return rowClickExpands && hasChildren && !double ? .foldLater : .caret
     }
 
     public enum Zone: Equatable { case before, on, after }
@@ -160,11 +190,15 @@ public struct SidebarLayout: Equatable {
             let progress = node.progress && !node.isWorkspace
                 ? Rect(x: left, y: top + height - 1 - Metrics.progressHeight, width: max(0, metrics.width - Metrics.trailing - left),
                        height: Metrics.progressHeight) : nil
+            // flush with the status column, left of the workspace's own mark as on a Mac (name | + | status | badge)
+            let add = node.isWorkspace && metrics.addSession
+                ? Rect(x: right - Metrics.statusSide, y: middle - Metrics.statusSide / 2, width: Metrics.statusSide, height: Metrics.statusSide)
+                : nil
             let index = entries.count
             entries.append(Entry(
                 id: node.id, title: node.title, isWorkspace: node.isWorkspace, depth: depth, parent: parent, hasChildren: hasChildren,
                 expanded: node.expanded, frame: Rect(x: 0, y: top, width: metrics.width, height: height), chevron: chevron, icon: icon,
-                name: name, info: info, glyph: glyph, progress: progress,
+                name: name, info: info, glyph: glyph, progress: progress, add: add,
                 nameClipped: measure.width(.name(node.title), size: metrics.fontSize) > textWidth,
                 infoClipped: node.info.map { measure.width(.info($0), size: metrics.infoSize) > textWidth } ?? false))
             top += height
@@ -191,8 +225,8 @@ public struct SidebarLayout: Equatable {
     public func hit(x: Double, y: Double) -> Hit? {
         guard let index = index(atY: y) else { return nil }
         let entry = entries[index]
-        let parts: [(Rect?, Part)] = [(entry.chevron, .chevron), (entry.icon, .icon), (entry.glyph, .glyph), (entry.info, .info),
-                                      (entry.name, .name)]
+        let parts: [(Rect?, Part)] = [(entry.add, .add), (entry.chevron, .chevron), (entry.icon, .icon), (entry.glyph, .glyph),
+                                      (entry.info, .info), (entry.name, .name)]
         let part = parts.first { $0.0?.contains(x: x, y: y) == true }?.1 ?? .row
         return Hit(index: index, part: part)
     }

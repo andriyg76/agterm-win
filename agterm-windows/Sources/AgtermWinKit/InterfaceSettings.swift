@@ -13,6 +13,15 @@ public struct InterfaceSettings: Codable, Equatable, Sendable {
     public var dialogStyle: String?
     /// appIcon is an `AppIconColor` raw value; nil is the installer's choice, else indigo. Fork delta.
     public var appIcon: String?
+    /// autoHideSidebarInactiveWindows is macOS's Settings ▸ Interface ▸ Sidebar ▸ Active window only: with several
+    /// windows open, only the frontmost shows its sidebar (agtermCore `InactiveWindowSidebar`); nil is off.
+    public var autoHideSidebarInactiveWindows: Bool?
+
+    /// activeWindowOnly reads `autoHideSidebarInactiveWindows`, and stores off as nil, as macOS does.
+    public var activeWindowOnly: Bool {
+        get { autoHideSidebarInactiveWindows ?? false }
+        set { autoHideSidebarInactiveWindows = newValue ? true : nil }
+    }
 
     public init() {}
 
@@ -27,8 +36,8 @@ public struct InterfaceSettings: Codable, Equatable, Sendable {
     }
 
     /// drawn are the elements agterm-win's title bar, sidebar footer and sidebar rows have; the rest of macOS's catalog has no control here.
-    static let drawn: Set<InterfaceElement> = [.sidebarToggle, .backForward, .sessionName, .windowName, .sessionContext, .recentSessions, .scratch, .split, .overlayToggle,
-                                               .dashboard, .quickTerminal, .customCommands, .settingsButton, .updates, .newWorkspace, .newSession, .flaggedView, .focusFilter, .workspaceIcons,
+    static let drawn: Set<InterfaceElement> = [.sidebarToggle, .backForward, .workspaceName, .sessionName, .windowName, .remoteHost, .sessionContext, .recentSessions, .snoozed, .scratch, .split, .overlayToggle,
+                                               .dashboard, .quickTerminal, .customCommands, .settingsButton, .updates, .newWorkspace, .newSession, .flaggedView, .focusFilter, .workspaceAddSession, .workspaceIcons,
                                                .sessionIcons, .workspaceChevrons, .sessionProgress]
 
     /// elements are the section's toggles, in the order macOS's tab lists them.

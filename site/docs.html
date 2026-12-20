@@ -69,7 +69,7 @@
       .doc-v2 td:first-child, .doc-v2 th:first-child { width: 30%; color: #e9ede9; }
       .doc-v2 figure { width: fit-content; max-width: 100%; margin: 8px 0 24px; background: #212d44; border: 1px solid rgba(218, 229, 249, 0.08);
         border-radius: 8px; overflow: hidden; }
-      .doc-v2 figure img { display: block; max-width: 100%; height: auto; border-bottom: 1px solid rgba(218, 229, 249, 0.06); }
+      .doc-v2 figure img, .doc-v2 figure video { display: block; max-width: 100%; height: auto; border-bottom: 1px solid rgba(218, 229, 249, 0.06); }
       .doc-v2 figcaption { contain: inline-size; padding: 12px 16px; font-size: 13.5px; color: #a7afbb; }
     </style>
   </head>
@@ -530,7 +530,7 @@ Two parents, each with its companions indented under it; the blocked <code>logs<
 <li>Drag a companion among its siblings to reorder it, or onto another top-level session, or into that session's companions, to move it under that session, in any workspace of the window or among its top-level sessions. <strong>Move Under</strong> in a companion's context menu lists the window's other top-level sessions. From a script: <code>agtermctl session move --parent SID [--index N]</code>. In the flagged view a drag never changes a companion's parent; use Move Under there.</li>
 <li>Drop a top-level session on another top-level session's row to make it that session's companion, in any workspace of the window; its own companions come with it. Several selected top-level sessions, or several companions, dropped there become its first companions, in sidebar order; a selection mixing top-level sessions and companions is refused there. Dragging top-level sessions between rows still reorders them. From a script: <code>agtermctl session move --target SID --parent PARENT</code>.</li>
 <li>Drop a companion on a workspace row, or between top-level sessions, to make it a top-level session there; a workspace picked in <strong>Move to</strong> does the same, at the end. Several selected companions dropped there become top-level sessions in sidebar order. From a script: <code>agtermctl session move --target SID --top-level [WORKSPACE | --after X | --before X]</code>, which with no destination puts it right after its former group.</li>
-<li>In agterm for Windows, Ctrl+click marks or unmarks a session row alongside the selected one, and Shift+click marks the rows shown between them; dragging any marked row drags them all. Esc or a plain click on another row clears the marks.</li>
+<li>In agterm for Windows, Ctrl+click marks or unmarks a session row alongside the selected one, and Shift+click marks the rows shown between them; dragging any marked row drags them all, and right-clicking one of them opens a menu that acts on all of them, as on a Mac (<strong>Flag Sessions</strong>, <strong>Tint</strong>, <strong>Snooze N Sessions</strong>, <strong>Move to</strong>, <strong>Clear Statuses</strong>, <strong>Mark for Attention</strong>, <strong>Close N Sessions</strong>). Esc or a plain click on another row clears the marks.</li>
 <li>Moving the parent carries its companions.</li>
 <li>Closing a companion closes only it. Closing the parent closes the group, and one Reopen Closed Item brings it all back. A reopened workspace puts a companion whose parent is already open elsewhere in the window back under that parent.</li>
 <li>While a parent has companions, its shell exiting starts a fresh shell in the same directory instead of closing the session; one that exits again within 2 seconds closes the group. A Mac viewing that session attaches to the new shell.</li>
@@ -632,6 +632,13 @@ Go to Snoozed… lists every snoozed session with its wake mode and return time.
 <li>In <strong>Go to Snoozed…</strong> Return opens the session and ⌥Return shows these actions; in the title-bar list a click opens it. The Navigate menu offers the actions only. Opening a snoozed session ends its snooze, and its parent's when the parent would still hide it; this includes a parent shown only for a companion that shows. One showing while blocked opens with its snooze kept.</li>
 </ul>
 <p>Opening a snoozed session any other way, from a link, a banner, the recent lists, the dashboard or <code>agtermctl session select</code>, also ends its snooze; agterm's own moves (auto-follow, closing a session, switching workspaces) skip hidden sessions instead. A session created or moved under a snoozed parent is hidden with it, and <strong>Move Under</strong> lists only parents that are not snoozed. A window whose sessions are all snoozed shows how many are snoozed and <strong>Show Snoozed…</strong> in place of the terminal, and ⌘W does nothing there. Reopening a closed session from Recent Closed brings it back unsnoozed.</p>
+<p>In agterm for Windows, <strong>Snooze</strong> is in the Session menu and a session's context menu, and <strong>Go to Snoozed…</strong> (the Navigate menu, the command palette, the moon in the title bar) opens the list as a menu: each entry's submenu starts with <strong>Open</strong>, followed by the actions above. A window whose sessions are all snoozed says how many, and that Go to Snoozed lists them.</p>
+<figure>
+<a href="/assets/docs-snoozed-windows.webp" title="Enlarge"><img src="/assets/docs-snoozed-windows.webp" alt="agterm for Windows: Go to Snoozed as a menu, one snoozed session's submenu open with Open, Unsnooze, Snooze for and Wake Mode" width="680" height="240" loading="lazy"></a>
+<figcaption>
+In agterm for Windows the snoozed list is a menu; each entry's submenu holds the same actions.
+</figcaption>
+</figure>
 <p>A session shown from another Mac or a server window is snoozed only in the window where you snoozed it: the other Mac or the server keeps alerting, the phone included, and another Mac showing the same session does not hide it.</p>
 <pre class="bash"><code>agtermctl session snooze --target 3f2a --for 4h --wake while-blocked
 agtermctl session snooze --target 3f2a --wake never      # change the mode only
@@ -905,7 +912,7 @@ New-ItemProperty HKLM:\SOFTWARE\OpenSSH DefaultShellCommandOption -Value "-c" -P
 <li>Releases before 0.47.1 named this program <code>agterm-ssh.exe</code>, which no longer ships. While sshd's DefaultShell still names it, ssh logins to the PC fail, and agterm for Windows shows the command above that points it at <code>agterm-sh.exe</code> in its notice bar.</li>
 <li><code>DefaultShellCommandOption</code> must be exactly <code>-c</code>: with more words, such as <code>-NoProfile -c</code>, every command arrives empty and the Mac or phone lists no sessions. Check both values with <code>Get-ItemProperty HKLM:\SOFTWARE\OpenSSH | Select DefaultShell, DefaultShellCommandOption</code>.</li>
 <li>The setting is for the whole PC, so the installer leaves it to you and says so when it is missing. While another shell is set, Add Phone, Pair Phone and <code>agtermctl phone pair</code> warn before the code is used, Settings ▸ Phones says why and <strong>Copy sshd Fix</strong> copies the command above, and <code>agtermctl server probe</code> run against the PC names the shell it runs. Any command that is not agterm's still runs under <code>cmd.exe</code>. An interactive ssh login gets a minimal <code>&gt;</code> prompt: <code>help</code> lists what it takes, <code>cmd</code> or <code>powershell</code> starts that shell, <code>exit</code> ends the login, and any other line runs under <code>cmd.exe</code>. <code>Remove-ItemProperty HKLM:\SOFTWARE\OpenSSH DefaultShell, DefaultShellCommandOption</code> undoes it.</li>
-<li>A key's forced command is not a substitute: the Mac shares one connection between its commands, and OpenSSH for Windows hands every command on it the first one's line.</li>
+<li>A key's forced command is not a substitute for a Mac or a phone: they share one connection between their commands, and OpenSSH for Windows hands every command on it the first one's line. agterm for Windows on another PC opens a connection per command, so for it alone a key will do: <code>agtermctl remote key add --public-key id_ed25519.pub</code>, run on this PC, adds the key with <code>agterm-sh.exe</code> as its command and leaves sshd's shell as it is for every other key. <code>agtermctl remote key list</code> and <code>remote key remove</code> show and remove those keys.</li>
 <li>An agterm started with its own state directory is reached through the user variable <code>AGTERM_STATE_DIR</code>, which ssh sessions read.</li>
 </ul>
 <p>From the Mac, <code>ssh -o BatchMode=yes pc agtermctl version</code> prints the PC's version and <code>agtermctl zmx tree pc</code> lists its sessions. Attaching one, <a href="#remote-window-mac">opening a whole window</a>, and what follows to the Mac then work as with another Mac.</p>
@@ -1184,6 +1191,10 @@ box = docker exec -i box</code></pre>
 </ul>
 <h3 id="remote-window-show">Show a window to other hosts</h3>
 <p>Each window decides whether other hosts may open it: in their <strong>File ▸ Open Remote Window…</strong> picker, with <code>window remote open HOST --origin-window W</code>, and in the list of a paired <a href="#phone">iPhone</a>. <strong>Window ▸ Show to Other Hosts</strong> turns it on or off for the front window and is checked while it is on; agterm for Windows also has it in the title bar's right-click menu. The command palette offers <strong>Show to Other Hosts</strong> or <strong>Do Not Show to Other Hosts</strong>, the <code>expose_window</code> keymap action toggles it with no default key, and <code>agtermctl window expose [ID] on|off|toggle</code> sets it from a script, read back as <code>exposed</code> on <code>window list</code> and <code>tree</code>.</p>
+<figure>
+<video src="/assets/docs-show-to-other-hosts-phone.mp4" width="420" controls muted playsinline preload="metadata"></video>
+<figcaption>A paired iPhone in a window agterm for Windows shows: hiding the window on the PC disconnects the phone and drops the window from its list; showing it again brings the session back.</figcaption>
+</figure>
 <table>
 <thead>
 <tr>

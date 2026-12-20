@@ -81,4 +81,60 @@ struct TerminalThemeTests {
         #expect(Appearance.stored(fontSize: 13, default: AppSettings.defaultSidebarFontSize) == nil)
         #expect(Appearance.stored(fontSize: 16, default: AppSettings.defaultSidebarFontSize) == 16)
     }
+
+    @Test func theCursorIsStoredUnderTheMacKeysAndLayeredOverGhosttyConf() throws {
+        let picked = Appearance(cursorStyle: "bar", cursorBlink: false)
+        let json = String(decoding: try JSONEncoder().encode(picked), as: UTF8.self)
+        #expect(json.contains(#""cursorStyle":"bar""#) && json.contains(#""cursorBlink":false"#))
+        #expect(try JSONDecoder().decode(Appearance.self, from: Data(json.utf8)) == picked)
+        #expect(try JSONDecoder().decode(Appearance.self, from: Data("{}".utf8)).cursorStyle == nil)
+
+        let conf = GhosttyConfig(pairs: [("cursor-style", "underline"), ("cursor-style-blink", "true")])
+        #expect(Appearance().cursor(config: GhosttyConfig()) == TerminalCursorConfig(shape: .block, blink: nil))
+        #expect(Appearance().cursor(config: conf) == TerminalCursorConfig(shape: .underline, blink: true))
+        #expect(picked.cursor(config: conf) == TerminalCursorConfig(shape: .bar, blink: false))
+        // a shape Settings does not offer shows as Default and leaves ghostty.conf in charge
+        let handWritten = Appearance(cursorStyle: "block_hollow")
+        #expect(handWritten.effectiveCursorStyle == nil && handWritten.cursor(config: conf).shape == .underline)
+    }
+
+    @Test func aPhoneTakesTheResolvedCursor() {
+        let look = TerminalTheme.phoneLook(nil)
+        #expect(look.cursorStyle == "block" && look.cursorBlink == nil)
+        let bar = TerminalTheme.phoneLook(nil, cursor: TerminalCursorConfig(shape: .bar, blink: false))
+        #expect(bar.cursorStyle == "bar" && bar.cursorBlink == false)
+    }
+
+    @Test func theMuteIsStoredUnderTheMacKeyAndDefaultsTo5() throws {
+        #expect(Appearance().effectiveInactivePaneMuteStrength == 5)
+        #expect(Appearance(inactivePaneMuteStrength: 0).effectiveInactivePaneMuteStrength == 0)
+        #expect(Appearance(inactivePaneMuteStrength: 14).effectiveInactivePaneMuteStrength == 10)
+        let muted = Appearance(inactivePaneMuteStrength: 8)
+        let json = String(decoding: try JSONEncoder().encode(muted), as: UTF8.self)
+        #expect(json.contains(#""inactivePaneMuteStrength":8"#))
+        #expect(try JSONDecoder().decode(Appearance.self, from: Data(json.utf8)) == muted)
+        #expect(try JSONDecoder().decode(Appearance.self, from: Data("{}".utf8)).inactivePaneMuteStrength == nil)
+    }
+
+    @Test func sidebarTintAndWorkspaceWeightKeepTheMacKeys() throws {
+        #expect(Appearance().effectiveSidebarBackgroundShift == 5 && Appearance().effectiveSidebarWorkspaceWeight == .medium)
+        #expect(Appearance(sidebarBackgroundShift: 12).effectiveSidebarBackgroundShift == 10)
+        #expect(Appearance(sidebarWorkspaceWeight: "heavy").effectiveSidebarWorkspaceWeight == .medium)
+        let picked = Appearance(sidebarBackgroundShift: 8, sidebarWorkspaceWeight: "bold")
+        let json = String(decoding: try JSONEncoder().encode(picked), as: UTF8.self)
+        #expect(json.contains(#""sidebarBackgroundShift":8"#) && json.contains(#""sidebarWorkspaceWeight":"bold""#))
+        #expect(try JSONDecoder().decode(Appearance.self, from: Data(json.utf8)) == picked)
+        #expect(picked.effectiveSidebarWorkspaceWeight == .bold)
+    }
+
+    @Test func sidebarTintStepsAreNamedAsAMacsSliderNamesThem() {
+        #expect(Appearance.sidebarShiftLabel(5) == "None")
+        #expect(Appearance.sidebarShiftLabel(3) == "Lighter 2")
+        #expect(Appearance.sidebarShiftLabel(10) == "Darker 5")
+        #expect(Appearance.sidebarShiftLabel(0) == "Lighter 5")
+    }
+
+    @Test func workspaceWeightsDrawInDirectWritesWeights() {
+        #expect(SidebarWorkspaceWeight.allCases.map(\.fontWeight) == [300, 400, 500, 600, 700])
+    }
 }

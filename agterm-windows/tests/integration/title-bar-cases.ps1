@@ -515,7 +515,7 @@ $shellCases["title-bar-menus"] = {
         $result = Test-MenuTab $label
         if ($result[0].Count -gt 0) { $failures += $result[0] }
         elseif ($result[1] -notcontains $expected[1]) { $failures += "$label lacks $($expected[1]): $($result[1] -join ',')" }
-        elseif ($label -eq "help" -and (@($result[1]) -join ",") -ne "Check for Updates…,Open Log,About") { $failures += "Help holds $($result[1] -join ',')" }
+        elseif ($label -eq "help" -and (@($result[1]) -join ",") -ne "Developer Documentation…,Check for Updates…,Open Log,About") { $failures += "Help holds $($result[1] -join ',')" }
         elseif ($label -eq "navigate" -and $result[1] -contains "Find…") { $failures += "Find is still in Navigate" }
         elseif ($label -eq "session" -and ($result[1] -contains "Close Window" -or $result[1] -notcontains "Remote")) { $failures += "Session holds $($result[1] -join ',')" }
     }
@@ -557,7 +557,7 @@ $shellCases["title-bar-menus"] = {
     $helpMenu = Wait-Until { [AgtermWin32]::Visible($processId, "#32768") | Select-Object -First 1 } 5
     if ($helpMenu -and $bar.Hidden -contains "help") { $helpMenu = Open-Submenu $Shell $helpMenu "Help" }
     if ($helpMenu) {
-        if (-not (Click-MenuItem $helpMenu 2)) { $failures += "could not click Help → About" }
+        if (-not (Click-MenuItem $helpMenu 4)) { $failures += "could not click Help → About" }
         $about = Wait-Until {
             [AgtermWin32]::Visible($processId, "#32770") | Where-Object { [AgtermWin32]::TextOf($_) -eq "About agterm" } | Select-Object -First 1
         } 5

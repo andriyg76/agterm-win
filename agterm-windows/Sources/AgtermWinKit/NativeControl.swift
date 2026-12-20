@@ -75,6 +75,10 @@ public protocol NativeControlHost: AnyObject {
     /// selectSession selects `id`; `reveals` false is `session select --no-reveal`, which leaves the sidebar where it is
     /// rather than scrolling the row into view (a folded workspace or parent stays folded either way here).
     func selectSession(_ id: UUID, reveals: Bool)
+    /// followSession is a `--follow`'s select, which leaves a session a snooze hides where it is.
+    func followSession(_ id: UUID)
+    /// wakeForOpen ends the snooze an explicit open of `id` ends, in whichever store lists it.
+    func wakeForOpen(_ id: UUID)
     /// type sends `text` to the session's program in `pane`, the one on screen when nil; false when that pane has no
     /// terminal running here.
     func type(_ text: String, into id: UUID, pane: NativePane?) -> Bool
@@ -204,6 +208,8 @@ public protocol NativeControlHost: AnyObject {
     func navigatePage(_ id: UUID, _ navigation: HtmlNavigation) -> String?
     /// reloadPage reloads session `id`'s page: the page shown with `current`, else its source; the refusal, nil once started.
     func reloadPage(_ id: UUID, current: Bool) -> String?
+    /// readPage reads the document session `id`'s page shows, `session.overlay.page`; nil when it has no web view yet.
+    func readPage(_ id: UUID, visibleText: Bool) async -> OverlayPageRead.Outcome?
     /// overlayScreen and overlaySelection read the overlay's terminal, as `screen(of:)` reads the session's.
     func overlayScreen(of id: UUID) -> (lines: [String], rows: Int)?
     func overlaySelection(of id: UUID) -> String?
@@ -476,7 +482,7 @@ public enum NativeControl {
         case .sessionSelect:
             return await withSession(request.target, host: host) { id in
                 // an explicit open wakes a session a snooze holds, as a Mac's `session select` does
-                host.localStore.wakeForOpen(id)
+                host.wakeForOpen(id)
                 host.selectSession(id, reveals: request.args?.noReveal != true)
                 return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
             }
@@ -633,7 +639,7 @@ public enum NativeControl {
             return ControlResponse(ok: true, result: ControlResult(text: host.serverUpdates.rawValue))
         case .sessionOverlayOpen, .sessionOverlayClose, .sessionOverlayResize, .sessionOverlayResult, .sessionOverlaySubmit, .sessionOverlayText,
              .sessionOverlayCopy, .sessionOverlayHide, .sessionOverlayShow, .sessionOverlayToggle, .sessionOverlayNavigate,
-             .sessionOverlayReload:
+             .sessionOverlayReload, .sessionOverlayPage:
             return await overlay(request, host: host)
         case .sessionOverlaySearch, .sessionOverlayFollow, .sessionOverlayChanges, .sessionOverlayFiles, .sessionOverlayWrap,
              .sessionOverlayExpand:
@@ -689,6 +695,15 @@ public enum NativeControl {
             }
             host.setSidebarDensity(density)
             return ControlResponse(ok: true, result: ControlResult(text: density.rawValue))
+        case .sidebarWorkspaceWeight:
+            // a Mac's `ControlServer.setSidebarWorkspaceWeight`: Settings ▸ Appearance ▸ Workspace name weight, saved
+            guard let weight = request.args?.mode.flatMap(SidebarWorkspaceWeight.init(rawValue:)) else {
+                return failure("invalid workspace weight: \(request.args?.mode ?? "none"), want light|regular|medium|semibold|bold")
+            }
+            var next = host.appearance
+            next.sidebarWorkspaceWeight = weight == .medium ? nil : weight.rawValue
+            if next.sidebarWorkspaceWeight != host.appearance.sidebarWorkspaceWeight { host.setAppearance(next) }
+            return ControlResponse(ok: true, result: ControlResult(text: weight.rawValue))
         case .dialogStyle:
             guard let mode = ControlDialogStyleMode.parse(request.args?.mode) else {
                 return failure("invalid dialog style: \(request.args?.mode ?? "toggle")")
@@ -745,7 +760,7 @@ public enum NativeControl {
         public init(message: String) { self.message = message }
     }
 
-    public static let coveredRefusal = "pane is covered while another host leads it; take the lead first (session lead)"
+    public static let coveredRefusal = "pane is covered while another device leads it; take the lead first (session lead)"
 
     /// coveredRefusal answers a command that acts on a pane's own terminal while another client leads that pane: the
     /// daemon drops what the pane sends, and its grid is laid out for the leader's size. A Mac routes typing and reads
@@ -934,7 +949,8 @@ public enum NativeControl {
                            dashboardFontSize: dashboard?.fontSize, dashboardFontMode: dashboard.map { NativeDashboard.fontModeName($0.fontMode) },
                            pickPending: host.pickController.pending?.id, askPending: host.pickController.pendingAsk?.id,
                            liveReset: host.zmxContext.liveReset, linkOpenMode: host.linkOpenMode.rawValue,
-                           sidebarDensity: host.sidebarDensity.rawValue, dialogStyle: host.dialogStyle.rawValue,
+                           sidebarDensity: host.sidebarDensity.rawValue,
+                           sidebarWorkspaceWeight: host.appearance.effectiveSidebarWorkspaceWeight.rawValue, dialogStyle: host.dialogStyle.rawValue,
                            appIcon: host.appIcon.rawValue, serverUpdates: host.serverUpdates.rawValue,
                            canGoBack: host.historyTarget(forward: false) != nil, canGoForward: host.historyTarget(forward: true) != nil,
                            sidebarPanel: shape.sidebarPanel.map(wirePanel), snoozeWakeMode: shape.snoozeWakeMode)
@@ -1000,6 +1016,10 @@ extension NativeControlHost {
 extension NativeControlHost {
     /// selectSession selects `id` and scrolls its sidebar row into view, as every selection but `--no-reveal` does.
     public func selectSession(_ id: UUID) { selectSession(id, reveals: true) }
+
+    public func followSession(_ id: UUID) { selectSession(id) }
+
+    public func wakeForOpen(_ id: UUID) { _ = localStore.wakeForOpen(id) }
 
     /// historyTarget is the window's Back (`forward` false) or Forward target in `navigationOrder`, nil with none.
     public func historyTarget(forward: Bool) -> UUID? { historyPlace(forward: forward)?.id }

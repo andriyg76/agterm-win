@@ -16,6 +16,19 @@ on:
       - ".github/workflows/integration.yml"
       - "agterm-windows/tests/integration/ci-run.ps1"
   workflow_dispatch:
+    inputs:
+      cases:
+        description: Comma-separated wildcard app case names; all when empty.
+        type: string
+        default: ""
+      repeat:
+        description: How many times to run the app cases.
+        type: number
+        default: 1
+      windows-run:
+        description: A windows.yml run id whose package to test instead of the latest windows-port one.
+        type: string
+        default: ""
 
 # the app cases outlast the gap between windows-port pushes, so a newer package waits for them instead of cancelling
 # them; GitHub keeps only the newest waiting run. A run for a failed or cancelled package, which tests nothing, gets a
@@ -45,6 +58,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TRIGGER: ${{ github.event.workflow_run.name }}
+          WINDOWS_RUN: ${{ inputs.windows-run }}
         run: |
           set -euo pipefail
           latest() {
@@ -57,7 +71,11 @@ jobs:
             echo "server-run=$run" >> "$GITHUB_OUTPUT"
           fi
           if [[ -z "$TRIGGER" || "$TRIGGER" == windows ]]; then
-            read -r run sha <<<"$(latest windows.yml)"
+            if [[ -n "${WINDOWS_RUN:-}" ]]; then
+              read -r run sha <<<"$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$WINDOWS_RUN" -q '"\(.id) \(.head_sha)"')"
+            else
+              read -r run sha <<<"$(latest windows.yml)"
+            fi
             echo "windows.yml run $run ($sha)"
             echo "windows-run=$run" >> "$GITHUB_OUTPUT"
             echo "windows-sha=$sha" >> "$GITHUB_OUTPUT"
@@ -87,3 +105,6 @@ jobs:
       runner: windows-11-arm
       run-id: ${{ needs.latest.outputs.windows-run }}
       sha: ${{ needs.latest.outputs.windows-sha }}
+      cases: ${{ inputs.cases || '' }}
+      # a dispatch's number input arrives as a string
+      repeat: ${{ fromJSON(inputs.repeat || '1') }}
