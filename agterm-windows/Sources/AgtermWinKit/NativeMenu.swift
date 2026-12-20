@@ -15,7 +15,7 @@ public enum NativeMenu {
              markForAttention, editRemotes, resetLiveSessions, editGhosttyConfig, reloadConfig, newWindow, renameWindow, deleteWindow,
              previousWindow, nextWindow, editHooks, reloadHooks, checkForUpdates, closeWindow, clearStatus, detachedSessions, customCommandPalette,
              newRemoteSession, openRemoteWindow, attachRemote, attachRemoteAttention, chooseDefaultFolder, clearDefaultFolder, setDefaultFolder,
-             sessionBack, sessionForward, recreateContainer, openLog, pairPhone, editHostProfiles, exposeWindow
+             sessionBack, sessionForward, recreateContainer, openLog, pairPhone, editHostProfiles, exposeWindow, retryConnection
 
         public var title: String {
             switch self {
@@ -119,6 +119,7 @@ public enum NativeMenu {
             case .detachedSessions: "Detached Sessions…"
             case .pairPhone: "Pair Phone to Current Window…"
             case .editHostProfiles: "Edit Profiles…"
+            case .retryConnection: "Retry Connection"
             }
         }
 
@@ -466,7 +467,7 @@ public enum NativeMenu {
     public static func sidebar(profiles: [LaunchProfile], defaultProfile: Int, destination: String?,
                                canLaunch: Bool, canRename: Bool?, canRestart: Bool, canClose: Bool, canReveal: Bool = false,
                                canOpenDirectory: Bool = false, canMarkForAttention: Bool = false, canClearStatus: Bool = false,
-                               shortcuts: Shortcuts = [:]) -> [Entry] {
+                               canRetryConnection: Bool? = nil, shortcuts: Shortcuts = [:]) -> [Entry] {
         var menu = [Entry(title: destination.map { "New Session in \($0)" } ?? "New Local Session", shortcut: "",
                           pick: .sidebarSession, enabled: canLaunch, children: [])]
         if destination == nil {
@@ -487,8 +488,10 @@ public enum NativeMenu {
             if canClearStatus { menu.append(.command(.clearStatus, shortcuts)) }
             if canMarkForAttention { menu.append(.command(.markForAttention, shortcuts)) }
             menu += [.command(.renameSession, enabled: canRename, shortcuts), .command(.copyName, shortcuts),
-                     .command(.restartSession, enabled: canRestart, shortcuts), .command(.revealSession, enabled: canReveal, shortcuts),
-                     .command(.closeSession, enabled: canClose, shortcuts)]
+                     .command(.restartSession, enabled: canRestart, shortcuts), .command(.revealSession, enabled: canReveal, shortcuts)]
+            // a row with a stream to its origin, as on a Mac: enabled while the stream waits and the logins it needs are not paused
+            if let canRetryConnection { menu.append(.command(.retryConnection, enabled: canRetryConnection, shortcuts)) }
+            menu.append(.command(.closeSession, enabled: canClose, shortcuts))
         }
         return menu
     }

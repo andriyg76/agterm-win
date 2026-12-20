@@ -41,7 +41,7 @@ extension NativeShell {
         // a scratch attaches with no lead; a pane takes back only the lead its dropped attach still holds
         let reclaim = terminal === serverDeck[id]?.scratch ? nil : ZmxLeadBook.shared.states[pane]?.reclaimAfterDrop
         RemoteReconnectBook.shared.wait(pane: pane, session: id, host: server.remote.host.name, cover: false, reclaim: reclaim, now: Date())
-        terminal.leadCover = ("Reconnecting…", nil)
+        terminal.leadCover = reconnectCover(id)
         if let window { SetTimer(window, Self.reconnectTimer, 1000, nil) }
     }
 
@@ -53,8 +53,12 @@ extension NativeShell {
         }
         // a waiting pane can move to another window, and this one can close: every window showing one keeps a timer
         for shell in NativeApp.shells where shell !== self { shell.keepReconnectTimer() }
+        releasePanesAfterRetry()
+        for (pane, entry) in book.entries where !book.probing(pane: pane) {
+            waitingServerTerminal(pane, of: entry.session)?.leadCover = reconnectCover(entry.session)
+        }
         // the book is the app's: a due pane is probed for the window that shows it, whichever window's tick found it
-        for pane in book.due(now: Date()) {
+        for pane in book.due(now: Date(), holding: { entry in NativeApp.shells.contains { $0.serverLoginsHeld(entry.session) } }) {
             guard let entry = book.entries[pane],
                   NativeApp.shells.contains(where: { $0.waitingServerTerminal(pane, of: entry.session) != nil }),
                   let argv = try? RemoteSession.probeCommand(host: entry.host) else {
@@ -64,6 +68,12 @@ extension NativeShell {
             let host = RemoteHost(name: entry.host), probe = entry.probe
             Task { @MainActor in
                 let ran = await Task.detached { (try? host.run(argv, deadline: Self.reconnectProbeDeadline)) ?? (status: -1, stdout: "", stderr: "") }.value
+                // a probe the SSH agent refused pauses the window's logins, as a refused catalog or stream login does; one
+                // whose wait ended meanwhile says nothing about the window any more
+                let current = book.probing(pane: pane) && book.entries[pane]?.probe == probe
+                if current, RemoteLink.refusedByAgent(status: ran.status, stderr: ran.stderr) {
+                    NativeApp.shells.lazy.compactMap { $0.server(of: entry.session) }.first?.remote.logins.hold()
+                }
                 guard let entry = book.finished(pane: pane, probe: probe, ok: ran.status == 0, stderr: ran.stderr, now: Date()) else { return }
                 // the window that asked may have closed while the probe ran; the pane attaches wherever it is shown now
                 guard let owner = NativeApp.shells.first(where: { $0.waitingServerTerminal(pane, of: entry.session) != nil }) else {
@@ -90,6 +100,30 @@ extension NativeShell {
         guard reattachServerPane(terminal, of: entry.session, lead: ZmxLeadAttachment(claim: false, reclaim: entry.reclaim)) else { return wait() }
         log("native shell: server pane \(pane) of [\(entry.session)] attaches again")
         store.remotePaneResumed(pane, forSession: entry.session)
+    }
+
+    /// serverLoginsHeld is whether session `id`'s server window takes no new login for its panes: its logins are paused
+    /// after the SSH agent refused one, or its Retry is still logging the catalog in.
+    func serverLoginsHeld(_ id: Foundation.UUID) -> Bool {
+        guard let server = server(of: id) else { return false }
+        return server.remote.logins.paused || server.panesAwaitCatalog
+    }
+
+    /// reconnectCover is what a pane waiting to attach again says: that it waits for the window's Retry while the logins
+    /// are paused, which a pane saying only "Reconnecting…" would hide.
+    func reconnectCover(_ id: Foundation.UUID) -> (title: String, hint: String?) {
+        guard server(of: id)?.remote.logins.paused == true else { return ("Reconnecting…", nil) }
+        return ("Paused", "The SSH agent refused a login: Retry in the notice bar logs in again")
+    }
+
+    /// releasePanesAfterRetry lets the panes a Retry held probe at once, one server at a time, once its catalog is back.
+    private func releasePanesAfterRetry() {
+        for server in servers where server.panesAwaitCatalog && !server.remote.logins.paused {
+            guard let state = server.remote.store.catalogState, state == .connected || state.isRefused else { continue }
+            server.panesAwaitCatalog = false
+            let sessions = Set(RemoteReconnectBook.shared.entries.values.map(\.session).filter { self.server(of: $0) === server })
+            RemoteReconnectBook.shared.retryNow(sessions: sessions, now: Date())
+        }
     }
 
     /// keepReconnectTimer runs this window's reconnect tick while it shows a pane waiting to attach again.

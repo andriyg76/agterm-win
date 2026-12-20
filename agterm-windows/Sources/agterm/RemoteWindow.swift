@@ -173,6 +173,9 @@ final class RemoteWindow: RemoteCatalogEffects {
     /// reconnectPresentation is `session.reconnect` on row `id`: true while its stream runs, false when it has none.
     func reconnectPresentation(_ id: UUID) -> Bool { presenters[id]?.reconnect() == true }
 
+    /// streamWaiting is whether row `id`'s stream runs with no link, nil when the row has no stream.
+    func streamWaiting(_ id: UUID) -> Bool? { presenters[id].map(\.waiting) }
+
     private func reconnectWaitingStreams() {
         reconnectPausedStreams = false
         drainingStreams = true

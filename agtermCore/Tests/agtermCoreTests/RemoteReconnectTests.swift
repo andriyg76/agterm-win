@@ -21,6 +21,15 @@ struct RemoteReconnectBookTests {
         #expect(book.waiting(pane: pane))
     }
 
+    @Test func aHeldPaneIsNotProbedUntilItsHostTakesLoginsAgain() {
+        let book = waiting()
+        #expect(book.due(now: t0, holding: { $0.session == session }).isEmpty)
+        #expect(!book.probing(pane: pane))
+        #expect(book.waiting(pane: pane))
+        #expect(book.due(now: t0.addingTimeInterval(1), holding: { _ in false }) == [pane])
+        #expect(book.probing(pane: pane))
+    }
+
     @Test func aCancelledPanesProbeResultIsDropped() {
         let book = waiting()
         _ = book.due(now: t0)

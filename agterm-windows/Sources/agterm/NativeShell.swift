@@ -155,6 +155,8 @@ final class NativeShell {
         var attempt: ConnectAttempt?
         /// retryAfterStop starts a connect again once the one Retry ended has finished.
         var retryAfterStop = false
+        /// panesAwaitCatalog holds server panes that lost their link from the window's Retry until its catalog is back.
+        var panesAwaitCatalog = false
         /// overdue fires when the running probe has gone `inspectDeadline` seconds without an answer.
         var overdue: DispatchWorkItem?
         /// waited is how long the running probe has gone unanswered, in whole deadlines.
@@ -4438,7 +4440,8 @@ final class NativeShell {
                                          canClose: canClose(session), canReveal: revealDirectory(session) != nil,
                                          canOpenDirectory: canOpenDirectory(destination),
                                          canMarkForAttention: session.flatMap(agentStatus(of:)) == .idle,
-                                         canClearStatus: session.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false, shortcuts: menuShortcuts)
+                                         canClearStatus: session.flatMap(agentStatus(of:)).map { $0 != .idle } ?? false,
+                                         canRetryConnection: session.flatMap(canRetryConnection), shortcuts: menuShortcuts)
     }
 
     private func runSidebarPick(_ pick: NativeMenu.Pick?, destination: SidebarDestination, names: [String],
@@ -4468,6 +4471,7 @@ final class NativeShell {
             }
         case .command(.restartSession)?: restartFromUI(session)
         case .command(.revealSession)?: if let session { _ = revealSession(session) }
+        case .command(.retryConnection)?: if let session { retryConnection(session) }
         case .command(.clearStatus)?: clearStatus(session)
         case .command(.markForAttention)?:
             // a completed status without autoReset, so visiting the session keeps it, as on a Mac

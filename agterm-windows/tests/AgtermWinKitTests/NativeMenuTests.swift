@@ -142,7 +142,7 @@ struct NativeMenuTests {
                                                                                       .editHooks, .reloadHooks, .checkForUpdates, .clearStatus, .detachedSessions, .customCommandPalette,
                                                                                       .newRemoteSession, .openRemoteWindow,
                                                                                       .chooseDefaultFolder, .clearDefaultFolder, .setDefaultFolder,
-                                                                                      .recreateContainer, .openLog, .pairPhone, .editHostProfiles, .exposeWindow])
+                                                                                      .recreateContainer, .openLog, .pairPhone, .editHostProfiles, .exposeWindow, .retryConnection])
     }
 
     @Test func everyRowHasOneDefaultFolderSubmenuShowingTheFolderSet() {
@@ -187,6 +187,20 @@ struct NativeMenuTests {
                                canRestart: true, canClose: true, canMarkForAttention: idle).map(\.pick)
         }
         #expect(row(true).contains(.command(.markForAttention)) && !row(false).contains(.command(.markForAttention)))
+    }
+
+    @Test func aStreamedRowOffersRetryConnectionBeforeCloseSession() {
+        let row = { (retry: Bool?) in
+            NativeMenu.sidebar(profiles: [], defaultProfile: 0, destination: nil, canLaunch: true, canRename: true,
+                               canRestart: true, canClose: true, canRetryConnection: retry)
+        }
+        #expect(!row(nil).contains { $0.pick == .command(.retryConnection) })
+        let picks = row(true).map(\.pick)
+        let close = picks.firstIndex(of: .command(.closeSession))
+        #expect(close.map { picks[$0 - 1] } == .command(.retryConnection))
+        #expect(row(true).first { $0.pick == .command(.retryConnection) }?.enabled == true)
+        #expect(row(false).first { $0.pick == .command(.retryConnection) }?.enabled == false)
+        #expect(NativeMenu.Command.retryConnection.title == "Retry Connection")
     }
 
     @Test func clearStatusPrecedesCloseSessionAndARowWithAStatusOffersIt() {
