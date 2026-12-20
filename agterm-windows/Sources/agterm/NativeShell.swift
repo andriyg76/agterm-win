@@ -281,7 +281,9 @@ final class NativeShell {
     /// ownNoReveal is the session a `session select --no-reveal` selected, which the drawn sidebar does not scroll to.
     var ownNoReveal: Foundation.UUID?
     var ownReveal: Foundation.UUID?
-    private var ownRenaming: Foundation.UUID?
+    private(set) var ownRenaming: Foundation.UUID?
+    /// autoFollow is Settings ▸ Agent Status ▸ Auto-follow blocked sessions for this window.
+    var autoFollow = AutoFollow()
     var ownDragSource: Int64?
     var ownTyped = ""
     var ownTypedAt: UInt64 = 0
@@ -1517,6 +1519,7 @@ final class NativeShell {
     /// window's sessions.
     func applyGeneral() {
         localStore.attentionIncludesActive = settings.agentStatus.includesActive
+        applyAutoFollow()
         localStore.snoozeWakeDefault = settings.notifications.effectiveSnoozeWakeMode
         NativeTerminal.rightClickPastes = settings.general.rightClickPastes
         NativeTerminal.scrollLines = settings.general.scrollLines
@@ -4696,7 +4699,7 @@ final class NativeShell {
 
     /// revealStatusPane shows and focuses the pane that set a blocked or completed status, as attention does on a Mac;
     /// an active session keeps its current pane.
-    private func revealStatusPane(_ id: Foundation.UUID, _ indicator: AgentIndicator?) {
+    func revealStatusPane(_ id: Foundation.UUID, _ indicator: AgentIndicator?) {
         guard let indicator, indicator.status.needsAttention else { return }
         switch indicator.statusPane {
         case .right:
@@ -4715,6 +4718,11 @@ final class NativeShell {
 
     /// stepAttention selects the previous or next session needing attention in sidebar order, revealing its status pane.
     private func stepAttention(forward: Bool) {
+        noteUserActivity()
+        if settings.agentStatus.acrossWindows, NativeApp.shells.count > 1 {
+            _ = stepAttentionAcrossWindows(forward: forward)
+            return
+        }
         guard let next = SessionSidebar.attentionNeighbor(of: selected, in: tagged, forward: forward,
                                                           stops: { settings.agentStatus.stops(agentStatus(of: $0)) }) else { return }
         let indicator = agentIndicator(of: next)
@@ -5320,6 +5328,9 @@ private let shellWindowProcedure: WNDPROC = { window, message, wParam, lParam in
             return 0
         case UINT(WM_TIMER) where wParam == NativeShell.sidebarSyncTimer:
             shell.sidebarSyncTick()
+            return 0
+        case UINT(WM_TIMER) where wParam == NativeShell.autoFollowTimer:
+            shell.tickAutoFollow()
             return 0
         case UINT(WM_TIMER) where wParam == NativeShell.reconnectTimer:
             shell.tickServerReconnects()

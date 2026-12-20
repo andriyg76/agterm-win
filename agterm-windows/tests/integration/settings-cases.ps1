@@ -36,6 +36,7 @@ $settingsIds = @{
     sidebarFontSize = 147; sidebarFontArrows = 148; interfaceFontSize = 149; interfaceFontArrows = 150
     hooksDiagnostics = 151; reloadHooks = 152; alwaysDark = 153; dialogStyle = 154; serverUpdates = 155; appIcon = 156; inputLayoutMode = 157
     phonesSshd = 158; openSshSettings = 159; phonesList = 160; addPhone = 161; removePhone = 162; phonesNote = 163; phonesTheme = 172
+    acrossWindows = 175; autoFollow = 176; autoFollowAway = 177
     # SettingsWindow.elementBase plus the element's index in InterfaceElement.allCases
     sessionName = 403; scratch = 409; overlayToggle = 411; newSession = 417; backForward = 401
 }
@@ -608,7 +609,8 @@ $shellCases["settings-interface"] = {
     $failures
 }
 
-# Settings ▸ Agent Status sets each glyph's shape, the keystroke reset and whether attention navigation stops on active sessions
+# Settings ▸ Agent Status sets each glyph's shape, the keystroke reset, whether attention navigation stops on active sessions,
+# and auto-follow (#810), which then selects the blocked session once the window has had no input for its time
 $shellCases["settings-agent-status"] = {
     param($Shell)
     $state = $Shell.State
@@ -630,6 +632,10 @@ $shellCases["settings-agent-status"] = {
     Set-Row $settings "blockedShape" 8
     Set-Row $settings "statusReset" 1
     Set-Check $settings "includesActive" $true
+    if ([AgtermSettings]::IsWindowEnabled((Get-Control $settings "autoFollowAway"))) { $failures += "Auto-follow away from a running session is enabled while auto-follow is Disabled" }
+    Set-Row $settings "autoFollow" 1
+    if (-not [AgtermSettings]::IsWindowEnabled((Get-Control $settings "autoFollowAway"))) { $failures += "picking 5 sec idle left Auto-follow away from a running session disabled" }
+    Set-Check $settings "acrossWindows" $true
     Save-Snapshot $Shell "settings-agent-status" $settings
     if (-not (Close-Settings $settings $true)) { return $failures + @("OK did not close Settings") }
 
@@ -637,9 +643,15 @@ $shellCases["settings-agent-status"] = {
     if ($saved.blockedStatusShape -ne "star") { $failures += "native.json keeps blocked shape '$($saved.blockedStatusShape)'" }
     if ($saved.statusReset -ne "enter") { $failures += "native.json keeps status reset '$($saved.statusReset)'" }
     if ($saved.attentionIncludesActive -ne $true) { $failures += "native.json keeps attentionIncludesActive '$($saved.attentionIncludesActive)'" }
+    if ($saved.autoFollowAttention -ne "s5") { $failures += "native.json keeps autoFollowAttention '$($saved.autoFollowAttention)'" }
+    if ($saved.attentionNavigationAcrossWindows -ne $true) { $failures += "native.json keeps attentionNavigationAcrossWindows '$($saved.attentionNavigationAcrossWindows)'" }
+    if ((Invoke-Ctl $state @("tree")).result.tree.autoFollowMs -ne 5000) { $failures += "tree reads autoFollowMs '$((Invoke-Ctl $state @("tree")).result.tree.autoFollowMs)', not 5000" }
     $after = Invoke-Ctl $state @("session", "go", "--to", "next-attention")
     if ($after.result.id -ne $running) { $failures += "with active sessions included, next-attention went to '$($after.result.id)', not the active one" }
     Invoke-Ctl $state @("session", "status", "blocked", "--target", $first) | Out-Null
+    # nothing types or clicks in the window now, so after 5 s it selects the blocked session over the running one
+    $followed = Wait-Until { (Get-SessionNodes $state | ? { $_.active }).id -eq $first } 15
+    if (-not $followed) { $failures += "auto-follow did not select the blocked session: the selection is '$((Get-SessionNodes $state | ? { $_.active }).id)'" }
     Start-Sleep -Milliseconds 300
     Save-Snapshot $Shell "agent-status-applied"
     $failures

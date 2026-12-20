@@ -53,6 +53,7 @@ extension AppStore {
     /// The single debouncer-arming seam: schedule `autoFollowFire` after `delay`, weakly so a pending fire
     /// never keeps the store alive.
     private func armAutoFollow(after delay: TimeInterval) {
+        guard !autoFollowDrivenByHost else { return }
         autoFollowDebouncer.schedule(after: delay) { [weak self] in self?.autoFollowFire() }
     }
 
@@ -111,10 +112,15 @@ extension AppStore {
     /// muted until it re-enters blocked); else the oldest remaining `blocked` by `statusChangedAt` (FIFO), a
     /// missing stamp sorting last. `blocked` is the caller-supplied window-wide blocked set.
     func autoFollowTarget(current: Session?, blocked: [Session], stayOnActive: Bool) -> UUID? {
-        if current?.agentIndicator.status == .blocked { return nil }
-        if stayOnActive, current?.agentIndicator.status == .active { return nil }
-        return blocked.filter { !$0.autoFollowConsumed }
-            .min { ($0.statusChangedAt ?? .distantFuture) < ($1.statusChangedAt ?? .distantFuture) }?.id
+        Self.autoFollowTarget(current: current?.agentIndicator.status, stayOnActive: stayOnActive,
+                              blocked: blocked.filter { !$0.autoFollowConsumed }.map { ($0.id, $0.statusChangedAt) })
+    }
+
+    /// The same decision over bare rows, for a host whose window lists sessions of more than one store.
+    public nonisolated static func autoFollowTarget(current: AgentStatus?, stayOnActive: Bool, blocked: [(id: UUID, changedAt: Date?)]) -> UUID? {
+        if current == .blocked { return nil }
+        if stayOnActive, current == .active { return nil }
+        return blocked.min { ($0.changedAt ?? .distantFuture) < ($1.changedAt ?? .distantFuture) }?.id
     }
 
     /// Fires one auto-follow step: filters `attentionSessions` to `.blocked`, consults `autoFollowTarget` and

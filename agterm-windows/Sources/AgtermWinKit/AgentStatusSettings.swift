@@ -2,8 +2,8 @@ import Foundation
 import agtermCore
 
 /// AgentStatusSettings are Settings ▸ Agent Status beside the blocked sound: each state's glyph color and shape, which
-/// keystroke resets a glyph, and whether attention navigation stops on active sessions, stored and resolved as macOS's
-/// `AppSettings` fields of the same names.
+/// keystroke resets a glyph, attention navigation and auto-follow, stored and resolved as macOS's `AppSettings` fields of
+/// the same names.
 public struct AgentStatusSettings: Codable, Equatable, Sendable {
     public var activeStatusColorHex: String?
     public var blockedStatusColorHex: String?
@@ -13,6 +13,9 @@ public struct AgentStatusSettings: Codable, Equatable, Sendable {
     public var completedStatusShape: String?
     public var statusReset: String?
     public var attentionIncludesActive: Bool?
+    public var attentionNavigationAcrossWindows: Bool?
+    public var autoFollowAttention: String?
+    public var autoFollowStayOnActive: Bool?
 
     public init() {}
 
@@ -28,6 +31,8 @@ public struct AgentStatusSettings: Codable, Equatable, Sendable {
 
     public var reset: StatusReset { resolved.effectiveStatusReset }
     public var includesActive: Bool { attentionIncludesActive ?? false }
+    public var acrossWindows: Bool { attentionNavigationAcrossWindows ?? false }
+    public var autoFollow: AppSettings.AutoFollowAttention { AppSettings.AutoFollowAttention(tolerant: autoFollowAttention) }
 
     /// shape is `status`'s chosen silhouette, the plain circle by default.
     public func shape(_ status: AgentStatus) -> StatusShape { resolved.effectiveStatusShape(for: status) ?? .circle }

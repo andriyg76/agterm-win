@@ -585,6 +585,8 @@ public enum NativeMenu {
         /// canGoBack and canGoForward are whether the window's history has a session to step to.
         public var canGoBack = false
         public var canGoForward = false
+        /// attentionAcrossWindows keeps attention navigation enabled in a window with no session, as a Mac's Navigate menu does.
+        public var attentionAcrossWindows = false
 
         public init(canSplit: Bool = false, hasSplit: Bool = false, scratchShown: Bool = false, quickShown: Bool = false,
                     canDashboard: Bool = false, dashboardOpen: Bool = false, canToggleOverlay: Bool = false, overlayShown: Bool = false,
@@ -700,8 +702,8 @@ public enum NativeMenu {
                 .separator, .command(.previousSession, enabled: sessionCount > 1, shortcuts),
                 .command(.nextSession, enabled: sessionCount > 1, shortcuts),
                 .command(.sessionBack, enabled: view.canGoBack, shortcuts), .command(.sessionForward, enabled: view.canGoForward, shortcuts),
-                .command(.previousAttention, enabled: sessionCount > 0, shortcuts),
-                .command(.nextAttention, enabled: sessionCount > 0, shortcuts), .separator,
+                .command(.previousAttention, enabled: sessionCount > 0 || view.attentionAcrossWindows, shortcuts),
+                .command(.nextAttention, enabled: sessionCount > 0 || view.attentionAcrossWindows, shortcuts), .separator,
                 .command(.previousWorkspace, shortcuts), .command(.nextWorkspace, shortcuts), .separator,
                 .command(.focusLeftPane, enabled: view.hasSplit, shortcuts), .command(.focusRightPane, enabled: view.hasSplit, shortcuts)]
     }

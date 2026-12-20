@@ -916,7 +916,10 @@ public enum NativeControl {
                                  defaultDir: workspace.defaultDir, sessions: workspace.sessions.map { node in locals[node.id].map { sessionNode($0, shape: node, host: host) } ?? node })
         }
         let dashboard = host.dashboard
-        return ControlTree(workspaces: workspaces, sidebarVisible: host.sidebarVisible, sidebarMode: shape.sidebarMode,
+        return ControlTree(workspaces: workspaces, idleMs: shape.idleMs, autoFollowMs: shape.autoFollowMs,
+                           attentionIncludesActive: shape.attentionIncludesActive,
+                           attentionNavigationAcrossWindows: shape.attentionNavigationAcrossWindows,
+                           sidebarVisible: host.sidebarVisible, sidebarMode: shape.sidebarMode,
                            sidebarFlaggedLayout: shape.sidebarFlaggedLayout, flaggedOrder: shape.flaggedOrder, sidebarWidth: host.sidebarWidthPoints, workspaceFilter: shape.workspaceFilter, quickVisible: host.quickShown,
                            zoomedSurface: host.zoom.target?.controlID,
                            dashboardMembers: dashboard?.members.map(\.controlRef), dashboardHighlighted: dashboard?.highlighted?.controlRef,

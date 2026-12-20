@@ -301,6 +301,10 @@ public final class AppStore {
     /// on. Stamped at high frequency and read imperatively, so no view may react to it.
     @ObservationIgnored var lastActivityAt: Date?
 
+    /// autoFollowDrivenByHost leaves the firing to a host that decides over more than this store (agterm for Windows'
+    /// windows list server sessions beside local ones); the timeout stays here for `tree`'s read-back.
+    @ObservationIgnored public var autoFollowDrivenByHost = false
+
     /// Coalesces user activity into one deferred `autoFollowFire`: each `noteUserActivity` reschedules, so it
     /// fires only after `autoFollowTimeout` of idle. `internal`, not private, for the tests' `flush()` seam.
     @ObservationIgnored let autoFollowDebouncer = Debouncer()

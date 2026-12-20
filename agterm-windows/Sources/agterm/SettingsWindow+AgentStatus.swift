@@ -8,6 +8,9 @@ import agtermCore
 /// status, and attention navigation.
 extension SettingsWindow {
     static let statusResets: [(StatusReset, String)] = [(.firstKey, "On first key"), (.enter, "On Enter"), (.never, "Disabled")]
+    static let autoFollows: [(AppSettings.AutoFollowAttention, String)] = [
+        (.off, "Disabled"), (.s5, "5 sec idle"), (.s10, "10 sec idle"), (.s30, "30 sec idle"), (.s60, "60 sec idle"), (.m5, "5 min idle"),
+    ]
     static let statusControls: [(AgentStatus, color: Control, shape: Control)] = [
         (.active, .activeColor, .activeShape), (.blocked, .blockedColor, .blockedShape), (.completed, .completedColor, .completedShape),
     ]
@@ -42,7 +45,16 @@ extension SettingsWindow {
         addCaption("Navigation", 28, 414, 464)
         check(add("BUTTON", "Attention navigation includes active sessions", Self.toggle, 28, 440, 464, 22, id: Control.includesActive.rawValue),
               settings.includesActive)
-        add("BUTTON", "Reset to defaults", Self.push, 28, 478, 140, 28, id: Control.resetStatus.rawValue)
+        check(add("BUTTON", "Attention navigation crosses windows", Self.toggle, 28, 466, 464, 22, id: Control.acrossWindows.rawValue),
+              settings.acrossWindows)
+        add("STATIC", "Auto-follow blocked sessions", 0, 28, 500, 200, 18)
+        let autoFollow = add("COMBOBOX", "", Self.dropList, 232, 496, 160, 200, id: Control.autoFollow.rawValue)
+        fill(autoFollow, Self.autoFollows.map(\.1), selected: Self.autoFollows.firstIndex { $0.0 == settings.autoFollow })
+        // the Mac's toggle reads the other way round from the stored field: on is stayOnActive nil
+        let away = add("BUTTON", "Auto-follow away from a running session", Self.toggle, 28, 526, 464, 22, id: Control.autoFollowAway.rawValue)
+        check(away, settings.autoFollowStayOnActive != true)
+        EnableWindow(away, settings.autoFollow != .off)
+        add("BUTTON", "Reset to defaults", Self.push, 28, 558, 140, 28, id: Control.resetStatus.rawValue)
     }
 
     /// agentStatus reads the Agent Status section's glyph, typing and navigation controls.
@@ -57,7 +69,15 @@ extension SettingsWindow {
         let reset = Self.statusResets.indices.contains(resetRow) ? Self.statusResets[resetRow].0 : .firstKey
         settings.statusReset = reset == .firstKey ? nil : reset.rawValue
         settings.attentionIncludesActive = checked(.includesActive) ? true : nil
+        settings.attentionNavigationAcrossWindows = checked(.acrossWindows) ? true : nil
+        settings.autoFollowAttention = selectedAutoFollow == .off ? nil : selectedAutoFollow.rawValue
+        settings.autoFollowStayOnActive = checked(.autoFollowAway) ? nil : true
         return settings
+    }
+
+    private var selectedAutoFollow: AppSettings.AutoFollowAttention {
+        let picked = row(.autoFollow)
+        return Self.autoFollows.indices.contains(picked) ? Self.autoFollows[picked].0 : .off
     }
 
     /// blockedSoundName is the picked row's sound; row 0 is None.
@@ -101,6 +121,10 @@ extension SettingsWindow {
         }
         SendMessageW(item(.statusReset), UINT(CB_SETCURSEL), 0, 0)
         check(item(.includesActive), false)
+        check(item(.acrossWindows), false)
+        SendMessageW(item(.autoFollow), UINT(CB_SETCURSEL), 0, 0)
+        check(item(.autoFollowAway), true)
+        EnableWindow(item(.autoFollowAway), false)
     }
 
     /// agentStatusCommand answers Agent Status's controls; false for another section's.
@@ -124,6 +148,7 @@ extension SettingsWindow {
         case Control.blockedColor.rawValue where notification == BN_CLICKED: pickColor(.blocked)
         case Control.completedColor.rawValue where notification == BN_CLICKED: pickColor(.completed)
         case Control.resetStatus.rawValue where notification == BN_CLICKED: resetAgentStatus()
+        case Control.autoFollow.rawValue where notification == CBN_SELCHANGE: EnableWindow(item(.autoFollowAway), selectedAutoFollow != .off)
         case Control.blockedSound.rawValue where notification == CBN_SELCHANGE:
             if !loading, let name = blockedSoundName { StatusSoundPlayer.shared.preview(name) }
         default: return false

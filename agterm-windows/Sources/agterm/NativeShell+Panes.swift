@@ -39,6 +39,7 @@ extension NativeShell {
         // a pending picker holds the selection, as on a Mac
         view.canGoBack = pickPalette == nil && historyTarget(forward: false) != nil
         view.canGoForward = pickPalette == nil && historyTarget(forward: true) != nil
+        view.attentionAcrossWindows = settings.agentStatus.acrossWindows && NativeApp.shells.count > 1
         return view
     }
 
