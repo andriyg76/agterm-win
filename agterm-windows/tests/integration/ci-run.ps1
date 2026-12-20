@@ -1,10 +1,13 @@
 # run.ps1 on a GitHub-hosted Windows runner: clears the first-run privacy screen hosted images raise over the desktop,
 # where screen snapshots catch it, then runs the cases with a sweeper that closes the screen if it comes back.
-#   ci-run.ps1 -App <staged folder> -Results <dir> [-Cases <folder holding run.ps1>]
+#   ci-run.ps1 -App <staged folder> -Results <dir> [-Cases <folder holding run.ps1>] [-Only <names>] [-Repeat <n>]
 param(
     [Parameter(Mandatory)][string]$App,
     [Parameter(Mandatory)][string]$Results,
-    [string]$Cases = $PSScriptRoot
+    [string]$Cases = $PSScriptRoot,
+    # comma-separated wildcard case names, all when empty; -Repeat runs them that many times, each in round-<n>
+    [string]$Only = "",
+    [ValidateRange(1, 50)][int]$Repeat = 1
 )
 $ErrorActionPreference = "Stop"
 
@@ -73,6 +76,125 @@ if (Test-Path $probe) {
     "::warning::crash dumps: the probe did not build, so whether a dump can come is unknown"
 }
 
+# What held the desktop when input went astray (#818): a case that sends keys can only say its window had no focus, so a
+# watcher logs every change of the foreground window and the input desktop to focus.log, and each FAIL line saves the
+# visible windows, front first, and a screenshot of the whole screen to desktop/.
+$deskType = @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class CiDesk {
+    delegate bool EnumProc(IntPtr window, IntPtr param);
+    [StructLayout(LayoutKind.Sequential)] struct Rect { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc proc, IntPtr param);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Rect rect);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr window, StringBuilder text, int size);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr window, StringBuilder text, int size);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
+    [DllImport("user32.dll", SetLastError = true)] static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetUserObjectInformationW(IntPtr handle, int index, StringBuilder info, int size, out int needed);
+    [DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr desktop);
+
+    public static string Describe(IntPtr window) {
+        if (window == IntPtr.Zero) return "none";
+        uint pid;
+        GetWindowThreadProcessId(window, out pid);
+        string name = "?";
+        try { name = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; } catch { }
+        var cls = new StringBuilder(256);
+        GetClassNameW(window, cls, cls.Capacity);
+        var title = new StringBuilder(256);
+        GetWindowTextW(window, title, title.Capacity);
+        Rect r;
+        GetWindowRect(window, out r);
+        int cloaked;
+        // DWMWA_CLOAKED: a suspended UWP shell window reads visible yet shows nothing
+        bool hidden = DwmGetWindowAttribute(window, 14, out cloaked, 4) == 0 && cloaked != 0;
+        return String.Format("0x{0:X} {1}[{2}] class '{3}' title '{4}' at {5},{6} {7}x{8}{9}", window.ToInt64(), name, pid, cls,
+            title, r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top, hidden ? " cloaked" : "");
+    }
+
+    public static List<string> Visible() {
+        var list = new List<string>();
+        EnumWindows((window, param) => {
+            Rect r;
+            if (IsWindowVisible(window) && !IsIconic(window) && GetWindowRect(window, out r) && r.Right > r.Left && r.Bottom > r.Top)
+                list.Add(Describe(window));
+            return list.Count < 60;
+        }, IntPtr.Zero);
+        return list;
+    }
+
+    // the desktop that takes input: Default, or Winlogon while the screen is locked or a UAC prompt shows
+    public static string InputDesktop() {
+        IntPtr desktop = OpenInputDesktop(0, false, 0x0001);
+        if (desktop == IntPtr.Zero) return "unreadable (error " + Marshal.GetLastWin32Error() + ")";
+        var name = new StringBuilder(256);
+        int needed;
+        GetUserObjectInformationW(desktop, 2, name, name.Capacity * 2, out needed);
+        CloseDesktop(desktop);
+        return name.ToString();
+    }
+}
+'@
+# the diagnostics must never fail the run they describe
+$desktopNotes = $true
+try {
+    Add-Type -TypeDefinition $deskType
+    Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+} catch {
+    "::warning::desktop diagnostics are off: $($_.Exception.Message)"
+    $desktopNotes = $false
+}
+
+function Save-Desktop([string]$Dir, [string]$Line) {
+    if (-not $desktopNotes) { return }
+    try { Write-Desktop $Dir $Line } catch { Write-Host "  desktop: not saved: $($_.Exception.Message)" }
+}
+
+function Write-Desktop([string]$Dir, [string]$Line) {
+    $script:snapshots++
+    $folder = Join-Path $Dir "desktop"
+    New-Item -ItemType Directory -Force $folder | Out-Null
+    $name = (($Line -replace '^FAIL (\S+).*', '$1') -replace '[^\w.-]', '_')
+    $base = Join-Path $folder ("{0:D2}-{1}" -f $script:snapshots, $name)
+    $front = [CiDesk]::Describe([CiDesk]::GetForegroundWindow())
+    $desk = [CiDesk]::InputDesktop()
+    @(("{0:HH:mm:ss.fff} {1}" -f (Get-Date), $Line), "input desktop: $desk", "foreground: $front", "visible windows, front first:") +
+        @([CiDesk]::Visible() | % { "  $_" }) | Set-Content "$base.txt" -Encoding UTF8
+    try {
+        $screen = [System.Windows.Forms.SystemInformation]::VirtualScreen
+        $bitmap = [System.Drawing.Bitmap]::new($screen.Width, $screen.Height)
+        $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+        $graphics.CopyFromScreen($screen.Left, $screen.Top, 0, 0, $bitmap.Size)
+        $bitmap.Save("$base.png", [System.Drawing.Imaging.ImageFormat]::Png)
+        $graphics.Dispose()
+        $bitmap.Dispose()
+    } catch { Write-Host "  desktop: no screenshot: $($_.Exception.Message)" }
+    Write-Host "  desktop at the failure ($desk): foreground $front; $(Split-Path -Leaf $base).txt/.png"
+}
+
+$focusLog = Join-Path $Results "focus.log"
+New-Item -ItemType Directory -Force $Results | Out-Null
+$watcher = Start-Job -ArgumentList $deskType, $focusLog {
+    param($type, $log)
+    Add-Type -TypeDefinition $type
+    $last = $null
+    while ($true) {
+        $entry = "{0}: {1}" -f [CiDesk]::InputDesktop(), [CiDesk]::Describe([CiDesk]::GetForegroundWindow())
+        if ($entry -ne $last) {
+            "{0:HH:mm:ss.fff} {1}" -f (Get-Date), $entry | Add-Content $log -Encoding UTF8
+            $last = $entry
+        }
+        Start-Sleep -Milliseconds 200
+    }
+}
+
 # nothing under test uses the screen's hosts, so they are closed on sight
 $sweeper = Start-Job {
     while ($true) {
@@ -83,12 +205,33 @@ $sweeper = Start-Job {
         Start-Sleep -Seconds 2
     }
 }
+$filter = @{}
+if ($Only.Trim()) { $filter.Case = @($Only -split "," | % { $_.Trim() } | ? { $_ }) }
+$code = 0
 try {
-    & (Join-Path $Cases "run.ps1") -App $App -Results $Results
-    $code = $LASTEXITCODE
+    for ($round = 1; $round -le $Repeat; $round++) {
+        $out = $Results
+        if ($Repeat -gt 1) {
+            $out = Join-Path $Results "round-$round"
+            Write-Host "round $round of $Repeat"
+        }
+        # Write-Host's stream joins the pipeline so a FAIL line is seen as the case reports it
+        & (Join-Path $Cases "run.ps1") -App $App -Results $out @filter 6>&1 | % {
+            Write-Host "$_"
+            if ("$_" -like "FAIL *") { Save-Desktop $out "$_" }
+        }
+        if ($LASTEXITCODE) { $code = $LASTEXITCODE }
+    }
 } finally {
-    Stop-Job $sweeper
+    Stop-Job $sweeper, $watcher
     Receive-Job $sweeper | Write-Host
-    Remove-Job $sweeper -Force
+    Receive-Job $watcher | Write-Host
+    Remove-Job $sweeper, $watcher -Force
+    # which programs held the foreground, and how often, without downloading focus.log
+    if (Test-Path $focusLog) {
+        $held = Get-Content $focusLog | % { if ($_ -match ': (?:0x\w+ (\S+)\[|(none))') { "$($Matches[1])$($Matches[2])" } } |
+            Group-Object | Sort-Object Count -Descending | % { "$($_.Name) x$($_.Count)" }
+        Write-Host "foreground changes by program: $($held -join ', ')"
+    }
 }
 exit $code
