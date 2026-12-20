@@ -204,8 +204,8 @@ $watcher = Start-Job -ArgumentList $deskType, $focusLog {
     }
 }
 
-# windows-11-arm has only the inbox wsl.exe stub, and something opens a visible wsl.exe console at each agterm launch
-# (#818): procs.log names every process start with its parent chain, so the console's starter shows
+# windows-11-arm has only the inbox wsl.exe stub, whose every call opens a `wsl --update` console (the runner's provjobd calls it too)
+# (#818): procs.log names every process start with its parent chain, so a new caller shows
 $procsLog = Join-Path $Results "procs.log"
 $tracer = Start-Job -ArgumentList $procsLog {
     param($log)
