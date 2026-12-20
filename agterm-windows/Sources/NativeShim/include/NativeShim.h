@@ -49,6 +49,13 @@ void nt_set_focus(nt_terminal *terminal, int32_t focused);
 int32_t nt_bracketed_paste(nt_terminal *terminal);
 // nt_cursor_column is the cursor's zero-based column on the grid.
 int32_t nt_cursor_column(nt_terminal *terminal);
+// nt_set_cursor sets the cursor DECSCUSR 0, a reset and a fresh screen take, and the cursor now while no program has
+// picked its own: `style` is libghostty's GhosttyCursorStyle (0 bar, 1 block, 2 underline, 3 hollow block), `blink` 1 to
+// start blinking (DEC mode 12).
+void nt_set_cursor(nt_terminal *terminal, int32_t style, int32_t blink);
+// nt_cursor_blink steps the blink: with `restart` it shows the cursor, else it flips the phase while the focused cursor
+// blinks and keeps it shown otherwise. The caller's timer paces it.
+void nt_cursor_blink(nt_terminal *terminal, int32_t restart);
 // nt_application_cursor is DECCKM: arrows, Home and End are SS3 sequences while a program has set it.
 int32_t nt_application_cursor(nt_terminal *terminal);
 // Selection in client pixels: `mode` 0 selects cells, 1 words, 2 lines; a start without movement selects nothing.

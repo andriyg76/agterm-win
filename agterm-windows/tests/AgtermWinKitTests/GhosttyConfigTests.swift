@@ -19,6 +19,18 @@ struct GhosttyConfigTests {
         #expect(!odd.progressStyle && odd.diagnostics.map(\.message) == ["progress-style 'off' is not true or false"])
     }
 
+    @Test func cursorKeysApplyAndAnEmptyValueResetsThem() {
+        let config = GhosttyConfig(pairs: [("cursor-style", "bar"), ("cursor-style-blink", "false")])
+        #expect(config.cursorStyle == .bar && config.cursorBlink == false && config.diagnostics.isEmpty)
+        #expect(GhosttyConfig(pairs: [("cursor-style", "block_hollow")]).cursorStyle == .blockHollow)
+        let reset = GhosttyConfig(pairs: [("cursor-style", "bar"), ("cursor-style", ""), ("cursor-style-blink", "true"), ("cursor-style-blink", "")])
+        #expect(reset.cursorStyle == nil && reset.cursorBlink == nil)
+        let odd = GhosttyConfig(pairs: [("cursor-style", "underline"), ("cursor-style", "beam"), ("cursor-style-blink", "yes")])
+        #expect(odd.cursorStyle == .underline && odd.cursorBlink == nil)
+        #expect(odd.diagnostics.map(\.message) == ["cursor-style 'beam' is not block, bar, underline or block_hollow",
+                                                    "cursor-style-blink 'yes' is not true or false"])
+    }
+
     @Test func aDualThemeFollowsTheAppMode() {
         var config = GhosttyConfig()
         config.theme = "light:Latte, dark:Mocha"

@@ -41,6 +41,8 @@ final class NativeTerminal {
     /// theme and fontFamily are what every terminal draws with, a new one included; the shell sets them from Settings.
     static var theme: TerminalTheme?
     static var fontFamily: String?
+    /// cursor is the cursor every terminal starts a screen with: Settings ▸ Appearance's over ghostty.conf's.
+    static var cursor = TerminalCursorConfig()
     /// rightClickPastes and scrollLines are Settings ▸ General's, for every terminal.
     static var rightClickPastes = false
     static var scrollLines = GeneralSettings.defaultScrollLines
@@ -75,6 +77,7 @@ final class NativeTerminal {
     /// onNaming runs when the program's title or reported working directory changes.
     var onNaming: (() -> Void)?
     fileprivate let autoscrollTimer: UINT_PTR = 1
+    fileprivate let blinkTimer: UINT_PTR = 2
     // dropped files are typed as Linux paths into a program wsl.exe started
     private(set) var runsInWSL = false
     /// onWindowCommand takes the commands a terminal inside a window passes up (New and Close Session, Quit); without
@@ -168,9 +171,10 @@ final class NativeTerminal {
         applyTheme()
     }
 
-    /// applyTheme draws with `NativeTerminal.theme`; the built-in colors without one.
+    /// applyTheme draws with `NativeTerminal.theme`, the built-in colors without one, and `NativeTerminal.cursor`.
     func applyTheme() {
         guard let terminal else { return }
+        nt_set_cursor(terminal, Self.shimStyle(Self.cursor.shape), Self.cursor.startsBlinking ? 1 : 0)
         let theme = Self.theme, unset = UInt32.max
         var palette = [UInt32](repeating: unset, count: 256)
         for (index, color) in theme?.palette ?? [:] { palette[index] = color }
@@ -178,6 +182,16 @@ final class NativeTerminal {
             let solid = watermark?.kind == .color ? NativeOverlay.background(watermark?.colorHex) : nil
             nt_set_theme(terminal, theme?.foreground ?? unset, background ?? solid ?? theme?.background ?? unset, theme?.cursor ?? unset,
                          theme?.cursorText ?? unset, theme?.selectionBackground ?? unset, theme == nil ? nil : entries.baseAddress)
+        }
+    }
+
+    /// shimStyle is `shape` as libghostty's GhosttyCursorStyle, which nt_set_cursor takes.
+    private static func shimStyle(_ shape: TerminalCursorConfig.Shape) -> Int32 {
+        switch shape {
+        case .bar: 0
+        case .block: 1
+        case .underline: 2
+        case .blockHollow: 3
         }
     }
 
@@ -411,7 +425,25 @@ final class NativeTerminal {
 
     fileprivate func focus(_ focused: Bool) {
         if let terminal { nt_set_focus(terminal, focused ? 1 : 0) }
+        restartBlink(running: focused)
         if focused { onFocus?() }
+    }
+
+    /// restartBlink shows the cursor and starts its blink over, as libghostty does on focus and on a key. Without focus the
+    /// cursor is the steady hollow block, so the timer stops.
+    fileprivate func restartBlink(running: Bool = true) {
+        guard let terminal else { return }
+        nt_cursor_blink(terminal, 1)
+        if running {
+            SetTimer(window, blinkTimer, UINT(TerminalCursorConfig.blinkInterval * 1000), nil)
+        } else {
+            KillTimer(window, blinkTimer)
+        }
+    }
+
+    /// blink steps the cursor's blink on the timer; the shim flips it only while the cursor blinks.
+    fileprivate func blink() {
+        if let terminal { nt_cursor_blink(terminal, 0) }
     }
 
     private var modifiers: TerminalInput.Modifiers {
@@ -1079,11 +1111,15 @@ private let nativeWindowProcedure: WNDPROC = { window, message, wParam, lParam i
         case UINT(WM_TIMER) where wParam == native.autoscrollTimer:
             native.autoscroll()
             return 0
+        case UINT(WM_TIMER) where wParam == native.blinkTimer:
+            native.blink()
+            return 0
         case UINT(WM_KEYUP), UINT(WM_SYSKEYUP):
             if wParam == WPARAM(VK_CONTROL) { native.refreshCursor() }
             return native.releasedKey(Int32(truncatingIfNeeded: wParam)) ? 0 : DefWindowProcW(window, message, wParam, lParam)
         case UINT(WM_KEYDOWN), UINT(WM_SYSKEYDOWN):
             if wParam == WPARAM(VK_CONTROL) { native.refreshCursor() }
+            native.restartBlink()
             let repeating = lParam & (1 << 30) != 0
             return native.key(Int32(truncatingIfNeeded: wParam), repeating: repeating) ? 0 : DefWindowProcW(window, message, wParam, lParam)
         case UINT(WM_CHAR):

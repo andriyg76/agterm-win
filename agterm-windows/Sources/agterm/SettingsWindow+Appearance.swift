@@ -4,9 +4,15 @@ import NativeShim
 import WinSDK
 import agtermCore
 
-/// Settings ▸ Appearance: the themes and whether the terminal and title bar keep dark, the terminal font and the sidebar's and palettes' text, previewed while the
-/// window is open.
+/// Settings ▸ Appearance: the themes and whether the terminal and title bar keep dark, the terminal font and cursor, and the sidebar's and palettes' text,
+/// previewed while the window is open.
 extension SettingsWindow {
+    /// cursorStyles are Cursor shape's rows after Default, as macOS lists them. Default is a state of its own, not Block:
+    /// it leaves ghostty.conf's `cursor-style` in charge, where Block overrides it.
+    static let cursorStyles: [(style: AppSettings.CursorStyle, title: String)] = [(.block, "Block"), (.bar, "Bar"), (.underline, "Underline")]
+    /// cursorBlinks are Cursor blink's rows after Default, which alone lets a program's DEC mode 12 change the blink.
+    static let cursorBlinks: [(blink: Bool, title: String)] = [(true, "Blink"), (false, "Steady")]
+
     func addAppearance() {
         let appearance = original.appearance
         add("STATIC", "Theme", 0, 28, 48, 300, 18)
@@ -27,15 +33,23 @@ extension SettingsWindow {
         add("STATIC", "Size", 0, 352, 226, 140, 18)
         addSpin(.size, .sizeArrows, 352, 246, width: 80, range: Int(NativeMenu.pointRange.lowerBound)...Int(NativeMenu.pointRange.upperBound),
                 value: Int(original.points.rounded()))
-        add("STATIC", "Sidebar density", 0, 28, 290, 120, 18)
-        let density = add("COMBOBOX", "", Self.dropList, 152, 286, 180, 200, id: Control.sidebarDensity.rawValue)
+        add("STATIC", "Cursor shape", 0, 28, 290, 220, 18)
+        let shapeBox = add("COMBOBOX", "", Self.dropList, 28, 310, 200, 200, id: Control.cursorStyle.rawValue)
+        fill(shapeBox, ["Default"] + Self.cursorStyles.map(\.title),
+             selected: appearance.effectiveCursorStyle.flatMap { style in Self.cursorStyles.firstIndex { $0.style == style } }.map { $0 + 1 })
+        add("STATIC", "Cursor blink", 0, 272, 290, 220, 18)
+        let blinkBox = add("COMBOBOX", "", Self.dropList, 272, 310, 200, 200, id: Control.cursorBlink.rawValue)
+        fill(blinkBox, ["Default"] + Self.cursorBlinks.map(\.title),
+             selected: appearance.cursorBlink.flatMap { blink in Self.cursorBlinks.firstIndex { $0.blink == blink } }.map { $0 + 1 })
+        add("STATIC", "Sidebar density", 0, 28, 354, 120, 18)
+        let density = add("COMBOBOX", "", Self.dropList, 152, 350, 180, 200, id: Control.sidebarDensity.rawValue)
         fill(density, SidebarDensity.allCases.map(\.displayName), selected: SidebarDensity.allCases.firstIndex(of: original.interface.density))
-        add("STATIC", "Sidebar font size", 0, 28, 332, 220, 18)
-        addSpin(.sidebarFontSize, .sidebarFontArrows, 28, 352, width: 80,
+        add("STATIC", "Sidebar font size", 0, 28, 396, 220, 18)
+        addSpin(.sidebarFontSize, .sidebarFontArrows, 28, 416, width: 80,
                 range: Int(AppSettings.sidebarFontSizeRange.lowerBound)...Int(AppSettings.sidebarFontSizeRange.upperBound),
                 value: Int(appearance.effectiveSidebarFontSize.rounded()))
-        add("STATIC", "Palette and switcher font size", 0, 272, 332, 220, 18)
-        addSpin(.interfaceFontSize, .interfaceFontArrows, 272, 352, width: 80,
+        add("STATIC", "Palette and switcher font size", 0, 272, 396, 220, 18)
+        addSpin(.interfaceFontSize, .interfaceFontArrows, 272, 416, width: 80,
                 range: Int(AppSettings.interfaceFontSizeRange.lowerBound)...Int(AppSettings.interfaceFontSizeRange.upperBound),
                 value: Int(appearance.effectiveInterfaceFontSize.rounded()))
     }
@@ -45,7 +59,21 @@ extension SettingsWindow {
         theme.flatMap { themes.firstIndex(of: $0) }.map { $0 + 1 } ?? 0
     }
 
-    /// appearance reads the themes and fonts; a theme row past Default names `themes[row - 1]`.
+    /// cursorStyle is Cursor shape's choice as stored, nil for Default. A stored shape this version does not offer shows as
+    /// Default and is kept while Default stays picked, as a Mac keeps it until the picker changes.
+    private var cursorStyle: String? {
+        let picked = row(.cursorStyle)
+        if picked > 0, picked <= Self.cursorStyles.count { return Self.cursorStyles[picked - 1].style.rawValue }
+        return original.appearance.effectiveCursorStyle == nil ? original.appearance.cursorStyle : nil
+    }
+
+    /// cursorBlink is Cursor blink's choice, nil for Default.
+    private var cursorBlink: Bool? {
+        let picked = row(.cursorBlink)
+        return picked > 0 && picked <= Self.cursorBlinks.count ? Self.cursorBlinks[picked - 1].blink : nil
+    }
+
+    /// appearance reads the themes, fonts and cursor; a theme row past Default names `themes[row - 1]`.
     var appearance: Appearance {
         let theme = { (row: Int) in row > 0 && row <= self.themes.count ? self.themes[row - 1] : nil }
         let follows = checked(.follows), alwaysDark = checked(.alwaysDark)
@@ -55,7 +83,8 @@ extension SettingsWindow {
         return Appearance(theme: theme(row(.theme)), darkTheme: follows || alwaysDark ? theme(row(.darkTheme)) : nil,
                           followsSystem: follows, alwaysDark: alwaysDark, fontFamily: fontRow > 0 && fontRow <= fonts.count ? fonts[fontRow - 1] : nil,
                           sidebarFontSize: Appearance.stored(fontSize: sidebarSize, default: AppSettings.defaultSidebarFontSize),
-                          interfaceFontSize: Appearance.stored(fontSize: interfaceSize, default: AppSettings.defaultInterfaceFontSize))
+                          interfaceFontSize: Appearance.stored(fontSize: interfaceSize, default: AppSettings.defaultInterfaceFontSize),
+                          cursorStyle: cursorStyle, cursorBlink: cursorBlink)
     }
 
     /// points is the terminal font size.
@@ -71,6 +100,7 @@ extension SettingsWindow {
             changed()
         case Control.theme.rawValue where notification == CBN_SELCHANGE, Control.darkTheme.rawValue where notification == CBN_SELCHANGE,
              Control.fontFamily.rawValue where notification == CBN_SELCHANGE, Control.size.rawValue where notification == EN_CHANGE,
+             Control.cursorStyle.rawValue where notification == CBN_SELCHANGE, Control.cursorBlink.rawValue where notification == CBN_SELCHANGE,
              Control.sidebarFontSize.rawValue where notification == EN_CHANGE, Control.interfaceFontSize.rawValue where notification == EN_CHANGE:
             changed()
         default: return false

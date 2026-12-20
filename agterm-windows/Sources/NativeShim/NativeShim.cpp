@@ -151,7 +151,8 @@ struct Info {
     uint32_t mouseClick, mouseDrag, mouseMotion, mouseSGR, mouseSGRPixels, bracketedPaste;
     int32_t keyboardFlags;
     uint32_t scrollTop, scrollBottom, markCount, focusReporting, synchronizedOutput, win32InputMode, dynamicBackground;
-    int32_t cursorShape;
+    int32_t cursorStyle;  // a GhosttyCursorStyle, DECSCUSR's or the default nt_set_cursor gave
+    uint32_t cursorBlinking;  // DEC mode 12, which DECSCUSR sets too
 };
 
 D2D1_COLOR_F color(uint32_t rgb) { return D2D1::ColorF(rgb); }
@@ -267,6 +268,10 @@ struct nt_terminal {
     uint32_t columns = 80, rows = 24;
     int32_t scroll = 0;
     bool focused = true;
+    // the cursor DECSCUSR 0 and a reset restore, as nt_set_cursor last gave it (-1 before); cursorShown is the blink's
+    // phase, and cursorBlinking whether the last frame's cursor blinks, which nt_cursor_blink toggles the phase for
+    int32_t defaultCursorStyle = -1, defaultCursorBlink = -1;
+    bool cursorShown = true, cursorBlinking = false;
     bool attention = false;  // a bell since nt_take_attention
     bool notified = false;   // an OSC 9 or 777 notification since nt_take_notification, the last one's text below
     Text notificationTitle, notificationBody;
@@ -335,12 +340,13 @@ struct nt_terminal {
         result.bracketedPaste = mode(2004);
         result.focusReporting = mode(1004);
         result.synchronizedOutput = mode(2026);
+        result.cursorStyle = GHOSTTY_CURSOR_STYLE_BLOCK;
         if (render && ghostty_render_state_update(render, emulator) == GHOSTTY_SUCCESS) {
             GhosttyRenderStateCursor cursor{};
             cursor.size = sizeof(cursor);
             if (ghostty_render_state_get(render, GHOSTTY_RENDER_STATE_DATA_CURSOR, &cursor) == GHOSTTY_SUCCESS) {
-                result.cursorShape = cursor.visual_style == GHOSTTY_CURSOR_STYLE_UNDERLINE ? 3
-                    : cursor.visual_style == GHOSTTY_CURSOR_STYLE_BAR ? 5 : 1;
+                result.cursorStyle = cursor.visual_style;
+                result.cursorBlinking = cursor.blinking;
             }
         }
         return result;
@@ -1041,7 +1047,9 @@ extern "C" void nt_paint(nt_terminal *terminal) {
         target->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(size.width - width - inset, y + inset, size.width - inset, y + height - inset),
                                                        width / 2, width / 2), terminal->brush.Get());
     }
+    terminal->cursorBlinking = false;
     if (scroll == 0 && info.cursorVisible && info.cursorRow < rows && columns > 0) {
+        terminal->cursorBlinking = terminal->focused && info.cursorBlinking;
         uint32_t column = lesser(info.cursorColumn, columns - 1);
         const Cell *cell = &terminal->grid[static_cast<size_t>(info.cursorRow) * columns + column];
         if (cell->width == 0 && column > 0) {
@@ -1050,13 +1058,16 @@ extern "C" void nt_paint(nt_terminal *terminal) {
         }
         float left = origin + column * terminal->cellWidth, top = origin + info.cursorRow * terminal->cellHeight;
         float right = left + greater<uint32_t>(cell->width, 1) * terminal->cellWidth, bottom = top + terminal->cellHeight;
-        // DECSCUSR: 0-2 block, 3-4 underline, 5-6 bar; blinking variants draw steady
+        // libghostty's renderer rule: a blinking cursor is gone in the blink's off phase, and an unfocused pane's cursor
+        // is always the hollow block, which marks the pane without focus
         float stroke = roundf(2 * terminal->scale()) / terminal->scale();
-        if (info.cursorShape >= 3 && info.cursorShape <= 4) {
+        if (terminal->cursorBlinking && !terminal->cursorShown) {
+            // the off phase draws nothing
+        } else if (terminal->focused && info.cursorStyle == GHOSTTY_CURSOR_STYLE_UNDERLINE) {
             terminal->fill(left, bottom - stroke, right, bottom, terminal->cursor);
-        } else if (info.cursorShape >= 5 && info.cursorShape <= 6) {
+        } else if (terminal->focused && info.cursorStyle == GHOSTTY_CURSOR_STYLE_BAR) {
             terminal->fill(left, top, left + stroke, bottom, terminal->cursor);
-        } else if (terminal->focused) {
+        } else if (terminal->focused && info.cursorStyle != GHOSTTY_CURSOR_STYLE_BLOCK_HOLLOW) {
             terminal->fill(left, top, right, bottom, terminal->cursor);
             uint32_t text = terminal->cursorText <= 0xFFFFFF ? terminal->cursorText : terminal->background;
             terminal->drawRow(cell, 1, left, top, &text);
@@ -1089,6 +1100,29 @@ extern "C" void nt_scroll_to_bottom(nt_terminal *terminal) {
 
 extern "C" void nt_set_focus(nt_terminal *terminal, int32_t focused) {
     terminal->focused = focused != 0;
+    InvalidateRect(terminal->window, nullptr, FALSE);
+}
+
+extern "C" void nt_set_cursor(nt_terminal *terminal, int32_t style, int32_t blink) {
+    // each is set only when it changes: libghostty applies a default at once while the cursor follows it, which would
+    // undo a program's DEC mode 12 on every theme change
+    if (style != terminal->defaultCursorStyle) {
+        terminal->defaultCursorStyle = style;
+        GhosttyCursorStyle value = static_cast<GhosttyCursorStyle>(style);
+        ghostty_terminal_set(terminal->emulator, GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_STYLE, &value);
+    }
+    if (blink != terminal->defaultCursorBlink) {
+        terminal->defaultCursorBlink = blink;
+        bool value = blink != 0;
+        ghostty_terminal_set(terminal->emulator, GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_BLINK, &value);
+    }
+    InvalidateRect(terminal->window, nullptr, FALSE);
+}
+
+extern "C" void nt_cursor_blink(nt_terminal *terminal, int32_t restart) {
+    bool shown = restart || !terminal->cursorBlinking || !terminal->cursorShown;
+    if (shown == terminal->cursorShown) return;
+    terminal->cursorShown = shown;
     InvalidateRect(terminal->window, nullptr, FALSE);
 }
 

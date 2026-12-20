@@ -93,9 +93,15 @@ public struct Appearance: Codable, Equatable, Sendable {
     /// text, and the palettes'. Read them through the effective sizes.
     public var sidebarFontSize: Double?
     public var interfaceFontSize: Double?
+    /// cursorStyle and cursorBlink are macOS's `AppSettings` fields of the same names: an `AppSettings.CursorStyle` raw
+    /// value, and ghostty's three-state blink. nil each is Default, which leaves ghostty.conf, then the block that blinks,
+    /// in charge. Read them through `cursor(config:)`.
+    public var cursorStyle: String?
+    public var cursorBlink: Bool?
 
     public init(theme: String? = nil, darkTheme: String? = nil, followsSystem: Bool = false, alwaysDark: Bool = false,
-                fontFamily: String? = nil, sidebarFontSize: Double? = nil, interfaceFontSize: Double? = nil) {
+                fontFamily: String? = nil, sidebarFontSize: Double? = nil, interfaceFontSize: Double? = nil,
+                cursorStyle: String? = nil, cursorBlink: Bool? = nil) {
         self.theme = theme
         self.darkTheme = darkTheme
         self.followsSystem = followsSystem
@@ -103,6 +109,8 @@ public struct Appearance: Codable, Equatable, Sendable {
         self.fontFamily = fontFamily
         self.sidebarFontSize = sidebarFontSize
         self.interfaceFontSize = interfaceFontSize
+        self.cursorStyle = cursorStyle
+        self.cursorBlink = cursorBlink
     }
 
     public init(from decoder: Decoder) throws {
@@ -114,6 +122,8 @@ public struct Appearance: Codable, Equatable, Sendable {
         fontFamily = try container.decodeIfPresent(String.self, forKey: .fontFamily)
         sidebarFontSize = try container.decodeIfPresent(Double.self, forKey: .sidebarFontSize)
         interfaceFontSize = try container.decodeIfPresent(Double.self, forKey: .interfaceFontSize)
+        cursorStyle = try container.decodeIfPresent(String.self, forKey: .cursorStyle)
+        cursorBlink = try container.decodeIfPresent(Bool.self, forKey: .cursorBlink)
     }
 
     public var effectiveSidebarFontSize: Double {
@@ -122,6 +132,18 @@ public struct Appearance: Codable, Equatable, Sendable {
 
     public var effectiveInterfaceFontSize: Double {
         AppSettings.clampInterfaceFontSize(interfaceFontSize ?? AppSettings.defaultInterfaceFontSize)
+    }
+
+    /// effectiveCursorStyle is the Cursor shape Settings shows: nil for Default, and for a shape this version does not offer.
+    public var effectiveCursorStyle: AppSettings.CursorStyle? {
+        AppSettings(cursorStyle: cursorStyle).effectiveCursorStyle
+    }
+
+    /// cursor is the cursor every terminal starts with: these choices over ghostty.conf's `cursor-style` and
+    /// `cursor-style-blink`, as a Mac's settings conf loads after it (agtermCore `TerminalCursorConfig`).
+    public func cursor(config: GhosttyConfig) -> TerminalCursorConfig {
+        TerminalCursorConfig.resolve(settings: AppSettings(cursorStyle: cursorStyle, cursorBlink: cursorBlink),
+                                     configStyle: config.cursorStyle, configBlink: config.cursorBlink)
     }
 
     /// stored is what Settings keeps for a size it shows, nil for the default.
@@ -181,13 +203,14 @@ extension TerminalTheme {
     /// chrome's.
     static let builtInBackground: UInt32 = 0x1E1E1E
 
-    /// phoneLook is the terminal drawn with `theme`, nil for the built-in colors, as a phone takes it (a Mac's
-    /// `GhosttyApp.presentationAppearance`). The cursor is the steady block this terminal draws; a palette slot the theme
-    /// leaves out goes empty, so the phone keeps the libghostty-vt default this terminal draws there too.
-    public static func phoneLook(_ theme: TerminalTheme?) -> PresentationAppearance {
+    /// phoneLook is the terminal drawn with `theme`, nil for the built-in colors, and `cursor`, as a phone takes it (a Mac's
+    /// `GhosttyApp.presentationAppearance`, whose cursor is the resolved `cursor-style` and `cursor-style-blink`, nil while
+    /// no layer sets the blink). A palette slot the theme leaves out goes empty, so the phone keeps the libghostty-vt
+    /// default this terminal draws there too.
+    public static func phoneLook(_ theme: TerminalTheme?, cursor: TerminalCursorConfig = TerminalCursorConfig()) -> PresentationAppearance {
         PresentationAppearance(foreground: PageTheme.hex(theme?.foreground ?? ChromePalette.defaultForeground),
                                background: PageTheme.hex(theme?.background ?? builtInBackground),
                                cursor: theme?.cursor.map(PageTheme.hex), palette: PageTheme.palette(theme),
-                               cursorStyle: "block", cursorBlink: false)
+                               cursorStyle: cursor.shape.rawValue, cursorBlink: cursor.blink)
     }
 }
