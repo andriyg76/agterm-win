@@ -1,4 +1,4 @@
-# run.ps1 on a GitHub-hosted Windows runner: clears the first-run privacy screen hosted images raise over the desktop,
+﻿# run.ps1 on a GitHub-hosted Windows runner: clears the first-run privacy screen hosted images raise over the desktop,
 # where screen snapshots catch it, then runs the cases with a sweeper that closes the screen if it comes back.
 #   ci-run.ps1 -App <staged folder> -Results <dir> [-Cases <folder holding run.ps1>] [-Only <names>] [-Repeat <n>]
 param(
@@ -204,14 +204,28 @@ $watcher = Start-Job -ArgumentList $deskType, $focusLog {
     }
 }
 
-# windows-11-arm's inbox wsl.exe wants an update, and any wsl.exe call (agterm lists distributions at every launch) then
-# opens a console window that holds the foreground whenever an agterm window closes (#818); no case needs a distribution
-try {
-    $wslUpdate = Start-Process wsl.exe "--update" -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $Results "wsl-update.txt")
-    if ($wslUpdate.WaitForExit(300000)) { "wsl --update exited $($wslUpdate.ExitCode)" }
-    else { $wslUpdate.Kill(); "::warning::wsl --update did not finish in 300 s" }
-    (Get-Content (Join-Path $Results "wsl-update.txt") -Raw -ErrorAction SilentlyContinue) -replace "`0", "" | Write-Host
-} catch { "::warning::wsl --update did not run: $($_.Exception.Message)" }
+# windows-11-arm has only the inbox wsl.exe stub, and something opens a visible wsl.exe console at each agterm launch
+# (#818): procs.log names every process start with its parent chain, so the console's starter shows
+$procsLog = Join-Path $Results "procs.log"
+$tracer = Start-Job -ArgumentList $procsLog {
+    param($log)
+    $names = @{}
+    try { Register-CimIndicationEvent -Query "SELECT * FROM Win32_ProcessStartTrace" -SourceIdentifier start -ErrorAction Stop }
+    catch { "::warning::no process start trace: $($_.Exception.Message)"; return }
+    while ($true) {
+        $event = Wait-Event -SourceIdentifier start
+        Remove-Event -EventIdentifier $event.EventIdentifier
+        $e = $event.SourceEventArgs.NewEvent
+        $id = [int]$e.ProcessID; $parentId = [int]$e.ParentProcessID
+        $command = (Get-CimInstance Win32_Process -Filter "ProcessId=$id" -ErrorAction SilentlyContinue).CommandLine
+        if (-not $names.ContainsKey($parentId)) {
+            $parent = Get-CimInstance Win32_Process -Filter "ProcessId=$parentId" -ErrorAction SilentlyContinue
+            $names[$parentId] = if ($parent) { "$($parent.Name)[$parentId]" } else { "?[$parentId]" }
+        }
+        $names[$id] = "$($e.ProcessName)[$id] <- $($names[$parentId])"
+        "{0:HH:mm:ss.fff} {1}`n    command: {2}" -f (Get-Date), $names[$id], $command | Add-Content $log -Encoding UTF8
+    }
+}
 
 # nothing under test uses the screen's hosts or a visible wsl.exe console, so they are closed on sight
 $sweeper = Start-Job {
@@ -243,15 +257,22 @@ try {
         if ($LASTEXITCODE) { $code = $LASTEXITCODE }
     }
 } finally {
-    Stop-Job $sweeper, $watcher
+    Stop-Job $sweeper, $watcher, $tracer
     Receive-Job $sweeper | Write-Host
     Receive-Job $watcher | Write-Host
-    Remove-Job $sweeper, $watcher -Force
+    Receive-Job $tracer | Write-Host
+    Remove-Job $sweeper, $watcher, $tracer -Force
     # which programs held the foreground, and how often, without downloading focus.log
     if (Test-Path $focusLog) {
         $held = Get-Content $focusLog | % { if ($_ -match ': (?:0x\w+ (\S+)\[|(none))') { "$($Matches[1])$($Matches[2])" } } |
             Group-Object | Sort-Object Count -Descending | % { "$($_.Name) x$($_.Count)" }
         Write-Host "foreground changes by program: $($held -join ', ')"
+    }
+    # who started the console programs, grouped without pids
+    if (Test-Path $procsLog) {
+        Get-Content $procsLog | ? { $_ -match '^\S+ ((?:wsl|wslhost|wslservice|conhost|OpenConsole|WindowsTerminal)\S*\[.*)' } |
+            % { $Matches[1] -replace '\[\d+\]', '' } | Group-Object | Sort-Object Count -Descending |
+            % { Write-Host "started $($_.Count)x: $($_.Name)" }
     }
 }
 exit $code
