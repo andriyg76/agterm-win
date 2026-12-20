@@ -199,6 +199,7 @@ extension NativeShell {
         terminal.onFocus = { [unowned self, weak terminal] in if let terminal { paneFocused(id, terminal) } }
         terminal.onKeystroke = { [unowned self, weak terminal] in if let terminal { paneTyped(id, terminal, $0) } }
         terminal.onLink = { [unowned self, weak terminal] in openLink($0, session: id, browser: $1, from: terminal) }
+        terminal.sessionName = { [unowned self] in sessionName($0) }
         terminal.onLeadReport = { [unowned self, weak terminal] in if let terminal { reportPaneLead($0, from: terminal) } }
         terminal.onTakeLead = { [unowned self, weak terminal] in if let terminal { takePaneLead(terminal) } }
         terminal.onHeldKey = { [weak self, weak terminal] in

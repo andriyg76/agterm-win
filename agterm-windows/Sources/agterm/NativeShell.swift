@@ -2196,7 +2196,12 @@ final class NativeShell {
     }
 
     func name(of id: Foundation.UUID) -> String? {
-        locals.first { $0.id == id }?.name ?? serverSession(id)?.displayName ?? namedWorkspace(id)?.name
+        sessionName(id) ?? namedWorkspace(id)?.name
+    }
+
+    /// sessionName is the name of the local or server session `id`, the one a session link selects.
+    func sessionName(_ id: Foundation.UUID) -> String? {
+        locals.first { $0.id == id }?.name ?? serverSession(id)?.displayName
     }
 
     /// namedWorkspace is the named workspace `id`, the local window's or a server's.
@@ -2454,6 +2459,11 @@ final class NativeShell {
                 select(next)
                 focus()
             }
+        case .firstSession, .lastSession:
+            if let next = command == .firstSession ? tagged.first : tagged.last, next != selected {
+                select(next)
+                focus()
+            }
         case .sessionBack, .sessionForward:
             if stepHistory(forward: command == .sessionForward) != nil { focus() }
         case .find: if !zoomed { showFindBar() }
@@ -2476,6 +2486,7 @@ final class NativeShell {
         case .settings: showSettings()
         case .selectTheme: showSettings(tab: .appearance)
         case .about: showAbout()
+        case .developerDocumentation: AppDialogs.open(NativeMenu.developerDocumentation, owner: window)
         case .editKeymap: Keys.edit(owner: window)
         case .editProfiles: editProfiles()
         case .editRemotes: editRemotes()

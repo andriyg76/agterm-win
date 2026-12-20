@@ -103,6 +103,8 @@ int32_t nt_take_lead_report(nt_terminal *terminal, uint16_t *out, int32_t capaci
 // nt_set_cover covers the pane with `title` and `hint` (both may be null) while another client leads its daemon; a null
 // title uncovers it.
 void nt_set_cover(nt_terminal *terminal, const uint16_t *title, const uint16_t *hint);
+// nt_set_link_label shows `text`, the target of the link under a Ctrl-held pointer, at the pane's bottom left; null hides it.
+void nt_set_link_label(nt_terminal *terminal, const uint16_t *text);
 int32_t nt_pwd(nt_terminal *terminal, uint16_t *out, int32_t capacity);
 void nt_select_all(nt_terminal *terminal);
 // Search reads lines by buffer index, 0 the oldest scrollback line, and selects a match, scrolling it into view.
