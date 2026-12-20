@@ -88,10 +88,10 @@ $shellCases["sidebar-add-session"] = {
     $row = @(Get-SidebarEntries $view | ? Name -eq "dev")[0]
     if (-not $row) { return @("the drawn sidebar has no 'dev' workspace") }
     $failures = @()
-    # SidebarLayout's add rect: statusSide (18) wide, ending trailing (8) units before the layout's width, which leaves
-    # the scroll bar's 17 units out of the row UI Automation reports
+    # SidebarLayout's add rect: statusSide (18) wide, ending trailing (8) units before the row's edge, since rows that fit
+    # leave no strip for a scroll bar (#829)
     $scale = [AgtermWin32]::GetDpiForWindow($window) / 96.0
-    $plus = [pscustomobject]@{ X = [int]($row.Rect.X + $row.Rect.Width - (17 + 8 + 9) * $scale); Y = [int]($row.Rect.Y + $row.Rect.Height / 2) }
+    $plus = [pscustomobject]@{ X = [int]($row.Rect.X + $row.Rect.Width - (8 + 9) * $scale); Y = [int]($row.Rect.Y + $row.Rect.Height / 2) }
     [AgtermCursor]::SetCursorPos($plus.X - [int](60 * $scale), $plus.Y) | Out-Null
     Start-Sleep -Milliseconds 100
     [AgtermCursor]::SetCursorPos($plus.X, $plus.Y) | Out-Null
@@ -105,6 +105,26 @@ $shellCases["sidebar-add-session"] = {
     if (@(Get-SessionNodes $state).Count -ne 3) { $failures += "the window holds $(@(Get-SessionNodes $state).Count) sessions after the +, not 3" }
     Start-Sleep -Milliseconds 400
     Save-Snapshot $Shell "sidebar-add-session-added"
+
+    # rows that no longer fit make room for the scroll bar: the + moves left with the client edge and still adds (#829)
+    Note "a scrolling sidebar keeps the + clickable beside the scroll bar"
+    foreach ($n in 1..14) { Invoke-Ctl $state @("session", "new", "--name", "more $n", "--command", "cmd.exe /d /k", "--workspace", $dev, "--no-select") | Out-Null }
+    $before = @((Invoke-Ctl $state @("tree")).result.tree.workspaces | ? { $_.id -eq $dev } | % { $_.sessions }).Count
+    $wide = $row.Rect.Width
+    $row = Wait-Until { $r = @(Get-SidebarEntries $view | ? Name -eq "dev")[0]; if ($r -and $r.Rect.Width -lt $wide) { $r } } 5
+    if (-not $row) { return $failures + "more sessions than fit never showed the scroll bar (dev's row stayed $wide wide)" }
+    # UI Automation's row ends at the client edge, which the shown scroll bar moves in by the strip the rows leave it
+    $plus = [pscustomobject]@{ X = [int]($row.Rect.X + $row.Rect.Width - (8 + 9) * $scale); Y = [int]($row.Rect.Y + $row.Rect.Height / 2) }
+    [AgtermCursor]::SetCursorPos($plus.X - [int](60 * $scale), $plus.Y) | Out-Null
+    Start-Sleep -Milliseconds 100
+    [AgtermCursor]::SetCursorPos($plus.X, $plus.Y) | Out-Null
+    Start-Sleep -Milliseconds 400
+    Save-Snapshot $Shell "sidebar-add-session-scrolling"
+    $cell = [AgtermSidebarKeys]::ToClient($view, $plus.X, $plus.Y)
+    Click-Bar $view $cell.X $cell.Y
+    if (-not (Wait-Until { @((Invoke-Ctl $state @("tree")).result.tree.workspaces | ? { $_.id -eq $dev } | % { $_.sessions }).Count -eq $before + 1 } 10)) {
+        $failures += "with the scroll bar shown, a click on dev's + did not add a session"
+    }
     [AgtermCursor]::SetCursorPos(0, 0) | Out-Null
     $failures
 }

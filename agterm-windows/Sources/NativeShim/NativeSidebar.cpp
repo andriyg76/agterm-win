@@ -450,7 +450,9 @@ void updateScrollBar(Sidebar *sidebar) {
     if (sidebar->offset > most) sidebar->offset = most;
     if (sidebar->offset < 0) sidebar->offset = 0;
     SCROLLINFO info{sizeof(info)};
-    info.fMask = SIF_RANGE | SIF_PAGE | SIF_POS | SIF_DISABLENOSCROLL;
+    // no SIF_DISABLENOSCROLL: it sets WS_VSCROLL without a frame change, after which ShowScrollBar takes the bar for shown
+    // and the client never gives it room, so it never appears (#829)
+    info.fMask = SIF_RANGE | SIF_PAGE | SIF_POS;
     info.nMin = 0;
     info.nMax = static_cast<int>(px(sidebar, sidebar->contentHeight));
     info.nPage = static_cast<UINT>(px(sidebar, view)) + 1;
