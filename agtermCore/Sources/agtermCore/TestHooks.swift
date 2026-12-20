@@ -10,6 +10,8 @@ public enum TestHook: String, CaseIterable, Sendable {
     /// the waits `TestHooks.deadline` reads take `shortDeadlineScale` of their time, so a case reaches a timeout's
     /// outcome without waiting it out
     case shortDeadlines = "short-deadlines"
+    /// an isolated Windows test instance writes the taskbar Jump List too, which only the user's own agterm does otherwise
+    case jumpList = "jump-list"
 }
 
 /// TestHooks reads `AGTERM_TEST_HOOKS`, a comma-separated list of hook names, in every build.
