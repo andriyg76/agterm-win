@@ -192,7 +192,7 @@ public struct NativeSettings: Codable, Equatable, Sendable {
     public func save(to url: URL) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(self).write(to: url, options: .atomic)
+        try encoder.encode(self).writeAtomically(to: url)
     }
 
     // decodes a file from an older build, which lacks later fields, with their defaults
