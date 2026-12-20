@@ -20,6 +20,14 @@ on:
         description: The commit the package was built from; empty for the caller's checkout.
         type: string
         default: ""
+      cases:
+        description: Comma-separated wildcard case names; all when empty.
+        type: string
+        default: ""
+      repeat:
+        description: How many times to run them, each round in its own results folder.
+        type: number
+        default: 1
 
 jobs:
   app:
@@ -69,9 +77,11 @@ jobs:
       - name: Integration
         env:
           AGTERM_WIN_SERVER_ZIP: ${{ runner.temp }}\ci-server
+          ONLY: ${{ inputs.cases }}
+          REPEAT: ${{ inputs.repeat }}
         run: >-
           ./agterm-windows/tests/integration/ci-run.ps1 -App "$env:RUNNER_TEMP\agterm-win" -Results "$env:RUNNER_TEMP\results"
-          -Cases $env:CASES
+          -Cases $env:CASES -Only "$env:ONLY" -Repeat $env:REPEAT
       - if: always()
         uses: actions/upload-artifact@v7
         with:

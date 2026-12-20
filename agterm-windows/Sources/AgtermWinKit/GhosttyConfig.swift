@@ -3,14 +3,18 @@ import agtermCore
 
 /// GhosttyConfig is what agterm-win's terminal takes from the Ghostty config files: the global
 /// `~/.config/ghostty/config` when Settings ▸ General folds it in, then `<config dir>/ghostty.conf`, each overriding the
-/// one before, as on macOS. agterm-win draws its own terminal, so only the theme, font, color and `progress-style` keys
-/// apply; any other key is reported. Settings win where they choose something (`TerminalAppearance`).
+/// one before, as on macOS. agterm-win draws its own terminal, so only the theme, font, color, cursor and `progress-style`
+/// keys apply; any other key is reported. Settings win where they choose something (`TerminalAppearance`).
 public struct GhosttyConfig: Equatable, Sendable {
     public var theme: String?
     public var fontFamily: String?
     public var fontPoints: Float?
     /// progressStyle is `progress-style`: while false, programs' OSC 9;4 reports are dropped, as on macOS.
     public var progressStyle = true
+    /// cursorStyle and cursorBlink are `cursor-style` and `cursor-style-blink`, nil while the files set none (an empty
+    /// value resets either, as in ghostty); Settings ▸ Appearance layers its cursor over them (`Appearance.cursor`).
+    public var cursorStyle: TerminalCursorConfig.Shape?
+    public var cursorBlink: Bool?
     /// colors are the color keys the files set, drawn over the theme's.
     public var colors = TerminalTheme()
     public var diagnostics: [KeymapDiagnostic] = []
@@ -18,7 +22,8 @@ public struct GhosttyConfig: Equatable, Sendable {
     public static let fileName = "ghostty.conf"
     static let colorKeys: Set<String> = ["foreground", "background", "cursor-color", "cursor-text", "selection-background",
                                          "selection-foreground", "palette"]
-    static let appliedKeys: Set<String> = colorKeys.union(["theme", "font-family", "font-size", "config-file", "progress-style"])
+    static let appliedKeys: Set<String> = colorKeys.union(["theme", "font-family", "font-size", "config-file", "progress-style",
+                                                                      "cursor-style", "cursor-style-blink"])
 
     public init() {}
 
@@ -41,6 +46,21 @@ public struct GhosttyConfig: Equatable, Sendable {
                 case "true": progressStyle = true
                 case "false": progressStyle = false
                 default: diagnostics.append(KeymapDiagnostic(line: 0, message: "progress-style '\(value)' is not true or false"))
+                }
+            case "cursor-style":
+                if value.isEmpty {
+                    cursorStyle = nil
+                } else if let shape = TerminalCursorConfig.Shape(rawValue: value) {
+                    cursorStyle = shape
+                } else {
+                    diagnostics.append(KeymapDiagnostic(line: 0, message: "cursor-style '\(value)' is not block, bar, underline or block_hollow"))
+                }
+            case "cursor-style-blink":
+                switch value {
+                case "": cursorBlink = nil
+                case "true": cursorBlink = true
+                case "false": cursorBlink = false
+                default: diagnostics.append(KeymapDiagnostic(line: 0, message: "cursor-style-blink '\(value)' is not true or false"))
                 }
             case _ where Self.colorKeys.contains(key): colorLines.append("\(key) = \(value)")
             case "config-file": break
@@ -103,7 +123,7 @@ public struct GhosttyConfig: Equatable, Sendable {
     public static let starter = """
         # agterm-win ghostty.conf: terminal settings in Ghostty's `key = value` form, read only by agterm.
         # Edit > Preferences > Reload Config, or `agtermctl config reload`, applies an edit made here.
-        # Settings > Appearance wins where it chooses a theme, a font or a size other than the default.
+        # Settings > Appearance wins where it chooses a theme, a font, a size or a cursor other than the default.
         # agterm-win draws its own terminal, so these keys apply and any other is reported:
         #
         # theme = Catppuccin Mocha
@@ -117,6 +137,8 @@ public struct GhosttyConfig: Equatable, Sendable {
         # selection-background = #585b70
         # selection-foreground = #cdd6f4
         # palette = 1=#f38ba8
+        # cursor-style = bar
+        # cursor-style-blink = false
         # config-file = ?more.conf
 
         """

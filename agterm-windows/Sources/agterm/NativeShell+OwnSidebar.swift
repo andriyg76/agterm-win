@@ -134,6 +134,8 @@ extension NativeShell {
             value.progress_percent = Int32(content?.progress?.progress.percent ?? -1)
             value.tag = ownTag(entry.id) ?? 0
             value.depth = Int32(entry.depth)
+            // Settings ▸ Appearance ▸ Workspace name weight, a Mac's; a session's name keeps the regular weight
+            value.name_weight = entry.isWorkspace ? TerminalAppearance.workspaceWeight.fontWeight : 0
             entries.append(value)
         }
         var pointers: [UnsafeMutablePointer<UInt16>] = []
@@ -164,23 +166,42 @@ extension NativeShell {
         if revealed { nt_sidebar_scroll_to(ownSidebar, offset, 0) }
     }
 
-    /// ownSidebarClick does what a click on the drawn sidebar asks: a chevron folds, a workspace's "+" adds a session there,
-    /// a session is selected.
+    /// ownSidebarClick does what a click on the drawn sidebar asks (`SidebarLayout.click`): a workspace's "+" adds a session
+    /// there; a chevron, a workspace's icon and a double click fold, a click on a workspace row folds it too under Settings ▸
+    /// General ▸ Click a workspace row to expand or collapse, as on a Mac, and a session is selected.
     func ownSidebarClick(_ point: NtSidebarPoint) {
         guard let layout = ownLayout, let hit = layout.hit(x: point.x, y: point.y) else { return }
         let entry = layout.entries[hit.index]
         guard let tag = ownTag(entry.id) else { return }
         if hit.part == .add, point.kind == 1, launchInWorkspace(tag) { return }
-        // a chevron folds, as a double click does; a click on a workspace only puts the keyboard on it, as on the TreeView
-        if hit.part == .chevron || (point.kind == 2 && entry.hasChildren) {
-            ownFold(tag, expanded: !entry.expanded)
-            return
+        // another click on the same row, a double click's second press above all, drops the fold its first press left waiting;
+        // a click on another row leaves it
+        ownRowFold[entry.id, default: 0] += 1
+        switch SidebarLayout.click(hit.part, double: point.kind == 2, isWorkspace: entry.isWorkspace, hasChildren: entry.hasChildren,
+                                   rowClickExpands: settings.general.rowClickExpands) {
+        case .fold: ownFold(tag, expanded: !entry.expanded)
+        case .foldLater:
+            ownMoveCaret(to: hit.index)
+            foldRowLater(entry.id)
+        case .caret: ownMoveCaret(to: hit.index)
+        case .select:
+            // Ctrl toggles a session's mark and Shift marks a run of them, for a drag of several, as on the TreeView
+            if point.keys != 0 { return markRow(tag, mode: point.keys & 1 != 0 ? 1 : 2) }
+            userSelected(tag)
         }
-        // a double click on an entry with nothing to fold is a click, as on the TreeView
-        if entry.isWorkspace { return ownMoveCaret(to: hit.index) }
-        // Ctrl toggles a session's mark and Shift marks a run of them, for a drag of several, as on the TreeView
-        if point.keys != 0 { return markRow(tag, mode: point.keys & 1 != 0 ? 1 : 2) }
-        userSelected(tag)
+    }
+
+    /// foldRowLater folds workspace `id` once Windows' double-click time has passed, as a Mac's row click waits out its
+    /// double-click interval, unless another click came first or the setting went off meanwhile.
+    private func foldRowLater(_ id: Foundation.UUID) {
+        let fold = ownRowFold[id]
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(Int(GetDoubleClickTime()))) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.ownRowFold[id] == fold, self.settings.general.rowClickExpands,
+                      let entry = self.ownLayout?.entries.first(where: { $0.id == id }), entry.hasChildren, let tag = self.ownTag(id) else { return }
+                self.ownFold(tag, expanded: !entry.expanded)
+            }
+        }
     }
 
     func ownTag(_ id: Foundation.UUID) -> Int64? {

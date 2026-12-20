@@ -1193,7 +1193,7 @@ $shellCases["phone-theme"] = {
     $on = & $look
     $palette = @($on.palette)
     if ($on.background -ne "#f9f9f9" -or $on.foreground -ne "#2a2c33" -or $on.cursor -ne "#bbbbbb" -or $palette.Count -ne 16 -or
-        $palette[4] -ne "#2f5af3" -or $on.cursorStyle -ne "block" -or $on.cursorBlink -ne $false) {
+        $palette[4] -ne "#2f5af3" -or $on.cursorStyle -ne "block" -or $null -ne $on.cursorBlink) {
         $failures += "a phone does not get Atom One Light: $($on | ConvertTo-Json -Compress)"
     }
 

@@ -146,6 +146,8 @@ $shellCases["wsl-at-launch"] = {
 # Get-ListedDistribution is the first distribution `wsl -l -q` lists that can hold a server, nil without one.
 function Get-ListedDistribution {
     $ErrorActionPreference = "Continue"
+    # without a distribution the inbox wsl.exe opens a `wsl --update` console instead (#818)
+    if (-not (Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss -ErrorAction SilentlyContinue | ? PSChildName -like "{*")) { return }
     $listed = @((& wsl.exe -l -q 2>$null | Out-String) -replace "`0", "" -split "`r?`n" | % { $_.Trim() } | ? { $_ -and $_ -notlike "docker-desktop*" })
     if ($LASTEXITCODE -eq 0) { $listed | Select-Object -First 1 }
 }

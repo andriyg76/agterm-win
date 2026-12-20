@@ -151,7 +151,8 @@ struct Info {
     uint32_t mouseClick, mouseDrag, mouseMotion, mouseSGR, mouseSGRPixels, bracketedPaste;
     int32_t keyboardFlags;
     uint32_t scrollTop, scrollBottom, markCount, focusReporting, synchronizedOutput, win32InputMode, dynamicBackground;
-    int32_t cursorShape;
+    int32_t cursorStyle;  // a GhosttyCursorStyle, DECSCUSR's or the default nt_set_cursor gave
+    uint32_t cursorBlinking;  // DEC mode 12, which DECSCUSR sets too
 };
 
 D2D1_COLOR_F color(uint32_t rgb) { return D2D1::ColorF(rgb); }
@@ -267,6 +268,11 @@ struct nt_terminal {
     uint32_t columns = 80, rows = 24;
     int32_t scroll = 0;
     bool focused = true;
+    // the cursor DECSCUSR 0 and a reset restore, as nt_set_cursor last gave it (-1 before); cursorShown is the blink's
+    // phase, and cursorBlinking whether the last frame's cursor blinks, which nt_cursor_blink toggles the phase for
+    int32_t defaultCursorStyle = -1, defaultCursorBlink = -1;
+    bool cursorShown = true, cursorBlinking = false;
+    float mute = 0;  // nt_set_mute's wash of the background over the frame, 0 for none
     bool attention = false;  // a bell since nt_take_attention
     bool notified = false;   // an OSC 9 or 777 notification since nt_take_notification, the last one's text below
     Text notificationTitle, notificationBody;
@@ -297,6 +303,8 @@ struct nt_terminal {
     bool leadReported = false;
     // coverTitle is non-empty while the pane is covered because another client leads its zmx daemon
     Text coverTitle, coverHint;
+    // linkLabel is the target of the link under a Ctrl-held pointer, drawn at the pane's bottom left; empty when none
+    Text linkLabel;
     Buffer<UINT16> glyphs;
     Buffer<FLOAT> advances;
 
@@ -335,12 +343,13 @@ struct nt_terminal {
         result.bracketedPaste = mode(2004);
         result.focusReporting = mode(1004);
         result.synchronizedOutput = mode(2026);
+        result.cursorStyle = GHOSTTY_CURSOR_STYLE_BLOCK;
         if (render && ghostty_render_state_update(render, emulator) == GHOSTTY_SUCCESS) {
             GhosttyRenderStateCursor cursor{};
             cursor.size = sizeof(cursor);
             if (ghostty_render_state_get(render, GHOSTTY_RENDER_STATE_DATA_CURSOR, &cursor) == GHOSTTY_SUCCESS) {
-                result.cursorShape = cursor.visual_style == GHOSTTY_CURSOR_STYLE_UNDERLINE ? 3
-                    : cursor.visual_style == GHOSTTY_CURSOR_STYLE_BAR ? 5 : 1;
+                result.cursorStyle = cursor.visual_style;
+                result.cursorBlinking = cursor.blinking;
             }
         }
         return result;
@@ -743,6 +752,69 @@ struct nt_terminal {
                          D2D1::RectF(0, middle + 4, size.width, middle + 24), brush.Get());
     }
 
+    // paintLinkLabel draws linkLabel in a small panel at the bottom left, as a Mac's LinkHoverLabel: 11 pt, one line cut
+    // in the middle to the pane's width
+    void paintLinkLabel() {
+        D2D1_SIZE_F size = target->GetSize();
+        float margin = 6, padX = 6, padY = 3, room = size.width - 2 * margin - 2 * padX;
+        if (room <= 0) return;
+        Com<IDWriteTextFormat> format;
+        dwrite->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
+                                 11.f, L"", format.put());
+        if (!format) return;
+        format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+        // a target's both ends say where it goes, so a label wider than the pane loses its middle, never its end
+        Text shown;
+        auto lay = [&](size_t keep) {
+            shown.clear();
+            if (keep >= linkLabel.size()) {
+                shown.append(linkLabel.data(), linkLabel.size());
+            } else {
+                size_t head = keep / 2, tail = keep - head;
+                if (head > 0 && IS_HIGH_SURROGATE(linkLabel.data()[head - 1])) head--;
+                if (tail > 0 && IS_LOW_SURROGATE(linkLabel.data()[linkLabel.size() - tail])) tail--;
+                shown.append(linkLabel.data(), head);
+                shown.append(L"\u2026", 1);
+                shown.append(linkLabel.data() + linkLabel.size() - tail, tail);
+            }
+            Com<IDWriteTextLayout> made;
+            dwrite->CreateTextLayout(shown.data(), static_cast<UINT32>(shown.size()), format.Get(), room, size.height, made.put());
+            return made;
+        };
+        auto fits = [&](IDWriteTextLayout *candidate) {
+            DWRITE_TEXT_METRICS metrics{};
+            return candidate && SUCCEEDED(candidate->GetMetrics(&metrics)) && metrics.widthIncludingTrailingWhitespace <= room;
+        };
+        Com<IDWriteTextLayout> layout = lay(linkLabel.size());
+        if (!layout) return;
+        if (!fits(layout.Get())) {
+            size_t low = 0, high = linkLabel.size() - 1;
+            while (low < high) {
+                size_t middle = (low + high + 1) / 2;
+                Com<IDWriteTextLayout> candidate = lay(middle);
+                if (fits(candidate.Get())) low = middle; else high = middle - 1;
+            }
+            layout = lay(low);
+            if (!layout) return;
+        }
+        DWRITE_TEXT_METRICS metrics{};
+        layout->GetMetrics(&metrics);
+        float width = lesser(metrics.widthIncludingTrailingWhitespace, room), height = metrics.height;
+        D2D1_RECT_F box = D2D1::RectF(margin, size.height - margin - height - 2 * padY, margin + width + 2 * padX, size.height - margin);
+        D2D1_COLOR_F panel = color(background);
+        panel.a = 0.92f;
+        brush->SetColor(panel);
+        target->FillRoundedRectangle(D2D1::RoundedRect(box, 5, 5), brush.Get());
+        D2D1_COLOR_F edge = color(foreground);
+        edge.a = 0.25f;
+        brush->SetColor(edge);
+        float half = 0.5f / scale();
+        target->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(box.left + half, box.top + half, box.right - half, box.bottom - half), 5, 5),
+                                     brush.Get(), 1 / scale());
+        brush->SetColor(color(foreground));
+        target->DrawTextLayout(D2D1::Point2F(box.left + padX, box.top + padY), layout.Get(), brush.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+    }
+
     void updateTitle() {
         GhosttyString value{};
         ghostty_terminal_get(emulator, GHOSTTY_TERMINAL_DATA_TITLE, &value);
@@ -1041,7 +1113,9 @@ extern "C" void nt_paint(nt_terminal *terminal) {
         target->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(size.width - width - inset, y + inset, size.width - inset, y + height - inset),
                                                        width / 2, width / 2), terminal->brush.Get());
     }
+    terminal->cursorBlinking = false;
     if (scroll == 0 && info.cursorVisible && info.cursorRow < rows && columns > 0) {
+        terminal->cursorBlinking = terminal->focused && info.cursorBlinking;
         uint32_t column = lesser(info.cursorColumn, columns - 1);
         const Cell *cell = &terminal->grid[static_cast<size_t>(info.cursorRow) * columns + column];
         if (cell->width == 0 && column > 0) {
@@ -1050,13 +1124,16 @@ extern "C" void nt_paint(nt_terminal *terminal) {
         }
         float left = origin + column * terminal->cellWidth, top = origin + info.cursorRow * terminal->cellHeight;
         float right = left + greater<uint32_t>(cell->width, 1) * terminal->cellWidth, bottom = top + terminal->cellHeight;
-        // DECSCUSR: 0-2 block, 3-4 underline, 5-6 bar; blinking variants draw steady
+        // libghostty's renderer rule: a blinking cursor is gone in the blink's off phase, and an unfocused pane's cursor
+        // is always the hollow block, which marks the pane without focus
         float stroke = roundf(2 * terminal->scale()) / terminal->scale();
-        if (info.cursorShape >= 3 && info.cursorShape <= 4) {
+        if (terminal->cursorBlinking && !terminal->cursorShown) {
+            // the off phase draws nothing
+        } else if (terminal->focused && info.cursorStyle == GHOSTTY_CURSOR_STYLE_UNDERLINE) {
             terminal->fill(left, bottom - stroke, right, bottom, terminal->cursor);
-        } else if (info.cursorShape >= 5 && info.cursorShape <= 6) {
+        } else if (terminal->focused && info.cursorStyle == GHOSTTY_CURSOR_STYLE_BAR) {
             terminal->fill(left, top, left + stroke, bottom, terminal->cursor);
-        } else if (terminal->focused) {
+        } else if (terminal->focused && info.cursorStyle != GHOSTTY_CURSOR_STYLE_BLOCK_HOLLOW) {
             terminal->fill(left, top, right, bottom, terminal->cursor);
             uint32_t text = terminal->cursorText <= 0xFFFFFF ? terminal->cursorText : terminal->background;
             terminal->drawRow(cell, 1, left, top, &text);
@@ -1067,6 +1144,15 @@ extern "C" void nt_paint(nt_terminal *terminal) {
                                   1 / terminal->scale());
         }
     }
+    if (terminal->mute > 0) {
+        // the background over everything fades text toward it and leaves background pixels as they were
+        D2D1_COLOR_F wash = color(terminal->background);
+        wash.a = terminal->mute;
+        terminal->brush->SetColor(wash);
+        D2D1_SIZE_F size = target->GetSize();
+        target->FillRectangle(D2D1::RectF(0, 0, size.width, size.height), terminal->brush.Get());
+    }
+    if (!terminal->linkLabel.empty()) terminal->paintLinkLabel();
     if (target->EndDraw() == D2DERR_RECREATE_TARGET) {
         terminal->markBitmap.Reset();
         terminal->brush.Reset();
@@ -1089,6 +1175,36 @@ extern "C" void nt_scroll_to_bottom(nt_terminal *terminal) {
 
 extern "C" void nt_set_focus(nt_terminal *terminal, int32_t focused) {
     terminal->focused = focused != 0;
+    InvalidateRect(terminal->window, nullptr, FALSE);
+}
+
+extern "C" void nt_set_cursor(nt_terminal *terminal, int32_t style, int32_t blink) {
+    // each is set only when it changes: libghostty applies a default at once while the cursor follows it, which would
+    // undo a program's DEC mode 12 on every theme change
+    if (style != terminal->defaultCursorStyle) {
+        terminal->defaultCursorStyle = style;
+        GhosttyCursorStyle value = static_cast<GhosttyCursorStyle>(style);
+        ghostty_terminal_set(terminal->emulator, GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_STYLE, &value);
+    }
+    if (blink != terminal->defaultCursorBlink) {
+        terminal->defaultCursorBlink = blink;
+        bool value = blink != 0;
+        ghostty_terminal_set(terminal->emulator, GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_BLINK, &value);
+    }
+    InvalidateRect(terminal->window, nullptr, FALSE);
+}
+
+extern "C" void nt_set_mute(nt_terminal *terminal, float opacity) {
+    float mute = clamped(opacity, 0.0f, 1.0f);
+    if (mute == terminal->mute) return;
+    terminal->mute = mute;
+    InvalidateRect(terminal->window, nullptr, FALSE);
+}
+
+extern "C" void nt_cursor_blink(nt_terminal *terminal, int32_t restart) {
+    bool shown = restart || !terminal->cursorBlinking || !terminal->cursorShown;
+    if (shown == terminal->cursorShown) return;
+    terminal->cursorShown = shown;
     InvalidateRect(terminal->window, nullptr, FALSE);
 }
 
@@ -1375,6 +1491,16 @@ extern "C" void nt_set_cover(nt_terminal *terminal, const uint16_t *title, const
     terminal->coverHint.clear();
     if (title) terminal->coverTitle.append(reinterpret_cast<const wchar_t *>(title), wcslen(reinterpret_cast<const wchar_t *>(title)));
     if (hint) terminal->coverHint.append(reinterpret_cast<const wchar_t *>(hint), wcslen(reinterpret_cast<const wchar_t *>(hint)));
+    InvalidateRect(terminal->window, nullptr, FALSE);
+}
+
+extern "C" void nt_set_link_label(nt_terminal *terminal, const uint16_t *text) {
+    const wchar_t *wide = text ? reinterpret_cast<const wchar_t *>(text) : L"";
+    size_t length = wcslen(wide);
+    Text &label = terminal->linkLabel;
+    if (label.size() == length && (length == 0 || wmemcmp(label.data(), wide, length) == 0)) return;
+    label.clear();
+    label.append(wide, length);
     InvalidateRect(terminal->window, nullptr, FALSE);
 }
 

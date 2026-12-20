@@ -1,9 +1,11 @@
 # Settings > Interface's Workspace chevrons off: a workspace row draws no fold button and a click there selects it, while
-# a top-level session keeps its companions' triangle. Dot-sourced by shell-cases.ps1.
+# a top-level session keeps its companions' triangle. Settings > General's row click is off here, since a row click
+# folds a workspace anywhere on its row (#816). Dot-sourced by shell-cases.ps1.
 
 $shellPreparations["sidebar-chevrons"] = {
     param($state)
-    Set-Content (Join-Path $state "native.json") '{"interface": {"hiddenInterfaceElements": ["workspaceChevrons", "workspaceIcons"]}}'
+    Set-Content (Join-Path $state "native.json") ('{"interface": {"hiddenInterfaceElements": ["workspaceChevrons", "workspaceIcons"]}, ' +
+        '"general": {"workspaceRowClickExpands": false}}')
 }
 
 # Get-ButtonInk counts the pixels of the sidebar's `Row`-th row, left of its icon column, that differ from the row's

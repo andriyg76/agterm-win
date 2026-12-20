@@ -49,6 +49,17 @@ void nt_set_focus(nt_terminal *terminal, int32_t focused);
 int32_t nt_bracketed_paste(nt_terminal *terminal);
 // nt_cursor_column is the cursor's zero-based column on the grid.
 int32_t nt_cursor_column(nt_terminal *terminal);
+// nt_set_cursor sets the cursor DECSCUSR 0, a reset and a fresh screen take, and the cursor now while no program has
+// picked its own: `style` is libghostty's GhosttyCursorStyle (0 bar, 1 block, 2 underline, 3 hollow block), `blink` 1 to
+// start blinking (DEC mode 12).
+void nt_set_cursor(nt_terminal *terminal, int32_t style, int32_t blink);
+// nt_set_mute washes the whole frame, the lead cover aside, with the terminal's background at `opacity` (0...1), which
+// fades the text and leaves the background as it was: an inactive split pane, or a pane behind a floating overlay. 0 is
+// none.
+void nt_set_mute(nt_terminal *terminal, float opacity);
+// nt_cursor_blink steps the blink: with `restart` it shows the cursor, else it flips the phase while the focused cursor
+// blinks and keeps it shown otherwise. The caller's timer paces it.
+void nt_cursor_blink(nt_terminal *terminal, int32_t restart);
 // nt_application_cursor is DECCKM: arrows, Home and End are SS3 sequences while a program has set it.
 int32_t nt_application_cursor(nt_terminal *terminal);
 // Selection in client pixels: `mode` 0 selects cells, 1 words, 2 lines; a start without movement selects nothing.
@@ -103,6 +114,8 @@ int32_t nt_take_lead_report(nt_terminal *terminal, uint16_t *out, int32_t capaci
 // nt_set_cover covers the pane with `title` and `hint` (both may be null) while another client leads its daemon; a null
 // title uncovers it.
 void nt_set_cover(nt_terminal *terminal, const uint16_t *title, const uint16_t *hint);
+// nt_set_link_label shows `text`, the target of the link under a Ctrl-held pointer, at the pane's bottom left; null hides it.
+void nt_set_link_label(nt_terminal *terminal, const uint16_t *text);
 int32_t nt_pwd(nt_terminal *terminal, uint16_t *out, int32_t capacity);
 void nt_select_all(nt_terminal *terminal);
 // Search reads lines by buffer index, 0 the oldest scrollback line, and selects a match, scrolling it into view.
@@ -181,6 +194,8 @@ typedef struct NtSidebarEntry {
     int32_t depth;
     // tip_text is shown on hover whether or not the entry is cut short; empty for none
     const uint16_t *tip_text;
+    // name_weight is the DirectWrite weight the name is drawn in (300 light ... 700 bold), 0 for the regular one
+    int32_t name_weight;
     // add is a workspace's add-session "+", drawn only while the pointer is over the entry; empty for none
     double add[4];
 } NtSidebarEntry;

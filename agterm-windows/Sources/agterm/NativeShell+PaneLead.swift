@@ -35,7 +35,8 @@ extension NativeShell {
         RemoteRespawnBook.shared.acknowledged(pane: pane)
         log("native shell: pane \(pane) reports lead role \(role.rawValue)")
         syncLeadCover(terminal)
-        store.leadRoleChanged()
+        // each attach reports its role, so a shown completion whose daemon this attach found replaced clears here
+        store.leadRoleChanged(pane: pane)
         if ZmxLeadBook.shared.takeClaim(pane: pane), role != .leader {
             terminal.reattach?(ZmxLeadAttachment(claim: true))
             return

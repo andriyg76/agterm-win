@@ -41,3 +41,41 @@ $shellCases["attention-navigation"] = {
     if ($previous.result.id -ne $c) { $failures += "session go prev-attention from a went to '$($previous.result.id)', not the blocked c" }
     $failures
 }
+
+# Navigate > First Session and Last Session select the ends of the sidebar order, and Help > Developer Documentation… is
+# in the command palette, which reads the menus (#817); the case does not run it, since it opens a browser.
+$shellCases["navigate-first-last"] = {
+    param($Shell)
+    $state = $Shell.State
+    $window = Get-ShellWindow $Shell
+    if (-not $window) { return @("no visible agterm-shell window") }
+    $a = New-PowerShellSession $state @("--name", "a")
+    $b = New-PowerShellSession $state @("--name", "b")
+    $c = New-PowerShellSession $state @("--name", "c")
+    if (-not ($a -and $b -and $c)) { return @("session new failed") }
+    Get-SessionNodes $state | ? { @($a, $b, $c) -notcontains $_.id } | % { Invoke-Ctl $state @("session", "close", "--target", $_.id) | Out-Null }
+    if (-not (Wait-Until { @(Get-SessionNodes $state).Count -eq 3 } 10)) { return @("the window did not settle on three sessions") }
+    $failures = @()
+    foreach ($step in @(@("First Session", $a, "first-session"), @("Last Session", $c, "last-session"))) {
+        Invoke-Ctl $state @("session", "select", "--target", $b) | Out-Null
+        Note "Navigate > $($step[0])"
+        $palette = Open-Palette $window $true
+        if (-not $palette) { return $failures + "the command palette did not open" }
+        [AgtermInput]::SetText($palette.Edit, $step[0].ToLower())
+        if (-not (Wait-Until { @(Get-Rows $palette)[0] -eq $step[0] } 5)) {
+            Send-Key $palette.Edit 0x1B
+            return $failures + "the command palette has no $($step[0])"
+        }
+        Save-Snapshot $Shell $step[2]
+        Send-Key $palette.Edit 0x0D
+        if (-not (Wait-Until { (Get-Active $state).id -eq $step[1] } 5)) { $failures += "$($step[0]) from b selected '$((Get-Active $state).name)'" }
+    }
+    Note "Help > Developer Documentation…"
+    $palette = Open-Palette $window $true
+    if (-not $palette) { return $failures + "the command palette did not open" }
+    [AgtermInput]::SetText($palette.Edit, "developer documentation")
+    if (Wait-Until { @(Get-Rows $palette)[0] -eq "Developer Documentation…" } 5) { Save-Snapshot $Shell "developer-documentation" }
+    else { $failures += "the command palette has no Developer Documentation…" }
+    Send-Key $palette.Edit 0x1B
+    $failures
+}

@@ -10,14 +10,14 @@ extension NativeShell {
     /// chromePalette colors menus, the sidebar, cards and palettes from the selected theme, or High Contrast's colors.
     var chromePalette: ChromePalette {
         if let system = TerminalAppearance.systemColors { return ChromePalette.system(system) }
-        return ChromePalette.recompute(theme: TerminalAppearance.selected, sidebarTint: settings.sidebarTint)
+        return ChromePalette.recompute(theme: TerminalAppearance.selected, sidebarTint: settings.sidebarTint, sidebarShift: TerminalAppearance.sidebarShift)
     }
 
     /// framePalette colors the title bar, the window frame and the sidebar footer from the terminal's theme, which
     /// Always dark terminal and title bar keeps dark.
     var framePalette: ChromePalette {
         if let system = TerminalAppearance.systemColors { return ChromePalette.system(system) }
-        return ChromePalette.recompute(theme: NativeTerminal.theme, sidebarTint: settings.sidebarTint)
+        return ChromePalette.recompute(theme: NativeTerminal.theme, sidebarTint: settings.sidebarTint, sidebarShift: TerminalAppearance.sidebarShift)
     }
 
     /// pageStripColors color a page overlay's strip over the terminal it covers, as `framePalette` colors the frame.
@@ -96,9 +96,14 @@ extension NativeShell {
     }
 
     /// sidebarShown is whether the tree is on screen: a zoom and the dashboard take the window without it.
-    var sidebarShown: Bool { settings.sidebarVisible && !zoomed && dashboard == nil }
+    var sidebarShown: Bool { sidebarVisible && !zoomed && dashboard == nil }
 
-    var sidebarVisible: Bool { settings.sidebarVisible }
+    /// sidebarVisible is Show or Hide Sidebar, which Settings ▸ Interface ▸ Active window only turns off in every window
+    /// but the frontmost while several are open (agtermCore `InactiveWindowSidebar`).
+    var sidebarVisible: Bool {
+        InactiveWindowSidebar.shows(visible: settings.sidebarVisible, activeOnly: settings.interface.activeWindowOnly,
+                                    frontmost: NativeApp.active.map { $0 === self } ?? true, openWindows: NativeApp.shells.count)
+    }
 
     var fullscreen: Bool { beforeFullscreen != nil }
 

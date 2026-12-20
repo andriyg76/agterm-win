@@ -22,6 +22,9 @@ final class StatusSoundPlayer {
         Self.playAlias(StatusSound.alias(for: name) ?? StatusSound.defaultAlias)
     }
 
+    /// previewAlias plays a system sound alias once, for a Settings pick that names one itself.
+    static func previewAlias(_ alias: String) { playAlias(alias) }
+
     private static func playAlias(_ alias: String) {
         let wide = Array(alias.utf16) + [0]
         _ = PlaySoundW(wide, nil, DWORD(SND_ALIAS | SND_ASYNC))
