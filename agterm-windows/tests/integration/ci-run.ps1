@@ -188,20 +188,40 @@ $watcher = Start-Job -ArgumentList $deskType, $focusLog {
     while ($true) {
         $entry = "{0}: {1}" -f [CiDesk]::InputDesktop(), [CiDesk]::Describe([CiDesk]::GetForegroundWindow())
         if ($entry -ne $last) {
-            "{0:HH:mm:ss.fff} {1}" -f (Get-Date), $entry | Add-Content $log -Encoding UTF8
+            $line = "{0:HH:mm:ss.fff} {1}" -f (Get-Date), $entry
+            # who started a window that is not agterm's
+            if ($entry -notmatch ' agterm\[' -and $entry -match '\[(\d+)\]') {
+                $process = Get-CimInstance Win32_Process -Filter "ProcessId=$($Matches[1])" -ErrorAction SilentlyContinue
+                if ($process) {
+                    $parent = Get-CimInstance Win32_Process -Filter "ProcessId=$($process.ParentProcessId)" -ErrorAction SilentlyContinue
+                    $line += "`n    command: $($process.CommandLine)`n    parent: $($parent.Name)[$($process.ParentProcessId)] $($parent.CommandLine)"
+                }
+            }
+            $line | Add-Content $log -Encoding UTF8
             $last = $entry
         }
         Start-Sleep -Milliseconds 200
     }
 }
 
-# nothing under test uses the screen's hosts, so they are closed on sight
+# windows-11-arm's inbox wsl.exe wants an update, and any wsl.exe call (agterm lists distributions at every launch) then
+# opens a console window that holds the foreground whenever an agterm window closes (#818); no case needs a distribution
+try {
+    $wslUpdate = Start-Process wsl.exe "--update" -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $Results "wsl-update.txt")
+    if ($wslUpdate.WaitForExit(300000)) { "wsl --update exited $($wslUpdate.ExitCode)" }
+    else { $wslUpdate.Kill(); "::warning::wsl --update did not finish in 300 s" }
+    (Get-Content (Join-Path $Results "wsl-update.txt") -Raw -ErrorAction SilentlyContinue) -replace "`0", "" | Write-Host
+} catch { "::warning::wsl --update did not run: $($_.Exception.Message)" }
+
+# nothing under test uses the screen's hosts or a visible wsl.exe console, so they are closed on sight
 $sweeper = Start-Job {
     while ($true) {
-        Get-Process WWAHost, CloudExperienceHostBroker -ErrorAction SilentlyContinue | % {
-            "$(Get-Date -Format HH:mm:ss) closed $($_.ProcessName) $($_.Id) '$($_.MainWindowTitle)'"
-            Stop-Process $_ -Force -ErrorAction SilentlyContinue
-        }
+        @(Get-Process WWAHost, CloudExperienceHostBroker -ErrorAction SilentlyContinue) +
+            @(Get-Process wsl -ErrorAction SilentlyContinue | ? MainWindowHandle -ne 0) +
+            @(Get-Process WindowsTerminal -ErrorAction SilentlyContinue | ? MainWindowTitle -like "*wsl.exe*") | % {
+                "$(Get-Date -Format HH:mm:ss) closed $($_.ProcessName) $($_.Id) '$($_.MainWindowTitle)'"
+                Stop-Process $_ -Force -ErrorAction SilentlyContinue
+            }
         Start-Sleep -Seconds 2
     }
 }
