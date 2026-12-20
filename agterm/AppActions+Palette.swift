@@ -195,6 +195,7 @@ extension AppActions {
         switch action {
         case .newWindow: return { self.newWindow() }
         case .renameWindow: return renameActiveWindow
+        case .exposeWindow: return toggleExposeActiveWindow
         case .deleteWindow: return deleteActiveWindow
         case .sessionPalette: return toggleSessionPalette
         case .commandPalette: return toggleActionPalette
@@ -212,6 +213,12 @@ extension AppActions {
             .map { paletteItem(for: $0, context: context) }
         items.append(PaletteItem(title: "New Window", shortcut: shortcutGlyph(for: .newWindow)) { [weak self] in self?.newWindow() })
         items.append(PaletteItem(title: "Rename Window", shortcut: shortcutGlyph(for: .renameWindow)) { [weak self] in self?.renameActiveWindow() })
+        let active = library.activeWindowID.flatMap { id in library.windows.first { $0.id == id } }
+        items.append(PaletteItem(title: active?.isExposed == true ? "Do Not Show to Other Hosts" : "Show to Other Hosts",
+                                 shortcut: shortcutGlyph(for: .exposeWindow),
+                                 isEnabled: { [weak library] in
+                                     library?.activeWindowID.flatMap { id in library?.windows.first { $0.id == id } }?.source == nil
+                                 }) { [weak self] in self?.toggleExposeActiveWindow() })
         if library.canRemoveWindow {
             items.append(PaletteItem(title: "Delete Window", shortcut: shortcutGlyph(for: .deleteWindow)) { [weak self] in self?.deleteActiveWindow() })
         }

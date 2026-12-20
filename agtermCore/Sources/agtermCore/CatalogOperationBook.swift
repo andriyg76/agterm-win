@@ -64,7 +64,10 @@ public final class CatalogOperationBook {
         let response = await host.runOperation(request)
         hub.refresh()
         let receipt: CatalogReceipt
-        if !response.ok {
+        if !response.ok, response.result?.receipt?.outcome == .unknown {
+            // a relay (#763) that could not learn its host's outcome must not tell the caller nothing ran
+            receipt = CatalogReceipt(opID: opID, epoch: hub.epoch, outcome: .unknown)
+        } else if !response.ok {
             receipt = CatalogReceipt(opID: opID, epoch: hub.epoch, outcome: .refused, error: response.error)
         } else if hub.rev > before {
             receipt = CatalogReceipt(opID: opID, epoch: hub.epoch, outcome: .applied, rev: hub.rev)

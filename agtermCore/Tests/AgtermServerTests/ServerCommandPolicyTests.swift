@@ -19,6 +19,7 @@ struct ServerCommandPolicyTests {
         "makes a Mac viewer": [.zmxAttach, .zmxAttachGroup, .sessionRemoteNew],
         "a viewer's stream to its origin": [.sessionReconnect],
         "UI-test seam": [.debugAppearance],
+        "a host showing another host's window (#763)": [.zmxRelay],
         "no remotes.conf on a server": [.remoteList],
         "deferred to docs/backlog/server-user-event-hooks.md": [.hooksList, .hooksReload],
     ]

@@ -221,6 +221,17 @@ extension ControlServer {
         refreshWindowCache()
     }
 
+    func windowExpose(_ target: String?, mode: ControlToggleMode) -> ControlResponse {
+        resolver.resolveWindowID(target) { id in
+            guard let window = library.windows.first(where: { $0.id == id }), window.source == nil else {
+                return ControlResponse(ok: false, error: WindowInfo.remoteExposeRefusal)
+            }
+            library.setWindowExposed(id, mode.desiredValue(current: window.isExposed))
+            refreshWindowCache()
+            return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
+        }
+    }
+
     /// Resolve a window id and rename it (the name lives in the index). Requires a name. Returns the id.
     func windowRename(_ target: String?, name: String) -> ControlResponse {
         return resolver.resolveWindowID(target) { id in

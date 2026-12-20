@@ -8,12 +8,25 @@ public struct WindowInfo: Codable, Sendable, Identifiable, Equatable {
     public var name: String
     /// source is where the window's sessions come from; nil is this Mac's own.
     public var source: WindowSource?
+    /// exposed is `window.expose`'s choice for a window of this host's own, nil for the default, offered. A remote window
+    /// is never offered: other hosts cannot open it until a viewer can relay it (#763 step 3).
+    public var exposed: Bool?
 
-    public init(id: UUID = UUID(), name: String, source: WindowSource? = nil) {
+    public init(id: UUID = UUID(), name: String, source: WindowSource? = nil, exposed: Bool? = nil) {
         self.id = id
         self.name = name
         self.source = source
+        self.exposed = exposed
     }
+
+    /// Whether other hosts' GUIs are offered this window; the console reaches every window regardless.
+    public var isExposed: Bool { source == nil && exposed != false }
+
+    public static let remoteExposeRefusal = "a remote window cannot be shown to other hosts"
+    /// relayedExposeRefusal refuses a server window whose host relays it from another host: a relay goes one hop (#763).
+    public static let relayedExposeRefusal = "this window's host relays it from another host, so it cannot be shown to other hosts again"
+    /// relayedExposeHelp is the help on a relayed window's disabled Show to Other Hosts.
+    public static let relayedExposeHelp = "Relayed sessions can't be exposed"
 
     /// Whether `name` is user-set; the title bar shows it only when true, so "window N" stays hidden.
     public var hasCustomName: Bool { !Self.isAutoName(name) }
@@ -217,6 +230,7 @@ public final class WindowLibrary {
                                          minimized: live?.minimized)
             node.remote = remoteNode(for: $0.id)
             node.catalogViewers = viewers($0.id)
+            node.exposed = $0.isExposed
             return node
         }
     }
@@ -544,6 +558,16 @@ public final class WindowLibrary {
         saveIndex()
     }
 
+    /// setWindowExposed records `window.expose`'s choice; a viewer of a window hidden here keeps its stream until it
+    /// reconnects, when the hello is refused.
+    public func setWindowExposed(_ id: UUID, _ exposed: Bool) {
+        guard let index = windows.firstIndex(where: { $0.id == id }), windows[index].source == nil,
+              windows[index].isExposed != exposed else { return }
+        windows[index].exposed = exposed
+        scheduleTreeChanged(for: id)
+        saveIndex()
+    }
+
     /// Whether a window may be removed — one window is always kept.
     public var canRemoveWindow: Bool { windows.count > 1 }
 
@@ -655,7 +679,7 @@ public final class WindowLibrary {
     /// windowless — falls back to the frontmost/first window.
     private func bootstrap() {
         if let index = loadIndex() {
-            windows = index.windows.map { WindowInfo(id: $0.id, name: $0.name, source: $0.source) }
+            windows = index.windows.map { WindowInfo(id: $0.id, name: $0.name, source: $0.source, exposed: $0.exposed) }
             frontmostWindowID = index.frontmost
             reopen(index)
             return

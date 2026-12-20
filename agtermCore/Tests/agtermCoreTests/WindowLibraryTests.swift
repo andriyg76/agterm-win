@@ -295,7 +295,7 @@ final class WindowLibraryTests {
                               sidebarVisible: true),
             ControlWindowNode(id: second.id.uuidString, name: "work", open: true, active: true,
                               autoFollowMs: 30_000, sidebarVisible: false),
-        ])
+        ].map(exposed))
     }
 
     @Test func controlWindowNodesIncludeGeometryFromClosure() {
@@ -344,7 +344,13 @@ final class WindowLibraryTests {
             ControlWindowNode(id: first.id.uuidString, name: first.name, open: true, active: true,
                               sidebarVisible: true),
             ControlWindowNode(id: second.id.uuidString, name: "work", open: false, active: false),
-        ])
+        ].map(exposed))
+    }
+
+    private func exposed(_ node: ControlWindowNode) -> ControlWindowNode {
+        var node = node
+        node.exposed = true
+        return node
     }
 
     @Test func resolveWindowActiveUsesActiveWindowFallback() {

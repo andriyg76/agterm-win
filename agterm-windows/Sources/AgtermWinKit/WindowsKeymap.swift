@@ -21,6 +21,7 @@ public struct WindowsKeymap: Sendable {
         (.undoClose, .undoClose), (.clearStatus, .clearStatus), (.duplicateSession, .duplicateSession), (.duplicateCompanion, .duplicateCompanion),
         (.previousAttention, .previousAttentionSession), (.nextAttention, .nextAttentionSession), (.newWindow, .newWindow),
         (.renameWindow, .renameWindow), (.deleteWindow, .deleteWindow), (.previousWindow, .previousWindow), (.nextWindow, .nextWindow),
+        (.exposeWindow, .exposeWindow),
     ]
 
     /// reserved are the fixed chords of commands with no built-in action; a binding on one never fires.

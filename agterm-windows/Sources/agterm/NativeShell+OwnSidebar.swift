@@ -106,6 +106,7 @@ extension NativeShell {
             keep.append(Array(entry.title.utf16) + [0])
             keep.append(content?.info?.text ?? [0])
             keep.append(content?.glyph.map { Array($0.utf16) + [0] } ?? [0])
+            keep.append(content?.tip.map { Array($0.utf16) + [0] } ?? [0])
             keepRuns.append(content?.info?.runs ?? [])
             var value = NtSidebarEntry()
             value.flags = flags
@@ -147,9 +148,10 @@ extension NativeShell {
             runPointers.forEach { $0?.deallocate() }
         }
         for index in entries.indices {
-            entries[index].title = UnsafePointer(pointers[index * 3])
-            entries[index].info_text = UnsafePointer(pointers[index * 3 + 1])
-            entries[index].glyph_text = UnsafePointer(pointers[index * 3 + 2])
+            entries[index].title = UnsafePointer(pointers[index * 4])
+            entries[index].info_text = UnsafePointer(pointers[index * 4 + 1])
+            entries[index].glyph_text = UnsafePointer(pointers[index * 4 + 2])
+            entries[index].tip_text = UnsafePointer(pointers[index * 4 + 3])
             entries[index].runs = runPointers[index].map { UnsafePointer($0) }
         }
         nt_sidebar_set(ownSidebar, entries, Int32(entries.count), layout.contentHeight, metrics.fontSize, max(9, metrics.fontSize - 1.5), offset)

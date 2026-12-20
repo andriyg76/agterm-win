@@ -422,6 +422,10 @@ public final class RemoteCatalogActions {
     @ObservationIgnored var lookupTask: Task<Void, Never>?
     @ObservationIgnored private var lookupAgain = false
     @ObservationIgnored private var lookupRound = false
+    /// lostWaiters await what a lookup learns of an operation whose reply was lost, for `outcome(of:)`.
+    @ObservationIgnored private var lostWaiters: [String: [CheckedContinuation<CatalogReceipt?, Never>]] = [:]
+    /// lostOutcomes are what lookups learned before anyone awaited them, newest last.
+    @ObservationIgnored private var lostOutcomes: [(opID: String, receipt: CatalogReceipt)] = []
 
     /// `restartRunner` sends a pane restart, whose reply waits on the far pane's attach, its kill and its new shell;
     /// nil sends it through `runner`.
@@ -542,7 +546,11 @@ public final class RemoteCatalogActions {
             return reply
         case .reply, .lost, .refusedArguments:
             settle(opID, nil)
-            return ControlResponse(ok: false, error: "\(host) did not answer \(operation.label); its outcome is unknown until \(host) can be asked")
+            // the receipt names the operation, so `outcome(of:)` can wait for what the lookups learn
+            var result = ControlResult()
+            result.receipt = CatalogReceipt(opID: opID, epoch: prepared.sent.epoch, outcome: .unknown)
+            return ControlResponse(ok: false, result: result,
+                                   error: "\(host) did not answer \(operation.label); its outcome is unknown until \(host) can be asked")
         }
     }
 
@@ -608,12 +616,36 @@ public final class RemoteCatalogActions {
         stopped = true
         lookupTask?.cancel()
         lookupTask = nil
+        for opID in Array(lostWaiters.keys) { resumeLost(opID, nil) }
+    }
+
+    /// outcome(of:) waits for the server's receipt of `opID`, an operation `send` answered lost, as this window's own
+    /// lookups learn it; nil when none came within `seconds`.
+    public func outcome(of opID: String, within seconds: TimeInterval = 30) async -> CatalogReceipt? {
+        if let index = lostOutcomes.firstIndex(where: { $0.opID == opID }) { return lostOutcomes.remove(at: index).receipt }
+        guard !stopped, entries[opID] != nil else { return nil }
+        return await withCheckedContinuation { continuation in
+            lostWaiters[opID, default: []].append(continuation)
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                self?.resumeLost(opID, nil)
+            }
+        }
+    }
+
+    private func resumeLost(_ opID: String, _ receipt: CatalogReceipt?) {
+        guard let waiters = lostWaiters.removeValue(forKey: opID) else {
+            if let receipt { lostOutcomes = Array((lostOutcomes + [(opID, receipt)]).suffix(32)) }
+            return
+        }
+        waiters.forEach { $0.resume(returning: receipt) }
     }
 
     // MARK: settling
 
     private func settle(_ opID: String, _ receipt: CatalogReceipt?) {
         guard var entry = entries[opID] else { return }
+        if entry.state == .lookup, let receipt, receipt.outcome != .applied || receipt.rev != nil { resumeLost(opID, receipt) }
         guard let receipt else {
             entry.state = .lookup
             entries[opID] = entry

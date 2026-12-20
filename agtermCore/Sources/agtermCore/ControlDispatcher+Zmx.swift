@@ -42,6 +42,11 @@ extension ControlDispatcher {
                 return ControlResponse(ok: false, error: "invalid session")
             }
             return actions.openPresentation(session: session)
+        case .zmxRelay:
+            switch ControlZmxRelay.parse(request) {
+            case .failure(let rejection): return ControlResponse(ok: false, error: rejection.message)
+            case .success(let relay): return actions.zmxRelay(relay)
+            }
         default:
             return dispatchLocalZmxCommand(request)
         }

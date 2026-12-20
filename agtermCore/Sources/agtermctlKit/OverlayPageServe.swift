@@ -27,6 +27,8 @@ extension Session.Overlay {
             let bridge = StreamBridge(socket: socket, input: STDIN_FILENO, output: STDOUT_FILENO)
             do {
                 try bridge.open(makeRequest())
+            } catch let redirect as RelayRedirect {
+                throw ExitCode(RelayRun.run(redirect.command, socket: options.socketPath()))
             } catch {
                 StandardError.write("error: \(error)\n")
                 throw ExitCode.failure

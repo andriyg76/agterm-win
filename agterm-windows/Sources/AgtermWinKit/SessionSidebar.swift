@@ -19,6 +19,8 @@ public enum SessionSidebar {
         public var tint: SidebarTint?
         /// icon is the glyph before the row's name.
         public var icon: SidebarIcon?
+        /// tip is what hovering the row always shows: a relayed session's chain.
+        public var tip: String?
 
         public init(id: UUID, title: String, isWorkspace: Bool, ended: Bool, children: [Item], status: AgentIndicator = AgentIndicator(),
                     info: SidebarInfoLine? = nil, expanded: Bool = true, tint: SidebarTint? = nil, icon: SidebarIcon? = nil) {
@@ -44,7 +46,8 @@ public enum SessionSidebar {
     /// it. `label` names a session, the server catalog's way when nil.
     public static func items(_ store: AppStore, unseen: [UUID: Int] = [:], label: ((Session) -> Label)? = nil) -> [Item] {
         let name = label ?? { session in
-            (catalogTitle(session, unseen: unseen), session.ended, session.agentIndicator, SidebarInfoLine(session.effectiveInfo))
+            (catalogTitle(session, unseen: unseen), session.ended, session.agentIndicator,
+             store.relayedInfo(of: session).flatMap(SidebarInfoLine.init(plain:)) ?? SidebarInfoLine(session.effectiveInfo))
         }
         let hidden = store.snoozeHiddenIDs()
         if store.sidebarMode == .flagged {
@@ -52,7 +55,7 @@ public enum SessionSidebar {
             case .tree:
                 return store.displayWorkspaces.flatMap { workspace -> [Item] in
                     let sessions = workspace.sessions.filter { $0.flagged && !hidden.contains($0.id) }
-                        .map { row($0, name($0), flagged: false, children: []) }
+                        .map { row($0, name($0), store: store, flagged: false, children: []) }
                     guard !sessions.isEmpty else { return [] }
                     return workspace.isRoot ? sessions : [workspaceItem(workspace, store: store, children: sessions)]
                 }
@@ -62,12 +65,12 @@ public enum SessionSidebar {
                     if store.flaggedLayout == .flat, let workspace = store.workspace(forSession: session.id)?.name, !workspace.isEmpty {
                         label.title += " : \(workspace)"
                     }
-                    return row(session, label, flagged: false, children: [])
+                    return row(session, label, store: store, flagged: false, children: [])
                 }
             }
         }
         return store.visibleWorkspaces.flatMap { workspace in
-            let sessions = groupedItems(workspace.sessions.filter { !hidden.contains($0.id) }, name: name)
+            let sessions = groupedItems(workspace.sessions.filter { !hidden.contains($0.id) }, store: store, name: name)
             return workspace.isRoot ? sessions : [workspaceItem(workspace, store: store, children: sessions)]
         }
     }
@@ -77,17 +80,19 @@ public enum SessionSidebar {
              tint: workspace.tint, icon: .workspace(focused: store.focusedWorkspaceIDs.contains(workspace.id)))
     }
 
-    private static func groupedItems(_ sessions: [Session], name: (Session) -> Label) -> [Item] {
+    private static func groupedItems(_ sessions: [Session], store: AppStore, name: (Session) -> Label) -> [Item] {
         let ids = Set(sessions.map(\.id))
         return sessions.filter { $0.parentID.map { !ids.contains($0) } ?? true }.map { parent in
-            let companions = sessions.filter { $0.parentID == parent.id }.map { row($0, name($0), flagged: $0.flagged, children: []) }
-            return row(parent, name(parent), flagged: parent.flagged, children: companions)
+            let companions = sessions.filter { $0.parentID == parent.id }.map { row($0, name($0), store: store, flagged: $0.flagged, children: []) }
+            return row(parent, name(parent), store: store, flagged: parent.flagged, children: companions)
         }
     }
 
-    private static func row(_ session: Session, _ label: Label, flagged: Bool, children: [Item]) -> Item {
-        Item(id: session.id, title: label.title, isWorkspace: false, ended: label.ended, children: children, status: label.status,
-             info: label.info, expanded: session.isExpanded, tint: session.tint, icon: .session(session, flagged: flagged))
+    private static func row(_ session: Session, _ label: Label, store: AppStore, flagged: Bool, children: [Item]) -> Item {
+        var item = Item(id: session.id, title: label.title, isWorkspace: false, ended: label.ended, children: children, status: label.status,
+                        info: label.info, expanded: session.isExpanded, tint: session.tint, icon: .session(session, in: store, flagged: flagged))
+        item.tip = store.relayedChain(of: session)?.tooltip
+        return item
     }
 
     private static func catalogTitle(_ session: Session, unseen: [UUID: Int]) -> String {

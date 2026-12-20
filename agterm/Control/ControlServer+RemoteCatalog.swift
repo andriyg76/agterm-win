@@ -23,8 +23,9 @@ extension ControlServer {
     }
 
     func startRemoteCatalog(window id: UUID, store: AppStore) {
-        guard remoteCatalogs[id] == nil, let source = library.windows.first(where: { $0.id == id })?.source else { return }
+        guard remoteCatalogs[id] == nil, let info = library.windows.first(where: { $0.id == id }), let source = info.source else { return }
         let host = source.host
+        store.relayedHost = RelayedChain.relayedHost(windowLabel: info.name, via: host)
         let runner = remoteRunner
         let pool = SshConnectionPool(host: host, root: Self.sshPoolRoot, key: "\(socketPath)|\(id.uuidString)",
                                      login: { await runner.run($0, deadline: Self.sshLoginWait).status },

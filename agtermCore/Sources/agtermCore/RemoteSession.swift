@@ -101,11 +101,12 @@ public enum RemoteSession {
                           controlPath: controlPath, remotes: remotes)
     }
 
-    /// pasteReceiveCommand runs the far side's `agtermctl paste receive`, which reads a paste bundle on plain ssh stdin.
-    public static func pasteReceiveCommand(host: String, connectTimeout: Int = 5, controlPath: String? = nil,
+    /// pasteReceiveCommand runs the far side's `agtermctl paste receive`, which reads a paste bundle on plain ssh stdin;
+    /// `relayWindow` names the relayed window (#763) whose host the far side hands it on to.
+    public static func pasteReceiveCommand(host: String, relayWindow: UUID? = nil, connectTimeout: Int = 5, controlPath: String? = nil,
                                            remotes: RemoteCommands = .current) throws -> [String] {
         try validate(host: host)
-        let chain = cliPathPrefix + " && exec agtermctl paste receive"
+        let chain = cliPathPrefix + " && exec agtermctl paste receive" + (relayWindow.map { " --relay-window " + $0.uuidString } ?? "")
         return invocation(host: host, command: ["/bin/sh", "-c", chain], connectTimeout: connectTimeout, interactive: false,
                           controlPath: controlPath, remotes: remotes)
     }

@@ -517,7 +517,7 @@ $shellCases["title-bar-menus"] = {
     if (-not $own) { $failures += "a right click on the drag area opened no menu" }
     else {
         $titles = @([AgtermWin32]::MenuTitles($own))
-        $expected = "New Session,New Window,Rename Window…,Tint,Close Window,Delete Window"
+        $expected = "New Session,New Window,Rename Window…,Show to Other Hosts,Tint,Close Window,Delete Window"
         if ((($titles | ? { $_ }) -join ",") -ne $expected) { $failures += "the drag area's menu holds $($titles -join ',')" }
         Save-ScreenSnapshot $Shell "window-menu"
         Send-Escape $own
