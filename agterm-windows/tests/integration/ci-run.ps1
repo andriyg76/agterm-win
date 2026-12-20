@@ -77,8 +77,9 @@ if (Test-Path $probe) {
 }
 
 # What held the desktop when input went astray (#818): a case that sends keys can only say its window had no focus, so a
-# watcher logs every change of the foreground window and the input desktop to focus.log, and each FAIL line saves the
-# visible windows, front first, and a screenshot of the whole screen to desktop/.
+# watcher logs every change of the foreground window and the input desktop to focus.log, which shows the window that
+# took the keys. Each FAIL line saves the visible windows, front first, and a whole-screen shot to desktop/; run.ps1
+# prints FAIL once the case has closed agterm, so that shows what is left behind, not the failure.
 $deskType = @'
 using System;
 using System.Collections.Generic;
@@ -177,7 +178,7 @@ function Write-Desktop([string]$Dir, [string]$Line) {
         $graphics.Dispose()
         $bitmap.Dispose()
     } catch { Write-Host "  desktop: no screenshot: $($_.Exception.Message)" }
-    Write-Host "  desktop at the failure ($desk): foreground $front; $(Split-Path -Leaf $base).txt/.png"
+    Write-Host "  desktop after the failure ($desk): foreground $front; $(Split-Path -Leaf $base).txt/.png"
 }
 
 $focusLog = Join-Path $Results "focus.log"
